@@ -40,6 +40,37 @@ import registry
 import sandbox
 import tools as toolmod
 
+# Sperimentale modules (lazy-imported to avoid circular deps at module level)
+_MEMORY = None
+_MCP_CLIENT = None
+_SUBAGENT = None
+_META = None
+_ACP = None
+_SWARM = None
+
+
+def _lazy(mod):
+    """Lazy-import a Sperimentale module."""
+    global _MEMORY, _MCP_CLIENT, _SUBAGENT, _META, _ACP, _SWARM
+    if mod == 'memory' and _MEMORY is None:
+        import memory
+        _MEMORY = memory
+    if mod == 'mcp_client' and _MCP_CLIENT is None:
+        import mcp_client
+        _MCP_CLIENT = mcp_client
+    if mod == 'subagent' and _SUBAGENT is None:
+        import subagent
+        _SUBAGENT = subagent
+    if mod == 'meta' and _META is None:
+        import meta
+        _META = meta
+    if mod == 'acp' and _ACP is None:
+        import acp
+        _ACP = acp
+    if mod == 'swarm' and _SWARM is None:
+        import swarm
+        _SWARM = swarm
+
 
 def _srv():
     import server
@@ -476,9 +507,30 @@ def _r(handler, code, obj):
     return True
 
 
+def _dict_qs(qs, *keys):
+    """Extract querystring values as a flat dict."""
+    return {k: qs.get(k) for k in keys if k in qs}
+
+
+def _sse(handler, gen):
+    return _srv().sse_response(handler, gen) or True
+
+
+def _mcp_message(body):
+    """Handle one (or a batch of) MCP JSON-RPC message(s)."""
+    if isinstance(body, list):
+        out = [mcp.handle(m, LocalApi()) for m in body]
+        return [r for r in out if r is not None]
+    resp = mcp.handle(body, LocalApi())
+    return resp if resp is not None else {"jsonrpc": "2.0", "id": None, "result": {}}
+
+
 def handle(handler, method, path, qs, body):
     """Return True if this module produced the response."""
+
+    # ------------------------------------------------------------ GET ----
     if method == "GET":
+        # v0.2 core routes
         if path == "/api/tools":
             return _r(handler, 200, {"tools": registry.catalog(),
                                      "sandbox": sandbox.probe(force=qs.get("probe") == "1"),
@@ -509,9 +561,61 @@ def handle(handler, method, path, qs, body):
             max_steps = int(qs.get("max_steps", 6))
             st = new_run(goal, qs.get("model"), max_steps)
             return _sse(handler, agent_stream_gen_v2(goal, max_steps, qs.get("model"), st.id))
+
+        # --- Sperimentale GET routes ---
+        if path == "/api/memory":
+            _lazy('memory')
+            query_text = qs.get("query", "")
+            kind = qs.get("kind")
+            limit = int(qs.get("limit", 20))
+            semantic = qs.get("semantic", "").lower() in ("1", "true", "yes")
+            if query_text:
+                results = _MEMORY.search(query_text, kind, limit, semantic)
+                return _r(handler, 200, {"results": [{"score": s, **r} for s, r in results]})
+            return _r(handler, 200, _MEMORY.stats())
+
+        if path == "/api/mcp/clients":
+            _lazy('mcp_client')
+            return _r(handler, 200, _MCP_CLIENT.status())
+
+        if path == "/api/subagent":
+            _lazy('subagent')
+            sid = qs.get("id")
+            return _r(handler, 200, _SUBAGENT.status(sid))
+
+        if path == "/api/meta":
+            _lazy('meta')
+            action = qs.get("action", "status")
+            if action == "best":
+                return _r(handler, 200, _META.propose_best())
+            return _r(handler, 200, _META.status())
+
+        if path == "/api/blackboard":
+            _lazy('swarm')
+            eid = qs.get("id")
+            topic = qs.get("topic")
+            tags = qs.get("tags")
+            limit = int(qs.get("limit", 50))
+            tag_list = tags.split(",") if tags else None
+            if eid:
+                thread = qs.get("thread", "").lower() in ("1", "true", "yes")
+                if thread:
+                    return _r(handler, 200, {"thread": _SWARM.thread(eid)})
+                entry = _SWARM.get(entry_id=eid)
+                return _r(handler, 200, entry[0] if entry else {"error": "not found"})
+            entries = _SWARM.get(topic=topic, tags=tag_list, limit=limit)
+            return _r(handler, 200, {"entries": entries, "stats": _SWARM.stats()})
+
+        if path == "/api/blackboard/watch":
+            _lazy('swarm')
+            since = int(qs.get("since", 0))
+            return _sse(handler, _SWARM.watch_gen(since))
+
         return False
 
+    # ------------------------------------------------------------ POST ----
     if method == "POST":
+        # v0.2 core routes
         if path == "/api/tools":
             return _r(handler, 200, update_policy(body))
         if path == "/api/tools/call":
@@ -547,21 +651,22 @@ def handle(handler, method, path, qs, body):
             result = agent_run_v2(goal, int(body.get("max_steps", 6)), body.get("model"),
                                   script=script)
             return _r(handler, 200, result)
-        return False
-    return False
 
+        # --- Sperimentale POST routes ---
+        if path == "/api/memory":
+            _lazy('memory')
+            kind = body.get("kind", "memory.store")
+            content = body.get("content", "")
+            meta = {k: v for k, v in body.items() if k not in ("kind", "content")}
+            rec = _MEMORY.store(kind, content, **meta)
+            return _r(handler, 200, rec)
 
-def _sse(handler, gen):
-    return _srv().sse_response(handler, gen) or True
+        if path == "/api/subagent/spawn":
+            _lazy('subagent')
+            goal = body.get("goal", "")
+            if not goal:
+                return _r(handler, 400, {"error": "goal required"})
 
-
-def _mcp_message(body):
-    """Handle one (or a batch of) MCP JSON-RPC message(s)."""
-    if isinstance(body, list):
-        out = [mcp.handle(m, LocalApi()) for m in body]
-        return [r for r in out if r is not None]
-    resp = mcp.handle(body, LocalApi())
-    return resp if resp is not None else {"jsonrpc": "2.0", "id": None, "result": {}}
 
 
 def _reload_policy(cfg=None):

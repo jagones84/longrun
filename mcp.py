@@ -87,6 +87,62 @@ MCP_TOOLS = [
             "id": {"type": "string"}, "decision": {"type": "string", "enum": ["approve", "deny"]},
             "by": {"type": "string"}}},
     },
+    # ---- Sperimentale MCP tools ----
+    {
+        "name": "sparkforge_memory",
+        "description": "Search or store persistent memory records. Supports keyword and semantic search.",
+        "inputSchema": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["store", "search", "stats"]},
+            "query": {"type": "string"}, "kind": {"type": "string"},
+            "content": {"type": "string"}, "semantic": {"type": "boolean"},
+            "limit": {"type": "integer"}},
+            "required": ["action"]},
+    },
+    {
+        "name": "sparkforge_subagent",
+        "description": "Spawn a subagent run for delegated subtask, collect result, or check status.",
+        "inputSchema": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["spawn", "collect", "status"]},
+            "goal": {"type": "string"}, "max_steps": {"type": "integer"},
+            "model": {"type": "string"}, "id": {"type": "string"}},
+            "required": ["action"]},
+    },
+    {
+        "name": "sparkforge_meta",
+        "description": "Meta-harness self-improvement: run candidate evaluation on Pareto frontier, report status.",
+        "inputSchema": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["run", "status", "best"]},
+            "n_candidates": {"type": "integer"},
+            "eval_task_id": {"type": "string"}},
+            "required": ["action"]},
+    },
+    {
+        "name": "sparkforge_blackboard",
+        "description": "Swarm blackboard: post and read shared entries for multi-agent cooperation.",
+        "inputSchema": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["post", "get", "search", "stats"]},
+            "topic": {"type": "string"}, "content": {"type": "string"},
+            "tags": {"type": "string"}, "id": {"type": "string"},
+            "query": {"type": "string"}, "limit": {"type": "integer"}},
+            "required": ["action"]},
+    },
+    {
+        "name": "sparkforge_acp",
+        "description": "ACP (Agent Client Protocol): communicate with external ACP servers or drive this harness as an ACP target.",
+        "inputSchema": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["server_call", "client_connect", "client_list"]},
+            "method": {"type": "string"}, "params": {"type": "object"},
+            "name": {"type": "string"}, "url": {"type": "string"}},
+            "required": ["action"]},
+    },
+    {
+        "name": "sparkforge_swarm",
+        "description": "Swarm coordinator: decompose a goal, spawn workers, collect results, synthesise.",
+        "inputSchema": {"type": "object", "properties": {
+            "goal": {"type": "string"}, "n_workers": {"type": "integer"},
+            "max_steps": {"type": "integer"}},
+            "required": ["goal"]},
+    },
 ]
 
 
@@ -118,9 +174,118 @@ def call_tool(name, args, api):
         return _text(api.feed(int(a.get("since", 0)), int(a.get("limit", 40))))
     if name == "sparkforge_tools":
         return _text(api.tools())
-    if name == "sparkforge_approvals":
-        return _text(api.approvals(a))
+    if name == "sparkforge_memory":
+        return _memory_call(a, api)
+    if name == "sparkforge_subagent":
+        return _subagent_call(a, api)
+    if name == "sparkforge_meta":
+        return _meta_call(a, api)
+    if name == "sparkforge_blackboard":
+        return _blackboard_call(a, api)
+    if name == "sparkforge_acp":
+        return _acp_call(a, api)
+    if name == "sparkforge_swarm":
+        return _swarm_call(a, api)
     return _error_text("unknown tool %r" % name)
+
+
+def _memory_call(a, api):
+    action = a.get("action", "stats")
+    try:
+        import memory as mem
+        if action == "store":
+            return _text(mem.store(a.get("kind", "memory.store"), a.get("content", "")))
+        if action == "search":
+            results = mem.search(a.get("query", ""), a.get("kind"),
+                                 int(a.get("limit", 10)), a.get("semantic", False))
+            return _text({"results": [{"score": s, **r} for s, r in results]})
+        return _text(mem.stats())
+    except Exception as e:
+        return _error_text("memory error: %s" % e)
+
+
+def _subagent_call(a, api):
+    action = a.get("action")
+    try:
+        import subagent as sub
+        if action == "spawn":
+            goal = a.get("goal", "")
+            if not goal:
+                return _error_text("goal required")
+            return _text(sub.spawn(goal, max_steps=int(a.get("max_steps", 4)),
+                                   model=a.get("model")))
+        if action == "collect":
+            return _text(sub.collect(a.get("id", ""), timeout=int(a.get("timeout", 120))))
+        if action == "status":
+            return _text(sub.status(a.get("id")))
+        return _error_text("unknown subagent action")
+    except Exception as e:
+        return _error_text("subagent error: %s" % e)
+
+
+def _meta_call(a, api):
+    action = a.get("action", "status")
+    try:
+        import meta as mt
+        if action == "run":
+            candidates = mt.sample_candidates(n=int(a.get("n_candidates", 8)))
+            return _text(mt.meta_run(candidates, a.get("eval_task_id")))
+        if action == "best":
+            return _text(mt.propose_best())
+        return _text(mt.status())
+    except Exception as e:
+        return _error_text("meta error: %s" % e)
+
+
+def _blackboard_call(a, api):
+    action = a.get("action")
+    try:
+        import swarm as sw
+        if action == "post":
+            return _text(sw.post(a.get("topic", "general"), a.get("content", ""),
+                                  tags=a.get("tags"), author=a.get("author", "mcp")))
+        if action == "get":
+            return _text(sw.get(entry_id=a.get("id"), topic=a.get("topic"),
+                                 limit=int(a.get("limit", 50))))
+        if action == "search":
+            return _text(sw.search(a.get("query", ""), topic=a.get("topic"),
+                                    limit=int(a.get("limit", 20))))
+        return _text(sw.stats())
+    except Exception as e:
+        return _error_text("blackboard error: %s" % e)
+
+
+def _acp_call(a, api):
+    action = a.get("action")
+    try:
+        import acp as acpmod
+        if action == "server_call":
+            method = a.get("method", "ping")
+            params = a.get("params") or {}
+            return _text(acpmod.handle_acp_message(
+                {"jsonrpc": "2.0", "id": "mcp-acp", "method": method, "params": params}))
+        if action == "client_connect":
+            ok = acpmod.get_manager().connect(a.get("name"), a.get("url"), a.get("token"))
+            return _text({"connected": ok})
+        if action == "client_list":
+            return _text(acpmod.get_manager().list_connections())
+        return _error_text("unknown acp action")
+    except Exception as e:
+        return _error_text("acp error: %s" % e)
+
+
+def _swarm_call(a, api):
+    try:
+        import swarm as sw
+        goal = a.get("goal", "")
+        if not goal:
+            return _error_text("goal required")
+        coord = sw.Coordinator()
+        report = coord.run_swarm(goal, int(a.get("n_workers", 3)),
+                                  int(a.get("max_steps", 4)), a.get("model"))
+        return _text(report)
+    except Exception as e:
+        return _error_text("swarm error: %s" % e)
 
 
 def handle(msg, api):
