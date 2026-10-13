@@ -250,14 +250,27 @@ def _provider_skills(sess, ws, ctx):
 
 
 def _provider_memory(sess, ws, ctx):
+    """JAG-447: memory is injected in TWO segregated, clearly-labelled buckets —
+    durable USER facts (``memory.store``) and SELF-distilled lessons
+    (``agent.note``) — so neither the model nor a human reading the context can
+    confuse what the user said with what the harness inferred on its own.
+    """
     block = ""
     try:
         from longrun.memory import memory
-        lessons = memory.governed_query(kind="agent.note", limit=6)
-        instr = ["- " + str(r.get("content", "")).strip()
-                 for r in lessons if str(r.get("content", "")).strip()]
-        if instr:
-            block = "\nLessons from past sessions (self-improvement):\n" + "\n".join(instr)
+        facts = [str(r.get("content", "")).strip()
+                 for r in memory.governed_query(kind="memory.store", limit=5)
+                 if str(r.get("content", "")).strip()]
+        lessons = [str(r.get("content", "")).strip()
+                   for r in memory.governed_query(kind="agent.note", limit=6)
+                   if str(r.get("content", "")).strip()]
+        if facts:
+            block += ("\n## Memory \u2014 user facts (told by the user; trust these)\n"
+                      + "\n".join("- " + f for f in facts))
+        if lessons:
+            block += ("\n\n## Memory \u2014 self-distilled lessons (your own past "
+                      "reflections; verify before relying)\n"
+                      + "\n".join("- " + l for l in lessons))
         core = memory.core_read().strip()
         if core:
             block += ("\n\n## Core memory (always visible \u2014 edit with "
