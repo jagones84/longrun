@@ -1096,6 +1096,14 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   extension→language table as the editor dock (`webui/assets/filetypes.js`, `viewer.js`,
   `vendor/langs.js`), read-only. Cards with a first frame (image, HTML, PDF, video) carry a poster
   created only while on screen.
+  ONE **diff window** (`#diffView`) serves both readings: a transcript card opens the change
+  ITS OWN tool call made (`GET /api/edits/diff?...&ts=`, the journal ts the write's result
+  carries in `data.edit`) with approve/reject; the Source Control panel opens the file's
+  whole git change (`/api/git/diff`) with those buttons hidden. Both are rendered by
+  `_openDiffView`/`_diffRowsHtml` — one row renderer, and long unchanged runs fold to one
+  `⋯ N unchanged lines` row through the ONE collapser (`repogit.collapse_rows`). The right
+  edge of the window is its **only scrollbar**: a rail with a tick per change and a
+  draggable thumb, click-to-jump, wheel, and the body focusable for keyboard scrolling.
 - **Source Control** (`core/repogit.py`, `/api/git/*`) — the built-in git panel in the
   Sessions rail: the status list (staged/unstaged/untracked/conflicted counts + branch),
   a **to sync** section listing the outgoing and incoming COMMITS (a bare "5 to sync"
