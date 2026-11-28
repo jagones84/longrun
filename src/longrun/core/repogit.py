@@ -167,6 +167,29 @@ def _parse_branch(header):
     return branch.strip() or "HEAD", upstream.strip(), ahead, behind, detached
 
 
+_OUTGOING_LIMIT = 50
+
+
+def _circle(repo, rng, limit=_OUTGOING_LIMIT):
+    """The commits inside one revision range (`@{u}..HEAD`), newest first.
+
+    The panel lists the OUTGOING commits as rows, not just a count: a count says
+    five things are unsynced and names none of them (the operator could not see
+    what was waiting to be pushed).
+    """
+    n = max(1, min(_int(limit, _OUTGOING_LIMIT) or _OUTGOING_LIMIT, _OUTGOING_LIMIT))
+    r = _run(repo, ["log", "-n", str(n), "--pretty=format:%h%x1f%s%x1f%an%x1f%aI", rng])
+    if not r["ok"]:
+        return []
+    out = []
+    for line in (r["out"] or "").splitlines():
+        bits = line.split("\x1f")
+        if len(bits) < 4:
+            continue
+        out.append({"short": bits[0], "subject": bits[1], "author": bits[2], "date": bits[3]})
+    return out
+
+
 def _numstat(repo, cached=False):
     """`{path: (add, del)}` for the working tree or the index."""
     argv = ["-c", "core.quotepath=false", "diff", "--numstat", "--no-renames"]
@@ -233,8 +256,19 @@ def status(repo):
         for row in rows:
             row.setdefault("add", 0)
             row.setdefault("del", 0)
+    # The commits the remote does not have (and the ones it has that we do not):
+    # the panel draws them as rows so "N to sync" is readable, never a bare count.
+    outgoing, incoming, unpublished = [], [], False
+    if not detached:
+        if upstream:
+            outgoing = _circle(repo, "@{u}..HEAD")
+            incoming = _circle(repo, "HEAD..@{u}")
+        else:
+            head = _run(repo, ["rev-parse", "--verify", "--quiet", "HEAD"])
+            unpublished = bool(head["ok"] and (head["out"] or "").strip())
     return {"ok": True, "is_repo": True, "root": repo, "branch": branch,
             "detached": detached, "upstream": upstream, "ahead": ahead, "behind": behind,
+            "outgoing": outgoing, "incoming": incoming, "unpublished": unpublished,
             "staged": staged, "unstaged": unstaged, "untracked": untracked,
             "conflicted": conflicted,
             "counts": {"staged": len(staged), "unstaged": len(unstaged),
@@ -669,6 +703,46 @@ def push(repo, set_upstream=False, remote="origin"):
         return {"ok": False, "error": r["err"] or "git push failed"}
     return _result(repo, {"ok": True, "verb": "push", "published": publish, "branch": branch,
                           "out": ((r["err"] or "") + "\n" + (r["out"] or "")).strip()})
+
+
+def sync(repo):
+    """Sync Changes: fetch, fast-forward when behind, push what is ahead.
+
+    One operator act, still never a merge: a diverged branch stops the sync with
+    `diverged` and the push is skipped, so a branch is never left half-synced.
+    `steps` names what actually ran, for the toast and for the record.
+    """
+    steps = []
+    f = fetch(repo)
+    steps.append({"verb": "fetch", "ok": bool(f.get("ok")), "detail": f.get("error") or ""})
+    if not f.get("ok"):
+        return {"ok": False, "verb": "sync", "steps": steps,
+                "error": f.get("error") or "fetch failed"}
+    st = status(repo)
+    if not st.get("is_repo"):
+        return {"ok": False, "verb": "sync", "steps": steps, "error": "not a git repository"}
+    if st.get("detached"):
+        return {"ok": False, "verb": "sync", "steps": steps,
+                "error": "detached HEAD — check out a branch to sync"}
+    if st.get("behind"):
+        p = pull(repo)
+        steps.append({"verb": "pull", "ok": bool(p.get("ok")),
+                      "diverged": bool(p.get("diverged")), "detail": p.get("error") or ""})
+        if not p.get("ok"):
+            return {"ok": False, "verb": "sync", "diverged": bool(p.get("diverged")),
+                    "steps": steps, "error": p.get("error") or "pull failed"}
+        st = status(repo)
+    if st.get("ahead") or st.get("unpublished"):
+        pu = push(repo)
+        steps.append({"verb": "push", "ok": bool(pu.get("ok")),
+                      "published": bool(pu.get("published")), "detail": pu.get("error") or ""})
+        if not pu.get("ok"):
+            return {"ok": False, "verb": "sync", "steps": steps,
+                    "error": pu.get("error") or "push failed"}
+    out = _result(repo, {"ok": True, "verb": "sync", "steps": steps})
+    out["pulled"] = any(s["verb"] == "pull" for s in steps)
+    out["pushed"] = any(s["verb"] == "push" for s in steps)
+    return out
 
 
 # ----------------------------------------------------------------------- tags

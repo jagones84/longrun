@@ -2429,7 +2429,19 @@
     background: transparent; color: var(--txt); font-size: 12px; cursor: pointer;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gitsc .git-branch:hover { background: var(--hover); }
-  .gitsc .git-ab { font-family: var(--mono); color: var(--dim); white-space: nowrap; }
+  /* The ONE primary act of the panel — Sync Changes (VS Code / GitLens anatomy).
+     Tokens only: the send button's accent pair; the count rides inside the label
+     so the rail needs no second badge, and the state animates in place. */
+  .gitsc .git-sync { display: inline-flex; align-items: center; gap: 5px; height: 22px;
+    padding: 0 9px; border: 1px solid transparent; border-radius: 999px;
+    background: var(--acc); color: #1b1206; font: inherit; font-size: 11px;
+    font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .gitsc .git-sync:hover { filter: brightness(1.06); }
+  .gitsc .git-sync:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  .gitsc .git-sync.busy { animation: thpulse 1.1s ease-in-out infinite; }
+  .gitsc .git-sync-n { font-family: var(--mono); font-weight: 500; opacity: .85; }
+  .gitsc .git-sync-chip { color: var(--dim); }
+  @media (prefers-reduced-motion: reduce) { .gitsc .git-sync.busy { animation: none; } }
   /* The network/rewrite toolbar (fetch · pull · push · amend). It WRAPS rather than
      clipping a button: an unreachable control is worse than a second row. */
   .gitsc .git-acts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
@@ -23515,8 +23527,12 @@ async function loadGit() {
   _gitRender();
   const st = GIT_STATE.status, c = st.counts || {};
   const n = (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) + (c.conflicted || 0);
-  _isum("sGit", st.is_repo ? ((st.branch || "HEAD") + (n ? " · " + n : "")) : "no repo",
-        st.is_repo ? (n ? "warn" : "ok") : "warn");
+  // Outgoing commits are a change to sync too: the rail said "clean" while five
+  // commits waited to be pushed, so the badge counted nothing the operator saw.
+  const syncTag = (st.ahead ? " · ↑" + st.ahead : "") + (st.behind ? " · ↓" + st.behind : "");
+  _isum("sGit", st.is_repo
+        ? ((st.branch || "HEAD") + (n ? " · " + n : "") + syncTag) : "no repo",
+        st.is_repo ? ((n || st.ahead || st.behind) ? "warn" : "ok") : "warn");
   const stat = $("gitStat");
   if (stat) stat.textContent = st.is_repo
     ? "updated " + new Date(GIT_STATE.at).toLocaleTimeString() : (st.error || "");
@@ -23564,15 +23580,24 @@ function _gitRender() {
   const changes = [].concat(st.unstaged || [], st.untracked || []);
   const branch = st.branch || "HEAD";
   const n = staged.length + changes.length + conflicts.length;
-  const ab = (st.ahead || st.behind)
-    ? '<span class="git-ab" title="commits ahead / behind the upstream">↑' + (st.ahead || 0)
-      + " ↓" + (st.behind || 0) + "</span>" : "";
+  const aheadN = st.ahead || 0, behindN = st.behind || 0;
+  const publish = !st.upstream;
+  const syncHint = publish
+    ? "publish — push this branch and set its upstream"
+    : "sync — fetch, fast-forward when behind, push what is ahead; a diverged branch is refused, never merged";
+  const syncCount = (aheadN || behindN)
+    ? '<span class="git-sync-n">' + (aheadN ? "↑" + aheadN : "")
+      + (behindN ? " ↓" + behindN : "") + "</span>" : "";
+  const syncBtn = ((aheadN + behindN) || st.unpublished)
+    ? '<button class="git-sync" data-git-sync="1" aria-label="' + _attr(syncHint)
+      + '" title="' + _attr(syncHint) + '">' + (publish ? "Publish" : "Sync") + syncCount + "</button>"
+    : "";
   const pushLabel = st.upstream ? "Push" : "Publish";
   let html = '<div class="git-top">'
     + '<button class="git-branch" data-git-branch="1" aria-label="switch branch" '
     + 'title="' + _attr(st.root || "") + ' — ' + esc(branch) + ' · click to switch or create a branch">'
     + esc(branch) + '<span aria-hidden="true">▾</span></button>'
-    + ab + '<span class="u-f1"></span>'
+    + syncBtn + '<span class="u-f1"></span>'
     + '<button class="ghost gita" data-git-reload="1" aria-label="re-read git status" title="re-read git status">⟳</button>'
     + "</div>"
     + '<div class="git-acts">'
@@ -23584,6 +23609,8 @@ function _gitRender() {
     + '<span class="u-f1"></span>'
     + '<button class="ghost git-tool" data-git-amend="1" aria-label="amend the last commit" title="amend — fold the staged changes into the last commit (a typed message replaces it; empty keeps it)">Amend</button>'
     + "</div>"
+    + _gitToSyncHtml(st)
+    + _gitCommitFilesHtml()
     + '<div class="git-cbox">'
     + '<div class="git-msghd"><span class="git-cap">commit message</span>'
     + '<span class="u-f1"></span><span id="gitMsgSpark"></span></div>'
@@ -23683,26 +23710,60 @@ function _gitGraphRow(row, width) {
     + '<span class="gitgmeta">' + esc(c.short || "") + " · " + esc(String(c.date || "").slice(5, 10))
     + "</span></div>";
 }
+/* The commits the remote does not have and the ones it has that we do not — the
+   VS Code "incoming / outgoing" section. The count alone told the operator
+   "5 to sync" and named none of them. Rows are `.gitgrow`, so the ONE commit
+   handler opens the files of a commit from this list or from the graph. */
+function _gitCommitRow(c, glyph) {
+  const subj = c.subject || "(no subject)";
+  return '<div class="gitrow gitgrow" data-sha="' + _attr(c.short || "") + '" title="'
+    + _attr(subj + " — " + (c.author || "") + (c.date ? " · " + c.date : "")) + '">'
+    + '<span class="gitchip git-sync-chip" aria-hidden="true">' + glyph + "</span>"
+    + '<span class="gitname">' + esc(subj) + "</span>"
+    + '<span class="u-f1"></span><span class="gitstat">' + esc(c.short || "") + "</span></div>";
+}
+function _gitToSyncHtml(st) {
+  const outg = st.outgoing || [], inc = st.incoming || [];
+  const unpublished = !!(st.unpublished && !st.upstream);
+  if (!outg.length && !inc.length && !unpublished) return "";
+  const bits = [];
+  if (outg.length) bits.push(outg.length + " outgoing");
+  if (inc.length) bits.push(inc.length + " incoming");
+  if (!bits.length) bits.push("not published");
+  let html = '<div class="git-cap">to sync · ' + bits.join(" · ") + "</div>";
+  html += outg.map(c => _gitCommitRow(c, "↑")).join("");
+  html += inc.map(c => _gitCommitRow(c, "↓")).join("");
+  if (!outg.length && !inc.length) {
+    html += '<div class="remaining">this branch is not on the remote — Publish sends it '
+      + "and sets its upstream</div>";
+  }
+  return html;
+}
+/* The files of the clicked commit — ONE block, used by the changes view and the
+   graph (the graph draws the lanes, never a second copy of this list). */
+function _gitCommitFilesHtml() {
+  const sha = GIT_STATE.sha;
+  if (!sha) return "";
+  const files = GIT_STATE.files || [];
+  let html = '<div class="git-cap">files in ' + esc(String(sha).slice(0, 7))
+    + ' <button class="lnk" data-git-back="1">back to changes</button></div>';
+  html += files.length ? files.map(f => {
+    const p2 = String(f.path || ""), i2 = p2.lastIndexOf("/");
+    return '<div class="gitrow"><span class="gitname" data-git-cfile="' + _attr(p2)
+      + '" data-sha="' + _attr(sha) + '" title="show the diff for this file">'
+      + esc(i2 >= 0 ? p2.slice(i2 + 1) : p2) + "</span>"
+      + (i2 >= 0 ? '<span class="gitdir">' + esc(p2.slice(0, i2)) + "</span>" : "")
+      + '<span class="u-f1"></span><span class="gitstat">+' + (f.add || 0) + " −" + (f.del || 0)
+      + "</span></div>";
+  }).join("") : '<div class="remaining">no file metadata for this commit</div>';
+  return html;
+}
 function _gitGraphHtml() {
   const commits = (GIT_STATE.log && GIT_STATE.log.commits) || [];
-  let html = '<div class="git-graph"><div class="git-cap">history · ' + commits.length
-    + (GIT_STATE.sha ? ' <button class="lnk" data-git-back="1">back to changes</button>' : "") + "</div>";
+  let html = '<div class="git-graph"><div class="git-cap">history · ' + commits.length + "</div>";
   if (!commits.length) return html + '<div class="remaining">no commits yet</div></div>';
   const lanes = _gitLanes(commits, 4);
   html += lanes.rows.map(row => _gitGraphRow(row, lanes.width)).join("");
-  if (GIT_STATE.sha) {
-    html += '<div class="git-cap">files in ' + esc(String(GIT_STATE.sha).slice(0, 7)) + "</div>";
-    const files = GIT_STATE.files || [];
-    html += files.length ? files.map(f => {
-      const p2 = String(f.path || ""), i2 = p2.lastIndexOf("/");
-      return '<div class="gitrow"><span class="gitname" data-git-cfile="' + _attr(p2)
-        + '" data-sha="' + _attr(GIT_STATE.sha) + '" title="show the diff for this file">'
-        + esc(i2 >= 0 ? p2.slice(i2 + 1) : p2) + "</span>"
-        + (i2 >= 0 ? '<span class="gitdir">' + esc(p2.slice(0, i2)) + "</span>" : "")
-        + '<span class="u-f1"></span><span class="gitstat">+' + (f.add || 0) + " −" + (f.del || 0)
-        + "</span></div>";
-    }).join("") : '<div class="remaining">no file metadata for this commit</div>';
-  }
   const tags = (GIT_STATE.tags && GIT_STATE.tags.tags) || [];
   if (tags.length) {
     html += '<div class="git-cap">tags · ' + tags.length + "</div>";
@@ -23715,6 +23776,8 @@ function _gitGraphHtml() {
 function _gitWire(p) {
   const reload = p.querySelector("[data-git-reload]");
   if (reload) reload.onclick = () => loadGit();
+  const syncBtn = p.querySelector("[data-git-sync]");
+  if (syncBtn) syncBtn.onclick = () => gitSyncChanges();
   const commit = p.querySelector("[data-git-commit]");
   if (commit) commit.onclick = () => gitCommit();
   const br = p.querySelector("[data-git-branch]");
@@ -23794,6 +23857,27 @@ async function gitCommit() {
   try { localStorage.removeItem(_gitMsgKey()); } catch (e) {}
   if (ta) ta.value = "";
   toast("committed " + (r.short || String(r.sha || "").slice(0, 7)));
+  await loadGit();
+}
+/* Sync Changes: the ONE primary act — fetch, fast-forward when behind, push what
+   is ahead. A diverged branch stops it (never merged) and says so. The button
+   pulses in place; the label never changes (no second control appears). */
+async function gitSyncChanges() {
+  const stat = $("gitStat"), btn = document.querySelector("[data-git-sync]");
+  if (stat) stat.textContent = "syncing…";
+  if (btn) btn.classList.add("busy");
+  let r = null;
+  try { r = await api("POST", "/api/git/sync", { session: _gitSession() }); }
+  catch (e) { r = { error: String(e) }; }
+  if (btn) btn.classList.remove("busy");
+  if (!r || r.error || r.ok === false) {
+    toast((r && r.diverged)
+      ? "the branch diverged from its upstream — the panel will not merge; resolve it by hand"
+      : ((r && r.error) || "sync failed"), "err");
+  } else {
+    const did = (r.steps || []).filter(s => s.ok).map(s => s.verb);
+    toast(did.length ? "sync · " + did.join(" → ") : "already up to date");
+  }
   await loadGit();
 }
 /* The three network verbs. `git fetch/pull/push` need a remote and can take a
