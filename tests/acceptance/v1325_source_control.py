@@ -204,6 +204,32 @@ decision, why = registry.classify("shell.exec", {"command": "git status"})
 check("deny: a plain git status is still allowed to reach the tool gate",
       decision != "denied", "%s :: %s" % (decision, why))
 
+# --- 13. the HTTP handlers wire the module to the session's repository ------
+from longrun.core import api_v02 as A        # noqa: E402
+
+A._session_ws = lambda sid: (root, None)     # the resolver is checked above (12)
+st_view = A.git_status({"session": "s1"})
+check("handler status: names the repo it read",
+      st_view.get("ok") is True and st_view.get("target") == "workspace"
+      and {"staged", "unstaged", "branch", "counts"} <= set(st_view),
+      str(st_view.get("target")))
+check("handler log: returns the commits",
+      A.git_log({"session": "s1", "limit": 5}).get("ok") is True
+      and len(A.git_log({"session": "s1", "limit": 5})["commits"]) <= 5)
+write(root, "a.txt", "one\nthree\nfour\n")
+check("handler diff: rows for the file",
+      any(r["t"] == "add" for r in A.git_diff({"session": "s1", "path": "a.txt"})["rows"]))
+check("handler diff: a bogus commit id is refused before git",
+      A.git_diff({"session": "s1", "sha": "--help"}).get("ok") is False
+      and "bad commit id" in A.git_diff({"session": "s1", "sha": "--help"})["error"])
+check("handler stage: stages the file",
+      [r["path"] for r in A.git_stage({"session": "s1", "paths": ["a.txt"]})["status"]["staged"]]
+      == ["a.txt"])
+check("handler commit: commits and returns a sha",
+      A.git_commit({"session": "s1", "message": "via the handler"}).get("ok") is True)
+check("handler discard: refuses an escaping path",
+      A.git_discard({"session": "s1", "paths": ["../x"]}).get("ok") is False)
+
 failed = [i for i, ok in enumerate(results) if not ok]
 print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
 sys.exit(1 if failed else 0)

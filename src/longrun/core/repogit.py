@@ -272,6 +272,11 @@ def diff(repo, path=None, staged=False, sha=None):
     `files` list only (bounded — the reader picks a file).
     """
     if sha:
+        # The id arrives in a query string: reject anything that is not a commit
+        # id BEFORE it reaches `git show` (an option-looking value would be
+        # parsed as a flag even without a shell).
+        if not re.fullmatch(r"[0-9a-fA-F]{4,40}", str(sha)):
+            return {"ok": False, "error": "bad commit id: %s" % sha}
         files = _commit_files(repo, sha)
         if not path:
             return {"ok": True, "path": "", "staged": False, "sha": sha,

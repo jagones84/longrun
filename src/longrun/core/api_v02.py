@@ -3007,6 +3007,12 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, edits_summary(qs))
         if path == "/api/edits/diff":  # JAG-127: side-by-side rows for one file
             return _r(handler, 200, edits_diff(qs))
+        if path == "/api/git/status":  # Source Control: branch + change rows
+            return _r(handler, 200, git_status(qs))
+        if path == "/api/git/diff":  # Source Control: one file (or one commit)
+            return _r(handler, 200, git_diff(qs))
+        if path == "/api/git/log":  # Source Control: the history window
+            return _r(handler, 200, git_log(qs))
         if path == "/api/artifacts":  # MyArtifacts: the journal as one index
             return _r(handler, 200, artifacts_list(qs))
         if path == "/api/costs":  # JAG-355: per-session cost ledger + totals
@@ -3151,6 +3157,12 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, edits_undo(body))
         if path == "/api/edits/approve":  # JAG-275: ACCEPT changes, drop the pending diff
             return _r(handler, 200, edits_approve(body))
+        if path == "/api/git/stage":  # Source Control: stage / unstage
+            return _r(handler, 200, git_stage(body))
+        if path == "/api/git/discard":  # Source Control: throw the change away
+            return _r(handler, 200, git_discard(body))
+        if path == "/api/git/commit":  # Source Control: commit the index
+            return _r(handler, 200, git_commit(body))
         if path == "/api/costs/refresh":  # JAG-355/JAG-527: cloud cache + official provider table
             from longrun.model import costs
             return _r(handler, 200, costs.refresh_prices())
@@ -5536,6 +5548,100 @@ def edits_approve(body) -> dict:
     from longrun.tools import edits as edits_mod
     b = body or {}
     return edits_mod.approve(b.get("session") or b.get("key") or "default", b.get("path"))
+
+
+# ------------------------------------------------------- git (Source Control) --
+# 2026-11-28: the WebUI's Source Control panel. `core/repogit.py` owns every git
+# subprocess; these handlers only resolve WHICH repository the session is on and
+# hand its answer back (the panel never talks to git). Operator-only: the routes
+# need the bearer, and `shell.exec` cannot reach `/api/git` (config/tools.yaml
+# deny) — otherwise an agent would bypass the `git` tool's approval policy.
+
+_NO_ROWS = {"staged": [], "unstaged": [], "untracked": [], "conflicted": [],
+            "counts": {"staged": 0, "unstaged": 0, "untracked": 0, "conflicted": 0}}
+
+
+def _git_target(session_id):
+    """The repository the panel inspects for `session_id`, and which one won."""
+    from longrun.core import repogit
+    from longrun.util.paths import REPO_ROOT
+    ws, _sess = _session_ws(session_id)
+    return repogit.resolve(ws, REPO_ROOT)
+
+
+def _git_scope(target, **extra):
+    """The resolution fields a panel row needs, so the UI can name its source."""
+    out = {"target": target.get("target"), "workspace": target.get("workspace")}
+    out.update(extra)
+    return out
+
+
+def git_status(qs=None) -> dict:
+    """GET /api/git/status?session= — branch, ahead/behind and the change rows."""
+    from longrun.core import repogit
+    target = _git_target((qs or {}).get("session"))
+    if not target.get("is_repo"):
+        return dict(_NO_ROWS, ok=False, is_repo=False,
+                    error=target.get("error") or "not a git repository",
+                    **_git_scope(target, root=target.get("root") or ""))
+    out = repogit.status(target["root"])
+    out.update(_git_scope(target))
+    return out
+
+
+def git_diff(qs=None) -> dict:
+    """GET /api/git/diff?session=&path=&staged=&sha= — one file, or one commit."""
+    from longrun.core import repogit
+    q = qs or {}
+    target = _git_target(q.get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    return repogit.diff(target["root"], path=q.get("path") or None,
+                        staged=str(q.get("staged") or "").lower() in ("1", "true", "yes"),
+                        sha=(q.get("sha") or "").strip() or None)
+
+
+def git_log(qs=None) -> dict:
+    """GET /api/git/log?session=&limit= — the history window the graph draws."""
+    from longrun.core import repogit
+    target = _git_target((qs or {}).get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "commits": [], "error": target.get("error") or "not a git repository"}
+    return repogit.log(target["root"], limit=_int((qs or {}).get("limit"), repogit.MAX_LOG))
+
+
+def git_stage(body) -> dict:
+    """POST /api/git/stage {session, paths, unstage?} — stage or take back out."""
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    return repogit.stage(target["root"], b.get("paths"), unstage=b.get("unstage") is True)
+
+
+def git_discard(body) -> dict:
+    """POST /api/git/discard {session, paths} — throw the working-tree change away."""
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    return repogit.discard(target["root"], b.get("paths"))
+
+
+def git_commit(body) -> dict:
+    """POST /api/git/commit {session, message} — commit the index."""
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.commit(target["root"], b.get("message"))
+    if res.get("ok"):
+        _publish("git.commit", session=b.get("session"), sha=res.get("sha"),
+                 subject=res.get("subject"), root=target.get("root"))
+    return res
 
 
 def artifacts_list(qs=None) -> dict:

@@ -2554,23 +2554,20 @@ def _parse_changelog(text):
 def _git_log(repo):
     """The last commits as `{sha, subject, date}`, plus the HEAD one.
 
+    One git reader in the codebase — `core/repogit.log` owns the subprocess (the
+    Source Control panel's reader); this adapter keeps the changelog's own
+    `{sha, date, subject}` contract: a SHORT sha and a `YYYY-MM-DD` date.
     Best-effort: a checkout without git, or a package install, simply has no
     history — the reader shows the changelog path and stops. Never raises.
     """
+    from longrun.core import repogit
     try:
-        out = subprocess.run(
-            ["git", "-C", repo, "log", "-n", str(_CHANGELOG_COMMITS),
-             "--pretty=%h\x1f%ad\x1f%s", "--date=short"],
-            capture_output=True, text=True, timeout=5).stdout
+        rows = repogit.log(repo, limit=_CHANGELOG_COMMITS).get("commits") or []
     except Exception:  # noqa: BLE001 — no git / no repo is data, not a crash
         return []
-    rows = []
-    for line in (out or "").splitlines():
-        parts = line.split("\x1f")
-        if len(parts) != 3:
-            continue
-        rows.append({"sha": parts[0], "date": parts[1], "subject": parts[2]})
-    return rows
+    return [{"sha": row.get("short") or row.get("sha", "")[:7],
+             "date": str(row.get("date") or "")[:10],
+             "subject": row.get("subject") or ""} for row in rows]
 
 
 def changelog_payload():
