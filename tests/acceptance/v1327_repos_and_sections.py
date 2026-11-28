@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""v1327 — the Source Control panel's Repositories list (many checkouts, one panel).
+
+Operator: *"anche repositories va aperto ci possono essere piu repositories nel
+workspace, magari annidate … se cambio repository al click tutto il resto dei changes
+si aggiorna a quel repository … nel caso di nested, se sono in parallelo possiamo
+avere changes multipli … la commit history … deve essere menu collassabile … se
+clicco su un commit deve aprirmi i file modificati e se clicco sui file nell'history
+devo vedere il diff panel"*.
+
+Pins:
+  * `repogit.repos` discovers the workspace repo AND its nested ones (bounded depth,
+    skipped folders), each row carrying a cheap outline (branch / ahead / changes);
+  * `_git_target(session, repo)` accepts a discovered root and REFUSES anything
+    outside the session workspace;
+  * every git route forwards `repo`; the WebUI sends it on every call;
+  * the panel is three collapsible sections and the Graph is ALWAYS rendered;
+  * a commit row opens its files nested under it; a file row opens the diff;
+  * the commit-box ✨ has a real target (30px / 20px glyph).
+
+Deterministic, no server, no network.
+Run: python3 tests/acceptance/v1327_repos_and_sections.py
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="sf-v1327-")
+for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
+    os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
+for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR"):
+    os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
+os.makedirs(os.environ["LONGRUN_DATA_DIR"], exist_ok=True)
+sys.path.insert(0, os.path.join(REPO, "src"))
+
+from longrun.core import repogit as G          # noqa: E402
+from longrun.core import api_v02 as A          # noqa: E402
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
+
+
+def sh(*argv, cwd):
+    return subprocess.run(["git"] + list(argv), cwd=cwd, capture_output=True, text=True)
+
+
+def mkrepo(path, commit=True):
+    os.makedirs(path, exist_ok=True)
+    sh("init", "-q", "-b", "main", cwd=path)
+    sh("config", "user.email", "v1327@example.com", cwd=path)
+    sh("config", "user.name", "v1327", cwd=path)
+    sh("config", "commit.gpgsign", "false", cwd=path)
+    if commit:
+        with open(os.path.join(path, "a.txt"), "w", encoding="utf-8") as f:
+            f.write("one\n")
+        sh("add", "-A", cwd=path)
+        sh("commit", "-qm", "first", cwd=path)
+    return path
+
+
+WS = os.path.join(TMP, "ws")
+main = mkrepo(WS)
+nested = mkrepo(os.path.join(WS, "src", "Matrix"))
+deep_ok = mkrepo(os.path.join(WS, "tools", "inner"))          # depth 2 → found
+deep_skip = mkrepo(os.path.join(WS, "a", "b", "c", "deep"))    # depth 4 → pruned
+venv = mkrepo(os.path.join(WS, ".venv", "lib"))                # skipped folder
+outside = mkrepo(os.path.join(TMP, "outside-repo"))
+with open(os.path.join(nested, "work.txt"), "w", encoding="utf-8") as f:
+    f.write("dirty\n")
+with open(os.path.join(main, "main.txt"), "w", encoding="utf-8") as f:
+    f.write("dirty\n")
+
+# --- 1. discovery -------------------------------------------------------------
+found = G.repos(WS)
+paths = [r["path"] for r in found["repos"]]
+real = {os.path.realpath(p) for p in paths}
+check("repos: the workspace repository comes first",
+      os.path.realpath(paths[0]) == os.path.realpath(main), paths[0])
+check("repos: a NESTED repository is discovered (and flagged nested)",
+      os.path.realpath(nested) in real
+      and any(os.path.realpath(r["path"]) == os.path.realpath(nested) and r["nested"]
+              for r in found["repos"]), str(paths))
+check("repos: depth 2 is still inside the scan", os.path.realpath(deep_ok) in real)
+check("repos: depth 4 is OUTSIDE the scan (bounded)", os.path.realpath(deep_skip) not in real)
+check("repos: a repo inside .venv is not listed", os.path.realpath(venv) not in real)
+check("repos: a repository OUTSIDE the workspace is never listed",
+      os.path.realpath(outside) not in real)
+row_main = next(r for r in found["repos"] if os.path.realpath(r["path"]) == os.path.realpath(main))
+row_nested = next(r for r in found["repos"] if os.path.realpath(r["path"]) == os.path.realpath(nested))
+check("repos: each row carries branch + change count (the list is readable before a click)",
+      row_main["branch"] == "main" and row_main["changes"] >= 1
+      and row_nested["branch"] == "main" and row_nested["changes"] == 1,
+      "%s/%s" % (row_main.get("changes"), row_nested.get("changes")))
+check("repos: the scan is capped", len(found["repos"]) <= G._REPO_LIMIT)
+
+# --- 2. outline ----------------------------------------------------------------
+out = G.outline(nested)
+check("outline: one status answers branch + counts + the change total",
+      out["ok"] and out["branch"] == "main" and out["counts"]["untracked"] == 1
+      and out["changes"] == 1, str(out)[:200])
+check("outline: a folder that is not a repo answers ok=False",
+      G.outline(TMP).get("ok") is False)
+
+# --- 3. the repo selector is fenced -------------------------------------------
+A._session_ws = lambda sid: (WS, None)
+t_main = A._git_target("s")
+t_nested = A._git_target("s", nested)
+check("target: no repo resolves like before (the workspace repo)",
+      t_main.get("is_repo") is True and t_main.get("target") == "workspace",
+      str(t_main)[:160])
+check("target: a discovered root is accepted and named `selected`",
+      t_nested.get("is_repo") is True and t_nested.get("target") == "selected"
+      and os.path.realpath(t_nested["root"]) == os.path.realpath(nested),
+      str(t_nested)[:200])
+refused = A._git_target("s", outside)
+check("target: a repository OUTSIDE the session workspace is refused",
+      refused.get("is_repo") is False and refused.get("target") == "refused"
+      and "outside" in (refused.get("error") or ""), str(refused)[:200])
+check("target: a plain folder is refused (not a repo)",
+      A._git_target("s", TMP).get("is_repo") is False)
+
+# --- 4. handlers honour `repo` -------------------------------------------------
+st_nested = A.git_status({"session": "s", "repo": nested})
+check("handler status: reads the SELECTED repository",
+      st_nested.get("ok") is True
+      and os.path.realpath(st_nested.get("root") or "") == os.path.realpath(nested)
+      and st_nested.get("target") == "selected", str(st_nested.get("root")))
+check("handler log: the selected repo's history",
+      A.git_log({"session": "s", "repo": nested, "limit": 5}).get("ok") is True)
+check("handler branches: the selected repo's branches",
+      any(b["current"] for b in (A.git_branches({"session": "s", "repo": nested})
+                                 .get("branches") or [])))
+rp = A.git_repos({"session": "s"})
+check("handler repos: the list answers the same rows",
+      rp.get("ok") and any(os.path.realpath(r["path"]) == os.path.realpath(nested)
+                           for r in rp.get("repos") or []), str(rp)[:160])
+check("handler repos: refusing an outside repo never opens it",
+      A.git_status({"session": "s", "repo": outside}).get("ok") is False)
+
+api_src = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"), encoding="utf-8").read()
+check("api: the repos route exists", '"/api/git/repos"' in api_src)
+check("api: every git handler passes the selected repo",
+      api_src.count('_git_target(b.get("session"), b.get("repo"))') >= 9
+      and api_src.count('_git_target(q.get("session"), q.get("repo"))') >= 5)
+
+# --- 5. the WebUI: sections, repo switch, commit -> files -> diff --------------
+ui = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+pins = [
+    ("the section renderer", "function _gitSecHtml(key, title, count, body)"),
+    ("the Repositories section", '"repos", "Repositories"'),
+    ("the Changes section", '"changes", "Changes"'),
+    ("the Graph section", '"graph", "Graph"'),
+    ("the section state is persisted", 'localStorage.setItem("sf_git_sec"'),
+    ("the repo switch", "function _gitSetRepo(path)"),
+    ("a repo row is clickable", 'data-git-repo="' + "' + _attr(r.path)"),
+    ("the repo row handler", 'p.querySelectorAll("[data-git-repo]")'),
+    ("every POST names the repo", "function _gitBody(extra)"),
+    ("every GET names the repo", "function _gitQ(sid)"),
+    ("the graph is ALWAYS rendered (no wide-only gate)",
+     'p.classList.contains("wide")'),
+    ("a commit expands its files UNDER the row",
+     "row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml() : h"),
+    ("the files block is nested", 'class="gitcfiles"'),
+    ("a file row opens the diff", "data-git-cfile="),
+    ("a commit row is keyboard reachable", 'row.onkeydown = ev =>'),
+    ("the sparkle has a 30px target", ".gitsc .gen-bar .gen-spark { width: 30px"),
+    ("the sparkle glyph is 20px", ".gitsc .gen-bar .gen-spark svg { width: 20px; height: 20px; }"),
+]
+for label, needle in pins:
+    present = needle in ui
+    if label.startswith("the graph is ALWAYS"):
+        present = not present          # the WIDE-ONLY gate must be GONE
+    check("ui: " + label, present, needle)
+
+# The git slice must never build a query/body without the repo.
+_slice = ui[ui.index("const GIT_STATE"):ui.index("async function approveDiff")]
+check("ui: no query is built with a bare `session=` (only _gitQ does)",
+      _slice.count('"session=" + encodeURIComponent(_gitSession())') == 0
+      and '"session=" + sid' in _slice)
+check("ui: _gitQ is used by every GET of the panel", _slice.count("_gitQ(") >= 4,
+      "count=%d" % _slice.count("_gitQ("))
+check("ui: _gitBody is used by every write of the panel", _slice.count("_gitBody(") >= 8,
+      "count=%d" % _slice.count("_gitBody("))
+
+failed = [i for i, ok in enumerate(results) if not ok]
+print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
+sys.exit(1 if failed else 0)

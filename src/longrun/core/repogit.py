@@ -99,6 +99,112 @@ def resolve(workspace, fallback_root=None):
             "error": "not a git repository: %s" % (workspace or fallback_root or "(no folder)")}
 
 
+# -------------------------------------------------------------------- discovery
+
+#: How deep the workspace scan looks for nested repositories (Trae's
+#: `git.repositoryScanMaxDepth` equivalent: `src/Matrix` is depth 2).
+_REPO_SCAN_MAX_DEPTH = 3
+#: Folders a repository scan never enters (VCS internals, dependency trees, build
+#: output, caches, the harness's own working memory). A repo nested in one of these
+#: is not a repository the operator is working on.
+_REPO_SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv",
+                   "venv", ".mypy_cache", ".pytest_cache", "build", "dist",
+                   "target", ".next", ".cache", ".idea", ".agent", "data"}
+#: The panel lists at most this many repositories (a bounded answer, always).
+_REPO_LIMIT = 12
+
+
+def outline(repo):
+    """One cheap `git status`: branch, upstream, ahead/behind and the change count.
+
+    The Repositories list needs a number per repository; a full `status()` (two
+    `--numstat` runs) per row would be a scan. This is ONE subprocess, no counts
+    per file.
+    """
+    r = _run(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--branch"])
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git status failed"}
+    branch, upstream, ahead, behind, detached = "", "", 0, 0, False
+    staged = unstaged = untracked = conflicted = 0
+    parts = (r["out"] or "").split("\0")
+    for entry in parts:
+        if not entry:
+            continue
+        if entry.startswith("## "):
+            branch, upstream, ahead, behind, detached = _parse_branch(entry[3:])
+            continue
+        xy = entry[:2]
+        if xy == "??":
+            untracked += 1
+        elif xy == "!!":
+            continue
+        elif "U" in xy or xy in ("AA", "DD"):
+            conflicted += 1
+        else:
+            if xy[0] != " ":
+                staged += 1
+            if xy[1] != " ":
+                unstaged += 1
+    return {"ok": True, "branch": branch, "upstream": upstream, "ahead": ahead,
+            "behind": behind, "detached": detached,
+            "counts": {"staged": staged, "unstaged": unstaged, "untracked": untracked,
+                       "conflicted": conflicted},
+            "changes": staged + unstaged + untracked + conflicted}
+
+
+def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
+          limit=_REPO_LIMIT):
+    """Every repository the panel can show for this workspace, the main one first.
+
+    Trae's Source Control lists a Repositories section because one workspace can
+    hold several checkouts: the main one and the NESTED ones (`src/Matrix` has its
+    own `.git`). Discovery is bounded (depth, skipped folders, a row cap) and every
+    row carries the cheap `outline`, so the list says which repo has changes before
+    the operator clicks. `workspace` is the fence: a repo outside it is never
+    listed, and `_git_target` re-checks it on every route.
+    """
+    ws = os.path.realpath(str(workspace)) if workspace else ""
+    found, seen = [], set()
+
+    def add(path):
+        root = toplevel(path)
+        if not root:
+            return
+        real = os.path.realpath(root)
+        if real in seen:
+            return
+        seen.add(real)
+        found.append(real)
+
+    add(ws or fallback_root or "")
+    if fallback_root:
+        add(fallback_root)
+    if ws and os.path.isdir(ws) and len(found) < limit:
+        for dirpath, dirnames, _files in os.walk(ws):
+            rel = os.path.relpath(dirpath, ws)
+            depth = 0 if rel == "." else rel.count(os.sep) + 1
+            dirnames[:] = sorted(d for d in dirnames if d not in _REPO_SKIP_DIRS)
+            if dirpath != ws and os.path.isdir(os.path.join(dirpath, ".git")):
+                add(dirpath)
+                dirnames[:] = []       # a nested repo's own subtrees belong to it
+            if depth + 1 >= max_depth:
+                dirnames[:] = []
+            if len(found) >= limit:
+                break
+    rows = []
+    for root in found[:limit]:
+        info = outline(root)
+        rows.append({"path": root, "name": os.path.basename(root.rstrip(os.sep)) or root,
+                     "nested": bool(os.path.realpath(root) != os.path.realpath(ws)),
+                     "workspace": ws, "branch": info.get("branch", ""),
+                     "upstream": info.get("upstream", ""),
+                     "ahead": info.get("ahead", 0), "behind": info.get("behind", 0),
+                     "counts": info.get("counts", {}),
+                     "changes": info.get("changes", 0),
+                     "error": info.get("error") if not info.get("ok") else None})
+    return {"ok": True, "workspace": ws, "repos": rows}
+
+
 # ---------------------------------------------------------------------- guard
 
 def _safe_paths(root, paths):
@@ -178,15 +284,16 @@ def _circle(repo, rng, limit=_OUTGOING_LIMIT):
     what was waiting to be pushed).
     """
     n = max(1, min(_int(limit, _OUTGOING_LIMIT) or _OUTGOING_LIMIT, _OUTGOING_LIMIT))
-    r = _run(repo, ["log", "-n", str(n), "--pretty=format:%h%x1f%s%x1f%an%x1f%aI", rng])
+    r = _run(repo, ["log", "-n", str(n), "--pretty=format:%H%x1f%h%x1f%s%x1f%an%x1f%aI", rng])
     if not r["ok"]:
         return []
     out = []
     for line in (r["out"] or "").splitlines():
         bits = line.split("\x1f")
-        if len(bits) < 4:
+        if len(bits) < 5:
             continue
-        out.append({"short": bits[0], "subject": bits[1], "author": bits[2], "date": bits[3]})
+        out.append({"sha": bits[0], "short": bits[1], "subject": bits[2],
+                    "author": bits[3], "date": bits[4]})
     return out
 
 
