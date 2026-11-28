@@ -1109,11 +1109,14 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   act), then **Repositories**, then **Graph**:
   a **Repositories** list of every checkout the workspace holds (the harness one plus
   the NESTED ones, e.g. `src/Matrix`) with a CHECKBOX per row, branch/ahead/change-count;
-  ticking several checkboxes renders one Changes group per checkout (each naming its own
-  repository, its own commit box and its own file lists), the unticked row's click selects
-  that one alone, and the FIRST ticked one feeds the Graph and the rail badge; the status
-  list (staged/unstaged/untracked/conflicted counts + branch) with ONE caption per list
-  and none when a repo has a single list (the section header already counts it),
+   ticking several checkboxes renders one Changes group per checkout (each naming its own
+    repository, its own commit box and its own nested collapsible **Changes N** with the file
+    rows), the unticked row's click selects that one alone, and the FIRST ticked one feeds the
+    Graph and the rail badge; the status list (staged/unstaged/untracked/conflicted counts +
+    branch) with ONE caption per list and none when a repo has a single list (the section
+    header already counts it), and the group's Fetch/Pull/Push/Amend/Reload verbs are NAMED
+    ICONS in its head row (one vocabulary with the rest of the panel — the tooltip is the
+    aria-label, never a second text button),
   a **to sync** section listing the outgoing and incoming COMMITS (a bare "5 to sync"
   named none of them) and ONE **Sync** act over them (fetch → pull when behind → push
   when ahead; **Publish** with no upstream; a diverged branch stops it, never merged),

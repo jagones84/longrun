@@ -2453,10 +2453,9 @@
   .gitsc .git-sync-n { font-family: var(--mono); font-weight: 500; opacity: .85; }
   .gitsc .git-sync-chip { color: var(--dim); }
   @media (prefers-reduced-motion: reduce) { .gitsc .git-sync.busy { animation: none; } }
-  /* The network/rewrite toolbar (fetch · pull · push · amend). It WRAPS rather than
-     clipping a button: an unreachable control is worse than a second row. */
-  .gitsc .git-acts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .gitsc .git-tool { height: 22px; padding: 0 7px; font-size: 11px; white-space: nowrap; }
+  /* The network/rewrite verbs are icons in the group head (see `_gitIcon`). */
+  .gitsc .git-ic { width: 22px; height: 22px; padding: 0; display: inline-flex;
+    align-items: center; justify-content: center; }
   .gitsc .git-msghd { display: flex; align-items: center; gap: 6px; }
   .gitsc .git-tag { display: flex; align-items: center; gap: 6px; padding: 1px 4px;
     border-radius: 6px; font-size: 11px; }
@@ -2481,11 +2480,24 @@
   .gitsc .gitgrp + .gitgrp { border-top: 1px dashed var(--line); padding-top: 9px; }
   .gitsc .gitgrp-nm { font-weight: 600; max-width: 40%; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; }
+  /* The nested per-repository disclosure (Trae's "Changes 9" under each checkout):
+     the files live here, indented one level, never loose under the commit box. */
+  .gitsc .gfld { margin-top: 2px; }
+  .gitsc .gfld-h { display: flex; align-items: center; gap: 6px; padding: 3px 2px;
+    cursor: pointer; list-style: none; user-select: none; }
+  .gitsc .gfld-t { font-size: 11.5px; font-weight: 600; color: var(--txt); }
+  .gitsc .gfld-b { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 18px; }
   /* 2026-11-28: the panel is THREE collapsible sections (the Trae/GitLens
      anatomy): Repositories → Changes → Graph. `<details>` is the disclosure, so
      the open state is native and keyboard-reachable; tokens only. */
   .gitsc .gsec { border: 0; border-radius: 0; background: transparent; }
   .gitsc .gsec + .gsec { border-top: 1px solid var(--line); }
+  /* ONE chevron: the summary's native marker is suppressed in every engine (the
+     Chrome `display:flex` path still paints `::marker`, which is why the operator
+     saw two arrows). The drawn `.gsec-chev` is the only one. */
+  .gitsc summary { list-style: none; }
+  .gitsc summary::-webkit-details-marker { display: none; }
+  .gitsc summary::marker { content: ""; }
   .gitsc .gsec-h { display: flex; align-items: center; gap: 6px; padding: 6px 2px 5px;
     cursor: pointer; list-style: none; user-select: none; }
   .gitsc .gsec-h::-webkit-details-marker { display: none; }
@@ -11204,10 +11216,10 @@ async function loadRulesPanel() {
   // JAG-2.8: show global and project Global_rules.md / Project_rules.md as read-only reference —
   // they apply to this session but are edited in Settings > Rules.
   if (d.global && d.global.path) {
-    rows.push(_rulesRefRow("global", "global rules", d.global));
+    rows.push(_rulesRefRow("global", "global rules", d.global, "", d.workspace));
   }
   if (d.project && d.project.path) {
-    rows.push(_rulesRefRow("project", "project rules", d.project, d.workspace));
+    rows.push(_rulesRefRow("project", "project rules", d.project, d.workspace, d.workspace));
   }
   box.innerHTML = rows.join("");
   // ROUND 177: one link per loaded project rule file — the click opens the REAL file in
@@ -11236,7 +11248,7 @@ async function loadRulesPanel() {
    of the project rules folders is loaded (Trae parity), so the row is a LIST of links,
    one per file, and a click opens it in the editor. Edited in the code editor, not in a
    second textarea that would only own one of the files. */
-function _rulesRefRow(kind, label, src, wsBase) {
+function _rulesRefRow(kind, label, src, wsBase, reachBase) {
   const id = "rule_" + kind;
   const chars = src.chars || 0;
   const ok = src.exists && chars > 0;
@@ -11249,6 +11261,11 @@ function _rulesRefRow(kind, label, src, wsBase) {
     // (optional). Keep rendering folders supplied by the rules API so this panel
     // stays aligned with the resolver if its presentation changes.
     const base = String(wsBase || "").replace(/\/+$/, "");
+    const reach = String(reachBase || wsBase || "").replace(/\/+$/, "");
+    // A folder is a LINK only when the editor tree can reveal it: the tree is rooted
+    // at the session workspace, so `~/.longrun/config` used to look clickable and do
+    // nothing. Outside the workspace the line is plain text (the FILE row still opens).
+    const inTree = d => !reach || d === reach || d.startsWith(reach + "/");
     const short = p => {
       const s = String(p || "");
       if (!s) return "";
@@ -11263,9 +11280,12 @@ function _rulesRefRow(kind, label, src, wsBase) {
     return '<details class="rulesrc" open>'
       + '<summary><b>' + esc(label) + '</b><span class="rbadge' + (rows.length ? " ok" : "") + '">'
       + esc(rows.length + (rows.length === 1 ? " file" : " files") + " · " + _kb(chars)) + '</span></summary>'
-      + dirs.map(d => '<div class="rpath" title="' + esc(d) + '">'
-          + '<button type="button" class="lnk" data-rulesdir="' + _attr(d) + '" '
-          + 'title="open the rules folder in the editor">' + esc(short(d)) + '</button></div>').join("")
+      + dirs.map(d => (inTree(d)
+          ? '<div class="rpath" title="' + esc(d) + '">'
+            + '<button type="button" class="lnk" data-rulesdir="' + _attr(d) + '" '
+            + 'title="open the rules folder in the editor">' + esc(short(d)) + '</button></div>'
+          : '<div class="rpath" title="' + esc(d) + ' — outside the session workspace, the editor tree cannot show it">'
+            + '<span>' + esc(short(d)) + '</span></div>')).join("")
       + '<div class="rlist">' + rows.map(r =>
           '<button type="button" class="rfile" data-rulepath="' + _attr(r.path) + '" '
           + 'title="open ' + _attr(r.path) + ' in the editor">'
@@ -23787,6 +23807,20 @@ function _gitChip(st) {
   return '<span class="gitchip g-' + (/^[A-Z]$/.test(s) ? s : "X") + '" title="' + _attr(s) + '">'
     + esc(s) + "</span>";
 }
+/* The panel's verb icons: stroke SVGs on `currentColor`, one vocabulary with the
+   rail (a bare emoji is not a control — every one carries aria-label + title). */
+function _gitIcon(name) {
+  const P = {
+    fetch: '<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/>',
+    pull: '<path d="M12 4v11"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4 20h16"/>',
+    push: '<path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 20h16"/>',
+    amend: '<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m13.5 6.5 3 3"/>',
+    reload: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>',
+  };
+  return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"'
+    + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
+    + ' focusable="false">' + (P[name] || "") + "</svg>";
+}
 function _gitRow(r, kind, repo) {
   const path = String(r.path || "");
   const i = path.lastIndexOf("/");
@@ -23875,6 +23909,8 @@ function _gitGroupHtml(g, multi) {
       + (publish ? "Publish" : "Sync") + syncCount + "</button>"
     : "";
   const pushLabel = st.upstream ? "Push" : "Publish";
+  // The verbs are ICONS in the group's head row, like the rest of the panel's
+  // controls (Trae / GitLens): one vocabulary, every icon named by its title.
   let html = '<div class="gitgrp" data-grp="' + _attr(repo) + '">'
     + '<div class="git-top">'
     + (multi ? '<span class="gitgrp-nm" title="' + _attr(repo) + '">' + esc(g.name) + "</span>" : "")
@@ -23883,7 +23919,22 @@ function _gitGroupHtml(g, multi) {
     + ' — ' + esc(branch) + ' · click to switch or create a branch">'
     + esc(branch) + '<span aria-hidden="true">▾</span></button>'
     + syncBtn + '<span class="u-f1"></span>'
-    + '<button class="ghost gita" data-git-reload="1" aria-label="re-read git status" title="re-read git status">⟳</button>'
+    + '<button class="ghost gita git-ic" data-git-fetch="1" data-repo="' + _attr(repo)
+    + '" aria-label="fetch from the remote" title="fetch — refresh the remote-tracking refs, change nothing local">'
+    + _gitIcon("fetch") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-pull="1" data-repo="' + _attr(repo)
+    + '" aria-label="pull fast-forward from the upstream" title="pull — fast-forward this branch from its upstream (never a merge)">'
+    + _gitIcon("pull") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-push="1" data-repo="' + _attr(repo)
+    + '" aria-label="' + _attr(pushLabel.toLowerCase() + " this branch") + '" title="'
+    + _attr(st.upstream ? "push — send this branch to " + st.upstream
+                        : "publish — push this branch and set its upstream") + '">'
+    + _gitIcon("push") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-amend="1" data-repo="' + _attr(repo)
+    + '" aria-label="amend the last commit" title="amend — fold the staged changes into the last commit (a typed message replaces it; empty keeps it)">'
+    + _gitIcon("amend") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-reload="1" data-repo="' + _attr(repo)
+    + '" aria-label="re-read git status" title="re-read git status">' + _gitIcon("reload") + "</button>"
     + "</div>"
     + '<div class="git-cbox">'
     + '<div class="git-msghd"><span class="git-cap">commit message</span>'
@@ -23897,16 +23948,6 @@ function _gitGroupHtml(g, multi) {
     + '<button class="ghost git-commitmore" data-git-commitmenu="1" data-repo="' + _attr(repo)
     + '" aria-label="more commit actions" title="commit · amend · push · sync">▾</button>'
     + "</div></div>"
-    + '<div class="git-acts">'
-    + '<button class="ghost git-tool" data-git-fetch="1" data-repo="' + _attr(repo) + '" aria-label="fetch from the remote" title="fetch — refresh the remote-tracking refs, change nothing local">Fetch</button>'
-    + '<button class="ghost git-tool" data-git-pull="1" data-repo="' + _attr(repo) + '" aria-label="pull fast-forward from the upstream" title="pull — fast-forward this branch from its upstream (never a merge)">Pull</button>'
-    + '<button class="ghost git-tool" data-git-push="1" data-repo="' + _attr(repo) + '" aria-label="'
-    + _attr(pushLabel.toLowerCase() + " this branch") + '" title="'
-    + _attr(st.upstream ? "push — send this branch to " + st.upstream
-                        : "publish — push this branch and set its upstream") + '">' + pushLabel + "</button>"
-    + '<span class="u-f1"></span>'
-    + '<button class="ghost git-tool" data-git-amend="1" data-repo="' + _attr(repo) + '" aria-label="amend the last commit" title="amend — fold the staged changes into the last commit (a typed message replaces it; empty keeps it)">Amend</button>'
-    + "</div>"
     + _gitToSyncHtml(st, repo);
   // The files: ONE list needs no caption (the section header already counts it);
   // several lists are separated by their own caption — never two headers for one.
@@ -23914,13 +23955,27 @@ function _gitGroupHtml(g, multi) {
   if (conflicts.length) lists.push(["conflicts", conflicts, "changes"]);
   if (staged.length) lists.push(["staged", staged, "staged"]);
   if (changes.length) lists.push(["changes", changes, "changes"]);
-  if (!lists.length) html += '<div class="remaining">working tree clean</div>';
-  else if (lists.length === 1) html += lists[0][1].map(r => _gitRow(r, lists[0][2], repo)).join("");
-  else html += lists.map(it => '<div class="git-cap">' + it[0] + " · " + it[1].length + "</div>"
-    + it[1].map(r => _gitRow(r, it[2], repo)).join("")).join("");
+  // Trae nests ONE collapsible "Changes" under each repository: its files live
+  // there — never loose at the bottom of the group.
+  html += _gitFilesHtml(repo, lists, n);
   html += '<div class="remaining git-scope" title="which repository this group reads">'
     + esc(st.root || repo) + (st.target === "fallback" ? " · harness checkout" : "") + "</div>";
   return html + "</div>";
+}
+/* The files of one repository under its OWN collapsible "Changes" (Trae's nested
+   disclosure): open by default, state persisted with the panel's other sections. */
+function _gitFilesHtml(repo, lists, n) {
+  const key = "files|" + repo;
+  const open = GIT_STATE.open[key] !== false;
+  let body;
+  if (!lists.length) body = '<div class="remaining">working tree clean</div>';
+  else if (lists.length === 1) body = lists[0][1].map(r => _gitRow(r, lists[0][2], repo)).join("");
+  else body = lists.map(it => '<div class="git-cap">' + it[0] + " · " + it[1].length + "</div>"
+    + it[1].map(r => _gitRow(r, it[2], repo)).join("")).join("");
+  return '<details class="gfld" data-git-sec="' + _attr(key) + '"' + (open ? " open" : "") + ">"
+    + '<summary class="gfld-h"><span class="gsec-chev" aria-hidden="true"></span>'
+    + '<span class="gfld-t">Changes</span><span class="gsec-n">' + n + "</span></summary>"
+    + '<div class="gfld-b">' + body + "</div></details>";
 }
 function _gitRender() {
   const p = _gitPanel();
@@ -23940,9 +23995,11 @@ function _gitRender() {
   });
   const nCommits = ((GIT_STATE.log && GIT_STATE.log.commits) || []).length;
   // Trae's order: Changes on top (the act), then Repositories, then Graph. One
-  // `Changes` header — the lists inside carry no second "changes · N".
+  // `Changes` header — the lists inside carry no second "changes · N". With several
+  // repositories the COUNT lives in each group's nested "Changes"; the outer header
+  // would print the same number twice.
   let html = _gitSecHtml("changes", multi ? "Changes · " + groups.length + " repos" : "Changes",
-                         groups.length ? nChanges : "",
+                         multi ? "" : (groups.length ? nChanges : ""),
                          groups.length ? groups.map(g => _gitGroupHtml(g, multi)).join("")
                            : '<div class="remaining">' + esc(st.error || "not a git repository") + "</div>");
   html += _gitSecHtml("repos", "Repositories", repos.length ? repos.length : "", _gitReposHtml());
