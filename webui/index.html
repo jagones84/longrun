@@ -2399,10 +2399,11 @@
     border-left: 1px solid var(--line); background: var(--bg2);
     cursor: pointer; touch-action: none; }
   #diffMap[hidden] { display: none; }
-  #diffMap i { position: absolute; left: 1px; right: 1px; height: 2px; border-radius: 2px; }
-  #diffMap i.a { background: var(--ok); }
-  #diffMap i.d { background: var(--err); }
-  #diffMap i.v { background: var(--warn, #e0a03a); }
+  #diffMap i, #diffMap .dm-band { position: absolute; left: 2px; right: 2px;
+    border-radius: 1px; }
+  #diffMap .b-add { background: var(--ok); }
+  #diffMap .b-del { background: var(--err); }
+  #diffMap .b-chg { background: var(--warn, #e0a03a); }
   #diffMap .dm-thumb { position: absolute; left: 2px; right: 2px; min-height: 10px;
     border-radius: 4px; background: var(--line-2); opacity: .85; pointer-events: none; }
   /* 2026-11-20 (operator): an image the agent SHOWS is previewed INLINE (a medium box),
@@ -2471,8 +2472,9 @@
   /* 2026-11-28: the panel is THREE collapsible sections (the Trae/GitLens
      anatomy): Repositories → Changes → Graph. `<details>` is the disclosure, so
      the open state is native and keyboard-reachable; tokens only. */
-  .gitsc .gsec { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
-  .gitsc .gsec-h { display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  .gitsc .gsec { border: 0; border-radius: 0; background: transparent; }
+  .gitsc .gsec + .gsec { border-top: 1px solid var(--line); }
+  .gitsc .gsec-h { display: flex; align-items: center; gap: 6px; padding: 6px 2px 5px;
     cursor: pointer; list-style: none; user-select: none; }
   .gitsc .gsec-h::-webkit-details-marker { display: none; }
   .gitsc .gsec-chev { width: 10px; color: var(--muted); font-size: 9px; }
@@ -2483,12 +2485,11 @@
   .gitsc .gsec-n { min-width: 18px; padding: 0 6px; border-radius: 999px;
     background: var(--hover); color: var(--txt); font: 600 10.5px/16px var(--mono);
     text-align: center; }
-  .gitsc .gsec-b { display: flex; flex-direction: column; gap: 8px; padding: 8px;
-    border-top: 1px solid var(--line); }
+  .gitsc .gsec-b { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 10px; }
   /* Repositories: one row per checkout — name, branch, ahead/behind, change count.
      The selected row is the repo every other section reads. */
-  .gitsc .gitrepo { display: flex; align-items: center; gap: 8px; padding: 4px 6px;
-    min-height: 26px; border-radius: 7px; cursor: pointer; }
+  .gitsc .gitrepo { display: flex; align-items: center; gap: 8px; padding: 2px 6px;
+    min-height: 24px; border-radius: 7px; cursor: pointer; }
   .gitsc .gitrepo:hover { background: var(--hover); }
   .gitsc .gitrepo.cur { background: var(--sel); }
   .gitsc .gitrepo-ic { color: var(--acc); font-size: 11px; }
@@ -23535,16 +23536,37 @@ async function showDiff(path, at) {
 function _buildDiffMap() {
   const body = $("diffBody"), map = $("diffMap");
   if (!body || !map) return;
-  const total = body.scrollHeight || 1;
+  const total = Math.max(1, body.scrollHeight);
   const bt = body.getBoundingClientRect().top;
+  const rows = Array.from(body.querySelectorAll(".diffrow"));
+  // A changed REGION is ONE band, not one tick per line: a contiguous run of
+  // add/del/chg rows paints a single bar (green add, red delete, amber change),
+  // so the rail reads where the hunks are instead of a dashed column.
   const marks = [];
-  Array.from(body.querySelectorAll(".diffrow")).forEach(row => {
+  let band = null;
+  const flush = () => {
+    if (!band) return;
+    const top = 100 * band.top / total;
+    const hgt = Math.max(0.5, 100 * (band.bottom - band.top) / total);
+    marks.push('<i class="dm-band b-' + band.kind + '" style="top:' + top.toFixed(2)
+      + "%;height:" + hgt.toFixed(2) + '%"></i>');
+    band = null;
+  };
+  rows.forEach(row => {
     const m = /(?:^|\s)r-(add|del|chg)(?:\s|$)/.exec(row.className);
-    if (!m) return;
-    const off = row.getBoundingClientRect().top - bt + body.scrollTop;
-    marks.push('<i class="' + (m[1] === "add" ? "a" : m[1] === "del" ? "d" : "v") +
-               '" style="top:' + Math.max(0, Math.min(100, 100 * off / total)).toFixed(2) + '%"></i>');
+    const r = row.getBoundingClientRect();
+    if (!m) { flush(); return; }
+    const top = r.top - bt + body.scrollTop;
+    const kind = m[1] === "add" ? "add" : m[1] === "del" ? "del" : "chg";
+    if (band && Math.abs(band.bottom - top) < 1.5) {
+      band.bottom = top + r.height;
+      if (kind !== "add") band.kind = kind;      // a delete/change inside the run wins
+    } else {
+      flush();
+      band = { top: top, bottom: top + r.height, kind: kind };
+    }
   });
+  flush();
   map.innerHTML = marks.join("") + '<b class="dm-thumb"></b>';
   map.hidden = false;
   const thumb = map.querySelector(".dm-thumb");
@@ -23707,7 +23729,7 @@ function _gitSecHtml(key, title, count, body) {
     + '<summary class="gsec-h"><span class="gsec-chev" aria-hidden="true"></span>'
     + '<span class="gsec-t">' + esc(title) + "</span>"
     + (count != null && count !== "" ? '<span class="gsec-n">' + esc(String(count)) + "</span>" : "")
-    + "</summary><div class="gsec-b">" + body + "</div></details>";
+    + "</summary><div class='gsec-b'>" + body + "</div></details>";
 }
 function _gitChip(st) {
   const s = String(st || "M");
@@ -23783,6 +23805,14 @@ function _gitChangesHtml(st) {
     + syncBtn + '<span class="u-f1"></span>'
     + '<button class="ghost gita" data-git-reload="1" aria-label="re-read git status" title="re-read git status">⟳</button>'
     + "</div>"
+    + '<div class="git-cbox">'
+    + '<div class="git-msghd"><span class="git-cap">commit message</span>'
+    + '<span class="u-f1"></span><span id="gitMsgSpark" class="gitspark"></span></div>'
+    + '<textarea id="gitMsg" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
+    + _attr(branch) + '&quot;)"></textarea>'
+    + '<button class="git-commitbtn" id="gitCommitBtn" data-git-commit="1"'
+    + (n ? "" : " disabled") + ">" + (staged.length ? "Commit staged" : "Commit all") + "</button>"
+    + "</div>"
     + '<div class="git-acts">'
     + '<button class="ghost git-tool" data-git-fetch="1" aria-label="fetch from the remote" title="fetch — refresh the remote-tracking refs, change nothing local">Fetch</button>'
     + '<button class="ghost git-tool" data-git-pull="1" aria-label="pull fast-forward from the upstream" title="pull — fast-forward this branch from its upstream (never a merge)">Pull</button>'
@@ -23792,15 +23822,7 @@ function _gitChangesHtml(st) {
     + '<span class="u-f1"></span>'
     + '<button class="ghost git-tool" data-git-amend="1" aria-label="amend the last commit" title="amend — fold the staged changes into the last commit (a typed message replaces it; empty keeps it)">Amend</button>'
     + "</div>"
-    + _gitToSyncHtml(st)
-    + '<div class="git-cbox">'
-    + '<div class="git-msghd"><span class="git-cap">commit message</span>'
-    + '<span class="u-f1"></span><span id="gitMsgSpark" class="gitspark"></span></div>'
-    + '<textarea id="gitMsg" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
-    + _attr(branch) + '&quot;)"></textarea>'
-    + '<button class="git-commitbtn" id="gitCommitBtn" data-git-commit="1"'
-    + (n ? "" : " disabled") + ">" + (staged.length ? "Commit staged" : "Commit all") + "</button>"
-    + "</div>";
+    + _gitToSyncHtml(st);
   if (conflicts.length) {
     html += '<div class="git-cap">conflicts · ' + conflicts.length + "</div>"
       + conflicts.map(r => _gitRow(r, "changes")).join("");

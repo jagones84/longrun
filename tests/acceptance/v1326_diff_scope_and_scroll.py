@@ -154,6 +154,9 @@ check("ui: the stat click reads the ts the result painted",
 check("ui: one row renderer exists", "function _diffRowsHtml(rows)" in ui
       and ui.count("function _diffRowsHtml") == 1)
 check("ui: the rail draws a thumb", '<b class="dm-thumb">' in ui and ".dm-thumb" in ui)
+check("ui: the rail paints merged BANDS (add/del/chg), not one tick per row",
+      "dm-band b-" in ui and "b-add" in ui and "b-del" in ui and "b-chg" in ui
+      and "#diffMap .dm-band" in ui)
 check("ui: click AND drag jump (pointer events on the rail)",
       "map.onpointerdown" in ui and "map.onpointermove" in ui and "setPointerCapture" in ui)
 check("ui: the body's native bar is hidden (ONE bar in the diff)",

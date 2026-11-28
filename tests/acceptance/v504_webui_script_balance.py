@@ -11,7 +11,10 @@ Exit 0 = balanced, 1 = broken. Deterministic, stdlib only, no JS runtime needed.
 """
 import io
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PAIRS = {")": "(", "}": "{", "]": "["}
@@ -195,8 +198,41 @@ def check_file(path):
     return ok
 
 
+def node_parse(html):
+    """`node --check` every inline block — balance is NOT syntax.
+
+    2026-11-28: a stray quote (`<div class="gsec-b">` inside a "…" literal) kept
+    every bracket balanced and still killed the whole app on load. When node is
+    installed this is the real gate; without node the balance scan stays the only
+    check and says so.
+    """
+    node = shutil.which("node")
+    if not node:
+        print("note: node not installed — syntax check skipped (balance only)")
+        return True
+    ok = True
+    for idx, src in enumerate(inline_scripts(html)):
+        if len(src.strip()) < 200:
+            continue
+        fd, path = tempfile.mkstemp(suffix=".js")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(src)
+            p = subprocess.run([node, "--check", path], capture_output=True, text=True)
+            if p.returncode != 0:
+                ok = False
+                print("FAIL block %d: %s" % (idx, (p.stderr or "").strip().splitlines()[0:6]))
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+    return ok
+
+
 if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "webui", "index.html")
     good = check_file(target)
+    good = node_parse(io.open(target, encoding="utf-8").read()) and good
     print("OK balanced" if good else "BROKEN")
     sys.exit(0 if good else 1)

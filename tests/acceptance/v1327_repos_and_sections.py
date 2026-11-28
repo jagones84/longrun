@@ -187,6 +187,14 @@ check("ui: _gitQ is used by every GET of the panel", _slice.count("_gitQ(") >= 4
       "count=%d" % _slice.count("_gitQ("))
 check("ui: _gitBody is used by every write of the panel", _slice.count("_gitBody(") >= 8,
       "count=%d" % _slice.count("_gitBody("))
+# Trae's order inside Changes: the commit box sits ABOVE the verb row.
+_changes = ui[ui.index("function _gitChangesHtml"):ui.index("function _gitRender")]
+check("ui: the commit box precedes the Fetch/Pull/Push row (Trae's order)",
+      _changes.index('id="gitMsgSpark"') < _changes.index('data-git-fetch="1"'))
+check("ui: the signed-inline script PARSES (the freeze was a quote typo)",
+      "node_parse" in open(os.path.join(REPO, "tests", "acceptance",
+                                        "v504_webui_script_balance.py"),
+                           encoding="utf-8").read())
 
 failed = [i for i, ok in enumerate(results) if not ok]
 print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
