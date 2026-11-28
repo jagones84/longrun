@@ -1378,16 +1378,16 @@ def _fmt_todos(sid):
     parts = ["🗒 <b>Todos</b> · %d open / %d total" % (open_n, len(nodes))]
     for n in nodes:
         icon = _TODO_ICON.get(str(n.get("status") or ""), "⚪")
-        label = _esc(str(n.get("label") or "").strip())
-        nid = _esc(str(n.get("id") or ""))
+        label = _safe(str(n.get("label") or "").strip())
+        nid = _safe(str(n.get("id") or ""))
         indent = "└ " if n.get("parent") else ""
         item = "%s%s <b>%s</b>  %s" % (indent, icon, nid, label)
         why = _th.why_text(n)
         if why:
             if len(why) > 100:
-                item += "\n<blockquote expandable>%s</blockquote>" % _esc(why)
+                item += "\n<blockquote expandable>%s</blockquote>" % _safe(why)
             else:
-                item += "\n<i>↳ %s</i>" % _esc(why)
+                item += "\n<i>↳ %s</i>" % _safe(why)
         parts.append(item)
     # `_reply` splits on the blank line between items and never inside a tag.
     return "\n\n".join(parts)
@@ -1406,7 +1406,7 @@ def _fmt_context(st):
     detail = str(disp.get("detail") or "")
     return ("🧠 <b>context</b>\n<code>%s</code>%s"
             % (_esc(disp.get("meter") or "ctx n/d"),
-               ("\n<i>%s</i>" % _esc(detail)) if detail else ""))
+               ("\n<i>%s</i>" % _safe(detail)) if detail else ""))
 
 
 def _fmt_status(sid):
@@ -1826,9 +1826,9 @@ class _Live:
         # Telegram's "show more" instead of filling the chat.
         if len(body) > 160:
             text = ("⟡ <b>%s</b>\n<blockquote expandable>%s</blockquote>"
-                    % (_esc(kind), _esc(body[:_verbose_preview()])))
+                    % (_safe(kind), _safe(body[:_verbose_preview()])))
         else:
-            text = "⟡ <b>%s</b>\n<i>%s</i>" % (_esc(kind), _esc(body))
+            text = "⟡ <b>%s</b>\n<i>%s</i>" % (_safe(kind), _safe(body))
         self._send_extra(text)
 
     def _send_extra(self, text):
@@ -1934,6 +1934,39 @@ def _esc(text):
     return html.escape(str(text or ""), quote=False)
 
 
+#: Telegram auto-detects bare "domain-like" tokens and turns them into clickable
+#: `http://…` links. In a coding chat those tokens are NOT URLs — a tool name
+#: (`memory.store`, `self.tools`), a file (`10-skilltemp.md`, `matrix.py`) — because
+#: `.store`, `.tools`, `.md` and `.py` are real TLDs. The operator (2026-11-28):
+#: *"non sono link manco si aprono … se c'è un iperlink deve aprirsi altrimenti non
+#: è un iperlink."* Measured with `sendMessage`: a token inside `<code>`/`<pre>`
+#: gets NO `url` entity (Telegram does not linkify code), while a bare token does.
+#: So: a token with an EXPLICIT scheme becomes a REAL `<a>` (it opens); every other
+#: dotted token is wrapped in `<code>` and Telegram leaves it alone.
+_LINKY = re.compile(
+    r"https?://[^\s<>()\"]+"
+    r"|(?<![\w.-])[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+
+
+def _demote_links(src):
+    """Turn accidental auto-links into code; keep real (schemed) URLs clickable.
+
+    Single pass so an URL we just emitted as `<a href="…">` is never re-scanned
+    (which would corrupt the attribute). Input is expected already HTML-escaped.
+    """
+    def sub(m):
+        tok = m.group(0)
+        if tok.startswith("http://") or tok.startswith("https://"):
+            return '<a href="%s">%s</a>' % (tok.replace('"', "%22"), tok)
+        return "<code>%s</code>" % tok
+    return _LINKY.sub(sub, src)
+
+
+def _safe(text):
+    """Escaped message text with accidental auto-links demoted (see `_demote_links`)."""
+    return _demote_links(_esc(text))
+
+
 #: The model writes Markdown; Telegram HTML has no Markdown parser. These turn the
 #: common inline/block forms into real tags so the operator reads prose, not `**`
 #: and `##` junk in the middle of a sentence (reported 2026-11-28).
@@ -1983,6 +2016,9 @@ def _md_html(text):
     src = _MD_STRIKE.sub(r"<s>\1</s>", src)
     src = _MD_ITALIC.sub(r"<i>\1</i>", src)
     src = _MD_ITALIC2.sub(r"<i>\1</i>", src)
+    # Neutralize accidental auto-links on the plain text (parked code/links are absent
+    # here, so their contents are never touched); a real schemed URL becomes a <a>.
+    src = _demote_links(src)
     for i, frag in enumerate(saved):
         src = src.replace("\x00%d\x00" % i, frag)
     return src
@@ -2113,9 +2149,9 @@ def _tool_card(tool, hint, state, detail, body):
     """
     head = {"call": "⚙", "ok": "✅", "fail": "❌"}.get(state, "⚙")
     meta = " · ".join(x for x in (hint, detail) if x)
-    text = "%s <b>%s</b>" % (head, _esc(tool))
+    text = "%s <b>%s</b>" % (head, _safe(tool))
     if meta:
-        text += " · <i>%s</i>" % _esc(meta)
+        text += " · <i>%s</i>" % _safe(meta)
     if body:
         text += "\n<blockquote expandable><pre>%s</pre></blockquote>" % _esc(body)
     return text
