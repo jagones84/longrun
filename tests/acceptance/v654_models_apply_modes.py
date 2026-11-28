@@ -64,7 +64,9 @@ check("A1 effort sits next to its checkbox in one row",
 check("A2 the bare .hrow wrapper is gone from that card",
       '<div class="hrow">' not in MODELS)
 check("A3 .hrow has a real gap, so generated fields never touch",
-      ".hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }" in UI)
+      # 2026-11-29: the gap tightened 10px 14px -> 8px 12px (operator: mobile "non e
+      # ottimizzato con spazi"). Still a real gap — the point of the pin holds.
+      ".hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }" in UI)
 
 # ---- B. how a control applies ------------------------------------------------
 check("B1 every instant picker carries the live chip",
