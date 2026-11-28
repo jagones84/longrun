@@ -496,6 +496,34 @@ check("sync: the diverged branch kept its local commit (never merged)",
 check("sync: an empty argument answers instead of raising",
       G.sync(os.path.join(TMP, "not-a-repo")).get("ok") is False)
 
+# --- 23b. the FULL commit message (the hover card reads it) ------------------
+# Operator: *"passando il mouse sul commit deve vedere tutto il testo del commit"*.
+# `%b` is multi-line, so the log is split on a RECORD separator (`\x1e`), never line
+# by line — one commit with a body must not become extra rows.
+mr = os.path.join(TMP, "msg_repo")
+os.makedirs(mr)
+sh("init", "-q", "-b", "main", cwd=mr)
+sh("config", "user.email", "v1325@example.com", cwd=mr)
+sh("config", "user.name", "v1325", cwd=mr)
+sh("config", "commit.gpgsign", "false", cwd=mr)
+write(mr, "m.txt", "m\n")
+G.stage(mr, ["m.txt"])
+G.commit(mr, "feat: a subject line\n\n* first bullet\n* second bullet\n")
+mlog = G.log(mr)
+mtop = mlog["commits"][0]
+check("log: a multi-line commit keeps its BODY (record separator, not line parsing)",
+      mtop["subject"] == "feat: a subject line"
+      and "* first bullet" in mtop["body"] and "* second bullet" in mtop["body"],
+      str(mtop)[:240])
+check("log: the multi-line body does not split the commit into extra rows",
+      len(mlog["commits"]) == 1, str(len(mlog["commits"])))
+write(mr, "n.txt", "n\n")
+G.stage(mr, ["n.txt"])
+one = G.commit(mr, "one line")
+check("log: a one-line commit answers an empty body (the card hides that block)",
+      one.get("ok") is True and G.log(mr)["commits"][0]["body"] == "",
+      str(G.log(mr)["commits"][0])[:160])
+
 api_src = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"), encoding="utf-8").read()
 check("route: POST /api/git/sync is declared in the handler",
       '"/api/git/sync"' in api_src and "def git_sync(body)" in api_src)
@@ -543,6 +571,23 @@ pins = [
     ("the outgoing/incoming list", "function _gitToSyncHtml(st, repo)"),
     ("a commit row opens its files", "function _gitCommitRow(c, glyph, repo)"),
     ("the to-sync section is rendered", "_gitToSyncHtml(st, repo)"),
+    # The commit hover card: the WHOLE message, styled, pointer-transparent.
+    ("the hover card renderer", "function _gitTipShow(ev, row)"),
+    ("the hover card is bound on mouseenter", 'row.addEventListener("mouseenter"'),
+    ("the hover card shows the subject + body", "gittip-body"),
+    ("the hover card floats above the panel", "#gitTip { position: fixed"),
+    ("the hover card never takes the pointer", "pointer-events: none; }"),
+    # Trae-shaped card: relative age + absolute stamp, author avatar, sha footer.
+    ("the relative-age helper", "function _gitRel(iso)"),
+    ("the relative age reads like Trae", '" minutes ago"'),
+    ("the absolute stamp helper", "function _gitAbs(iso)"),
+    ("the header carries the author + when", "gittip-head"),
+    ("the short sha sits in the footer", "gittip-foot"),
+    # Positioned in LAYOUT px against the app's CSS zoom → never off-screen.
+    ("the card divides the viewport by the UI zoom", "const vw = window.innerWidth / z, vh = window.innerHeight / z;"),
+    ("the card clamps inside the viewport", "left = Math.max(8, Math.min(left, vw - w - 8));"),
+    # Typography: the rail row is NOT the largest text (chat is 12.5px).
+    ("the session row font is 12px", "white-space: nowrap; font-size: 12px; font-weight: 500; }"),
     ("the rail counts unpushed commits", '(ahead ? " · ↑" + ahead : "")'),
     ("the sync button carries the count", '"git-sync-n"'),
 ]
