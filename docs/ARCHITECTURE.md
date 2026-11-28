@@ -356,7 +356,7 @@ and guessing. `util/runtree.py` is the read model over those stores, and
 
 | Subpackage | Modules |
 |---|---|
-| `core/` | `server.py`, `api_v02.py`, `httpapi.py`, `sse.py`, `events.py`, `forge.py`, `settings.py`, `diagnostics.py`, `configfiles.py`, `sidebar_order.py`, `matrix.py`, `homemove.py`, `market.py` (catalogue: skills · MCP · plugins · connectors, digest-gated, origin persisted with each install), `market_sync.py` (bulk import of the official MCP Registry and ClawHub into `data/market/imported.json`, as one background job the page polls; live remote search + import-one; each entry keeps the publisher's `homepage` and a 1200-char description cut on a word boundary — the detail dialog reads it whole), `market_taxonomy.py` (the curated macro-area vocabulary in `config/market_taxonomy.yaml`: a deterministic keyword classifier applied at sync time, no model, no network), `commands.py` (the operator's own `/` commands), `slash.py` (the ONE `/` catalogue: built-ins, user commands, installed plugins and the documents folders, served by `GET /api/slash`), `connectors.py` (an MCP preset plus the key NAMES it needs), `telegram/` (the Telegram channel: `client.py` a stdlib Bot API client, `binding.py` the persisted state `data/telegram.json`, `slash.py` the SERVER-SIDE `/` interpreter, `channel.py` the long-poll listener that turns a DM into a turn on the dedicated session `telegram`) |
+| `core/` | `server.py`, `api_v02.py`, `httpapi.py`, `sse.py`, `events.py`, `repogit.py` (the **Source Control** panel backend — the only git reader/writer: status with counts, one file's side-by-side diff with long unchanged runs collapsed to ONE skip row, the history window, stage/unstage/discard/commit/amend, branch list/switch, fetch/pull/push and tags; every browser path is confined to the repository root), `forge.py`, `settings.py`, `diagnostics.py`, `configfiles.py`, `sidebar_order.py`, `matrix.py`, `homemove.py`, `market.py` (catalogue: skills · MCP · plugins · connectors, digest-gated, origin persisted with each install), `market_sync.py` (bulk import of the official MCP Registry and ClawHub into `data/market/imported.json`, as one background job the page polls; live remote search + import-one; each entry keeps the publisher's `homepage` and a 1200-char description cut on a word boundary — the detail dialog reads it whole), `market_taxonomy.py` (the curated macro-area vocabulary in `config/market_taxonomy.yaml`: a deterministic keyword classifier applied at sync time, no model, no network), `commands.py` (the operator's own `/` commands), `slash.py` (the ONE `/` catalogue: built-ins, user commands, installed plugins and the documents folders, served by `GET /api/slash`), `connectors.py` (an MCP preset plus the key NAMES it needs), `telegram/` (the Telegram channel: `client.py` a stdlib Bot API client, `binding.py` the persisted state `data/telegram.json`, `slash.py` the SERVER-SIDE `/` interpreter, `channel.py` the long-poll listener that turns a DM into a turn on the dedicated session `telegram`) |
 | `agent/` | `agent.py`, `agents.py`, `subagent.py`, `bridge.py`, `agency.py`, `swarm.py`, `session_jobs.py`, `architect.py`, `acceptance.py`, `trace_policy.py` |
 | `orchestrate/` | `jobs.py`, `orchestration.py`, `teams.py`, `routines.py`, `roles.py` |
 | `plan/` | `taskgraph.py`, `keepgoing.py`, `goal.py`, `difficulty.py`, `bestofn.py`, `prm.py`, `heldout.py`, `verify.py`, `commitment.py` (repair/replan/abandon by damage depth, arXiv:2611.19663), `docs.py` (the `/plan` and `/spec` markdown documents under `<workspace>/.longrun/documents/`, with the plan-mode gate) |
@@ -1096,6 +1096,16 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   extension→language table as the editor dock (`webui/assets/filetypes.js`, `viewer.js`,
   `vendor/langs.js`), read-only. Cards with a first frame (image, HTML, PDF, video) carry a poster
   created only while on screen.
+- **Source Control** (`core/repogit.py`, `/api/git/*`) — the built-in git panel in the
+  Sessions rail: the status list (staged/unstaged/untracked/conflicted counts + branch),
+  a side-by-side diff whose long unchanged runs collapse to ONE `⋯ N unchanged lines`
+  row (the panel shows the changed hunks, never the whole file), stage/unstage/discard,
+  a Commit box whose message is written from the STAGED diff by the `git.commit_message`
+  generate surface (the ✨ sparkle), Amend, the branch picker with create/switch, the
+  recent-tag list, and Fetch/Pull (**fast-forward only** — a diverged branch is refused
+  and reported, never merged)/Push (labelled **Publish** when the branch has no
+  upstream). Every handler resolves the repository from the SESSION workspace
+  (`_git_target`), never a caller path; an agent's `shell.exec` cannot reach `/api/git/*`.
 - **Orbit** `src/longrun/orbit/` — optional command deck at `/orbit`: org chart,
   constellation, job create/dispatch, team selector, model policy.
 - **CLI** `forge.py` — chat, agent runs, tasks, models, MCP.
