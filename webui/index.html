@@ -2596,11 +2596,20 @@
     border-radius: 6px; cursor: pointer; }
   .gitsc .gitgrow:hover { background: var(--hover); }
   .gitsc .gitgrow.sel { background: var(--sel); }
+  /* 2026-11-29 (operator: "non c'è continuità nelle linee degli antenati, commit e
+     merge"): a graph row's lane SVG must reach BOTH row edges. The shared 1px vertical
+     padding left a 2px break between two consecutive rows of the same lane, so a lane
+     read as a dashed line. Graph rows keep horizontal padding only. */
+  .gitsc .git-graph > .gitgrow { padding-top: 0; padding-bottom: 0; }
   .gitsc .gitgsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     flex: 1; min-width: 0; }
   .gitsc .gitgmeta { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  /* 2026-11-29: a long ref (e.g. `origin/Experimental-Refactor`) wrapped onto a second
+     line and grew its graph row to 32px, so that row's lane no longer lined up with the
+     rest (26px). Refs stay on ONE line, elided. */
   .gitsc .gitref, #gitTip .gitref { font-size: 10px; padding: 0 5px; border-radius: 6px;
-    border: 1px solid var(--line-2); color: var(--acc); background: var(--chipbg); }
+    border: 1px solid var(--line-2); color: var(--acc); background: var(--chipbg);
+    white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
   /* The history's lanes, GitLens' reading: one colour per column, the dot carries
      its own column's colour and a background ring so crossing lines stay legible. */
   .gitsc .gitg .gl { stroke-width: 1.7; fill: none; }
@@ -2934,13 +2943,25 @@
   #swMain .sw-cat[data-cat="harness"] .setFormsHost > .card,
   #swMain .sw-cat[data-cat="tools"] .setFormsHost > .card {
     background: var(--panel);
-    border: 1px solid var(--line-2); border-radius: 12px; padding: 13px 15px; margin-bottom: 10px;
+    /* 2026-11-29 (operator: "Goal verification non si vede ed ha troppo margine upper"):
+       the Harness / Tools cards carried 13px of top padding and a 10px gap between
+       them, which buried the 5th card (Goal verification) behind four tall neighbours.
+       One compact rhythm for both panels. */
+    border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 13px; margin-bottom: 8px;
   }
-  .hcard-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .hcard-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: nowrap; }
   .hcard-hd .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px;
     background: var(--hc, var(--acc)); }
-  .hcard-hd b { font-size: 13px; color: var(--txt); letter-spacing: .01em; }
-  .hcard-hd .hc-sub { font-size: 12px; color: var(--dim); }
+  .hcard-hd b { font-size: 13px; color: var(--txt); letter-spacing: .01em; flex: 0 0 auto; }
+  /* 2026-11-29 (operator, verbatim: "Goal verification non si vede ed ha troppo
+     margine upper..in mobile non e ottimizzato con spazi"): the subtitle kept
+     `white-space: normal`, so on a phone it WRAPPED to two lines and grew the header
+     to 39px (measured at 390x844) against 28px on desktop — which pushed the save
+     button off the first row and left a fat empty gap above it. v643 pins ONE header
+     row: the subtitle stays on one line and ellipsizes, the full text lives in the
+     header tooltip (B2/B3). */
+  .hcard-hd .hc-sub { font-size: 12px; color: var(--dim); flex: 0 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* v643: the card's save button sits at the END of its header row, so every
      Harness card has the same shape (title · subtitle · save). */
   .hcard-hd .config-save { margin-left: auto; }
@@ -2988,7 +3009,18 @@
   #swMain .self-row { display: flex; gap: 8px; align-items: baseline; margin-bottom: 3px; }
   #swMain .self-row > .remaining { flex: 0 0 58px; font-size: 11px; }
   #swMain .self-row code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  /* 2026-11-29 (operator: "in mobile non e ottimizzato con spazi"): a phone pays for
+     every wrapped row. With the header back to ONE line, tighten the card padding,
+     the header gap and the field-row gaps so the same 7 cards need less scrolling and
+     each field row fits more controls. Declared AFTER the shared card rule (same
+     specificity) so source order lets it win on a phone. */
+  @media (max-width: 640px) {
+    #swMain .sw-cat[data-cat="harness"] > .card,
+    #swMain .sw-cat[data-cat="tools"] > .card { padding: 9px 11px; margin-bottom: 7px; }
+    .hcard-hd { gap: 6px; margin-bottom: 5px; }
+    .hrow { gap: 7px 10px; }
+  }
   /* 2026-11-17 (operator: "make this more ordered … graphically. its a mess"):
      the approval card is one label column + one control column, one row height,
      and THREE sections (policy · operator · zones) separated by one divider. */
@@ -17142,10 +17174,9 @@ function renderTools(el, d) {
     return `<div class="card" data-group="${gid}" style="padding:6px 8px;margin-bottom:6px">` +
       `<div class="tg-head" style="display:flex;align-items:center;gap:8px;cursor:pointer;flex-wrap:wrap">` +
         `<span class="tg-caret" style="width:10px;color:var(--dim)">${open ? "▾" : "▸"}</span>` +
-        `<span style="font-weight:600">${esc(g)}</span>` +
-        `<span class="remaining">${gOn}/${list.length} enabled</span>` +
-        `<span class="remaining" style="margin-left:auto">namespace</span>` +
-        `<button class="ghost" style="font-size:10px;color:${gCol}" data-gap="${gid}" data-gcur="${esc(gAp)}" title="policy applied to EVERY tool of this group — click to cycle">${esc(gAp)} ⟳ all</button>` +
+        `<span style="font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(g)}</span>` +
+        `<span class="remaining" style="flex:0 0 auto">${gOn}/${list.length} enabled</span>` +
+        `<button class="ghost" style="margin-left:auto;font-size:10px;color:${gCol}" data-gap="${gid}" data-gcur="${esc(gAp)}" title="policy applied to EVERY tool of this group — click to cycle">${esc(gAp)} ⟳ all</button>` +
         `<button class="ghost" style="font-size:10px" data-gbulk="${gid}" data-gon="${gOn === list.length ? "1" : "0"}">${gOn === list.length ? "disable" : "enable"} all</button>` +
       `</div>` +
       `<div class="tg-body" style="display:${open ? "block" : "none"};margin-top:6px">` +
@@ -24258,6 +24289,12 @@ function _gitLanes(commits, maxLanes) {
   commits.forEach(c => {
     const k = sk(c.sha) || sk(c.short);
     let lane = lanes.indexOf(k);
+    // `above`: the column ALREADY held this sha, so a line arrives from the row above
+    // INTO this dot. It must be drawn or the commit's own lane has only the
+    // mid→bottom segment and every ancestor line is cut in half above each dot
+    // (operator 2026-11-29: "non c'è continuità nelle linee degli antenati, commit e
+    // merge"). A brand-new column (a branch tip, row 0) has nothing above it.
+    const above = lane >= 0;
     if (lane < 0) {
       lane = lanes.indexOf(null);
       if (lane < 0) lane = lanes.length;
@@ -24271,6 +24308,9 @@ function _gitLanes(commits, maxLanes) {
     });
     const up = [];
     lanes.forEach((v, j) => { if (v && j !== lane) up.push(j); });
+    // The commit's OWN lane also enters its dot from the row above (see `above`) —
+    // the dot is drawn on top of it. Without it the lane was two disconnected halves.
+    if (above) up.push(lane);
     const parents = (c.parents || []).map(sk);
     lanes[lane] = parents[0] || null;
     const curves = [];

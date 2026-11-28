@@ -1170,8 +1170,11 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
     arrive as 7 chars), the first parent keeps its column, a merge opens a new column with an
     outgoing curve from its dot, a branch that merged back converges INTO the dot (incoming
     curve, never a line under the commit it reached), and the dot carries its own column's
-    colour (6-lane palette, 12px columns); a linear history is ONE line, like `git log
-    --graph`; with several repositories ticked each checkout gets its
+    colour (6-lane palette, 12px columns), and a graph row keeps NO vertical padding and
+    draws the commit's own column from the row's top edge to its bottom edge — so a lane is
+    ONE unbroken stroke across consecutive rows (an ancestor/merge line is never cut to a
+    half-segment per dot); a linear history is ONE line, like `git log --graph`; with several
+    repositories ticked each checkout gets its
     OWN collapsible Graph block (and its own fetch of `log`/`tags`), a commit row expands the
     FILES it changed nested under it, and a file row opens the diff window for that commit. The
     group head carries the verb ICONS (fetch · pull · push · amend · reload) plus a "…" menu with
