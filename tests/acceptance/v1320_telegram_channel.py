@@ -40,6 +40,7 @@ Run: python3 tests/acceptance/v1320_telegram_channel.py
 """
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -1160,6 +1161,42 @@ check("V13 a huge live answer respects max_message_chars",
       and all(t.count("<b>") == t.count("</b>") for t in _v13), len(_v13[-1]) if _v13 else 0)
 channel._live["obj"] = None
 channel._client = None
+
+# ---- W: no DEAD auto-links — dotted tokens are not URLs ----------------------
+# 2026-11-28 (operator: "non sono link manco si aprono … se c'è un iperlink deve
+# aprirsi altrimenti non è un iperlink"): Telegram auto-links bare `memory.store`,
+# `self.tools`, `matrix.py`, `10-skilltemp.md` (real TLDs) into dead `http://…`
+# links. Measured: a token inside <code>/<pre> gets NO `url` entity. So an explicit
+# scheme stays a real <a> (it opens); every other dotted token is wrapped in <code>.
+check("W1 _safe wraps a bare tool name in <code> (Telegram will not link it)",
+      channel._safe("memory.store") == "<code>memory.store</code>"
+      and channel._safe("self.tools") == "<code>self.tools</code>",
+      channel._safe("memory.store"))
+_hdr = channel._tool_card("memory.store", "exit 0", "ok", "", "")
+_bare = re.sub(r"<code>.*?</code>", "", _hdr)
+check("W2 a card header wraps the dotted tool name, leaving no bare domain",
+      "<code>memory.store</code>" in _hdr and "memory.store" not in _bare, _hdr)
+_pcard = channel._tool_card("fs.write", "/home/jagones/.longrun/matrix/rules/10-skilltemp.md",
+                            "ok", "exit 0", "")
+_bare3 = re.sub(r"<code>.*?</code>", "", _pcard)
+check("W3 a dotted path hint wraps ONLY the file token (10-skilltemp.md)",
+      "<code>10-skilltemp.md</code>" in _pcard and "10-skilltemp.md" not in _bare3, _pcard)
+check("W4 _md_html demotes a bare token in prose (matrix.py)",
+      channel._md_html("You emitted: matrix.py ...") == "You emitted: <code>matrix.py</code> ...",
+      channel._md_html("You emitted: matrix.py ..."))
+check("W5 a REAL schemed URL stays a clickable <a>, not code",
+      '<a href="https://example.com/x">https://example.com/x</a>'
+      in channel._md_html("see https://example.com/x now"),
+      channel._md_html("see https://example.com/x now"))
+check("W6 a Markdown link still renders as <a>, its text not code-wrapped",
+      channel._md_html("[here](https://api.telegram.org)") ==
+      '<a href="https://api.telegram.org">here</a>',
+      channel._md_html("[here](https://api.telegram.org)"))
+check("W7 version-like tokens (gpt-4.1, v2.0) are left untouched",
+      channel._md_html("model gpt-4.1 v2.0") == "model gpt-4.1 v2.0",
+      channel._md_html("model gpt-4.1 v2.0"))
+check("W8 the harness note path is demoted too (no dead retry link)",
+      "<code>matrix.py</code>" in channel._safe("bad action: matrix.py"))
 
 shutil.rmtree(_tmp, ignore_errors=True)
 print("---")

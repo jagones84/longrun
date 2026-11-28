@@ -1229,7 +1229,11 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   command/path/query) plus a `<blockquote expandable><pre>` detail — and its
   `tool.result` EDITS that same message (`_Live._open_cards`, FIFO per tool), so the
   chat reads as an ordered list of expandable rows instead of two `<pre>` walls per
-  tool. The events carry `session`, not `run`, so the relay matches the bound session;
+  tool. Dotted identifiers are never sent bare: Telegram auto-links `memory.store`,
+  `self.tools`, `matrix.py`, `10-skilltemp.md` (real TLDs) into dead `http://…` links,
+  so `channel._demote_links` wraps every dotted token in `<code>` (Telegram does not
+  linkify code) while a real schemed URL stays a clickable `<a>` — the operator's rule
+  "if it's a hyperlink it must open, otherwise it isn't a hyperlink". The events carry `session`, not `run`, so the relay matches the bound session;
   the tool-batch `observation` inject is NOT relayed — it repeats the same calls and
   stdout. The channel is
   armed BEFORE the restart-resume sweep at boot, and it renders ANY turn on the
