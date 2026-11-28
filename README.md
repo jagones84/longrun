@@ -140,10 +140,16 @@ Longrun can extend *itself* without a fork and without a restart. It splits into
 two zones:
 
 - **Nucleous** — `src/longrun/`: the protected core (15 subpackages). Stable, reviewed, and hard to break.
-- **Matrix** — `src/Matrix/` (Python) plus its runtime directory under the
+  The Matrix tools that ship with the product live here too, under
+  `src/longrun/tools/promoted/`: they were promoted out of the personal zone and load through the
+  same namespaced contract (`discover_promoted_tools`).
+- **Matrix** — `src/Matrix/`: this machine's own, agent-editable zone, kept **out of the Longrun
+  repository**. It is a standalone local Git repository (its own `.git`) and the checkout ignores
+  `src/Matrix/` entirely, so your IDE lists it as a separate repository and its history never mixes
+  with Longrun's. The runtime directory stays under the
   [data home](#where-your-data-lives-not-in-the-repository) (`matrix/`; `matrix.status.matrix_dot`
   reports it, and the in-repo `.Matrix/` is only the legacy name).
-  A live, agent-editable zone. Drop a file and it takes effect on the next call — no rebuild.
+  Drop a file and it takes effect on the next call — no rebuild.
 
 Eleven Nucleous seams expose a **fail-open** hook point: `agent`, `core`, `integrations`, `interop`,
 `memory`, `model`, `orbit`, `orchestrate`, `plan`, `research`, `util`.

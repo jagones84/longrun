@@ -80,7 +80,8 @@ def _repo_root():
         return str(REPO_ROOT)
     except Exception:  # noqa: BLE001
         here = os.path.abspath(__file__)
-        return os.path.abspath(os.path.join(os.path.dirname(here), "..", "..", ".."))
+        # src/longrun/tools/promoted/ruleaudit.py -> repo root
+        return os.path.abspath(os.path.join(os.path.dirname(here), "..", "..", "..", ".."))
 
 
 def _rules_dir(args):

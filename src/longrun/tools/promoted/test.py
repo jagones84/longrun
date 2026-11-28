@@ -120,8 +120,8 @@ def _repo_root():
     for up in Path(__file__).resolve().parents:
         if (up / "tests" / "battery.sh").exists():
             return up
-    # src/Matrix/tools/test.py -> repo root
-    return Path(__file__).resolve().parents[3]
+    # src/longrun/tools/promoted/test.py -> repo root
+    return Path(__file__).resolve().parents[4]
 
 
 def _tests_dir(repo):

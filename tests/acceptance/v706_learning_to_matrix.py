@@ -159,8 +159,8 @@ with patch.object(matrix, "is_enabled", return_value=True):
 check("C1 the package freezes Matrix runtime skills and rules", built.get("ok")
       and os.path.isfile(os.path.join(built["path"], "matrix", "skills", "live", "SKILL.md"))
       and os.path.isfile(os.path.join(built["path"], "matrix", "rules", "live.md")), built)
-check("C2 it also freezes Matrix source", os.path.isfile(
-    os.path.join(built["path"], "src", "Matrix", "tools", "toolcontract.py")))
+check("C2 it also freezes the shipped promoted tool source", os.path.isfile(
+    os.path.join(built["path"], "src", "longrun", "tools", "promoted", "toolcontract.py")))
 variant = snapshot.variant(built["path"], {whole._delta_for(TOOL)[0]: TOOL["content"]})
 check("C3 a Matrix delta changes only itself", variant.get("ok")
       and variant["digest"] != built["digest"]

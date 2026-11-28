@@ -70,8 +70,14 @@ The protected core (`src/longrun/`). Stable, reviewed, and hard to break.
 _Avoid_: core (ambiguous — "core" is also the `core/` package's name).
 
 **Matrix**:
-The live, agent-editable zone. A dropped file takes effect on the next call; a broken file is reported and skipped rather than crashing the harness.
+The live, agent-editable zone in `src/Matrix/`, kept out of the Longrun repository: it is a
+standalone local Git repository the checkout ignores. A dropped file takes effect on the next call;
+a broken file is reported and skipped rather than crashing the harness.
 _Avoid_: plugins, extensions, sandbox.
+
+**Promoted tool**:
+A reviewed tool versioned with the product in `src/longrun/tools/promoted/` after it proved itself in
+Matrix; it loads through the same namespaced contract as a live Matrix tool.
 
 **Promote to Nucleous**:
 Move a proven Matrix artifact into the protected core through verification gates.

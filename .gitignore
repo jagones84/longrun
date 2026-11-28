@@ -15,6 +15,14 @@ eval/results/
 # change starts tracking parts of .Matrix (e.g. rules/ or docs/).
 .Matrix/trash/
 
+# Matrix — the agent-editable, PERSONAL self-evolution zone. Its source lives in
+# `src/Matrix/` as a STANDALONE local git repository (its own `.git`), so the IDE
+# lists it as a separate repository with its own history; it is never part of the
+# shipped Longrun tree and its commits never touch this checkout. The reviewed,
+# shipped tools were promoted into Nucleous (`src/longrun/tools/promoted/`, loaded
+# by `core.matrix.discover_promoted_tools`) and stay versioned with the product.
+src/Matrix/
+
 # Local issue tracker + engineering-flow working files (spec, tickets, verdict).
 # Same reason as `.agent/` above: this is one run's plan, not shipped source. The
 # durable outputs of a run are the tracked docs it produces (GLOSSARY.md, docs/adr/,

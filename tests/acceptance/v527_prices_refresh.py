@@ -195,10 +195,10 @@ with open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"), encoding="
 check("F3 the route runs the deterministic two-source refresh",
       "costs.refresh_prices()" in api)
 
-# --- G: Ponytail refactor contracts (fswrite, keys.read_secret, Matrix cost/grep) ---
+# --- G: Ponytail refactor contracts (fswrite, keys.read_secret, promoted cost/grep) ---
 from longrun.util import fswrite  # noqa: E402
 from longrun.model import keys as _keys  # noqa: E402
-from Matrix.tools import cost as _mtx_cost, grep as _mtx_grep  # noqa: E402
+from longrun.tools.promoted import cost as _mtx_cost, grep as _mtx_grep  # noqa: E402
 
 _txt_file = os.path.join(TMP, "atomic.txt")
 fswrite.write_text(_txt_file, "hello atomic")

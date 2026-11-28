@@ -1535,13 +1535,14 @@ _SUBTOOL_GUIDANCE = {
         "operator explicitly selects global approvals.mode=full."
     ),
     "matrix.git_commit": (
-        "Commit Matrix changes in its separate Git repository: git dir "
-        "`.Matrix/git`, worktree `src/Matrix`. This does not commit the Longrun repo."
+        "Commit Matrix changes in its OWN Git repository (`src/Matrix/.git`, "
+        "worktree `src/Matrix`). `src/Matrix/` is ignored by the Longrun checkout, "
+        "so this never commits the Longrun repo."
     ),
-    "matrix.git_log": "Read commit history from Matrix's separate `.Matrix/git` repository (worktree `src/Matrix`).",
-    "matrix.git_diff": "Compare revisions in Matrix's separate `.Matrix/git` repository (worktree `src/Matrix`).",
+    "matrix.git_log": "Read commit history from Matrix's own `src/Matrix/.git` repository.",
+    "matrix.git_diff": "Compare revisions in Matrix's own `src/Matrix/.git` repository.",
     "matrix.git_reset": (
-        "Reset Matrix's separate `.Matrix/git` repository (worktree `src/Matrix`). "
+        "Reset Matrix's own `src/Matrix/.git` repository (worktree `src/Matrix`). "
         "This discards tracked and untracked Matrix worktree changes; inspect "
         "matrix.status and matrix.git_diff first. Requires approval unless the "
         "operator explicitly selects global approvals.mode=full."

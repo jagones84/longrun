@@ -107,7 +107,8 @@ check("C4 a single common word still returns hits", single.get("count", 0) >= 1,
 
 # ---- E. ruleaudit default dir -------------------------------------------
 _spec = importlib.util.spec_from_file_location(
-    "_v647_ruleaudit", os.path.join(REPO, "src", "Matrix", "tools", "ruleaudit.py"))
+    "_v647_ruleaudit",
+    os.path.join(REPO, "src", "longrun", "tools", "promoted", "ruleaudit.py"))
 _ra = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_ra)
 with open(os.path.join(TMP, "matrix", "rules", "01-oracle.md"), "w", encoding="utf-8") as f:

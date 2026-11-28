@@ -22,13 +22,13 @@ from longrun.agent import agent  # noqa: E402
 from longrun.memory import memory as memory_store  # noqa: E402
 
 registry._external_tools = lambda: {}
-_ruleaudit_path = os.path.join(REPO, "src", "Matrix", "tools", "ruleaudit.py")
+_ruleaudit_path = os.path.join(REPO, "src", "longrun", "tools", "promoted", "ruleaudit.py")
 _ruleaudit_spec = importlib.util.spec_from_file_location(
     "_v520_ruleaudit", _ruleaudit_path)
 _ruleaudit_module = importlib.util.module_from_spec(_ruleaudit_spec)
 _ruleaudit_spec.loader.exec_module(_ruleaudit_module)
 _matrix_snapshot = matrix_core._extract_module_subtools(
-    "ruleaudit", _ruleaudit_module, _ruleaudit_path, origin="matrix")
+    "ruleaudit", _ruleaudit_module, _ruleaudit_path, origin="nucleous")
 registry._matrix_tools = lambda: _matrix_snapshot
 
 results = []
@@ -83,9 +83,9 @@ matrix = schema("matrix.git_commit")
 check("matrix.git_commit exposes only commit arguments",
       set(matrix.get("properties") or {}) == {"message"},
       sorted(matrix.get("properties") or {}))
-check("Matrix commit description identifies its separate repository",
-      ".Matrix/git" in matrix.get("description", "")
-      and "src/Matrix" in matrix.get("description", ""),
+check("Matrix commit description identifies its own in-tree repository",
+      "src/Matrix/.git" in matrix.get("description", "")
+      and "never commits the Longrun repo" in matrix.get("description", ""),
       matrix.get("description"))
 check("Matrix git log exposes its supported limit",
       "limit" in (schema("matrix.git_log").get("properties") or {}))

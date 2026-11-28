@@ -10,8 +10,9 @@ Design constraints (learned the hard way on this host):
 """
 
 import os
+from typing import Any
 
-TOOL_SCHEMA = {
+TOOL_SCHEMA: dict[str, Any] = {
     "description": (
         "[MATRIX experimental] Read-only disk rot audit: report reclaimable bytes for "
         "caches, build artifacts and backups under an explicit root. Never deletes."

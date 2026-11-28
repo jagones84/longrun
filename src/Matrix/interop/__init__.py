@@ -1,1 +1,0 @@
-"""Matrix interop subpackage."""
