@@ -85,7 +85,8 @@ check("D1 +A −D is wired to the SAME diff window and stops the row toggle",
       'const st = card.querySelector(".tc-stat");' in HTML
       and 'st.addEventListener("click", e => {' in HTML
       and 'e.preventDefault(); e.stopPropagation();' in HTML
-      and '      showDiff(path);' in HTML)
+      # v1326 (operator): the stat opens THIS call's edit, not the file's whole change.
+      and 'showDiff(path, st.dataset.ts || undefined);' in HTML)
 
 # ---- E: the name opens the file ------------------------------------------
 _WTN = HTML[HTML.index("function _wireToolName"):HTML.index("const _editStatSeen")]
@@ -96,8 +97,9 @@ check("E1 the name opens the FILE in the editor for EVERY tool (round 174)",
       and "⚠ outside the workspace" in EDITOR
       and _WTN.index("openInEditor(path);") < _WTN.index('const st = card.querySelector(".tc-stat")'))
 check("E2 only +A −D opens the diff (the two readings have one gesture each)",
-      "showDiff(path);" in _WTN
-      and _WTN.index("showDiff(path);") > _WTN.index('const st = card.querySelector(".tc-stat")')
+      "showDiff(path, st.dataset.ts || undefined);" in _WTN
+      and _WTN.index("showDiff(path, st.dataset.ts || undefined);")
+      > _WTN.index('const st = card.querySelector(".tc-stat")')
       and "function openPreview(path, row)" in HTML)
 
 print("\n---\nv1255: %d/%d PASS" % (sum(results), len(results)))

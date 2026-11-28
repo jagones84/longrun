@@ -233,14 +233,14 @@ check("handler discard: refuses an escaping path",
 # --- 15. long unchanged runs collapse into ONE `skip` row -------------------
 # Operator defect: *"the diff is wrong, I see all the diff instead of specific
 # diffs"*. `edits.rows` emits EVERY line, so a two-line change in a 40-line file
-# painted the whole file. `_collapse` folds a long unchanged run into one marker;
+# painted the whole file. `collapse_rows` folds a long unchanged run into one marker;
 # these are pure-function checks so the fold is pinned exactly.
 def _row(t, l, r):
     return {"t": t, "l": l, "r": r}
 
 
 _long = [_row("ctx", str(i), str(i)) for i in range(20)]
-col = G._collapse(_long + [_row("add", "", "X")] + _long, context=3)
+col = G.collapse_rows(_long + [_row("add", "", "X")] + _long, context=3)
 check("collapse: each long unchanged run becomes exactly ONE skip row",
       len([r for r in col if r["t"] == "skip"]) == 2, str([r["t"] for r in col]))
 check("collapse: the changed line is untouched",
@@ -251,9 +251,9 @@ check("collapse: a skip row keeps the renderer's keys plus `n`",
       set(col[3]) == {"l", "r", "t", "n"}, str(sorted(col[3])))
 _short = [_row("ctx", "a", "a"), _row("add", "", "b"), _row("ctx", "c", "c")]
 check("collapse: a short run is left EXACTLY as it was (small files unchanged)",
-      G._collapse(_short, context=3) == _short)
+      G.collapse_rows(_short, context=3) == _short)
 check("collapse: no skip row appears when every gap is small",
-      not any(r["t"] == "skip" for r in G._collapse(_short, context=3)))
+      not any(r["t"] == "skip" for r in G.collapse_rows(_short, context=3)))
 
 # --- 16. the same fold reaches the panel through `diff` ---------------------
 write(root, "big.txt", "".join("line %d\n" % i for i in range(1, 41)))

@@ -87,8 +87,10 @@ check("D1 the file NAME opens the file in the editor (every tool)",
       and "openPreview(" not in WTN)
 check("D2 the line stat (+A −D) is the only diff affordance",
       'const st = card.querySelector(".tc-stat");' in WTN
-      and "showDiff(path);" in WTN
-      and WTN.index("showDiff(path);") > WTN.index('const st = card.querySelector(".tc-stat")'))
+      # v1326 (operator): it opens THIS call's edit, not the file's whole change.
+      and "showDiff(path, st.dataset.ts || undefined);" in WTN
+      and WTN.index("showDiff(path, st.dataset.ts || undefined);")
+      > WTN.index('const st = card.querySelector(".tc-stat")'))
 check("D3 the editor shows an out-of-workspace path with its own warning (one rule)",
       "⚠ outside the workspace" in
       open(os.path.join(REPO, "webui", "assets", "editor.js"), encoding="utf-8").read())

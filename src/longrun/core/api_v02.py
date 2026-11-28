@@ -5543,13 +5543,18 @@ def edits_summary(qs=None) -> dict:
 
 
 def edits_diff(qs=None) -> dict:
-    """GET /api/edits/diff?session=&path= — aligned before/after rows for one file."""
+    """GET /api/edits/diff?session=&path=&ts= — aligned before/after rows for one file.
+
+    `ts` (a journal timestamp carried by the tool result) narrows the answer to
+    THAT one edit — the transcript card shows its own call, not the whole file.
+    """
     from longrun.tools import edits as edits_mod
     q = qs or {}
     path = q.get("path")
     if not path:
         return {"error": "path required"}
-    return edits_mod.diff(q.get("session") or q.get("key") or "default", path)
+    return edits_mod.diff(q.get("session") or q.get("key") or "default", path,
+                          at=q.get("ts"))
 
 
 def edits_undo(body) -> dict:

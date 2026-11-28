@@ -2382,19 +2382,29 @@
     width: min(1120px, 96vw); max-height: calc(100dvh / var(--zoom, 1) - 24px); padding: 14px;
     background: var(--menubg); display: flex; flex-direction: column; }
   #diffView[hidden] { display: none; }
-  #diffWrap { flex: 1 1 auto; min-height: 0; position: relative; display: flex; }
+  #diffWrap { flex: 1 1 auto; min-height: 0; position: relative; display: flex;
+    padding-right: 14px; }
   #diffBody { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--line);
-    border-radius: 8px; font-family: monospace; font-size: 11.5px; line-height: 1.45; }
+    border-radius: 8px; font-family: monospace; font-size: 11.5px; line-height: 1.45;
+    /* the rail on the right IS the scrollbar (one bar, never two). */
+    scrollbar-width: none; }
+  #diffBody::-webkit-scrollbar { width: 0; height: 0; }
+  #diffBody:focus-visible { outline: 2px solid color-mix(in srgb, var(--acc) 70%, transparent);
+    outline-offset: -2px; }
   /* 2026-11-20 (operator): a change MAP on the right edge — in a long file the operator could
-     not tell WHERE the edits sit ("non so dove scrollare per trovarle"). Ticks mark every
-     add / del / change row; a click jumps there. */
-  #diffMap { position: absolute; top: 6px; right: 3px; bottom: 6px; width: 7px; border-radius: 4px;
-    background: rgba(255,255,255,.05); cursor: pointer; }
+     not tell WHERE the edits sit. 2026-11-28 (operator): the 7px strip covered the body's
+     scrollbar, so there was "no pointer" and a click did not jump. The rail is now the ONLY
+     scrollbar: ticks for every change, a drag-able thumb, click anywhere to jump. */
+  #diffMap { position: absolute; top: 0; right: 0; bottom: 0; width: 14px;
+    border-left: 1px solid var(--line); background: var(--bg2);
+    cursor: pointer; touch-action: none; }
   #diffMap[hidden] { display: none; }
-  #diffMap i { position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; }
+  #diffMap i { position: absolute; left: 1px; right: 1px; height: 2px; border-radius: 2px; }
   #diffMap i.a { background: var(--ok); }
   #diffMap i.d { background: var(--err); }
   #diffMap i.v { background: var(--warn, #e0a03a); }
+  #diffMap .dm-thumb { position: absolute; left: 2px; right: 2px; min-height: 10px;
+    border-radius: 4px; background: var(--line-2); opacity: .85; pointer-events: none; }
   /* 2026-11-20 (operator): an image the agent SHOWS is previewed INLINE (a medium box),
      not only as a path link — clicking it opens the dedicated image window. */
   .chatimgs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -5862,7 +5872,7 @@
     <button class="ghost" data-call="closeDiff">✕ close</button>
   </div>
   <div class="remaining" id="diffSub" style="margin:4px 0 8px"></div>
-  <div id="diffWrap"><div id="diffBody"></div><div id="diffMap" hidden aria-label="change map — click to jump to a change"></div></div>
+  <div id="diffWrap"><div id="diffBody" tabindex="0" aria-label="diff rows — scroll with the wheel, arrows or the rail"></div><div id="diffMap" hidden aria-hidden="true" title="click or drag to jump to a change"></div></div>
 </div>
 <!-- 2026-11-28: the expanded Source Control panel. Same anatomy as the diff window:
      the first row is the drag handle; the body hosts the SAME #gitPanel node. -->
@@ -7253,15 +7263,30 @@ function _wireToolName(card, tool, args) {
     st.addEventListener("click", e => {
       const path = nm.dataset.path; if (!path) return;
       e.preventDefault(); e.stopPropagation();
-      showDiff(path);
+      // `data.ts` is the journal ts of THIS call's entry (set when the result
+      // arrives): the card opens its own edit, never the file's whole change.
+      showDiff(path, st.dataset.ts || undefined);
     });
   }
 }
 const _editStatSeen = new Map();
+/* The journal ref the tool result carries (`data.edit`): the ts of THAT write's
+   entry, so the card's diff and its +A −D describe one call, not the file. */
+function _editRef(data) {
+  const e = data && data.data && data.data.edit;
+  return (e && typeof e === "object" && e.ts != null) ? e : null;
+}
 /* One diff read per session+path feeds the row's +A −D (TRAE's edit row), and the SAME
-   numbers the diff window shows. Silent on failure: a stat is a bonus, not a gate. */
-function _fillEditStat(card, path) {
+   numbers the diff window shows. A call that reported its own entry paints from it
+   and never guesses. Silent on failure: a stat is a bonus, not a gate. */
+function _fillEditStat(card, path, er) {
   const slot = card.querySelector(".tc-stat"); if (!slot || !path) return;
+  if (er) {
+    slot.dataset.ts = er.ts;
+    slot.innerHTML = '<span class="add">+' + (er.add || 0)
+      + '</span> <span class="del">−' + (er.del || 0) + "</span>";
+    return;
+  }
   const key = (sessionId || "") + "\u0000" + path;
   const paint = d => {
     if (!d || d.error) return;
@@ -7352,15 +7377,16 @@ function updateToolCard(data) {
   }
   // JAG-127: a file write/edit card exposes a one-click diff of what it changed.
   const _fp = _toolFilePath(data);
-  if (_fp && (tool === "fs.edit" || tool === "fs.write")) _fillEditStat(card, _fp);
+  const _er = _editRef(data);
+  if (_fp && (tool === "fs.edit" || tool === "fs.write")) _fillEditStat(card, _fp, _er);
   if (_fp && !card.querySelector(".tcdiff")) {
     const _b = document.createElement("button");
     _b.type = "button";
     _b.className = "ghost tc-action tcdiff";
     _b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75M8 10h5M10.5 8.5v3M8 14h5"/></svg>';
     _b.setAttribute("aria-label", "Show diff for " + _fp);
-    _b.title = "show the diff for " + _fp;
-    _b.onclick = e => { e.stopPropagation(); showDiff(_fp); };
+    _b.title = "show this edit's diff (" + _fp + ")";
+    _b.onclick = e => { e.stopPropagation(); showDiff(_fp, _er && _er.ts); };
     card.querySelector(".toolcard-head").appendChild(_b);
   }
   // JAG-127: a readable (non-code) file gets a one-click "open in editor".
@@ -23400,39 +23426,65 @@ function _renderEditsList(cur) {
   });
 }
 
-async function showDiff(path) {
+/* THE diff window's ONE renderer. The edit journal (a turn's edit) and the
+   Source Control panel (a file's git change) both land here — one author for the
+   rows, the header and the rail, never a second copy (`skip` rows included). */
+function _diffRowsHtml(rows) {
+  return '<div class="diffhead"><span>before</span><span>after</span></div>'
+    + (rows || []).map(r => r.t === "skip"
+      ? '<div class="diffrow r-skip"><span class="dskip">⋯ ' + (r.n || 0)
+        + " unchanged lines</span></div>"
+      : '<div class="diffrow r-' + esc(r.t) + '"><span class="dl">' + esc(r.l)
+        + '</span><span class="dr">' + esc(r.r) + "</span></div>").join("");
+}
+function _openDiffView(o) {
+  const journal = o.mode === "journal";
+  $("diffTitle").textContent = o.title || "diff";
+  $("diffSub").textContent = o.sub || "";
+  $("diffStat").innerHTML = o.error ? "" : '<span class="add">+' + (o.add || 0)
+    + '</span> <span class="del">−' + (o.del || 0) + "</span>";
+  $("diffApprove").hidden = !journal;
+  $("diffApprove").disabled = !!o.error;
+  $("diffUndo").hidden = !journal;
+  $("diffUndo").disabled = !!o.error || o.canUndo === false;
+  $("diffBody").innerHTML = o.error ? "" : _diffRowsHtml(o.rows);
+  $("diffBackdrop").hidden = false;
+  $("diffView").hidden = false;
+  _buildDiffMap();
+}
+/* A transcript card opens ONLY the change its own tool call made (`at` = the
+   journal ts the tool result carries). The whole-file reading belongs to the
+   Source Control panel — the GitLens rule the operator named. */
+async function showDiff(path, at) {
   _diffPath = path;
   let d;
-  try { d = await api("GET", "/api/edits/diff?session=" + encodeURIComponent(sessionId || "") + "&path=" + encodeURIComponent(path)); }
-  catch (e) { d = { error: String(e) }; }
-  $("diffTitle").textContent = _short(path);
-  $("diffBackdrop").hidden = false; $("diffView").hidden = false;
-  // 2026-11-28: a git diff hides this journal pair — a journal diff always owns it.
-  $("diffApprove").hidden = false; $("diffUndo").hidden = false;
+  try {
+    d = await api("GET", "/api/edits/diff?session=" + encodeURIComponent(sessionId || "")
+      + "&path=" + encodeURIComponent(path)
+      + (at != null && at !== "" ? "&ts=" + encodeURIComponent(at) : ""));
+  } catch (e) { d = { error: String(e) }; }
   if (!d || d.error) {
-    $("diffSub").textContent = (d && d.error) || "error";
-    $("diffStat").textContent = ""; $("diffBody").innerHTML = ""; $("diffMap").hidden = true;
-    // JAG-431r4: disable Approve too — otherwise ✓ on a diff that failed to load
-    // approved/cleared a file the user never actually reviewed (only Undo was off).
-    $("diffUndo").disabled = true;
-    const _ap = $("diffApprove"); if (_ap) _ap.disabled = true;
+    _openDiffView({ title: _short(path), sub: (d && d.error) || "error",
+                    rows: [], mode: "journal", error: true });
     return;
   }
-  const _ap2 = $("diffApprove"); if (_ap2) _ap2.disabled = false;
-  $("diffSub").textContent = path + "  ·  " + (d.edits || 1) + " edit(s)  ·  " +
-    (d.action === "created" ? "created" : "modified") +
-    (d.disk === "changed" ? "  ·  file changed on disk" :
-      d.disk === "missing" ? "  ·  missing on disk" : "") +
-    (d.truncated ? "  ·  truncated" : "");
-  $("diffStat").innerHTML = '<span class="add">+' + (d.add || 0) + '</span> <span class="del">−' + (d.del || 0) + "</span>";
-  const rows = (d.rows || []).map(r =>
-    '<div class="diffrow r-' + r.t + '"><span class="dl">' + esc(r.l) + '</span><span class="dr">' + esc(r.r) + "</span></div>").join("");
-  $("diffBody").innerHTML = '<div class="diffhead"><span>before</span><span>after</span></div>' + rows;
-  _buildDiffMap();
-  $("diffUndo").disabled = !(d.add || d.del || (d.rows || []).length);
+  const scope = d.scope === "edit"
+    ? "this edit" + (d.ts ? " · " + new Date(d.ts * 1000).toLocaleTimeString() : "")
+    : (d.edits || 1) + " edit(s)";
+  _openDiffView({
+    title: _short(path), mode: "journal", add: d.add, del: d.del, rows: d.rows || [],
+    canUndo: !!(d.add || d.del || (d.rows || []).length),
+    sub: path + "  ·  " + scope + "  ·  " + (d.action === "created" ? "created" : "modified")
+      + (d.disk === "changed" ? "  ·  file changed on disk" :
+        d.disk === "missing" ? "  ·  missing on disk" : "")
+      + (d.truncated ? "  ·  truncated" : ""),
+  });
 }
-/* 2026-11-20 (operator): map the edits onto the scrollbar and LAND on the first one —
-   in a long file the operator could not tell where the changes were. */
+/* The right-edge rail IS the diff's scrollbar (VS Code / GitLens overview): ticks
+   mark every change, the translucent window is the thumb, a click jumps and a drag
+   scrubs. The body's native bar is hidden, so there is ONE bar — a 7px strip over
+   an undraggable scrollbar was the defect ("theres no pointer and clicking in rg
+   side will not jump"). */
 function _buildDiffMap() {
   const body = $("diffBody"), map = $("diffMap");
   if (!body || !map) return;
@@ -23446,18 +23498,40 @@ function _buildDiffMap() {
     marks.push('<i class="' + (m[1] === "add" ? "a" : m[1] === "del" ? "d" : "v") +
                '" style="top:' + Math.max(0, Math.min(100, 100 * off / total)).toFixed(2) + '%"></i>');
   });
-  if (!marks.length) { map.hidden = true; return; }
+  map.innerHTML = marks.join("") + '<b class="dm-thumb"></b>';
   map.hidden = false;
-  map.innerHTML = marks.join("");
-  map.onclick = ev => {
+  const thumb = map.querySelector(".dm-thumb");
+  const sync = () => {
+    const t = body.scrollHeight || 1, h = body.clientHeight || 1;
+    const ph = Math.max(6, 100 * h / t);
+    const pt = t > h ? 100 * body.scrollTop / t : 0;
+    thumb.style.top = Math.min(100 - ph, Math.max(0, pt)) + "%";
+    thumb.style.height = ph + "%";
+  };
+  const jump = ev => {
     const r = map.getBoundingClientRect();
     const pct = Math.max(0, Math.min(1, (ev.clientY - r.top) / (r.height || 1)));
     body.scrollTop = Math.max(0, pct * body.scrollHeight - body.clientHeight / 2);
+    sync();
   };
+  let dragging = false;
+  map.onpointerdown = ev => {
+    ev.preventDefault();
+    dragging = true;
+    try { map.setPointerCapture(ev.pointerId); } catch (e) {}
+    jump(ev);
+  };
+  map.onpointermove = ev => { if (dragging) jump(ev); };
+  map.onpointerup = () => { dragging = false; };
+  map.onpointercancel = () => { dragging = false; };
+  map.onwheel = ev => { ev.preventDefault(); body.scrollTop += ev.deltaY; sync(); };
+  body.onscroll = sync;
+  sync();
   const first = body.querySelector(".diffrow.r-add, .diffrow.r-del, .diffrow.r-chg");
   if (first) {
     const br = body.getBoundingClientRect(), fr = first.getBoundingClientRect();
     body.scrollTop = Math.max(0, body.scrollTop + (fr.top - br.top) - 16);
+    sync();
   }
 }
 function closeDiff() {
@@ -23949,34 +24023,22 @@ async function gitBranchMenu(anchor) {
   const r = anchor.getBoundingClientRect();
   _openCtx(r.left, r.bottom + 4, "branch: " + ((GIT_STATE.status || {}).branch || "HEAD"), items);
 }
-/* The diff window's ONE renderer, fed by /api/git/diff. The journal's own
-   approve/reject pair is hidden: a git change is staged or discarded, not
-   "approved" into a journal. `closeDiff` restores it. */
+/* The SAME diff window, fed by /api/git/diff (a whole file's git change — the
+   Source Control panel's reading). The journal's approve/reject pair is hidden:
+   a git change is staged or discarded, not "approved" into a journal. */
 async function gitShowDiff(path, staged, sha) {
   const q = "?session=" + encodeURIComponent(_gitSession())
     + "&path=" + encodeURIComponent(path)
     + (staged ? "&staged=1" : "") + (sha ? "&sha=" + encodeURIComponent(sha) : "");
   const d = await api("GET", "/api/git/diff" + q);
   if (!d || d.error || d.ok === false) { toast((d && d.error) || "cannot read the diff"); return; }
-  $("diffTitle").textContent = path;
-  $("diffSub").textContent = d.binary ? "binary file — no text diff"
-    : d.truncated ? "file too large to render"
-      : sha ? "commit " + String(sha).slice(0, 7) + " vs its first parent"
-        : staged ? "index vs HEAD" : "working tree vs the index";
-  $("diffStat").innerHTML = '<span class="add">+' + (d.add || 0)
-    + '</span> <span class="del">−' + (d.del || 0) + "</span>";
-  const rows = (d.rows || []).map(r =>
-    r.t === "skip"
-      ? '<div class="diffrow r-skip"><span class="dskip">⋯ ' + (r.n || 0) + " unchanged lines</span></div>"
-      : '<div class="diffrow r-' + esc(r.t) + '"><span class="dl">' + esc(r.l)
-        + '</span><span class="dr">' + esc(r.r) + "</span></div>").join("");
-  $("diffBody").innerHTML = '<div class="diffhead"><span>before</span><span>after</span></div>' + rows;
-  $("diffApprove").hidden = true;
-  $("diffUndo").hidden = true;
-  $("diffUndo").disabled = true;
-  $("diffBackdrop").hidden = false;
-  $("diffView").hidden = false;
-  _buildDiffMap();
+  _openDiffView({
+    title: path, mode: "git", add: d.add, del: d.del, rows: d.rows || [],
+    sub: d.binary ? "binary file — no text diff"
+      : d.truncated ? "file too large to render"
+        : sha ? "commit " + String(sha).slice(0, 7) + " vs its first parent"
+          : staged ? "index vs HEAD" : "working tree vs the index",
+  });
 }
 
 /* JAG-275: approve from the diff modal = keep the file, clear the pending entry. */
