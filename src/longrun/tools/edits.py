@@ -96,7 +96,8 @@ def record(key, path, before, after, action="modified"):
                        add=add, deleted=dele)
     except Exception:  # noqa: BLE001 — the feed must never break a write
         pass
-    return {"ok": True, "add": add, "del": dele, "action": entry["action"]}
+    return {"ok": True, "add": add, "del": dele, "action": entry["action"],
+            "ts": entry["ts"]}
 
 
 def entries(key):
@@ -239,8 +240,21 @@ def _is_absolute_path(path: str) -> bool:
     return path.startswith("/") or bool(re.match(r"^[A-Za-z]:/", path))
 
 
-def diff(key: str, path: str) -> dict[str, Any]:
-    """The full before→after view for one file (first pre-image vs last post-image)."""
+def _fold(rows_out):
+    """Collapse long unchanged runs — the SAME fold the Source Control panel uses."""
+    from longrun.core.repogit import collapse_rows
+    return collapse_rows(rows_out)
+
+
+def diff(key: str, path: str, at=None) -> dict[str, Any]:
+    """The before→after view for one file.
+
+    Without `at`: the first pre-image vs the last post-image — the file's whole
+    change in this session (the Changes list's reading). With `at` (a journal
+    `ts`, carried by the tool result): THAT one edit only. Operator rule — a
+    transcript card opens the change its own tool call made, while the whole-file
+    diff belongs to the Source Control panel.
+    """
     requested_path = str(path or "")
     canonical_request = _canonical_path(requested_path)
     with _lock:
@@ -269,6 +283,18 @@ def diff(key: str, path: str) -> dict[str, Any]:
                 entries = matches
     if not entries:
         return {"error": "no edits recorded for %s" % requested_path}
+    try:
+        want = None if at is None else float(at)
+    except (TypeError, ValueError):
+        want = None
+    if want is not None:
+        pick = min(entries, key=lambda e: abs(float(e.get("ts") or 0) - want))
+        add, dele = _counts(pick["before"], pick["after"])
+        return {"key": key, "path": requested_path, "action": pick["action"],
+                "add": add, "del": dele, "edits": 1, "scope": "edit",
+                "ts": pick["ts"], "disk": "clean",
+                "truncated": bool(pick.get("truncated")),
+                "rows": _fold(rows(pick["before"], pick["after"]))}
     before, after = entries[0]["before"], entries[-1]["after"]
     # Same disk reconciliation as summary(): the diff's RIGHT column is the file
     # as it is now, so an edit made outside the harness cannot be hidden behind a
@@ -282,7 +308,7 @@ def diff(key: str, path: str) -> dict[str, Any]:
     return {"key": key, "path": requested_path, "action": entries[0]["action"],
             "add": add, "del": dele, "edits": len(entries), "disk": disk,
             "truncated": any(e.get("truncated") for e in entries),
-            "rows": rows(before, after)}
+            "rows": _fold(rows(before, after))}
 
 
 def undo(key, path=None):

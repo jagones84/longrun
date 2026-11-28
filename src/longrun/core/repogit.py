@@ -307,17 +307,17 @@ def _counts(rows):
     return add, dele
 
 
-def _collapse(rows, context=_HUNK_CONTEXT):
+def collapse_rows(rows, context=_HUNK_CONTEXT):
     """Fold long runs of unchanged lines into one `{t:"skip",n:k}` row.
 
-    `edits.rows` emits EVERY line of the file, so the git panel showed the whole
-    file around a two-line change (operator: *"I see all the diff instead of
-    specific diffs"*). A run of unchanged lines longer than `2*context+1` keeps
-    its first and last `context` rows; the middle becomes ONE marker carrying how
-    many lines it hides. Short runs are left untouched, so a small file reads
-    exactly as before and the renderer contract (`{t,l,r}`) is unchanged — only
-    an extra row kind (`skip`) appears, and the edit journal never sees it (it
-    calls `edits.rows` directly).
+    `edits.rows` emits EVERY line of the file, so a diff showed the whole file
+    around a two-line change (operator: *"I see all the diff instead of specific
+    diffs"*). A run of unchanged lines longer than `2*context+1` keeps its first
+    and last `context` rows; the middle becomes ONE marker carrying how many
+    lines it hides. Short runs are left untouched, so a small file reads exactly
+    as before and the renderer contract (`{t,l,r}`) is unchanged — only an extra
+    row kind (`skip`) appears. Public because the edit journal (`tools/edits.py`)
+    folds the SAME way for the transcript's per-edit diff: one collapser.
     """
     out, i, n = [], 0, len(rows)
     while i < n:
@@ -384,7 +384,7 @@ def _diff_payload(path, old, new, staged=False, sha=None):
                 "truncated": True, "rows": [], "add": 0, "del": 0}
     rows = _align(old, new)
     add, dele = _counts(rows)
-    rows = _collapse(rows)
+    rows = collapse_rows(rows)
     return {"ok": True, "path": path, "staged": staged, "sha": sha,
             "rows": rows, "add": add, "del": dele}
 

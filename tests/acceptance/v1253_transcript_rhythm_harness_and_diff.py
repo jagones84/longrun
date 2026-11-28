@@ -103,7 +103,7 @@ check("D3 the OPEN thought is the one framed surface",
 
 # ---- E: the file name opens the thing ------------------------------------
 check("E1 the edit/write row carries a +A −D slot filled from the diff endpoint",
-      '<span class="tc-stat"></span>' in HTML and "function _fillEditStat(card, path)" in HTML
+      '<span class="tc-stat"></span>' in HTML and "function _fillEditStat(card, path, er)" in HTML
       and '"/api/edits/diff?session="' in HTML)
 _WTN = HTML[HTML.index("function _wireToolName"):HTML.index("const _editStatSeen")]
 check("E2 the name opens the FILE in the editor for every tool; +A −D opens the diff (round 174)",
@@ -112,7 +112,9 @@ check("E2 the name opens the FILE in the editor for every tool; +A −D opens th
       and "openInEditor(path);" in _WTN
       and "openPreview(" not in _WTN
       and _WTN.index("openInEditor(path);") < _WTN.index('const st = card.querySelector(".tc-stat")')
-      and "showDiff(path);" in _WTN)
+      # v1326 (operator): the stat opens THIS call's edit (`st.dataset.ts`), never
+      # the file's whole change — the whole file is the Source Control panel's.
+      and "showDiff(path, st.dataset.ts || undefined);" in _WTN)
 check("E3 the row stays clean: action icons appear on hover/focus only",
       "opacity: 0; transition: opacity .12s;" in HTML
       and ".toolcard:hover .tc-action, .toolcard:focus-within .tc-action { opacity: 1; }" in HTML)

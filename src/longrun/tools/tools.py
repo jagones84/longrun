@@ -943,12 +943,34 @@ def _fs_read(args, run_id):
 
 
 def _journal(run_id, path, before, after, action):
-    """JAG-127: record the pre-image so the UI can diff and undo. Never raises."""
+    """JAG-127: record the pre-image so the UI can diff and undo. Never raises.
+
+    Returns the recorded entry (`{ok, add, del, action, ts}`) so the tool result
+    can carry `ts`: the transcript's diff then opens THAT one edit, never the
+    whole file's change (operator rule; the whole-file diff is the Source
+    Control panel's).
+    """
     try:
         from longrun.tools import edits
-        edits.record(run_id, path, before, after, action)
+        return edits.record(run_id, path, before, after, action)
     except Exception:  # noqa: BLE001 — the journal must never break a write
-        pass
+        return None
+
+
+def _edit_ref(jr):
+    """The `data.edit` payload a tool result carries for the transcript card."""
+    if isinstance(jr, dict) and jr.get("ok"):
+        return {"ts": jr.get("ts"), "add": jr.get("add", 0), "del": jr.get("del", 0),
+                "action": jr.get("action")}
+    return None
+
+
+def _with_edit(res, jr):
+    """Attach the journal ref to a tool result only when an edit was recorded."""
+    ref = _edit_ref(jr)
+    if ref:
+        res["data"] = {"edit": ref}
+    return res
 
 
 def _verify_edit(tool, path, snap, res, args, run_id):
@@ -1035,9 +1057,9 @@ def _fs_write(args, run_id):
             except OSError:
                 pass
     after = (before + content) if append else content
-    _journal(run_id, path, before, after, "modified" if existed else "created")
-    res = {"ok": True, "path": path, "bytes": len(content), "append": append,
-           "backend": "host", "sandboxed": False, "exit_code": 0}
+    _jr = _journal(run_id, path, before, after, "modified" if existed else "created")
+    res = _with_edit({"ok": True, "path": path, "bytes": len(content), "append": append,
+                      "backend": "host", "sandboxed": False, "exit_code": 0}, _jr)
     return _verify_edit("fs.write", path, {"exists": existed, "content": before},
                         res, args, run_id)
 
@@ -1128,11 +1150,11 @@ def _fs_edit(args, run_id):
             os.chmod(path, _mode)
         except OSError:
             pass
-    _journal(run_id, path, content, new, "modified")
-    res = {"ok": True, "path": path, "replacements": total, "per_edit": counts,
-           "edits": len(counts), "window": [first, last],
-           "bytes_before": len(content), "bytes_after": len(new),
-           "backend": "host", "sandboxed": False, "exit_code": 0}
+    _jr = _journal(run_id, path, content, new, "modified")
+    res = _with_edit({"ok": True, "path": path, "replacements": total, "per_edit": counts,
+                      "edits": len(counts), "window": [first, last],
+                      "bytes_before": len(content), "bytes_after": len(new),
+                      "backend": "host", "sandboxed": False, "exit_code": 0}, _jr)
     return _verify_edit("fs.edit", path, {"exists": True, "content": content},
                         res, args, run_id)
 
