@@ -2580,13 +2580,22 @@
   .gitsc .gitgmeta { color: var(--muted); font-size: 11px; white-space: nowrap; }
   .gitsc .gitref { font-size: 10px; padding: 0 5px; border-radius: 6px;
     border: 1px solid var(--line-2); color: var(--acc); background: var(--chipbg); }
-  .gitsc .gitg .gl { stroke: var(--line-2); stroke-width: 1.6; fill: none; }
+  /* The history's lanes, GitLens' reading: one colour per column, the dot carries
+     its own column's colour and a background ring so crossing lines stay legible. */
+  .gitsc .gitg .gl { stroke-width: 1.7; fill: none; }
   .gitsc .gitg .gl-0 { stroke: var(--acc); }
   .gitsc .gitg .gl-1 { stroke: var(--acc2); }
   .gitsc .gitg .gl-2 { stroke: var(--ok); }
   .gitsc .gitg .gl-3 { stroke: var(--info); }
   .gitsc .gitg .gl-4 { stroke: var(--warn); }
-  .gitsc .gitg .gd { fill: var(--acc); stroke: var(--bg); stroke-width: 1.5; }
+  .gitsc .gitg .gl-5 { stroke: var(--err); }
+  .gitsc .gitg .gd { stroke: var(--bg); stroke-width: 1.6; }
+  .gitsc .gitg .gd-0 { fill: var(--acc); }
+  .gitsc .gitg .gd-1 { fill: var(--acc2); }
+  .gitsc .gitg .gd-2 { fill: var(--ok); }
+  .gitsc .gitg .gd-3 { fill: var(--info); }
+  .gitsc .gitg .gd-4 { fill: var(--warn); }
+  .gitsc .gitg .gd-5 { fill: var(--err); }
   #gitBackdrop { position: fixed; inset: 0; z-index: 43; background: rgba(0,0,0,.55); }
   #gitBackdrop[hidden] { display: none; }
   #gitView { position: fixed; z-index: 44; top: 6vh; left: 50%; transform: translateX(-50%);
@@ -23667,7 +23676,7 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
                     })() };
-const _GIT_ROW_H = 26, _GIT_LANE_W = 14, _GIT_SEL_MAX = 4;
+const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
 
 function _gitSession() { return sessionId || ""; }
 function _gitMsgKey(repo) {
@@ -24073,54 +24082,82 @@ function _gitRender() {
   });
   _gitWire(p);
 }
-/* A bounded lane layout: one column per pending parent, first-parent stays in the
-   same column. Every key is the SHORT sha on BOTH sides — `repogit.log` sends
-   parents as 7 chars, so keying commits by their full 40-char sha never matched a
-   parent and each commit opened a NEW lane: a linear history drew four parallel
-   lines. Trae draws one line while the history is linear, and so do we. */
+/* Lane layout for the history — the GitLens reading the operator asked for: one
+   column per LIVE branch, the first parent keeps its column, an extra parent (a
+   merge) opens a NEW column and the row draws the curve down to it. Every key is
+   the SHORT sha on BOTH sides (`repogit.log` sends parents as 7 chars), so a linear
+   history stays on ONE column and a merge opens exactly the columns it needs.
+   `up`/`down` are the vertical segments that pass through the row (above / below
+   the dot), `curves` the columns this row opens. */
 function _gitLanes(commits, maxLanes) {
-  const lanes = [], rows = [];
   const sk = p => String(p || "").slice(0, 7);
+  const lanes = [], rows = [];
+  let seen = 0;
   commits.forEach(c => {
     const k = sk(c.sha) || sk(c.short);
     let lane = lanes.indexOf(k);
     if (lane < 0) {
       lane = lanes.indexOf(null);
       if (lane < 0) lane = lanes.length;
-      lanes[lane] = k;
     }
+    // A branch that MERGED BACK here: its column still holds this sha. The line ends
+    // at THIS dot (an incoming curve), and the column is freed below — otherwise the
+    // line would continue under a commit it already reached (the old renderer did).
+    const incoming = [];
+    lanes.forEach((v, j) => {
+      if (v === k && j !== lane) { incoming.push(j); lanes[j] = null; }
+    });
+    const up = [];
+    lanes.forEach((v, j) => { if (v && j !== lane) up.push(j); });
     const parents = (c.parents || []).map(sk);
     lanes[lane] = parents[0] || null;
-    const parentLanes = [];
-    parents.forEach(par => {
+    const curves = [];
+    parents.slice(1).forEach(par => {
       let j = lanes.indexOf(par);
       if (j < 0) {
         j = lanes.indexOf(null);
         if (j < 0) { j = lanes.length; lanes.push(par); } else { lanes[j] = par; }
       }
-      parentLanes.push(Math.min(j, maxLanes - 1));
+      curves.push(j);
     });
     while (lanes.length && lanes[lanes.length - 1] === null) lanes.pop();
-    const active = [];
-    lanes.forEach((v, j) => { if (v && j < maxLanes) active.push(j); });
-    rows.push({ c: c, lane: Math.min(lane, maxLanes - 1), parentLanes: parentLanes, active: active });
+    const down = [];
+    lanes.forEach((v, j) => { if (v && curves.indexOf(j) < 0) down.push(j); });
+    seen = Math.max(seen, lane, ...up, ...down, ...curves, ...incoming);
+    rows.push({ c: c, lane: lane, up: up, down: down,
+                curves: curves, incoming: incoming });
   });
-  return { rows: rows, width: Math.max(1, Math.min(maxLanes, lanes.length || 1)) };
+  const width = Math.max(1, Math.min(maxLanes, seen + 1));
+  return { rows: rows, width: width };
 }
 function _gitGraphRow(row, width, repo) {
-  const h = _GIT_ROW_H, cx = j => 9 + j * _GIT_LANE_W;
-  const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 6);
+  const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+  const col = j => Math.min(j, _GIT_COLORS - 1);
+  const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
-  row.active.forEach(j => {
-    svg += '<line class="gl gl-' + (j % 5) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
+  row.up.forEach(j => {
+    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + mid + '"/>';
   });
-  row.parentLanes.forEach(j => {
-    if (j === row.lane) return;
-    const x1 = cx(j), x2 = cx(row.lane), mid = h / 2;
-    svg += '<path class="gl gl-' + (j % 5) + '" d="M' + x1 + ' 0 C' + x1 + " " + mid + " "
-      + x2 + " " + mid + " " + x2 + " " + h + '"/>';
+  row.down.forEach(j => {
+    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="' + mid + '" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
-  svg += '<circle class="gd" cx="' + cx(row.lane) + '" cy="' + (h / 2) + '" r="4"/></svg>';
+  // A merge's extra parent: the branch leaves THIS dot and lands on its new column
+  // at the bottom of the row, never a straight line from the top (that was the
+  // backwards curve the old renderer drew).
+  row.curves.forEach(j => {
+    const x1 = cx(row.lane), x2 = cx(j), c1 = mid + (h - mid) / 2;
+    svg += '<path class="gl gl-' + col(j) + '" d="M' + x1 + " " + mid + " C" + x1 + " " + c1
+      + " " + x2 + " " + c1 + " " + x2 + " " + h + '"/>';
+  });
+  // A branch converging INTO this commit (the other side of a merge): its line comes
+  // from the top of the row and ends on the dot.
+  row.incoming.forEach(j => {
+    const x1 = cx(j), x2 = cx(row.lane), c1 = mid / 2;
+    svg += '<path class="gl gl-' + col(j) + '" d="M' + x1 + " 0 C" + x1 + " " + c1
+      + " " + x2 + " " + c1 + " " + x2 + " " + mid + '"/>';
+  });
+  svg += '<circle class="gd gd-' + col(row.lane) + '" cx="' + cx(row.lane) + '" cy="' + mid
+    + '" r="4"/></svg>';
   const c = row.c;
   const sel = GIT_STATE.sha === c.sha;
   const refs = (c.refs || []).slice(0, 2)
@@ -24188,7 +24225,7 @@ function _gitGraphHtml(g) {
   const commits = ((g.log || GIT_STATE.log || {}).commits) || [];
   const repo = g.path || _gitRepo();
   if (!commits.length) return '<div class="remaining">no commits yet</div>';
-  const lanes = _gitLanes(commits, 4);
+  const lanes = _gitLanes(commits, 6);
   let html = '<div class="git-graph">' + lanes.rows.map(row => {
     const h = _gitGraphRow(row, lanes.width, repo);
     return row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
