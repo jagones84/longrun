@@ -2492,18 +2492,19 @@
      the open state is native and keyboard-reachable; tokens only. */
   .gitsc .gsec { border: 0; border-radius: 0; background: transparent; }
   .gitsc .gsec + .gsec { border-top: 1px solid var(--line); }
-  /* ONE chevron: the summary's native marker is suppressed in every engine (the
-     Chrome `display:flex` path still paints `::marker`, which is why the operator
-     saw two arrows). The drawn `.gsec-chev` is the only one. */
+  /* ONE chevron. Inside the inspector `#inspector details > summary::before` already
+     draws it (that rule is the rail's single marker, v638) — the panel used to add a
+     second span, which is the double arrow the operator saw. The expanded window is
+     outside `#inspector`, so IT draws the same marker at the same size. */
   .gitsc summary { list-style: none; }
   .gitsc summary::-webkit-details-marker { display: none; }
   .gitsc summary::marker { content: ""; }
+  .gitsc.wide details > summary::before { content: "\25B8"; display: inline-block; width: 11px;
+    margin-right: 1px; color: var(--dim); font-size: 10px; line-height: 1; vertical-align: 1px; }
+  .gitsc.wide details[open] > summary::before { content: "\25BE"; }
   .gitsc .gsec-h { display: flex; align-items: center; gap: 6px; padding: 6px 2px 5px;
     cursor: pointer; list-style: none; user-select: none; }
   .gitsc .gsec-h::-webkit-details-marker { display: none; }
-  .gitsc .gsec-chev { width: 10px; color: var(--muted); font-size: 9px; }
-  .gitsc .gsec-chev::before { content: "▸"; }
-  .gitsc .gsec[open] .gsec-chev::before { content: "▾"; }
   .gitsc .gsec-t { font-size: 11px; font-weight: 600; letter-spacing: .04em;
     text-transform: uppercase; color: var(--muted); }
   .gitsc .gsec-n { min-width: 18px; padding: 0 6px; border-radius: 999px;
@@ -6921,6 +6922,16 @@ function fallbackCopy(text, done) {
   try { document.execCommand("copy"); } catch {}
   document.body.removeChild(ta); done && done();
 }
+/* A folder path in the Rules panel: COPY it. The editor tree is rooted at the
+   session workspace, so a folder outside it (e.g. `~/.longrun/config`) could never
+   be revealed — the click did nothing. The text stays visible, the toast confirms. */
+function copyRulesPath(path) {
+  if (!path) return;
+  const done = () => toast("folder path copied");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(path).then(done).catch(() => fallbackCopy(path, done));
+  } else { fallbackCopy(path, done); }
+}
 /* ROUND 177 (operator): *"gli orari … elimina tutto. la data va messa sulla sinistra e
    solo degli user messages e risposte dell'agente, non delle fasi intermedie"*. ONE
    date-only stamp, from the server ts, at the LEFT of a message header; the tool and
@@ -11216,10 +11227,10 @@ async function loadRulesPanel() {
   // JAG-2.8: show global and project Global_rules.md / Project_rules.md as read-only reference —
   // they apply to this session but are edited in Settings > Rules.
   if (d.global && d.global.path) {
-    rows.push(_rulesRefRow("global", "global rules", d.global, "", d.workspace));
+    rows.push(_rulesRefRow("global", "global rules", d.global));
   }
   if (d.project && d.project.path) {
-    rows.push(_rulesRefRow("project", "project rules", d.project, d.workspace, d.workspace));
+    rows.push(_rulesRefRow("project", "project rules", d.project, d.workspace));
   }
   box.innerHTML = rows.join("");
   // ROUND 177: one link per loaded project rule file — the click opens the REAL file in
@@ -11227,9 +11238,10 @@ async function loadRulesPanel() {
   box.querySelectorAll("[data-rulepath]").forEach(b => {
     b.onclick = () => openInEditor(b.dataset.rulepath);
   });
-  // ROUND 179: the one path line opens the rules FOLDER in the editor tree.
-  box.querySelectorAll("[data-rulesdir]").forEach(b => {
-    b.onclick = () => openRulesDir(b.dataset.rulesdir);
+  // The folder line COPIES its path: the editor tree is rooted at the session
+  // workspace, so a folder outside it can never be revealed — a copy always works.
+  box.querySelectorAll("[data-rulespath]").forEach(b => {
+    b.onclick = () => copyRulesPath(b.dataset.rulespath);
   });
   // K-5: the ✨ of THIS session's ROLE.md — bound to the field above, so one click
   // drafts the brief with the agent's real identity/team/reporting line as context.
@@ -11248,7 +11260,7 @@ async function loadRulesPanel() {
    of the project rules folders is loaded (Trae parity), so the row is a LIST of links,
    one per file, and a click opens it in the editor. Edited in the code editor, not in a
    second textarea that would only own one of the files. */
-function _rulesRefRow(kind, label, src, wsBase, reachBase) {
+function _rulesRefRow(kind, label, src, wsBase) {
   const id = "rule_" + kind;
   const chars = src.chars || 0;
   const ok = src.exists && chars > 0;
@@ -11261,11 +11273,10 @@ function _rulesRefRow(kind, label, src, wsBase, reachBase) {
     // (optional). Keep rendering folders supplied by the rules API so this panel
     // stays aligned with the resolver if its presentation changes.
     const base = String(wsBase || "").replace(/\/+$/, "");
-    const reach = String(reachBase || wsBase || "").replace(/\/+$/, "");
-    // A folder is a LINK only when the editor tree can reveal it: the tree is rooted
-    // at the session workspace, so `~/.longrun/config` used to look clickable and do
-    // nothing. Outside the workspace the line is plain text (the FILE row still opens).
-    const inTree = d => !reach || d === reach || d.startsWith(reach + "/");
+    // The folder line COPIES its path. It used to reveal the folder in the editor
+    // tree, but the tree is rooted at the session workspace, so `~/.longrun/config`
+    // could never be revealed and the click did nothing (operator). A copy works for
+    // every folder; the FILE rows below still open in the editor.
     const short = p => {
       const s = String(p || "");
       if (!s) return "";
@@ -11280,12 +11291,9 @@ function _rulesRefRow(kind, label, src, wsBase, reachBase) {
     return '<details class="rulesrc" open>'
       + '<summary><b>' + esc(label) + '</b><span class="rbadge' + (rows.length ? " ok" : "") + '">'
       + esc(rows.length + (rows.length === 1 ? " file" : " files") + " · " + _kb(chars)) + '</span></summary>'
-      + dirs.map(d => (inTree(d)
-          ? '<div class="rpath" title="' + esc(d) + '">'
-            + '<button type="button" class="lnk" data-rulesdir="' + _attr(d) + '" '
-            + 'title="open the rules folder in the editor">' + esc(short(d)) + '</button></div>'
-          : '<div class="rpath" title="' + esc(d) + ' — outside the session workspace, the editor tree cannot show it">'
-            + '<span>' + esc(short(d)) + '</span></div>')).join("")
+      + dirs.map(d => '<div class="rpath" title="' + esc(d) + ' — click to copy this folder">'
+          + '<button type="button" class="lnk" data-rulespath="' + _attr(d) + '" '
+          + 'title="copy this folder path">' + esc(short(d)) + '</button></div>').join("")
       + '<div class="rlist">' + rows.map(r =>
           '<button type="button" class="rfile" data-rulepath="' + _attr(r.path) + '" '
           + 'title="open ' + _attr(r.path) + ' in the editor">'
@@ -23790,14 +23798,15 @@ async function loadGit() {
 }
 
 /* ── render ───────────────────────────────────────────────────────────────── */
-/* Three collapsible sections, the Trae/GitLens anatomy: Repositories → the
-   checkout the panel reads; Changes → branch, sync, commit; Graph → the history,
-   ALWAYS here (it used to exist only in the expanded window). `<details>` is the
-   disclosure: native keyboard support, no second open/close state to keep. */
+/* Three collapsible sections, the Trae/GitLens anatomy: Changes → Repositories →
+   Graph. `<details>` is the disclosure (native keyboard support); the chevron is
+   NOT drawn here — the inspector already paints one `::before` for every summary,
+   and a second span was the double arrow the operator kept seeing. The expanded
+   window is outside `#inspector`, so it draws that same chevron itself. */
 function _gitSecHtml(key, title, count, body) {
   const open = GIT_STATE.open[key] !== false;
   return '<details class="gsec" data-git-sec="' + key + '"' + (open ? " open" : "") + ">"
-    + '<summary class="gsec-h"><span class="gsec-chev" aria-hidden="true"></span>'
+    + '<summary class="gsec-h">'
     + '<span class="gsec-t">' + esc(title) + "</span>"
     + (count != null && count !== "" ? '<span class="gsec-n">' + esc(String(count)) + "</span>" : "")
     + "</summary><div class='gsec-b'>" + body + "</div></details>";
@@ -23973,8 +23982,8 @@ function _gitFilesHtml(repo, lists, n) {
   else body = lists.map(it => '<div class="git-cap">' + it[0] + " · " + it[1].length + "</div>"
     + it[1].map(r => _gitRow(r, it[2], repo)).join("")).join("");
   return '<details class="gfld" data-git-sec="' + _attr(key) + '"' + (open ? " open" : "") + ">"
-    + '<summary class="gfld-h"><span class="gsec-chev" aria-hidden="true"></span>'
-    + '<span class="gfld-t">Changes</span><span class="gsec-n">' + n + "</span></summary>"
+    + '<summary class="gfld-h"><span class="gfld-t">Changes</span>'
+    + '<span class="gsec-n">' + n + "</span></summary>"
     + '<div class="gfld-b">' + body + "</div></details>";
 }
 function _gitRender() {
@@ -24035,17 +24044,22 @@ function _gitRender() {
   _gitWire(p);
 }
 /* A bounded lane layout: one column per pending parent, first-parent stays in the
-   same column. It draws the RETURNED window and says so — not the whole DAG. */
+   same column. Every key is the SHORT sha on BOTH sides — `repogit.log` sends
+   parents as 7 chars, so keying commits by their full 40-char sha never matched a
+   parent and each commit opened a NEW lane: a linear history drew four parallel
+   lines. Trae draws one line while the history is linear, and so do we. */
 function _gitLanes(commits, maxLanes) {
   const lanes = [], rows = [];
+  const sk = p => String(p || "").slice(0, 7);
   commits.forEach(c => {
-    let lane = lanes.indexOf(c.sha);
+    const k = sk(c.sha) || sk(c.short);
+    let lane = lanes.indexOf(k);
     if (lane < 0) {
       lane = lanes.indexOf(null);
       if (lane < 0) lane = lanes.length;
-      lanes[lane] = c.sha;
+      lanes[lane] = k;
     }
-    const parents = c.parents || [];
+    const parents = (c.parents || []).map(sk);
     lanes[lane] = parents[0] || null;
     const parentLanes = [];
     parents.forEach(par => {
