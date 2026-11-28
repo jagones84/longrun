@@ -3007,6 +3007,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, edits_summary(qs))
         if path == "/api/edits/diff":  # JAG-127: side-by-side rows for one file
             return _r(handler, 200, edits_diff(qs))
+        if path == "/api/git/repos":  # Source Control: the Repositories list
+            return _r(handler, 200, git_repos(qs))
         if path == "/api/git/status":  # Source Control: branch + change rows
             return _r(handler, 200, git_status(qs))
         if path == "/api/git/diff":  # Source Control: one file (or one commit)
@@ -5582,12 +5584,41 @@ _NO_ROWS = {"staged": [], "unstaged": [], "untracked": [], "conflicted": [],
             "counts": {"staged": 0, "unstaged": 0, "untracked": 0, "conflicted": 0}}
 
 
-def _git_target(session_id):
-    """The repository the panel inspects for `session_id`, and which one won."""
+def _git_target(session_id, repo=None):
+    """The repository the panel inspects for `session_id`, and which one won.
+
+    `repo` is the row the operator clicked in the Repositories list (a root the
+    discovery scan returned). It is FENCED: the resolved root must be the session
+    workspace, the harness checkout, or a folder in the workspace's ancestry — a
+    caller-supplied path outside those is refused, never opened.
+    """
     from longrun.core import repogit
     from longrun.util.paths import REPO_ROOT
     ws, _sess = _session_ws(session_id)
+    if repo:
+        want = os.path.realpath(str(repo))
+        root = repogit.toplevel(want)
+        real_root = os.path.realpath(root) if root else ""
+        ws_real = os.path.realpath(ws) if ws else ""
+        fb_real = os.path.realpath(str(REPO_ROOT))
+        inside = bool(ws_real) and (real_root == ws_real
+                                    or real_root.startswith(ws_real + os.sep)
+                                    or ws_real.startswith(real_root + os.sep))
+        if not real_root or real_root != want or not (inside or real_root == fb_real):
+            return {"ok": False, "is_repo": False, "target": "refused",
+                    "workspace": str(ws or ""),
+                    "error": "repository outside the session workspace: %s" % repo}
+        return {"ok": True, "is_repo": True, "root": real_root, "target": "selected",
+                "workspace": str(ws or "")}
     return repogit.resolve(ws, REPO_ROOT)
+
+
+def git_repos(qs=None) -> dict:
+    """GET /api/git/repos?session= — every repository this workspace can show."""
+    from longrun.core import repogit
+    from longrun.util.paths import REPO_ROOT
+    ws, _sess = _session_ws((qs or {}).get("session"))
+    return repogit.repos(ws, REPO_ROOT)
 
 
 def _git_scope(target, **extra):
@@ -5598,9 +5629,10 @@ def _git_scope(target, **extra):
 
 
 def git_status(qs=None) -> dict:
-    """GET /api/git/status?session= — branch, ahead/behind and the change rows."""
+    """GET /api/git/status?session=&repo= — branch, ahead/behind and the change rows."""
     from longrun.core import repogit
-    target = _git_target((qs or {}).get("session"))
+    q = qs or {}
+    target = _git_target(q.get("session"), q.get("repo"))
     if not target.get("is_repo"):
         return dict(_NO_ROWS, ok=False, is_repo=False,
                     error=target.get("error") or "not a git repository",
@@ -5611,10 +5643,10 @@ def git_status(qs=None) -> dict:
 
 
 def git_diff(qs=None) -> dict:
-    """GET /api/git/diff?session=&path=&staged=&sha= — one file, or one commit."""
+    """GET /api/git/diff?session=&repo=&path=&staged=&sha= — one file, or one commit."""
     from longrun.core import repogit
     q = qs or {}
-    target = _git_target(q.get("session"))
+    target = _git_target(q.get("session"), q.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     return repogit.diff(target["root"], path=q.get("path") or None,
@@ -5623,39 +5655,40 @@ def git_diff(qs=None) -> dict:
 
 
 def git_log(qs=None) -> dict:
-    """GET /api/git/log?session=&limit= — the history window the graph draws."""
+    """GET /api/git/log?session=&repo=&limit= — the history window the graph draws."""
     from longrun.core import repogit
-    target = _git_target((qs or {}).get("session"))
+    q = qs or {}
+    target = _git_target(q.get("session"), q.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "commits": [], "error": target.get("error") or "not a git repository"}
-    return repogit.log(target["root"], limit=_int((qs or {}).get("limit"), repogit.MAX_LOG))
+    return repogit.log(target["root"], limit=_int(q.get("limit"), repogit.MAX_LOG))
 
 
 def git_stage(body) -> dict:
-    """POST /api/git/stage {session, paths, unstage?} — stage or take back out."""
+    """POST /api/git/stage {session, repo, paths, unstage?} — stage or take back out."""
     from longrun.core import repogit
     b = body or {}
-    target = _git_target(b.get("session"))
+    target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     return repogit.stage(target["root"], b.get("paths"), unstage=b.get("unstage") is True)
 
 
 def git_discard(body) -> dict:
-    """POST /api/git/discard {session, paths} — throw the working-tree change away."""
+    """POST /api/git/discard {session, repo, paths} — throw the working-tree change away."""
     from longrun.core import repogit
     b = body or {}
-    target = _git_target(b.get("session"))
+    target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     return repogit.discard(target["root"], b.get("paths"))
 
 
 def git_commit(body) -> dict:
-    """POST /api/git/commit {session, message} — commit the index."""
+    """POST /api/git/commit {session, repo, message} — commit the index."""
     from longrun.core import repogit
     b = body or {}
-    target = _git_target(b.get("session"))
+    target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     res = repogit.commit(target["root"], b.get("message"))
@@ -5666,10 +5699,10 @@ def git_commit(body) -> dict:
 
 
 def git_amend(body) -> dict:
-    """POST /api/git/amend {session, message?} — fold the index into HEAD."""
+    """POST /api/git/amend {session, repo, message?} — fold the index into HEAD."""
     from longrun.core import repogit
     b = body or {}
-    target = _git_target(b.get("session"))
+    target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     res = repogit.amend(target["root"], b.get("message"))
@@ -5680,10 +5713,10 @@ def git_amend(body) -> dict:
 
 
 def git_switch(body) -> dict:
-    """POST /api/git/switch {session, name, create?} — check out or create a branch."""
+    """POST /api/git/switch {session, repo, name, create?} — check out or create a branch."""
     from longrun.core import repogit
     b = body or {}
-    target = _git_target(b.get("session"))
+    target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     res = repogit.switch(target["root"], b.get("name"), create=b.get("create") is True)
@@ -5694,52 +5727,56 @@ def git_switch(body) -> dict:
 
 
 def git_branches(qs=None) -> dict:
-    """GET /api/git/branches?session= — the branch picker."""
+    """GET /api/git/branches?session=&repo= — the branch picker."""
     from longrun.core import repogit
-    target = _git_target((qs or {}).get("session"))
+    q = qs or {}
+    target = _git_target(q.get("session"), q.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "branches": [], "error": target.get("error") or "not a git repository"}
     return repogit.branches(target["root"])
 
 
 def git_tags(qs=None) -> dict:
-    """GET /api/git/tags?session=&limit= — the most recent tags."""
+    """GET /api/git/tags?session=&repo=&limit= — the most recent tags."""
     from longrun.core import repogit
-    target = _git_target((qs or {}).get("session"))
+    q = qs or {}
+    target = _git_target(q.get("session"), q.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "tags": [], "error": target.get("error") or "not a git repository"}
-    return repogit.tags(target["root"], limit=_int((qs or {}).get("limit"), repogit.MAX_LOG))
+    return repogit.tags(target["root"], limit=_int(q.get("limit"), repogit.MAX_LOG))
 
 
 def git_fetch(body) -> dict:
-    """POST /api/git/fetch {session} — refresh the remote-tracking refs."""
+    """POST /api/git/fetch {session, repo} — refresh the remote-tracking refs."""
     from longrun.core import repogit
-    target = _git_target((body or {}).get("session"))
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     res = repogit.fetch(target["root"])
-    _publish("git.sync", session=(body or {}).get("session"), verb="fetch",
+    _publish("git.sync", session=b.get("session"), verb="fetch",
              ok=res.get("ok"), error=res.get("error"), root=target.get("root"))
     return res
 
 
 def git_pull(body) -> dict:
-    """POST /api/git/pull {session} — fast-forward only."""
+    """POST /api/git/pull {session, repo} — fast-forward only."""
     from longrun.core import repogit
-    target = _git_target((body or {}).get("session"))
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     res = repogit.pull(target["root"])
-    _publish("git.sync", session=(body or {}).get("session"), verb="pull",
+    _publish("git.sync", session=b.get("session"), verb="pull",
              ok=res.get("ok"), error=res.get("error"), root=target.get("root"))
     return res
 
 
 def git_push(body) -> dict:
-    """POST /api/git/push {session, set_upstream?} — publish the branch."""
+    """POST /api/git/push {session, repo, set_upstream?} — publish the branch."""
     from longrun.core import repogit
     b = body or {}
-    target = _git_target(b.get("session"))
+    target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     res = repogit.push(target["root"], set_upstream=b.get("set_upstream") is True)
@@ -5749,14 +5786,14 @@ def git_push(body) -> dict:
 
 
 def git_sync(body) -> dict:
-    """POST /api/git/sync {session} — fetch, fast-forward when behind, push when ahead.
+    """POST /api/git/sync {session, repo} — fetch, fast-forward when behind, push when ahead.
 
     ONE operator act ("Sync Changes"): the same three verbs, in that order, and a
     diverged branch stops it (the panel never merges). `steps` says what ran.
     """
     from longrun.core import repogit
     b = body or {}
-    target = _git_target(b.get("session"))
+    target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     res = repogit.sync(target["root"])

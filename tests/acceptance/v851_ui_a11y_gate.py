@@ -210,9 +210,16 @@ check("E2 the timestamp (--dim at opacity %s) reaches 4.5:1 in every theme" % MT
 # ---- F: no disclosure is a button that CONTAINS buttons ---------------------
 # axe `nested-interactive`, found live in the transcript on 2026-11-07: the tool
 # card's head was `role="button"` and the diff/open buttons were appended INSIDE it.
+# 2026-11-28 (v1327): the Source Control rows are `role="button"` disclosures WITH
+# `aria-expanded` (a commit / a repository row) — legitimate, as long as they hold
+# spans only. The pin now names that invariant instead of banning the attribute
+# everywhere (the tool card is still a native button, first clause unchanged).
+_gitrows = html[html.index("function _gitReposHtml"):html.index("function _gitChangesHtml")]
+_graphrow = html[html.index("function _gitGraphRow"):html.index("function _gitCommitRow")]
 check("F1 the tool-card disclosure is a native button (no nested interactive)",
       '<div class="toolcard-head"><button type="button" class="tc-toggle"' in html
-      and 'role="button" tabindex="0" aria-expanded' not in html
+      and 'role="button"' in _gitrows and "<button" not in _gitrows
+      and 'role="button"' in _graphrow and "<button" not in _graphrow
       and ".tc-toggle:focus-visible" in html)
 
 
