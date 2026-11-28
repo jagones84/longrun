@@ -613,7 +613,9 @@ python3 forge.py telegram pair A1B2C3        # approve the chat that DM'd the bo
 
 Five kinds, and `--kind` takes any of them: `plugin` (a bundle whose members are `skill`, `mcp` or
 `connector` entries, each installed by the store that owns it), `skill`, `mcp`, `connector`, and
-`matrix` (an in-process Matrix module — it ships with the harness and is never installable).
+`matrix` (an in-process Matrix module — never installable). A `matrix` row carries `source_kind`:
+`promoted` = reviewed and shipped in `src/longrun/tools/promoted/`; `matrix` = this machine's personal
+Matrix zone, listed as present but not part of the product.
 
 | Command | Endpoint | Notes |
 |---|---|---|
