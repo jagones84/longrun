@@ -56,9 +56,11 @@ check("improve.propose requires exact scope and content",
            == ["skill", "project", "global"]))
 
 verify_schema = (registry.tool_spec("improve.verify") or {}).get("schema") or {}
+# v1323: verify accepts the incumbent's `baseline_counts` as OPTIONAL paired
+# evidence (the required list must stay ["path"] — a bare verify is still valid).
 check("improve.verify requires only its proposal path",
       verify_schema.get("required") == ["path"]
-      and set(verify_schema.get("properties") or {}) == {"path"},
+      and set(verify_schema.get("properties") or {}) == {"path", "baseline_counts"},
       (verify_schema.get("required"), list(verify_schema.get("properties") or {})))
 
 old_repo, old_verify = registry.REPO, selfevolve_mod.verify

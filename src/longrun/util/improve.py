@@ -212,6 +212,123 @@ def _chain(raw_rows):
     return out, len(out)
 
 
+# ── capability ledger: did anything OUTSIDE the loop measure a promotion? ────
+# Design audit 2026-11-24: the decisive gap is measured transfer, not mechanism.
+# A promotion row is not a capability gain until something outside the loop
+# measured it. Append-only JSONL: the status is derived, never stored, and an
+# unmeasured promotion stays visible until a measurement covers it.
+
+def _capability_path():
+    return os.path.join(os.path.dirname(PROPOSAL_DIR), "improvement", "capability.jsonl")
+
+
+def _capability_rows(limit=400):
+    rows = []
+    try:
+        with open(_capability_path(), encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    except OSError:
+        return []
+    try:
+        cap = max(1, int(limit or 400))
+    except (TypeError, ValueError):
+        cap = 400
+    return rows[-cap:]
+
+
+def record_capability(kind, name, proposal="", sha256="", path=""):
+    """Append ONE promotion to the capability ledger. Never raises."""
+    row = {"kind": "promotion", "ts": round(time.time(), 3),
+           "artifact_kind": str(kind or ""), "name": str(name or "").strip(),
+           "proposal": str(proposal or ""), "sha256": str(sha256 or ""),
+           "path": str(path or ""), "measured": False}
+    if not row["name"]:
+        return {"ok": False, "error": "capability: name is required"}
+    try:
+        p = _capability_path()
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError as e:
+        return {"ok": False, "error": "capability ledger write failed: %s" % e}
+    return {"ok": True, "recorded": row}
+
+
+def measure(name, benchmark, metric, value, reference="", date=""):
+    """Attach ONE external measurement to a promoted change (operator/benchmark act)."""
+    name = str(name or "").strip()
+    benchmark = str(benchmark or "").strip()
+    metric = str(metric or "").strip()
+    if not (name and benchmark and metric):
+        return {"ok": False, "error": "measure needs name, benchmark and metric"}
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "value must be a number (got %r)" % (value,)}
+    row = {"kind": "measurement", "ts": round(time.time(), 3), "name": name,
+           "benchmark": benchmark, "metric": metric, "value": num,
+           "reference": str(reference or ""), "date": str(date or "")}
+    try:
+        p = _capability_path()
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError as e:
+        return {"ok": False, "error": "capability ledger write failed: %s" % e}
+    return {"ok": True, "measurement": row}
+
+
+def capability_status(limit=400):
+    """{promotions, measured, unmeasured_count, unmeasured, last_measurement}.
+
+    A promotion counts as measured only when a measurement for the SAME name is
+    NEWER than the promotion (an older measurement describes the parent). An
+    empty store answers zeros; nothing is inferred from a run stored elsewhere.
+    """
+    rows = _capability_rows(limit)
+    promos, meas = {}, {}
+    for row in rows:
+        when = float(row.get("ts") or 0)
+        name = str(row.get("name") or "")
+        if not name:
+            continue
+        if row.get("kind") == "promotion":
+            promos[name] = {"name": name, "ts": when,
+                            "artifact_kind": row.get("artifact_kind"),
+                            "proposal": row.get("proposal"), "path": row.get("path")}
+        elif row.get("kind") == "measurement":
+            if not meas.get(name) or when >= float(meas[name].get("ts") or 0):
+                meas[name] = row
+    unmeasured = sorted(n for n, p in promos.items()
+                        if not meas.get(n)
+                        or float(meas[n].get("ts") or 0) < float(p.get("ts") or 0))
+    last = max(meas.values(), key=lambda r: float(r.get("ts") or 0)) if meas else None
+    return {"ok": True, "promotions": len(promos),
+            "measured": len(promos) - len(unmeasured),
+            "unmeasured_count": len(unmeasured), "unmeasured": unmeasured[:50],
+            "last_measurement": last, "path": _capability_path()}
+
+
+def _capability_note(rec, sha256="", path=""):
+    """Record the decision's artifact on the capability ledger; never breaks it."""
+    try:
+        record_capability(str((rec or {}).get("scope") or ""),
+                          str((rec or {}).get("name") or (rec or {}).get("id") or ""),
+                          proposal=str((rec or {}).get("id") or ""),
+                          sha256=sha256, path=path)
+    except Exception:  # noqa: BLE001 — bookkeeping must never break a decision
+        pass
+
+
 def ledger_add(kind, **fields):
     """Append one improvement event to the audit ledger. Returns the entry.
 
@@ -1355,6 +1472,8 @@ def decide(pid, decision):
                        artifact_count=len(artifacts), path=rec["installed_to"])
         except Exception:  # noqa: BLE001 — the audit must never break a decision
             pass
+        _capability_note(rec, sha256=str((artifacts[0] or {}).get("sha256") or ""),
+                         path=rec.get("installed_to") or "")
         return {"ok": True, **saved, "installed_to": rec["installed_to"]}
     if rec.get("scope") == "skill":
         # v714: a skill can arrive as CONTENT too (a harness editor writes one
@@ -1441,6 +1560,8 @@ def decide(pid, decision):
                            artifact_count=len(artifacts), path=rec["installed_to"])
             except Exception:  # noqa: BLE001 — the audit must never break a decision
                 pass
+            _capability_note(rec, sha256=str((artifacts[0] or {}).get("sha256") or ""),
+                             path=rec.get("installed_to") or "")
             return {"ok": True, **saved, "installed_to": rec["installed_to"]}
         # v645: approving a skill draft is a REAL install, not a lie. The draft
         # must pass the sandbox check (`check.py`, generated by selfevolve) and
@@ -1478,6 +1599,7 @@ def decide(pid, decision):
                        path=rec.get("installed_to") or "")
         except Exception:  # noqa: BLE001 — the audit must never break a decision
             pass
+        _capability_note(rec, path=rec.get("installed_to") or "")
         return {"ok": True, **saved, "installed_to": rec.get("installed_to")}
     if rec.get("scope") == "registry":
         # S1 (2026-11-15): a local-optimizer proposal changes ONE registry row.
@@ -1498,6 +1620,7 @@ def decide(pid, decision):
                        target=applied.get("target"), field=applied.get("field"))
         except Exception:  # noqa: BLE001 — the audit must never break a decision
             pass
+        _capability_note(rec, path=rec.get("installed_to") or "")
         return {"ok": True, **saved, "applied": applied}
     if rec["scope"] in ("project", "global"):
         from longrun.memory import rules
@@ -1513,4 +1636,5 @@ def decide(pid, decision):
                    path=diff_preview(rec).get("path", ""))
     except Exception:  # noqa: BLE001 — the audit must never break a decision
         pass
+    _capability_note(rec, path=diff_preview(rec).get("path", ""))
     return {"ok": True, **saved}

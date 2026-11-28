@@ -2599,6 +2599,64 @@ def _promotion_bound(cases, counts, c):
             "basis": "exact binomial, one-sided, H0 p<=0.5"}
 
 
+def _paired_bound(counts, baseline_runs, c):
+    """Is the candidate better than the INCUMBENT on the same cases? (TRUST 2611.10787)
+
+    The per-case binomial above asks "is this case stable?", not "is it better
+    than what we have": a candidate promoted 2/3 where the incumbent passed 3/3
+    clears the coin test and loses on the comparison. With the incumbent's own
+    `{"passes","runs"}` (a verify run of the artifact being replaced) each case
+    is ONE paired observation — win, loss or tie on its pass RATE — and the
+    one-sided exact sign test over the discordant cases gives the p-value the
+    paper's statistical gate is about. A loss refuses; a win must clear
+    `promotion_alpha`. No incumbent counts is not "evidence of improvement": the
+    verdict says `no-baseline-counts` and `promote()` keeps its older path.
+    """
+    alpha = 0.05
+    try:
+        alpha = float((c or {}).get("promotion_alpha") or 0.05)
+    except (TypeError, ValueError):
+        alpha = 0.05
+    rows, wins, losses, ties = {}, 0, 0, 0
+    for name in sorted(baseline_runs or {}):
+        base = baseline_runs.get(name) or {}
+        cand = (counts or {}).get(name) or {}
+        try:
+            br, bp = int(base.get("runs") or 0), int(base.get("passes") or 0)
+            cr, cp = int(cand.get("runs") or 0), int(cand.get("passes") or 0)
+        except (TypeError, ValueError):
+            continue
+        if br <= 0 or cr <= 0:
+            continue
+        rb, rc = bp / float(br), cp / float(cr)
+        if rc > rb:
+            verdict = "win"
+            wins += 1
+        elif rc < rb:
+            verdict = "loss"
+            losses += 1
+        else:
+            verdict = "tie"
+            ties += 1
+        rows[name] = {"incumbent": "%d/%d" % (bp, br), "candidate": "%d/%d" % (cp, cr),
+                      "verdict": verdict}
+    n = wins + losses
+    p = _binomial_tail(wins, n) if n else 1.0
+    if not rows:
+        state = "no-baseline-counts"
+    elif losses:
+        state = "refused"
+    elif not n:
+        state = "no-discordant"
+    elif p <= alpha:
+        state = "paired"
+    else:
+        state = "refused"
+    return {"verdict": state, "alpha": alpha, "wins": wins, "losses": losses,
+            "ties": ties, "p": round(p, 6), "cases": rows,
+            "basis": "exact sign test across cases, one-sided, H0 p<=0.5"}
+
+
 def _skill_cost(proposal_dir):
     """Prompt-payload cost of an artifact: markdown bytes / 4 (no model call).
 
@@ -2678,7 +2736,7 @@ def _artifact_digest(proposal_dir):
 
 
 def verify(proposal_dir, runner=None, c=None, cases=None, baseline=None,
-           repeats=None):
+           repeats=None, baseline_counts=None):
     """Run the proposal's check(s) and update proposal.json (verified/rejected).
 
     `cases` is an optional list of commands (the literal `"default"` means
@@ -2686,8 +2744,12 @@ def verify(proposal_dir, runner=None, c=None, cases=None, baseline=None,
     executions (default from config `verify_repeats`, 1 = today's behaviour).
     `baseline` is the case map of the artifact this one replaces, stored WITH
     the result so `promote()` can refuse a regression instead of averaging it
-    away. The report also carries the artifact's prompt cost (`cost_tokens`) and
-    the per-case execution counts (`case_runs`).
+    away. `baseline_counts` is the SAME evidence with n: the incumbent's per-case
+    `{"passes", "runs"}` (produced by running verify on the artifact being
+    replaced); when present, `promote()` runs a PAIRED exact test instead of
+    trusting the candidate alone (TRUST, 2611.10787 — greedy acceptance is the
+    weak link). The report also carries the artifact's prompt cost
+    (`cost_tokens`) and the per-case execution counts (`case_runs`).
 
     `runner(dir, command) -> (green, output)` injectable in tests (pure). An
     injected runner also marks a HARNESS check, not a promotion: the mutation
@@ -2697,6 +2759,15 @@ def verify(proposal_dir, runner=None, c=None, cases=None, baseline=None,
     c = c or cfg()
     prop = _read_json(os.path.join(proposal_dir, "proposal.json")) or {}
     cases = [str(x) for x in (cases or ["default"])]
+    base_counts = {}
+    for key, got in (baseline_counts or {}).items():
+        try:
+            runs = int((got or {}).get("runs") or 0)
+            passes = int((got or {}).get("passes") or 0)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if runs > 0:
+            base_counts[str(key)] = {"passes": max(0, min(passes, runs)), "runs": runs}
     if repeats is None:
         try:
             repeats = int(c.get("verify_repeats") or 1)
@@ -2718,6 +2789,7 @@ def verify(proposal_dir, runner=None, c=None, cases=None, baseline=None,
     out = ", ".join("%s=%d/%d" % (k, v["passes"], v["runs"]) for k, v in counts.items())
     report = {"ran": True, "green": bool(green), "command": command,
               "cases": case_map, "case_runs": counts,
+              "baseline_runs": base_counts,
               "mutations": mut_applied,
               "baseline": {str(k): bool(v) for k, v in (baseline or {}).items()},
               "cost_tokens": _skill_cost(proposal_dir),
@@ -2984,6 +3056,21 @@ def promote(proposal_dir, skills_dir=None, c=None, human=False, purpose="",
                 "error": "evidence gate: %s did not clear alpha=%.3f over its "
                          "repeats — verify again with more repeats before promoting"
                          % (", ".join(_bound["failed"]), _bound["alpha"])}
+    # PAIRED GATE (TRUST 2611.10787): the case table compares the candidate with
+    # the INCUMBENT's stored case map, which is a set of booleans; with the
+    # incumbent's per-case counts (`baseline_counts` on verify) each case becomes
+    # one paired observation and the promotion needs a statistically credible win,
+    # not merely "did not fall below". No counts -> the verdict says so.
+    _paired = _paired_bound(_verify.get("case_runs") or {},
+                            _verify.get("baseline_runs") or {}, c)
+    if _paired["verdict"] == "refused":
+        return {"ok": False, "paired": _paired,
+                "error": "paired gate: the candidate is not a credible improvement "
+                         "over the incumbent (%d win / %d loss / %d tie, p=%.3f > "
+                         "alpha=%.3f) — supply the incumbent's per-case counts "
+                         "(baseline_counts) and verify again"
+                         % (_paired["wins"], _paired["losses"], _paired["ties"],
+                            _paired["p"], _paired["alpha"])}
     name = prop.get("name") or os.path.basename(proposal_dir)
     # The skills root is a PATH, not a constant: a test (or a different install)
     # points it elsewhere with LONGRUN_SKILLS_DIR instead of writing into the
@@ -3130,6 +3217,7 @@ def promote(proposal_dir, skills_dir=None, c=None, human=False, purpose="",
     prop["status"] = "archived"
     prop["evidence"] = evidence
     prop["promotion_bound"] = _bound
+    prop["promotion_paired"] = _paired
     prop["cost_tokens"] = _cost
     # I-4 (2026-11-23): the install time is what makes the outcome rate of the
     # SAME pattern comparable before and after the change (`impact` /
@@ -3169,7 +3257,8 @@ def promote(proposal_dir, skills_dir=None, c=None, human=False, purpose="",
     attr = attribute(target, runner=runner, c=c)
     out = {"ok": True, "name": name, "path": target,
            "rel": prop["archived_to"], "evidence": evidence,
-           "cost_tokens": _cost, "cost_basis": _cost_basis, "attribution": attr}
+           "cost_tokens": _cost, "cost_basis": _cost_basis, "attribution": attr,
+           "paired": _paired}
     if superseded:
         out["superseded"] = superseded
     # THE CHANGELOG HOLE (measured 2026-11-14): `improve.decide` recorded the
@@ -3186,6 +3275,17 @@ def promote(proposal_dir, skills_dir=None, c=None, human=False, purpose="",
                         superseded=(superseded or {}).get("retired_to") or "",
                         reason=_rel_reason[:300])
     except Exception:  # noqa: BLE001 — the audit must never break a release
+        pass
+    # TRANSFER HONESTY (design audit 2026-11-24): a promotion is not a capability
+    # gain until something OUTSIDE this loop measures it. One row on the promotion
+    # ledger; `improve capability` reports the unmeasured count until a benchmark
+    # measurement is attached (`improve measure`).
+    try:
+        from longrun.util import improve as _impc
+        _impc.record_capability("skill", name, proposal=str(prop.get("id") or ""),
+                                sha256=str(_verify.get("artifact_sha256") or ""),
+                                path=prop["archived_to"])
+    except Exception:  # noqa: BLE001 — a ledger row must never break a release
         pass
     return out
 
