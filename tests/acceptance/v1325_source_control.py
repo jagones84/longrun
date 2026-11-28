@@ -230,6 +230,21 @@ check("handler commit: commits and returns a sha",
 check("handler discard: refuses an escaping path",
       A.git_discard({"session": "s1", "paths": ["../x"]}).get("ok") is False)
 
+# --- 14. the WebUI wiring points exist (nothing auto-discovers a new pane) --
+ui = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+pins = [
+    ('the pane is a section', 'data-insp="git"'),
+    ("the rail icon", "  git: '<circle"),
+    ("the inspector loader branch", 'else if (key === "git") { loadGit(); }'),
+    ("the window's saved geometry", '["#gitView", ":scope > div:first-child", "sf_win_git"]'),
+    ("the command palette row", '["git", "Source Control"]'),
+    ("the one-node/two-mount rule", "function _gitMount(where)"),
+    ("the diff reuses the journal renderer", "function gitShowDiff(path, staged, sha)"),
+    ("Ctrl+Enter commits", "ev.ctrlKey || ev.metaKey"),
+]
+for label, needle in pins:
+    check("ui: " + label, needle in ui, needle)
+
 failed = [i for i, ok in enumerate(results) if not ok]
 print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
 sys.exit(1 if failed else 0)
