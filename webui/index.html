@@ -23633,6 +23633,9 @@ function _openDiffView(o) {
   $("diffBody").innerHTML = o.error ? "" : _diffRowsHtml(o.rows);
   $("diffBackdrop").hidden = false;
   $("diffView").hidden = false;
+  // An error has no rows to map: an empty rail would read as "the file has no
+  // changes" (v1244 2d pins the reset).
+  if (o.error) { $("diffMap").hidden = true; return; }
   _buildDiffMap();
 }
 /* A transcript card opens ONLY the change its own tool call made (`at` = the
@@ -23667,55 +23670,85 @@ async function showDiff(path, at) {
    mark every change, the translucent window is the thumb, a click jumps and a drag
    scrubs. The body's native bar is hidden, so there is ONE bar — a 7px strip over
    an undraggable scrollbar was the defect ("theres no pointer and clicking in rg
-   side will not jump"). */
+   side will not jump").
+
+   2026-11-29 (operator: *"i marker sull RH sidebar … l'ultima non è proporzionale al
+   file in diff"*). The rail used to paint the RENDERED rows over the rendered pixels.
+   A diff COLLAPSES unchanged runs (`r-skip`, "830 unchanged lines"), so a change that
+   sits in the first fifth of a 25k-line file landed at the bottom of the rail whenever
+   the two hunks happened to fill the window. The rail is now the FILE's map: every row
+   is placed on an AFTER-side line grid (`skip` advances by its `n`, a delete advances
+   by 0), so bands sit where the change really is, and the thumb covers the file range
+   currently on screen. A click/drag maps the percentage back to the nearest row. */
 function _buildDiffMap() {
   const body = $("diffBody"), map = $("diffMap");
   if (!body || !map) return;
-  const total = Math.max(1, body.scrollHeight);
   const bt = body.getBoundingClientRect().top;
   const rows = Array.from(body.querySelectorAll(".diffrow"));
+  const kindOf = row => {
+    const m = /(?:^|\s)r-(add|del|chg|skip|ctx)(?:\s|$)/.exec(row.className);
+    return m ? m[1] : "ctx";
+  };
+  // AFTER-side line grid: each rendered row owns [start, end).
+  const geo = [];
+  let after = 0;
+  rows.forEach(row => {
+    const r = row.getBoundingClientRect();
+    const kind = kindOf(row);
+    const start = after;
+    if (kind === "skip") after += parseInt(String(row.textContent || "").replace(/\D+/g, ""), 10) || 0;
+    else if (kind !== "del") after += 1;
+    geo.push({ row: row, kind: kind, px: r.top - bt + body.scrollTop, h: r.height,
+               start: start, end: after });
+  });
+  const total = Math.max(1, after);
   // A changed REGION is ONE band, not one tick per line: a contiguous run of
-  // add/del/chg rows paints a single bar (green add, red delete, amber change),
-  // so the rail reads where the hunks are instead of a dashed column.
+  // add/del/chg rows paints a single bar (green add, red delete, amber change).
   const marks = [];
   let band = null;
   const flush = () => {
     if (!band) return;
-    const top = 100 * band.top / total;
-    const hgt = Math.max(0.5, 100 * (band.bottom - band.top) / total);
-    marks.push('<i class="dm-band b-' + band.kind + '" style="top:' + top.toFixed(2)
-      + "%;height:" + hgt.toFixed(2) + '%"></i>');
+    const top = 100 * band.start / total;
+    const hgt = Math.max(0.4, 100 * (band.end - band.start) / total);
+    marks.push('<i class="dm-band b-' + band.kind + '" style="top:' + top.toFixed(3)
+      + "%;height:" + Math.min(hgt, 100 - top).toFixed(3) + '%"></i>');
     band = null;
   };
-  rows.forEach(row => {
-    const m = /(?:^|\s)r-(add|del|chg)(?:\s|$)/.exec(row.className);
-    const r = row.getBoundingClientRect();
-    if (!m) { flush(); return; }
-    const top = r.top - bt + body.scrollTop;
-    const kind = m[1] === "add" ? "add" : m[1] === "del" ? "del" : "chg";
-    if (band && Math.abs(band.bottom - top) < 1.5) {
-      band.bottom = top + r.height;
+  geo.forEach(g => {
+    if (g.kind !== "add" && g.kind !== "del" && g.kind !== "chg") { flush(); return; }
+    const kind = g.kind;
+    if (band && Math.abs(band.bottom - g.px) < 1.5) {
+      band.bottom = g.px + g.h;
+      band.end = g.end;
       if (kind !== "add") band.kind = kind;      // a delete/change inside the run wins
     } else {
       flush();
-      band = { top: top, bottom: top + r.height, kind: kind };
+      band = { start: g.start, end: g.end, kind: kind, bottom: g.px + g.h };
     }
   });
   flush();
-  map.innerHTML = marks.join("") + '<b class="dm-thumb"></b>';
+  // The thumb is painted FIRST so the change bands stay legible on top of it.
+  map.innerHTML = '<b class="dm-thumb"></b>' + marks.join("");
   map.hidden = false;
   const thumb = map.querySelector(".dm-thumb");
   const sync = () => {
-    const t = body.scrollHeight || 1, h = body.clientHeight || 1;
-    const ph = Math.max(6, 100 * h / t);
-    const pt = t > h ? 100 * body.scrollTop / t : 0;
-    thumb.style.top = Math.min(100 - ph, Math.max(0, pt)) + "%";
-    thumb.style.height = ph + "%";
+    const h = body.clientHeight || 1;
+    const view = geo.filter(g => g.px + g.h > body.scrollTop + 1
+                             && g.px < body.scrollTop + h - 1);
+    if (!view.length) { thumb.style.top = "0%"; thumb.style.height = "100%"; return; }
+    const top = 100 * view[0].start / total;
+    const bottom = 100 * Math.max(view[0].end, view[view.length - 1].end) / total;
+    thumb.style.top = Math.min(100, top) + "%";
+    thumb.style.height = Math.max(3, Math.min(100 - top, bottom - top)) + "%";
   };
+  // A percentage of the rail is a FILE line, not a rendered pixel: land the scroll on
+  // the row that owns that line (a collapsed run jumps the whole skipped block).
   const jump = ev => {
     const r = map.getBoundingClientRect();
     const pct = Math.max(0, Math.min(1, (ev.clientY - r.top) / (r.height || 1)));
-    body.scrollTop = Math.max(0, pct * body.scrollHeight - body.clientHeight / 2);
+    const line = pct * total;
+    const hit = geo.find(g => g.end >= line) || geo[geo.length - 1];
+    if (hit) body.scrollTop = Math.max(0, hit.px - body.clientHeight * 0.35);
     sync();
   };
   let dragging = false;
