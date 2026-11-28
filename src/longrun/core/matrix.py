@@ -3,7 +3,9 @@
 
 Implements the mutable Matrix half of the Nucleous/Matrix architecture:
   - 3 atomic checkpoint slots (`slot_1`, `slot_2`, `slot_3`) in `.Matrix/checkpoints/`
-  - Local Git repository in `src/Matrix/.git` (zero token needed, capped at 20 commits)
+  - Local Git repository in `src/Matrix/.git` (zero token needed, capped at 20
+    commits); `src/Matrix/` is ignored by the Longrun checkout, so the IDE shows
+    Matrix as its own repository and the two histories never mix
   - Scratch test runner & isolated venv in `.Matrix/trash/` and `.Matrix/venv`
   - Fail-open dynamic tool discovery from `src/Matrix/tools/<name>.py`
   - Hardcoded Matrix system prompt instructions + `.Matrix/rules/*.md` addenda hook
@@ -124,6 +126,8 @@ def _drop_bytecode(root):
     """
     try:
         for dirpath, dirnames, _files in os.walk(root):
+            if ".git" in dirnames:
+                dirnames.remove(".git")  # the repo lives in-tree; never walk its objects
             if "__pycache__" in dirnames:
                 shutil.rmtree(os.path.join(dirpath, "__pycache__"),
                               ignore_errors=True)
@@ -456,7 +460,12 @@ def checkpoint_rollback(slot, repo_root=None):
 
 def _git_paths(repo_root=None):
     _root, msrc, mdot = _roots(repo_root)
-    return msrc, os.path.join(mdot, "git")
+    # The Matrix repository is IN-TREE (`src/Matrix/.git`) on purpose: the IDE
+    # detects it as its own repository next to the Longrun checkout, and the
+    # checkout ignores `src/Matrix/` entirely (see .gitignore), so Matrix history
+    # and Longrun history can never mix. The runtime dir (`mdot`) stays in the
+    # data home; only the code's repo lives with the code.
+    return msrc, os.path.join(msrc, ".git")
 
 
 def _run_git(argv, msrc, git_dir=None):
@@ -475,7 +484,7 @@ def _run_git(argv, msrc, git_dir=None):
 
 
 def git_init_if_needed(repo_root=None):
-    """Initialize a standalone local Git repo for `src/Matrix` stored in `.Matrix/git` (no token needed)."""
+    """Initialize the standalone local Git repo of `src/Matrix` at `src/Matrix/.git` (no token needed)."""
     matrix_guard.ensure_layout(repo_root)
     msrc, git_dir = _git_paths(repo_root)
     gi = os.path.join(msrc, ".gitignore")
@@ -495,7 +504,7 @@ def git_init_if_needed(repo_root=None):
 
 
 def _prune_git_history(msrc, git_dir, max_commits=MAX_GIT_COMMITS):
-    """Keep at most `max_commits` in `.Matrix/git` by grafting the 20th newest commit as root."""
+    """Keep at most `max_commits` in `src/Matrix/.git` by grafting the 20th newest commit as root."""
     rc, out, _err = _run_git(["rev-list", "HEAD"], msrc, git_dir)
     if rc != 0 or not out:
         return

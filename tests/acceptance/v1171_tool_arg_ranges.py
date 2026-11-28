@@ -5,7 +5,7 @@ A54 P4: `shell.exec {timeout_secs: -5}` and `"abc"` were accepted silently; a
 numeric string was coerced. The schema already declares the key but without
 `minimum`/`maximum`, while `sessions` declares 0..900.
 
-A54's "unlocated" grep clamp is located at src/Matrix/tools/grep.py:87-88:
+A54's "unlocated" grep clamp is located at src/longrun/tools/promoted/grep.py:91-92:
 `limit` is clamped 1..500 and `context` 0..5 in silence. The schema now declares
 those ranges and the validator refuses an out-of-range value.
 
@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.tools import registry  # noqa: E402
 from longrun.tools import tools as T  # noqa: E402
-from Matrix.tools import grep as G  # noqa: E402
+from longrun.tools.promoted import grep as G  # noqa: E402
 
 registry._external_tools = lambda: {}
 

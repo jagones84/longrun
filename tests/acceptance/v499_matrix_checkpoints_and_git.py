@@ -72,6 +72,26 @@ with tempfile.TemporaryDirectory() as tmp:
           t_res.get("ok") is True and "matrix_ok" in t_res.get("stdout", "")
           and cl_res.get("ok") is True and cl_res.get("removed", 0) >= 1)
 
+    # The Matrix repository is IN-TREE (src/Matrix/.git) so the IDE lists it as
+    # its own repository; the runtime dir (`.Matrix/`, in the data home) holds
+    # state only. And the Longrun checkout ignores the whole zone, so the two
+    # histories can never mix.
+    _msrc, _gdir = matrix._git_paths(tmp)
+    check("F the Matrix repo lives in-tree at src/Matrix/.git",
+          _msrc == os.path.join(tmp, "src", "Matrix")
+          and _gdir == os.path.join(tmp, "src", "Matrix", ".git")
+          and os.path.isdir(_gdir))
+    with open(os.path.join(REPO, ".gitignore"), encoding="utf-8") as f:
+        root_ignore = f.read()
+    check("G the Longrun checkout ignores the whole Matrix zone",
+          "\nsrc/Matrix/\n" in root_ignore)
+
+    promoted = matrix.discover_promoted_tools()
+    check("H the shipped tools load from Nucleous, not the personal Matrix zone",
+          {"chatroom.broadcast", "cost.status", "diskrot.scan", "grep.search",
+           "ruleaudit.scan", "sysprobe.runtime", "test.battery",
+           "toolcontract.audit"} <= set(promoted))
+
 print("---")
 print("%d/%d PASS" % (sum(checks), len(checks)))
 sys.exit(0 if all(checks) else 1)

@@ -29,13 +29,11 @@ BASE = os.path.dirname(REPO)
 TMP = tempfile.mkdtemp(prefix=".v834-", dir=BASE)
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDIT_DIR", "RUNS_DIR", "GRAPH_DIR", "DATA_DIR"):
     os.environ.setdefault("LONGRUN_" + _k, os.path.join(TMP, _k))
-# The battery points LONGRUN_MATRIX_SRC at an empty temp dir, so the Matrix tools
-# would not exist: hold ONE copy of the production module so the dispatch path,
-# the schema and the handler are the real ones and the repository is never written.
+# The battery points LONGRUN_MATRIX_SRC at an empty temp dir; the grep tool now
+# ships in Nucleous (`src/longrun/tools/promoted/grep.py`), so the dispatch path,
+# the schema and the handler are the real ones with no fixture copy.
 MSRC = os.path.join(TMP, "matrix_src")
 os.makedirs(os.path.join(MSRC, "tools"), exist_ok=True)
-shutil.copyfile(os.path.join(REPO, "src", "Matrix", "tools", "grep.py"),
-                os.path.join(MSRC, "tools", "grep.py"))
 os.environ["LONGRUN_MATRIX_SRC"] = MSRC
 os.environ["LONGRUN_MATRIX_DOT"] = os.path.join(TMP, "matrix_dot")
 sys.path.insert(0, os.path.join(REPO, "src"))

@@ -581,7 +581,11 @@ every answer says so.
 ### Learning -> Matrix bridge (one reviewed path)
 
 The evidence loop can now also update the mutable Matrix zone, without giving
-the model a second code lane:
+the model a second code lane. The zone itself (`src/Matrix/`) is a standalone
+local Git repository — `src/Matrix/.git`, capped at 20 commits — and the Longrun
+checkout ignores it, so the IDE lists Matrix as its own repository and the two
+histories never mix; the reviewed tools that ship are versioned in Nucleous under
+`src/longrun/tools/promoted/` and loaded by `core.matrix.discover_promoted_tools`.
 
 - Editors may emit `matrix_tool`, `matrix_hook`, `matrix_module`, `matrix_skill`
   and `matrix_rule` candidates. They stay ephemeral.

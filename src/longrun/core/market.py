@@ -126,30 +126,40 @@ def _bundled_matrix():
     A `matrix` row is an in-process module: it is already hot-loaded, so the card
     reports it as present instead of offering an install that cannot happen. The
     `plugin` kind is the container (skills + MCP servers), never a module.
+
+    Two sources, one shelf: `src/longrun/tools/promoted/` holds the shipped,
+    reviewed modules (promoted out of the personal Matrix zone and versioned with
+    the product); `src/Matrix/tools/` holds whatever this machine's agent wrote
+    (a standalone local repo, ignored by this checkout). A stem is listed once.
     """
-    root = os.path.join(paths.REPO_ROOT, "src", "Matrix", "tools")
     out = []
-    try:
-        names = sorted(os.listdir(root))
-    except OSError:
-        return out
-    for fn in names:
-        if not fn.endswith(".py") or fn == "__init__.py":
-            continue
-        desc = ""
+    seen = set()
+    for rel in (("src", "longrun", "tools", "promoted"), ("src", "Matrix", "tools")):
+        root = os.path.join(paths.REPO_ROOT, *rel)
         try:
-            with open(os.path.join(root, fn), encoding="utf-8", errors="replace") as f:
-                head = f.read(4000)
-            m = re.search(r'^\s*(?:"""|\'\'\')\s*(.+)$', head, re.M)
-            if m:
-                desc = m.group(1).strip().rstrip('"\'')
+            names = sorted(os.listdir(root))
         except OSError:
-            pass
-        stem = fn[:-3]
-        out.append({"id": "matrix/" + stem, "kind": "matrix", "name": stem,
-                    "title": stem.replace("_", " ").title(),
-                    "description": desc or "Matrix tool shipped with longrun",
-                    "category": "Matrix tools", "publisher": "longrun", "version": ""})
+            continue
+        for fn in names:
+            if not fn.endswith(".py") or fn == "__init__.py":
+                continue
+            stem = fn[:-3]
+            if stem in seen:
+                continue
+            seen.add(stem)
+            desc = ""
+            try:
+                with open(os.path.join(root, fn), encoding="utf-8", errors="replace") as f:
+                    head = f.read(4000)
+                m = re.search(r'^\s*(?:"""|\'\'\')\s*(.+)$', head, re.M)
+                if m:
+                    desc = m.group(1).strip().rstrip('"\'')
+            except OSError:
+                pass
+            out.append({"id": "matrix/" + stem, "kind": "matrix", "name": stem,
+                        "title": stem.replace("_", " ").title(),
+                        "description": desc or "Matrix tool shipped with longrun",
+                        "category": "Matrix tools", "publisher": "longrun", "version": ""})
     return out
 
 

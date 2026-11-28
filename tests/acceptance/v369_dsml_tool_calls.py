@@ -68,7 +68,7 @@ HERMES_TOOL_CALL = """<tool_call>
 matrix.test
 </parameter>
 <parameter=args>
-{"target":"tool:toolcontract","code":"from Matrix.tools import toolcontract\\nr = toolcontract.audit({'scope':'all'})\\nassert r['ok']"}
+{"target":"tool:toolcontract","code":"from longrun.tools.promoted import toolcontract\\nr = toolcontract.audit({'scope':'all'})\\nassert r['ok']"}
 </parameter>
 </function>
 </tool_call>"""
@@ -167,7 +167,7 @@ _xml_action = {
     "tool": "matrix.test",
     "args": {
         "target": "tool:toolcontract",
-        "code": "from Matrix.tools import toolcontract\n"
+        "code": "from longrun.tools.promoted import toolcontract\n"
                 "r = toolcontract.audit({'scope':'all'})\n"
                 "assert r['ok']",
     },
