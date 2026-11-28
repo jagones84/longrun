@@ -262,29 +262,48 @@ def _object_only(extra):
 
 
 def _git_commit(extra):
-    """The STAGED change, for the AI commit-message surface.
+    """What the panel's Commit will contain, for the AI commit-message surface.
 
-    Resolves the repository the session is on (the panel's own resolver, so the
-    message describes the SAME tree the Source Control panel shows), then reads the
-    staged diff. The message must describe what is about to be committed, never the
-    whole working tree.
+    Resolves the repository the SESSION is on (or the one the panel names in
+    `extra["repo"]` — the multi-repository Changes view renders one commit box per
+    repository), then reads what that commit will contain: the index when it holds
+    something, else the whole working tree (`Commit` stages every change first).
     """
     sid = str((extra or {}).get("session") or "")
+    repo = str((extra or {}).get("repo") or "")
     try:
         from longrun.memory import stores, rules
         from longrun.core import repogit
         from longrun.util.paths import REPO_ROOT
         sess = stores.load_session(sid) if sid else None
         ws = rules.resolve_workspace(sess)
-        target = repogit.resolve(ws, REPO_ROOT)
+        if repo:
+            # The panel only offers roots its discovery returned (inside the
+            # workspace); re-fence here so a hand-made call cannot read elsewhere.
+            root = repogit.toplevel(repo)
+            ws_real = os.path.realpath(str(ws)) if ws else ""
+            real = os.path.realpath(root) if root else ""
+            if not real or not ws_real:
+                return {"error": "not a git repository"}
+            inside = (real == os.path.realpath(str(REPO_ROOT)) or real == ws_real
+                      or real.startswith(ws_real + os.sep)
+                      or ws_real.startswith(real + os.sep))
+            if not inside:
+                return {"error": "repository outside the session workspace"}
+            target = {"is_repo": True, "root": real}
+        else:
+            target = repogit.resolve(ws, REPO_ROOT)
         if not target.get("is_repo"):
             return {"error": "not a git repository"}
-        st = repogit.staged_stats(target["root"])
-        out = {"branch": st.get("branch"), "files": st.get("files") or []}
-        diff = st.get("diff") or ""
+        st = repogit.commit_scope(target["root"])
+        out = {"branch": st.get("branch"), "files": st.get("files") or [],
+               "scope": st.get("scope")}
         if not (st.get("files") or []):
-            out["note"] = "nothing is staged — the operator will stage the changes first"
-        out["diff"] = _clip(diff, MAX_CONTEXT_CHARS)
+            out["note"] = "the working tree is clean — there is nothing to commit"
+        elif st.get("scope") == "working":
+            out["note"] = ("nothing is staged — Commit stages and commits the whole "
+                           "working tree; this message describes it")
+        out["diff"] = _clip(st.get("diff") or "", MAX_CONTEXT_CHARS)
         if st.get("truncated"):
             out["truncated"] = True
         return out

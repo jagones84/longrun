@@ -1105,25 +1105,33 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   edge of the window is its **only scrollbar**: a rail with a tick per change and a
   draggable thumb, click-to-jump, wheel, and the body focusable for keyboard scrolling.
 - **Source Control** (`core/repogit.py`, `/api/git/*`) — the built-in git panel in the
-  Sessions rail, three collapsible sections (Repositories · Changes · Graph):
+  Sessions rail, Trae's anatomy in three collapsible sections — **Changes** on top (the
+  act), then **Repositories**, then **Graph**:
   a **Repositories** list of every checkout the workspace holds (the harness one plus
-  the NESTED ones, e.g. `src/Matrix`) with branch/ahead/change-count per row — a click
-  switches the whole panel; the status list (staged/unstaged/untracked/conflicted
-  counts + branch),
+  the NESTED ones, e.g. `src/Matrix`) with a CHECKBOX per row, branch/ahead/change-count;
+  ticking several checkboxes renders one Changes group per checkout (each naming its own
+  repository, its own commit box and its own file lists), the unticked row's click selects
+  that one alone, and the FIRST ticked one feeds the Graph and the rail badge; the status
+  list (staged/unstaged/untracked/conflicted counts + branch) with ONE caption per list
+  and none when a repo has a single list (the section header already counts it),
   a **to sync** section listing the outgoing and incoming COMMITS (a bare "5 to sync"
   named none of them) and ONE **Sync** act over them (fetch → pull when behind → push
   when ahead; **Publish** with no upstream; a diverged branch stops it, never merged),
   a side-by-side diff whose long unchanged runs collapse to ONE `⋯ N unchanged lines`
-  row (the panel shows the changed hunks, never the whole file), stage/unstage/discard,
-  a Commit box whose message is written from the STAGED diff by the `git.commit_message`
-  generate surface (the ✨ sparkle), Amend, the branch picker with create/switch, the
-  recent-tag list, and Fetch/Pull (**fast-forward only** — a diverged branch is refused
-  and reported, never merged)/Push — plus the **Graph**: the history is ALWAYS in the
-  panel (collapsible, not only in the expanded window), a commit row expands the FILES
-  it changed nested under it, and a file row opens the diff window for that commit.
+  row (the panel shows the changed hunks, never the whole file; the reader keeps every
+  byte, so a CRLF→LF-only change is a real `chg` row and two files never render the same),
+  stage/unstage/discard, a Commit box whose message is written by the `git.commit_message`
+  generate surface (the ✨ sparkle) from **what that commit will contain** — the index, or
+  the whole working tree when nothing is staged (`repogit.commit_scope`) — plus Trae's
+  split caret (Commit · Commit (Amend) · Commit & Push · Commit & Sync), Amend, the branch
+  picker with create/switch, the recent-tag list, and Fetch/Pull (**fast-forward only** — a
+  diverged branch is refused and reported, never merged)/Push — plus the **Graph**: the
+  history is ALWAYS in the panel (collapsible, not only in the expanded window), a commit
+  row expands the FILES it changed nested under it, and a file row opens the diff window
+  for that commit.
   Every handler resolves the repository from the SESSION workspace (`_git_target`) and
-  an explicit `repo=` is FENCED to a root inside it; an agent's `shell.exec` cannot
-  reach `/api/git/*`.
+  an explicit `repo=` is FENCED to a root inside it (the commit-message gatherer re-fences
+  it too); an agent's `shell.exec` cannot reach `/api/git/*`.
 - **Orbit** `src/longrun/orbit/` — optional command deck at `/orbit`: org chart,
   constellation, job create/dispatch, team selector, model policy.
 - **CLI** `forge.py` — chat, agent runs, tasks, models, MCP.

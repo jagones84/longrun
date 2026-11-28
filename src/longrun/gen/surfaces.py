@@ -411,19 +411,20 @@ _GENERATE_PROMPTS = {
     ),
     "git.commit_message": (
         # 2026-11-28 (operator): *"I cannot autogenerate commits with llm"*. The Source
-        # Control panel's commit box gets ONE ✨; the message must describe the STAGED
-        # change (the context carries the branch and the `git diff --cached` body),
-        # never the whole working tree.
-        "You write the commit MESSAGE for a staged change in a git repository: the "
-        "first line a teammate reads in `git log`. The context gives the current "
-        "branch and the staged diff. Find the change's ONE subject and write its "
+        # Control panel's commit box gets ONE ✨; the message must describe the change
+        # the Commit button will contain — the index when it holds something, else the
+        # WHOLE working tree (Commit stages it first). The context says which (`scope`).
+        "You write the commit MESSAGE for a git change: the first line a teammate "
+        "reads in `git log`. The context gives the current branch, the files and the "
+        "diff this commit will contain (the index, or the whole working tree when "
+        "nothing is staged). Find the change's ONE subject and write its "
         "imperative summary: a subject line of at most 72 characters with no trailing "
         "period, then a blank line, then a short body of 2-4 bullet points naming what "
         "changed and WHY a reader should care. Use a conventional type prefix "
         "(`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`) only when the "
         "change clearly fits one. Describe only what the diff shows — never invent a "
         "file, a ticket, a number or a motivation the diff does not support."
-        " EMPTY field: write the whole message from the staged diff."
+        " EMPTY field: write the whole message from the diff."
         " FILLED field: the operator has started their own message — keep its intent "
         "and its language, and complete it into that shape; never discard what they "
         "wrote." + _BARE

@@ -2465,10 +2465,22 @@
     font-size: 12px; padding: 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--line);
     background: var(--bg2); color: var(--txt); }
   .gitsc .git-cbox textarea:focus { outline: none; border-color: var(--acc); }
-  .gitsc .git-commitbtn { height: 28px; border-radius: var(--r-sm); border: 1px solid var(--line-2);
+  /* Trae's commit control: ONE button for the act, a caret for the menu. */
+  .gitsc .git-commitrow { display: flex; align-items: stretch; gap: 4px; }
+  .gitsc .git-commitbtn { flex: 1; height: 28px; display: inline-flex; align-items: center;
+    justify-content: center; gap: 6px; border-radius: var(--r-sm); border: 1px solid var(--line-2);
     background: var(--panel2); color: var(--txt); cursor: pointer; font: inherit; }
   .gitsc .git-commitbtn:not(:disabled):hover { background: var(--sel); }
   .gitsc .git-commitbtn:disabled { opacity: .55; cursor: default; }
+  .gitsc .git-commitic { color: var(--ok); font-size: 12px; }
+  .gitsc .git-kbd { color: var(--muted); font-size: 10.5px; }
+  .gitsc .git-commitmore { height: 28px; min-width: 26px; padding: 0 6px;
+    border: 1px solid var(--line-2); border-radius: var(--r-sm); }
+  /* One group per TICKED repository: its commit box, its lists, its scope line. */
+  .gitsc .gitgrp { display: flex; flex-direction: column; gap: 8px; }
+  .gitsc .gitgrp + .gitgrp { border-top: 1px dashed var(--line); padding-top: 9px; }
+  .gitsc .gitgrp-nm { font-weight: 600; max-width: 40%; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
   /* 2026-11-28: the panel is THREE collapsible sections (the Trae/GitLens
      anatomy): Repositories → Changes → Graph. `<details>` is the disclosure, so
      the open state is native and keyboard-reachable; tokens only. */
@@ -2486,10 +2498,12 @@
     background: var(--hover); color: var(--txt); font: 600 10.5px/16px var(--mono);
     text-align: center; }
   .gitsc .gsec-b { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 10px; }
-  /* Repositories: one row per checkout — name, branch, ahead/behind, change count.
-     The selected row is the repo every other section reads. */
-  .gitsc .gitrepo { display: flex; align-items: center; gap: 8px; padding: 2px 6px;
-    min-height: 24px; border-radius: 7px; cursor: pointer; }
+  /* Repositories: one row per checkout — a checkbox (several at once), name,
+     branch, ahead/behind, change count. A ticked row feeds the Changes section. */
+  .gitsc .gitrepo-row { display: flex; align-items: center; gap: 6px; }
+  .gitsc .gitrepo-cb { margin: 0; accent-color: var(--acc); flex: 0 0 auto; }
+  .gitsc .gitrepo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+    padding: 2px 6px; min-height: 24px; border-radius: 7px; cursor: pointer; }
   .gitsc .gitrepo:hover { background: var(--hover); }
   .gitsc .gitrepo.cur { background: var(--sel); }
   .gitsc .gitrepo-ic { color: var(--acc); font-size: 11px; }
@@ -2537,9 +2551,7 @@
   .gitsc .gitstat .d { color: var(--err); }
   .gitsc .gita { height: 22px; min-width: 22px; padding: 0 4px; font-size: 11px; opacity: .75; }
   .gitsc .gitrow:hover .gita { opacity: 1; }
-  .gitsc .git-graph { display: none; }
   .gitsc.wide { gap: 10px; }
-  .gitsc.wide .git-graph { display: block; }
   .gitsc .gitgrow { display: flex; align-items: center; gap: 8px; padding: 1px 4px;
     border-radius: 6px; cursor: pointer; }
   .gitsc .gitgrow:hover { background: var(--hover); }
@@ -23616,19 +23628,21 @@ function closeDiff() {
    commit box, its draft and the list exist ONCE — never a mirrored second
    surface. Data comes from `/api/git/*`; the diff reuses the window the edit
    journal already renders (same `{t,l,r}` rows, one renderer). */
-const GIT_STATE = { repos: [], repo: "", status: null, log: null, sha: null, files: null,
-                    tags: null, at: 0, open: (() => {
+const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log: null,
+                    sha: null, files: null, tags: null, at: 0, open: (() => {
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
                     })() };
-const _GIT_ROW_H = 26, _GIT_LANE_W = 14;
+const _GIT_ROW_H = 26, _GIT_LANE_W = 14, _GIT_SEL_MAX = 4;
 
 function _gitSession() { return sessionId || ""; }
-function _gitMsgKey() {
-  return "sf_git_msg:" + ((GIT_STATE.status && GIT_STATE.status.root) || "default");
+function _gitMsgKey(repo) {
+  const g = _gitGroup(repo);
+  const root = (g && g.st && g.st.root) || repo || "default";
+  return "sf_git_msg:" + root;
 }
-function _gitDraft() {
-  try { return localStorage.getItem(_gitMsgKey()) || ""; } catch (e) { return ""; }
+function _gitDraft(repo) {
+  try { return localStorage.getItem(_gitMsgKey(repo)) || ""; } catch (e) { return ""; }
 }
 /* Visible = the expanded window is open OR the inspector section is expanded. */
 function _gitOpen() {
@@ -23663,58 +23677,95 @@ function gitExpand() {
 
 /* ── data ─────────────────────────────────────────────────────────────────── */
 /* The Repositories section exists because ONE workspace can hold several
-   checkouts (the harness + the nested `src/Matrix`). Every request names the
-   repo the operator selected; `''` means "let the server resolve it". */
+   checkouts (the harness + the nested `src/Matrix`). Trae's rule: tick more than
+   one and their changes render TOGETHER, each group naming its own repository.
+   The PRIMARY (first ticked) feeds the Graph and the rail badge. */
 function _gitRepo() {
   if (GIT_STATE.repo) return GIT_STATE.repo;
   try { return localStorage.getItem(_gitRepoKey()) || ""; } catch (e) { return ""; }
 }
 function _gitRepoKey() { return "sf_git_repo:" + (sessionId || "default"); }
-function _gitSetRepo(path) {
-  if (!path || path === _gitRepo()) return;
-  GIT_STATE.repo = path;
+function _gitSelKey() { return "sf_git_sel:" + (sessionId || "default"); }
+function _gitSel() {
+  if (GIT_STATE.sel && GIT_STATE.sel.length) return GIT_STATE.sel;
+  const one = _gitRepo();
+  return one ? [one] : [];
+}
+function _gitGroup(path) {
+  return (GIT_STATE.groups || []).find(g => g.path === path) || null;
+}
+function _gitSetSel(list) {
+  const paths = (list || []).filter(Boolean).slice(0, _GIT_SEL_MAX);
+  if (!paths.length) return;
+  GIT_STATE.sel = paths; GIT_STATE.repo = paths[0];
   GIT_STATE.sha = null; GIT_STATE.files = null;
-  try { localStorage.setItem(_gitRepoKey(), path); } catch (e) {}
+  try { localStorage.setItem(_gitSelKey(), JSON.stringify(paths)); } catch (e) {}
+  try { localStorage.setItem(_gitRepoKey(), paths[0]); } catch (e) {}
   loadGit();
 }
-function _gitQ(sid) {
-  const repo = _gitRepo();
+/* A repository row (not its checkbox) selects that checkout alone. */
+function _gitSetRepo(path) { if (path) _gitSetSel([path]); }
+function _gitToggleRepo(path, on) {
+  const cur = _gitSel().slice(), at = cur.indexOf(path);
+  if (on && at < 0) cur.push(path);
+  else if (!on && at >= 0) cur.splice(at, 1);
+  else return;
+  // The panel always reads at least one repository: a refused untick re-paints the
+  // checkbox from the state, so the control never shows a value the data does not.
+  if (!cur.length) { _gitRender(); return; }
+  _gitSetSel(cur);
+}
+function _gitQFor(sid, repo) {
   return "session=" + sid + (repo ? "&repo=" + encodeURIComponent(repo) : "");
 }
+function _gitQ(sid) { return _gitQFor(sid, _gitRepo()); }
 /* Every POST body names the same pair — one place, never a forgotten repo. */
-function _gitBody(extra) {
-  return Object.assign({ session: _gitSession(), repo: _gitRepo() }, extra || {});
+function _gitBody(extra, repo) {
+  return Object.assign({ session: _gitSession(), repo: repo || _gitRepo() }, extra || {});
 }
 async function loadGit() {
   const sid = encodeURIComponent(_gitSession());
   const r = await api("GET", "/api/git/repos?session=" + sid);
   GIT_STATE.repos = (r && r.repos) || [];
-  let want = _gitRepo();
-  if (!GIT_STATE.repos.some(x => x.path === want)) want = (GIT_STATE.repos[0] || {}).path || "";
-  GIT_STATE.repo = want;
-  try { localStorage.setItem(_gitRepoKey(), want); } catch (e) {}
-  const q = _gitQ(sid);
-  const d = await api("GET", "/api/git/status?" + q);
-  GIT_STATE.status = d || {};
+  const known = GIT_STATE.repos.map(x => x.path);
+  // The selection survives a reload; a vanished repo drops out, never a dead panel.
+  let sel = _gitSel().filter(p => known.indexOf(p) >= 0);
+  if (!sel.length) sel = [_gitRepo()].filter(p => known.indexOf(p) >= 0);
+  if (!sel.length) sel = known.slice(0, 1);
+  GIT_STATE.sel = sel; GIT_STATE.repo = sel[0] || "";
+  try { localStorage.setItem(_gitSelKey(), JSON.stringify(sel)); } catch (e) {}
+  try { localStorage.setItem(_gitRepoKey(), GIT_STATE.repo); } catch (e) {}
+  GIT_STATE.groups = await Promise.all(sel.map(async p => {
+    const row = GIT_STATE.repos.find(x => x.path === p) || {};
+    const d = await api("GET", "/api/git/status?" + _gitQFor(sid, p));
+    return { path: p, name: row.name || p.split("/").pop() || p, st: d || {} };
+  }));
+  GIT_STATE.status = (GIT_STATE.groups[0] || {}).st || {};
   GIT_STATE.at = Date.now();
-  if (GIT_STATE.status.is_repo) {
-    GIT_STATE.log = (await api("GET", "/api/git/log?" + q + "&limit=40")) || { commits: [] };
-    GIT_STATE.tags = (await api("GET", "/api/git/tags?" + q)) || { tags: [] };
+  const primary = GIT_STATE.status;
+  if (primary.is_repo) {
+    GIT_STATE.log = (await api("GET", "/api/git/log?" + _gitQ(sid) + "&limit=40")) || { commits: [] };
+    GIT_STATE.tags = (await api("GET", "/api/git/tags?" + _gitQ(sid))) || { tags: [] };
   } else {
     GIT_STATE.log = null; GIT_STATE.tags = null;
   }
   _gitRender();
-  const st = GIT_STATE.status, c = st.counts || {};
-  const n = (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) + (c.conflicted || 0);
-  // Outgoing commits are a change to sync too: the rail said "clean" while five
+  let n = 0, ahead = 0, behind = 0;
+  GIT_STATE.groups.forEach(g => {
+    const c = (g.st || {}).counts || {};
+    n += (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) + (c.conflicted || 0);
+    ahead += (g.st || {}).ahead || 0;
+    behind += (g.st || {}).behind || 0;
+  });
+  // Outgoing commits are a change to sync too: the rail says "clean" while five
   // commits waited to be pushed, so the badge counted nothing the operator saw.
-  const syncTag = (st.ahead ? " · ↑" + st.ahead : "") + (st.behind ? " · ↓" + st.behind : "");
-  _isum("sGit", st.is_repo
-        ? ((st.branch || "HEAD") + (n ? " · " + n : "") + syncTag) : "no repo",
-        st.is_repo ? ((n || st.ahead || st.behind) ? "warn" : "ok") : "warn");
+  const syncTag = (ahead ? " · ↑" + ahead : "") + (behind ? " · ↓" + behind : "");
+  _isum("sGit", primary.is_repo
+        ? ((primary.branch || "HEAD") + (n ? " · " + n : "") + syncTag) : "no repo",
+        primary.is_repo ? ((n || ahead || behind) ? "warn" : "ok") : "warn");
   const stat = $("gitStat");
-  if (stat) stat.textContent = st.is_repo
-    ? "updated " + new Date(GIT_STATE.at).toLocaleTimeString() : (st.error || "");
+  if (stat) stat.textContent = primary.is_repo
+    ? "updated " + new Date(GIT_STATE.at).toLocaleTimeString() : (primary.error || "");
   return GIT_STATE.status;
 }
 
@@ -23736,7 +23787,7 @@ function _gitChip(st) {
   return '<span class="gitchip g-' + (/^[A-Z]$/.test(s) ? s : "X") + '" title="' + _attr(s) + '">'
     + esc(s) + "</span>";
 }
-function _gitRow(r, kind) {
+function _gitRow(r, kind, repo) {
   const path = String(r.path || "");
   const i = path.lastIndexOf("/");
   const base = i >= 0 ? path.slice(i + 1) : path;
@@ -23748,7 +23799,8 @@ function _gitRow(r, kind) {
       + '" title="take this change out of the index">−</button>'
     : '<button class="ghost gita" data-git-stage="1" aria-label="stage ' + _attr(path)
       + '" title="stage this change">＋</button>';
-  return '<div class="gitrow" data-path="' + _attr(path) + '" data-kind="' + kind + '">'
+  return '<div class="gitrow" data-path="' + _attr(path) + '" data-kind="' + kind
+    + '" data-repo="' + _attr(repo || "") + '">'
     + _gitChip(r.status)
     + '<span class="gitname" title="' + _attr(path) + '">' + esc(base) + "</span>"
     + (dir ? '<span class="gitdir">' + esc(dir) + "</span>" : "")
@@ -23759,16 +23811,28 @@ function _gitRow(r, kind) {
     + '" title="discard this change">↩</button>'
     + "</div>";
 }
+/* Repositories = Trae's list: a CHECKBOX per checkout (several at once, see their
+   changes together) and the row itself selects that one alone. The checkbox is a
+   native input OUTSIDE the `role="button"` row — a disclosure never contains a
+   control (no nested interactive). */
 function _gitReposHtml() {
   const rows = GIT_STATE.repos || [];
   if (!rows.length) return '<div class="remaining">no repository found in this workspace</div>';
-  const cur = _gitRepo();
+  const sel = _gitSel();
+  const only = sel.length === 1;
   return rows.map(r => {
-    const on = r.path === cur;
+    const on = sel.indexOf(r.path) >= 0;
     const ab = (r.ahead ? "↑" + r.ahead : "") + (r.behind ? " ↓" + r.behind : "");
-    return '<div class="gitrepo' + (on ? " cur" : "") + '" data-git-repo="' + _attr(r.path)
+    const lock = on && only;
+    return '<div class="gitrepo-row">'
+      + '<input type="checkbox" class="gitrepo-cb" data-git-pick="' + _attr(r.path) + '"'
+      + (on ? " checked" : "") + (lock ? " disabled" : "")
+      + ' aria-label="' + _attr("show the changes of " + r.name) + '" title="'
+      + _attr(lock ? "one repository always stays open" : "show this repository together with the others")
+      + '" />'
+      + '<div class="gitrepo' + (on ? " cur" : "") + '" data-git-repo="' + _attr(r.path)
       + '" role="button" tabindex="0" aria-pressed="' + (on ? "true" : "false")
-      + '" title="' + _attr(r.path) + ' — click to inspect this repository">'
+      + '" title="' + _attr(r.path) + ' — click to inspect only this repository">'
       + '<span class="gitrepo-ic" aria-hidden="true">' + (on ? "▣" : "▢") + "</span>"
       + '<span class="gitrepo-name">' + esc(r.name) + "</span>"
       + (r.nested ? '<span class="gitrepo-tag">nested</span>' : "")
@@ -23776,10 +23840,22 @@ function _gitReposHtml() {
       + '<span class="gitrepo-br">' + esc(r.branch || "—") + "</span>"
       + (ab ? '<span class="gitrepo-ab">' + ab + "</span>" : "")
       + (r.changes ? '<span class="gitrepo-n">' + r.changes + "</span>" : "")
-      + "</div>";
+      + "</div></div>";
   }).join("");
 }
-function _gitChangesHtml(st) {
+/* One repository's commit area + its lists. Trae's Changes section holds the
+   commit box on top and the files below; with SEVERAL repositories ticked the same
+   block repeats once per checkout, each naming its own repository (Trae's
+   multi-repo view). Every control carries `data-repo`, so one handler serves all. */
+function _gitGroupHtml(g, multi) {
+  const st = g.st || {};
+  const repo = g.path || "";
+  if (!st.is_repo) {
+    return '<div class="gitgrp" data-grp="' + _attr(repo) + '">'
+      + '<div class="git-top"><span class="gitgrp-nm" title="' + _attr(repo) + '">'
+      + esc(g.name) + '</span><span class="u-f1"></span><span class="remaining">'
+      + esc(st.error || "not a git repository") + "</span></div></div>";
+  }
   const staged = st.staged || [];
   const conflicts = st.conflicted || [];
   const changes = [].concat(st.unstaged || [], st.untracked || []);
@@ -23794,90 +23870,110 @@ function _gitChangesHtml(st) {
     ? '<span class="git-sync-n">' + (aheadN ? "↑" + aheadN : "")
       + (behindN ? " ↓" + behindN : "") + "</span>" : "";
   const syncBtn = ((aheadN + behindN) || st.unpublished)
-    ? '<button class="git-sync" data-git-sync="1" aria-label="' + _attr(syncHint)
-      + '" title="' + _attr(syncHint) + '">' + (publish ? "Publish" : "Sync") + syncCount + "</button>"
+    ? '<button class="git-sync" data-git-sync="1" data-repo="' + _attr(repo)
+      + '" aria-label="' + _attr(syncHint) + '" title="' + _attr(syncHint) + '">'
+      + (publish ? "Publish" : "Sync") + syncCount + "</button>"
     : "";
   const pushLabel = st.upstream ? "Push" : "Publish";
-  let html = '<div class="git-top">'
-    + '<button class="git-branch" data-git-branch="1" aria-label="switch branch" '
-    + 'title="' + _attr(st.root || "") + ' — ' + esc(branch) + ' · click to switch or create a branch">'
+  let html = '<div class="gitgrp" data-grp="' + _attr(repo) + '">'
+    + '<div class="git-top">'
+    + (multi ? '<span class="gitgrp-nm" title="' + _attr(repo) + '">' + esc(g.name) + "</span>" : "")
+    + '<button class="git-branch" data-git-branch="1" data-repo="' + _attr(repo)
+    + '" aria-label="switch branch" title="' + _attr(st.root || "")
+    + ' — ' + esc(branch) + ' · click to switch or create a branch">'
     + esc(branch) + '<span aria-hidden="true">▾</span></button>'
     + syncBtn + '<span class="u-f1"></span>'
     + '<button class="ghost gita" data-git-reload="1" aria-label="re-read git status" title="re-read git status">⟳</button>'
     + "</div>"
     + '<div class="git-cbox">'
     + '<div class="git-msghd"><span class="git-cap">commit message</span>'
-    + '<span class="u-f1"></span><span id="gitMsgSpark" class="gitspark"></span></div>'
-    + '<textarea id="gitMsg" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
+    + '<span class="u-f1"></span><span class="gitspark"></span></div>'
+    + '<textarea data-git-msg="' + _attr(repo) + '" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
     + _attr(branch) + '&quot;)"></textarea>'
-    + '<button class="git-commitbtn" id="gitCommitBtn" data-git-commit="1"'
-    + (n ? "" : " disabled") + ">" + (staged.length ? "Commit staged" : "Commit all") + "</button>"
-    + "</div>"
+    + '<div class="git-commitrow">'
+    + '<button class="git-commitbtn" data-git-commit="1" data-repo="' + _attr(repo) + '"'
+    + (n ? "" : " disabled") + '><span class="git-commitic" aria-hidden="true">✓</span> Commit'
+    + '<span class="git-kbd" aria-hidden="true">Ctrl+Enter</span></button>'
+    + '<button class="ghost git-commitmore" data-git-commitmenu="1" data-repo="' + _attr(repo)
+    + '" aria-label="more commit actions" title="commit · amend · push · sync">▾</button>'
+    + "</div></div>"
     + '<div class="git-acts">'
-    + '<button class="ghost git-tool" data-git-fetch="1" aria-label="fetch from the remote" title="fetch — refresh the remote-tracking refs, change nothing local">Fetch</button>'
-    + '<button class="ghost git-tool" data-git-pull="1" aria-label="pull fast-forward from the upstream" title="pull — fast-forward this branch from its upstream (never a merge)">Pull</button>'
-    + '<button class="ghost git-tool" data-git-push="1" aria-label="' + _attr(pushLabel.toLowerCase() + " this branch") + '" title="'
+    + '<button class="ghost git-tool" data-git-fetch="1" data-repo="' + _attr(repo) + '" aria-label="fetch from the remote" title="fetch — refresh the remote-tracking refs, change nothing local">Fetch</button>'
+    + '<button class="ghost git-tool" data-git-pull="1" data-repo="' + _attr(repo) + '" aria-label="pull fast-forward from the upstream" title="pull — fast-forward this branch from its upstream (never a merge)">Pull</button>'
+    + '<button class="ghost git-tool" data-git-push="1" data-repo="' + _attr(repo) + '" aria-label="'
+    + _attr(pushLabel.toLowerCase() + " this branch") + '" title="'
     + _attr(st.upstream ? "push — send this branch to " + st.upstream
                         : "publish — push this branch and set its upstream") + '">' + pushLabel + "</button>"
     + '<span class="u-f1"></span>'
-    + '<button class="ghost git-tool" data-git-amend="1" aria-label="amend the last commit" title="amend — fold the staged changes into the last commit (a typed message replaces it; empty keeps it)">Amend</button>'
+    + '<button class="ghost git-tool" data-git-amend="1" data-repo="' + _attr(repo) + '" aria-label="amend the last commit" title="amend — fold the staged changes into the last commit (a typed message replaces it; empty keeps it)">Amend</button>'
     + "</div>"
-    + _gitToSyncHtml(st);
-  if (conflicts.length) {
-    html += '<div class="git-cap">conflicts · ' + conflicts.length + "</div>"
-      + conflicts.map(r => _gitRow(r, "changes")).join("");
-  }
-  if (staged.length) {
-    html += '<div class="git-cap">staged · ' + staged.length + "</div>"
-      + staged.map(r => _gitRow(r, "staged")).join("");
-  }
-  html += '<div class="git-cap">changes · ' + changes.length + "</div>"
-    + (changes.length ? changes.map(r => _gitRow(r, "changes")).join("")
-                      : '<div class="remaining">working tree clean</div>');
-  html += '<div class="remaining git-scope" title="which repository this panel reads">'
-    + esc(st.root || "")
-    + (st.target === "fallback" ? " · harness checkout" : "")
-    + "</div>";
-  return html;
+    + _gitToSyncHtml(st, repo);
+  // The files: ONE list needs no caption (the section header already counts it);
+  // several lists are separated by their own caption — never two headers for one.
+  const lists = [];
+  if (conflicts.length) lists.push(["conflicts", conflicts, "changes"]);
+  if (staged.length) lists.push(["staged", staged, "staged"]);
+  if (changes.length) lists.push(["changes", changes, "changes"]);
+  if (!lists.length) html += '<div class="remaining">working tree clean</div>';
+  else if (lists.length === 1) html += lists[0][1].map(r => _gitRow(r, lists[0][2], repo)).join("");
+  else html += lists.map(it => '<div class="git-cap">' + it[0] + " · " + it[1].length + "</div>"
+    + it[1].map(r => _gitRow(r, it[2], repo)).join("")).join("");
+  html += '<div class="remaining git-scope" title="which repository this group reads">'
+    + esc(st.root || repo) + (st.target === "fallback" ? " · harness checkout" : "") + "</div>";
+  return html + "</div>";
 }
 function _gitRender() {
   const p = _gitPanel();
   const st = GIT_STATE.status || {};
+  const groups = GIT_STATE.groups || [];
   const repos = GIT_STATE.repos || [];
-  if (!repos.length && !st.is_repo) {
+  if (!groups.length && !repos.length && !st.is_repo) {
     p.innerHTML = '<div class="remaining">'
       + esc(st.error || "no git repository in this workspace") + "</div>";
     return;
   }
-  const c = st.counts || {};
-  const nChanges = (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) + (c.conflicted || 0);
+  const multi = groups.length > 1;
+  let nChanges = 0;
+  groups.forEach(g => {
+    const c = (g.st || {}).counts || {};
+    nChanges += (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) + (c.conflicted || 0);
+  });
   const nCommits = ((GIT_STATE.log && GIT_STATE.log.commits) || []).length;
-  let html = _gitSecHtml("repos", "Repositories", repos.length ? repos.length : "", _gitReposHtml());
-  html += _gitSecHtml("changes", "Changes", st.is_repo ? nChanges : "",
-                      st.is_repo ? _gitChangesHtml(st)
-                                 : '<div class="remaining">' + esc(st.error || "not a git repository") + "</div>");
-  html += _gitSecHtml("graph", "Graph", st.is_repo ? nCommits : "",
-                      st.is_repo ? _gitGraphHtml()
-                                 : '<div class="remaining">no repository selected</div>');
+  // Trae's order: Changes on top (the act), then Repositories, then Graph. One
+  // `Changes` header — the lists inside carry no second "changes · N".
+  let html = _gitSecHtml("changes", multi ? "Changes · " + groups.length + " repos" : "Changes",
+                         groups.length ? nChanges : "",
+                         groups.length ? groups.map(g => _gitGroupHtml(g, multi)).join("")
+                           : '<div class="remaining">' + esc(st.error || "not a git repository") + "</div>");
+  html += _gitSecHtml("repos", "Repositories", repos.length ? repos.length : "", _gitReposHtml());
+  html += _gitSecHtml("graph", "Graph", groups.length ? nCommits : "",
+                      groups.length ? _gitGraphHtml()
+                        : '<div class="remaining">no repository selected</div>');
   p.innerHTML = html;
   const scope = $("gitWinScope");
   if (scope) scope.textContent = st.root || "";
-  const ta = $("gitMsg");
-  if (ta) {
-    ta.value = _gitDraft();
-    ta.oninput = () => { try { localStorage.setItem(_gitMsgKey(), ta.value); } catch (e) {} };
+  // ONE textarea + ONE ✨ per repository; the draft is keyed by that checkout.
+  Array.from(p.querySelectorAll("[data-git-msg]")).forEach(ta => {
+    const repo = ta.dataset.gitMsg;
+    ta.value = _gitDraft(repo);
+    ta.oninput = () => { try { localStorage.setItem(_gitMsgKey(repo), ta.value); } catch (e) {} };
     ta.onkeydown = ev => {
-      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); gitCommit(); }
+      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); gitCommit(repo); }
     };
-  }
-  // K-2: the ✨ on the commit message — the AI reads the STAGED diff (surface
-  // `git.commit_message`) and drafts the message. Mounted on the FRESH host node
-  // each render, so a re-render never stacks two ✨s.
-  const sparkHost = $("gitMsgSpark");
-  if (sparkHost) mountSparkle(sparkHost, "git.commit_message", {
-    field: () => $("gitMsg"),
-    filledTitle: "optimize this commit message — same change, clearer and complete",
-    title: "write the commit message from the staged diff — it describes what is about to be committed",
+  });
+  // K-2: the ✨ on the commit message — the AI reads what that commit will contain
+  // (surface `git.commit_message`) and drafts the message. Mounted on the FRESH
+  // host each render, so a re-render never stacks two ✨s.
+  Array.from(p.querySelectorAll(".gitspark")).forEach(host => {
+    const grp = host.closest("[data-grp]");
+    const repo = grp ? grp.dataset.grp : _gitRepo();
+    mountSparkle(host, "git.commit_message", {
+      field: () => Array.from(p.querySelectorAll("[data-git-msg]"))
+        .find(t => t.dataset.gitMsg === repo) || null,
+      context: () => ({ session: _gitSession(), repo: repo }),
+      filledTitle: "optimize this commit message — same change, clearer and complete",
+      title: "write the commit message from what this commit will contain",
+    });
   });
   _gitWire(p);
 }
@@ -23929,7 +24025,7 @@ function _gitGraphRow(row, width) {
   const refs = (c.refs || []).slice(0, 2)
     .map(r => '<span class="gitref">' + esc(String(r).replace(/^HEAD -> /, "")) + "</span>").join("");
   return '<div class="gitgrow' + (sel ? " sel" : "") + '" data-sha="'
-    + _attr(c.sha) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
+    + _attr(c.sha) + '" data-repo="' + _attr(_gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" title="' + _attr(c.sha) + " — " + _attr(c.subject || "") + '">'
     + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + svg
     + '<span class="gitgsub">' + esc(c.subject || "") + "</span>" + refs
@@ -23940,15 +24036,16 @@ function _gitGraphRow(row, width) {
    VS Code "incoming / outgoing" section. The count alone told the operator
    "5 to sync" and named none of them. Rows are `.gitgrow`, so the ONE commit
    handler opens the files of a commit from this list or from the graph. */
-function _gitCommitRow(c, glyph) {
+function _gitCommitRow(c, glyph, repo) {
   const subj = c.subject || "(no subject)";
-  return '<div class="gitrow gitgrow" data-sha="' + _attr(c.sha || c.short || "") + '" title="'
+  return '<div class="gitrow gitgrow" data-sha="' + _attr(c.sha || c.short || "")
+    + '" data-repo="' + _attr(repo || _gitRepo()) + '" title="'
     + _attr(subj + " — " + (c.author || "") + (c.date ? " · " + c.date : "")) + '">'
     + '<span class="gitchip git-sync-chip" aria-hidden="true">' + glyph + "</span>"
     + '<span class="gitname">' + esc(subj) + "</span>"
     + '<span class="u-f1"></span><span class="gitstat">' + esc(c.short || "") + "</span></div>";
 }
-function _gitToSyncHtml(st) {
+function _gitToSyncHtml(st, repo) {
   const outg = st.outgoing || [], inc = st.incoming || [];
   const unpublished = !!(st.unpublished && !st.upstream);
   if (!outg.length && !inc.length && !unpublished) return "";
@@ -23957,8 +24054,8 @@ function _gitToSyncHtml(st) {
   if (inc.length) bits.push(inc.length + " incoming");
   if (!bits.length) bits.push("not published");
   let html = '<div class="git-cap">to sync · ' + bits.join(" · ") + "</div>";
-  html += outg.map(c => _gitCommitRow(c, "↑")).join("");
-  html += inc.map(c => _gitCommitRow(c, "↓")).join("");
+  html += outg.map(c => _gitCommitRow(c, "↑", repo)).join("");
+  html += inc.map(c => _gitCommitRow(c, "↓", repo)).join("");
   if (!outg.length && !inc.length) {
     html += '<div class="remaining">this branch is not on the remote — Publish sends it '
       + "and sets its upstream</div>";
@@ -23975,7 +24072,8 @@ function _gitCommitFilesHtml() {
   let html = '<div class="gitcfiles"><div class="git-cap">files · ' + files.length + "</div>";
   html += files.length ? files.map(f => {
     const p2 = String(f.path || ""), i2 = p2.lastIndexOf("/");
-    return '<div class="gitrow"><span class="gitname" data-git-cfile="' + _attr(p2)
+    return '<div class="gitrow" data-repo="' + _attr(_gitRepo()) + '">'
+      + '<span class="gitname" data-git-cfile="' + _attr(p2)
       + '" data-sha="' + _attr(sha) + '" title="' + _attr(p2) + ' — show the diff in this commit">'
       + esc(i2 >= 0 ? p2.slice(i2 + 1) : p2) + "</span>"
       + (i2 >= 0 ? '<span class="gitdir">' + esc(p2.slice(0, i2)) + "</span>" : "")
@@ -23992,6 +24090,11 @@ function _gitGraphHtml() {
     const h = _gitGraphRow(row, lanes.width);
     return row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml() : h;
   }).join("");
+  // A commit clicked in the to-sync list (an outgoing/incoming row) is not in the
+  // returned window: its files still open, at the end of the list — never nowhere.
+  if (GIT_STATE.sha && !commits.some(c => c.sha === GIT_STATE.sha)) {
+    html += _gitCommitFilesHtml();
+  }
   const tags = (GIT_STATE.tags && GIT_STATE.tags.tags) || [];
   if (tags.length) {
     html += '<div class="git-cap">tags · ' + tags.length + "</div>";
@@ -24009,49 +24112,52 @@ function _gitWire(p) {
       try { localStorage.setItem("sf_git_sec", JSON.stringify(GIT_STATE.open)); } catch (e) {}
     });
   });
-  // Repositories: click switches the WHOLE panel (changes, to-sync, graph, tags).
+  // Repository CHECKBOXES: tick several → their Changes groups render together.
+  Array.from(p.querySelectorAll("[data-git-pick]")).forEach(cb => {
+    cb.onchange = () => _gitToggleRepo(cb.dataset.gitPick, cb.checked);
+  });
+  // A repository row selects that checkout alone (and reloads every section).
   Array.from(p.querySelectorAll("[data-git-repo]")).forEach(row => {
     const go = () => _gitSetRepo(row.dataset.gitRepo);
     row.onclick = go;
     row.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } };
   });
-  const reload = p.querySelector("[data-git-reload]");
-  if (reload) reload.onclick = () => loadGit();
-  const syncBtn = p.querySelector("[data-git-sync]");
-  if (syncBtn) syncBtn.onclick = () => gitSyncChanges();
-  const commit = p.querySelector("[data-git-commit]");
-  if (commit) commit.onclick = () => gitCommit();
-  const br = p.querySelector("[data-git-branch]");
-  if (br) br.onclick = ev => { ev.stopPropagation(); gitBranchMenu(br); };
-  const fetchBtn = p.querySelector("[data-git-fetch]");
-  if (fetchBtn) fetchBtn.onclick = () => gitSync("fetch");
-  const pullBtn = p.querySelector("[data-git-pull]");
-  if (pullBtn) pullBtn.onclick = () => gitSync("pull");
-  const pushBtn = p.querySelector("[data-git-push]");
-  if (pushBtn) pushBtn.onclick = () => gitSync("push");
-  const amendBtn = p.querySelector("[data-git-amend]");
-  if (amendBtn) amendBtn.onclick = () => gitAmend();
+  // Every control acts on the repository it names (`data-repo`) — one handler
+  // serves the single-repo panel and the multi-repository Changes groups.
+  const wire = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
+    b.onclick = ev => { ev.stopPropagation(); fn(b.dataset.repo, b); };
+  });
+  wire("[data-git-reload]", () => loadGit());
+  wire("[data-git-sync]", repo => gitSyncChanges(repo));
+  wire("[data-git-commit]", repo => gitCommit(repo));
+  wire("[data-git-commitmenu]", (repo, b) => gitCommitMenu(b, repo));
+  wire("[data-git-branch]", (repo, b) => gitBranchMenu(b, repo));
+  wire("[data-git-fetch]", repo => gitSync("fetch", repo));
+  wire("[data-git-pull]", repo => gitSync("pull", repo));
+  wire("[data-git-push]", repo => gitSync("push", repo));
+  wire("[data-git-amend]", repo => gitAmend(repo));
   Array.from(p.querySelectorAll(".gitrow[data-path]")).forEach(row => {
-    const path = row.dataset.path, kind = row.dataset.kind;
-    const open = () => gitShowDiff(path, kind === "staged");
+    const path = row.dataset.path, kind = row.dataset.kind, repo = row.dataset.repo;
+    const open = () => gitShowDiff(path, kind === "staged", undefined, repo);
     const name = row.querySelector(".gitname"), stat = row.querySelector(".gitstat");
     if (name) name.onclick = open;
     if (stat) stat.onclick = open;
     const stg = row.querySelector("[data-git-stage]");
-    if (stg) stg.onclick = () => gitStage([path], false);
+    if (stg) stg.onclick = () => gitStage([path], false, repo);
     const uns = row.querySelector("[data-git-unstage]");
-    if (uns) uns.onclick = () => gitStage([path], true);
+    if (uns) uns.onclick = () => gitStage([path], true, repo);
     const dis = row.querySelector("[data-git-discard]");
-    if (dis) dis.onclick = () => gitDiscard([path]);
+    if (dis) dis.onclick = () => gitDiscard([path], repo);
   });
   // A commit row opens ITS files; a file row opens the diff of that commit.
   Array.from(p.querySelectorAll(".gitgrow")).forEach(row => {
-    const sha = row.dataset.sha;
+    const sha = row.dataset.sha, repo = row.dataset.repo || _gitRepo();
     const toggle = async () => {
       if (GIT_STATE.sha === sha) { GIT_STATE.sha = null; GIT_STATE.files = null; _gitRender(); return; }
       GIT_STATE.sha = sha;
       GIT_STATE.files = [];
-      const d = await api("GET", "/api/git/diff?" + _gitQ(encodeURIComponent(_gitSession()))
+      const d = await api("GET", "/api/git/diff?"
+        + _gitQFor(encodeURIComponent(_gitSession()), repo)
         + "&sha=" + encodeURIComponent(sha));
       GIT_STATE.files = (d && d.files) || [];
       _gitRender();
@@ -24060,57 +24166,91 @@ function _gitWire(p) {
     row.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } };
   });
   Array.from(p.querySelectorAll("[data-git-cfile]")).forEach(el => {
-    el.onclick = () => gitShowDiff(el.dataset.gitCfile, false, el.dataset.sha);
+    el.onclick = () => {
+      const holder = el.closest("[data-repo]");
+      gitShowDiff(el.dataset.gitCfile, false, el.dataset.sha,
+                  holder ? holder.dataset.repo : _gitRepo());
+    };
   });
 }
 
 /* ── writes ───────────────────────────────────────────────────────────────── */
-async function gitStage(paths, unstage) {
+/* The ONE input of a repository's commit box (one per group, keyed by repo). */
+function _gitMsgInput(repo) {
+  const p = _gitPanel();
+  return Array.from(p.querySelectorAll("[data-git-msg]"))
+    .find(t => t.dataset.gitMsg === repo) || null;
+}
+/* The control of one repository (`data-repo`), never "the first one on screen". */
+function _gitBtn(sel, repo) {
+  const p = _gitPanel(), want = repo || _gitRepo();
+  return Array.from(p.querySelectorAll(sel)).find(b => b.dataset.repo === want) || null;
+}
+async function gitStage(paths, unstage, repo) {
   if (!paths || !paths.length) return;
   const r = await api("POST", "/api/git/stage",
-    _gitBody({ paths: paths, unstage: !!unstage }));
+    _gitBody({ paths: paths, unstage: !!unstage }, repo));
   if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not stage"); return; }
   await loadGit();
 }
-async function gitDiscard(paths) {
+async function gitDiscard(paths, repo) {
   if (!paths || !paths.length) return;
   const what = paths.length === 1 ? _short(paths[0]) : paths.length + " files";
   const ok = await confirmDelete("Discard " + what
     + "? The working-tree edits are lost; an untracked file is deleted.");
   if (!ok) return;
-  const r = await api("POST", "/api/git/discard", _gitBody({ paths: paths }));
+  const r = await api("POST", "/api/git/discard", _gitBody({ paths: paths }, repo));
   if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not discard"); return; }
   await loadGit();
 }
-async function gitCommit() {
-  const st = GIT_STATE.status || {};
-  const ta = $("gitMsg");
+/* Commit is ONE act with one meaning: the index when it holds something, else the
+   whole working tree (staged first). `opts.then` chains the split button's
+   "Commit & Push" / "Commit & Sync" onto the same successful commit. */
+async function gitCommit(repo, opts) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo);
+  const st = (g && g.st) || GIT_STATE.status || {};
+  const ta = _gitMsgInput(repo);
   const msg = ((ta && ta.value) || "").trim();
-  if (!msg) { toast("write a commit message first"); if (ta) ta.focus(); return; }
+  if (!msg) { toast("write a commit message first"); if (ta) ta.focus(); return false; }
   const staged = (st.staged || []).length;
   const rest = [].concat(st.unstaged || [], st.untracked || []);
-  if (!staged && !rest.length) { toast("nothing to commit"); return; }
+  if (!staged && !rest.length) { toast("nothing to commit"); return false; }
   if (!staged) {
     const s = await api("POST", "/api/git/stage",
-      _gitBody({ paths: rest.map(r => r.path) }));
-    if (!s || s.error || s.ok === false) { toast((s && s.error) || "could not stage"); return; }
+      _gitBody({ paths: rest.map(r => r.path) }, repo));
+    if (!s || s.error || s.ok === false) { toast((s && s.error) || "could not stage"); return false; }
   }
-  const r = await api("POST", "/api/git/commit", _gitBody({ message: msg }));
-  if (!r || r.error || r.ok === false) { toast((r && r.error) || "commit failed"); return; }
-  try { localStorage.removeItem(_gitMsgKey()); } catch (e) {}
+  const r = await api("POST", "/api/git/commit", _gitBody({ message: msg }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "commit failed"); return false; }
+  try { localStorage.removeItem(_gitMsgKey(repo)); } catch (e) {}
   if (ta) ta.value = "";
   toast("committed " + (r.short || String(r.sha || "").slice(0, 7)));
   await loadGit();
+  if (opts && typeof opts.then === "function") await opts.then();
+  return true;
+}
+/* The split button's menu (Trae's own): commit, amend, commit & push, commit & sync. */
+function gitCommitMenu(anchor, repo) {
+  repo = repo || _gitRepo();
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "commit", [
+    { ic: "✓", label: "Commit", act: () => gitCommit(repo) },
+    { ic: "✎", label: "Commit (Amend)", act: () => gitAmend(repo) },
+    { ic: "↑", label: "Commit & Push", act: () => gitCommit(repo, { then: () => gitSync("push", repo) }) },
+    { ic: "↻", label: "Commit & Sync", act: () => gitCommit(repo, { then: () => gitSyncChanges(repo) }) },
+  ]);
 }
 /* Sync Changes: the ONE primary act — fetch, fast-forward when behind, push what
    is ahead. A diverged branch stops it (never merged) and says so. The button
    pulses in place; the label never changes (no second control appears). */
-async function gitSyncChanges() {
-  const stat = $("gitStat"), btn = document.querySelector("[data-git-sync]");
+async function gitSyncChanges(repo) {
+  repo = repo || _gitRepo();
+  const stat = $("gitStat"), btn = _gitBtn("[data-git-sync]", repo);
   if (stat) stat.textContent = "syncing…";
   if (btn) btn.classList.add("busy");
   let r = null;
-  try { r = await api("POST", "/api/git/sync", _gitBody()); }
+  try { r = await api("POST", "/api/git/sync", _gitBody({}, repo)); }
   catch (e) { r = { error: String(e) }; }
   if (btn) btn.classList.remove("busy");
   if (!r || r.error || r.ok === false) {
@@ -24127,12 +24267,13 @@ async function gitSyncChanges() {
    while, so the button is put busy and the panel's status line says which verb is
    in flight — the row never reflows (the label is unchanged). A diverged pull is
    reported as such: the panel never merges for the operator. */
-async function gitSync(verb) {
+async function gitSync(verb, repo) {
+  repo = repo || _gitRepo();
   const stat = $("gitStat");
   const busy = verb === "push" ? "pushing…" : verb === "pull" ? "pulling…" : "fetching…";
   if (stat) stat.textContent = busy;
   let r = null;
-  try { r = await api("POST", "/api/git/" + verb, _gitBody()); }
+  try { r = await api("POST", "/api/git/" + verb, _gitBody({}, repo)); }
   catch (e) { r = { error: String(e) }; }
   if (!r || r.error || r.ok === false) {
     toast((r && r.error) || (verb + " failed"), "err");
@@ -24144,41 +24285,44 @@ async function gitSync(verb) {
 /* Amend rewrites the last commit. A typed message replaces its message; an empty
    field keeps it (`--no-edit`). With nothing staged it only rewrites the message,
    so the operator is asked first — a silent history rewrite is never done. */
-async function gitAmend() {
-  const ta = $("gitMsg");
+async function gitAmend(repo) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo);
+  const st = (g && g.st) || GIT_STATE.status || {};
+  const ta = _gitMsgInput(repo);
   const msg = ((ta && ta.value) || "").trim();
-  const st = GIT_STATE.status || {};
   if (!(st.staged || []).length
       && !(await confirmDelete("Nothing is staged — Amend will only rewrite the last "
         + "commit's message. Continue?"))) return;
-  const body = _gitBody();
-  if (msg) body.message = msg;
+  const body = _gitBody(msg ? { message: msg } : {}, repo);
   const r = await api("POST", "/api/git/amend", body);
   if (!r || r.error || r.ok === false) {
     toast((r && r.error) || "amend failed"); return;
   }
-  if (msg) { try { localStorage.removeItem(_gitMsgKey()); } catch (e) {} if (ta) ta.value = ""; }
+  if (msg) { try { localStorage.removeItem(_gitMsgKey(repo)); } catch (e) {} if (ta) ta.value = ""; }
   toast("amended " + (r.short || String(r.sha || "").slice(0, 7)));
   await loadGit();
 }
-async function _gitSwitch(name, create) {
+async function _gitSwitch(name, create, repo) {
   const r = await api("POST", "/api/git/switch",
-    _gitBody({ name: name, create: !!create }));
+    _gitBody({ name: name, create: !!create }, repo));
   if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not switch branch"); return; }
   toast((create ? "created " : "switched to ") + name);
   await loadGit();
 }
-async function _gitNewBranch() {
+async function _gitNewBranch(repo) {
   const name = await uiAsk({ title: "New branch", placeholder: "feature/my-change",
     hint: "Created from the current HEAD; the panel never stashes your changes." });
   const n = (name || "").trim();
-  if (n) await _gitSwitch(n, true);
+  if (n) await _gitSwitch(n, true, repo);
 }
 /* The branch PICKER (VS Code / GitLens anatomy): the branch control lists every
    local branch with its ahead/behind, marks the current one and offers "create". */
-async function gitBranchMenu(anchor) {
+async function gitBranchMenu(anchor, repo) {
+  repo = repo || _gitRepo();
   let d = null;
-  try { d = await api("GET", "/api/git/branches?" + _gitQ(encodeURIComponent(_gitSession()))); }
+  try { d = await api("GET", "/api/git/branches?"
+    + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
   catch (e) { d = null; }
   if (!d || d.error || d.ok === false) { toast((d && d.error) || "could not read branches"); return; }
   const items = ((d.branches) || []).map(b => ({
@@ -24186,17 +24330,19 @@ async function gitBranchMenu(anchor) {
     label: b.name + ((b.ahead || b.behind)
       ? "   ↑" + (b.ahead || 0) + " ↓" + (b.behind || 0)
       : (b.upstream ? "" : "   (no upstream)")),
-    act: () => { if (!b.current) _gitSwitch(b.name, false); },
+    act: () => { if (!b.current) _gitSwitch(b.name, false, repo); },
   }));
-  items.push({ ic: "+", label: "Create a new branch…", act: () => _gitNewBranch() });
+  items.push({ ic: "+", label: "Create a new branch…", act: () => _gitNewBranch(repo) });
   const r = anchor.getBoundingClientRect();
-  _openCtx(r.left, r.bottom + 4, "branch: " + ((GIT_STATE.status || {}).branch || "HEAD"), items);
+  const g = _gitGroup(repo);
+  const brName = (g && g.st && g.st.branch) || (GIT_STATE.status || {}).branch || "HEAD";
+  _openCtx(r.left, r.bottom + 4, "branch: " + brName, items);
 }
 /* The SAME diff window, fed by /api/git/diff (a whole file's git change — the
    Source Control panel's reading). The journal's approve/reject pair is hidden:
    a git change is staged or discarded, not "approved" into a journal. */
-async function gitShowDiff(path, staged, sha) {
-  const q = "?" + _gitQ(encodeURIComponent(_gitSession()))
+async function gitShowDiff(path, staged, sha, repo) {
+  const q = "?" + _gitQFor(encodeURIComponent(_gitSession()), repo || _gitRepo())
     + "&path=" + encodeURIComponent(path)
     + (staged ? "&staged=1" : "") + (sha ? "&sha=" + encodeURIComponent(sha) : "");
   const d = await api("GET", "/api/git/diff" + q);
