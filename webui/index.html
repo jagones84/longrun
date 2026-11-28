@@ -2403,6 +2403,17 @@
     width: min(1120px, 96vw); max-height: calc(100dvh / var(--zoom, 1) - 24px); padding: 14px;
     background: var(--menubg); display: flex; flex-direction: column; }
   #diffView[hidden] { display: none; }
+  /* 2026-11-29 (operator: *"La barra laterale dei diff … è completamente sballata.
+     Sicuramente in formato mobile"*). Every other content window (`#pvWin`, `#gitView`,
+     `#settingsWin`) is the SCREEN on a phone; the diff was the one left as a 96vw window,
+     so a place saved on a wider screen opened past the phone's right edge and dragged the
+     change rail (an `absolute` child) off the border. Same rule as its twins; `!important`
+     because `_winRestore`/`dragify` write an inline place (the settings window does too). */
+  @media (max-width: 640px) {
+    #diffView { top: 0 !important; left: 0 !important; transform: none !important;
+      width: 100% !important; height: calc(100dvh / var(--zoom, 1)) !important;
+      max-height: calc(100dvh / var(--zoom, 1)) !important; border-radius: 0 !important; }
+  }
   #diffWrap { flex: 1 1 auto; min-height: 0; position: relative; display: flex;
     padding-right: 14px; }
   #diffBody { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--line);
@@ -23676,6 +23687,11 @@ function _openDiffView(o) {
   $("diffBody").innerHTML = o.error ? "" : _diffRowsHtml(o.rows);
   $("diffBackdrop").hidden = false;
   $("diffView").hidden = false;
+  // 2026-11-29 (operator): re-clamp NOW that the box is measurable. `_winRestore` at boot
+  // ran on a still-`hidden` diff (`offsetWidth` 0 → its 120px fallback), so a place saved
+  // on a wider screen opened PAST the viewport edge — taking the rail with it. The runs
+  // panel and the settings window already re-place on every open for exactly this reason.
+  _winRestore($("diffView"), "sf_win_diff");
   // An error has no rows to map: an empty rail would read as "the file has no
   // changes" (v1244 2d pins the reset).
   if (o.error) { $("diffMap").hidden = true; return; }
