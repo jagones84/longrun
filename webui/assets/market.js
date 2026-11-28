@@ -203,7 +203,9 @@ function card(item, have) {
   const reason = item.installable ? "" : (item.kind === "plugin"
     ? "a member is missing its digest or its server \u2014 not installable"
     : (item.sha256 ? "not installable" : "this entry carries no sha256"));
-  const why = item.present ? "ships with longrun" : "already installed \u2014 see Manage";
+  const why = item.present
+    ? (item.source_kind === "matrix" ? "this machine's Matrix zone" : "ships with longrun")
+    : "already installed \u2014 see Manage";
   const act = mine
     ? `<button class="ghost" disabled title="${esc(why)}">Installed</button>`
     : `<button class="ghost mkt-install" data-id="${esc(item.id)}" ${item.installable ? "" : "disabled"}

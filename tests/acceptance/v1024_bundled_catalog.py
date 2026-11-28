@@ -111,6 +111,18 @@ check("E2 they are marked present (already hot-loaded), not installable",
       all(p["present"] and not p["installable"] for p in plugins))
 check("E3 they carry a real description from the module docstring",
       any(len(p["description"]) > 20 for p in plugins))
+check("E4 baseline vs personal is labelled accurately on every Matrix row",
+      all(p.get("source_kind") in ("promoted", "matrix") for p in plugins)
+      and any(p["source_kind"] == "promoted" and p["publisher"] == "longrun"
+              for p in plugins)
+      and all(p["publisher"] == "this machine" for p in plugins
+              if p["source_kind"] == "matrix"),
+      [(p["name"], p.get("source_kind"), p["publisher"]) for p in plugins])
+with open(os.path.join(REPO, "webui", "assets", "market.js"), encoding="utf-8") as f:
+    _market_js = f.read()
+check("E5 the card never claims a personal module 'ships with longrun'",
+      "this machine's Matrix zone" in _market_js
+      and 'item.source_kind === "matrix"' in _market_js)
 
 # ── F: the GitHub connector is real ────────────────────────────────────────
 gh = items["connector/github"]
