@@ -198,8 +198,12 @@ def summary(key):
     return {"key": key, "files": files, "totals": totals, "count": len(entries)}
 
 
-def _rows(a, b):
-    """Aligned left/right rows from two texts (difflib opcodes)."""
+def rows(a, b):
+    """Aligned left/right rows from two texts (difflib opcodes).
+
+    Public because the Source Control panel (`core/repogit.py`) renders git diffs
+    with the SAME row contract: one aligner, one `{t,l,r}` shape, one renderer.
+    """
     a_lines, b_lines = a.splitlines(), b.splitlines()
     sm = difflib.SequenceMatcher(None, a_lines, b_lines)
     rows = []
@@ -278,7 +282,7 @@ def diff(key: str, path: str) -> dict[str, Any]:
     return {"key": key, "path": requested_path, "action": entries[0]["action"],
             "add": add, "del": dele, "edits": len(entries), "disk": disk,
             "truncated": any(e.get("truncated") for e in entries),
-            "rows": _rows(before, after)}
+            "rows": rows(before, after)}
 
 
 def undo(key, path=None):

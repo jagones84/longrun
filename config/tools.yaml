@@ -536,9 +536,12 @@ tools:
       # policy write (`/api/tools`, `/api/settings`) and for self-approving a
       # document (`/api/docs/approve|implement`) — `_policy_refusal` only refuses
       # a body that carries a session, and a curl body carries none.
-      - pattern: "(?:curl|wget)[^\\n]*127\\.0\\.0\\.1[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits)"
+      # 2026-11-28: `git` joins the list with the Source Control panel. The panel's
+      # routes are operator-only (bearer); without this line a shell-capable agent
+      # could `curl /api/git/commit` and bypass the `git` tool's approval policy.
+      - pattern: "(?:curl|wget)[^\\n]*127\\.0\\.0\\.1[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
         why: "a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*); the agent has no policy-write verb"
-      - pattern: "(?:curl|wget)[^\\n]*localhost[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits)"
+      - pattern: "(?:curl|wget)[^\\n]*localhost[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
         why: "a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*); the agent has no policy-write verb"
       # 2026-11-18 (trace tampering arXiv:2609.30266 + instrument evasion
       # arXiv:2609.30217): the `fs.*` verbs deny the run/transcript/event/held-out
