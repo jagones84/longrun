@@ -9,7 +9,8 @@ Contract:
   A) chat thread  — <summary> is a 2-column grid: [badge + ids] | label, and
      the agent/todo id sits in a COLUMN under the status badge.
   B) RH Plan panel — the same pattern on `.task`: the badge is the first child
-     of `.tmeta` and every id (todo + job + subjob) wraps in one line below it.
+     of `.tmeta`; since 2026-11-29 that strip sits on the RIGHT of the label
+     (one wrapping line) instead of on a line above it.
   C) nothing is lost — the ids are still painted live (`_paintNode`) and the
      job/subjob chips are still clickable bridges.
 
@@ -79,23 +80,24 @@ check("A4 the label owns the remaining width and may wrap anywhere",
 # ---- B. RH Plan panel ----------------------------------------------------------
 check("B1 the plan row groups every id in ONE .tids line",
       'const ids = `<span class="tids">' in UI
-      and '`;\n    const meta = `<span class="st' in UI)
+      and UI.find('const ids = `<span class="tids">') < UI.find('const meta = `<span class="st'))
 check("B2 the status badge is the FIRST child of .tmeta (ids come after it)",
       # The badge later gained a `title` (the "why this state" tooltip), so the pin
       # asserts the ORDER, not the exact attribute list: badge first, `${ids}` after.
       'const meta = `<span class="st ${n.status}"' in UI
-      and '>${n.status}</span>${ids}`;' in UI)
+      and '>${n.status}</span>${ids}${ev}' in UI)
 tmeta_css = block(".task .tmeta")
-# 2026-11-22 ROUND 172: the plan row keeps the id BESIDE the badge (same change as A3).
-check("B3 .task .tmeta is a row (ids beside the badge)",
-      "flex-direction: row" in tmeta_css and "align-items: center" in tmeta_css,
+# 2026-11-29 (operator): the signals moved from a stacked line above the label to a
+# right-aligned strip on the SAME line — the ids still ride beside the badge.
+check("B3 .task .tmeta is one right-aligned row of signals",
+      "align-items: center" in tmeta_css and "margin-left: auto" in tmeta_css,
       tmeta_css.strip()[:120])
 check("B4 .task .tids wraps instead of overflowing the meta column",
       "flex-wrap: wrap" in block(".task .tids"))
 check("B5 the row aligns to the TOP so a tall meta never centres the label",
       "align-items: flex-start" in block(".step, .task"))
-check("B6 every plan row IS the stacked shape — no wrapped-line fallback (round 174)",
-      ".task { display: grid; grid-template-columns: minmax(0, 1fr);" in UI
+check("B6 the row is ONE wrapping line — label left, signals right (2026-11-29)",
+      ".task { display: flex; flex-wrap: wrap; align-items: baseline;" in UI
       and ".task.stacked" not in UI)
 
 # ---- C. nothing lost -----------------------------------------------------------

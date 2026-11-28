@@ -12,6 +12,10 @@ code. `evolve_once` now forges the green ones through the SAME
   C  `forge_on_evolve: false` switches the arm off
   D  a refused/red forge is recorded on the report and never fails the run
   E  an invalid bound degrades to 1 instead of crashing
+  F  with no human approval the pattern becomes a PENDING proposal only (EV-17)
+  G  the `matrix` policy 'denied' writes nothing
+  H  one PATTERN, one proposal — a second pass never re-offers the same sequence
+     under a new forged name (2026-11-29)
 
 Deterministic: the pipeline is stubbed (no sandbox, no model, no network); the
 forge itself is real and runs in a temporary Matrix root.
@@ -165,8 +169,12 @@ reports6 = improve.evolve_once()
 _new = [p for p in improve.list_proposals("pending")
         if p.get("scope") == "matrix" and p.get("id") not in _before_ids]
 row6 = (reports6[0].get("matrix") or {})
-check("F1 the background pass proposes instead of writing", row6.get("ok") is True
-      and row6.get("proposed"), reports6)
+check("F1 the background pass proposes instead of writing (a pattern with a pending twin "
+      "may only point at it)",
+      row6.get("ok") is True
+      and (row6.get("proposed")
+           or str(row6.get("skipped") or "").startswith("already proposed"))
+      and any((r.get("matrix") or {}).get("proposed") for r in reports6), reports6)
 check("F2 nothing was written to src/Matrix", forged_names() == _before_files,
       forged_names())
 check("F3 the proposal is pending and carries the bundle",
@@ -183,6 +191,26 @@ row7 = (reports7[0].get("matrix") or {})
 check("G1 a DENIED policy emits no code and no prose", row7.get("denied")
       and len(improve.list_proposals("pending")) == _before_props
       and forged_names() == _before_files, (row7, forged_names()))
+# ------------------------------- H: one pattern, one proposal ----------
+# 2026-11-29 (operator, on the `improve.matrix` card): the same mined sequence was
+# proposed twice within 30 s under two different forged names, so denying one left an
+# identical twin pending. A second pass must skip a pattern that already has a proposal.
+set_selfevolve(forge_on_evolve=True, forge_per_run=2)
+set_matrix_policy("required")
+
+
+def _pending_matrix():
+    return [p for p in improve.list_proposals("pending") if p.get("scope") == "matrix"]
+
+
+h1 = improve.evolve_once()
+n1 = len(_pending_matrix())
+h2 = improve.evolve_once()
+n2 = len(_pending_matrix())
+check("H1 a second pass does not re-propose the same pattern", n1 == n2, (n1, n2, h2))
+check("H2 the report says WHY nothing was proposed",
+      all(str((r.get("matrix") or {}).get("skipped") or "").startswith("already proposed")
+          for r in h2), h2)
 set_matrix_policy("")
 
 SE.mine, SE.pipeline = _old_mine, _old_pipe

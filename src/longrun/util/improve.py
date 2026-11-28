@@ -1287,6 +1287,20 @@ def evolve_once(note="", allow_code=None):
                 r["matrix"] = {"ok": False, "denied": "matrix code is DENIED by "
                               "policy (Settings ▸ Tools & approvals ▸ matrix)"}
                 continue
+            # 2026-11-29 (operator, on the `improve.matrix` card): the SAME mined
+            # sequence was proposed twice within 30 s under two different forged names
+            # (the abstraction step renames freely, so only the module path deduped) —
+            # denying one left an identical twin pending. The PATTERN is the identity:
+            # ask the store first, whatever the previous status, so a denied sequence is
+            # not offered again on the next pass. A DENIED POLICY still reports itself.
+            sig = " \u2192 ".join(str(x) for x in (r.get("pattern") or []))
+            prev = next((p for p in list_proposals()
+                         if p.get("scope") == "matrix" and sig
+                         and sig in str(p.get("content") or "")), None)
+            if prev is not None:
+                r["matrix"] = {"ok": True, "skipped": "already proposed (%s)"
+                               % (prev.get("status") or "?")}
+                continue
             if mode == "auto":
                 fr = selfevolve.forge_from_draft(r["dir"])
                 r["matrix"] = {"ok": bool(fr.get("ok")),
@@ -1302,12 +1316,20 @@ def evolve_once(note="", allow_code=None):
             if not bnd.get("ok"):
                 r["matrix"] = {"ok": False, "error": bnd.get("error")}
                 continue
+            # The card must say WHAT the tool would do, not only repeat the raw tools:
+            # the abstraction step already named a goal/why — print them (the operator,
+            # 2026-11-29: "è davvero utile? la card non dice niente").
+            _abx = r.get("abstract") or {}
+            _goal = str(_abx.get("goal") or "").strip()
+            _why = str(_abx.get("why") or "").strip()
             rec = propose(
                 "matrix",
-                "Mined sequence %s (support ×%d) → Matrix tool %s. Approving writes "
-                "the module and hot-loads it; denying leaves the zone untouched."
-                % (" \u2192 ".join(r["pattern"]), r.get("support") or 0,
-                   bnd["matrix_tool"]),
+                (("Tool %s: %s. " % (bnd["matrix_tool"], _goal)) if _goal
+                 else ("Matrix tool %s. " % bnd["matrix_tool"]))
+                + "Mined from a repeated sequence %s (support \u00d7%d).%s Approving "
+                  "writes the module and hot-loads it; denying leaves the zone untouched."
+                % (sig, r.get("support") or 0,
+                   (" Why now: " + _why + ".") if _why else ""),
                 reason="self-evolve: green pattern from the mining lane",
                 origin="mining", artifacts=bnd["artifacts"])
             r["matrix"] = {"ok": True, "proposed": rec.get("id"),

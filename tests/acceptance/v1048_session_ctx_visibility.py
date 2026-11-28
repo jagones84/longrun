@@ -142,9 +142,14 @@ check("C1 every rail row paints only its own snapshot, independent of focus",
 # rail meter is a bare 13px ring + a 10.5px number (the rail's legibility floor, v765),
 # with no padding/border/background, and it sits BEFORE the ⋮ so it is never clipped.
 check("C1b the rail meter is compact and cannot add a line to the row",
-      ".sess-ctx .pill.meter { gap: 2px; padding: 0; border: 0; background: transparent;" in HTML
+      # 2026-11-29: `margin: 0` is part of the pin — the generic `.meter` margin (6/8)
+      # silently added 14px to EVERY rail row (measured 32px/row) until it was zeroed.
+      ".sess-ctx .pill.meter { gap: 2px; padding: 0; margin: 0; border: 0; background: transparent;" in HTML
       and ".sess-ctx .mring { width: 13px; height: 13px; }" in HTML
       and '${jid}${_ctxRingHtml(s)}<span class="n">${_sessAgeText(s)}</span>' in HTML, "")
+check("C1b2 the ring's class attribute is CLOSED before its title (a missing quote made "
+      "the tooltip words bogus attributes and grew the row)",
+      '<span class="pill meter\' + (pct >= 70 ? " hot" : "")\n    + \'" title="\' + esc(tip)' in HTML, "")
 check("C1c one name, no message count, the ring beside the A-id",
       "function _sessAgeText(" in HTML and "_sessCountText" not in HTML
       and '${s.messages} msg${age}' not in HTML and "${s.messages}·" not in HTML

@@ -147,10 +147,29 @@ check("4c a replayed summary is labelled 'compacted history' with no timestamp r
       'inject_kind: "compacted history"' in ui
       and "_tsSpan(d.ts)" not in ui and "function _dateSpan(ts)" in ui)
 check("4d the compacted head is wrapped in a 'compacted history' group, not left at the root",
-      "function _headGroup()" in ui and 'det.className = "fgroup head"' in ui
-      and "{ _freeGroup = null; _headGroup(); }" in ui)
+      # 2026-11-29: `_headGroup` now takes the compaction's token string ("10k → 2k
+      # tokens") so the header shows the ENTITY of the compaction.
+      "function _headGroup(tok)" in ui and 'det.className = "fgroup head"' in ui
+      and "_headGroup(_cmpStr(s.compaction))" in ui)
 check("4e the head group neither consumes a Free.N ordinal nor is renamed by the ledger",
       ui.count('details.fgroup:not(.head)') >= 2)
+
+# ---- 6. the compaction shows its ENTITY (before → after tokens, 2026-11-29) --
+check("6a the session carries a durable compaction record (before→after)",
+      isinstance(after.get("compaction"), dict)
+      and after["compaction"].get("tokens_before", 0) > 0
+      and "tokens_after" in after["compaction"]
+      and stats.get("tokens_before") == after["compaction"]["tokens_before"],
+      (stats.get("tokens_before"), stats.get("tokens_after"), after.get("compaction")))
+check("6b the marker (WebUI tail card + Telegram) names the token pair",
+      "→" in str(stats.get("marker") or "") and "tokens" in str(stats.get("marker") or ""),
+      str(stats.get("marker") or "")[:100])
+check("6c the WebUI formats and renders the token string in the compacted-history header",
+      "function _shortTok(" in ui and "function _cmpStr(" in ui
+      and "class=\"fgtok\"" in ui and "_cmpStr(s.compaction)" in ui)
+check("6d the compact outcome (toast + SSE pushes) names the token pair",
+      "_shortTok(r.tokens_before)" in ui and "_shortTok(d.tokens_before)" in ui
+      and "_shortTok(d.before)" in ui)
 
 # ---- 5. one wire message is ONE record (2026-11-05) --------------------------
 # The old RH-9 merge dropped an identical second record so the chat stayed tidy —

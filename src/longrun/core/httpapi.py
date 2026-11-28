@@ -2337,6 +2337,21 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
                                       for m in msgs)})
     origin = origin or ("manual" if not budget_tokens else "auto")
     stats["origin"] = origin
+    # 2026-11-29 (operator: the "compacted history" card shall show the ENTITY of the
+    # compaction, "10k → 2k tokens"): one durable record of the last compaction on the
+    # session, so every surface (the WebUI header, a reader, Telegram) reads the SAME
+    # before→after numbers instead of recomputing them. `input_tokens` is the pre-state.
+    stats["tokens_before"] = int(stats.get("input_tokens") or 0)
+    if stats.get("compacted"):
+        sess["compaction"] = {
+            "origin": origin,
+            "tokens_before": stats["tokens_before"],
+            "tokens_after": int(stats.get("tokens_after") or 0),
+            "messages_before": len(messages),
+            "messages_after": len(msgs),
+            "ts": round(time.time(), 3),
+        }
+        save_session(sess)
     # JAG-431r/JAG-461: EVERY compaction leaves a visible mark. The head `system`
     # marker is for the LLM (it must precede the summary); the TAIL card is for the
     # operator, where the reader is looking. Before JAG-461 ONLY `origin == "auto"`

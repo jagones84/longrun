@@ -16,6 +16,11 @@ only to decide WHEN to stack, so it is deleted with the fallback.
 
 Deterministic, reads the sources as text (no browser).
 Run: python3 tests/acceptance/v439_plan_row_wrap.py
+
+2026-11-29 (operator: *"perché i todo occupano tutto questo spazio verticale? metti i segnali
+a destra, rimpiccioliscili"*): the stacked shape became ONE wrapping flex line — label left,
+status · ids · ⚠ count · rewind right. Measured on the live page (CDP): a wide Plan panel row
+went from ~68px (three lines) to 26.8px.
 """
 import os
 import sys
@@ -39,19 +44,20 @@ check("1a the row has a meta group", 'class="tmeta"' in idx)
 check("1b the row has a main group", 'class="tmain"' in idx)
 check("1c the label is its own span", 'class="tlabel"' in idx)
 check("1d the per-todo rewind button is kept", 'class="task-rw"' in idx)
-check("1e the label span wraps in main, not the flat row",
-      '<span class="tmeta">${meta}</span><span class="tmain">${body}</span>' in idx)
+check("1e the label group comes first, the signals after it",
+      '<span class="tmain">${body}</span><span class="tmeta">${meta}</span>' in idx)
 
-# ---- 2. the CSS: one column, meta row, label full width ---------------------
+# ---- 2. the CSS: label left, one right-aligned signal strip ----------------
 check("2a .tmeta / .tmain are flex rows",
       ".task .tmeta { display: flex;" in idx and ".task .tmain { display: flex;" in idx)
-check("2b the row is ONE column — meta above, label below (round 174)",
-      ".task { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; align-items: start; }" in idx)
-check("2c the label takes the whole width and wraps in place",
-      ".task .tmain { display: flex; flex-wrap: wrap; width: 100%; min-width: 0;" in idx
-      and ".task .tlabel { flex: 0 0 100%; }" in idx)
-check("2d status and id stay together in ONE meta row",
-      ".task .tmeta { display: flex; flex-direction: row; align-items: center;" in idx)
+check("2b the row is a WRAPPING flex line — label left, signals right (2026-11-29)",
+      ".task { display: flex; flex-wrap: wrap; align-items: baseline;" in idx)
+check("2c the label takes the remaining width and wraps in place",
+      ".task .tmain { display: flex; flex-wrap: wrap; min-width: 0; flex: 1 1 auto;" in idx
+      and ".task .tlabel { flex: 0 1 auto; }" in idx)
+check("2d status and id stay together in ONE right-aligned meta strip",
+      ".task .tmeta { display: flex; flex-wrap: wrap; align-items: center;" in idx
+      and "margin-left: auto;" in idx.split(".task .tmeta {")[1].split("}")[0])
 
 # ---- 3. the two-lines measurement is gone (it only chose when to stack) -----
 check("3a the measuring pass is deleted, not dormant", "function _markWrappedTasks" not in idx)
