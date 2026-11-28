@@ -1098,14 +1098,17 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   created only while on screen.
 - **Source Control** (`core/repogit.py`, `/api/git/*`) — the built-in git panel in the
   Sessions rail: the status list (staged/unstaged/untracked/conflicted counts + branch),
+  a **to sync** section listing the outgoing and incoming COMMITS (a bare "5 to sync"
+  named none of them) and ONE **Sync** act over them (fetch → pull when behind → push
+  when ahead; **Publish** with no upstream; a diverged branch stops it, never merged),
   a side-by-side diff whose long unchanged runs collapse to ONE `⋯ N unchanged lines`
   row (the panel shows the changed hunks, never the whole file), stage/unstage/discard,
   a Commit box whose message is written from the STAGED diff by the `git.commit_message`
   generate surface (the ✨ sparkle), Amend, the branch picker with create/switch, the
   recent-tag list, and Fetch/Pull (**fast-forward only** — a diverged branch is refused
-  and reported, never merged)/Push (labelled **Publish** when the branch has no
-  upstream). Every handler resolves the repository from the SESSION workspace
-  (`_git_target`), never a caller path; an agent's `shell.exec` cannot reach `/api/git/*`.
+  and reported, never merged)/Push. Every handler resolves the repository from the SESSION
+  workspace (`_git_target`), never a caller path; an agent's `shell.exec` cannot reach
+  `/api/git/*`.
 - **Orbit** `src/longrun/orbit/` — optional command deck at `/orbit`: org chart,
   constellation, job create/dispatch, team selector, model policy.
 - **CLI** `forge.py` — chat, agent runs, tasks, models, MCP.
