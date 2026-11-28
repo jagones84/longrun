@@ -196,10 +196,21 @@ check("ui: _gitQFor is the ONE query builder (every GET goes through it)",
       "count=%d" % _slice.count("_gitQFor("))
 check("ui: _gitBody is used by every write of the panel", _slice.count("_gitBody(") >= 8,
       "count=%d" % _slice.count("_gitBody("))
-# Trae's order inside a group: the commit box sits ABOVE the verb row.
+# Trae's order inside a group: the verb ICONS sit in the head row, then the commit
+# box, then the nested collapsible "Changes" that holds the files.
 _group = ui[ui.index("function _gitGroupHtml"):ui.index("function _gitRender")]
-check("ui: the commit box precedes the Fetch/Pull/Push row (Trae's order)",
-      _group.index('class="gitspark"') < _group.index('data-git-fetch="1"'))
+check("ui: the verb icons precede the commit box (Trae's head row)",
+      _group.index('data-git-fetch="1"') < _group.index('class="gitspark"'))
+check("ui: the nested Changes disclosure follows the commit box",
+      _group.index('class="gitspark"') < _group.index("_gitFilesHtml(repo, lists, n)"))
+check("ui: the files live in a COLLAPSIBLE disclosure, not loose in the group",
+      "function _gitFilesHtml(repo, lists, n)" in ui and 'class="gfld"' in ui
+      and 'data-git-sec="' + "' + _attr(key) + '" in ui)
+check("ui: the verbs are ICONS, not text buttons",
+      "'>Fetch</button>'" not in ui and "'>Pull</button>'" not in ui
+      and "function _gitIcon(name)" in ui and 'class="ghost gita git-ic"' in ui)
+check("ui: one chevron only (the native summary marker is suppressed)",
+      ".gitsc summary::marker { content: \"\"; }" in ui)
 # ONE Changes header: the lists inside carry no second "changes · N" caption.
 check("ui: no duplicate `changes · N` caption inside a group",
       'git-cap">changes · ' not in _group)

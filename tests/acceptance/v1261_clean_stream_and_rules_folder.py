@@ -194,11 +194,14 @@ check("F5 the project card renders EVERY loaded folder as a clickable path, no t
       'data-rulesdir="' in LOAD and "p.dirs" in LOAD
       and "openRulesDir(b.dataset.rulesdir)" in LOAD
       and "rulesProjectText" not in UI and "rulesFiles" not in UI)
-RR = between(UI, "function _rulesRefRow(kind, label, src, wsBase) {", "function _rulesRow(")
+RR = between(UI, "function _rulesRefRow(kind, label, src, wsBase, reachBase) {", "function _rulesRow(")
 check("F6 the RH panel lists every loaded folder and each row names its own folder",
       'data-rulesdir="' in RR and "src.dirs" in RR and "rfile-sub" in RR
       and "every .md is loaded in this session" not in RR
       and "folder · " not in RR)
+check("F6b a folder OUTSIDE the session workspace is plain text, not a dead link",
+      "const inTree = d =>" in RR
+      and "outside the session workspace, the editor tree cannot show it" in RR)
 EDITOR = src("webui", "assets", "editor.js")
 check("F7 the folder link OPENS the dock and reveals that folder (closed / phone too)",
       "async function openRulesDir(dir)" in UI and "ed.showDock()" in UI
