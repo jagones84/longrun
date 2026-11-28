@@ -2453,9 +2453,15 @@
   .gitsc .git-sync-n { font-family: var(--mono); font-weight: 500; opacity: .85; }
   .gitsc .git-sync-chip { color: var(--dim); }
   @media (prefers-reduced-motion: reduce) { .gitsc .git-sync.busy { animation: none; } }
-  /* The network/rewrite verbs are icons in the group head (see `_gitIcon`). */
-  .gitsc .git-ic { width: 22px; height: 22px; padding: 0; display: inline-flex;
-    align-items: center; justify-content: center; }
+  /* The network/rewrite verbs are icons in the group head (see `_gitIcon`). The
+     `#inspector` prefix is load-bearing: `#inspector button.ghost` forces padding
+     4px/9px and height 28px, which crushed the 15px glyph into an EMPTY box (the
+     operator's "bottoni vuoti"). `flex: 0 0 auto` keeps the icons from shrinking. */
+  .gitsc .gita.git-ic, #inspector .gitsc .gita.git-ic { width: 24px; height: 24px;
+    min-width: 24px; min-height: 24px; padding: 0; flex: 0 0 auto; display: inline-flex;
+    align-items: center; justify-content: center; color: var(--txt); opacity: .9; }
+  .gitsc .gita.git-ic:hover, #inspector .gitsc .gita.git-ic:hover { opacity: 1; }
+  .gitsc .git-ic svg { width: 15px; height: 15px; flex: 0 0 auto; }
   .gitsc .git-msghd { display: flex; align-items: center; gap: 6px; }
   .gitsc .git-tag { display: flex; align-items: center; gap: 6px; padding: 1px 4px;
     border-radius: 6px; font-size: 11px; }
@@ -23657,7 +23663,7 @@ function closeDiff() {
    surface. Data comes from `/api/git/*`; the diff reuses the window the edit
    journal already renders (same `{t,l,r}` rows, one renderer). */
 const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log: null,
-                    sha: null, files: null, tags: null, at: 0, open: (() => {
+                    sha: null, shaRepo: null, files: null, tags: null, at: 0, open: (() => {
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
                     })() };
@@ -23771,12 +23777,18 @@ async function loadGit() {
   GIT_STATE.status = (GIT_STATE.groups[0] || {}).st || {};
   GIT_STATE.at = Date.now();
   const primary = GIT_STATE.status;
-  if (primary.is_repo) {
-    GIT_STATE.log = (await api("GET", "/api/git/log?" + _gitQ(sid) + "&limit=40")) || { commits: [] };
-    GIT_STATE.tags = (await api("GET", "/api/git/tags?" + _gitQ(sid))) || { tags: [] };
-  } else {
-    GIT_STATE.log = null; GIT_STATE.tags = null;
-  }
+  // History + tags PER TICKED repository: Trae shows one graph per checkout, so
+  // every group carries its own (bounded by `_GIT_SEL_MAX`).
+  await Promise.all(GIT_STATE.groups.map(async g => {
+    if (!(g.st || {}).is_repo) { g.log = null; g.tags = null; return; }
+    g.log = (await api("GET", "/api/git/log?" + _gitQFor(sid, g.path) + "&limit=40"))
+      || { commits: [] };
+    g.tags = (await api("GET", "/api/git/tags?" + _gitQFor(sid, g.path))) || { tags: [] };
+  }));
+  // The primary's reading stays on the top-level fields (the rail badge and the
+  // single-repo fallback): the SAME object, never a second copy.
+  GIT_STATE.log = (GIT_STATE.groups[0] || {}).log || null;
+  GIT_STATE.tags = (GIT_STATE.groups[0] || {}).tags || null;
   _gitRender();
   let n = 0, ahead = 0, behind = 0;
   GIT_STATE.groups.forEach(g => {
@@ -23825,8 +23837,10 @@ function _gitIcon(name) {
     push: '<path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 20h16"/>',
     amend: '<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m13.5 6.5 3 3"/>',
     reload: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>',
+    more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/>'
+      + '<circle cx="19" cy="12" r="1.2"/>',
   };
-  return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"'
+  return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"'
     + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
     + ' focusable="false">' + (P[name] || "") + "</svg>";
 }
@@ -23944,6 +23958,9 @@ function _gitGroupHtml(g, multi) {
     + _gitIcon("amend") + "</button>"
     + '<button class="ghost gita git-ic" data-git-reload="1" data-repo="' + _attr(repo)
     + '" aria-label="re-read git status" title="re-read git status">' + _gitIcon("reload") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-menu="1" data-repo="' + _attr(repo)
+    + '" aria-label="more repository actions" title="more — stage all, discard all, copy this path, open the folder">'
+    + _gitIcon("more") + "</button>"
     + "</div>"
     + '<div class="git-cbox">'
     + '<div class="git-msghd"><span class="git-cap">commit message</span>'
@@ -23971,20 +23988,26 @@ function _gitGroupHtml(g, multi) {
     + esc(st.root || repo) + (st.target === "fallback" ? " · harness checkout" : "") + "</div>";
   return html + "</div>";
 }
+/* ONE nested disclosure inside a section — the per-repository "Changes" and the
+   per-repository "Graph" of Trae's multi-repo view. Same open-state mechanism as
+   the sections (`sf_git_sec`, keyed `files|<repo>` / `graph|<repo>`). */
+function _gitDisclosure(key, title, count, body) {
+  const open = GIT_STATE.open[key] !== false;
+  return '<details class="gfld" data-git-sec="' + _attr(key) + '"' + (open ? " open" : "") + ">"
+    + '<summary class="gfld-h"><span class="gfld-t">' + esc(title) + "</span>"
+    + (count != null && count !== "" ? '<span class="gsec-n">' + count + "</span>" : "")
+    + "</summary>"
+    + '<div class="gfld-b">' + body + "</div></details>";
+}
 /* The files of one repository under its OWN collapsible "Changes" (Trae's nested
    disclosure): open by default, state persisted with the panel's other sections. */
 function _gitFilesHtml(repo, lists, n) {
-  const key = "files|" + repo;
-  const open = GIT_STATE.open[key] !== false;
   let body;
   if (!lists.length) body = '<div class="remaining">working tree clean</div>';
   else if (lists.length === 1) body = lists[0][1].map(r => _gitRow(r, lists[0][2], repo)).join("");
   else body = lists.map(it => '<div class="git-cap">' + it[0] + " · " + it[1].length + "</div>"
     + it[1].map(r => _gitRow(r, it[2], repo)).join("")).join("");
-  return '<details class="gfld" data-git-sec="' + _attr(key) + '"' + (open ? " open" : "") + ">"
-    + '<summary class="gfld-h"><span class="gfld-t">Changes</span>'
-    + '<span class="gsec-n">' + n + "</span></summary>"
-    + '<div class="gfld-b">' + body + "</div></details>";
+  return _gitDisclosure("files|" + repo, "Changes", n, body);
 }
 function _gitRender() {
   const p = _gitPanel();
@@ -24002,7 +24025,8 @@ function _gitRender() {
     const c = (g.st || {}).counts || {};
     nChanges += (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) + (c.conflicted || 0);
   });
-  const nCommits = ((GIT_STATE.log && GIT_STATE.log.commits) || []).length;
+  const graphGroups = groups.filter(g => (g.st || {}).is_repo);
+  const nCommits = graphGroups.reduce((n, g) => n + (((g.log || {}).commits || []).length), 0);
   // Trae's order: Changes on top (the act), then Repositories, then Graph. One
   // `Changes` header — the lists inside carry no second "changes · N". With several
   // repositories the COUNT lives in each group's nested "Changes"; the outer header
@@ -24012,9 +24036,15 @@ function _gitRender() {
                          groups.length ? groups.map(g => _gitGroupHtml(g, multi)).join("")
                            : '<div class="remaining">' + esc(st.error || "not a git repository") + "</div>");
   html += _gitSecHtml("repos", "Repositories", repos.length ? repos.length : "", _gitReposHtml());
-  html += _gitSecHtml("graph", "Graph", groups.length ? nCommits : "",
-                      groups.length ? _gitGraphHtml()
-                        : '<div class="remaining">no repository selected</div>');
+  // ONE graph per TICKED repository, each its own collapsible block (Trae's
+  // multi-repo view). A single checkout keeps the plain list — no needless level.
+  const graphBody = !graphGroups.length
+    ? '<div class="remaining">no repository selected</div>'
+    : multi
+      ? graphGroups.map(g => _gitDisclosure("graph|" + g.path, g.name,
+          ((g.log || {}).commits || []).length, _gitGraphHtml(g))).join("")
+      : _gitGraphHtml(graphGroups[0]);
+  html += _gitSecHtml("graph", "Graph", multi ? "" : (graphGroups.length ? nCommits : ""), graphBody);
   p.innerHTML = html;
   const scope = $("gitWinScope");
   if (scope) scope.textContent = st.root || "";
@@ -24077,7 +24107,7 @@ function _gitLanes(commits, maxLanes) {
   });
   return { rows: rows, width: Math.max(1, Math.min(maxLanes, lanes.length || 1)) };
 }
-function _gitGraphRow(row, width) {
+function _gitGraphRow(row, width, repo) {
   const h = _GIT_ROW_H, cx = j => 9 + j * _GIT_LANE_W;
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 6);
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
@@ -24096,7 +24126,7 @@ function _gitGraphRow(row, width) {
   const refs = (c.refs || []).slice(0, 2)
     .map(r => '<span class="gitref">' + esc(String(r).replace(/^HEAD -> /, "")) + "</span>").join("");
   return '<div class="gitgrow' + (sel ? " sel" : "") + '" data-sha="'
-    + _attr(c.sha) + '" data-repo="' + _attr(_gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
+    + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" title="' + _attr(c.sha) + " — " + _attr(c.subject || "") + '">'
     + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + svg
     + '<span class="gitgsub">' + esc(c.subject || "") + "</span>" + refs
@@ -24136,14 +24166,14 @@ function _gitToSyncHtml(st, repo) {
 /* The files of the clicked commit, nested UNDER its graph row (Trae's rule: the
    commit opens its files, a file opens the diff panel). ONE block — the graph is
    its only mount. */
-function _gitCommitFilesHtml() {
+function _gitCommitFilesHtml(repo) {
   const sha = GIT_STATE.sha;
   if (!sha) return "";
   const files = GIT_STATE.files || [];
   let html = '<div class="gitcfiles"><div class="git-cap">files · ' + files.length + "</div>";
   html += files.length ? files.map(f => {
     const p2 = String(f.path || ""), i2 = p2.lastIndexOf("/");
-    return '<div class="gitrow" data-repo="' + _attr(_gitRepo()) + '">'
+    return '<div class="gitrow" data-repo="' + _attr(repo || _gitRepo()) + '">'
       + '<span class="gitname" data-git-cfile="' + _attr(p2)
       + '" data-sha="' + _attr(sha) + '" title="' + _attr(p2) + ' — show the diff in this commit">'
       + esc(i2 >= 0 ? p2.slice(i2 + 1) : p2) + "</span>"
@@ -24153,20 +24183,23 @@ function _gitCommitFilesHtml() {
   }).join("") : '<div class="remaining">no file metadata for this commit</div>';
   return html + "</div>";
 }
-function _gitGraphHtml() {
-  const commits = (GIT_STATE.log && GIT_STATE.log.commits) || [];
+function _gitGraphHtml(g) {
+  g = g || {};
+  const commits = ((g.log || GIT_STATE.log || {}).commits) || [];
+  const repo = g.path || _gitRepo();
   if (!commits.length) return '<div class="remaining">no commits yet</div>';
   const lanes = _gitLanes(commits, 4);
   let html = '<div class="git-graph">' + lanes.rows.map(row => {
-    const h = _gitGraphRow(row, lanes.width);
-    return row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml() : h;
+    const h = _gitGraphRow(row, lanes.width, repo);
+    return row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
   }).join("");
   // A commit clicked in the to-sync list (an outgoing/incoming row) is not in the
   // returned window: its files still open, at the end of the list — never nowhere.
-  if (GIT_STATE.sha && !commits.some(c => c.sha === GIT_STATE.sha)) {
-    html += _gitCommitFilesHtml();
+  if (GIT_STATE.sha && GIT_STATE.shaRepo === repo
+      && !commits.some(c => c.sha === GIT_STATE.sha)) {
+    html += _gitCommitFilesHtml(repo);
   }
-  const tags = (GIT_STATE.tags && GIT_STATE.tags.tags) || [];
+  const tags = (((g.tags || GIT_STATE.tags) || {}).tags) || [];
   if (tags.length) {
     html += '<div class="git-cap">tags · ' + tags.length + "</div>";
     html += tags.map(t => '<div class="git-tag"><span class="gitref">' + esc(t.name) + "</span>"
@@ -24207,6 +24240,7 @@ function _gitWire(p) {
   wire("[data-git-pull]", repo => gitSync("pull", repo));
   wire("[data-git-push]", repo => gitSync("push", repo));
   wire("[data-git-amend]", repo => gitAmend(repo));
+  wire("[data-git-menu]", (repo, b) => gitRepoMenu(b, repo));
   Array.from(p.querySelectorAll(".gitrow[data-path]")).forEach(row => {
     const path = row.dataset.path, kind = row.dataset.kind, repo = row.dataset.repo;
     const open = () => gitShowDiff(path, kind === "staged", undefined, repo);
@@ -24224,8 +24258,11 @@ function _gitWire(p) {
   Array.from(p.querySelectorAll(".gitgrow")).forEach(row => {
     const sha = row.dataset.sha, repo = row.dataset.repo || _gitRepo();
     const toggle = async () => {
-      if (GIT_STATE.sha === sha) { GIT_STATE.sha = null; GIT_STATE.files = null; _gitRender(); return; }
+      if (GIT_STATE.sha === sha) {
+        GIT_STATE.sha = null; GIT_STATE.shaRepo = null; GIT_STATE.files = null; _gitRender(); return;
+      }
       GIT_STATE.sha = sha;
+      GIT_STATE.shaRepo = repo;
       GIT_STATE.files = [];
       const d = await api("GET", "/api/git/diff?"
         + _gitQFor(encodeURIComponent(_gitSession()), repo)
@@ -24310,6 +24347,20 @@ function gitCommitMenu(anchor, repo) {
     { ic: "✎", label: "Commit (Amend)", act: () => gitAmend(repo) },
     { ic: "↑", label: "Commit & Push", act: () => gitCommit(repo, { then: () => gitSync("push", repo) }) },
     { ic: "↻", label: "Commit & Sync", act: () => gitCommit(repo, { then: () => gitSyncChanges(repo) }) },
+  ]);
+}
+/* The group head's "…" — Trae's row carries bulk acts beside the verbs: stage or
+   discard everything, copy the checkout path, reveal the folder in the editor. */
+function gitRepoMenu(anchor, repo) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo), st = (g && g.st) || {};
+  const paths = [].concat(st.unstaged || [], st.untracked || []).map(r => r.path);
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "repository", [
+    { ic: "＋", label: "Stage all changes", act: () => gitStage(paths, false, repo) },
+    { ic: "↩", label: "Discard all changes", act: () => gitDiscard(paths, repo) },
+    { ic: "⧉", label: "Copy repository path", act: () => copyRulesPath(repo) },
+    { ic: "🗔", label: "Open the folder in the editor", act: () => openRulesDir(repo) },
   ]);
 }
 /* Sync Changes: the ONE primary act — fetch, fast-forward when behind, push what

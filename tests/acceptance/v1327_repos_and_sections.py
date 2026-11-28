@@ -170,7 +170,7 @@ pins = [
     ("the graph is not hidden outside the wide window",
      ".gitsc .git-graph { display: none; }"),
     ("a commit expands its files UNDER the row",
-     "row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml() : h"),
+     "row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h"),
     ("the files block is nested", 'class="gitcfiles"'),
     ("a file row opens the diff", "data-git-cfile="),
     ("a commit row is keyboard reachable", 'row.onkeydown = ev =>'),
@@ -220,6 +220,23 @@ check("ui: the graph lanes compare short shas on BOTH sides",
       'const sk = p => String(p || "").slice(0, 7);' in _lanes
       and "const parents = (c.parents || []).map(sk);" in _lanes
       and "lanes.indexOf(k)" in _lanes and "lanes.indexOf(c.sha)" not in _lanes)
+# Multi-repository: ONE expandable Graph per ticked checkout, each with its own log.
+check("ui: one nested Graph block per repository",
+      "function _gitDisclosure(key, title, count, body)" in ui
+      and '_gitDisclosure("graph|" + g.path' in ui
+      and '_gitSecHtml("graph", "Graph"' in ui
+      and "graphBody" in ui)
+check("ui: each repository fetches ITS OWN history",
+      '_gitQFor(sid, g.path) + "&limit=40"' in ui
+      and '_gitQFor(sid, g.path))) || { tags: [] }' in ui)
+# The row carries Trae's overflow commands, and the verb icons cannot be crushed
+# into empty boxes by `#inspector button.ghost`'s padding.
+check("ui: the repository overflow menu exists (stage all / discard all / copy / open)",
+      'data-git-menu="1"' in ui and "function gitRepoMenu(anchor, repo)" in ui
+      and '"Stage all changes"' in ui and '"Discard all changes"' in ui)
+check("ui: the icon buttons keep a 24px box and a 15px glyph inside the inspector",
+      "#inspector .gitsc .gita.git-ic { width: 24px; height: 24px;" in ui
+      and ".gitsc .git-ic svg { width: 15px; height: 15px; flex: 0 0 auto; }" in ui)
 # ONE Changes header: the lists inside carry no second "changes · N" caption.
 check("ui: no duplicate `changes · N` caption inside a group",
       'git-cap">changes · ' not in _group)

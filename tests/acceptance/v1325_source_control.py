@@ -534,7 +534,7 @@ pins = [
     # P4 — amend + tags
     ("the amend control", 'data-git-amend="1"'),
     ("the amend function", "async function gitAmend(repo)"),
-    ("the tags loader", '"/api/git/tags?" + _gitQ(sid)'),
+    ("the tags loader", '"/api/git/tags?" + _gitQFor(sid, g.path)'),
     ("the tags section", '"git-tag"'),
     # P5 — Sync Changes + the outgoing/incoming commit list
     ("the Sync Changes control", 'data-git-sync="1"'),
