@@ -94,6 +94,30 @@ _missing = sorted(i for i in _ids if ('id="%s"' % i) not in ui)
 check("every $() id used by the JS exists in the markup", _missing == [],
       "missing=" + ",".join(_missing))
 
+# --- org single-click opens the session but KEEPS the hosted float panel ----
+# 2026-11-29 (operator): "when single click on org box the relevant index.html LH panel
+# session shall open (… without closing the orbit float panel)". ONE open procedure
+# (`longrun-open-task`) with a `keepPanel` flag — never a second implementation.
+check("orbit: _deckGo carries the keepPanel flag onto the message",
+      "keepPanel: !!keepPanel }" in ui and "gotoAgent(agent, keepPanel)" in ui)
+check("orbit: a single click in the hosted ORG panel opens (keep), not only selects",
+      "if (this.one && this.onOpen) this.onOpen(" in ui)
+check("orbit: the float panel's double-click adds nothing (single already opened)",
+      "if (!this.one && this.onGoTo)" in ui)
+check("orbit: onOpen is wired to the keep-panel open path",
+      "this.tac.gotoAgent(a, true)" in ui)
+check("orbit: the node tooltip says the panel stays",
+      "open this agent's session in the LH rail (panel stays)" in ui)
+
+with open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8") as f:
+    host = f.read()
+check("host: showSessions honours keepPanel (does not tear the float panel down)",
+      "function showSessions(keepPanel)" in host
+      and "if (!keepPanel) _closeDeckPanel(true);" in host)
+check("host: longrun-open-task reads keepPanel and keeps the panel",
+      "const keepPanel = !!d.keepPanel;" in host
+      and "try { showSessions(keepPanel); } catch (_) {}" in host)
+
 print("---")
 passed = sum(results)
 print("%d/%d PASS" % (passed, len(results)))
