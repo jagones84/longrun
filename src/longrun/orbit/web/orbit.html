@@ -2461,8 +2461,10 @@ class AgentsView {
 
 /* ------------------------------------------------------ Org chart -------- */
 class OrgChartView {
-  constructor(onPick, onGoTo, onPrompt, onSelect, onAgents){ this.onPick = onPick; this.onGoTo = onGoTo;
+  constructor(onPick, onGoTo, onPrompt, onSelect, onAgents, onOpen){ this.onPick = onPick; this.onGoTo = onGoTo;
     this.onPrompt = onPrompt; this.onSelect = onSelect; this.onAgents = onAgents;
+    // 2026-11-29: single-click OPEN in the hosted ORG float panel (keeps the panel up).
+    this.onOpen = onOpen; this.one = false;
     this.bySid = {};
     this.box = $("orgtree"); this.canvas = null; this.k = 1; this.tx = 0; this.ty = 0;
     this.teams = [];   // v890: the live team list (each team carries its colour)
@@ -2685,9 +2687,12 @@ class OrgChartView {
       // 2026-11-28 (operator): a single click only SELECTS — it never opens a panel.
       // Opening is an explicit action: double-click the agent's sheet, or right-click
       // for the actions menu (sheet / AGENTS row / constellation / prompt / reset).
+      // 2026-11-29 (operator): EXCEPT in the hosted ORG float panel, where a single click
+      // OPENS the agent's session in the main LH rail/chat and KEEPS that panel on screen.
       const _one = document.documentElement.classList.contains("embed-panel");
+      this.one = _one;
       const tip = (_one
-          ? "click = select this agent \u00b7 double-click = open its sheet \u00b7 right-click = actions"
+          ? "click = open this agent's session in the LH rail (panel stays) \u00b7 right-click = actions"
           : "click = select this agent \u00b7 double-click = open its sheet in the Sessions tab \u00b7 right-click = more actions") +
         (cut ? "\nreports to " + cut + " — outside this scope, so the chain is cut here" : "");
       const tc = colorOf(a);
@@ -2710,8 +2715,14 @@ class OrgChartView {
       // re-focuses the constellation view. Opening a surface is explicit (double-click
       // or the right-click menu), so a select can never yank the operator elsewhere.
       if (this.onSelect) this.onSelect(this.bySid[n.dataset.sid]);
+      // 2026-11-29 (operator): in the hosted ORG float panel the single click ALSO opens
+      // the agent's session in the main LH rail/chat, and the panel is KEPT on screen —
+      // the SAME open procedure as "View agent sheet" (onGoTo), with keepPanel=true.
+      if (this.one && this.onOpen) this.onOpen(this.bySid[n.dataset.sid]);
     };
-    n.ondblclick = () => { if (this.onGoTo) this.onGoTo(this.bySid[n.dataset.sid]); };
+    // Elsewhere (Control tab / standalone) double-click keeps opening the sheet; in the
+    // float panel the single click already did it, so a double-click adds nothing.
+    n.ondblclick = () => { if (!this.one && this.onGoTo) this.onGoTo(this.bySid[n.dataset.sid]); };
     // JAG-403f: right-click = quick actions. All of them reuse EXISTING stores
     // and endpoints (no third synced data entry is created).
     n.oncontextmenu = (ev) => { ev.preventDefault();
@@ -3414,11 +3425,11 @@ class Constellation {
   /* JAG-431r10: navigate the MAIN app to a session/task. When the deck runs EMBEDDED
      (Control tab iframe) we must ask the PARENT to navigate — a location change here
      would load the main app INSIDE the deck frame. Detached (/orbit) navigates itself. */
-  _deckGo(session, node){
+  _deckGo(session, node, keepPanel){
     if (!session) return;
     if (window.self !== window.top){
       try { window.parent.postMessage({ type: "longrun-open-task", session: session,
-        node: node == null ? null : String(node) }, "*"); return; } catch (e) {}
+        node: node == null ? null : String(node), keepPanel: !!keepPanel }, "*"); return; } catch (e) {}
     }
     let url = "/?token=" + encodeURIComponent(this.api.token) +
       "&session=" + encodeURIComponent(session);
@@ -3426,7 +3437,9 @@ class Constellation {
     location.href = url;
   }
   gotoTask(agent, node){ if (!agent) return; this._deckGo(agent.session, node && node.id); }
-  gotoAgent(agent){ if (!agent) return; this._deckGo(agent.session, null); }
+  /* 2026-11-29 (operator): a single click on an ORG box opens the same session as
+     "View agent sheet" but with keepPanel=true, so the hosted float panel stays up. */
+  gotoAgent(agent, keepPanel){ if (!agent) return; this._deckGo(agent.session, null, keepPanel); }
 }
 
 /* ---------------------------------------------------------------- Jobs --- */
@@ -3905,7 +3918,11 @@ class OrbitApp {
       // onAgents: "Show in AGENTS" — a hosted single-panel frame switches the panel;
       // either way the row is revealed and scrolled into view.
       (a) => { if (this.embedPanel) this.applyView("agents");
-               if (this.agents && a) this.agents.focusAgent(a.session, true); });
+               if (this.agents && a) this.agents.focusAgent(a.session, true); },
+      // onOpen: single click in the hosted ORG float panel — open the agent's session in
+      // the main LH rail/chat and KEEP the panel (the same open path with keepPanel=true).
+      (a) => { if (this.embedPanel && a) this.tac.gotoAgent(a, true); }
+    );
     // JAG-2.9: picking a row's A-id selects the matching node in the organigram, and
     // the selection is REMEMBERED (org.selSid) so the 5s poll cannot drop it.
     // 2026-11-01: the SAME selection also focuses the constellation — the operator

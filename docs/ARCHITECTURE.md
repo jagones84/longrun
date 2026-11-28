@@ -1150,7 +1150,13 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   an explicit `repo=` is FENCED to a root inside it (the commit-message gatherer re-fences
   it too); an agent's `shell.exec` cannot reach `/api/git/*`.
 - **Orbit** `src/longrun/orbit/` — optional command deck at `/orbit`: org chart,
-  constellation, job create/dispatch, team selector, model policy.
+  constellation, job create/dispatch, team selector, model policy. In the Sessions page the
+  deck is hosted as `#panelView`/`#panelFrame` (`/orbit?embed=1&panel=…`). A **single click**
+  on an ORG box opens that agent's session in the LH rail/chat through the ONE
+  `longrun-open-task` bridge — the same procedure as "View agent sheet" — but with
+  `keepPanel:true`, so the float panel stays on screen (`showSessions(keepPanel)` skips the
+  `_closeDeckPanel` teardown). The Control tab / standalone org chart keeps click = select,
+  double-click = open (a select never yanks the operator elsewhere there).
 - **CLI** `forge.py` — chat, agent runs, tasks, models, MCP.
 - **Telegram channel** (`core/telegram/`) — an optional inbox that talks to ONE
   Longrun session. A daemon thread long-polls `getUpdates`; an authorised DM calls

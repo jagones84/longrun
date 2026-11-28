@@ -25769,8 +25769,11 @@ function openMarketKind(kind) {
   }
   showMarket();   // loads with the kind we just set
 }
-function showSessions() {
-  _closeDeckPanel(true);
+function showSessions(keepPanel) {
+  // 2026-11-29: a hosted ORG panel's single-click asks to KEEP that float panel on
+  // screen while the session opens in the LH rail/chat — so the caller may opt out of
+  // the panel teardown. Every other entry point still closes it (the default).
+  if (!keepPanel) _closeDeckPanel(true);
   const cv = document.getElementById("controlView"); if (cv) { cv.classList.remove("on"); cv.setAttribute("aria-hidden", "true"); }
   document.body.classList.remove("control-on");
   document.body.classList.remove("artifacts-on");
@@ -25808,13 +25811,16 @@ window.addEventListener("message", (e) => {
   }
   if (d.type !== "longrun-open-task") return;
   const sid = d.session || null;
-  // A menu that says "open in Sessions" must actually show the chat: when the click
-  // came from the hosted panel, the window is in the way — close it first.
-  try {
-    const f = $("panelFrame");
-    if (f && e.source && e.source === f.contentWindow) _closeDeckPanel(true);
-  } catch (_) {}
-  try { showSessions(); } catch (_) {}
+  // 2026-11-29 (operator): an ORG float-panel single click opens the session but KEEPS
+  // the panel up (keepPanel); every other caller still closes it before showing the chat.
+  const keepPanel = !!d.keepPanel;
+  if (!keepPanel) {
+    try {
+      const f = $("panelFrame");
+      if (f && e.source && e.source === f.contentWindow) _closeDeckPanel(true);
+    } catch (_) {}
+  }
+  try { showSessions(keepPanel); } catch (_) {}
   const switched = !!(sid && sid !== sessionId);
   if (switched) {
     try { selectSession({ id: sid }); } catch (_) {}
