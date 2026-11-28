@@ -2618,17 +2618,21 @@
   .gitsc .gitg .gd-4 { fill: var(--warn); }
   .gitsc .gitg .gd-5 { fill: var(--err); }
   /* The commit hover card: the WHOLE message in the panel's tokens, floating above
-     every surface (the inspector is narrow, the window is modal) and never taking
-     the pointer, so the row stays clickable underneath. Anatomy follows Trae's commit
-     card: an author avatar + "5 minutes ago (November 28, 2026 at 8:27 PM)" header,
-     the subject, the full body, the refs, and the short sha in the footer. It is
+     every surface (the inspector is narrow, the window is modal). Anatomy follows
+     Trae's commit card: an author avatar + "5 minutes ago (November 28, 2026 at 8:27 PM)"
+     header, the subject, the full body, the refs, and the short sha in the footer. It is
      positioned in the app's CSS-zoom space (see `_gitTipShow`/`_placeMenu`) so it is
-     ALWAYS fully inside the viewport — never under the page border. */
+     ALWAYS fully inside the viewport — never under the page border.
+     2026-11-29 (operator): the body was CLIPPED (`overflow: hidden`) and the card took no
+     pointer, so a long message could not be scrolled and it vanished as soon as the
+     pointer/finger left the row. The card is now an interactive popover: the body
+     scrolls (wheel, finger, keyboard), and it stays open while the pointer is on it. */
   #gitTip { position: fixed; z-index: 60; width: max-content; min-width: 240px;
     max-width: 520px; padding: 10px 12px 11px; border-radius: 12px;
     border: 1px solid var(--line-2); background: var(--panel2); color: var(--txt);
     font-size: 12px; box-shadow: 0 14px 38px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35);
-    pointer-events: none; overflow: hidden; }
+    pointer-events: auto; overflow: visible; overscroll-behavior: contain;
+    touch-action: pan-y; -webkit-user-select: text; user-select: text; }
   #gitTip[hidden] { display: none; }
   #gitTip .gittip-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
     font-size: 11px; color: var(--dim); margin-bottom: 8px; }
@@ -2641,8 +2645,8 @@
   #gitTip .gittip-abs { opacity: .78; }
   #gitTip .gittip-sub { font-weight: 600; line-height: 1.4; font-size: 12.5px; }
   #gitTip .gittip-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
-    color: var(--ink); line-height: 1.5; white-space: pre-wrap; overflow: hidden;
-    max-height: 360px; }
+    color: var(--ink); line-height: 1.5; white-space: pre-wrap;
+    overflow-y: auto; overscroll-behavior: contain; max-height: 360px; }
   #gitTip .gittip-refs { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
   #gitTip .gittip-foot { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line);
     color: var(--dim); font: 10.5px/1.4 var(--mono); }
@@ -9694,7 +9698,10 @@ function selectSession(s) {
   curRunId = null; localStorage.removeItem("sf_run"); graph = null;
   if (window.SparkEditor && SparkEditor.onSessionChange) SparkEditor.onSessionChange();
   loadSessions(); loadHistory(); loadCtx(); loadRole(); loadRules(); loadPlan(); loadCosts(); cbStatus();
-  if (_gitOpen()) loadGit();   // 2026-11-28: the panel reads THIS session's repo
+  // 2026-11-28: the panel reads THIS session's repo. 2026-11-29: the in-memory reading is
+  // forgotten first — another session's workspace must never keep the panel on its repo.
+  _gitForget();
+  if (_gitOpen()) loadGit();
   _kbSyncCurrent();   // JAG-526: move the `* current` mark to this session's notebook
   scheduleDiagnosticsRefresh();
   modelLabel(); closeAside();
@@ -18925,6 +18932,11 @@ function _afterWorkspaceChange() {
   if (filesSec && filesSec.classList.contains("insp-open")) { loadEdits(); }
   if (window.SparkEditor && window.SparkEditor.reloadTree) window.SparkEditor.reloadTree();
   try { cbStatus(); } catch (e) {}
+  // 2026-11-29 (operator): Source Control follows the WORKSPACE too, not only the session
+  // — the stored selection named checkouts of the old folder, so it is dropped and the
+  // panel re-reads this workspace's repositories.
+  _gitForgetSession();
+  if (_gitOpen()) loadGit();
 }
 /* SL-3: the `/` command registry lives with the COMPOSER (see above `send()`): the
    menu, the composer chips and the send-time interception all read that ONE table. */
@@ -23843,6 +23855,31 @@ function _gitRepo() {
 }
 function _gitRepoKey() { return "sf_git_repo:" + (sessionId || "default"); }
 function _gitSelKey() { return "sf_git_sel:" + (sessionId || "default"); }
+/* 2026-11-29 (operator: *"se cambio workspace o sessione il Source Control non si sposta
+   su quel workspace"*). `GIT_STATE` lives for the whole page and the harness checkout is
+   ALWAYS listed as a fallback, so a selection made in workspace A still passed the
+   `known` filter after switching to workspace B and the panel stayed there. Forgetting
+   the in-memory reading makes the per-session keys the only memory. */
+function _gitForget() {
+  GIT_STATE.repos = []; GIT_STATE.sel = []; GIT_STATE.repo = "";
+  GIT_STATE.groups = []; GIT_STATE.status = null; GIT_STATE.sha = null;
+  GIT_STATE.shaRepo = null; GIT_STATE.files = null; GIT_STATE.log = null;
+  GIT_STATE.tags = null; GIT_STATE.bySha = {}; GIT_STATE.at = 0;
+}
+/* A WORKSPACE change invalidates the session's own choice too: those paths belong to the
+   old folder. The next load starts from the workspace's own repository (repos[0]). */
+function _gitForgetSession() {
+  try { localStorage.removeItem(_gitSelKey()); } catch (e) {}
+  try { localStorage.removeItem(_gitRepoKey()); } catch (e) {}
+  _gitForget();
+}
+/* Is this checkout inside the workspace the panel just resolved? The always-listed
+   harness fallback is not (that is the stale selection this guards against). */
+function _gitInWs(path, ws) {
+  if (!ws) return true;
+  const w = String(ws).replace(/\/+$/, "");
+  return path === w || String(path).indexOf(w + "/") === 0;
+}
 function _gitSel() {
   if (GIT_STATE.sel && GIT_STATE.sel.length) return GIT_STATE.sel;
   const one = _gitRepo();
@@ -23885,10 +23922,15 @@ async function loadGit() {
   const r = await api("GET", "/api/git/repos?session=" + sid);
   GIT_STATE.repos = (r && r.repos) || [];
   const known = GIT_STATE.repos.map(x => x.path);
-  // The selection survives a reload; a vanished repo drops out, never a dead panel.
-  let sel = _gitSel().filter(p => known.indexOf(p) >= 0);
-  if (!sel.length) sel = [_gitRepo()].filter(p => known.indexOf(p) >= 0);
-  if (!sel.length) sel = known.slice(0, 1);
+  const ws = String((r && r.workspace) || "");
+  // The selection survives a reload; a vanished repo — or one from ANOTHER workspace,
+  // which the always-listed harness fallback would otherwise keep — drops out, and the
+  // panel falls back to the workspace's OWN checkout (repos[0], `nested: false`).
+  let sel = _gitSel().filter(p => known.indexOf(p) >= 0 && _gitInWs(p, ws));
+  if (!sel.length) {
+    const own = GIT_STATE.repos.find(x => !x.nested) || GIT_STATE.repos[0];
+    if (own) sel = [own.path];
+  }
   GIT_STATE.sel = sel; GIT_STATE.repo = sel[0] || "";
   try { localStorage.setItem(_gitSelKey(), JSON.stringify(sel)); } catch (e) {}
   try { localStorage.setItem(_gitRepoKey(), GIT_STATE.repo); } catch (e) {}
@@ -24369,20 +24411,35 @@ function _gitGraphHtml(g) {
    short sha and refs, in the panel's own tokens. A native `title` shows one plain
    line — the operator asked for the full text, "with nice graphics". ONE node,
    pointer-events:none, flipped when it would leave the viewport. */
-let _gitTipTimer = null;
+let _gitTipTimer = null;       // dwell before showing on hover
+let _gitTipHideTimer = null;   // grace before hiding once the pointer leaves
+let _gitTipRow = null;         // the row the open card is anchored to
 function _gitTipEl() {
   let t = $("gitTip");
   if (!t) {
     t = document.createElement("div");
     t.id = "gitTip"; t.className = "gittip"; t.hidden = true;
     t.setAttribute("role", "tooltip");
+    // 2026-11-29 (operator): the card is INTERACTIVE. It stays open while the pointer or
+    // the finger is on it, and its scroller never closes it (a long message used to be
+    // clipped, and the card vanished the moment the pointer/finger moved onto it).
+    t.addEventListener("mouseenter", () => clearTimeout(_gitTipHideTimer));
+    t.addEventListener("mouseleave", _gitTipHideSoon);
+    t.addEventListener("wheel", ev => ev.stopPropagation(), { passive: true });
     document.body.appendChild(t);
   }
   return t;
 }
 function _gitTipHide() {
   if (_gitTipTimer) { clearTimeout(_gitTipTimer); _gitTipTimer = null; }
+  if (_gitTipHideTimer) { clearTimeout(_gitTipHideTimer); _gitTipHideTimer = null; }
+  _gitTipRow = null;
   const t = $("gitTip"); if (t) t.hidden = true;
+}
+/* The pointer leaving a ROW starts a short grace, so moving onto the card keeps it open. */
+function _gitTipHideSoon() {
+  if (_gitTipHideTimer) clearTimeout(_gitTipHideTimer);
+  _gitTipHideTimer = setTimeout(_gitTipHide, 180);
 }
 /* Relative age ("5 minutes ago") from a git ISO date — Trae reads the commit card
    that way; the absolute date rides in parentheses beside it. */
@@ -24413,6 +24470,8 @@ function _gitInitials(name) {
 }
 function _gitTipShow(ev, row) {
   const t = _gitTipEl();
+  if (_gitTipHideTimer) { clearTimeout(_gitTipHideTimer); _gitTipHideTimer = null; }
+  _gitTipRow = row || null;
   const sha = row.dataset.sha || "";
   const c = (GIT_STATE.bySha || {})[sha] || null;
   const subjEl = row.querySelector(".gitgsub");
@@ -24464,11 +24523,25 @@ function _gitTipShow(ev, row) {
   t.style.top = Math.round(top) + "px";
 }
 function _gitWire(p) {
-  // The hover card must not survive a re-render or a scroll of its list.
+  // The hover card must not survive a re-render or a scroll of its list. Its OWN scroller
+  // is the exception: scrolling a long message must never close the card (2026-11-29).
   if (!p._gitTipBound) {
     p._gitTipBound = true;
     p.addEventListener("scroll", _gitTipHide, true);
-    window.addEventListener("scroll", _gitTipHide, true);
+    window.addEventListener("scroll", ev => {
+      const t = ev.target;
+      if (t && t.closest && t.closest("#gitTip")) return;
+      _gitTipHide();
+    }, true);
+    // A tap anywhere outside the card (or its row) closes it — the touch counterpart of
+    // `mouseleave`, and the way back from the long-press card on a phone.
+    document.addEventListener("pointerdown", ev => {
+      const tip = $("gitTip");
+      if (!_gitTipRow || !tip || tip.hidden) return;
+      const t = ev.target;
+      if (t && t.closest && (t.closest("#gitTip") || t.closest(".gitgrow"))) return;
+      _gitTipHide();
+    }, true);
   }
   // The section's open/closed state survives a re-render and a reload (one key).
   Array.from(p.querySelectorAll("details[data-git-sec]")).forEach(d => {
@@ -24519,13 +24592,41 @@ function _gitWire(p) {
   Array.from(p.querySelectorAll(".gitgrow")).forEach(row => {
     const sha = row.dataset.sha, repo = row.dataset.repo || _gitRepo();
     // Hover: the full commit message after a short dwell (the native title is one
-    // plain line); the card never takes the pointer, so a click still toggles.
+    // plain line). The pointer may move ONTO the card to scroll it — leaving the row
+    // only schedules the hide (2026-11-29).
     row.addEventListener("mouseenter", ev => {
-      _gitTipHide();
+      if (_gitTipHideTimer) { clearTimeout(_gitTipHideTimer); _gitTipHideTimer = null; }
+      if (_gitTipRow === row) return;
+      clearTimeout(_gitTipTimer);
       _gitTipTimer = setTimeout(() => _gitTipShow(ev, row), 220);
     });
-    row.addEventListener("mouseleave", _gitTipHide);
+    row.addEventListener("mouseleave", () => { clearTimeout(_gitTipTimer); _gitTipHideSoon(); });
+    // 2026-11-29 (operator: *"da mobile appena cerco di scrollare con le dita scompare"*).
+    // A phone has no hover: a LONG PRESS opens the card, the finger can then move onto
+    // it and scroll its body; a tap elsewhere closes it. The long press must not also
+    // toggle the commit, hence the one-shot `tiplock`.
+    let _touch = null;
+    row.addEventListener("touchstart", ev => {
+      const t0 = (ev.touches && ev.touches[0]) || null;
+      if (!t0) return;
+      _touch = { x: t0.clientX, y: t0.clientY };
+      clearTimeout(_gitTipTimer);
+      _gitTipTimer = setTimeout(() => {
+        row.dataset.tiplock = "1";
+        _gitTipShow({ clientX: _touch.x, clientY: _touch.y }, row);
+      }, 420);
+    }, { passive: true });
+    row.addEventListener("touchmove", ev => {
+      const t0 = (ev.touches && ev.touches[0]) || null;
+      if (!_touch || !t0) return;
+      if (Math.abs(t0.clientX - _touch.x) > 8 || Math.abs(t0.clientY - _touch.y) > 8) {
+        clearTimeout(_gitTipTimer);
+      }
+    }, { passive: true });
+    row.addEventListener("touchend", () => clearTimeout(_gitTipTimer), { passive: true });
+    row.addEventListener("contextmenu", ev => { if (_gitTipRow === row) ev.preventDefault(); });
     const toggle = async () => {
+      if (row.dataset.tiplock) { delete row.dataset.tiplock; return; }
       if (GIT_STATE.sha === sha) {
         GIT_STATE.sha = null; GIT_STATE.shaRepo = null; GIT_STATE.files = null; _gitRender(); return;
       }

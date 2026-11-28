@@ -177,7 +177,12 @@ def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
         found.append(real)
 
     add(ws or fallback_root or "")
-    if fallback_root:
+    # The harness checkout is only a FALLBACK: it is listed when the workspace has no
+    # repository of its own (a scratch folder, no session). Listing it beside a real
+    # workspace repo showed another tree's branch inside this workspace's panel
+    # (operator 2026-11-29: "il source control non si sposta interamente su quel
+    # workspace e sulle repo che contiene").
+    if fallback_root and not found:
         add(fallback_root)
     if ws and os.path.isdir(ws) and len(found) < limit:
         for dirpath, dirnames, _files in os.walk(ws):
