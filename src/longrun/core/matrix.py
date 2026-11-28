@@ -553,7 +553,7 @@ def git_commit(message, repo_root=None):
 
 
 def git_log(limit=MAX_GIT_COMMITS, repo_root=None):
-    """Return up to `limit` (capped at 20) commits from `.Matrix/git`."""
+    """Return up to `limit` (capped at 20) commits from `src/Matrix/.git`."""
     init = git_init_if_needed(repo_root)
     if not init.get("ok"):
         return init
@@ -1743,7 +1743,7 @@ def promote_to_nucleous(kind, name, repo_root=None):
     k, nm, src_path = v["kind"], v["name"], v["path"]
     root, msrc, mdot = _roots(repo_root)
 
-    # Automatic pre-promotion checkpoint & commit (both .Matrix/git and root .git when present)
+    # Automatic pre-promotion checkpoint & commit (both src/Matrix/.git and root .git when present)
     checkpoint_save(1, label="pre-promote:%s:%s" % (k, nm), repo_root=repo_root)
     pre_msg = "chore(matrix): pre-promote snapshot before importing %s:%s to Nucleous" % (k, nm)
     pre_c = git_commit(pre_msg, repo_root=repo_root)

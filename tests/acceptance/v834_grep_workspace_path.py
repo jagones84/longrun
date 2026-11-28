@@ -113,6 +113,24 @@ check("E1 diff.files resolves BOTH relative paths against the session workspace"
       and "V834-OTHER" in str(_diff.get("stdout") or ""),
       (_diff.get("ok"), _diff.get("error"), str(_diff.get("stdout"))[:200]))
 
+# ---- F: a GIT-IGNORED zone stays explorable (the personal Matrix zone) ------
+# `src/Matrix/` is ignored by the Longrun checkout, so the CODE INDEX skips it by
+# design. grep.search is a raw walk (no .gitignore) on purpose: an agent must be
+# able to read and search what it (or the operator) wrote there.
+ZONE = os.path.join(WORK, "ignored_zone")
+os.makedirs(ZONE, exist_ok=True)
+with open(os.path.join(WORK, ".gitignore"), "w", encoding="utf-8") as f:
+    f.write("ignored_zone/\n")
+with open(os.path.join(ZONE, "personal_tool.py"), "w", encoding="utf-8") as f:
+    f.write("def execute(args, run_id=None, subtool=None):\n"
+            "    return {'ok': True, 'marker': 'V834-ZONE'}\n")
+_zone = T.execute("grep.search", {"pattern": "V834-ZONE", "path": "ignored_zone",
+                                  "workspace": WORK})
+check("F1 grep.search reads a git-ignored zone (the personal Matrix zone)",
+      _zone.get("ok") is True and _zone.get("count") == 1
+      and [m.get("file") for m in (_zone.get("matches") or [])] == ["personal_tool.py"],
+      (_zone.get("ok"), _zone.get("count"), _zone.get("matches")))
+
 print("\n---")
 print("v834: %d/%d PASS" % (sum(results), len(results)))
 shutil.rmtree(TMP, ignore_errors=True)

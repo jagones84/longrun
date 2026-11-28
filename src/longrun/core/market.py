@@ -134,7 +134,9 @@ def _bundled_matrix():
     """
     out = []
     seen = set()
-    for rel in (("src", "longrun", "tools", "promoted"), ("src", "Matrix", "tools")):
+    for rel, source_kind, publisher in (
+            (("src", "longrun", "tools", "promoted"), "promoted", "longrun"),
+            (("src", "Matrix", "tools"), "matrix", "this machine")):
         root = os.path.join(paths.REPO_ROOT, *rel)
         try:
             names = sorted(os.listdir(root))
@@ -158,8 +160,12 @@ def _bundled_matrix():
                 pass
             out.append({"id": "matrix/" + stem, "kind": "matrix", "name": stem,
                         "title": stem.replace("_", " ").title(),
+                        # `source_kind` is the baseline/promoted truth the card shows:
+                        # `promoted` = reviewed, versioned with the product;
+                        # `matrix` = this machine's personal Matrix zone.
+                        "source_kind": source_kind,
                         "description": desc or "Matrix tool shipped with longrun",
-                        "category": "Matrix tools", "publisher": "longrun", "version": ""})
+                        "category": "Matrix tools", "publisher": publisher, "version": ""})
     return out
 
 
@@ -414,6 +420,10 @@ def _normalize(raw, origin):
         "members": members,
         "members_declared": len(declared),
         "requires": raw.get("requires") if isinstance(raw.get("requires"), dict) else {},
+        # Where a present `matrix` row actually lives: `promoted` (shipped, versioned
+        # with the product) or `matrix` (this machine's personal Matrix zone). The
+        # card uses it so "ships with longrun" is never claimed for a personal module.
+        "source_kind": str(raw.get("source_kind") or ""),
         "origin": str(origin),
         "present": False,
     }
