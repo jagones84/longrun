@@ -3013,6 +3013,10 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_diff(qs))
         if path == "/api/git/log":  # Source Control: the history window
             return _r(handler, 200, git_log(qs))
+        if path == "/api/git/branches":  # Source Control: the branch picker
+            return _r(handler, 200, git_branches(qs))
+        if path == "/api/git/tags":  # Source Control: recent tags
+            return _r(handler, 200, git_tags(qs))
         if path == "/api/artifacts":  # MyArtifacts: the journal as one index
             return _r(handler, 200, artifacts_list(qs))
         if path == "/api/costs":  # JAG-355: per-session cost ledger + totals
@@ -3163,6 +3167,16 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_discard(body))
         if path == "/api/git/commit":  # Source Control: commit the index
             return _r(handler, 200, git_commit(body))
+        if path == "/api/git/amend":  # Source Control: fold into the last commit
+            return _r(handler, 200, git_amend(body))
+        if path == "/api/git/switch":  # Source Control: check out / create a branch
+            return _r(handler, 200, git_switch(body))
+        if path == "/api/git/fetch":  # Source Control: refresh remote-tracking refs
+            return _r(handler, 200, git_fetch(body))
+        if path == "/api/git/pull":  # Source Control: fast-forward only
+            return _r(handler, 200, git_pull(body))
+        if path == "/api/git/push":  # Source Control: publish the branch
+            return _r(handler, 200, git_push(body))
         if path == "/api/costs/refresh":  # JAG-355/JAG-527: cloud cache + official provider table
             from longrun.model import costs
             return _r(handler, 200, costs.refresh_prices())
@@ -5641,6 +5655,89 @@ def git_commit(body) -> dict:
     if res.get("ok"):
         _publish("git.commit", session=b.get("session"), sha=res.get("sha"),
                  subject=res.get("subject"), root=target.get("root"))
+    return res
+
+
+def git_amend(body) -> dict:
+    """POST /api/git/amend {session, message?} — fold the index into HEAD."""
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.amend(target["root"], b.get("message"))
+    if res.get("ok"):
+        _publish("git.commit", session=b.get("session"), sha=res.get("sha"),
+                 subject=res.get("subject"), amended=True, root=target.get("root"))
+    return res
+
+
+def git_switch(body) -> dict:
+    """POST /api/git/switch {session, name, create?} — check out or create a branch."""
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.switch(target["root"], b.get("name"), create=b.get("create") is True)
+    if res.get("ok"):
+        _publish("git.branch", session=b.get("session"), branch=res.get("branch"),
+                 created=res.get("created"), root=target.get("root"))
+    return res
+
+
+def git_branches(qs=None) -> dict:
+    """GET /api/git/branches?session= — the branch picker."""
+    from longrun.core import repogit
+    target = _git_target((qs or {}).get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "branches": [], "error": target.get("error") or "not a git repository"}
+    return repogit.branches(target["root"])
+
+
+def git_tags(qs=None) -> dict:
+    """GET /api/git/tags?session=&limit= — the most recent tags."""
+    from longrun.core import repogit
+    target = _git_target((qs or {}).get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "tags": [], "error": target.get("error") or "not a git repository"}
+    return repogit.tags(target["root"], limit=_int((qs or {}).get("limit"), repogit.MAX_LOG))
+
+
+def git_fetch(body) -> dict:
+    """POST /api/git/fetch {session} — refresh the remote-tracking refs."""
+    from longrun.core import repogit
+    target = _git_target((body or {}).get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.fetch(target["root"])
+    _publish("git.sync", session=(body or {}).get("session"), verb="fetch",
+             ok=res.get("ok"), error=res.get("error"), root=target.get("root"))
+    return res
+
+
+def git_pull(body) -> dict:
+    """POST /api/git/pull {session} — fast-forward only."""
+    from longrun.core import repogit
+    target = _git_target((body or {}).get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.pull(target["root"])
+    _publish("git.sync", session=(body or {}).get("session"), verb="pull",
+             ok=res.get("ok"), error=res.get("error"), root=target.get("root"))
+    return res
+
+
+def git_push(body) -> dict:
+    """POST /api/git/push {session, set_upstream?} — publish the branch."""
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.push(target["root"], set_upstream=b.get("set_upstream") is True)
+    _publish("git.sync", session=b.get("session"), verb="push",
+             ok=res.get("ok"), error=res.get("error"), root=target.get("root"))
     return res
 
 

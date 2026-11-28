@@ -230,6 +230,194 @@ check("handler commit: commits and returns a sha",
 check("handler discard: refuses an escaping path",
       A.git_discard({"session": "s1", "paths": ["../x"]}).get("ok") is False)
 
+# --- 15. long unchanged runs collapse into ONE `skip` row -------------------
+# Operator defect: *"the diff is wrong, I see all the diff instead of specific
+# diffs"*. `edits.rows` emits EVERY line, so a two-line change in a 40-line file
+# painted the whole file. `_collapse` folds a long unchanged run into one marker;
+# these are pure-function checks so the fold is pinned exactly.
+def _row(t, l, r):
+    return {"t": t, "l": l, "r": r}
+
+
+_long = [_row("ctx", str(i), str(i)) for i in range(20)]
+col = G._collapse(_long + [_row("add", "", "X")] + _long, context=3)
+check("collapse: each long unchanged run becomes exactly ONE skip row",
+      len([r for r in col if r["t"] == "skip"]) == 2, str([r["t"] for r in col]))
+check("collapse: the changed line is untouched",
+      any(r["t"] == "add" and r["r"] == "X" for r in col))
+check("collapse: a skip row carries how many lines it hides (20 - 2*3)",
+      col[3]["t"] == "skip" and col[3]["n"] == 20 - 2 * 3, str(col[3]))
+check("collapse: a skip row keeps the renderer's keys plus `n`",
+      set(col[3]) == {"l", "r", "t", "n"}, str(sorted(col[3])))
+_short = [_row("ctx", "a", "a"), _row("add", "", "b"), _row("ctx", "c", "c")]
+check("collapse: a short run is left EXACTLY as it was (small files unchanged)",
+      G._collapse(_short, context=3) == _short)
+check("collapse: no skip row appears when every gap is small",
+      not any(r["t"] == "skip" for r in G._collapse(_short, context=3)))
+
+# --- 16. the same fold reaches the panel through `diff` ---------------------
+write(root, "big.txt", "".join("line %d\n" % i for i in range(1, 41)))
+G.stage(root, ["big.txt"])
+G.commit(root, "add big")
+_lines = [("line %d" % i) for i in range(1, 41)]
+_lines[19] = "line 20 CHANGED"
+write(root, "big.txt", "".join(l + "\n" for l in _lines))
+d = G.diff(root, "big.txt")
+check("diff: a one-line change in a 40-line file folds into skip rows",
+      any(r["t"] == "skip" for r in d["rows"]), str(len(d["rows"])))
+check("diff: the changed line survives the fold",
+      any("CHANGED" in (r.get("r") or "") for r in d["rows"]), str(d["rows"])[-200:])
+check("diff: only a little context survives around the change (<= 2*2*3 ctx rows)",
+      len([r for r in d["rows"] if r["t"] == "ctx"]) <= 2 * 2 * 3,
+      str(len([r for r in d["rows"] if r["t"] == "ctx"])))
+check("diff: the change is still counted in add/del",
+      d["add"] + d["del"] >= 1, "%d/%d" % (d["add"], d["del"]))
+G.discard(root, ["big.txt"])   # drop the unstaged edit so later sections see a clean tree
+
+# --- 17. `staged_stats` feeds the AI writer the STAGED change ---------------
+write(root, "s.txt", "alpha\nbeta\n")
+G.stage(root, ["s.txt"])
+ss = G.staged_stats(root)
+check("staged_stats: names the branch and lists the staged file",
+      bool(ss["branch"]) and [f["path"] for f in ss["files"]] == ["s.txt"],
+      str(ss.get("files")))
+check("staged_stats: the body is the staged hunk (`git diff --cached`)",
+      "s.txt" in ss["diff"] and "+beta" in ss["diff"], ss["diff"][:160])
+G.commit(root, "stage s")
+ss2 = G.staged_stats(root)
+check("staged_stats: nothing staged reads empty (no error, no stale file)",
+      ss2["files"] == [] and ss2["diff"] == "" and ss2["truncated"] is False, str(ss2)[:160])
+
+# --- 18. amend: fold the index into HEAD (the one history rewrite) ----------
+write(root, "am.txt", "first\n")
+G.stage(root, ["am.txt"])
+G.commit(root, "amend target")
+n_am = len(G.log(root)["commits"])
+head_before = G.log(root)["commits"][0]["sha"]
+write(root, "am.txt", "first\nsecond\n")
+G.stage(root, ["am.txt"])
+am = G.amend(root)
+check("amend: rewrites HEAD and reports the new sha (staged change folded in)",
+      am.get("ok") is True and am.get("amended") is True and am["sha"] != head_before,
+      str(am)[:160])
+check("amend: the commit COUNT does not grow", len(G.log(root)["commits"]) == n_am)
+check("amend: the tree is clean afterwards",
+      G.status(root)["counts"] == {"staged": 0, "unstaged": 0, "untracked": 0,
+                                   "conflicted": 0})
+check("amend: with nothing staged and no message keeps the message (git allows a no-op rewrite)",
+      G.amend(root).get("subject") == "amend target", str(G.amend(root))[:140])
+am3 = G.amend(root, "a rewritten subject")
+check("amend: a message alone rewrites the last commit's subject",
+      am3.get("ok") is True and am3["subject"] == "a rewritten subject", str(am3)[:160])
+
+# --- 19. branches: list, create, switch (the picker's backend) --------------
+rb = os.path.join(TMP, "repo2")
+os.makedirs(rb)
+sh("init", "-q", "-b", "main", cwd=rb)
+sh("config", "user.email", "v1325@example.com", cwd=rb)
+sh("config", "user.name", "v1325", cwd=rb)
+sh("config", "commit.gpgsign", "false", cwd=rb)
+write(rb, "one.txt", "one\n")
+G.stage(rb, ["one.txt"])
+G.commit(rb, "first")
+brs = G.branches(rb)
+check("branches: the current branch is first and marked current",
+      brs["ok"] and brs["branches"] and brs["branches"][0]["current"] is True
+      and brs["branches"][0]["name"] == "main", str(brs.get("branches")))
+check("branches: a branch row carries name/upstream/ahead/behind/sha/subject",
+      all(k in brs["branches"][0] for k in
+          ("name", "current", "upstream", "ahead", "behind", "sha", "subject")),
+      str(sorted(brs["branches"][0])))
+sw = G.switch(rb, "feature/x", create=True)
+check("switch: creates and checks out a new branch",
+      sw.get("ok") is True and sw.get("created") is True
+      and G.status(rb)["branch"] == "feature/x", str(sw)[:160])
+check("switch: switching back to an existing branch works",
+      G.switch(rb, "main").get("ok") is True and G.status(rb)["branch"] == "main")
+check("branches: two local branches are now listed",
+      {b["name"] for b in G.branches(rb)["branches"]} >= {"main", "feature/x"})
+for bad in ("-D", "bad name", "a..b", "x.lock", "foo//bar", "end/", "..", ""):
+    out = G.switch(rb, bad)
+    check("switch: refuses the branch name %r" % (bad,), out.get("ok") is False,
+          str(out)[:120])
+check("_safe_branch: accepts a normal name, rejects `..`",
+      G._safe_branch("feature/good_1") == "feature/good_1"
+      and G._safe_branch("bad..name") is None)
+
+# --- 20. fetch / pull / push against a real local remote ---------------------
+remote = os.path.join(TMP, "remote.git")
+os.makedirs(remote)
+sh("init", "-q", "-b", "main", "--bare", cwd=remote)
+sh("remote", "add", "origin", remote, cwd=rb)
+pu = G.push(rb)
+check("push: an upstream-less branch is PUBLISHED (`-u origin`)",
+      pu.get("ok") is True and pu.get("published") is True and pu.get("branch") == "main",
+      str(pu)[:200])
+check("push: the upstream is set afterwards", G.status(rb)["upstream"] == "origin/main",
+      G.status(rb)["upstream"])
+check("fetch: refreshes without error", G.fetch(rb).get("ok") is True)
+clone = os.path.join(TMP, "clone")
+sh("clone", "-q", remote, clone, cwd=TMP)
+sh("config", "user.email", "v1325@example.com", cwd=clone)
+sh("config", "user.name", "v1325", cwd=clone)
+sh("config", "commit.gpgsign", "false", cwd=clone)
+write(clone, "two.txt", "two\n")
+G.stage(clone, ["two.txt"])
+G.commit(clone, "from the clone")
+G.push(clone)
+pl = G.pull(rb)
+check("pull: fast-forwards from the upstream", pl.get("ok") is True, str(pl)[:200])
+check("pull: the upstream's new file arrived", os.path.exists(os.path.join(rb, "two.txt")))
+# now diverge: a local commit in rb and another pushed from the clone
+write(rb, "local.txt", "local\n")
+G.stage(rb, ["local.txt"])
+G.commit(rb, "local work")
+write(clone, "remote.txt", "remote\n")
+G.stage(clone, ["remote.txt"])
+G.commit(clone, "remote work")
+G.push(clone)
+G.fetch(rb)
+dv = G.pull(rb)
+check("pull: a diverged branch is refused, flagged `diverged`, never merged",
+      dv.get("ok") is False and dv.get("diverged") is True, str(dv)[:220])
+check("pull: the local commit is untouched by the refused pull",
+      any(c["subject"] == "local work" for c in G.log(rb)["commits"]))
+
+# --- 21. tags: newest first, name + sha + subject ---------------------------
+tg0 = G.tags(rb)
+check("tags: an untagged repo answers an empty list", tg0["ok"] is True and tg0["tags"] == [])
+sh("tag", "v1.0.0", cwd=rb)
+tg = G.tags(rb)
+check("tags: returns the tag with its target sha and subject",
+      tg["ok"] and any(t["name"] == "v1.0.0" and t["sha"] for t in tg["tags"]),
+      str(tg.get("tags")))
+check("tags: `limit` bounds the list", len(G.tags(rb, limit=1)["tags"]) == 1)
+
+# --- 22. the AI commit-message surface is registered and gathers the staged diff
+from longrun.gen import surfaces as SF          # noqa: E402
+from longrun.gen import generate as GEN         # noqa: E402
+from longrun.memory import stores               # noqa: E402
+
+gcs = SF.resolve("git.commit_message")
+check("gen: the commit-message surface is registered (one registry)",
+      gcs is not None and gcs.id == "git.commit_message" and gcs.kind == SF.GENERATE
+      and gcs.session_scoped is False and gcs.apply == "replace", str(gcs))
+check("gen: its prompt describes the STAGED change, not the whole tree",
+      "commit MESSAGE" in gcs.system and "staged diff" in gcs.system)
+sess = stores.get_or_create_session(None, title="git-ctx", workspace=rb)
+write(rb, "staged_for_ai.txt", "hello\n")
+G.stage(rb, ["staged_for_ai.txt"])
+ctx = GEN.context_for(SF.resolve("git.commit_message"), {"session": sess["id"]})
+check("gen ctx: gathers the STAGED change of the session's repo",
+      bool(ctx.get("branch"))
+      and [f["path"] for f in (ctx.get("files") or [])] == ["staged_for_ai.txt"]
+      and "staged_for_ai.txt" in (ctx.get("diff") or ""), str(ctx)[:220])
+G.stage(rb, ["staged_for_ai.txt"], unstage=True)   # untracked again, index empty
+ctx2 = GEN.context_for(SF.resolve("git.commit_message"), {"session": sess["id"]})
+check("gen ctx: nothing staged says so instead of an empty diff",
+      ctx2.get("files") == [] and "nothing is staged" in (ctx2.get("note") or ""),
+      str(ctx2)[:200])
+
 # --- 14. the WebUI wiring points exist (nothing auto-discovers a new pane) --
 ui = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
 pins = [
@@ -241,6 +429,29 @@ pins = [
     ("the one-node/two-mount rule", "function _gitMount(where)"),
     ("the diff reuses the journal renderer", "function gitShowDiff(path, staged, sha)"),
     ("Ctrl+Enter commits", "ev.ctrlKey || ev.metaKey"),
+    # P0 — the diff folds unchanged runs (the operator saw "all the diff")
+    ("the skip-row renderer", 'r.t === "skip"'),
+    ("the skip-row CSS", ".diffrow.r-skip"),
+    # P1 — the ✨ AI commit message (surface `git.commit_message`)
+    ("the commit-message ✨ host", 'id="gitMsgSpark"'),
+    ('the ✨ mounts the commit-message surface',
+     'mountSparkle(sparkHost, "git.commit_message"'),
+    # P2 — the sync toolbar (fetch / pull / publish)
+    ("the fetch control", 'data-git-fetch="1"'),
+    ("the pull control", 'data-git-pull="1"'),
+    ("the push/publish control", 'data-git-push="1"'),
+    ("the sync function", "async function gitSync(verb)"),
+    ("the publish label follows the upstream", 'st.upstream ? "Push" : "Publish"'),
+    # P3 — the branch picker (VS Code / GitLens anatomy)
+    ("the branch picker control", 'data-git-branch="1"'),
+    ("the branch menu", "async function gitBranchMenu(anchor)"),
+    ("the branch switch", "async function _gitSwitch(name, create)"),
+    ("the create-branch flow", "async function _gitNewBranch()"),
+    # P4 — amend + tags
+    ("the amend control", 'data-git-amend="1"'),
+    ("the amend function", "async function gitAmend()"),
+    ("the tags loader", '"/api/git/tags?session="'),
+    ("the tags section", '"git-tag"'),
 ]
 for label, needle in pins:
     check("ui: " + label, needle in ui, needle)

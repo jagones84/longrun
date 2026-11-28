@@ -2411,14 +2411,32 @@
   .diffrow.r-chg > .dl { background: rgba(255,110,110,.14); border-left-color: var(--err); }
   .diffrow.r-chg > .dr { background: rgba(80,200,120,.14); border-left-color: var(--ok); }
   .diffrow.r-ctx > span { color: var(--dim); }
+  /* 2026-11-28 (operator): the panel showed the WHOLE file around a two-line
+     change ("I see all the diff instead of specific diffs"). An unchanged run is
+     now folded into ONE row that says how many lines it hides. */
+  .diffrow.r-skip { grid-template-columns: 1fr; }
+  .diffrow.r-skip > .dskip { color: var(--muted); text-align: center; padding: 1px 8px;
+    letter-spacing: .04em; background: var(--bg-2); border-left: 0; }
   /* 2026-11-28: Source Control (git). ONE anatomy for the inspector section and
      the expanded window — the same node is RE-PARENTED, so there is one author of
      its look and never a second commit box. Tokens only: the 9 themes must hold. */
   .gitsc { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
   .gitsc .git-top { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
-  .gitsc .git-branch { font-family: monospace; overflow: hidden; text-overflow: ellipsis;
-    white-space: nowrap; }
-  .gitsc .git-ab { font-family: monospace; color: var(--dim); white-space: nowrap; }
+  /* The branch name is the branch PICKER (VS Code / GitLens anatomy: the branch in
+     the status bar is a control). One class, button-reset: no second widget. */
+  .gitsc .git-branch { font-family: var(--mono); display: inline-flex; align-items: center;
+    gap: 4px; max-width: 58%; padding: 2px 5px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--txt); font-size: 12px; cursor: pointer;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gitsc .git-branch:hover { background: var(--hover); }
+  .gitsc .git-ab { font-family: var(--mono); color: var(--dim); white-space: nowrap; }
+  /* The network/rewrite toolbar (fetch · pull · push · amend). It WRAPS rather than
+     clipping a button: an unreachable control is worse than a second row. */
+  .gitsc .git-acts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .gitsc .git-tool { height: 22px; padding: 0 7px; font-size: 11px; white-space: nowrap; }
+  .gitsc .git-msghd { display: flex; align-items: center; gap: 6px; }
+  .gitsc .git-tag { display: flex; align-items: center; gap: 6px; padding: 1px 4px;
+    border-radius: 6px; font-size: 11px; }
   .gitsc .git-cbox { display: flex; flex-direction: column; gap: 6px; }
   .gitsc .git-cbox textarea { width: 100%; min-height: 44px; resize: vertical; font: inherit;
     font-size: 12px; padding: 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--line);
@@ -23443,8 +23461,8 @@ function closeDiff() {
    commit box, its draft and the list exist ONCE — never a mirrored second
    surface. Data comes from `/api/git/*`; the diff reuses the window the edit
    journal already renders (same `{t,l,r}` rows, one renderer). */
-const GIT_STATE = { status: null, log: null, sha: null, files: null, at: 0 };
-const _GIT_ROW_H = 26, _GIT_LANE_W = 12;
+const GIT_STATE = { status: null, log: null, sha: null, files: null, tags: null, at: 0 };
+const _GIT_ROW_H = 26, _GIT_LANE_W = 14;
 
 function _gitSession() { return sessionId || ""; }
 function _gitMsgKey() {
@@ -23492,6 +23510,7 @@ async function loadGit() {
   GIT_STATE.at = Date.now();
   if (GIT_STATE.status.is_repo && $("gitView") && !$("gitView").hidden) {
     GIT_STATE.log = (await api("GET", "/api/git/log?session=" + sid + "&limit=40")) || { commits: [] };
+    GIT_STATE.tags = (await api("GET", "/api/git/tags?session=" + sid)) || { tags: [] };
   }
   _gitRender();
   const st = GIT_STATE.status, c = st.counts || {};
@@ -23548,12 +23567,26 @@ function _gitRender() {
   const ab = (st.ahead || st.behind)
     ? '<span class="git-ab" title="commits ahead / behind the upstream">↑' + (st.ahead || 0)
       + " ↓" + (st.behind || 0) + "</span>" : "";
+  const pushLabel = st.upstream ? "Push" : "Publish";
   let html = '<div class="git-top">'
-    + '<span class="git-branch" title="' + _attr(st.root || "") + '">' + esc(branch) + "</span>"
+    + '<button class="git-branch" data-git-branch="1" aria-label="switch branch" '
+    + 'title="' + _attr(st.root || "") + ' — ' + esc(branch) + ' · click to switch or create a branch">'
+    + esc(branch) + '<span aria-hidden="true">▾</span></button>'
     + ab + '<span class="u-f1"></span>'
     + '<button class="ghost gita" data-git-reload="1" aria-label="re-read git status" title="re-read git status">⟳</button>'
     + "</div>"
+    + '<div class="git-acts">'
+    + '<button class="ghost git-tool" data-git-fetch="1" aria-label="fetch from the remote" title="fetch — refresh the remote-tracking refs, change nothing local">Fetch</button>'
+    + '<button class="ghost git-tool" data-git-pull="1" aria-label="pull fast-forward from the upstream" title="pull — fast-forward this branch from its upstream (never a merge)">Pull</button>'
+    + '<button class="ghost git-tool" data-git-push="1" aria-label="' + _attr(pushLabel.toLowerCase() + " this branch") + '" title="'
+    + _attr(st.upstream ? "push — send this branch to " + st.upstream
+                        : "publish — push this branch and set its upstream") + '">' + pushLabel + "</button>"
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost git-tool" data-git-amend="1" aria-label="amend the last commit" title="amend — fold the staged changes into the last commit (a typed message replaces it; empty keeps it)">Amend</button>'
+    + "</div>"
     + '<div class="git-cbox">'
+    + '<div class="git-msghd"><span class="git-cap">commit message</span>'
+    + '<span class="u-f1"></span><span id="gitMsgSpark"></span></div>'
     + '<textarea id="gitMsg" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
     + _attr(branch) + '&quot;)"></textarea>'
     + '<button class="git-commitbtn" id="gitCommitBtn" data-git-commit="1"'
@@ -23577,6 +23610,8 @@ function _gitRender() {
     + "</div>";
   if (p.classList.contains("wide")) html += _gitGraphHtml();
   p.innerHTML = html;
+  const scope = $("gitWinScope");
+  if (scope) scope.textContent = st.root || "";
   const ta = $("gitMsg");
   if (ta) {
     ta.value = _gitDraft();
@@ -23585,6 +23620,15 @@ function _gitRender() {
       if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); gitCommit(); }
     };
   }
+  // K-2: the ✨ on the commit message — the AI reads the STAGED diff (surface
+  // `git.commit_message`) and drafts the message. Mounted on the FRESH host node
+  // each render, so a re-render never stacks two ✨s.
+  const sparkHost = $("gitMsgSpark");
+  if (sparkHost) mountSparkle(sparkHost, "git.commit_message", {
+    field: () => $("gitMsg"),
+    filledTitle: "optimize this commit message — same change, clearer and complete",
+    title: "write the commit message from the staged diff — it describes what is about to be committed",
+  });
   _gitWire(p);
 }
 /* A bounded lane layout: one column per pending parent, first-parent stays in the
@@ -23617,8 +23661,8 @@ function _gitLanes(commits, maxLanes) {
   return { rows: rows, width: Math.max(1, Math.min(maxLanes, lanes.length || 1)) };
 }
 function _gitGraphRow(row, width) {
-  const h = _GIT_ROW_H, cx = j => 8 + j * _GIT_LANE_W;
-  const w = Math.max(1, width) * _GIT_LANE_W + 4;
+  const h = _GIT_ROW_H, cx = j => 9 + j * _GIT_LANE_W;
+  const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 6);
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
   row.active.forEach(j => {
     svg += '<line class="gl gl-' + (j % 5) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
@@ -23629,7 +23673,7 @@ function _gitGraphRow(row, width) {
     svg += '<path class="gl gl-' + (j % 5) + '" d="M' + x1 + ' 0 C' + x1 + " " + mid + " "
       + x2 + " " + mid + " " + x2 + " " + h + '"/>';
   });
-  svg += '<circle class="gd" cx="' + cx(row.lane) + '" cy="' + (h / 2) + '" r="3.4"/></svg>';
+  svg += '<circle class="gd" cx="' + cx(row.lane) + '" cy="' + (h / 2) + '" r="4"/></svg>';
   const c = row.c;
   const refs = (c.refs || []).slice(0, 2)
     .map(r => '<span class="gitref">' + esc(String(r).replace(/^HEAD -> /, "")) + "</span>").join("");
@@ -23659,6 +23703,13 @@ function _gitGraphHtml() {
         + "</span></div>";
     }).join("") : '<div class="remaining">no file metadata for this commit</div>';
   }
+  const tags = (GIT_STATE.tags && GIT_STATE.tags.tags) || [];
+  if (tags.length) {
+    html += '<div class="git-cap">tags · ' + tags.length + "</div>";
+    html += tags.map(t => '<div class="git-tag"><span class="gitref">' + esc(t.name) + "</span>"
+      + '<span class="gitgsub">' + esc(t.subject || "") + "</span>"
+      + '<span class="gitgmeta">' + esc(t.sha || "") + "</span></div>").join("");
+  }
   return html + "</div>";
 }
 function _gitWire(p) {
@@ -23666,6 +23717,16 @@ function _gitWire(p) {
   if (reload) reload.onclick = () => loadGit();
   const commit = p.querySelector("[data-git-commit]");
   if (commit) commit.onclick = () => gitCommit();
+  const br = p.querySelector("[data-git-branch]");
+  if (br) br.onclick = ev => { ev.stopPropagation(); gitBranchMenu(br); };
+  const fetchBtn = p.querySelector("[data-git-fetch]");
+  if (fetchBtn) fetchBtn.onclick = () => gitSync("fetch");
+  const pullBtn = p.querySelector("[data-git-pull]");
+  if (pullBtn) pullBtn.onclick = () => gitSync("pull");
+  const pushBtn = p.querySelector("[data-git-push]");
+  if (pushBtn) pushBtn.onclick = () => gitSync("push");
+  const amendBtn = p.querySelector("[data-git-amend]");
+  if (amendBtn) amendBtn.onclick = () => gitAmend();
   const back = p.querySelector("[data-git-back]");
   if (back) back.onclick = () => { GIT_STATE.sha = null; GIT_STATE.files = null; _gitRender(); };
   Array.from(p.querySelectorAll(".gitrow[data-path]")).forEach(row => {
@@ -23735,6 +23796,75 @@ async function gitCommit() {
   toast("committed " + (r.short || String(r.sha || "").slice(0, 7)));
   await loadGit();
 }
+/* The three network verbs. `git fetch/pull/push` need a remote and can take a
+   while, so the button is put busy and the panel's status line says which verb is
+   in flight — the row never reflows (the label is unchanged). A diverged pull is
+   reported as such: the panel never merges for the operator. */
+async function gitSync(verb) {
+  const stat = $("gitStat");
+  const busy = verb === "push" ? "pushing…" : verb === "pull" ? "pulling…" : "fetching…";
+  if (stat) stat.textContent = busy;
+  let r = null;
+  try { r = await api("POST", "/api/git/" + verb, { session: _gitSession() }); }
+  catch (e) { r = { error: String(e) }; }
+  if (!r || r.error || r.ok === false) {
+    toast((r && r.error) || (verb + " failed"), "err");
+  } else {
+    toast(verb + (r.published ? " · published " + (r.branch || "") : " ok"));
+  }
+  await loadGit();
+}
+/* Amend rewrites the last commit. A typed message replaces its message; an empty
+   field keeps it (`--no-edit`). With nothing staged it only rewrites the message,
+   so the operator is asked first — a silent history rewrite is never done. */
+async function gitAmend() {
+  const ta = $("gitMsg");
+  const msg = ((ta && ta.value) || "").trim();
+  const st = GIT_STATE.status || {};
+  if (!(st.staged || []).length
+      && !(await confirmDelete("Nothing is staged — Amend will only rewrite the last "
+        + "commit's message. Continue?"))) return;
+  const body = { session: _gitSession() };
+  if (msg) body.message = msg;
+  const r = await api("POST", "/api/git/amend", body);
+  if (!r || r.error || r.ok === false) {
+    toast((r && r.error) || "amend failed"); return;
+  }
+  if (msg) { try { localStorage.removeItem(_gitMsgKey()); } catch (e) {} if (ta) ta.value = ""; }
+  toast("amended " + (r.short || String(r.sha || "").slice(0, 7)));
+  await loadGit();
+}
+async function _gitSwitch(name, create) {
+  const r = await api("POST", "/api/git/switch",
+    { session: _gitSession(), name: name, create: !!create });
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not switch branch"); return; }
+  toast((create ? "created " : "switched to ") + name);
+  await loadGit();
+}
+async function _gitNewBranch() {
+  const name = await uiAsk({ title: "New branch", placeholder: "feature/my-change",
+    hint: "Created from the current HEAD; the panel never stashes your changes." });
+  const n = (name || "").trim();
+  if (n) await _gitSwitch(n, true);
+}
+/* The branch PICKER (VS Code / GitLens anatomy): the branch control lists every
+   local branch with its ahead/behind, marks the current one and offers "create". */
+async function gitBranchMenu(anchor) {
+  let d = null;
+  try { d = await api("GET", "/api/git/branches?session=" + encodeURIComponent(_gitSession())); }
+  catch (e) { d = null; }
+  if (!d || d.error || d.ok === false) { toast((d && d.error) || "could not read branches"); return; }
+  const items = ((d.branches) || []).map(b => ({
+    ic: b.current ? "●" : "○",
+    label: b.name + ((b.ahead || b.behind)
+      ? "   ↑" + (b.ahead || 0) + " ↓" + (b.behind || 0)
+      : (b.upstream ? "" : "   (no upstream)")),
+    act: () => { if (!b.current) _gitSwitch(b.name, false); },
+  }));
+  items.push({ ic: "+", label: "Create a new branch…", act: () => _gitNewBranch() });
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "branch: " + ((GIT_STATE.status || {}).branch || "HEAD"), items);
+}
 /* The diff window's ONE renderer, fed by /api/git/diff. The journal's own
    approve/reject pair is hidden: a git change is staged or discarded, not
    "approved" into a journal. `closeDiff` restores it. */
@@ -23752,8 +23882,10 @@ async function gitShowDiff(path, staged, sha) {
   $("diffStat").innerHTML = '<span class="add">+' + (d.add || 0)
     + '</span> <span class="del">−' + (d.del || 0) + "</span>";
   const rows = (d.rows || []).map(r =>
-    '<div class="diffrow r-' + esc(r.t) + '"><span class="dl">' + esc(r.l)
-    + '</span><span class="dr">' + esc(r.r) + "</span></div>").join("");
+    r.t === "skip"
+      ? '<div class="diffrow r-skip"><span class="dskip">⋯ ' + (r.n || 0) + " unchanged lines</span></div>"
+      : '<div class="diffrow r-' + esc(r.t) + '"><span class="dl">' + esc(r.l)
+        + '</span><span class="dr">' + esc(r.r) + "</span></div>").join("");
   $("diffBody").innerHTML = '<div class="diffhead"><span>before</span><span>after</span></div>' + rows;
   $("diffApprove").hidden = true;
   $("diffUndo").hidden = true;
