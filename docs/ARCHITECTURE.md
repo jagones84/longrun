@@ -730,6 +730,20 @@ and the agent the ledger records cannot write it: `matrix_guard` and
 event records. Limit, from arXiv 2609.30266: a chain proves the rows that ARE
 there were not altered, never that every action was written down.
 
+**Admission is paired, and every promotion is accounted for** (2026-11-28). The
+per-case stability bound alone compared the candidate to a fair coin, so a draft
+that gained a stale-false case could still lose on every rate and be promoted.
+`verify(path, baseline_counts=…)` now stores the incumbent's per-case counts as
+`baseline_runs`, and `promote` runs `_paired_bound`: a one-sided exact sign test
+over the per-case pass-rate differences (alpha `selfevolve.promotion_alpha`),
+refusing a candidate with any rate regression. Without counts the verdict is
+`no-baseline-counts` — visible, never faked. Separately, `record_capability()`
+appends one row to `data/improvement/capability.jsonl` at every promotion
+(`improve.decide` branches, `selfevolve.promote`, `matrix.promote_to_nucleous`);
+`improve{action="capability"}` lists the promotions no external benchmark has
+measured yet, and `improve{action="measure"}` attaches one. A measurement older
+than the promotion does not cover it.
+
 
 ### Enabling matched whole runs (opt-in, off by default)
 

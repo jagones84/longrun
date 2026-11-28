@@ -1875,6 +1875,13 @@ def promote_to_nucleous(kind, name, repo_root=None):
             pass
     hl = hotload(repo_root)
     _ledger("matrix.promote_to_nucleous", artifact_kind=k, name=nm, promoted_to=dst_path, pre_commit=pre_sha)
+    # TRANSFER HONESTY (design audit 2026-11-24): the promotion is recorded on the
+    # capability ledger; it stays "unmeasured" until an outside benchmark covers it.
+    try:
+        from longrun.util import improve as _imp
+        _imp.record_capability(k, nm, sha256=str(v.get("sha256") or ""), path=dst_path)
+    except Exception:  # noqa: BLE001 — bookkeeping must never break a promotion
+        pass
     _publish_tools_changed("matrix.promote", nm)
     return {
         "ok": True,

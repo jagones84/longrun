@@ -2867,6 +2867,18 @@ def _improve(args, run_id=None):
     # Round 14: is the improvement LEDGER itself intact? The chain proves the rows
     # that are there were not altered; this action is how the agent (and the
     # operator, via the panel) checks it instead of trusting the file's name.
+    # TRANSFER HONESTY (design audit 2026-11-24): a promotion is only a capability
+    # gain once something outside the loop measured it. `capability` reports the
+    # unmeasured promotions; `measure` attaches one external benchmark result.
+    if action == "capability":
+        return improve.capability_status()
+    if action == "measure":
+        return improve.measure(name=args.get("name") or args.get("artifact") or "",
+                               benchmark=args.get("benchmark") or "",
+                               metric=args.get("metric") or "",
+                               value=args.get("value"),
+                               reference=args.get("reference") or "",
+                               date=args.get("date") or "")
     if action == "ledger":
         st = improve.repair_ledger() if args.get("repair") else improve.verify_ledger()
         line = "ledger %s: %s" % ("repair" if args.get("repair") else "verify",
@@ -3084,7 +3096,12 @@ def _improve(args, run_id=None):
             if not ready.get("ok"):
                 return {"ok": False,
                         "error": ready.get("error") or "draft is not verifiable"}
-            rep = selfevolve.verify(path)
+            # The incumbent's counts are OPTIONAL evidence: pass the keyword only
+            # when the caller supplied them, so an injected verify (tests, a
+            # wrapper) keeps its older signature.
+            _bc = args.get("baseline_counts")
+            rep = (selfevolve.verify(path, baseline_counts=_bc) if _bc
+                   else selfevolve.verify(path))
             _pub("improve.verify", path=path, green=bool(rep.get("green")))
             return {"ok": True, "synth": bool(ready.get("synth")), "verify": rep}
         if action == "promote":

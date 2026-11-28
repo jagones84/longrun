@@ -786,13 +786,16 @@ _LEGACY_SCHEMAS = {
                         "measured issue (evidence, remedy and the check that proves "
                         "it) — it drafts only and changes nothing; repair-fixed "
                         "records the commit that applied a drafted repair, so the "
-                        "next read says resolved or still open."),
+                        "next read says resolved or still open; capability reports "
+                        "which promotions NO outside benchmark has measured yet; "
+                        "measure attaches one external measurement to a promotion "
+                        "(value = the number, reference = the published run)."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
                        "enum": ["propose", "mine", "evolve", "verify", "promote",
                                 "forge", "abstract", "review", "scan", "ledger",
-                                "repairs", "repair-fixed"],
+                                "repairs", "repair-fixed", "capability", "measure"],
                        "default": "propose"},
             "scope": {"type": "string",
                       "enum": ["skill", "project", "global", "mine", "review", "scan"],
@@ -863,6 +866,25 @@ _LEGACY_SCHEMAS = {
                                      "followed it")},
             "note": {"type": "string",
                      "description": "repair-fixed: one line on what the fix was"},
+            # verify: the INCUMBENT's per-case counts (`verify` run on the artifact
+            # being replaced), which turn the promotion gate into a paired test.
+            "baseline_counts": {"type": "object",
+                                "description": ("verify: the incumbent's per-case "
+                                                "{passes, runs} counts; promotion then "
+                                                "needs a credible PAIRED win, not just "
+                                                "a non-regression")},
+            # measure: attach ONE external benchmark result to a promotion.
+            "benchmark": {"type": "string",
+                          "description": "measure: the benchmark/suite name"},
+            "metric": {"type": "string",
+                       "description": "measure: the metric the value is in (e.g. pass@1)"},
+            "value": {"description": "measure: the measured number"},
+            "reference": {"type": "string",
+                          "description": ("measure: the published run the number comes "
+                                          "from (URL or report path)")},
+            "date": {"type": "string",
+                     "description": ("measure: the measurement's date (ISO); the run's "
+                                     "own date when it is not now")},
         },
         "required": ["action", "scope"],
     },
@@ -1179,7 +1201,7 @@ _SUBTOOL_FIELDS = {
     "improve": {
         "propose": ["scope", "content", "reason", "path"],
         "mine": ["reason"], "evolve": [],
-        "verify": ["path"], "promote": ["path", "supersede"],
+        "verify": ["path", "baseline_counts"], "promote": ["path", "supersede"],
         # `name` is the Matrix namespace and `content` states the tool's purpose —
         # both are real arguments of action=forge, so the canonical schema declares
         # them (a narrowed field list must never hide an argument the tool reads).
@@ -1192,6 +1214,8 @@ _SUBTOOL_FIELDS = {
         # Round 14: the integrity check of the improvement ledger itself, and the
         # one repair it accepts (completing a trim interrupted by a crash).
         "ledger": ["repair"],
+        "capability": [],
+        "measure": ["name", "benchmark", "metric", "value", "reference", "date"],
         "repairs": ["limit", "min_severity", "since"],
         # Round 34: the closing act of a repair — record the commit that applied
         # it; the next `repairs` read says whether the class left the store.
@@ -1253,6 +1277,11 @@ _SUBTOOL_REQUIRED = {
     "improve.propose": ["scope", "content"],
     "improve.mine": [], "improve.evolve": [],
     "improve.verify": ["path"],
+    # v1323: verify also ACCEPTS the incumbent's per-case counts (optional — the
+    # paired gate runs only when they are supplied); measure needs the four fields
+    # that carry the external number; capability reads nothing.
+    "improve.capability": [],
+    "improve.measure": ["name", "benchmark", "metric", "value"],
     "improve.promote": ["path"],
     # EV-14: forge needs only the draft folder. Without this row the canonical
     # schema inherited the legacy `scope` requirement, so `{"action":"forge",
@@ -1458,7 +1487,10 @@ _SUBTOOL_GUIDANCE = {
     ),
     "improve.verify": (
         "Run the sandbox check of ONE draft returned by improve.mine — provide "
-        "its exact `path`. Green = promotable, red = the reason."
+        "its exact `path`. Green = promotable, red = the reason. Optionally pass "
+        "`baseline_counts` ({case: {passes, runs}}) measured on the INCUMBENT: the "
+        "report then carries a paired sign test, and improve.promote will require "
+        "that paired win instead of trusting the candidate alone."
     ),
     "improve.promote": (
         "Archive ONE verified draft (provide its `path`) into skills/created/. "
@@ -1495,6 +1527,19 @@ _SUBTOOL_GUIDANCE = {
         "at or after it; the draft states its window). A draft that already carries a "
         "fix is reported with its outcome: `resolved` (none of its class after the "
         "fix) or `fixed-open` (N after it)."
+    ),
+    "improve.capability": (
+        "Report the capability ledger: every promotion (skill, Matrix tool, rule, "
+        "registry delta) recorded when it landed, and whether an external benchmark "
+        "has measured it since. A promotion with no later improve.measure stays "
+        "`unmeasured` — the honest list of changes whose transfer was never proven. "
+        "Reads only."
+    ),
+    "improve.measure": (
+        "Attach one benchmark result to a promotion by `name`; `benchmark`, `metric` "
+        "and `value` are required, `reference` (published baseline/URL) and `date` "
+        "(ISO; defaults to now) are optional. Only a measurement taken AFTER the "
+        "promotion covers it in improve.capability; an older one does not."
     ),
     "improve.repair-fixed": (
         "Close the loop on one drafted repair: record the commit that applied it "
