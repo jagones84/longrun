@@ -6,9 +6,11 @@ operator-facing twin of the agent's `git` tool (`tools/tools.py:_git`): same arg
 discipline (a list, never a shell string), a tighter timeout, and a returned dict
 for every call — a missing repository is DATA, never an exception.
 
-The panel asks three read questions (status, one file's diff, the history window)
-and makes three writes (stage/unstage, discard, commit). Nothing here pushes,
-pulls, switches branches or rewrites history.
+The panel asks four read questions (status, one file's diff, the history window,
+the branch list) and makes the writes the operator drives from it: stage/unstage,
+discard, commit, amend, switch/create a branch, and the three network verbs
+fetch, pull and push. History rewriting beyond `commit --amend` is deliberately
+absent: the panel stages, commits and publishes, it never rebases.
 
 Paths coming from the browser are untrusted: `_safe_paths` is the one gate every
 write passes (relative, inside the repository, never inside `.git`).
@@ -21,11 +23,18 @@ import subprocess
 #: One git call. `status` on a very large repo is the slowest thing the panel
 #: asks for; past this the answer is "timed out", never a hung HTTP request.
 _HARD_TIMEOUT = 8
+#: The network verbs (`fetch`/`pull`/`push`) legitimately take longer than a local
+#: read: a push to a slow remote must not read as "timed out" after 8 seconds.
+_NET_TIMEOUT = 60
 #: The graph window. Bounded on purpose: the panel draws this many commits and
 #: says so, instead of claiming to render the whole DAG.
 MAX_LOG = 60
 #: A diff larger than this is answered with `truncated` and no rows.
 _MAX_TEXT = 2 * 1024 * 1024
+#: Context lines kept around a hunk when an unchanged run is collapsed. A run
+#: longer than `2*_HUNK_CONTEXT+1` folds into one `{t:"skip",n:k}` row, so the
+#: panel shows the CHANGES with a little breathing room — never the whole file.
+_HUNK_CONTEXT = 3
 
 #: porcelain XY → the one glyph the panel shows. `?` is an untracked file, `U`
 #: an unresolved merge; both read as U/! instead of being hidden in the raw code.
@@ -40,17 +49,17 @@ def _int(value, default=0):
         return default
 
 
-def _run(repo, argv, stdin=None):
+def _run(repo, argv, stdin=None, timeout=_HARD_TIMEOUT):
     """Run one git command in `repo`. Returns `{ok, exit, out, err}` — never raises."""
     if not shutil.which("git"):
         return {"ok": False, "exit": 127, "out": "", "err": "git is not installed"}
     try:
         p = subprocess.run(["git", "-C", repo] + list(argv), input=stdin,
                            capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=_HARD_TIMEOUT)
+                           errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         return {"ok": False, "exit": 124, "out": "",
-                "err": "git timed out after %ds" % _HARD_TIMEOUT}
+                "err": "git timed out after %ds" % timeout}
     except Exception as e:  # noqa: BLE001 — a broken git is data, not a crash
         return {"ok": False, "exit": 1, "out": "", "err": "git failed: %s" % e}
     return {"ok": p.returncode == 0, "exit": p.returncode,
@@ -264,6 +273,38 @@ def _counts(rows):
     return add, dele
 
 
+def _collapse(rows, context=_HUNK_CONTEXT):
+    """Fold long runs of unchanged lines into one `{t:"skip",n:k}` row.
+
+    `edits.rows` emits EVERY line of the file, so the git panel showed the whole
+    file around a two-line change (operator: *"I see all the diff instead of
+    specific diffs"*). A run of unchanged lines longer than `2*context+1` keeps
+    its first and last `context` rows; the middle becomes ONE marker carrying how
+    many lines it hides. Short runs are left untouched, so a small file reads
+    exactly as before and the renderer contract (`{t,l,r}`) is unchanged — only
+    an extra row kind (`skip`) appears, and the edit journal never sees it (it
+    calls `edits.rows` directly).
+    """
+    out, i, n = [], 0, len(rows)
+    while i < n:
+        if rows[i]["t"] != "ctx":
+            out.append(rows[i])
+            i += 1
+            continue
+        j = i
+        while j < n and rows[j]["t"] == "ctx":
+            j += 1
+        run = j - i
+        if run > 2 * context + 1:
+            out.extend(rows[i:i + context])
+            out.append({"l": "", "r": "", "t": "skip", "n": run - 2 * context})
+            out.extend(rows[j - context:j])
+        else:
+            out.extend(rows[i:j])
+        i = j
+    return out
+
+
 def diff(repo, path=None, staged=False, sha=None):
     """Side-by-side rows for one file, in the shape `#diffView` already renders.
 
@@ -309,6 +350,7 @@ def _diff_payload(path, old, new, staged=False, sha=None):
                 "truncated": True, "rows": [], "add": 0, "del": 0}
     rows = _align(old, new)
     add, dele = _counts(rows)
+    rows = _collapse(rows)
     return {"ok": True, "path": path, "staged": staged, "sha": sha,
             "rows": rows, "add": add, "del": dele}
 
@@ -341,6 +383,33 @@ def _commit_files(repo, sha):
                       "del": 0 if dele == "-" else _int(dele)})
     files.sort(key=lambda f: f["path"])
     return files
+
+
+def staged_stats(repo):
+    """The STAGED change as `{branch, files, diff, truncated}`.
+
+    Feeds the AI commit-message surface: the model must describe what is ABOUT to
+    be committed, never the whole working tree. `diff` is `git diff --cached`
+    (unified, 3 context lines) clipped to one file of text.
+    """
+    branch, _up, _detached = _head(repo)
+    files = []
+    r = _run(repo, ["-c", "core.quotepath=false", "diff", "--cached", "--numstat",
+                    "--no-renames"])
+    if r["ok"]:
+        for line in (r["out"] or "").splitlines():
+            bits = line.split("\t")
+            if len(bits) < 3:
+                continue
+            add, dele, path = bits[0], bits[1], bits[2]
+            files.append({"path": path, "add": 0 if add == "-" else _int(add),
+                          "del": 0 if dele == "-" else _int(dele)})
+    d = _run(repo, ["-c", "core.quotepath=false", "diff", "--cached",
+                    "--unified=3", "--no-renames"])
+    diff = d["out"] if d["ok"] else ""
+    truncated = len(diff) > _MAX_TEXT
+    return {"branch": branch, "files": files, "diff": diff[:_MAX_TEXT],
+            "truncated": truncated}
 
 
 # ------------------------------------------------------------------------ log
@@ -451,3 +520,174 @@ def commit(repo, message):
     return _result(repo, {"ok": True, "sha": sha,
                           "short": bits[1] if len(bits) == 3 else "",
                           "subject": bits[2] if len(bits) == 3 else msg.splitlines()[0]})
+
+
+def amend(repo, message=None):
+    """Rewrite the last commit (`commit --amend`), optionally with a new message.
+
+    The one history rewrite the panel allows: fold the staged changes (or a fixed
+    message) into HEAD. `message` empty ⇒ keep the existing message (`--no-edit`).
+    """
+    msg = str(message or "").strip()
+    if msg:
+        r = _run(repo, ["commit", "--amend", "-F", "-"], stdin=msg + "\n")
+    else:
+        r = _run(repo, ["commit", "--amend", "--no-edit"])
+    text = (r["err"] or "") + "\n" + (r["out"] or "")
+    if not r["ok"]:
+        if "nothing to commit" in text or "no changes added to commit" in text:
+            return {"ok": False, "nothing": True,
+                    "error": "nothing staged to amend with — stage a change first"}
+        return {"ok": False, "error": r["err"] or r["out"] or "git commit --amend failed"}
+    head = _run(repo, ["log", "-1", "--pretty=format:%H%x1f%h%x1f%s"])
+    bits = (head["out"] or "").split("\x1f")
+    return _result(repo, {"ok": True, "amended": True,
+                          "sha": bits[0] if len(bits) == 3 else "",
+                          "short": bits[1] if len(bits) == 3 else "",
+                          "subject": bits[2] if len(bits) == 3 else ""})
+
+
+# ------------------------------------------------------------------- branches
+
+#: A branch name arriving from the browser is untrusted: this is the ONE filter.
+#: git's own rules (no space, no `..`, no leading `-`, no `@{`, no control/glob
+#: chars) plus a length cap; a rejected name is DATA, never a flag.
+_BRANCH_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/\-]{0,199}$")
+
+
+def _safe_branch(name):
+    n = str(name or "").strip()
+    if not n or not _BRANCH_OK.match(n):
+        return None
+    if ".." in n or n.endswith(".lock") or "@{" in n or "//" in n or n.endswith("/"):
+        return None
+    return n
+
+
+def _head(repo):
+    """`(branch, upstream, detached)` for the current HEAD."""
+    r = _run(repo, ["rev-parse", "--abbrev-ref", "HEAD"])
+    branch = (r["out"] or "").strip() if r["ok"] else ""
+    detached = branch in ("", "HEAD")
+    up = ""
+    if not detached:
+        u = _run(repo, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+        if u["ok"]:
+            up = (u["out"] or "").strip()
+    return branch, up, detached
+
+
+def branches(repo):
+    """Every local branch: name, current flag, upstream, ahead/behind, tip subject."""
+    r = _run(repo, ["for-each-ref",
+                    "--format=%(refname:short)%1f%(upstream:short)%1f%(HEAD)%1f"
+                    "%(upstream:track,nobracket)%1f%(objectname:short)%1f%(contents:subject)",
+                    "refs/heads"])
+    if not r["ok"]:
+        return {"ok": False, "branches": [], "error": r["err"] or "git branch failed"}
+    out = []
+    for line in (r["out"] or "").splitlines():
+        bits = line.split("\x1f")
+        if len(bits) < 6:
+            continue
+        name, upstream, head, track, sha, subject = bits[:6]
+        ahead = behind = 0
+        for bit in (track or "").split(","):
+            bit = bit.strip()
+            if bit.startswith("ahead "):
+                ahead = _int(bit[6:])
+            elif bit.startswith("behind "):
+                behind = _int(bit[7:])
+        out.append({"name": name, "current": head.strip() == "*", "upstream": upstream,
+                    "ahead": ahead, "behind": behind, "sha": sha, "subject": subject})
+    out.sort(key=lambda b: (not b["current"], b["name"]))
+    return {"ok": True, "branches": out}
+
+
+def switch(repo, name, create=False):
+    """Check out `name` — creating it from HEAD when `create=True`.
+
+    A checkout that would overwrite local changes fails loudly and changes
+    nothing: the panel never stashes behind the operator's back.
+    """
+    n = _safe_branch(name)
+    if not n:
+        return {"ok": False, "error": "invalid branch name: %s" % (name,)}
+    r = _run(repo, ["checkout", "-b", n] if create else ["checkout", n])
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git checkout failed"}
+    return _result(repo, {"ok": True, "branch": n, "created": bool(create)})
+
+
+# -------------------------------------------------------------------- network
+
+def fetch(repo):
+    """`git fetch --prune` — refresh the remote-tracking refs, nothing else."""
+    r = _run(repo, ["fetch", "--prune"], timeout=_NET_TIMEOUT)
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git fetch failed"}
+    return _result(repo, {"ok": True, "verb": "fetch",
+                          "out": ((r["out"] or "") + "\n" + (r["err"] or "")).strip()})
+
+
+def pull(repo):
+    """`git pull --ff-only` — fast-forward only; a diverged branch is refused.
+
+    The panel never merges or rebases on the operator's behalf: a branch that has
+    moved on both sides is reported so the operator decides.
+    """
+    _branch, up, detached = _head(repo)
+    if detached:
+        return {"ok": False, "error": "detached HEAD — check out a branch to pull"}
+    if not up:
+        return {"ok": False, "error": "no upstream to pull from — publish the branch first"}
+    r = _run(repo, ["pull", "--ff-only"], timeout=_NET_TIMEOUT)
+    if not r["ok"]:
+        # git's own wording is capitalised ("Diverging branches…", "fatal: Not
+        # possible to fast-forward"): match case-insensitively so the refusal is
+        # reported as a DIVERGENCE the operator must resolve, never as a bare error.
+        text = ((r["err"] or "") + (r["out"] or "")).lower()
+        if "diverged" in text or "diverging" in text \
+                or "not possible to fast-forward" in text or "would be overwritten" in text:
+            return {"ok": False, "diverged": True,
+                    "error": "the branch diverged from %s — the panel will not merge; "
+                             "resolve it by hand" % up}
+        return {"ok": False, "error": r["err"] or "git pull failed"}
+    return _result(repo, {"ok": True, "verb": "pull",
+                          "out": ((r["out"] or "") + "\n" + (r["err"] or "")).strip()})
+
+
+def push(repo, set_upstream=False, remote="origin"):
+    """`git push` the current branch; with no upstream it PUBLISHES (`-u origin`)."""
+    branch, up, detached = _head(repo)
+    if detached:
+        return {"ok": False, "error": "detached HEAD — check out a branch to push"}
+    publish = bool(set_upstream or not up)
+    argv = ["push", "-u", remote, branch] if publish else ["push"]
+    r = _run(repo, argv, timeout=_NET_TIMEOUT)
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git push failed"}
+    return _result(repo, {"ok": True, "verb": "push", "published": publish, "branch": branch,
+                          "out": ((r["err"] or "") + "\n" + (r["out"] or "")).strip()})
+
+
+# ----------------------------------------------------------------------- tags
+
+def tags(repo, limit=MAX_LOG):
+    """The most recent tags, newest first (name, target short sha, subject)."""
+    n = max(1, min(_int(limit, MAX_LOG) or MAX_LOG, MAX_LOG))
+    r = _run(repo, ["for-each-ref", "--sort=-creatordate",
+                    "--format=%(refname:short)%1f%(objectname:short)%1f%(contents:subject)",
+                    "refs/tags"])
+    if not r["ok"]:
+        return {"ok": False, "tags": [], "error": r["err"] or "git tag failed"}
+    out = []
+    for line in (r["out"] or "").splitlines():
+        bits = line.split("\x1f")
+        if len(bits) < 2:
+            continue
+        out.append({"name": bits[0], "sha": bits[1],
+                    "subject": bits[2] if len(bits) > 2 else ""})
+        if len(out) >= n:
+            break
+    return {"ok": True, "tags": out}

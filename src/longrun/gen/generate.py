@@ -261,6 +261,37 @@ def _object_only(extra):
     return out
 
 
+def _git_commit(extra):
+    """The STAGED change, for the AI commit-message surface.
+
+    Resolves the repository the session is on (the panel's own resolver, so the
+    message describes the SAME tree the Source Control panel shows), then reads the
+    staged diff. The message must describe what is about to be committed, never the
+    whole working tree.
+    """
+    sid = str((extra or {}).get("session") or "")
+    try:
+        from longrun.memory import stores, rules
+        from longrun.core import repogit
+        from longrun.util.paths import REPO_ROOT
+        sess = stores.load_session(sid) if sid else None
+        ws = rules.resolve_workspace(sess)
+        target = repogit.resolve(ws, REPO_ROOT)
+        if not target.get("is_repo"):
+            return {"error": "not a git repository"}
+        st = repogit.staged_stats(target["root"])
+        out = {"branch": st.get("branch"), "files": st.get("files") or []}
+        diff = st.get("diff") or ""
+        if not (st.get("files") or []):
+            out["note"] = "nothing is staged — the operator will stage the changes first"
+        out["diff"] = _clip(diff, MAX_CONTEXT_CHARS)
+        if st.get("truncated"):
+            out["truncated"] = True
+        return out
+    except Exception:  # noqa: BLE001 — a git read must never break a draft
+        return {}
+
+
 _GATHER = {
     # The composer drafts a message for the CONVERSATION: the folder counts only when
     # the session owns one (never the global default — see `_session_ctx`).
@@ -280,6 +311,7 @@ _GATHER = {
     "blackboard.topic": _blackboard,
     "routine.goal": _object_only,
     "job.goal": _object_only,
+    "git.commit_message": _git_commit,
 }
 
 
