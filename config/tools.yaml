@@ -838,6 +838,9 @@ tools:
   matrix.git_reset:
     enabled: true
     approval: required
+  matrix.git_push:
+    enabled: true
+    approval: required
   matrix.checkpoint_rollback:
     enabled: true
     approval: required

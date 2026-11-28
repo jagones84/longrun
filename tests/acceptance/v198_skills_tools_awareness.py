@@ -166,7 +166,13 @@ check("F5 search without a query fails gracefully",
 # durable per-session goal (`plan/goal.py`, the `/goal` command) from the job/routine
 # `goal` brief — an AIM. Bound raised to the measured value + margin; it still fails a
 # runaway dump.
-check("G1 composed system prompt is bounded (<31.5k chars)", len(sp) < 31500, "chars=%d" % len(sp))
+# 2026-11-28 (later): the Matrix lifecycle line now names `matrix.git_push` and says
+# when to commit (after a green `matrix.test`), +302 chars; measured 31,407 under the
+# battery's isolation (temp data home, real skill library). Bound raised to the
+# measured value + margin; it still fails a runaway dump. NOTE: run this test through
+# `tests/battery.sh` — a bare run reads the live data home, whose accumulated memory
+# lessons add ~1.4k and are not what this pin bounds.
+check("G1 composed system prompt is bounded (<31.8k chars)", len(sp) < 31800, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]

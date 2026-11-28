@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """v499 — Matrix 3-slot checkpoints, 20-commit capped local Git, and .Matrix/trash runner."""
 import os
+import subprocess
 import sys
 import tempfile
 
@@ -91,6 +92,28 @@ with tempfile.TemporaryDirectory() as tmp:
           {"chatroom.broadcast", "cost.status", "diskrot.scan", "grep.search",
            "ruleaudit.scan", "sysprobe.runtime", "test.battery",
            "toolcontract.audit"} <= set(promoted))
+
+    # A commit saves the zone LOCALLY; a push is the optional BACKUP to `origin`,
+    # and it must never be able to publish into the Longrun checkout.
+    no_remote = matrix.git_push(repo_root=tmp)
+    check("I git_push refuses when no backup remote is configured",
+          no_remote.get("ok") is False and "no remote" in (no_remote.get("error") or ""))
+    bare = os.path.join(tmp, "origin.git")
+    subprocess.run(["git", "init", "--bare", "-q", bare], check=True)
+    _gitdir = os.path.join(tmp, "src", "Matrix", ".git")
+    _worktree = os.path.join(tmp, "src", "Matrix")
+    subprocess.run(["git", "--git-dir", _gitdir, "--work-tree", _worktree,
+                    "remote", "add", "origin", bare], check=True)
+    pushed = matrix.git_push(repo_root=tmp)
+    _log = subprocess.run(["git", "--git-dir", bare, "log", "--oneline", "-1"],
+                          capture_output=True, text=True)
+    check("J git_push publishes the zone history to its backup remote",
+          pushed.get("ok") is True and _log.returncode == 0 and _log.stdout.strip() != "")
+    subprocess.run(["git", "--git-dir", _gitdir, "--work-tree", _worktree,
+                    "remote", "add", "longrun", tmp], check=True)
+    guard = matrix.git_push(remote="longrun", repo_root=tmp)
+    check("K git_push refuses a remote that resolves to the Longrun checkout",
+          guard.get("ok") is False and "never mix" in (guard.get("error") or ""))
 
 print("---")
 print("%d/%d PASS" % (sum(checks), len(checks)))

@@ -91,8 +91,10 @@ check("Matrix git log exposes its supported limit",
       "limit" in (schema("matrix.git_log").get("properties") or {}))
 check("destructive Matrix subtools override namespace auto-approval",
       all((registry.tool_spec(name) or {}).get("approval") == "required"
-          for name in ("matrix.git_reset", "matrix.checkpoint_rollback",
+          for name in ("matrix.git_reset", "matrix.git_push", "matrix.checkpoint_rollback",
                        "matrix.clean_trash", "matrix.webui_reset", "matrix.remove")))
+check("matrix.git_push is an action of the matrix suite",
+      "git_push" in ((schema("matrix").get("properties") or {}).get("action") or {}).get("enum", []))
 check("destructive memory subtools override namespace auto-approval",
       all((registry.tool_spec(name) or {}).get("approval") == "required"
           for name in ("memory.set_core", "memory.clear_core",
