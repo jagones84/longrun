@@ -418,6 +418,84 @@ check("gen ctx: nothing staged says so instead of an empty diff",
       ctx2.get("files") == [] and "nothing is staged" in (ctx2.get("note") or ""),
       str(ctx2)[:200])
 
+# --- 23. Sync Changes: outgoing/incoming rows + the one-act sync -------------
+# Operator defect: *"i see 5 changes to sync in longrun but into the longrun panel
+# source control i cant see any of them traced and no sync button"*. The working
+# tree was clean, so the panel painted "working tree clean" while five commits
+# waited to be pushed, and there was no single sync act at all.
+rs = os.path.join(TMP, "sync_repo")
+os.makedirs(rs)
+sh("init", "-q", "-b", "main", cwd=rs)
+sh("config", "user.email", "v1325@example.com", cwd=rs)
+sh("config", "user.name", "v1325", cwd=rs)
+sh("config", "commit.gpgsign", "false", cwd=rs)
+write(rs, "a.txt", "a\n")
+G.stage(rs, ["a.txt"])
+G.commit(rs, "one")
+st0 = G.status(rs)
+check("status: a branch with commits and no upstream is flagged `unpublished` (Publish)",
+      st0["unpublished"] is True and st0["outgoing"] == [], str(st0.get("unpublished")))
+remote2 = os.path.join(TMP, "sync_remote.git")
+os.makedirs(remote2)
+sh("init", "-q", "-b", "main", "--bare", cwd=remote2)
+sh("remote", "add", "origin", remote2, cwd=rs)
+G.push(rs)
+write(rs, "b.txt", "b\n")
+G.stage(rs, ["b.txt"])
+G.commit(rs, "two")
+st1 = G.status(rs)
+check("status: an ahead branch lists the OUTGOING commit by short sha + subject",
+      st1["ahead"] == 1 and len(st1["outgoing"]) == 1
+      and st1["outgoing"][0]["subject"] == "two" and st1["outgoing"][0]["short"],
+      str(st1.get("outgoing")))
+sy = G.sync(rs)
+check("sync: pushes the outgoing commit and names the steps that ran",
+      sy.get("ok") is True and sy.get("pushed") is True
+      and [s["verb"] for s in sy.get("steps", [])] == ["fetch", "push"], str(sy)[:220])
+st1b = G.status(rs)
+check("sync: the branch is level with its upstream afterwards (nothing left to sync)",
+      st1b["ahead"] == 0 and st1b["outgoing"] == [], str(st1b.get("outgoing")))
+cl2 = os.path.join(TMP, "sync_clone")
+sh("clone", "-q", remote2, cl2, cwd=TMP)
+sh("config", "user.email", "v1325@example.com", cwd=cl2)
+sh("config", "user.name", "v1325", cwd=cl2)
+sh("config", "commit.gpgsign", "false", cwd=cl2)
+write(cl2, "c.txt", "c\n")
+G.stage(cl2, ["c.txt"])
+G.commit(cl2, "three")
+G.push(cl2)
+G.fetch(rs)
+st2 = G.status(rs)
+check("status: a behind branch lists the INCOMING commit",
+      st2["behind"] == 1 and len(st2["incoming"]) == 1
+      and st2["incoming"][0]["subject"] == "three", str(st2.get("incoming")))
+sy2 = G.sync(rs)
+check("sync: fast-forwards when behind and takes the upstream's file",
+      sy2.get("ok") is True and sy2.get("pulled") is True
+      and os.path.exists(os.path.join(rs, "c.txt")), str(sy2)[:220])
+write(rs, "d.txt", "d\n")
+G.stage(rs, ["d.txt"])
+G.commit(rs, "local d")
+write(cl2, "e.txt", "e\n")
+G.stage(cl2, ["e.txt"])
+G.commit(cl2, "remote e")
+G.push(cl2)
+G.fetch(rs)
+sy3 = G.sync(rs)
+check("sync: a diverged branch stops with `diverged` AFTER the pull and pushes nothing",
+      sy3.get("ok") is False and sy3.get("diverged") is True
+      and [s["verb"] for s in sy3.get("steps", [])] == ["fetch", "pull"], str(sy3)[:260])
+check("sync: the diverged branch kept its local commit (never merged)",
+      any(c["subject"] == "local d" for c in G.log(rs)["commits"]))
+check("sync: an empty argument answers instead of raising",
+      G.sync(os.path.join(TMP, "not-a-repo")).get("ok") is False)
+
+api_src = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"), encoding="utf-8").read()
+check("route: POST /api/git/sync is declared in the handler",
+      '"/api/git/sync"' in api_src and "def git_sync(body)" in api_src)
+check("handler sync: a repo with no remote answers ok=False instead of raising",
+      A.git_sync({"session": "s1"}).get("ok") is False)
+
 # --- 14. the WebUI wiring points exist (nothing auto-discovers a new pane) --
 ui = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
 pins = [
@@ -452,6 +530,15 @@ pins = [
     ("the amend function", "async function gitAmend()"),
     ("the tags loader", '"/api/git/tags?session="'),
     ("the tags section", '"git-tag"'),
+    # P5 — Sync Changes + the outgoing/incoming commit list
+    ("the Sync Changes control", 'data-git-sync="1"'),
+    ("the sync function", "async function gitSyncChanges()"),
+    ("the one-act sync route", '"/api/git/sync"'),
+    ("the outgoing/incoming list", "function _gitToSyncHtml(st)"),
+    ("a commit row opens its files", "function _gitCommitRow(c, glyph)"),
+    ("the to-sync section is rendered", "_gitToSyncHtml(st)"),
+    ("the rail counts unpushed commits", 'st.ahead ? " · ↑" + st.ahead'),
+    ("the sync button carries the count", '"git-sync-n"'),
 ]
 for label, needle in pins:
     check("ui: " + label, needle in ui, needle)

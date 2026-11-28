@@ -3177,6 +3177,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_pull(body))
         if path == "/api/git/push":  # Source Control: publish the branch
             return _r(handler, 200, git_push(body))
+        if path == "/api/git/sync":  # Source Control: fetch + fast-forward + publish
+            return _r(handler, 200, git_sync(body))
         if path == "/api/costs/refresh":  # JAG-355/JAG-527: cloud cache + official provider table
             from longrun.model import costs
             return _r(handler, 200, costs.refresh_prices())
@@ -5738,6 +5740,24 @@ def git_push(body) -> dict:
     res = repogit.push(target["root"], set_upstream=b.get("set_upstream") is True)
     _publish("git.sync", session=b.get("session"), verb="push",
              ok=res.get("ok"), error=res.get("error"), root=target.get("root"))
+    return res
+
+
+def git_sync(body) -> dict:
+    """POST /api/git/sync {session} — fetch, fast-forward when behind, push when ahead.
+
+    ONE operator act ("Sync Changes"): the same three verbs, in that order, and a
+    diverged branch stops it (the panel never merges). `steps` says what ran.
+    """
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.sync(target["root"])
+    _publish("git.sync", session=b.get("session"), verb="sync",
+             ok=res.get("ok"), pushed=res.get("pushed"), pulled=res.get("pulled"),
+             error=res.get("error"), root=target.get("root"))
     return res
 
 
