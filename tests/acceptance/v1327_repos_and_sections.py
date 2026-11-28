@@ -209,8 +209,17 @@ check("ui: the files live in a COLLAPSIBLE disclosure, not loose in the group",
 check("ui: the verbs are ICONS, not text buttons",
       "'>Fetch</button>'" not in ui and "'>Pull</button>'" not in ui
       and "function _gitIcon(name)" in ui and 'class="ghost gita git-ic"' in ui)
-check("ui: one chevron only (the native summary marker is suppressed)",
-      ".gitsc summary::marker { content: \"\"; }" in ui)
+check("ui: exactly ONE chevron — no second span, the inspector marker is the one",
+      ".gsec-chev" not in ui
+      and "#inspector details > summary::before" in ui      # the rail's single marker
+      and ".gitsc.wide details > summary::before" in ui)     # the window draws the same
+# The lane layout keys BOTH sides by the short sha: a full-sha key never matched a
+# parent, so a linear history drew four parallel lines (operator's screenshot).
+_lanes = ui[ui.index("function _gitLanes(commits, maxLanes)"):ui.index("function _gitGraphRow")]
+check("ui: the graph lanes compare short shas on BOTH sides",
+      'const sk = p => String(p || "").slice(0, 7);' in _lanes
+      and "const parents = (c.parents || []).map(sk);" in _lanes
+      and "lanes.indexOf(k)" in _lanes and "lanes.indexOf(c.sha)" not in _lanes)
 # ONE Changes header: the lists inside carry no second "changes · N" caption.
 check("ui: no duplicate `changes · N` caption inside a group",
       'git-cap">changes · ' not in _group)
