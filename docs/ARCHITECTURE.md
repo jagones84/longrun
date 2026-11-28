@@ -1127,8 +1127,15 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   whole git change (`/api/git/diff`) with those buttons hidden. Both are rendered by
   `_openDiffView`/`_diffRowsHtml` — one row renderer, and long unchanged runs fold to one
   `⋯ N unchanged lines` row through the ONE collapser (`repogit.collapse_rows`). The right
-  edge of the window is its **only scrollbar**: a rail with a tick per change and a
-  draggable thumb, click-to-jump, wheel, and the body focusable for keyboard scrolling.
+  edge of the window is its **only scrollbar**: a rail with a merged band per changed region
+  and a draggable thumb, click-to-jump, wheel, and the body focusable for keyboard scrolling.
+  The rail is the **FILE's** map, not the rendered pixels (2026-11-29): every row is placed on
+  an after-side line grid (`skip` advances by its hidden `n`, a delete by 0), so a change in
+  the first fifth of a long file lands in the first fifth of the rail even when the collapsed
+  hunks fill the window; the thumb covers the file range on screen and a click resolves to the
+  row owning that line. Measured on the real commit diff of `webui/index.html`: the last band
+  sits at **59.6%** of the file (the rendered layout had put it at the bottom). An error hides
+  the rail instead of drawing an empty one.
 - **Source Control** (`core/repogit.py`, `/api/git/*`) — the built-in git panel in the
   Sessions rail, Trae's anatomy in three collapsible sections — **Changes** on top (the
   act), then **Repositories**, then **Graph**:

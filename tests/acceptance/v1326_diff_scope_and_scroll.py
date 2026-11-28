@@ -159,6 +159,17 @@ check("ui: the rail paints merged BANDS (add/del/chg), not one tick per row",
       and "#diffMap .dm-band" in ui)
 check("ui: click AND drag jump (pointer events on the rail)",
       "map.onpointerdown" in ui and "map.onpointermove" in ui and "setPointerCapture" in ui)
+# 2026-11-29 (operator: *"i marker sull RH sidebar … l'ultima non è proporzionale al file
+# in diff"*): the rail is the FILE's map — each row is placed on an after-side line grid
+# where a `skip` row advances by its hidden count, and a click maps back to that grid.
+check("ui: the rail maps the FILE, not the rendered pixels (skip rows advance the grid)",
+      "let after = 0" in ui and 'if (kind === "skip") after += parseInt(' in ui
+      and "const top = 100 * band.start / total;" in ui)
+check("ui: the thumb spans the file range on screen, and a click resolves to a row",
+      "const view = geo.filter(g => g.px + g.h > body.scrollTop + 1" in ui
+      and "body.scrollTop = Math.max(0, hit.px - body.clientHeight * 0.35)" in ui)
+check("ui: the bands are painted OVER the thumb (legible)",
+      "'<b class=\"dm-thumb\"></b>' + marks.join(\"\")" in ui)
 check("ui: the body's native bar is hidden (ONE bar in the diff)",
       "#diffBody::-webkit-scrollbar { width: 0" in ui and "scrollbar-width: none" in ui)
 check("ui: the rail never covers the body (a reserved gutter)",

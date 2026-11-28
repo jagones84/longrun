@@ -43,13 +43,16 @@ check("1d fail-safe: an unservable path does not render a broken box",
 
 # ---- 2: diff viewer lands on + maps the changes ----------------------------
 check("2a a change map is added to the diff modal",
-      'id="diffWrap"' in HTML and 'id="diffMap"' in HTML and "#diffMap i.a {" in HTML)
+      # 2026-11-29: the ticks became merged bands (`.dm-band`, v1326); the mount is the same.
+      'id="diffWrap"' in HTML and 'id="diffMap"' in HTML and "#diffMap .dm-band {" in HTML)
 check("2b the map is built from the add/del/change rows",
-      "function _buildDiffMap()" in HTML and "r-(add|del|chg)" in HTML)
+      # The skip/ctx kinds joined the regex so the rail can place changes on the FILE grid.
+      "function _buildDiffMap()" in HTML and "r-(add|del|chg|skip|ctx)" in HTML)
 check("2c the close LANDS on the first change (scroll, not just render)",
       "const first = body.querySelector(\".diffrow.r-add, .diffrow.r-del, .diffrow.r-chg\")" in HTML)
 check("2d the map is called from showDiff and reset on error",
-      "_buildDiffMap();" in HTML and '$("diffMap").hidden = true;' in HTML)
+      "_buildDiffMap();" in HTML
+      and 'if (o.error) { $("diffMap").hidden = true; return; }' in HTML)
 
 # ---- 3: context-ring popover + compact -------------------------------------
 check("3a a ctx popover surface exists and is styled like the other popovers",
