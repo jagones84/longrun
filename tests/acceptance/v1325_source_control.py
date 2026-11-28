@@ -402,8 +402,8 @@ gcs = SF.resolve("git.commit_message")
 check("gen: the commit-message surface is registered (one registry)",
       gcs is not None and gcs.id == "git.commit_message" and gcs.kind == SF.GENERATE
       and gcs.session_scoped is False and gcs.apply == "replace", str(gcs))
-check("gen: its prompt describes the STAGED change, not the whole tree",
-      "commit MESSAGE" in gcs.system and "staged diff" in gcs.system)
+check("gen: its prompt describes the change the commit will contain",
+      "commit MESSAGE" in gcs.system and "this commit will contain" in gcs.system)
 sess = stores.get_or_create_session(None, title="git-ctx", workspace=rb)
 write(rb, "staged_for_ai.txt", "hello\n")
 G.stage(rb, ["staged_for_ai.txt"])
@@ -411,12 +411,18 @@ ctx = GEN.context_for(SF.resolve("git.commit_message"), {"session": sess["id"]})
 check("gen ctx: gathers the STAGED change of the session's repo",
       bool(ctx.get("branch"))
       and [f["path"] for f in (ctx.get("files") or [])] == ["staged_for_ai.txt"]
+      and ctx.get("scope") == "staged"
       and "staged_for_ai.txt" in (ctx.get("diff") or ""), str(ctx)[:220])
 G.stage(rb, ["staged_for_ai.txt"], unstage=True)   # untracked again, index empty
 ctx2 = GEN.context_for(SF.resolve("git.commit_message"), {"session": sess["id"]})
-check("gen ctx: nothing staged says so instead of an empty diff",
-      ctx2.get("files") == [] and "nothing is staged" in (ctx2.get("note") or ""),
-      str(ctx2)[:200])
+check("gen ctx: nothing staged still describes the working tree Commit will commit",
+      [f["path"] for f in (ctx2.get("files") or [])] == ["staged_for_ai.txt"]
+      and ctx2.get("scope") == "working"
+      and "Commit stages and commits" in (ctx2.get("note") or ""), str(ctx2)[:240])
+G.discard(rb, ["staged_for_ai.txt"])               # clean tree
+ctx3 = GEN.context_for(SF.resolve("git.commit_message"), {"session": sess["id"]})
+check("gen ctx: a CLEAN tree says so instead of an empty diff",
+      ctx3.get("files") == [] and "clean" in (ctx3.get("note") or ""), str(ctx3)[:200])
 
 # --- 23. Sync Changes: outgoing/incoming rows + the one-act sync -------------
 # Operator defect: *"i see 5 changes to sync in longrun but into the longrun panel
@@ -505,39 +511,39 @@ pins = [
     ("the window's saved geometry", '["#gitView", ":scope > div:first-child", "sf_win_git"]'),
     ("the command palette row", '["git", "Source Control"]'),
     ("the one-node/two-mount rule", "function _gitMount(where)"),
-    ("the diff reuses the journal renderer", "function gitShowDiff(path, staged, sha)"),
+    ("the diff reuses the journal renderer", "async function gitShowDiff(path, staged, sha, repo)"),
     ("Ctrl+Enter commits", "ev.ctrlKey || ev.metaKey"),
     # P0 — the diff folds unchanged runs (the operator saw "all the diff")
     ("the skip-row renderer", 'r.t === "skip"'),
     ("the skip-row CSS", ".diffrow.r-skip"),
     # P1 — the ✨ AI commit message (surface `git.commit_message`)
-    ("the commit-message ✨ host", 'id="gitMsgSpark"'),
+    ("the commit-message ✨ host", 'class="gitspark"'),
     ('the ✨ mounts the commit-message surface',
-     'mountSparkle(sparkHost, "git.commit_message"'),
+     'mountSparkle(host, "git.commit_message"'),
     # P2 — the sync toolbar (fetch / pull / publish)
     ("the fetch control", 'data-git-fetch="1"'),
     ("the pull control", 'data-git-pull="1"'),
     ("the push/publish control", 'data-git-push="1"'),
-    ("the sync function", "async function gitSync(verb)"),
+    ("the sync function", "async function gitSync(verb, repo)"),
     ("the publish label follows the upstream", 'st.upstream ? "Push" : "Publish"'),
     # P3 — the branch picker (VS Code / GitLens anatomy)
     ("the branch picker control", 'data-git-branch="1"'),
-    ("the branch menu", "async function gitBranchMenu(anchor)"),
-    ("the branch switch", "async function _gitSwitch(name, create)"),
-    ("the create-branch flow", "async function _gitNewBranch()"),
+    ("the branch menu", "async function gitBranchMenu(anchor, repo)"),
+    ("the branch switch", "async function _gitSwitch(name, create, repo)"),
+    ("the create-branch flow", "async function _gitNewBranch(repo)"),
     # P4 — amend + tags
     ("the amend control", 'data-git-amend="1"'),
-    ("the amend function", "async function gitAmend()"),
-    ("the tags loader", '"/api/git/tags?" + q'),
+    ("the amend function", "async function gitAmend(repo)"),
+    ("the tags loader", '"/api/git/tags?" + _gitQ(sid)'),
     ("the tags section", '"git-tag"'),
     # P5 — Sync Changes + the outgoing/incoming commit list
     ("the Sync Changes control", 'data-git-sync="1"'),
-    ("the sync function", "async function gitSyncChanges()"),
+    ("the sync function", "async function gitSyncChanges(repo)"),
     ("the one-act sync route", '"/api/git/sync"'),
-    ("the outgoing/incoming list", "function _gitToSyncHtml(st)"),
-    ("a commit row opens its files", "function _gitCommitRow(c, glyph)"),
-    ("the to-sync section is rendered", "_gitToSyncHtml(st)"),
-    ("the rail counts unpushed commits", 'st.ahead ? " · ↑" + st.ahead'),
+    ("the outgoing/incoming list", "function _gitToSyncHtml(st, repo)"),
+    ("a commit row opens its files", "function _gitCommitRow(c, glyph, repo)"),
+    ("the to-sync section is rendered", "_gitToSyncHtml(st, repo)"),
+    ("the rail counts unpushed commits", '(ahead ? " · ↑" + ahead : "")'),
     ("the sync button carries the count", '"git-sync-n"'),
 ]
 for label, needle in pins:

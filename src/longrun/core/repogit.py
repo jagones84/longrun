@@ -391,10 +391,27 @@ def _merge_counts(rows, counts):
 
 # ----------------------------------------------------------------------- diff
 
+def _run_raw(repo, argv):
+    """One git command, decoded WITHOUT newline translation. None when it fails.
+
+    `_run` uses `text=True`, which folds `\\r\\n` into `\\n` — so a CRLF file and
+    its LF twin read identical and an EOL-only change diffed as NOTHING (the
+    operator clicked nine different files and saw the same unchanged line while
+    `git diff --numstat` reported +1 −1). The diff path keeps every byte.
+    """
+    try:
+        p = subprocess.run(["git", "-C", repo] + list(argv), capture_output=True,
+                           timeout=_HARD_TIMEOUT)
+    except Exception:  # noqa: BLE001 — a broken git is data, not a crash
+        return None
+    if p.returncode != 0:
+        return None
+    return (p.stdout or b"").decode("utf-8", "replace")
+
+
 def _blob(repo, spec):
     """The text of `HEAD:path` / `:path` / `<sha>:path`, or None when absent."""
-    r = _run(repo, ["show", spec])
-    return r["out"] if r["ok"] else None
+    return _run_raw(repo, ["show", spec])
 
 
 def _read(repo, path):
@@ -402,7 +419,8 @@ def _read(repo, path):
     try:
         if os.path.getsize(full) > _MAX_TEXT:
             return None
-        with open(full, encoding="utf-8", errors="replace") as f:
+        # newline="" keeps `\\r\\n` as it is on disk — see `_run_raw`.
+        with open(full, encoding="utf-8", errors="replace", newline="") as f:
             return f.read()
     except OSError:
         return None
@@ -551,6 +569,45 @@ def staged_stats(repo):
     truncated = len(diff) > _MAX_TEXT
     return {"branch": branch, "files": files, "diff": diff[:_MAX_TEXT],
             "truncated": truncated}
+
+
+def commit_scope(repo):
+    """What the panel's Commit button commits — the index, or the WHOLE working tree.
+
+    `staged_stats` answers "what is staged"; the panel's Commit stages every change
+    before it commits, so with an empty index the ✨ used to say "nothing is staged
+    yet" while nine files were about to be committed. Same shape plus `scope`
+    (`staged` | `working`), so the writer describes the real act.
+    """
+    st = staged_stats(repo)
+    if st.get("files"):
+        return dict(st, scope="staged")
+    files = []
+    r = _run(repo, ["-c", "core.quotepath=false", "diff", "HEAD", "--numstat",
+                    "--no-renames"])
+    if r["ok"]:
+        for line in (r["out"] or "").splitlines():
+            bits = line.split("\t")
+            if len(bits) < 3:
+                continue
+            add, dele, path = bits[0], bits[1], bits[2]
+            files.append({"path": path, "add": 0 if add == "-" else _int(add),
+                          "del": 0 if dele == "-" else _int(dele)})
+    others = _run(repo, ["-c", "core.quotepath=false", "ls-files", "--others",
+                         "--exclude-standard"])
+    untracked = [p for p in (others["out"] or "").splitlines() if p] if others["ok"] else []
+    d = _run(repo, ["-c", "core.quotepath=false", "diff", "HEAD", "--unified=3",
+                    "--no-renames"])
+    diff = d["out"] if d["ok"] else ""
+    for path in untracked[:40]:
+        body = _read(repo, path) or ""
+        files.append({"path": path,
+                      "add": body.count("\n") + (1 if body and not body.endswith("\n") else 0),
+                      "del": 0})
+        diff += "\n+++ b/%s (new file)\n%s" % (path, body[:4000])
+    truncated = len(diff) > _MAX_TEXT
+    return {"branch": st.get("branch"), "files": files, "diff": diff[:_MAX_TEXT],
+            "truncated": truncated, "scope": "working"}
 
 
 # ------------------------------------------------------------------------ log

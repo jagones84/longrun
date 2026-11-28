@@ -199,13 +199,26 @@ def summary(key):
     return {"key": key, "files": files, "totals": totals, "count": len(entries)}
 
 
+def _lines(text):
+    """Split on `\\n` ONLY, and show a carriage return as `␍`.
+
+    `str.splitlines()` also eats `\\r`, so a CRLF→LF change diffed as identical —
+    the operator clicked nine files and saw the same unchanged line. Keeping the
+    `\\r` (and making it visible) is what turns that change into a real `chg` row.
+    """
+    parts = text.split("\n")
+    if parts and parts[-1] == "":
+        parts.pop()
+    return [ln[:-1] + "\u240d" if ln.endswith("\r") else ln for ln in parts]
+
+
 def rows(a, b):
     """Aligned left/right rows from two texts (difflib opcodes).
 
     Public because the Source Control panel (`core/repogit.py`) renders git diffs
     with the SAME row contract: one aligner, one `{t,l,r}` shape, one renderer.
     """
-    a_lines, b_lines = a.splitlines(), b.splitlines()
+    a_lines, b_lines = _lines(a), _lines(b)
     sm = difflib.SequenceMatcher(None, a_lines, b_lines)
     rows = []
     for tag, i1, i2, j1, j2 in sm.get_opcodes():

@@ -154,16 +154,21 @@ ui = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
 pins = [
     ("the section renderer", "function _gitSecHtml(key, title, count, body)"),
     ("the Repositories section", '"repos", "Repositories"'),
-    ("the Changes section", '"changes", "Changes"'),
+    ("the Changes section", '_gitSecHtml("changes"'),
     ("the Graph section", '"graph", "Graph"'),
     ("the section state is persisted", 'localStorage.setItem("sf_git_sec"'),
     ("the repo switch", "function _gitSetRepo(path)"),
+    ("the multi-repo picker", "function _gitToggleRepo(path, on)"),
+    ("a repository checkbox", 'data-git-pick="'),
     ("a repo row is clickable", 'data-git-repo="' + "' + _attr(r.path)"),
     ("the repo row handler", 'p.querySelectorAll("[data-git-repo]")'),
-    ("every POST names the repo", "function _gitBody(extra)"),
-    ("every GET names the repo", "function _gitQ(sid)"),
+    ("one Changes group per ticked repository", "function _gitGroupHtml(g, multi)"),
+    ("every POST names the repo", "function _gitBody(extra, repo)"),
+    ("every GET names the repo", "function _gitQFor(sid, repo)"),
     ("the graph is ALWAYS rendered (no wide-only gate)",
      'p.classList.contains("wide")'),
+    ("the graph is not hidden outside the wide window",
+     ".gitsc .git-graph { display: none; }"),
     ("a commit expands its files UNDER the row",
      "row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml() : h"),
     ("the files block is nested", 'class="gitcfiles"'),
@@ -171,26 +176,54 @@ pins = [
     ("a commit row is keyboard reachable", 'row.onkeydown = ev =>'),
     ("the sparkle has a 30px target", ".gitsc .gen-bar .gen-spark { width: 30px"),
     ("the sparkle glyph is 20px", ".gitsc .gen-bar .gen-spark svg { width: 20px; height: 20px; }"),
+    ("the split commit button", "function gitCommitMenu(anchor, repo)"),
+    ("the commit menu offers amend / push / sync",
+     '"Commit (Amend)"' ),
 ]
 for label, needle in pins:
     present = needle in ui
-    if label.startswith("the graph is ALWAYS"):
+    if label.startswith("the graph is ALWAYS") or label.startswith("the graph is not hidden"):
         present = not present          # the WIDE-ONLY gate must be GONE
     check("ui: " + label, present, needle)
 
 # The git slice must never build a query/body without the repo.
 _slice = ui[ui.index("const GIT_STATE"):ui.index("async function approveDiff")]
-check("ui: no query is built with a bare `session=` (only _gitQ does)",
+check("ui: no query is built with a bare `session=` (only the per-repo builder does)",
       _slice.count('"session=" + encodeURIComponent(_gitSession())') == 0
       and '"session=" + sid' in _slice)
-check("ui: _gitQ is used by every GET of the panel", _slice.count("_gitQ(") >= 4,
-      "count=%d" % _slice.count("_gitQ("))
+check("ui: _gitQFor is the ONE query builder (every GET goes through it)",
+      _slice.count("_gitQFor(") >= 6 and _slice.count("function _gitQFor(sid, repo)") == 1,
+      "count=%d" % _slice.count("_gitQFor("))
 check("ui: _gitBody is used by every write of the panel", _slice.count("_gitBody(") >= 8,
       "count=%d" % _slice.count("_gitBody("))
-# Trae's order inside Changes: the commit box sits ABOVE the verb row.
-_changes = ui[ui.index("function _gitChangesHtml"):ui.index("function _gitRender")]
+# Trae's order inside a group: the commit box sits ABOVE the verb row.
+_group = ui[ui.index("function _gitGroupHtml"):ui.index("function _gitRender")]
 check("ui: the commit box precedes the Fetch/Pull/Push row (Trae's order)",
-      _changes.index('id="gitMsgSpark"') < _changes.index('data-git-fetch="1"'))
+      _group.index('class="gitspark"') < _group.index('data-git-fetch="1"'))
+# ONE Changes header: the lists inside carry no second "changes · N" caption.
+check("ui: no duplicate `changes · N` caption inside a group",
+      'git-cap">changes · ' not in _group)
+# Trae's section order: Changes (the act) on top, then Repositories, then Graph.
+_render = ui[ui.index("function _gitRender"):ui.index("function _gitLanes")]
+check("ui: Changes is the FIRST section (Trae's order)",
+      _render.index('_gitSecHtml("changes"') < _render.index('_gitSecHtml("repos"')
+      < _render.index('_gitSecHtml("graph"'))
+check("ui: several ticked repos render one group each",
+      "groups.map(g => _gitGroupHtml(g, multi))" in _render)
+# The ✨ must describe what Commit will contain, not "nothing is staged".
+gen_src = open(os.path.join(REPO, "src", "longrun", "gen", "generate.py"),
+               encoding="utf-8").read()
+check("gen: the commit-message surface reads `commit_scope` (the working tree too)",
+      "repogit.commit_scope(target[\"root\"])" in gen_src
+      and "nothing is staged — the operator will stage" not in gen_src)
+check("gen: a named repo is fenced before it is read",
+      "repository outside the session workspace" in gen_src)
+# `commit_scope` answers what the panel's Commit will contain (the ✨'s reading).
+cs = G.commit_scope(nested)
+check("repogit: commit_scope describes the working tree when nothing is staged",
+      cs.get("scope") == "working"
+      and any(f["path"] == "work.txt" for f in cs.get("files") or []),
+      str(cs)[:200])
 check("ui: the signed-inline script PARSES (the freeze was a quote typo)",
       "node_parse" in open(os.path.join(REPO, "tests", "acceptance",
                                         "v504_webui_script_balance.py"),
