@@ -195,6 +195,14 @@ not authorize it), the workspace is **auto-checkpointed and auto-committed**, an
 is the artifact moved into the Nucleous and deleted from Matrix. Broken code returns the exact
 `file:line` and offending source line for fast debugging.
 
+### Save and back up
+
+Once a test is green, `matrix.git_commit` saves the zone in its **own** repository
+(`src/Matrix/.git`, capped at 20 commits) — never the Longrun repo. `matrix.git_push` sends
+that history to the configured `origin` (a backup, e.g. a private GitHub repo) and is the
+only act that leaves the machine: it needs approval, and a remote that resolves to the
+Longrun checkout is refused. Nothing is pushed automatically.
+
 ---
 
 ## Quick start: Linux (x86_64 and ARM64)

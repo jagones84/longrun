@@ -4591,6 +4591,8 @@ def _matrix(args, run_id):
         return matrix.git_diff(rev=args.get("rev"))
     if action == "git_reset":
         return matrix.git_reset(rev=args.get("rev") or "HEAD")
+    if action == "git_push":
+        return matrix.git_push(remote=args.get("remote") or "origin")
     if action == "test":
         return matrix.run_test(
             script_name=args.get("script") or "test_matrix.py",

@@ -105,7 +105,9 @@ MATRIX_SYSTEM_PROMPT = (
     "(`target='<kind>:<name>'`), check with `matrix.verify_target`, promote with "
     "`matrix.promote_to_nucleous`; `matrix.remove` (`kind`, `name`) deletes file, bytecode, module, "
     "discovery cache, policy overlay and verification record, then hot-reloads. "
-    "`matrix.checkpoint_save` (slots 1..3), `matrix.git_commit` (max 20), `matrix.hotload`, "
+    "`matrix.checkpoint_save` (slots 1..3), `matrix.git_commit` (max 20; commit once "
+    "`matrix.test` is green), `matrix.git_push` (backs up to `origin`; approval, never "
+    "automatic), `matrix.hotload`, "
     "`matrix.enable`/`matrix.disable`. A promoted Nucleous change needs `harness.restart` "
     "(it continues this session; `restart` is not a Matrix action)."
 ) % (len(HOOK_SUBPACKAGES), ", ".join("`%s`" % _s for _s in HOOK_SUBPACKAGES))
@@ -597,6 +599,54 @@ def git_reset(rev="HEAD", repo_root=None):
     hl = hotload(repo_root)
     _ledger("matrix.git_reset", rev=target)
     return {"ok": True, "rev": target, "hotload": hl}
+
+
+def git_push(remote="origin", repo_root=None):
+    """Push the Matrix repository to its configured remote — a BACKUP, never the Longrun repo.
+
+    The zone is a standalone repository: `origin` is optional (this machine may have
+    none) and exists only to keep a copy of the personal evolution history. A remote
+    that resolves to the Longrun checkout is REFUSED, because the two histories must
+    never mix. Nothing calls this automatically; `git_commit` stays local.
+    """
+    init = git_init_if_needed(repo_root)
+    if not init.get("ok"):
+        return init
+    msrc, git_dir = init["cwd"], init["git_dir"]
+    rem = str(remote or "origin").strip() or "origin"
+    rc_u, url, err_u = _run_git(["remote", "get-url", rem], msrc, git_dir)
+    if rc_u != 0 or not url:
+        return {"ok": False, "remote": rem,
+                "error": ("no remote %r configured for the Matrix repository; add a BACKUP "
+                          "remote first: git -C src/Matrix remote add %s <url> (%s)"
+                          % (rem, rem, (err_u or "not found")[:200])),
+                "hint": "matrix.git_commit works without a remote; pushing needs one"}
+    url_s = str(url).strip()
+    root, _msrc, _mdot = _roots(repo_root)
+    real_root = os.path.realpath(root)
+    if os.path.isdir(url_s):
+        bad = os.path.realpath(url_s) == real_root
+    else:
+        base = url_s.rstrip("/").rsplit("/", 1)[-1]
+        if base.endswith(".git"):
+            base = base[:-4]
+        bad = bool(base) and base == os.path.basename(real_root)
+    if bad:
+        return {"ok": False, "remote": rem, "url": url_s,
+                "error": ("the remote %r resolves to the Longrun checkout (%s) - refused: "
+                          "Matrix and Longrun histories must never mix" % (rem, url_s))}
+    rc_b, branch, _ = _run_git(["rev-parse", "--abbrev-ref", "HEAD"], msrc, git_dir)
+    branch = (branch or "").strip()
+    if rc_b != 0 or branch in ("", "HEAD"):
+        branch = "master"
+    rc, out, err = _run_git(["push", rem, "HEAD:refs/heads/%s" % branch], msrc, git_dir)
+    if rc != 0:
+        return {"ok": False, "remote": rem, "branch": branch,
+                "error": (err or out or "push failed")[:800]}
+    rc_h, head_sha, _ = _run_git(["rev-parse", "--short", "HEAD"], msrc, git_dir)
+    _ledger("matrix.git_push", remote=rem, branch=branch, commit=head_sha)
+    return {"ok": True, "remote": rem, "branch": branch, "commit": head_sha,
+            "url": url_s, "stdout": out[:400]}
 
 
 # ------------------------------------ .Matrix/trash test runner & cleanup -----

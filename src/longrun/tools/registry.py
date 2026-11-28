@@ -997,14 +997,15 @@ _LEGACY_SCHEMAS = {
                         "test -> verify_target -> promote_to_nucleous, or remove to uninstall. "
                         "Actions: status | seams | scaffold | remove | hotload | "
                         "enable/disable | checkpoint_save/checkpoint_rollback (slot 1..3) | "
-                        "git_commit/git_log/git_diff/git_reset (separate matrix git repo) | "
+                        "git_commit/git_log/git_diff/git_reset/git_push (the zone's own git "
+                        "repo) | "
                         "test/clean_trash (matrix trash dir) | webui_init/webui_reset."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
                        "enum": ["status", "seams", "scaffold", "remove", "hotload", "enable", "disable",
                                 "checkpoint_save", "checkpoint_rollback",
-                                "git_commit", "git_log", "git_diff", "git_reset",
+                                "git_commit", "git_log", "git_diff", "git_reset", "git_push",
                                 "test", "clean_trash", "webui_init", "webui_reset",
                                 "verify_target", "promote_to_nucleous", "load_module"],
                        "default": "status"},
@@ -1013,6 +1014,7 @@ _LEGACY_SCHEMAS = {
             "label": {"type": "string", "description": "checkpoint label (action=checkpoint_save)"},
             "message": {"type": "string", "description": "commit message (action=git_commit)"},
             "rev": {"type": "string", "description": "git revision (action=git_diff|git_reset)"},
+            "remote": {"type": "string", "description": "git remote to push to (action=git_push, default origin)"},
             "script": {"type": "string", "description": "script filename in the matrix trash dir (action=test)"},
             "code": {"type": "string", "description": "optional Python code to write & run in the matrix trash dir (action=test)"},
             "target": {"type": "string", "description": "target tested e.g. 'tool:foo' or 'hook:plan' (action=test)"},
@@ -1214,7 +1216,7 @@ _SUBTOOL_FIELDS = {
         "checkpoint_save": ["slot", "label"],
         "checkpoint_rollback": ["slot"],
         "git_commit": ["message"], "git_log": ["limit"],
-        "git_diff": ["rev"], "git_reset": ["rev"],
+        "git_diff": ["rev"], "git_reset": ["rev"], "git_push": ["remote"],
         "test": ["script", "code", "target", "install_deps", "timeout_secs"],
         "clean_trash": ["keep_recent"], "webui_init": [], "webui_reset": [],
         "verify_target": ["kind", "name"],
@@ -1546,6 +1548,11 @@ _SUBTOOL_GUIDANCE = {
         "This discards tracked and untracked Matrix worktree changes; inspect "
         "matrix.status and matrix.git_diff first. Requires approval unless the "
         "operator explicitly selects global approvals.mode=full."
+    ),
+    "matrix.git_push": (
+        "Push the Matrix repo (`src/Matrix/.git`) to its configured remote (default "
+        "`origin`) — a BACKUP, never the Longrun repo (a remote at the checkout is "
+        "refused). Nothing is automatic. Requires approval unless `approvals.mode=full`."
     ),
     "matrix.checkpoint_rollback": (
         "Restore a Matrix checkpoint slot. This replaces the current checkpointed "
