@@ -68,7 +68,11 @@ check("B3 the old no-op target is gone from the CODE (a comment may name it)",
 check("B4 the second dispatch chain is gone (no per-command if/else)",
       'c.cmd === "skills"' not in UI and 'c.cmd === "compact"' not in UI and ".cmd.startsWith" not in UI)
 check("B5 picking runs the command and rewrites the token from the SAME entry",
-      '() => { _apply(c.insert === undefined ? "/" + c.id + " " : c.insert); if (c.run) c.run(); },' in UI)
+      # 2026-11-29 (v1333): picking a row now ALSO echoes the token in the thread
+      # (`_echoUiCommand`) so a UI command is visible in the chat it was typed in;
+      # the same-entry pick/complete contract is unchanged.
+      '() => { _apply(c.insert === undefined ? "/" + c.id + " " : c.insert); '
+      'if (c.run) { _echoUiCommand(c.id); c.run(); } },' in UI)
 check("B6 an EMPTY insert is a value (it consumes the token), never an absent one",
       # regression found LIVE: `c.insert || "/"+c.id` swapped the empty insert of
       # /skills for "/skills ", so picking it left the token in the composer.
@@ -86,7 +90,10 @@ check("C2 with no query the SKILL catalogue is not ranked at all",
       "_matched = _rankSkills(_skills, q);" in UI
       and "_matched = _slashSkillsOnly ? _skills.map(s => ({ s })) : [];" in UI)
 check("C2b the catalogue is shown only when a command opened it in skills mode",
-      "const cmds = _skillsMode ? [] : _slashCmdHits(q);" in UI)
+      # 2026-11-29 (v1333): `/plugins` is a submenu opener exactly like `/skills`,
+      # so the command list is suppressed in BOTH (`_skillsMode || _pluginsMode`) —
+      # otherwise `/plugins` fell through to the command menu when no plugin existed.
+      "const cmds = (_skillsMode || _pluginsMode) ? [] : _slashCmdHits(q);" in UI)
 check("C3 a non-empty query still searches the WHOLE catalogue (JAG-465 kept)",
       "const _SLASH_CAP = 60;" in UI and "const hits = _matched.slice(0, _SLASH_CAP).map(x => x.s);" in UI)
 
@@ -140,7 +147,8 @@ check("G2 /skills seeds the slash token and switches the menu to skills mode",
       'id: "skills", aliases: ["skill"], icon: "🧩", kind: "menu", menu: "skills", insert: "/",' in UI
       and "_slashSkillsOnly = true;" in UI)
 check("G3 skills mode lists the catalogue with no query (the submenu opener)",
-      "const cmds = _skillsMode ? [] : _slashCmdHits(q);" in UI
+      # 2026-11-29 (v1333): the same suppression now also covers plugins mode.
+      "const cmds = (_skillsMode || _pluginsMode) ? [] : _slashCmdHits(q);" in UI
       and "_matched = _slashSkillsOnly ? _skills.map(s => ({ s })) : [];" in UI)
 check("G4 the server resolves /<name> ANYWHERE in the message, not only at 0",
       "_SKILL_SLASH_RE = re.compile(" in AGENT

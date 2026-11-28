@@ -9266,6 +9266,19 @@ const _SLASH_RUN = {
   models: () => openModelMenu(),               // 2026-11-28: `/models` opens the model picker
   restart: (sid) => restartService(sid),  // 2026-11-22: `/restart` calls `harness.restart`
 };
+/* 2026-11-29 (operator: *"se lancio comandi come status non succede nulla nel chat
+   thread"*): a composer UI command opens a modal/popover/toast but left the THREAD
+   untouched, so a working command looked dead — the same defect `/restart` fixed on
+   2026-11-25. Echo the token in the chat it was typed in, so the operator SEES which
+   command ran. The commands that already write their own thread (goal/plan/spec go to
+   the model; restart writes its own two rows) and `/reset` (the wipe IS the feedback)
+   are never echoed here. DOM-only: it is a UI notice, not a message to the model. */
+function _echoUiCommand(id, sid) {
+  const S = sid || sessionId;
+  if (!S || S !== sessionId) return;   // never write into a chat the operator left
+  if (id === "reset" || id === "restart") return;
+  who("user", "/" + id);
+}
 function _applySlashCatalog(r) {
   if (!r || r.ok === false) return;
   if (Array.isArray(r.commands) && r.commands.length) {
@@ -9386,6 +9399,7 @@ async function send(text, display, atts) {
     if (_c && _c.run && !_ownSkill) {
       inp.value = ""; if (inp.style) inp.style.height = ""; _renderCmdChips();
       _draftClear(sessionId);   // it left the box: never restore it
+      _echoUiCommand(_tok, _cmdSid);   // show WHICH command ran, in the chat it was typed in
       _c.run(_cmdSid); return;
     }
   }
@@ -19059,10 +19073,15 @@ function skillsAutocomplete() {
   const q = raw.toLowerCase();
   const _plugin = _slashPluginOnly ? _slashPluginById(_slashPluginOnly) : null;
   const _skillsMode = _slashSkillsOnly || !!_plugin;
+  // 2026-11-29 (operator: `/plugins` listed the command menu): `/plugins` is a
+  // submenu opener exactly like `/skills` — it lists ONLY plugin bundles (and its
+  // empty state says "no installed plugins"), instead of falling through to the
+  // command list because `plugs` was empty.
+  const _pluginsMode = _slashPluginsOnly && !_plugin;
   // v1051: the sections, in the frontier order the operator asked for:
   // plugins -> commands -> skills. `/skills` and `/plugins` are submenu openers.
-  const cmds = _skillsMode ? [] : _slashCmdHits(q);
-  const plugs = (_slashSkillsOnly || _plugin) ? [] : _slashPluginHits(q);
+  const cmds = (_skillsMode || _pluginsMode) ? [] : _slashCmdHits(q);
+  const plugs = _skillsMode ? [] : _slashPluginHits(q);
   // JAG-465: the picker only ever offered the first EIGHT skills whose NAME started
   // with the query, so with 174 installed skills most of them were unreachable from
   // `/` (the operator counted 30 shown out of 174). Search the WHOLE catalogue — by
@@ -19078,6 +19097,8 @@ function skillsAutocomplete() {
         .some(x => String(x || "").toLowerCase().includes(q)))
       .map(m => ({ s: { name: m.name, title: m.title, description: m.description,
                          missing: !!m.missing, fromPlugin: _plugin.name } }));
+  } else if (_pluginsMode) {
+    _matched = [];   // `/plugins` is the plugin list only — never the skill catalogue
   } else if (q) {
     _matched = _rankSkills(_skills, q);
   } else {
@@ -19175,7 +19196,7 @@ function skillsAutocomplete() {
       // picker — the token must vanish), so it can never be tested with `||`: an empty
       // insert is a real value, not a missing one.
       cmds.forEach(c => addRow("/" + c.id, c.hint, c.icon,
-        () => { _apply(c.insert === undefined ? "/" + c.id + " " : c.insert); if (c.run) c.run(); },
+        () => { _apply(c.insert === undefined ? "/" + c.id + " " : c.insert); if (c.run) { _echoUiCommand(c.id); c.run(); } },
         () => _apply("/" + c.id + " "), "↵"));
     }
     if (hits.length) {
