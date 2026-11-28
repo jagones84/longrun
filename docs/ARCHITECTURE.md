@@ -908,6 +908,31 @@ boundaries.
   There is no length gate on the task: a concise instruction is still the work the continuation
   must recover (a substantive turn, when present, wins). `context_engine.anchors_block` still owns
   paths/commands/pins; this does not duplicate it.
+- **A compaction shows its ENTITY** (2026-11-29). `httpapi.compact_session` records the last
+  compaction on the session as `sess["compaction"] = {tokens_before, tokens_after, messages_*,
+  origin, ts}` and returns `stats["tokens_before"]`. Every operator surface reads that one record
+  or the one `marker` line (which already says "140k → 20k tokens"): the WebUI's "compacted
+  history" header renders a `10k → 2k tokens` chip (`_headGroup`/`_cmpStr`/`_shortTok`, the same
+  `>=10k → Nk` rule as the server's `_short_tokens`), the compact toast and the `context.compact`
+  / `context.auto_compact` log lines name the before→after pair, and Telegram relays the marker
+  verbatim. One producer, no per-surface re-formatting.
+- **The session rail is 16px per row, and the reason is measured** (2026-11-29). `.sess` had
+  `padding: 1px 8px`, yet every row measured **32px**: the ring pill carries the generic `.meter`
+  class, whose `margin: 6px 0 8px` contributed 14px, and its `class` attribute was never closed
+  before `title=` (so the tooltip words became bogus attributes and the tooltip itself never
+  appeared). Fixed at the source: `.sess-ctx .pill.meter { margin: 0 }` + the closing quote;
+  `.sess` is now `padding: 0 8px; line-height: 1.15; min-height: 16px` (the 14px ring is the
+  floor). Measured on the live page via CDP: 32px → **16px**, same 101 rows.
+- **A todo row is ONE line: label left, machine signals right** (2026-11-29). `.task` is a
+  wrapping flex row (`.tmain` label/deps left, `.tmeta` status · node ids · evidence chip · rewind
+  right, `margin-left: auto`); in the narrow inspector the strip wraps UNDER the label instead of
+  squeezing it. The ⏮ keeps its 24×24 hit area via negative vertical margins. Measured: a wide Plan
+  row 68px (three lines) → **26.8px**.
+- **One matrix pattern, one proposal** (2026-11-29). `improve.evolve_once`'s code arm now asks the
+  proposal store BEFORE drafting: a mined sequence that already has a proposal (pending, approved
+  or denied) is reported as `skipped: already proposed (<status>)`. The abstraction step renames
+  freely, so the earlier name/path dedupe let the same 5-tool sequence be offered twice in 30 s.
+  The proposal text also names the abstracted tool and its goal/why instead of only the raw tools.
 - **A passing branch is not a passing merge** (arXiv:2611.26346, ClonAct): isolated branches pass
   90.0% of true-conflict pairs and the blind merge reaches 33.3%; the scheduler has no worktree
   merge, so no gate is proposed. **Pruning loses evidence** (arXiv:2611.26427, MemFolder): folding

@@ -90,9 +90,11 @@ check("D2 the A-id, the ring and the age all live on that same row",
 # ---- E: the id beside the badge -------------------------------------------
 check("E1 the chat task row puts the id beside the status badge",
       ".tctree .tcmeta { display: flex; flex-direction: row; align-items: center; gap: 6px; }" in HTML)
-check("E2 the inspector Plan row does the same, every row stacked (round 174)",
-      ".task .tmeta { display: flex; flex-direction: row; align-items: center;" in HTML
-      and ".task { display: grid; grid-template-columns: minmax(0, 1fr);" in HTML)
+_tmeta = HTML.split(".task .tmeta {")[1].split("}")[0] if ".task .tmeta {" in HTML else ""
+check("E2 the inspector Plan row puts every signal on the RIGHT of the label (2026-11-29)",
+      ".task .tmeta { display: flex; flex-wrap: wrap; align-items: center;" in HTML
+      and "margin-left: auto;" in _tmeta
+      and ".task { display: flex; flex-wrap: wrap; align-items: baseline;" in HTML)
 
 # ---- F: the Agents panel funnel -------------------------------------------
 check("F1 the hosted deck no longer hides its funnel",

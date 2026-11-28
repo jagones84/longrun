@@ -72,13 +72,15 @@ check("C1 the chat-thread todo summary is ONE column (meta line, then the label)
       ".tctree > summary" in HTML
       and "display: grid; grid-template-columns: minmax(0, 1fr); align-items: start;" in HTML
       and ".tctree .tclabel { min-width: 0; overflow-wrap: anywhere; }" in HTML)
-check("C2 the Plan / task row is the same anatomy, always (no two-line fallback)",
-      ".task { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; align-items: start; }" in HTML
-      and ".task .tlabel { flex: 0 0 100%; }" in HTML
+check("C2 the Plan / task row is one line with the signals right (no two-line fallback)",
+      # 2026-11-29 (operator): the stack became a wrapping flex row — label left, signals
+      # right — so six todos no longer fill the panel; the measuring pass stays deleted.
+      ".task { display: flex; flex-wrap: wrap; align-items: baseline;" in HTML
+      and ".task .tlabel { flex: 0 1 auto; }" in HTML
       and "function _markWrappedTasks" not in HTML)
 check("C3 the status badge and the Jx / Ax.nY ids share the meta line",
       ".tctree .tcmeta { display: flex; flex-direction: row; align-items: center; gap: 6px; }" in HTML
-      and ".task .tmeta { display: flex; flex-direction: row; align-items: center;" in HTML)
+      and ".task .tmeta { display: flex; flex-wrap: wrap; align-items: center;" in HTML)
 
 # ---- D: the tool row's two readings --------------------------------------
 WTN = HTML[HTML.index("function _wireToolName"):HTML.index("const _editStatSeen")]
