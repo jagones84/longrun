@@ -47,8 +47,8 @@ def rule(selector, text):
 
 # ---- A: the Sessions rail ---------------------------------------------------
 SESS = rule(".sess", UI)
-check("A1 the row is 4px-padded with a 1px gap (was 6 / 2)",
-      "padding: 4px 8px;" in SESS and "margin-bottom: 1px;" in SESS, SESS[:160])
+check("A1 the row is 3px-padded with a 1px gap (was 6 / 2 / 4 — denser 2026-11-29)",
+      "padding: 3px 8px;" in SESS and "margin-bottom: 1px;" in SESS, SESS[:160])
 check("A2 the agent id is NOT printed on every row",
       "display: none;" in rule(".sess .jid", UI))
 check("A3 it appears on hover and when the row holds the focus",

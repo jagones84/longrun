@@ -452,12 +452,14 @@
      andare accapo con l'ID agent e il contesto"*): ONE line — title (shrinks with an
      ellipsis) · A-id · ctx ring · age · ⋮. The wrap is what doubled the rail's height. */
   /* ROUND 175 (operator: *"riduci di poco la spaziatura tra agenti sessione … e l'id
-     agente nascondilo, rendilo visibile al passaggio del mouse sopra"*): the row is 4px
-     tall in padding instead of 6 (27-ish px per row on the phone list) and the A-id chip
-     is NOT printed until the row is hovered or holds the focus — the title gets the
-     width back. The id is still in the row tooltip and in the ⋮ menu ("Show in
-     organigram"), so nothing is lost. */
-  .sess { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 7px; padding: 4px 8px;
+     agente nascondilo, rendilo visibile al passaggio del mouse sopra"*): the row is a
+     tight vertical pad (3px, was 4) and the A-id chip is NOT printed until the row is
+     hovered or holds the focus — the title gets the width back. The id is still in the
+     row tooltip and in the ⋮ menu ("Show in organigram"), so nothing is lost.
+     2026-11-29 (operator: *"troppo spaziati le session names … troppo grandi il font
+     rispetto ai teams"*): the row font is 12px — BELOW the chat body (12.5px), so the
+     rail is secondary chrome, not the largest text on screen. */
+  .sess { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 7px; padding: 3px 8px;
     border-radius: var(--r-sm); border: 1px solid transparent; margin-bottom: 1px; cursor: pointer;
     line-height: 1.22; }
   .sess:hover { background: var(--hover); }
@@ -541,7 +543,7 @@
   /* JAG-479: the rail animations are decorative — honour the OS motion setting. */
   @media (prefers-reduced-motion: reduce) { .sess.running::before, .sess.done::before,
     .runs-bar .rb-dot, .rp-row.run .rp-ic::before { animation: none; } }
-  .sess .t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; }
+  .sess .t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
   .sess .n { margin-left: auto; color: var(--dim); font-size: 11px; letter-spacing: .02em; }
   .sess .ws { font-size: 12px; flex-shrink: 0; opacity: .85; }
   /* 2026-11-16 (operator): the per-row team symbol is gone — the sticky group header
@@ -2578,7 +2580,7 @@
   .gitsc .gitgsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     flex: 1; min-width: 0; }
   .gitsc .gitgmeta { color: var(--muted); font-size: 11px; white-space: nowrap; }
-  .gitsc .gitref { font-size: 10px; padding: 0 5px; border-radius: 6px;
+  .gitsc .gitref, #gitTip .gitref { font-size: 10px; padding: 0 5px; border-radius: 6px;
     border: 1px solid var(--line-2); color: var(--acc); background: var(--chipbg); }
   /* The history's lanes, GitLens' reading: one colour per column, the dot carries
      its own column's colour and a background ring so crossing lines stay legible. */
@@ -2596,6 +2598,36 @@
   .gitsc .gitg .gd-3 { fill: var(--info); }
   .gitsc .gitg .gd-4 { fill: var(--warn); }
   .gitsc .gitg .gd-5 { fill: var(--err); }
+  /* The commit hover card: the WHOLE message in the panel's tokens, floating above
+     every surface (the inspector is narrow, the window is modal) and never taking
+     the pointer, so the row stays clickable underneath. Anatomy follows Trae's commit
+     card: an author avatar + "5 minutes ago (November 28, 2026 at 8:27 PM)" header,
+     the subject, the full body, the refs, and the short sha in the footer. It is
+     positioned in the app's CSS-zoom space (see `_gitTipShow`/`_placeMenu`) so it is
+     ALWAYS fully inside the viewport — never under the page border. */
+  #gitTip { position: fixed; z-index: 60; width: max-content; min-width: 240px;
+    max-width: 520px; padding: 10px 12px 11px; border-radius: 12px;
+    border: 1px solid var(--line-2); background: var(--panel2); color: var(--txt);
+    font-size: 12px; box-shadow: 0 14px 38px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35);
+    pointer-events: none; overflow: hidden; }
+  #gitTip[hidden] { display: none; }
+  #gitTip .gittip-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+    font-size: 11px; color: var(--dim); margin-bottom: 8px; }
+  #gitTip .gittip-av { width: 18px; height: 18px; border-radius: 50%; flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--acc) 26%, transparent); color: var(--acc);
+    font-size: 9.5px; font-weight: 700; letter-spacing: .02em; }
+  #gitTip .gittip-author { color: var(--txt); font-weight: 600; }
+  #gitTip .gittip-when { color: var(--dim); }
+  #gitTip .gittip-abs { opacity: .78; }
+  #gitTip .gittip-sub { font-weight: 600; line-height: 1.4; font-size: 12.5px; }
+  #gitTip .gittip-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
+    color: var(--ink); line-height: 1.5; white-space: pre-wrap; overflow: hidden;
+    max-height: 360px; }
+  #gitTip .gittip-refs { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+  #gitTip .gittip-foot { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line);
+    color: var(--dim); font: 10.5px/1.4 var(--mono); }
+  #gitTip .gittip-foot code { background: var(--hover); border-radius: 5px; padding: 1px 5px; }
   #gitBackdrop { position: fixed; inset: 0; z-index: 43; background: rgba(0,0,0,.55); }
   #gitBackdrop[hidden] { display: none; }
   #gitView { position: fixed; z-index: 44; top: 6vh; left: 50%; transform: translateX(-50%);
@@ -3518,7 +3550,10 @@
   .rail-search .inp { padding: 7px 10px; font-size: 12px; }
   aside .rail-list { margin-top: 4px; }
   .sess { border-radius: var(--r-sm); }
-  .sess .t { font-size: 13px; font-weight: 500; color: var(--txt); }
+  /* ONE font-size for the row title — the rail block above owns it (12px). This block
+     used to re-declare 13px here, which silently won by source order and made the rail
+     the largest text on screen (operator, 2026-11-29: too big vs the teams + the chat). */
+  .sess .t { color: var(--txt); }
   .sess.active .t { font-weight: 600; }
   /* 2026-11-01: the row meta is declared ONCE, in the rail block above (type scale:
      11px count, 10.5px role and id). This block used to re-declare all three, which is
@@ -23672,7 +23707,8 @@ function closeDiff() {
    surface. Data comes from `/api/git/*`; the diff reuses the window the edit
    journal already renders (same `{t,l,r}` rows, one renderer). */
 const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log: null,
-                    sha: null, shaRepo: null, files: null, tags: null, at: 0, open: (() => {
+                    sha: null, shaRepo: null, files: null, tags: null, bySha: {},
+                    at: 0, open: (() => {
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
                     })() };
@@ -23798,6 +23834,11 @@ async function loadGit() {
   // single-repo fallback): the SAME object, never a second copy.
   GIT_STATE.log = (GIT_STATE.groups[0] || {}).log || null;
   GIT_STATE.tags = (GIT_STATE.groups[0] || {}).tags || null;
+  // One lookup for the hover card: a row carries only its sha.
+  GIT_STATE.bySha = {};
+  GIT_STATE.groups.forEach(g => ((g.log || {}).commits || []).forEach(c => {
+    if (c && c.sha) GIT_STATE.bySha[c.sha] = c;
+  }));
   _gitRender();
   let n = 0, ahead = 0, behind = 0;
   GIT_STATE.groups.forEach(g => {
@@ -24019,6 +24060,7 @@ function _gitFilesHtml(repo, lists, n) {
   return _gitDisclosure("files|" + repo, "Changes", n, body);
 }
 function _gitRender() {
+  _gitTipHide();
   const p = _gitPanel();
   const st = GIT_STATE.status || {};
   const groups = GIT_STATE.groups || [];
@@ -24164,7 +24206,7 @@ function _gitGraphRow(row, width, repo) {
     .map(r => '<span class="gitref">' + esc(String(r).replace(/^HEAD -> /, "")) + "</span>").join("");
   return '<div class="gitgrow' + (sel ? " sel" : "") + '" data-sha="'
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
-    + '" title="' + _attr(c.sha) + " — " + _attr(c.subject || "") + '">'
+    + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "")) + '">'
     + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + svg
     + '<span class="gitgsub">' + esc(c.subject || "") + "</span>" + refs
     + '<span class="gitgmeta">' + esc(c.short || "") + " · " + esc(String(c.date || "").slice(5, 10))
@@ -24177,7 +24219,7 @@ function _gitGraphRow(row, width, repo) {
 function _gitCommitRow(c, glyph, repo) {
   const subj = c.subject || "(no subject)";
   return '<div class="gitrow gitgrow" data-sha="' + _attr(c.sha || c.short || "")
-    + '" data-repo="' + _attr(repo || _gitRepo()) + '" title="'
+    + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-label="'
     + _attr(subj + " — " + (c.author || "") + (c.date ? " · " + c.date : "")) + '">'
     + '<span class="gitchip git-sync-chip" aria-hidden="true">' + glyph + "</span>"
     + '<span class="gitname">' + esc(subj) + "</span>"
@@ -24245,7 +24287,111 @@ function _gitGraphHtml(g) {
   }
   return html + "</div>";
 }
+/* The commit HOVER CARD: the whole message (subject + body), its author, date,
+   short sha and refs, in the panel's own tokens. A native `title` shows one plain
+   line — the operator asked for the full text, "with nice graphics". ONE node,
+   pointer-events:none, flipped when it would leave the viewport. */
+let _gitTipTimer = null;
+function _gitTipEl() {
+  let t = $("gitTip");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "gitTip"; t.className = "gittip"; t.hidden = true;
+    t.setAttribute("role", "tooltip");
+    document.body.appendChild(t);
+  }
+  return t;
+}
+function _gitTipHide() {
+  if (_gitTipTimer) { clearTimeout(_gitTipTimer); _gitTipTimer = null; }
+  const t = $("gitTip"); if (t) t.hidden = true;
+}
+/* Relative age ("5 minutes ago") from a git ISO date — Trae reads the commit card
+   that way; the absolute date rides in parentheses beside it. */
+function _gitRel(iso) {
+  const t = Date.parse(iso || "");
+  if (!isFinite(t)) return "";
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 45) return "just now";
+  if (s < 3600) { const m = Math.round(s / 60); return m + (m === 1 ? " minute ago" : " minutes ago"); }
+  if (s < 86400) { const h = Math.round(s / 3600); return h + (h === 1 ? " hour ago" : " hours ago"); }
+  if (s < 2592000) { const d = Math.round(s / 86400); return d + (d === 1 ? " day ago" : " days ago"); }
+  const mo = Math.round(s / 2592000); return mo + (mo === 1 ? " month ago" : " months ago");
+}
+/* The absolute stamp in Trae's shape: "November 28, 2026 at 8:27 PM". */
+function _gitAbs(iso) {
+  const t = Date.parse(iso || "");
+  if (!isFinite(t)) return "";
+  try {
+    return new Date(t).toLocaleString(undefined,
+      { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  } catch (e) { return String(iso).slice(0, 16).replace("T", " "); }
+}
+function _gitInitials(name) {
+  const n = String(name || "").trim();
+  if (!n) return "?";
+  const parts = n.split(/[\s._-]+/).filter(Boolean);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : n.slice(0, 2)).toUpperCase();
+}
+function _gitTipShow(ev, row) {
+  const t = _gitTipEl();
+  const sha = row.dataset.sha || "";
+  const c = (GIT_STATE.bySha || {})[sha] || null;
+  const subjEl = row.querySelector(".gitgsub");
+  const subject = (c && c.subject) || (subjEl && subjEl.textContent) || sha;
+  const body = (c && c.body) || "";
+  const author = (c && c.author) || "";
+  const iso = (c && c.date) || "";
+  const short = (c && c.short) || (sha ? sha.slice(0, 7) : "");
+  const rel = _gitRel(iso), abs = _gitAbs(iso);
+  const refs = ((c && c.refs) || [])
+    .map(r => '<span class="gitref">' + esc(String(r).replace(/^HEAD -> /, "")) + "</span>").join("");
+  const when = rel
+    ? rel + (abs ? ' <span class="gittip-abs">(' + esc(abs) + ")</span>" : "")
+    : esc(abs);
+  const head = (author
+      ? '<span class="gittip-av" aria-hidden="true">' + esc(_gitInitials(author)) + "</span>"
+        + '<span class="gittip-author">' + esc(author) + "</span>"
+      : "")
+    + (when ? '<span class="gittip-when">' + when + "</span>" : "");
+  t.innerHTML =
+      '<div class="gittip-head">' + head + "</div>"
+    + '<div class="gittip-sub">' + esc(subject) + "</div>"
+    + (body ? '<div class="gittip-body">' + esc(body) + "</div>" : "")
+    + (refs ? '<div class="gittip-refs">' + refs + "</div>" : "")
+    + (short ? '<div class="gittip-foot"><code>' + esc(short) + "</code></div>" : "");
+  t.hidden = false;
+  // Fit ALWAYS inside the viewport. The app runs its root in a CSS `zoom` (JAG-359):
+  // `style.left/top` are LAYOUT px while clientX/Y + innerWidth/Height are VISUAL px,
+  // so divide the viewport and the anchor by the zoom and clamp in layout px — the same
+  // contract as `_placeMenu`. The old code mixed the two spaces, so at any zoom ≠ 1 the
+  // card landed off-screen ("va sotto il fuori bordo della pagina e non si vede").
+  const z = _uiZoom();
+  const vw = window.innerWidth / z, vh = window.innerHeight / z;
+  t.style.maxWidth = Math.min(520, vw - 24) + "px";
+  const bodyEl = t.querySelector(".gittip-body");
+  let w = t.offsetWidth, h = t.offsetHeight;   // layout px, unaffected by CSS zoom
+  if (h > vh - 16 && bodyEl) {                  // a long body shrinks to what fits
+    const cur = bodyEl.offsetHeight || 0;
+    bodyEl.style.maxHeight = Math.max(48, cur - (h - (vh - 16))) + "px";
+    w = t.offsetWidth; h = t.offsetHeight;
+  }
+  const cx = (ev.clientX || 0) / z, cy = (ev.clientY || 0) / z;
+  let left = cx + 16, top = cy + 18;
+  if (left + w > vw - 8) left = cx - w - 16;    // flip to the cursor's left
+  if (top + h > vh - 8) top = cy - h - 18;      // flip above the cursor
+  left = Math.max(8, Math.min(left, vw - w - 8));
+  top = Math.max(8, Math.min(top, vh - h - 8));
+  t.style.left = Math.round(left) + "px";
+  t.style.top = Math.round(top) + "px";
+}
 function _gitWire(p) {
+  // The hover card must not survive a re-render or a scroll of its list.
+  if (!p._gitTipBound) {
+    p._gitTipBound = true;
+    p.addEventListener("scroll", _gitTipHide, true);
+    window.addEventListener("scroll", _gitTipHide, true);
+  }
   // The section's open/closed state survives a re-render and a reload (one key).
   Array.from(p.querySelectorAll("details[data-git-sec]")).forEach(d => {
     d.addEventListener("toggle", () => {
@@ -24294,6 +24440,13 @@ function _gitWire(p) {
   // A commit row opens ITS files; a file row opens the diff of that commit.
   Array.from(p.querySelectorAll(".gitgrow")).forEach(row => {
     const sha = row.dataset.sha, repo = row.dataset.repo || _gitRepo();
+    // Hover: the full commit message after a short dwell (the native title is one
+    // plain line); the card never takes the pointer, so a click still toggles.
+    row.addEventListener("mouseenter", ev => {
+      _gitTipHide();
+      _gitTipTimer = setTimeout(() => _gitTipShow(ev, row), 220);
+    });
+    row.addEventListener("mouseleave", _gitTipHide);
     const toggle = async () => {
       if (GIT_STATE.sha === sha) {
         GIT_STATE.sha = null; GIT_STATE.shaRepo = null; GIT_STATE.files = null; _gitRender(); return;

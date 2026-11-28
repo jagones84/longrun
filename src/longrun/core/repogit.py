@@ -613,26 +613,33 @@ def commit_scope(repo):
 # ------------------------------------------------------------------------ log
 
 def log(repo, limit=MAX_LOG):
-    """The last `limit` commits with their parents (enough to draw a graph)."""
+    """The last `limit` commits with their parents and their FULL message.
+
+    `body` is the rest of the message after the subject (`%b`): the panel's hover
+    card shows what a commit actually says, not only its first line. A record ends
+    with `\\x1e` because a multi-line body cannot be parsed line by line.
+    """
     n = max(1, min(_int(limit, MAX_LOG) or MAX_LOG, MAX_LOG))
     r = _run(repo, ["log", "-n", str(n), "--date-order",
-                    "--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%aI%x1f%s%x1f%D"])
+                    "--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%aI%x1f%s%x1f%D%x1f%b%x1e"])
     if not r["ok"]:
         text = (r["err"] or "") + (r["out"] or "")
         if "does not have any commits" in text or "unknown revision" in text:
             return {"ok": True, "commits": [], "empty": True}
         return {"ok": False, "commits": [], "error": r["err"] or "git log failed"}
     commits = []
-    for line in (r["out"] or "").splitlines():
-        bits = line.split("\x1f")
-        if len(bits) != 7:
+    for rec in (r["out"] or "").split("\x1e"):
+        bits = rec.strip("\n").split("\x1f")
+        if len(bits) < 7:
             continue
-        sha, short, parents, author, date, subject, refs = bits
+        sha, short, parents, author, date, subject, refs = bits[:7]
+        body = (bits[7] if len(bits) > 7 else "").strip("\n")
         commits.append({
             "sha": sha, "short": short,
             "parents": [p[:7] for p in parents.split() if p],
             "author": author, "date": date, "subject": subject,
             "refs": [t.strip() for t in refs.split(",") if t.strip()],
+            "body": body[:2000],
         })
     return {"ok": True, "commits": commits}
 

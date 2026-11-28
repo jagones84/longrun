@@ -1129,9 +1129,23 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   split caret (Commit · Commit (Amend) · Commit & Push · Commit & Sync), Amend, the branch
   picker with create/switch, the recent-tag list, and Fetch/Pull (**fast-forward only** — a
   diverged branch is refused and reported, never merged)/Push — plus the **Graph**: the
-  history is ALWAYS in the panel (collapsible, not only in the expanded window), a commit
-  row expands the FILES it changed nested under it, and a file row opens the diff window
-  for that commit.
+   history is ALWAYS in the panel (collapsible, not only in the expanded window), drawn as a
+    GitLens-style lane graph: one column per live branch (SHORT sha on both sides — parents
+    arrive as 7 chars), the first parent keeps its column, a merge opens a new column with an
+    outgoing curve from its dot, a branch that merged back converges INTO the dot (incoming
+    curve, never a line under the commit it reached), and the dot carries its own column's
+    colour (6-lane palette, 12px columns); a linear history is ONE line, like `git log
+    --graph`; with several repositories ticked each checkout gets its
+    OWN collapsible Graph block (and its own fetch of `log`/`tags`), a commit row expands the
+    FILES it changed nested under it, and a file row opens the diff window for that commit. The
+    group head carries the verb ICONS (fetch · pull · push · amend · reload) plus a "…" menu with
+    the bulk acts (stage all, discard all, copy path, open folder); the icon buttons pin a 24px
+    box and a 15px glyph so `#inspector button.ghost`'s padding cannot crush them. Hovering a
+    commit row opens a Trae-shaped card (`#gitTip`, `_gitTipShow`) with the WHOLE message —
+    subject + full body from `repogit.log`'s `%b`, the author avatar, "5 minutes ago (Nov 28,
+    2026 at 8:14 PM)" (`_gitRel` + `_gitAbs`), the refs and the short sha; it is a body-level
+    `pointer-events:none` node positioned in the app's CSS-zoom space (`_uiZoom`, like
+    `_placeMenu`) and clamped fully inside the viewport, so it never lands under a border.
   Every handler resolves the repository from the SESSION workspace (`_git_target`) and
   an explicit `repo=` is FENCED to a root inside it (the commit-message gatherer re-fences
   it too); an agent's `shell.exec` cannot reach `/api/git/*`.
