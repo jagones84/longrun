@@ -144,6 +144,7 @@ _TG_ONLY_DOCS = (
     ("stop", "abort the running turn"),
     ("help", "list the commands and the current toggles"),
     ("todo", "list this chat's todos — status and justifications"),
+    ("git", "source control: status · log · repos · diff <path>"),
 )
 
 
@@ -539,7 +540,7 @@ def _handle_callback(cq):
 #: the Longrun session), so they are handled here and never reach the shared
 #: catalogue or a model turn. `/models`, `/plan`, `/status`, … stay in the ONE
 #: catalogue (`core.slash.BUILTINS`) exactly like the WebUI.
-TG_ONLY = ("think", "reason", "verbose", "help", "stop", "todo")
+TG_ONLY = ("think", "reason", "verbose", "help", "stop", "todo", "git")
 
 
 def _rest(text):
@@ -622,6 +623,13 @@ def _handle_tg_only(chat_id, token, arg):
         # collapsible evidence) instead of the prompt's dense block.
         _reply(chat_id, _fmt_todos(binding.SESSION_ID), parse_mode="HTML")
         return
+    if token == "git":
+        # 2026-11-29 (operator: *"su telegram la parte git source control come la
+        # visualizzo?"*): the Source Control panel as text. Answers from the panel's
+        # OWN backend (`api_v02.git_*` → `repogit`), so there is no second git reader
+        # and no token round trip — the reply is the same data the inspector shows.
+        _tg_git(chat_id, arg)
+        return
     doc = binding.load()
     current = binding.prefs(doc)
     value = _parse_bool(arg, not current.get(token))
@@ -644,6 +652,168 @@ def _handle_tg_only(chat_id, token, arg):
     _reply(chat_id, text, parse_mode="HTML")
 
 
+def _tg_ago(iso):
+    """A short relative age for a commit card ("3h ago"); the raw date on failure."""
+    try:
+        from datetime import datetime, timezone
+        t = datetime.fromisoformat(str(iso or "").replace("Z", "+00:00"))
+        s = max(0, int((datetime.now(timezone.utc) - t.astimezone(timezone.utc)).total_seconds()))
+    except Exception:  # noqa: BLE001 — a date must never break the reply
+        return str(iso or "")[:16].replace("T", " ")
+    if s >= 86400:
+        return "%dd ago" % (s // 86400)
+    if s >= 3600:
+        return "%dh ago" % (s // 3600)
+    if s >= 60:
+        return "%dm ago" % (s // 60)
+    return "just now"
+
+
+def _tg_git(chat_id, arg):
+    """`/git [status|log [n]|repos|diff <path>]` — the Source Control panel as text.
+
+    Reads the SAME backend the inspector does (`api_v02.git_repos/status/log/diff` →
+    `repogit`), scoped to the bound Telegram session's workspace, so the phone sees the
+    checkout the agent is actually working in. Read-only on purpose: stage/commit/push
+    stay in the panel (one place takes write decisions).
+    """
+    from longrun.core import api_v02 as A
+    sid = binding.SESSION_ID
+    words = str(arg or "").split(None, 1)
+    verb = (words[0].strip().lower() if words else "")
+    rest = words[1].strip() if len(words) > 1 else ""
+    try:
+        repos = A.git_repos({"session": sid}) or {}
+        rows = repos.get("repos") or []
+        ws = str(repos.get("workspace") or "")
+        if not rows:
+            _reply(chat_id, "📂 no git repository in this workspace:\n<code>%s</code>"
+                   % html.escape(ws or "?"), parse_mode="HTML")
+            return
+        primary = rows[0]
+        repo = str(primary.get("path") or "")
+        name = html.escape(str(primary.get("name") or os.path.basename(repo) or repo))
+
+        if verb in ("repos", "repo"):
+            out = ["📚 <b>Repositories</b> <i>%d</i>" % len(rows)]
+            for r in rows[:12]:
+                c = r.get("counts") or {}
+                n = sum(int(c.get(k) or 0) for k in
+                        ("staged", "unstaged", "untracked", "conflicted"))
+                tail = (" · %d change(s)" % n) if n else " · clean"
+                out.append("• <b>%s</b>%s — <code>%s</code>%s%s%s" % (
+                    html.escape(str(r.get("name") or "")),
+                    "" if r.get("nested") else " <i>(workspace)</i>",
+                    html.escape(str(r.get("branch") or "?")),
+                    (" · ↑%d" % r["ahead"]) if r.get("ahead") else "",
+                    (" · ↓%d" % r["behind"]) if r.get("behind") else "", tail))
+            _reply(chat_id, "\n".join(out), parse_mode="HTML")
+            return
+
+        if verb == "log":
+            n = int(rest) if rest.isdigit() else 10
+            d = A.git_log({"session": sid, "repo": repo,
+                           "limit": str(max(1, min(30, n)))}) or {}
+            cs = d.get("commits") or []
+            if not cs:
+                _reply(chat_id, "no commits in <code>%s</code>" % name, parse_mode="HTML")
+                return
+            out = ["🧾 <b>Last %d commit(s)</b> · <code>%s</code>" % (len(cs), name)]
+            for c in cs:
+                out.append("<code>%s</code> %s\n<i>%s · %s</i>" % (
+                    html.escape(str(c.get("short") or "")),
+                    html.escape(str(c.get("subject") or "")),
+                    html.escape(str(c.get("author") or "")),
+                    html.escape(_tg_ago(c.get("date")))))
+            _reply(chat_id, "\n".join(out), parse_mode="HTML")
+            return
+
+        if verb == "diff":
+            if not rest:
+                st = A.git_status({"session": sid, "repo": repo}) or {}
+                names = []
+                for grp in ("staged", "unstaged", "untracked", "conflicted"):
+                    for f in (st.get(grp) or []):
+                        names.append("• <code>%s</code> +%s −%s" % (
+                            html.escape(str(f.get("path") or "")),
+                            f.get("add", 0), f.get("del", 0)))
+                if not names:
+                    _reply(chat_id, "✅ working tree clean in <code>%s</code>" % name,
+                           parse_mode="HTML")
+                    return
+                body = "\n".join(names[:30]) + ("\n⋯ %d more" % (len(names) - 30)
+                                                if len(names) > 30 else "")
+                _reply(chat_id, "🪵 <b>Changed files</b> · <code>%s</code>\n%s\n\n"
+                       "<i>/git diff &lt;path&gt; reads one</i>" % (name, body),
+                       parse_mode="HTML")
+                return
+            d = A.git_diff({"session": sid, "repo": repo, "path": rest}) or {}
+            if not d.get("ok"):
+                _reply(chat_id, "⚠️ %s" % html.escape(str(d.get("error") or "diff failed")))
+                return
+            out = ["🪵 <b>%s</b> · +%s −%s" % (html.escape(rest), d.get("add", 0),
+                                               d.get("del", 0))]
+            shown = 0
+            for r in (d.get("rows") or []):
+                if shown >= 24:
+                    out.append("<i>⋯ rows cut — open the diff in the WebUI</i>")
+                    break
+                t = r.get("t")
+                if t == "skip":
+                    out.append("<i>⋯ %d unchanged</i>" % int(r.get("n") or 0))
+                    shown += 1
+                    continue
+                left = str(r.get("l") or "").strip()
+                right = str(r.get("r") or "").strip()
+                if t == "add":
+                    line = "+ " + right
+                elif t == "del":
+                    line = "− " + left
+                elif t == "chg":
+                    line = "~ " + left[:60] + ((" → " + right[:60]) if right else "")
+                else:
+                    continue
+                out.append("<pre>%s</pre>" % html.escape(line[:160]))
+                shown += 1
+            _reply(chat_id, "\n".join(out), parse_mode="HTML")
+            return
+
+        # default: status of the primary checkout (the inspector's own card)
+        st = A.git_status({"session": sid, "repo": repo}) or {}
+        c = st.get("counts") or {}
+        head = "🌿 <b>%s</b> · <code>%s</code>" % (name, html.escape(str(st.get("branch") or "?")))
+        meta = []
+        if st.get("upstream"):
+            meta.append("upstream <code>%s</code>" % html.escape(str(st["upstream"])))
+        if st.get("ahead"):
+            meta.append("↑%d to push" % st["ahead"])
+        if st.get("behind"):
+            meta.append("↓%d to pull" % st["behind"])
+        counts = " · ".join("%d %s" % (int(c.get(k) or 0), lbl) for k, lbl in
+                            (("staged", "staged"), ("unstaged", "unstaged"),
+                             ("untracked", "untracked"), ("conflicted", "conflicted"))
+                            if int(c.get(k) or 0))
+        out = [head]
+        if meta:
+            out.append("<i>%s</i>" % " · ".join(meta))
+        out.append(("<b>%s</b>" % counts) if counts else "✅ clean")
+        files = []
+        for grp in ("staged", "unstaged", "untracked", "conflicted"):
+            for f in (st.get(grp) or []):
+                files.append("• <code>%s</code> +%s −%s" % (
+                    html.escape(str(f.get("path") or "")), f.get("add", 0), f.get("del", 0)))
+        if files:
+            out.extend(files[:12])
+            if len(files) > 12:
+                out.append("⋯ %d more" % (len(files) - 12))
+        if len(rows) > 1:
+            out.append("<i>%d repositories in this workspace · /git repos</i>" % len(rows))
+        out.append("<i>/git log · /git diff &lt;path&gt;</i>")
+        _reply(chat_id, "\n".join(out), parse_mode="HTML")
+    except Exception as exc:  # noqa: BLE001 — a git hiccup is one chat message
+        _reply(chat_id, "⚠️ /git failed: %s" % html.escape(str(exc)))
+
+
 def _help_text():
     """`/help` — the command list as a readable card (grouped, one block per kind)."""
     ids = [str(e.get("id")) for e in slash.catalogue()]
@@ -657,6 +827,7 @@ def _help_text():
             "/verbose %s — relay tool calls and harness messages\n"
             "/stop — abort the running turn\n"
             "/todo — this chat's todos (status + justification)\n"
+            "/git [status|log [n]|repos|diff &lt;path&gt;] — Source Control as text\n"
             "/help — this card\n\n"
             "<b>Menus</b>\n"
             "/skills [keyword] — browse/search the skills, then ▶️ use one\n"

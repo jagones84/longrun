@@ -1139,8 +1139,12 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
 - **Source Control** (`core/repogit.py`, `/api/git/*`) — the built-in git panel in the
   Sessions rail, Trae's anatomy in three collapsible sections — **Changes** on top (the
   act), then **Repositories**, then **Graph**:
-  a **Repositories** list of every checkout the workspace holds (the harness one plus
+  a **Repositories** list of every checkout that workspace holds (its OWN repository plus
   the NESTED ones, e.g. `src/Matrix`) with a CHECKBOX per row, branch/ahead/change-count;
+  the harness checkout is listed only as a FALLBACK, when the workspace holds no repository of
+  its own (a scratch folder, no session) — never beside another tree's repo, so switching
+  session/workspace moves the panel entirely (`_gitForget` on a session switch,
+  `_gitForgetSession` on a workspace change, both then reload when the panel is open);
    ticking several checkboxes renders one Changes group per checkout (each naming its own
     repository, its own commit box and its own nested collapsible **Changes N** with the file
     rows), the unticked row's click selects that one alone, and the FIRST ticked one feeds the
@@ -1176,8 +1180,13 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
     commit row opens a Trae-shaped card (`#gitTip`, `_gitTipShow`) with the WHOLE message —
     subject + full body from `repogit.log`'s `%b`, the author avatar, "5 minutes ago (Nov 28,
     2026 at 8:14 PM)" (`_gitRel` + `_gitAbs`), the refs and the short sha; it is a body-level
-    `pointer-events:none` node positioned in the app's CSS-zoom space (`_uiZoom`, like
-    `_placeMenu`) and clamped fully inside the viewport, so it never lands under a border.
+    `pointer-events:auto` POPOVER positioned in the app's CSS-zoom space (`_uiZoom`, like
+    `_placeMenu`) and clamped fully inside the viewport, so it never lands under a border. The
+    body is a scroll area (wheel scrolls it and it never closes while the pointer is over the
+    card: leaving the row only SCHEDULES the hide, `_gitTipHideSoon`, 180 ms grace); on a phone
+    there is no hover, so a 420 ms long press opens it (`row.dataset.tiplock`) and the finger
+    can scroll the card without dismissing it — a quick tap still toggles the commit, and a
+    tap outside closes the card.
   Every handler resolves the repository from the SESSION workspace (`_git_target`) and
   an explicit `repo=` is FENCED to a root inside it (the commit-message gatherer re-fences
   it too); an agent's `shell.exec` cannot reach `/api/git/*`.
@@ -1241,7 +1250,13 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   `/todo`
   (Telegram-only) lists every CURRENT task-graph node with its status and justification
   (`taskgraph.plan_nodes` + `threads.why_text` — the prompt formatter `render_todos`
-  stays model-facing), so it never leaks into the shared catalogue. Every command that
+  stays model-facing), so it never leaks into the shared catalogue. `/git [status|log [n]|
+  repos|diff <path>]` (Telegram-only) is the Source Control panel as text: it calls the SAME
+  handlers the inspector calls (`api_v02.git_repos/git_status/git_log/git_diff` → `repogit`),
+  scoped to the bound session's workspace, so the phone shows the checkout the agent works in —
+  branch/ahead/behind + change counts, the last commits with a relative age, the repositories
+  list, or one file's diff (cuts at 24 rows and says so); read-only on purpose (stage/commit/
+  push stay in the panel, one place takes write decisions). Every command that
   produces structure is sent as Telegram HTML (`<b>` headers, `<code>` ids/values,
   `<pre>` for tool I/O and `<blockquote expandable>` for a long justification, which the
   client collapses behind "show more"); a body with no markup stays plain text and an
