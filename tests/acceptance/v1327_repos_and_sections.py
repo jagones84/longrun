@@ -266,6 +266,84 @@ check("ui: the signed-inline script PARSES (the freeze was a quote typo)",
                                         "v504_webui_script_balance.py"),
                            encoding="utf-8").read())
 
+# --- 6. the lane layout, EXECUTED (a merge opens its column, a linear run stays 1) ---
+# The operator: *"nel caso di merge di diversi branch successivi la grafica la voglio
+# vedere così"* (GitLens). The algorithm is JS, so it is run for real: the two
+# functions are lifted from `index.html` and fed a linear, a merge and a nested-merge
+# history; a wrong lane (the old full-sha key) drew four parallel lines.
+import json          # noqa: E402
+import shutil        # noqa: E402
+
+if shutil.which("node"):
+    _js = r"""
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+function grab(name) {
+  const i = src.indexOf("function " + name + "(");
+  if (i < 0) throw new Error("missing " + name);
+  let d = 0, j = src.indexOf("{", i);
+  for (let k = j; k < src.length; k++) {
+    if (src[k] === "{") d++;
+    else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
+  }
+}
+const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_COLORS = 6;
+const GIT_STATE = { sha: null };
+function esc(s) { return String(s == null ? "" : s); }
+function _attr(s) { return esc(s); }
+eval(grab("_gitLanes"));
+eval(grab("_gitGraphRow"));
+const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40),
+      D = "d".repeat(40), M = "1".repeat(40), M2 = "2".repeat(40);
+const mk = (sha, parents) => ({ sha: sha, short: sha.slice(0, 7),
+  parents: parents.map(p => p.slice(0, 7)), subject: "s", date: "2026-11-28", refs: [] });
+const cases = {
+  linear: [mk(A, [B]), mk(B, [C]), mk(C, [])],
+  merge: [mk(M, [A, B]), mk(A, [C]), mk(B, [C]), mk(C, [])],
+  nested: [mk(M2, [M, D]), mk(M, [A, B]), mk(D, [C]), mk(A, [C]), mk(B, [C]), mk(C, [])],
+};
+const out = {};
+for (const k in cases) {
+  const l = _gitLanes(cases[k], 6);
+  out[k] = { width: l.width, rows: l.rows.map(r => ({ lane: r.lane, curves: r.curves,
+    incoming: r.incoming })) };
+}
+out.svg = _gitGraphRow(_gitLanes(cases.merge, 6).rows[0], 2, "/r").split("</svg>")[0];
+console.log(JSON.stringify(out));
+"""
+    _jsfile = os.path.join(TMP, "lanes.js")
+    with open(_jsfile, "w", encoding="utf-8") as f:
+        f.write(_js)
+    _p = subprocess.run(["node", _jsfile, os.path.join(REPO, "webui", "index.html")],
+                        capture_output=True, text=True, timeout=60)
+    try:
+        L = json.loads(_p.stdout.strip() or "{}")
+    except ValueError:
+        L = {}
+    check("lanes: the algorithm runs", bool(L), (_p.stderr or _p.stdout)[:200])
+    check("lanes: a linear history is ONE column",
+          L.get("linear", {}).get("width") == 1
+          and all(r["lane"] == 0 and not r["curves"] for r in L["linear"]["rows"]),
+          str(L.get("linear"))[:160])
+    _m = L.get("merge", {})
+    check("lanes: a merge opens a SECOND column at its dot",
+          _m.get("width") == 2 and _m.get("rows", [{}])[0].get("curves") == [1],
+          str(_m)[:200])
+    check("lanes: the merged branch CONVERGES into the shared parent (no line under it)",
+          _m.get("rows", [{}])[-1].get("incoming") == [1],
+          str(_m.get("rows", [])[-1:]))
+    check("lanes: successive merges open three columns and close both",
+          L.get("nested", {}).get("width") == 3
+          and L["nested"]["rows"][-1].get("incoming") == [1, 2],
+          str(L.get("nested", {}).get("rows", [])[-1:]))
+    _svg = L.get("svg", "")
+    check("lanes: the row paints the first parent down and the merge curve to its column",
+          'class="gl gl-0" x1="8" y1="13" x2="8" y2="26"' in _svg
+          and 'class="gl gl-1" d="M8 13' in _svg
+          and 'class="gd gd-0"' in _svg, _svg[:220])
+else:
+    print("SKIP lanes: node is not installed (the JS check cannot run here)")
+
 failed = [i for i, ok in enumerate(results) if not ok]
 print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
 sys.exit(1 if failed else 0)
