@@ -149,6 +149,11 @@ class BotClient:
             params["parse_mode"] = str(parse_mode)
         return self.call("editMessageText", params)
 
+    def delete_message(self, chat_id, message_id):
+        """Remove one of our own messages (needed to re-order a turn's output)."""
+        return self.call("deleteMessage", {"chat_id": chat_id,
+                                           "message_id": int(message_id)})
+
     def send_chat_action(self, chat_id, action="typing"):
         return self.call("sendChatAction", {"chat_id": chat_id, "action": action})
 

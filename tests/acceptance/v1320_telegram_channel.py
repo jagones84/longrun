@@ -126,6 +126,9 @@ class FakeClient:
                          message_id=message_id, text=text,
                          reply_markup=keyboard or None, parse_mode=parse_mode)
 
+    def delete_message(self, chat_id, message_id):
+        return self._rec("deleteMessage", chat_id=chat_id, message_id=message_id)
+
     def send_chat_action(self, chat_id, action="typing"):
         return self._rec("sendChatAction", chat_id=chat_id)
 
@@ -1159,6 +1162,47 @@ _v13 = [str(p.get("text")) for m, p in channel._client.calls
 check("V13 a huge live answer respects max_message_chars",
       _v13 and max(len(t) for t in _v13) <= 4000
       and all(t.count("<b>") == t.count("</b>") for t in _v13), len(_v13[-1]) if _v13 else 0)
+channel._live["obj"] = None
+channel._client = None
+
+# ---- X: chronological order — the answer lands AFTER its tool cards ----------
+# 2026-11-29 (operator: "the messages tool call … appear not in chronological order,
+# the final response is retained mid-through"). The live placeholder is sent BEFORE
+# the first tool card, and Telegram orders messages by creation; editing it in place
+# left the answer ABOVE the cards of its own turn. With anything relayed, finish()
+# drops the placeholder and re-sends the answer, so it is the LAST message.
+channel._client = FakeClient()
+_x = channel._Live(9)
+_x.verbose = True
+_placeholder = _x.message_id
+_x.relay_tool({"kind": "tool.call", "tool": "shell.exec", "args": {"command": "ls"}})
+_card = _x._open_cards["shell.exec"][0][0]
+_x.relay_tool({"kind": "tool.result", "tool": "shell.exec", "ok": True, "output": "ok"})
+_x.buf = "the final answer"
+_x.finish()
+_xcalls = channel._client.calls
+check("X1 with cards relayed, the placeholder is DELETED (never edited in place)",
+      any(m == "deleteMessage" and p.get("message_id") == _placeholder for m, p in _xcalls)
+      and not any(m == "editMessageText" and p.get("message_id") == _placeholder
+                  for m, p in _xcalls), _xcalls[-3:])
+_idx_card = [i for i, (m, p) in enumerate(_xcalls)
+             if m == "sendMessage" and "shell.exec" in str(p.get("text"))][-1]
+_idx_ans = [i for i, (m, p) in enumerate(_xcalls)
+            if m == "sendMessage" and "the final answer" in str(p.get("text"))][-1]
+check("X2 the answer is a NEW message sent AFTER the last card",
+      _idx_ans > _idx_card, (_idx_card, _idx_ans))
+check("X3 the answer text is never edited into the top placeholder",
+      not any(m == "editMessageText" and "the final answer" in str(p.get("text"))
+              for m, p in _xcalls))
+# The unchanged path: no relay ⇒ the placeholder is edited in place (no delete).
+channel._client = FakeClient()
+_y = channel._Live(9)
+_y.buf = "plain answer"
+_y.finish()
+check("X4 no relay ⇒ the placeholder is edited in place (no deleteMessage)",
+      not any(m == "deleteMessage" for m, _ in channel._client.calls)
+      and any(m == "editMessageText" and p.get("message_id") == _y.message_id
+              for m, p in channel._client.calls), channel._client.calls[-2:])
 channel._live["obj"] = None
 channel._client = None
 

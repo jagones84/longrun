@@ -1665,6 +1665,10 @@ class _Live:
         self.think_buf = ""
         #: tool name -> FIFO of (message_id, hint, args) for cards awaiting a result.
         self._open_cards: dict = {}
+        #: True once ANY tool card / harness note was sent AFTER this reply's
+        #: placeholder — Telegram orders messages by creation, so the answer must be
+        #: re-sent last (see `finish`) instead of edited into the placeholder.
+        self._relayed = False
         self.last = 0.0
         self.turn_id = None
         self.run_id = None
@@ -1795,6 +1799,7 @@ class _Live:
         try:
             res = _client.send_message(self.chat_id, text[: _max_chars()],
                                        parse_mode="HTML")
+            self._relayed = True
             return (res or {}).get("message_id")
         except Exception as exc:  # noqa: BLE001 — a relayed card is best-effort
             log.warning("telegram: card send failed (%s)", exc)
@@ -1834,6 +1839,7 @@ class _Live:
     def _send_extra(self, text):
         try:
             _client.send_message(self.chat_id, text[: _max_chars()], parse_mode="HTML")
+            self._relayed = True
         except Exception as exc:  # noqa: BLE001 — a relayed card is best-effort
             log.warning("telegram: relay card send failed (%s)", exc)
 
@@ -1872,6 +1878,18 @@ class _Live:
             log.warning("telegram: reasoning toggle ON but NO block "
                         "(reasoning=%d thinking=%d)", len(reasoning), len(thinking))
         foot = _footer_html()
+        # Order guarantee (2026-11-29, operator: "the messages tool call … appear not
+        # in chronological order, the final response is retained mid-through"). This
+        # reply's placeholder is sent BEFORE the first tool card, and Telegram orders
+        # messages by creation, so editing it in place left the answer ABOVE the cards
+        # of its own turn. When anything was relayed after it, drop the placeholder and
+        # let the answer go out as FRESH messages, so it lands LAST (the true order).
+        if self.message_id is not None and self._relayed:
+            try:
+                _client.delete_message(self.chat_id, self.message_id)
+                self.message_id = None
+            except Exception as exc:  # noqa: BLE001 — worst case, edit in place as before
+                log.warning("telegram: placeholder delete failed (%s)", exc)
         # Reserve room for the header/block so the FIRST message is never cut mid
         # tag; the answer body is split on the remaining room and every following
         # message carries plain escaped text only.
