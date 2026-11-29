@@ -129,8 +129,8 @@ bottom. The three dashed gates (`hooks gate`, `approval & policy gate`,
 `sandbox isolation`) are the points where a call can be stopped.
 
 The picture is a closed graph: every block is entered and leaves a trace, and it
-is rendered from a checked spec — the same file scales to a wall, and the spec
-behind it is `docs/diagrams/longrun-architecture.architecture.json`.
+is rendered from a checked spec — the same file scales to a wall, and the spec is
+regenerated from the code (see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §Diagrams).
 
 ---
 
