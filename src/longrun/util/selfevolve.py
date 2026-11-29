@@ -1692,16 +1692,14 @@ def _repair_md(prop):
             # Round 32: the never-recovered residue is refusals. A refusal is not
             # repaired by a later success of the same tool, so the count must not
             # be read as a verdict — the remedy above already names who acts.
-            recovery = ("**Recovered:** %d of %d — not the measure for this family: "
+            recovery = ("**Later same-tool success:** %d of %d — not the measure for this family: "
                         "the harness answered a POLICY question, so a missing later "
                         "success says the wall still stands, not that a fix failed. "
                         "The remedy above names who acts.\n\n" % (rec, cnt))
         else:
-            recovery = ("**Recovered:** %d of %d — %s.\n\n"
-                        % (rec, cnt,
-                           "a later call of the same tool succeeded in the same stage "
-                           "(a stumble, not a break)" if rec else
-                           "no later success of the same tool in the same stage"))
+            recovery = ("**Later same-tool success:** %d of %d. This counts a later "
+                        "success in the same stage; it does not verify the original operation.\n\n"
+                        % (rec, cnt))
     kind = "refusal" if prop.get("refusal") else "failure"
     # Round 38: two corpora, two units. A row that mixes session tool cards with
     # run-record steps names both, so "32 in 1 session" can never read as 32
@@ -3787,5 +3785,4 @@ def pipeline(pattern, out_dir, support=0, runner=None, promote_if_green=True,
         arch = promote(d, skills_dir=skills_dir, c=c, purpose=purpose)
     return {"ok": bool(report.get("green")), "dir": d, "verify": report,
             "archived": arch}
-
 
