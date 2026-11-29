@@ -428,7 +428,19 @@ def turn_end(sid, tok=None, publish_done=True):
         except Exception:  # noqa: BLE001 — a bookkeeping write must not break a turn
             pass
     if publish_done:
-        publish("chat.done", session=sid)
+        # IR-4: the feed's `chat.done` carries the turn duration the client reads
+        # (`_turnEnd(d.duration_s)`); it was only on the persisted meta. The bracket
+        # recorded `ts` at `turn_begin`, so compute it here (fail-open).
+        _dur = None
+        try:
+            if isinstance(cur, dict) and cur.get("ts"):
+                _dur = round(time.time() - float(cur["ts"]), 1)
+        except Exception:  # noqa: BLE001 — timing must never break a turn
+            _dur = None
+        if _dur is not None:
+            publish("chat.done", session=sid, duration_s=_dur)
+        else:
+            publish("chat.done", session=sid)
 
 
 def _release_doing_todos(sid):

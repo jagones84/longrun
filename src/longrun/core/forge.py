@@ -5070,6 +5070,18 @@ def cmd_residency(args):
     _emit(residency, out)
 
 
+def cmd_optimizerruns(args):
+    """IR-5: the optimizer's own audit trail (`optimizer_runs.jsonl`), newest LAST.
+
+    The log was write-only — nothing surfaced it. This is the CLI adapter; `[]` when
+    the optimizer never ran (a valid state, not an error).
+    """
+    from longrun.evolve import optimizer as optimizer_mod
+    rows = optimizer_mod.read_runs(getattr(args, "n", 20))
+    print(json.dumps(rows, indent=2, ensure_ascii=False))
+    sys.exit(0)
+
+
 def cmd_procedure(args):
     """Round 111 (arXiv:2611.10884): replay a procedure FSM over plain events."""
     from longrun.plan import procedure
@@ -6184,6 +6196,9 @@ def _build_parser():
         p.add_argument("--capacity", type=int, default=0, help="cache pool size in tokens"); \
         p.add_argument("--current", help="the session that reached a turn boundary"); \
         p.set_defaults(fn=cmd_residency)
+    p = sub.add_parser("optimizer"); p.add_argument("action", choices=["runs"]); \
+        p.add_argument("n", nargs="?", type=int, default=20, help="how many runs (newest last)"); \
+        p.set_defaults(fn=cmd_optimizerruns)
     p = sub.add_parser("procedure"); p.add_argument("action", choices=["run"]); \
         p.add_argument("file", nargs="?", help="JSON: {procedure, events} or a procedure spec"); \
         p.set_defaults(fn=cmd_procedure)
