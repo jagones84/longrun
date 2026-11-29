@@ -44,10 +44,24 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
 
 
-LOCAL = (r"(?:curl|wget)[^\n]*localhost[^\n]*/api/"
-         r"(jobs|agents|teams|architect|tools|settings|docs|fs|edits)")
-LOOP = (r"(?:curl|wget)[^\n]*127\.0\.0\.1[^\n]*/api/"
-        r"(jobs|agents|teams|architect|tools|settings|docs|fs|edits)")
+def _live_rule(needle):
+    """The shipped `shell.exec` deny rule containing `needle` (fail loud if gone).
+
+    2026-11-29: these constants used to be frozen literals. The live control-API guards
+    gained `|git` (2026-11-28, the Source Control panel), so `LOCAL` no longer named a
+    live rule and the C section failed with the VALIDATOR's message ("`remove` names N
+    rule(s) not in the live `deny`"), not the witness one this pin is about. Reading the
+    shipped rule keeps the pin honest and breaks loudly if the guards are renamed.
+    """
+    for p in (R.tool_spec("shell.exec") or {}).get("deny") or []:
+        if needle in p:
+            return p
+    raise SystemExit("v1144: no shell.exec deny rule contains %r — re-point this pin"
+                     % needle)
+
+
+LOCAL = _live_rule("localhost")
+LOOP = _live_rule("127\\.0\\.0\\.1")
 BROADER = r"(?:curl|wget)[^\n]*(localhost|127\.0\.0\.1)[^\n]*/api/(jobs|agents)"
 
 # ---- A) the witness oracle ---------------------------------------------------
