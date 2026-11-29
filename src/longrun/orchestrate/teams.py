@@ -280,7 +280,7 @@ class TeamRegistry:
             if aid not in t["members"]:
                 t["members"].append(aid)
             _save(d)
-            return {"ok": True, "team": dict(t)}
+            return {"ok": True, "team": dict(t), "unresolved": self._missing(t["members"])}
 
     def remove_member(self, ref, aid):
         aid = str(aid or "").strip()
@@ -308,7 +308,16 @@ class TeamRegistry:
                     out.append(a)
             t["members"] = out
             _save(d)
-            return {"ok": True, "team": dict(t)}
+            return {"ok": True, "team": dict(t), "unresolved": self._missing(out)}
+
+    @staticmethod
+    def _missing(ids):
+        """RI-1b: the member ids that name no live agent ([] on any failure)."""
+        try:
+            from longrun.agent import agents as agents_mod
+            return agents_mod.missing_refs(ids)
+        except Exception:  # noqa: BLE001 — the report must never block a membership write
+            return []
 
     def members_of(self, ref):
         t = self.get(ref)

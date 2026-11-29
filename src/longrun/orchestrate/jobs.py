@@ -708,7 +708,14 @@ class JobRegistry:
             _save(d)
         # 2026-11-20: the write response is a READ model too — it must say which
         # kind it is (`J<n>`, team job), like list/detail. Additive field only.
-        return {"ok": True, "job": readable_job(job)}
+        # RI-1b: name any worker/coordinator that does not resolve to a live agent,
+        # so the drift is visible at write time (the create itself is never blocked).
+        try:
+            from longrun.agent import agents as agents_mod
+            unresolved = agents_mod.missing_refs(list(agents) + ([coordinator] if coordinator else []))
+        except Exception:  # noqa: BLE001 — the reference report must never block a create
+            unresolved = []
+        return {"ok": True, "job": readable_job(job), "unresolved": unresolved}
 
     def update(self, jid, aim=None, coordinator=None, agents=None, deps=None,
                mode=None, blocked_by=None):
@@ -758,7 +765,13 @@ class JobRegistry:
                 elif job.get("status") == "blocked":
                     job["status"] = "created"
             _save(d)
-        return {"ok": True, "job": readable_job(job)}
+        try:
+            from longrun.agent import agents as agents_mod
+            unresolved = agents_mod.missing_refs(
+                list(job.get("agents") or []) + ([job.get("coordinator")] if job.get("coordinator") else []))
+        except Exception:  # noqa: BLE001 — the reference report must never block an edit
+            unresolved = []
+        return {"ok": True, "job": readable_job(job), "unresolved": unresolved}
 
     @staticmethod
     def _clean_blockers(d, jid, blocked_by):
