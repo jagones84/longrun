@@ -711,3 +711,26 @@ class AgentRegistry:
 
 REGISTRY = AgentRegistry()
 
+
+def missing_refs(ids):
+    """Read-only: which of ``ids`` name no live agent (the roster is the truth).
+
+    RI-1b: the orchestration layers reference agents by A-id (a job's ``agents`` and
+    ``coordinator``, a team's ``members``). The write path deliberately TOLERATES an
+    unresolved id (a job with a gone agent fails loudly at dispatch/run — v322 E1-E3),
+    so a create must never be blocked here; this only tells the caller which refs did
+    not resolve, so the drift is VISIBLE in the response instead of silent. ``[]`` on
+    any store failure — a reference check must never block a write.
+    """
+    try:
+        have = {str(r.get("id")) for r in _load()["agents"].values() if r.get("id")}
+    except Exception:  # noqa: BLE001 — a reference check must never block a write
+        return []
+    out, seen = [], set()
+    for i in (ids or ()):
+        s = str(i or "")
+        if s and s not in have and s not in seen:
+            seen.add(s)
+            out.append(s)
+    return out
+
