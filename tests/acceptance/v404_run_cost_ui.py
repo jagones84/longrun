@@ -109,8 +109,15 @@ check("C1 a single click SELECTS + focuses the agent; the constellation opens fr
       and "if (this.onPick) this.onPick(this.bySid[n.dataset.sid]);" not in ORBIT
       and re.search(r'\(a\) => \{\s*this\.tac\.open\(a, "agent"\);', ORBIT) is not None)
 check("C2 double-click still opens the agent's session in the main app",
-      "n.ondblclick = () => { if (this.onGoTo) this.onGoTo(this.bySid[n.dataset.sid]); };" in ORBIT
-      and "gotoAgent(agent){ if (!agent) return;" in ORBIT)
+      # 2026-11-29 (operator): in the hosted ORG float panel a single click opens the
+      # session too (onOpen, keepPanel=true), so the sheet-open gesture is now guarded
+      # by `!this.one`; `gotoAgent` gained a `keepPanel` argument. The CONTRACT is
+      # unchanged — a double-click routes the node's sid to `onGoTo` and `gotoAgent`
+      # navigates the deck — so pin that, not the old exact line skin.
+      re.search(r"n\.ondblclick = \(\) => \{ if \(!this\.one && this\.onGoTo\) "
+                r"this\.onGoTo\(this\.bySid\[n\.dataset\.sid\]\); \};", ORBIT) is not None
+      and re.search(r"gotoAgent\(agent(?:, keepPanel)?\)\{ if \(!agent\) return; "
+                    r"this\._deckGo\(agent\.session", ORBIT) is not None)
 check("C3 right-click opens a quick-action menu on the node",
       "n.oncontextmenu = (ev) =>" in ORBIT and 'm.className = "ctxmenu"' in ORBIT)
 check("C3b the menu is built + torn down safely",
