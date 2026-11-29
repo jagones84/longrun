@@ -53,7 +53,10 @@ check("3a the main WebUI listens for the deck's 'longrun-open-task' request",
       'd.type !== "longrun-open-task"' in HTML
       and 'addEventListener("message"' in HTML, "")
 check("3b the request returns to the Sessions sheet and focuses the task",
-      "showSessions(); } catch" in HTML and "_focusPlanNode(d.node)" in HTML, "")
+      # 2026-11-29 (operator): the handler now calls `showSessions(keepPanel)` — an ORG
+      # float-panel single click keeps the panel up — so the old `showSessions(); } catch`
+      # skin is gone; the CONTRACT is unchanged (return to Sessions + focus the node).
+      "showSessions(keepPanel)" in HTML and "_focusPlanNode(d.node)" in HTML, "")
 
 # --- 4) reverse: focus ONE task row in the Plan panel ----------------------
 check("4a _focusPlanNode opens the Plan inspector (RH panel)",
