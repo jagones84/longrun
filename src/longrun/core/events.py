@@ -43,11 +43,15 @@ _EVENTS_IDX_DDL = (
     "CREATE INDEX IF NOT EXISTS idx_events_kind_id ON events(kind, id DESC)",
     "CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)",
 )
+# IR-3 (v1342): `error` is the run's durable failure note. A `graph.error` whose
+# payload names a run is written here by `publish` (the ONE choke point), so a
+# failed plan survives the events log's PRUNING and `runs trace` can show it.
 _RUNS_DDL = """CREATE TABLE IF NOT EXISTS runs (
             id TEXT PRIMARY KEY, kind TEXT NOT NULL, goal TEXT,
             model TEXT, ts REAL NOT NULL, tokens_in INTEGER DEFAULT 0,
             tokens_out INTEGER DEFAULT 0, cost_usd REAL DEFAULT 0.0,
-            status TEXT DEFAULT 'running', spans TEXT DEFAULT '[]')"""
+            status TEXT DEFAULT 'running', spans TEXT DEFAULT '[]',
+            error TEXT)"""
 
 
 def _connect_events():
@@ -77,6 +81,14 @@ def _connect_events():
         for idx_sql in _EVENTS_IDX_DDL:
             conn.execute(idx_sql)
         conn.execute(_RUNS_DDL)
+        # IR-3 (v1342): a `runs` table created before this revision lacks `error`.
+        # `CREATE TABLE IF NOT EXISTS` never alters it, so add the column here.
+        try:
+            _cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
+            if "error" not in _cols:
+                conn.execute("ALTER TABLE runs ADD COLUMN error TEXT")
+        except sqlite3.DatabaseError:
+            pass
         conn.execute("CREATE TABLE IF NOT EXISTS event_replay_metadata "
                      "(key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
         conn.commit()
@@ -337,6 +349,15 @@ def publish(kind, **data):
         with _db_lock:
             cur = db().execute("INSERT INTO events(ts, kind, data) VALUES(?,?,?)",
                                (ts, kind, json.dumps(data, ensure_ascii=False)))
+            # IR-3 (v1342): a `graph.error` that names a run also lands on the run
+            # record — the events log is a pruned replay buffer, the run row is the
+            # durable home. One write path, so no emit site and no consumer changes.
+            if kind == "graph.error" and data.get("run"):
+                try:
+                    db().execute("UPDATE runs SET error=? WHERE id=?",
+                                 (str(data.get("error") or "")[:2000], str(data["run"])))
+                except sqlite3.Error:
+                    pass
             db().commit()
         _feed_seq = cur.lastrowid
         event = {"id": _feed_seq, "ts": ts, "kind": kind, **data}

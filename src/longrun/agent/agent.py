@@ -8202,7 +8202,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             sess.setdefault("messages", []).extend(_extra)
             save_session(sess)
     except Exception as _exc:  # noqa: BLE001 — persistence must never break a turn
-        publish("graph.error", kind="transcript.persist", error=str(_exc))
+        # IR-3 (v1342): `kind` is `publish`'s OWN positional arg — passing it here
+        # raised `TypeError: publish() got multiple values for argument 'kind'`,
+        # so this documented emit never produced an event. The marker is `what`.
+        publish("graph.error", what="transcript.persist", error=str(_exc))
     # 2026-11-16 (operator): "each chat context status shall be visible in the sessions
     # webui even if not the active one". The router's real prompt_tokens of the LAST
     # request IS what this turn carried; the budget belongs to the model that served it.
@@ -8786,7 +8789,7 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
         term = "error"
         summary = "agent crashed: %s" % _exc
         try:
-            publish("graph.error", run=trace.id, kind="agent.crash", error=str(_exc))
+            publish("graph.error", run=trace.id, what="agent.crash", error=str(_exc))
         except Exception:
             pass
         on_event("agent.finish", summary=summary)
