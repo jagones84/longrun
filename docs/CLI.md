@@ -404,6 +404,23 @@ It joins the shipped graph checkers (`tool_graph`, `intent_audit`, `skill_cfi`,
 names an orphan edge, an undeclared `dep` cycle, or a dead blocker. The same census
 is the `topology` field of `GET /api/orbit/constellation`.
 
+**`refcheck` — the reference-integrity audit (round 174).** A second LIVE group in
+this family; it reads the same three registries (through
+`harness.graph_topology.sources`) and answers a different question — does every
+reference to an agent id resolve?
+
+```bash
+python3 forge.py refcheck report     # the raw snapshot: {agents, jobs, teams} (LIVE)
+python3 forge.py refcheck audit      # exit 1 when a job/team names a missing agent
+python3 forge.py refcheck audit /tmp/registries.json
+```
+
+Where the graph census node-ifies every team member so a membership edge "has no
+orphan", this check KNOWS the roster: deleting an agent FILTERS its id out of every
+job and team silently (`orchestrate/jobs.scrub_agent`) and `jobs.create` accepts any
+id, so a job can be born pointing at an agent that does not exist. The audit names a
+`dangling-job-worker`, a `dangling-job-coordinator` and a `dangling-team-member`.
+
 **`setup` — a LOCAL command in this family.** It runs on *your* machine, not the
 server's: the workspace it touches is the caller's. `setup run PLAN.json
 [--workspace DIR] [--state DIR] [--reuse]` executes the round-106 semantic setup

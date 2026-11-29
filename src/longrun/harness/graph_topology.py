@@ -126,8 +126,14 @@ def build(graphs):
             "frontier": sorted(frontier), "truncated": capped}
 
 
-def census():
-    """The LIVE census; any store that cannot be read is simply absent."""
+def sources():
+    """The three live lists a census is built from — one store-read policy, one place.
+
+    Fail-open: a store that cannot be read contributes an empty list instead of
+    breaking a caller. `census()` and any other reader of the same registries (e.g.
+    the reference-integrity audit, `forge.py refcheck`) share this, so the accessors
+    and the tolerance policy never drift apart.
+    """
     def _safe(fn):
         try:
             return fn()
@@ -146,7 +152,13 @@ def census():
         from longrun.orchestrate import teams as _t
         return _t.REGISTRY.list().get("teams", [])
 
-    return build_from(_safe(_agents), _safe(_jobs), _safe(_teams))
+    return {"agents": _safe(_agents), "jobs": _safe(_jobs), "teams": _safe(_teams)}
+
+
+def census():
+    """The LIVE census; any store that cannot be read is simply absent."""
+    src = sources()
+    return build_from(src["agents"], src["jobs"], src["teams"])
 
 
 def _line(name, g):
