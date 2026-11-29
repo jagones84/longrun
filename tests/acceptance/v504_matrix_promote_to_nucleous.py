@@ -2,6 +2,7 @@
 """v504 — Deterministic Matrix -> Nucleous promotion, line-number diagnostics, mandatory test gate & checkbox-only policy."""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 
@@ -146,6 +147,70 @@ with tempfile.TemporaryDirectory() as tmp:
               'id="apMatrixPromote"' in html
               and "allow_matrix_promote" in html
               and "allow_matrix_promote" in api_src)
+
+        # G: The promotion is RECORDED in the checkout repo. The destination used
+        # to be committed together with the deleted, gitignored Matrix source, so
+        # every promoted file stayed untracked (git clean -fd would erase it).
+        registry.load_config = lambda reload=False: cfg_full_with_cb
+        subprocess.run(["git", "init", "-q", tmp], capture_output=True, timeout=30)
+        subprocess.run(["git", "-C", tmp, "config", "user.email", "v504@longrun.local"],
+                       capture_output=True, timeout=15)
+        subprocess.run(["git", "-C", tmp, "config", "user.name", "v504"], capture_output=True, timeout=15)
+        repo_probe = os.path.join(tmp, "src", "Matrix", "tools", "repo_probe.py")
+        with open(repo_probe, "w", encoding="utf-8") as f:
+            f.write(
+                'TOOL_SCHEMA = {"description": "promotion record probe", "type": "object", '
+                '"properties": {}}\n'
+                "def execute(args, run_id=None, subtool=None):\n"
+                '    return {"ok": True, "stdout": "probe"}\n'
+            )
+        matrix.hotload(tmp)
+        matrix.run_test(
+            "test_repo_probe.py",
+            code="from Matrix.tools import repo_probe\nassert repo_probe.execute({})['ok']\n",
+            target="tool:repo_probe",
+            repo_root=tmp,
+        )
+        prom_rec = matrix.promote_to_nucleous("tool", "repo_probe", repo_root=tmp)
+        tracked = subprocess.run(
+            ["git", "-C", tmp, "ls-files", "--", "src/longrun/tools/promoted/repo_probe.py"],
+            capture_output=True, text=True, timeout=15)
+        glog = subprocess.run(["git", "-C", tmp, "log", "--oneline"],
+                              capture_output=True, text=True, timeout=15)
+        check("G promotion commits the promoted file in the checkout repo (dst only)",
+              prom_rec.get("ok") is True
+              and (prom_rec.get("nucleous_commit") or {}).get("committed") is True
+              and bool(tracked.stdout.strip())
+              and "promoted tool:repo_probe" in glog.stdout)
+
+        # H: A copy that does not LOAD from the promoted path is refused and moved
+        # back to Matrix - "imported fine in Matrix" is not "imports in Nucleous".
+        bad_depth = os.path.join(tmp, "src", "Matrix", "tools", "bad_depth.py")
+        with open(bad_depth, "w", encoding="utf-8") as f:
+            f.write(
+                "import os\n"
+                'TOOL_SCHEMA = {"description": "loads only from Matrix", "type": "object", '
+                '"properties": {}}\n'
+                "def execute(args, run_id=None, subtool=None):\n"
+                '    return {"ok": True}\n'
+                'if os.path.sep + "promoted" + os.path.sep in os.path.abspath(__file__):\n'
+                '    raise RuntimeError("cannot load from the promoted path")\n'
+            )
+        matrix.hotload(tmp)
+        matrix.run_test(
+            "test_bad_depth.py",
+            code="from Matrix.tools import bad_depth\nassert bad_depth.execute({})['ok']\n",
+            target="tool:bad_depth",
+            repo_root=tmp,
+        )
+        prom_bad = matrix.promote_to_nucleous("tool", "bad_depth", repo_root=tmp)
+        check("H a copy that cannot load from the promoted path is refused and moved back to Matrix",
+              prom_bad.get("ok") is False
+              and "PROMOTE_UNVERIFIED" in str(prom_bad.get("error", ""))
+              and prom_bad.get("rolled_back") is True
+              and os.path.isfile(bad_depth)
+              and not os.path.exists(os.path.join(tmp, "src", "longrun", "tools", "promoted", "bad_depth.py")))
+        registry.load_config = orig_load
     finally:
         os.environ.pop("LONGRUN_MATRIX_SRC", None)
         os.environ.pop("LONGRUN_MATRIX_DOT", None)

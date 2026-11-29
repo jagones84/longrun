@@ -586,6 +586,11 @@ local Git repository — `src/Matrix/.git`, capped at 20 commits — and the Lon
 checkout ignores it, so the IDE lists Matrix as its own repository and the two
 histories never mix; the reviewed tools that ship are versioned in Nucleous under
 `src/longrun/tools/promoted/` and loaded by `core.matrix.discover_promoted_tools`.
+`matrix.promote_to_nucleous` records the promoted file in THIS checkout (the
+Matrix source is gitignored, so the destination is what can be committed), loads
+the copy once from its new path and moves it back to Matrix if it cannot import
+there, and reports any promoted file that fails to load in `matrix.status`
+(`promoted_errors`) instead of dropping it from the roster silently.
 
 - Editors may emit `matrix_tool`, `matrix_hook`, `matrix_module`, `matrix_skill`
   and `matrix_rule` candidates. They stay ephemeral.
