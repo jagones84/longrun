@@ -152,13 +152,13 @@ tests/battery_tmp.sh
 docs/archive/
 tests/legacy/
 
-# Design/research workspaces and generated diagram bundles are local artifacts:
-# keep them on disk for reference, never in the shipped repository. docs/diagrams/
-# holds DELIVERABLES only: the README figure (tracked) and the two local HTML views;
-# every JSON the generator emits lives in .archify/, never here.
+# Design/research workspaces stay local; docs/diagrams/ SHIPS its deliverables:
+# the README figure (architecture.svg) and the three interactive HTML views. The
+# generator's JSON and its scratch folder (.archify/) never ship.
 docs/superpowers/
 docs/diagrams/*
 !docs/diagrams/architecture.svg
+!docs/diagrams/*.html
 
 # Hypothesis property-test database (tests/properties).
 .hypothesis/
