@@ -330,26 +330,29 @@ class RunTrace:
 def get_run_trace(run_id):
     with _db_lock:
         row = db().execute(
-            "SELECT id, kind, goal, model, ts, tokens_in, tokens_out, cost_usd, status, spans"
+            "SELECT id, kind, goal, model, ts, tokens_in, tokens_out, cost_usd, status, spans, error"
             " FROM runs WHERE id=?", (run_id,)).fetchone()
     if not row:
         return None
     spans = json.loads(row[9])
     trace_id = next((s.get("trace_id") for s in spans if s.get("trace_id")), None)
+    # IR-3 (v1342): the run's durable failure note — a plan-graph build/persist
+    # failure recorded by `events.publish` (None when the run had no such error).
     return {"run_id": row[0], "kind": row[1], "goal": row[2], "model": row[3],
             "ts": row[4], "tokens_in": row[5], "tokens_out": row[6],
             "cost_usd": row[7], "status": row[8], "spans": spans,
             "otel": bool(trace_id), "trace_id": trace_id,
-            "manifest": read_manifest(run_id)}
+            "error": row[10], "manifest": read_manifest(run_id)}
 
 
 def runs_summary(limit=50):
     with _db_lock:
         rows = db().execute(
-            "SELECT id, kind, goal, model, ts, tokens_in, tokens_out, cost_usd, status"
+            "SELECT id, kind, goal, model, ts, tokens_in, tokens_out, cost_usd, status, error"
             " FROM runs ORDER BY ts DESC LIMIT ?", (limit,)).fetchall()
     return [{"run_id": r[0], "kind": r[1], "goal": r[2], "model": r[3], "ts": r[4],
-             "tokens_in": r[5], "tokens_out": r[6], "cost_usd": r[7], "status": r[8]}
+             "tokens_in": r[5], "tokens_out": r[6], "cost_usd": r[7], "status": r[8],
+             "error": r[9]}
             for r in rows]
 
 
