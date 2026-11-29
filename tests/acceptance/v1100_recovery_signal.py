@@ -119,16 +119,18 @@ b1 = (open(os.path.join(nf_d["path"], "REPAIR.md"), encoding="utf-8").read()
       if nf_d else "")
 b2 = (open(os.path.join(to_d["path"], "REPAIR.md"), encoding="utf-8").read()
       if to_d else "")
-check("D1 the recovered draft says it is a stumble",
-      "**Recovered:** 1 of 1 — a later call of the same tool succeeded" in b1, b1[:500])
-check("D2 the unresolved draft says no later success",
-      "**Recovered:** 0 of 1 — no later success of the same tool" in b2, b2[:500])
+check("D1 the draft distinguishes the tool signal from the original outcome",
+      "**Later same-tool success:** 1 of 1" in b1 and
+      "does not verify the original operation" in b1, b1[:500])
+check("D2 the draft reports zero observed later successes",
+      "**Later same-tool success:** 0 of 1" in b2, b2[:500])
 res = T.execute("self", {"action": "failures", "limit": 10})
 lines = " ".join(res.get("failure_lines") or [])
-check("D3 the `self.failures` line states N/M recovered",
-      "1/1 recovered" in lines and "0/1 recovered" in lines, lines[:400])
+check("D3 the summary names what was observed",
+      "1/1 later same-tool success" in lines and "0/1 later same-tool success" in lines, lines[:400])
 check("D4 and a runs-only issue has no recovery claim in the line",
-      lines.count("recovered") >= 2 and "fs.write" in lines, lines[:400])
+      any("fs.write" in line and "later same-tool success" not in line
+          for line in res.get("failure_lines") or []), lines[:400])
 
 print("\n---\nv1100: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

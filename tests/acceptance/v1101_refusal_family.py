@@ -153,8 +153,8 @@ check("D1 the gate draft calls them refusals, not failures",
 check("D2 and says recovery is not the measure for the family",
       "not the measure for this family" in g_body
       and "the wall still stands" in g_body, g_body[:600])
-check("D3 the timeout draft keeps the ordinary recovery verdict",
-      "failure(s)" in t_body and "**Recovered:** 0 of 2 — no later success" in t_body,
+check("D3 the timeout draft reports the observed tool signal",
+      "failure(s)" in t_body and "**Later same-tool success:** 0 of 2" in t_body,
       t_body[:400])
 prop = json.load(open(os.path.join(gate_d["path"], "proposal.json"),
                       encoding="utf-8")) if gate_d else {}
@@ -166,7 +166,7 @@ lines = res.get("failure_lines") or []
 gate_line = next((ln for ln in lines if "fs.write · gate" in ln), "")
 to_line = next((ln for ln in lines if "· timeout" in ln), "")
 check("D5 the surface labels the refusal",
-      "recovered (refusal)" in gate_line, gate_line)
+      "later same-tool success (refusal)" in gate_line, gate_line)
 check("D6 and leaves a real failure unlabelled",
       to_line and "(refusal)" not in to_line, to_line)
 
