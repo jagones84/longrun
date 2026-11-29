@@ -1229,7 +1229,11 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   command/path/query) plus a `<blockquote expandable><pre>` detail — and its
   `tool.result` EDITS that same message (`_Live._open_cards`, FIFO per tool), so the
   chat reads as an ordered list of expandable rows instead of two `<pre>` walls per
-  tool. Dotted identifiers are never sent bare: Telegram auto-links `memory.store`,
+  tool. Order is kept: the live placeholder is sent at turn start, BEFORE the first
+  card, so on `chat.done` `finish()` DELETES it (`channel.client.delete_message`) and
+  re-sends the answer when any card was relayed — so the answer lands LAST, under its
+  cards, instead of above them (a card-less turn still edits the one message in place).
+  Dotted identifiers are never sent bare: Telegram auto-links `memory.store`,
   `self.tools`, `matrix.py`, `10-skilltemp.md` (real TLDs) into dead `http://…` links,
   so `channel._demote_links` wraps every dotted token in `<code>` (Telegram does not
   linkify code) while a real schemed URL stays a clickable `<a>` — the operator's rule
