@@ -398,6 +398,14 @@ def _error_line(exc=None, payload=None):
     return head + ((": " + msg) if msg else "")
 
 
+def _post(url, headers, body):
+    """One JSON POST; returns the parsed reply. Raises on HTTP/transport error."""
+    import urllib.request as _req
+    req = _req.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers)
+    resp = _req.urlopen(req, timeout=30)
+    return json.loads(resp.read().decode("utf-8"))
+
+
 def _call_model(prompt, model=None):
     """One synchronous completion. Returns the raw reply text, or None on any failure.
 
@@ -408,27 +416,43 @@ def _call_model(prompt, model=None):
     A failure sets `_LAST_CALL_ERROR` (round 76): an HTTP error, a 200 carrying an
     `error` object and a missing model are three different states, and the caller
     must be able to name the one that happened.
+
+    IR-10 (2026-11-30): the optimizer wants ONE small JSON object, not an essay. A
+    reasoning model handed the huge registry prompt spends the WHOLE budget thinking
+    and returns empty (`finish_reason=length`) — measured, and raising the budget was
+    measured NOT to help (round 77: 1024 then 8192, both empty). So this call asks the
+    provider to STOP thinking, per its dialect, through the harness's ONE reasoning
+    authority (`rllm._reasoning_fields`) — never a second copy of the rules. If a
+    provider refuses the hint, retry once WITHOUT it (a 400/404/422 naming reasoning).
     """
     global _LAST_CALL_ERROR
     _LAST_CALL_ERROR = ""
     try:
-        import urllib.request as _req
+        import urllib.error as _urlerr
         from longrun.model import providers as _prov
+        from longrun.model import rllm as _rllm
         model = model or _optimizer_model()
         if not model:
             _LAST_CALL_ERROR = "no model configured"
             return None
         url, headers, resolved = _prov.endpoint(model)
-        body = json.dumps({
-            "model": resolved,
-            "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": 1024,
-            "temperature": 0.3,
-            "stream": False,
-        }).encode("utf-8")
-        req = _req.Request(url, data=body, headers=headers)
-        resp = _req.urlopen(req, timeout=30)
-        data = json.loads(resp.read().decode("utf-8"))
+        base = {"model": resolved,
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": 2048, "temperature": 0.3, "stream": False}
+        try:
+            off = _rllm._reasoning_fields(resolved,
+                                          cfg={"enabled": True, "effort": "none"},
+                                          max_tokens=base["max_tokens"])
+        except Exception:  # noqa: BLE001 — the hint must never block the call
+            off = {}
+        body = dict(base, **off) if off else base
+        try:
+            data = _post(url, headers, body)
+        except _urlerr.HTTPError as e:
+            if off and _rllm._is_reasoning_rejection(e):
+                data = _post(url, headers, base)   # provider refuses the disable hint
+            else:
+                raise
         if data.get("error"):
             _LAST_CALL_ERROR = _error_line(payload=data.get("error"))
             return None
@@ -438,9 +462,8 @@ def _call_model(prompt, model=None):
         ch = choices[0] or {}
         text = ((ch.get("message") or {}).get("content")) or ""
         if not str(text).strip() and ch.get("finish_reason") == "length":
-            # Measured 2026-11-18 (round 77) on a reasoning model with the REAL
-            # prompt: 1024/1024 then 8192/8192 tokens spent reasoning, zero
-            # content, `finish_reason=length`. "empty reply" would hide that.
+            # Still possible for a thinking-ONLY model that cannot be told to stop.
+            # "empty reply" would hide that.
             _LAST_CALL_ERROR = ("the reply was cut at the token limit "
                                 "(finish_reason=length, no content)")
             return None
