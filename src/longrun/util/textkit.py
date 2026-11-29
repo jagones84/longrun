@@ -372,10 +372,25 @@ def extract_action_json(text):
 #: event JAG-534 described, one alphabet further.
 DSML_MARK = r"[|｜「」『』【】]{1,3}\s*DSML\s*[|｜「」『』【】]{1,3}"
 
+#: Characters INVISIBLE to the reader but fatal to every tag regex: the DeepSeek V4
+#: build sprinkles a zero-width space INSIDE its own DSML marker
+#: (`<｜\u200bDSML｜ invoke …>` — measured 2026-11-29, Telegram session). `\s` never
+#: matches U+200B (`str.isspace()` is False), so `is_dsml` was False for a real call:
+#: `_dsml_action` returned None, the loop rejected every such reply with "Your reply
+#: could not be executed" and re-drove the model — 37 `retry` injections in 24 h,
+#: dominated by this one markup. The tag regexes cannot see through it either, so
+#: these marks are dropped before the DSML question is asked AND before it is parsed.
+_INVISIBLE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff]")
+
+
+def strip_invisible(text):
+    """Remove the zero-width/invisible marks a model injects into its own markup."""
+    return _INVISIBLE.sub("", str(text or ""))
+
 
 def is_dsml(text):
     """True when `text` carries the model's native (DSML) tool-call markup."""
-    return bool(re.search(r"<\s*" + DSML_MARK, str(text or ""), re.I))
+    return bool(re.search(r"<\s*" + DSML_MARK, strip_invisible(text), re.I))
 
 
 def is_tool_markup(text):
@@ -410,6 +425,30 @@ def is_tool_markup(text):
         return True
     return bool(re.search(r"<parameter\s+name\s*=", t, re.I)
                 and re.search(r"</?invoke\b", t, re.I))
+
+
+#: The neutral token the harness writes in place of a model's native tool-call
+#: markup when it must be stored or quoted back. Native markup is MACHINE text the
+#: model itself emits; leaving it in the model's OWN context (a retry note that
+#: quotes it, or a persisted assistant turn) re-primes the model to emit it again.
+#: Measured 2026-11-29 (Telegram session `telegram`): 135 of 253 model-facing
+#: messages carried the marker and EVERY turn re-sent them, so the retry churn
+#: never converged (70 junk replies, 25 relayed retry notes, no convergence).
+REDACTED_DSML = "[the model's native tool-call markup — removed by the harness]"
+
+
+def redact_dsml(text):
+    """`text` with any native tool-call marker replaced by REDACTED_DSML.
+
+    A reply that is ENTIRELY markup becomes REDACTED_DSML; prose is returned
+    unchanged. Idempotent: REDACTED_DSML carries no marker, so a second pass is a
+    no-op. Use it on every path that writes a rejected reply back into the model's
+    context — see the constant above for the measurement.
+    """
+    s = str(text or "")
+    if not s or not (is_dsml(s) or is_tool_markup(s)):
+        return s
+    return REDACTED_DSML
 
 
 def extract_json(text):

@@ -48,7 +48,8 @@ from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
                      save_tasks, append_report_audit)
 from longrun.util.textkit import (DSML_MARK, extract_action_json, extract_json,
                                   is_dsml, is_tool_markup, json_value_end,
-                                  mask_quotations, tail_json_spans)
+                                  mask_quotations, redact_dsml, strip_invisible,
+                                  tail_json_spans)
 from longrun.util.tracing import RunTrace, _REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS
 
 
@@ -378,7 +379,10 @@ def _rejected_reply_note(answer, finish_reason=None):
     on the live store: 63 bounced replies, 62 still rejected, and the generic note
     left the model repeating the shape (54 nudges in one session).
     """
-    snip = str(answer or "").strip().replace("\n", " ")
+    # 2026-11-29: redact the model's native tool-call markup before quoting it back
+    # (`redact_dsml`) — quoting the token re-primes it. A normal JSON reply is not
+    # markup, so this is a no-op for the common path.
+    snip = redact_dsml(str(answer or "")).strip().replace("\n", " ")
     out = ["Your reply could not be executed. It was: " + (snip[:300] or "(empty)")]
     if str(finish_reason or "") == "length":
         out.append('It was CUT at the model\'s output limit — the reply ends before it '
@@ -556,7 +560,9 @@ def _prose_recovery_note(answer, tries=1):
     `tries` is printed so the model can see it is not the first attempt (an identical
     note gets an identical broken reply).
     """
-    snip = str(answer or "").strip().replace("\n", " ")
+    # 2026-11-29: never echo the model's native tool-call markup back into its own
+    # context — quoting it re-primes it (see `redact_dsml`). Show the truth instead.
+    snip = redact_dsml(str(answer or "")).strip().replace("\n", " ")
     return ("Your last %d replies could not be executed, so stop trying to call a tool "
             "for a moment and reply in PLAIN PROSE (no JSON, no markup): say what you "
             "were trying to do and what is blocking you. The last reply was: %s\n"
@@ -1502,7 +1508,7 @@ def _invalid_action_note(act, answer=""):
     try:
         snip = json.dumps(act, ensure_ascii=False)[:220]
     except Exception:  # noqa: BLE001
-        snip = str(act if act is not None else answer)[:220]
+        snip = redact_dsml(str(act if act is not None else answer))[:220]
     lines = [
         "That was not a valid action. You emitted: " + snip,
         'Emit either {"action":"tool","tool":"<name>","args":{...}} for a real '
@@ -5456,6 +5462,11 @@ def _dsml_action(text):
     """
     if not _looks_like_dsml(text):
         return None
+    # 2026-11-29 (Telegram session): the model writes a zero-width space INSIDE its
+    # own marker (`<｜\u200bDSML｜ invoke …>`). `is_dsml` now sees through it, but
+    # every tag regex below uses `\s`, which never matches U+200B — so drop the
+    # invisible marks once, here, and parse the clean markup.
+    text = strip_invisible(text)
     opens = list(re.finditer(_DSML_TAG + r"(?:invoke|invocation)\b([^>]*)>",
                              text, re.S | re.I))
     if opens:
@@ -7617,7 +7628,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_closure_check_prompt(message), "closure-check")
                 continue
             if _decision == "prose":
-                _last_rejected = str(answer or "").strip()[:240]
+                _last_rejected = redact_dsml(str(answer or "")).strip()[:240]
                 on_event("plan.invalid_reply_recovery", session=sess["id"],
                          streak=_invalid_streak, mode="prose")
                 _inject(_prose_recovery_note(answer,
@@ -7640,7 +7651,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_closure_check_prompt(message), "closure-check")
                 continue
             if _decision == "prose":
-                _last_rejected = str(answer or "").strip()[:240]
+                _last_rejected = redact_dsml(str(answer or "")).strip()[:240]
                 on_event("plan.invalid_reply_recovery", session=sess["id"],
                          streak=_invalid_streak, mode="prose")
                 _inject(_prose_recovery_note(answer,
@@ -7651,11 +7662,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # runnable tool — FACTUALLY FALSE: the reply DID name a real tool
                 # (`python.run`), the harness just could not PARSE the drifted markup
                 # (now fixed above). Say what is true: the markup could not be parsed.
-                "Your reply used the model's native <|DSML|> tool-call markup, which "
+                # 2026-11-29: and never quote the markup back. Echoing it re-primes the
+                # model to emit it again (`redact_dsml`; measured on session `telegram`:
+                # 135/253 model-facing messages carried the marker, compaction dropped
+                # 0, so the retry storm never converged). The placeholder states the
+                # fact without re-feeding the token.
+                "Your reply used the model's native tool-call markup, which "
                 "the harness could not parse into a tool call. It was: "
-                + str(answer or "").strip()[:240] + "\n"
+                + redact_dsml(str(answer or "")).strip() + "\n"
                 "Emit ONLY plain JSON: "
-                '{"action":"tool","tool":"<tool name>","args":{...}} — no <|DSML|> '
+                '{"action":"tool","tool":"<tool name>","args":{...}} — no native '
                 "markup and no wrapper. Or answer the user in plain prose.", "retry")
             continue
         if _looks_like_json_action(answer):
@@ -7673,7 +7689,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_closure_check_prompt(message), "closure-check")
                 continue
             if _decision == "prose":
-                _last_rejected = str(answer or "").strip()[:240]
+                _last_rejected = redact_dsml(str(answer or "")).strip()[:240]
                 on_event("plan.invalid_reply_recovery", session=sess["id"],
                          streak=_invalid_streak, mode="prose")
                 _inject(_prose_recovery_note(answer,
@@ -8087,16 +8103,36 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # that never grew (session test: 15 msgs / 5 KB vs 161 tool cards → a
     # genuinely full context read as 2%). Marked `internal` so the UI keeps
     # rendering these from tool_cards/injects (no duplicate bubbles) while
-    # `context_engine` still counts them and `_completion_body` filters the
-    # marker out before the provider call.
+    # `context_engine` still counts them.
+    #
+    # 2026-11-29: `internal` HIDES these from the UI, NOT from the model. The model
+    # DOES read them back: `assemble_turn` feeds every `sess["messages"]` entry
+    # (internal included) through `context_engine.build`, and `_completion_body`
+    # copies `{role, content}` verbatim (rllm.py:1061 — no `internal` filter, no
+    # marker scrub; the previous claim here was wrong). So a rejected native-markup
+    # reply stored RAW re-primes the model every turn: measured on session `telegram`,
+    # 135/253 model-facing messages carried the marker, `compact` dropped 0, and the
+    # retry storm never converged. Redact the marker on the way in.
     try:
         # JAG-796: the MODEL-facing steer copy carries the "[user steering — …]"
         # prefix and must NOT be persisted here: the operator's real message was
         # already written (and is rendered) by `stores.adopt_live_steers`, so
         # folding this copy too showed the same steer twice.
-        _extra = [dict(_m, internal=True) for _m in msgs[_turn_base:]
-                  if isinstance(_m, dict) and _m.get("role") in ("user", "assistant")
-                  and not _m.get("_steer_ctx")]
+        _extra = []
+        for _m in msgs[_turn_base:]:
+            if (isinstance(_m, dict) and _m.get("role") in ("user", "assistant")
+                    and not _m.get("_steer_ctx")):
+                _c = _m.get("content")
+                # 2026-11-29: redact ONLY the model's own turns. A native-markup
+                # assistant turn is machine text the model must not read back; but a
+                # `user` message can be a TOOL OBSERVATION — a file dump that
+                # legitimately CONTAINS markup (e.g. reading `textkit.py`, whose
+                # docstrings document the marker). Redacting that would silently
+                # corrupt the agent's view of its own source, so user content is
+                # stored verbatim.
+                if _m.get("role") == "assistant" and isinstance(_c, str):
+                    _c = redact_dsml(_c)
+                _extra.append(dict(_m, content=_c, internal=True))
         if _extra:
             sess.setdefault("messages", []).extend(_extra)
             save_session(sess)

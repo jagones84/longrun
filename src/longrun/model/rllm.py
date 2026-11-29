@@ -22,7 +22,7 @@ import urllib.request
 from longrun.model import routing
 from longrun.model import context_limits as ctx_limits
 from longrun.core.events import publish
-from longrun.util.textkit import strip_think
+from longrun.util.textkit import redact_dsml, strip_think
 
 # Router endpoint + resilience config (v0.5.1). Moved here from server.py and
 # re-exported so `server.ROUTER_BASE` / `server.ROUTER_RETRIES` still resolve.
@@ -1071,7 +1071,18 @@ def _completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=F
     for m in messages or []:
         if not isinstance(m, dict):
             continue
-        cm = {"role": m.get("role", "user"), "content": m.get("content", "")}
+        _c = m.get("content", "")
+        # 2026-11-29: NEVER re-send the model its OWN native tool-call markup. The
+        # assistant's markup turns are stored in the transcript and, with compaction
+        # dropping nothing under budget, every turn re-fed them — re-priming the model
+        # to emit the same unparseable markup (measured on session `telegram`:
+        # 135/253 model-facing messages carried the marker and the retry storm never
+        # converged). Redact ONLY assistant content: a `user` message can be a tool
+        # OBSERVATION — a file dump that legitimately CONTAINS markup (e.g. reading a
+        # file that documents it) — and must reach the model verbatim.
+        if m.get("role") == "assistant" and isinstance(_c, str):
+            _c = redact_dsml(_c)
+        cm = {"role": m.get("role", "user"), "content": _c}
         if m.get("name"):
             cm["name"] = m["name"]
         clean.append(cm)

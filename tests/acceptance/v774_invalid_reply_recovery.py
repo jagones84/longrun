@@ -131,7 +131,11 @@ check("C6 no branch appends the rejected reply TWICE (the old double transcript 
 check("C7 the harness no longer STOPS the turn on a tool mistake",
       all(l.strip() != '_kg_stop_reason = "no_valid_action"' for l in SRC.splitlines())
       and 'on_event("plan.invalid_reply_recovery"' in SRC
-      and SRC.count('_last_rejected = str(answer or "").strip()[:240]') == 3)
+      # 2026-11-29: the three branches now REDACT the model's native markup before
+      # recording the rejected reply — it is both shown to the operator and persisted
+      # into the model's own transcript, so quoting the raw marker re-primed the model
+      # (the Telegram retry storm). The count of recording sites is unchanged: 3.
+      and SRC.count('_last_rejected = redact_dsml(str(answer or "")).strip()[:240]') == 3)
 check("C8 the strategy switch shows the count and the rejected reply, and names names",
       A._prose_recovery_note('{"action":"tool","shell.exec","args":{}}', 3).count("3") >= 1
       and "shell.exec" in A._prose_recovery_note("x shell.exec", 2)
