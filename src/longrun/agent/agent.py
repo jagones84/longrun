@@ -5221,6 +5221,23 @@ def _normalize_action(act):
         if name:
             return {"action": "tool", "tool": name, "args": act.get("args") or {}}
         return act
+    # 2026-11-29 (session b7329cccf94c, agent A54): the SAME conflation, one shape
+    # over — a weak model writes a KNOWN harness action in the tool envelope with the
+    # action ALREADY named (`{"action":"todo.update","args":{"steps":[…]}}`). Only
+    # `a == "tool"` was unwrapped, so this one fell through UNCHANGED: the handler read
+    # no top-level `steps`, answered "no steps received", the plan never advanced and the
+    # finish gate rejected every final answer (the lead looped instead of delivering its
+    # multi-step delegation). Unwrap it the same way — the normaliser accepts the shape
+    # the model MEANT, it does not reject it.
+    if a in _HARNESS_ACTION_NAMES and isinstance(act.get("args"), dict):
+        inner = dict(act["args"])
+        inner["action"] = _TODO_ACTION_ALIASES.get(a, a)
+        for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
+                  "agent", "to",
+                  "model", "max_steps", "calls", "tool_calls"):
+            if k in act and k not in inner:
+                inner[k] = act[k]
+        return inner
     if not a:
         if "todos" in act:
             return dict(act, action="todo.write")
@@ -7141,6 +7158,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _claim_step(sess, on_event)
             on_event("tool.call", session=sess["id"], tool=tool,
                      args=_card_args(_raw_tool, args), inline=True)   # JAG-536: no echo action
+            # HA-2: default to "not benign" for THIS iteration — the flag is set only
+            # when the tool executed with an explained non-zero exit (below). It is
+            # read on the failure path, so it must be bound even when `gated_call`
+            # RAISES (the `except` branch never reaches the assignment below).
+            _benign_exit = False
+            # `sub` (the tool's result dict) is read on BOTH paths — the end-of-turn
+            # trace below guards with `isinstance(sub, dict)` but a RAISED call left
+            # it UNBOUND, so the exception path crashed with UnboundLocalError. Bind
+            # it to an empty result here; the success path overwrites it below.
+            sub = {}
             try:
                 # JAG-80: a `required` tool must never freeze the turn. We wait a
                 # SHORT, bounded time (CHAT_APPROVAL_WAIT) so a quick tap on the
@@ -7202,6 +7229,26 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # ok:false) persisted with ok=True and the WebUI drew a green ✅ on
                 # a failed call (and `prev_error` never fired). bind ok to failure.
                 ok = _exec_ok and not _tool_failed
+                # HA-2 (2026-11-29, session b7329cccf94c msg 636): a BENIGN non-zero
+                # exit — the tool ALREADY explained it, in its own `hint`, as the
+                # lookup-found-nothing class ("a non-zero status is the ANSWER, not a
+                # fault": `grep` no match, `which`/`ls` missing, `diff` different);
+                # no error text, no stderr, not a timeout. The model saw the hint and,
+                # in the SAME message, the note "Tool X FAILED — this is NOT a
+                # result", telling it its successful verification was a failure and
+                # inviting a pointless re-run on every empty lookup of a long task.
+                # `ok`/`_tool_failed` (the card colour, the repeat streak) stay
+                # UNCHANGED — only the FAILURE FRAMING below defers to the tool's
+                # own explanation, at every model-facing site (the note, the
+                # failure-stop closure, the FTA contract) so the harness never
+                # contradicts itself.
+                _benign_exit = bool(
+                    _tool_failed and not _gate_only
+                    and sub.get("hint")
+                    and sub.get("exit_code") not in (None, 0)
+                    and not sub.get("error")
+                    and not str(sub.get("stderr") or "").strip()
+                    and not sub.get("timed_out"))
                 # F1: a step that changed the environment can no longer be closed
                 # on a text claim when closeout verification is on.
                 if ok:
@@ -7279,10 +7326,28 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # re-issue is blocked (a SUCCESS clears it — only failed calls are frozen).
             if _tool_failed and not _gate_only:
                 _last_failed_hash = _call_h
-                _last_failed_err = obs[:300]
-                _open_failures.setdefault(tool, obs[:200])
+                if _benign_exit:
+                    # HA-2: a benign non-zero exit is NOT a failure to report, so it
+                    # does not feed the failure-stop closure (`_last_failed_err`) nor
+                    # the FTA contract (`_open_failures`) — the tool's own hint already
+                    # named the non-zero status as the ANSWER.
+                    _last_failed_err = ""
+                else:
+                    _last_failed_err = obs[:300]
+                    _open_failures.setdefault(tool, obs[:200])
             else:
                 _last_failed_hash = None
+                # 2026-11-29 (session telegram, operator report): the remembered error
+                # must be the turn's own LAST real failure, never one from dozens of
+                # calls ago. A success OR a neutral gate outcome clears it exactly like
+                # `_last_failed_hash`. The telegram turn ended with a policy BLOCK
+                # (status="blocked": the tool never ran) whose `ok=False` keeps
+                # `_last_tool_ok` False without arming a new error, so the stale text
+                # stayed live and the closure check fired quoting a ~5.6-min-old
+                # `shell.exec` timeout — the model was told to re-report a failure it
+                # had already disclosed. The durable FTA record (`_open_failures`) is
+                # untouched, so an earlier real failure still surfaces at a done-claim.
+                _last_failed_err = ""
                 if ok:
                     # Only THAT tool's own success closes its failure: a later
                     # success of a different tool hides nothing (FTA, 2609.35732).
@@ -7327,7 +7392,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                    _skill_hints(tool + " " + obs))
             elif len(obs) > CHAT_TOOL_OBS_LIMIT:
                 note = _offload_observation(sess, tool, obs)
-            elif _tool_failed and not _gate_only:
+            elif _tool_failed and not _gate_only and not _benign_exit:
                 # A FAILED call is not a result, so it must not be offered the
                 # same "or report the result" ending as a successful one: a model
                 # that lands here reads permission to stop. Name the failure and
