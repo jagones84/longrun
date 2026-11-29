@@ -1416,6 +1416,8 @@ def status(repo_root=None):
     root, msrc, mdot = _roots(repo_root)
     tools_map = discover_tools(repo_root)
     hooks_map = discover_hooks(repo_root)
+    promoted_errors = []
+    promoted_map = discover_promoted_tools(repo_root, errors=promoted_errors)
     cached = _TOOL_CACHE.get(msrc) or {}
     hcached = _HOOK_CACHE.get(msrc) or {}
     glog = git_log(limit=5, repo_root=repo_root)
@@ -1438,7 +1440,8 @@ def status(repo_root=None):
         "matrix_dot": mdot,
         "subpackages": list(matrix_guard.MATRIX_SUBDIRS),
         "tools": _NamespacedToolList(sorted(tools_map.keys())),
-        "promoted_tools": _NamespacedToolList(sorted(discover_promoted_tools(repo_root).keys())),
+        "promoted_tools": _NamespacedToolList(sorted(promoted_map.keys())),
+        "promoted_errors": promoted_errors,
         "tool_errors": cached.get("errors") or [],
         "active_hooks": hooks_map,
         "hook_errors": hook_errs,
@@ -1454,8 +1457,14 @@ def status(repo_root=None):
 
 # ------ PT3: Deterministic Matrix -> Nucleous Promotion & Promoted Loader ------
 
-def discover_promoted_tools(repo_root=None):
-    """Discover tools permanently promoted into Nucleous (`src/longrun/tools/promoted/*.py`)."""
+def discover_promoted_tools(repo_root=None, errors=None):
+    """Discover tools permanently promoted into Nucleous (`src/longrun/tools/promoted/*.py`).
+
+    A promoted file that no longer imports (or lost its contract) used to vanish
+    SILENTLY: the scan skipped it and the roster simply had one tool fewer, so a
+    dead promotion looked like a clean one. Pass a list as `errors` to receive
+    every reason instead of only the surviving tools.
+    """
     root, _msrc, _mdot = _roots(repo_root)
     pdir = os.path.join(root, "src", "longrun", "tools", "promoted")
     out = _NamespacedToolMap()
@@ -1471,12 +1480,27 @@ def discover_promoted_tools(repo_root=None):
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             extracted = _extract_module_subtools(tname, mod, p, origin="nucleous")
-            if extracted:
-                for full_name, entry in extracted.items():
-                    if entry.get("schema_error"):   # v649: same gate as Matrix tools
-                        continue
-                    out[full_name] = entry
-        except Exception:  # noqa: BLE001
+            if not extracted:
+                if errors is not None:
+                    errors.append({
+                        "file": bn,
+                        "tool": tname,
+                        "error": "module must define dict TOOL_SCHEMAS (or TOOL_SCHEMA) and callable execute",
+                    })
+                continue
+            for full_name, entry in extracted.items():
+                if entry.get("schema_error"):   # v649: same gate as Matrix tools
+                    if errors is not None:
+                        errors.append({
+                            "file": bn,
+                            "tool": full_name,
+                            "error": "invalid tool contract: %s" % entry["schema_error"],
+                        })
+                    continue
+                out[full_name] = entry
+        except Exception as e:  # noqa: BLE001 - one broken file must not hide the rest
+            if errors is not None:
+                errors.append({"file": bn, "tool": tname, **_format_matrix_error(e, p)})
             continue
     return out
 
@@ -1763,6 +1787,77 @@ def verify_target(kind, name, repo_root=None):
     return {"ok": True, "kind": k, "name": nm, "path": fpath, "sha256": cur_sha}
 
 
+def _root_git_commit(root, path, message):
+    """Record ONE promoted destination in the checkout repo, when that repo owns it.
+
+    `promote_to_nucleous` used to stage the artifact's SOURCE path too — which is
+    deleted by then and lives under the gitignored `src/Matrix/` — so both commit
+    commands failed and every promoted file stayed untracked. The destination is
+    not always committable either (a rule lands in the data home, a skill under
+    the gitignored `skills/`): both cases are reported, never forced.
+    """
+    if not os.path.isdir(os.path.join(root, ".git")):
+        return {"committed": False, "skipped": "no checkout repo"}
+    try:
+        real_root = os.path.realpath(root)
+        real_dst = os.path.realpath(path)
+        if os.path.commonpath([real_root, real_dst]) != real_root:
+            return {"committed": False, "skipped": "outside the checkout"}
+        ig = subprocess.run(["git", "check-ignore", "-q", "--", real_dst],
+                            cwd=root, capture_output=True, timeout=15)
+        if ig.returncode == 0:
+            return {"committed": False, "skipped": "gitignored destination"}
+        add = subprocess.run(["git", "add", "--", real_dst],
+                             cwd=root, capture_output=True, text=True, timeout=15)
+        if add.returncode != 0:
+            return {"committed": False, "error": (add.stderr or add.stdout).strip()[:300]}
+        com = subprocess.run(["git", "commit", "-m", message, "--", real_dst],
+                             cwd=root, capture_output=True, text=True, timeout=15)
+        if com.returncode != 0:
+            text = (com.stdout or "") + (com.stderr or "")
+            if "nothing to commit" in text:
+                return {"committed": False, "skipped": "already recorded"}
+            return {"committed": False, "error": text.strip()[:300]}
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
+                             cwd=root, capture_output=True, text=True, timeout=15)
+        return {"committed": True, "commit": (sha.stdout or "").strip()}
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"committed": False, "error": str(e)[:300]}
+
+
+def _promoted_import_gate(kind, name, dst_path):
+    """Load the promoted copy from its NEW path and require the same public surface.
+
+    Promotion moves a Python artifact one directory deeper
+    (`src/Matrix/tools/x.py` -> `src/longrun/tools/promoted/x.py`), so a file that
+    imported fine in Matrix can fail here (a sibling that exists only in the
+    Matrix tree, a path derived from `__file__`). This proves the copy LOADS where
+    it will live; it cannot detect a path constant that resolves silently wrong.
+    """
+    mod_name = "longrun.tools.promoted._promote_gate_%s" % re.sub(r"\W", "_", str(name))
+    try:
+        spec = importlib.util.spec_from_file_location(mod_name, dst_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    except Exception as e:  # noqa: BLE001 - any import failure refuses the promotion
+        return {"ok": False, "error": "%s: %s" % (type(e).__name__, e)}
+    if kind == "tool":
+        extracted = _extract_module_subtools(str(name), mod, dst_path, origin="nucleous")
+        if not extracted:
+            return {"ok": False,
+                    "error": "no TOOL_SCHEMAS (or TOOL_SCHEMA) + execute at the new path"}
+        bad = [n for n, e in extracted.items() if e.get("schema_error")]
+        if bad:
+            return {"ok": False, "error": "invalid contract at the new path: %s" % ", ".join(sorted(bad))}
+        return {"ok": True, "surface": sorted(extracted)}
+    if kind == "hook":
+        fns = [fn for fn, v in vars(mod).items() if not fn.startswith("_") and callable(v)]
+        if not fns:
+            return {"ok": False, "error": "no callable hook at the new path"}
+        return {"ok": True, "surface": fns}
+    return {"ok": True, "surface": []}
+
+
 def promote_to_nucleous(kind, name, repo_root=None):
     """Deterministically import a tested Matrix artifact into Legacy Nucleous and delete it from Matrix.
 
@@ -1793,18 +1888,14 @@ def promote_to_nucleous(kind, name, repo_root=None):
     k, nm, src_path = v["kind"], v["name"], v["path"]
     root, msrc, mdot = _roots(repo_root)
 
-    # Automatic pre-promotion checkpoint & commit (both src/Matrix/.git and root .git when present)
+    # Automatic pre-promotion snapshot in the Matrix repository. The checkout
+    # repo is NOT touched here: the source lives under the gitignored
+    # `src/Matrix/`, so a root commit naming it can never succeed — the snapshot
+    # of that file is `src/Matrix/.git` (git_commit above).
     checkpoint_save(1, label="pre-promote:%s:%s" % (k, nm), repo_root=repo_root)
     pre_msg = "chore(matrix): pre-promote snapshot before importing %s:%s to Nucleous" % (k, nm)
     pre_c = git_commit(pre_msg, repo_root=repo_root)
     pre_sha = pre_c.get("commit") or "checkpoint_slot_1"
-    if os.path.isdir(os.path.join(root, ".git")):
-        try:
-            subprocess.run(["git", "add", "--", src_path], cwd=root, capture_output=True, timeout=15)
-            subprocess.run(["git", "commit", "-m", pre_msg, "--", src_path],
-                           cwd=root, capture_output=True, timeout=15)
-        except Exception:  # noqa: BLE001
-            pass
 
     try:
         if k == "tool":
@@ -1864,15 +1955,32 @@ def promote_to_nucleous(kind, name, repo_root=None):
     except OSError as e:
         return {"ok": False, "error": "promotion file move failed: %s" % e}
 
+    # 2026-11-30: a Python artifact must LOAD from the path it now lives at.
+    # Promotion changes the depth, so "imported fine in Matrix" does not prove
+    # "imports in Nucleous"; a refused copy goes back to Matrix instead of
+    # looking promoted.
+    if k in ("tool", "hook", "module"):
+        gate = _promoted_import_gate(k, nm, dst_path)
+        if not gate.get("ok"):
+            moved_back = False
+            try:
+                os.makedirs(os.path.dirname(src_path), exist_ok=True)
+                shutil.copy2(dst_path, src_path)
+                os.remove(dst_path)
+                moved_back = True
+            except OSError:
+                pass
+            hotload(repo_root)
+            return {
+                "ok": False, "kind": k, "name": nm, "rolled_back": moved_back,
+                "error": ("PROMOTE_UNVERIFIED: the promoted copy does not load from %s — %s%s"
+                          % (os.path.relpath(dst_path, root), gate.get("error"),
+                             "; moved back to Matrix" if moved_back else " (rollback failed)")),
+            }
+
     post_msg = "chore(matrix): promoted %s:%s to Nucleous and removed from Matrix" % (k, nm)
     git_commit(post_msg, repo_root=repo_root)
-    if os.path.isdir(os.path.join(root, ".git")):
-        try:
-            subprocess.run(["git", "add", "--", dst_path, src_path], cwd=root, capture_output=True, timeout=15)
-            subprocess.run(["git", "commit", "-m", post_msg, "--", dst_path, src_path],
-                           cwd=root, capture_output=True, timeout=15)
-        except Exception:  # noqa: BLE001
-            pass
+    nucleous_commit = _root_git_commit(root, dst_path, post_msg)
     hl = hotload(repo_root)
     _ledger("matrix.promote_to_nucleous", artifact_kind=k, name=nm, promoted_to=dst_path, pre_commit=pre_sha)
     # TRANSFER HONESTY (design audit 2026-11-24): the promotion is recorded on the
@@ -1890,6 +1998,7 @@ def promote_to_nucleous(kind, name, repo_root=None):
         "promoted_to": dst_path,
         "deleted_from_matrix": True,
         "pre_commit": pre_sha,
+        "nucleous_commit": nucleous_commit,
         "hotload": hl,
     }
 
