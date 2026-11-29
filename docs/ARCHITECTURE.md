@@ -1309,8 +1309,10 @@ The folder holds **deliverables only**: the tracked README image, the high-level
 automated small-viewport legibility check flags it; open at ≥1920 px) and the
 `longrun-turn-workflow.html`. The regeneration candidates are kept at
 `.agent/docs/diagrams/<name>.candidate.json` (local working memory); archify's own
-working folder `.archify/` is scratch and safe to delete. Only the image ships,
-because the pages regenerate in seconds and would otherwise churn the repository.
+working folder `.archify/` is scratch and safe to delete. The image **and** the
+three HTML views ship (`.gitignore` ignores `docs/diagrams/*` except
+`architecture.svg` and `*.html`); the generator's JSON and its `.archify/` scratch
+do not.
 Both architecture pages are pinned to `4cfa5881` (2026-11-30); the high-level page
 has 28 components and 46 labelled relationships, every block entered and leaving a
 trace, the turn workflow 10 steps. The three blocks added since the previous
