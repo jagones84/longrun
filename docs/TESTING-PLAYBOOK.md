@@ -59,6 +59,10 @@ dispatch" owns the freshness gate (idle restart, `ActiveEnterTimestamp` newer th
 - `v183_chat_core` is the chat-loop contract test (LLM + tool gate mocked):
   normal turn, anti-loop (JAG-183), subagent delegation (JAG-189), stale-plan
   pivot (D), harness-card persistence (E).
+- `v1341_memory_failure_attribution` traces a synthetic correction from the
+  memory store through keyword retrieval to the assembled prompt. Its scripted
+  answers test diagnosis, not model accuracy. Run it directly with
+  `python3 tests/acceptance/v1341_memory_failure_attribution.py`.
 - Also useful helpers in `trash/` (gitignored): `jscheck.sh` (extract + `node --check`
   the WebUI `<script>` blocks), `sf_push.sh`.
 
