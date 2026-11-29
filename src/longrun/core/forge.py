@@ -839,6 +839,25 @@ def cmd_graph(args):
     sys.exit(0)
 
 
+def cmd_refcheck(args):
+    """Round 174 (the IIT-vs-harness report): every reference to an agent id resolves.
+
+    `report` reads the LIVE registries and prints the raw snapshot (the agent roster,
+    the jobs, the teams); `audit` names every reference that does not resolve — a job
+    worker, a job coordinator or a team member naming an agent the roster does not hold.
+    """
+    from longrun.harness import graph_topology as _gt
+    from longrun.harness.checks import reference_integrity as _chk
+    if getattr(args, "action", None) == "audit":
+        payload = _load_doc(args, "refcheck audit FILE.json") if getattr(args, "file", None) \
+            else _gt.sources()
+        _emit(_chk, _chk.audit(payload), lambda o: o["verdict"] == "clean")
+    payload = _load_doc(args, "refcheck report FILE.json") if getattr(args, "file", None) \
+        else _gt.sources()
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    sys.exit(0)
+
+
 def cmd_harnesscov(args):
     """Round 171 (the survey *Agent Harness for LLM Agents*, ETCSLV): the coverage self-rating.
 
@@ -6241,6 +6260,10 @@ def _build_parser():
         p.add_argument("action", choices=["report", "audit"]); \
         p.add_argument("file", nargs="?", help="JSON: {census} (audit/report); omit to read LIVE"); \
         p.set_defaults(fn=cmd_graph)
+    p = sub.add_parser("refcheck"); \
+        p.add_argument("action", nargs="?", default="report", choices=["report", "audit"]); \
+        p.add_argument("file", nargs="?", help="JSON: {agents,jobs,teams} (audit/report); omit to read LIVE"); \
+        p.set_defaults(fn=cmd_refcheck)
     p = sub.add_parser("harnesscov"); \
         p.add_argument("action", nargs="?", default="report", choices=["report", "audit", "compare"]); \
         p.add_argument("file", nargs="?", help="JSON: a survey matrix (audit); omit for the bundled one"); \
