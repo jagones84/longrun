@@ -109,8 +109,12 @@ check("D1 the settle helper exists", "function _dockControlSettle()" in UI)
 check("D2 Control detaches the floating window from inert #app",
       'document.body.appendChild(dk)' in UI and 'app.setAttribute("inert", "")' in UI)
 check("D3 leaving Control puts it back where it was",
+      # 2026-11-29 (operator): showSessions gained a `keepPanel` parameter — an ORG float
+      # panel's single click keeps the panel up while the session opens — so the old
+      # `showSessions() {` skin is gone; the CONTRACT (the settle helper returns the editor
+      # to its home slot) is unchanged.
       "dk._home.insertBefore(dk, dk._homeNext || null)" in UI
-      and "showSessions() {" in UI)
+      and "function showSessions(keepPanel) {" in UI)
 check("D4 both transitions call it", UI.count("_dockControlSettle();") >= 2)
 check("D5 a dock/float switch re-places it too",
       "window._dockControlSettle();" in EDITOR)
