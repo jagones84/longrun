@@ -1299,26 +1299,32 @@ re-derived from it afterwards.
 | File | Ships | What it is |
 |---|---|---|
 | `architecture.svg` | **yes** | the figure the README embeds; one self-theming file (light and dark from the reader's own preference) |
-| `longrun-architecture.architecture.json` | no | the checked spec — components, relationships, boundaries, card text |
 | `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom |
+| `longrun-architecture-detail.html` | no | the **exhaustive** map: one block per current subsystem (37 blocks) — dense by design, meant to be zoomed |
 | `longrun-turn-workflow.html` | no | one agent turn end to end: assemble → model → parse → gate → tool → observe → keepgoing |
 
-Everything except the image is gitignored on purpose (`.gitignore`), because a
-bundle is regenerable in seconds and would otherwise churn the repository. Both
-pages were regenerated against `c08780b` on 2026-11-15 and pass the full gate set
-(`validate` → `deliver` → `check` → `browser-check`) with no composition
-diagnostics: 25 components, 42 labelled relationships, every block both entered
-and leaving a trace. The marketplace is one block (`market`) plus the external
-catalogues it mirrors (`registries`), so the picture shows where an installed
-skill or MCP server came from. The turn workflow is unchanged by it — an install
-happens on the API, not inside a turn — so that page moved only with the revision.
+The folder holds **deliverables only**: the tracked README image, the high-level
+`longrun-architecture.html` (five focus views, route probe, zoom), the exhaustive
+`longrun-architecture-detail.html` (one block per subsystem — dense, so the
+automated small-viewport legibility check flags it; open at ≥1920 px) and the
+`longrun-turn-workflow.html`. The regeneration candidates are kept at
+`.agent/docs/diagrams/<name>.candidate.json` (local working memory); archify's own
+working folder `.archify/` is scratch and safe to delete. Only the image ships,
+because the pages regenerate in seconds and would otherwise churn the repository.
+Both architecture pages are pinned to `4cfa5881` (2026-11-30); the high-level page
+has 28 components and 46 labelled relationships, every block entered and leaving a
+trace, the turn workflow 10 steps. The three blocks added since the previous
+revision (`c08780b`) are the Telegram channel (a client that reaches the gateway
+directly), Source Control (the workspace's git reader/writer) and the plan/spec
+Documents (whose block is injected into the prompt); the turn workflow's flow is
+unchanged — its only edit is the re-pinned revision and the drifted source lines.
 
 Regenerate with `node <archify>/bin/archify.mjs finalize <type>
-<.archify/…/candidate.json> docs/diagrams/<name>.html --repo-root . --quality
-<profile> --json`, passing the profile the candidate declares (`standard` for the
-dense architecture, `showcase` for the turn workflow), then re-export
-`architecture.svg` from the page's own Export ▸ SVG ▸ **SVG · Auto** (the
-self-theming variant).
+.agent/docs/diagrams/<name>.candidate.json docs/diagrams/<name>.html --repo-root .
+--quality <profile> --json` (`standard` for the pages, `showcase` for the
+workflow), passing the profile the candidate declares; then re-export the image
+with `node <archify>/bin/export-svg.mjs docs/diagrams/longrun-architecture.html
+docs/diagrams/architecture.svg auto` (the self-theming variant).
 
 ## Entry points
 

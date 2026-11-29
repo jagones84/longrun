@@ -18,10 +18,11 @@ Read in this order; the first four are tracked in every clone:
 2. `docs/ARCHITECTURE.md` — object model, component table, safety model, data stores.
 3. `docs/CLI.md` — every HTTP route and its `forge.py` command.
 4. `docs/TESTING-PLAYBOOK.md` — how the harness is tested live.
-5. `docs/diagrams/longrun-architecture.architecture.json` — **local only**
-   (gitignored): the **archify** machine map with 16 components, their `sources`,
-   boundaries and connections. The matching HTML is the human view. If the file
-   is absent on this machine, say so instead of claiming it was read.
+5. `docs/diagrams/longrun-architecture.html` — **local only** (gitignored): the
+   **archify** map of the system (28 components with their `sources`, boundaries
+   and connections); its regeneration candidate lives under
+   `.agent/docs/diagrams/`. If the file is absent on this machine, say so instead
+   of claiming it was read.
 
 ## 2. Mental model (recite before explaining)
 
