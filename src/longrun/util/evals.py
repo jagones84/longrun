@@ -10,14 +10,18 @@ import os
 import time
 
 from longrun.core.events import publish
-from longrun.util.paths import REPO_ROOT as REPO
+from longrun.util.paths import DATA_DIR, REPO_ROOT as REPO
 
 
 # ---------------------------------------------------------- eval harness ----
 
 EVAL_DIR = os.path.join(REPO, "eval")
 GOLD_PATH = os.path.join(EVAL_DIR, "gold_tasks.json")
-EVAL_RESULTS_DIR = os.path.join(EVAL_DIR, "results")
+# IR-6 (integration audit): the gold tasks are a TRACKED INPUT (stay in the repo), but
+# the RESULTS are generated runtime state — they live in the data home, never the
+# checkout (ADR-0002: user/generated state outside the checkout). Nothing reads them
+# back; this only keeps a read-only checkout from failing the write.
+EVAL_RESULTS_DIR = os.path.join(DATA_DIR, "eval", "results")
 
 
 def eval_list_tasks():
