@@ -8323,7 +8323,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         except Exception:  # noqa: BLE001 — a measurement must never break a turn
             pass
     publish("chat.done", session=sess["id"], message_id=len(sess["messages"]),
-            model=model, think_chars=len(think), error=bool(meta.get("error")))
+            model=model, think_chars=len(think), error=bool(meta.get("error")),
+            duration_s=(_turn_stats or {}).get("duration_s"))
     try:  # JAG-133: records the turn's tool sequence for skill mining
         from longrun.util import selfevolve as _se
         if used_tools:

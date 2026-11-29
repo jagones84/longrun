@@ -931,6 +931,30 @@ def _log_run(sid, proposal):
         pass
 
 
+def read_runs(limit=20):
+    """IR-5: the optimizer's own audit trail, newest LAST. `[]` when nothing ran.
+
+    The log was write-only (no endpoint/panel/CLI read it); this is the reader the CLI
+    adapter (`forge.py optimizer runs`) surfaces. Fail-open: a missing/corrupt line is
+    skipped, never raised.
+    """
+    try:
+        with open(OPTIMIZER_LOG, encoding="utf-8") as f:
+            rows = []
+            for ln in f:
+                ln = ln.strip()
+                if ln:
+                    try:
+                        rows.append(json.loads(ln))
+                    except ValueError:
+                        continue
+    except OSError:
+        return []
+    if limit and int(limit) > 0:
+        rows = rows[-int(limit):]
+    return rows
+
+
 def _submit(delta, evidence, sid):
     """Register the delta as a `registry` proposal. Returns the proposal id or None.
 
