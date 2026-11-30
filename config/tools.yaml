@@ -486,7 +486,13 @@ tools:
       # that resolves there. Deliberately conservative: a recursive+force delete
       # of an absolute path that still carries `..` is denied too — retry with the
       # normalised path.
-      - "\\brm\\b(?=[^\\n]*\\s(?:-[a-zA-Z]*[rR][a-zA-Z]*\\s|--recursive\\b))(?=[^\\n]*\\s(?:-[a-zA-Z]*[fF][a-zA-Z]*\\s|--force\\b))[^\\n]*\\s/(?:\\*|\\S*\\.\\.)?/?(?=\\s|$)"
+      # v1369: the tail was `(?=\s|$)`, which required the root to be followed by
+      # whitespace/end — so `rm -rf /;echo`, `rm -rf /|cat`, `rm -rf /&&ls` and the
+      # `$(rm -rf /*)` substitution form (the root glued to `)`/backtick) all
+      # reached the root. A NEGATIVE lookahead (`(?![\w./-])`: the root is not
+      # followed by a path character) catches every shell operator while still
+      # ignoring real paths (`rm -rf /tmp/x`).
+      - "\\brm\\b(?=[^\\n]*\\s(?:-[a-zA-Z]*[rR][a-zA-Z]*\\s|--recursive\\b))(?=[^\\n]*\\s(?:-[a-zA-Z]*[fF][a-zA-Z]*\\s|--force\\b))[^\\n]*\\s/(?:\\*|\\S*\\.\\.)?/?(?![\\w./-])"
       # 2026-11-14 (bug hunt): `/proc` is in `registry._SYSTEM_ROOTS`, so a read of
       # `/proc/self/environ` counted as "inside the workspace" and `^cat`
       # auto-approved it. The child shell inherits the service environment, which
