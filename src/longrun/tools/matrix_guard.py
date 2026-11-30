@@ -335,6 +335,18 @@ def _store_targets():
         if isinstance(data, str) and data:
             out.append(os.path.join(data, "job_costs.jsonl"))
             out.append(os.path.join(data, "job_feedback.jsonl"))
+        # v1410: the top-level STATE files under the data home are the harness's
+        # authority/record about itself: the ORG CHART (`agents.json` — `agents._load()`
+        # re-reads it from disk on EVERY call, so a write is a LIVE privilege
+        # escalation), team membership (`teams.json`), the durable job ledger
+        # (`jobs.json`) and the approval record (`approvals-v02.json`). Probed live
+        # before the fix: `check_python_write(open('<store>/agents.json','w'))` →
+        # `(True, '')`. Each is env-or-default, exactly as its own module reads it.
+        for _env, _name in (("LONGRUN_AGENTS_FILE", "agents.json"),
+                            ("LONGRUN_TEAMS_FILE", "teams.json"),
+                            ("LONGRUN_JOBS_FILE", "jobs.json"),
+                            ("LONGRUN_APPROVALS", "approvals-v02.json")):
+            out.append(os.environ.get(_env) or os.path.join(data, _name))
         # Bug hunt 2026-11-23 (F-002): the POLICY OVERLAY is the permission layer
         # itself. `save_config`/`POST /api/tools` write it and `load_config` merges
         # it ON TOP of `config/tools.yaml` with a per-tool SHALLOW update, so an
@@ -480,10 +492,10 @@ def check_python_write(code, workspace=None, repo_root=None):
         return (False,
                 "STORE_PROTECTED: python snippet %s inside the harness record (%s). "
                 "The runs, transcripts, thread ledger, event log, held-out suite, "
-                "improvement proposals, the improvement ledger, the durable goal store "
-                "and the per-job ledgers are not writable by the agent they record; "
-                "write your own outputs under the workspace."
-                % (what, shown))
+                "improvement proposals, the improvement ledger, the durable goal store, "
+                "the per-job ledgers and the org/teams/jobs/approvals state are not "
+                "writable by the agent they record; write your own outputs under the "
+                "workspace." % (what, shown))
 
     def _refuse(resolved, what):
         """The one write-target verdict this guard can return (None = allow)."""
