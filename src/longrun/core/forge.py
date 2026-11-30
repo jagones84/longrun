@@ -584,6 +584,25 @@ def cmd_tools(args):
                      (t.get("description") or "")[:70]))
         print("\nsandbox: %s (isolated=%s)" % (out.get("sandbox", {}).get("backend"),
                                                out.get("sandbox", {}).get("isolated")))
+        # v1373: the policy-health fields (`invalid_rules` v1367, `shadowed_rules`
+        # v1370) were reachable only through `/api/tools` and the agent's `self`
+        # tool. `tools ls` already reads that route — surface them so the operator
+        # can SEE a broken or shadowed guardrail from the terminal.
+        _rf = out.get("rule_firings") or {}
+        if _rf:
+            _inv = _rf.get("invalid_rules") or []
+            _sh = _rf.get("shadowed_rules") or []
+            print("policy rules: configured=%s fired=%s never_fired=%s unproven=%s retired=%s"
+                  % (_rf.get("configured_rules"), _rf.get("fired_rules"),
+                     len(_rf.get("never_fired") or []),
+                     len(_rf.get("never_fired_unproven") or []),
+                     len(_rf.get("retired_rules") or [])))
+            print("  invalid=%d (do not compile)  shadowed=%d (shipped rule absent live)"
+                  % (len(_inv), len(_sh)))
+            for x in _inv[:5]:
+                print("    ! invalid  : %s" % x)
+            for x in _sh[:5]:
+                print("    ~ shadowed : %s" % x)
     elif args.action == "call":
         try:
             tool_args = json.loads(args.value2) if args.value2 else {}
