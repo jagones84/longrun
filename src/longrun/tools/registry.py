@@ -750,7 +750,10 @@ _LEGACY_SCHEMAS = {
                         "action=hygiene enforces the per-kind record budget on the "
                         "kinds the harness writes itself (the excess is superseded, "
                         "lowest value first — a dry run unless confirm=true); "
-                        "action=health reports counts. action=core reads / set_core "
+                        "action=health reports counts; action=integrity runs ONE pure "
+                        "memory-integrity analyzer over a caller-supplied `payload` "
+                        "(read-only — nothing is stored). "
+                        "action=core reads / set_core "
                         "rewrites / clear_core clears the always-visible CORE block. Relevant memories are "
                         "also auto-injected each turn, so store what's worth keeping."),
         "type": "object",
@@ -758,7 +761,7 @@ _LEGACY_SCHEMAS = {
             "action": {"type": "string",
                        "enum": ["store", "recall", "recent", "core", "set_core",
                                 "clear_core", "invalidate", "supersede", "restore",
-                                "forget", "purge", "health", "hygiene"],
+                                "forget", "purge", "health", "hygiene", "integrity"],
                        "default": "recall",
                        "description": "what to do (default: recall = search)"},
             "content": {"type": "string", "description": "text to save (action=store)"},
@@ -777,6 +780,14 @@ _LEGACY_SCHEMAS = {
                         "description": "action=hygiene: actually retire the excess (default false = dry run)"},
             "semantic": {"type": "boolean", "default": False,
                          "description": "use semantic embedding search (action=recall; default false uses keyword search)"},
+            "mode": {"type": "string",
+                     "enum": ["ledger", "boundary", "conflicts", "surface"],
+                     "default": "conflicts",
+                     "description": "which analyzer (action=integrity): ledger|boundary|conflicts|surface"},
+            "payload": {"type": "object",
+                        "description": ("action=integrity: the corpus for the chosen mode — "
+                                        "ledger{claims,forgets,queries}, boundary{reads,expected_epoch}, "
+                                        "conflicts{claims,cap}, surface{hits,budget}")},
         },
         "required": [],
         "subject": "action",
@@ -1210,6 +1221,7 @@ _SUBTOOL_FIELDS = {
         "restore": ["target", "reason"],
         "forget": ["target", "query", "kind"], "purge": [], "health": [],
         "hygiene": ["kind", "confirm"],
+        "integrity": ["mode", "payload"],
     },
     "improve": {
         "propose": ["scope", "content", "reason", "path"],
@@ -1706,6 +1718,14 @@ _SUBTOOL_GUIDANCE = {
     "memory.restore": "Restore a tombstoned memory by exact `target` id; query matching is refused.",
     "memory.health": "Report live versus stored memory counts, per-kind budgets and unaddressable records. No arguments.",
     "memory.hygiene": "Enforce the per-kind record budget; dry run unless `confirm=true`; optional `kind` limits it to one store.",
+    "memory.integrity": (
+        "Run ONE pure memory-integrity analyzer over a caller-supplied `payload` "
+        "(read-only; nothing is stored). `mode=ledger` audits a claim set against the "
+        "five LEDGER invariants (deletion/supersession/temporal/dedup/trust); "
+        "`mode=boundary` says whether several reads share one epoch, or refuses; "
+        "`mode=conflicts` keeps every contradiction in a claim set instead of picking a "
+        "winner; `mode=surface` renders hits rules-first under an optional token `budget`."
+    ),
     "improve.scan": "Scan your own sessions and PROPOSE routines from what repeats (created disabled); optional `limit`, `model`, `agent`.",
     "web.search": ("Search the public internet with `query`, or 2–4 `queries` run "
                    "in parallel in ONE call; optional `max_results` (per query), "
@@ -1856,6 +1876,7 @@ TOOL_EFFECTS = {
     "web.fetch": {"effect": "read", "idempotent": True, "reads": ["network"]},
     "http.fetch": {"effect": "read", "idempotent": True, "reads": ["network"]},
     "memory.recall": {"effect": "read", "idempotent": True, "reads": ["memory"]},
+    "memory.integrity": {"effect": "read", "idempotent": True, "reads": ["memory"]},
     "memory.store": {"effect": "append", "idempotent": False, "writes": ["memory"]},
     # R160 bug hunt: the CORE block is injected into every prompt, so it is the
     # widest-blast-radius write the memory tool has; leaving it untyped is what
@@ -3019,6 +3040,7 @@ PLAN_READ_ONLY_TOOLS = frozenset({
     "knowledge.search", "knowledge.status",
     "matrix.git_diff", "matrix.git_log", "matrix.seams", "matrix.status",
     "memory.core", "memory.health", "memory.recent", "memory.recall",
+    "memory.integrity",
     # reading ONE recorded call is exploration; `sessions.counterfactual` is NOT
     # here — it executes the replay, so a locked plan must not reach it.
     "sessions.card",
