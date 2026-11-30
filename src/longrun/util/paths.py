@@ -205,8 +205,14 @@ KNOWLEDGE_DIR = os.environ.get("LONGRUN_KNOWLEDGE_DIR") or os.path.join(DATA_DIR
 # JAG-403: per-batch embedding cost log (separate small DB, append-only).
 EMBEDDING_DIR = os.environ.get("LONGRUN_EMBEDDING_DIR") or os.path.join(DATA_DIR, "embedding")
 # JAG-431j: the per-session THREAD ledger (durable chat outline, compaction-proof).
-# Overridable so tests never write it into the live data/.
-THREADS_DIR = os.environ.get("LONGRUN_THREADS_DIR") or os.path.join(DATA_DIR, "threads")
+# Overridable so tests never write it into the live data/ (v1386).
+# It is a SIBLING of SESSIONS_DIR: `threads/<sid>.json` sits beside
+# `sessions/<sid>.json`, so a scratch run that points LONGRUN_SESSIONS_DIR at a
+# temp dir isolates the thread ledger too (both are keyed by the SAME session id).
+# With SESSIONS_DIR unset this resolves to DATA_DIR/threads — the production path
+# is byte-for-byte unchanged; an explicit LONGRUN_THREADS_DIR still wins.
+THREADS_DIR = os.environ.get("LONGRUN_THREADS_DIR") or \
+    os.path.join(os.path.dirname(SESSIONS_DIR), "threads")
 # CO-2 (2026-11-14): the cross-session memory store (facts, lessons, anchors, core).
 # The last file-backed layer that had no switch; without one a run cannot be
 # measured WITH and WITHOUT memory (`benchmarks/ablation.py` refuses a layer it
