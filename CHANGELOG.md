@@ -23,6 +23,13 @@ All notable changes to Longrun are documented here. The format follows
   route. `v1373` 5/5.
 
 ### Fixed
+- **The secret scrubber also redacts a token-only URL userinfo (v1377).** `_scrub_result_secrets`
+  redacts a `user:token@` URL credential by pattern (v951), but the token-only form
+  (`https://<token>@host` — GitHub/Forgejo PAT auth) was a documented "known gap": with no colon,
+  nothing matched, so a pasted clone URL in a log the model reads leaked an UNKNOWN credential (one
+  Longrun already knows is redacted by value). New `_URL_TOKEN_USERINFO` matches the web schemes only
+  (`ssh://`/`git://` `user@` is a username) and a long, colon-free userinfo (`>= 20`), so an ordinary
+  username stays readable. `v1377` 9/9.
 - **The `/proc` guard now also names `cmdline`, which carries the API bearer (v1375).** v1371/v1372
   closed `/proc/<pid>/environ` (the service environment) for the exec and reader tools, but the systemd
   unit passes the token on the command line (`server.py … --token <SECRET>`), so the sibling pseudo-file

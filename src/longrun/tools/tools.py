@@ -5737,9 +5737,16 @@ def _secret_values():
 # is the shape a git remote, a `.git-credentials` line and a pasted clone URL all
 # share. It is redacted by PATTERN: the value is not ours to know in advance.
 # The COLON is required on purpose: `ssh://git@host` is a username, not a secret,
-# and redacting it would confuse a reader of a git config. Known gap: a
-# token-only userinfo (`https://<token>@host`) is not covered.
+# and redacting it would confuse a reader of a git config.
 _URL_USERINFO = re.compile(r"(?i)\b(https?|ftps?|ssh|git)://[^/\s:@]+:[^/\s@]+@")
+
+# v1377: the token-only userinfo the colon rule deliberately left out
+# (`https://<token>@host` — GitHub/Forgejo PAT auth). A credential value Longrun
+# KNOWS (`_secret_values`) is already redacted by value; this catches an UNKNOWN
+# one — a pasted clone URL in a log the model reads. Restricted to the web schemes
+# (an `ssh://`/`git://` `user@` is a username) and to a long, colon-free userinfo
+# (>= 20 chars), so an ordinary username stays readable.
+_URL_TOKEN_USERINFO = re.compile(r"(?i)\b(https?|ftps?)://([^/\s:@]{20,})@")
 
 
 def _scrub_result_secrets(res):
@@ -5750,7 +5757,8 @@ def _scrub_result_secrets(res):
     future tool. Names are kept (`LONGRUN_TOKEN=[redacted]`), values are not.
     Skips short values (avoid nuking ordinary words) and never touches keys.
     v951: the webhook store's secrets are part of `_secret_values`, and a URL's
-    userinfo credential is redacted by pattern (see `_URL_USERINFO`).
+    userinfo credential is redacted by pattern (see `_URL_USERINFO`, and
+    `_URL_TOKEN_USERINFO` for the token-only form, v1377).
     """
     try:
         vals = _secret_values()
@@ -5763,7 +5771,8 @@ def _scrub_result_secrets(res):
         for _v in vals:
             if _v in text:
                 text = text.replace(_v, "[redacted-secret]")
-        return _URL_USERINFO.sub(lambda m: m.group(1) + "://[redacted]@", text)
+        text = _URL_USERINFO.sub(lambda m: m.group(1) + "://[redacted]@", text)
+        return _URL_TOKEN_USERINFO.sub(lambda m: m.group(1) + "://[redacted]@", text)
 
     def _walk(node, _seen):
         if isinstance(node, str):
