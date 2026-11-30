@@ -30,6 +30,11 @@ All notable changes to Longrun are documented here. The format follows
   file the request asked to PRODUCE that the turn never wrote (R-2), names a step closed on its word with
   no source even when no file was written (R-3), and `todo.update` marks a word-only close with
   `(CLAIM: no source …)` at the write (R-4) — so a claim is visible while the model is still in the loop.
+- **A tool-policy `argument_filters` pair now accepts a glob (v1357).** The `match` value compared with
+  `str(args) == str(expected)`, so a shell rule could gate only ONE literal command; a value carrying a
+  glob metacharacter (`*`, `?`, `[`) is now matched with `fnmatch.fnmatchcase`, so a policy can name a
+  shell SHAPE (`{"match": {"command": "rm -rf *"}, "decision": "denied"}`). A value without a metacharacter
+  keeps the exact comparison — every filter already in a policy is unchanged.
 
 ### Fixed
 - **A harness action inside a tool envelope no longer drops the plan update (v1334, HA-1/HA-2).** A

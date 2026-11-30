@@ -12,6 +12,7 @@ Stdlib + PyYAML. No tool is executed here — see tools.py / sandbox.py.
 import contextlib
 import contextvars
 import copy
+import fnmatch
 import json
 import os
 import re
@@ -2975,12 +2976,32 @@ def rate_reset(tool):
         _RATE_BUCKETS.pop(str(tool), None)
 
 
+def _arg_matches(value, pattern):
+    """One `match` pair: glob when the pattern carries a wildcard, else exact.
+
+    A pattern with no glob metacharacter (`*`, `?`, `[`) keeps the original
+    exact string comparison, so every filter already in a policy is unchanged
+    (`/etc/passwd` never matches `/etc/passwdx`). A pattern that carries one is
+    matched with `fnmatch.fnmatchcase` — case-sensitive, exactly like the exact
+    compare it generalises. This is what lets a rule name a shell SHAPE
+    (`git *`, `rm -rf *`, `* --force`) instead of one literal command, so a
+    policy can gate a whole class of calls (OpenCode `glob bash rules`).
+    """
+    s = str(value)
+    p = str(pattern)
+    if any(ch in p for ch in "*?["):
+        return fnmatch.fnmatchcase(s, p)
+    return s == p
+
+
 def argument_filter_hit(filters, args):
     """Paperclip `argumentFiltersMatch` (P1/N3): decision or None.
 
     Each filter is {match: {k: v, ...}, decision: required|denied}. ALL match
-    pairs must equal the call args (string-compared) for the decision to fire.
-    Unknown decisions and malformed filters are ignored, never executed.
+    pairs must match the call args for the decision to fire. A pair compares
+    exactly, OR — when the expected value contains a glob metacharacter — as a
+    shell-style glob (`_arg_matches`). Unknown decisions and malformed filters
+    are ignored, never executed.
     """
     args = args or {}
     for f in filters or []:
@@ -2995,7 +3016,7 @@ def argument_filter_hit(filters, args):
         hit = True
         for k, v in match.items():
             try:
-                if str(args.get(k)) != str(v):
+                if not _arg_matches(args.get(k), v):
                     hit = False
                     break
             except Exception:  # noqa: BLE001 — probing never breaks the gate
