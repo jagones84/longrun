@@ -7,6 +7,14 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- **Removing or moving an ancestor of the Nucleous is refused (v1404).** `matrix_guard` judged a path
+  INSIDE the Nucleous, so writing one file in `src/longrun/` was refused — while REMOVING the directory
+  that CONTAINS it was allowed: `rm -rf src` (src/ holds src/longrun), `rm -rf .`, `rm -rf ./src`,
+  `mv src /tmp` and `find src -delete` each destroyed the framework with a single plausible command and
+  the gate said OK. Deleting the container destroys the subtree, so a REMOVAL or MOVE-AWAY whose target
+  is the Nucleous or an ANCESTOR of it is now refused (`_contains_nucleous`, the `_REMOVE_CMDS` verbs,
+  an `mv` source, `find … -delete`). A create under such an ancestor (`cp x src/`, `mv /tmp/a src/`,
+  `touch src/new`), a Matrix-zone removal and a removal outside the repo are unchanged. `v1404` 21/21.
 - **A nested shell command is scanned as its own command line (v1403).** `matrix_guard` flattened a
   whole shell line to whitespace tokens and spaced only the redirects it saw OUTSIDE quotes, so a nested
   `sh -c '<code>'` / `bash -c "<code>"` was never scanned as the command line it IS: a redirect GLUED to

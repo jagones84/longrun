@@ -219,6 +219,28 @@ def is_nucleous_path(path, repo_root=None):
     return False
 
 
+def _contains_nucleous(target, repo_root=None):
+    """True when `target` IS or CONTAINS a Nucleous path.
+
+    JAG-510/C12 (2026-12-01): the gate judged a path INSIDE the Nucleous, so a
+    write to `src/longrun/` was refused while REMOVING the directory that holds
+    it was allowed — `rm -rf src`, `rm -rf .`, `mv src /tmp` each destroyed the
+    framework with one plausible command. Deleting the CONTAINER destroys the
+    subtree, so a removal whose target is the Nucleous or an ancestor of it is
+    refused. Only removals take this test; a CREATE under such an ancestor
+    (`cp x src/`, `touch src/new`) leaves the Nucleous untouched.
+    """
+    root, _msrc, _mdot = _roots(repo_root)
+    if not target:
+        return False
+    t = os.path.realpath(target)
+    for prot in NUCLEOUS_PROTECTED_REL:
+        p = os.path.realpath(os.path.join(os.path.realpath(root), prot))
+        if t == p or _under(p, t):
+            return True
+    return False
+
+
 def nucleous_write_unlocked():
     """True only when the operator flipped the DANGEROUS `allow_nucleous_write` opt-in.
 
@@ -541,6 +563,11 @@ _WRITE_ALL_ARGS = frozenset({
 })
 # Only the LAST argument is written (the earlier ones are sources).
 _WRITE_LAST_ARG = frozenset({"cp", "mv", "ln", "install", "rsync", "scp"})
+# JAG-510/C12 (2026-12-01): the verbs whose arguments are REMOVED, not created.
+# Removing an ANCESTOR of the Nucleous (`rm -rf src`, `rm -rf .`) destroys the
+# whole subtree, so these targets are checked against "is or CONTAINS a Nucleous
+# path", not only "is inside one". A create under an ancestor stays allowed.
+_REMOVE_CMDS = frozenset({"rm", "rmdir", "unlink", "shred"})
 # JAG-510/C8 (2026-12-01): a write target can also hide BEHIND an option, so the
 # generic arg scan alone misses it. `dd of=<path>` names its output file as a
 # `name=value` argument (neither a leading-`-` option nor the LAST arg), so the
@@ -684,8 +711,14 @@ def _segment_link_sources(toks):
 
 
 def _segment_writes(toks, whence):
-    """Return `(write targets, resulting cwd)` for one command segment."""
+    """Return `(write targets, removed/moved targets, resulting cwd)` for one segment.
+
+    `targets` are created/overwritten; `removals` are REMOVED or moved AWAY, so a
+    Nucleous ANCESTOR among them (`rm -rf src`, `mv src /tmp`) is a destroyed
+    subtree, not merely a touched path (JAG-510/C12).
+    """
     targets = []
+    removals = []
     i, n = 0, len(toks)
     while i < n:
         base = os.path.basename(toks[i]).lower()
@@ -736,6 +769,20 @@ def _segment_writes(toks, whence):
                 targets.extend(t for t in toks[i + 1:] if not t.startswith("-"))
             i = n
             continue
+        if base == "find":
+            # JAG-510/C12: `find <start> … -delete` removes every match under the
+            # START paths, so they are removals (a Nucleous ancestor among them
+            # destroys the subtree).
+            fargs = list(toks[i + 1:])
+            if "-delete" in fargs:
+                starts = []
+                for t in fargs:
+                    if t.startswith("-"):
+                        break
+                    starts.append(t)
+                removals.extend(starts or ["."])
+            i = n
+            continue
         if base in _WRITE_ALL_ARGS or base in _WRITE_LAST_ARG:
             args = []
             opt_targets = []  # JAG-510/C8: targets hidden behind an option value
@@ -755,13 +802,17 @@ def _segment_writes(toks, whence):
                 j += 1
             if base in _WRITE_LAST_ARG:
                 targets.extend(args[-1:])
+                if base == "mv":
+                    removals.extend(args[:-1])                # moved-AWAY sources
             else:
                 targets.extend(args)
+                if base in _REMOVE_CMDS:
+                    removals.extend(args)                     # every arg is removed
             targets.extend(opt_targets)
             i = j
             continue
         i += 1
-    return targets, whence
+    return targets, removals, whence
 
 
 def _inline_python_codes(command):
@@ -824,7 +875,7 @@ def _scan_line(cmd, whence0, root):
         toks = _shell_tokens(segment)
         if not toks:
             continue
-        targets, whence = _segment_writes(toks, whence)
+        targets, removals, whence = _segment_writes(toks, whence)
         for source in _segment_link_sources(toks):
             resolved = _resolve_target(source, whence)
             if not resolved or not _under(resolved, root):
@@ -861,6 +912,26 @@ def _scan_line(cmd, whence0, root):
                     "NUCLEOUS_PROTECTED: shell command targets immutable Nucleous path (%s). "
                     "Modify only `src/Matrix/` or the Matrix runtime dir "
                     "(`matrix.status.matrix_dot`)." % rel
+                )
+        for rmv in removals:
+            # JAG-510/C12: a REMOVAL of the Nucleous or of an ANCESTOR of it
+            # destroys the subtree — `rm -rf src` (src/ holds src/longrun),
+            # `rm -rf .`, `mv src /tmp`. An unresolved removal is left to the
+            # target loop above (which fails closed); a resolved one must not
+            # contain a Nucleous path.
+            resolved = _resolve_target(rmv, whence)
+            if not resolved or resolved in _SAFE_DEVICES:
+                continue
+            if is_nucleous_path(resolved, root) or _contains_nucleous(resolved, root):
+                try:
+                    rel = os.path.relpath(resolved, os.path.realpath(root)).replace("\\", "/")
+                except ValueError:
+                    rel = rmv
+                return False, (
+                    "NUCLEOUS_PROTECTED: a removal or move targets the immutable Nucleous "
+                    "or a directory that CONTAINS it (%s) — deleting or moving that "
+                    "container destroys the framework. Modify only `src/Matrix/` or the "
+                    "Matrix runtime dir (`matrix.status.matrix_dot`)." % rel
                 )
     return True, ""
 
