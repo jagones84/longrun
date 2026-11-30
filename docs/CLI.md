@@ -184,6 +184,7 @@ See `integrations/paperclip/README.md` for the adapter install and configuration
 | `sessions card HANDLE` | `GET /api/history?session=<current>&card=<handle>` (ONE tool card by the handle the compacted manifest prints: `#id`, or `t<ms>` for a card persisted before ids) |
 | `sessions counterfactual HANDLE --arg k=v` | `POST /api/sessions/<id>/counterfactual` (change ONE argument of a recorded **read-only** call, re-execute it through the same gate, report `same-observation` / `different-observation`; a mutating card is refused. The answer also **synthesizes the repair** the moved fact implies — `fail->ok` names the key from → to, and `fail->fail` / `ok->ok` / `ok->fail` say why the flip is not a repair) |
 | `sessions model-counterfactual INDEX --content "text"` | `POST /api/sessions/<id>/counterfactual/model` (replace ONE stored message's CONTENT, re-ask the session's model, report `same-action` / `different-action` / `no-action`; nothing executes, one model call; INDEX is the `#N` from `sessions history` or a negative offset, `-1` = the last intervenable message — see below) |
+| `sessions counterfactual-chain '[{"handle":"#a","change":{…}}, …]'` | `POST /api/sessions/<id>/counterfactual/chain` (CausalFlow causal score over a **chain** of recorded steps: each entry replayed like a single counterfactual, then aggregated into a responsibility ranking — `single-culprit` names the one step that alone flips the outcome, `multiple-sufficient` says several do and there is no unique cause, `no-single-culprit` says no single fact explains it. Bounded at 12 steps) |
 | `sessions graph [ID]` | `GET /api/sessions/<id>/graph` |
 | `sessions tree [ID]` | `GET /api/sessions/<id>/trace-tree` |
 | `sessions reset ID` | `POST /api/sessions/<id>/graph/reset` |
@@ -743,6 +744,7 @@ are aliases of the same verbs.
 | POST | `/api/sessions/<id>/fork` | `sessions fork` |
 | POST | `/api/sessions/<id>/counterfactual` | `sessions counterfactual HANDLE --arg k=v` (one read-only call re-executed with one fact changed; the response carries the `repair` the moved fact implies) |
 | POST | `/api/sessions/<id>/counterfactual/model` | `sessions model-counterfactual INDEX --content "text"` (one stored message replaced; the model re-asked, nothing executed; `-1` = last intervenable message; verdict `same-action`/`different-action`/`no-action`) |
+| POST | `/api/sessions/<id>/counterfactual/chain` | `sessions counterfactual-chain '[{"handle":"#a","change":{…}}, …]'` (CausalFlow causal score over SEVERAL recorded steps: each replayed, then aggregated; `single-culprit`/`multiple-sufficient`/`no-single-culprit`; bounded at 12 steps) |
 | POST | `/api/docs/plan` | `docs plan` |
 | POST | `/api/docs/spec` | `docs spec` |
 | POST | `/api/docs/approve` | `docs approve [--implement]` |

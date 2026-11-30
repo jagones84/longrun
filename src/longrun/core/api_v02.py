@@ -3392,6 +3392,18 @@ def handle(handler, method, path, qs, body):
                 _changed = sorted((body.get("approvals") or {}).keys()) or [body.get("tool") or "policy"]
                 _publish("policy.changed", actor="operator", keys=_changed)
             return _r(handler, 200, _res)
+        if path.startswith("/api/sessions/") and path.endswith("/counterfactual/chain"):
+            # HD-1 residual: CausalFlow's causal score over a CHAIN of recorded
+            # steps, not one. Each step is replayed with the SAME body
+            # (`counterfactual_run`), then aggregated into a responsibility score
+            # (`counterfactual.score`) that names the responsible step — or says
+            # the trace has no single cause.
+            sid = path[len("/api/sessions/"):-len("/counterfactual/chain")].strip("/")
+            b = body or {}
+            out = counterfactual_chain_run(
+                sid, b.get("steps") if "steps" in b else b.get("chain"),
+                b.get("wait", True), "counterfactual-chain")
+            return _r(handler, out.pop("status", 200), out)
         if path.startswith("/api/sessions/") and path.endswith("/counterfactual/model"):
             # HD-1 model branch: replace ONE message of the stored transcript,
             # re-ask the model, compare the next action. Nothing executes.
@@ -5927,6 +5939,61 @@ def counterfactual_run(sid, handle, change, wait=True, by="counterfactual"):
             "fidelity": "live-tree",
             "caveat": "the workspace is the current tree, not the tree at the card's ts",
             "plan": plan, "execution": res, "compare": cmp_, "repair": repair}
+
+
+def counterfactual_chain_run(sid, steps, wait=True, by="counterfactual-chain"):
+    """CausalFlow causal responsibility over a CHAIN of step interventions (HD-1).
+
+    `counterfactual_run` answers one fact; this answers *which* of several recorded
+    steps carries the failure. Every entry of `steps` is `{"handle": "#h",
+    "change": {...}}`; each is replayed through the SAME body as the single-step
+    instrument, so policy, the purity rule and the workspace are identical, and the
+    per-step results are aggregated by `harness.counterfactual.score` into a causal
+    responsibility ranking. A refused step (a write, an unknown card) is recorded
+    and scored 0 — the chain reports what it could not replay instead of dropping it.
+
+    Bounded: `harness.counterfactual.CHAIN_MAX` caps the chain so a whole
+    transcript is never replayed in one call.
+    """
+    sid = str(sid or "").strip()
+    if not isinstance(steps, list) or not steps:
+        return {"ok": False, "status": 400,
+                "error": "steps required: a list of {handle, change} entries"}
+    from longrun.harness import counterfactual as _cf
+    if len(steps) > _cf.CHAIN_MAX:
+        return {"ok": False, "status": 400,
+                "error": "too many steps (%d > %d)" % (len(steps), _cf.CHAIN_MAX)}
+    _, sess = _session_ws(sid)
+    if not sess:
+        return {"ok": False, "status": 404, "error": "session not found"}
+    records = []
+    for i, raw in enumerate(steps):
+        item = raw if isinstance(raw, dict) else {}
+        handle = str(item.get("handle") or item.get("card") or "").strip()
+        if not handle:
+            records.append({"handle": "#%d" % (i + 1), "refused": True,
+                            "error": "handle missing"})
+            continue
+        change = item.get("change") if "change" in item else item.get("args")
+        one = counterfactual_run(sid, handle, change, wait=wait, by=by)
+        if one.get("ok"):
+            records.append({"handle": handle,
+                            "tool": (one.get("plan") or {}).get("tool"),
+                            "repair": one.get("repair") or {},
+                            "compare": one.get("compare") or {}})
+        else:
+            records.append({"handle": handle, "refused": True,
+                            "error": one.get("error") or "refused"})
+    scored = _cf.score(records)
+    _publish("counterfactual.chain", session=sid,
+             verdict=scored.get("verdict"), culprit=scored.get("culprit"),
+             responsible=(scored.get("count") or {}).get("responsible"), by=by)
+    return {"ok": True, "status": 200, "session": sid,
+            "fidelity": "live-tree",
+            "caveat": ("each step is replayed against the CURRENT tree, not the "
+                       "tree at its own ts; the replays are independent, so a later "
+                       "step does not see an earlier step's intervening effect"),
+            "score": scored, "steps": records}
 
 
 def model_counterfactual_run(sid, index, change, model=None, by="model-counterfactual"):

@@ -518,6 +518,11 @@ _LEGACY_SCHEMAS = {
                         "model with the same transcript+system prompt and report "
                         "whether its NEXT action changed. Nothing executes — usable "
                         "even when the step under test was a write. "
+                        "action=counterfactual_chain -> score a CHAIN of recorded "
+                        "steps (a list of {handle, change}): each is replayed like a "
+                        "single counterfactual and the ranking names the step that "
+                        "alone flips the outcome, or says the trace has no single "
+                        "cause. Bounded (max 12 steps). "
                         "Your OWN session is always readable (and compactable / "
                         "resettable); you cannot message yourself. ANY OTHER session "
                         "must be in your team or on your reporting line in either "
@@ -531,7 +536,8 @@ _LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["list", "read", "send", "wait", "compact", "reset",
-                                "card", "counterfactual", "model_counterfactual"],
+                                "card", "counterfactual", "model_counterfactual",
+                                "counterfactual_chain"],
                        "default": "list"},
             "session": {"type": "string",
                         "description": ("the target agent's NAME exactly as "
@@ -582,6 +588,11 @@ _LEGACY_SCHEMAS = {
                       "description": ("action=model_counterfactual: model to re-ask; "
                                       "defaults to the session's own model, which is "
                                       "what makes the comparison meaningful")},
+            "steps": {"type": "array",
+                      "description": ("action=counterfactual_chain: the CHAIN to "
+                                      "score — a list of {\"handle\": \"#h\", "
+                                      "\"change\": {\"path\": \"x\"}} entries, one "
+                                      "per recorded step. At most 12.")},
             "timeout_secs": {"type": "integer", "minimum": 0, "maximum": 900,
                              "default": 180,
                              "description": "maximum wait; 0 checks once, then retry with the same id"},
@@ -1175,6 +1186,8 @@ _SUBTOOL_FIELDS = {
         "counterfactual": ["session", "handle", "change", "wait"],
         # Round 18: the model branch — one message of the stored transcript.
         "model_counterfactual": ["session", "index", "change", "model"],
+        # HD-1 residual: the chain score over several recorded steps.
+        "counterfactual_chain": ["session", "steps", "wait"],
     },
     "workspace": {"set": ["agent", "workspace", "scope", "create"]},
     "chapters": {
@@ -1267,6 +1280,8 @@ _SUBTOOL_REQUIRED = {
     "sessions.card": ["session", "handle"],
     "sessions.counterfactual": ["session", "handle", "change"],
     "sessions.model_counterfactual": ["session", "index", "change"],
+    # HD-1 residual: the chain needs the session and the list of steps.
+    "sessions.counterfactual_chain": ["session", "steps"],
     "workspace.set": ["workspace"],
     "chapters.read": ["id"], "chapters.title": ["id", "title"],
     "memory.store": ["content"], "memory.recall": ["query"],
@@ -1676,6 +1691,7 @@ _SUBTOOL_GUIDANCE = {
     "sessions.card": "Dereference ONE recorded tool call by its `#handle` (the one the compacted manifest prints): full args, error and result, no re-execution.",
     "sessions.counterfactual": "Change ONE fact of a recorded PURE call and replay it through the same gate; reports whether the observation moved (`same-observation` / `different-observation`). A write is refused, never replayed.",
     "sessions.model_counterfactual": "Replace ONE message of the stored transcript (`index` = the `#N` from `sessions.read`, -1 = last) and re-ask the model; reports whether its next action changed (`same-action` / `different-action`). Nothing executes; costs one model call.",
+    "sessions.counterfactual_chain": "Score a CHAIN of recorded steps: `steps` is a list of {\"handle\": \"#h\", \"change\": {...}} entries, each replayed like a single counterfactual. The ranking names the step that alone flips the outcome to success (CausalFlow CRS), or says the trace has no single cause. At most 12 steps.",
     "sessions.read": "Read one session's full transcript in order — messages carry their `#N` index (the address `model_counterfactual` takes); `session` required, `limit`/`tail` bound it.",
     "sessions.compact": "Compact one session now; `session` (or `to`) selects it, `force=true` only when the operator explicitly asked to compact early.",
     "sessions.reset": "Clear one session's transcript and start it fresh; `session` (or `to`) is required. Destructive and irreversible.",

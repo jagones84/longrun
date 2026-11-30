@@ -41,6 +41,10 @@ READ_ONLY = frozenset(("fs.read", "glob", "glob.list", "diff"))
 SHELL_TOOLS = frozenset(("shell", "shell.exec", "terminal"))
 
 MAX_ARGS = 20
+# The most steps one chain intervention may name. CausalFlow scores a CHAIN of
+# steps, so the cost is one replay per step; the cap keeps one call bounded
+# instead of letting a whole transcript be replayed.
+CHAIN_MAX = 12
 
 
 def _command(args):
@@ -211,3 +215,80 @@ def synthesize(plan, comparison):
     return {"repair": False, "flip": "fail->fail", "changes": changes,
             "why": ("the call fails with %s too: the changed fact is not the "
                     "cause" % label)}
+
+
+def score(steps):
+    """CausalFlow causal responsibility over a CHAIN of step interventions.
+
+    `synthesize` scores ONE fact. CausalFlow (arXiv:2605.25338) models a trace as
+    a chain of dependent steps and scores each by the INDICATOR that replacing it
+    alone flips the final outcome to success — `CRS(si) = I[V(τ′)=1]`. `steps` is
+    the ordered list of per-step records the chain runner produced, each shaped
+    like what `counterfactual_run` returns for one handle:
+
+        {"handle": "#h", "tool": "...", "repair": {...}}      # a replayed step
+        {"handle": "#h", "refused": True, "error": "..."}      # a refused step
+
+    (extra keys are ignored). A step's CRS is 1 iff its `repair.repair` is true,
+    i.e. the single-fact replay took the call from fail to ok. The chain's verdict
+    names EVERY step with CRS 1:
+
+    * exactly one -> that step is the culprit: the chain has a single responsible
+      step and the ranking's head is it;
+    * several     -> each flips the outcome alone, so the trace has NO unique cause
+      and the ranking is a tie at the top (never broken by position);
+    * none        -> no single fact explains the failure: either every eligible
+      step already succeeded, or the failure needs a COMBINATION — the single-fact
+      instrument cannot attribute the chain and says so instead of inventing one.
+
+    A refused step (a write, an unknown card) is scored 0 and counted, never
+    dropped: the chain reports what it could not replay. Pure: a derivation from
+    `synthesize`'s output, no execution, no model.
+    """
+    if not isinstance(steps, list):
+        return {"verdict": "no-chain", "culprit": None, "ranking": [],
+                "steps": [], "count": {"total": 0, "responsible": 0, "refused": 0},
+                "note": "steps must be a list of per-step intervention records"}
+    rows = []
+    responsible = []
+    refused = 0
+    for i, raw in enumerate(steps):
+        step = raw if isinstance(raw, dict) else {}
+        handle = str(step.get("handle") or step.get("card") or "#%d" % (i + 1))
+        tool = step.get("tool")
+        if step.get("refused") or step.get("error"):
+            refused += 1
+            rows.append({"handle": handle, "tool": tool, "crs": 0,
+                         "flip": "not-replayed",
+                         "why": str(step.get("error") or step.get("refused"))[:200]})
+            continue
+        rep = step.get("repair") if isinstance(step.get("repair"), dict) else {}
+        crs = 1 if rep.get("repair") else 0
+        if crs:
+            responsible.append(handle)
+        rows.append({"handle": handle, "tool": tool, "crs": crs,
+                     "flip": rep.get("flip") or "unknown",
+                     "why": str(rep.get("why") or "")[:200]})
+    total = len(rows)
+    if not total:
+        verdict, culprit = "empty", None
+        note = "no steps: nothing to attribute"
+    elif len(responsible) == 1:
+        verdict, culprit = "single-culprit", responsible[0]
+        note = ("step %s alone flips the outcome: it is the chain's responsible "
+                "step" % responsible[0])
+    elif len(responsible) > 1:
+        verdict, culprit = "multiple-sufficient", None
+        note = ("%d steps each flip the outcome alone (%s): the trace has no unique "
+                "cause — the ranking is a tie at the top"
+                % (len(responsible), ", ".join(responsible)))
+    else:
+        verdict, culprit = "no-single-culprit", None
+        note = ("no single step flips the outcome: the failure is not attributable "
+                "to one changed fact (it needs a combination, or every eligible step "
+                "already succeeded)")
+    return {"verdict": verdict, "culprit": culprit, "ranking": responsible,
+            "steps": rows,
+            "count": {"total": total, "responsible": len(responsible),
+                      "refused": refused},
+            "note": note}
