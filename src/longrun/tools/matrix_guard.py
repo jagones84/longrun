@@ -319,6 +319,22 @@ def _store_targets():
         _imp = getattr(_p, "IMPROVEMENT_DIR", "")
         if isinstance(_imp, str) and _imp:
             out.append(_imp)
+        # v1409: the durable GOAL store holds a session's OBJECTIVE and the
+        # harness's stored `verification` verdict — the agent's own mission state.
+        # It was in NEITHER the config deny NOR this live list, so `python.run`
+        # (which resolves against THIS list) could rewrite a goal record or forge
+        # `verified: true` (OWASP ASI01 goal manipulation). Probed live before the
+        # fix: `check_python_write("open('data/goals/S1.json','w')…")` → `(True, '')`.
+        _goals = getattr(_p, "GOALS_DIR", "")
+        if isinstance(_goals, str) and _goals:
+            out.append(_goals)
+        # v1409 also completes v1408 ON THIS LIVE LIST: the config denies the two
+        # per-job ledgers in the shell/fs spellings, but they were absent here, so
+        # the `python.run` door still allowed `open('~/.longrun/data/job_costs.jsonl',
+        # 'a')` (the `~` is folded to an absolute path and then judged).
+        if isinstance(data, str) and data:
+            out.append(os.path.join(data, "job_costs.jsonl"))
+            out.append(os.path.join(data, "job_feedback.jsonl"))
         # Bug hunt 2026-11-23 (F-002): the POLICY OVERLAY is the permission layer
         # itself. `save_config`/`POST /api/tools` write it and `load_config` merges
         # it ON TOP of `config/tools.yaml` with a per-tool SHALLOW update, so an
@@ -464,8 +480,9 @@ def check_python_write(code, workspace=None, repo_root=None):
         return (False,
                 "STORE_PROTECTED: python snippet %s inside the harness record (%s). "
                 "The runs, transcripts, thread ledger, event log, held-out suite, "
-                "improvement proposals and the improvement ledger are not writable "
-                "by the agent they record; write your own outputs under the workspace."
+                "improvement proposals, the improvement ledger, the durable goal store "
+                "and the per-job ledgers are not writable by the agent they record; "
+                "write your own outputs under the workspace."
                 % (what, shown))
 
     def _refuse(resolved, what):
