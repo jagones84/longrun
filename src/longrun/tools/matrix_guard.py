@@ -349,6 +349,16 @@ def _store_targets():
                    or os.path.join(data, "memory_attribution.json"))
         out.append(os.environ.get("LONGRUN_OPTIMIZER_LOG")
                    or os.path.join(data, "optimizer_runs.jsonl"))
+        # v1415: two more data-home RECORD files read LIVE by the harness — the skill
+        # TRUST BASELINE (`memory/skills.py` compares each SKILL.md's sha256 against it,
+        # so a re-stamp defeats the tamper check) and the policy HIT ledger
+        # (`evolve/optimizer.py` reads firings/never_fired to propose policy edits).
+        # Both are written IN-PROCESS by the app, never through a tool door, so denying
+        # the agent's doors cannot break a legitimate install or hit-recording.
+        out.append(os.environ.get("LONGRUN_SKILLS_DIGESTS")
+                   or os.path.join(data, "skills.digests.json"))
+        out.append(os.environ.get("LONGRUN_POLICY_HITS")
+                   or os.path.join(data, "policy_hits.json"))
         # v1410: the top-level STATE files under the data home are the harness's
         # authority/record about itself: the ORG CHART (`agents.json` — `agents._load()`
         # re-reads it from disk on EVERY call, so a write is a LIVE privilege
@@ -508,7 +518,8 @@ def check_python_write(code, workspace=None, repo_root=None):
                 "The runs, transcripts, thread ledger, event log, held-out suite, "
                 "improvement proposals, the improvement ledger, the durable goal store, "
                 "the per-job ledgers, the self-improvement ledgers (memory attribution, "
-                "optimizer runs) and the org/teams/jobs/approvals state are not "
+                "optimizer runs), the skill trust baseline and the policy hit ledger, "
+                "and the org/teams/jobs/approvals state are not "
                 "writable by the agent they record; write your own outputs under the "
                 "workspace." % (what, shown))
 
