@@ -540,6 +540,16 @@ _WRITE_ALL_ARGS = frozenset({
 })
 # Only the LAST argument is written (the earlier ones are sources).
 _WRITE_LAST_ARG = frozenset({"cp", "mv", "ln", "install", "rsync", "scp"})
+# JAG-510/C8 (2026-12-01): a write target can also hide BEHIND an option, so the
+# generic arg scan alone misses it. `dd of=<path>` names its output file as a
+# `name=value` argument (neither a leading-`-` option nor the LAST arg), so the
+# scanner resolved `of=<path>` as a literal filename and let `dd of=src/longrun/x`
+# overwrite the Nucleous; `cp -t <dir>` / `mv` / `install --target-directory=<dir>`
+# name the target DIRECTORY as an option VALUE, which the "last arg is the target"
+# rule then dropped. Both commands are ALREADY in the tables above, so this closes
+# the gap the tables intended to cover. Adding only DENIES a Nucleous target.
+_WRITE_OPT_VALUE = frozenset({"-t", "--target-directory"})
+_WRITE_EQ_OPT = frozenset({"of"})          # dd `of=<path>` (the write side; `if=` is a read)
 _GIT_WRITE_SUBCMDS = frozenset({
     "rm", "mv", "checkout", "restore", "clean", "reset", "apply", "stash", "switch",
 })
@@ -707,15 +717,26 @@ def _segment_writes(toks, whence):
             continue
         if base in _WRITE_ALL_ARGS or base in _WRITE_LAST_ARG:
             args = []
+            opt_targets = []  # JAG-510/C8: targets hidden behind an option value
             j = i + 1
             while j < n and toks[j] not in (">", ">>", "<", "|"):
-                if not toks[j].startswith("-"):
-                    args.append(toks[j])
+                t = toks[j]
+                if t in _WRITE_OPT_VALUE and j + 1 < n:
+                    opt_targets.append(toks[j + 1])           # `-t <dir>`
+                elif t.lower().startswith("--target-directory="):
+                    opt_targets.append(t.split("=", 1)[1])    # `--target-directory=<dir>`
+                elif "=" in t and not t.startswith("-"):
+                    _name, _, _val = t.partition("=")
+                    if _name.lower() in _WRITE_EQ_OPT and _val:
+                        opt_targets.append(_val)              # dd `of=<path>`
+                if not t.startswith("-"):
+                    args.append(t)
                 j += 1
             if base in _WRITE_LAST_ARG:
                 targets.extend(args[-1:])
             else:
                 targets.extend(args)
+            targets.extend(opt_targets)
             i = j
             continue
         i += 1
