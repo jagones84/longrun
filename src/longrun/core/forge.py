@@ -4575,6 +4575,18 @@ def cmd_sessions(args):
     elif args.action == "current":
         cur = _current_session()
         print(cur or "none — run `sessions new` or `sessions use ID`")
+    elif args.action == "audits":
+        # v1382 (arXiv:2611.23346): the per-session audit ledgers are hash-chained —
+        # one reader reports, per ledger, whether the chain is intact and where it
+        # first breaks, so a silent rewrite of a lossy-rewrite record is detectable.
+        sid = str(args.value or "").strip()
+        if not sid:
+            print("usage: sessions audits SID", file=sys.stderr)
+            sys.exit(2)
+        from longrun.memory import stores as _stores
+        out = _stores.audit_ledgers(sid)
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        sys.exit(0 if out.get("ok") else 1)
     elif args.action == "use":
         want = str(args.value or "").strip()
         if not want:
@@ -6207,7 +6219,7 @@ def _build_parser():
     p = sub.add_parser("swarm"); p.add_argument("goal"); p.add_argument("--n-workers", type=int, default=3); \
         p.add_argument("--max-steps", type=int, default=None); p.set_defaults(fn=cmd_swarm)
     sub.add_parser("paperclip-bot").set_defaults(fn=cmd_paperclip_bot)
-    p = sub.add_parser("sessions"); p.add_argument("action", choices=["ls", "new", "fork", "rm", "use", "current", "history", "card", "counterfactual", "counterfactual-chain", "model-counterfactual", "graph", "tree", "reset", "clear", "model", "export", "backtrace", "transport", "stopping"]); \
+    p = sub.add_parser("sessions"); p.add_argument("action", choices=["ls", "new", "fork", "rm", "use", "current", "history", "card", "counterfactual", "counterfactual-chain", "model-counterfactual", "graph", "tree", "reset", "clear", "model", "export", "backtrace", "transport", "stopping", "audits"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--workspace"); \
         p.add_argument("--at"); p.add_argument("--title"); p.add_argument("--model"); \
         p.add_argument("--arg", action="append"); p.add_argument("--content"); \

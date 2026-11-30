@@ -202,6 +202,7 @@ python3 forge.py sessions use 4f503dc92a29
 python3 forge.py sessions tree                 # stage→step tree + the first failed step
 python3 forge.py sessions rm 4f503dc92a29
 python3 forge.py sessions reset my-session      # clears the persistent task list
+python3 forge.py sessions audits 4f503dc92a29   # tamper-check the per-session audit ledgers
 ```
 
 **`model-counterfactual`: what INDEX means, and what comes back.** A positive
