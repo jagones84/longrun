@@ -3383,12 +3383,16 @@ def deny_subject(tool, args):
 #: passes the bearer on the command line (`server.py … --token <SECRET>`), so
 #: `open(f"/proc/{os.getppid()}/cmdline")` read the SAME secret from the sibling
 #: pseudo-file (confirmed live on the running service). `cmdline` joins the guard.
+#: v1378: the control-API arm named only `127.0.0.1` and omitted `git`, while the
+#: shipped shell rules also cover `localhost` — so a `*.run` tool (which relies on
+#: THIS code guard alone) could `curl http://localhost:8790/api/git/commit`. The arm
+#: now names every loopback spelling and the same endpoint list as the config.
 _CRITICAL_DENY = (
     r"/proc/[^\s;|&<>'\"]*/(environ|mem|cmdline)\b",
     r"LONGRUN_TOKEN",
     r"(?:^|[\s'\"=:(/])\.env(?!\.template\b)(?:\.[^\s'\";|&<>()]*)?(?=$|[\s'\";|&<>()])",
     r"tools\.overlay\.(?:ya?ml|json)",
-    r"(?:curl|wget)[^\n]*127\.0\.0\.1[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits)",
+    r"(?:curl|wget)[^\n]*(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)",
 )
 
 #: v1372: a READER tool (`fs.*`, `diff*`, `grep.search`, `glob.list`) names a PATH,
