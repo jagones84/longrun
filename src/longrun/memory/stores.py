@@ -502,6 +502,12 @@ def _purge_session_artifacts(sid):
     _cmp = compaction_audit_path(sid)
     if _cmp:
         bases.append(_cmp)
+    # v1382: drop the audit-chain head memo for the ledgers just purged, so a
+    # recreated ledger starts a FRESH chain (prev "") instead of chaining onto a
+    # stale head and failing its own verification with a bogus `link` break.
+    for _lp in (_rep, _cmp):
+        if _lp:
+            _AUDIT_HEAD.pop(_lp, None)
     try:
         bases.append(taskgraph._path(sid))
         # v812: a RUN keys its graph by the run id (and records the session inside),

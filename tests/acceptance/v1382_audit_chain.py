@@ -194,6 +194,18 @@ v = stores.verify_chain(os.path.join(TMP, "sessions", "nope.compactions.jsonl"))
 check("J1 a missing ledger is ok with no records",
       v["ok"] is True and v["records"] == 0 and v["chained"] == 0, json.dumps(v))
 
+# ── K · a purged-then-recreated ledger starts a FRESH chain ─────────────────
+sid_k = "chainpurge"
+pk = stores.compaction_audit_path(sid_k)
+stores.append_compaction_audit(sid_k, {"verdict": "ok"})
+v1 = stores.verify_chain(pk)
+stores._purge_session_artifacts(sid_k)          # deletes the ledger + its head memo
+stores.append_compaction_audit(sid_k, {"verdict": "ok"})   # a fresh chain
+v2 = stores.verify_chain(pk)
+check("K1 a purged-then-recreated ledger starts a fresh chain (no stale head)",
+      v1["ok"] and v2["ok"] and v2["chained"] == 1 and v2["unchained_prefix"] == 0,
+      json.dumps(v2))
+
 print("---")
 ok = sum(1 for c in CHECKS if c not in FAILED)
 print("%d/%d PASS" % (ok, len(CHECKS)))
