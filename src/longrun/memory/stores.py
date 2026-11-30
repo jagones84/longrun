@@ -20,7 +20,7 @@ from longrun.core.events import (_ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _TURN_LOCKS,
                      _TURN_LOCKS_GUARD, _turn_lock, publish)
 from longrun.util.fswrite import read_json, write_json, write_text
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, THREADS_DIR,
-                                REPO_ROOT as REPO, _JOBSEQ_FILE)
+                                GOALS_DIR, ROLES_DIR, REPO_ROOT as REPO, _JOBSEQ_FILE)
 from longrun.util.steering import (STEER_INBOX, _steer_lock, clear_abort,
                                    forget_steers, live_steers, push_abort)
 from longrun.util.tracing import (_REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS,
@@ -347,7 +347,14 @@ SESSION_FILE_STORES = (
     (SESSIONS_DIR, ".log"),                 # the lossless history log (round 163)
     (SESSIONS_DIR, ".compactions.jsonl"),   # the compaction-audit ledger (round 165)
     (SESSIONS_DIR, ".reports.jsonl"),       # the work-report ledger (round 164)
+    (GOALS_DIR, ".json"),                   # goals/<sid>.json — the goal record (v1391)
+    (ROLES_DIR, ".md"),                     # roles/<sid>.md — the per-session ROLE.md (v1391)
 )
+# NOT swept, deliberately: `costs/<sid>.json` is a HISTORICAL ledger aggregated
+# across the whole directory (`tools/promoted/cost.py`), so an old session's row
+# still contributes to the total; and `edits/<key>.json` is MIXED-key (a session id
+# OR a run id, `tools/tools.py`), so a session-only owner test would wrongly sweep a
+# RUN's journal.
 
 
 def sweep_session_files(days=None, dry_run=False):

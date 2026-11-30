@@ -23,8 +23,8 @@ _MAX = 20000
 
 
 def roles_dir():
-    """The directory holding the per-session ROLE.md files."""
-    return os.environ.get("LONGRUN_ROLES_DIR") or os.path.join(paths.DATA_DIR, "roles")
+    """The directory holding the per-session ROLE.md files (v1391: the ONE anchor)."""
+    return paths.ROLES_DIR
 
 
 def key(session_id):

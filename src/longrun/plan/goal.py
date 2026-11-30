@@ -36,8 +36,8 @@ MAX_OBJECTIVE = 8000
 
 
 def _dir():
-    """`<data>/goals` — one JSON file per session."""
-    return os.path.join(paths.DATA_DIR, "goals")
+    """`<data>/goals` — one JSON file per session (v1391: the ONE anchor)."""
+    return paths.GOALS_DIR
 
 
 def _safe(session_id):
