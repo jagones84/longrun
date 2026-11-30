@@ -377,6 +377,11 @@ def _store_targets():
                    or os.path.join(data, "routines.json"))
         out.append(os.environ.get("LONGRUN_PRICES_FILE")
                    or os.path.join(data, "prices.json"))
+        # v1419: the mined-SEQUENCE history (`util/selfevolve.py` `_history_path`) — the
+        # harness's own record of run tool sequences, the input the RSI mining reads to
+        # propose skills. App-written; a write would poison its own improvement input.
+        if isinstance(data, str) and data:
+            out.append(os.path.join(data, "sequences.json"))
         # v1410: the top-level STATE files under the data home are the harness's
         # authority/record about itself: the ORG CHART (`agents.json` — `agents._load()`
         # re-reads it from disk on EVERY call, so a write is a LIVE privilege
