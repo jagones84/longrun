@@ -797,6 +797,65 @@ def _cross_summary(rows):
     return {"sessions": len(rows), "outcomes": outcomes, "exit_codes": code}
 
 
+def _reproduction_evidence(trace, sid, recent):
+    """The live failure mode and the reproduce-or-revert verdict for ONE session.
+
+    ITER-01 / R162 open item 3: `improve._reproduction_gate` reverts a proposal
+    whose recorded OUTCOME CHANGE did not reproduce — VERSE, arXiv:2610.02616
+    §2.2: "a validation outcome that differs from the parent is rerun once and a
+    change that does not reproduce is reverted". Until now `run()` built its
+    evidence WITHOUT these keys and `_submit` forwards them only "when the
+    evidence has them", so the gate was dead for every real proposal. This derives
+    the three keys from data the run ALREADY read — this session's record and the
+    parent window (`RUNS_DIR`) — so the gate judges live evidence.
+
+    Returns a (possibly empty) dict:
+      failure_mode    the classified cause of a non-clean run (`failure_cause`,
+                      runmetrics B-4), else `outcome:<outcome>`. A clean run
+                      carries none and is not grouped in `improve.failure_audit`.
+      outcome_change  this session's outcome WHEN it deviates from the outcome the
+                      parent window established. A session that behaves as usual
+                      carries none, so the gate never touches an ordinary proposal.
+      reproduces      whether the deviating outcome was ALREADY seen in the window:
+                      a deviation seen only once is not reproducible and the gate
+                      reverts it (arXiv:2610.02616 §4.4 — 49% of outcome changes do
+                      not reproduce). Absent keys change nothing.
+
+    Read-only and fail-open: a broken window yields no keys, never an exception.
+    """
+    out = {}
+    try:
+        oc = str(trace.get("outcome") or "").strip()
+        cause = str(trace.get("failure_cause") or "").strip()
+        clean = oc in ("", "done", "completed", "ok", "success", "running")
+        if cause:
+            out["failure_mode"] = cause
+        elif not clean and oc:
+            out["failure_mode"] = "outcome:" + oc
+        parents = []
+        for r in (recent or []):
+            if not isinstance(r, dict):
+                continue
+            if str(r.get("key") or "") == str(sid or ""):
+                continue                      # this session's own record is not a parent
+            o = str(r.get("outcome") or "").strip()
+            if o and o != "running":
+                parents.append(o)
+        if parents and oc and oc != "running":
+            counts = {}
+            for o in parents:
+                counts[o] = counts.get(o, 0) + 1
+            dominant = max(counts, key=lambda k: counts[k])
+            # Only a CLEAR deviation: the established outcome must be strictly more
+            # common than this session's, so an ambiguous window never trips the gate.
+            if dominant != oc and counts[dominant] > counts.get(oc, 0):
+                out["outcome_change"] = oc
+                out["reproduces"] = counts.get(oc, 0) + 1 >= 2
+    except Exception:  # noqa: BLE001 — evidence is additive, never fails a run
+        return {}
+    return out
+
+
 def _build_analysis_prompt(trace, policy_hits, job_cost, feedback, history=None,
                            refusals=None, cross=None):
     """Build the optimizer's analysis prompt from session evidence.
@@ -1044,8 +1103,10 @@ def run(sid, jid=None):
     refusal_rows = _read_refusals(sid)
     history = _evolution_history()
     # I-3: the ONE-session trace is joined by the cross-session context, so the
-    # model can weigh a friction that recurs over the last N runs.
-    cross = _cross_summary(_read_recent_traces())
+    # model can weigh a friction that recurs over the last N runs. The raw rows are
+    # kept so the reproduction verdict can compare this session with its parents.
+    recent = _read_recent_traces()
+    cross = _cross_summary(recent)
     prompt = _build_analysis_prompt(trace, policy_hits, job_cost, feedback,
                                     history=history, refusals=refusal_rows,
                                     cross=cross)
@@ -1067,6 +1128,11 @@ def run(sid, jid=None):
         "refusals_gave_up": sum(int(r.get("gave_up") or 0)
                                 for r in refusal_rows.values()),
     }
+    # ITER-01 / R162 (open item 3): the reproduce-or-revert gate must see LIVE data.
+    # The failure mode and the reproduction verdict are derived from this session's
+    # record and the parent window, never from a supplied dict; absent keys change
+    # nothing (`improve._reproduction_gate` only acts on a recorded outcome change).
+    evidence.update(_reproduction_evidence(trace, sid, recent))
 
     global _LAST_CALL_ERROR
     _LAST_CALL_ERROR = ""
