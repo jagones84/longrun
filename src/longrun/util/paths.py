@@ -245,6 +245,12 @@ WORKSPACES_DIR = os.environ.get("LONGRUN_WORKSPACES_ROOT") or \
 # JAG-534: per-workspace runtime state (prompt.d/ and rules_state.json).
 # Project instruction files themselves live in <workspace>/.longrun/rules/.
 PROJECTS_DIR = os.environ.get("LONGRUN_PROJECTS_DIR") or os.path.join(DATA_DIR, "projects")
+# v1391: two more per-session stores that used to derive their OWN path (a second
+# truth for "where it lives"). Both are keyed by a session id: the goal record
+# (`plan/goal.py`) and the per-session ROLE.md (`orchestrate/roles.py`). Anchored
+# here so `stores.sweep_session_files` can list them by ONE name.
+GOALS_DIR = os.environ.get("LONGRUN_GOALS_DIR") or os.path.join(DATA_DIR, "goals")
+ROLES_DIR = os.environ.get("LONGRUN_ROLES_DIR") or os.path.join(DATA_DIR, "roles")
 
 # v661: the ceiling used when the operator does not set `LONGRUN_ATTACH_MAX`.
 ATTACH_MAX_DEFAULT = 32 * 1024 * 1024
