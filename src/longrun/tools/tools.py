@@ -2850,6 +2850,14 @@ def _memory(args, run_id):
                      % (h["core_chars"],
                         "" if h["core_chars"] else
                         " (empty — write one with memory{action:'set_core'})"))
+        if h.get("warned"):
+            # V-S1 (arXiv:2606.04329, v1361/v1362): the write-time marker, made
+            # visible. The reflect path writes without a human reading the return.
+            names = ", ".join("%s:%s" % (s.get("kind"), s.get("warn"))
+                              for s in (h.get("warned_sample") or [])[:5])
+            lines.append("WARNING: %d record(s) carry an injection/danger marker in "
+                         "their own text (V-S1) — review before relying on them: %s"
+                         % (h["warned"], names))
         return {"ok": True, "count": h["live"], "report": h,
                 "stdout": "\n".join(lines),
                 "backend": "host", "sandboxed": False}
