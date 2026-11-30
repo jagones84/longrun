@@ -304,7 +304,14 @@ def _store_targets():
                 out.append(_v)
         out.append(os.environ.get("LONGRUN_RUNS_DIR") or os.path.join(data, "runs"))
         out.append(os.environ.get("LONGRUN_HELDOUT_DIR") or os.path.join(data, "heldout"))
-        out.append(os.environ.get("LONGRUN_DB") or os.path.join(data, "events.db"))
+        # v1411: the DB is a FILE root, and `_is_store` matches `rp == root` or
+        # `rp.startswith(root + os.sep)` — so the SQLite SIDECARS beside it
+        # (`events.db-wal` / `-shm` / `-journal`) matched NEITHER and the `python.run`
+        # door allowed corrupting them (probed: `(True, '')`). Add them explicitly.
+        _db = os.environ.get("LONGRUN_DB") or os.path.join(data, "events.db")
+        out.append(_db)
+        for _sfx in ("-wal", "-shm", "-journal"):
+            out.append(_db + _sfx)
         # Round 13: the IMPROVEMENT record is evidence too. Proved live 2026-11-18:
         # a write to `~/.longrun/data/proposals/<id>/proposal.json` was allowed by
         # both guards, so an agent could rewrite its own verdict and case table.

@@ -687,8 +687,12 @@ tools:
         why: "the org chart (agents.json), team membership (teams.json), the durable job ledger (jobs.json) and the approval record (approvals*.json) are the harness's authority/record about itself — writing them would let a tool rewrite its own role, team or approvals; use the agents/teams/jobs tools"
       - pattern: "(^|/)data/(job_costs\\.jsonl|job_feedback\\.jsonl)$"
         why: "the per-job cost and backward-feedback ledgers are the harness's record about itself (the S2 loop reads job_feedback) — write your own files under the workspace"
-      - pattern: "(^|/)data/events\\.db$"
-        why: "events.db is the harness's audit log — writing it would rewrite history"
+      # v1411: `$` anchored at `.db`, so the SQLite SIDECARS (`events.db-wal` /
+      # `-shm` / `-journal`) beside the log were NOT denied — corrupting a sidecar
+      # corrupts the log. The optional tail covers them; a name that merely starts
+      # with `events.db` (`events.dbx`, `events.db-old`) still does not match.
+      - pattern: "(^|/)data/events\\.db(-(wal|shm|journal))?$"
+        why: "events.db is the harness's audit log — writing it (or its SQLite -wal/-shm/-journal sidecar) would rewrite history"
 
   # surgical edit: exact search/replace inside a file (safer than rewriting
   # the whole file with fs.write); same roots as fs.write
@@ -715,8 +719,9 @@ tools:
         why: "the org chart (agents.json), team membership (teams.json), the durable job ledger (jobs.json) and the approval record (approvals*.json) are the harness's authority/record about itself — an edit would rewrite a tool's own role, team or approvals; use the agents/teams/jobs tools"
       - pattern: "(^|/)data/(job_costs\\.jsonl|job_feedback\\.jsonl)$"
         why: "the per-job cost and backward-feedback ledgers are the harness's record about itself — an edit would rewrite the record it audits itself with"
-      - pattern: "(^|/)data/events\\.db$"
-        why: "events.db is the harness's audit log — an edit would rewrite history"
+      # v1411: the same sidecar tail as `fs.write`.
+      - pattern: "(^|/)data/events\\.db(-(wal|shm|journal))?$"
+        why: "events.db is the harness's audit log — an edit (or of its SQLite -wal/-shm/-journal sidecar) would rewrite history"
 
   # git — read-only subcommands auto-approved, mutating ones need approval
   git:
