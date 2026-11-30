@@ -5,6 +5,7 @@ stores, the job / workspace bookkeeping and the append/persist helpers the chat
 loop calls. Extracted from ``server.py`` (JAG-376). Stdlib + sibling modules only.
 """
 import atexit
+import hashlib
 import json
 import os
 import re
@@ -1657,19 +1658,170 @@ def _bounded_json(row, limit=8000):
     return json.dumps(minimal, ensure_ascii=False, default=str)
 
 
+# ----------------------------------------------- audit-ledger hash chain ----
+# arXiv:2611.23346 (2026-11-17): a state-transfer record must be tamper-EVIDENT.
+# The per-session audit ledgers (`<sid>.compactions.jsonl`, `<sid>.reports.jsonl`)
+# are append-only, but append-only is a promise, not a property: an edit, a
+# reorder or a delete left no trace, so a silent rewrite of a lossy-rewrite record
+# could hide it. Each new row therefore carries the previous row's digest (`prev`)
+# and its own (`h = sha256(prev + "\n" + payload)`), chaining the ledger. A
+# tampered row breaks the chain at the first bad link; a legacy row (written before
+# this) carries no `h` and forms an unchained prefix, reported as such — never
+# mistaken for tampering. Honest limit: a linear chain cannot see a TAIL truncation
+# (nothing follows the removed rows); it catches edits, reorders and mid-file
+# deletes.
+_AUDIT_LOCKS: dict[str, object] = {}
+_AUDIT_LOCKS_GUARD = threading.Lock()
+_AUDIT_HEAD: dict[str, str] = {}
+
+
+def _audit_lock(path):
+    with _AUDIT_LOCKS_GUARD:
+        lk: "threading.Lock" = _AUDIT_LOCKS.get(path) or (_AUDIT_LOCKS.setdefault(
+            path, threading.Lock()))
+        return lk
+
+
+def _row_hash(prev, payload):
+    return hashlib.sha256(("%s\n%s" % (prev, payload)).encode("utf-8")).hexdigest()
+
+
+def _chain_head(path):
+    """The last CHAINED row's digest in `path`, or "" when none (memoised).
+
+    Read once per path per process: the ledger is append-only, so the head only
+    ever moves forward, and `_append_chained` keeps the memo current.
+    """
+    if path in _AUDIT_HEAD:
+        return _AUDIT_HEAD[path]
+    head = ""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("h"):
+                    head = str(row["h"])
+    except OSError:
+        pass
+    _AUDIT_HEAD[path] = head
+    return head
+
+
+def _append_chained(path, row):
+    """Append one JSON `row` carrying `prev`+`h`, under a per-path lock.
+
+    The digest is computed over the SAME bounded payload that is stored, so a
+    verifier can recompute it without re-guessing the truncation. The digest is
+    spliced in AFTER bounding (never re-bounded) so the stored line stays valid
+    JSON and the hashed payload is exactly reproducible.
+    """
+    with _audit_lock(path):
+        prev = _chain_head(path)
+        row = dict(row)
+        row["prev"] = prev
+        payload = _bounded_json(row)
+        h = _row_hash(prev, payload)
+        if payload.endswith("}"):
+            line = payload[:-1] + ("," if len(payload) > 2 else "") + '"h":"%s"}' % h
+        else:  # unreachable for a JSON object, but never write a broken line
+            line = json.dumps({"prev": prev, "h": h})
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+        _AUDIT_HEAD[path] = h
+    return path
+
+
+def verify_chain(path):
+    """Walk the hash chain in `path`; name the first broken link.
+
+    Returns `{ok, records, chained, unchained_prefix, broken_at, reason, path}`.
+    `ok` is True when every CHAINED row links to its predecessor and hashes
+    correctly; an all-legacy or empty ledger is `ok` with `chained == 0`. A
+    legacy row appearing AFTER a chained one is a splice (`reason: "order"`).
+    """
+    base = {"ok": True, "records": 0, "chained": 0, "unchained_prefix": 0,
+            "broken_at": None, "reason": "", "path": path}
+
+    def _broken(i, reason):
+        return {"ok": False, "records": records, "chained": chained,
+                "unchained_prefix": unchained, "broken_at": i, "reason": reason,
+                "path": path}
+
+    records = chained = unchained = 0
+    expected = ""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return base
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            return _broken(records, "unparseable")
+        if not isinstance(row, dict):
+            return _broken(records, "unparseable")
+        records += 1
+        h = row.pop("h", None)
+        if not h:
+            if chained:  # a legacy row after a chained row = the chain was spliced
+                return _broken(records - 1, "order")
+            unchained += 1
+            continue
+        prev = str(row.get("prev", ""))
+        if prev != expected:
+            return _broken(records - 1, "link")
+        if _row_hash(prev, _bounded_json(row)) != str(h):
+            return _broken(records - 1, "hash")
+        chained += 1
+        expected = str(h)
+    return {"ok": True, "records": records, "chained": chained,
+            "unchained_prefix": unchained, "broken_at": None, "reason": "",
+            "path": path}
+
+
+def audit_ledgers(sid):
+    """Verify BOTH per-session audit ledgers (compaction + report).
+
+    The reader for the durable records the transfer-audit paper asks for: one
+    call reports, per ledger, whether the chain is intact and where it first
+    breaks, so a silent rewrite of a lossy-rewrite record is detectable.
+    """
+    out = {"session": sid, "ok": True, "compactions": None, "reports": None}
+    for key, pathfn in (("compactions", compaction_audit_path),
+                        ("reports", report_audit_path)):
+        try:
+            p = pathfn(sid)
+        except Exception:  # noqa: BLE001 — a reader must never raise
+            p = ""
+        v = verify_chain(p) if p else {"ok": True, "records": 0, "chained": 0,
+                                       "unchained_prefix": 0, "broken_at": None,
+                                       "reason": "", "path": ""}
+        out[key] = v
+        if not v.get("ok"):
+            out["ok"] = False
+    return out
+
+
 def append_compaction_audit(sid, record):
-    """Append one `compaction_brief.audit` record; fail-open, bounded body."""
+    """Append one `compaction_brief.audit` record; fail-open, bounded, chained."""
     try:
         path = compaction_audit_path(sid)
         if not path or not isinstance(record, dict):
             return ""
         row = dict(record)
         row.setdefault("ts", round(time.time(), 3))
-        body = _bounded_json(row)
         _ensure_dirs()
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(body + "\n")
-        return path
+        return _append_chained(path, row)
     except Exception:  # noqa: BLE001 — the ledger must never break a compaction
         return ""
 
@@ -1687,7 +1839,7 @@ def report_audit_path(sid):
 
 
 def append_report_audit(sid, record):
-    """Append one `work_report.audit` record; fail-open, bounded body."""
+    """Append one `work_report.audit` record; fail-open, bounded, chained."""
     try:
         path = report_audit_path(sid)
         if not path or not isinstance(record, dict):
@@ -1695,13 +1847,11 @@ def append_report_audit(sid, record):
         row = dict(record)
         row.setdefault("ts", round(time.time(), 3))
         row.setdefault("turn", os.path.basename(str(sid)))
-        # `_bounded_json` shrinks the detail instead of slicing the line, so the
-        # row stays valid JSON for every later reader.
-        body = _bounded_json(row)
         _ensure_dirs()
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(body + "\n")
-        return path
+        # `_append_chained` bounds the detail (never slices the line) AND links the
+        # row into the ledger's hash chain, so the row stays valid JSON for every
+        # later reader and a silent rewrite is detectable.
+        return _append_chained(path, row)
     except Exception:  # noqa: BLE001 — the ledger must never break a turn
         return ""
 

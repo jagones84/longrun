@@ -7,6 +7,19 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The per-session audit ledgers are tamper-evident (hash-chained) (v1382).** The two durable
+  state-transfer records — `<sid>.compactions.jsonl` (a `compaction_brief.audit` per boundary) and
+  `<sid>.reports.jsonl` — were append-only but NOT tamper-evident: an edit, a reorder or a mid-file
+  delete left no trace, so a silent rewrite of a lossy-rewrite record could hide that a user constraint
+  was dropped at compaction. Exactly the gap arXiv:2611.23346 names ("State-Transfer Auditing and
+  Controls in the Agent Harness", 2026-11-17): the record at each boundary must be a minimal
+  **hash-chained** entry. `stores._append_chained` now gives every new row a `prev` (the previous row's
+  digest) and its own `h = sha256(prev + "\n" + payload)`, computed over the STORED bounded payload so a
+  reader reproduces it exactly; `stores.verify_chain(path)` walks the chain and names the first broken
+  link (`hash`/`link`/`order`/`unparseable`), and `stores.audit_ledgers(sid)` reports both ledgers,
+  exposed at `forge.py sessions audits <SID>`. A legacy row (written before this) carries no `h` and is
+  reported as an unchained prefix, never as tampering. Honest limit: a linear chain cannot see a TAIL
+  truncation. `v1382` 15/15; `v1250` 32/32 and `v1255` 24/24 unchanged.
 - **The compaction brief keeps a constraint stated mid-session, not only in the first turn (v1379).**
   `harness/compaction_brief.py` extracted hard constraints from the FIRST user turn only, so a constraint
   the user added later ("actually, never push to main") was invisible to the retention audit and could be
