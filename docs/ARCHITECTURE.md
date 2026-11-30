@@ -387,10 +387,11 @@ Layout (2026-11-20), by runtime role:
   `compose`, `contrast`, `whole`, `snapshot`, `gateway`, `unixshim`). Only
   `cycle` (with `dry_run=False`) reaches them, and only after
   `whole.readiness()` passes; tests inject a fake runner.
-* `harness/` root — the 33 modules the running app imports (live turn seams,
+* `harness/` root — the 34 modules the running app imports (live turn seams,
   read-only HTTP surfaces and their support, including `hazard_notice`,
   `work_report`, `effect_state`, `compaction_brief`, `model_cascade`,
-  `completion_signal`, `env_card`, `edit_loop`, `time_budget`,
+  `completion_signal`, `prefix_score` (the E-1 prefix score, `v1349`),
+  `env_card`, `edit_loop`, `time_budget`,
   `harness_coverage` (round 171 — the ETCSLV self-rating),
   `docs_guard` (the tracked docs' links/anchors, read by the `harness` tool's
   `docsguard` action and by `forge.py docsguard`) and
