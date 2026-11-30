@@ -2521,6 +2521,69 @@ def _context_list(args, run_id):
     return curation.handle(dict(args or {}, action="list"), run_id=run_id)
 
 
+def _memory_integrity(args):
+    """The agent-facing door to the four PURE memory-integrity analyzers.
+
+    IR-2: `fact_ledger`, `read_boundary`, `conflict_surface` and `rule_surface`
+    were reachable only from the CLI (`forge.py memory <verb>`, a JSON file per
+    call). This exposes the SAME deterministic transforms to a chat turn without
+    touching what any prompt injects: the caller supplies the corpus in `payload`,
+    nothing is stored and nothing reaches a later turn. `mode` picks one analyzer:
+
+      ledger    — apply claims/forgets, answer queries; verdict holds|violated (I1..I5)
+      boundary  — one evidence set or a refusal (optimistic epoch validation)
+      conflicts — group claims by (subject, relation); keep every contradiction
+      surface   — render hits rules-first under an optional token `budget`
+    """
+    mode = str(args.get("mode") or "conflicts").strip().lower()
+    doc = args.get("payload")
+    if not isinstance(doc, dict):
+        doc = args
+    if mode == "ledger":
+        from longrun.memory import fact_ledger
+        led = fact_ledger.Ledger()
+        for claim in doc.get("claims") or []:
+            led.apply(claim)
+        for item in doc.get("forgets") or []:
+            if isinstance(item, dict):
+                led.forget(item.get("key"), item.get("ts"))
+            else:
+                led.forget(item)
+        report = {"applied": led.applied, "verify": led.verify(), "evidence": {}}
+        for q in doc.get("queries") or []:
+            key = q.get("key") if isinstance(q, dict) else q
+            at = q.get("as_of") if isinstance(q, dict) else None
+            report["evidence"][key] = led.resolve(key, at)
+        ok = report["verify"]["verdict"] == "holds"
+        count = len(report["applied"])
+        text = json.dumps(report, indent=2, ensure_ascii=False)
+    elif mode == "boundary":
+        from longrun.memory import read_boundary
+        report = read_boundary.validate(doc.get("reads") or [], doc.get("expected_epoch"))
+        ok = bool(report.get("consistent"))
+        count = len(doc.get("reads") or [])
+        text = json.dumps(report, indent=2, ensure_ascii=False)
+    elif mode == "surface":
+        from longrun.memory import rule_surface
+        budget = doc.get("budget")
+        report = rule_surface.render(doc.get("hits") or [],
+                                     budget_tokens=int(budget) if budget else None)
+        ok = True
+        count = len(doc.get("hits") or [])
+        text = report.get("text") or "(no hits supplied)"
+    else:
+        mode = "conflicts"
+        from longrun.memory import conflict_surface
+        cap = doc.get("cap")
+        report = conflict_surface.render(doc.get("claims") or [],
+                                         cap=int(cap) if cap is not None else None)
+        ok = True
+        count = len(doc.get("claims") or [])
+        text = report.get("text") or "(no claims supplied)"
+    return {"ok": ok, "count": count, "mode": mode, "report": report,
+            "stdout": text, "backend": "host", "sandboxed": False}
+
+
 def _memory(args, run_id):
     """Agent memory (JAG-73): store a durable note, or recall/search memories.
 
@@ -2547,6 +2610,9 @@ def _memory(args, run_id):
     from longrun.memory import memory as mem
     action = (args.get("action") or "recall").strip().lower()
     limit = int(args.get("limit") or (10 if action in ("recent", "list") else 5))
+    if action == "integrity":
+        # IR-2: the four pure analyzers, read-only, over a caller-supplied corpus.
+        return _memory_integrity(args)
     if action in ("core", "core_read", "read_core"):
         txt = mem.core_read().strip()
         return {"ok": True, "count": 1 if txt else 0,
