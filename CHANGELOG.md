@@ -7,6 +7,13 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Provider retries are jittered, so a concurrent burst never retries in lockstep (v1394).** A recent
+  video transcription (Agents of Dev, 2026-11-30) records a first-hand production failure: ~120
+  concurrent calls all hit a provider queue-full at once and all retried after the SAME fixed window,
+  bouncing off the model again together. Longrun's `model/rllm._open_with_retry` slept a deterministic,
+  doubling `router_backoff`, so a batch or parallel subagents that fail together re-hit the router in
+  lockstep. Each wait is now spread by ±`router_backoff_jitter` (a `limits:` config value, default 0.5,
+  clamped to the ceiling; 0 restores the old behaviour) via the new `rllm._jittered`. `v1394` 13/13.
 - **A machine consumer is never handed broken JSON by a raw slice (v1393).** arXiv:2610.36114 ("Context
   Is a Pipeline, Not a Window") shows a serialized payload cut at a fixed length becomes INVALID JSON, and
   every downstream reader (`json.loads`, a hook script, the model) then sees a truncated object. The v1389

@@ -180,6 +180,7 @@ _lim_bound = {
     "repeat_limit": ("rllm", RL._REPEAT_LIMIT, "limit"),
     "router_backoff": ("rllm", RL.ROUTER_BACKOFF, "limitf"),
     "router_backoff_max": ("rllm", RL.ROUTER_BACKOFF_MAX, "limitf"),
+    "router_backoff_jitter": ("rllm", RL.ROUTER_BACKOFF_JITTER, "limitf"),
     "router_idle_timeout_secs": ("rllm", RL.ROUTER_IDLE_TIMEOUT, "limitf"),
     "compact_force_ratio": ("rllm", RL.COMPACT_FORCE_RATIO, "limitf"),
     "connect_timeout_secs": ("rllm", RL.CONNECT_TIMEOUT, "limitf"),

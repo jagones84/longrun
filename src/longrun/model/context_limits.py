@@ -140,6 +140,9 @@ LIMITS_DEFAULTS = {
     "router_retries": 5,
     "router_backoff": 0.75,
     "router_backoff_max": 8.0,
+    # v1394: the retry wait is spread by ±this fraction so concurrent requests
+    # that failed together do NOT retry in lockstep (thundering herd). 0 disables.
+    "router_backoff_jitter": 0.5,
     "model_load_timeout_secs": 900,
     "router_idle_timeout_secs": 120.0,
     "connect_timeout_secs": 3.0,
@@ -234,6 +237,7 @@ LIMITS_ENV = {
     "router_retries": "LONGRUN_ROUTER_RETRIES",
     "router_backoff": "LONGRUN_ROUTER_BACKOFF",
     "router_backoff_max": "LONGRUN_ROUTER_BACKOFF_MAX",
+    "router_backoff_jitter": "LONGRUN_ROUTER_BACKOFF_JITTER",
     "model_load_timeout_secs": "LONGRUN_MODEL_LOAD_TIMEOUT",
     "router_idle_timeout_secs": "LONGRUN_ROUTER_IDLE_TIMEOUT",
     "connect_timeout_secs": "LONGRUN_CONNECT_TIMEOUT",
