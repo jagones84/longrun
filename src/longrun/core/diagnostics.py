@@ -574,6 +574,32 @@ def run_checks(checks: list[tuple[str, Callable[[], list[dict]]]]) -> list[dict]
     return issues
 
 
+def _unknown_tunable_issues() -> list[dict]:
+    """Name a `tools.yaml` tunable key that is not a known key — a silent typo.
+
+    The tunables sections (`context`/`shell`/`webhooks`/`telegram`/`limits`) match
+    their DEFAULTS exactly, so a key outside that set is ignored by the accessors
+    without a word (`context_limits.unknown_keys`, v1392). arXiv:2603.20847 finds
+    36.9% of real coding-tool bugs stem from configuration/API/integration errors;
+    this makes the configuration half visible in the diagnostics.
+    """
+    try:
+        from longrun.model import context_limits
+        found = context_limits.unknown_keys().get("unknown") or []
+    except Exception:  # noqa: BLE001 — diagnostics must never break a caller
+        return []
+    out = []
+    for row in found:
+        near = str(row.get("near") or "")
+        out.append(_issue(
+            "config.unknown_key", "warning", "Unknown setting key",
+            "The `%s:` setting %r is not a known key, so it is ignored.%s"
+            % (row.get("section"), row.get("key"),
+               (" Did you mean %r?" % near) if near else ""),
+            "%s: %s" % (row.get("section"), row.get("key")), action="config"))
+    return out
+
+
 def _config_sources() -> list[dict]:
     """List tracked YAML and known local overlays; absent optional files are skipped."""
     config_dir = os.path.join(REPO_ROOT, "config")
@@ -852,7 +878,8 @@ def collect(session_id: str | None = None, model: str | None = None,
 
     def _configuration() -> list[dict]:
         config_issues = validate_config_sources(_config_sources())
-        return config_issues + _structured_setting_issues(config_issues)
+        return (config_issues + _structured_setting_issues(config_issues)
+                + _unknown_tunable_issues())
 
     def _models() -> list[dict]:
         from longrun.core import server

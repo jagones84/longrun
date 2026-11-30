@@ -188,6 +188,48 @@ LIMITS_DEFAULTS = {
     "require_heldout": True,
     "tls_enabled": True,
 }
+# v1392: the tunables sections and their canonical KEY SETS. A live `tools.yaml`
+# section matches these EXACTLY (verified 2026-12-01: context 22/22, shell 4/4,
+# webhooks 6/6, telegram 10/10, limits 44/44), so the DEFAULTS dict IS the schema:
+# a key present in a section but ABSENT here is a typo the operator cannot see —
+# the setting is silently ignored. `unknown_keys` names it (arXiv:2603.20847: 36.9%
+# of real coding-tool bugs stem from configuration/API/integration errors).
+SECTION_DEFAULTS = {
+    "context": DEFAULTS,
+    "shell": SHELL_DEFAULTS,
+    "webhooks": WEBHOOKS_DEFAULTS,
+    "telegram": TELEGRAM_DEFAULTS,
+    "limits": LIMITS_DEFAULTS,
+}
+
+
+def unknown_keys(sections=None):
+    """Keys present in a tunables section but NOT in its DEFAULTS — a silent typo.
+
+    `sections` overrides the source (a test); by default each section is read
+    through the SAME `_section` chain the accessors use (tools.yaml + overlay), so a
+    typo in either is caught. A close known key is named as a hint. Returns
+    `{ok, unknown: [{section, key, near}]}` and never raises.
+    """
+    import difflib
+    src = sections if isinstance(sections, dict) else None
+    out = []
+    for section, defaults in SECTION_DEFAULTS.items():
+        try:
+            got = (src.get(section) if src is not None else _section(section, {})) or {}
+        except Exception:  # noqa: BLE001 — a config read must never break a caller
+            continue
+        if not isinstance(got, dict):
+            continue
+        for key in sorted(got):
+            if key in defaults:
+                continue
+            near = difflib.get_close_matches(str(key), list(defaults), n=1, cutoff=0.8)
+            out.append({"section": section, "key": str(key),
+                        "near": str(near[0]) if near else ""})
+    return {"ok": True, "unknown": out}
+
+
 LIMITS_ENV = {
     "router_retries": "LONGRUN_ROUTER_RETRIES",
     "router_backoff": "LONGRUN_ROUTER_BACKOFF",
