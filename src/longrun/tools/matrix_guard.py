@@ -370,6 +370,13 @@ def _store_targets():
         # unauthorised chat or rebind the channel. Operator config, written in-process.
         out.append(os.environ.get("LONGRUN_TELEGRAM")
                    or os.path.join(data, "telegram.json"))
+        # v1418: the ROUTINE registry (`orchestrate/routines.py`, LONGRUN_ROUTINES_FILE) —
+        # durable scheduled automations — and the PRICE cache (`model/costs.py`,
+        # LONGRUN_PRICES_FILE) read to price turns. Operator/app-written records.
+        out.append(os.environ.get("LONGRUN_ROUTINES_FILE")
+                   or os.path.join(data, "routines.json"))
+        out.append(os.environ.get("LONGRUN_PRICES_FILE")
+                   or os.path.join(data, "prices.json"))
         # v1410: the top-level STATE files under the data home are the harness's
         # authority/record about itself: the ORG CHART (`agents.json` — `agents._load()`
         # re-reads it from disk on EVERY call, so a write is a LIVE privilege
