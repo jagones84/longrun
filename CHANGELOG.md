@@ -7,6 +7,14 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **The `/proc` + policy-overlay guard also covers the READER tools (v1372).** v1371 closed the exec
+  path (`shell.exec`, `*.run`); the same read is reachable through a reader — under `approvals.mode=full`,
+  `fs.read {path:"/proc/<service_pid>/environ"}` returned the service environment (LONGRUN_TOKEN + every
+  provider key) and `fs.read` of `tools.overlay.yaml` returned the permission layer; `diff*`/`grep.search`
+  can name the same path. New code-level `registry._PATH_DENY` (the two PATH-shaped patterns) is applied
+  to `fs.*`, `diff*`, `grep.search`, `glob.list` via `_deny_patterns`. The `.env`/token literals are NOT
+  applied to readers (they would false-positive a legitimate `grep.search {pattern:".env"}`; the fs
+  namespace already carries its own `.env` rule). `v1372` 11/11.
 - **The hard-deny protects every host-execution tool, not only the shell (v1371).** `python.run` runs
   arbitrary code on the host and had NO `deny` list, so it bypassed the shell's `/proc/*/environ`,
   `LONGRUN_TOKEN` and permission-layer guards: with `approvals.mode=full`, a one-line

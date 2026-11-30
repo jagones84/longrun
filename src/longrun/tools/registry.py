@@ -3387,6 +3387,18 @@ _CRITICAL_DENY = (
     r"(?:curl|wget)[^\n]*127\.0\.0\.1[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits)",
 )
 
+#: v1372: a READER tool (`fs.*`, `diff*`, `grep.search`, `glob.list`) names a PATH,
+#: and the same `/proc/*/environ` + policy-overlay reads are reachable through it
+#: (`fs.read {path:"/proc/<pid>/environ"}` returned the service token under
+#: `mode=full`). Its subject is the path (or the args JSON), so only the two
+#: PATH-shaped patterns apply — the `.env`/token literals would false-positive on a
+#: legitimate `grep.search {pattern:".env"}`, and the fs namespace already carries
+#: its own `.env` rule.
+_PATH_DENY = (
+    r"/proc/[^\s;|&<>'\"]*/(environ|mem)\b",
+    r"tools\.overlay\.(?:ya?ml|json)",
+)
+
 
 def _host_exec(tool):
     """A tool that runs code/commands on the host: `shell.exec` and any `*.run`."""
@@ -3394,13 +3406,21 @@ def _host_exec(tool):
     return t == "shell.exec" or t.endswith(".run")
 
 
+def _path_reader(tool):
+    """A tool whose subject is a filesystem path (or args carrying one)."""
+    t = str(tool or "")
+    return (t.startswith("fs.") or t == "diff" or t.startswith("diff.")
+            or t in ("grep.search", "glob.list"))
+
+
 def _deny_patterns(tool, spec):
-    """The hard-deny list for `tool`: its own, plus the critical guard for exec tools."""
+    """The hard-deny list for `tool`: its own, plus the critical guard it needs."""
     deny = list((spec or {}).get("deny") or [])
-    if _host_exec(tool):
-        for p in _CRITICAL_DENY:
-            if p not in deny:
-                deny.append(p)
+    extra = _CRITICAL_DENY if _host_exec(tool) else (
+        _PATH_DENY if _path_reader(tool) else ())
+    for p in extra:
+        if p not in deny:
+            deny.append(p)
     return deny
 
 
