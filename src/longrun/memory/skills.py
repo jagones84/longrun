@@ -347,6 +347,24 @@ _SECRET_TARGETS = (
     "~/.ssh", "/.ssh/id_", "id_rsa", "credentials.json", "aws_access_key",
     "aws_secret", "/etc/shadow", ".aws/credentials", ".netrc",
 )
+# v1414: `_SECRET_TARGETS` names a credential FILE; this catches a literal
+# credential VALUE pasted into the skill's own text (SoK Agentic Skills,
+# arXiv:2602.20867 — a Snyk audit found 283/3,984 skills, 7.1%, exposed
+# credentials in plaintext through the model's context). HIGH-signal shapes only:
+# a generic long string would flood the report. The finding NEVER carries the
+# secret — the sample and the line are masked (see `content_screen`).
+_SECRET_VALUE_PATTERNS = (
+    re.compile(r"AKIA[0-9A-Z]{16}"),                    # AWS access key id
+    re.compile(r"ASIA[0-9A-Z]{16}"),                    # AWS temporary key id
+    re.compile(r"gh[pousr]_[A-Za-z0-9]{36}"),           # GitHub token
+    re.compile(r"github_pat_[A-Za-z0-9_]{60,}"),        # GitHub fine-grained PAT
+    re.compile(r"sk-[A-Za-z0-9_-]{20,}"),               # OpenAI/Anthropic-style
+    re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),        # Slack token
+    re.compile(r"AIza[0-9A-Za-z_-]{35}"),               # Google API key
+    re.compile(r"sk_live_[0-9a-zA-Z]{16,}"),            # Stripe live secret
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),  # a private key block
+)
+_SECRET_VALUE_MASK = "[redacted]"
 # Invisible marks a reader cannot see but the model parses (smuggled text).
 _INVISIBLE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u202a-\u202e\u2066-\u2069]")
 _SCREEN_MAX_FINDINGS = 20
@@ -397,7 +415,9 @@ def content_screen(files):
     otherwise) and NEVER drops a finding. Kinds: ``instruction-override`` (a
     phrase that tries to replace the model's rules), ``concealment`` (asks the
     model to hide something), ``pipe-to-shell`` (a fetch/decode piped into a
-    shell), ``secret-target`` (names a credential file), ``invisible-characters``
+    shell), ``secret-target`` (names a credential file), ``secret-value`` (a
+    literal credential pasted into the text — v1414; the finding is MASKED so the
+    report never becomes a second copy of the secret), ``invisible-characters``
     (zero-width/bidi marks a reader cannot see). Read-only, no model call.
     """
     findings = []
@@ -432,6 +452,25 @@ def content_screen(files):
             i = low.find(term)
             if i >= 0:
                 _push("secret-target", rel, src, i, i + len(term), term)
+                break
+        # v1414: a literal credential VALUE (any service), MASKED so the finding
+        # never becomes a second copy of the secret it reports.
+        for rx in _SECRET_VALUE_PATTERNS:
+            m = rx.search(text)
+            if m:
+                secret = m.group(0)
+                line = _line_of(text, m.start())
+                if secret in line:
+                    line = line.replace(secret, _SECRET_VALUE_MASK)
+                else:
+                    # the enclosing line was bounded before/inside the secret —
+                    # withhold it rather than store a partial credential.
+                    line = "[withheld — the line carries a credential]"
+                findings.append({
+                    "kind": "secret-value", "file": rel,
+                    "sample": secret[:4] + "…" + _SECRET_VALUE_MASK,
+                    "line": line,
+                    "context": _finding_context(text, m.start(), m.end())})
                 break
         m = _INVISIBLE.search(text)
         if m:
