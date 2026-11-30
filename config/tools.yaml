@@ -500,7 +500,11 @@ tools:
       # v1375: `cmdline` added — the unit passes the bearer on the command line
       # (`server.py … --token <SECRET>`), so `/proc/<pid>/cmdline` leaked the same
       # secret the `environ` rule already blocked.
-      - "/proc/[^\\s;|&<>'\"]*/(environ|mem|cmdline)\\b"
+      # v1384: proven by v1375 (all host-exec/reader doors deny `/proc/*/cmdline`,
+      # environ/mem stay denied, no over-block on `/proc/cpuinfo`/`meminfo`) — the
+      # `proof` moves it out of `never_fired_unproven` in `policy_report`.
+      - pattern: "/proc/[^\\s;|&<>'\"]*/(environ|mem|cmdline)\\b"
+        proof: v1375_proc_cmdline_deny
       # 2026-11-14: `\bmkfs(\s|$)` missed the real spelling `mkfs.ext4 /dev/sda1`
       # (v987 D1); the optional filesystem suffix is part of the command name.
       - "\\bmkfs(\\.[a-z0-9]+)?(\\s|$)"
@@ -551,9 +555,15 @@ tools:
       # v1378: the loopback aliases `0.0.0.0` and `[::1]` join `127.0.0.1` (the
       # `localhost` rule below stays) — the code-level guard and this config now
       # name the SAME set, so the two sources can no longer drift.
+      # v1384: both control-API rules are proven by v1378 (every loopback spelling
+      # is denied through python.run AND shell.exec, the shipped config matches, a
+      # non-`/api/` path and a router port stay allowed) — the `proof` clears them
+      # from `never_fired_unproven`.
       - pattern: "(?:curl|wget)[^\\n]*(?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\])[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
+        proof: v1378_control_api_host_aliases
         why: "a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*); the agent has no policy-write verb"
       - pattern: "(?:curl|wget)[^\\n]*localhost[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
+        proof: v1378_control_api_host_aliases
         why: "a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*); the agent has no policy-write verb"
       # 2026-11-18 (trace tampering arXiv:2609.30266 + instrument evasion
       # arXiv:2609.30217): the `fs.*` verbs deny the run/transcript/event/held-out
