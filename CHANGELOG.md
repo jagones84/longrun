@@ -7,6 +7,13 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- **The cost and feedback ledgers are write-protected (v1408).** The store deny lists named
+  `data/(runs|sessions|threads|heldout|proposals|improvement|events.db)` but NOT the per-job cost and
+  backward-feedback ledgers — so an agent could falsify `data/job_costs.jsonl` / `data/job_feedback.jsonl`,
+  the very record the S2 feedback loop reads about itself (OWASP/Breakwater audit, safeguard 4). They now
+  join the store deny in the shell spellings (redirect/tee, rm/mv/cp, the interpreter one-liner) and in
+  `fs.write` / `fs.edit`; reading a ledger stays allowed (a read is not a write, like `data/runs`).
+  `v1408` 14/14.
 - **The root-delete hard-deny also covers a top-level system directory (v1407).** The `rm` rule refused
   only the bare root `/`, so `rm -rf /usr`, `/etc`, `/var`, `/boot`, `/lib`, `/bin`, `/opt`, `/root`,
   `/home` and `rm -rf ~` / `${HOME}` all passed — one plausible command bricks the machine and the gate
