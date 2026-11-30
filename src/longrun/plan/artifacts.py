@@ -899,6 +899,43 @@ def _location_gaps(workspace, request, entries):
     return out
 
 
+def _named_gaps(request, entries, given=()):
+    """A file the request asks to PRODUCE but the delivery never wrote (R-1 / AdaPRA).
+
+    AdaPRA (arXiv 2610.33245) audits the workspace against a task-adapted rubric; the
+    read-back already lists what WAS written and `_request_gaps` covers a workbook's
+    visual/formatting requirements, but nothing stated the plainest criterion — the
+    request named `out/report.md` to produce and no file of that name exists. This is
+    that ONE criterion, added to the EXISTING read-back (no second status surface).
+
+    Guarded exactly like `names_artifact`: only a request carrying a PRODUCE verb
+    counts (a question about a file demands nothing), and a name the turn was GIVEN as
+    an input is never demanded back.
+    """
+    text = " ".join(str(request or "").lower().split())
+    if not any(v in text for v in _PRODUCE_VERBS):
+        return []
+    written = set()
+    for e in entries:
+        rel = str(e.get("path") or "").lower()
+        written.add(rel)
+        written.add(os.path.basename(rel))
+    given_bases = {os.path.basename(str(g)).lower() for g in (given or [])}
+    out, seen = [], set()
+    for m in _TARGET_PATH.finditer(text):
+        name = m.group(0)
+        base = os.path.basename(name)
+        if base in seen or base in given_bases:
+            continue
+        if name in written or base in written:
+            continue
+        seen.add(base)
+        out.append("the request asks to produce `%s` and no file of that name was "
+                   "written — produce it, or say in one line why it is not needed"
+                   % name)
+    return out
+
+
 def _request_gaps(request, entries):
     """Gaps that only exist because the REQUEST named them (visual / formatting)."""
     text = " ".join(str(request or "").lower().split())
@@ -1030,6 +1067,10 @@ def review(workspace, request="", since=0.0, limit=MAX_FILES, exclude=(),
         lines += ["  * " + _g]
     # ...and it can say WHERE the files go. Location is part of the delivery.
     for _g in _location_gaps(workspace, request, entries):
+        lines += ["  * " + _g + "."]
+    # R-1 / AdaPRA: and it can name a file to PRODUCE that was never written — the
+    # task-adapted rubric's artifact criterion, on the one read-back.
+    for _g in _named_gaps(request, entries, given):
         lines += ["  * " + _g + "."]
     head = " ".join(str(request or "").split())[:600]
     if head:
