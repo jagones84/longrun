@@ -6,6 +6,16 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- **The Nucleous write guard sees a target hidden behind an option (v1400).** `matrix_guard` judges a
+  shell command's write TARGETS, but two write forms defeated the arg scan even though their commands
+  are already in its tables: `dd of=<path>` (the output file is a `name=value` arg, so the guard
+  resolved the literal `of=<path>` and let `dd if=/tmp/a of=src/longrun/y.py` overwrite the immovable
+  framework), and `cp -t <dir>` / `mv` / `install --target-directory=<dir>` (the target directory is an
+  option VALUE, which the "last arg is the target" rule dropped). Both are now treated as targets, so
+  a Nucleous target behind `of=`/`-t`/`--target-directory=` is DENIED; writes to `/tmp`, the Matrix
+  zone and a READ of the Nucleous are unchanged. `v1400` 16/16.
+
 ### Added
 - **The tool-capable run loop names the host shell dialect too (v1399).** The chat path carries an
   environment card, but `api_v02.agent_run_v2` (`/api/agent/run`, subagents, architect, ACP/MCP,
