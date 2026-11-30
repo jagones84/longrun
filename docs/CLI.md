@@ -295,7 +295,9 @@ python3 forge.py context preview "nuova domanda" --session demo
 `estimate_tokens_used` (chars/4 proxy), `budget_tokens`, `auto_compact_pct`,
 `auto_compact_target_pct`, `pct`, `over_threshold`, `over_budget`, `source`.
 `context compact` shrinks the transcript to a fraction of its current size and
-stores a **model-written** summary (falls back to a local merge if the router fails).
+stores a summary — written by the model when `compaction.summarizer.mode=llm` (the
+default), or the engine's mechanical merge when it is `extractive` (no model call);
+the local merge is still the fallback if the router fails.
 
 ### Plan & tasks
 

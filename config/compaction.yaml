@@ -49,6 +49,17 @@ compaction:
   overflow_note: true
 
   summarizer:
+    # CliffCompaction (arXiv:2609.26779) — "truncate or drop, never rephrase".
+    #   llm        — the older turns are summarized BY THE MODEL (faithful prose,
+    #                an extra model call). The shipped default; unchanged.
+    #   extractive — the older turns are TRUNCATED mechanically (role + first
+    #                line), NO model call: the paper's faithful mode, strictly
+    #                cheaper, at the cost of prose. The operator's choice; the
+    #                default is NOT flipped here (the paper's numbers are on a
+    #                different harness — see the C-1 row in
+    #                `.agent/docs/plans/2026-11/2026-11-07_next-five-from-papers.md`).
+    mode: llm
+
     # JAG-431r2: the summarizer must SEE enough of the old transcript to produce
     # a faithful 10x-compressed summary. The previous single `max_chars` capped
     # BOTH input and output at 800 chars — the model saw less than one full turn

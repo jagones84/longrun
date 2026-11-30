@@ -43,6 +43,7 @@ _DEFAULTS = {
     "target_pct": 30,
     "keep_recent": 4,
     "summarizer": {
+        "mode": "llm",
         "input_max_chars": 40000,
         "output_max_chars": 6000,
         "max_parts": 24,
@@ -243,6 +244,11 @@ def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None):
             merged[key] = val
     summ = merged.get("summarizer")
     if isinstance(summ, dict):
+        if "mode" in summ:
+            mode = str(summ["mode"] or "").strip().lower()
+            if mode not in ("llm", "extractive"):
+                raise ValueError("summarizer.mode must be 'llm' or 'extractive'")
+            summ["mode"] = mode
         for k, lo, hi in (("input_max_chars", 1000, 1000000),
                           ("output_max_chars", 200, 100000),
                           ("max_parts", 1, 64)):

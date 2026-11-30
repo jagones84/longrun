@@ -168,6 +168,11 @@ SECTIONS = [
             _f("trigger_pct", "auto trigger (%)", "int", min=1, max=100),
             _f("target_pct", "auto target (%)", "int", min=0, max=99),
             _f("keep_recent", "keep recent messages", "int", min=1, max=50),
+            _f("summarizer.mode", "compaction mode", "select",
+               options=["llm", "extractive"],
+               help="C-1 (CliffCompaction): `llm` summarizes the older turns with "
+                    "a model call; `extractive` truncates them mechanically with "
+                    "NO model call (the paper's 'truncate, never rephrase')."),
             _f("summarizer.input_max_chars", "input cap (chars)", "int",
                min=1000, max=1000000),
             _f("summarizer.output_max_chars", "output cap (chars)", "int",

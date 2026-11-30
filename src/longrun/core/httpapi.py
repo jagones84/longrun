@@ -2279,11 +2279,23 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     already_active = session in _ev._ACTIVE_CHAT
     tok = None if already_active else _ev.turn_begin(session)
     try:
-        kwargs = {"summarizer": lambda old: _summarize_with_llm(old, meta=meta,
-                                                               session=session,
-                                                               cancel=_cancelled),
-                  "force": manual,
-                  "manifest": (sess or {}).get("tool_cards")}
+        # CliffCompaction (arXiv:2609.26779) C-1: the policy offers BOTH modes.
+        # `summarizer.mode=extractive` is the paper's faithful path — truncate,
+        # never rephrase: we simply DO NOT pass a summarizer, so the engine's
+        # mechanical merge runs with no model call (strictly cheaper). The
+        # default `llm` keeps the faithful-prose path unchanged.
+        from longrun.model import compaction_config as _ccfg
+        _mode = str((_ccfg.load().get("summarizer") or {}).get("mode") or "llm").lower()
+        meta["mode"] = _mode
+        if _mode == "extractive":
+            kwargs = {"force": manual,
+                      "manifest": (sess or {}).get("tool_cards")}
+        else:
+            kwargs = {"summarizer": lambda old: _summarize_with_llm(old, meta=meta,
+                                                                    session=session,
+                                                                    cancel=_cancelled),
+                      "force": manual,
+                      "manifest": (sess or {}).get("tool_cards")}
         if keep_recent is not None:
             kwargs["keep_recent"] = keep_recent
         msgs, stats = context_engine.compact(messages, room, **kwargs)
