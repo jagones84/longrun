@@ -5919,12 +5919,14 @@ def counterfactual_run(sid, handle, change, wait=True, by="counterfactual"):
     out = res.get("result") if isinstance(res, dict) else None
     cmp_ = _cf.compare(card, out if isinstance(out, dict) else {},
                        (res or {}).get("observation") or "")
+    repair = _cf.synthesize(plan, cmp_)
     _publish("counterfactual.run", session=sid, tool=plan["tool"], handle=handle,
-             changed=plan["changed"], same=cmp_["same"], by=by)
+             changed=plan["changed"], same=cmp_["same"], repair=repair.get("repair"),
+             flip=repair.get("flip"), by=by)
     return {"ok": True, "status": 200, "session": sid, "handle": handle,
             "fidelity": "live-tree",
             "caveat": "the workspace is the current tree, not the tree at the card's ts",
-            "plan": plan, "execution": res, "compare": cmp_}
+            "plan": plan, "execution": res, "compare": cmp_, "repair": repair}
 
 
 def model_counterfactual_run(sid, index, change, model=None, by="model-counterfactual"):

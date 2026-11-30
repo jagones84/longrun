@@ -3848,15 +3848,20 @@ def _sessions(args, run_id):
                     "backend": "host", "sandboxed": False}
         cmp_ = res.get("compare") or {}
         plan = res.get("plan") or {}
+        repair = res.get("repair") or {}
         line = ("counterfactual %s on %s: changed %s -> %s"
                 % (handle, plan.get("tool"), ", ".join(plan.get("changed") or []),
                    cmp_.get("verdict")))
         if cmp_.get("changed"):
             line += " (moved: %s)" % ", ".join(cmp_["changed"])
+        if repair.get("repair"):
+            line += " REPAIR: %s" % repair.get("why")
+        elif repair.get("flip"):
+            line += " (no repair: %s)" % repair.get("why")
         return {"ok": True, "exit_code": 0, "session": sid, "handle": handle,
                 "verdict": cmp_.get("verdict"), "changed": cmp_.get("changed") or [],
                 "fidelity": res.get("fidelity"), "caveat": res.get("caveat"),
-                "purity": plan.get("purity"), "compare": cmp_,
+                "purity": plan.get("purity"), "compare": cmp_, "repair": repair,
                 "stdout": line, "stderr": "",
                 "backend": "host", "sandboxed": False}
     if action in ("model_counterfactual", "model_cf"):

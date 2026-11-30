@@ -105,6 +105,16 @@ def plan(card, change):
             "original_args": base, "purity": purity or "read-only tool"}
 
 
+def _short(value, limit=80):
+    try:
+        text = json.dumps(value, ensure_ascii=False) if not isinstance(value, str) \
+            else value
+    except (TypeError, ValueError):
+        text = str(value)
+    text = str(text)
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
 def _view(ok, exit_code, error, result):
     text = str(result or "")
     return {"ok": bool(ok), "exit_code": exit_code,
@@ -143,3 +153,61 @@ def compare(card, result, observation=""):
                             before["result"]),
             "after": _view(after["ok"], after["exit_code"], after["error"],
                            after["result"])}
+
+
+def _changes(plan):
+    """The argument moves the plan applied, as key/from/to triples."""
+    plan = plan if isinstance(plan, dict) else {}
+    orig = plan.get("original_args")
+    new = plan.get("args")
+    orig = orig if isinstance(orig, dict) else {}
+    new = new if isinstance(new, dict) else {}
+    keys = plan.get("changed") if isinstance(plan.get("changed"), list) else []
+    return [{"key": str(k), "from": orig.get(k), "to": new.get(k)} for k in keys]
+
+
+def _ok_side(side):
+    return bool(side.get("ok")) if isinstance(side, dict) else False
+
+
+def synthesize(plan, comparison):
+    """The repair the moved fact implies, or a refusal naming why it is not one.
+
+    A repair is a FACT the failure depended on, never a guess: it exists only
+    when the intervention MOVED the outcome — the recorded call failed and the
+    SAME call with ONE argument changed succeeded. Then the changed argument IS
+    the defect and the re-execution is the proof. The other three outcomes are
+    findings too and are named: `ok->ok` (nothing to repair), `fail->fail` (the
+    changed fact is not the cause) and `ok->fail` (the changed fact is
+    LOAD-BEARING — moving it INTRODUCED the failure). No execution, no model: a
+    pure derivation from what `plan` and `compare` already produced.
+    """
+    if not isinstance(comparison, dict):
+        return {"repair": False, "flip": "no-comparison", "changes": [],
+                "why": "no comparison to synthesize from"}
+    after = comparison.get("after")
+    changes = _changes(plan)
+    if not isinstance(after, dict):
+        return {"repair": False, "flip": "no-observation", "changes": changes,
+                "why": "the replay produced no observation to compare"}
+    was_ok = _ok_side(comparison.get("before"))
+    now_ok = _ok_side(after)
+    label = ", ".join("%s=%s" % (c["key"], _short(c["to"])) for c in changes) \
+        or "the changed fact"
+    if not was_ok and now_ok:
+        return {"repair": True, "flip": "fail->ok",
+                "tool": (plan or {}).get("tool") if isinstance(plan, dict) else None,
+                "changes": changes,
+                "why": ("the recorded call failed and the same call succeeds with "
+                        "%s — the failure depended on it" % label),
+                "confidence": "single-fact flip"}
+    if was_ok and not now_ok:
+        return {"repair": False, "flip": "ok->fail", "changes": changes,
+                "why": ("the changed fact INTRODUCED the failure: %s is "
+                        "load-bearing, not the repair" % label)}
+    if was_ok and now_ok:
+        return {"repair": False, "flip": "ok->ok", "changes": changes,
+                "why": "the recorded call already succeeded: no failure to repair"}
+    return {"repair": False, "flip": "fail->fail", "changes": changes,
+            "why": ("the call fails with %s too: the changed fact is not the "
+                    "cause" % label)}
