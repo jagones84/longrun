@@ -6,6 +6,14 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **`forge.py tools ls` shows the policy-health block (v1373).** v1367 added `invalid_rules` and v1370
+  added `shadowed_rules` to the policy report, reachable through `/api/tools` and the agent's `self` tool —
+  but the operator's CLI (which already reads that route) showed only the tool list + sandbox, so a broken
+  or shadowed guardrail was invisible from the terminal. `tools ls` now prints configured/fired/
+  never_fired/unproven/retired and the invalid/shadowed counts, naming up to 5 of each. Read-only; no new
+  route. `v1373` 5/5.
+
 ### Fixed
 - **The `/proc` + policy-overlay guard also covers the READER tools (v1372).** v1371 closed the exec
   path (`shell.exec`, `*.run`); the same read is reachable through a reader — under `approvals.mode=full`,
