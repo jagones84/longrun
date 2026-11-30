@@ -673,12 +673,13 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 ## 3. Full endpoint coverage
 
 Every route `forge.py` calls is listed below, and `v588` pins that each one exists on the server
-under the same HTTP method — a renamed route fails the battery, not the first terminal run.
-Coverage is **not** total: of the 182 `/api/*` route literals in the four route files, the CLI calls
-94. The rest are WebUI-only surfaces (the config editors, the artifact and filesystem browsers, the
-architect / improvement / cost panels, and the marketplace's single-item plus `/api/skills` and
-`/api/connectors/*` views). The marketplace's operator actions ARE covered (see §2). Adding a verb
-for a WebUI-only route is a deliberate change with its own test, not a missing line in this table.
+under the same HTTP method — a renamed route fails the battery, not the first terminal run; `v1356`
+pins that this table lists every one of them.
+Coverage is **not** total: the CLI calls only a subset of the server's `/api/*` routes. The rest are
+WebUI-only surfaces (the config editors, the artifact and filesystem browsers, the architect /
+improvement / cost panels, and the marketplace's single-item plus `/api/skills` and `/api/connectors/*`
+views). The marketplace's operator actions ARE covered (see §2). Adding a verb for a WebUI-only route
+is a deliberate change with its own test, not a missing line in this table.
 
 **Document surface** (shared by the WebUI, the CLI and the agent's `docs` tool):
 `GET /api/slash` (the `/` catalogue), `GET /api/docs` (the active plan/spec
