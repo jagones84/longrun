@@ -49,6 +49,14 @@ All notable changes to Longrun are documented here. The format follows
   keeps the exact comparison — every filter already in a policy is unchanged.
 
 ### Fixed
+- **The stdlib-only compaction-policy reader now parses the shipped file (v1360).** `config/compaction.yaml`
+  is the one owner of the summarizer instruction, and Longrun advertises a stdlib-only core, so
+  `compaction_config._fallback_yaml` is the designed reader when PyYAML is absent — but it mis-parsed the
+  file: the `instruction: |` block scalar became the literal string `"|"` and the 2-space scalars
+  (`trigger_pct`/`keep_recent`) were read as empty sections and dropped. On a fallback install every
+  compaction therefore served a garbage instruction and ignored the thresholds, corrupting the transcript
+  it was meant to shrink. The reader now parses the shipped shape and its output is byte-identical to
+  PyYAML's (`v1360` B1 parity).
 - **A harness action inside a tool envelope no longer drops the plan update (v1334, HA-1/HA-2).** A
   `{"action":"todo.update","args":{…}}` shape returned unchanged and the plan never advanced; the nested
   `args` is now unwrapped. A benign non-zero exit no longer prints "Tool FAILED" at the model-facing sites.
