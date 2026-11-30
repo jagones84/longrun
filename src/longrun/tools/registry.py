@@ -3379,8 +3379,12 @@ def deny_subject(tool, args):
 #: cannot be born ungated. Honest limit: a pattern guard stops the DIRECT forms,
 #: not a determined obfuscator — the deepest fix is to keep the secrets out of the
 #: service's environ/argv (deploy).
+#: v1375: the pattern named `environ|mem` but NOT `cmdline` — and the systemd unit
+#: passes the bearer on the command line (`server.py … --token <SECRET>`), so
+#: `open(f"/proc/{os.getppid()}/cmdline")` read the SAME secret from the sibling
+#: pseudo-file (confirmed live on the running service). `cmdline` joins the guard.
 _CRITICAL_DENY = (
-    r"/proc/[^\s;|&<>'\"]*/(environ|mem)\b",
+    r"/proc/[^\s;|&<>'\"]*/(environ|mem|cmdline)\b",
     r"LONGRUN_TOKEN",
     r"(?:^|[\s'\"=:(/])\.env(?!\.template\b)(?:\.[^\s'\";|&<>()]*)?(?=$|[\s'\";|&<>()])",
     r"tools\.overlay\.(?:ya?ml|json)",
@@ -3393,9 +3397,10 @@ _CRITICAL_DENY = (
 #: `mode=full`). Its subject is the path (or the args JSON), so only the two
 #: PATH-shaped patterns apply — the `.env`/token literals would false-positive on a
 #: legitimate `grep.search {pattern:".env"}`, and the fs namespace already carries
-#: its own `.env` rule.
+#: its own `.env` rule. v1375: `cmdline` added — the service's bearer sits on the
+#: command line, so the path-shaped guard covers it here too.
 _PATH_DENY = (
-    r"/proc/[^\s;|&<>'\"]*/(environ|mem)\b",
+    r"/proc/[^\s;|&<>'\"]*/(environ|mem|cmdline)\b",
     r"tools\.overlay\.(?:ya?ml|json)",
 )
 

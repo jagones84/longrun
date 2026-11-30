@@ -15,6 +15,14 @@ All notable changes to Longrun are documented here. The format follows
   route. `v1373` 5/5.
 
 ### Fixed
+- **The `/proc` guard now also names `cmdline`, which carries the API bearer (v1375).** v1371/v1372
+  closed `/proc/<pid>/environ` (the service environment) for the exec and reader tools, but the systemd
+  unit passes the token on the command line (`server.py … --token <SECRET>`), so the sibling pseudo-file
+  `/proc/<pid>/cmdline` leaked the SAME secret and no guard named it (confirmed live on the running
+  service: `environ` → BLOCKED, `cmdline` → reachable through `python.run`, `shell.exec`, `fs.read` and
+  `grep.search`). The pattern is widened to `(environ|mem|cmdline)` in the ONE code source
+  (`registry._CRITICAL_DENY` / `_PATH_DENY`) and in the SHIPPED `config/tools.yaml` shell rule. Ordinary
+  reads are untouched (`/proc/cpuinfo`, `/proc/meminfo` are not blocked). `v1375` 14/14.
 - **`docs/CLI.md` no longer lists the removed `tools` write sub-verbs, and the reverse doc-drift pin
   covers sub-actions (v1374).** The reference still listed `tools runtime|verifier|bestofn|difficulty|
   selfevolve|reasoning|approvals` and `tools policy TOOL --enable …` (plus a `tools policy` example) —

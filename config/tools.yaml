@@ -497,7 +497,10 @@ tools:
       # `/proc/self/environ` counted as "inside the workspace" and `^cat`
       # auto-approved it. The child shell inherits the service environment, which
       # carries the API token — same family as the `LONGRUN_TOKEN` rule below.
-      - "/proc/[^\\s;|&<>'\"]*/(environ|mem)\\b"
+      # v1375: `cmdline` added — the unit passes the bearer on the command line
+      # (`server.py … --token <SECRET>`), so `/proc/<pid>/cmdline` leaked the same
+      # secret the `environ` rule already blocked.
+      - "/proc/[^\\s;|&<>'\"]*/(environ|mem|cmdline)\\b"
       # 2026-11-14: `\bmkfs(\s|$)` missed the real spelling `mkfs.ext4 /dev/sda1`
       # (v987 D1); the optional filesystem suffix is part of the command name.
       - "\\bmkfs(\\.[a-z0-9]+)?(\\s|$)"
