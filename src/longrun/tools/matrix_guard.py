@@ -359,6 +359,11 @@ def _store_targets():
                    or os.path.join(data, "skills.digests.json"))
         out.append(os.environ.get("LONGRUN_POLICY_HITS")
                    or os.path.join(data, "policy_hits.json"))
+        # v1416: the WEBHOOK store (`core/webhooks.py`, LONGRUN_WEBHOOKS) holds the hook
+        # defs and their SECRETS; a write would add an exfiltrating outbound hook or forge
+        # inbound state. Operator config (Settings > Channels), written in-process.
+        out.append(os.environ.get("LONGRUN_WEBHOOKS")
+                   or os.path.join(data, "webhooks.json"))
         # v1410: the top-level STATE files under the data home are the harness's
         # authority/record about itself: the ORG CHART (`agents.json` — `agents._load()`
         # re-reads it from disk on EVERY call, so a write is a LIVE privilege
