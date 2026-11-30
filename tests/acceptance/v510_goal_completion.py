@@ -180,6 +180,11 @@ _script = [
     # once more; THEN the /goal closure round (JAG-504) fires because the plan is
     # complete. Two bounded rounds, never a loop.
     ("Goal complete: the requested result is verified.", "", "fixture"),
+    # R-3 (2026-12-01): the plan's step is closed on the model's WORD (no `sources`)
+    # with no file written, so the closing read-back NAMES the claim and the loop takes
+    # ONE more bounded round before the final answer. Intended (a claim is never
+    # silently accepted at close); the fixture below adds that round.
+    ("Goal complete: the requested result is verified.", "", "fixture"),
     ('{"action":"finish","summary":"Goal complete: the requested result is verified."}',
      "", "fixture"),
 ]
@@ -207,7 +212,7 @@ finally:
 _graph = taskgraph.load(_sid)
 _nodes = taskgraph.plan_nodes(_graph)
 check("the goal loop asks for work after an unplanned final answer",
-      _calls["count"] == 8, _calls)
+      _calls["count"] == 9, _calls)
 check("the goal loop reaches the final answer only after todo evidence",
       len(_nodes) == 1 and _nodes[0].get("status") == "done"
       and bool(_nodes[0].get("evidence"))
