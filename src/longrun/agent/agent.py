@@ -4817,26 +4817,33 @@ def _deliverable_review_text(sess, request, since, state):
     _own = state.get("paths")
     _opaque = bool(state.get("opaque", True))
     had_files = False
+    # 2026-12-01 (R-3 / LongHorizon-Harness arXiv:2608.01964 + AHE arXiv:2604.25850): a
+    # plan step closed on the model's WORD alone is a CLAIM, not proof — the graph
+    # already records the difference (`taskgraph.claim_only_nodes`). It used to be named
+    # ONLY when the turn also wrote a file, so a turn that closed steps with no artifact
+    # heard nothing. Computed here so it is named in EITHER case and survives the early
+    # returns below.
+    _claims = []
+    try:
+        from longrun.plan import taskgraph as _tg
+        _claims = _tg.claim_only_nodes(_tg.load(sess["id"]) or {})
+    except Exception:  # noqa: BLE001 — a claim check must never break a turn
+        _claims = []
     try:
         from longrun.plan import artifacts as _art
         text = _art.review(_chat_workspace(sess), request, since=since,
                            exclude=_harness_state_roots() + _other_session_roots(sess),
                            own_paths=_own, opaque=_opaque)
         had_files = bool(text)
-        if text:
-            # Steps closed on the model's word alone are claims, not proof; the
-            # graph already knows which (taskgraph.claim_only_nodes). Naming them
-            # here is the cheapest way to make "done" mean "checkable".
-            from longrun.plan import taskgraph as _tg
-            _claims = _tg.claim_only_nodes(_tg.load(sess["id"]) or {})
-            if _claims:
-                text += ("\n\nCLOSED STEPS WITH NO SOURCE (%d): %s\n"
-                         "  * each of those is a CLAIM, not proof: name the file/sheet/"
-                         "value or the command output that backs it (`todo.update` with "
-                         "`sources`), or reopen the step." % (len(_claims),
-                                                             ", ".join(_claims[:8])))
     except Exception:  # noqa: BLE001 — the delegated block must still be shown
         text = ""
+    if _claims:
+        _claim_block = ("CLOSED STEPS WITH NO SOURCE (%d): %s\n"
+                        "  * each of those is a CLAIM, not proof: name the file/sheet/"
+                        "value or the command output that backs it (`todo.update` with "
+                        "`sources`), or reopen the step." % (len(_claims),
+                                                            ", ".join(_claims[:8])))
+        text = (text + "\n\n" + _claim_block) if text else _claim_block
     # Round 84 (R-1 / AdaPRA, arXiv 2610.33245): the read-back DESCRIBED the files a
     # turn wrote and never RAN anything, so "the tests pass" was the model's word.
     # When this turn wrote something and the workspace carries its own check
@@ -4860,7 +4867,7 @@ def _deliverable_review_text(sess, request, since, state):
         if _chk_text:
             text = (text + "\n\n" + _chk_text) if text else _chk_text
     delegated = _delegated_review_text(state)
-    if state.get("own_verified") and not delegated and not _chk_text:
+    if state.get("own_verified") and not delegated and not _chk_text and not _claims:
         # 2026-11-07: the model already re-opened the artifact it wrote, in this
         # turn, AFTER writing it — the gate's premise is met, and asking again
         # bought four round-trips on a one-file task (ladder r1: read-back →
