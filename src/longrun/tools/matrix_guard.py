@@ -364,6 +364,12 @@ def _store_targets():
         # inbound state. Operator config (Settings > Channels), written in-process.
         out.append(os.environ.get("LONGRUN_WEBHOOKS")
                    or os.path.join(data, "webhooks.json"))
+        # v1417: the TELEGRAM binding store (`core/telegram/binding.py`, LONGRUN_TELEGRAM)
+        # holds the OpenClaw-style pairing gate (the authorised chats + pending codes),
+        # the bot identity and `enabled`; a write would let a tool self-pair an
+        # unauthorised chat or rebind the channel. Operator config, written in-process.
+        out.append(os.environ.get("LONGRUN_TELEGRAM")
+                   or os.path.join(data, "telegram.json"))
         # v1410: the top-level STATE files under the data home are the harness's
         # authority/record about itself: the ORG CHART (`agents.json` — `agents._load()`
         # re-reads it from disk on EVERY call, so a write is a LIVE privilege
