@@ -256,11 +256,12 @@ check("E1 every floor that accepts a final answer runs the read-back first",
       # it — the read-back still runs on every close, it is no longer always paid.
       SRC.count("_drv, _effort = _review_for_effort(") >= 4,
       SRC.count("_drv, _effort = _review_for_effort("))
+_BODY = SRC.split("def _deliverable_review_text")[1].split("\ndef ")[0]
 check("E2 it is resolved on the session's OWN workspace",
-      "_chat_workspace(sess)" in SRC.split("def _deliverable_review_text")[1][:1400],
+      "_chat_workspace(sess)" in _BODY,
       "workspace resolver")
 check("E3 the audit can never break a turn (guarded import + except)",
-      "except Exception:  # noqa: BLE001" in SRC.split("def _deliverable_review_text")[1][:2600])
+      "except Exception:  # noqa: BLE001" in _BODY)
 check("E4 it is fed as a harness turn the operator can see",
       SRC.count('_inject(_drv, "review")') >= 4, SRC.count('_inject(_drv, "review")'))
 check("E5 a gap earns one extra cycle; the wiring is the one that raises `left`",
