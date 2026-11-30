@@ -7,6 +7,20 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A mistyped tunable key is not silently ignored (v1392).** Every `context:`/`shell:`/`webhooks:`/
+  `telegram:`/`limits:` setting in `config/tools.yaml` (and its overlay) is read through
+  `model/context_limits.py`, which falls back to `DEFAULTS` for a missing key — so a typo
+  (`graph_orphan_dayz` for `graph_orphan_days`) resolved to the fallback and the operator's intended
+  change did NOTHING, with no signal. arXiv:2603.20847 ("Engineering Pitfalls in AI Coding Tools",
+  a study of 3.8K real bugs) puts 36.9% of them in exactly this configuration/API/integration class.
+  `context_limits.SECTION_DEFAULTS` now names the five sections whose `DEFAULTS` dict IS the schema, and
+  `context_limits.unknown_keys(sections=None)` reads each section through the SAME `_section` chain the
+  accessors use (so a typo in `tools.yaml` OR the overlay is caught) and returns the unknown keys with
+  the nearest known key as a hint (`difflib`). The diagnostics surface
+  (`core/diagnostics._unknown_tunable_issues`, wired into `_configuration()`) turns each into a
+  `config.unknown_key` warning that names the key and suggests the likely intended one, so Settings →
+  Info says why a setting did nothing. Verified live that the shipped config has no unknown keys
+  (context 22/22, shell 4/4, webhooks 6/6, telegram 10/10, limits 44/44). `v1392` 10/10.
 - **The per-session audit ledgers are tamper-evident (hash-chained) (v1382).** The two durable
   state-transfer records — `<sid>.compactions.jsonl` (a `compaction_brief.audit` per boundary) and
   `<sid>.reports.jsonl` — were append-only but NOT tamper-evident: an edit, a reorder or a mid-file
