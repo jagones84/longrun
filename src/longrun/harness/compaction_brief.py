@@ -34,6 +34,17 @@ FORMAT = "longrun-compaction-brief/1"
 
 #: A message starting with this marker is a harness injection, not the user's task.
 HARNESS = "[harness]"
+
+#: The marker the carry-forward block emits when UNTRUSTED content was read
+#: BEFORE the compaction (arXiv:2611.32194, "LLM Agent Authorization Across
+#: Context Compaction"). A model-written summary attributes the compactor's
+#: quotation of documents/injected text to the user, so a later authorizer (here,
+#: the standing auto-approval, gated by `registry.context_has_untrusted`) wrongly
+#: re-trusts it. Carrying this marker keeps the attribution: the SAME string is in
+#: `registry._TAINT_MARKERS` (imported, never copied), so the taint survives the
+#: boundary and the agent STILL reads the summary — the attacker can block the
+#: policy but cannot shape it. It is emitted only when `tainted` is passed True.
+UNTRUSTED_MARK = "[harness] untrusted content read earlier in this session"
 _CONSTRAINT = re.compile(
     r"(?i)\b(must|never|only|do not|don't|required|shall|always|without)\b")
 _WORD = re.compile(r"[A-Za-z0-9_]+")
@@ -114,16 +125,21 @@ def _last_error(tool_cards):
     return ""
 
 
-def anchors(messages, tool_cards=None):
+def anchors(messages, tool_cards=None, tainted=False):
     """The anchors a continuation must still be able to recover.
 
     Mechanical anchors (paths, `$` commands, `pkg==version` pins) are already
     appended to every compaction by `context_engine.anchors_block` (paper
     2610.31710; locked by `v676`). This adds the part that block does not carry:
-    the user's task statement, its hard constraints and the last failure.
+    the user's task statement, its hard constraints and the last failure. When
+    `tainted` is True (untrusted content was read before the compaction) it also
+    carries the UNTRUSTED marker first, so the attribution is not laundered.
     """
     task = _task(messages)
     rows = []
+    if tainted:
+        rows.append({"kind": "untrusted", "text": UNTRUSTED_MARK,
+                     "key": _key(UNTRUSTED_MARK), "critical": True})
     if task:
         rows.append({"kind": "task", "text": task[:400], "key": _key(task),
                      "critical": True})
@@ -147,9 +163,9 @@ def retained(record, text):
     return rows
 
 
-def audit(messages, after, tool_cards=None):
+def audit(messages, after, tool_cards=None, tainted=False):
     """Judge a compacted context against the anchors of the history it replaced."""
-    record = anchors(messages, tool_cards)
+    record = anchors(messages, tool_cards, tainted)
     text = " ".join(str((m or {}).get("content") or "")
                     for m in (after or []) if isinstance(m, dict))
     rows = retained(record, text)
@@ -170,8 +186,8 @@ def carry_text(missing, cap=1200):
     parts = []
     for row in missing[:4]:
         label = {"task": "task", "constraint": "constraint",
-                 "last-error": "last failure", "path": "path"}.get(row["kind"],
-                                                                   row["kind"])
+                 "last-error": "last failure", "path": "path",
+                 "untrusted": "untrusted"}.get(row["kind"], row["kind"])
         parts.append("%s: %s" % (label, str(row.get("text") or "").strip().rstrip(".")[:220]))
     more = (" (+%d more)" % (len(missing) - 4)) if len(missing) > 4 else ""
     body = ("[harness] carry-forward (still required after compaction): "

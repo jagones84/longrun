@@ -2130,13 +2130,14 @@ def cmd_compaction(args):
     """Round 165 (arXiv:2611.25673): what the compacted context still carries."""
     from longrun.harness import compaction_brief
     doc = _load_doc(args, "compaction anchors|audit FILE.json")
+    _tainted = bool(doc.get("tainted"))
     if args.action == "anchors":
         out = compaction_brief.anchors(doc.get("messages") or [],
-                                       doc.get("tool_cards"))
+                                       doc.get("tool_cards"), tainted=_tainted)
     else:
         out = compaction_brief.audit(doc.get("messages") or [],
                                      doc.get("after") or [],
-                                     doc.get("tool_cards"))
+                                     doc.get("tool_cards"), tainted=_tainted)
     _emit(compaction_brief, out)
 
 

@@ -20,6 +20,10 @@ import threading
 import time
 
 from longrun.util.paths import REPO_ROOT as REPO, DATA_DIR as APP_DATA_DIR
+# v1388: the ONE marker the carry-forward block emits when untrusted content was
+# read before a compaction (arXiv:2611.32194). It is imported, never copied, so
+# the gate below and `harness.compaction_brief` can never drift apart.
+from longrun.harness.compaction_brief import UNTRUSTED_MARK as _COMPACTION_UNTRUSTED_MARK
 CONFIG_YAML = os.path.join(REPO, "config", "tools.yaml")
 CONFIG_JSON = os.path.join(REPO, "config", "tools.json")
 # JAG-82: programmatic policy changes (POST /api/tools, the SETTINGS panel) are
@@ -3698,7 +3702,12 @@ def touches_outside(tool, args, workspace):
 # untrusted data (ClawMMU: label derived data, gate the action at runtime).
 _TAINT_MARKERS = ("[harness] Observation", "Observation (step ",
                   "Relevant memories", "## Memory \u2014 user facts",
-                  "## Memory \u2014 self-distilled lessons", "## Core memory")
+                  "## Memory \u2014 self-distilled lessons", "## Core memory",
+                  # v1388: the carry-forward block a compaction appends when
+                  # untrusted content was read earlier in the session. Without it
+                  # a model-written summary launders the attribution and a standing
+                  # auto-approval wrongly re-fires (arXiv:2611.32194).
+                  _COMPACTION_UNTRUSTED_MARK)
 _TAINT_REASON = ("untrusted content in proposing context - "
                  "standing auto-approval suspended")
 

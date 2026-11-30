@@ -2321,8 +2321,13 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     try:
         from longrun.harness import compaction_brief
         from longrun.memory.stores import append_compaction_audit
+        # v1388 (arXiv:2611.32194): the taint of the PRE-compaction context is a
+        # security parameter — a summary must not launder it, or a standing
+        # auto-approval wrongly re-fires. Carry it across the boundary.
+        _tainted = bool(registry.context_has_untrusted(messages))
         _brief = compaction_brief.audit(messages, msgs,
-                                        (sess or {}).get("tool_cards"))
+                                        (sess or {}).get("tool_cards"),
+                                        tainted=_tainted)
         if _brief.get("anchors"):
             append_compaction_audit(session, _brief)
             stats["compaction_brief"] = {
