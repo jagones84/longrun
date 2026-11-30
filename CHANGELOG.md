@@ -6,7 +6,37 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **`forge.py optimizer runs` reads the RSI optimizer's own audit trail (v1338).** The evolve loop writes
+  `optimizer_runs.jsonl` but nothing surfaced it; the CLI now prints the newest N runs (newest last), and
+  `[]` when the optimizer never ran — a valid state, not an error.
+- **`memory.integrity` — the four memory-integrity analyzers are a live read-only tool action (v1347,
+  IR-2).** `fact_ledger` / `read_boundary` / `conflict_surface` / `rule_surface` were CLI-only; the agent
+  can now ask for them where the memory is used. Additive; no prompt change.
+- **`sessions counterfactual-chain` — the CausalFlow causal score over SEVERAL recorded steps (v1345,
+  HD-1).** Each `{handle, change}` entry is replayed like a single counterfactual, then aggregated into a
+  responsibility ranking that names the one step that alone flips the outcome, or says no single step
+  explains it. Bounded at 12 steps.
+- **Typed provenance on the event log (`GET /api/events/<id>/lineage`) (v1346, HD-4).** Every real
+  `tool.*` producer sets a `caused_by` edge; the lineage walker prints the typed chain.
+- **A prefix score warns before a turn pays for a bad ending (v1349, E-1).** `harness/prefix_score.py`
+  and a bounded seam flag a task prefix the harness expects to end badly, before the spend.
+- **`compaction.summarizer.mode` — the compaction panel offers two modes (v1350, C-1).** `llm` (default,
+  the prose summary) or `extractive` (a faithful mechanical merge with NO model call); the Settings ▸
+  Compaction select writes the key.
+
+### Changed
+- **A step closed on a claim is now named (R-2/R-3/R-4, v1351–v1353).** The end-of-turn read-back names a
+  file the request asked to PRODUCE that the turn never wrote (R-2), names a step closed on its word with
+  no source even when no file was written (R-3), and `todo.update` marks a word-only close with
+  `(CLAIM: no source …)` at the write (R-4) — so a claim is visible while the model is still in the loop.
+
 ### Fixed
+- **A harness action inside a tool envelope no longer drops the plan update (v1334, HA-1/HA-2).** A
+  `{"action":"todo.update","args":{…}}` shape returned unchanged and the plan never advanced; the nested
+  `args` is now unwrapped. A benign non-zero exit no longer prints "Tool FAILED" at the model-facing sites.
+- **An unresolved agent reference is named at the write path (v1337, RI-1b).** A job/team write that names
+  a missing agent now reports `unresolved: [ids]` (response only; the write still tolerates it).
 - **A file the agent wrote into the system temp dir now opens from the transcript (v1318).** Clicking
   a link like `/tmp/live_sales.csv` failed with "cannot open … — path outside allowed roots": the
   browse roots were HOME + the workspaces root only, so every artifact an agent exports to the temp
