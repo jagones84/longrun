@@ -2015,8 +2015,9 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
             # M9: this runs for scripted actions too — the approval gate reads
             # the SAME hist the model would see, so a scripted adversarial
             # model cannot slip past the taint rule through an empty history.
+            from longrun.memory.stores import _bounded_json
             hist.append({"role": "assistant",
-                         "content": json.dumps(act, ensure_ascii=False, default=str)[:4000]})
+                         "content": _bounded_json(act or {}, 4000)})
             hist.append({"role": "user", "content":
                          "Observation (step %d/%d):\n%s"
                          % (i + 1, max_steps, (obs or "")[:_hist_obs_cap])})

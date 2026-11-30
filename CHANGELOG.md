@@ -6,7 +6,17 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
-### Added
+### Fixed
+- **A machine consumer is never handed broken JSON by a raw slice (v1393).** arXiv:2610.36114 ("Context
+  Is a Pipeline, Not a Window") shows a serialized payload cut at a fixed length becomes INVALID JSON, and
+  every downstream reader (`json.loads`, a hook script, the model) then sees a truncated object. The v1389
+  fix corrected one site; the same root cause lived at four more: the agent run loop's assistant history
+  (`core/api_v02.py`, which the model AND the M2a approval gate read), the subagent result digest handed
+  to the parent model (`agent/agent.py`), the architect prompt's `Current section context from UI`
+  (`agent/architect.py`), a card read's `stdout` observation (`tools/tools.py`), and the `LONGRUN_ARGS`
+  env var whose contract IS JSON (`tools/hooks.py`). Each now reuses the project helper
+  `stores._bounded_json`, which shortens the string LEAVES and never slices the text, so the JSON stays
+  valid and bounded. `v1393` 18/18 (a real PreToolUse hook parses `$LONGRUN_ARGS` on a 9 KB args dict).
 - **A mistyped tunable key is not silently ignored (v1392).** Every `context:`/`shell:`/`webhooks:`/
   `telegram:`/`limits:` setting in `config/tools.yaml` (and its overlay) is read through
   `model/context_limits.py`, which falls back to `DEFAULTS` for a missing key — so a typo
