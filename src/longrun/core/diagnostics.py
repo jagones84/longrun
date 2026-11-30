@@ -266,9 +266,55 @@ def validate_setting_values(sections: list[dict]) -> list[dict]:
 
 
 
-def auth_issues(token_configured: bool, host: str) -> list[dict]:
-    """Warn when this server has no token; severity reflects network exposure."""
+def _self_argv() -> list[str]:
+    """This process's argv, split on NUL — the same bytes a local `ps` shows.
+
+    Read from `/proc/self/cmdline` (not `sys.argv`) so the check sees exactly what
+    a `ps`/`/proc/<pid>/cmdline` reader sees. Empty where `/proc` is absent
+    (non-Linux) — the check then never fires.
+    """
+    try:
+        with open("/proc/self/cmdline", "rb") as f:
+            return [a.decode("utf-8", "replace") for a in f.read().split(b"\0") if a]
+    except OSError:
+        return []
+
+
+def token_on_cmdline(argv=None) -> bool:
+    """True when the bearer is passed on the command line (`--token <v>` / `--token=<v>`).
+
+    Such a value is visible to every local process via `ps` and
+    `/proc/<pid>/cmdline`. The server does NOT need it there: `--token` already
+    defaults to `$LONGRUN_TOKEN` (`httpapi`), so the value belongs only in the
+    service EnvironmentFile.
+    """
+    args = _self_argv() if argv is None else list(argv)
+    for i, a in enumerate(args):
+        if a.startswith("--token=") and len(a) > len("--token="):
+            return True
+        if a == "--token" and i + 1 < len(args):
+            return True
+    return False
+
+
+def auth_issues(token_configured: bool, host: str, argv=None) -> list[dict]:
+    """Warn when this server has no token; severity reflects network exposure.
+
+    v1376: the sibling failure is also named — a token passed ON THE COMMAND LINE
+    (`--token <value>`) is readable by any local `ps`. An absent token leaves the
+    server open; an argv token leaves the credential exposed. Both are the same
+    credential, so both are diagnosed here.
+    """
     if token_configured:
+        if token_on_cmdline(argv):
+            return [_issue(
+                "auth.token_on_cmdline", "warning",
+                "Longrun bearer is on the command line",
+                "The bearer is passed as `--token <value>`, so `ps` and "
+                "/proc/<pid>/cmdline expose it to any local process. Drop the flag and "
+                "set LONGRUN_TOKEN in the service EnvironmentFile — the server reads it "
+                "from the environment.",
+                "Longrun token", action="keys")]
         return []
     bind = str(host or "").strip().lower()
     local_only = bind == "localhost"

@@ -7,6 +7,14 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The diagnostics name a bearer exposed on the command line (v1376).** `--token` already defaults to
+  `$LONGRUN_TOKEN` (`httpapi`), yet the systemd unit ALSO passes `--token <SECRET>`, so the bearer sits on
+  the process argv — readable by any local `ps` and via `/proc/<pid>/cmdline`. The v1375 pattern guard
+  closes the tool-read path but cannot close `ps`; here the exposure is made VISIBLE: `auth_issues` now
+  emits `auth.token_on_cmdline` (warning) when the token is configured AND on the argv (new pure helper
+  `token_on_cmdline`, which reads `/proc/self/cmdline` so it sees what `ps` sees). The message names the
+  remedy (drop the flag; set `LONGRUN_TOKEN` in the service EnvironmentFile) and never the value. `v1376`
+  12/12.
 - **`forge.py tools ls` shows the policy-health block (v1373).** v1367 added `invalid_rules` and v1370
   added `shadowed_rules` to the policy report, reachable through `/api/tools` and the agent's `self` tool —
   but the operator's CLI (which already reads that route) showed only the tool list + sandbox, so a broken
