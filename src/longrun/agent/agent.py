@@ -5927,6 +5927,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # turn, so the continue-nudge stops pushing more exploration after the work
     # is verified. It never ends the turn and never demands an artifact.
     _completion_signalled = False
+    # E-1 (arXiv:2609.31995): the prefix score reads how the turn has ALREADY
+    # gone and warns before a long trajectory on an early wrong hypothesis is paid
+    # for. Bounded per turn: 0 = none, 1 = one re-plan issued, 2 = one hand-back
+    # issued. It only ever adds a note — it never ends the turn.
+    _prefix_stage = 0
     # FTA (2609.35732): a failure a LATER success hides is still a failure the
     # turn must report. Tool -> its first error, cleared only by that tool's own
     # success. The existing closure gate reads only the LAST call.
@@ -7443,6 +7448,25 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                     command=_sig.get("command"),
                                     step=_sig.get("step"))
                 except Exception:  # noqa: BLE001 — a signal must never kill a turn
+                    pass
+            # E-1 (arXiv:2609.31995): a prefix score over the turn's own trace. When
+            # the prefix says the trajectory is failing in many directions, the
+            # harness issues ONE re-plan directive; if it keeps going, ONE honest
+            # hand-back. Additive and bounded (`_prefix_stage`), and it never ends
+            # the turn — a wrong stop is worse than a slow turn.
+            if not _gate_only and _prefix_stage < 2:
+                try:
+                    from longrun.harness import prefix_score as _pf
+                    _pf_sc = _pf.score(_turn_trace)
+                    _pf_next = _pf.should(_pf_sc, _prefix_stage)
+                    if _pf_next:
+                        note = note + "\n\n" + _pf.note(_pf_sc)
+                        _prefix_stage = _pf_next
+                        publish("prefix.warning", session=sess["id"],
+                                advice=_pf_sc.get("advice"), score=_pf_sc.get("score"),
+                                steps=_pf_sc.get("steps"),
+                                distinct_failures=_pf_sc.get("distinct_failures"))
+                except Exception:  # noqa: BLE001 — a score must never kill a turn
                     pass
             if _loop_note:
                 note = note + "\n\n" + _loop_note
