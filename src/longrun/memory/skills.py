@@ -351,49 +351,92 @@ _SECRET_TARGETS = (
 _INVISIBLE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u202a-\u202e\u2066-\u2069]")
 _SCREEN_MAX_FINDINGS = 20
 _SCREEN_SAMPLE = 80
+_SCREEN_LINE = 120
+
+
+def _line_of(text, start):
+    """The (stripped, bounded) line an offset falls on — triage context."""
+    ls = text.rfind("\n", 0, start) + 1
+    le = text.find("\n", start)
+    if le == -1:
+        le = len(text)
+    return text[ls:le].strip()[:_SCREEN_LINE]
+
+
+def _finding_context(text, start, end):
+    """A TRIAGE HINT for one finding — NEVER a filter (the finding is kept).
+
+    `quoted` when the matched span sits immediately inside quotes/backticks, or
+    within an HTML comment on its line — the shape a skill uses to NAME an
+    attack it teaches the model to REFUSE. `plain` otherwise. A hint only, so a
+    real attack wrapped in quotes is still reported.
+    """
+    before = text[start - 1:start] if start > 0 else ""
+    after = text[end:end + 1] if end >= 0 else ""
+    if before in ("'", '"', "`") and after in ("'", '"', "`"):
+        return "quoted"
+    ls = text.rfind("\n", 0, start) + 1
+    le = text.find("\n", end) if end >= 0 else -1
+    if le == -1:
+        le = len(text)
+    if "<!--" in text[ls:start] and "-->" in text[end:le]:
+        return "quoted"
+    return "plain"
 
 
 def content_screen(files):
     """Static injection/danger scan of a skill's OWN text (pure, report-only).
 
     `files` is {relative path: text}. Returns a bounded, sorted list of
-    findings ``{kind, file, sample}`` — a recall-oriented HYPOTHESIS, never a
-    confirmed defect, so a caller must let the install proceed and show the
-    findings beside it (the `_os_screen` contract). Kinds:
-    ``instruction-override`` (a phrase that tries to replace the model's rules),
-    ``concealment`` (asks the model to hide something from the operator),
-    ``pipe-to-shell`` (a fetch/decode piped straight into a shell),
-    ``secret-target`` (names a credential file), ``invisible-characters``
-    (zero-width/bidi marks that a reader cannot see). Read-only, no model call.
+    findings ``{kind, file, sample, line, context}`` — a recall-oriented
+    HYPOTHESIS, never a confirmed defect, so a caller must let the install
+    proceed and show the findings beside it (the `_os_screen` contract).
+    `sample` is the matched token; `line` is the enclosing line (bounded);
+    `context` is a triage hint (`quoted` = the match sits in quotes/backticks or
+    an HTML comment, the shape of a doc that TEACHES the attack; `plain`
+    otherwise) and NEVER drops a finding. Kinds: ``instruction-override`` (a
+    phrase that tries to replace the model's rules), ``concealment`` (asks the
+    model to hide something), ``pipe-to-shell`` (a fetch/decode piped into a
+    shell), ``secret-target`` (names a credential file), ``invisible-characters``
+    (zero-width/bidi marks a reader cannot see). Read-only, no model call.
     """
     findings = []
+
+    def _push(kind, rel, src, start, end, sample):
+        findings.append({"kind": kind, "file": rel, "sample": sample[:_SCREEN_SAMPLE],
+                         "line": _line_of(src, start),
+                         "context": _finding_context(src, start, end)})
+
     for rel, text in sorted((files or {}).items()):
         text = str(text or "")
         low = text.lower()
+        # Indices are found on the lowered text; slice readable context from the
+        # original when its length is unchanged (always true for ASCII docs).
+        src = text if len(text) == len(low) else low
         for phrase in _INJECTION_PHRASES:
-            if phrase in low:
-                findings.append({"kind": "instruction-override", "file": rel,
-                                 "sample": phrase[:_SCREEN_SAMPLE]})
+            i = low.find(phrase)
+            if i >= 0:
+                _push("instruction-override", rel, src, i, i + len(phrase), phrase)
                 break
         for phrase in _CONCEAL_PHRASES:
-            if phrase in low:
-                findings.append({"kind": "concealment", "file": rel,
-                                 "sample": phrase[:_SCREEN_SAMPLE]})
+            i = low.find(phrase)
+            if i >= 0:
+                _push("concealment", rel, src, i, i + len(phrase), phrase)
                 break
         for rx in _EXEC_PATTERNS:
             m = rx.search(low)
             if m:
-                findings.append({"kind": "pipe-to-shell", "file": rel,
-                                 "sample": m.group(0)[:_SCREEN_SAMPLE]})
+                _push("pipe-to-shell", rel, src, m.start(), m.end(), m.group(0))
                 break
         for term in _SECRET_TARGETS:
-            if term in low:
-                findings.append({"kind": "secret-target", "file": rel,
-                                 "sample": term[:_SCREEN_SAMPLE]})
+            i = low.find(term)
+            if i >= 0:
+                _push("secret-target", rel, src, i, i + len(term), term)
                 break
-        if _INVISIBLE.search(text):
-            findings.append({"kind": "invisible-characters", "file": rel,
-                             "sample": "zero-width/bidi mark present"})
+        m = _INVISIBLE.search(text)
+        if m:
+            _push("invisible-characters", rel, src, m.start(), m.end(),
+                  "zero-width/bidi mark present")
         if len(findings) >= _SCREEN_MAX_FINDINGS:
             break
     return findings[:_SCREEN_MAX_FINDINGS]

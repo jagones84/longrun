@@ -2034,8 +2034,11 @@ def _skills(args, run_id):
         if rep["missing_description"]:
             lines.append("  no description: %s" % ", ".join(rep["missing_description"][:8]))
         for _s in (rep.get("suspicious") or [])[:6]:
-            _kinds = ", ".join(sorted({h.get("kind") for h in _s.get("findings") or []}))
-            lines.append("  suspicious: %s [%s]" % (_s.get("name"), _kinds))
+            _fs = _s.get("findings") or []
+            _plain = sum(1 for h in _fs if h.get("context") != "quoted")
+            _kinds = ", ".join(sorted({h.get("kind") for h in _fs}))
+            lines.append("  suspicious: %s [%s] %d plain / %d quoted"
+                         % (_s.get("name"), _kinds, _plain, len(_fs) - _plain))
         return {"ok": True, "exit_code": 0, "stdout": "\n".join(lines), "stderr": "",
                 "count": rep["count"], "report": rep, "backend": "host", "sandboxed": False}
     if action == "retire":
