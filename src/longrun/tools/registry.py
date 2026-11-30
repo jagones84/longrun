@@ -2894,7 +2894,9 @@ def policy_report():
     configured = []
     proofs = {}
     invalid = []
+    shadowed = []
     try:
+        _ship_all = shipped_tools()
         # Key by the CANONICAL tool name — the same name `note_rule_hit` records —
         # so a rule inherited from a namespace entry (`shell:`) is matched against
         # the calls that actually enforce it (`shell.exec`). Iterating the RAW
@@ -2929,6 +2931,23 @@ def policy_report():
                         label = "%s:%s:%s" % (name, kind, pat)
                         if label not in invalid:
                             invalid.append(label)
+            # v1370: a SHIPPED guardrail the live policy no longer carries. A
+            # per-tool/sub-tool `deny` in the overlay REPLACES the shipped namespace
+            # list, so a stale snapshot silently drops every rule added since — live
+            # 2026-12-01 the operator's 12-rule `shell.exec` snapshot shadowed the
+            # shipped 17, removing the `/proc/*/environ` token guard. INFORMATIONAL:
+            # the operator MAY have deleted a default on purpose (D-12), so this
+            # names the delta for a decision, it never restores anything.
+            ship = shipped_tool(name, _ship_all)
+            if isinstance(ship, dict):
+                for kind in ("deny", "always_ask"):
+                    ship_pats = _deny_parts(ship.get(kind))[0]
+                    live_pats = {str(p) for p in (spec.get(kind) or [])}
+                    for pat in ship_pats:
+                        if str(pat) not in live_pats:
+                            label = "%s:%s:%s" % (name, kind, pat)
+                            if label not in shadowed:
+                                shadowed.append(label)
     except Exception:  # noqa: BLE001
         pass
     # Round 67 (arXiv:2611.15223 guardscope — a control is checked, bypassed or
@@ -2953,6 +2972,10 @@ def policy_report():
             # v1367: `tool:kind:pattern` of every guardrail regex that does not
             # COMPILE (deny/always_ask fail closed, auto_approve fails open).
             "invalid_rules": sorted(invalid),
+            # v1370: `tool:kind:pattern` of every SHIPPED deny/always_ask rule the
+            # LIVE policy no longer carries (a stale overlay snapshot shadows it).
+            # Informational — the operator may have removed a default on purpose.
+            "shadowed_rules": sorted(shadowed),
             "configured_rules": len(configured), "fired_rules": len(fired)}
 
 

@@ -7,6 +7,14 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The policy report names a shipped guardrail the live policy lost (v1370).** A per-tool/sub-tool `deny`
+  (or `always_ask`) in the policy overlay REPLACES the shipped namespace list, so a stale snapshot silently
+  drops every rule added since. Live 2026-12-01: the operator's 12-rule `shell.exec.deny` snapshot
+  shadowed the shipped 17 and removed the `/proc/*/environ` token guard (the API token was readable under
+  `approvals.mode=full`); nothing named the loss. `policy_report()` now returns `shadowed_rules`
+  (`tool:kind:pattern` of every shipped deny/always_ask rule absent from the live list); `self`'s `policy`
+  block reports the count with a WARNING. Informational, read-only — the operator may have deleted a
+  default on purpose (D-12), so it names the delta, it never restores.
 - **The policy report names a guardrail regex that does not compile (v1367).** `policy_report()` derives
   `never_fired` from the config so a dead gate is NAMED; it never checked that a rule's pattern actually
   compiles, which is how the 2026-11-29 `shell.exec` outage (v1366) stayed invisible until a tool call
