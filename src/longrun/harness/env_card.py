@@ -53,6 +53,34 @@ def _names(names, cap):
     return (shown + (" (+%d more)" % hidden)) if hidden > 0 else shown
 
 
+def _shell_line():
+    """Name the host shell so the model writes the RIGHT dialect first time.
+
+    The failure register's `shell` tool-error row is dominated by a dialect
+    mismatch — a POSIX command (`ls`, `printf`) in a cmd/PowerShell shell, or
+    `set -o pipefail` in sh/dash (measured 2026-11-18: 6 + 4 cards). Today the
+    harness only corrects that AFTER the failure (`tools._DIALECT_HINTS`); the
+    onboarding card can prevent the round-trip by naming the shell up front —
+    exactly the "inject context to reduce the error surface" lever LangChain's
+    harness engineering measured (path/cwd discovery is error-prone). The shell
+    has ONE owner (`osutil.shell_path`, override `LONGRUN_TERM_SHELL`), so this
+    line never disagrees with what `shell` actually runs. Never raises.
+    """
+    try:
+        from longrun.util import osutil
+        path = osutil.shell_path() or ""
+    except Exception:  # noqa: BLE001 — the card must never break a turn
+        return ""
+    exe = os.path.basename(path).lower()
+    if "powershell" in exe or exe.startswith("pwsh"):
+        return ("shell: %s (PowerShell syntax — use Get-ChildItem/Get-Content, "
+                "not ls/cat)" % os.path.basename(path))
+    if exe.startswith("cmd"):
+        return ("shell: %s (cmd.exe syntax — use dir/type, not ls/cat)"
+                % os.path.basename(path))
+    return "shell: %s (POSIX sh/bash syntax)" % (os.path.basename(path) or "sh")
+
+
 def build(workspace):
     """The environment card for `workspace`, or "" when it cannot be read."""
     root = str(workspace or "").strip()
@@ -64,6 +92,9 @@ def build(workspace):
         return ""
     lines = ["## Environment (observed at session start)",
              "root: %s (%d entries)" % (root, len(dirs) + len(files))]
+    _sh = _shell_line()
+    if _sh:
+        lines.append(_sh)
     if dirs:
         lines.append("dirs: %s" % _names(dirs, MAX_DIRS))
     if files:

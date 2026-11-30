@@ -6,6 +6,16 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **The environment card names the host SHELL DIALECT up front (v1398).** The first-turn onboarding
+  card mapped the workspace (root / dirs / files / check) but never said which shell the host runs, so
+  the model guessed the syntax and paid a failed round-trip — the failure register's `shell` tool-error
+  row is dominated by exactly that (`ls`/`printf` in a cmd/PowerShell shell). The card now carries
+  `shell: <name> (<dialect> syntax)` (`harness/env_card._shell_line`), reading the ONE owner
+  `osutil.shell_path()` (override `LONGRUN_TERM_SHELL`) so the line can never disagree with what the
+  `shell` tool runs. Prevention up front, on top of the existing post-failure `tools._DIALECT_HINTS`.
+  `v1398` 12/12.
+
 ### Fixed
 - **A capped shell reply says how much was dropped (v1397).** `tools/term.py` capped captured stdout at
   `CAPTURE_MAX` (`limits.shell_capture_max`) and replaced the rest with a bare `[output truncated]` — the
