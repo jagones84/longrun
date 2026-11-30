@@ -182,7 +182,7 @@ See `integrations/paperclip/README.md` for the adapter install and configuration
 | `sessions rm ID` | `DELETE /api/sessions/<id>` |
 | `sessions history [ID|AX] [--full]` | `GET /api/history?session=ID` (ID omitted → current; `--full` = every message untruncated + every tool card with args/exit/result/thought) |
 | `sessions card HANDLE` | `GET /api/history?session=<current>&card=<handle>` (ONE tool card by the handle the compacted manifest prints: `#id`, or `t<ms>` for a card persisted before ids) |
-| `sessions counterfactual HANDLE --arg k=v` | `POST /api/sessions/<id>/counterfactual` (change ONE argument of a recorded **read-only** call, re-execute it through the same gate, report `same-observation` / `different-observation`; a mutating card is refused) |
+| `sessions counterfactual HANDLE --arg k=v` | `POST /api/sessions/<id>/counterfactual` (change ONE argument of a recorded **read-only** call, re-execute it through the same gate, report `same-observation` / `different-observation`; a mutating card is refused. The answer also **synthesizes the repair** the moved fact implies — `fail->ok` names the key from → to, and `fail->fail` / `ok->ok` / `ok->fail` say why the flip is not a repair) |
 | `sessions model-counterfactual INDEX --content "text"` | `POST /api/sessions/<id>/counterfactual/model` (replace ONE stored message's CONTENT, re-ask the session's model, report `same-action` / `different-action` / `no-action`; nothing executes, one model call; INDEX is the `#N` from `sessions history` or a negative offset, `-1` = the last intervenable message — see below) |
 | `sessions graph [ID]` | `GET /api/sessions/<id>/graph` |
 | `sessions tree [ID]` | `GET /api/sessions/<id>/trace-tree` |
@@ -741,7 +741,7 @@ are aliases of the same verbs.
 | POST | `/api/context/preview` | `context preview` |
 | POST | `/api/sessions` | `sessions new` |
 | POST | `/api/sessions/<id>/fork` | `sessions fork` |
-| POST | `/api/sessions/<id>/counterfactual` | `sessions counterfactual HANDLE --arg k=v` (one read-only call re-executed with one fact changed) |
+| POST | `/api/sessions/<id>/counterfactual` | `sessions counterfactual HANDLE --arg k=v` (one read-only call re-executed with one fact changed; the response carries the `repair` the moved fact implies) |
 | POST | `/api/sessions/<id>/counterfactual/model` | `sessions model-counterfactual INDEX --content "text"` (one stored message replaced; the model re-asked, nothing executed; `-1` = last intervenable message; verdict `same-action`/`different-action`/`no-action`) |
 | POST | `/api/docs/plan` | `docs plan` |
 | POST | `/api/docs/spec` | `docs spec` |

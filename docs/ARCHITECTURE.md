@@ -570,7 +570,11 @@ every surface — `POST /api/sessions/<id>/counterfactual`, `forge.py sessions
 counterfactual`, and the agent's `sessions` action `counterfactual` (`card` dereferences
 the `#handle` the compacted manifest prints). The replay goes through `gated_call`, so
 policy, approvals and workspace are the normal ones; a write is refused before anything
-executes.
+executes. The answer goes one step further than the observation: `counterfactual.synthesize`
+turns the moved fact into the REPAIR it implies — a `fail->ok` flip is a repair naming the
+changed key from → to, and `fail->fail` / `ok->ok` / `ok->fail` say why the flip is not
+one (the fact fails anyway, there was no failure to repair, or the fact INTRODUCED the
+failure). The `repair` rides the route answer and the CLI line.
 
 `harness/modelcf.py` is the other half: replace ONE user message of the stored transcript
 (an observation or a nudge), re-issue one model call and compare the next action

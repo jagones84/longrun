@@ -4664,6 +4664,11 @@ def cmd_sessions(args):
         print("%s  changed=%s  fidelity=%s  (%s)"
               % (cmp_.get("verdict"), ",".join(cmp_.get("changed") or []) or "-",
                  out.get("fidelity"), out.get("caveat") or ""))
+        rep = out.get("repair") or {}
+        if rep.get("repair"):
+            print("REPAIR: %s" % rep.get("why"))
+        elif rep.get("flip"):
+            print("no repair (%s): %s" % (rep.get("flip"), rep.get("why")))
         print(json.dumps(cmp_, indent=2, ensure_ascii=False))
     elif args.action == "model-counterfactual":
         # HD-1 model branch (2026-11-18): replace the CONTENT of ONE stored message
