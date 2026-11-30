@@ -4766,19 +4766,22 @@ def _link_path(path, qs=None) -> str:
     return p
 
 
-def _fs_deny(path):
-    """The hard-deny rule a READ/PREVIEW path matches, or "" (2026-11-21).
+def _fs_deny(path, tool="fs.read"):
+    """The hard-deny rule a READ/PREVIEW/WRITE path matches, or "" (2026-11-21).
 
-    `/api/fs/read`, `/api/fs/structured`, `/api/fs/sheet` and `/api/fs/raw` are the
-    operator's preview doors — the same module's other entrance to the filesystem.
-    They used to serve the repo `.env` while the TOOL layer refused it: one rule,
-    two answers (measured: `fs.read` -> "denied", `GET /api/fs/read?path=.../.env`
-    -> 200 with the API bearer and every provider key). Every door now asks the ONE
-    judge (`registry.deny_hit`), so the env file has a single answer.
+    `/api/fs/read`, `/api/fs/structured`, `/api/fs/sheet`, `/api/fs/raw` and
+    `/api/fs/write` are the operator's file doors — the same module's other
+    entrance to the filesystem. They used to serve the repo `.env` while the TOOL
+    layer refused it: one rule, two answers (measured: `fs.read` -> "denied",
+    `GET /api/fs/read?path=.../.env` -> 200 with the API bearer and every provider
+    key). v1383: the WRITE door (`POST /api/fs/write`) was the one left out — it
+    overwrote `.env` while `fs.write` refused it, so it now asks the same judge
+    with the WRITE deny list (`tool="fs.write"`). Every door asks ONE judge
+    (`registry.deny_hit`), so the env file has a single answer.
     """
     try:
         from longrun.tools import registry as _reg
-        return _reg.deny_hit("fs.read", {"path": str(path or "")}) or ""
+        return _reg.deny_hit(tool, {"path": str(path or "")}) or ""
     except Exception:  # noqa: BLE001 — fail CLOSED: an unknown policy never exposes a file
         return "policy unavailable"
 
@@ -5411,6 +5414,12 @@ def fs_write(body) -> dict:
     p = _safe_fs_path(_resolve_fs_arg(b.get("path"), b), _fs_allowed_roots(b))
     if not p:
         return {"error": "path outside allowed roots"}
+    # v1383: the WRITE door asks the same hard-deny judge the `fs.write` TOOL does,
+    # so a path the tool refuses (the repo `.env`, the policy overlay, the stores)
+    # cannot be overwritten through `POST /api/fs/write` — one rule, one answer.
+    _deny = _fs_deny(p, "fs.write")
+    if _deny:
+        return {"error": "denied: %s" % _deny}
     if not _os.path.isfile(p):
         return {"error": "not a file (create is not allowed): %s" % p}
     content = b.get("content")
