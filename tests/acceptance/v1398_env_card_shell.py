@@ -42,11 +42,11 @@ def check(name, ok, detail=""):
 
 
 def _shell_line_with(value):
-    """`ec._shell_line()` computed as if the host shell were `value`."""
+    """`ec.shell_line()` computed as if the host shell were `value`."""
     prev = os.environ.get("LONGRUN_TERM_SHELL")
     os.environ["LONGRUN_TERM_SHELL"] = value
     try:
-        return ec._shell_line()
+        return ec.shell_line()
     finally:
         if prev is None:
             os.environ.pop("LONGRUN_TERM_SHELL", None)
@@ -107,7 +107,7 @@ def _boom(*a, **k):
 
 _osutil.shell_path = _boom
 try:
-    raise_line = ec._shell_line()
+    raise_line = ec.shell_line()
 finally:
     _osutil.shell_path = _orig
 check("D2 a broken shell_path yields no line, never raises", raise_line == "", repr(raise_line))
