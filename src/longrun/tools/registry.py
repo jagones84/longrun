@@ -3391,12 +3391,18 @@ def deny_subject(tool, args):
 #: shipped shell rules also cover `localhost` — so a `*.run` tool (which relies on
 #: THIS code guard alone) could `curl http://localhost:8790/api/git/commit`. The arm
 #: now names every loopback spelling and the same endpoint list as the config.
+#: v1406: the arm required a `curl|wget` client, so it was a spelling check — a
+#: `python3 -c "urllib.request.urlopen('http://127.0.0.1:8790/api/tools')"`, a
+#: `node -e require('http')...`, a `perl -MLWP::Simple get(...)` and `nc` all
+#: reached the CONTROL API around the gate. The loopback URL to a control endpoint
+#: is now denied WHEREVER it appears (any language, any client) — what the rule
+#: always meant. A public URL, the router at `:8080` and a non-`/api/` path stay open.
 _CRITICAL_DENY = (
     r"/proc/[^\s;|&<>'\"]*/(environ|mem|cmdline)\b",
     r"LONGRUN_TOKEN",
     r"(?:^|[\s'\"=:(/])\.env(?!\.template\b)(?:\.[^\s'\";|&<>()]*)?(?=$|[\s'\";|&<>()])",
     r"tools\.overlay\.(?:ya?ml|json)",
-    r"(?:curl|wget)[^\n]*(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)",
+    r"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)",
     # v1381: a `python.run` can destroy the host WITHOUT naming a shell command —
     # `shutil.rmtree('/')` / `os.remove('/')`. These name the ROOT between quotes,
     # so a real path (`rmtree('/tmp/x')`) is untouched.
