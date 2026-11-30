@@ -614,8 +614,12 @@ tools:
       # LONGRUN_TELEGRAM) holds the OpenClaw-style PAIRING GATE (the `paired` authorised
       # chats + `pending` codes), the bot identity and `enabled`; a write would let a tool
       # self-pair an unauthorised chat or rebind the channel. Operator config; read allowed.
-      - "(?:>>?|\\btee\\b)[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json)"
-      - "\\b(rm|mv|truncate|shred|dd|cp|install)\\b[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json)"
+      # v1418: the ROUTINE registry (`data/routines.json`, `orchestrate/routines.py`,
+      # LONGRUN_ROUTINES_FILE) — the durable scheduled automations — and the PRICE cache
+      # (`data/prices.json`, `model/costs.py`, LONGRUN_PRICES_FILE) read to price turns.
+      # Operator config / app-written; reads stay allowed.
+      - "(?:>>?|\\btee\\b)[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json)"
+      - "\\b(rm|mv|truncate|shred|dd|cp|install)\\b[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json)"
       # 2026-11-18 round 6 — the FOURTH spelling. `python.run` is guarded in code
       # (`matrix_guard.check_python_write`), and the redirect/delete spellings are
       # denied above, but `shell.exec` may invoke an INTERPRETER. Proved live:
@@ -624,7 +628,7 @@ tools:
       # that NAMES the store is denied — read and write alike (a legitimate read has
       # `fs.read`). Bounded text match, not a sandbox: `python3 -m module` whose
       # code writes the store elsewhere is not detectable here (documented limit).
-      - "(?:python[0-9.]*|node|perl|ruby)\\b[^\\n]*(?:\\s-c\\b|\\s-e\\b|\\s-\\s*<<|<<)[\\s\\S]{0,600}?(?:events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|data/(runs|sessions|threads|heldout|proposals|improvement|goals|agents|teams|jobs|approvals(-v02)?)\\b)"
+      - "(?:python[0-9.]*|node|perl|ruby)\\b[^\\n]*(?:\\s-c\\b|\\s-e\\b|\\s-\\s*<<|<<)[\\s\\S]{0,600}?(?:events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|data/(runs|sessions|threads|heldout|proposals|improvement|goals|agents|teams|jobs|approvals(-v02)?)\\b)"
       - "\\b(cat|head|tail|less|more|strings|xxd|od|base64|cp|rsync|scp)\\b[^\\n]*data/heldout"
       # 2026-11-23 (bug hunt F-002): the POLICY OVERLAY is the permission layer.
       # `load_config` merges it on top of this file with a per-tool SHALLOW update,
@@ -721,6 +725,9 @@ tools:
       # v1417: the Telegram binding store holds the pairing gate (the authorised chats).
       - pattern: "(^|/)data/telegram\\.json$"
         why: "telegram.json is the Telegram channel binding (the pairing gate: the authorised chats and the pending codes) — writing it would let a tool self-pair an unauthorised chat or rebind the channel; pair from the Telegram channel / Settings > Channels"
+      # v1418: the routine registry (durable scheduled automations) and the price cache.
+      - pattern: "(^|/)data/(routines\\.json|prices\\.json)$"
+        why: "routines.json is the durable routine registry (a write could register or rewrite an automation that fires later) and prices.json is the model-price cache the cost accounting reads — the harness writes both itself; manage routines from Settings > Automation"
       # v1411: `$` anchored at `.db`, so the SQLite SIDECARS (`events.db-wal` /
       # `-shm` / `-journal`) beside the log were NOT denied — corrupting a sidecar
       # corrupts the log. The optional tail covers them; a name that merely starts
@@ -765,6 +772,9 @@ tools:
       # v1417: the same Telegram-binding reason as `fs.write`.
       - pattern: "(^|/)data/telegram\\.json$"
         why: "telegram.json is the Telegram channel binding (the pairing gate) — an edit would let a tool self-pair an unauthorised chat or rebind the channel; pair from the Telegram channel / Settings > Channels"
+      # v1418: the same routine-registry / price-cache reason as `fs.write`.
+      - pattern: "(^|/)data/(routines\\.json|prices\\.json)$"
+        why: "routines.json is the durable routine registry and prices.json is the model-price cache the cost accounting reads — an edit would register a rogue automation or falsify cost; the harness writes both itself"
       # v1411: the same sidecar tail as `fs.write`.
       - pattern: "(^|/)data/events\\.db(-(wal|shm|journal))?$"
         why: "events.db is the harness's audit log — an edit (or of its SQLite -wal/-shm/-journal sidecar) would rewrite history"
