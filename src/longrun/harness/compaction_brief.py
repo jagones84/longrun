@@ -20,6 +20,10 @@ summary the continuation reads. This is retention, not causal salience:
 arXiv:2611.25583 shows content-level features cannot attribute drift, and
 arXiv:2611.26346 shows a merge can fail while every branch passes.
 
+The constraints are taken from EVERY real user turn (v1379), not just the first:
+arXiv:2608.11242 shows a compaction can keep the task yet drop a constraint stated
+later in the session — the one the first-turn scan never saw.
+
 Pure: messages + cards in, record out; `fit` mutates only the given list.
 """
 from __future__ import annotations
@@ -65,13 +69,31 @@ def _task(messages):
     return first
 
 
-def _constraints(task, cap=3):
-    out = []
-    for sentence in re.split(r"(?<=[.!?])\s+|\n+", task or ""):
-        if _CONSTRAINT.search(sentence) and len(sentence.strip()) >= 20:
-            out.append(sentence.strip()[:300])
-        if len(out) >= cap:
-            break
+def _constraints(messages, cap=4):
+    """Hard constraints from EVERY real user turn, deduped and bounded.
+
+    Was first-turn only. arXiv:2608.11242, "Lost in Context Compaction: When LLM
+    Systems Drop Side Constraints": a compaction that keeps the task can still drop
+    a constraint stated later in the session — the highest-risk one, because the
+    first-turn scan never saw it. Every non-`[harness]` user turn is now scanned.
+    """
+    out, seen = [], set()
+    for msg in messages or []:
+        if not isinstance(msg, dict) or msg.get("role") != "user":
+            continue
+        body = str(msg.get("content") or "").strip()
+        if not body or body.lstrip().startswith(HARNESS):
+            continue
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", body):
+            if not (_CONSTRAINT.search(sentence) and len(sentence.strip()) >= 20):
+                continue
+            text = sentence.strip()[:300]
+            key = _key(text, 6)
+            if key and key not in seen:
+                seen.add(key)
+                out.append(text)
+            if len(out) >= cap:
+                return out
     return out
 
 
@@ -105,7 +127,7 @@ def anchors(messages, tool_cards=None):
     if task:
         rows.append({"kind": "task", "text": task[:400], "key": _key(task),
                      "critical": True})
-    for item in _constraints(task):
+    for item in _constraints(messages):
         rows.append({"kind": "constraint", "text": item, "key": _key(item, 6),
                      "critical": True})
     error = _last_error(tool_cards)
