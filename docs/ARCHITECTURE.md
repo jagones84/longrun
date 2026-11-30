@@ -596,7 +596,10 @@ depth=8)` walks that edge UPWARD (point lookups, never a scan) and answers "whic
 events does this step derive from" — newest-first `chain` plus why the walk stopped
 (`truncated_by`: `None` / `depth` / `cycle` / `missing` / `no-event`). `GET
 /api/events/<id>/lineage` and `forge.py events --lineage ID` are its surfaces; the walk is
-read-only and needs no second store.
+read-only and needs no second store. Every producer of a real tool pair sets the edge — the
+run loop (`tool_action`), the external doors (`gated_call`: `POST /api/tools/call`, the plan
+runner, ACP, the Telegram channel) and the chat loop's tool pair in `agent.py`; the synthetic
+harness-action pairs (`todo.*`/`subagent`/`dispatch`) are single blocks and are not linked.
 
 `harness/modelcf.py` is the other half: replace ONE user message of the stored transcript
 (an observation or a nudge), re-issue one model call and compare the next action

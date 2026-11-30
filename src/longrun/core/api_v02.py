@@ -1111,6 +1111,15 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
     else:
         _publish("approval.auto", id=rec["id"], run=run_id, tool=tool,
                  summary=rec["summary"], reason=reason)
+    # HD-4: the external doors (`POST /api/tools/call`, the plan runner, ACP, the
+    # Telegram channel) are the SECOND producer of `tool.result`. The chat loop
+    # passes `announce=False` and emits its own linked pair, so only when THIS
+    # door announces do we publish our own `tool.call` — the `tool.result` below
+    # then names the call it derives from (mirrors `tool_action`).
+    _call_ev = None
+    if announce:
+        _call_ev = _publish("tool.call", run=run_id, tool=tool, args=args,
+                            approval=rec["id"])
     # Round 158: bind memory provenance from the call that triggered the write.
     try:
         _cname = registry.canonical_name(tool, args)
@@ -1145,6 +1154,7 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
         _publish("tool.result", run=run_id, tool=tool, approval=rec["id"],
                  ok=res.get("ok"), exit_code=res.get("exit_code"),
                  backend=res.get("backend"), sandboxed=res.get("sandboxed"),
+                 caused_by=(_call_ev or {}).get("id"),
                  stdout=str(_payload)[:2000], stderr=str(res.get("stderr") or "")[:1000])
     return {"status": "executed", "approval": rec, "result": res,
             "observation": toolmod.observation(res, max_chars=obs_max)}

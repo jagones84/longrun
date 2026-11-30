@@ -3323,8 +3323,9 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         tool, args = tc
         _raw_tool = tool
         tool = _card_tool_name(_raw_tool, args)   # JAG-535: one tool, one name in the card
-        on_event("tool.call", session=sess["id"], tool=tool,
-                 args=_card_args(_raw_tool, args), inline=True)   # JAG-536: no echo action
+        # HD-4: capture the call's event id so its result can name it (`caused_by`).
+        _call_ev = on_event("tool.call", session=sess["id"], tool=tool,
+                            args=_card_args(_raw_tool, args), inline=True)  # JAG-536: no echo action
         try:
             res = av02.gated_call(tool, args, run_id=sess["id"],
                                   timeout=CHAT_APPROVAL_WAIT,
@@ -3353,6 +3354,8 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         obs = str(obs)[:CHAT_OBS_FULL]
         on_event("tool.result", session=sess["id"], tool=tool, ok=ok, args=args,
                  output=obs, data=sub.get("data"),
+                 # HD-4: name the `tool.call` this result derives from.
+                 caused_by=(_call_ev or {}).get("id"),
                  # Round 89 (A54 r88 O1): the gate's approval id is the ONLY link
                  # from this result to the decision that authorised it — the
                  # duplicate event that used to carry it is gone (round 88).
@@ -7156,8 +7159,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # those actions move the plan themselves.
             if not str(_raw_tool or "").startswith("todo."):
                 _claim_step(sess, on_event)
-            on_event("tool.call", session=sess["id"], tool=tool,
-                     args=_card_args(_raw_tool, args), inline=True)   # JAG-536: no echo action
+            # HD-4: capture the call's event id so its result can name it (`caused_by`).
+            _call_ev = on_event("tool.call", session=sess["id"], tool=tool,
+                                args=_card_args(_raw_tool, args), inline=True)  # JAG-536: no echo action
             # HA-2: default to "not benign" for THIS iteration — the flag is set only
             # when the tool executed with an explained non-zero exit (below). It is
             # read on the failure path, so it must be bound even when `gated_call`
@@ -7267,6 +7271,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     tool, ok, args=args, output=(sub.get("stdout") or obs or ""),
                     exit_code=sub.get("exit_code"),
                     backend=sub.get("backend") or "harness", data=sub.get("data"),
+                    # HD-4: name the `tool.call` this result derives from.
+                    caused_by=(_call_ev or {}).get("id"),
                     # Round 89 (A54 r88 O1): keep the approval id on the one event
                     # this call publishes — it is the link to `approval.auto`.
                     approval=(res.get("approval") or {}).get("id"),
@@ -7284,6 +7290,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _think_buf["t"] = ""
                 on_event("tool.result", session=sess["id"], **_tool_event(
                     tool, False, args=args, output=str(e)[:200],
+                    caused_by=(_call_ev or {}).get("id"),
                     backend="harness", inline=True, summary="error"))
             # JAG-134: feeds the prev_error signal of the difficulty estimate.
             _last_tool_ok = bool(ok)
