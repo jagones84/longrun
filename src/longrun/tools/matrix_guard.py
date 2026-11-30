@@ -711,7 +711,27 @@ def _segment_writes(toks, whence):
             i = n
             continue
         if base == "git":
-            sub = next((t for t in toks[i + 1:] if not t.startswith("-")), "")
+            # JAG-510/C10 (2026-12-01): a git GLOBAL option that TAKES a value
+            # (`-C <dir>`, `-c k=v`, `--git-dir <d>`) sat between `git` and the
+            # subcommand, so the "first non-dash token" rule read the VALUE as the
+            # subcommand — `git -C src/longrun checkout …` looked like a call to a
+            # subcommand named `src/longrun`, matched no write form, and let a git
+            # write run with its working directory INSIDE the Nucleous. Skip those
+            # option values to find the REAL subcommand; the write scan below then
+            # sees the `-C` dir among the arguments and refuses a Nucleous one.
+            sub = ""
+            k = i + 1
+            while k < n:
+                t = toks[k]
+                if t in ("-C", "-c", "--git-dir", "--work-tree", "--namespace",
+                         "--exec-path", "--config-env"):
+                    k += 2
+                    continue
+                if t.startswith("-"):
+                    k += 1
+                    continue
+                sub = t
+                break
             if sub.lower() in _GIT_WRITE_SUBCMDS:
                 targets.extend(t for t in toks[i + 1:] if not t.startswith("-"))
             i = n

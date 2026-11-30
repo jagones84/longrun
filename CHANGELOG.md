@@ -7,6 +7,15 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- **A git global option cannot hide the write subcommand from the Nucleous guard (v1402).** `matrix_guard`
+  reads a shell command's write TARGETS, and its git branch took the first non-dash token as the
+  subcommand. A git GLOBAL option that takes a VALUE (`-C <dir>`, `-c k=v`, `--git-dir <d>`) sits between
+  `git` and the subcommand, so the VALUE was read as the subcommand: `git -C src/longrun checkout …`
+  looked like a call to a subcommand named `src/longrun`, matched no write form, and let a git write run
+  with its working directory INSIDE the Nucleous. Those option values are now skipped to find the REAL
+  subcommand, and the `-C` dir then shows up in the write scan — so a Nucleous one is refused, while
+  `git -C src/longrun status`/`log`/`diff` reads, `git -C /tmp …` writes and Matrix writes are unchanged.
+  `v1402` 13/13.
 - **The shell door cannot bypass the Python write gate with `python -c` (v1401).** `matrix_guard`
   judges a shell command's write TARGETS, so a `python3 -c "open('src/longrun/x','w')"` line had none
   for it to see — Python writes through `open`, not a shell redirect — and the `python.run` tool's own
