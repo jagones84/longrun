@@ -7,6 +7,12 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`memory health` names the records that carry an injection marker (v1362).** v1361 screens a memory
+  record's own text at the write, but the harness reflect path writes without a human reading the return,
+  so the marker was durable yet unseen. `memory.health()` now counts the flagged records (`warned`) and
+  returns a bounded `warned_sample` (id, kind, marker); `memory{action:health}` (and its `audit` alias)
+  prints `WARNING: N record(s) carry an injection/danger marker …`, so a landed poisoning attempt is
+  visible in one call. Read-only, no model.
 - **A memory record's own text is screened for injection/danger at the write (v1361).** A memory is a
   standing instruction the model reads on every turn, and the end-of-turn reflect distills a lesson from
   the turn — including tool outputs — so a hostile output can become durable memory (a carryover attack).

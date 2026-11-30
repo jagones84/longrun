@@ -1004,6 +1004,10 @@ def health():
     _ip = _path("memory.invalidate")
     if os.path.isfile(_ip):
         superseded = sum(1 for r in _parse_md_file(_ip) if r.get("superseded_by"))
+    # V-S1 (arXiv:2606.04329, v1361): records whose OWN text carried a strong-signal
+    # injection/danger marker at the write. The reflect path writes without a human
+    # reading the return, so this is where that marker becomes visible (v1362).
+    warned = [r for r in recs if str(r.get("warn") or "").strip()]
     return {"total": len(recs), "stores": len(stores), "expired": expired,
             "invalidated": invalidated, "superseded": superseded,
             "no_source": no_source,
@@ -1016,6 +1020,9 @@ def health():
                                  if not str(r.get("mid") or "").strip()),
             "core_chars": len(core_read().strip()),
             "bounded": bounded_usage(),
+            "warned": len(warned),
+            "warned_sample": [{"mid": r.get("mid"), "kind": r.get("kind"),
+                               "warn": r.get("warn")} for r in warned[:10]],
             "invalid_targets": sorted(bad)[:20]}
 
 
