@@ -7,6 +7,15 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A memory record's own text is screened for injection/danger at the write (v1361).** A memory is a
+  standing instruction the model reads on every turn, and the end-of-turn reflect distills a lesson from
+  the turn — including tool outputs — so a hostile output can become durable memory (a carryover attack).
+  Source: arXiv:2606.04329 (memory poisoning), whose structural vulnerability **V-S1 "no write-path
+  validation"** reaches the instruction/policy/compaction channels; the provenance/channel/authority half
+  was already bound, the CONTENT half was missing. `memory.store` now runs the shared
+  `memory.skills.content_screen` over the record's text and records the finding kinds in `warn`
+  (report-only: the record is still written); `memory{action:store}` returns them as `content_warnings`.
+  The write-path twin of the v1358 skill content screen.
 - **`skills audit` reports skills with no trigger line (v1359).** A skill should say WHEN to use it, not
   only what it does: Longrun selects a skill by name/title/description keyword overlap, so a skill that
   never states a condition is hard to match and effectively unreachable. `audit_skills()` gains a

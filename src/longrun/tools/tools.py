@@ -2692,10 +2692,20 @@ def _memory(args, run_id):
         if ttl > 0:
             meta["expires_ts"] = round(time.time() + ttl, 3)
         rec = mem.store(kind, content, **meta)
-        return {"ok": True, "count": 1, "mid": rec.get("mid"),
-                "stdout": "stored %d chars as %s (id=%s)"
-                          % (len(content), kind, rec.get("mid")),
-                "backend": "host", "sandboxed": False}
+        out = {"ok": True, "count": 1, "mid": rec.get("mid"),
+               "stdout": "stored %d chars as %s (id=%s)"
+                         % (len(content), kind, rec.get("mid")),
+               "backend": "host", "sandboxed": False}
+        # V-S1 (arXiv:2606.04329): the record's own text was screened at the write
+        # (report-only). Surface the finding kinds the record carries, so the agent
+        # sees a strong-signal injection/secret marker on the write it just made.
+        warned = [k for k in str(rec.get("warn") or "").split(",") if k]
+        if warned:
+            out["content_warnings"] = [{"kind": k} for k in warned]
+            out["stdout"] += (" — WARNING: %d injection/danger signature(s) in the "
+                              "stored text: %s (review before relying on it)"
+                              % (len(warned), ", ".join(warned)))
+        return out
     if action in ("forget", "purge", "erase", "delete"):
         # JAG-317: a TRUE delete — physically compact the store. `invalidate`
         # below stays a soft, append-only tombstone (the audit trail is kept).

@@ -150,6 +150,27 @@ def core_write(content):
     return {"ok": True, "chars": len(text)}
 
 
+def _content_warn(kind, content):
+    """Strong-signal injection/danger signatures in a record's OWN text.
+
+    Source: arXiv:2606.04329 (memory poisoning) — its structural vulnerability
+    V-S1 "no write-path validation" reaches the instruction/policy/compaction
+    channels. The provenance/channel/authority half is already bound on the write
+    path (`tools._memory`); this is the CONTENT half — the write-path twin of the
+    skill content screen (`skills.content_screen`, v1358). Report-only: the record
+    is still written, and the finding KINDS land in `warn` so a later read (and
+    the memory browser) can name a suspicious record. Bounded, never raises.
+    """
+    try:
+        from longrun.memory import skills as _skills
+        hits = _skills.content_screen({str(kind): str(content or "")})
+        if hits:
+            return ",".join(sorted({str(h.get("kind")) for h in hits}))[:200]
+    except Exception:  # noqa: BLE001 — a screen must never block a write
+        pass
+    return ""
+
+
 def store(kind, content, **meta):
     """Write one append-only record.
 
@@ -170,6 +191,9 @@ def store(kind, content, **meta):
     # keep an older caller from writing an untyped record.
     origin = str(meta.pop("origin", None) or "agent")
     trigger = str(meta.pop("trigger", None) or "policy")
+    # V-S1 (arXiv:2606.04329): screen the record's OWN text — report-only, so the
+    # record is still written; the finding kinds land in `warn` (rendered).
+    warn = _content_warn(kind, content)
     with _lock:
         rec = {
             "mid": uuid.uuid4().hex[:8],
@@ -181,6 +205,8 @@ def store(kind, content, **meta):
             "trigger": trigger,
             **{k: str(v)[:500] for k, v in meta.items()},
         }
+        if warn:
+            rec["warn"] = warn
         md = _render_md(rec)
         p = _path(kind)
         with open(p, "a", encoding="utf-8") as f:
