@@ -2246,9 +2246,18 @@ def _self(args, run_id):
                 "unproven": len(_rep.get("never_fired_unproven") or []),
                 "retired": len(_rep.get("retired_rules") or []),
                 "unknown_args": len(_rep.get("unknown_args") or {}),
+                # v1367: guardrail regexes that do NOT compile — deny/always_ask
+                # fail CLOSED (the whole tool is blocked) and auto_approve fails
+                # OPEN. The state that hid the 2026-11-29 `shell.exec` outage.
+                "invalid": len(_rep.get("invalid_rules") or []),
                 "note": ("a guardrail that never fired is untested unless a test proves it; "
                          "`/api/tools` carries the rule names and their proofs"),
             }
+            _inv = _rep.get("invalid_rules") or []
+            if _inv:
+                print("WARNING: %d guardrail regex(es) do NOT compile — a broken deny "
+                      "blocks its whole tool, a broken auto_approve auto-approves: %s"
+                      % (len(_inv), ", ".join(str(x) for x in _inv[:5])))
         except Exception:  # noqa: BLE001 — the self report must never fail on policy
             pass
     if full:

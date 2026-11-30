@@ -2893,6 +2893,7 @@ def policy_report():
     rules = {k: v for k, v in hits.items() if ":unknown_arg:" not in k}
     configured = []
     proofs = {}
+    invalid = []
     try:
         # Key by the CANONICAL tool name — the same name `note_rule_hit` records —
         # so a rule inherited from a namespace entry (`shell:`) is matched against
@@ -2912,6 +2913,22 @@ def policy_report():
                     proof = (spec.get("deny_proof") or {}).get(pat) if kind == "deny" else None
                     if proof:
                         proofs[key] = proof
+            # v1367: compile-check EVERY guardrail kind. A pattern that cannot
+            # COMPILE can never match, and the failure is severe either way —
+            # deny/always_ask fail CLOSED (the whole tool is blocked; the 2026-11-29
+            # `shell.exec` outage) and auto_approve fails OPEN (every call auto-
+            # approved). `auto_approve` is checked here but NOT added to `configured`
+            # (its firings are not in the hit ledger, so listing it would leave every
+            # auto-approve rule permanently `never_fired`). Naming the broken rule
+            # lets the operator SEE it before it costs a day.
+            for kind in ("deny", "always_ask", "auto_approve"):
+                for pat in (spec.get(kind) or []):
+                    try:
+                        re.compile(str(pat))
+                    except re.error:
+                        label = "%s:%s:%s" % (name, kind, pat)
+                        if label not in invalid:
+                            invalid.append(label)
     except Exception:  # noqa: BLE001
         pass
     # Round 67 (arXiv:2611.15223 guardscope — a control is checked, bypassed or
@@ -2933,6 +2950,9 @@ def policy_report():
             "never_fired_unproven": [r for r in never if r not in proofs],
             "never_fired_proof": {r: proofs[r] for r in never if r in proofs},
             "retired_rules": retired,
+            # v1367: `tool:kind:pattern` of every guardrail regex that does not
+            # COMPILE (deny/always_ask fail closed, auto_approve fails open).
+            "invalid_rules": sorted(invalid),
             "configured_rules": len(configured), "fired_rules": len(fired)}
 
 

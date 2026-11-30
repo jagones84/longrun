@@ -7,6 +7,13 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The policy report names a guardrail regex that does not compile (v1367).** `policy_report()` derives
+  `never_fired` from the config so a dead gate is NAMED; it never checked that a rule's pattern actually
+  compiles, which is how the 2026-11-29 `shell.exec` outage (v1366) stayed invisible until a tool call
+  failed. It now adds `invalid_rules` — the `tool:kind:pattern` of every deny/always_ask/auto_approve
+  regex that cannot compile (deny/always_ask fail CLOSED, auto_approve fails OPEN) — and
+  `tools{action:self}` (its `policy` block) reports the count with a WARNING. Additive, read-only;
+  `auto_approve` is checked but not counted in `configured_rules` (its firings are not in the hit ledger).
 - **The CORE memory block is screened for injection at the write (v1363).** The CORE block (`data/core.md`,
   via `memory{action:set_core}`) is injected into EVERY prompt — the strongest standing-instruction channel,
   literally the "MEMORY.md prepended each session" the carryover-attack paper names. v1361 screens
