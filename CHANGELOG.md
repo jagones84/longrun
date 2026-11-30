@@ -23,6 +23,13 @@ All notable changes to Longrun are documented here. The format follows
   route. `v1373` 5/5.
 
 ### Fixed
+- **The control-API hard-deny names every loopback spelling and the same endpoints everywhere (v1378).**
+  The shell guard blocked `curl http://127.0.0.1:.../api/...` and (in the config) `localhost`, but the
+  code-level `_CRITICAL_DENY` arm — the ONE guard a `*.run` tool relies on — named only `127.0.0.1` and
+  omitted `git`, and neither source covered `0.0.0.0` or `[::1]`. Measured: `python.run curl
+  http://localhost:8790/api/git` was NOT blocked. The code arm now names all four hosts and the config's
+  endpoint list, and the shipped config adds `0.0.0.0`/`[::1]`, so the two sources no longer drift.
+  `v1378` 24/24.
 - **The secret scrubber also redacts a token-only URL userinfo (v1377).** `_scrub_result_secrets`
   redacts a `user:token@` URL credential by pattern (v951), but the token-only form
   (`https://<token>@host` — GitHub/Forgejo PAT auth) was a documented "known gap": with no colon,
