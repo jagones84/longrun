@@ -43,6 +43,13 @@ All notable changes to Longrun are documented here. The format follows
   route. `v1373` 5/5.
 
 ### Fixed
+- **The editor's Save obeys the same hard-deny as the `fs.write` tool (v1383).** v1372 wired the operator's
+  READ/PREVIEW doors (`GET /api/fs/read|structured|sheet|raw`) through the ONE hard-deny judge
+  (`api_v02._fs_deny` → `registry.deny_hit`), so the repo `.env` has a single answer — but the WRITE door
+  (`POST /api/fs/write`, the editor's Save) was left out: it OVERWROTE a path the `fs.write` TOOL refuses
+  (the repo `.env` — the API bearer and every provider key — the policy overlay, the run/transcript
+  stores). `_fs_deny` now takes the tool name and `fs_write` asks it with the WRITE deny list, so one rule
+  has one answer on every door. `v1383` 7/7; `v1246` 15/15 and `v1372` 15/15 unchanged.
 - **A host-execution tool obeys the shell's hard-deny, not only the secret guard (v1381).** v1371 gave every
   `*.run` tool the secret + control-API guard, but the DESTRUCTIVE class (`rm -rf /`, `mkfs`, `dd of=/dev`,
   fork bomb) and the run/transcript/store-tampering class lived only in the shell `deny` list — so
