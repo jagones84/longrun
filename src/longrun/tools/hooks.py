@@ -50,9 +50,22 @@ def _read_hooks(path):
         for h in (data.get("hooks") or []):
             if not isinstance(h, dict) or h.get("event") not in EVENTS or not h.get("command"):
                 continue
+            matcher = str(h.get("matcher") or "")
+            if matcher:
+                try:
+                    re.compile(matcher)
+                except re.error as exc:
+                    # v1380: a matcher that does not compile is a SILENT no-op —
+                    # `_match` returns False for every tool, so a `PreToolUse` BLOCK
+                    # rule never fires and the operator never learns. Name it (the
+                    # hook layer's `policy.error`) and skip the inert hook, which
+                    # could never match anyway.
+                    _fire("hook.error", event=str(h["event"]), matcher=matcher,
+                          error=str(exc))
+                    continue
             out.append({
                 "event": str(h["event"]),
-                "matcher": str(h.get("matcher") or ""),
+                "matcher": matcher,
                 "command": str(h["command"]),
                 "timeout_secs": int(h.get("timeout_secs") or DEFAULT_TIMEOUT),
                 "block_on_fail": bool(h.get("block_on_fail", False)),

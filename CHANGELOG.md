@@ -30,6 +30,11 @@ All notable changes to Longrun are documented here. The format follows
   route. `v1373` 5/5.
 
 ### Fixed
+- **A hook whose matcher does not compile is now named, not silently inert (v1380).** `hooks._match`
+  returned `False` when a matcher regex failed to compile, so a `PreToolUse` hook — a deterministic BLOCK
+  rule (exit 2) — became a silent no-op: the operator believed the guard was active and nothing said
+  otherwise (the hook layer's version of the v1366/v1367 malformed-regex gap). The loader now compiles each
+  matcher, drops the inert hook, and publishes `hook.error` naming the compile failure. `v1380` 8/8.
 - **The control-API hard-deny names every loopback spelling and the same endpoints everywhere (v1378).**
   The shell guard blocked `curl http://127.0.0.1:.../api/...` and (in the config) `localhost`, but the
   code-level `_CRITICAL_DENY` arm — the ONE guard a `*.run` tool relies on — named only `127.0.0.1` and
