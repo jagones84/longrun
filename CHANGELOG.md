@@ -7,6 +7,16 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **A truncated file read says how to continue (v1395).** `fs.read` with no line range returned a byte
+  prefix plus `truncated: true` and nothing else — no total size, no resume line — so the model had to
+  guess a line number to read on (and the prefix could end mid-line). A context-engineering survey
+  (Arize, 2026) documents the pattern Pi/OpenClaw use instead: a hard cap plus an explicit continuation
+  nudge on every head-truncated read ("Showing lines 1-2000 of N. Use offset=…"). Both the default path
+  and the line-range path now return `total_bytes`, `next_start_line` and a one-line `hint` (rendered in
+  the observation) via `tools._read_continuation`, and the range path recomputes its own
+  `returned_lines`/`end_line` after a byte cut (they used to overstate what came back). The default
+  read also detects truncation exactly (a file of exactly the cap is no longer called truncated).
+  `v1395` 11/11.
 - **Provider retries are jittered, so a concurrent burst never retries in lockstep (v1394).** A recent
   video transcription (Agents of Dev, 2026-11-30) records a first-hand production failure: ~120
   concurrent calls all hit a provider queue-full at once and all retried after the SAME fixed window,

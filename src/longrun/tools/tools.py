@@ -866,6 +866,28 @@ def _missing_path_hint(path):
         return ""
 
 
+def _read_continuation(path, content, first_line=1):
+    """v1395: a TRUNCATED read says HOW to continue (Pi/OpenClaw pattern).
+
+    The default `fs.read` returns a byte prefix; without a resume pointer the
+    model only sees `truncated: true` and must GUESS a line number (and the
+    prefix may end mid-line). Pi/OpenClaw append an explicit continuation nudge
+    to every head-truncated read ("[Showing lines 1-2000 of N. Use offset=...]"),
+    and Arize's context-management survey names "truncating content in a way that
+    hints at what else can be accessed" as what the best harnesses do. The range
+    path carried only the window's OWN bounds, which OVERSTATE what a byte cut
+    returned; both paths carry the real resume point now.
+    """
+    try:
+        total = os.path.getsize(path)
+    except OSError:
+        total = len(content or "")
+    nxt = int(first_line) + max(1, str(content or "").count("\n"))
+    return {"total_bytes": total, "next_start_line": nxt,
+            "hint": ("showing %d bytes (of %d); continue with start_line=%d"
+                     % (len(content or ""), total, nxt))}
+
+
 def _fs_read(args, run_id):
     roots = registry.tool_spec("fs.read")["roots"]
     path, err = registry.resolve_path(str(args.get("path", "")), roots,
@@ -890,7 +912,10 @@ def _fs_read(args, run_id):
         """Shape a text blob into the reply: whole-file bytes, or a line window."""
         if not want_range:
             content = text[:max_bytes]
-            return {"content": content, "truncated": len(text) > len(content)}
+            out = {"content": content, "truncated": len(text) > len(content)}
+            if out["truncated"]:
+                out.update(_read_continuation(path, content))
+            return out
         view = _line_view(text, start_line, end_line, scan_capped=scan_capped)
         content = view.pop("content")
         if len(content) > max_bytes:
@@ -899,6 +924,14 @@ def _fs_read(args, run_id):
             cut = content.rfind("\n", 0, max_bytes)
             content = content[:cut + 1] if cut > 0 else content[:max_bytes]
             view["truncated"] = True
+            # v1395: the byte cut shortened what actually came back, so the
+            # window's own `returned_lines`/`end_line` now OVERSTATE it. Recompute
+            # them from the borrowed content, then hand the real resume point so a
+            # follow-up `start_line=…` continues without guessing.
+            complete = content.count("\n")
+            view["returned_lines"] = complete
+            view["end_line"] = view["start_line"] + max(0, complete - 1)
+            view.update(_read_continuation(path, content, view["start_line"]))
         view["content"] = content
         view["bytes"] = len(content)
         return view
@@ -936,10 +969,14 @@ def _fs_read(args, run_id):
                 "exit_code": 0, **shaped}
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         content = f.read(max_bytes)
+        more = f.read(1)
     _remember_read(path)
-    return {"ok": True, "path": path, "content": content, "bytes": len(content),
-            "truncated": len(content) >= max_bytes,
-            "backend": "host", "sandboxed": False, "exit_code": 0}
+    out = {"ok": True, "path": path, "content": content, "bytes": len(content),
+           "truncated": bool(more),
+           "backend": "host", "sandboxed": False, "exit_code": 0}
+    if more:
+        out.update(_read_continuation(path, content))
+    return out
 
 
 def _journal(run_id, path, before, after, action):
