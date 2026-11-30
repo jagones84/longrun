@@ -16,6 +16,8 @@ Usage:
                          | sessions use ID | sessions current | sessions history [ID]
                          | sessions card HANDLE (one tool card of the current session)
                          | sessions counterfactual HANDLE --arg k=v (re-run one read-only call)
+                         | sessions counterfactual-chain '[{"handle":"#a","change":{...}}, ...]'
+                           (CausalFlow causal score over a chain of steps)
                          | sessions tree [ID] | sessions graph [ID]
                          | sessions export [ID] [--profile share|audit] [--out FILE]
                           | sessions backtrace [ID] [--card HANDLE]
@@ -59,6 +61,7 @@ Usage:
   python3 forge.py acp server <method> '[params]' | connect <name> <url> [--token T]
   python3 forge.py swarm <aim> [--n-workers N] [--max-steps N]
   python3 forge.py paperclip-bot   # Paperclip adapter child: envelope on stdin, NDJSON on stdout
+  python3 forge.py optimizer runs [N]   # the optimizer's own audit trail (newest last)
 Environment:
   LONGRUN_URL (default http://127.0.0.1:8790)
   LONGRUN_TOKEN (bearer token, optional)
@@ -4670,6 +4673,42 @@ def cmd_sessions(args):
         elif rep.get("flip"):
             print("no repair (%s): %s" % (rep.get("flip"), rep.get("why")))
         print(json.dumps(cmp_, indent=2, ensure_ascii=False))
+    elif args.action == "counterfactual-chain":
+        # HD-1 residual: CausalFlow's causal score over a CHAIN of recorded steps.
+        # The chain is a JSON array of {handle, change} entries; each is replayed
+        # like a single counterfactual and aggregated into a responsibility ranking.
+        raw = str(args.value or "").strip()
+        if not raw:
+            print('usage: sessions counterfactual-chain \'[{"handle":"#a",'
+                  '"change":{"path":"x"}}, {"handle":"#b","change":{"command":"ls"}}]\'',
+                  file=sys.stderr)
+            sys.exit(2)
+        try:
+            steps = json.loads(raw)
+        except ValueError:
+            print("the chain must be a JSON array of {handle, change} entries",
+                  file=sys.stderr)
+            sys.exit(2)
+        if not isinstance(steps, list) or not steps:
+            print("the chain must be a non-empty JSON array", file=sys.stderr)
+            sys.exit(2)
+        ref = _current_session()
+        if not ref:
+            _no_current_session()
+        out = req("POST", "/api/sessions/%s/counterfactual/chain" % ref,
+                  {"steps": steps})
+        if out.get("error"):
+            print("error:", out["error"], file=sys.stderr)
+            sys.exit(1)
+        sc = out.get("score") or {}
+        cnt = sc.get("count") or {}
+        print("verdict=%s  steps=%s  responsible=%s  refused=%s  fidelity=%s"
+              % (sc.get("verdict"), cnt.get("total"), cnt.get("responsible"),
+                 cnt.get("refused"), out.get("fidelity")))
+        if sc.get("culprit"):
+            print("CULPRIT: %s" % sc["culprit"])
+        print("note: %s" % sc.get("note"))
+        print(json.dumps(sc.get("steps") or [], indent=2, ensure_ascii=False))
     elif args.action == "model-counterfactual":
         # HD-1 model branch (2026-11-18): replace the CONTENT of ONE stored message
         # and re-ask the model, so the operator obtains the verdict from the shell.
@@ -6142,7 +6181,7 @@ def _build_parser():
     p = sub.add_parser("swarm"); p.add_argument("goal"); p.add_argument("--n-workers", type=int, default=3); \
         p.add_argument("--max-steps", type=int, default=None); p.set_defaults(fn=cmd_swarm)
     sub.add_parser("paperclip-bot").set_defaults(fn=cmd_paperclip_bot)
-    p = sub.add_parser("sessions"); p.add_argument("action", choices=["ls", "new", "fork", "rm", "use", "current", "history", "card", "counterfactual", "model-counterfactual", "graph", "tree", "reset", "clear", "model", "export", "backtrace", "transport", "stopping"]); \
+    p = sub.add_parser("sessions"); p.add_argument("action", choices=["ls", "new", "fork", "rm", "use", "current", "history", "card", "counterfactual", "counterfactual-chain", "model-counterfactual", "graph", "tree", "reset", "clear", "model", "export", "backtrace", "transport", "stopping"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--workspace"); \
         p.add_argument("--at"); p.add_argument("--title"); p.add_argument("--model"); \
         p.add_argument("--arg", action="append"); p.add_argument("--content"); \

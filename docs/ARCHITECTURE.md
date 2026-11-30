@@ -576,6 +576,18 @@ changed key from → to, and `fail->fail` / `ok->ok` / `ok->fail` say why the fl
 one (the fact fails anyway, there was no failure to repair, or the fact INTRODUCED the
 failure). The `repair` rides the route answer and the CLI line.
 
+`harness/counterfactual.score` is the CHAIN over those steps (CausalFlow's causal
+responsibility score): given the per-step records the chain runner produced, it scores
+each step by the indicator that replacing it alone flips the outcome to success
+(`CRS(si) = I[V(τ′)=1]`) and names every step with responsibility 1 — exactly one is
+the culprit, several is a tie at the top (`multiple-sufficient`, no unique cause), none
+says the trace cannot be attributed to a single fact. `api_v02.counterfactual_chain_run`
+replays each step through the SAME `counterfactual_run` body and aggregates with it, so
+policy and purity are identical; `POST /api/sessions/<id>/counterfactual/chain`,
+`forge.py sessions counterfactual-chain` and the agent action `counterfactual_chain`
+are its surfaces. The chain is bounded at `counterfactual.CHAIN_MAX` (12) because each
+step is one replay.
+
 `harness/modelcf.py` is the other half: replace ONE user message of the stored transcript
 (an observation or a nudge), re-issue one model call and compare the next action
 (`same-action` / `different-action`). Nothing executes, so this works on a failing turn

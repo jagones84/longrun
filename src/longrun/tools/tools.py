@@ -3919,6 +3919,55 @@ def _sessions(args, run_id):
                 "compare": cmp_, "usage": res.get("usage"),
                 "stdout": line, "stderr": "",
                 "backend": "host", "sandboxed": False}
+    if action in ("counterfactual_chain", "cf_chain", "causal_chain"):
+        # HD-1 residual: CausalFlow's causal score over a CHAIN, not one step. The
+        # agent names several recorded steps; each is replayed with the SAME
+        # single-step body, then aggregated so the ranking names the responsible
+        # step — or says the trace has no single cause.
+        sid = _session_id(args.get("session") or args.get("id") or "")
+        steps = args.get("steps") if "steps" in args else args.get("chain")
+        if isinstance(steps, str):
+            try:
+                steps = json.loads(steps)
+            except ValueError:
+                steps = None
+        if not sid or not isinstance(steps, list) or not steps:
+            return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
+                    "error": "session and steps are required for "
+                             "action=counterfactual_chain. `steps` is a list of "
+                             "{\"handle\": \"#h\", \"change\": {\"path\": \"x\"}} "
+                             "entries — the same handle+change a single "
+                             "counterfactual takes, one per recorded step.",
+                    "backend": "host", "sandboxed": False}
+        _ok, _why = _may_message(run_id, sid, "read")
+        if not _ok:
+            return {"ok": False, "exit_code": 126, "permission_denied": True,
+                    "session": sid, "stdout": "", "stderr": "",
+                    "error": "counterfactual chain refused: %s" % _why,
+                    "backend": "host", "sandboxed": False}
+        from longrun.core import api_v02 as _api
+        res = _api.counterfactual_chain_run(sid, steps, wait=args.get("wait", True),
+                                            by="tool")
+        if not res.get("ok"):
+            return {"ok": False, "exit_code": 1, "session": sid,
+                    "stdout": "", "stderr": "",
+                    "error": res.get("error") or "counterfactual chain refused",
+                    "status_code": res.get("status"),
+                    "backend": "host", "sandboxed": False}
+        sc = res.get("score") or {}
+        cnt = sc.get("count") or {}
+        line = ("causal chain over %d step(s): %s"
+                % (cnt.get("total", 0), sc.get("verdict")))
+        if sc.get("culprit"):
+            line += " -> %s" % sc["culprit"]
+        elif sc.get("ranking"):
+            line += " (%s)" % ", ".join(sc["ranking"])
+        return {"ok": True, "exit_code": 0, "session": sid,
+                "verdict": sc.get("verdict"), "culprit": sc.get("culprit"),
+                "ranking": sc.get("ranking") or [], "count": cnt,
+                "fidelity": res.get("fidelity"), "caveat": res.get("caveat"),
+                "score": sc, "stdout": line, "stderr": "",
+                "backend": "host", "sandboxed": False}
     if action in ("read", "get", "show", "transcript"):
         sid = _session_id(args.get("session") or args.get("id") or "")
         if not sid:
