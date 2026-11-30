@@ -7,6 +7,12 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The CORE memory block is screened for injection at the write (v1363).** The CORE block (`data/core.md`,
+  via `memory{action:set_core}`) is injected into EVERY prompt — the strongest standing-instruction channel,
+  literally the "MEMORY.md prepended each session" the carryover-attack paper names. v1361 screens
+  `memory.store` records; the CORE write was not screened. `memory.core_write` now records the finding
+  kinds in `warn` (report-only, the block is still written) and `memory{action:set_core}` returns
+  `content_warnings` + a WARNING on stdout. Source: arXiv:2606.04329 (V-S1, the widest write).
 - **`memory health` names the records that carry an injection marker (v1362).** v1361 screens a memory
   record's own text at the write, but the harness reflect path writes without a human reading the return,
   so the marker was durable yet unseen. `memory.health()` now counts the flagged records (`warned`) and

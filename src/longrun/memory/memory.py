@@ -147,7 +147,14 @@ def core_write(content):
     from longrun.util.fswrite import write_text
     text = str(content or "")[:CORE_MAX]
     write_text(CORE_PATH, text)
-    return {"ok": True, "chars": len(text)}
+    out = {"ok": True, "chars": len(text)}
+    # V-S1 (arXiv:2606.04329, v1363): the CORE block is injected into EVERY prompt
+    # — the strongest standing-instruction channel (the paper's "MEMORY.md"). The
+    # write still happens; the finding kinds are returned so the caller sees them.
+    warn = _content_warn("core", text)
+    if warn:
+        out["warn"] = warn
+    return out
 
 
 def _content_warn(kind, content):
