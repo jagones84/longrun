@@ -6,7 +6,16 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
-### Added
+### Fixed
+- **The hard-deny protects every host-execution tool, not only the shell (v1371).** `python.run` runs
+  arbitrary code on the host and had NO `deny` list, so it bypassed the shell's `/proc/*/environ`,
+  `LONGRUN_TOKEN` and permission-layer guards: with `approvals.mode=full`, a one-line
+  `open(f"/proc/{os.getppid()}/environ").read()` read the SERVICE's own environment — `LONGRUN_TOKEN`
+  plus every provider key (OPENROUTER_API_KEY, DEEPSEEK_API_KEY, GITHUB_PERSONAL_ACCESS_TOKEN,
+  TELEGRAM_BOT_TOKEN, …). `registry._CRITICAL_DENY` is now applied by CODE to `shell.exec` and every
+  `*.run` tool (one source), so a new `<ns>.run` tool cannot be born ungated. Honest limit: a pattern
+  guard stops the direct forms, not a determined obfuscator — the deepest fix is to keep the secrets out
+  of the service's environ/argv (deploy). `v1371` 8/8.
 - **The policy report names a shipped guardrail the live policy lost (v1370).** A per-tool/sub-tool `deny`
   (or `always_ask`) in the policy overlay REPLACES the shipped namespace list, so a stale snapshot silently
   drops every rule added since. Live 2026-12-01: the operator's 12-rule `shell.exec.deny` snapshot

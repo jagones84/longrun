@@ -3370,6 +3370,40 @@ def deny_subject(tool, args):
     return _deny_text(_subject(tool, args))
 
 
+#: v1371: EVERY host-execution tool carries the secret / permission-layer guard,
+#: not only `shell.exec`. `python.run` runs arbitrary code on the host and had NO
+#: deny list, so `open(f"/proc/{os.getppid()}/environ").read()` read the SERVICE's
+#: own environ — every credential (LONGRUN_TOKEN, OPENROUTER_API_KEY, GITHUB_TOKEN,
+#: TELEGRAM_BOT_TOKEN, …) — under `approvals.mode=full`; the shell `/proc` rule
+#: never applied to it. Applied by CODE (ONE source) so a new `<ns>.run` tool
+#: cannot be born ungated. Honest limit: a pattern guard stops the DIRECT forms,
+#: not a determined obfuscator — the deepest fix is to keep the secrets out of the
+#: service's environ/argv (deploy).
+_CRITICAL_DENY = (
+    r"/proc/[^\s;|&<>'\"]*/(environ|mem)\b",
+    r"LONGRUN_TOKEN",
+    r"(?:^|[\s'\"=:(/])\.env(?!\.template\b)(?:\.[^\s'\";|&<>()]*)?(?=$|[\s'\";|&<>()])",
+    r"tools\.overlay\.(?:ya?ml|json)",
+    r"(?:curl|wget)[^\n]*127\.0\.0\.1[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits)",
+)
+
+
+def _host_exec(tool):
+    """A tool that runs code/commands on the host: `shell.exec` and any `*.run`."""
+    t = str(tool or "")
+    return t == "shell.exec" or t.endswith(".run")
+
+
+def _deny_patterns(tool, spec):
+    """The hard-deny list for `tool`: its own, plus the critical guard for exec tools."""
+    deny = list((spec or {}).get("deny") or [])
+    if _host_exec(tool):
+        for p in _CRITICAL_DENY:
+            if p not in deny:
+                deny.append(p)
+    return deny
+
+
 def deny_hit(tool, args):
     """The hard-deny pattern `tool`+`args` matches, or "" — with NO side effects.
 
@@ -3383,7 +3417,7 @@ def deny_hit(tool, args):
     a blocked tool call.
     """
     spec = tool_spec(canonical_name(tool, args)) or {}
-    return _match(spec.get("deny") or [], deny_subject(tool, args)) or ""
+    return _match(_deny_patterns(canonical_name(tool, args), spec), deny_subject(tool, args)) or ""
 
 
 def _deny_parts(entries):
@@ -3683,7 +3717,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     # hole it opened was execution of the body with the secret in the result. A
     # body-borne match is still REFUSED, and the alternative is named: the body
     # only reaches a file, and `fs.write` writes it with no content scan.
-    hit = _match(spec["deny"], subject)
+    hit = _match(_deny_patterns(tool, spec), subject)
     if hit:
         note_rule_hit(tool, "deny", hit, subject)
         why = (spec.get("deny_why") or {}).get(hit)
@@ -3694,7 +3728,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
         reason = ("matches hard-deny pattern %r — denied because %s" % (hit, why)
                   if why else "matches hard-deny pattern %r" % hit)
         if tool in ("shell", "shell.exec") and \
-                not _match(spec["deny"], _deny_text(subject)):
+                not _match(_deny_patterns(tool, spec), _deny_text(subject)):
             # Round 100: the only match is inside a heredoc BODY this command
             # writes to a file. Still refused (one-command execution routes kept
             # appearing), but the caller is told the act that IS allowed.
