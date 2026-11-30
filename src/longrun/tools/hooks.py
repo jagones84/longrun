@@ -18,7 +18,6 @@ Each hook gets LONGRUN_HOOK_EVENT / _TOOL / _RUN / _ARGS / _OBSERVATION in its
 environment and runs from the repo root with a hard timeout.
 """
 
-import json
 import os
 import re
 import subprocess
@@ -117,6 +116,10 @@ def run(event, tool=None, args=None, observation=None, run_id=None):
     unless the hook sets `block_on_fail: true`.
     """
     results, blocked, reason = [], False, ""
+    # The env carries a JSON contract (`LONGRUN_ARGS`), so a hook that parses it must
+    # never receive a sliced (broken) string (arXiv:2610.36114: every raw cut becomes
+    # invalid JSON). `_bounded_json` shortens the string leaves but keeps the JSON valid.
+    from longrun.memory.stores import _bounded_json
     for hook in load():
         if hook["event"] != event or not _match(hook, tool):
             continue
@@ -125,7 +128,7 @@ def run(event, tool=None, args=None, observation=None, run_id=None):
             "LONGRUN_HOOK_EVENT": event,
             "LONGRUN_TOOL": tool or "",
             "LONGRUN_RUN": run_id or "",
-            "LONGRUN_ARGS": json.dumps(args or {}, ensure_ascii=False, default=str)[:4000],
+            "LONGRUN_ARGS": _bounded_json(args or {}, 4000),
             "LONGRUN_OBSERVATION": str(observation or "")[:4000],
         })
         t0 = time.time()
