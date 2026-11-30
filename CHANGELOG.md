@@ -7,6 +7,13 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The compaction brief keeps a constraint stated mid-session, not only in the first turn (v1379).**
+  `harness/compaction_brief.py` extracted hard constraints from the FIRST user turn only, so a constraint
+  the user added later ("actually, never push to main") was invisible to the retention audit and could be
+  dropped at compaction — the exact failure arXiv:2608.11242 names ("Lost in Context Compaction: When LLM
+  Systems Drop Side Constraints"). `_constraints` now scans every real (non-`[harness]`) user turn,
+  deduped by key and bounded, so the audit calls such a summary `lossy` and the carry-forward block names
+  the lost constraint. `v1379` 8/8; the `v1255` pin stays 24/24.
 - **The diagnostics name a bearer exposed on the command line (v1376).** `--token` already defaults to
   `$LONGRUN_TOKEN` (`httpapi`), yet the systemd unit ALSO passes `--token <SECRET>`, so the bearer sits on
   the process argv — readable by any local `ps` and via `/proc/<pid>/cmdline`. The v1375 pattern guard
