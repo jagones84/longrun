@@ -789,28 +789,37 @@ def _inline_python_codes(command):
     return out
 
 
-def check_shell_command(command, cwd=None, repo_root=None):
-    """Reject shell commands that could write inside the immutable Nucleous.
+_SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "ksh", "ash"})
 
-    The decision is made on the write TARGETS, never on the raw text, and an
-    unresolvable target fails CLOSED. Reading (`cat`, `grep`, `pytest > /tmp/log`)
-    and writing outside the repository stay allowed.
+
+def _inline_shell_codes(command):
+    """The `-c <code>` strings of every nested shell in a line, verbatim.
+
+    JAG-510/C11 (2026-12-01): `sh -c '<code>'` / `bash -c "<code>"` is a command
+    line of its OWN, but the guard flattened the wrapper's whole line to
+    whitespace tokens and spaced only the redirects it saw OUTSIDE quotes. A
+    redirect GLUED to its path (`>src/longrun/y.py`, no space) stayed one token
+    and matched no `>` and no write form, so the inner shell ran the write inside
+    the Nucleous (the spaced `> src/…` was already caught). `shlex` splits
+    QUOTE-AWARE, so the inner code survives verbatim. Like `_inline_python_codes`,
+    an ANSI-C `$'…'` line is not decoded and stays a documented gap.
     """
-    cmd = str(command or "")
-    if not cmd.strip():
-        return True, ""
-    if nucleous_write_unlocked():
-        return True, ""
-    # JAG-510/C9: a `python* -c` line has no shell write target — judge its code
-    # with the SAME AST gate `python.run` uses, so the shell door is not a way
-    # around it.
-    for _code in _inline_python_codes(cmd):
-        ok_py, why_py = check_python_write(_code, workspace=cwd)
-        if not ok_py:
-            return False, why_py
+    try:
+        toks = shlex.split(str(command or ""))
+    except ValueError:  # unbalanced quotes: a broken line the shell would reject
+        return []
+    out = []
+    for i, tok in enumerate(toks):
+        if os.path.basename(tok).lower() in _SHELL_NAMES:
+            if i + 2 < len(toks) and toks[i + 1] == "-c" and toks[i + 2].strip():
+                out.append(toks[i + 2])
+    return out
+
+
+def _scan_line(cmd, whence0, root):
+    """Scan ONE command line for a Nucleous write target. `(ok, why)`."""
     cmd = _backticks_as_subshell(cmd)
-    root, _msrc, _mdot = _roots(repo_root)
-    whence = os.path.realpath(cwd or root)
+    whence = whence0
     for segment in _SEGMENT_SPLIT_RE.split(cmd):
         toks = _shell_tokens(segment)
         if not toks:
@@ -853,6 +862,43 @@ def check_shell_command(command, cwd=None, repo_root=None):
                     "Modify only `src/Matrix/` or the Matrix runtime dir "
                     "(`matrix.status.matrix_dot`)." % rel
                 )
+    return True, ""
+
+
+def check_shell_command(command, cwd=None, repo_root=None):
+    """Reject shell commands that could write inside the immutable Nucleous.
+
+    The decision is made on the write TARGETS, never on the raw text, and an
+    unresolvable target fails CLOSED. Reading (`cat`, `grep`, `pytest > /tmp/log`)
+    and writing outside the repository stay allowed.
+    """
+    cmd = str(command or "")
+    if not cmd.strip():
+        return True, ""
+    if nucleous_write_unlocked():
+        return True, ""
+    # JAG-510/C9: a `python* -c` line has no shell write target — judge its code
+    # with the SAME AST gate `python.run` uses, so the shell door is not a way
+    # around it.
+    for _code in _inline_python_codes(cmd):
+        ok_py, why_py = check_python_write(_code, workspace=cwd)
+        if not ok_py:
+            return False, why_py
+    # JAG-510/C11: a nested `sh -c` / `bash -c` wrapper hides a command line of
+    # its own. Scan the line AND every nested shell code as a real command line
+    # (recursively), so a glued redirect or a `cd` inside it cannot slip past.
+    root, _msrc, _mdot = _roots(repo_root)
+    whence0 = os.path.realpath(cwd or root)
+    pending, seen = [cmd], set()
+    while pending:
+        line = pending.pop()
+        if line in seen:
+            continue
+        seen.add(line)
+        pending.extend(_inline_shell_codes(line))
+        ok, why = _scan_line(line, whence0, root)
+        if not ok:
+            return False, why
     return True, ""
 
 
