@@ -92,18 +92,41 @@ check("the round groups are NOT required to be listed individually",
 _agents = open(os.path.join(REPO, "AGENTS.md"), encoding="utf-8").read()
 check("AGENTS.md still points at docs/CLI.md", "docs/CLI.md" in _agents)
 
-# ---- 5. reverse drift: no documented command is absent from the parser -------
+# ---- 5. reverse drift: no TRACKED doc names a dead `forge.py` verb -----------
 # The mirror of section 2. A command DELETED from the parser but still documented
-# sends an external agent (this doc is its read path) to a dead verb. `harness`
-# and `docsguard` are real parser commands, checked here like any other.
-_mentions = set(re.findall(r"forge\.py\s+([a-z][a-z0-9_-]+)", doc))
+# sends an external agent (the docs are its read path) to a dead verb. Scanned over
+# every tracked doc (README, AGENTS.md, CONTRIBUTING, GLOSSARY, docs/*) — not only
+# docs/CLI.md — skipping dot-dirs (.agent/.git are not shipped). `harness` and
+# `docsguard` are real parser commands, checked like any other.
+def tracked_docs():
+    """The shipped doc surface: top-level `*.md` plus `docs/**/*.md`.
+
+    Scoped on purpose — a full tree walk would sweep `skills/`, `src/`, `tests/` and
+    `.agent/` (gitignored), where `forge.py` mentions are historical, not the shipped
+    reference an external agent is handed.
+    """
+    out = [os.path.join(REPO, f) for f in os.listdir(REPO) if f.endswith(".md")]
+    for root, dirs, files in os.walk(os.path.join(REPO, "docs")):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        out += [os.path.join(root, f) for f in files if f.endswith(".md")]
+    return sorted(set(out))
+
+
 check("self-test: a documented verb the parser lacks is reported",
       dead_verbs("run forge.py zeta now", names) == ["zeta"])
 check("self-test: a real verb is not reported as dead",
       dead_verbs("run forge.py chat now", names) == [])
-_dead = dead_verbs(doc, names)
-check("every documented `forge.py <verb>` is a real command (%d verbs)" % len(_mentions),
-      not _dead, "stale=%s" % _dead)
+_docs = tracked_docs()
+_dead = {}
+for _p in _docs:
+    try:
+        _t = open(_p, encoding="utf-8").read()
+    except OSError:
+        continue
+    for _v in dead_verbs(_t, names):
+        _dead.setdefault(os.path.relpath(_p, REPO), set()).add(_v)
+check("no tracked doc names a dead `forge.py` verb (%d docs)" % len(_docs),
+      not _dead, "stale=%s" % {k: sorted(v) for k, v in _dead.items()})
 
 print("---")
 ok = sum(results)
