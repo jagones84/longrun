@@ -2357,9 +2357,53 @@ def save_config(cfg):
     global _cfg
     with _lock:
         base, _src = _load_raw()
-        _write_overlay(_diff_overlay(cfg, base))
+        _write_overlay(_sanitize_policy_regexes(_diff_overlay(cfg, base)))
         _cfg = cfg
         return cfg
+
+
+#: v1366: the policy fields whose entries are REGEXES. A non-compiling entry is
+#: dropped from the persisted delta (a pattern that cannot compile can never
+#: match) and recorded, so one typo can no longer fail CLOSED on everything.
+#: Live 2026-11-29: a previously written overlay carried an unbalanced-paren
+#: `.env` deny regex, so `_match` denied EVERY `shell.exec` command for two days.
+_POLICY_REGEX_FIELDS = ("deny", "always_ask", "auto_approve")
+
+
+def _sanitize_policy_regexes(overlay):
+    """Drop non-compiling regex entries from a policy delta before it is written."""
+    tools = (overlay or {}).get("tools") or {}
+    for row in tools.values():
+        if not isinstance(row, dict):
+            continue
+        for field in _POLICY_REGEX_FIELDS:
+            seq = row.get(field)
+            if not isinstance(seq, list):
+                continue
+            kept, bad = [], []
+            for entry in seq:
+                pat = str(entry.get("pattern") if isinstance(entry, dict) else entry)
+                try:
+                    re.compile(pat)
+                    kept.append(entry)
+                except re.error:
+                    bad.append(pat)
+            if not bad:
+                continue
+            try:
+                from longrun.core.server import publish as _publish
+                _publish("policy.error", kind="written_deny_regex", pattern=bad[0],
+                         error="not persisted (invalid regex)")
+            except Exception:  # noqa: BLE001 — a report must never break a write
+                pass
+            if kept:
+                row[field] = kept
+            else:
+                # An all-bad replacement would otherwise override the shipped
+                # list with an empty one and DELETE its rules — drop the key so
+                # the base list applies.
+                row.pop(field, None)
+    return overlay
 
 
 # S1 (2026-11-15): the ONE contract for a registry-row change the local optimizer
@@ -3324,23 +3368,34 @@ def _deny_parts(entries):
     return patterns, notes, proofs
 
 
-def _match(patterns, text):
+def _match(patterns, text, on_broken="restrict"):
+    """The first pattern matching `text`, else None.
+
+    `on_broken` decides what a NON-COMPILING pattern means, because the caller's
+    fail-safe direction differs:
+      * "restrict" (deny, always_ask) — treat it as a match, so a misconfigured
+        deny list still blocks (JAG-431r4b fail-closed).
+      * "ignore" (auto_approve) — treat it as NO match, so a misconfigured
+        auto-approve list can never AUTO-APPROVE (v1366: returning the broken
+        pattern there made the safe default fail OPEN).
+    Either way the breakage is recorded as a `policy.error`.
+    """
     for p in patterns:
         try:
             if re.search(p, text):
                 return p
         except re.error as _exc:
-            # JAG-431r4b: a malformed deny regex used to be silently skipped,
-            # which meant an operator's misconfigured deny list left the action
-            # unblocked (fail-open). Fail-CLOSED: treat the broken pattern as
-            # a match so the action is denied, AND surface the operator error
-            # so it can be fixed.
+            # JAG-431r4b: a malformed regex used to be silently skipped, leaving
+            # the action unblocked (fail-open). Record it and answer per the
+            # caller's safe direction (v1366).
             try:
                 from longrun.core.server import publish as _publish
                 _publish("policy.error", kind="deny_regex",
                          pattern=p, error=str(_exc))
             except Exception:
                 pass
+            if on_broken == "ignore":
+                continue
             return p
     return None
 
@@ -3414,6 +3469,12 @@ def _shell_paths(command):
                 cand = exp
         elif w.startswith("--directory="):
             cand = w.split("=", 1)[1]
+        elif w.startswith("-C") and len(w) > 2:
+            # v1365: git/make/tar accept the ATTACHED form `-C<path>`
+            # (`git -C/etc clean`). The SPACED form is handled by `prev` below;
+            # without this branch the attached path was invisible to the workspace
+            # boundary, so the command reached outside with no boundary reason.
+            cand = w[2:]
         elif prev in ("cd", "pushd", "-C", "--directory"):
             cand = w
         prev = w
@@ -3720,7 +3781,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
         if _standing_suspended(hist):
             return "required", _TAINT_REASON
         return "auto", "tool policy is 'auto'"
-    hit = _match(spec["auto_approve"], subject)
+    hit = _match(spec["auto_approve"], subject, on_broken="ignore")
     if hit:
         if _standing_suspended(hist):
             return "required", _TAINT_REASON

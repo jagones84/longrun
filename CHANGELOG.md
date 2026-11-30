@@ -70,6 +70,22 @@ All notable changes to Longrun are documented here. The format follows
   keeps the exact comparison — every filter already in a policy is unchanged.
 
 ### Fixed
+- **A malformed tool-policy regex can no longer brick a tool or auto-approve everything (v1366).**
+  `registry._match` compiles each policy pattern; on `re.error` it returned the pattern (fail-CLOSED, JAG-431r4b)
+  so a misconfigured DENY list still blocks. That is the right direction for `deny`/`always_ask`, but the SAME
+  function also answers `auto_approve` — where returning the broken pattern made a malformed auto-approve regex
+  AUTO-APPROVE the action (fail-OPEN), the opposite of safe. Live 2026-12-01: `data/tools.overlay.yaml` carried
+  an unbalanced-paren `.env` deny regex, so `_match` denied EVERY `shell.exec` command for ~two days (mtime
+  2026-11-29), even under `approvals.mode: full`. `_match` now takes `on_broken` (`restrict` for deny/always_ask,
+  `ignore` for auto_approve) and always publishes `policy.error`; `save_config` runs the delta through a new
+  `_sanitize_policy_regexes`, so a non-compiling entry is dropped (and reported) instead of being persisted.
+  `v1366` 8/8.
+- **The workspace boundary sees the attached `-C<path>` shell form (v1365).**
+  `registry._shell_paths` bounds the directories a shell command names, and `touches_outside` turns a path
+  outside the session workspace into an approval reason. It handled the spaced forms (`cd /x`, `-C /x`,
+  `--directory=/x`) but NOT the attached short form git/make/tar accept — `git -C/etc clean`,
+  `make -C/usr/src` — so that spelling reached outside with no boundary reason on the card. Same family as
+  the earlier `$VAR` (`cat $HOME/.ssh/id_rsa`) and `workspace` (v945) fixes. `v1365` 9/9.
 - **The rules doctor no longer flags templated or glob paths as stale (v1364).** `memory.rules.audit()`
   warned `rules.stale_path` whenever a rule named an absolute path that did not exist, but its
   `_AUDIT_PATH` regex started a candidate at any `~`/`/` — so for a rule documenting a PATTERN
