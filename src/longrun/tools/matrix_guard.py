@@ -342,6 +342,13 @@ def _store_targets():
         if isinstance(data, str) and data:
             out.append(os.path.join(data, "job_costs.jsonl"))
             out.append(os.path.join(data, "job_feedback.jsonl"))
+        # v1412: the two self-improvement ledgers — the memory-usage attribution the
+        # RSI loop reads, and the optimizer's own audit trail (env-or-default, exactly
+        # as `memory/attribution.py` / `evolve/optimizer.py` read them).
+        out.append(os.environ.get("LONGRUN_MEMORY_ATTRIBUTION")
+                   or os.path.join(data, "memory_attribution.json"))
+        out.append(os.environ.get("LONGRUN_OPTIMIZER_LOG")
+                   or os.path.join(data, "optimizer_runs.jsonl"))
         # v1410: the top-level STATE files under the data home are the harness's
         # authority/record about itself: the ORG CHART (`agents.json` — `agents._load()`
         # re-reads it from disk on EVERY call, so a write is a LIVE privilege
@@ -500,7 +507,8 @@ def check_python_write(code, workspace=None, repo_root=None):
                 "STORE_PROTECTED: python snippet %s inside the harness record (%s). "
                 "The runs, transcripts, thread ledger, event log, held-out suite, "
                 "improvement proposals, the improvement ledger, the durable goal store, "
-                "the per-job ledgers and the org/teams/jobs/approvals state are not "
+                "the per-job ledgers, the self-improvement ledgers (memory attribution, "
+                "optimizer runs) and the org/teams/jobs/approvals state are not "
                 "writable by the agent they record; write your own outputs under the "
                 "workspace." % (what, shown))
 
