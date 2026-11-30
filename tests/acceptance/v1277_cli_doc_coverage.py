@@ -45,6 +45,19 @@ def missing_from(text, names):
                   if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(n), text))
 
 
+def dead_verbs(text, known):
+    """The `forge.py <verb>` mentions in the doc the parser does NOT define.
+
+    The reverse of `missing_from`: v1277 was born from a command MISSING from the
+    reference; a command DELETED from the parser and still documented is the same
+    defect seen from the other side — an external agent, sent to this reference,
+    would type a verb that no longer exists. Separately callable so a stub proves
+    it still bites.
+    """
+    return sorted({m for m in re.findall(r"forge\.py\s+([a-z][a-z0-9_-]+)", text)
+                   if m not in known})
+
+
 doc = open(os.path.join(REPO, "docs", "CLI.md"), encoding="utf-8").read()
 ap = forge._build_parser()
 sub = next(a for a in ap._actions if hasattr(a, "choices") and a.choices)
@@ -78,6 +91,19 @@ check("the round groups are NOT required to be listed individually",
 # ---- 4. the doc is genuinely in the read path -------------------------------
 _agents = open(os.path.join(REPO, "AGENTS.md"), encoding="utf-8").read()
 check("AGENTS.md still points at docs/CLI.md", "docs/CLI.md" in _agents)
+
+# ---- 5. reverse drift: no documented command is absent from the parser -------
+# The mirror of section 2. A command DELETED from the parser but still documented
+# sends an external agent (this doc is its read path) to a dead verb. `harness`
+# and `docsguard` are real parser commands, checked here like any other.
+_mentions = set(re.findall(r"forge\.py\s+([a-z][a-z0-9_-]+)", doc))
+check("self-test: a documented verb the parser lacks is reported",
+      dead_verbs("run forge.py zeta now", names) == ["zeta"])
+check("self-test: a real verb is not reported as dead",
+      dead_verbs("run forge.py chat now", names) == [])
+_dead = dead_verbs(doc, names)
+check("every documented `forge.py <verb>` is a real command (%d verbs)" % len(_mentions),
+      not _dead, "stale=%s" % _dead)
 
 print("---")
 ok = sum(results)
