@@ -7,6 +7,12 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A community skill's own text is screened for injection/danger (v1358).** A skill is TEXT the model
+  reads as instructions, so a hostile one is a prompt-injection carrier — and `skilltemp.add` fetches from
+  the open skills.sh ecosystem. The install path screened only the OS contract; it now also reports
+  `content_warnings` (instruction-override, concealment, pipe-to-shell, secret-target, invisible-character
+  signatures) at install, `skilltemp.add` and `skilltemp.promote`, and `skills audit` lists a `suspicious`
+  set. Report-only (a hypothesis, never a block), bounded, no model call.
 - **`forge.py optimizer runs` reads the RSI optimizer's own audit trail (v1338).** The evolve loop writes
   `optimizer_runs.jsonl` but nothing surfaced it; the CLI now prints the newest N runs (newest last), and
   `[]` when the optimizer never ran — a valid state, not an error.

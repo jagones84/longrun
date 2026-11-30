@@ -2022,16 +2022,20 @@ def _skills(args, run_id):
         # missing descriptions, oversized SKILL.md). Never deletes anything.
         rep = skills_mod.audit_skills()
         lines = ["%d skills | %d duplicate-description group(s) | %d near-duplicate "
-                 "name pair(s) | %d missing description | %d oversized (SKILL.md>20KB)"
+                 "name pair(s) | %d missing description | %d oversized (SKILL.md>20KB) "
+                 "| %d suspicious (content screen)"
                  % (rep["count"], len(rep["duplicate_descriptions"]),
                     len(rep["near_duplicate_names"]), len(rep["missing_description"]),
-                    len(rep["oversized"]))]
+                    len(rep["oversized"]), len(rep.get("suspicious") or []))]
         for _d, _ns in list(rep["duplicate_descriptions"].items())[:6]:
             lines.append("  same description: %s" % ", ".join(_ns))
         for _pair in rep["near_duplicate_names"][:6]:
             lines.append("  near names: %s" % " ~ ".join(_pair))
         if rep["missing_description"]:
             lines.append("  no description: %s" % ", ".join(rep["missing_description"][:8]))
+        for _s in (rep.get("suspicious") or [])[:6]:
+            _kinds = ", ".join(sorted({h.get("kind") for h in _s.get("findings") or []}))
+            lines.append("  suspicious: %s [%s]" % (_s.get("name"), _kinds))
         return {"ok": True, "exit_code": 0, "stdout": "\n".join(lines), "stderr": "",
                 "count": rep["count"], "report": rep, "backend": "host", "sandboxed": False}
     if action == "retire":

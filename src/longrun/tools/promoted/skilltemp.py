@@ -157,7 +157,8 @@ TOOL_SCHEMAS = {
             "skill would be false attribution. The copy goes through the loader's "
             "single writer (install_skill_dir), which is atomic and never clobbers, "
             "then the content digest is stamped and the OS-contract screen rides "
-            "back as os_warnings (a hypothesis, not a defect)."
+            "back as os_warnings (a hypothesis, not a defect); the injection/danger "
+            "content screen rides back as content_warnings (also a hypothesis)."
         ),
         "type": "object",
         "properties": {
@@ -294,12 +295,22 @@ def _temp_add(args):
         if not os.path.isfile(skill_md):
             return {"ok": False, "error": "copy produced no SKILL.md", "dest": dest}
 
+        # Content screen at the moment a community skill lands (2026-12-01): a
+        # skill is TEXT the model reads as instructions, so scan it here —
+        # report-only (a hypothesis, not a block).
+        try:
+            from longrun.memory import skills as _sk
+            content_warnings = _sk.content_screen_dir(dest)
+        except Exception:  # noqa: BLE001 — a screen must never block a fetch
+            content_warnings = []
+
         return {
             "ok": True,
             "name": name,
             "path": os.path.relpath(skill_md, REPO),
             "abspath": skill_md,
             "source": source,
+            "content_warnings": content_warnings,
             "note": "temporary skill installed; remove it with skilltemp.clean when "
                     "the job is done",
         }
@@ -679,6 +690,7 @@ def _temp_promote(args):
             "source": os.path.relpath(src, REPO),
             "digest": digest,
             "os_warnings": res.get("os_warnings") or [],
+            "content_warnings": res.get("content_warnings") or [],
             "note": "permanent - it now survives skilltemp.clean; the tmp copy is "
                     "still there, remove it with skilltemp.clean {name}"}
 
