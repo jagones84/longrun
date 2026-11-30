@@ -146,7 +146,17 @@ _TRASH_KEEP_SECS = 30 * 86400
 
 
 def _trash_move(path):
-    """Move a deleted artifact into data/trash/ (best-effort, keeps name + ext)."""
+    """Move a deleted artifact into data/trash/ (best-effort, keeps name + ext).
+
+    v1390: the collision fallback MUST be unique. The per-session stores
+    (`attachments/<sid>`, `sandbox/<sid>`, `offload/<sid>`) SHARE a basename, and a
+    sweep moves them in ONE pass, so two same-named moves can land in the same
+    SECOND. The old `%d-%s % int(time.time())` then produced ONE name: `os.replace`
+    onto an existing non-empty DIRECTORY raised (the artifact LEAKED, un-swept) and
+    onto a FILE it OVERWROTE the earlier trashed entry (that artifact was LOST, no
+    longer recoverable — the opposite of what a trash is for). A free name is now
+    guaranteed by appending a counter until one is free.
+    """
     try:
         if not os.path.exists(path):
             return False
@@ -154,7 +164,12 @@ def _trash_move(path):
         base = os.path.basename(path)
         dest = os.path.join(TRASH_DIR, base)
         if os.path.exists(dest):
-            dest = os.path.join(TRASH_DIR, "%d-%s" % (int(time.time()), base))
+            stamp = int(time.time())
+            dest = os.path.join(TRASH_DIR, "%d-%s" % (stamp, base))
+            n = 1
+            while os.path.exists(dest):
+                dest = os.path.join(TRASH_DIR, "%d-%d-%s" % (stamp, n, base))
+                n += 1
         os.replace(path, dest)
         return True
     except OSError:
@@ -264,18 +279,24 @@ def prune_offload(session_id=None, keep_files=None, keep_days=None):
             "kept_files": kf, "kept_days": kd}
 
 
-#: v973: the two per-session FOLDER stores. Both are keyed by session id, both are
-#: written on demand, and neither was swept when its session went away.
-SESSION_FOLDER_STORES = ("attachments", "sandbox")
+#: The per-session FOLDER stores: each is keyed by a session id, each is written
+#: on demand, and before v973 NONE was swept when its session went away.
+#: v1390: the stores whose owner (a live `sessions/<sid>.json`) can go away.
+#: `offload/` was MISSED — `_offload_observation` writes
+#: `offload/<sid>/`, the same shape as `sandbox`/`attachments` (measured
+#: 2026-12-01: **49 of 88 `offload/<sid>/` had no live session**). A session that
+#: disappears WITHOUT the delete path (`purge_offload`) left the folder forever.
+SESSION_FOLDER_STORES = ("attachments", "sandbox", "offload")
 
 
 def sweep_session_folders(days=None, dry_run=False):
-    """Move a GONE session's `attachments`/`sandbox` folder to trash (v973).
+    """Move a GONE session's `attachments`/`sandbox`/`offload` folder to trash (v973).
 
     The same rule as `taskgraph.sweep_orphans` (v812): an artifact whose owner no
     longer exists is unreachable and must not pile up in the data home. Measured
     2026-11-14 — **151 of 160 `sandbox` folders and 5 of 13 `attachments` folders
-    belonged to sessions that no longer existed**.
+    belonged to sessions that no longer existed**. v1390 (2026-12-01): `offload/`
+    was MISSED from this list — **49 of 88 `offload/<sid>/` had no live session**.
 
     The grace window is the SAME `graph_orphan_days` the graph sweep uses: one
     number for one rule (an owner-less artifact), so a session that is momentarily
