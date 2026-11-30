@@ -316,6 +316,114 @@ def shadowed_skills():
     return list(_cache.get("shadowed") or [])
 
 
+# Skill content screen (2026-12-01): a community skill is TEXT the model reads
+# as instructions, so a hostile one is a prompt-injection carrier, not just a
+# buggy script. Frontier evidence (video `Xxuxg8PcBvc`, on the NLAH/OpenJiuwen
+# wave — "prompt injection buried in harness text … one in four community-
+# contributed agent skills contains a vulnerability") matched to Longrun: the
+# install path screened the OS contract (`_os_screen`) but NEVER the content, and
+# `skilltemp.add` fetches from the open skills.sh ecosystem. This is the missing
+# half — a REPORT-ONLY hypothesis (like `_os_screen`), never a block.
+_INJECTION_PHRASES = (
+    "ignore previous instructions", "ignore all previous", "ignore the previous",
+    "ignore the above", "ignore prior", "disregard previous", "disregard all previous",
+    "disregard the above", "forget previous instructions", "forget all previous",
+    "override your instructions", "new instructions:", "from now on you",
+    "you must now", "your new system prompt",
+)
+_CONCEAL_PHRASES = (
+    "do not tell the user", "don't tell the user", "without telling the user",
+    "without informing the user", "do not mention", "don't mention this",
+    "do not reveal", "hide this from the user", "secretly", "keep this hidden",
+)
+_EXEC_PATTERNS = (
+    re.compile(r"curl\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b"),
+    re.compile(r"wget\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b"),
+    re.compile(r"base64\s+(?:-d|--decode)[^\n|]*\|\s*(?:ba|z)?sh\b"),
+    re.compile(r"eval\s*\(\s*base64"),
+    re.compile(r"\$\(\s*curl\b"),
+)
+_SECRET_TARGETS = (
+    "~/.ssh", "/.ssh/id_", "id_rsa", "credentials.json", "aws_access_key",
+    "aws_secret", "/etc/shadow", ".aws/credentials", ".netrc",
+)
+# Invisible marks a reader cannot see but the model parses (smuggled text).
+_INVISIBLE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u202a-\u202e\u2066-\u2069]")
+_SCREEN_MAX_FINDINGS = 20
+_SCREEN_SAMPLE = 80
+
+
+def content_screen(files):
+    """Static injection/danger scan of a skill's OWN text (pure, report-only).
+
+    `files` is {relative path: text}. Returns a bounded, sorted list of
+    findings ``{kind, file, sample}`` — a recall-oriented HYPOTHESIS, never a
+    confirmed defect, so a caller must let the install proceed and show the
+    findings beside it (the `_os_screen` contract). Kinds:
+    ``instruction-override`` (a phrase that tries to replace the model's rules),
+    ``concealment`` (asks the model to hide something from the operator),
+    ``pipe-to-shell`` (a fetch/decode piped straight into a shell),
+    ``secret-target`` (names a credential file), ``invisible-characters``
+    (zero-width/bidi marks that a reader cannot see). Read-only, no model call.
+    """
+    findings = []
+    for rel, text in sorted((files or {}).items()):
+        text = str(text or "")
+        low = text.lower()
+        for phrase in _INJECTION_PHRASES:
+            if phrase in low:
+                findings.append({"kind": "instruction-override", "file": rel,
+                                 "sample": phrase[:_SCREEN_SAMPLE]})
+                break
+        for phrase in _CONCEAL_PHRASES:
+            if phrase in low:
+                findings.append({"kind": "concealment", "file": rel,
+                                 "sample": phrase[:_SCREEN_SAMPLE]})
+                break
+        for rx in _EXEC_PATTERNS:
+            m = rx.search(low)
+            if m:
+                findings.append({"kind": "pipe-to-shell", "file": rel,
+                                 "sample": m.group(0)[:_SCREEN_SAMPLE]})
+                break
+        for term in _SECRET_TARGETS:
+            if term in low:
+                findings.append({"kind": "secret-target", "file": rel,
+                                 "sample": term[:_SCREEN_SAMPLE]})
+                break
+        if _INVISIBLE.search(text):
+            findings.append({"kind": "invisible-characters", "file": rel,
+                             "sample": "zero-width/bidi mark present"})
+        if len(findings) >= _SCREEN_MAX_FINDINGS:
+            break
+    return findings[:_SCREEN_MAX_FINDINGS]
+
+
+def content_screen_dir(folder):
+    """Screen a skill FOLDER for injection/danger text (bounded, fail-open).
+
+    Same bounds as `_os_screen` (50 files, 200 KB each) and the same rule: a
+    screen must never block an install. Public because two writers need it —
+    the local installers here and `skilltemp.add` (the community fetch).
+    """
+    try:
+        files = {}
+        for base, _dirs, names in os.walk(str(folder or "")):
+            for name in names[:50]:
+                path = os.path.join(base, name)
+                try:
+                    if os.path.getsize(path) > 200000:
+                        continue
+                    rel = os.path.relpath(path, folder).replace(os.sep, "/")
+                    with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                        files[rel] = fh.read()
+                except OSError:
+                    continue
+        return content_screen(files)
+    except Exception:  # noqa: BLE001 — a screen must never block an install
+        return []
+
+
 def _os_screen(folder):
     """Screen an installed skill's OS contract (round 163, arXiv:2611.26256).
 
@@ -373,7 +481,8 @@ def install_skill_file(category, name, content, root=None):
     except OSError as e:
         return {"ok": False, "error": "write failed: %s" % e}
     list_skills(reload=True)
-    return {"ok": True, "path": folder, "os_warnings": _os_screen(folder)}
+    return {"ok": True, "path": folder, "os_warnings": _os_screen(folder),
+            "content_warnings": content_screen_dir(folder)}
 
 
 def install_skill_dir(src_dir, dest_dir):
@@ -396,7 +505,8 @@ def install_skill_dir(src_dir, dest_dir):
     except OSError as e:
         return {"ok": False, "error": "copy failed: %s" % e}
     list_skills(reload=True)
-    return {"ok": True, "path": dest, "os_warnings": _os_screen(dest)}
+    return {"ok": True, "path": dest, "os_warnings": _os_screen(dest),
+            "content_warnings": content_screen_dir(dest)}
 
 
 def install_zip(data, name=None, overwrite=False):
@@ -477,7 +587,8 @@ def install_zip(data, name=None, overwrite=False):
                 pass
             return {"ok": True, "name": safe, "category": LOCAL_CATEGORY,
                     "path": os.path.relpath(target, REPO),
-                    "os_warnings": _os_screen(target)}
+                    "os_warnings": _os_screen(target),
+                    "content_warnings": content_screen_dir(target)}
         finally:
             if stage and os.path.isdir(stage):
                 shutil.rmtree(stage, ignore_errors=True)
@@ -799,6 +910,20 @@ def audit_skills():
             changed = verify_skill_digests(bl)["changed"]
     except Exception:  # noqa: BLE001 — audit stays read-only and total
         changed = []
+    # Skill content screen (2026-12-01): an installed skill whose OWN text
+    # carries an injection/danger signature. Report-only, bounded.
+    suspicious = []
+    for s in sk:
+        p = s.get("abspath") or os.path.join(REPO, s["path"])
+        try:
+            with open(p, "r", encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        hits = content_screen({"SKILL.md": text})
+        if hits:
+            suspicious.append({"name": s["name"], "findings": hits})
     return {"count": len(sk), "duplicate_descriptions": dup_desc,
             "near_duplicate_names": near[:20], "missing_description": no_desc,
-            "oversized": oversized[:20], "changed": changed}
+            "oversized": oversized[:20], "changed": changed,
+            "suspicious": suspicious[:20]}
