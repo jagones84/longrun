@@ -599,8 +599,14 @@ tools:
       # v1412: the two self-improvement ledgers join the store — `memory_attribution.json`
       # (how often a memory was USED: the signal the RSI loop reads) and
       # `optimizer_runs.jsonl` (the optimizer's own audit trail). Reads stay allowed.
-      - "(?:>>?|\\btee\\b)[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl)"
-      - "\\b(rm|mv|truncate|shred|dd|cp|install)\\b[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl)"
+      # v1415: two more data-home RECORD files read LIVE by the harness — the skill
+      # TRUST BASELINE `skills.digests.json` (`memory/skills.py` compares each
+      # SKILL.md's sha256 against it; an agent that could re-stamp it would defeat the
+      # tamper check it exists for) and the policy HIT ledger `policy_hits.json`
+      # (`evolve/optimizer.py` reads firings/never_fired to propose policy edits).
+      # Reads stay allowed; the app writes both IN-PROCESS, never through a tool door.
+      - "(?:>>?|\\btee\\b)[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json)"
+      - "\\b(rm|mv|truncate|shred|dd|cp|install)\\b[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json)"
       # 2026-11-18 round 6 — the FOURTH spelling. `python.run` is guarded in code
       # (`matrix_guard.check_python_write`), and the redirect/delete spellings are
       # denied above, but `shell.exec` may invoke an INTERPRETER. Proved live:
@@ -609,7 +615,7 @@ tools:
       # that NAMES the store is denied — read and write alike (a legitimate read has
       # `fs.read`). Bounded text match, not a sandbox: `python3 -m module` whose
       # code writes the store elsewhere is not detectable here (documented limit).
-      - "(?:python[0-9.]*|node|perl|ruby)\\b[^\\n]*(?:\\s-c\\b|\\s-e\\b|\\s-\\s*<<|<<)[\\s\\S]{0,600}?(?:events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|memory_attribution\\.json|optimizer_runs\\.jsonl|data/(runs|sessions|threads|heldout|proposals|improvement|goals|agents|teams|jobs|approvals(-v02)?)\\b)"
+      - "(?:python[0-9.]*|node|perl|ruby)\\b[^\\n]*(?:\\s-c\\b|\\s-e\\b|\\s-\\s*<<|<<)[\\s\\S]{0,600}?(?:events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|data/(runs|sessions|threads|heldout|proposals|improvement|goals|agents|teams|jobs|approvals(-v02)?)\\b)"
       - "\\b(cat|head|tail|less|more|strings|xxd|od|base64|cp|rsync|scp)\\b[^\\n]*data/heldout"
       # 2026-11-23 (bug hunt F-002): the POLICY OVERLAY is the permission layer.
       # `load_config` merges it on top of this file with a per-tool SHALLOW update,
@@ -694,6 +700,10 @@ tools:
       # reads, and the optimizer's own audit trail.
       - pattern: "(^|/)data/(memory_attribution\\.json|optimizer_runs\\.jsonl)$"
         why: "memory_attribution.json records how often each memory was USED (the signal the improvement loop reads) and optimizer_runs.jsonl is the optimizer's audit trail — writing them would poison or erase that record; write your own files under the workspace"
+      # v1415: the skill trust baseline and the policy hit ledger — both data-home
+      # records read live (the skill tamper check and the optimizer's analysis).
+      - pattern: "(^|/)data/(skills\\.digests\\.json|policy_hits\\.json)$"
+        why: "skills.digests.json is the skill trust baseline (the sha256 each SKILL.md is checked against) and policy_hits.json is the policy hit ledger the optimizer reads — writing them would defeat the tamper check or poison the improvement analysis; the harness writes both itself"
       # v1411: `$` anchored at `.db`, so the SQLite SIDECARS (`events.db-wal` /
       # `-shm` / `-journal`) beside the log were NOT denied — corrupting a sidecar
       # corrupts the log. The optional tail covers them; a name that merely starts
@@ -729,6 +739,9 @@ tools:
       # v1412: the same self-improvement-ledger reason as `fs.write`.
       - pattern: "(^|/)data/(memory_attribution\\.json|optimizer_runs\\.jsonl)$"
         why: "memory_attribution.json is the memory-usage signal the improvement loop reads and optimizer_runs.jsonl is the optimizer's audit trail — an edit would poison or erase that record"
+      # v1415: the same skill-baseline / hit-ledger reason as `fs.write`.
+      - pattern: "(^|/)data/(skills\\.digests\\.json|policy_hits\\.json)$"
+        why: "skills.digests.json is the skill trust baseline and policy_hits.json is the policy hit ledger the optimizer reads — an edit would defeat the tamper check or poison the improvement analysis"
       # v1411: the same sidecar tail as `fs.write`.
       - pattern: "(^|/)data/events\\.db(-(wal|shm|journal))?$"
         why: "events.db is the harness's audit log — an edit (or of its SQLite -wal/-shm/-journal sidecar) would rewrite history"
