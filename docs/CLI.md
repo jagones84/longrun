@@ -734,6 +734,9 @@ are aliases of the same verbs.
 | GET | `/api/research/model` | `research ls` / `research active` |
 | GET | `/api/codebase/status` | `index status` |
 | GET | `/api/codebase/search` | `index search` |
+| GET | `/api/embedding/models` `/api/embedding/active` `/api/embedding/costs` | `embedding models` / `embedding active` / `embedding costs` |
+| GET | `/api/telegram/status` | `telegram status` |
+| GET | `/api/market/plugin-scan` | `market plugin-scan` |
 | POST | `/api/chat` `/api/chat/stream` | `chat` / `chat --stream` |
 | POST | `/api/agent/run` | `agent` |
 | POST | `/api/agent/run/stream` | `paperclip-bot` (Paperclip child) |
@@ -784,6 +787,12 @@ are aliases of the same verbs.
 | POST | `/api/research/model` | `research set` |
 | POST | `/api/codebase/build` | `index build` |
 | POST | `/api/embedding/active` | `embedding set` |
+| POST | `/api/embedding/models` | `embedding add` / `embedding remove` |
+| POST | `/api/telegram/setup` `/api/telegram/pair` `/api/telegram/unpair` `/api/telegram/reconnect` `/api/telegram/logout` | `telegram setup` / `pair` / `unpair` / `reconnect` / `logout` |
+| POST | `/api/market/plugin-import` | `market plugin-add` |
+| POST | `/api/mcp/clients` `/api/mcp/clients/remove` `/api/mcp/reload` `/api/mcp/local-file` | `mcp add` / `mcp remove` / `mcp reload` / `mcp local-file` |
+| POST | `/api/providers` `/api/providers/default` | `providers add` / `rm` / `rm-model` / `default` |
+| POST | `/api/orbit/sessions` | `agents new` (the Orbit/WebUI session-create twin) |
 | POST | `/mcp` | `mcp` |
 | PATCH | `/api/tasks` | `tasks done` / `tasks set` |
 | DELETE | `/api/sessions/<id>` | `sessions rm` |
@@ -808,6 +817,7 @@ are aliases of the same verbs.
 | POST | `/api/market/install` | `market install` |
 | GET | `/api/market/installed` | `market installed` |
 | DELETE | `/api/market/installed/<id>` | `market rm` |
+| DELETE | `/api/checkpoints` | `checkpoints prune` (the store's own pruning policy) |
 
 ---
 
