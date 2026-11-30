@@ -77,6 +77,14 @@ All notable changes to Longrun are documented here. The format follows
   keeps the exact comparison — every filter already in a policy is unchanged.
 
 ### Fixed
+- **A leading `VAR=` assignment can no longer hide a command substitution from the hard-deny (v1368).**
+  `registry._subject` drops a leading `VAR=value` so a policy regex matches the real command (JAG-85:
+  `TZ=Europe/Rome date` is still a `date`). The value was `[^\s;&|]*`, which stops at the FIRST space —
+  including the space INSIDE a `$(…)` substitution — so `A=$(dd if=/dev/zero of=/dev/sda) ls` was stripped
+  to `… ) ls` and the hard-deny (which judges that subject) never saw `dd`/`curl`/`rm`: the substitution
+  RUNS, so the payload executed with the block silent. A value that can carry a substitution (`$(…)`,
+  backtick, `${…}`) is now left in place, so the raw command reaches the deny list; single quotes never
+  expand, so a `'…'` value is still stripped. `v1368` 11/11.
 - **A malformed tool-policy regex can no longer brick a tool or auto-approve everything (v1366).**
   `registry._match` compiles each policy pattern; on `re.error` it returned the pattern (fail-CLOSED, JAG-431r4b)
   so a misconfigured DENY list still blocks. That is the right direction for `deny`/`always_ask`, but the SAME

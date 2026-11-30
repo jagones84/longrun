@@ -3246,7 +3246,19 @@ def catalog():
 
 
 _ENV_ASSIGN_RE = re.compile(
-    r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|\"[^\"]*\"|[^\s;&|]*)\s+)+")
+    # v1368: the value may NOT carry a command substitution. `A=$(dd if=… ) ls`
+    # used to be stripped as the "assignment" `A=$(dd if=…` (the old `[^\s;&|]*`
+    # stopped at the space INSIDE `$(…)`), leaving `… ) ls` as the subject — so the
+    # hard-deny (which judges THIS subject) never saw `dd`/`rm`/`curl` and the
+    # payload RAN. Single quotes never expand, so `'…'` is literal and safe to
+    # strip; a double-quoted value must not contain `$`/backtick; an unquoted value
+    # must not contain `$`, backtick or `(`/`)`. A value with any of those is left
+    # in place, so the raw command reaches the deny list (and only costs a card).
+    r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:"
+    r"'[^']*'"
+    r"|\"[^\"$`]*\""
+    r"|[^\s;&|$()`]+"
+    r")\s+)+")
 
 
 def _subject(tool, args):
