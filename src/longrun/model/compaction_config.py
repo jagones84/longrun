@@ -100,62 +100,72 @@ def _merge(defaults, override):
 def _fallback_yaml(path):
     """Tiny YAML subset reader — used only when PyYAML is not installed.
 
-    Supports:
-      - top-level keys under `compaction:`
-      - two-space indent for `summarizer:` subkeys
-      - scalars: numbers, `true`/`false`, or rest-of-line as a string
-      - `|` block scalar for multi-line values (the summarizer instruction)
+    Parses exactly the shape `config/compaction.yaml` ships (JAG-462 fixed the
+    PATH but the reader still mis-parsed the file — see v1360):
+      - a single top-level `compaction:` map at indent 0;
+      - 2-space `key: value` SCALARS (`trigger_pct: 70`) — a 2-space `key:` with
+        an EMPTY value opens the one nested map (`summarizer:`);
+      - 4-space `key: value` scalars under that map;
+      - a `|` block scalar whose lines sit at 6 spaces (the summarizer instruction).
     """
     out = {"compaction": {}}
     section = None
     in_block = False
     block_key = None
     block_buf = []
+
+    def _scalar(v):
+        v = v.strip()
+        if v.startswith("[") and v.endswith("]"):
+            return [x.strip() for x in v[1:-1].split(",") if x.strip()]
+        if v.lower() in ("true", "false"):
+            return v.lower() == "true"
+        if v in ("", "~", "null"):
+            return None
+        try:
+            return int(v) if "." not in v else float(v)
+        except ValueError:
+            return v.strip('"').strip("'")
+
+    def _flush_block():
+        out["compaction"].setdefault(section, {})[block_key] = "\n".join(block_buf).rstrip()
+
     with open(path, encoding="utf-8") as f:
         for ln in f:
             if in_block:
                 if ln.startswith("      ") or ln.strip() == "":
-                    block_buf.append(ln[6:] if ln.startswith("      ") else ln.rstrip("\n"))
+                    block_buf.append(ln[6:].rstrip("\n") if ln.startswith("      ") else "")
                     continue
-                # block ended
-                out["compaction"].setdefault(section, {})[block_key] = "\n".join(block_buf).rstrip()
+                _flush_block()
                 in_block = False
                 block_buf = []
             if not ln.strip() or ln.lstrip().startswith("#"):
                 continue
-            stripped = ln.rstrip()
-            if stripped.startswith("compaction:"):
-                section = None
+            if not ln.startswith(" "):
+                # indent 0: only the `compaction:` root map belongs here
+                if ln.rstrip().rstrip(":").strip() == "compaction":
+                    section = None
                 continue
-            if ln.startswith("  ") and not ln.startswith("    "):
-                key = ln.strip().rstrip(":")
-                section = key
-                out["compaction"].setdefault(section, {})
+            indent = len(ln) - len(ln.lstrip(" "))
+            body = ln.strip()
+            if ":" not in body:
                 continue
-            if ln.startswith("    ") and not ln.startswith("      "):
-                # either a key:value line or the start of a block scalar
-                body = ln[4:].rstrip()
-                if ":" in body and not body.lstrip().startswith("|"):
-                    k, _, v = body.partition(":")
-                    v = v.strip()
-                    if v.startswith("[") and v.endswith("]"):
-                        v = [x.strip() for x in v[1:-1].split(",") if x.strip()]
-                    elif v.lower() in ("true", "false"):
-                        v = (v.lower() == "true")
-                    else:
-                        try:
-                            v = int(v) if "." not in v else float(v)
-                        except ValueError:
-                            v = v.strip('"').strip("'")
-                    out["compaction"].setdefault(section, {})[k] = v
-                    continue
-                if body.lstrip().startswith("|"):
-                    in_block = True
-                    block_key = body.split(":", 1)[0].strip()
-                    block_buf = []
-                    continue
+            k, _, v = body.partition(":")
+            k, v = k.strip(), v.strip()
+            if indent <= 2:
+                # a root-level key: empty value opens a section, else a scalar
+                if v == "":
+                    section = k
+                    out["compaction"].setdefault(section, {})
+                else:
+                    section = None
+                    out["compaction"][k] = _scalar(v)
+            elif v in ("|", "|-", "|+", ">", ">-"):
+                in_block, block_key, block_buf = True, k, []
+            else:
+                out["compaction"].setdefault(section, {})[k] = _scalar(v)
         if in_block:
-            out["compaction"].setdefault(section, {})[block_key] = "\n".join(block_buf).rstrip()
+            _flush_block()
     return out
 
 
