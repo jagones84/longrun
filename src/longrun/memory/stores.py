@@ -1676,6 +1676,15 @@ def _bounded_json(row, limit=8000):
 # mistaken for tampering. Honest limit: a linear chain cannot see a TAIL truncation
 # (nothing follows the removed rows); it catches edits, reorders and mid-file
 # deletes.
+#
+# This is a SECOND hash chain beside the improvement ledger's (`util/improve.py`
+# `verify_ledger`/`repair_ledger`, `ledger.head.json`, arXiv:2606.24322). The two
+# differ BY DESIGN: the improvement chain is bounded/evicting and needs a `seq` +
+# a HEAD file to tell EVICTION from DELETION, and a cross-process `flock` because
+# the service and a CLI both write it; these audit ledgers are unbounded and
+# single-writer (the turn that owns the compaction). They are not one object, so
+# they are not force-merged; the reopen condition is a THIRD chain or a shared
+# verifier — the natural home then being a `util/hashchain.py` both delegate to.
 _AUDIT_LOCKS: dict[str, object] = {}
 _AUDIT_LOCKS_GUARD = threading.Lock()
 _AUDIT_HEAD: dict[str, str] = {}
