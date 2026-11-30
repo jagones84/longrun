@@ -7,6 +7,12 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`skills audit` reports skills with no trigger line (v1359).** A skill should say WHEN to use it, not
+  only what it does: Longrun selects a skill by name/title/description keyword overlap, so a skill that
+  never states a condition is hard to match and effectively unreachable. `audit_skills()` gains a
+  `no_trigger` list (`memory.skills.trigger_cue` — a `trigger:` frontmatter line or a when-to-use phrase);
+  the `skills audit` tool prints the count and the names. Report-only, bounded heuristic (measured 70/427
+  installed skills flagged on 2026-12-01).
 - **A community skill's own text is screened for injection/danger (v1358).** A skill is TEXT the model
   reads as instructions, so a hostile one is a prompt-injection carrier — and `skilltemp.add` fetches from
   the open skills.sh ecosystem. The install path screened only the OS contract; it now also reports

@@ -467,6 +467,29 @@ def content_screen_dir(folder):
         return []
 
 
+# Skill trigger cue (2026-12-01): Harness² (Google Cloud, 2026-10) — "every skill
+# needs a trigger line … the most violated rule by a wide margin". Longrun selects
+# a skill by name/title/description keyword overlap (`skills_context`), so a skill
+# that never says WHEN to use it is hard to match and effectively unreachable.
+# Report-only heuristic (like the other audits): a `trigger:` frontmatter line, or
+# a when-to-use phrase in the body. Measured 2026-12-01: 70/427 flagged.
+_TRIGGER_CUE = re.compile(
+    r"(?im)^\s*trigger\s*:|"
+    r"\buse (?:this|it|when|for)\b|"
+    r"\bwhen (?:the |to |you |a |an )|"
+    r"\bactivate when\b|\binvoke when\b|\bapply (?:this )?when\b|"
+    r"\bwhen\b.{0,40}\bneeds?\b")
+
+
+def trigger_cue(text):
+    """True when a SKILL.md names WHEN to use it (a trigger), not only WHAT.
+
+    A recall-oriented heuristic, never a verdict: a `trigger:` frontmatter line or
+    a when-to-use phrase. Pure, read-only, no model call.
+    """
+    return bool(_TRIGGER_CUE.search(str(text or "")))
+
+
 def _os_screen(folder):
     """Screen an installed skill's OS contract (round 163, arXiv:2611.26256).
 
@@ -954,8 +977,10 @@ def audit_skills():
     except Exception:  # noqa: BLE001 — audit stays read-only and total
         changed = []
     # Skill content screen (2026-12-01): an installed skill whose OWN text
-    # carries an injection/danger signature. Report-only, bounded.
+    # carries an injection/danger signature. Report-only, bounded. The same
+    # read also drives the Harness² trigger-cue check (a skill with no WHEN).
     suspicious = []
+    no_trigger = []
     for s in sk:
         p = s.get("abspath") or os.path.join(REPO, s["path"])
         try:
@@ -966,7 +991,9 @@ def audit_skills():
         hits = content_screen({"SKILL.md": text})
         if hits:
             suspicious.append({"name": s["name"], "findings": hits})
+        if not trigger_cue(text):
+            no_trigger.append(s["name"])
     return {"count": len(sk), "duplicate_descriptions": dup_desc,
             "near_duplicate_names": near[:20], "missing_description": no_desc,
             "oversized": oversized[:20], "changed": changed,
-            "suspicious": suspicious[:20]}
+            "suspicious": suspicious[:20], "no_trigger": no_trigger[:50]}
