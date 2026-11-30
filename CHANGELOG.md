@@ -7,6 +7,11 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **A capped shell reply says how much was dropped (v1397).** `tools/term.py` capped captured stdout at
+  `CAPTURE_MAX` (`limits.shell_capture_max`) and replaced the rest with a bare `[output truncated]` — the
+  size, and that a re-run could narrow it, were both hidden. One helper `_cap_output` (used by BOTH the
+  served path and the timeout path) now appends `[output truncated: showing the first N of M chars —
+  narrow the command, or redirect to a file and read it with an offset]`. `v1397` 9/9.
 - **`glob.list` says when it capped, and how to see more (v1396).** The tool capped at `limit` (default
   200, max 2000) and silently DROPPED every match past it — `count` was the number RETURNED, so the model
   read "200 files" as "all the files" (a big repo matches far more than 200 for a pattern like `**/*.py`).

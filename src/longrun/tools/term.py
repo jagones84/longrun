@@ -49,6 +49,25 @@ IDLE_TIMEOUT = float(ctx_limits.shell("idle_timeout_secs"))
 BACKLOG = ctx_limits.shell("backlog")
 # 2026-11-05: chars of stdout returned to the agent — config, not a literal.
 CAPTURE_MAX = ctx_limits.get("shell_capture_max")
+
+
+def _cap_output(text):
+    """v1397: cap captured output, and SAY how much was dropped.
+
+    A shell reply is capped so it cannot flood the context, but a bare
+    `[output truncated]` hides both the size and that a re-run could narrow it —
+    the same "truncating content in a way that hints at what else can be
+    accessed" rule the read/glob paths follow (v1395/v1396). One helper, so the
+    served path and the timeout path say the same thing.
+    """
+    n = len(text)
+    if n <= CAPTURE_MAX:
+        return text
+    return ("%s\n[output truncated: showing the first %d of %d chars — narrow the "
+            "command, or redirect to a file and read it with an offset]\n"
+            % (text[:CAPTURE_MAX], CAPTURE_MAX, n))
+
+
 _MARK = "__SF_DONE__"
 _PS_MARKER = ('$c = $(if ($LASTEXITCODE -ne $null) { $LASTEXITCODE } elseif ($?) { 0 } else { 1 }); '
               '$global:LASTEXITCODE = $null; Write-Output ("' + _MARK + '" + $c + [char]30)')
@@ -296,8 +315,7 @@ class Shell:
             elif e["kind"] == "done":
                 code = e.get("code")
         text = "".join(parts)
-        if len(text) > CAPTURE_MAX:
-            text = text[:CAPTURE_MAX] + "\n[output truncated]\n"
+        text = _cap_output(text)
         if not finished:
             # Fix1: a hung child (ssh auth prompt, dead host, unbalanced quote)
             # used to nuke the WHOLE shared shell via reset() — the human's
@@ -323,8 +341,7 @@ class Shell:
                     elif e["kind"] == "done":
                         code = e.get("code")
                 text = "".join(fresh)
-                if len(text) > CAPTURE_MAX:
-                    text = text[:CAPTURE_MAX] + "\n[output truncated]\n"
+                text = _cap_output(text)
                 if code is not None:
                     return {"ok": False, "exit_code": 124, "stdout": text,
                             "timed_out": True, "interrupted": True,
