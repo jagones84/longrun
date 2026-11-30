@@ -77,6 +77,13 @@ All notable changes to Longrun are documented here. The format follows
   keeps the exact comparison — every filter already in a policy is unchanged.
 
 ### Fixed
+- **The root-delete hard-deny survives a shell operator after the path (v1369).** The shipped `shell.exec`
+  `rm` rule ended with a positive tail `(?=\s|$)` — the root had to be followed by whitespace or
+  end-of-string — so a root glued to any operator reached the filesystem root and executed: `rm -rf /;echo`,
+  `rm -rf /|cat`, `rm -rf /&&ls`, and the `$(rm -rf /*)` / backtick forms (the root followed by `)` /
+  backtick). A hard deny is the only gate that survives `approvals.mode=full`. The tail is now a negative
+  lookahead `(?![\w./-])` (the root is not followed by a path character), so it catches every operator while
+  still ignoring a real path (`rm -rf /tmp/x`). `v1369` 19/19.
 - **A leading `VAR=` assignment can no longer hide a command substitution from the hard-deny (v1368).**
   `registry._subject` drops a leading `VAR=value` so a policy regex matches the real command (JAG-85:
   `TZ=Europe/Rome date` is still a `date`). The value was `[^\s;&|]*`, which stops at the FIRST space —
