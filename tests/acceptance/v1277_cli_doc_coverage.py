@@ -128,6 +128,45 @@ for _p in _docs:
 check("no tracked doc names a dead `forge.py` verb (%d docs)" % len(_docs),
       not _dead, "stale=%s" % {k: sorted(v) for k, v in _dead.items()})
 
+# ---- 6. reverse drift, SUB-ACTION level (v1374) -----------------------------
+# Section 5 catches a dead VERB. The same defect exists one level down: the doc
+# listed `tools policy` / `tools runtime|verifier|…` — sub-actions REMOVED from the
+# parser on 2026-11-17 (the CLI can no longer write policy) yet still documented, so
+# an operator typing them got an argparse error. A `forge.py <verb> <tok2>` mention
+# is checked ONLY when the verb HAS a sub-action enum (else tok2 is a free argument
+# like a session id) and tok2 is a bare word.
+def dead_subactions(text, subparsers):
+    """`verb tok2` where the verb has an enum and tok2 is not one of its choices."""
+    out = set()
+    for verb, tok2 in re.findall(
+            r"forge\.py\s+([a-z][a-z0-9_-]+)\s+([A-Za-z][A-Za-z0-9_-]*)", text):
+        node = subparsers.choices.get(verb)
+        choices = None
+        for a in getattr(node, "_actions", []) if node is not None else []:
+            # the sub-action is the positional with `choices` (dest usually "action")
+            if not getattr(a, "option_strings", None) and getattr(a, "choices", None):
+                choices = a.choices
+                break
+        if choices and tok2 not in choices:
+            out.add("%s %s" % (verb, tok2))
+    return sorted(out)
+
+
+check("self-test: a dead sub-action is reported",
+      dead_subactions("run forge.py tools zeta now", sub) == ["tools zeta"])
+check("self-test: a live sub-action is not reported",
+      dead_subactions("run forge.py tools ls now", sub) == [])
+_subdead = {}
+for _p in _docs:
+    try:
+        _t = open(_p, encoding="utf-8").read()
+    except OSError:
+        continue
+    for _s in dead_subactions(_t, sub):
+        _subdead.setdefault(os.path.relpath(_p, REPO), set()).add(_s)
+check("no tracked doc names a dead `forge.py` SUB-ACTION (%d docs)" % len(_docs),
+      not _subdead, "stale=%s" % {k: sorted(v) for k, v in _subdead.items()})
+
 print("---")
 ok = sum(results)
 print("%d/%d PASS" % (ok, len(results)))

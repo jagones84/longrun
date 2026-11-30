@@ -15,6 +15,13 @@ All notable changes to Longrun are documented here. The format follows
   route. `v1373` 5/5.
 
 ### Fixed
+- **`docs/CLI.md` no longer lists the removed `tools` write sub-verbs, and the reverse doc-drift pin
+  covers sub-actions (v1374).** The reference still listed `tools runtime|verifier|bestofn|difficulty|
+  selfevolve|reasoning|approvals` and `tools policy TOOL --enable …` (plus a `tools policy` example) —
+  sub-actions removed from the parser on 2026-11-17 (the CLI cannot write policy), so an operator typing
+  them hit "invalid choice". v1277's reverse check caught dead VERBS, not sub-actions; it now also flags a
+  `forge.py <verb> <tok2>` mention where the verb has a sub-action enum and tok2 is not a choice (a free
+  argument like `chat "hello"` is left alone). Docs + test only.
 - **The `/proc` + policy-overlay guard also covers the READER tools (v1372).** v1371 closed the exec
   path (`shell.exec`, `*.run`); the same read is reachable through a reader — under `approvals.mode=full`,
   `fs.read {path:"/proc/<service_pid>/environ"}` returned the service environment (LONGRUN_TOKEN + every

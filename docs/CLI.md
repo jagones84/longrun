@@ -333,8 +333,6 @@ python3 forge.py tasks set t_42 done
 | `tools call <tool> '<json-args>'` | `POST /api/tools/call` |
 | `tools running` | `GET /api/tools/running` |
 | `tools cancel JOB` | `POST /api/tools/cancel` |
-| `tools runtime\|verifier\|bestofn\|difficulty\|selfevolve\|reasoning\|approvals` | `POST /api/tools` (the global policy presets the Settings panel writes) |
-| `tools policy TOOL [--enable\|--disable] [--approval MODE]` | `POST /api/tools` |
 | `approvals ls` | `GET /api/approvals` |
 | `approvals show ID` | `GET /api/approvals/<id>` |
 | `approvals approve\|deny ID` | `POST /api/approvals/<id>` |
@@ -344,7 +342,6 @@ python3 forge.py tasks set t_42 done
 ```bash
 python3 forge.py tools ls
 python3 forge.py tools call shell.exec '{"command":"ls -la"}'
-python3 forge.py tools policy shell.exec --approval always
 python3 forge.py approvals ls
 python3 forge.py approvals approve ap_123
 python3 forge.py approvals audit   # no FILE: refusal safety + completeness over the LIVE store
