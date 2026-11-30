@@ -19,7 +19,8 @@ from longrun.plan import taskgraph
 from longrun.core.events import (_ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _TURN_LOCKS,
                      _TURN_LOCKS_GUARD, _turn_lock, publish)
 from longrun.util.fswrite import read_json, write_json, write_text
-from longrun.util.paths import DATA_DIR, SESSIONS_DIR, REPO_ROOT as REPO, _JOBSEQ_FILE
+from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, THREADS_DIR,
+                                REPO_ROOT as REPO, _JOBSEQ_FILE)
 from longrun.util.steering import (STEER_INBOX, _steer_lock, clear_abort,
                                    forget_steers, live_steers, push_abort)
 from longrun.util.tracing import (_REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS,
@@ -310,6 +311,70 @@ def sweep_session_folders(days=None, dry_run=False):
                     removed.append(os.path.join(sub, n))
                 elif _trash_move(d):
                     removed.append(os.path.join(sub, n))
+            except OSError:
+                pass
+    return {"ok": True, "removed": removed, "dry_run": bool(dry_run)}
+
+
+#: v1385: the per-session FILE stores keyed by a session id, whose owner can go
+#: away. NOT the transcript (`sessions/<sid>.json` — the OWNER marker itself) and
+#: NOT the run/graph stores (`data/runs`/`data/graphs` are keyed by a RUN id too
+#: and are swept by `taskgraph.sweep_orphans`). Each entry is (directory, suffix):
+#: the OWNER of a file is its basename minus the suffix.
+SESSION_FILE_STORES = (
+    (THREADS_DIR, ".json"),                 # threads/<sid>.json — the custom ledger
+    (SESSIONS_DIR, ".log"),                 # the lossless history log (round 163)
+    (SESSIONS_DIR, ".compactions.jsonl"),   # the compaction-audit ledger (round 165)
+    (SESSIONS_DIR, ".reports.jsonl"),       # the work-report ledger (round 164)
+)
+
+
+def sweep_session_files(days=None, dry_run=False):
+    """Move a GONE session's derived per-session FILES to trash (v1385).
+
+    The same unreachable-artifact rule as `sweep_session_folders` (v973) and
+    `taskgraph.sweep_orphans` (v812), applied to the per-session FILE stores that
+    had NO sweep — the harness swept the per-session FOLDERS and the graphs but
+    left these files to accumulate. Measured 2026-12-01: **127 `threads/<sid>.json`
+    had no live session** and a probe log sat beside them; each is unreachable (the
+    thread ledger is only ever read by `threads.outline(<sid>)` for a LIVE session),
+    so it violates this module's own rule that an owner-less artifact "must not pile
+    up in the data home". The transcript (`sessions/<sid>.json`) is the OWNER and is
+    NEVER swept; a file whose owner is still live is kept. Same grace window
+    (`graph_orphan_days`) and same recoverable trash as the folder sweep, so a
+    session momentarily missing on disk is never lost.
+    """
+    try:
+        from longrun.model import context_limits
+        grace = float(days if days is not None
+                      else context_limits.limit("graph_orphan_days")) * 86400.0
+    except Exception:  # noqa: BLE001 — no readable grace means "do not sweep"
+        return {"ok": False, "error": "no grace window"}
+    try:
+        live = {n[:-5] for n in os.listdir(SESSIONS_DIR) if n.endswith(".json")}
+    except OSError:
+        return {"ok": False, "error": "no sessions dir"}
+    now = time.time()
+    removed = []
+    for root, suffix in SESSION_FILE_STORES:
+        try:
+            names = os.listdir(root)
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(suffix):
+                continue
+            owner = n[:-len(suffix)]
+            if not owner or owner in live:
+                continue                     # the owner is still here — keep it
+            f = os.path.join(root, n)
+            try:
+                if not os.path.isfile(f) or (now - os.path.getmtime(f)) <= grace:
+                    continue
+                if dry_run:
+                    removed.append(os.path.join(os.path.basename(root.rstrip("/")), n))
+                elif _trash_move(f):
+                    removed.append(os.path.join(os.path.basename(root.rstrip("/")), n))
             except OSError:
                 pass
     return {"ok": True, "removed": removed, "dry_run": bool(dry_run)}
