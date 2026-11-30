@@ -43,6 +43,13 @@ All notable changes to Longrun are documented here. The format follows
   route. `v1373` 5/5.
 
 ### Fixed
+- **Three PROVEN guardrails are no longer reported as `unproven` (v1384).** Round 68 gave every hard-deny a
+  `proof:` test id so `policy_report()` separates "unexercised but proven" from "unexercised AND unproven"
+  (the residue the operator is told to audit). Three SHIPPED shell rules added LATER — the `/proc/*/(environ|
+  mem|cmdline)` bearer guard (v1375) and the two `curl|wget`→control-API guards (v1378) — shipped without
+  the field, so the live report listed them as `unproven` even though a test proves each. The config now
+  names the proving test (`v1375_proc_cmdline_deny`, `v1378_control_api_host_aliases`) and the live residue
+  is `unproven=0`. `v1384` 17/17; `v1134` unchanged.
 - **The editor's Save obeys the same hard-deny as the `fs.write` tool (v1383).** v1372 wired the operator's
   READ/PREVIEW doors (`GET /api/fs/read|structured|sheet|raw`) through the ONE hard-deny judge
   (`api_v02._fs_deny` → `registry.deny_hit`), so the repo `.env` has a single answer — but the WRITE door
