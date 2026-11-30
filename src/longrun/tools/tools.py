@@ -2648,9 +2648,18 @@ def _memory(args, run_id):
             return {"ok": False, "error": "content required for action=set_core",
                     "backend": "host", "sandboxed": False}
         res = mem.core_write(content)
-        return {"ok": True, "count": 1,
-                "stdout": "core memory updated (%d chars)" % res.get("chars", len(content)),
-                "backend": "host", "sandboxed": False}
+        out = {"ok": True, "count": 1,
+               "stdout": "core memory updated (%d chars)" % res.get("chars", len(content)),
+               "backend": "host", "sandboxed": False}
+        # V-S1 (arXiv:2606.04329, v1363): the CORE block is injected into EVERY
+        # prompt — the strongest standing-instruction channel. Surface its screen.
+        warned = [k for k in str(res.get("warn") or "").split(",") if k]
+        if warned:
+            out["content_warnings"] = [{"kind": k} for k in warned]
+            out["stdout"] += (" — WARNING: the CORE block (injected every turn) carries "
+                              "an injection/danger marker: %s (review before relying on it)"
+                              % ", ".join(warned))
+        return out
     if action == "store":
         content = (args.get("content") or "").strip()
         if not content:
