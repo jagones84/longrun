@@ -13,6 +13,7 @@ by the server. Stdlib + sibling modules only (the app-level ``VERSION`` /
 """
 import json
 import os
+import random
 import select
 import socket
 import time
@@ -33,6 +34,11 @@ ROUTER_BASE = os.environ.get(ROUTER_ENV, "http://127.0.0.1:8080")
 ROUTER_RETRIES = ctx_limits.limit("router_retries")
 ROUTER_BACKOFF = ctx_limits.limitf("router_backoff")
 ROUTER_BACKOFF_MAX = ctx_limits.limitf("router_backoff_max")
+# v1394: without jitter, N requests that fail together (a batch, parallel
+# subagents) all sleep the SAME delay and re-hit the provider in LOCKSTEP — a
+# self-inflicted retry storm that keeps it down. `router_backoff_jitter` spreads
+# each wait by ±this fraction; 0 restores the old deterministic backoff.
+ROUTER_BACKOFF_JITTER = ctx_limits.limitf("router_backoff_jitter")
 MODEL_LOAD_TIMEOUT = ctx_limits.limit("model_load_timeout_secs")
 # ROUTER_IDLE_TIMEOUT: max silence tolerated from the router mid-stream (JAG-48).
 ROUTER_IDLE_TIMEOUT = ctx_limits.limitf("router_idle_timeout_secs")
@@ -580,13 +586,30 @@ def classify_retry(err):
     return {"disposition": "unknown", "retries": 0, "backoff": 0.0}
 
 
+def _jittered(delay):
+    """A retry wait spread by ±`ROUTER_BACKOFF_JITTER`, clamped to the ceiling.
+
+    Full-jitter exponential backoff (AWS): a fleet of requests that failed at the
+    same instant must NOT retry at the same instant, or the burst keeps the shared
+    provider down. `jitter` is a fraction of `delay`; 0 returns `delay` unchanged.
+    """
+    j = ROUTER_BACKOFF_JITTER
+    if not j or j <= 0:
+        return delay
+    lo, hi = delay * (1.0 - j), delay * (1.0 + j)
+    if hi <= 0:
+        return 0.0
+    return max(0.0, min(random.uniform(lo, hi), ROUTER_BACKOFF_MAX))
+
+
 def _open_with_retry(req, timeout, model=None):
     """urlopen with a typed retry budget (M10: `classify_retry`).
 
     Transient endpoint failures (5xx, timeout, reset) retry up to 3 times
-    with exponential backoff; quota (429) publishes `model.quota` and raises
-    immediately instead of burning tight retries; fatal/unknown errors fail
-    fast, exactly as before.
+    with exponential backoff (each wait spread by `_jittered` so a concurrent
+    burst does not retry in lockstep); quota (429) publishes `model.quota` and
+    raises immediately instead of burning tight retries; fatal/unknown errors
+    fail fast, exactly as before.
 
     I-2: a quota answer is also RECORDED for `model`, so the next turn stops
     putting a model with a closed window at the head of its chain.
@@ -616,10 +639,11 @@ def _open_with_retry(req, timeout, model=None):
             raise
         last = first
         for attempt in range(1, budget["retries"] + 1):
-            publish("model.retry", attempt=attempt, delay=delay,
+            wait = _jittered(delay)
+            publish("model.retry", attempt=attempt, delay=wait,
                     status=getattr(last, "code", None),
                     reason=str(last)[:200], disposition="transient")
-            time.sleep(delay)
+            time.sleep(wait)
             delay = min(delay * 2, ROUTER_BACKOFF_MAX)
             try:
                 return urllib.request.urlopen(req, timeout=timeout)

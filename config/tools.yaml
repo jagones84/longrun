@@ -172,6 +172,7 @@ limits:
   router_retries: 5               # how many times one completion is retried
   router_backoff: 0.75            # first backoff, seconds
   router_backoff_max: 8.0         # backoff ceiling, seconds
+  router_backoff_jitter: 0.5      # spread of each retry wait, ± fraction (0 = none)
   model_load_timeout_secs: 900    # how long a cold model load may take
   router_idle_timeout_secs: 120.0 # max silence tolerated mid-stream
   connect_timeout_secs: 3.0       # TCP connect timeout
