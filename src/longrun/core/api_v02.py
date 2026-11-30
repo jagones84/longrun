@@ -254,12 +254,17 @@ def checkpoint(st):
 
 # -------------------------------------------------------------- tool gate ---
 
-def _trace_escalation(tool, args, st):
-    """M3a R1+R2: (rule, reason) to upgrade auto to required.
+def _trace_policy_escalation(args, trace):
+    """M3a R1+R2: (rule, reason) to upgrade auto to required, from a delegate trace.
 
     The upgrade flows through the existing `required` path, so no new
     approval flow exists. Missing/disabled policy fails open (None).
     Never raises: a policy probe must not break the gate.
+
+    DR-S (2026-12-01): the ONE body both paths share. The run path (`tool_action`)
+    passes its run-state trace; the chat path (`gated_call`) passes its `trace`
+    list — same rule, so a standing auto-approval that cites a phantom subagent id
+    (R1) or has overspent the consent budget (R2) escalates on BOTH.
     """
     try:
         from longrun.agent import trace_policy as _tp
@@ -267,10 +272,14 @@ def _trace_escalation(tool, args, st):
         cfg = _tp.load()
         if not cfg:
             return None, None
-        return _tp.escalate(args, getattr(st, "trace", None) or [],
-                          cfg, _sub.exists)
+        return _tp.escalate(args, trace or [], cfg, _sub.exists)
     except Exception:  # noqa: BLE001
         return None, None
+
+
+def _trace_escalation(tool, args, st):
+    """Run-path wrapper: the trace is read off the run STATE object."""
+    return _trace_policy_escalation(args, getattr(st, "trace", None))
 
 
 def _canonical_trace(trace):
@@ -1048,6 +1057,18 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
                                          # session but classify never saw it, so a
                                          # locked session could still write.
                                          session=run_id)
+    if decision == "auto":
+        # DR-S (2026-12-01): the chat path revalidates delegation exactly as the run
+        # path does — `tool_action` applies this same policy ABOVE its `mode=full`
+        # opt-out, so a standing auto-approval that cites a phantom subagent id (R1)
+        # or has overspent the consent budget (R2) escalates to `required` here too.
+        # `trace` is this session's prior calls when the caller has them; `None` = no
+        # history (R1 still fires on the args alone).
+        _tp_rule, _tp_reason = _trace_policy_escalation(args, trace)
+        if _tp_reason:
+            decision, reason = "required", _tp_reason
+            _publish("agent.trace_policy", run=run_id, tool=tool,
+                     rule=_tp_rule, reason=_tp_reason)
     if decision == "auto" and not registry._approvals_full():
         # Round 119: a declared destructive effect (or an exact repeat of a
         # non-idempotent call) may not be auto-approved; it takes the existing
