@@ -2301,7 +2301,11 @@ def _self(args, run_id):
                 # v1370: shipped guardrail rules the LIVE policy no longer carries
                 # (a stale overlay snapshot shadows them). Informational.
                 "shadowed": len(_rep.get("shadowed_rules") or []),
+                # v1420: `proof:` ids that name NO acceptance test — a typo would
+                # otherwise mark an unverified rule PROVEN. Named so it is fixed.
+                "proof_unresolved": len(_rep.get("proof_unresolved") or []),
                 "note": ("a guardrail that never fired is untested unless a test proves it; "
+                         "a proof must RESOLVE to a real acceptance test, "
                          "`/api/tools` carries the rule names and their proofs"),
             }
             _inv = _rep.get("invalid_rules") or []

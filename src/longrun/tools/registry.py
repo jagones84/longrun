@@ -2881,6 +2881,31 @@ def note_rule_hit(tool, kind, pattern, sample=None):
     return key
 
 
+def _proof_resolves(proof):
+    """True when a guardrail `proof:` id names a REAL acceptance test (v1420).
+
+    A `proof: <test id>` (round 68, `v1134`) is the evidence that a never-fired rule
+    is verified, so it must not be TRUSTED as a bare string: a typo
+    (`v1378_control_api_host_alias`, one letter short) would otherwise mark an
+    unexercised, unverified rule as PROVEN — the one state the proven/unproven split
+    exists to prevent. An id resolves when some `tests/acceptance/<id>*.py` exists
+    (the suite's `<id>_<slug>.py` convention, the same glob `v1134` C2 uses). Pure,
+    read-only; the acceptance dir is derived from `REPO` so a test that overrides it
+    stays honest.
+    """
+    p = str(proof or "").strip()
+    if not p:
+        return False
+    try:
+        d = os.path.join(REPO, "tests", "acceptance")
+        for fn in os.listdir(d):
+            if fn.startswith(p) and fn.endswith(".py"):
+                return True
+    except OSError:
+        return False
+    return False
+
+
 def policy_report():
     """Which configured guardrails FIRE, and which never have (V-2/v820).
 
@@ -2899,6 +2924,9 @@ def policy_report():
     proofs = {}
     invalid = []
     shadowed = []
+    # v1420: `proof:` ids that name NO acceptance test — named, never counted proven.
+    dangling = []
+    dangling_seen = set()
     try:
         _ship_all = shipped_tools()
         # Key by the CANONICAL tool name — the same name `note_rule_hit` records —
@@ -2918,7 +2946,13 @@ def policy_report():
                         configured.append(key)
                     proof = (spec.get("deny_proof") or {}).get(pat) if kind == "deny" else None
                     if proof:
-                        proofs[key] = proof
+                        # v1420: a proof counts only when its test RESOLVES; a dangling
+                        # id is named instead, so a typo cannot mark a rule proven.
+                        if _proof_resolves(proof):
+                            proofs[key] = proof
+                        elif key not in dangling_seen:
+                            dangling_seen.add(key)
+                            dangling.append("%s -> %s" % (key, proof))
             # v1367: compile-check EVERY guardrail kind. A pattern that cannot
             # COMPILE can never match, and the failure is severe either way —
             # deny/always_ask fail CLOSED (the whole tool is blocked; the 2026-11-29
@@ -2972,6 +3006,9 @@ def policy_report():
             "never_fired": never,
             "never_fired_unproven": [r for r in never if r not in proofs],
             "never_fired_proof": {r: proofs[r] for r in never if r in proofs},
+            # v1420: `rule -> proof id` for a `proof:` that names NO acceptance test,
+            # so a typo cannot silently mark an unverified rule PROVEN.
+            "proof_unresolved": sorted(dangling),
             "retired_rules": retired,
             # v1367: `tool:kind:pattern` of every guardrail regex that does not
             # COMPILE (deny/always_ask fail closed, auto_approve fails open).
