@@ -28,6 +28,7 @@ import ast
 import json
 import os
 import re
+import shlex
 import threading
 
 from longrun.util.paths import REPO_ROOT as REPO
@@ -743,6 +744,31 @@ def _segment_writes(toks, whence):
     return targets, whence
 
 
+def _inline_python_codes(command):
+    """The `-c <code>` strings of every `python*` command in a shell line, verbatim.
+
+    JAG-510/C9 (2026-12-01): the shell gate judges write TARGETS, so
+    `python3 -c "open('src/longrun/x','w')"` has NO target for it to see (Python
+    writes through `open`, not a shell redirect) — it quietly overwrote the
+    Nucleous, and the `python.run` tool's own AST gate never ran because the code
+    went through `shell`. Extracting the code and routing it through
+    `check_python_write` closes the literal case. `shlex` splits QUOTE-AWARE, so
+    the code argument survives verbatim (spacing and inner quotes kept) and the
+    AST sees exactly what Python will run. ANSI-C quoting (`$'…'`) is not
+    understood by `shlex` and stays a documented gap, like the dynamic-path limit.
+    """
+    try:
+        toks = shlex.split(str(command or ""))
+    except ValueError:  # unbalanced quotes: a broken line the shell would reject
+        return []
+    out = []
+    for i, tok in enumerate(toks):
+        if os.path.basename(tok).lower() in ("python", "python2", "python3"):
+            if i + 2 < len(toks) and toks[i + 1] == "-c" and toks[i + 2].strip():
+                out.append(toks[i + 2])
+    return out
+
+
 def check_shell_command(command, cwd=None, repo_root=None):
     """Reject shell commands that could write inside the immutable Nucleous.
 
@@ -755,6 +781,13 @@ def check_shell_command(command, cwd=None, repo_root=None):
         return True, ""
     if nucleous_write_unlocked():
         return True, ""
+    # JAG-510/C9: a `python* -c` line has no shell write target — judge its code
+    # with the SAME AST gate `python.run` uses, so the shell door is not a way
+    # around it.
+    for _code in _inline_python_codes(cmd):
+        ok_py, why_py = check_python_write(_code, workspace=cwd)
+        if not ok_py:
+            return False, why_py
     cmd = _backticks_as_subshell(cmd)
     root, _msrc, _mdot = _roots(repo_root)
     whence = os.path.realpath(cwd or root)

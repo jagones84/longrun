@@ -7,6 +7,14 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- **The shell door cannot bypass the Python write gate with `python -c` (v1401).** `matrix_guard`
+  judges a shell command's write TARGETS, so a `python3 -c "open('src/longrun/x','w')"` line had none
+  for it to see — Python writes through `open`, not a shell redirect — and the `python.run` tool's own
+  AST gate never ran (the code went through `shell`), so it quietly overwrote the Nucleous.
+  `check_shell_command` now extracts each `python* -c <code>` line (quote-aware, via `shlex`) and routes
+  the code through the SAME AST gate (`check_python_write`); a literal or folded-constant Nucleous
+  target is refused, while `print`, a Matrix/`/tmp` write, a dynamic (variable) path, a script FILE and
+  a non-`python` command are unchanged. `v1401` 14/14.
 - **The Nucleous write guard sees a target hidden behind an option (v1400).** `matrix_guard` judges a
   shell command's write TARGETS, but two write forms defeated the arg scan even though their commands
   are already in its tables: `dd of=<path>` (the output file is a `name=value` arg, so the guard
