@@ -592,17 +592,23 @@ def cmd_tools(args):
         if _rf:
             _inv = _rf.get("invalid_rules") or []
             _sh = _rf.get("shadowed_rules") or []
+            # v1421: a `proof:` that names NO acceptance test (v1420) leaves its rule
+            # in `never_fired_unproven` — see it from the terminal, not only the API.
+            _pu = _rf.get("proof_unresolved") or []
             print("policy rules: configured=%s fired=%s never_fired=%s unproven=%s retired=%s"
                   % (_rf.get("configured_rules"), _rf.get("fired_rules"),
                      len(_rf.get("never_fired") or []),
                      len(_rf.get("never_fired_unproven") or []),
                      len(_rf.get("retired_rules") or [])))
-            print("  invalid=%d (do not compile)  shadowed=%d (shipped rule absent live)"
-                  % (len(_inv), len(_sh)))
+            print("  invalid=%d (do not compile)  shadowed=%d (shipped rule absent live)  "
+                  "dangling=%d (proof names no test)"
+                  % (len(_inv), len(_sh), len(_pu)))
             for x in _inv[:5]:
                 print("    ! invalid  : %s" % x)
             for x in _sh[:5]:
                 print("    ~ shadowed : %s" % x)
+            for x in _pu[:5]:
+                print("    ? dangling : %s" % x)
     elif args.action == "call":
         try:
             tool_args = json.loads(args.value2) if args.value2 else {}
