@@ -445,6 +445,7 @@ where those checkpoints live (default `data/setup`).
 | `feed` | `SSE /api/feed` (loopback tail, live) |
 | `status` | `GET /api/status` |
 | `self` / `selfcheck` | `GET /api/self` / `GET /api/selfcheck` |
+| `optimizer runs [N]` | — (local: the RSI optimizer's own audit trail, `optimizer_runs.jsonl`, newest last; the evolve loop writes it and nothing else surfaced it. `[]` when the optimizer never ran — a valid state, not an error) |
 
 ```bash
 python3 forge.py runs summary
@@ -454,6 +455,7 @@ python3 forge.py feed
 python3 forge.py status           # service + router + model roster + telemetry
 python3 forge.py self             # this process's own identity/capabilities
 python3 forge.py selfcheck        # deterministic self-diagnosis
+python3 forge.py optimizer runs 10   # the last 10 self-improvement runs the optimizer logged
 ```
 
 ### Models & providers
