@@ -3393,6 +3393,11 @@ _CRITICAL_DENY = (
     r"(?:^|[\s'\"=:(/])\.env(?!\.template\b)(?:\.[^\s'\";|&<>()]*)?(?=$|[\s'\";|&<>()])",
     r"tools\.overlay\.(?:ya?ml|json)",
     r"(?:curl|wget)[^\n]*(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)",
+    # v1381: a `python.run` can destroy the host WITHOUT naming a shell command —
+    # `shutil.rmtree('/')` / `os.remove('/')`. These name the ROOT between quotes,
+    # so a real path (`rmtree('/tmp/x')`) is untouched.
+    r"\brmtree\s*\(\s*['\"]/['\"]\s*\)",
+    r"\bos\.(?:remove|unlink|rmdir)\s*\(\s*['\"]/['\"]\s*\)",
 )
 
 #: v1372: a READER tool (`fs.*`, `diff*`, `grep.search`, `glob.list`) names a PATH,
@@ -3430,6 +3435,22 @@ def _deny_patterns(tool, spec):
     for p in extra:
         if p not in deny:
             deny.append(p)
+    if _host_exec(tool):
+        # v1381: a host-EXECUTION tool that is not the shell (`python.run`, any
+        # `*.run`) runs arbitrary code and can shell out, so it obeys the SHELL's
+        # hard-deny policy too — the destructive root/mkfs/dd/fork-bomb class AND
+        # the run/transcript/store-tampering class, not only the secret guard.
+        # ONE editable policy (the shell `deny` list), applied to every door onto
+        # the host; for `shell.exec` this is the same list (deduped, a no-op).
+        try:
+            _shell_deny = ((load_config().get("tools") or {}).get("shell")
+                           or {}).get("deny") or []
+            for entry in _shell_deny:
+                pat = entry.get("pattern") if isinstance(entry, dict) else entry
+                if pat and pat not in deny:
+                    deny.append(pat)
+        except Exception:  # noqa: BLE001 — a lookup must never open a hole
+            pass
     return deny
 
 
@@ -3445,8 +3466,9 @@ def deny_hit(tool, args):
     `rule_firings` accounting, which would otherwise count an operator preview as
     a blocked tool call.
     """
-    spec = tool_spec(canonical_name(tool, args)) or {}
-    return _match(_deny_patterns(canonical_name(tool, args), spec), deny_subject(tool, args)) or ""
+    _cname = canonical_name(tool, args)
+    spec = tool_spec(_cname) or {}
+    return _deny_match(_cname, _deny_patterns(_cname, spec), deny_subject(tool, args)) or ""
 
 
 def _deny_parts(entries):
@@ -3516,6 +3538,29 @@ def _match(patterns, text, on_broken="restrict"):
                 continue
             return p
     return None
+
+
+#: v1381: separators that hide a shell command inside an ARG LIST — flattened to
+#: spaces so the string hard-deny patterns still see the command.
+_LIST_SEP = re.compile(r"['\",\[\]()]")
+
+
+def _deny_match(tool, patterns, subject):
+    """The hard-deny pattern `subject` matches, or None.
+
+    v1381: a host-execution tool that is not the shell runs CODE, and a destructive
+    shell command can hide in an ARG LIST (`subprocess.run(['rm','-rf','/'])`) where
+    the tokens are comma/quote separated and the string patterns (which need
+    whitespace) never match. A flattened variant is tested too. The shell's own
+    subject is already a command string, so it is judged as-is; `_host_exec` is the
+    same ONE classifier the guard itself uses, so a new `*.run` tool inherits this.
+    """
+    hit = _match(patterns, subject)
+    if not hit and _host_exec(tool) and tool not in ("shell", "shell.exec"):
+        flat = _LIST_SEP.sub(" ", subject)
+        if flat != subject:
+            hit = _match(patterns, flat)
+    return hit
 
 
 from longrun.util.fswrite import path_under as _under
@@ -3746,7 +3791,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     # hole it opened was execution of the body with the secret in the result. A
     # body-borne match is still REFUSED, and the alternative is named: the body
     # only reaches a file, and `fs.write` writes it with no content scan.
-    hit = _match(_deny_patterns(tool, spec), subject)
+    hit = _deny_match(tool, _deny_patterns(tool, spec), subject)
     if hit:
         note_rule_hit(tool, "deny", hit, subject)
         why = (spec.get("deny_why") or {}).get(hit)

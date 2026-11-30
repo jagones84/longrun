@@ -30,6 +30,15 @@ All notable changes to Longrun are documented here. The format follows
   route. `v1373` 5/5.
 
 ### Fixed
+- **A host-execution tool obeys the shell's hard-deny, not only the secret guard (v1381).** v1371 gave every
+  `*.run` tool the secret + control-API guard, but the DESTRUCTIVE class (`rm -rf /`, `mkfs`, `dd of=/dev`,
+  fork bomb) and the run/transcript/store-tampering class lived only in the shell `deny` list — so
+  `python.run {code:"import os; os.system('rm -rf /')"}` was NOT blocked under `approvals.mode=full`
+  (measured; v1369's root-delete guard was shell-only). Now every host-execution tool that is not the shell
+  obeys the SAME editable shell policy (one source, no second truth), the `python.run`-native root forms
+  (`shutil.rmtree('/')`, `os.remove('/')`) are named in the code guard, and an arg-LIST spelling
+  (`subprocess.run(['rm','-rf','/'])`) is caught by a flattened subject test. `v1381` 14/14.
+  Honest limit: a pattern guard stops the DIRECT forms; a fully obfuscated spelling can still evade.
 - **A hook whose matcher does not compile is now named, not silently inert (v1380).** `hooks._match`
   returned `False` when a matcher regex failed to compile, so a `PreToolUse` hook — a deterministic BLOCK
   rule (exit 2) — became a silent no-op: the operator believed the guard was active and nothing said
