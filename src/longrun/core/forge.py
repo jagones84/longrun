@@ -880,6 +880,22 @@ def cmd_refcheck(args):
     sys.exit(0)
 
 
+def cmd_progressguard(args):
+    """Round 175 (arXiv:2610.01415): a round that ran tools but moved nothing."""
+    from longrun.harness.checks import progress_guard as _pg
+    doc = _load_doc(args, "progressguard readout|verdict|classify|advise FILE.json")
+    if args.action == "classify":
+        card = doc.get("card") or doc
+        out = {"format": _pg.FORMAT, "kind": _pg.classify(card)}
+    elif args.action == "advise":
+        out = _pg.advise(doc.get("profile") or doc)
+    else:
+        readout = _pg.analyze(doc.get("cards") or [], doc.get("open_nodes"))
+        out = readout if args.action == "readout" \
+            else _pg.trapping(readout, doc.get("threshold") or _pg.READ_ONLY_TRAPPING_N)
+    _emit(_pg, out, lambda o: not o.get("trapping"))
+
+
 def cmd_harnesscov(args):
     """Round 171 (the survey *Agent Harness for LLM Agents*, ETCSLV): the coverage self-rating.
 
@@ -6362,6 +6378,10 @@ def _build_parser():
         p.add_argument("action", nargs="?", default="report", choices=["report", "audit"]); \
         p.add_argument("file", nargs="?", help="JSON: {agents,jobs,teams} (audit/report); omit to read LIVE"); \
         p.set_defaults(fn=cmd_refcheck)
+    p = sub.add_parser("progressguard"); \
+        p.add_argument("action", nargs="?", default="readout", choices=["readout", "verdict", "classify", "advise"]); \
+        p.add_argument("file", nargs="?", help="JSON: {cards,open_nodes,threshold}, {card}, or {profile}"); \
+        p.set_defaults(fn=cmd_progressguard)
     p = sub.add_parser("harnesscov"); \
         p.add_argument("action", nargs="?", default="report", choices=["report", "audit", "compare"]); \
         p.add_argument("file", nargs="?", help="JSON: a survey matrix (audit); omit for the bundled one"); \
