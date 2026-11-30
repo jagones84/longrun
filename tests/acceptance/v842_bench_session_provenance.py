@@ -18,8 +18,10 @@ Errors" (2026-11-05).
 
 Deterministic, no live model, no network, no server.
 """
+import atexit
 import json
 import os
+import shutil
 import sys
 import tempfile
 
@@ -95,7 +97,8 @@ check("D2 it does not fabricate tokens_out: 0 any more", '"tokens_out": 0,' not 
 check("D3 the openclaw arm records its gateway session key", 'sid = "swe:%s:%s"' in src)
 
 # ------------------------------------------- E. the trend view reads the pair ---
-tmp = tempfile.mkdtemp(prefix=".v842-", dir=os.path.dirname(REPO))
+tmp = tempfile.mkdtemp(prefix="v842-")
+atexit.register(lambda: shutil.rmtree(tmp, ignore_errors=True))
 run_root = os.path.join(tmp, "runs")
 run_dir = os.path.join(run_root, "2026-11-07_010101_swe_demo")
 os.makedirs(run_dir)
