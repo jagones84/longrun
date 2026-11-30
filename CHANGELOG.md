@@ -7,6 +7,15 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- **A nested shell command is scanned as its own command line (v1403).** `matrix_guard` flattened a
+  whole shell line to whitespace tokens and spaced only the redirects it saw OUTSIDE quotes, so a nested
+  `sh -c '<code>'` / `bash -c "<code>"` was never scanned as the command line it IS: a redirect GLUED to
+  its path (`>src/longrun/y.py`, no space) stayed one token, matched no `>` and no write form, and the
+  inner shell ran the write INSIDE the immutable Nucleous (the spaced `> src/…` was already caught).
+  `check_shell_command` now extracts each nested shell's `-c <code>` (quote-aware, via `shlex`) and scans
+  it — and every shell nested inside it — as a real command line, so a glued redirect or a `cd` inside it
+  cannot slip past. Nested reads and non-Nucleous writes (`>/tmp`, `>src/Matrix`), a plain `-c` with no
+  write and every earlier form are unchanged. `v1403` 14/14.
 - **A git global option cannot hide the write subcommand from the Nucleous guard (v1402).** `matrix_guard`
   reads a shell command's write TARGETS, and its git branch took the first non-dash token as the
   subcommand. A git GLOBAL option that takes a VALUE (`-C <dir>`, `-c k=v`, `--git-dir <d>`) sits between
