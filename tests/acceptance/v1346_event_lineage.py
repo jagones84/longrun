@@ -16,6 +16,7 @@ and a read-only walker `lineage(event_id)` that follows it.
   F  a pruned/absent parent ends the walk (`truncated_by="missing"`)
   G  invalid / non-existent roots are reported, not raised
   H  the walk is READ-ONLY (no row written) and an independent event has no chain
+  I  the `gated_call` producer links its result to its call (no orphan rows)
 """
 import json
 import os
@@ -108,6 +109,27 @@ check("H1 lineage writes nothing", _n_before == _n_after)
 solo = E.publish("t.solo", n=9)
 check("H2 an independent event has no chain",
       len(E.lineage(solo["id"])["chain"]) == 1 and E.lineage(solo["id"])["truncated_by"] is None)
+
+# ---- I. the producers link their result (end-to-end coverage) --------------
+# `gated_call` is the second `tool.result` producer (the external doors). It must
+# publish its own `tool.call` and name it from the result, or its rows are orphans.
+from longrun.core import api_v02 as A  # noqa: E402
+
+A.gated_call("harness", {"action": "status"}, run_id="v1346-prov",
+             announce=True, wait=False)
+_rows = E.query_events(limit=400)
+def _runs_of(kind):
+    return [r for r in _rows
+            if r.get("kind") == kind and (r.get("data") or {}).get("run") == "v1346-prov"]
+_calls, _res = _runs_of("tool.call"), _runs_of("tool.result")
+check("I1 gated_call publishes a tool.call", len(_calls) == 1)
+check("I2 and a tool.result", len(_res) == 1)
+check("I3 the result names its call",
+      bool(_calls) and bool(_res) and _res[0]["data"].get("caused_by") == _calls[0]["id"])
+if _res:
+    _lin = E.lineage(_res[0]["id"])
+    check("I4 its lineage walks back to the call",
+          [e.get("kind") for e in _lin["chain"]] == ["tool.result", "tool.call"])
 
 print("---")
 ok = sum(results)
