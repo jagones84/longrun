@@ -97,6 +97,24 @@ _resolved = [n for n in _native if resolves(n, _dispatch, registry.tool_spec, _m
 check("D1 a healthy floor of the catalog resolves (>= 90%)",
       len(_resolved) >= int(0.9 * len(_native)), "%d/%d" % (len(_resolved), len(_native)))
 
+# ---- E. the reverse: no dead dispatch key (a handler for a gone tool) ---------
+# `_DISPATCH` is maintained by hand beside the schemas. A key left behind when a
+# tool is removed is dead code the catalog never shows — the same "orphan" class as
+# A2, from the other side. Every key must still be a known tool name (or an alias the
+# registry also carries).
+def dead_dispatch(dispatch, known):
+    return sorted(k for k in dispatch if k not in known)
+
+
+_known = set(registry.tool_names()) | {t.get("name") for t in registry.catalog()}
+check("self-test: a fabricated dispatch key is reported",
+      dead_dispatch({"zzz-nope": object()}, _known) == ["zzz-nope"])
+check("self-test: a real dispatch key is not reported",
+      dead_dispatch({"shell.exec": _dispatch["shell.exec"]}, _known) == [])
+_deadk = dead_dispatch(_dispatch, _known)
+check("every `_DISPATCH` key is a known tool (%d keys)" % len(_dispatch),
+      not _deadk, "dead=%s" % _deadk)
+
 print("---")
 ok = sum(results)
 print("%d/%d PASS" % (ok, len(results)))
