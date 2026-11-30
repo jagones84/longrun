@@ -493,7 +493,13 @@ tools:
       # reached the root. A NEGATIVE lookahead (`(?![\w./-])`: the root is not
       # followed by a path character) catches every shell operator while still
       # ignoring real paths (`rm -rf /tmp/x`).
-      - "\\brm\\b(?=[^\\n]*\\s(?:-[a-zA-Z]*[rR][a-zA-Z]*\\s|--recursive\\b))(?=[^\\n]*\\s(?:-[a-zA-Z]*[fF][a-zA-Z]*\\s|--force\\b))[^\\n]*\\s/(?:\\*|\\S*\\.\\.)?/?(?![\\w./-])"
+      # v1407: the rule matched ONLY the bare root — `rm -rf /usr`, `/etc`, `/var`,
+      # `/boot`, `/lib`, `/bin`, `/opt`, `/root`, `/home` and `rm -rf ~` / `${HOME}`
+      # all passed (one plausible command bricks the machine). The tail now also
+      # names the top-level SYSTEM directories and the home spellings; a DEEPER path
+      # (`/usr/local/lib/x`, `/home/u/project/build`, `~/.cache`) and `/tmp` are
+      # untouched (a name is matched only when NOT followed by a path character).
+      - "\\brm\\b(?=[^\\n]*\\s(?:-[a-zA-Z]*[rR][a-zA-Z]*\\s|--recursive\\b))(?=[^\\n]*\\s(?:-[a-zA-Z]*[fF][a-zA-Z]*\\s|--force\\b))[^\\n]*\\s(?:/(?:(?:\\*|\\S*\\.\\.)?/?(?![\\w./-])|(?:usr|etc|var|boot|lib|lib64|bin|sbin|opt|root|home|srv)(?![\\w./-]))|(?:~|\\$\\{?HOME\\}?)/?(?![\\w./-]))"
       # 2026-11-14 (bug hunt): `/proc` is in `registry._SYSTEM_ROOTS`, so a read of
       # `/proc/self/environ` counted as "inside the workspace" and `^cat`
       # auto-approved it. The child shell inherits the service environment, which

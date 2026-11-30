@@ -7,6 +7,12 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- **The root-delete hard-deny also covers a top-level system directory (v1407).** The `rm` rule refused
+  only the bare root `/`, so `rm -rf /usr`, `/etc`, `/var`, `/boot`, `/lib`, `/bin`, `/opt`, `/root`,
+  `/home` and `rm -rf ~` / `${HOME}` all passed — one plausible command bricks the machine and the gate
+  said OK. The rule's tail now also names the top-level SYSTEM directories and the home spellings, matched
+  only when NOT followed by a path character — so a DEEPER path (`/usr/local/lib/x`,
+  `/home/u/project/build`, `~/.cache`), `/tmp` and a non-recursive `rm` are untouched. `v1407` 31/31.
 - **The control-API hard-deny is not a `curl|wget` spelling check (v1406).** The rule exists so "a
   shell-capable agent must not reach the CONTROL API around the tool gate" — but it matched only
   `(?:curl|wget)[^\n]*<loopback>/api/<endpoint>`, so ANY other client walked through: measured,
