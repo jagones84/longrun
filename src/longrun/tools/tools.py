@@ -2318,6 +2318,15 @@ def _self(args, run_id):
                 print("WARNING: %d shipped guardrail rule(s) are NOT in the live policy "
                       "(a stale policy overlay may shadow them): %s"
                       % (len(_sh), ", ".join(str(x) for x in _sh[:5])))
+            # v1422: the same self-report as the two above — v1420 NAMES a `proof:` that
+            # resolves to no acceptance test, but only the COUNT reached self.info, so the
+            # one surface the prompt points the agent at stayed silent about it. The OTHER
+            # two report defects warn by name; this one now does too.
+            _pu = _rep.get("proof_unresolved") or []
+            if _pu:
+                print("WARNING: %d guardrail `proof:` id(s) name NO acceptance test — the "
+                      "rule counts as UNPROVEN until the id resolves: %s"
+                      % (len(_pu), ", ".join(str(x) for x in _pu[:5])))
         except Exception:  # noqa: BLE001 — the self report must never fail on policy
             pass
     if full:
