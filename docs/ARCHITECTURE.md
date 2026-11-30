@@ -952,6 +952,13 @@ boundaries.
   `>=10k → Nk` rule as the server's `_short_tokens`), the compact toast and the `context.compact`
   / `context.auto_compact` log lines name the before→after pair, and Telegram relays the marker
   verbatim. One producer, no per-surface re-formatting.
+- **A compaction offers both modes, and the operator picks** (C-1, arXiv:2609.26779 CliffCompaction —
+  "truncate or drop, never rephrase"). The policy key `compaction.summarizer.mode` is `llm` (default:
+  the model rephrases the older turns, one extra call) or `extractive` (the engine's mechanical
+  merge — truncate role + first line, NO model call). `httpapi.compact_session` reads the mode and
+  passes no summarizer for `extractive`; the default is unchanged and the choice is stamped in
+  `meta["mode"]`. `compaction_config.save` rejects any other value; the Settings ▸ Compaction panel
+  exposes it as a two-option select. Pinned by `v1350`.
 - **The session rail is 16px per row, and the reason is measured** (2026-11-29). `.sess` had
   `padding: 1px 8px`, yet every row measured **32px**: the ring pill carries the generic `.meter`
   class, whose `margin: 6px 0 8px` contributed 14px, and its `class` attribute was never closed
