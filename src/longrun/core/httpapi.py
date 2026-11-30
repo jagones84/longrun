@@ -4474,6 +4474,15 @@ def main():
     except Exception:  # noqa: BLE001 — the sweep is best-effort
         pass
     try:
+        from longrun.memory import stores as _files_boot
+        # v1385: the per-session FILE stores had no sweep — the FOLDERS (below) and
+        # the graphs (above) did, but the thread ledger, the lossless log and the two
+        # audit ledgers piled up. Measured 2026-12-01: 127 `threads/<sid>.json` had no
+        # live session. Same unreachable-artifact rule + grace window; recoverable.
+        _files_boot.sweep_session_files()
+    except Exception:  # noqa: BLE001 — the sweep is best-effort
+        pass
+    try:
         from longrun.orchestrate import routines
         routines.start_scheduler()  # JAG-287 D: agents wake on a cadence
     except Exception:  # noqa: BLE001 — the heartbeat scheduler is optional

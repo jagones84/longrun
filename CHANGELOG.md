@@ -43,6 +43,17 @@ All notable changes to Longrun are documented here. The format follows
   route. `v1373` 5/5.
 
 ### Fixed
+- **The per-session FILE stores are swept when their owner is gone (v1385).** The harness swept orphaned
+  per-session FOLDERS (`sweep_session_folders`, v973) and GRAPHS (`taskgraph.sweep_orphans`, v812), but the
+  per-session FILE stores had no sweep. Measured in the live data home 2026-12-01: **127 of 213
+  `threads/<sid>.json` had no live session** (plus a stray probe log) — each unreachable, since the thread
+  ledger is only read by `threads.outline(<sid>)` for a LIVE session, which violates the module's own rule
+  that an owner-less artifact "must not pile up". New `stores.sweep_session_files` moves a GONE session's
+  derived files — the thread ledger and `sessions/<sid>.log` / `.compactions.jsonl` / `.reports.jsonl` — to
+  the recoverable trash, with the SAME grace window (`graph_orphan_days`) and the SAME trash as the folder
+  sweep; the transcript (`sessions/<sid>.json`) is the OWNER marker and is never swept, and the run/graph
+  stores stay with `taskgraph.sweep_orphans`. Wired into the boot sweep. Live: orphan threads **127 → 30**
+  (97 trashed; the 30 are fresh test fixtures inside the grace, correctly kept). `v1385` 13/13.
 - **Three PROVEN guardrails are no longer reported as `unproven` (v1384).** Round 68 gave every hard-deny a
   `proof:` test id so `policy_report()` separates "unexercised but proven" from "unexercised AND unproven"
   (the residue the operator is told to audit). Three SHIPPED shell rules added LATER — the `/proc/*/(environ|
