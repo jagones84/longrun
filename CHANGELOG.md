@@ -70,6 +70,15 @@ All notable changes to Longrun are documented here. The format follows
   keeps the exact comparison — every filter already in a policy is unchanged.
 
 ### Fixed
+- **The rules doctor no longer flags templated or glob paths as stale (v1364).** `memory.rules.audit()`
+  warned `rules.stale_path` whenever a rule named an absolute path that did not exist, but its
+  `_AUDIT_PATH` regex started a candidate at any `~`/`/` — so for a rule documenting a PATTERN
+  (`<repo>/AGENTS.md`, `…/skills/<category>/<name>/SKILL.md`, `skills/*/*/SKILL.md`) it matched the
+  `/`+tail after the placeholder/glob metacharacter, i.e. `/AGENTS.md` / `/SKILL.md`, and reported a
+  stale path that never existed. Live 2026-12-01: 3 such false warnings (2 in the operator's
+  `Global_rules.md`, 1 in the project `Project_rules.md`). A candidate no longer starts right after
+  `>`, `*`, `?`, `[`, `{` or `<`, so the doctor is truthful while still reporting a genuinely missing
+  path. `v1364` 6/6.
 - **The stdlib-only compaction-policy reader now parses the shipped file (v1360).** `config/compaction.yaml`
   is the one owner of the summarizer instruction, and Longrun advertises a stdlib-only core, so
   `compaction_config._fallback_yaml` is the designed reader when PyYAML is absent — but it mis-parsed the
