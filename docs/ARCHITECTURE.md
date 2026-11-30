@@ -337,8 +337,9 @@ and guessing. `util/runtree.py` is the read model over those stores, and
   replan replaced it) keeps its own `orphan` stage.
 - **The onset verdict.** `onset` is the FIRST failed step — a bad `ok` OR a non-zero
   `exit_code` — with the stage it belongs to, whether a later success of the same tool in the
-  same stage recovered it, and how many times that tool was retried. `verdict` is one
-  operator-readable line; it is empty when nothing failed, never an invented cause.
+  same stage followed it (a signal, NOT a verified recovery of the original operation), and how
+  many times that tool was retried. `verdict` is one operator-readable line; it is empty when
+  nothing failed, never an invented cause.
 - **One failure vocabulary.** The class comes from `selfevolve.error_class` (public since this
   change), the same normalizer the miner ranks failures by — the tree and `failure_candidates`
   cannot name the same failure two ways.

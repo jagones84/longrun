@@ -10,7 +10,7 @@ read model: STAGE (one plan step) → STEP (one tool call), plus an onset verdic
   A  steps(): execution order, a bad verdict OR a non-zero exit is a failure
   B  build(): one stage per plan node, steps nested, orphan todos kept as a stage
   C  build(): no plan still answers — one stage, never an empty tree
-  D  onset(): the FIRST failure, whether it was recovered, how often retried
+  D  onset(): the FIRST failure, whether a later same-tool success followed, retries
   E  verdict: one operator-readable line naming step, tool and stage
   F  describe(): an unknown session is an error, a known one is a tree
   G  the surface exists: route + CLI verb + the CLI docs row + the shared class
@@ -126,7 +126,7 @@ d = RT.build({"id": "sD", "tool_cards": [
 ]}, {"nodes": [{"id": "n1", "label": "run it", "status": "doing"}]})
 ond = d["onset"]
 check("D1 the onset is the FIRST failure, not the last", ond and ond["i"] == 2, ond)
-check("D2 a later success of the same tool in the same stage counts as recovery",
+check("D2 a later success of the same tool in the same stage sets the `recovered` flag",
       ond and ond["recovered"] is True, ond)
 check("D3 the retries are counted", ond and ond["retries"] == 2, ond)
 check("D4 the totals are the whole turn's", ond and ond["failed_total"] == 2
@@ -142,10 +142,11 @@ check("D6 a failure nobody retried is reported as not recovered",
 check("E1 the verdict names the step position, the tool and the stage",
       d["verdict"].startswith("first failure at step 2 of 4 in 'run it': shell.exec (exit 1)"),
       d["verdict"])
-check("E2 it says recovery in words a reader can act on",
-      "recovered by a later shell.exec that succeeded" in d["verdict"], d["verdict"])
-check("E3 an unrecovered failure says so",
-      "was never retried successfully" in RT.build({"tool_cards": [
+check("E2 it states the observed signal, never a recovery in words",
+      "later same-tool success in this stage" in d["verdict"]
+      and "recovered" not in d["verdict"], d["verdict"])
+check("E3 an unrecovered failure states there was no later same-tool success",
+      "no later same-tool success in this stage" in RT.build({"tool_cards": [
           card("shell.exec", ok=False, error="x", exit_code=1, after=1)]})["verdict"],
       RT.build({"tool_cards": [card("shell.exec", ok=False, error="x",
                                     exit_code=1, after=1)]})["verdict"])

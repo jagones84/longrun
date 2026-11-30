@@ -10,8 +10,9 @@ call broke the run.
 
 `build()` groups the flat stores into the loop's real hierarchy — STAGE (one plan
 step, i.e. one todo node) → STEP (one tool call, in execution order) — and `onset()`
-names the FIRST step that went wrong, whether a later call recovered it, and how
-many times the same tool was retried after it.
+names the FIRST step that went wrong, whether a later same-tool success followed it
+(a signal, not a verified recovery of the original operation), and how many times
+the same tool was retried after it.
 
 Two facts this is careful about:
 
@@ -82,8 +83,9 @@ def onset(flat):
     """The FIRST step that went wrong, with what happened to it afterwards.
 
     Returns None when no step failed — an honest "nothing broke", not a guess.
-    `recovered` is a LATER success of the SAME tool in the SAME stage: that is
-    the difference between "the run failed here" and "the run stumbled here".
+    `recovered` is a LATER success of the SAME tool in the SAME stage. It is a
+    signal — the run stumbled here rather than failed here — NOT a witness that
+    the original operation was achieved; the structured key keeps its name.
     """
     first = next((s for s in flat if s["failed"]), None)
     if first is None:
@@ -105,9 +107,10 @@ def _verdict(ond, stage_title):
         return ""
     where = (" in '%s'" % stage_title) if stage_title else ""
     exit_ = (" (exit %s)" % ond["exit_code"]) if isinstance(ond["exit_code"], int) else ""
-    after = ("recovered by a later %s that succeeded" % ond["tool"]
+    after = ("later same-tool success in this stage "
+             "(it does not verify the original operation)"
              if ond["recovered"] else
-             "%s was never retried successfully" % ond["tool"])
+             "no later same-tool success in this stage")
     return ("first failure at step %d of %d%s: %s%s — %s"
             % (ond["i"], ond["steps_total"], where, ond["tool"], exit_, after))
 
