@@ -59,9 +59,9 @@ def check(name, ok, detail=""):
 
 # The three shipped shell guardrails, with the test that PROVES each one.
 PROC = "/proc/[^\\s;|&<>'\"]*/(environ|mem|cmdline)\\b"
-LOOPBACK = ("(?:curl|wget)[^\\n]*(?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\])"
+LOOPBACK = ("(?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\])"
             "[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)")
-LOCALHOST = ("(?:curl|wget)[^\\n]*localhost"
+LOCALHOST = ("localhost"
              "[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)")
 CASES = [
     ("shell.exec", PROC, "v1375_proc_cmdline_deny"),

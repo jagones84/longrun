@@ -7,6 +7,13 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- **The control-API hard-deny is not a `curl|wget` spelling check (v1406).** The rule exists so "a
+  shell-capable agent must not reach the CONTROL API around the tool gate" — but it matched only
+  `(?:curl|wget)[^\n]*<loopback>/api/<endpoint>`, so ANY other client walked through: measured,
+  `python3 -c "urllib.request.urlopen('http://127.0.0.1:8790/api/tools')"`, a `node -e require('http')…`,
+  a `perl -MLWP::Simple get(...)` and `nc` were all auto-approved. The loopback URL to a control endpoint
+  is now denied WHEREVER it appears (any language, any client) — what the rule always meant. The curl/wget
+  forms stay denied; a public URL, the router at `:8080` and a non-`/api/` path stay open. `v1406` 17/17.
 - **An archive extraction's output directory cannot be the Nucleous (v1405).** `matrix_guard` judged a
   write target by a command's arguments, but an archive EXTRACTION names its output directory by an
   OPTION VALUE — `tar -C <dir>`, `unzip -d <dir>`, `cpio -D <dir>`, `7z x -o<dir>`. Those commands were

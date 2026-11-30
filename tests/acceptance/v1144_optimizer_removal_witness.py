@@ -62,7 +62,12 @@ def _live_rule(needle):
 
 LOCAL = _live_rule("localhost")
 LOOP = _live_rule("127\\.0\\.0\\.1")
-BROADER = r"(?:curl|wget)[^\n]*(localhost|127\.0\.0\.1)[^\n]*/api/(jobs|agents)"
+# v1406: `LOCAL` no longer carries a `(?:curl|wget)` prefix (the control-API rule is
+# client-agnostic now), so this synthetic "broader rule" must cover the CURRENT
+# `localhost…/api/<endpoint>` shape — both hosts, the full endpoint list — or the
+# witness oracle finds an input `LOCAL` matches and `BROADER` does not.
+BROADER = (r"(?:localhost|127\.0\.0\.1)[^\n]*"
+           r"/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)")
 
 # ---- A) the witness oracle ---------------------------------------------------
 _w = O._removal_witness(LOCAL, [LOOP])

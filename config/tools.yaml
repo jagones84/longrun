@@ -560,10 +560,15 @@ tools:
       # is denied through python.run AND shell.exec, the shipped config matches, a
       # non-`/api/` path and a router port stay allowed) — the `proof` clears them
       # from `never_fired_unproven`.
-      - pattern: "(?:curl|wget)[^\\n]*(?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\])[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
+      # v1406: the `(?:curl|wget)` prefix made the rule a client SPELLING check —
+      # a `python3 -c "urllib.request.urlopen('http://127.0.0.1:8790/api/tools')"`,
+      # a `node -e require('http')…`, a `perl -MLWP::Simple get(...)` and `nc` all
+      # reached the control API around the gate. The loopback URL to a control
+      # endpoint is now denied WHEREVER it appears (any client).
+      - pattern: "(?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\])[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
         proof: v1378_control_api_host_aliases
         why: "a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*); the agent has no policy-write verb"
-      - pattern: "(?:curl|wget)[^\\n]*localhost[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
+      - pattern: "localhost[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
         proof: v1378_control_api_host_aliases
         why: "a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*); the agent has no policy-write verb"
       # 2026-11-18 (trace tampering arXiv:2609.30266 + instrument evasion
