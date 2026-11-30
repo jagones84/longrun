@@ -53,7 +53,7 @@ Usage:
   python3 forge.py telegram status|setup <token>|pair <code>|unpair [chat-id]|reconnect|logout
   python3 forge.py index [status|build|search] | knowledge [status|notebooks|create|add|search|discover|import|research]
                           | research [ls|set|active] | embedding [models|active|set|add|remove|costs|cost-test]
-  python3 forge.py feed | events [--since N] [--limit N]
+  python3 forge.py feed | events [--since N] [--limit N] [--lineage ID [--depth N]]
   python3 forge.py memory store <kind> <content> | search <query> [--kind K] [--semantic]
   python3 forge.py subagent spawn <aim> [--max-steps N] | collect <id> | status [id]
   python3 forge.py meta run [--n-candidates N] | status | best
@@ -5278,6 +5278,13 @@ def cmd_voice(args):
 
 
 def cmd_events(args):
+    eid = getattr(args, "lineage", None)
+    if eid:
+        # HD-4: typed provenance — the chain of events this one derives from.
+        depth = int(getattr(args, "depth", 8) or 8)
+        print(json.dumps(req("GET", "/api/events/%d/lineage?depth=%d" % (eid, depth)),
+                         indent=2, ensure_ascii=False))
+        return
     qs = "since=%d&limit=%d" % (args.since, args.limit)
     if getattr(args, "session", None):
         qs += "&session=" + _q(args.session)
@@ -6267,7 +6274,8 @@ def _build_parser():
         p.add_argument("value", nargs="?"); p.set_defaults(fn=cmd_voice)
     p = sub.add_parser("events"); p.add_argument("--since", type=int, default=0); \
         p.add_argument("--limit", type=int, default=40); p.add_argument("--session"); \
-        p.add_argument("--kind"); p.set_defaults(fn=cmd_events)
+        p.add_argument("--kind"); p.add_argument("--lineage", type=int); \
+        p.add_argument("--depth", type=int, default=8); p.set_defaults(fn=cmd_events)
     p = sub.add_parser("roles"); p.add_argument("action", choices=["show", "set", "clear", "reset"]); \
         p.add_argument("--session", required=True, help="session id or agent id (AX)"); \
         p.add_argument("--text", help="role text ('-' or omitted reads stdin)"); p.set_defaults(fn=cmd_roles)

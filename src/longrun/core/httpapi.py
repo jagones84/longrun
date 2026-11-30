@@ -57,7 +57,7 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      ensure_agent, ensure_model, ensure_reply_persisted, eval_list_tasks,
                      eval_run, events_since, feed_seq, fork_session, generate_plan,
                      get_or_create_session, get_run_trace, graph_post, heartbeat_frame,
-                     keys_status, list_sessions, load_plan, load_session, load_tasks, model_loaded,
+                     keys_status, lineage, list_sessions, load_plan, load_session, load_tasks, model_loaded,
                      publish, push_abort, push_steer, query_events,
                      reconcile_agent_models, reconcile_orphan_turns, router_models,
                      runs_summary, save_session, save_tasks, self_knowledge,
@@ -3164,6 +3164,15 @@ class Handler(BaseHTTPRequestHandler):
                 session=qs.get("session"), kind=qs.get("kind"),
                 since=qs.get("since"), until=qs.get("until"),
                 limit=_int_arg(qs, "limit", 200))})
+        if path.startswith("/api/events/") and path.endswith("/lineage"):
+            # HD-4: typed provenance — the chain of events THIS one derives from
+            # (each event names its parent with `caused_by`). "Which evidence
+            # supported this step", not only "what happened". Read-only, point lookups.
+            eid = path[len("/api/events/"):-len("/lineage")].strip("/")
+            if not eid or not eid.isdigit():
+                return self._send(400, {"error": "a positive event id is required"})
+            out = lineage(eid, depth=_int_arg(qs, "depth", 8))
+            return self._send(404 if out.get("truncated_by") == "no-event" else 200, out)
         if path == "/api/threads":
             # JAG-431j: THIS session's chat GROUPS in order (task + free) with the
             # free groups' agent-assigned titles + a content digest — the read view of

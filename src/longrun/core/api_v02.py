@@ -813,7 +813,7 @@ def tool_action(st, tool, args, on_event, workspace=None, hist=None):
         on_event("approval.resolved", run=run_id, id=rec["id"], status="approved",
                  by=rec.get("decided_by"))
 
-    _publish("tool.call", run=run_id, tool=tool, args=args, approval=rec["id"])
+    _call_ev = _publish("tool.call", run=run_id, tool=tool, args=args, approval=rec["id"])
     on_event("tool.call", run=run_id, tool=tool, args=args, approval=rec["id"])
     # Round 158: bind memory provenance from the call that triggered the write.
     # Untrusted proposing context => the stored item is untrusted, and a later
@@ -867,6 +867,7 @@ def tool_action(st, tool, args, on_event, workspace=None, hist=None):
     _publish("tool.result", run=run_id, tool=tool, approval=rec["id"], ok=res.get("ok"),
              exit_code=res.get("exit_code"), backend=res.get("backend"),
              sandboxed=res.get("sandboxed"), duration_ms=res.get("duration_ms"),
+             caused_by=(_call_ev or {}).get("id"),
              stdout=_payload[:2000], stderr=(res.get("stderr") or "")[:1000])
     on_event("tool.result", run=run_id, tool=tool, ok=res.get("ok"),
              exit_code=res.get("exit_code"), backend=res.get("backend"),
