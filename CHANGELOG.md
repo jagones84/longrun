@@ -7,6 +7,14 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- **An archive extraction's output directory cannot be the Nucleous (v1405).** `matrix_guard` judged a
+  write target by a command's arguments, but an archive EXTRACTION names its output directory by an
+  OPTION VALUE — `tar -C <dir>`, `unzip -d <dir>`, `cpio -D <dir>`, `7z x -o<dir>`. Those commands were
+  not in the verb tables, so `tar -xf a.tar -C src/longrun` laid an archive OVER the immutable Nucleous
+  while the gate said OK. The output-directory option value is now a write target, but only when the
+  command EXTRACTS (tar `-C` in CREATE mode names the SOURCE dir — a read), so a legit `tar -C
+  <nucleous> -cf /tmp/a.tar .` is left alone. Extractions into `/tmp` or the Matrix zone and plain
+  reads (`tar -tf`, `unzip -l`) are unchanged. `v1405` 13/13.
 - **Removing or moving an ancestor of the Nucleous is refused (v1404).** `matrix_guard` judged a path
   INSIDE the Nucleous, so writing one file in `src/longrun/` was refused — while REMOVING the directory
   that CONTAINS it was allowed: `rm -rf src` (src/ holds src/longrun), `rm -rf .`, `rm -rf ./src`,

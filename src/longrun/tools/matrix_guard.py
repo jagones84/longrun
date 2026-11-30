@@ -568,6 +568,19 @@ _WRITE_LAST_ARG = frozenset({"cp", "mv", "ln", "install", "rsync", "scp"})
 # whole subtree, so these targets are checked against "is or CONTAINS a Nucleous
 # path", not only "is inside one". A create under an ancestor stays allowed.
 _REMOVE_CMDS = frozenset({"rm", "rmdir", "unlink", "shred"})
+# JAG-510/C13 (2026-12-01): an archive EXTRACTION names its output DIRECTORY by an
+# OPTION VALUE (`tar -C <dir>`, `unzip -d <dir>`, `cpio -D <dir>`, `7z x -o<dir>`).
+# Those commands are not in the verb tables, so `tar -xf a.tar -C src/longrun` laid
+# an archive OVER the Nucleous while the gate said OK. The dir is only an output
+# when the command EXTRACTS (tar `-C` in CREATE mode names the SOURCE dir — a read).
+_EXTRACT_DIR_OPT = {
+    "tar": ("-C", "--directory"),
+    "bsdtar": ("-C", "--directory"),
+    "gtar": ("-C", "--directory"),
+    "unzip": ("-d",),
+    "cpio": ("-D", "--directory"),
+}
+_SEVENZIP = frozenset({"7z", "7za", "7zr"})
 # JAG-510/C8 (2026-12-01): a write target can also hide BEHIND an option, so the
 # generic arg scan alone misses it. `dd of=<path>` names its output file as a
 # `name=value` argument (neither a leading-`-` option nor the LAST arg), so the
@@ -710,6 +723,49 @@ def _segment_link_sources(toks):
     return out
 
 
+def _extract_output_dirs(base, args):
+    """Output directories named by an archive EXTRACTION (JAG-510/C13), else [].
+
+    Only an EXTRACT run names an output dir: `tar -C` in CREATE mode names the
+    SOURCE dir (a read), `cpio -o` archives (a read), so those return [] and a
+    legit `tar -C <nucleous> -cf /tmp/a.tar .` is left alone.
+    """
+    if base in ("tar", "bsdtar", "gtar"):
+        extracts = any(t == "--extract" or
+                       (t.startswith("-") and not t.startswith("--") and "x" in t[1:])
+                       for t in args)
+        if not extracts:
+            return []
+        opts = _EXTRACT_DIR_OPT["tar"]
+    elif base == "unzip":
+        opts = _EXTRACT_DIR_OPT["unzip"]
+    elif base == "cpio":
+        extracts = any(t == "--extract" or
+                       (t.startswith("-") and not t.startswith("--") and "i" in t[1:])
+                       for t in args)
+        if not extracts:
+            return []
+        opts = _EXTRACT_DIR_OPT["cpio"]
+    elif base in _SEVENZIP:
+        if not any(t in ("x", "e") for t in args):   # `7z x` / `7z e` extract
+            return []
+        return [t[2:] for t in args if t.startswith("-o") and len(t) > 2]
+    else:
+        return []
+    out = []
+    j = 0
+    while j < len(args):
+        t = args[j]
+        if t in opts and j + 1 < len(args):
+            out.append(args[j + 1])
+            j += 2
+            continue
+        if "=" in t and t.split("=", 1)[0] in opts:
+            out.append(t.split("=", 1)[1])
+        j += 1
+    return out
+
+
 def _segment_writes(toks, whence):
     """Return `(write targets, removed/moved targets, resulting cwd)` for one segment.
 
@@ -781,6 +837,12 @@ def _segment_writes(toks, whence):
                         break
                     starts.append(t)
                 removals.extend(starts or ["."])
+            i = n
+            continue
+        if base in _EXTRACT_DIR_OPT or base in _SEVENZIP:
+            # JAG-510/C13: an archive EXTRACTION names its output DIR by an
+            # option (`tar -C`, `unzip -d`, `cpio -D`, `7z -o<dir>`).
+            removals.extend(_extract_output_dirs(base, list(toks[i + 1:])))
             i = n
             continue
         if base in _WRITE_ALL_ARGS or base in _WRITE_LAST_ARG:
