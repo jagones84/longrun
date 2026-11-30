@@ -656,18 +656,29 @@ def _glob(args, run_id):
     except (TypeError, ValueError):
         cap = 200
     hits = []
+    capped = False
     root_real = os.path.realpath(root)
     for m in _g.iglob(os.path.join(root, pattern), recursive=True):
         # Confinement: a `../` (or otherwise escaping) pattern may expand outside
         # `root`; keep only real paths that stay inside it. The tool is read-only,
         # but the roots are the advertised boundary — same rule as fs.read.
         if os.path.isfile(m) and registry._under(os.path.realpath(m), root_real):
-            hits.append(os.path.relpath(m, root))
             if len(hits) >= cap:
+                # v1396: the cap silently hid every match past `cap` (a big repo
+                # matches far more than 200). Say so, and how to see more — the
+                # same "truncating content in a way that hints at what else can be
+                # accessed" rule the read path follows.
+                capped = True
                 break
+            hits.append(os.path.relpath(m, root))
     files = sorted(hits)
-    return {"ok": True, "exit_code": 0, "root": root, "count": len(files), "files": files,
-            "stdout": "\n".join(files) or "(no match)", "backend": "host", "sandboxed": False}
+    out = {"ok": True, "exit_code": 0, "root": root, "count": len(files), "files": files,
+           "stdout": "\n".join(files) or "(no match)", "backend": "host", "sandboxed": False}
+    if capped:
+        out["truncated"] = True
+        out["hint"] = ("showing %d match(es) — MORE exist (the `limit` cap, max 2000); "
+                       "narrow the pattern or raise `limit`" % len(files))
+    return out
 
 
 # ------------------------------------------------------------------- fs ------

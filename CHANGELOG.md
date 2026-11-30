@@ -7,6 +7,12 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **`glob.list` says when it capped, and how to see more (v1396).** The tool capped at `limit` (default
+  200, max 2000) and silently DROPPED every match past it — `count` was the number RETURNED, so the model
+  read "200 files" as "all the files" (a big repo matches far more than 200 for a pattern like `**/*.py`).
+  It now returns `truncated: true` and a `hint` ("showing N match(es) — MORE exist (the `limit` cap, max
+  2000); narrow the pattern or raise `limit`") whenever a further match was seen — the same
+  truncation-hint rule the read path follows. `v1396` 10/10.
 - **A truncated file read says how to continue (v1395).** `fs.read` with no line range returned a byte
   prefix plus `truncated: true` and nothing else — no total size, no resume line — so the model had to
   guess a line number to read on (and the prefix could end mid-line). A context-engineering survey
