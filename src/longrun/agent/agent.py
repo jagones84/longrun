@@ -2334,11 +2334,21 @@ def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None):
         # hid the step in its list context.
         # JAG-269: each line carries the node's ID (id-first addressing) and, for a
         # closed-with-reason step, the reason — so the card shows the whole object.
+        # R-4: a step closed on the model's WORD (no `sources`/`observed`) is a CLAIM.
+        # Naming it HERE, at the moment of the close, is the cheapest place to fix it —
+        # measured 2026-12-01 over the live plan store (`plan_claim_share.py`): 51% of
+        # `done` steps were claim-only (104/204 across 21 of 42 plans), so the model
+        # needs the signal WHILE it is still in the loop, not only at the closing
+        # read-back. Response text only — no extra round, no model call.
+        _cl = set(taskgraph.claim_only_nodes(graph))
+
         def _render_line(_n):
             _extra = ("  (%s: %s)" % (_n.get("status"), _n.get("reason"))
                       if _n.get("reason") else "")
-            return "- [%s] %s %s%s" % (_n.get("status", "open"), _n.get("id", ""),
-                                       _n.get("label", ""), _extra)
+            _claim = ("  (CLAIM: no source — add `sources` or reopen)"
+                      if _n.get("status") == "done" and _n.get("id") in _cl else "")
+            return "- [%s] %s %s%s%s" % (_n.get("status", "open"), _n.get("id", ""),
+                                         _n.get("label", ""), _extra, _claim)
         _out = ("\n".join(_render_line(n)
                           for n in taskgraph.plan_nodes(graph))[:2000]
                 or "no step changed")
