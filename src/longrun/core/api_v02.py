@@ -1711,6 +1711,18 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
         _hist_obs_cap = 4000
     rb = srv.rules_context(ws=workspace)  # JAG-114/115: standing rules for this run
     mx = srv.matrix_context(ws=workspace)  # JAG-497: …and the Matrix dynamic rules too
+    # v1399: the tool-capable run loop runs the host `shell` too, but builds its OWN
+    # context and never carried the chat path's environment card. The failure register
+    # shows the shell-dialect failures concentrate HERE (13, recovery 0): a run on a
+    # Windows host wrote `ls`/`printf` into a cmd/PowerShell shell and retried the same
+    # shape. A run carries no workspace, so the card's workspace map cannot apply — but
+    # its ONE owner `env_card.shell_line()` names the dialect with no workspace needed.
+    # Static per host, so the run's system prompt stays cache-stable.
+    try:
+        from longrun.harness import env_card as _env
+        _shell_hint = _env.shell_line()
+    except Exception:  # noqa: BLE001 — a prompt nicety must never break a run
+        _shell_hint = ""
     from longrun.model import prompt as prompt_mod  # JAG-128A: prompt-map + capability in the agent loop too
 
     def _record_metrics():
@@ -1754,7 +1766,8 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                         + srv.HONESTY_POLICY + "\n\n"
                         + srv.VERIFY_POLICY + "\n\n"
                         + srv.SKILLS_POLICY + ("\n" + _sk if _sk else "") + "\n\n"
-                        + tool_context() + ("\n\n" + mx if mx else ""))
+                        + tool_context() + ("\n\n" + mx if mx else "")
+                        + ("\n\n" + _shell_hint if _shell_hint else ""))
                 if not hist:
                     hist.append({"role": "user", "content":
                                  "Goal: %s\n\nWork step by step: issue ONE action "

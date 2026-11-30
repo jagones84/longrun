@@ -53,7 +53,7 @@ def _names(names, cap):
     return (shown + (" (+%d more)" % hidden)) if hidden > 0 else shown
 
 
-def _shell_line():
+def shell_line():
     """Name the host shell so the model writes the RIGHT dialect first time.
 
     The failure register's `shell` tool-error row is dominated by a dialect
@@ -65,6 +65,11 @@ def _shell_line():
     harness engineering measured (path/cwd discovery is error-prone). The shell
     has ONE owner (`osutil.shell_path`, override `LONGRUN_TERM_SHELL`), so this
     line never disagrees with what `shell` actually runs. Never raises.
+
+    It is public because the SAME line rides BOTH agent entry points: the chat
+    turn's environment card (`build`, below) and the tool-capable run loop
+    (`api_v02.agent_run_v2`), which builds its own context and cannot show the
+    workspace map (a run carries no workspace) but DOES run the shell.
     """
     try:
         from longrun.util import osutil
@@ -92,7 +97,7 @@ def build(workspace):
         return ""
     lines = ["## Environment (observed at session start)",
              "root: %s (%d entries)" % (root, len(dirs) + len(files))]
-    _sh = _shell_line()
+    _sh = shell_line()
     if _sh:
         lines.append(_sh)
     if dirs:

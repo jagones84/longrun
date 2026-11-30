@@ -7,11 +7,18 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The tool-capable run loop names the host shell dialect too (v1399).** The chat path carries an
+  environment card, but `api_v02.agent_run_v2` (`/api/agent/run`, subagents, architect, ACP/MCP,
+  evals) builds its own context and never did — and the failure register shows the shell-dialect
+  failures **concentrate there** (`fail-shell-tool-error` n=14, 13 from runs, recovery 0). A run
+  carries no workspace, so the card's workspace map cannot apply, but
+  `harness/env_card.shell_line()` (the ONE owner of the dialect text, now public) names the shell with
+  no workspace needed; the run's system prompt appends it, guarded and fail-open. `v1399` 6/6.
 - **The environment card names the host SHELL DIALECT up front (v1398).** The first-turn onboarding
   card mapped the workspace (root / dirs / files / check) but never said which shell the host runs, so
   the model guessed the syntax and paid a failed round-trip — the failure register's `shell` tool-error
   row is dominated by exactly that (`ls`/`printf` in a cmd/PowerShell shell). The card now carries
-  `shell: <name> (<dialect> syntax)` (`harness/env_card._shell_line`), reading the ONE owner
+  `shell: <name> (<dialect> syntax)` (`harness/env_card.shell_line`), reading the ONE owner
   `osutil.shell_path()` (override `LONGRUN_TERM_SHELL`) so the line can never disagree with what the
   `shell` tool runs. Prevention up front, on top of the existing post-failure `tools._DIALECT_HINTS`.
   `v1398` 12/12.
