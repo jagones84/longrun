@@ -337,6 +337,19 @@ def publish(kind, **data):
         for k in ("id", "ts"):
             if k in data:
                 data[k + "_id"] = data.pop(k)
+        # HD-4: `caused_by` is the one TYPED provenance edge — a child event names
+        # the parent event it derives from. Validate to a positive int so a garbage
+        # value never becomes an un-walkable edge (an invalid one is dropped).
+        if "caused_by" in data:
+            try:
+                _pid = int(data["caused_by"])
+            except (TypeError, ValueError):
+                data.pop("caused_by", None)
+            else:
+                if _pid > 0:
+                    data["caused_by"] = _pid
+                else:
+                    data.pop("caused_by", None)
         if kind in _DEDUPE_KINDS:
             try:
                 _sig = (kind, json.dumps(data, ensure_ascii=False, sort_keys=True))
@@ -597,3 +610,71 @@ def query_events(session=None, kind=None, since=None, until=None, limit=200):
     with _db_lock:
         rows = db().execute(sql, args).fetchall()
     return [{"id": r[0], "ts": r[1], "kind": r[2], "data": json.loads(r[3])} for r in rows]
+
+
+def _as_pos_int(value):
+    """Coerce to a positive int, else None (a malformed edge is not walkable)."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def event_by_id(event_id):
+    """One event by its durable id, or None (invalid id / no such row). Read-only."""
+    eid = _as_pos_int(event_id)
+    if eid is None:
+        return None
+    with _db_lock:
+        row = db().execute("SELECT id, ts, kind, data FROM events WHERE id=?",
+                           (eid,)).fetchone()
+    if not row:
+        return None
+    return {"id": row[0], "ts": row[1], "kind": row[2], **json.loads(row[3])}
+
+
+def lineage(event_id, depth=8):
+    """Typed provenance: walk an event's `caused_by` parents up to `depth` hops.
+
+    HD-4. Answers "which recorded events does this one derive from" — the evidence
+    behind a step, not only "what happened". An event NAMES its parent with the
+    `caused_by` field (a positive event id), written through the one `publish`
+    choke point; the walk is POINT lookups (one row per hop), never a scan, and it
+    is read-only. `truncated_by` says why the walk stopped: `None` (root reached),
+    `depth` (still a parent past the cap), `cycle`, `missing` (parent pruned/absent),
+    `invalid` / `no-event` (bad input). Returns `{root, chain, depth, truncated_by}`,
+    newest-first in `chain` (the event, then its cause, then its cause's cause …).
+    """
+    eid = _as_pos_int(event_id)
+    if eid is None:
+        return {"root": None, "chain": [], "depth": 0,
+                "truncated_by": "invalid", "error": "a positive event id is required"}
+    try:
+        cap = max(0, min(int(depth if depth is not None else 8), 64))
+    except (TypeError, ValueError):
+        cap = 8
+    root = event_by_id(eid)
+    if root is None:
+        return {"root": eid, "chain": [], "depth": 0,
+                "truncated_by": "no-event", "error": "no event with that id"}
+    chain, seen, truncated_by = [root], {eid}, None
+    while len(chain) - 1 < cap:
+        pid = _as_pos_int(chain[-1].get("caused_by"))
+        if pid is None:
+            break
+        if pid in seen:
+            truncated_by = "cycle"
+            break
+        node = event_by_id(pid)
+        if node is None:
+            truncated_by = "missing"
+            break
+        chain.append(node)
+        seen.add(pid)
+    else:
+        # consumed exactly `cap` ancestors; a further parent means we truncated.
+        if _as_pos_int(chain[-1].get("caused_by")) is not None:
+            truncated_by = "depth"
+    return {"root": eid, "chain": chain, "depth": len(chain) - 1,
+            "truncated_by": truncated_by}

@@ -588,6 +588,16 @@ policy and purity are identical; `POST /api/sessions/<id>/counterfactual/chain`,
 are its surfaces. The chain is bounded at `counterfactual.CHAIN_MAX` (12) because each
 step is one replay.
 
+**Typed provenance (HD-4).** The event log records `caused_by` — the one TYPED edge
+between events: a child names the parent event it derives from (a `tool.result` names the
+`tool.call` that produced it), validated to a positive event id at the single `publish`
+choke point so a garbage value never becomes an un-walkable edge. `events.lineage(event_id,
+depth=8)` walks that edge UPWARD (point lookups, never a scan) and answers "which recorded
+events does this step derive from" — newest-first `chain` plus why the walk stopped
+(`truncated_by`: `None` / `depth` / `cycle` / `missing` / `no-event`). `GET
+/api/events/<id>/lineage` and `forge.py events --lineage ID` are its surfaces; the walk is
+read-only and needs no second store.
+
 `harness/modelcf.py` is the other half: replace ONE user message of the stored transcript
 (an observation or a nudge), re-issue one model call and compare the next action
 (`same-action` / `different-action`). Nothing executes, so this works on a failing turn

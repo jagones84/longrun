@@ -439,6 +439,7 @@ where those checkpoints live (default `data/setup`).
 | `runs trace RUN_ID` | `GET /api/runs/<id>/trace` |
 | `runs node RUN_ID '<json>'` | `POST /api/runs/<id>/graph/nodes` |
 | `events [--since N] [--limit N]` | `GET /api/events` |
+| `events --lineage ID [--depth N]` | `GET /api/events/<id>/lineage` (typed provenance chain) |
 | `feed` | `SSE /api/feed` (loopback tail, live) |
 | `status` | `GET /api/status` |
 | `self` / `selfcheck` | `GET /api/self` / `GET /api/selfcheck` |
@@ -706,6 +707,7 @@ are aliases of the same verbs.
 | GET | `/api/approvals` | `approvals ls` |
 | GET | `/api/approvals/<id>` | `approvals show` |
 | GET | `/api/events` | `events` |
+| GET | `/api/events/<id>/lineage` | `events --lineage ID` |
 | GET | `/api/agent/runs` | `runs ls` |
 | GET | `/api/agent/runs/<id>` | `runs show` |
 | GET | `/api/runs` | `runs summary` |
