@@ -2269,6 +2269,21 @@ def _starts_work(content):
     return bool(compact) and compact * 2 >= body
 
 
+def _is_placeholder(content):
+    """True when the message IS the harness's redacted-markup token (never a reply).
+
+    2026-12-01 (bug hunt, job J56): a teammate whose real answer was `NINE-OK` also
+    carried `REDACTED_DSML` — the neutral token `redact_dsml` writes where native
+    tool-call markup was stripped. The placeholder is not markup, so `_starts_work`
+    counted it as PROSE and `turn_reply(longest=True)` — which `jobs._best_reply`
+    uses — returned the 62-char placeholder as the job's result and delivered it
+    back to the dispatcher, in place of the teammate's real one-word answer. The
+    placeholder is the harness talking: exclude it exactly where markup is excluded.
+    """
+    from longrun.util.textkit import REDACTED_DSML
+    return str(content or "").strip() == REDACTED_DSML
+
+
 def turn_reply(messages, longest=False):
     """The prose reply of a TURN (`messages` already sliced to that turn).
 
@@ -2300,7 +2315,8 @@ def turn_reply(messages, longest=False):
         finish_i, fin = -1, ""
     if finish_i >= 0:
         contents = [str(m.get("content") or "").strip() for m in msgs[:finish_i]
-                    if not _starts_work(m.get("content"))] + [fin]
+                    if not _starts_work(m.get("content"))
+                    and not _is_placeholder(m.get("content"))] + [fin]
     else:
         # 2026-11-08: the round after a finish can itself be an ACTION
         # (`todo.update` bookkeeping, a `fs.read` the closure gate asked for) —
@@ -2308,7 +2324,8 @@ def turn_reply(messages, longest=False):
         # to raw JSON. Select PROSE only; when the turn produced none, the
         # declared finish is still the best answer it gave.
         contents = [str(m.get("content") or "").strip() for m in msgs
-                    if not _starts_work(m.get("content"))]
+                    if not _starts_work(m.get("content"))
+                    and not _is_placeholder(m.get("content"))]
     contents = [c for c in contents if c]
     if not contents:
         if declared:
@@ -2316,10 +2333,11 @@ def turn_reply(messages, longest=False):
         # no prose and no declared summary: show SOMETHING rather than nothing
         # (v303 pins this for a bare `{"action":"finish"}`) — but native tool-call
         # markup is never that something: the loop already executed it, so the
-        # turn has no answer and "" says so.
+        # turn has no answer and "" says so. The redacted-markup placeholder is the
+        # same thing in disguise (2026-12-01), so it is dropped here too.
         from longrun.util.textkit import is_tool_markup
         raw = [str(m.get("content") or "").strip() for m in msgs]
-        raw = [c for c in raw if c and not is_tool_markup(c)]
+        raw = [c for c in raw if c and not is_tool_markup(c) and not _is_placeholder(c)]
         return (raw or [""])[-1]
     return max(contents, key=len) if longest else contents[-1]
 
