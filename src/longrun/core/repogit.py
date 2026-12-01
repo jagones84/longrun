@@ -524,7 +524,7 @@ def _align(old, new):
 
     `longrun.tools.edits` owns the same aligner for the edit journal; the panel
     and the journal must not drift, so this imports that function instead of
-    growing a second one.
+    growing a second one. Changed rows also carry `has_l`/`has_r` for blank lines.
     """
     from longrun.tools.edits import rows as journal_rows
     return journal_rows(old, new)

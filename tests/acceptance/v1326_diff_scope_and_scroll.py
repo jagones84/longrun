@@ -117,6 +117,15 @@ check("diff: each single edit folds its long unchanged runs to `skip` rows",
       str([r["t"] for r in (one1.get("rows") or [])])[:120])
 check("diff: a two-line change never ships the whole 60-line file",
       len(one1.get("rows") or []) < 30, "rows=%d" % len(one1.get("rows") or []))
+blank_change = E.rows("first\n\nlast\n", "first\nreplacement\nlast\n")
+blank_row = next((r for r in blank_change if r.get("t") == "chg"), {})
+check("diff rows: a changed blank source line still owns its line number",
+      blank_row.get("l") == "" and blank_row.get("has_l") is True
+      and blank_row.get("has_r") is True, str(blank_row))
+uneven_change = E.rows("before\n", "after one\nafter two\n")
+check("diff rows: an unmatched replace row marks its missing side",
+      any(r.get("t") == "chg" and r.get("has_l") is False and r.get("has_r") is True
+          for r in uneven_change), str(uneven_change))
 
 # --- 3. the tool result carries the ref ----------------------------------------
 j = T._journal(KEY, f, "a\n", "a\nb\n", "modified")
@@ -154,6 +163,18 @@ check("ui: the stat click reads the ts the result painted",
 check("ui: one row renderer exists", "function _diffRowsHtml(rows)" in ui
       and ui.count("function _diffRowsHtml") == 1)
 check("ui: the rail draws a thumb", '<b class="dm-thumb">' in ui and ".dm-thumb" in ui)
+rail = body_of("_buildDiffMap", 7000)
+check("ui: the thumb height is viewport-based, not derived from visible rows",
+      "const thumbHeight =" in rail and "thumb.style.height = thumbHeight + \"%\";" in rail
+      and "const bottom = 100 * Math.max(" not in rail)
+check("ui: each diff side has a dedicated line-number gutter",
+      ".dnum" in ui and ".diffrow.r-add > .dr" in ui
+      and "oldLine" in body_of("_diffRowsHtml", 2200)
+      and "newLine" in body_of("_diffRowsHtml", 2200))
+check("ui: diff numbering advances through folded rows and respects missing sides",
+      "r.has_l" in body_of("_diffRowsHtml", 2200)
+      and "r.has_r" in body_of("_diffRowsHtml", 2200)
+      and "r.t === \"skip\"" in body_of("_diffRowsHtml", 2200))
 check("ui: the rail paints merged BANDS (add/del/chg), not one tick per row",
       "dm-band b-" in ui and "b-add" in ui and "b-del" in ui and "b-chg" in ui
       and "#diffMap .dm-band" in ui)

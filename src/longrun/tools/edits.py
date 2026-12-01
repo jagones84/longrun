@@ -216,7 +216,8 @@ def rows(a, b):
     """Aligned left/right rows from two texts (difflib opcodes).
 
     Public because the Source Control panel (`core/repogit.py`) renders git diffs
-    with the SAME row contract: one aligner, one `{t,l,r}` shape, one renderer.
+    with the SAME row contract: one aligner and renderer, with side-presence flags
+    on changed rows so blank source lines remain distinguishable from absent cells.
     """
     a_lines, b_lines = _lines(a), _lines(b)
     sm = difflib.SequenceMatcher(None, a_lines, b_lines)
@@ -228,8 +229,10 @@ def rows(a, b):
         elif tag == "replace":
             n = max(i2 - i1, j2 - j1)
             for k in range(n):
-                rows.append({"l": a_lines[i1 + k] if i1 + k < i2 else "",
-                             "r": b_lines[j1 + k] if j1 + k < j2 else "", "t": "chg"})
+                has_l, has_r = i1 + k < i2, j1 + k < j2
+                rows.append({"l": a_lines[i1 + k] if has_l else "",
+                             "r": b_lines[j1 + k] if has_r else "", "t": "chg",
+                             "has_l": has_l, "has_r": has_r})
         elif tag == "delete":
             for k in range(i1, i2):
                 rows.append({"l": a_lines[k], "r": "", "t": "del"})
@@ -681,4 +684,3 @@ def workspaces_artifacts(roots, limit=500, kind=None, query=None):
     return {"artifacts": shown, "count": len(rows), "kinds": _count_kinds(shown),
             "scope": "sessions", "workspaces": kept,
             "scanned": scanned, "capped": capped}
-
