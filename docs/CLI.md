@@ -597,6 +597,10 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `git push [--set-upstream] [--session SID] [--repo ROOT]` | `POST /api/git/push {set_upstream?}` |
 | `workspace show [--session SID]` | `GET /api/workspace` (the resolved folder + the global default) |
 | `workspace set PATH [--session SID]` | `POST /api/workspace {path}` (with `--session`: link to it; without: the global default) |
+| `fs ls [PATH] [--session SID]` / `fs dirs [PATH] [--session SID]` | `GET /api/fs/list` / `GET /api/fs/dirs` (the file tree's twin) |
+| `fs find TERM [--kind dir\|file\|any] [--limit N] [--session SID]` | `GET /api/fs/find` |
+| `fs read PATH [--session SID]` | `GET /api/fs/read` (text; binary files report `binary:true`) |
+| `fs write PATH [--content T] [--session SID]` | `POST /api/fs/write` (overwrite-only; no `--content` reads stdin; the editor dock's twin) |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -882,6 +886,11 @@ are aliases of the same verbs.
 | POST | `/api/git/sync` | `git sync` |
 | GET | `/api/workspace?session=` | `workspace show` |
 | POST | `/api/workspace` | `workspace set` |
+| GET | `/api/fs/list` | `fs ls` |
+| GET | `/api/fs/dirs` | `fs dirs` |
+| GET | `/api/fs/find` | `fs find` |
+| GET | `/api/fs/read` | `fs read` |
+| POST | `/api/fs/write` | `fs write` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |

@@ -66,6 +66,8 @@ Usage:
                   | git commit --message "…" | git amend [--message "…"] | git switch --name B [--create]
                   | git fetch|pull|push [--set-upstream]|sync [--session SID] [--repo ROOT]
   python3 forge.py workspace show [--session SID] | workspace set PATH [--session SID]
+  python3 forge.py fs ls|read|dirs [PATH] [--session SID] | fs find TERM [--kind K] [--limit N]
+                  | fs write PATH [--content T] [--session SID]
   python3 forge.py telegram status|setup <token>|pair <code>|unpair [chat-id]|reconnect|logout
   python3 forge.py index [status|build|search] | knowledge [status|notebooks|create|add|search|discover|import|research]
                           | research [ls|set|active] | embedding [models|active|set|add|remove|costs|cost-test]
@@ -467,6 +469,7 @@ ROUTES = {
     "api_embedding_models_post":    ("POST", "/api/embedding/models"),
     "api_eval_run":                 ("POST", "/api/eval/run"),
     "api_eval_tasks":               ("GET", "/api/eval/tasks"),
+    "api_fs_write":                 ("POST", "/api/fs/write"),
     "api_git_amend":                ("POST", "/api/git/amend"),
     "api_git_commit":               ("POST", "/api/git/commit"),
     "api_git_discard":              ("POST", "/api/git/discard"),
@@ -5657,6 +5660,63 @@ def cmd_workspace(args):
     print(json.dumps(req(*_route("api_workspace_post"), body), indent=2, ensure_ascii=False))
 
 
+def cmd_fs(args):
+    """Workspace file browser: list / find / dirs / read / write — the editor dock's twin.
+
+    v1466: the WebUI's file tree + editor dock drive `/api/fs/*`, but `forge.py` had
+    no verb — the operator's workspace files could only be browsed in the browser.
+    The read verbs are sandboxed to the same browse roots as the tree; `write` is
+    overwrite-only (never creates a file) and obeys the same hard-deny as the
+    `fs.write` tool (the `.env`, the policy overlay, the stores).
+    """
+    act = args.action
+    sid = getattr(args, "session", None)
+    if act in ("ls", "dirs"):
+        parts = []
+        if sid:
+            parts.append("session=" + _q(_resolve_session(sid)))
+        if getattr(args, "value", None):
+            parts.append("path=" + _q(args.value))
+        base = "/api/fs/list" if act == "ls" else "/api/fs/dirs"
+        print(json.dumps(req("GET", base + (("?" + "&".join(parts)) if parts else "")),
+                         indent=2, ensure_ascii=False))
+    elif act == "find":
+        if not getattr(args, "value", None):
+            print(json.dumps({"ok": False, "error": "fs find needs a search term"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        parts = ["q=" + _q(args.value)]
+        if sid:
+            parts.append("session=" + _q(_resolve_session(sid)))
+        if getattr(args, "kind", None):
+            parts.append("kind=" + _q(args.kind))
+        if getattr(args, "limit", None):
+            parts.append("limit=%d" % args.limit)
+        print(json.dumps(req("GET", "/api/fs/find?" + "&".join(parts)),
+                         indent=2, ensure_ascii=False))
+    elif act == "read":
+        if not getattr(args, "value", None):
+            print(json.dumps({"ok": False, "error": "fs read needs a path"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        parts = ["path=" + _q(args.value)]
+        if sid:
+            parts.append("session=" + _q(_resolve_session(sid)))
+        print(json.dumps(req("GET", "/api/fs/read?" + "&".join(parts)),
+                         indent=2, ensure_ascii=False))
+    else:  # write
+        if not getattr(args, "value", None):
+            print(json.dumps({"ok": False, "error": "fs write needs a path"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        content = sys.stdin.read() if getattr(args, "content", None) in (None, "-") \
+            else args.content
+        body = {"path": args.value, "content": content}
+        if sid:
+            body["session"] = _resolve_session(sid)
+        print(json.dumps(req(*_route("api_fs_write"), body), indent=2, ensure_ascii=False))
+
+
 def cmd_agents(args):
     if args.action == "ls":
         out = req(*_route("api_agents_tree"))
@@ -6785,6 +6845,13 @@ def _build_parser():
         p.add_argument("value", nargs="?", help="folder path (set)"); \
         p.add_argument("--session", help="link to this session (set); omit to set the global default"); \
         p.set_defaults(fn=cmd_workspace)
+    p = sub.add_parser("fs"); p.add_argument("action", choices=["ls", "find", "read", "dirs", "write"]); \
+        p.add_argument("value", nargs="?", help="path (ls/read/dirs/write) or search term (find)"); \
+        p.add_argument("--session", help="session id or agent id (AX)"); \
+        p.add_argument("--kind", choices=["dir", "file", "any"], help="find: filter by entry kind"); \
+        p.add_argument("--limit", type=int, help="find: max results (default 60)"); \
+        p.add_argument("--content", help="write: file text ('-' or omitted reads stdin)"); \
+        p.set_defaults(fn=cmd_fs)
     p = sub.add_parser("agents"); p.add_argument("action", choices=["ls", "new", "set", "rm"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)
