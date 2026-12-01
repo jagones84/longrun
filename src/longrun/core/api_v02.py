@@ -39,6 +39,7 @@ import time
 import uuid
 
 from longrun.util.dataio import as_int as _int
+from longrun.util.fswrite import write_text  # v1439: atomic editor Save
 from longrun.tools import approvals
 from longrun.interop import mcp
 from longrun.tools import registry
@@ -5472,8 +5473,9 @@ def fs_write(body) -> dict:
     try:
         from longrun.tools import matrix_guard
         with matrix_guard.NUCLEOUS_EXEC_LOCK:
-            with open(p, "w", encoding="utf-8") as f:
-                f.write(content)
+            # v1439: write ATOMICALLY — a crash mid-save must not corrupt the
+            # operator's own file (temp + os.replace).
+            write_text(p, content)
     except OSError as e:
         return {"error": str(e)}
     _journal_save(b.get("session"), p, before, content)
