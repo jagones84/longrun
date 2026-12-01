@@ -982,6 +982,27 @@ def cmd_progressguard(args):
     _emit(_pg, out, lambda o: not o.get("trapping"))
 
 
+def cmd_nums(args):
+    """Round 160 (arXiv:2611.38363, VeriLoop): number provenance — a stated number no logged source carries."""
+    from longrun.harness.checks import number_provenance as _np
+    doc = _load_doc(args, "nums FILE.json   # {text, sources:[...]}")
+    _emit(_np, _np.audit(doc), lambda o: o.get("verdict") == "clean")
+
+
+def cmd_silentedit(args):
+    """Round 161 (arXiv:2611.31586, SecondChance): silent edits — a file changed but never announced."""
+    from longrun.harness.checks import silent_edit as _se
+    doc = _load_doc(args, "silentedit FILE.json   # {tool_cards:[...], reply}")
+    _emit(_se, _se.audit(doc), lambda o: o.get("verdict") == "clean")
+
+
+def cmd_ruleport(args):
+    """Round 162 (arXiv:2611.38501, Solution Factory): rule port — source rules absent from a target set."""
+    from longrun.harness.checks import rule_port as _rp
+    doc = _load_doc(args, "ruleport FILE.json   # {source:[...], target:[...]}")
+    _emit(_rp, _rp.audit(doc), lambda o: o.get("verdict") == "in-sync")
+
+
 def cmd_harnesscov(args):
     """Round 171 (the survey *Agent Harness for LLM Agents*, ETCSLV): the coverage self-rating.
 
@@ -7047,6 +7068,18 @@ def _build_parser():
     p = sub.add_parser("docsguard",
                        help="resolve the tracked docs' links and anchors (local, no server)")
     p.set_defaults(fn=cmd_docsguard)
+    p = sub.add_parser("nums",
+                       help="number provenance: a stated number no logged source carries")
+    p.add_argument("file", nargs="?", help="JSON: {text, sources:[...]}")
+    p.set_defaults(fn=cmd_nums)
+    p = sub.add_parser("silentedit",
+                       help="silent edits: a file changed but never announced")
+    p.add_argument("file", nargs="?", help="JSON: {tool_cards:[...], reply}")
+    p.set_defaults(fn=cmd_silentedit)
+    p = sub.add_parser("ruleport",
+                       help="rule port: source rules absent from a target ruleset")
+    p.add_argument("file", nargs="?", help="JSON: {source:[...], target:[...]}")
+    p.set_defaults(fn=cmd_ruleport)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
