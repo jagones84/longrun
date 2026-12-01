@@ -563,6 +563,14 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `webhooks rm ID` | `DELETE /api/webhooks/<id>` |
 | `webhooks deliveries ID [--limit N]` | `GET /api/webhooks/<id>/deliveries` |
 | `webhooks rotate ID` | `POST /api/webhooks/<id>/rotate` |
+| `teams ls` | `GET /api/teams` |
+| `teams get TID` | `GET /api/teams/<id>` |
+| `teams new "name" [--symbol S] [--color C] [--description D]` | `POST /api/teams` |
+| `teams set TID [--name/--symbol/--color/--description/--regen]` | `POST /api/teams/<id>` |
+| `teams rm TID` | `DELETE /api/teams/<id>` |
+| `teams add TID --agent AX` / `teams remove TID --agent AX` | `POST /api/teams/<id>/members` |
+| `teams models TID [--lead M] [--member M] [--slots N]` | `POST /api/teams/<id>/models` |
+| `teams bulk TID reset\|compact\|drop-old-plans\|delete-sessions` | `POST /api/teams/<id>/<action>` |
 | `roles show --session SID` | `GET /api/roles?session=` |
 | `roles set --session SID [--text T]` | `POST /api/roles` (no `--text` reads stdin) |
 | `roles clear --session SID` | `POST /api/roles {text:""}` |
@@ -572,9 +580,14 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 (`SJ<n>`) are a different object: read them with `self.sj` or
 `GET /api/sessions/<sid>/sj`; they are never dispatched and die with the session.
 
+`teams …` is the **org chart** (`T<n>`, a named group of agents — JAG-339): the CLI twin of the
+Control deck's team panel. The per-paper safety-spec checker is a separate command, `teamsafety`.
+
 ```bash
 python3 forge.py agents ls
 python3 forge.py agents new "Docs Lead" --role "owns the docs site"
+python3 forge.py teams new "Docs Squad" --symbol "📚" --color "#6cf"
+python3 forge.py teams add T3 --agent A25
 python3 forge.py jobs new "ship the docs site" --to A25 --mode run
 python3 forge.py jobs run J12
 python3 forge.py routines new "check the feed" --agent A25 --every 3600
@@ -814,6 +827,11 @@ are aliases of the same verbs.
 | DELETE | `/api/webhooks/<id>` | `webhooks rm` |
 | GET | `/api/webhooks/<id>/deliveries` | `webhooks deliveries` |
 | POST | `/api/webhooks/<id>/rotate` | `webhooks rotate` |
+| GET | `/api/teams` | `teams ls` |
+| POST | `/api/teams` | `teams new` |
+| GET | `/api/teams/<id>` | `teams get` |
+| POST | `/api/teams/<id>` `/api/teams/<id>/members` `/api/teams/<id>/models` `/api/teams/<id>/<action>` | `teams set` / `teams add\|remove` / `teams models` / `teams bulk` |
+| DELETE | `/api/teams/<id>` | `teams rm` |
 | GET | `/api/roles?session=` | `roles show` |
 | POST | `/api/roles` | `roles set` / `roles clear` |
 | DELETE | `/api/roles?session=` | `roles reset` |

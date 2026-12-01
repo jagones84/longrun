@@ -48,6 +48,9 @@ Usage:
                           | routines run RID | routines enable|disable|rm RID
   python3 forge.py webhooks ls | webhooks new <id> --agent AX [--mode run|observe|triage] [--aim "scope"]
                           | webhooks rm <id> | webhooks deliveries <id> [--limit N] | webhooks rotate <id>
+  python3 forge.py teams ls | teams new "name" [--symbol S --color C] | teams get TID
+                          | teams add|remove TID --agent AX | teams models TID [--lead M --member M --slots N]
+                          | teams rm TID | teams bulk TID reset|compact|drop-old-plans|delete-sessions
   python3 forge.py market [ls|sources|status|installed] | market sync [--source S] [--wait]
                           | market remote <query> [--source S] | market import <source> <slug>
                           | market install <id> [--overwrite] | market rm <id> [--files]
@@ -502,6 +505,8 @@ ROUTES = {
     "api_tasks":                    ("GET", "/api/tasks"),
     "api_tasks_patch":              ("PATCH", "/api/tasks"),
     "api_tasks_post":               ("POST", "/api/tasks"),
+    "api_teams":                    ("GET", "/api/teams"),
+    "api_teams_post":               ("POST", "/api/teams"),
     "api_tools":                    ("GET", "/api/tools"),
     "api_tools_call":               ("POST", "/api/tools/call"),
     "api_tools_cancel":             ("POST", "/api/tools/cancel"),
@@ -4099,10 +4104,10 @@ def cmd_instructions(args):
     _emit(instruction_audit, out, lambda o: o["verdict"] == "clean")
 
 
-def cmd_teams(args):
+def cmd_teamsafety(args):
     """Round 113 (arXiv:2611.17820): the safety lead + published safety specs audit."""
     from longrun.harness.checks import team_safety
-    doc = _load_doc(args, "teams audit FILE.json")
+    doc = _load_doc(args, "teamsafety audit FILE.json")
     out = team_safety.audit(doc)
     out["brief"] = team_safety.brief(doc)
     _emit(team_safety, out, lambda o: o["verdict"] == "covered")
@@ -5544,6 +5549,91 @@ def cmd_webhooks(args):
                          indent=2, ensure_ascii=False))
 
 
+def cmd_teams(args):
+    """Teams (a group of agents, JAG-339) — the Control deck's org-chart panel, from the CLI.
+
+    v1459: the deck manages team membership / models / team-wide bulk actions over
+    `/api/teams*` (served by `orchestrate/orchestration._teams`), but `forge.py` had no
+    verb for the object. The per-paper safety checker that used to own the name `teams`
+    is renamed `teamsafety` so the operator-facing object keeps the obvious name.
+    """
+    if args.action == "ls":
+        print(json.dumps(req(*_route("api_teams")), indent=2, ensure_ascii=False))
+    elif args.action == "get":
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "teams get needs a team id"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        print(json.dumps(req("GET", "/api/teams/" + args.value), indent=2, ensure_ascii=False))
+    elif args.action == "new":
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "teams new needs a name"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body = {"name": args.value}
+        for key, val in (("symbol", getattr(args, "symbol", None)),
+                         ("color", getattr(args, "color", None)),
+                         ("description", getattr(args, "description", None))):
+            if val:
+                body[key] = val
+        print(json.dumps(req(*_route("api_teams_post"), body), indent=2, ensure_ascii=False))
+    elif args.action == "set":
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "teams set needs a team id"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body = {}
+        for key, val in (("name", getattr(args, "name", None)),
+                         ("symbol", getattr(args, "symbol", None)),
+                         ("color", getattr(args, "color", None)),
+                         ("description", getattr(args, "description", None))):
+            if val:
+                body[key] = val
+        if getattr(args, "regen", False):
+            body["regenerate_icon"] = True
+        print(json.dumps(req("POST", "/api/teams/" + args.value, body),
+                         indent=2, ensure_ascii=False))
+    elif args.action == "rm":
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "teams rm needs a team id"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        print(json.dumps(req("DELETE", "/api/teams/" + args.value), indent=2, ensure_ascii=False))
+    elif args.action in ("add", "remove"):
+        if not args.value or not getattr(args, "agent", None):
+            print(json.dumps({"ok": False, "error": "teams %s needs a team id and --agent"
+                              % args.action}, ensure_ascii=False))
+            sys.exit(2)
+        body = {"agent": args.agent}
+        if args.action == "remove":
+            body["action"] = "remove"
+        print(json.dumps(req("POST", "/api/teams/" + args.value + "/members", body),
+                         indent=2, ensure_ascii=False))
+    elif args.action == "models":
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "teams models needs a team id"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body = {}
+        for key, val in (("lead_model", getattr(args, "lead", None)),
+                         ("member_model", getattr(args, "member", None)),
+                         ("local_slots", getattr(args, "slots", None))):
+            if val is not None:
+                body[key] = val
+        print(json.dumps(req("POST", "/api/teams/" + args.value + "/models", body),
+                         indent=2, ensure_ascii=False))
+    elif args.action == "bulk":
+        if not args.value or getattr(args, "extra", None) not in _TEAM_BULK:
+            print(json.dumps({"ok": False, "error": "teams bulk needs a team id and one of "
+                              + ", ".join(_TEAM_BULK)}, ensure_ascii=False))
+            sys.exit(2)
+        print(json.dumps(req("POST", "/api/teams/" + args.value + "/" + args.extra, {}),
+                         indent=2, ensure_ascii=False))
+
+
+_TEAM_BULK = ("reset", "compact", "drop-old-plans", "delete-sessions")
+
+
 def cmd_jobs(args):
     if args.action == "ls":
         out = req(*_route("api_jobs"))
@@ -6317,9 +6407,9 @@ def _build_parser():
     p = sub.add_parser("instructions"); p.add_argument("action", choices=["audit"]); \
         p.add_argument("file", nargs="?", help="JSON: {text, cards}"); \
         p.set_defaults(fn=cmd_instructions)
-    p = sub.add_parser("teams"); p.add_argument("action", choices=["audit"]); \
+    p = sub.add_parser("teamsafety"); p.add_argument("action", choices=["audit"]); \
         p.add_argument("file", nargs="?", help="JSON: coordinator, members, safety_lead, safety_doc, jobs"); \
-        p.set_defaults(fn=cmd_teams)
+        p.set_defaults(fn=cmd_teamsafety)
     p = sub.add_parser("toolgraph"); p.add_argument("action", choices=["build", "feedback"]); \
         p.add_argument("file", nargs="?", help="JSON: catalog + transitions + probes (+ goal/candidate)"); \
         p.set_defaults(fn=cmd_toolgraph)
@@ -6442,6 +6532,14 @@ def _build_parser():
         p.add_argument("--match-any", help="comma-separated substrings; any match delivers"); \
         p.add_argument("--disabled", action="store_true", help="create the inlet paused"); \
         p.add_argument("--limit", type=int, default=20, help="deliveries to list"); p.set_defaults(fn=cmd_webhooks)
+    p = sub.add_parser("teams"); p.add_argument("action", choices=["ls", "get", "new", "set", "rm", "add", "remove", "models", "bulk"]); \
+        p.add_argument("value", nargs="?", help="team id (or the name for `new`)"); \
+        p.add_argument("--name"); p.add_argument("--symbol"); p.add_argument("--color"); p.add_argument("--description"); \
+        p.add_argument("--regen", action="store_true", help="regenerate the team icon"); \
+        p.add_argument("--agent", help="A<number> or session id (add/remove)"); \
+        p.add_argument("--lead", help="lead model (models)"); p.add_argument("--member", help="member model (models)"); \
+        p.add_argument("--slots", type=int, help="local slots N (models)"); \
+        p.add_argument("extra", nargs="?", help="bulk action: reset|compact|drop-old-plans|delete-sessions"); p.set_defaults(fn=cmd_teams)
     p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--to"); p.add_argument("--blocked-by"); \
         p.add_argument("--agents"); p.add_argument("--coordinator"); p.add_argument("--mode"); \

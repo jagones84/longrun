@@ -46,12 +46,18 @@ for rf in ROUTE_FILES:
     server += read(*rf) + "\n"
 
 exact = set(re.findall(r'path\s*==\s*"([^"]+)"', server))
-# orchestration.py matches via _is(path, base) == exact-or-subpath
-exact |= set(re.findall(r'_is\(\s*path\s*,\s*"([^"]+)"', server))
+# orchestration.py matches via _is(path, base) == exact-or-subpath. So every `_is`
+# base is BOTH an exact route and a served PREFIX `base + "/"` (see
+# orchestration._is: `path == base or path.startswith(base + "/")`). Adding only the
+# exact form left a CLI sub-path reached purely through `_is` (e.g. /api/teams/<id>)
+# falsely reported dead — the prefix half was missing.
+_is_bases = set(re.findall(r'_is\(\s*path\s*,\s*"([^"]+)"', server))
+exact |= _is_bases
 # api_v02.py matches `path in ("/mcp", "/api/mcp")` tuple form
 for tup in re.findall(r'path\s+in\s*\(([^)]+)\)', server):
     exact |= set(re.findall(r'"([^"]+)"', tup))
 prefixes = set(re.findall(r'path\.startswith\(\s*"([^"]+)"', server))
+prefixes |= {b + "/" for b in _is_bases}
 # dynamic sub-paths: "/api/x/" + var  and  "/api/x/%s" % var
 dyn = set(re.findall(r'"/api/[^"]*/"\s*\+', server))
 dyn |= set(re.findall(r'"/api/[^"]*/%s"', server))
