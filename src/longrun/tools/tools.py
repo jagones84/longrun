@@ -2308,6 +2308,28 @@ def _self(args, run_id):
                          "a proof must RESOLVE to a real acceptance test, "
                          "`/api/tools` carries the rule names and their proofs"),
             }
+            # v1433: the terminal (`tools ls`, v1430/v1431) names the staged undeclared
+            # arguments; the AGENT saw only the COUNT. Add the top ones in a SHORT form
+            # (tool + the wrong argument) so the self-report says WHAT the model keeps
+            # getting wrong, not just how many. Every staged key starts with
+            # `unknown argument '<name>'` (only the "unknown" kind is staged).
+            try:
+                _ua = _rep.get("unknown_args") or {}
+                if _ua:
+                    import re as _re
+                    _mp = _re.compile(r"^([^:]+):unknown_arg:[^']*'([^']+)'")
+                    _top = []
+                    for _k in sorted(_ua, key=lambda j: -int((_ua[j] or {}).get("n") or 0)):
+                        _m = _mp.match(str(_k))
+                        if _m:
+                            _top.append("%s %r x%s" % (_m.group(1), _m.group(2),
+                                                       int((_ua[_k] or {}).get("n") or 0)))
+                        if len(_top) >= 3:
+                            break
+                    if _top:
+                        info["policy"]["unknown_args_top"] = _top
+            except Exception:  # noqa: BLE001 — a self-report must never fail on this
+                pass
             _inv = _rep.get("invalid_rules") or []
             if _inv:
                 print("WARNING: %d guardrail regex(es) do NOT compile — a broken deny "
