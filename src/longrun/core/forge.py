@@ -55,6 +55,8 @@ Usage:
                           | market remote <query> [--source S] | market import <source> <slug>
                           | market install <id> [--overwrite] | market rm <id> [--files]
   python3 forge.py roles show|set|clear|reset --session SID_OR_AX
+  python3 forge.py goal show --session SID_OR_AX | goal start --session SID --objective "…"
+                          | goal pause|resume|edit|verify|delete --session SID [--note/--model/--judge]
   python3 forge.py telegram status|setup <token>|pair <code>|unpair [chat-id]|reconnect|logout
   python3 forge.py index [status|build|search] | knowledge [status|notebooks|create|add|search|discover|import|research]
                           | research [ls|set|active] | embedding [models|active|set|add|remove|costs|cost-test]
@@ -454,6 +456,7 @@ ROUTES = {
     "api_embedding_models_post":    ("POST", "/api/embedding/models"),
     "api_eval_run":                 ("POST", "/api/eval/run"),
     "api_eval_tasks":               ("GET", "/api/eval/tasks"),
+    "api_goal_post":                ("POST", "/api/goal"),
     "api_jobs":                     ("GET", "/api/jobs"),
     "api_jobs_post":                ("POST", "/api/jobs"),
     "api_jobs_wake":                ("POST", "/api/jobs/wake"),
@@ -5427,6 +5430,30 @@ def cmd_roles(args):
         print(json.dumps(req("DELETE", "/api/roles?session=" + _q(sid)), indent=2))
 
 
+def cmd_goal(args):
+    """The durable goal behind `/goal` (G-1) — the Active-goal bar's twin.
+
+    v1461: the WebUI grew an Active-goal bar over `GET`/`POST /api/goal`, but the CLI
+    had no verb for it, so a durable goal could not be started, paused, resumed or
+    verified from the terminal. One backend (`plan/goal.py`), one contract.
+    """
+    if not args.session:
+        print(json.dumps({"ok": False, "error": "goal needs --session"}, ensure_ascii=False))
+        sys.exit(2)
+    sid = _resolve_session(args.session)
+    if args.action == "show":
+        print(json.dumps(req("GET", "/api/goal?session=" + _q(sid)), indent=2, ensure_ascii=False))
+        return
+    body = {"session": sid, "action": args.action}
+    for key, val in (("objective", getattr(args, "objective", None)),
+                     ("note", getattr(args, "note", None)),
+                     ("model", getattr(args, "model", None)),
+                     ("judge", getattr(args, "judge", None))):
+        if val:
+            body[key] = val
+    print(json.dumps(req(*_route("api_goal_post"), body), indent=2, ensure_ascii=False))
+
+
 def cmd_agents(args):
     if args.action == "ls":
         out = req(*_route("api_agents_tree"))
@@ -6520,6 +6547,11 @@ def _build_parser():
     p = sub.add_parser("roles"); p.add_argument("action", choices=["show", "set", "clear", "reset"]); \
         p.add_argument("--session", required=True, help="session id or agent id (AX)"); \
         p.add_argument("--text", help="role text ('-' or omitted reads stdin)"); p.set_defaults(fn=cmd_roles)
+    p = sub.add_parser("goal"); p.add_argument("action", choices=["show", "start", "pause", "resume", "edit", "verify", "delete"]); \
+        p.add_argument("--session", required=True, help="session id or agent id (AX)"); \
+        p.add_argument("--objective", help="the goal text (start/edit)"); p.add_argument("--note", help="pause note"); \
+        p.add_argument("--model", help="model for resume/verify"); p.add_argument("--judge", help="judge model for verify"); \
+        p.set_defaults(fn=cmd_goal)
     p = sub.add_parser("agents"); p.add_argument("action", choices=["ls", "new", "set", "rm"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)

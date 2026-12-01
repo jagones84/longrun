@@ -575,6 +575,10 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `roles set --session SID [--text T]` | `POST /api/roles` (no `--text` reads stdin) |
 | `roles clear --session SID` | `POST /api/roles {text:""}` |
 | `roles reset --session SID` | `DELETE /api/roles?session=` |
+| `goal show --session SID` | `GET /api/goal?session=` (the Active-goal bar's twin) |
+| `goal start --session SID --objective "…"` | `POST /api/goal {action:start}` |
+| `goal pause SID` / `goal resume SID` / `goal delete SID` | `POST /api/goal {action:pause\|resume\|delete}` |
+| `goal edit SID --objective "…"` / `goal verify SID [--model M] [--judge J]` | `POST /api/goal {action:edit\|verify}` |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -835,6 +839,8 @@ are aliases of the same verbs.
 | GET | `/api/roles?session=` | `roles show` |
 | POST | `/api/roles` | `roles set` / `roles clear` |
 | DELETE | `/api/roles?session=` | `roles reset` |
+| GET | `/api/goal?session=` | `goal show` |
+| POST | `/api/goal` | `goal start` / `pause` / `resume` / `edit` / `verify` / `delete` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |
