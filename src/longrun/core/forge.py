@@ -55,6 +55,8 @@ Usage:
                           | market remote <query> [--source S] | market import <source> <slug>
                           | market install <id> [--overwrite] | market rm <id> [--files]
   python3 forge.py roles show|set|clear|reset --session SID_OR_AX
+  python3 forge.py rules show|audit [--session SID] | rules save --scope global|project [--content T]
+                          | rules apply PATH [--on|--off] [--session SID]
   python3 forge.py goal show --session SID_OR_AX | goal start --session SID --objective "…"
                           | goal pause|resume|edit|verify|delete --session SID [--note/--model/--judge]
   python3 forge.py costs [show|refresh|reset] [--session SID] [--tail N]
@@ -504,6 +506,7 @@ ROUTES = {
     "api_routines_post":            ("POST", "/api/routines"),
     "api_routing":                  ("GET", "/api/routing"),
     "api_routing_post":             ("POST", "/api/routing"),
+    "api_rules_post":               ("POST", "/api/rules"),
     "api_runs":                     ("GET", "/api/runs"),
     "api_sessions":                 ("GET", "/api/sessions"),
     "api_sessions_post":            ("POST", "/api/sessions"),
@@ -5434,6 +5437,46 @@ def cmd_roles(args):
         print(json.dumps(req("DELETE", "/api/roles?session=" + _q(sid)), indent=2))
 
 
+def cmd_rules(args):
+    """The operator's rules (global + project) + the read-only rules doctor.
+
+    v1463: `GET /api/rules?session=` (the state PLUS the embedded read-only `audit`)
+    and `POST /api/rules` (`rules_save`: save rule text, or flip one file's
+    always-apply switch) drive the WebUI Rules panel, but the CLI had no verb, so the
+    rules doctor and a rules save needed a browser.
+    """
+    if args.action in ("show", "audit"):
+        qs = ""
+        if getattr(args, "session", None):
+            qs = "?session=" + _q(_resolve_session(args.session))
+        out = req("GET", "/api/rules" + qs)
+        if args.action == "audit":
+            print(json.dumps(out.get("audit") or {}, indent=2, ensure_ascii=False))
+        else:
+            print(json.dumps(out, indent=2, ensure_ascii=False))
+    elif args.action == "save":
+        if getattr(args, "scope", None) not in ("global", "project"):
+            print(json.dumps({"ok": False, "error": "rules save needs --scope global|project"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        content = sys.stdin.read() if getattr(args, "content", None) in (None, "-") \
+            else args.content
+        body = {"scope": args.scope, "content": content}
+        if getattr(args, "session", None):
+            body["session"] = _resolve_session(args.session)
+        print(json.dumps(req(*_route("api_rules_post"), body), indent=2, ensure_ascii=False))
+    elif args.action == "apply":
+        if not getattr(args, "value", None) or bool(args.on) == bool(args.off):
+            print(json.dumps({"ok": False, "error":
+                              "rules apply PATH needs --on or --off (exactly one)"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body = {"path": args.value, "always_apply": bool(args.on)}
+        if getattr(args, "session", None):
+            body["session"] = _resolve_session(args.session)
+        print(json.dumps(req(*_route("api_rules_post"), body), indent=2, ensure_ascii=False))
+
+
 def cmd_goal(args):
     """The durable goal behind `/goal` (G-1) — the Active-goal bar's twin.
 
@@ -6592,6 +6635,13 @@ def _build_parser():
     p = sub.add_parser("roles"); p.add_argument("action", choices=["show", "set", "clear", "reset"]); \
         p.add_argument("--session", required=True, help="session id or agent id (AX)"); \
         p.add_argument("--text", help="role text ('-' or omitted reads stdin)"); p.set_defaults(fn=cmd_roles)
+    p = sub.add_parser("rules"); p.add_argument("action", choices=["show", "audit", "save", "apply"]); \
+        p.add_argument("--session", help="session id or agent id (AX)"); \
+        p.add_argument("value", nargs="?", help="rule file path (apply)"); \
+        p.add_argument("--scope", choices=["global", "project"], help="save target"); \
+        p.add_argument("--content", help="rule text ('-' or omitted reads stdin)"); \
+        p.add_argument("--on", action="store_true"); p.add_argument("--off", action="store_true"); \
+        p.set_defaults(fn=cmd_rules)
     p = sub.add_parser("goal"); p.add_argument("action", choices=["show", "start", "pause", "resume", "edit", "verify", "delete"]); \
         p.add_argument("--session", required=True, help="session id or agent id (AX)"); \
         p.add_argument("--objective", help="the goal text (start/edit)"); p.add_argument("--note", help="pause note"); \
