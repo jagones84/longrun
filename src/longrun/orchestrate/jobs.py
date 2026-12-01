@@ -12,8 +12,8 @@ mode:
 
 Execution reuses the normal per-session turn machinery (``server.chat_stream_gen``),
 so each agent turn is a real, persisted turn with its own task list. Independent agents
-of the same dependency wave run in parallel threads; the next wave waits for the
-previous one — this is Longrun's "several agents working together", and it is safe
+are scheduled by DEPENDENCY (`_schedule`): a worker starts the instant its own
+dependencies are done, up to ``jobs.max_parallel_subjobs`` at once (0 = unlimited) — this is Longrun's "several agents working together", and it is safe
 because turns serialise per session, never globally.
 
 Storage: ``LONGRUN_JOBS_FILE`` (default ``data/jobs.json``).
@@ -25,6 +25,7 @@ import time
 import uuid
 
 from longrun.util.dag import blockers_state as _dag_blockers_state
+from longrun.util.dag import ready as _dag_ready          # per-node readiness (parity)
 from longrun.util.dag import waves  # noqa: F401 — shared DAG helper (was local, JAG-533)
 from longrun.util import paths
 from longrun.model import context_limits as ctx_limits
@@ -56,6 +57,11 @@ _JOBS_DEFAULTS = {
     # Hard ceiling on minted subjobs for one job (a runaway org must not
     # explode a single dispatch).
     "max_subjobs": 64,
+    # Orchestration parity: how many WORKERS of one job may run at once. 0 =
+    # unlimited (the pre-parity behaviour: every ready worker starts together).
+    # Recommend ~4 on a single-GPU host so a wide job cannot thrash the router;
+    # mirrors the Session-Job cap (`config/subagents.yaml` max_parallel).
+    "max_parallel_subjobs": 0,
 }
 
 
@@ -74,6 +80,7 @@ def config():
             continue
     out["subjob_depth"] = max(1, min(int(out["subjob_depth"]), 6))
     out["max_subjobs"] = max(1, min(int(out["max_subjobs"]), 512))
+    out["max_parallel_subjobs"] = max(0, min(int(out["max_parallel_subjobs"]), 512))
     return out
 
 
@@ -1490,32 +1497,13 @@ class JobRegistry:
             self._seed_coordinator_plan(
                 sessions.get(coord) if _coord_mode else None, jid, subs, roster)
 
-            for wave in waves(list(sessions.keys()), deps):
-                threads = []
-                for aid in wave:
-                    if _skip_coord_work and aid == coord:
-                        continue
-                    sid = sessions.get(aid)
-                    if not sid:
-                        continue
-                    sub = next((s for s in subs.values() if s["agent"] == aid), None)
-                    mine = ((sub or {}).get("assignment")
-                            or (self._assignment_for(plan, aid) if plan else "")
-                            # The AIM is always a usable brief: a non-coordinator
-                            # job (a detached dispatch) has no plan, and a plan that
-                            # carried no readable line for this agent (2026-11-08)
-                            # must not leave the worker with an empty assignment.
-                            or aim_of(job))
-                    msg = self._delegation_msg(jid, sender_label, sub, aim_of(job), mine)
-                    t = threading.Thread(
-                        target=self._one,
-                        args=(jid, aid, sid, msg, roster.get(aid, {}).get("model"),
-                              (sub or {}).get("id"), sender_label),
-                        daemon=True)
-                    t.start()
-                    threads.append(t)
-                for t in threads:
-                    t.join()
+            # Dependency-driven scheduling (orchestration parity, mirrors the
+            # Session-Job scheduler in `session_jobs.run`): a worker starts the
+            # instant ITS OWN dependencies are done — NOT when its whole `waves()`
+            # group finished. The old per-wave barrier (`waves` + `t.join()`) made
+            # an independent subjob wait for unrelated siblings in the same wave.
+            self._schedule(jid, job, deps, sessions, subs, plan, coord,
+                           _skip_coord_work, sender_label, roster)
 
             # v943: the failed list is the JOB's verdict, not the coordinator's.
             # It used to be computed INSIDE the coordinator branch, so a
@@ -1684,8 +1672,126 @@ class JobRegistry:
             return ""
 
 
+    def _schedule(self, jid, job, deps, sessions, subs, plan, coord,
+                  skip_coord, sender_label, roster):
+        """Dependency-driven worker scheduler (orchestration parity).
+
+        Starts each worker the instant every dependency IT declared is `done` —
+        not when its whole `waves()` group finished (the old per-wave barrier made
+        an independent subjob wait for unrelated siblings). It fails a worker whose
+        dependency FAILED (never an infinite wait) and honours
+        `jobs.max_parallel_subjobs` (0 = unlimited). Mirrors the Session-Job
+        scheduler (`longrun.agent.session_jobs.run`) on the SAME `longrun.util.dag`
+        primitives, so both job engines share one graph library.
+
+        `deps` is agent-id keyed. Writes subjob rows via `_sub_update`; the caller
+        reads those rows afterwards (the run tail is unchanged).
+        """
+        order = [a for a in (job.get("agents") or []) if a in sessions]
+        runnable = [a for a in order if not (skip_coord and a == coord)]
+        # D1: pre-satisfy the skipped coordinator, missing agents, and any dep id
+        # that is not a runnable worker — a dep OUTSIDE the scheduled set never
+        # blocks, exactly like the old wave model (a dep not in `items` was free).
+        done = (set(sessions) - set(runnable)) \
+            | {d for ds in deps.values() for d in ds if d not in runnable}
+        failed = set()
+        cap = self._parallel_cap(len(runnable))
+
+        def _sub_of(aid):
+            return next((s for s in subs.values() if s.get("agent") == aid), None)
+
+        def _fail(aid, reason):
+            sub = _sub_of(aid)
+            if sub:
+                self._sub_update(jid, sub["id"],
+                                 {"status": "failed", "error": reason,
+                                  "ended": round(time.time(), 3)})
+
+        running = []        # [(thread, aid)] in launch order
+        while True:
+            # (a) fail every pending worker whose dependency FAILED.
+            for aid in [a for a in runnable if a not in done and a not in failed]:
+                bad = [d for d in (deps.get(aid) or []) if d in failed]
+                if bad:
+                    failed.add(aid)
+                    _fail(aid, "dependency failed: %s" % ", ".join(bad))
+            pending = [a for a in runnable if a not in done and a not in failed]
+            # (b) the ready set: deps all `done` (the shared dag primitive), minus
+            # any worker already in flight (a running worker is still `pending`).
+            _in_flight = {aid for _, aid in running}
+            ready = [a for a in _dag_ready(pending, deps, done) if a not in _in_flight]
+            if not ready and not running:
+                if not pending:
+                    break
+                # A dependency that can never be satisfied (a cycle the plan should
+                # not produce): break it loudly instead of hanging.
+                aid = pending[0]
+                failed.add(aid)
+                _fail(aid, "dependency never satisfied")
+                continue
+            # (c) start ready workers while a slot is free.
+            for aid in ready:
+                if len(running) >= cap:
+                    break
+                sub = _sub_of(aid)
+                mine = ((sub or {}).get("assignment")
+                        or (self._assignment_for(plan, aid) if plan else "")
+                        # The AIM is always a usable brief: a non-coordinator job
+                        # (a detached dispatch) has no plan, and a plan that carried
+                        # no readable line for this agent must not leave it empty.
+                        or aim_of(job))
+                msg = self._delegation_msg(jid, sender_label, sub, aim_of(job), mine,
+                                           self._ancestry(aid))
+                t = threading.Thread(
+                    target=self._one,
+                    args=(jid, aid, sessions.get(aid), msg,
+                          roster.get(aid, {}).get("model"), (sub or {}).get("id"),
+                          sender_label),
+                    daemon=True)
+                t.start()
+                running.append((t, aid))
+            if not running:
+                continue
+            # (d) join ONE finished worker; classify it from its subjob row.
+            t, aid = running.pop(0)
+            t.join()
+            sub = _sub_of(aid) or {}
+            row = ((self.get(jid) or {}).get("subjobs") or {}).get(sub.get("id")) or {}
+            if row.get("status") == "done":
+                done.add(aid)
+            else:
+                failed.add(aid)
+
     @staticmethod
-    def _delegation_msg(jid, by_label, sub, aim, mine):
+    def _parallel_cap(n):
+        """`jobs.max_parallel_subjobs` (0 = unlimited), never below 1."""
+        try:
+            cap = int(config().get("max_parallel_subjobs") or 0)
+        except Exception:  # noqa: BLE001 — a broken config means "unlimited"
+            cap = 0
+        return cap if cap > 0 else max(1, int(n))
+
+    @staticmethod
+    def _ancestry(agent_id):
+        """The reporting line of `agent_id` ("AX → AY → …", bounded), or "".
+
+        Derived from the EXISTING org chart (`AgentRegistry.chain_of_command`), so a
+        worker brief names the chain of command / "why" with no new state.
+        """
+        try:
+            from longrun.agent import agents as _agents_mod
+            chain = [str(a) for a in
+                     (_agents_mod.REGISTRY.chain_of_command(agent_id) or []) if a]
+        except Exception:  # noqa: BLE001 — the org chart is an extra, never required
+            return ""
+        if len(chain) < 2:
+            return ""
+        if len(chain) > 3:
+            chain = chain[:3] + ["…"]
+        return " → ".join(chain)
+
+    @staticmethod
+    def _delegation_msg(jid, by_label, sub, aim, mine, ancestry=""):
         """The message a worker receives for a delegated subjob (JAG-322/330/331).
 
         JAG-331: a subjob is WORK TO DO, not a paragraph to write. The old text ended
@@ -1707,7 +1813,13 @@ class JobRegistry:
         dep_note = ""
         if (sub or {}).get("deps"):
             dep_note = "\nWaits for (already completed): %s." % ", ".join(sub["deps"])
-        return ("%s\nAim: %s%s\n\nYour assignment (yours only):\n%s\n\n"
+        # O-2 (orchestration parity): name the reporting line / "why" so a worker
+        # sees the chain of command behind its slice, not just the task title.
+        why = ""
+        if ancestry:
+            why = ("\nReporting line: %s.\nWhy: this subjob serves the team aim above; "
+                   "the assignment below is your slice of it." % ancestry)
+        return ("%s\nAim: %s%s%s\n\nYour assignment (yours only):\n%s\n\n"
                 "DO this now, end to end. You HAVE tools: use them to inspect the "
                 "workspace, read/write files and run shell commands, and consult skills "
                 "with the `skills` tool when one helps (skills{action:'search'|'list'}). "
@@ -1717,7 +1829,7 @@ class JobRegistry:
                 "End your report with a line `STATUS: DONE` (or `STATUS: BLOCKED: <why>` "
                 "if you truly cannot finish).\n"
                 "Rules: do NOT spawn subagents; do NOT do the other agents' parts."
-                % (head, aim, dep_note, mine))
+                % (head, aim, dep_note, why, mine))
 
     @staticmethod
     def _announce_delegation(coord_sid, jid, roster, subs):
