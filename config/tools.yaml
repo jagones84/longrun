@@ -353,6 +353,15 @@ turn_verify:
 # model call by the v2 loop; a breach ends the run with termination="budget".
 budget:
   max_tokens_per_run: 0
+  # Daily MONEY hard stop, PER AGENT (its session's priced ledger since local
+  # midnight). 0 = off (today's behaviour). When an agent's spend reaches the cap
+  # the harness runs no further turn/run for it until the next day: the headless
+  # v2 loop stops with termination="budget", and a job/routine turn is refused
+  # (the job fails loudly). Ported from Paperclip's per-agent budget hard stop.
+  max_usd_per_day: 0
+  # Warn fraction (0-1): emitted as `agent.budget_warning` when spend crosses
+  # this share of the cap, before the stop fires.
+  warn_pct: 0.8
 
 # ---- best-of-N + rank (JAG-132) ---------------------------------------------
 # Test-time compute: per uno step non banale campiona N candidati e sceglie il
