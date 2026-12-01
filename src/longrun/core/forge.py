@@ -61,6 +61,10 @@ Usage:
                           | goal pause|resume|edit|verify|delete --session SID [--note/--model/--judge]
   python3 forge.py costs [show|refresh|reset] [--session SID] [--tail N]
   python3 forge.py artifacts [--session SID] [--kind K] [--q TEXT] [--scope journal|workspace|sessions] [--limit N]
+  python3 forge.py git repos|status|diff|log|branches|tags [--session SID] [--repo ROOT] [--path F] [--staged] [--sha SHA] [--limit N]
+                  | git stage|discard PATHS... [--session SID] [--repo ROOT] [--unstage]
+                  | git commit --message "…" | git amend [--message "…"] | git switch --name B [--create]
+                  | git fetch|pull|push [--set-upstream]|sync [--session SID] [--repo ROOT]
   python3 forge.py telegram status|setup <token>|pair <code>|unpair [chat-id]|reconnect|logout
   python3 forge.py index [status|build|search] | knowledge [status|notebooks|create|add|search|discover|import|research]
                           | research [ls|set|active] | embedding [models|active|set|add|remove|costs|cost-test]
@@ -462,6 +466,15 @@ ROUTES = {
     "api_embedding_models_post":    ("POST", "/api/embedding/models"),
     "api_eval_run":                 ("POST", "/api/eval/run"),
     "api_eval_tasks":               ("GET", "/api/eval/tasks"),
+    "api_git_amend":                ("POST", "/api/git/amend"),
+    "api_git_commit":               ("POST", "/api/git/commit"),
+    "api_git_discard":              ("POST", "/api/git/discard"),
+    "api_git_fetch":                ("POST", "/api/git/fetch"),
+    "api_git_pull":                 ("POST", "/api/git/pull"),
+    "api_git_push":                 ("POST", "/api/git/push"),
+    "api_git_stage":                ("POST", "/api/git/stage"),
+    "api_git_switch":               ("POST", "/api/git/switch"),
+    "api_git_sync":                 ("POST", "/api/git/sync"),
     "api_goal_post":                ("POST", "/api/goal"),
     "api_jobs":                     ("GET", "/api/jobs"),
     "api_jobs_post":                ("POST", "/api/jobs"),
@@ -5542,6 +5555,80 @@ def cmd_artifacts(args):
                      indent=2, ensure_ascii=False))
 
 
+_GIT_READ = {"repos": "/api/git/repos", "status": "/api/git/status",
+             "diff": "/api/git/diff", "log": "/api/git/log",
+             "branches": "/api/git/branches", "tags": "/api/git/tags"}
+_GIT_WRITE = {"stage": "api_git_stage", "discard": "api_git_discard",
+              "commit": "api_git_commit", "amend": "api_git_amend",
+              "switch": "api_git_switch", "fetch": "api_git_fetch",
+              "pull": "api_git_pull", "push": "api_git_push", "sync": "api_git_sync"}
+
+
+def cmd_git(args):
+    """Source Control: repos/status/diff/log + the write verbs — the panel's twin.
+
+    v1464: the WebUI's Source Control panel drives `/api/git/*` (status, staging,
+    commit/amend, branch switch, fetch/pull/push/sync), but `forge.py` had no verb
+    for it, so a commit, a discard or a branch switch still needed a browser. Like
+    the panel, this never talks to git itself — `core/repogit.py` owns every
+    subprocess — and the routes are operator-only (`shell.exec` cannot reach
+    `/api/git`). `--repo` is the root `git repos` returns; the server fences it to
+    the session workspace.
+    """
+    act = args.action
+    if act in _GIT_READ:
+        parts = []
+        if getattr(args, "session", None):
+            parts.append("session=" + _q(_resolve_session(args.session)))
+        if getattr(args, "repo", None):
+            parts.append("repo=" + _q(args.repo))
+        if act == "diff":
+            if getattr(args, "path", None):
+                parts.append("path=" + _q(args.path))
+            if getattr(args, "staged", False):
+                parts.append("staged=1")
+            if getattr(args, "sha", None):
+                parts.append("sha=" + _q(args.sha))
+        if act in ("log", "tags") and getattr(args, "limit", None):
+            parts.append("limit=%d" % args.limit)
+        url = _GIT_READ[act] + (("?" + "&".join(parts)) if parts else "")
+        print(json.dumps(req("GET", url), indent=2, ensure_ascii=False))
+        return
+    body = {}
+    if getattr(args, "session", None):
+        body["session"] = _resolve_session(args.session)
+    if getattr(args, "repo", None):
+        body["repo"] = args.repo
+    if act in ("stage", "discard"):
+        if not getattr(args, "paths", None):
+            print(json.dumps({"ok": False, "error": "git %s needs one or more paths" % act},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["paths"] = args.paths
+        if act == "stage" and getattr(args, "unstage", False):
+            body["unstage"] = True
+    elif act == "commit":
+        if not getattr(args, "message", None):
+            print(json.dumps({"ok": False, "error": "git commit needs a message"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["message"] = args.message
+    elif act == "amend":
+        if getattr(args, "message", None):
+            body["message"] = args.message
+    elif act == "switch":
+        if not getattr(args, "name", None):
+            print(json.dumps({"ok": False, "error": "git switch needs a branch name"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["name"] = args.name
+        if getattr(args, "create", False):
+            body["create"] = True
+    elif act == "push" and getattr(args, "set_upstream", False):
+        body["set_upstream"] = True
+    print(json.dumps(req(*_route(_GIT_WRITE[act]), body), indent=2, ensure_ascii=False))
+
+
 def cmd_agents(args):
     if args.action == "ls":
         out = req(*_route("api_agents_tree"))
@@ -6655,6 +6742,17 @@ def _build_parser():
         p.add_argument("--scope", choices=["journal", "workspace", "sessions"]); \
         p.add_argument("--workspace"); p.add_argument("--limit", type=int); \
         p.set_defaults(fn=cmd_artifacts)
+    p = sub.add_parser("git"); p.add_argument("action", choices=["repos", "status", "diff", "log", "branches", "tags", "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync"]); \
+        p.add_argument("paths", nargs="*", help="paths to stage/discard"); \
+        p.add_argument("--session", help="session id or agent id (AX)"); \
+        p.add_argument("--repo", help="the repository root (from `git repos`)"); \
+        p.add_argument("--path", help="one file (diff)"); p.add_argument("--staged", action="store_true"); \
+        p.add_argument("--sha", help="one commit (diff)"); p.add_argument("--limit", type=int, help="log/tags window"); \
+        p.add_argument("--message", help="commit/amend message"); p.add_argument("--name", help="branch name (switch)"); \
+        p.add_argument("--create", action="store_true", help="create the branch (switch)"); \
+        p.add_argument("--unstage", action="store_true", help="take paths back out (stage)"); \
+        p.add_argument("--set-upstream", action="store_true", help="publish a new branch (push)"); \
+        p.set_defaults(fn=cmd_git)
     p = sub.add_parser("agents"); p.add_argument("action", choices=["ls", "new", "set", "rm"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)

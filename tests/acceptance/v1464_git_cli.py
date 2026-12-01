@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""v1464 — `forge.py git`: the Source Control panel's twin, from the CLI.
+
+The WebUI's Source Control panel drives `/api/git/*`: the read verbs (`repos`,
+`status`, `diff`, `log`, `branches`, `tags`) and the write verbs (`stage`/`discard`,
+`commit`/`amend`, `switch`, `fetch`/`pull`/`push`/`sync`). `core/repogit.py` owns every
+git subprocess (the panel never talks to git), and the routes are operator-only
+(`shell.exec` cannot reach `/api/git`). The CLI had no verb for any of them — the sixth
+twin-parity hole in the sweep (webhooks → teams → goal → costs/artifacts → rules → git),
+so a commit, a discard or a branch switch still needed a browser.
+
+Pins:
+  A  `cmd_git` round-trips every read + write verb with `forge.req` stubbed — the exact
+     (method, path, body), including the query shape and the URL-encoded `--repo`
+  B  the guard family: `stage`/`discard` with no paths, `commit` with no message and
+     `switch` with no name are exit 2 and make NO request
+  C  the LIVE parser declares the actions and flags and routes to `cmd_git`
+  D  the nine POST routes are declared once in `forge.ROUTES` (ADR-0006) and served by
+     api_v02 under the same method
+  E  the usage docstring documents `git`; docs/CLI.md lists the verbs + the §3 rows
+
+Deterministic: `req` is stubbed, no server, no model, no network.
+Run: python3 tests/acceptance/v1464_git_cli.py
+"""
+import contextlib
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_tmp = tempfile.mkdtemp(prefix="sf-1464-")
+os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(_tmp, "sessions")
+os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(_tmp, "cfg")
+os.makedirs(os.environ["LONGRUN_SESSIONS_DIR"], exist_ok=True)
+os.makedirs(os.environ["LONGRUN_CONFIG_DIR"], exist_ok=True)
+sys.path.insert(0, os.path.join(REPO, "src"))
+
+from longrun.core import forge  # noqa: E402
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name
+          + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
+
+
+class Args:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+def run(args, routes=None):
+    routes = routes or {}
+    calls = []
+
+    def fake_req(method, path, body=None, **kw):
+        calls.append({"method": method, "path": path, "body": body})
+        return routes.get((method, path), {"ok": True})
+
+    out = io.StringIO()
+    code = 0
+    old = forge.req
+    forge.req = fake_req
+    try:
+        with contextlib.redirect_stdout(out):
+            forge.cmd_git(args)
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+    finally:
+        forge.req = old
+    return out.getvalue(), code, calls
+
+
+def call_of(calls, method, path):
+    for c in calls:
+        if c["method"] == method and c["path"] == path:
+            return c
+    return None
+
+
+def one(calls):
+    return calls[0] if calls else {}
+
+
+# ------------------------------------------------ A: the read verbs ----
+o, code, calls = run(Args(action="status", session="s1"))
+check("A1 `status --session` GETs /api/git/status?session=",
+      one(calls).get("method") == "GET" and one(calls).get("path") == "/api/git/status?session=s1",
+      calls)
+
+o, code, calls = run(Args(action="repos", session="s1", repo="/w/repo"))
+check("A2 `repos --repo` URL-encodes the repo root in the query",
+      one(calls).get("path") == "/api/git/repos?session=s1&repo=%2Fw%2Frepo", calls)
+
+o, code, calls = run(Args(action="diff", session="s1", repo=None,
+                          path="src/a.py", staged=True, sha=None))
+check("A3 `diff --path --staged` builds path= + staged=1",
+      one(calls).get("path") == "/api/git/diff?session=s1&path=src%2Fa.py&staged=1", calls)
+
+o, code, calls = run(Args(action="diff", session="s1", repo=None,
+                          path=None, staged=False, sha="abc123"))
+check("A4 `diff --sha` builds sha=",
+      one(calls).get("path") == "/api/git/diff?session=s1&sha=abc123", calls)
+
+o, code, calls = run(Args(action="log", session="s1", repo=None, limit=7))
+check("A5 `log --limit` builds limit=",
+      one(calls).get("path") == "/api/git/log?session=s1&limit=7", calls)
+
+o, code, calls = run(Args(action="branches", session=None, repo=None))
+check("A6 `branches` with no session hits the bare route",
+      one(calls).get("path") == "/api/git/branches", calls)
+
+o, code, calls = run(Args(action="tags", session="s1", repo=None, limit=3))
+check("A7 `tags --limit` builds limit=",
+      one(calls).get("path") == "/api/git/tags?session=s1&limit=3", calls)
+
+# ------------------------------------------------ A: the write verbs ----
+o, code, calls = run(Args(action="stage", session="s1", repo=None, paths=["a.py", "b.py"]))
+b = one(calls).get("body") or {}
+check("A8 `stage PATHS...` POSTs {session, paths}",
+      one(calls).get("method") == "POST" and one(calls).get("path") == "/api/git/stage"
+      and b == {"session": "s1", "paths": ["a.py", "b.py"]}, (calls, b))
+
+o, code, calls = run(Args(action="stage", session="s1", repo=None, paths=["a.py"], unstage=True))
+b = one(calls).get("body") or {}
+check("A9 `stage --unstage` adds {unstage:true}",
+      b.get("unstage") is True and b.get("paths") == ["a.py"], b)
+
+o, code, calls = run(Args(action="discard", session="s1", repo="/r", paths=["c.py"]))
+b = one(calls).get("body") or {}
+check("A10 `discard PATHS --repo` POSTs {session, repo, paths}",
+      one(calls).get("path") == "/api/git/discard"
+      and b == {"session": "s1", "repo": "/r", "paths": ["c.py"]}, b)
+
+o, code, calls = run(Args(action="commit", session="s1", repo=None, message="feat: x"))
+b = one(calls).get("body") or {}
+check("A11 `commit --message` POSTs {session, message}",
+      one(calls).get("path") == "/api/git/commit" and b == {"session": "s1", "message": "feat: x"},
+      b)
+
+o, code, calls = run(Args(action="amend", session="s1", repo=None, message=None))
+b = one(calls).get("body") or {}
+check("A12 `amend` with no message POSTs just {session}",
+      one(calls).get("path") == "/api/git/amend" and b == {"session": "s1"}, b)
+
+o, code, calls = run(Args(action="switch", session="s1", repo=None, name="dev", create=True))
+b = one(calls).get("body") or {}
+check("A13 `switch --name --create` POSTs {session, name, create:true}",
+      one(calls).get("path") == "/api/git/switch"
+      and b == {"session": "s1", "name": "dev", "create": True}, b)
+
+for verb, route in (("fetch", "/api/git/fetch"), ("pull", "/api/git/pull"),
+                    ("sync", "/api/git/sync")):
+    o, code, calls = run(Args(action=verb, session="s1", repo=None))
+    check("A14 `%s` POSTs the bare %s" % (verb, route),
+          one(calls).get("method") == "POST" and one(calls).get("path") == route, calls)
+
+o, code, calls = run(Args(action="push", session="s1", repo=None, set_upstream=True))
+b = one(calls).get("body") or {}
+check("A15 `push --set-upstream` adds {set_upstream:true}",
+      one(calls).get("path") == "/api/git/push" and b.get("set_upstream") is True, b)
+
+o, code, calls = run(Args(action="push", session="s1", repo=None, set_upstream=False))
+b = one(calls).get("body") or {}
+check("A16 `push` without --set-upstream sends no flag",
+      "set_upstream" not in b, b)
+
+# ------------------------------------------------- B: the guard family ----
+for act in ("stage", "discard"):
+    o, code, calls = run(Args(action=act, session="s1", repo=None, paths=[]))
+    check("B1 `%s` with no paths exits 2 and makes no request" % act,
+          code == 2 and not calls and "error" in o, (code, calls, o[:80]))
+
+o, code, calls = run(Args(action="commit", session="s1", repo=None, message=None))
+check("B2 `commit` with no message exits 2 and makes no request",
+      code == 2 and not calls and "error" in o, (code, calls, o[:80]))
+
+o, code, calls = run(Args(action="switch", session="s1", repo=None, name=None))
+check("B3 `switch` with no name exits 2 and makes no request",
+      code == 2 and not calls and "error" in o, (code, calls, o[:80]))
+
+# ------------------------------------------------------ C: the live parser ----
+parser = forge._build_parser()
+_sub = next(a for a in parser._actions if hasattr(a, "choices") and a.choices)
+choices = _sub.choices
+check("C1 the `git` subcommand exists", "git" in choices)
+
+WRITE_ACTS = {"stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync"}
+READ_ACTS = {"repos", "status", "diff", "log", "branches", "tags"}
+
+if "git" in choices:
+    gp = choices["git"]
+    acts = set()
+    for a in gp._actions:
+        if a.choices and not a.option_strings:
+            acts = set(a.choices)
+    check("C2 git actions are the read + write verbs",
+          acts == READ_ACTS | WRITE_ACTS, acts)
+    opts = {o for a in gp._actions for o in a.option_strings}
+    check("C3 the flag set is complete",
+          {"--session", "--repo", "--path", "--staged", "--sha", "--limit", "--message",
+           "--name", "--create", "--unstage", "--set-upstream"} <= opts, opts)
+
+ns = parser.parse_args(["git", "stage", "a.py", "b.py", "--session", "s1"])
+check("C4 the parser routes `git stage PATHS... [opts]` to cmd_git",
+      ns.fn is forge.cmd_git and ns.action == "stage" and ns.paths == ["a.py", "b.py"]
+      and ns.session == "s1", ns)
+
+ns = parser.parse_args(["git", "commit", "--message", "hi"])
+check("C4b the parser routes `git commit --message` to cmd_git (no paths needed)",
+      ns.fn is forge.cmd_git and ns.action == "commit" and ns.message == "hi" and ns.paths == [],
+      ns)
+
+ns = parser.parse_args(["git", "push", "--set-upstream", "--session", "s1"])
+check("C5 the parser routes `git push --set-upstream` to cmd_git",
+      ns.fn is forge.cmd_git and ns.action == "push" and ns.set_upstream and ns.session == "s1",
+      ns)
+
+# ------------------------------------------------ D: declared once + served ----
+_DECLARED = {
+    "api_git_stage": ("POST", "/api/git/stage"),
+    "api_git_discard": ("POST", "/api/git/discard"),
+    "api_git_commit": ("POST", "/api/git/commit"),
+    "api_git_amend": ("POST", "/api/git/amend"),
+    "api_git_switch": ("POST", "/api/git/switch"),
+    "api_git_fetch": ("POST", "/api/git/fetch"),
+    "api_git_pull": ("POST", "/api/git/pull"),
+    "api_git_push": ("POST", "/api/git/push"),
+    "api_git_sync": ("POST", "/api/git/sync"),
+}
+check("D1 the nine write routes are declared once (ADR-0006)",
+      all(forge.ROUTES.get(k) == v for k, v in _DECLARED.items()),
+      [k for k, v in _DECLARED.items() if forge.ROUTES.get(k) != v])
+
+api_src = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
+               encoding="utf-8").read()
+_served = re.findall(r'path == "(/api/git/[a-z]+)"', api_src)
+check("D2 api_v02 serves the git GET + POST routes",
+      all(("/api/git/" + v) in _served for v in
+          ("repos", "status", "diff", "log", "branches", "tags",
+           "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync")),
+      sorted(set(_served)))
+
+# ------------------------------------------------- E: documented --------
+usage = forge.__doc__ or ""
+check("E1 the usage block documents the `git` subcommand",
+      re.search(r"\bgit repos\b", usage) is not None)
+
+cli_doc = open(os.path.join(REPO, "docs", "CLI.md"), encoding="utf-8").read()
+check("E2 docs/CLI.md lists the git verbs",
+      all(v in cli_doc for v in ("git status", "git commit", "git switch", "git sync")))
+check("E3 docs/CLI.md §3 lists the git routes",
+      "| GET | `/api/git/status` |" in cli_doc and "| POST | `/api/git/commit` |" in cli_doc)
+
+print("---")
+ok = sum(results)
+print("%d/%d PASS" % (ok, len(results)))
+sys.exit(0 if ok == len(results) else 1)
