@@ -160,8 +160,12 @@ check("events_since(limit) keeps the NEWEST rows",
 check("feed_gen caps the backlog", "events_since(since, limit=FEED_REPLAY_MAX)" in s)
 
 # -------------------------------------- JAG-500: tree <-> tab highlight sync
+# v1481 folded the row into the shared `treeRowNode` builder (one anatomy for the
+# tree and its search), so the sync key now lives there; the FILE row still hands
+# it its real path. Same contract, one assignment site.
 check("editor tree rows carry their path as the sync key",
-      "row.dataset.path = f.path;" in ed)
+      "row.dataset.path = path;" in ed
+      and 'treeRowNode("file", f.name, f.path, { depth })' in ed)
 check("one sync function drives the tree highlight from the active tab",
       "function syncTreeActive()" in ed
       and 'r.classList.toggle("active", !!want && r.dataset.path === want)' in ed

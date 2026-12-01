@@ -135,9 +135,19 @@ const STYLE = `
 #editorDock .ed-tree{width:150px}
 }
 #editorDock .ed-main{flex:1;min-width:0;display:flex;flex-direction:column}
-#editorDock .ed-trow{cursor:pointer;padding:2px 4px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#editorDock .ed-trow{cursor:pointer;padding:2px 4px;border-radius:5px;white-space:nowrap;
+  display:flex;align-items:center;gap:5px}
 #editorDock .ed-trow:hover{background:var(--hover,rgba(255,255,255,.045))}
 #editorDock .ed-trow.active{background:var(--sel,rgba(207,138,74,.16))}
+/* v1481: one row anatomy — twisty, drawn icon, name; the name owns the ellipsis. */
+#editorDock .ed-tw{flex:0 0 9px;color:var(--dim,#9aa1ae);font-size:9px;text-align:center}
+#editorDock .ed-ic{flex:0 0 14px;display:flex;align-items:center;justify-content:center;color:var(--dim,#9aa1ae)}
+#editorDock .ed-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v1481: the ONE create affordance of the tree — a single naming row, no button. */
+#editorDock .ed-newname{width:100%;box-sizing:border-box;margin:0 0 6px;padding:3px 6px;
+  font-family:var(--mono,ui-monospace,monospace);font-size:11px;background:var(--panel2,#171b23);color:var(--txt,#e7e9ee);
+  border:1px solid var(--acc,#cf8a4a);border-radius:6px;outline:none}
+#editorDock .ed-newname[hidden]{display:none}
 #editorDock .ed-host{flex:1;min-height:0;overflow:auto}
 #editorDock .ed-host.hidden{display:none}
 #editorDock .ed-preview{flex:1;min-height:0;overflow:auto;padding:12px;line-height:1.5}
@@ -221,6 +231,7 @@ function buildDock() {
         </span></div>
       <div class="ed-hrow">
         <button class="ed-files ghost" title="show/hide the file tree">🗂</button>
+        <button class="ed-newdir ghost" title="new folder" aria-label="new folder">＋</button>
         <button class="ed-expand ghost" title="expand every loaded folder" aria-label="expand all folders">⊞</button>
         <button class="ed-collapse ghost" title="collapse every folder" aria-label="collapse all folders">⊟</button>
         <button class="ed-refresh ghost" title="reload the tree">↻</button>
@@ -228,7 +239,7 @@ function buildDock() {
       </div>
     </div>
     <div class="ed-body">
-      <div class="ed-tree"><input class="ed-search" placeholder="🔍 jump to a file…" autocomplete="off" aria-label="search files in the workspace"><div class="ed-hits"></div></div>
+      <div class="ed-tree"><input class="ed-newname" placeholder="folder name ⏎ · Esc" autocomplete="off" aria-label="new folder name" hidden><input class="ed-search" placeholder="🔍 jump to a file…" autocomplete="off" aria-label="search files in the workspace"><div class="ed-hits"></div></div>
       <div class="ed-tree-resize" title="drag to resize the file tree"></div>
       <div class="ed-main">
         <div class="ed-tabs"></div>
@@ -278,13 +289,9 @@ function buildDock() {
   state.search = bindSearch(searchInput, state.treeHits, {
     kind: "file",
     empty: "no file matches",
-    render: (hit, i, active) => {
-      const row = document.createElement("div");
-      row.className = "ed-trow" + (active ? " hl" : "");
-      row.textContent = (hit.dir ? "📁 " : "📄 ") + (hit.rel || hit.name);
-      row.title = hit.path;
-      return row;
-    },
+    render: (hit, i, active) =>
+      treeRowNode(hit.dir ? "folder" : "file", hit.rel || hit.name, hit.path,
+                  { cls: active ? "hl" : "" }),
     onResults: () => treeClear(),          // the flat hits replace the tree rows
     onPick: (hit) => {
       searchInput.value = ""; state.search.clear();
@@ -305,6 +312,13 @@ function buildDock() {
   dock.querySelector(".ed-refresh").onclick = () => refreshAll();
   dock.querySelector(".ed-expand").onclick = () => expandAll();
   dock.querySelector(".ed-collapse").onclick = () => collapseAll();
+  // v1481: the tree's ONE create affordance (＋), Enter/Esc in its naming row.
+  state.treeNew = dock.querySelector(".ed-newname");
+  dock.querySelector(".ed-newdir").onclick = () => treeNewToggle();
+  state.treeNew.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); treeNewDir(); }
+    else if (e.key === "Escape") { e.stopPropagation(); treeNewToggle(); }
+  });
 
   // JAG-159: drop a file from the OS into the dock -> open it as a temp tab.
   dock.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; dock.classList.add("ed-drop"); });
@@ -662,7 +676,8 @@ function treeClear() {
   const box = state.treeEl;
   if (!box) return;
   Array.from(box.children).forEach((c) => {
-    if (c.classList.contains("ed-search") || c.classList.contains("ed-hits")) return;
+    if (c.classList.contains("ed-search") || c.classList.contains("ed-hits")
+        || c.classList.contains("ed-newname")) return;
     c.remove();
   });
 }
@@ -676,18 +691,71 @@ function setTreeMsg(text) {
   box.appendChild(m);
 }
 
+/* v1481: ONE tree row — twisty (folders), drawn icon, name. The icon vocabulary
+   is the shell's (`window.uiIcon`: folder/file), so the tree, both pickers and
+   the rest of the app draw the same glyphs. Shared by the tree and its search. */
+function treeRowNode(kind, label, path, opts) {
+  const o = opts || {};
+  const row = document.createElement("div");
+  row.className = "ed-trow" + (o.cls ? " " + o.cls : "");
+  const tw = document.createElement("span");
+  tw.className = "ed-tw";
+  tw.textContent = o.dir ? "▸" : "";
+  const ic = document.createElement("span");
+  ic.className = "ed-ic";
+  ic.innerHTML = window.uiIcon ? window.uiIcon(kind) : "";
+  const nm = document.createElement("span");
+  nm.className = "ed-nm";
+  nm.textContent = label;
+  row.appendChild(tw); row.appendChild(ic); row.appendChild(nm);
+  if (o.depth) row.style.paddingLeft = (4 + o.depth * 12) + "px";
+  if (path) { row.title = path; row.dataset.path = path; }
+  if (o.dir) { row.dataset.dir = "1"; row.dataset.depth = String(o.depth || 0); }
+  return row;
+}
+
+/* v1481: the tree's ONE create affordance — ＋ reveals a naming row; Enter makes
+   the folder in the session workspace, Esc cancels. Then the tree reloads and the
+   new row is revealed, so creating and finding it are one action. */
+function treeNewToggle() {
+  const inp = state.treeNew;
+  if (!inp) return;
+  // The tree pane may be collapsed: reveal it first, or the naming row would be
+  // typed into an invisible pane.
+  if (state.treeEl && state.treeEl.hidden) {
+    state.treeEl.hidden = false;
+    localStorage.setItem("sf_ed_tree", "1");
+  }
+  inp.hidden = !inp.hidden;
+  if (!inp.hidden) { inp.value = ""; inp.focus(); }
+}
+async function treeNewDir() {
+  const inp = state.treeNew;
+  if (!inp) return;
+  const name = (inp.value || "").trim();
+  if (!name) { setStatus("type a folder name"); inp.focus(); return; }
+  const parent = String(state.root || "").replace(/\/+$/, "");
+  if (!parent) { setStatus("workspace unknown — reload the tree"); return; }
+  const d = await jpost("/api/fs/mkdir", { path: parent, name: name, session: SESSION() }).catch(() => null);
+  if (!d || d.error) { setStatus("create failed: " + ((d && d.error) || "no reply")); return; }
+  inp.hidden = true; inp.value = "";
+  // An active search owns the pane (loadTree refuses to repaint under it), so the
+  // new row could not be revealed: clear the query first.
+  if (state.searchInput && state.searchInput.value.trim()) {
+    state.searchInput.value = "";
+    if (state.search) state.search.clear();
+    if (state.treeHits) state.treeHits.innerHTML = "";
+  }
+  await loadTree();
+  setStatus("created " + d.path);
+  revealInTree(d.path);
+}
+
 function renderTree(container, d, depth) {
   (d.dirs || []).forEach((dir) => {
-    const row = document.createElement("div");
-    row.className = "ed-trow";
-    row.style.paddingLeft = (4 + depth * 12) + "px";
-    row.textContent = "▸ 📁 " + dir.name;
+    const row = treeRowNode("folder", dir.name, dir.path, { dir: true, depth });
     // JAG-503: folder rows carry their identity too, so `revealInTree` can walk
     // the ancestors of a file opened from a hyperlink and expand them one by one.
-    row.title = dir.path;
-    row.dataset.path = dir.path;
-    row.dataset.dir = "1";
-    row.dataset.depth = String(depth);
     const kids = document.createElement("div");
     kids.hidden = true;
     row.onclick = () => { toggleDir(row, kids, dir, depth); };
@@ -695,12 +763,7 @@ function renderTree(container, d, depth) {
     container.appendChild(kids);
   });
   (d.files || []).forEach((f) => {
-    const row = document.createElement("div");
-    row.className = "ed-trow";
-    row.style.paddingLeft = (16 + depth * 12) + "px";
-    row.textContent = "📄 " + f.name;
-    row.title = f.path;
-    row.dataset.path = f.path;                                  // JAG-500: row <-> tab sync key
+    const row = treeRowNode("file", f.name, f.path, { depth });
     if (f.path === activePath()) row.classList.add("active");   // JAG-500: reflect the open file
     row.onclick = () => open(f.path);
     row.oncontextmenu = (e) => { e.preventDefault(); showTreeMenu(e.clientX, e.clientY, f.path); };
@@ -713,7 +776,8 @@ function renderTree(container, d, depth) {
    descend level by level instead of giving up on a collapsed folder. */
 async function toggleDir(row, kids, dir, depth) {
   kids.hidden = !kids.hidden;
-  row.textContent = (kids.hidden ? "▸" : "▾") + " 📁 " + dir.name;
+  const tw = row.querySelector(".ed-tw");
+  if (tw) tw.textContent = kids.hidden ? "▸" : "▾";
   if (kids.hidden || kids.dataset.loaded === "1") return;
   kids.dataset.loaded = "1";
   const sid = localStorage.getItem("sf_session") || "";
@@ -728,7 +792,8 @@ async function toggleDir(row, kids, dir, depth) {
    panels. Expand walks the rendered levels in passes (bounded: a deep repo must
    never freeze the dock); collapse is instant and keeps what was loaded. */
 function _dirName(row) {
-  return String(row.textContent || "").replace(/^[▸▾]\s*📁\s*/, "");
+  const nm = row && row.querySelector ? row.querySelector(".ed-nm") : null;
+  return nm ? nm.textContent : "";
 }
 function collapseAll() {
   if (!state.treeEl) return;
@@ -736,7 +801,8 @@ function collapseAll() {
     const kids = row.nextElementSibling;
     if (kids && !kids.hidden) {
       kids.hidden = true;
-      row.textContent = "▸ 📁 " + _dirName(row);
+      const tw = row.querySelector(".ed-tw");
+      if (tw) tw.textContent = "▸";
     }
   });
   setStatus("folders collapsed");
@@ -1370,7 +1436,7 @@ async function revealInTree(path, opts) {
     // last resort: a row whose label ends with the basename (never a folder row)
     const base = basename(path);
     hit = Array.from(state.treeEl.querySelectorAll(".ed-trow"))
-      .find((r) => r.dataset.dir !== "1" && r.textContent.trim().endsWith(base)) || null;
+      .find((r) => r.dataset.dir !== "1" && _dirName(r).endsWith(base)) || null;
   }
   if (hit) {
     hit.scrollIntoView({ block: "center" });
