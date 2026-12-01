@@ -58,9 +58,9 @@ check("A4 a routine row's right-click offers its own three controls",
 check("A5 the org chart node keeps its right-click actions",
       "n.oncontextmenu = (ev) => { ev.preventDefault();" in ORBIT
       and "this.menu(ev, this.bySid[n.dataset.sid])" in ORBIT)
-check("A6 the constellation task, job pill and subjob pill all answer a right-click",
+check("A6 the constellation task, job pill and subjob pill answer a right-click with the ONE gather menu",
       ORBIT.count('addEventListener("contextmenu"') >= 3
-      and 'data-cx="task"' in ORBIT and 'data-cx="job"' in ORBIT and 'data-cx="sub"' in ORBIT)
+      and ORBIT.count("gatherMenu(ev, window.__orbitApp") >= 3)
 
 # ---- B: the menu reaches what it names -----------------------------------------
 check("B1 org ▸ Constellation SHOWS the constellation in a single-panel frame",
@@ -68,11 +68,13 @@ check("B1 org ▸ Constellation SHOWS the constellation in a single-panel frame"
 check("B2 the org tooltip does not promise a preview the guest cannot show",
       "click = select this agent" in ORBIT
       and 'classList.contains("embed-panel")' in ORBIT)
-check("B3 job ▸ open coordinator travels (the same onOpenAgent as the row)",
-      'data-jmenu="go"' in ORBIT and "this.onOpenAgent(coord)" in ORBIT)
-check("B4 constellation ▸ select selects without travelling",
-      "this.tac.onFocus = (a) => { if (a) this.focusAgentSession(a.session); };" in ORBIT
-      and "if (this.onFocus) this.onFocus(agent)" in ORBIT)
+check("B3 job ▸ Open in Sessions travels (the coordinator, via the ONE gather menu)",
+      "openJobMenu(ev, jid, canRun){" in ORBIT
+      and "gatherMenu(ev, app, { agent: ca, id: jid, extra: extra })" in ORBIT)
+check("B4 a constellation node SELECTS the other panel without travelling (silent)",
+      "this.tac.onFocus = (a) => { if (a) this.selectAgentSession(a.session); };" in ORBIT
+      and "if (this.onFocus) this.onFocus(agent)" in ORBIT
+      and "selectAgentSession(sid){" in ORBIT)
 
 # ---- C: the hosted deck tells the host which panel it shows --------------------
 check("C1 applyView announces a real panel change, and only a real one",
