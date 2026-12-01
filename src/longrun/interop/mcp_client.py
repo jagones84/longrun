@@ -48,6 +48,7 @@ import time
 
 from longrun.util import osutil
 from longrun.util.dataio import read_yaml
+from longrun.util.fswrite import write_json  # v1442: atomic local MCP config
 from longrun.tools import registry
 
 REPO = registry.REPO
@@ -639,13 +640,19 @@ def _load_local_doc():
 
 
 def _save_local_doc(doc):
-    """Persist the user document to the gitignored local JSON, mcpServers form."""
+    """Persist the user document to the gitignored local JSON, mcpServers form.
+
+    v1442: written ATOMICALLY (unique temp + ``os.replace``). This is the
+    operator's per-machine MCP client config (installed servers + env_files),
+    reached from the Settings panel, the marketplace install and the CLI — not a
+    regenerable cache. The old truncating in-place ``open(..., "w")`` could be
+    left empty by a crash between the truncate and the flush, losing every
+    installed server.
+    """
     payload = {"mcpServers": _clients_to_servers(doc.get("clients") or {})}
     if doc.get("env_files"):
         payload["env_files"] = doc["env_files"]
-    os.makedirs(os.path.dirname(CONFIG_LOCAL_JSON_PATH), exist_ok=True)
-    with open(CONFIG_LOCAL_JSON_PATH, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, ensure_ascii=False)
+    write_json(CONFIG_LOCAL_JSON_PATH, payload, indent=2, ensure_ascii=False)
     return CONFIG_LOCAL_JSON_PATH
 
 
