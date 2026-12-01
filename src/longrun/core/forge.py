@@ -65,6 +65,7 @@ Usage:
                   | git stage|discard PATHS... [--session SID] [--repo ROOT] [--unstage]
                   | git commit --message "…" | git amend [--message "…"] | git switch --name B [--create]
                   | git fetch|pull|push [--set-upstream]|sync [--session SID] [--repo ROOT]
+  python3 forge.py workspace show [--session SID] | workspace set PATH [--session SID]
   python3 forge.py telegram status|setup <token>|pair <code>|unpair [chat-id]|reconnect|logout
   python3 forge.py index [status|build|search] | knowledge [status|notebooks|create|add|search|discover|import|research]
                           | research [ls|set|active] | embedding [models|active|set|add|remove|costs|cost-test]
@@ -539,6 +540,7 @@ ROUTES = {
     "api_voice_tts":                ("POST", "/api/voice/tts"),
     "api_webhooks":                 ("GET", "/api/webhooks"),
     "api_webhooks_post":            ("POST", "/api/webhooks"),
+    "api_workspace_post":           ("POST", "/api/workspace"),
     "chat":                         ("POST", "/api/chat"),
     "control":                      ("POST", "/api/agent/control"),
     "feed":                         ("GET", "/api/feed"),
@@ -5629,6 +5631,32 @@ def cmd_git(args):
     print(json.dumps(req(*_route(_GIT_WRITE[act]), body), indent=2, ensure_ascii=False))
 
 
+def cmd_workspace(args):
+    """Workspace: the resolved folder + the global default — the Settings picker's twin.
+
+    v1465: the WebUI links a folder to a SESSION (`POST /api/workspace {session, path}`)
+    or sets the global DEFAULT (no session) over `GET/POST /api/workspace`, but the CLI
+    had no verb — a session's folder could only be fixed at creation
+    (`sessions new --workspace`). `set PATH` with `--session` links it to that session
+    (and remembers it for the next new session); without `--session` it becomes the
+    default.
+    """
+    if args.action == "show":
+        qs = ""
+        if getattr(args, "session", None):
+            qs = "?session=" + _q(_resolve_session(args.session))
+        print(json.dumps(req("GET", "/api/workspace" + qs), indent=2, ensure_ascii=False))
+        return
+    if not getattr(args, "value", None):
+        print(json.dumps({"ok": False, "error": "workspace set needs a folder path"},
+                         ensure_ascii=False))
+        sys.exit(2)
+    body = {"path": args.value}
+    if getattr(args, "session", None):
+        body["session"] = _resolve_session(args.session)
+    print(json.dumps(req(*_route("api_workspace_post"), body), indent=2, ensure_ascii=False))
+
+
 def cmd_agents(args):
     if args.action == "ls":
         out = req(*_route("api_agents_tree"))
@@ -6753,6 +6781,10 @@ def _build_parser():
         p.add_argument("--unstage", action="store_true", help="take paths back out (stage)"); \
         p.add_argument("--set-upstream", action="store_true", help="publish a new branch (push)"); \
         p.set_defaults(fn=cmd_git)
+    p = sub.add_parser("workspace"); p.add_argument("action", choices=["show", "set"]); \
+        p.add_argument("value", nargs="?", help="folder path (set)"); \
+        p.add_argument("--session", help="link to this session (set); omit to set the global default"); \
+        p.set_defaults(fn=cmd_workspace)
     p = sub.add_parser("agents"); p.add_argument("action", choices=["ls", "new", "set", "rm"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)
