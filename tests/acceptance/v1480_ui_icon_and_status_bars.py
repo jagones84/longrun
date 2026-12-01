@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1477 — the drawn-icon vocabulary and the full-border status bars.
+"""v1480 — the drawn-icon vocabulary and the full-border status bars.
 
 Two operator-visible chrome fixes, both from the "graphics" round (2026-12-02):
 
@@ -12,7 +12,7 @@ Two operator-visible chrome fixes, both from the "graphics" round (2026-12-02):
      leading state icon, never on the left edge alone.
 
 Deterministic: static contract on webui/index.html. No server, no model, no net.
-Run: python3 tests/acceptance/v1477_ui_icon_and_status_bars.py
+Run: python3 tests/acceptance/v1480_ui_icon_and_status_bars.py
 """
 import os
 
@@ -70,5 +70,5 @@ check("B5 the old one-sided bar is gone from the three bar rules",
 
 print("---")
 ok = sum(results)
-print("\nv1477: %d/%d PASS" % (ok, len(results)))
+print("\nv1480: %d/%d PASS" % (ok, len(results)))
 raise SystemExit(0 if ok == len(results) else 1)
