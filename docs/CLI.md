@@ -551,7 +551,8 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `agents rm AX` | `DELETE /api/agents/<sid>` (blocked while it has reports) |
 | `jobs ls` | `GET /api/jobs` |
 | `jobs get JN` | `GET /api/jobs/<id>` |
-| `jobs new "aim" [--to AX] [--blocked-by JN,JN] [--agents AX,AX] [--coordinator AX] [--deps '{"A69":["A68"]}'] [--mode m]` | `POST /api/jobs` |
+| `jobs new "aim" [--to AX] [--blocked-by JN,JN] [--agents AX,AX] [--coordinator AX] [--deps '{"A69":["A68"]}'] [--mode m] [--labels a,b] [--priority 0-4]` | `POST /api/jobs` |
+| `jobs set JN [--aim TEXT] [--labels a,b] [--priority 0-4]` | `PATCH /api/jobs` (edit an issue in place; v1486) |
 | `jobs run JN` | `POST /api/jobs/<id>/dispatch` (coordinator + workers, dependency waves) |
 | `jobs wake` | `POST /api/jobs/wake` (release blocked jobs whose blockers are done) |
 | `routines ls` | `GET /api/routines` |
@@ -865,6 +866,7 @@ are aliases of the same verbs.
 | DELETE | `/api/agents/<sid>` | `agents rm` |
 | GET | `/api/jobs` `/api/jobs/<id>` | `jobs ls` / `jobs get` |
 | POST | `/api/jobs` `/api/jobs/<id>/dispatch` `/api/jobs/wake` | `jobs new` / `jobs run` / `jobs wake` |
+| PATCH | `/api/jobs` | `jobs set` (edit a job's aim / labels / priority; v1486) |
 | GET | `/api/routines` `/api/routines/<id>` | `routines ls` |
 | POST | `/api/routines` `/api/routines/<id>/<action>` | `routines new` / `routines enable\|disable` |
 | DELETE | `/api/routines/<id>` | `routines rm` |

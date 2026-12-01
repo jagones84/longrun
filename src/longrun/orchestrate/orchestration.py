@@ -408,12 +408,28 @@ def handle(handler, method, path, qs, body):
                 coordinator=coordinator,
                 agents=agents, deps=data.get("deps"),
                 mode=data.get("mode") or "coordinator",
-                blocked_by=data.get("blocked_by")))
+                blocked_by=data.get("blocked_by"),
+                # v1486 (IS-1): the issue's categorization at creation.
+                labels=data.get("labels"), priority=data.get("priority", 0)))
         if path == "/api/jobs/wake":   # JAG-292: sweep blocked jobs on demand
             return _json(handler, 200, jobs_mod.JOBS.wake())
         if path.startswith("/api/jobs/") and path.endswith("/dispatch"):
             jid = path[len("/api/jobs/"):-len("/dispatch")]
             return _json(handler, 200, jobs_mod.JOBS.dispatch(jid))
+    if method == "PATCH" and path == "/api/jobs":
+        # v1486 (IS-1): edit a non-running job in place (labels / priority / aim /
+        # workers…). The body carries the job id — the same shape `jobs set` sends,
+        # so the CLI, the panel and the architect tool share ONE update door.
+        from longrun.orchestrate import jobs as jobs_mod
+        data = _body(body)
+        jid = str(data.get("id") or data.get("job") or "").strip()
+        if not jid:
+            return _json(handler, 400, {"ok": False, "error": "id required"})
+        return _json(handler, 200, jobs_mod.JOBS.update(
+            jid, aim=data.get("aim"), coordinator=data.get("coordinator"),
+            agents=data.get("agents"), deps=data.get("deps"),
+            mode=data.get("mode"), blocked_by=data.get("blocked_by"),
+            labels=data.get("labels"), priority=data.get("priority")))
     if method == "DELETE" and path.startswith("/api/jobs/"):
         from longrun.orchestrate import jobs as jobs_mod
         jid = path[len("/api/jobs/"):].split("/")[0]

@@ -483,6 +483,44 @@ def normalize_deps(deps, agents):
     return out
 
 
+# v1486 (IS-1, Paperclip tracker parity): a job IS the durable issue, so it gains
+# the one axis it was missing — free categorization. Kept SHORT and bounded so a
+# runaway caller cannot bloat the store or a panel row.
+_MAX_LABELS = 12
+_MAX_LABEL_LEN = 24
+
+
+def _clean_labels(labels):
+    """Canonical label list: trimmed, deduped case-insensitively, bounded.
+
+    A bare string is one label; junk degrades to [] (never raises — a tag is a
+    sort hint, never worth a failed write).
+    """
+    if isinstance(labels, str):
+        labels = [labels]
+    out, seen = [], set()
+    for raw in (labels or []):
+        s = str(raw or "").strip()[:_MAX_LABEL_LEN]
+        if not s:
+            continue
+        k = s.lower()
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(s)
+        if len(out) >= _MAX_LABELS:
+            break
+    return out
+
+
+def _clean_priority(p):
+    """Paperclip's fixed 0–4 scale (0 = none, 1 = urgent, 4 = low), clamped."""
+    try:
+        return max(0, min(int(p), 4))
+    except (TypeError, ValueError):
+        return 0
+
+
 _STATUS_RE = re.compile(r"^[ \t]*STATUS[ \t]*:[ \t]*(DONE|OK|COMPLETE|BLOCKED|FAILED)\b[:\-]?[ \t]*(.*)$",
                         re.I | re.M)
 
@@ -586,6 +624,10 @@ def readable_job(job):
     # are different objects; a consumer must never infer the kind from a
     # container it happens to be listed in.
     out["kind"] = "team"
+    # v1486 (IS-1): every read model exposes the issue's categorization, so a
+    # pre-v1486 record (no such keys) reads back uniformly as `[], 0`.
+    out.setdefault("labels", [])
+    out.setdefault("priority", 0)
     runs = job.get("runs")
     if isinstance(runs, dict):
         out["runs"] = {k: (dict(v, result=readable_text(v.get("result")))
@@ -682,7 +724,7 @@ class JobRegistry:
             return changed
 
     def create(self, aim, coordinator=None, agents=None, deps=None, mode="coordinator",
-               blocked_by=None, assigned_by=None):
+               blocked_by=None, assigned_by=None, labels=None, priority=0):
         # 2026-11-28 (operator): the job's brief is an AIM, not the durable GOAL.
         aim = (aim or "").strip()
         agents = [a for a in (agents or []) if a]
@@ -704,6 +746,10 @@ class JobRegistry:
             job = {"id": jid, "n": d["seq"], "aim": aim, "mode": mode,
                    "coordinator": coordinator or agents[0], "agents": agents,
                    "deps": clean_deps, "blocked_by": blockers,
+                   # v1486 (IS-1): the issue's categorization — free tags + a
+                   # Paperclip 0–4 priority. Additive; an old record reads back
+                   # `labels: [], priority: 0` (readable_job defaults).
+                   "labels": _clean_labels(labels), "priority": _clean_priority(priority),
                    # 2026-11-08: WHO assigned the job. When it ends, this agent is
                    # told (the same rule an agent message uses: queued if busy, a
                    # turn if idle) — `assigned_to` is `agents`, `assigned_by` is
@@ -725,13 +771,16 @@ class JobRegistry:
         return {"ok": True, "job": readable_job(job), "unresolved": unresolved}
 
     def update(self, jid, aim=None, coordinator=None, agents=None, deps=None,
-               mode=None, blocked_by=None):
+               mode=None, blocked_by=None, labels=None, priority=None):
         """v887: edit a job IN PLACE — the architect's `job.update` door.
 
         Only the fields you pass are touched. A RUNNING job cannot be edited (its
         workers are executing the old plan) — abort it first. Re-deriving `blocked_by`
         keeps the dependency graph honest: a blocker that does not exist is dropped
         (same rule as create), so an edit cannot invent a cycle or a dead edge.
+
+        v1486: `labels` / `priority` are the issue's categorization — editable
+        (Paperclip workflow states keep their metadata until changed).
         """
         jid = str(jid or "").strip()
         with _LOCK:
@@ -771,6 +820,10 @@ class JobRegistry:
                     job["status"] = "blocked"
                 elif job.get("status") == "blocked":
                     job["status"] = "created"
+            if labels is not None:
+                job["labels"] = _clean_labels(labels)
+            if priority is not None:
+                job["priority"] = _clean_priority(priority)
             _save(d)
         try:
             from longrun.agent import agents as agents_mod

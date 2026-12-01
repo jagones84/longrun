@@ -455,6 +455,10 @@ TOOL_SCHEMAS = {
                                     "aggregates) or 'run' (every worker gets the aim "
                                     "directly, no planning turn)."},
             "blocked_by": {"type": "array", "description": "Optional list of job IDs that must finish first."},
+            "labels": {"type": "array",
+                       "description": "Optional free-form tags (v1486), e.g. ['security','ui']."},
+            "priority": {"type": "integer",
+                         "description": "Optional issue priority 0-4 (v1486; 0 = none, 1 = urgent, 4 = low)."},
         },
         "required": [],
         "anyOf": [{"required": ["aim"]}, {"required": ["goal"]}],
@@ -486,6 +490,10 @@ TOOL_SCHEMAS = {
                      "description": "'coordinator' (default: plan + aggregate) or 'run' "
                                     "(workers get the aim directly)."},
             "blocked_by": {"type": "array", "description": "Job IDs that must finish first."},
+            "labels": {"type": "array",
+                       "description": "Replace the job's tags (v1486), e.g. ['security','ui']."},
+            "priority": {"type": "integer",
+                         "description": "Set the issue priority 0-4 (v1486; 0 = none, 1 = urgent, 4 = low)."},
         },
         "required": ["job"],
         "_origin": "exclusive",
@@ -2684,7 +2692,9 @@ def _job_create(args, caller=None):
     res = jobs_mod.JOBS.create(
         aim, coordinator=coordinator, agents=workers, deps=args.get("deps"),
         mode=str(args.get("mode") or "coordinator"), blocked_by=args.get("blocked_by"),
-        assigned_by=assigned_by)
+        assigned_by=assigned_by,
+        # v1486 (IS-1): the issue's categorization at creation.
+        labels=args.get("labels"), priority=(args.get("priority") or 0))
     if res.get("ok"):
         job = res["job"]
         res["stdout"] = "created job %s [%s, coordinator=%s, workers=%d]" % (
@@ -2730,7 +2740,8 @@ def _job_update(args, caller=None):
         jid,
         aim=(args.get("aim") if args.get("aim") is not None else args.get("goal")),
         coordinator=coordinator, agents=workers,
-        deps=args.get("deps"), mode=args.get("mode"), blocked_by=args.get("blocked_by"))
+        deps=args.get("deps"), mode=args.get("mode"), blocked_by=args.get("blocked_by"),
+        labels=args.get("labels"), priority=args.get("priority"))
     if res.get("ok"):
         job = res["job"]
         res["stdout"] = "updated job %s [%s, coordinator=%s, workers=%d]" % (
