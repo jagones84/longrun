@@ -2742,23 +2742,16 @@ class OrgChartView {
     else this.apply();
   }
   menu(ev, a){ if (!a) return;
-    // 2026-11-28 (operator): right-click is the explicit action menu. It names the
-    // surface each item opens, so "view the agent" is never an accidental side effect.
-    const m = openPopover(ev,
-      '<div data-a="open">\u2197 View agent sheet</div>' +
-      '<div data-a="agents">\u25a4 Show in AGENTS</div>' +
-      '<div data-a="const">\uD83D\uDD2D Constellation</div>' +
-      '<div data-a="prompt">\u270E Edit prompt (ROLE.md)</div>' +
-      '<div class="sep"></div>' +
-      '<div data-a="reset">\u21BA Reset session\u2026</div>', {w: 216, h: 180});
-    m.querySelector('[data-a="open"]').onclick = () => { closePopover(); if (this.onGoTo) this.onGoTo(a); };
-    m.querySelector('[data-a="agents"]').onclick = () => { closePopover(); if (this.onAgents) this.onAgents(a); };
-    m.querySelector('[data-a="const"]').onclick = () => { closePopover(); if (this.onPick) this.onPick(a); };
-    m.querySelector('[data-a="prompt"]').onclick = () => { closePopover(); if (this.onPrompt) this.onPrompt(a); };
-    m.querySelector('[data-a="reset"]').onclick = async () => { closePopover();
-      if (await uiConfirm("Reset " + a.id + " " + (a.name || "") + "?",
-        "Wipe its chat and task list (the agent stays).", {okLabel: "reset"}))
-        clearOrbitSession(a.session); };
+    // 2026-12-02: the ONE gather vocabulary on the org node too (Open in Sessions /
+    // Show in … / Select & centre / Copy id); the org's own actions ride after a
+    // separator. This replaces the bespoke menu so every object reads the same.
+    gatherMenu(ev, window.__orbitApp, { agent: a, id: a.id, extra: [
+      ["\u270E Edit prompt (ROLE.md)", () => { if (this.onPrompt) this.onPrompt(a); }],
+      ["\u21BA Reset session\u2026", async () => {
+        if (await uiConfirm("Reset " + a.id + " " + (a.name || "") + "?",
+          "Wipe its chat and task list (the agent stays).", {okLabel: "reset"}))
+          clearOrbitSession(a.session); }]
+    ]});
   }
   /* The menu itself is the deck's shared .ctxmenu popover (see openPopover). */
   closeMenu(){ closePopover(); }
@@ -2767,8 +2760,9 @@ class OrgChartView {
 /* ----------------------------------------------- Constellation (JAG-296) --- */
 /* ONE floating, NON-modal window. AGENT mode: the focused agent's task
    constellation. ALL mode: one cluster PER AGENT (each agent shown once) with the
-   JOB pills above linked by blocked_by. A task: click = chat extract popover,
-   double-click = open that exact task in the Sessions view (same tab). */
+   JOB pills above linked by blocked_by. A task: click = SELECT the agent (silently —
+   it syncs the Agents row, the org node and this cluster), double-click = open that
+   exact task in the Sessions view, right-click = the ONE gather menu. */
 const STC = {done:"#3ff0a6", doing:"#4fd6ff", blocked:"#ff5d6c", todo:"#7f9ac0",
              cancelled:"#46597a", superseded:"#46597a"};
 class Constellation {
@@ -3298,24 +3292,20 @@ class Constellation {
       const agent = this.agentBySid(sid), node = this.nodeOf(sid, nid);
       gEl.addEventListener("mouseenter", () => { $("constDetail").textContent =
         this.label(agent, node) + " · " + (node.label || "") + " (" + node.status + ")"; });
+      // 2026-12-02: LEFT click = select the agent, SILENTLY (the operator's "click one
+      // and select the other"): it rings the Agents row, the org node and this cluster
+      // with no view switch and no camera move. The detail card moved into the menu.
       gEl.addEventListener("click", ev => { ev.stopPropagation(); if (this._t) clearTimeout(this._t);
-        const b = gEl.getBoundingClientRect(), bb = $("constBody").getBoundingClientRect();
-        this._t = setTimeout(() => this.extract(agent, node, b.left - bb.left + 14, b.top - bb.top + 14), 210); });
+        if (this.onFocus) this.onFocus(agent); });
       gEl.addEventListener("dblclick", ev => { ev.stopPropagation(); if (this._t) clearTimeout(this._t);
         this.gotoTask(agent, node); });
-      // 2026-11-16 (operator): every object answers a right-click. A task carries its
-      // agent, so the menu offers both destinations the double-click already has,
-      // plus "select" (no travel) — same callbacks, no second navigation path.
+      // ONE gather menu on every object; a task's own "Details" rides in it.
       gEl.addEventListener("contextmenu", ev => {
         ev.preventDefault(); ev.stopPropagation();
         if (this._t) clearTimeout(this._t);
-        const m = openPopover(ev,
-          '<div data-cx="agent">\u2197 open ' + esc(agent ? agent.id : "agent") + ' in Sessions</div>' +
-          '<div data-cx="task">\u2197 open this task in Sessions</div>' +
-          '<div data-cx="select">\u25C9 select this agent</div>', {w: 232, h: 120});
-        m.querySelector('[data-cx="agent"]').onclick = () => { closePopover(); this.gotoAgent(agent); };
-        m.querySelector('[data-cx="task"]').onclick = () => { closePopover(); this.gotoTask(agent, node); };
-        m.querySelector('[data-cx="select"]').onclick = () => { closePopover(); if (this.onFocus) this.onFocus(agent); };
+        const b = gEl.getBoundingClientRect(), bb = $("constBody").getBoundingClientRect();
+        gatherMenu(ev, window.__orbitApp, { agent: agent, id: node && node.id,
+          onDetails: () => this.extract(agent, node, b.left - bb.left + 14, b.top - bb.top + 14) });
       });
     });
     // JAG-424d: job + subjob pills are now clickable too (same pattern as a task):
@@ -3324,22 +3314,17 @@ class Constellation {
       const j = this.jobOf(gEl.dataset.job);
       gEl.addEventListener("mouseenter", () => { $("constDetail").textContent =
         j.id + " \u00b7 " + (j.status || "\u2014") + " \u00b7 " + short(j.aim || j.goal || "", 90); });
+      // LEFT click = select the job's coordinator, silently; details ride in the menu.
       gEl.addEventListener("click", ev => { ev.stopPropagation(); if (this._t) clearTimeout(this._t);
-        const b = gEl.getBoundingClientRect(), bb = $("constBody").getBoundingClientRect();
-        this._t = setTimeout(() => this.extractJob(j, b.left - bb.left + 14, b.top - bb.top + 14), 210); });
+        if (this.onFocus) this.onFocus(this.agentById(j.coordinator)); });
       gEl.addEventListener("dblclick", ev => { ev.stopPropagation(); if (this._t) clearTimeout(this._t);
         this.gotoAgent(this.agentById(j.coordinator)); });
       gEl.addEventListener("contextmenu", ev => {
         ev.preventDefault(); ev.stopPropagation();
         if (this._t) clearTimeout(this._t);
-        const ca = this.agentById(j.coordinator);
-        const m = openPopover(ev,
-          (ca ? '<div data-cx="agent">\u2197 open coordinator ' + esc(ca.id) + ' in Sessions</div>' : '') +
-          '<div data-cx="job">\u25C9 copy this job id</div>', {w: 240, h: 110});
-        const ag = m.querySelector('[data-cx="agent"]');
-        if (ag) ag.onclick = () => { closePopover(); this.gotoAgent(ca); };
-        m.querySelector('[data-cx="job"]').onclick = () => { closePopover();
-          try { navigator.clipboard.writeText(j.id); toast("copied " + j.id); } catch (e) {} };
+        const b = gEl.getBoundingClientRect(), bb = $("constBody").getBoundingClientRect();
+        gatherMenu(ev, window.__orbitApp, { agent: this.agentById(j.coordinator), id: j.id,
+          onDetails: () => this.extractJob(j, b.left - bb.left + 14, b.top - bb.top + 14) });
       });
     });
     svg.querySelectorAll(".csubg").forEach(gEl => {
@@ -3347,24 +3332,15 @@ class Constellation {
       gEl.addEventListener("mouseenter", () => { $("constDetail").textContent =
         s.id + " \u2192 " + (s.agent || "?") + " \u00b7 " + (s.status || "\u2014") + " \u00b7 " + short(s.assignment || "", 80); });
       gEl.addEventListener("click", ev => { ev.stopPropagation(); if (this._t) clearTimeout(this._t);
-        const b = gEl.getBoundingClientRect(), bb = $("constBody").getBoundingClientRect();
-        this._t = setTimeout(() => this.extractSub(s, b.left - bb.left + 14, b.top - bb.top + 14), 210); });
+        if (this.onFocus) this.onFocus(this.agentById(s.agent)); });
       gEl.addEventListener("dblclick", ev => { ev.stopPropagation(); if (this._t) clearTimeout(this._t);
         this.gotoAgent(this.agentById(s.agent)); });
       gEl.addEventListener("contextmenu", ev => {
         ev.preventDefault(); ev.stopPropagation();
         if (this._t) clearTimeout(this._t);
-        const sa = this.agentById(s.agent);
-        const m = openPopover(ev,
-          (sa ? '<div data-cx="agent">\u2197 open ' + esc(sa.id) + ' in Sessions</div>' +
-                '<div data-cx="select">\u25C9 select ' + esc(sa.id) + '</div>' : '') +
-          '<div data-cx="sub">\u25C9 copy this subjob id</div>', {w: 226, h: 120});
-        const ag = m.querySelector('[data-cx="agent"]');
-        if (ag) ag.onclick = () => { closePopover(); this.gotoAgent(sa); };
-        const sel = m.querySelector('[data-cx="select"]');
-        if (sel) sel.onclick = () => { closePopover(); if (this.onFocus) this.onFocus(sa); };
-        m.querySelector('[data-cx="sub"]').onclick = () => { closePopover();
-          try { navigator.clipboard.writeText(s.id); toast("copied " + s.id); } catch (e) {} };
+        const b = gEl.getBoundingClientRect(), bb = $("constBody").getBoundingClientRect();
+        gatherMenu(ev, window.__orbitApp, { agent: this.agentById(s.agent), id: s.id,
+          onDetails: () => this.extractSub(s, b.left - bb.left + 14, b.top - bb.top + 14) });
       });
     });
   }
@@ -3445,6 +3421,38 @@ class Constellation {
   /* 2026-11-29 (operator): a single click on an ORG box opens the same session as
      "View agent sheet" but with keepPanel=true, so the hosted float panel stays up. */
   gotoAgent(agent, keepPanel){ if (!agent) return; this._deckGo(agent.session, null, keepPanel); }
+}
+
+/* 2026-12-02 (operator: "how to click on one and select automatically the other" +
+   "one vocabulary, same order" + "not necessarily spawning a new tab … the other
+   shall self-sync but not appear in front"): ONE gather menu — the SAME verbs in the
+   SAME order on EVERY object (agent · task · job · subjob). "Select & centre" is
+   SILENT (no view switch, no camera yank); the "Show in …" verbs are the explicit,
+   reveal-in-place navigation the right-click is allowed to do. `extra` appends the
+   element's own actions after a separator. */
+function gatherMenu(ev, app, o){
+  o = o || {};
+  if (!app) return null;
+  const agent = o.agent || null;
+  const sid = agent && agent.session;
+  const rows = [];
+  if (sid) rows.push(["\u2197 Open in Sessions", () => app.tac.gotoAgent(agent)]);
+  if (sid) rows.push(["\u25c6 Show in Agents", () => { app.applyView("agents"); app.agents.focusAgent(sid, true); }]);
+  if (sid) rows.push(["\u25c6 Show in Org chart", () => { app.applyView("org"); app.org.selectNode(sid, true); }]);
+  if (sid) rows.push(["\u25c6 Show in Constellation", () => { app.applyView("const"); app.tac.selectSession(sid); }]);
+  if (sid) rows.push(["\u25c9 Select & centre", () => app.selectAgentSession(sid)]);
+  if (o.onDetails) rows.push(["\u24d8 Details", o.onDetails]);
+  if (o.id) rows.push(["\u29c9 Copy id", () => { try { navigator.clipboard.writeText(String(o.id)); toast("copied " + o.id); } catch (e) {} }]);
+  const extra = o.extra || [];
+  if (!rows.length && !extra.length) return null;
+  const cells = rows.map((r, i) => '<div data-i="' + i + '">' + r[0] + '</div>').join("")
+    + (extra.length ? '<div class="sep"></div>'
+        + extra.map((r, i) => '<div data-x="' + i + '">' + r[0] + '</div>').join("") : "");
+  const m = openPopover(ev, '<div style="display:flex;flex-direction:column;gap:2px;min-width:212px">' + cells + '</div>',
+    {w: 228, h: 40 + (rows.length + extra.length) * 27});
+  m.querySelectorAll("[data-i]").forEach(b => { b.onclick = () => { closePopover(); rows[Number(b.dataset.i)][1](); }; });
+  m.querySelectorAll("[data-x]").forEach(b => { b.onclick = () => { closePopover(); extra[Number(b.dataset.x)][1](); }; });
+  return m;
 }
 
 /* ---------------------------------------------------------------- Jobs --- */
@@ -3563,24 +3571,20 @@ class JobsView {
      items, and "open coordinator" actually travels (the same onOpenAgent the row's
      double-click uses), so the menu never promises a panel it does not reach. */
   openJobMenu(ev, jid, canRun){
-    const coord = this._coord(jid);
-    const m = openPopover(ev, '<div style="display:flex;flex-direction:column;gap:2px;min-width:190px">' +
-      (coord ? '<button type="button" class="btn ghost mi" data-jmenu="go">↗ open coordinator ' + esc(coord) + '</button>' : '') +
-      (canRun ? '<button type="button" class="btn ghost mi" data-jmenu="run">▶ run job</button>' : '') +
-      '<button type="button" class="btn ghost mi" data-jmenu="del">× delete job</button></div>',
-      {w: 210, h: 150});
-    const go = m.querySelector('[data-jmenu="go"]');
-    if (go) go.onclick = () => { closePopover(); if (this.onOpenAgent) this.onOpenAgent(coord); };
-    const run = m.querySelector('[data-jmenu="run"]');
-    if (run) run.onclick = () => { closePopover(); this.dispatch(jid); };
-    m.querySelector('[data-jmenu="del"]').onclick = async () => {
-      closePopover();
+    const coord = this._coord(jid), app = window.__orbitApp;
+    const ca = (this.agentOf && coord) ? this.agentOf(coord) : null;
+    // 2026-12-02: the SAME gather vocabulary as every other object; the job's own
+    // run/delete actions ride after the separator (`extra`).
+    const extra = [];
+    if (canRun) extra.push(["\u25b6 run job", () => this.dispatch(jid)]);
+    extra.push(["\u00d7 delete job", async () => {
       if (!(await uiConfirm("Delete job " + jid + "?", "",
         {okLabel: "delete", danger: true}))) return;
       const r = await this.api.del("/api/jobs/" + encodeURIComponent(jid));
       if (!r || r.ok === false){ toast((r && r.error) || "delete failed", "err"); return; }
       if (this.onChanged) this.onChanged();
-    };
+    }]);
+    gatherMenu(ev, app, { agent: ca, id: jid, extra: extra });
   }
   render(list, sj){
     this.allJobs = list || [];
@@ -3687,7 +3691,10 @@ class JobsView {
       // left the row collapsed. Debounce the expand toggle so dblclick cancels it
       // (same 210ms pattern used for the constellation nodes).
       let jt = null;
+      // 2026-12-02: a LEFT click ALSO selects the job's coordinator, silently (the
+      // operator's "click one and select the other"). The expand toggle is unchanged.
       el.onclick = () => { clearTimeout(jt);
+        if (this.onSelect) this.onSelect(this._coord(el.dataset.id));
         jt = setTimeout(() => { this.open = (this.open === el.dataset.id) ? null : el.dataset.id; this.render(this.allJobs, this.sj); }, 210); };
       el.ondblclick = () => { clearTimeout(jt);
         if (this.onOpenAgent) this.onOpenAgent(this._coord(el.dataset.id)); };
@@ -3942,7 +3949,7 @@ class OrbitApp {
     this.tac = new Constellation(this.api);
     // 2026-11-16 (operator): a constellation right-click may SELECT without travelling;
     // it reuses the one selection the Agents table and the org chart share.
-    this.tac.onFocus = (a) => { if (a) this.focusAgentSession(a.session); };
+    this.tac.onFocus = (a) => { if (a) this.selectAgentSession(a.session); };   // 2026-12-02: SILENT cross-select
     this.org = new OrgChartView(
       // onPick: the menu's explicit "Constellation" — open it; a hosted single-panel
       // frame must bring that panel into view (the host owns the tab strip).
@@ -3975,6 +3982,10 @@ class OrbitApp {
     };
     if (window.ResizeObserver) new ResizeObserver(() => { try { if (this.org.auto) this.org.fit(); } catch (_) {} }).observe($("orgtree"));
     this.jobs = new JobsView(this.api, () => this.refresh(), (aid) => this.openAgent(aid));
+    // 2026-12-02: a jobs row selects its coordinator silently (the ONE selection), and
+    // the job menu resolves the coordinator agent the same way — one lookup, here.
+    this.jobs.onSelect = (aid) => { const ca = this.tac.agentById(aid); if (ca) this.selectAgentSession(ca.session); };
+    this.jobs.agentOf = (aid) => this.tac.agentById(aid);
     this.jobs.onScopeChange = () => this.refresh();
     this.routines = new RoutinesView(this.api, () => this.refresh());
     this.feed = new FeedView(this.api, () => this.refresh());
@@ -4780,6 +4791,13 @@ class OrbitApp {
     if (!sid || !this.agents) return;
     this.agents.focusAgent(sid, true);
     if (this.org) this.org.selectNode(sid, true);
+  }
+  /* 2026-12-02: the SILENT half of focusAgentSession — the SAME one selection, but
+     scroll=false, so a mere cross-panel pick (a constellation node, a job row) never
+     yanks the other panel's camera and never switches the view. */
+  selectAgentSession(sid){
+    if (!sid || !this.agents) return;
+    this.agents.focusAgent(sid, false);   // onHighlight cascades to org + constellation, silently
   }
   refresh(){
     if (this._refreshInFlight) {

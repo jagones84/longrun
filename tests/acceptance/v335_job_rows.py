@@ -40,9 +40,10 @@ check("A6 the collapsed body is just the subjob rows",
 check("A7 coordinator and dependency relations render on a separate row",
       'class="job-item"' in o and 'class="job-meta"' in o
       and "j.blocked_by" in o)
-check("A8 run and delete are ONE vertical menu per job (v891)",
+check("A8 run and delete are ONE vertical menu per job (v891; v1481: the ONE gather menu)",
       'data-jmore="' in o and 'aria-label="job actions for ' in o
-      and 'data-jmenu="run"' in o and 'data-jmenu="del"' in o
+      and 'openJobMenu(ev, jid, canRun){' in o
+      and 'run job' in o and 'delete job' in o
       and '>▶ run</button>' not in o)
 check("A9 subjob session action is an icon with an explanation",
       'data-go="' in o and 'aria-label="Open ' in o
