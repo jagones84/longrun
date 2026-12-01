@@ -601,7 +601,12 @@ tools:
       # should the test team exercise exclusive tools" path). The operator uses the
       # CLI from their own terminal (not a tool call, so never matched here); a tool
       # call must use the harness TOOLS instead.
-      - pattern: "\\bforge\\.py\\b\\s+(?:architect|agents|teams|jobs|routines|tools|settings|docs|fs|edits|git|providers|mcp|rules|goal|webhooks|config|keys|setup|acp|improve|control|market)\\b"
+      # v1475 (extended): the list is now EVERY operator subcommand (the 48 that are
+      # not the read-only per-paper checkers), so a new operator verb is covered by
+      # design, and the read/checker verbs (`status`/`health`/`events`/`harness`/
+      # `docsguard`/…) stay open. `tests/acceptance/v1475_cli_control_deny.py` RATCHETS
+      # this: every non-Round parser verb not in its READ allow-list must be denied here.
+      - pattern: "\\bforge\\.py\\b\\s+(?:acp|agent|agents|approvals|architect|blackboard|chat|checkpoints|context|control|costs|docs|edits|embedding|eval|fs|git|goal|hooks|improve|index|jobs|knowledge|market|mcp|memory|meta|models|paperclip-bot|plan|providers|research|roles|routines|routing|rules|runs|sessions|setup|subagent|swarm|tasks|teams|telegram|tools|voice|webhooks|workspace)\\b"
         proof: v1475_cli_control_deny
         why: "the CLI is the OPERATOR's control client — running it from a tool call reaches the same control plane the rules above deny around the gate; use the tool itself (fs.*, docs, self.*, goal, memory, sessions.*), never the CLI"
       # 2026-11-18 (trace tampering arXiv:2609.30266 + instrument evasion
