@@ -1085,25 +1085,14 @@ def _fs_write(args, run_id):
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             before = f.read()
     # 2026-11-05: an overwrite is ATOMIC (unique temp + os.replace) so a crash
-    # mid-write cannot leave a half file, and the target keeps its mode. `append`
-    # stays a plain append by definition (it cannot truncate what it adds to).
+    # mid-write cannot leave a half file; `write_text` itself keeps the target's
+    # mode (v1446), so no manual capture/restore is needed here. `append` stays a
+    # plain append by definition (it cannot truncate what it adds to).
     if append:
         with open(path, "a", encoding="utf-8") as f:
             f.write(content)
     else:
-        _mode = None
-        if existed:
-            try:
-                import stat as _stat
-                _mode = _stat.S_IMODE(os.stat(path).st_mode)
-            except OSError:
-                _mode = None
         write_text(path, content)
-        if _mode is not None:
-            try:
-                os.chmod(path, _mode)
-            except OSError:
-                pass
     after = (before + content) if append else content
     _jr = _journal(run_id, path, before, after, "modified" if existed else "created")
     res = _with_edit({"ok": True, "path": path, "bytes": len(content), "append": append,
@@ -1183,21 +1172,11 @@ def _fs_edit(args, run_id):
                 "replacements": total, "per_edit": counts, "window": [first, last],
                 "bytes_before": len(content), "bytes_after": len(new),
                 "backend": "host", "sandboxed": False, "exit_code": 0}
-    # 2026-11-05: ATOMIC write (unique temp + os.replace), and the file keeps its
-    # mode — the old direct write truncated the target first, so a crash mid-write
-    # left a half file, and os.replace alone would reset 0755 scripts to 0644.
-    _mode = None
-    try:
-        import stat as _stat
-        _mode = _stat.S_IMODE(os.stat(path).st_mode)
-    except OSError:
-        _mode = None
+    # 2026-11-05: ATOMIC write (unique temp + os.replace); the old direct write
+    # truncated the target first, so a crash mid-write left a half file. The file
+    # keeps its mode — `write_text` now preserves it itself (v1446), so 0755
+    # scripts are no longer reset to 0644.
     write_text(path, new)
-    if _mode is not None:
-        try:
-            os.chmod(path, _mode)
-        except OSError:
-            pass
     _jr = _journal(run_id, path, content, new, "modified")
     res = _with_edit({"ok": True, "path": path, "replacements": total, "per_edit": counts,
                       "edits": len(counts), "window": [first, last],
