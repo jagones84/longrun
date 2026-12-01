@@ -69,6 +69,7 @@ Usage:
   python3 forge.py fs ls|read|dirs [PATH] [--session SID] | fs find TERM [--kind K] [--limit N]
                   | fs write PATH [--content T] [--session SID]
   python3 forge.py improve ls|show | improve approve|deny ID | improve review [--limit N] [--model M]
+  python3 forge.py edits ls | edits diff PATH [--ts TS] | edits approve|reject [PATH] [--session SID]
   python3 forge.py telegram status|setup <token>|pair <code>|unpair [chat-id]|reconnect|logout
   python3 forge.py index [status|build|search] | knowledge [status|notebooks|create|add|search|discover|import|research]
                           | research [ls|set|active] | embedding [models|active|set|add|remove|costs|cost-test]
@@ -463,6 +464,8 @@ ROUTES = {
     "api_context_preview":          ("POST", "/api/context/preview"),
     "api_costs_refresh":            ("POST", "/api/costs/refresh"),
     "api_costs_reset":              ("POST", "/api/costs/reset"),
+    "api_edits_approve":            ("POST", "/api/edits/approve"),
+    "api_edits_reject":             ("POST", "/api/edits/reject"),
     "api_embedding_active":         ("GET", "/api/embedding/active"),
     "api_embedding_active_post":    ("POST", "/api/embedding/active"),
     "api_embedding_costs":          ("GET", "/api/embedding/costs"),
@@ -5754,6 +5757,44 @@ def cmd_improve(args):
                          indent=2, ensure_ascii=False))
 
 
+def cmd_edits(args):
+    """Review an agent's file changes: the summary, the diff, approve, reject.
+
+    v1468: the WebUI reviews the changes an agent made to workspace files over
+    `/api/edits` (the per-file +N/-M summary), `/api/edits/diff` (the before/after
+    rows) and `/api/edits/approve|reject` (keep the files, or restore the pre-image),
+    but `forge.py` had no verb — the operator could not review or roll back an agent's
+    edits from the terminal. `reject` restores the files; `approve` keeps them and
+    clears the pending diff. `--session` scopes the ledger (default `default`).
+    """
+    act = args.action
+    sid = getattr(args, "session", None)
+    sid_val = _resolve_session(sid) if sid else None
+    if act == "ls":
+        qs = ("?session=" + _q(sid_val)) if sid_val else ""
+        print(json.dumps(req("GET", "/api/edits" + qs), indent=2, ensure_ascii=False))
+    elif act == "diff":
+        if not getattr(args, "value", None):
+            print(json.dumps({"ok": False, "error": "edits diff needs a path"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        parts = ["path=" + _q(args.value)]
+        if sid_val:
+            parts.append("session=" + _q(sid_val))
+        if getattr(args, "ts", None):
+            parts.append("ts=" + _q(args.ts))
+        print(json.dumps(req("GET", "/api/edits/diff?" + "&".join(parts)),
+                         indent=2, ensure_ascii=False))
+    else:  # approve | reject
+        body = {}
+        if sid_val:
+            body["session"] = sid_val
+        if getattr(args, "value", None):
+            body["path"] = args.value
+        route = "api_edits_approve" if act == "approve" else "api_edits_reject"
+        print(json.dumps(req(*_route(route), body), indent=2, ensure_ascii=False))
+
+
 def cmd_agents(args):
     if args.action == "ls":
         out = req(*_route("api_agents_tree"))
@@ -6894,6 +6935,11 @@ def _build_parser():
         p.add_argument("--limit", type=int, help="review: backlog items to audit (default 24)"); \
         p.add_argument("--model", help="review: model override"); \
         p.set_defaults(fn=cmd_improve)
+    p = sub.add_parser("edits"); p.add_argument("action", choices=["ls", "diff", "approve", "reject"]); \
+        p.add_argument("value", nargs="?", help="file path (diff/approve/reject)"); \
+        p.add_argument("--session", help="session id or agent id (AX)"); \
+        p.add_argument("--ts", help="diff: narrow to one edit by its journal timestamp"); \
+        p.set_defaults(fn=cmd_edits)
     p = sub.add_parser("agents"); p.add_argument("action", choices=["ls", "new", "set", "rm"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)

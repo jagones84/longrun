@@ -604,6 +604,10 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `improve ls` / `improve show` | `GET /api/improve` (proposals) / `GET /api/improvement` (the aggregated "what changed" view) — the Improvement panel's twin |
 | `improve approve ID` / `improve deny ID` | `POST /api/improve {id, decision}` |
 | `improve review [--limit N] [--model M]` | `POST /api/improvement/review` (spends a model call — the panel's "Run review") |
+| `edits ls [--session SID]` | `GET /api/edits` (per-file +N/-M summary of the changes an agent made) |
+| `edits diff PATH [--ts TS] [--session SID]` | `GET /api/edits/diff` (aligned before/after rows for one file) |
+| `edits approve [PATH] [--session SID]` | `POST /api/edits/approve` (keep the files, drop the pending diff) |
+| `edits reject [PATH] [--session SID]` | `POST /api/edits/reject` (restore the pre-image — the file-change reviewer's twin) |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -898,6 +902,10 @@ are aliases of the same verbs.
 | POST | `/api/improve` | `improve approve` / `improve deny` |
 | GET | `/api/improvement` | `improve show` |
 | POST | `/api/improvement/review` | `improve review` |
+| GET | `/api/edits` | `edits ls` |
+| GET | `/api/edits/diff` | `edits diff` |
+| POST | `/api/edits/approve` | `edits approve` |
+| POST | `/api/edits/reject` | `edits reject` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |
