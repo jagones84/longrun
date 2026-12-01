@@ -8,13 +8,19 @@ the token from observations but did NOT stop the bypass itself.
 
 Fixes pinned:
   E1 denial message names FULL as non-bypass + tells operator the exact
-     grant and tells the agent the no-grant alternative (dispatch) and never
-     shell/curl. v901: `job.*` is a DELEGATION gate now (org position, not a
-     grant) — its own one-truth pair is pinned separately (E1e).
+     grant and states the gate is OPERATOR-ONLY: a teammate `dispatch` does
+     NOT bypass it (the teammate's own session is gated identically), and
+     never shell/curl. v901: `job.*` is a DELEGATION gate now (org position,
+     not a grant) — its own one-truth pair is pinned separately (E1e).
+     v618-E1f (2026-12-02): the OLD copy advertised `dispatch` as a shortcut;
+     measured live it is not (an org-split probe saw A54 -> A52 -> A48 all
+     refuse kb.notebook_delete with exit=126), so the copy now says the
+     truth and E1f pins the per-session denial on the exact live tool.
   E2 shell hard-deny blocks the bypass ingredients: LONGRUN_TOKEN,
      grep of .env, curl to the local API jobs/agents/teams/architect
      (both 127.0.0.1 and localhost).
-  E3 prompt copy disambiguates `dispatch` (teammate turn, no grant) from
+  E3 prompt copy states the OTHER gated namespaces are OPERATOR-ONLY, that a
+     missing grant there is NOT fixed by `dispatch`, and disambiguates it from
      `job.dispatch` (waves, coordinator-owned, no shell needed).
 
 Deterministic: temp dirs, no server, no model, no network.
@@ -61,8 +67,8 @@ check("E1a denial names FULL as non-bypass",
       _ok is False and "approvals.mode=full does NOT" in _why, _why)
 check("E1b denial gives the exact grant call",
       "/api/architect/access" in _why and "allow_architect" in _why)
-check("E1c denial names the no-grant alternative and forbids shell/curl",
-      "`dispatch`" in _why and "never shell/curl" in _why)
+check("E1c denial states OPERATOR-ONLY (dispatch does not bypass) and forbids shell/curl",
+      "`dispatch`" in _why and "OPERATOR-ONLY" in _why and "never shell/curl" in _why)
 _d, _r = REG.classify("team.member_add", {"run_id": SID})
 check("E1d classify and execute paths deny identically (one truth)",
       _d == "denied" and _r == _why)
@@ -73,6 +79,16 @@ _d2, _r2 = REG.classify("job.get", {"run_id": SID})
 check("E1e the delegation gate is one truth too (job.get)",
       _ok2 is False and _d2 == "denied" and _r2 == _why2
       and "coordinator" in _why2, _why2)
+# A teammate's OWN session is gated identically: `dispatch` cannot bypass the
+# exclusive gate. Measured live 2026-12-02 (A54 -> A52 -> A48 all exit=126 on
+# kb.notebook_delete); pinned here on that exact tool so the copy and the code
+# cannot drift back to advertising `dispatch` as a shortcut.
+SID2 = "v618-teammate-probe"
+STORES.get_or_create_session(SID2)
+LRA.set_session_access(SID2, False)
+_ok3, _why3 = LRA.check_dual_permission("kb.notebook_delete", SID2)
+check("E1f a second (teammate-like) session is denied identically — dispatch cannot bypass",
+      _ok3 is False and "OPERATOR-ONLY" in _why3, _why3)
 
 # E2: shell bypass ingredients are hard-denied
 J22_CMD = ("cd /home/jagones/Repositories/MyRepos/longrun && TOK=$(grep -oP "
@@ -95,12 +111,15 @@ _d2, _r2 = REG.classify("shell", {"command": "ls /tmp"})
 check("E2c legit shell still auto-approved (no overblock)",
       _d2 == "auto", (_d2, _r2))
 
-# E3: prompt copy disambiguates dispatch vs job.dispatch
+# E3: prompt copy states the exclusive namespaces are OPERATOR-ONLY and that
+# dispatch does NOT fix a missing grant (v618-E1f), still disambiguating the
+# two dispatches.
 AGENT_SRC = _read("src", "longrun", "agent", "agent.py")
-check("E3 prompt names waves, FULL non-bypass, and the two dispatches",
+check("E3 prompt names waves, FULL non-bypass, OPERATOR-ONLY, and the two dispatches",
       "run the dependency waves in order (job.dispatch, no shell needed)" in AGENT_SRC
       and "approvals.mode=full does NOT bypass it" in AGENT_SRC
-      and "`dispatch` (a teammate turn, no grant needed)" in AGENT_SRC)
+      and "OPERATOR-ONLY" in AGENT_SRC
+      and "NOT fixed by `dispatch`" in AGENT_SRC)
 
 print("---")
 ok = sum(results)
