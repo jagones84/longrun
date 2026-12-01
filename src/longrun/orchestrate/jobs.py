@@ -1196,6 +1196,25 @@ class JobRegistry:
         DELEGATED turn: the worker's chat shows the delegation came from its
         coordinator for a specific subjob, not from the human operator.
         """
+        # Paperclip-class daily MONEY hard stop: an agent whose session already
+        # spent its `budget.max_usd_per_day` today runs NO further turn. We REFUSE
+        # here (return "") — the job reads that as "nothing produced" and fails
+        # loudly (JAG-310), instead of burning past the cap unattended (routines,
+        # dependency waves). A no-op when no cap is configured.
+        try:
+            from longrun.core import api_v02 as _av02
+            _gate = _av02.usd_gate(sid)
+        except Exception:  # noqa: BLE001 — a broken gate must never block a job
+            _gate = {"over": False}
+        if _gate.get("over"):
+            try:
+                from longrun.core.events import publish as _publish
+                _publish("agent.budget_capped", session=sid, spent=_gate.get("spent"),
+                         budget=_gate.get("cap"), window="day", job=jid,
+                         message=_av02.usd_budget_message(_gate))
+            except Exception:  # noqa: BLE001 — the announcement must not block the refusal
+                pass
+            return ""
         srv = _srv()
         sess = srv.get_or_create_session(sid)
         # 2026-11-08: the turn is NOT wrapped in the session turn lock here.

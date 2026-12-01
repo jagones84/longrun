@@ -601,6 +601,37 @@ def for_run(session, run_id):
             "priced_calls": priced, "unknown_calls": unknown}
 
 
+def local_midnight(now=None):
+    """Epoch seconds of the most recent LOCAL midnight — the "today" boundary."""
+    lt = time.localtime(now if now is not None else time.time())
+    return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+
+
+def spent_since(session, since_ts):
+    """USD billed to one session at/after `since_ts`. Unpriced rows are skipped —
+    a null price is *unknown*, never a fake 0 (the ledger's own rule)."""
+    total = 0.0
+    for c in _load(session):
+        if c.get("usd") is None:
+            continue
+        try:
+            ts = float(c.get("ts") or 0)
+        except (TypeError, ValueError):
+            continue
+        if ts >= float(since_ts):
+            total += float(c["usd"])
+    return round(total, 6)
+
+
+def spent_today(session, now=None):
+    """USD billed to one session since the local midnight (its daily-window spend).
+
+    The daily money hard stop reads THIS — the priced ledger is the single source
+    of truth, so a cap can never disagree with what the Cost panel shows.
+    """
+    return spent_since(session, local_midnight(now))
+
+
 def reset(session):
     """Drop the ledger for one session (the UI 'clear' action)."""
     with _lock:

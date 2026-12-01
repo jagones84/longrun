@@ -1579,6 +1579,69 @@ def _budget_exceeded(st, token_budget):
         return False, 0
 
 
+def _effective_usd_budget(usd_budget=None):
+    """The DAILY MONEY hard stop for one agent (its session), entry for R3-style.
+
+    Explicit argument wins; else `budget.max_usd_per_day` in `config/tools.yaml`;
+    0 / negative / unreadable = off (today's behaviour).
+    """
+    if usd_budget is not None:
+        try:
+            value = float(usd_budget)
+        except (TypeError, ValueError):
+            return None
+        return value if value > 0 else None
+    try:
+        block = registry.section_config("budget", {"max_usd_per_day": 0}) or {}
+        value = float(block.get("max_usd_per_day") or 0)
+    except Exception:  # noqa: BLE001 — a broken config means "no cap"
+        return None
+    return value if value > 0 else None
+
+
+def _usd_warn_pct():
+    """The warn fraction (0-1) for the daily money cap; 0.8 when absent/garbage."""
+    try:
+        block = registry.section_config("budget", {}) or {}
+        pct = float(block.get("warn_pct", 0.8))
+    except Exception:  # noqa: BLE001
+        pct = 0.8
+    return pct if 0 < pct < 1 else 0.8
+
+
+def usd_gate(session, cap=None):
+    """The DAILY MONEY hard stop for one agent/session (Paperclip-class budget).
+
+    `{"over","spent","cap","warn","warn_pct"}`. `cap` (explicit, else
+    `budget.max_usd_per_day`, 0 = off) is the ceiling. `spent` = the session's
+    priced USD since LOCAL MIDNIGHT — the SAME ledger the Cost panel reads, so the
+    cap can never disagree with it. `over` is True only when a positive cap is
+    reached. Never raises: a broken config or an unreadable ledger means "no stop".
+    """
+    out = {"over": False, "spent": 0.0, "cap": None, "warn": False, "warn_pct": None}
+    if not session:
+        return out
+    cap = _effective_usd_budget(cap)
+    if not cap:
+        return out
+    try:
+        from longrun.model import costs as _costs
+        spent = float(_costs.spent_today(session))
+    except Exception:  # noqa: BLE001 — an unreadable ledger means "no stop"
+        return out
+    pct = _usd_warn_pct()
+    out.update({"spent": round(spent, 6), "cap": cap, "warn_pct": pct,
+                "over": spent >= cap, "warn": spent >= cap * pct})
+    return out
+
+
+def usd_budget_message(gate):
+    """One-line operator message for a tripped daily money cap."""
+    return ("daily budget exhausted: $%.2f of $%.2f spent today — further work "
+            "is paused until the cap resets (config budget.max_usd_per_day)"
+            % (float(gate.get("spent") or 0.0), float(gate.get("cap") or 0.0)))
+
+
 def acceptance_spec(raw):
     """Normalise a run request's acceptance command: `(spec, error)`.
 
@@ -1635,7 +1698,7 @@ def run_acceptance(spec, run_id, workspace):
 
 def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_id=None,
                  workspace=None, fallbacks=None, token_budget=None, session=None,
-                 acceptance=None):
+                 acceptance=None, usd_budget=None):
     """Sense-think-act loop with real tools behind the approval gate + HITL.
 
     M6: `token_budget` caps cumulative prompt+completion tokens for the run
@@ -1671,6 +1734,10 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
     # R3: the ceiling is a property of the RUN, so it is resolved here once when
     # the caller passed none — otherwise the M6 check below never fires in prod.
     token_budget = _effective_budget(token_budget)
+    # Daily MONEY hard stop (Paperclip-class): resolved from the caller or from
+    # `budget.max_usd_per_day`. It is scoped to the SESSION, so a run with no
+    # session cannot be attributed and is never stopped by this gate.
+    usd_budget = _effective_usd_budget(usd_budget)
     # JAG-455: an EXPLICIT model is authoritative — the decision hint must never swap
     # it. The old code resolved `model or default_model()` FIRST (so the `if not
     # model` branch below was dead) and then ALWAYS overwrote it with the route
@@ -1909,6 +1976,31 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                                      "summary": summary, "budget_capped": True})
                     _record_metrics()
                     return _result(st, goal, model)
+
+            # Daily MONEY hard stop (Paperclip-class): checked after every priced
+            # call, so the run stops as soon as the SESSION's spend today reaches
+            # `budget.max_usd_per_day`. `usd_budget` is None when no cap is set;
+            # a run with no session cannot be attributed and is never stopped here.
+            if usd_budget is not None and session:
+                _g = usd_gate(session, usd_budget)
+                if _g.get("over"):
+                    summary = usd_budget_message(_g)
+                    st.summary, st.status, st.termination = summary, "done", "budget"
+                    on_event("agent.finish", run=st.id, summary=summary,
+                             termination=st.termination, budget_capped=True)
+                    _publish("agent.budget_capped", run=st.id, session=session,
+                             spent=_g["spent"], budget=_g["cap"], window="day")
+                    st.trace.append({"i": i + 1, "thought": thought, "action": "finish",
+                                     "summary": summary, "budget_capped": True})
+                    _record_metrics()
+                    return _result(st, goal, model)
+                # Warn ONCE per run when spend crosses `budget.warn_pct` of the cap.
+                if _g.get("warn") and not getattr(st, "_usd_warned", False):
+                    st._usd_warned = True
+                    on_event("agent.budget_warning", run=st.id, session=session,
+                             spent=_g["spent"], budget=_g["cap"], warn_pct=_g["warn_pct"])
+                    _publish("agent.budget_warning", run=st.id, session=session,
+                             spent=_g["spent"], budget=_g["cap"], window="day")
 
             if action == "finish":
                 # H5: the summary is the model's CLAIM; the failed calls the
