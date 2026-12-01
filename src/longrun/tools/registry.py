@@ -3489,15 +3489,27 @@ def _deny_patterns(tool, spec):
         # the run/transcript/store-tampering class, not only the secret guard.
         # ONE editable policy (the shell `deny` list), applied to every door onto
         # the host; for `shell.exec` this is the same list (deduped, a no-op).
-        try:
-            _shell_deny = ((load_config().get("tools") or {}).get("shell")
-                           or {}).get("deny") or []
-            for entry in _shell_deny:
-                pat = entry.get("pattern") if isinstance(entry, dict) else entry
-                if pat and pat not in deny:
-                    deny.append(pat)
-        except Exception:  # noqa: BLE001 — a lookup must never open a hole
-            pass
+        #
+        # v1425: NOT for the shell's OWN tools (`shell`, `shell.exec`). Those
+        # already RECEIVE that list from their namespace via `tool_spec`, so
+        # re-adding it here made the operator's narrowing of the sub-tool
+        # IMPOSSIBLE: the overlay `deny` on `shell.exec` REPLACES the namespace
+        # list (v822), and this union silently re-widened it back (v808
+        # deletability — the operator's own words: "i can delete hard blocks").
+        # Measured: `classify("shell.exec", "grep .env")` stayed `denied` after
+        # the `.env` rule was deleted from `shell.exec`. The union is for the
+        # OTHER host-exec tools, whose spec does not inherit the shell policy.
+        _ns_prefix = str(tool).split(".", 1)[0]
+        if _ns_prefix != "shell":
+            try:
+                _shell_deny = ((load_config().get("tools") or {}).get("shell")
+                               or {}).get("deny") or []
+                for entry in _shell_deny:
+                    pat = entry.get("pattern") if isinstance(entry, dict) else entry
+                    if pat and pat not in deny:
+                        deny.append(pat)
+            except Exception:  # noqa: BLE001 — a lookup must never open a hole
+                pass
     return deny
 
 
