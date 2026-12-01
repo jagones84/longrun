@@ -44,7 +44,7 @@ Usage:
                           | agents set AX [...] | agents rm AX
   python3 forge.py jobs ls | jobs new "aim" [--to AX] [--blocked-by JN,JN] [--mode m]
                           | jobs run JN | jobs wake | jobs get JN
-  python3 forge.py routines ls | routines new "aim" --agent AX [--every N]
+  python3 forge.py routines ls | routines new "aim" --agent AX [--every N | --cron "m h dom mon dow"]
                           | routines enable|disable|rm RID
   python3 forge.py market [ls|sources|status|installed] | market sync [--source S] [--wait]
                           | market remote <query> [--source S] | market import <source> <slug>
@@ -5474,7 +5474,12 @@ def cmd_routines(args):
     if args.action == "ls":
         print(json.dumps(req(*_route("api_routines")), indent=2, ensure_ascii=False))
     elif args.action == "new":
-        print(json.dumps(req(*_route("api_routines_post"), {"agent": args.agent, "aim": args.value, "every_seconds": args.every}), indent=2, ensure_ascii=False))
+        body = {"agent": args.agent, "aim": args.value}
+        if getattr(args, "cron", None):
+            body["cron"] = args.cron            # v1453: cron replaces the interval
+        else:
+            body["every_seconds"] = args.every
+        print(json.dumps(req(*_route("api_routines_post"), body), indent=2, ensure_ascii=False))
     elif args.action == "rm":
         print(json.dumps(req("DELETE", "/api/routines/" + args.value), indent=2, ensure_ascii=False))
     elif args.action in ("enable", "disable"):
@@ -6370,7 +6375,7 @@ def _build_parser():
     p = sub.add_parser("agents"); p.add_argument("action", choices=["ls", "new", "set", "rm"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)
-    p = sub.add_parser("routines"); p.add_argument("action", choices=["ls", "new", "rm", "enable", "disable"]); p.add_argument("value", nargs="?"); p.add_argument("--agent"); p.add_argument("--every", type=int, default=3600); p.set_defaults(fn=cmd_routines)
+    p = sub.add_parser("routines"); p.add_argument("action", choices=["ls", "new", "rm", "enable", "disable"]); p.add_argument("value", nargs="?"); p.add_argument("--agent"); p.add_argument("--every", type=int, default=3600); p.add_argument("--cron", help="5-field cron (min hour day/month month day/week) — overrides --every"); p.set_defaults(fn=cmd_routines)
     p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--to"); p.add_argument("--blocked-by"); \
         p.add_argument("--agents"); p.add_argument("--coordinator"); p.add_argument("--mode"); \

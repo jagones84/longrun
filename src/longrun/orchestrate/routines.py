@@ -11,6 +11,7 @@ fired routine respects the agent's daily budget (`agents.AgentRegistry.charge`).
 
 Storage: ``LONGRUN_ROUTINES_FILE`` (default ``data/routines.json``).
 """
+import datetime
 import os
 import threading
 import time
@@ -55,6 +56,102 @@ def readable_routine(rec):
     out["aim"] = aim_of(rec)
     out.pop("goal", None)
     return out
+
+
+# --------------------------------------------------------------- cron ------
+# v1453: an optional CRON cadence (`minute hour day-of-month month day-of-week`)
+# so a routine can say "daily at 08:00" instead of a drifting "every 86400s".
+# Times are the HOST's local clock (the same one the scheduler ticks on).
+# Each field is `*`, a value, a range `a-b`, a step `*/n` or `a-b/n`, or a comma
+# list of those. day-of-week is 0-6 with Sunday = 0 (7 is accepted as Sunday). If
+# BOTH day-of-month and day-of-week are restricted, a day matches when EITHER does
+# (standard cron).
+def _cron_field(spec, lo, hi, *, sunday_fold=False):
+    out: set[int] = set()
+    for part in str(spec).split(","):
+        part = part.strip()
+        if not part:
+            raise ValueError("cron: empty field item")
+        step = 1
+        if "/" in part:
+            part, _, raw_step = part.partition("/")
+            try:
+                step = int(raw_step)
+            except ValueError:
+                raise ValueError("cron: bad step %r" % raw_step)
+            if step < 1:
+                raise ValueError("cron: step must be >= 1")
+        if part == "*":
+            a, b = lo, hi
+        elif "-" in part:
+            a_s, _, b_s = part.partition("-")
+            try:
+                a, b = int(a_s), int(b_s)
+            except ValueError:
+                raise ValueError("cron: bad range %r" % part)
+        else:
+            try:
+                a = b = int(part)
+            except ValueError:
+                raise ValueError("cron: bad value %r" % part)
+        if a > b or a < lo or b > hi:
+            raise ValueError("cron: %r out of range %d-%d" % (part, lo, hi))
+        for v in range(a, b + 1, step):
+            out.add(0 if (sunday_fold and v == 7) else v)
+    return out
+
+
+def parse_cron(expr):
+    """Parse a 5-field cron into its matching sets; raise ValueError if malformed."""
+    parts = str(expr or "").split()
+    if len(parts) != 5:
+        raise ValueError("cron needs 5 fields: minute hour day-of-month month day-of-week")
+    return {
+        "raw": " ".join(parts),
+        "min": _cron_field(parts[0], 0, 59),
+        "hour": _cron_field(parts[1], 0, 23),
+        "dom": _cron_field(parts[2], 1, 31),
+        "mon": _cron_field(parts[3], 1, 12),
+        "dow": _cron_field(parts[4], 0, 7, sunday_fold=True),
+        "dom_any": parts[2].strip() == "*",
+        "dow_any": parts[4].strip() == "*",
+    }
+
+
+def _cron_day_ok(c, day):
+    """Does a `datetime.date` match the month/day fields (dom/dow OR semantics)?"""
+    if day.month not in c["mon"]:
+        return False
+    dom_ok = day.day in c["dom"]
+    dow_ok = (day.weekday() + 1) % 7 in c["dow"]   # date.weekday Mon=0 -> cron Sun=0
+    if c["dom_any"]:
+        return dow_ok
+    if c["dow_any"]:
+        return dom_ok
+    return dom_ok or dow_ok
+
+
+def cron_next(expr, after_ts, limit_days=1460):
+    """The next LOCAL unix time STRICTLY after ``after_ts`` matching ``expr``.
+
+    ``None`` when nothing matches within ``limit_days`` (e.g. `0 0 30 2 *`), which
+    the caller rejects. The default covers a leap cycle, so `0 0 29 2 *` (Feb 29)
+    is found.
+    """
+    c = parse_cron(expr)
+    lt = time.localtime(int(after_ts))
+    day = datetime.date(lt.tm_year, lt.tm_mon, lt.tm_mday)
+    hours = sorted(c["hour"])
+    mins = sorted(c["min"])
+    for _ in range(int(limit_days) + 1):
+        if _cron_day_ok(c, day):
+            for h in hours:
+                for mi in mins:
+                    ts = time.mktime((day.year, day.month, day.day, h, mi, 0, 0, 0, -1))
+                    if ts > after_ts:
+                        return float(ts)
+        day = day + datetime.timedelta(days=1)
+    return None
 
 
 def _load():
@@ -124,19 +221,48 @@ class RoutineRegistry:
             rec = _load()["routines"].get(str(rid))
         return readable_routine(rec) if rec else None
 
-    def create(self, agent, aim, every_seconds, enabled=None, model=None, disabled=None):
+    @staticmethod
+    def _next_run(rec, ts):
+        """The next fire time from ``ts``: the CRON slot, else ``ts + every_seconds``.
+
+        One owner for "when does this routine fire next", used by create, update,
+        set_enabled, _mark and _reschedule, so the cron and interval cadences can
+        never drift apart.
+        """
+        cron = rec.get("cron")
+        if cron:
+            nxt = cron_next(cron, ts)
+            if nxt:
+                return round(nxt, 3)
+            return round(ts + 86400, 3)   # unreachable for a validated cron; a safe floor
+        return round(ts + int(rec.get("every_seconds") or MIN_EVERY), 3)
+
+    def create(self, agent, aim, every_seconds=None, enabled=None, model=None, disabled=None,
+               cron=None):
         ok, aid = _canonical_agent(agent)
         if not ok:
             return {"ok": False, "error": aid}
         aim = (aim or "").strip()
         if not aim:
             return {"ok": False, "error": "aim required"}
-        try:
-            every = int(every_seconds)
-        except (TypeError, ValueError):
-            every = 0
-        if every < MIN_EVERY:
-            return {"ok": False, "error": "every_seconds must be >= %d" % MIN_EVERY}
+        cron = str(cron).strip() or None if cron is not None else None
+        if cron:
+            # Validate NOW: a cron that never matches (e.g. `0 0 30 2 *`) is refused,
+            # not accepted and silently never fired.
+            try:
+                if cron_next(cron, time.time()) is None:
+                    return {"ok": False, "error": "cron never matches: %s" % cron}
+            except ValueError as exc:
+                return {"ok": False, "error": str(exc)}
+            every = None
+        else:
+            try:
+                every = int(every_seconds)
+            except (TypeError, ValueError):
+                every = 0
+            if every < MIN_EVERY:
+                return {"ok": False,
+                        "error": "every_seconds must be >= %d (or pass a cron)" % MIN_EVERY}
         # v659: `enabled=None` (not True) so "not provided" stays distinguishable —
         # with a `True` default the `disabled:true` spelling was overruled by it.
         on = _enabled_arg(enabled, disabled, default=True)
@@ -145,15 +271,15 @@ class RoutineRegistry:
             d["seq"] += 1
             now = time.time()
             rec = {"id": "R%d" % d["seq"], "n": d["seq"], "agent": aid, "aim": aim,
-                   "model": model, "every_seconds": every, "enabled": on,
-                   "created": round(now, 3), "last_run": None,
-                   "next_run": round(now + every, 3), "runs": 0}
+                   "model": model, "every_seconds": every, "cron": cron, "enabled": on,
+                   "created": round(now, 3), "last_run": None, "next_run": 0.0, "runs": 0}
+            rec["next_run"] = self._next_run(rec, now)
             d["routines"][rec["id"]] = rec
             _save(d)
         return {"ok": True, "routine": rec}
 
     def update(self, rid, agent=None, aim=None, every_seconds=None, enabled=None,
-               model=None, disabled=None):
+               model=None, disabled=None, cron=None):
         """JAG-536: edit a routine in place. Only the fields passed are touched, so
         the deck can re-target the agent, rewrite the aim, change the cadence or
         flip the switch without delete-then-recreate (which lost ``runs``/``last_run``
@@ -162,10 +288,10 @@ class RoutineRegistry:
         # v659: an unknown key (or an empty patch) used to answer ok=True and change
         # NOTHING — a silent no-op (operator: "routines.update no-op silenzioso").
         # Say what is acceptable instead.
-        if all(v is None for v in (agent, aim, every_seconds, enabled, disabled, model)):
+        if all(v is None for v in (agent, aim, every_seconds, enabled, disabled, model, cron)):
             return {"ok": False,
                     "error": ("nothing to update — pass at least one of: agent, aim, "
-                              "every_seconds, enabled (or disabled), model")}
+                              "every_seconds, cron, enabled (or disabled), model")}
         with _LOCK:
             d = _load()
             rec = d["routines"].get(rid)
@@ -182,6 +308,24 @@ class RoutineRegistry:
                     return {"ok": False, "error": "aim required"}
                 rec["aim"] = g
                 rec.pop("goal", None)   # one name for one fact: migrate the old key
+            if cron is not None:
+                cx = str(cron).strip()
+                if cx:
+                    try:
+                        if cron_next(cx, time.time()) is None:
+                            return {"ok": False, "error": "cron never matches: %s" % cx}
+                    except ValueError as exc:
+                        return {"ok": False, "error": str(exc)}
+                    rec["cron"] = cx
+                    rec["every_seconds"] = None       # one cadence at a time
+                else:
+                    # Clearing cron falls back to the interval cadence — which must exist.
+                    if not rec.get("every_seconds"):
+                        return {"ok": False,
+                                "error": "clearing cron needs every_seconds (>= %d)" % MIN_EVERY}
+                    rec["cron"] = None
+                if rec.get("enabled"):
+                    rec["next_run"] = self._next_run(rec, time.time())
             if every_seconds is not None:
                 try:
                     every = int(every_seconds)
@@ -190,12 +334,13 @@ class RoutineRegistry:
                 if every < MIN_EVERY:
                     return {"ok": False, "error": "every_seconds must be >= %d" % MIN_EVERY}
                 rec["every_seconds"] = every
+                rec["cron"] = None                    # one cadence at a time
                 if rec.get("enabled"):
-                    rec["next_run"] = round(time.time() + every, 3)
+                    rec["next_run"] = self._next_run(rec, time.time())
             if enabled is not None or disabled is not None:
                 rec["enabled"] = _enabled_arg(enabled, disabled)
                 if rec["enabled"]:
-                    rec["next_run"] = round(time.time() + int(rec.get("every_seconds") or MIN_EVERY), 3)
+                    rec["next_run"] = self._next_run(rec, time.time())
             if model is not None:
                 rec["model"] = str(model).strip() or None
             _save(d)
@@ -231,7 +376,7 @@ class RoutineRegistry:
                 return {"ok": False, "error": "routine not found"}
             r["enabled"] = bool(enabled)
             if r["enabled"]:
-                r["next_run"] = round(time.time() + int(r.get("every_seconds") or MIN_EVERY), 3)
+                r["next_run"] = self._next_run(r, time.time())
             _save(d)
             return {"ok": True, "routine": r}
 
@@ -250,7 +395,7 @@ class RoutineRegistry:
                 return
             r["last_run"] = round(ts, 3)
             r["runs"] = r.get("runs", 0) + 1
-            r["next_run"] = round(ts + int(r.get("every_seconds") or MIN_EVERY), 3)
+            r["next_run"] = self._next_run(r, ts)
             _save(d)
 
     def _reschedule(self, rid, ts):
@@ -267,7 +412,7 @@ class RoutineRegistry:
                 return
             r["last_skip"] = round(ts, 3)
             r["skips"] = r.get("skips", 0) + 1
-            r["next_run"] = round(ts + int(r.get("every_seconds") or MIN_EVERY), 3)
+            r["next_run"] = self._next_run(r, ts)
             _save(d)
 
     @staticmethod
