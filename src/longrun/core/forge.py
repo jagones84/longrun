@@ -584,6 +584,19 @@ def cmd_tools(args):
                      (t.get("description") or "")[:70]))
         print("\nsandbox: %s (isolated=%s)" % (out.get("sandbox", {}).get("backend"),
                                                out.get("sandbox", {}).get("isolated")))
+        # v1432: the operator's APPROVALS posture — the "who can act without asking"
+        # facts — was visible only through the WebUI Settings or `/api/tools`. A
+        # `mode=full` (never asks) or an ON `allow_nucleous_write` is exactly what an
+        # operator must SEE from the terminal, so surface the mode and the dangerous
+        # opt-ins from the same payload.
+        _pol = out.get("policy")
+        if isinstance(_pol, dict) and _pol:
+            _keys = ("mode", "outside_workspace", "allow_nucleous_write",
+                     "allow_matrix_promote", "matrix_enabled", "auto_implement_documents")
+            _shown = ["%s=%s" % (k, str(_pol[k]).lower() if isinstance(_pol[k], bool) else _pol[k])
+                      for k in _keys if k in _pol]
+            if _shown:
+                print("approvals: " + "  ".join(_shown))
         # v1373: the policy-health fields (`invalid_rules` v1367, `shadowed_rules`
         # v1370) were reachable only through `/api/tools` and the agent's `self`
         # tool. `tools ls` already reads that route — surface them so the operator
