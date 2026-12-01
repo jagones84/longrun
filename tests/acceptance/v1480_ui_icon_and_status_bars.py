@@ -14,10 +14,15 @@ Two operator-visible chrome fixes, both from the "graphics" round (2026-12-02):
 Deterministic: static contract on webui/index.html. No server, no model, no net.
 Run: python3 tests/acceptance/v1480_ui_icon_and_status_bars.py
 """
+import json
 import os
+import shutil
+import subprocess
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UI = os.path.join(REPO, "webui", "index.html")
+TMP = tempfile.mkdtemp(prefix="sf-v1480-")
 
 results = []
 
@@ -50,6 +55,68 @@ check("A5 🗺 and 🧩 survive only as the two event-log lines (content, not ch
       ui.count("\U0001F5FA") == 1 and ui.count("\U0001F9E9") == 1
       and 'push("\U0001F5FA plan updated")' in ui
       and 'push("\U0001F9E9 task graph' in ui)
+
+# ---------------- A6/A7: a drawn icon handed over is NOT re-escaped --------------
+# The `/` catalogue stores `uiIcon("map")` (markup) while the server sends emoji; the
+# normaliser must accept all three forms, or typing `/` paints the whole `<svg …>`
+# source into the popover (operator 2026-12-02: "horrible noise").
+check("A6 iconHTML passes OUR OWN drawn icons through (never escapes them as text)",
+      "const _ICON_SVG = Object.keys(UI_ICON).map(k => UI_ICON[k]);" in ui
+      and "if (_ICON_SVG.indexOf(v) >= 0) return v;" in ui)
+if shutil.which("node"):
+    _js = r"""
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+function grabFn(name) {
+  const i = src.indexOf("function " + name + "(");
+  if (i < 0) throw new Error("missing " + name);
+  let d = 0;
+  for (let k = src.indexOf("{", i); k < src.length; k++) {
+    if (src[k] === "{") d++;
+    else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
+  }
+}
+function grabConst(name) {
+  const i = src.indexOf("const " + name + " = {");
+  if (i < 0) throw new Error("missing " + name);
+  return src.slice(i, src.indexOf("\n};", i) + 3);
+}
+function grabLine(prefix) {
+  const i = src.indexOf(prefix);
+  if (i < 0) throw new Error("missing " + prefix);
+  return src.slice(i, src.indexOf("\n", i));
+}
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+eval(grabConst("UI_ICON").replace("const ", "var "));
+eval(grabConst("_ICON_EMOJI").replace("const ", "var "));
+eval(grabLine("const _ICON_SVG").replace("const ", "var "));
+eval(grabFn("uiIcon"));
+eval(grabFn("iconHTML"));
+console.log(JSON.stringify({
+  byName: iconHTML("map") === UI_ICON.map,
+  byMarkup: iconHTML(uiIcon("map")) === UI_ICON.map,
+  byEmoji: iconHTML("\uD83D\uDDFA") === UI_ICON.map,
+  markupIsSvg: iconHTML(uiIcon("puzzle")).indexOf("<svg") === 0,
+  unknownSvgEscaped: iconHTML('<svg onload="alert(1)">').indexOf("<svg") !== 0,
+  plain: iconHTML("/") === "/",
+}));
+"""
+    _jsfile = os.path.join(TMP, "icons.js")
+    with open(_jsfile, "w", encoding="utf-8") as f:
+        f.write(_js)
+    _p = subprocess.run(["node", _jsfile, UI], capture_output=True, text=True, timeout=60)
+    try:
+        I = json.loads(_p.stdout.strip() or "{}")
+    except ValueError:
+        I = {}
+    check("A7 iconHTML, EXECUTED: name, markup and legacy emoji all reach the same svg",
+          bool(I) and I.get("byName") and I.get("byMarkup") and I.get("byEmoji")
+          and I.get("markupIsSvg"), (_p.stderr or _p.stdout)[:200])
+    check("A8 a foreign `<svg …>` is still escaped (a plugin manifest cannot inject)",
+          I.get("unknownSvgEscaped") is True and I.get("plain") is True, str(I)[:160])
+else:
+    print("SKIP A7/A8: node is not installed (the normaliser cannot be executed here)")
 
 # ---------------- B: the status bars use a FULL accent border ----------------
 check("B1 the goal bar carries a full accent-tinted border, not a one-sided bar",
