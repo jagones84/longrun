@@ -68,17 +68,26 @@ def overlay_tools():
 
 
 NS = registry.shipped_tool("shell.exec") or {}
-NINE = list(NS.get("deny") or [])
-DENIED_CMD = {"command": "grep TOKEN .env"}      # matches the 9th shipped rule
+# v1425: the shipped entry keeps its RAW form — a bare regex OR a mapping
+# `{pattern, why, proof}` (rounds 63/68). That raw list is what the Permissions
+# panel reads and what `_diff_overlay` compares, so the inheritance/narrowing
+# tests below must use it UNCHANGED (a normalized list would "differ" from the
+# file and write a spurious overlay entry). The PATTERNS come from the ONE
+# normalizer, `_deny_parts`, and the rule under test is selected BY PATTERN, not
+# by list index (the entry order is not part of the contract).
+RAW = list(NS.get("deny") or [])
+_PATTERNS = list(registry._deny_parts(RAW)[0])
+ENVPAT = next(p for p in _PATTERNS if ".env(?!" in p)     # the `.env` file rule
+DENIED_CMD = {"command": "grep TOKEN .env"}               # matches that rule
 
 check("A0 the namespace ships the .env guardrail",
-      any("env" in p for p in NINE), NINE)
+      ENVPAT in _PATTERNS, _PATTERNS)
 
 # ---- A: an inherited entry is not frozen into the overlay ----------------
 _cfg = registry.load_config(reload=True)
 # what the Permissions panel writes when it touches the sub-tool: the entry it
 # read from the catalogue (== the namespace inheritance).
-_cfg["tools"]["shell.exec"] = {"enabled": True, "deny": list(NINE)}
+_cfg["tools"]["shell.exec"] = {"enabled": True, "deny": list(RAW)}
 registry.save_config(_cfg)
 registry.load_config(reload=True)
 
@@ -89,13 +98,21 @@ check("A2 the inherited guardrail still denies after the save",
       _d == "denied", (_d, _why))
 
 # ---- B: a deliberate narrowing IS persisted ------------------------------
+# v1425: the deleted rule is a NON-critical namespace rule, selected BY PATTERN
+# (the `.env` rule above is in the CRITICAL guard, deliberately un-deletable —
+# v1371 — so it cannot be the deletability probe). The root-delete rule ships in
+# the `shell` namespace and is not critical, so the operator may delete it.
+RMPAT = next(p for p in _PATTERNS if "(?:usr|etc|var|boot" in p)
+NARROW = [e for e, p in zip(RAW, _PATTERNS) if p != RMPAT]
 _cfg = registry.load_config(reload=True)
-_cfg["tools"]["shell.exec"] = {"enabled": True, "deny": list(NINE[1:])}
+_cfg["tools"]["shell.exec"] = {"enabled": True, "deny": list(NARROW)}
 registry.save_config(_cfg)
 registry.load_config(reload=True)
 
 check("B1 a deliberate deletion is stored in the overlay",
-      (overlay_tools().get("shell.exec") or {}).get("deny") == list(NINE[1:]),
+      list(registry._deny_parts(
+          (overlay_tools().get("shell.exec") or {}).get("deny") or [])[0])
+      == [p for p in _PATTERNS if p != RMPAT],
       overlay_tools().get("shell.exec"))
 _d2, _why2 = registry.classify("shell.exec", {"command": "rm -rf / "})
 check("B2 the deleted rule no longer denies (deletability, v808)",
