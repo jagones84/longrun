@@ -32,6 +32,8 @@ Usage:
   python3 forge.py setup run PLAN.json [--workspace DIR] [--reuse] [--state DIR]
   python3 forge.py invariants | manifest
   python3 forge.py health | threads --session SID   # the health report + a session's chat threads
+  python3 forge.py architect [status|reports|writes] [--session SID] [--limit N]
+                          | architect access SESSION on|off   # the exclusive-tool grants + ledger
   python3 forge.py harness [GROUP]      # every per-paper group: actions + where its JSON goes
   python3 forge.py docsguard            # the tracked docs' links + anchors (local, no server)
   python3 forge.py skills stale | skills value FILE.json | skills repair FILE.json --map old=new
@@ -454,6 +456,10 @@ ROUTES = {
     "api_agents":                   ("POST", "/api/agents"),
     "api_agents_tree":              ("GET", "/api/agents/tree"),
     "api_approvals":                ("GET", "/api/approvals"),
+    "api_architect_access":         ("POST", "/api/architect/access"),
+    "api_architect_reports":        ("GET", "/api/architect/reports"),
+    "api_architect_status":         ("GET", "/api/architect/status"),
+    "api_architect_writes":         ("GET", "/api/architect/writes"),
     "api_blackboard":               ("GET", "/api/blackboard"),
     "api_blackboard_post":          ("POST", "/api/blackboard"),
     "api_blackboard_watch":         ("GET", "/api/blackboard/watch"),
@@ -617,6 +623,48 @@ def cmd_threads(args):
         sys.exit(2)
     sid = _resolve_session(args.session)
     print(json.dumps(req("GET", "/api/threads?session=" + _q(sid)),
+                     indent=2, ensure_ascii=False))
+
+
+def cmd_architect(args):
+    """The Architect: its status + the exclusive-tool grants + its automation ledger.
+
+    v1474: the WebUI's Architect panel drives `GET /api/architect/status` (the
+    permanent system session + whether a given session holds the EXCLUSIVE-tool
+    privilege `allow_architect`), `/reports` and `/writes` (the automation ledger),
+    and `POST /api/architect/access` (grant/revoke that privilege) — but `forge.py`
+    had no verb, so the operator could not see WHO may exercise the exclusive tools
+    (`agent.*`, `team.*`, `job.*`, `provider.*`, `mcp.*`, `kb.*` …) nor change it
+    from the terminal. `status` is read-only; `access SESSION on|off` is the grant.
+    """
+    act = args.action
+    if act == "status":
+        qs = ""
+        if getattr(args, "session", None):
+            qs = "?session=" + _q(_resolve_session(args.session))
+        method, path = _route("api_architect_status")
+        print(json.dumps(req(method, path + qs), indent=2, ensure_ascii=False))
+        return
+    if act == "reports":
+        method, path = _route("api_architect_reports")
+        limit = int(getattr(args, "limit", 20) or 20)
+        print(json.dumps(req(method, path + "?limit=%d" % limit), indent=2, ensure_ascii=False))
+        return
+    if act == "writes":
+        print(json.dumps(req(*_route("api_architect_writes")), indent=2, ensure_ascii=False))
+        return
+    # access: grant/revoke the exclusive-tool privilege on one session
+    target = getattr(args, "target", None)
+    state = str(getattr(args, "state", "") or "").strip().lower()
+    if not target or state not in ("on", "off"):
+        print(json.dumps({"ok": False,
+                          "error": "usage: architect access <SESSION> on|off "
+                                   "(grants/revokes the exclusive-tool privilege)"},
+                         ensure_ascii=False))
+        sys.exit(2)
+    print(json.dumps(req(*_route("api_architect_access"),
+                         {"session": _resolve_session(target),
+                          "allow_architect": state == "on"}),
                      indent=2, ensure_ascii=False))
 
 
@@ -6252,6 +6300,13 @@ def _build_parser():
     sub.add_parser("health").set_defaults(fn=cmd_health)
     p = sub.add_parser("threads"); p.add_argument("--session", default=None); \
         p.set_defaults(fn=cmd_threads)
+    p = sub.add_parser("architect"); \
+        p.add_argument("action", nargs="?", default="status", \
+                       choices=["status", "reports", "writes", "access"]); \
+        p.add_argument("target", nargs="?", help="access: the session id / AX"); \
+        p.add_argument("state", nargs="?", help="access: on|off (grant/revoke the privilege)"); \
+        p.add_argument("--session", default=None); p.add_argument("--limit", type=int, default=20); \
+        p.set_defaults(fn=cmd_architect)
     p = sub.add_parser("telegram"); p.add_argument("action", nargs="?", default="status", \
         choices=["status", "setup", "pair", "unpair", "reconnect", "logout"]); \
         p.add_argument("value", nargs="?", help="setup: bot token · pair: code · unpair: chat id"); \

@@ -611,6 +611,8 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `diagnostics [--session SID] [--model M]` | `GET /api/diagnostics` (config errors/warnings + the actionable issues — the Settings → Diagnostics panel's twin) |
 | `health` | `GET /api/health` (the full health report — probes, parts, llm, host; names WHY the service is `degraded`) |
 | `threads [--session SID]` | `GET /api/threads` (a session's chat turns grouped into named threads — the WebUI thread picker's twin) |
+| `architect [status\|reports\|writes] [--session SID] [--limit N]` | `GET /api/architect/status` / `/reports` / `/writes` (the Architect's system session, whether a session holds the exclusive-tool privilege `allow_architect`, and the automation ledger) |
+| `architect access SESSION on\|off` | `POST /api/architect/access {session, allow_architect}` (grant/revoke the exclusive-tool privilege — the Architect panel's twin) |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -916,6 +918,10 @@ are aliases of the same verbs.
 | GET | `/api/diagnostics` | `diagnostics` |
 | GET | `/api/health` | `health` |
 | GET | `/api/threads` | `threads` |
+| GET | `/api/architect/status` | `architect status` |
+| GET | `/api/architect/reports` | `architect reports` |
+| GET | `/api/architect/writes` | `architect writes` |
+| POST | `/api/architect/access` | `architect access` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |
