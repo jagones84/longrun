@@ -1131,6 +1131,10 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
             <option value="session">this session</option>
             <option value="all">all jobs</option>
           </select>
+        </span>
+        <span class="ctools">
+          <input class="inp mini" id="jobFilter" type="search" aria-label="filter jobs"
+                 placeholder="filter…" title="filter jobs by id, aim, agent or status" style="max-width:132px">
         </span></h2>
       <div class="pad" style="border-bottom:1px solid var(--line)">
         <textarea class="inp" id="jobGoal" aria-label="job aim" placeholder="job aim — the coordinator decomposes it and its team executes…"></textarea>
@@ -3459,6 +3463,11 @@ class JobsView {
       if (this.onScopeChange) this.onScopeChange(this.scope);
       else this.render(this.allJobs, this.sj);
     };
+    // 2026-12-02 (operator: "no way to filter jobs in the pane"): a live text filter
+    // over id / aim / agent / status — the pane can hold 50+ jobs, so the operator
+    // needs to narrow it. Re-paints in place; the input itself is never rebuilt.
+    const filt = $("jobFilter");
+    if (filt) filt.oninput = () => this.render(this.allJobs, this.sj);
   }
   setSession(sid, agentId){
     const changed = this.scopeSession !== (sid || "");
@@ -3480,6 +3489,16 @@ class JobsView {
     if (this.scope !== "session") return true;
     if (!this.scopeAgent) return false;
     return (j.agents || []).includes(this.scopeAgent) || j.coordinator === this.scopeAgent;
+  }
+  /* 2026-12-02: the live job filter — one place that reads the field and one that
+     tests a row, so every render path agrees. Matches id, status, aim, coordinator
+     and the crew, case-insensitively. */
+  _filterText(){ const el = $("jobFilter"); return ((el && el.value) || "").trim().toLowerCase(); }
+  _matchFilter(j){
+    const q = this._filterText();
+    if (!q) return true;
+    return [j.id, j.status, j.aim || j.goal || "", j.coordinator || "",
+            (j.agents || []).join(" ")].join(" ").toLowerCase().indexOf(q) >= 0;
   }
   /* 2026-11-18 (A54, round 103): the first version of this header listed a HARDCODED
      three states ("running · blocked · pending"), so a session whose rows were
@@ -3567,7 +3586,7 @@ class JobsView {
     this.allJobs = list || [];
     this.sj = sj || this.sj || [];
     this._paintScope();
-    this.jobs = this.allJobs.filter(j => this._inScope(j));
+    this.jobs = this.allJobs.filter(j => this._inScope(j) && this._matchFilter(j));
     /* 2026-11-20 (operator: "SJ are the subagents inline in the chat, jobs are
        between the agents of the team"): the two ledgers are DIFFERENT objects and
        never share a counter. The header describes the TEAM jobs this panel is
@@ -3631,11 +3650,13 @@ class JobsView {
       ? '<div class="sj-sep"><b>Team jobs</b><span>coordinator + org team \u00b7 dependency waves</span></div>'
       : "";
     $("jobs").innerHTML = _teamSep + (_teamHtml ||
-      '<div class="empty">' + (this.scope === "session"
-        ? (this.scopeAgent
-            ? "no team job names this agent yet — switch to all jobs to see every job."
-            : "this session has no agent id yet — no team jobs.")
-        : "no team jobs yet — write an aim and pick who to give it to.") + '</div>') +
+      '<div class="empty">' + (this._filterText()
+        ? ('no job matches \u201c' + esc(this._filterText()) + '\u201d \u2014 clear the filter to see all jobs.')
+        : (this.scope === "session"
+            ? (this.scopeAgent
+                ? "no team job names this agent yet \u2014 switch to all jobs to see every job."
+                : "this session has no agent id yet \u2014 no team jobs.")
+            : "no team jobs yet \u2014 write an aim and pick who to give it to.")) + '</div>') +
       this._sjHtml();
     $("jobs").querySelectorAll("[data-jmore]").forEach(b => { b.onclick = (e) => {
       e.stopPropagation();
@@ -4886,7 +4907,16 @@ class OrbitApp {
     if (!aim || !assignee){ toast("a job needs an aim and someone to give it to", "err"); return; }
     const r = await this.api.post("/api/jobs", {aim, assignee});
     if (!r || !r.ok){ toast((r && r.error) || "create failed", "err"); return; }
-    $("jobGoal").value = ""; this.refresh();
+    $("jobGoal").value = "";
+    /* 2026-12-02 (operator: "no job appears when clicking +job"): a session-scoped
+       panel filters the list to the session's agent, so a job given to ANOTHER
+       agent was created and then vanished on the very next paint — a silent no-op.
+       REVEAL what was just made (widen the scope when the new job is out of the
+       current filter) and NAME it, never swallow it. */
+    const job = (r && r.job) || {};
+    if (job.id && this.jobs && !this.jobs._inScope(job)) this.jobs.setScope("all");
+    toast("created " + (job.id || "job"));
+    this.refresh();
   }
   async start(){
     $("led").classList.toggle("on", !!this.api.token);
