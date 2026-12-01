@@ -1558,9 +1558,21 @@ class JobRegistry:
             self._notify(jid)
         except Exception as _e:  # noqa: BLE001
             _err = str(_e)
-            self._update(jid, lambda j, _err=_err: j.update(
-                {"status": "error", "error": _err, "ended": round(time.time(), 3)}))
-            self.wake()   # a failed blocker must still sweep its dependents
+            # v1435 (BUG-13 variant): this handler's OWN write was unguarded, and
+            # `_run` is a detached thread — a raising write (the same store failure
+            # that broke the body) escaped `_run` and the thread died BEFORE
+            # `wake()`, so the job stayed `running` and every dependent stayed
+            # blocked until the next restart's reconcile. Record best effort, then
+            # ALWAYS sweep and report.
+            try:
+                self._update(jid, lambda j, _err=_err: j.update(
+                    {"status": "error", "error": _err, "ended": round(time.time(), 3)}))
+            except Exception:  # noqa: BLE001 — the store may be what failed
+                pass
+            try:
+                self.wake()   # a failed blocker must still sweep its dependents
+            except Exception:  # noqa: BLE001 — a broken store must not hide the report
+                pass
             _report_jobs(False, "job %s: %s" % (jid, _err))
             self._notify(jid)
 
