@@ -4218,9 +4218,15 @@ def _sessions(args, run_id):
                      % (_addr, (r.get("title") or "")[:48], r.get("messages"),
                         _model, _ctx, r.get("age") or "",
                         " | RUNNING" if r.get("running") else ""))
+    body = "\n".join(lines) or "  (none)"
+    # 2026-12-02 (session 777378644e9c): the header prints the FULL count while only
+    # `limit` rows follow, so a caller could not tell it was truncated (30 of 127).
+    # Say how many are shown and how to widen the window.
+    if len(rows) > len(lines):
+        body += ("\n  … showing %d of %d — pass limit=<n> or query=<words> for more"
+                 % (len(lines), len(rows)))
     stdout = ("%d session(s)%s (read one with action=read, session=<name, A-id or id>):\n%s"
-              % (len(rows), (" matching %r" % q) if q else "",
-                 "\n".join(lines) or "  (none)"))
+              % (len(rows), (" matching %r" % q) if q else "", body))
     return {"ok": True, "exit_code": 0, "stdout": stdout, "stderr": "",
             "count": len(rows), "backend": "host", "sandboxed": False}
 
