@@ -73,7 +73,7 @@ v1262_composer_status_strip v1263_market_detail_and_origin
 v1264_queue_delivery_and_badge v1265_resume_starts_a_goal_turn
 v1266_rail_head_mask_and_density
 v1267_assign_menu_touch
-v1268_assign_select_search v1476_mobile_bottombar_fullwidth v1480_ui_icon_and_status_bars v1481_orbit_selection_gather"
+v1268_assign_select_search v1476_mobile_bottombar_fullwidth v1480_ui_icon_and_status_bars v1482_orbit_selection_gather"
 
 # TARGETED run (the fix under test): `LONGRUN_BATTERY_TESTS="v753_x v750_y"` runs
 # ONLY those files (plus the UI guard below). The launcher is tests/battery_tmp.sh,

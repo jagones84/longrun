@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1481 — the Orbit selection contract: click ONE, the OTHER follows (silently),
+"""v1482 — the Orbit selection contract: click ONE, the OTHER follows (silently),
 and ONE right-click vocabulary on every object.
 
 Operator, 2026-12-02: *"how to click on one and select automatically the other (e.g
@@ -9,7 +9,7 @@ ONE vocabulary in a fixed order; all four links are wired; and the cross-select 
 NOT steal focus / spawn a tab / bring the other panel in front.
 
 Deterministic: static contract on src/longrun/orbit/web/orbit.html.
-Run: python3 tests/acceptance/v1481_orbit_selection_gather.py
+Run: python3 tests/acceptance/v1482_orbit_selection_gather.py
 """
 import os
 
@@ -54,5 +54,5 @@ check("C1 the silent select never calls applyView (nothing is brought in front)"
       "applyView" not in _sil)
 
 print("---")
-print("v1481: %d/%d PASS" % (sum(results), len(results)))
+print("v1482: %d/%d PASS" % (sum(results), len(results)))
 raise SystemExit(0 if all(results) else 1)
