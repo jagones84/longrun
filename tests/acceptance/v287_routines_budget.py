@@ -16,6 +16,8 @@ Locked here:
   * v1453: an optional 5-field CRON cadence (`cron`) is an alternative to
     `every_seconds`; a malformed or never-matching expression is refused, and the
     two cadences are cleared one-at-a-time when the other is set.
+  * v1454: `run_now(rid)` fires ONE routine immediately (the API trigger), through
+    the same budget + turn-lock guards; refused when unknown / paused / busy.
 
 Deterministic (the agent runner is stubbed), no live model.
 Run: python3 tests/v287_routines_budget.py
@@ -117,6 +119,14 @@ check("DELETE /api/routines/<id> releases it", ok and fh.sent["obj"]["deleted"] 
 fh = FakeHandler()
 check("a non routines path is not shadowed",
       orchestration.handle(fh, "GET", "/api/status", {}, None) is False and fh.sent is None)
+# v1454: the /fire ROUTE must answer through this module's own helper. The first
+# cut called `_ok(...)` — a name that lives in orbit/api.py, not here — so the
+# request thread raised NameError and the socket closed with no response.
+fh = FakeHandler()
+ok = orchestration.handle(fh, "POST", "/api/routines/Rzz/fire", {}, {})
+check("v1454 the /fire ROUTE answers (no undefined helper) and maps ok->status",
+      ok is True and fh.sent["code"] == 400 and fh.sent["obj"].get("ok") is False
+      and "not found" in fh.sent["obj"].get("error", ""))
 
 # --- v1452: paperclip-parity concurrency — a busy session is SKIPPED, not queued
 # The session turn lock is a BLOCKING acquire: a fire started while a turn is in
@@ -206,11 +216,32 @@ check("v1453 setting cron clears every_seconds",
 check("v1453 clearing cron without an interval is refused", R.update(_rc, cron="")["ok"] is False)
 R.delete(_rc)
 
+# --- v1454: fire ONE routine on demand (the API trigger) --------------------
+_rn = R.create(worker, "run-now-probe", 300)["routine"]["id"]
+calls.clear()
+_hit = R.run_now(_rn)
+_dl = time.time() + 3.0
+while time.time() < _dl and not calls:
+    time.sleep(0.02)
+check("v1454 run_now dispatches the routine",
+      _hit.get("ok") and _hit.get("state") == "dispatched", str(_hit))
+check("v1454 the on-demand run started the agent's aim",
+      bool(calls) and calls[-1] == ("sess-x", "run-now-probe"), str(calls[-1:] or None))
+check("v1454 the manual run counts and advances the slot",
+      (R.get(_rn) or {}).get("runs", 0) >= 1 and (R.get(_rn) or {}).get("next_run", 0) > time.time())
+check("v1454 run_now refuses an unknown routine", R.run_now("R404").get("ok") is False)
+R.set_enabled(_rn, False)
+check("v1454 run_now refuses a paused routine", R.run_now(_rn).get("ok") is False)
+R.set_enabled(_rn, True)
+R.delete(_rn)
+
 # --- UI wiring --------------------------------------------------------------
 with open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as f:
     ui = f.read()
 check("the Orbit UI has a routines view wired to /api/routines",
       "class RoutinesView" in ui and "/api/routines" in ui and 'id="rtCreate"' in ui)
+check("v1454 the Orbit UI carries the run-now control, named",
+      'data-rtfire="' in ui and '"/fire"' in ui and "run this routine now" in ui)
 
 print("---")
 passed = sum(results)

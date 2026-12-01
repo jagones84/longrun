@@ -288,6 +288,10 @@ def handle(handler, method, path, qs, body):
             if path.endswith("/enable") or path.endswith("/disable"):
                 rid = path[len("/api/routines/"):].split("/")[0]
                 return _json(handler, 200, rr.set_enabled(rid, path.endswith("/enable")))
+            if path.endswith("/fire"):     # v1454: run ONE routine now (API trigger)
+                rid = path[len("/api/routines/"):].split("/")[0]
+                res = rr.run_now(rid)
+                return _json(handler, 200 if res.get("ok") else 400, res)
             if path.startswith("/api/routines/"):   # JAG-536: edit in place
                 rid = path[len("/api/routines/"):].split("/")[0]
                 data = _body(body)

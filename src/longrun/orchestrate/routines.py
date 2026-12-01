@@ -481,6 +481,51 @@ class RoutineRegistry:
             with _INFLIGHT_LOCK:
                 _INFLIGHT.discard(r.get("id"))
 
+    def run_now(self, rid):
+        """Fire ONE routine immediately, on demand (v1454 — the API trigger).
+
+        A routine was wake-on-cadence only; the operator (or a script) had no way
+        to say "run it now" — the third trigger Paperclip's routines carry beside
+        cron and webhook. It goes through the SAME guards as a scheduled fire: the
+        agent's daily budget and the session turn lock, so a manual trigger can
+        never stack turns or spend past the cap. Returns a small log; the actual
+        turn runs on a daemon thread.
+        """
+        rid = str(rid or "")
+        with _LOCK:
+            rec = _load()["routines"].get(rid)
+        if not rec:
+            return {"ok": False, "error": "routine not found"}
+        if not rec.get("enabled"):
+            return {"ok": False, "state": "disabled",
+                    "error": "routine is paused — enable it first"}
+        sid = self._session_of(rec.get("agent"))
+        if not sid:
+            return {"ok": False, "state": "no-session",
+                    "error": "the routine's agent has no session"}
+        if not aim_of(rec):
+            return {"ok": False, "state": "no-aim", "error": "routine has no aim"}
+        try:
+            from longrun.agent import agents as agents_mod
+            if not agents_mod.REGISTRY.charge(rec["agent"]):
+                return {"ok": False, "state": "budget-skip",
+                        "error": "the agent is over its daily budget"}
+        except Exception:  # noqa: BLE001 — a broken roster must not block a manual run
+            pass
+        with _INFLIGHT_LOCK:
+            running = rid in _INFLIGHT
+        if running or self._busy(sid):
+            return {"ok": False, "state": "busy-skip",
+                    "error": "the routine is already running or the session is busy"}
+        with _INFLIGHT_LOCK:
+            _INFLIGHT.add(rid)
+        self._mark(rid, time.time())     # a real run: counts, and advances the slot
+        threading.Thread(target=self._fire, args=(rec,), daemon=True,
+                         name="routine-" + rid).start()
+        _publish_routine("routines.ran", routine=rid, agent=rec.get("agent"), by="on-demand")
+        return {"ok": True, "state": "dispatched", "routine": rid,
+                "agent": rec.get("agent")}
+
 
 REGISTRY = RoutineRegistry()
 _SCHED = {"thread": None}
@@ -492,6 +537,15 @@ def _report(ok, error=""):
         from longrun.core import health
         health.BOARD.report("routines", ok, error)
     except Exception:  # noqa: BLE001 — health is additive, never fatal
+        pass
+
+
+def _publish_routine(kind, **data):
+    """Announce a routine event on the feed; the feed must never break a run."""
+    try:
+        from longrun.core.events import publish
+        publish(kind, **data)
+    except Exception:  # noqa: BLE001 — an event is never fatal
         pass
 
 

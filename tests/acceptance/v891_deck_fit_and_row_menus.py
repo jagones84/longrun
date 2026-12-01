@@ -62,6 +62,9 @@ check("B3 the team header is two icons: assign ⊕ and a VERTICAL dots menu (v91
       and "no-team actions — every session without a team" in ORBIT
       and '>＋ assign</button>' not in ORBIT)
 check("B4 a job row has ONE ⋮ menu with run + delete",
+      # `data-run`/`data-jdel` are the JOB-row names this pins AWAY from. The routine
+      # row was never migrated to a ⋮ menu (it keeps its inline ✎/pause/✕), so its own
+      # run control is named `data-rtfire` (v1454) — not the job-row name pinned here.
       'data-jmore="' in ORBIT and 'data-jmenu="run"' in ORBIT and 'data-jmenu="del"' in ORBIT
       and 'data-run="' not in ORBIT and 'data-jdel="' not in ORBIT)
 check("B5 the job menu keeps dispatch + delete",
