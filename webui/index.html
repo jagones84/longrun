@@ -6234,8 +6234,16 @@ function uiIcon(name) { return UI_ICON[name] || ""; }
    buttons that used to paint a colour emoji are redrawn with the same folder
    glyph the browsers' rows use. */
 if ($("nsBrowse")) $("nsBrowse").innerHTML = uiIcon("folder");
+/* 2026-12-02 (operator: "why slash commands in the chat cause this horrible noise …
+   it's skill loading all the text noise or what else?"): a caller may hand over the
+   DRAWN icon itself (`uiIcon("map")`) instead of its name — the `/` table does. The
+   old `esc()` painted the whole `<svg …>` source into the menu, so typing `/` filled
+   the popover with markup. Only OUR OWN literals pass through: an unknown `<svg …>`
+   (a plugin manifest) is still escaped as text. */
+const _ICON_SVG = Object.keys(UI_ICON).map(k => UI_ICON[k]);
 function iconHTML(v) {
   v = (v == null ? "" : String(v));
+  if (_ICON_SVG.indexOf(v) >= 0) return v;
   const name = UI_ICON[v] ? v : _ICON_EMOJI[v];
   return name ? UI_ICON[name] : esc(v);
 }
