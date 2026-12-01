@@ -500,6 +500,7 @@ ROUTES = {
     "api_improvement_review":       ("POST", "/api/improvement/review"),
     "api_jobs":                     ("GET", "/api/jobs"),
     "api_jobs_post":                ("POST", "/api/jobs"),
+    "api_jobs_patch":               ("PATCH", "/api/jobs"),
     "api_jobs_wake":                ("POST", "/api/jobs/wake"),
     "api_knowledge_discover":       ("POST", "/api/knowledge/discover"),
     "api_knowledge_import":         ("POST", "/api/knowledge/import"),
@@ -6194,7 +6195,26 @@ def cmd_jobs(args):
                                   "e.g. '{\"A69\": [\"A68\"]}' (A69 runs after A68)"},
                                  ensure_ascii=False))
                 sys.exit(2)
+        # v1486 (IS-1): the issue's categorization at creation.
+        if getattr(args, "labels", None):
+            body["labels"] = [x.strip() for x in args.labels.split(",") if x.strip()]
+        if getattr(args, "priority", None) is not None:
+            body["priority"] = args.priority
         print(json.dumps(req(*_route("api_jobs_post"), body), indent=2, ensure_ascii=False))
+    elif args.action == "set":
+        # v1486 (IS-1): edit a job in place from the terminal (labels / priority /
+        # aim). The scope-aware door is the architect tool; this is the operator's.
+        if not args.value:
+            print("usage: forge.py jobs set <job-id> [--labels a,b] [--priority 0-4] [--aim TEXT]")
+            sys.exit(2)
+        body = {"id": args.value}
+        if getattr(args, "labels", None) is not None:
+            body["labels"] = [x.strip() for x in args.labels.split(",") if x.strip()]
+        if getattr(args, "priority", None) is not None:
+            body["priority"] = args.priority
+        if getattr(args, "aim", None):
+            body["aim"] = args.aim
+        print(json.dumps(req(*_route("api_jobs_patch"), body), indent=2, ensure_ascii=False))
     elif args.action == "run":
         print(json.dumps(req("POST", "/api/jobs/%s/dispatch" % _q(args.value), {}),
                          indent=2, ensure_ascii=False))
@@ -7147,10 +7167,13 @@ def _build_parser():
         p.add_argument("--lead", help="lead model (models)"); p.add_argument("--member", help="member model (models)"); \
         p.add_argument("--slots", type=int, help="local slots N (models)"); \
         p.add_argument("extra", nargs="?", help="bulk action: reset|compact|drop-old-plans|delete-sessions"); p.set_defaults(fn=cmd_teams)
-    p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get"]); \
+    p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get", "set"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--to"); p.add_argument("--blocked-by"); \
         p.add_argument("--agents"); p.add_argument("--coordinator"); p.add_argument("--mode"); \
         p.add_argument("--deps", help="worker DAG as JSON, e.g. '{\"A69\": [\"A68\"]}'"); \
+        p.add_argument("--labels", help="comma-separated tags (v1486), e.g. 'security,ui'"); \
+        p.add_argument("--priority", type=int, help="0-4 issue priority (v1486), 0 = none"); \
+        p.add_argument("--aim", help="new aim (jobs set, v1486)"); \
         p.set_defaults(fn=cmd_jobs)
     p = sub.add_parser("hazard"); \
         p.add_argument("action", choices=["classify", "notice", "audit"]); \

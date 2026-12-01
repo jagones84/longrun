@@ -572,6 +572,17 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
   .job-meta .rl{max-width:100%}
   .job-goal{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;
     -webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+  /* v1486 (IS-1): the issue's categorization on the row — a priority badge + tags.
+     Compact chips that yield before the aim does; an unset priority collapses. */
+  .job-labels{display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;overflow:hidden}
+  .job-labels .jlab{border:1px solid var(--line);border-radius:6px;padding:0 5px;height:16px;
+    display:inline-flex;align-items:center;font-size:10px;color:var(--dim);white-space:nowrap}
+  .job-labels .jpri{border-radius:6px;padding:0 5px;height:16px;display:inline-flex;align-items:center;
+    font-size:10px;font-weight:700;border:1px solid transparent}
+  .job-labels .jpri.p1{color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,transparent)}
+  .job-labels .jpri.p2{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+  .job-labels .jpri.p3{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 45%,transparent)}
+  .job-labels .jpri.p4{color:var(--dim);border-color:var(--line)}
   /* v891 gave the assignee picker a 110px floor — but at a squeezed column that floor
      ate the row and pushed ＋ job and the ✨ Architect call out of the panel (operator,
      2026-11-09: "ho stretto e non si vede il bottone dell'icona autogenerate"). The
@@ -3528,7 +3539,20 @@ class JobsView {
     const q = this._filterText();
     if (!q) return true;
     return [j.id, j.status, j.aim || j.goal || "", j.coordinator || "",
-            (j.agents || []).join(" ")].join(" ").toLowerCase().indexOf(q) >= 0;
+            (j.agents || []).join(" "), (j.labels || []).join(" "),
+            (j.priority ? "#" + j.priority : "")].join(" ").toLowerCase().indexOf(q) >= 0;
+  }
+  /* v1486 (IS-1): the issue's categorization, drawn on the row. A priority badge
+     only when it is set (0 = none collapses, per the WebUI graphic rule), and the
+     tags as small chips. Both are read-only here; `jobs set` / the ⋮ menu edit. */
+  _tagHtml(j){
+    const pri = (j.priority && j.priority > 0)
+      ? '<span class="jpri p' + esc(String(j.priority)) + '" title="priority ' +
+        esc(String(j.priority)) + ' (1 urgent … 4 low)" aria-label="priority ' +
+        esc(String(j.priority)) + '">P' + esc(String(j.priority)) + '</span>' : "";
+    const labs = (j.labels || []).map(l =>
+      '<span class="jlab">' + esc(l) + '</span>').join("");
+    return (pri || labs) ? '<span class="job-labels">' + pri + labs + '</span>' : "";
   }
   /* 2026-11-18 (A54, round 103): the first version of this header listed a HARDCODED
      three states ("running · blocked · pending"), so a session whose rows were
@@ -3668,6 +3692,7 @@ class JobsView {
         '<span class="jstack"><span class="st ' + esc(j.status) + '">' + esc(j.status) + '</span>' +
         '<span class="aid">' + esc(j.id) + '</span></span>' +
         '<span class="muted job-goal" title="' + esc(j.aim || j.goal || "") + '">' + esc(j.aim || j.goal || "") + '</span>' +
+        this._tagHtml(j) +
         /* v891: run/delete are ONE vertical menu, so the aim keeps the row's width. */
         '<button class="btn ghost mini icon-action dots" data-jmore="' + esc(j.id) + '" data-canrun="' + (canRun ? "1" : "0") + '"' +
         ' aria-haspopup="menu" aria-label="job actions for ' + esc(j.id) + '" title="job actions for ' + esc(j.id) + '">⋮</button></div>' +
