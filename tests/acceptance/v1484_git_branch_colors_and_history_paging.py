@@ -77,12 +77,15 @@ check("css: the tag keeps the panel accent (no `brc` class on a tag)",
 _graph = UI[UI.index("function _gitGraphRow"):UI.index("function _gitCommitRow")]
 check("ui: the dot of a branch tip takes the branch hue",
       "const dotOwn = _gitRefBranch((row.c || {}).refs);" in _graph
-      and "const dotCol = dotOwn ? _gitHue(dotOwn) : col(row.lane);" in _graph
+      and "const dotCol = dotOwn ? _gitHue(dotOwn)" in _graph
       and 'gd gd-\' + dotCol' in _graph)
-# The lane LINES stay per-column on purpose: a lane is a column, not a branch, and
-# colouring two crossing lines from one branch would make them indistinguishable.
-check("ui: the lane lines stay per-column (a lane is not a branch)",
-      "gl gl-' + col(j)" in _graph)
+# The lane LINES carry the branch hue too; a lane with no branch keeps its column's
+# slot (`laneCls`), so an anonymous ancestor line is still drawn and distinguishable.
+check("ui: the lane lines are coloured by the branch they carry",
+      "const laneHue = j => {" in _graph
+      and "return n ? _gitHue(_gitRefName(n)) : -1;" in _graph
+      and '"gl-" + (hue >= 0 ? hue : col(j))' in _graph
+      and "gl ' + laneCls(j)" in _graph)
 check("ui: every ref chip carries `brc br-<hue>`",
       '" brc br-" + _gitHue(_gitRefName(name))' in _graph
       and '_gitHue(_gitRefName(name))' in UI)
@@ -157,6 +160,12 @@ const _GIT_COLORS = 6;
 eval(grab("_gitHue"));
 eval(grab("_gitRefName"));
 eval(grab("_gitRefBranch"));
+eval(grab("_gitLanes"));
+const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);
+const mk = (sha, parents, refs) => ({ sha: sha, short: sha.slice(0, 7),
+  parents: parents.map(p => p.slice(0, 7)), refs: refs || [], subject: "s", date: "" });
+const named = _gitLanes([mk(A, [B], ["HEAD -> main"]), mk(B, [C], ["tag: v1.0"]),
+                         mk(C, [], [])], 6);
 console.log(JSON.stringify({
   stable: _gitHue("Experimental-Refactor") === _gitHue("Experimental-Refactor"),
   inRange: ["a", "master", "Experimental-Refactor", "feature/x", ""]
@@ -167,6 +176,7 @@ console.log(JSON.stringify({
   name: _gitRefName("origin/feat/x"),
   branch: _gitRefBranch(["tag: v1.0", "HEAD -> haze", "origin/haze"]),
   tagOnly: _gitRefBranch(["tag: v1.0"]),
+  laneNames: named.rows.map(r => r.names[0]),
 }));
 """
     jsfile = os.path.join(TMP, "hue.js")
@@ -187,6 +197,8 @@ console.log(JSON.stringify({
           J.get("spread") is True, str(J)[:160])
     check("js: the ref name drops the remote prefix",
           J.get("name") == "feat/x", str(J.get("name")))
+    check("js: a lane carries its branch down the line (a tag names no lane)",
+          J.get("laneNames") == ["main", "main", "main"], str(J.get("laneNames")))
     check("js: a ref list names its branch and ignores the tag",
           J.get("branch") == "haze" and J.get("tagOnly") == "", str(J)[:160])
 else:

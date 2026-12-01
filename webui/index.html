@@ -24620,7 +24620,16 @@ function _gitRefBranch(refs) {
    the dot), `curves` the columns this row opens. */
 function _gitLanes(commits, maxLanes) {
   const sk = p => String(p || "").slice(0, 7);
-  const lanes = [], rows = [];
+  // 2026-12-02 (operator: "also the color of the LINES shall be colored … fix that
+  // panel"): a LANE is coloured by the branch it carries, not by its grid position.
+  // The branch of every commit is known up front (`refOf`), so a column is born with
+  // its colour instead of changing hue when its tip row is reached.
+  const refOf = {};
+  commits.forEach(c => {
+    const b = _gitRefBranch(c.refs);
+    if (b) refOf[sk(c.sha) || sk(c.short)] = b;
+  });
+  const lanes = [], names = [], rows = [];
   let seen = 0;
   commits.forEach(c => {
     const k = sk(c.sha) || sk(c.short);
@@ -24635,9 +24644,14 @@ function _gitLanes(commits, maxLanes) {
       lane = lanes.indexOf(null);
       if (lane < 0) lane = lanes.length;
     }
+    // A brand-new column takes its OWN branch (if the commit names one); a live
+    // column keeps the branch it already carries, so one line never changes colour.
+    if (!above) names[lane] = refOf[k] || null;
+    else if (refOf[k] && !names[lane]) names[lane] = refOf[k];
     // A branch that MERGED BACK here: its column still holds this sha. The line ends
     // at THIS dot (an incoming curve), and the column is freed below — otherwise the
     // line would continue under a commit it already reached (the old renderer did).
+    // The NAME is kept: that curve is still the merged branch's line.
     const incoming = [];
     lanes.forEach((v, j) => {
       if (v === k && j !== lane) { incoming.push(j); lanes[j] = null; }
@@ -24649,21 +24663,28 @@ function _gitLanes(commits, maxLanes) {
     if (above) up.push(lane);
     const parents = (c.parents || []).map(sk);
     lanes[lane] = parents[0] || null;
+    // A lane that ENDS keeps its name for this row: the segment above the last dot is
+    // still that branch's line. The name is replaced only when the slot is reused.
+    if (parents[0]) names[lane] = refOf[parents[0]] || names[lane] || null;
     const curves = [];
     parents.slice(1).forEach(par => {
       let j = lanes.indexOf(par);
       if (j < 0) {
         j = lanes.indexOf(null);
-        if (j < 0) { j = lanes.length; lanes.push(par); } else { lanes[j] = par; }
+        if (j < 0) { j = lanes.length; lanes.push(par); names.push(refOf[par] || null); }
+        else { lanes[j] = par; names[j] = refOf[par] || null; }
       }
       curves.push(j);
     });
-    while (lanes.length && lanes[lanes.length - 1] === null) lanes.pop();
+    // Snapshot BEFORE the trailing empty columns are trimmed: this row's own lane may
+    // be one of them, and its colour still has to be drawn.
+    const snap = names.slice();
+    while (lanes.length && lanes[lanes.length - 1] === null) { lanes.pop(); names.pop(); }
     const down = [];
     lanes.forEach((v, j) => { if (v && curves.indexOf(j) < 0) down.push(j); });
     seen = Math.max(seen, lane, ...up, ...down, ...curves, ...incoming);
     rows.push({ c: c, lane: lane, up: up, down: down,
-                curves: curves, incoming: incoming });
+                curves: curves, incoming: incoming, names: snap });
   });
   const width = Math.max(1, Math.min(maxLanes, seen + 1));
   return { rows: rows, width: width };
@@ -24671,31 +24692,42 @@ function _gitLanes(commits, maxLanes) {
 function _gitGraphRow(row, width, repo) {
   const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const col = j => Math.min(j, _GIT_COLORS - 1);
+  // A lane drawn for a KNOWN branch uses that branch's hue; a lane with no branch
+  // (an anonymous ancestor line) falls back to its column's palette slot.
+  const laneHue = j => {
+    const n = (row.names || [])[j];
+    return n ? _gitHue(_gitRefName(n)) : -1;
+  };
+  const laneCls = j => {
+    const hue = laneHue(j);
+    return "gl-" + (hue >= 0 ? hue : col(j));
+  };
   // The dot of a commit that CARRIES a branch takes that branch's colour, so the
   // label and its anchor read as one object; every other dot keeps its lane colour.
   const dotOwn = _gitRefBranch((row.c || {}).refs);
-  const dotCol = dotOwn ? _gitHue(dotOwn) : col(row.lane);
+  const dotCol = dotOwn ? _gitHue(dotOwn)
+    : (laneHue(row.lane) >= 0 ? laneHue(row.lane) : col(row.lane));
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
   row.up.forEach(j => {
-    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + mid + '"/>';
+    svg += '<line class="gl ' + laneCls(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + mid + '"/>';
   });
   row.down.forEach(j => {
-    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="' + mid + '" x2="' + cx(j) + '" y2="' + h + '"/>';
+    svg += '<line class="gl ' + laneCls(j) + '" x1="' + cx(j) + '" y1="' + mid + '" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   // A merge's extra parent: the branch leaves THIS dot and lands on its new column
   // at the bottom of the row, never a straight line from the top (that was the
   // backwards curve the old renderer drew).
   row.curves.forEach(j => {
     const x1 = cx(row.lane), x2 = cx(j), c1 = mid + (h - mid) / 2;
-    svg += '<path class="gl gl-' + col(j) + '" d="M' + x1 + " " + mid + " C" + x1 + " " + c1
+    svg += '<path class="gl ' + laneCls(j) + '" d="M' + x1 + " " + mid + " C" + x1 + " " + c1
       + " " + x2 + " " + c1 + " " + x2 + " " + h + '"/>';
   });
   // A branch converging INTO this commit (the other side of a merge): its line comes
   // from the top of the row and ends on the dot.
   row.incoming.forEach(j => {
     const x1 = cx(j), x2 = cx(row.lane), c1 = mid / 2;
-    svg += '<path class="gl gl-' + col(j) + '" d="M' + x1 + " 0 C" + x1 + " " + c1
+    svg += '<path class="gl ' + laneCls(j) + '" d="M' + x1 + " 0 C" + x1 + " " + c1
       + " " + x2 + " " + c1 + " " + x2 + " " + mid + '"/>';
   });
   svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
