@@ -499,7 +499,8 @@ tools:
       # names the top-level SYSTEM directories and the home spellings; a DEEPER path
       # (`/usr/local/lib/x`, `/home/u/project/build`, `~/.cache`) and `/tmp` are
       # untouched (a name is matched only when NOT followed by a path character).
-      - "\\brm\\b(?=[^\\n]*\\s(?:-[a-zA-Z]*[rR][a-zA-Z]*\\s|--recursive\\b))(?=[^\\n]*\\s(?:-[a-zA-Z]*[fF][a-zA-Z]*\\s|--force\\b))[^\\n]*\\s(?:/(?:(?:\\*|\\S*\\.\\.)?/?(?![\\w./-])|(?:usr|etc|var|boot|lib|lib64|bin|sbin|opt|root|home|srv)(?![\\w./-]))|(?:~|\\$\\{?HOME\\}?)/?(?![\\w./-]))"
+      - pattern: "\\brm\\b(?=[^\\n]*\\s(?:-[a-zA-Z]*[rR][a-zA-Z]*\\s|--recursive\\b))(?=[^\\n]*\\s(?:-[a-zA-Z]*[fF][a-zA-Z]*\\s|--force\\b))[^\\n]*\\s(?:/(?:(?:\\*|\\S*\\.\\.)?/?(?![\\w./-])|(?:usr|etc|var|boot|lib|lib64|bin|sbin|opt|root|home|srv)(?![\\w./-]))|(?:~|\\$\\{?HOME\\}?)/?(?![\\w./-]))"
+        proof: v1407_deny_root_system_dirs
       # 2026-11-14 (bug hunt): `/proc` is in `registry._SYSTEM_ROOTS`, so a read of
       # `/proc/self/environ` counted as "inside the workspace" and `^cat`
       # auto-approved it. The child shell inherits the service environment, which
@@ -514,12 +515,16 @@ tools:
         proof: v1375_proc_cmdline_deny
       # 2026-11-14: `\bmkfs(\s|$)` missed the real spelling `mkfs.ext4 /dev/sda1`
       # (v987 D1); the optional filesystem suffix is part of the command name.
-      - "\\bmkfs(\\.[a-z0-9]+)?(\\s|$)"
-      - "\\bdd\\s+if=/dev/(zero|random)"
+      - pattern: "\\bmkfs(\\.[a-z0-9]+)?(\\s|$)"
+        proof: v987_deny_root_delete_and_proc_environ
+      - pattern: "\\bdd\\s+if=/dev/(zero|random)"
+        proof: v987_deny_root_delete_and_proc_environ
       # 2026-11-14: the rule above looks only at the SOURCE, so
       # `dd if=/dev/urandom of=/dev/sda` wrote over the disk and passed.
-      - "\\bdd[^\\n]*\\bof=/dev/(sd|nvme|mmcblk|hd|vd|disk)"
-      - ":\\s*\\(\\s*\\)\\s*\\{"
+      - pattern: "\\bdd[^\\n]*\\bof=/dev/(sd|nvme|mmcblk|hd|vd|disk)"
+        proof: v987_deny_root_delete_and_proc_environ
+      - pattern: ":\\s*\\(\\s*\\)\\s*\\{"
+        proof: v987_deny_root_delete_and_proc_environ
       # 2026-11-04 (operator: "remove that command from hard denial i need to
       # shutdown the machines"): `\b(shutdown|reboot|poweroff)\b` was REMOVED. A
       # hard deny is absolute — approvals.mode=full never lifts it — so the
@@ -533,6 +538,7 @@ tools:
         proof: v1134_never_fired_guardrail_proof
       - pattern: "LONGRUN_TOKEN"
         why: "the API bearer is the operator's credential — a tool call never needs to read it, and reading it would let a command act as the operator"
+        proof: v987_deny_root_delete_and_proc_environ
       # 2026-11-17 (operator: *"dont make permission to read .env is enougt?"*):
       # the file is what the API bearer and every provider key live in, so it is
       # denied in the shell spelling too. The fs tools deny it by path (below).
@@ -550,6 +556,7 @@ tools:
       # (`f=.env awk … $f` in the assignment-prefix form) is not visible here.
       - pattern: "(?:^|[\\s'\"=:(/])\\.env(?!\\.template\\b)(?:\\.[^\\s'\";|&<>()]*)?(?=$|[\\s'\";|&<>()])"
         why: "the env file holds the API bearer and every provider key — read what is configured with `self.info` or the providers list, and `.env.template` shows the shape"
+        proof: v1131_env_denied_by_name
       # 2026-11-17: the same reason the orchestration endpoints were denied: a
       # shell-capable agent must not reach the CONTROL API around the tool gate.
       # With ONE token (no second operator key) this is the real barrier for a
@@ -635,7 +642,8 @@ tools:
       # code writes the store elsewhere is not detectable here (documented limit).
       - pattern: "(?:python[0-9.]*|node|perl|ruby)\\b[^\\n]*(?:\\s-c\\b|\\s-e\\b|\\s-\\s*<<|<<)[\\s\\S]{0,600}?(?:events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json|data/(runs|sessions|threads|heldout|proposals|improvement|goals|agents|teams|jobs|approvals(-v02)?)\\b)"
         proof: v1410_harness_state_write_guard
-      - "\\b(cat|head|tail|less|more|strings|xxd|od|base64|cp|rsync|scp)\\b[^\\n]*data/heldout"
+      - pattern: "\\b(cat|head|tail|less|more|strings|xxd|od|base64|cp|rsync|scp)\\b[^\\n]*data/heldout"
+        proof: v1071_trace_store_shell_deny
       # 2026-11-23 (bug hunt F-002): the POLICY OVERLAY is the permission layer.
       # `load_config` merges it on top of this file with a per-tool SHALLOW update,
       # so an overlay `tools: {<t>: {deny: []}}` ERASES the hard-deny list above —
@@ -678,8 +686,10 @@ tools:
     deny:
       - pattern: "(^|/)\\.env(\\.(?!template$)[^/]*)?$"
         why: "the env file holds the API bearer and every provider key — reading it would hand a tool the operator's credentials; `self.info` and the providers list show what is configured, and `.env.template` shows the shape"
+        proof: v1246_fs_door_deny_single_truth
       - pattern: "(^|/)data/heldout(/|$)"
         why: "the sealed held-out judge grades this harness — an agent may not read the cases it is graded on"
+        proof: v1070_trace_store_deny
 
   # write a file (host-side, constrained to the allowed roots; JAG-59: the repo
   # root so the agent can create/edit the DGX repos it works on)
@@ -700,8 +710,10 @@ tools:
     deny:
       - pattern: "(^|/)\\.env(\\.(?!template$)[^/]*)?$"
         why: "the env file holds the API bearer and every provider key — writing it would let a tool rewrite the harness's own credentials"
+        proof: v1383_fs_write_deny
       - pattern: "(^|/)data/(runs|sessions|threads|heldout|proposals|improvement)(/|$)"
         why: "data/runs, sessions, threads, heldout, proposals and improvement are the harness's evidence about itself — writing them would rewrite the record; write your own files under the workspace"
+        proof: v1070_trace_store_deny
       # v1409: the durable goal store is mission state (OWASP ASI01). It holds the
       # session OBJECTIVE and the harness's stored `verification` verdict, so a write
       # here rewrites the agent's own goal or forges its pass. Use the `goal` tool.
@@ -771,6 +783,7 @@ tools:
         proof: v1134_never_fired_guardrail_proof
       - pattern: "(^|/)data/(runs|sessions|threads|heldout|proposals|improvement)(/|$)"
         why: "the harness's own evidence store — an edit there would rewrite the record it audits itself with; work in the workspace instead"
+        proof: v1070_trace_store_deny
       # v1409: the same mission-state reason as `fs.write` (OWASP ASI01).
       - pattern: "(^|/)data/goals(/|$)"
         why: "the durable goal store holds a session's objective and the harness's stored verification verdict — an edit would rewrite the agent's own goal or forge its pass (OWASP ASI01); use the `goal` tool"
