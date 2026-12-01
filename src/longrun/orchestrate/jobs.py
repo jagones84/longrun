@@ -1798,6 +1798,37 @@ class JobRegistry:
                        "escalation")
 
     def _one(self, jid, aid, sid, msg, model, sub_id=None, sender=None):
+        """BUG-13 (2026-12-01): the worker thread body must NEVER die silently.
+
+        `_one_impl` opens with two UNGUARDED store writes (`runs[aid] = running`,
+        then the subjob row). The thread target runs detached (`Thread.join` never
+        re-raises), so a raising write — disk-full / permission on the shared jobs
+        store — killed the thread, wrote NO run row, and `_run`'s `failed` list
+        (built from `runs`/`subjobs`) saw nothing: the job closed `done` as if the
+        worker had RUN. Silent lost work. Guard the body: a failure while starting
+        the worker records it as `failed` (best effort — the store itself may be
+        what failed) so the loss is visible and the job closes `partial`, not `done`.
+        """
+        try:
+            return self._one_impl(jid, aid, sid, msg, model, sub_id, sender)
+        except Exception as _e:  # noqa: BLE001 — a detached thread has no caller
+            err = "worker %s never finished: %s" % (aid, _e)
+            try:
+                self._update(jid, lambda j, _err=err: j["runs"].__setitem__(
+                    aid, {"state": "failed", "error": _err, "result": "",
+                          "ended": round(time.time(), 3)}))
+            except Exception:  # noqa: BLE001 — the store may be the thing that failed
+                pass
+            if sub_id:
+                try:
+                    self._sub_update(jid, sub_id,
+                                     {"status": "failed", "error": err,
+                                      "ended": round(time.time(), 3)})
+                except Exception:  # noqa: BLE001
+                    pass
+            return None
+
+    def _one_impl(self, jid, aid, sid, msg, model, sub_id=None, sender=None):
         """Run ONE worker's subjob with bounded RETRY + explicit ESCALATION (JAG-337).
 
         Paperclip rule: never sit silently on blocked work. A worker that does not finish
