@@ -1766,18 +1766,30 @@ class AgentsView {
   /* v891: the row's own menu. Same three actions the buttons did, same endpoints. */
   openAgentMenu(ev, a, aid){
     const box = '<div style="display:flex;flex-direction:column;gap:2px;min-width:190px">' +
+      (aid ? '<button type="button" class="btn ghost mi" data-amenu="go">↗ open ' + esc(aid) + '\u2019s session</button>' : '') +
+      // 2026-12-02 (operator: "the dot menu in the AGENT panel doesnt allow to go to
+      // map"): the SAME gather verbs the org node / constellation / job row carry —
+      // one vocabulary, so the row menu is never the panel you cannot leave.
+      '<button type="button" class="btn ghost mi" data-amenu="org">\u25c6 show in Org chart</button>' +
+      '<button type="button" class="btn ghost mi" data-amenu="const">\u25c6 show in Map</button>' +
+      '<div class="sep"></div>' +
       '<button type="button" class="btn ghost mi" data-amenu="prompt">\u270E edit prompt (ROLE.md)' +
         ((a.prompt_chars === 0) ? ' \u2731' : '') + '</button>' +
-      (aid ? '<button type="button" class="btn ghost mi" data-amenu="go">↗ open ' + esc(aid) + '\u2019s session</button>' : '') +
       '<button type="button" class="btn ghost mi" data-amenu="teams">⊞ teams…</button>' +
       '<button type="button" class="btn ghost mi" data-amenu="clear">↺ clear chat + tasks</button>' +
       '<button type="button" class="btn ghost mi" data-amenu="del">× release agent</button></div>';
-    const m = openPopover(ev, box, {w: 232, h: 160});
+    const m = openPopover(ev, box, {w: 232, h: 250});
     // v895 (operator: "the edit button shall be placed in the three dot menu inside
     // edit prompt"): the ROLE.md editor is this item — the row has no pencil cell.
     m.querySelector('[data-amenu="prompt"]').onclick = () => { closePopover(); this.openPrompt(a); };
     const go = m.querySelector('[data-amenu="go"]');
     if (go) go.onclick = () => { closePopover(); if (this.onOpenAgent) this.onOpenAgent(aid); };
+    // the two "show in" verbs are wired by the app (it owns the panel switch), so the
+    // table stays a pure view and there is ONE navigation path (gatherMenu's).
+    const org = m.querySelector('[data-amenu="org"]');
+    if (org) org.onclick = () => { closePopover(); if (this.onShowOrg) this.onShowOrg(a); };
+    const cst = m.querySelector('[data-amenu="const"]');
+    if (cst) cst.onclick = () => { closePopover(); if (this.onShowConst) this.onShowConst(a); };
     // v892: the Teams picker that used to be its own column lives here now.
     m.querySelector('[data-amenu="teams"]').onclick = () => { closePopover(); this.openTeamPicker(ev, a); };
     m.querySelector('[data-amenu="clear"]').onclick = async () => {
@@ -1824,6 +1836,16 @@ class AgentsView {
         if (!a) return;
         const aidEl = tr.querySelector("[data-org]");
         this.openAgentMenu(ev, a, (aidEl && aidEl.textContent) || "");
+      };
+    });
+    // 2026-12-02 (operator: "still selecting sessions, AGENT panel"): clicking the row
+    // itself selects — before this only the narrow A-id cell did, so most clicks felt
+    // dead. Interactive cells (model select, ⋮, drag grip) keep their own click.
+    body.querySelectorAll("tr[data-sid]").forEach(tr => {
+      tr.onclick = (ev) => {
+        if (ev.target.closest && ev.target.closest("input, textarea, select, [contenteditable], a, button")) return;
+        if (window.DragSort && DragSort.consumeClick(ev)) return;
+        this.focusAgent(tr.dataset.sid, true);
       };
     });
     // JAG-2.9: the A-id is the row's handle — click it to select this agent in BOTH
@@ -3980,6 +4002,17 @@ class OrbitApp {
       try { this.org.selectNode(sid, scroll); } catch (_) {}
       try { this.tac.selectSession(sid); } catch (_) {}
     };
+    // 2026-12-02: the Agents row's ⋮ gains the same gather verbs every other object
+    // has — show this agent in the Org chart / in the Map. The APP owns the panel
+    // switch (in the hosted window `applyView` tells the host to move its tabs).
+    this.agents.onShowOrg = (a) => {
+      if (!a || !a.session) return;
+      this.applyView("org"); try { this.org.selectNode(a.session, true); } catch (_) {}
+    };
+    this.agents.onShowConst = (a) => {
+      if (!a || !a.session) return;
+      this.applyView("const"); try { this.tac.selectSession(a.session); } catch (_) {}
+    };
     if (window.ResizeObserver) new ResizeObserver(() => { try { if (this.org.auto) this.org.fit(); } catch (_) {} }).observe($("orgtree"));
     this.jobs = new JobsView(this.api, () => this.refresh(), (aid) => this.openAgent(aid));
     // 2026-12-02: a jobs row selects its coordinator silently (the ONE selection), and
@@ -4533,6 +4566,19 @@ class OrbitApp {
     // a lone panel or fresh columns take viewport heights (org/constellation
     // canvases size from their box) — tell resize listeners to re-fit.
     try { window.dispatchEvent(new Event("resize")); } catch (e){}
+    /* 2026-12-02 (operator: "selecting … AGENT panel, some agents doesnt align other
+       sheets to that agent, org, constellation (map)"): the ONE selection must be
+       VISIBLE on whatever sheet is being shown. Switching to Org centres the selected
+       node, to Map focuses that agent's cluster. Before this, the highlight existed
+       but the sheet you opened stayed on its own camera. */
+    const _sel = (this.agents && this.agents.focusSid) || "";
+    if (_sel) {
+      if (show.includes("org") && this.org) { try { this.org.selectNode(_sel, true); } catch (_) {} }
+      if (show.includes("const") && this.tac
+          && !(this.tac.focus && this.tac.focus.session === _sel && this.tac.mode === "agent")) {
+        try { this.tac.selectSession(_sel); } catch (_) {}
+      }
+    }
   }
   /* v626: view layout is an explicit rows × columns grid (the pattern used by
      docked dashboards / editor split views). Panels are chunked into rows of
@@ -5250,8 +5296,15 @@ window.addEventListener("message", (e) => {
   }
   // JAG-2.9: the Sessions rail's "Show in organigram" hands us a session id —
   // select that agent in the AGENTS table AND in the org chart, and keep it.
+  // 2026-12-02: the HOST also sends this on every tab switch, with the CHAT session;
+  // it must only SEED an empty selection, or it would override the row the operator
+  // clicked in the Agents panel (the "doesn't align to that agent" report). An
+  // explicit "show in organigram" carries `force:true`.
   if (d && d.type === "longrun-focus-agent" && window.__orbitApp) {
-    try { window.__orbitApp.focusAgentSession(d.session); } catch (_) {}
+    try {
+      const app = window.__orbitApp;
+      if (d.force || !(app.agents && app.agents.focusSid)) app.focusAgentSession(d.session);
+    } catch (_) {}
   }
 });
 window.addEventListener("DOMContentLoaded", () => {
