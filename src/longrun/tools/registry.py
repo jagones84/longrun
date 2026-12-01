@@ -2396,8 +2396,19 @@ def _sanitize_policy_regexes(overlay):
                 continue
             try:
                 from longrun.core.server import publish as _publish
-                _publish("policy.error", kind="written_deny_regex", pattern=bad[0],
-                         error="not persisted (invalid regex)")
+                # v1428 fixes TWO defects here. (1) The payload used
+                # `kind="written_deny_regex"`, but `events.publish(kind, **data)`
+                # takes the EVENT kind as its positional FIRST argument — so the
+                # duplicate keyword raised `TypeError: publish() got multiple
+                # values for argument 'kind'`, which the `except` below swallowed:
+                # the `policy.error` was NEVER published. The sub-detail now rides
+                # `field`/`when` (no collision), so the event really fires.
+                # (2) The label named the field "deny" even when the broken regex
+                # was in `always_ask`/`auto_approve`, and only `bad[0]` was ever
+                # named — the operator fixed one rule and re-saved into the next.
+                for _bp in bad:
+                    _publish("policy.error", field=field, when="write",
+                             pattern=_bp, error="not persisted (invalid regex)")
             except Exception:  # noqa: BLE001 — a report must never break a write
                 pass
             if kept:
@@ -3575,7 +3586,7 @@ def _deny_parts(entries):
     return patterns, notes, proofs
 
 
-def _match(patterns, text, on_broken="restrict"):
+def _match(patterns, text, on_broken="restrict", field=None):
     """The first pattern matching `text`, else None.
 
     `on_broken` decides what a NON-COMPILING pattern means, because the caller's
@@ -3585,7 +3596,9 @@ def _match(patterns, text, on_broken="restrict"):
       * "ignore" (auto_approve) — treat it as NO match, so a misconfigured
         auto-approve list can never AUTO-APPROVE (v1366: returning the broken
         pattern there made the safe default fail OPEN).
-    Either way the breakage is recorded as a `policy.error`.
+    Either way the breakage is recorded as a `policy.error`. `field` (v1428) names
+    the real policy field the broken pattern came from (`deny`/`always_ask`/
+    `auto_approve`), so the event stops calling every breakage a "deny" one.
     """
     for p in patterns:
         try:
@@ -3597,7 +3610,12 @@ def _match(patterns, text, on_broken="restrict"):
             # caller's safe direction (v1366).
             try:
                 from longrun.core.server import publish as _publish
-                _publish("policy.error", kind="deny_regex",
+                # v1428: `events.publish(kind, **data)` — the EVENT kind is the
+                # positional FIRST arg, so a payload `kind=` keyword raised
+                # `TypeError` here (swallowed below) and the `policy.error` NEVER
+                # fired. The sub-detail now rides `field`/`when`: the real policy
+                # field (`deny`/`always_ask`/`auto_approve`) and where it broke.
+                _publish("policy.error", field=field, when="match",
                          pattern=p, error=str(_exc))
             except Exception:
                 pass
@@ -3622,11 +3640,11 @@ def _deny_match(tool, patterns, subject):
     subject is already a command string, so it is judged as-is; `_host_exec` is the
     same ONE classifier the guard itself uses, so a new `*.run` tool inherits this.
     """
-    hit = _match(patterns, subject)
+    hit = _match(patterns, subject, field="deny")
     if not hit and _host_exec(tool) and tool not in ("shell", "shell.exec"):
         flat = _LIST_SEP.sub(" ", subject)
         if flat != subject:
-            hit = _match(patterns, flat)
+            hit = _match(patterns, flat, field="deny")
     return hit
 
 
@@ -3874,7 +3892,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
         reason = ("matches hard-deny pattern %r — denied because %s" % (hit, why)
                   if why else "matches hard-deny pattern %r" % hit)
         if tool in ("shell", "shell.exec") and \
-                not _match(_deny_patterns(tool, spec), _deny_text(subject)):
+                not _match(_deny_patterns(tool, spec), _deny_text(subject), field="deny"):
             # Round 100: the only match is inside a heredoc BODY this command
             # writes to a file. Still refused (one-command execution routes kept
             # appearing), but the caller is told the act that IS allowed.
@@ -3967,7 +3985,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     # global approvals.mode is FULL. It is checked before that fast path below, so
     # the operator can protect one action (git push) without giving up FULL for the
     # other 180 tools. It is NOT a hard deny: approving the card still runs it.
-    hit_ask = _match(spec["always_ask"], subject)
+    hit_ask = _match(spec["always_ask"], subject, field="always_ask")
     if hit_ask:
         note_rule_hit(tool, "always_ask", hit_ask, subject)
         return "required", "matches always-ask pattern %r (FULL does not skip it)" % hit_ask
@@ -4016,7 +4034,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
         if _standing_suspended(hist):
             return "required", _TAINT_REASON
         return "auto", "tool policy is 'auto'"
-    hit = _match(spec["auto_approve"], subject, on_broken="ignore")
+    hit = _match(spec["auto_approve"], subject, on_broken="ignore", field="auto_approve")
     if hit:
         if _standing_suspended(hist):
             return "required", _TAINT_REASON
