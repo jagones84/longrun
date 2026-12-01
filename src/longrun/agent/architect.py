@@ -220,11 +220,16 @@ TOOL_SCHEMAS = {
     },
     "agent.list": {
         "description": (
-            "agent.list — List every designated agent with its role, model, manager "
-            "and team memberships, as an org tree."
+            "agent.list — List the designated agents as a readable org tree, ONE line "
+            "per agent (id, name, role, manager, SESSION id); read one with agent.get. "
+            "Pass `of` to list only ONE agent's SUBTREE (a boss lists its own team). "
+            "Read-only; available to every session — no grant."
         ),
         "type": "object",
-        "properties": {},
+        "properties": {
+            "of": {"type": "string",
+                   "description": "List only this agent's subtree (an A-id, session id or name). Omit for the whole org."},
+        },
         "required": [],
         "_origin": "exclusive",
         "_namespace": "agent",
@@ -2213,17 +2218,51 @@ def _agent_get(args):
     }
 
 
-def _agent_list(_args=None):
+def _agent_list(args=None):
+    """The org as a readable tree the MODEL can actually SEE.
+
+    2026-12-02 (session 777378644e9c, "Studio Director"): the model received only
+    `stdout: "103 designated agent(s)"` — the tree lived in the `agents` field, which
+    the observation renderer (agent.py `_clean_offload`) never surfaces: it shows the
+    stdout/content body ONLY. So a boss could not see its team and shelled into
+    `agents.json`. Put the tree IN the stdout (one line per agent) and accept `of` to
+    scope it to one subtree, so a boss enumerates its own team in ONE call.
+    """
     from longrun.agent import agents as agents_mod
 
-    tree = agents_mod.REGISTRY.tree()
-    agents = tree.get("agents") if isinstance(tree, dict) else tree
-    return {
-        "ok": True,
-        "agents": agents,
-        "count": len(agents or []),
-        "stdout": "%d designated agent(s)" % len(agents or []),
-    }
+    reg = agents_mod.REGISTRY
+    a = args if isinstance(args, dict) else {}
+    ref = str(a.get("of") or a.get("subtree") or "").strip()
+    tree = reg.tree()
+    agents = tree.get("agents") if isinstance(tree, dict) else (tree or [])
+    agents = [x for x in agents if isinstance(x, dict)]
+    mid = ""
+    if ref:
+        mid = str((reg.resolve(ref) or {}).get("id") or "")
+        if not mid:
+            return {"ok": False, "exit_code": 1, "agents": [], "count": 0,
+                    "stdout": "", "stderr": "",
+                    "error": "unknown agent: %s" % ref,
+                    "backend": "host", "sandboxed": False}
+        want = set(reg.subtree(mid))
+        agents = [x for x in agents if str(x.get("id")) in want]
+    limit = 80
+    shown = agents[:limit]
+    lines = ["  %s | %s | %s | mgr=%s | sess=%s"
+             % (x.get("id"), str(x.get("name") or "")[:30],
+                str(x.get("role") or "")[:26], x.get("manager") or "-",
+                x.get("session") or "-")
+             for x in shown]
+    body = "\n".join(lines) or "  (none)"
+    if len(agents) > len(shown):
+        body += ("\n  … showing %d of %d — narrow with agent.list {of:\"<A-id>\"}"
+                 % (len(shown), len(agents)))
+    head = ("%d agent(s)%s — read one with agent.get {agent}:\n"
+            % (len(agents), (" under %s" % mid) if mid else ""))
+    return {"ok": True, "exit_code": 0,
+            "agents": agents, "count": len(agents),
+            "stdout": head + body, "stderr": "",
+            "backend": "host", "sandboxed": False}
 
 
 def _remove_workspace_path(path):
