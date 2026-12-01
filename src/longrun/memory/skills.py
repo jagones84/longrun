@@ -22,6 +22,7 @@ import tempfile
 import zipfile
 
 from longrun.util import paths
+from longrun.util.fswrite import write_json  # v1440: atomic skill trust baseline
 from longrun.util.paths import REPO_ROOT as REPO, DATA_DIR as APP_DATA_DIR
 from longrun.model import context_limits as ctx_limits
 SKILLS_DIR = os.environ.get("LONGRUN_SKILLS_DIR") or os.path.join(REPO, "skills")
@@ -66,13 +67,19 @@ def load_digests():
 
 
 def save_digests(mapping):
-    """Persist the digest baseline (best-effort, never raises)."""
-    import json
+    """Persist the digest baseline (best-effort, never raises).
+
+    v1440: written ATOMICALLY (unique temp + ``os.replace``) because this is the
+    skill TRUST baseline, not a regenerable cache. The old truncating in-place
+    ``open(..., "w")`` could be left empty or half-written by a crash between the
+    truncate and the flush; ``load_digests`` reads such a file as "never recorded"
+    (``{}``), so every baseline skill silently reads as ``new`` and the tamper
+    check disables itself until the next install re-stamps it.
+    """
     try:
-        os.makedirs(os.path.dirname(_digests_path()), exist_ok=True)
-        with open(_digests_path(), "w", encoding="utf-8") as f:
-            json.dump({str(k): str(v) for k, v in (mapping or {}).items()},
-                      f, indent=1, sort_keys=True)
+        write_json(_digests_path(),
+                   {str(k): str(v) for k, v in (mapping or {}).items()},
+                   indent=1, sort_keys=True)
         return True
     except (OSError, ValueError):
         return False
