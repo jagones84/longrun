@@ -185,16 +185,51 @@ def truncate(session=None, upto_id=None):
         return cur.rowcount
 
 
+_PRUNE = {"thread": None, "stop": None}
+
+
 def _start_event_pruning():
     """JAG-300: prune once at start, then every PRUNE_INTERVAL_S (daemon thread)."""
+    if _PRUNE["thread"] and _PRUNE["thread"].is_alive():
+        return _PRUNE["thread"]
+    stop = threading.Event()
+    _PRUNE["stop"] = stop
+
     def loop():
-        while True:
+        # v1455: wait on the stop event so shutdown wakes the pruner immediately.
+        while not stop.is_set():
             try:
                 prune_events()
             except Exception:  # noqa: BLE001
                 pass
-            time.sleep(PRUNE_INTERVAL_S)
-    threading.Thread(target=loop, daemon=True, name="events-prune").start()
+            stop.wait(PRUNE_INTERVAL_S)
+
+    t = threading.Thread(target=loop, daemon=True, name="events-prune")
+    _PRUNE["thread"] = t
+    t.start()
+    try:  # v1455: register the cooperative stopper with the shutdown owner.
+        from longrun.core import shutdown as _shutdown
+        _shutdown.register("events.prune", stop_event_pruning)
+    except Exception:  # noqa: BLE001 — registration is best-effort
+        pass
+    return t
+
+
+def stop_event_pruning(timeout=5.0):
+    """Cooperatively stop the event-pruning thread and join it within `timeout`.
+
+    Returns True when the thread is gone (or was never started). Called by the
+    service shutdown owner (`core/shutdown.run_all`).
+    """
+    stop = _PRUNE.get("stop")
+    if stop is None:
+        return True
+    stop.set()
+    t = _PRUNE.get("thread")
+    if t and t.is_alive():
+        t.join(timeout=max(0.1, float(timeout)))
+        return not t.is_alive()
+    return True
 
 
 # ---------------------------------------------------------------- events ----

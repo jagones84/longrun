@@ -1,0 +1,89 @@
+"""Service shutdown owner — one idempotent stop-and-join for the background LOOPS.
+
+C-002 (`.agent/docs/research/notes/2026-12/2026-12-01_longrun-quality-ledger.md`,
+2026-12-01): the server's background LOOPS — the routine scheduler, the event pruner
+and the per-workspace indexers — are daemon threads with no stop/join owner, so a
+`systemctl restart` (SIGTERM) relied on the interpreter tearing them down mid-cycle
+instead of asking them to finish. A worker REGISTERS its cooperative stopper at start
+(`register`); on shutdown the server calls `run_all` ONCE, which invokes every stopper
+with a bounded budget and reports which ones did not answer in time — and never
+raises.
+
+Scope, on purpose: only the service's own background LOOPS. In-flight agent TURNS
+(a `jobs` worker, a `subagent`) are NOT stopped here — the durable reconcile on the
+next boot owns them (`jobs.reconcile` / `inflight.recover`) and killing a turn is
+forbidden (`Never kill an agent turn`, `AGENTS.md`). This module adds the missing
+cooperative stop for the loops only.
+"""
+import os
+import threading
+import time
+
+_LOCK = threading.Lock()
+_HOOKS: "list[tuple[str, object]]" = []   # (name, stop_fn) in registration order
+_DONE = False
+# One summary line per real shutdown; a test may set this False to keep output clean.
+_HOOKS_VERBOSE = os.environ.get("LONGRUN_SHUTDOWN_QUIET") != "1"
+
+
+def register(name, fn):
+    """Register a cooperative stopper `fn(timeout)` for the worker `name`.
+
+    Idempotent per name: re-registering the SAME name REPLACES its stopper, so a
+    worker restarted inside one process is never stopped twice (and the newest stop
+    function wins).
+    """
+    name = str(name or "")
+    if not name or not callable(fn):
+        return
+    with _LOCK:
+        for i, (n, _f) in enumerate(_HOOKS):
+            if n == name:
+                _HOOKS[i] = (name, fn)
+                return
+        _HOOKS.append((name, fn))
+
+
+def registered():
+    """The names currently registered, in boot order (diagnostics + tests)."""
+    with _LOCK:
+        return [n for n, _f in _HOOKS]
+
+
+def run_all(timeout=5.0):
+    """Stop every registered worker ONCE. Idempotent; never raises.
+
+    Returns ``{"already": bool, "ran": [names], "failed": ["name: err"], "elapsed": s}``.
+    A worker whose stopper raises is reported in ``failed`` and the sweep continues —
+    shutdown must not stop on one bad hook.
+    """
+    global _DONE
+    with _LOCK:
+        if _DONE:
+            return {"already": True, "ran": [], "failed": [], "elapsed": 0.0}
+        _DONE = True
+        hooks = list(_HOOKS)
+    ran, failed = [], []
+    t0 = time.monotonic()
+    for name, fn in hooks:
+        try:
+            fn(timeout)
+            ran.append(name)
+        except Exception as exc:  # noqa: BLE001 — shutdown must never fail
+            failed.append("%s: %s" % (name, exc))
+    elapsed = round(time.monotonic() - t0, 3)
+    if _HOOKS_VERBOSE and (ran or failed):
+        # One line the operator (and the journal) can read at every stop.
+        print("Longrun shutdown: stopped %s%s (%.2fs)" % (
+            ", ".join(ran) or "-",
+            ("; FAILED: " + "; ".join(failed)) if failed else "", elapsed), flush=True)
+    return {"already": False, "ran": ran, "failed": failed, "elapsed": elapsed}
+
+
+def reset():
+    """Test seam: forget the registry and the ran flag, so a fresh process state
+    can be simulated inside one interpreter."""
+    global _DONE
+    with _LOCK:
+        _HOOKS.clear()
+        _DONE = False

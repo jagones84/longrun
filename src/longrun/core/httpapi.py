@@ -4546,3 +4546,11 @@ def main():
             _inflight.note_stop("exit")
         except Exception:  # noqa: BLE001 — shutdown must never fail
             pass
+        # v1455 (C-002): stop the background LOOPS cooperatively and join them,
+        # bounded, BEFORE the interpreter tears daemons down. In-flight agent TURNS
+        # are not stopped here — the durable reconcile on the next boot owns them.
+        try:
+            from longrun.core import shutdown as _shutdown
+            _shutdown.run_all(timeout=5.0)
+        except Exception:  # noqa: BLE001 — shutdown must never fail
+            pass
