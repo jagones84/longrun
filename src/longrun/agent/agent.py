@@ -247,6 +247,32 @@ def self_knowledge():
     info = dict(_tmod._self({"action": "info"}, None))
     for k in ("ok", "backend", "sandboxed", "exit_code", "stdout", "stderr"):
         info.pop(k, None)
+    # v1436: the harness's own FRICTION — the failure register (ranked by
+    # UNRECOVERED waste) — was readable in the WebUI and through the
+    # `self {action:"failures"}` TOOL, but `/api/self` (`forge.py self`, the
+    # operator's daily command) never carried it, so the terminal could not say
+    # WHAT the harness keeps failing at. Add a COMPACT `failures` block — the
+    # register's corpus size, the top 5 rows and the capped human lines.
+    # ROUTE-ONLY: the agent's `self.info` (`_self`, action=info) is untouched, so
+    # the model's context is NOT bloated (the register is a diagnostic, not prompt
+    # material).
+    try:
+        rep = _tmod._self({"action": "failures"}, None)
+        reg = rep.get("failures") or {}
+        rows = reg.get("issues") or []
+        info["failures"] = {
+            "sessions": reg.get("sessions"),
+            "runs": reg.get("runs"),
+            "top": [{"id": r.get("id"), "tool": r.get("tool"), "family": r.get("family"),
+                     "severity": r.get("severity"), "count": r.get("count"),
+                     "recovery_rate": r.get("recovery_rate"), "check": r.get("check"),
+                     "action": r.get("action")} for r in rows[:5]],
+            "lines": (rep.get("failure_lines") or [])[:5],
+            "note": ("the harness's own friction, ranked by unrecovered waste; the FULL "
+                     "register (every family) is `self {action:\"failures\"}`"),
+        }
+    except Exception:  # noqa: BLE001 — a self report must never fail on this
+        pass
     return info
 
 
