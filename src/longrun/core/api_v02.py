@@ -73,6 +73,10 @@ def normalize_tool_args(tool: str, args: dict) -> dict:
     return toolmod.normalize_args(tool, args)
 
 
+class SessionScopeResolutionError(RuntimeError):
+    """A registered session's role scope could not be resolved safely."""
+
+
 def _session_scope(sid):
     """(allow, role) for a session's ORG role, or (None, None) when unrestricted.
 
@@ -80,7 +84,13 @@ def _session_scope(sid):
     runs as the assignee agent's role, so the role's tool scope applies to it
     exactly as it does to a subagent spawned with the same role. One resolver,
     used by the chat/API gate — the v2 loop reads `RunState.tool_allow`.
+
+    A missing session id or a session without an org role is intentionally
+    unrestricted. A lookup/configuration failure is not: callers must refuse
+    the action rather than confuse an unknown scope with no scope.
     """
+    if not sid:
+        return None, None
     try:
         from longrun.agent import agents as _agents
         from longrun.agent import subagent as _sub
@@ -89,8 +99,10 @@ def _session_scope(sid):
         if not role:
             return None, None
         return _sub.role_tools(role), role
-    except Exception:  # noqa: BLE001 — a scope lookup must never break a call
-        return None, None
+    except Exception as exc:  # noqa: BLE001 — authorization lookup must fail closed
+        raise SessionScopeResolutionError(
+            "role scope resolution failed for session %r: %s"
+            % (str(sid)[:100], str(exc)[:200])) from exc
 
 
 class RunState:
@@ -1051,7 +1063,12 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
     # delegated turn (job assignment / cross-session dispatch) cannot use a tool
     # its role was never granted. Unregistered sessions resolve to (None, None).
     if allow is None:
-        allow, scope_name = _session_scope(run_id)
+        try:
+            allow, scope_name = _session_scope(run_id)
+        except SessionScopeResolutionError as exc:
+            reason = "role scope unavailable: %s" % str(exc)
+            _publish("tool.blocked", run=run_id, tool=tool, args=args, reason=reason)
+            return {"status": "blocked", "reason": reason, "error": reason}
     decision, reason = registry.classify(tool, args, workspace, hist,
                                          allow=allow, scope_name=scope_name,
                                          # v1051b: /api/tools/call passed its

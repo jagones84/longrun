@@ -37,6 +37,7 @@ os.environ["LONGRUN_AGENTS_FILE"] = os.path.join(TMP, "agents.json")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server  # noqa: F401,E402 — breaks the import cycle
+from longrun.agent import agent as AGENT        # noqa: E402
 from longrun.agent import agents as AGENTS      # noqa: E402
 from longrun.agent import session_jobs as SJ    # noqa: E402
 from longrun.agent import subagent as SUB       # noqa: E402
@@ -144,6 +145,57 @@ check("D3 a delegated chat turn (job/dispatch) is blocked by the same rule",
       _res.get("status"), )
 _ok = API.gated_call("fs.read", {"path": "README.md"}, run_id="sess_v672_researcher")
 check("D4 the same turn may still read", _ok.get("status") == "executed", _ok.get("status"))
+_registry_get = AGENTS.REGISTRY.get
+
+
+def _registry_read_failure(_sid):
+    raise OSError("injected registry read failure")
+
+
+AGENTS.REGISTRY.get = _registry_read_failure
+try:
+    _failed_scope = API.gated_call(
+        "sessions.list", {}, run_id="sess_v672_researcher")
+finally:
+    AGENTS.REGISTRY.get = _registry_get
+check("D5 a role lookup failure blocks instead of becoming unrestricted",
+      _failed_scope.get("status") == "blocked"
+      and "scope" in str(_failed_scope.get("reason", "")).lower(),
+      _failed_scope)
+
+_old_cfg = SUB.load_cfg._cache
+SUB.load_cfg._cache = {"roles": "invalid-shape"}
+try:
+    _malformed_scope = API.gated_call(
+        "sessions.list", {}, run_id="sess_v672_researcher")
+finally:
+    SUB.load_cfg._cache = _old_cfg
+check("D6 a malformed role map blocks instead of becoming unrestricted",
+      _malformed_scope.get("status") == "blocked"
+      and "scope" in str(_malformed_scope.get("reason", "")).lower(),
+      _malformed_scope)
+
+_cfg_cache = SUB.load_cfg._cache
+_cfg_path = SUB.CFG_PATH
+_no_load_error = object()
+_load_error = getattr(SUB.load_cfg, "_load_error", _no_load_error)
+SUB.CFG_PATH = os.path.join(TMP, "missing-subagents.yaml")
+del SUB.load_cfg._cache
+try:
+    _unreadable_scope = API.gated_call(
+        "sessions.list", {}, run_id="sess_v672_researcher")
+finally:
+    SUB.CFG_PATH = _cfg_path
+    SUB.load_cfg._cache = _cfg_cache
+    if _load_error is _no_load_error:
+        if hasattr(SUB.load_cfg, "_load_error"):
+            del SUB.load_cfg._load_error
+    else:
+        SUB.load_cfg._load_error = _load_error
+check("D7 an unreadable role config blocks instead of using unrestricted defaults",
+      _unreadable_scope.get("status") == "blocked"
+      and "scope" in str(_unreadable_scope.get("reason", "")).lower(),
+      _unreadable_scope)
 
 # ---------------------------------------------------------- E. the spawner --
 _orig_run = SUB.api_v02.agent_run_v2
@@ -155,18 +207,59 @@ def _stub_run(goal, max_steps=1, model=None, on_event=None, run_id=None, **_k):
 
 SUB.api_v02.agent_run_v2 = _stub_run
 try:
+    _parent = API.new_run("restricted parent", "m", 1)
+    _parent.role = "researcher"
+    _parent.tool_allow = _rs
+    _denied_spawn = SUB.spawn("must be refused", parent_run_id=_parent.id,
+                              role="coder")
+    check("E0 a role without the subagent grant cannot spawn",
+          not _denied_spawn.get("subagent_id")
+          and "role_scope" in str(_denied_spawn.get("error", "")),
+          _denied_spawn)
+
+    _before_v2 = set(SUB._running)
+    _v2_action = server.apply_agent_action(
+        {"action": "subagent", "goal": "must be refused"}, run_id=_parent.id)
+    for _sid in set(SUB._running) - _before_v2:
+        SUB.collect(_sid, timeout=2)
+    check("E1 the v2 subagent action enforces the parent's tool scope",
+          "role_scope:researcher" in str(_v2_action), _v2_action)
+
+    _chat_sess = {"id": "sess_v672_researcher", "messages": [], "tool_cards": []}
+    _chat_action = AGENT._apply_chat_subagent(
+        _chat_sess, {"action": "subagent", "aim": "must be refused", "role": "coder"},
+        lambda *a, **k: None)
+    check("E2 the chat subagent action enforces the parent's tool scope",
+          "role_scope:researcher" in str(_chat_action), _chat_action)
+
     _sp = SUB.spawn("v672 researcher probe", role="researcher")
     _state = (SUB._running.get(_sp.get("subagent_id")) or {}).get("state")
     _state and (SUB._running[_sp["subagent_id"]]["done"].wait(2))
-    check("E1 spawn stamps the role's scope onto the child run",
+    check("E3 spawn stamps the role's scope onto the child run",
           _state is not None and _state.tool_allow == _rs and _state.role == "researcher",
           _state and (_state.role, _state.tool_allow))
     _sp2 = SUB.spawn("v672 coder probe", role="coder")
     _state2 = (SUB._running.get(_sp2.get("subagent_id")) or {}).get("state")
     _state2 and (SUB._running[_sp2["subagent_id"]]["done"].wait(2))
-    check("E2 a role without `tools` stays unrestricted",
+    check("E4 a role without `tools` stays unrestricted",
           _state2 is not None and _state2.tool_allow is None, _state2 and _state2.tool_allow)
+
+    _parent_scope = list(_rs) + ["subagent"]
+    SUB.load_cfg._cache = {
+        "roles": {"researcher": {"tools": _parent_scope},
+                  "coder": {"brief": "unrestricted role"}}}
+    _chat_spawn = SUB.spawn("bounded chat child", parent_run_id="sess_v672_researcher",
+                            role="coder", session="sess_v672_researcher",
+                            depth=SUB.depth_of("sess_v672_researcher") + 1)
+    _chat_child = (SUB._running.get(_chat_spawn.get("subagent_id")) or {}).get("state")
+    if _chat_spawn.get("subagent_id"):
+        SUB.collect(_chat_spawn["subagent_id"], timeout=2)
+    check("E5 a registered chat parent's scope bounds an unrestricted child role",
+          _chat_child is not None and _chat_child.tool_allow == _parent_scope
+          and "fs.write" not in (_chat_child.tool_allow or []),
+          _chat_child and _chat_child.tool_allow)
 finally:
+    SUB.load_cfg._cache = _old_cfg
     SUB.api_v02.agent_run_v2 = _orig_run
 
 # ------------------------------------------- F. in-session subjobs use the same funnel --
