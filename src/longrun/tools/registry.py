@@ -2766,6 +2766,10 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
         entry = {}  # external MCP default policy below
     entry = entry or {}
     deny_patterns, deny_notes, deny_proofs = _deny_parts(entry.get("deny"))
+    # v1427: `always_ask` is normalised the same way, so an operator brake may also
+    # carry a `proof` (a test that proves it) — else a never-fired `always_ask` rule
+    # could never leave `never_fired_unproven` (the report read `deny_proof` only).
+    ask_patterns, ask_notes, ask_proofs = _deny_parts(entry.get("always_ask"))
     return {
         "name": name,
         "origin": ("delegation" if is_delegation else
@@ -2790,7 +2794,9 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
         "deny": deny_patterns,
         "deny_why": deny_notes,
         "deny_proof": deny_proofs,
-        "always_ask": list(entry.get("always_ask") or []),
+        "always_ask": ask_patterns,
+        "always_ask_why": ask_notes,
+        "always_ask_proof": ask_proofs,
         "allow_hosts": list(entry.get("allow_hosts") or []),
         "roots": list(entry.get("roots") or ["."]),
         "rate_limit": entry.get("rate_limit"),
@@ -2944,7 +2950,10 @@ def policy_report():
                     key = "%s:%s:%s" % (name, kind, pat)
                     if key not in configured:
                         configured.append(key)
-                    proof = (spec.get("deny_proof") or {}).get(pat) if kind == "deny" else None
+                    # v1427: an `always_ask` brake may carry a proof too (the same
+                    # mechanism as `deny`), so it can be a PROVEN guardrail.
+                    proof = ((spec.get("deny_proof") if kind == "deny"
+                              else spec.get("always_ask_proof")) or {}).get(pat)
                     if proof:
                         # v1420: a proof counts only when its test RESOLVES; a dangling
                         # id is named instead, so a typo cannot mark a rule proven.
@@ -3299,8 +3308,7 @@ def catalog():
         # `_deny_parts` is the ONE normalizer; the catalogue publishes patterns.
         _ship = shipped_tool(name, ship) or {}
         _dflt = {"deny": _deny_parts(_ship.get("deny"))[0],
-                 "always_ask": [str(x) for x in (_ship.get("always_ask") or [])
-                                if not isinstance(x, dict)]}
+                 "always_ask": _deny_parts(_ship.get("always_ask"))[0]}
         for _k in ("deny", "always_ask"):
             _vals = _dflt[_k]
             if _vals:

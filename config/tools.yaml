@@ -852,9 +852,11 @@ tools:
     # card still runs the command, so this is a brake, not a block. Managed from
     # Settings > Permissions (the "always ask" list).
     always_ask:
-      - "^push(\\s|$)"
+      - pattern: "^push(\\s|$)"
+        proof: v802_git_push_allowed
       # 2026-11-10: a git option that WRITES a path the workspace scan cannot see.
-      - "^(log|diff|show)\\b.*--output"
+      - pattern: "^(log|diff|show)\\b.*--output"
+        proof: v942_git_readonly_autapprove
     # 2026-11-05 (operator: "Yes agent may push"): `^push(\s|$)` was REMOVED from
     # this deny list. Push is now an ordinary mutating subcommand, so it follows the
     # tool's `approval` policy (the shipped default is `required`; an overlay that
