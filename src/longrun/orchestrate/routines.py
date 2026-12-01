@@ -20,6 +20,11 @@ from longrun.util import paths
 from longrun.util.paths import REPO_ROOT as REPO
 
 _LOCK = threading.RLock()
+# v1452: routine ids whose fired turn is STILL in flight. `tick` skips a due
+# routine that is already running (self-overlap) OR whose agent's session is busy
+# with any other turn, instead of queuing behind the blocking turn lock.
+_INFLIGHT: set[str] = set()
+_INFLIGHT_LOCK = threading.Lock()
 ROUTINES_FILE = (os.environ.get("LONGRUN_ROUTINES_FILE")
                  or os.path.join(paths.DATA_DIR, "routines.json"))
 MIN_EVERY = 30
@@ -248,22 +253,73 @@ class RoutineRegistry:
             r["next_run"] = round(ts + int(r.get("every_seconds") or MIN_EVERY), 3)
             _save(d)
 
+    def _reschedule(self, rid, ts):
+        """Advance `next_run` WITHOUT counting a run — a SKIPPED cycle (v1452).
+
+        Used when a routine is due but cannot start: its agent's session is busy,
+        or its own previous fire is still in flight. `skips`/`last_skip` record
+        the reason so it is inspectable; `runs`/`last_run` stay untouched.
+        """
+        with _LOCK:
+            d = _load()
+            r = d["routines"].get(str(rid))
+            if not r:
+                return
+            r["last_skip"] = round(ts, 3)
+            r["skips"] = r.get("skips", 0) + 1
+            r["next_run"] = round(ts + int(r.get("every_seconds") or MIN_EVERY), 3)
+            _save(d)
+
+    @staticmethod
+    def _session_of(agent):
+        try:
+            from longrun.agent import agents as agents_mod
+            return str((agents_mod.REGISTRY.resolve(agent) or {}).get("session") or "") or None
+        except Exception:  # noqa: BLE001 — a roster must not block the heartbeat
+            return None
+
+    @staticmethod
+    def _busy(sid):
+        try:
+            from longrun.core import events
+            return bool(events.turn_active(sid))
+        except Exception:  # noqa: BLE001 — a liveness probe must not break the tick
+            return False
+
     def tick(self, now=None):
-        """Fire every due routine (each in its own thread). Returns a dispatch log."""
+        """Fire every due routine (each in its own thread). Returns a dispatch log.
+
+        v1452 (Paperclip-parity concurrency policy): a due routine whose turn is
+        STILL in flight, or whose agent session is BUSY with any other turn, is
+        SKIPPED and rescheduled for its next cycle. The session turn lock is a
+        BLOCKING acquire, so firing anyway would queue the wake BEHIND the running
+        turn and — at a cadence shorter than the turn — stack identical turns
+        (runaway spend; a session that never looks idle). SKIP, not catch-up.
+        """
+        now = time.time() if now is None else now
         out = []
         for r in self.due(now):
+            rid = r["id"]
+            with _INFLIGHT_LOCK:
+                already = rid in _INFLIGHT
+            if already or self._busy(self._session_of(r.get("agent"))):
+                self._reschedule(rid, time.time())
+                out.append({"routine": rid, "agent": r["agent"], "state": "busy-skip"})
+                continue
             try:
                 from longrun.agent import agents as agents_mod
                 if not agents_mod.REGISTRY.charge(r["agent"]):
-                    self._mark(r["id"], time.time())
-                    out.append({"routine": r["id"], "agent": r["agent"], "state": "budget-skip"})
+                    self._mark(rid, time.time())
+                    out.append({"routine": rid, "agent": r["agent"], "state": "budget-skip"})
                     continue
             except Exception:  # noqa: BLE001
                 pass
-            self._mark(r["id"], time.time())
+            with _INFLIGHT_LOCK:
+                _INFLIGHT.add(rid)
+            self._mark(rid, time.time())
             threading.Thread(target=self._fire, args=(r,), daemon=True,
-                             name="routine-" + r["id"]).start()
-            out.append({"routine": r["id"], "agent": r["agent"], "state": "dispatched"})
+                             name="routine-" + rid).start()
+            out.append({"routine": rid, "agent": r["agent"], "state": "dispatched"})
         return out
 
     def _fire(self, r):
@@ -276,6 +332,9 @@ class RoutineRegistry:
             _report(True)
         except Exception as exc:  # noqa: BLE001 — a routine must not kill the tick
             _report(False, "routine %s: %s" % (r.get("id"), exc))
+        finally:
+            with _INFLIGHT_LOCK:
+                _INFLIGHT.discard(r.get("id"))
 
 
 REGISTRY = RoutineRegistry()
