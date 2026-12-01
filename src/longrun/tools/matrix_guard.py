@@ -404,6 +404,22 @@ def _store_targets():
         if isinstance(data, str) and data:
             out.append(os.path.join(data, "tools.overlay.yaml"))
             out.append(os.path.join(data, "tools.overlay.json"))
+        # v1443: the harness's plan/history RECORD dirs. The task GRAPH
+        # (`plan/taskgraph.py`) is the plan/task state the completion gate and the
+        # claim read-back (`claim_only_nodes`) read — a raw write could forge a
+        # `done` step with fabricated `sources`/`observed` and defeat the claim
+        # signal (R-1..R-4); the CHECKPOINT snapshots (`memory/checkpoints.py`) are
+        # the rollback record; the team BLACKBOARD (`agent/swarm.py`) is the shared
+        # coordination record; the EDIT journal (`tools/edits.py`) is the
+        # undo/rewind evidence. Each is written IN-PROCESS by the app, so denying
+        # the agent's doors cannot break a legitimate plan/checkpoint/edit.
+        if isinstance(data, str) and data:
+            out.append(os.path.join(
+                os.environ.get("LONGRUN_GRAPH_DIR") or data, "graphs"))
+            out.append(os.path.join(data, "checkpoints"))
+            out.append(os.path.join(data, "blackboard"))
+            out.append(os.environ.get("LONGRUN_EDITS_DIR")
+                       or os.path.join(data, "edits"))
         # Bug hunt 2026-11-23 (F-003): the app CONFIG dir holds the GLOBAL RULES
         # (`Global_rules.md` — injected into every prompt) plus the routing,
         # providers, decisions and subagents configs. The golden rule is "the RULES
