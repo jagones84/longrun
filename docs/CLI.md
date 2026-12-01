@@ -551,7 +551,7 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `agents rm AX` | `DELETE /api/agents/<sid>` (blocked while it has reports) |
 | `jobs ls` | `GET /api/jobs` |
 | `jobs get JN` | `GET /api/jobs/<id>` |
-| `jobs new "aim" [--to AX] [--blocked-by JN,JN] [--agents AX,AX] [--coordinator AX] [--mode m]` | `POST /api/jobs` |
+| `jobs new "aim" [--to AX] [--blocked-by JN,JN] [--agents AX,AX] [--coordinator AX] [--deps '{"A69":["A68"]}'] [--mode m]` | `POST /api/jobs` |
 | `jobs run JN` | `POST /api/jobs/<id>/dispatch` (coordinator + workers, dependency waves) |
 | `jobs wake` | `POST /api/jobs/wake` (release blocked jobs whose blockers are done) |
 | `routines ls` | `GET /api/routines` |
@@ -628,6 +628,10 @@ python3 forge.py teams new "Docs Squad" --symbol "📚" --color "#6cf"
 python3 forge.py teams add T3 --agent A25
 python3 forge.py jobs new "ship the docs site" --to A25 --mode run
 python3 forge.py jobs run J12
+# a DEPENDENT worker: A52 (JY) runs only after A50 (JX) is done — the lead A54 plans,
+# the workers run in dependency order (the end of JX starts JY automatically)
+python3 forge.py jobs new "two dependent steps" --agents A54,A50,A52 --coordinator A54 \
+  --deps '{"A52": ["A50"]}' --mode run
 python3 forge.py routines new "check the feed" --agent A25 --every 3600
 python3 forge.py roles set --session A25 --text "You are the docs lead."
 ```
