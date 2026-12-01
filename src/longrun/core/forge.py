@@ -31,6 +31,7 @@ Usage:
                          | checkpoints rm CP_ID | checkpoints prune
   python3 forge.py setup run PLAN.json [--workspace DIR] [--reuse] [--state DIR]
   python3 forge.py invariants | manifest
+  python3 forge.py health | threads --session SID   # the health report + a session's chat threads
   python3 forge.py harness [GROUP]      # every per-paper group: actions + where its JSON goes
   python3 forge.py docsguard            # the tracked docs' links + anchors (local, no server)
   python3 forge.py skills stale | skills value FILE.json | skills repair FILE.json --map old=new
@@ -485,6 +486,7 @@ ROUTES = {
     "api_git_switch":               ("POST", "/api/git/switch"),
     "api_git_sync":                 ("POST", "/api/git/sync"),
     "api_goal_post":                ("POST", "/api/goal"),
+    "api_health":                   ("GET", "/api/health"),
     "api_improve":                  ("GET", "/api/improve"),
     "api_improve_post":             ("POST", "/api/improve"),
     "api_improvement":              ("GET", "/api/improvement"),
@@ -543,6 +545,7 @@ ROUTES = {
     "api_tasks_post":               ("POST", "/api/tasks"),
     "api_teams":                    ("GET", "/api/teams"),
     "api_teams_post":               ("POST", "/api/teams"),
+    "api_threads":                  ("GET", "/api/threads"),
     "api_tools":                    ("GET", "/api/tools"),
     "api_tools_call":               ("POST", "/api/tools/call"),
     "api_tools_cancel":             ("POST", "/api/tools/cancel"),
@@ -587,6 +590,34 @@ def _path(name):
 
 def cmd_status(_):
     print(json.dumps(req(*_route("status")), indent=2))
+
+
+def cmd_health(_):
+    """The full health report (probes, parts, llm, host, settings) — `GET /api/health`.
+
+    v1473: the WebUI status bar and Settings -> Info read `GET /api/health`, which
+    says WHY the service reports `degraded` (which probe failed and how). `forge.py`
+    had no verb, so an operator could see `status: degraded` from the browser but
+    could not name the failing probe from the terminal. Read-only.
+    """
+    print(json.dumps(req(*_route("api_health")), indent=2, ensure_ascii=False))
+
+
+def cmd_threads(args):
+    """The chat-thread groups of a SESSION — `GET /api/threads?session=<sid>`.
+
+    v1473: the WebUI groups one session's turns into named threads over
+    `GET /api/threads`, but `forge.py` had no verb — the grouping was browser-only.
+    Read-only; the server requires a session (`{"error": "session required"}`), so
+    the verb refuses without `--session` instead of printing that error.
+    """
+    if not getattr(args, "session", None):
+        print(json.dumps({"ok": False, "error": "threads needs --session <SID>"},
+                         ensure_ascii=False))
+        sys.exit(2)
+    sid = _resolve_session(args.session)
+    print(json.dumps(req("GET", "/api/threads?session=" + _q(sid)),
+                     indent=2, ensure_ascii=False))
 
 
 def cmd_telegram(args):
@@ -6218,6 +6249,9 @@ def _build_parser():
         p.add_argument("--wait", action="store_true"); p.add_argument("--overwrite", action="store_true"); \
         p.add_argument("--files", action="store_true"); p.set_defaults(fn=cmd_market)
     sub.add_parser("status").set_defaults(fn=cmd_status)
+    sub.add_parser("health").set_defaults(fn=cmd_health)
+    p = sub.add_parser("threads"); p.add_argument("--session", default=None); \
+        p.set_defaults(fn=cmd_threads)
     p = sub.add_parser("telegram"); p.add_argument("action", nargs="?", default="status", \
         choices=["status", "setup", "pair", "unpair", "reconnect", "logout"]); \
         p.add_argument("value", nargs="?", help="setup: bot token · pair: code · unpair: chat id"); \
