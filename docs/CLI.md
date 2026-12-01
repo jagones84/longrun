@@ -575,6 +575,10 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `roles set --session SID [--text T]` | `POST /api/roles` (no `--text` reads stdin) |
 | `roles clear --session SID` | `POST /api/roles {text:""}` |
 | `roles reset --session SID` | `DELETE /api/roles?session=` |
+| `rules show [--session SID]` | `GET /api/rules?session=` (state + the read-only `audit`) |
+| `rules audit [--session SID]` | `GET /api/rules?session=` (prints only the `audit` block — the rules doctor) |
+| `rules save --scope global\|project [--session SID] [--content T]` | `POST /api/rules {scope, content}` (no `--content` reads stdin) |
+| `rules apply PATH --on\|--off [--session SID]` | `POST /api/rules {path, always_apply}` |
 | `goal show --session SID` | `GET /api/goal?session=` (the Active-goal bar's twin) |
 | `goal start --session SID --objective "…"` | `POST /api/goal {action:start}` |
 | `goal pause SID` / `goal resume SID` / `goal delete SID` | `POST /api/goal {action:pause\|resume\|delete}` |
@@ -841,6 +845,8 @@ are aliases of the same verbs.
 | GET | `/api/roles?session=` | `roles show` |
 | POST | `/api/roles` | `roles set` / `roles clear` |
 | DELETE | `/api/roles?session=` | `roles reset` |
+| GET | `/api/rules?session=` | `rules show` / `rules audit` |
+| POST | `/api/rules` | `rules save` / `rules apply` |
 | GET | `/api/goal?session=` | `goal show` |
 | POST | `/api/goal` | `goal start` / `pause` / `resume` / `edit` / `verify` / `delete` |
 | GET | `/api/costs?session=` | `costs show` |
