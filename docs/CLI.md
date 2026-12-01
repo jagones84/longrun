@@ -608,6 +608,7 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `edits diff PATH [--ts TS] [--session SID]` | `GET /api/edits/diff` (aligned before/after rows for one file) |
 | `edits approve [PATH] [--session SID]` | `POST /api/edits/approve` (keep the files, drop the pending diff) |
 | `edits reject [PATH] [--session SID]` | `POST /api/edits/reject` (restore the pre-image — the file-change reviewer's twin) |
+| `diagnostics [--session SID] [--model M]` | `GET /api/diagnostics` (config errors/warnings + the actionable issues — the Settings → Diagnostics panel's twin) |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -906,6 +907,7 @@ are aliases of the same verbs.
 | GET | `/api/edits/diff` | `edits diff` |
 | POST | `/api/edits/approve` | `edits approve` |
 | POST | `/api/edits/reject` | `edits reject` |
+| GET | `/api/diagnostics` | `diagnostics` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |

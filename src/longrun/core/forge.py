@@ -70,6 +70,7 @@ Usage:
                   | fs write PATH [--content T] [--session SID]
   python3 forge.py improve ls|show | improve approve|deny ID | improve review [--limit N] [--model M]
   python3 forge.py edits ls | edits diff PATH [--ts TS] | edits approve|reject [PATH] [--session SID]
+  python3 forge.py diagnostics [--session SID] [--model M]
   python3 forge.py telegram status|setup <token>|pair <code>|unpair [chat-id]|reconnect|logout
   python3 forge.py index [status|build|search] | knowledge [status|notebooks|create|add|search|discover|import|research]
                           | research [ls|set|active] | embedding [models|active|set|add|remove|costs|cost-test]
@@ -3654,7 +3655,7 @@ def cmd_awareness(args):
     _emit(awareness, out)
 
 
-def cmd_diagnostics(args):
+def cmd_diagtaxonomy(args):
     """Round 154 (arXiv:2611.04507): findings, Signals, severity and remediation."""
     from longrun.harness.checks import diagnostics
     doc = _load_doc(args, "diagnostics taxonomy|finding|scope|severity|group|update|match|coverage|audit|advise FILE.json")
@@ -5795,6 +5796,25 @@ def cmd_edits(args):
         print(json.dumps(req(*_route(route), body), indent=2, ensure_ascii=False))
 
 
+def cmd_diagnostics(args):
+    """The config health report — the Settings → Diagnostics panel's twin.
+
+    v1469: `GET /api/diagnostics` backs the WebUI Settings → Diagnostics view (config
+    errors/warnings, missing keys, stale paths, unreadable files) — the same report the
+    agent `self` tool's `diagnostics` action returns — but the operator had no CLI verb.
+    The per-paper taxonomy checker that used to own the name `diagnostics` is renamed
+    `diagtaxonomy`, so the operator-facing report keeps the obvious name (the same
+    rename `teams` → `teamsafety` did for the org chart).
+    """
+    parts = []
+    if getattr(args, "session", None):
+        parts.append("session=" + _q(_resolve_session(args.session)))
+    if getattr(args, "model", None):
+        parts.append("model=" + _q(args.model))
+    print(json.dumps(req("GET", "/api/diagnostics" + (("?" + "&".join(parts)) if parts else "")),
+                     indent=2, ensure_ascii=False))
+
+
 def cmd_agents(args):
     if args.action == "ls":
         out = req(*_route("api_agents_tree"))
@@ -6673,12 +6693,12 @@ def _build_parser():
                                           "audit", "advise"]); \
         p.add_argument("file", nargs="?", help="JSON: {observations}, {rows}, {arms}, or {record}"); \
         p.set_defaults(fn=cmd_awareness)
-    p = sub.add_parser("diagnostics"); \
+    p = sub.add_parser("diagtaxonomy"); \
         p.add_argument("action", choices=["taxonomy", "finding", "scope", "severity",
                                           "group", "update", "match", "coverage",
                                           "audit", "advise"]); \
         p.add_argument("file", nargs="?", help="JSON: {record}, {findings}, {signal,run}, or label sets"); \
-        p.set_defaults(fn=cmd_diagnostics)
+        p.set_defaults(fn=cmd_diagtaxonomy)
     p = sub.add_parser("orchcredit"); \
         p.add_argument("action", choices=["orders", "bound", "z2", "certify", "select",
                                           "detect", "leaps", "complementarity",
@@ -6940,6 +6960,10 @@ def _build_parser():
         p.add_argument("--session", help="session id or agent id (AX)"); \
         p.add_argument("--ts", help="diff: narrow to one edit by its journal timestamp"); \
         p.set_defaults(fn=cmd_edits)
+    p = sub.add_parser("diagnostics"); \
+        p.add_argument("--session", help="session id or agent id (AX)"); \
+        p.add_argument("--model", help="a model alias to include in the report"); \
+        p.set_defaults(fn=cmd_diagnostics)
     p = sub.add_parser("agents"); p.add_argument("action", choices=["ls", "new", "set", "rm"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)
