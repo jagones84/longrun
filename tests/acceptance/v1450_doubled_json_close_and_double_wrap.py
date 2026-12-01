@@ -116,6 +116,24 @@ check("F2 prose that merely MENTIONS the wrapper stays prose",
 check("F3 the retry note names the UNBALANCED wrapper",
       "unbalanced" in A._rejected_reply_note(DOUBLED), A._rejected_reply_note(DOUBLED))
 
+# ── G · the wrapper NAME drifts too (`<action>…</action>`) ─────────────────
+# Session 5033e643711a ("Master"): the model wrapped its action in `<action>` instead
+# of `<json>`. Only `</json>` was accepted, so the envelope was shipped as the ANSWER
+# and the turn stopped — the SAME failure as the doubled `</json>`, one name further.
+WRAP_ACTION = ('<action>{"action":"todo.write","todos":['
+               '{"label":"Assign A9","deps":[],"parent":null}]}</action>')
+check("G0 a `<action>`-wrapped object PARSES as the action",
+      (A._extract_action(WRAP_ACTION) or {}).get("action") == "todo.write",
+      A._extract_action(WRAP_ACTION))
+check("G1 the classifier flags `<action>`-wrapped machine text",
+      A._looks_like_json_action(WRAP_ACTION) is True)
+check("G2 the legacy `<action>NAME</action>{json}` dialect still parses",
+      (A._extract_action('<action>batch</action>{"action":"batch","calls":[]}')
+       or {}).get("action") == "batch")
+check("G3 a bare action object is unchanged (no regression)",
+      (A._extract_action('{"action":"tool","tool":"fs.read","args":{"path":"x"}}')
+       or {}).get("tool") == "fs.read")
+
 print("\n---")
 print("v1450: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

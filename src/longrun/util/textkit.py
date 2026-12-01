@@ -295,10 +295,17 @@ def _iter_json_spans(text):
 #: model emitted the closing tag TWICE (`…}\n</json>\n</json>`), and a single
 #: optional `</json>` could not consume the second one, so `_TAIL_ONLY` failed and
 #: the action was invisible again: the final `agent.get` was never executed and the
-#: turn stopped on a bare harness note. The footer is therefore REPEATED (`*`), and
-#: the empty `</json>` pair `<json></json>` is matched by the same `*` (zero).
+#: turn stopped on a bare harness note. The footer is therefore REPEATED (`*`).
+#:
+#: 2026-12-01 (session 5033e643711a, "Master"): the model drifted the wrapper NAME
+#: itself — `<action>{"action":"todo.write",…}</action>`. Only `</json>` was accepted,
+#: so the `</action>` footer hid the call exactly as the doubled `</json>` had: the
+#: parser found no action AND the classifier called the envelope prose, so it was
+#: shipped as the model's ANSWER and the turn stopped. The closing tag of ANY single
+#: wrapper is machine noise — accept `</name>` whatever the model names it, so the
+#: object INSIDE is judged as the message's conclusion.
 _TAIL_ONLY = re.compile(
-    r"^\s*(?:</\s*json\s*>\s*)*(?:```[ \t]*)?[.,;:!?]*\s*$", re.I)
+    r"^\s*(?:</\s*[A-Za-z_][\w.:-]*\s*>\s*)*(?:```[ \t]*)?[.,;:!?]*\s*$", re.I)
 
 
 def tail_json_spans(text):
