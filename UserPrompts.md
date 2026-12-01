@@ -78,8 +78,9 @@ execute choke point redacts them from every observation, so a stolen
 token can't curl around the gate (v616). The gate itself is closed too:
 shell hard-deny blocks the bypass ingredients (LONGRUN_TOKEN, grep of
 .env, curl to the local jobs/agents/teams API), and the denial names
-FULL as non-bypass with the exact grant call plus the no-grant
-alternative (`dispatch`, not `job.*`) (v618).
+FULL as non-bypass with the exact grant call and states the gate is
+OPERATOR-ONLY — a teammate `dispatch` does NOT bypass it (its own session
+is gated identically), so the agent escalates to the operator (v618).
 2.7 Control deck is a left rail over the same stacked board: LH names
 every pane, click shows it ALONE center-RH (same applyView truth, zero
 logic/button/endpoint change). A lone panel fills the page (stacked

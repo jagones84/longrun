@@ -1638,14 +1638,16 @@ def check_dual_permission(tool, run_id=None):
         return False, "tool %r is disabled in the global Tool panel (enable architect tools first)" % tool
     if access_class(tool) != "everyone" and not session_has_access(run_id):
         return False, (
-            "session %r is not authorized to use %r — dual-permission gate requires "
-            "either the permanent 'architect' system session or explicit session "
-            "grant (`allow_architect: true`). approvals.mode=full does NOT "
-            "bypass this gate. Operator: grant via POST /api/architect/access "
-            "{\"session\": \"<sid>\", \"allow_architect\": true} or the session "
-            "menu Teamorg grant; agent: use `dispatch` (teammate turn, no grant) "
-            "or, for a coordinated team, the `job.*` delegation tools — never "
-            "shell/curl around the gate"
+            "session %r is not authorized to use %r — dual-permission gate "
+            "requires either the permanent 'architect' system session or "
+            "explicit session grant (`allow_architect: true`). "
+            "approvals.mode=full does NOT bypass this gate. Operator: grant "
+            "via POST /api/architect/access {\"session\": \"<sid>\", "
+            "\"allow_architect\": true} or the session menu Teamorg grant. "
+            "Agent: this gate is OPERATOR-ONLY — a teammate turn (`dispatch`) "
+            "and the `job.*` tools do NOT bypass it (the teammate's own "
+            "session is gated identically): escalate to the operator for the "
+            "grant and never shell/curl around the gate"
             % (run_id or "anonymous", tool)
         )
     return True, "authorized (dual-permission: tool enabled + session privileged)"
