@@ -609,6 +609,15 @@ def cmd_tools(args):
                 print("    ~ shadowed : %s" % x)
             for x in _pu[:5]:
                 print("    ? dangling : %s" % x)
+            # v1429: the never-fired rules NO test proves — the residue the operator
+            # must audit (`never_fired_unproven`). `tools ls` showed the COUNT
+            # (`unproven=N`) but never the names, so the operator saw there WAS
+            # something to audit and not WHAT; the invalid/shadowed/dangling lists
+            # all name theirs. (A never-fired rule WITH a resolving proof is in
+            # `never_fired_proof`, so it is not listed here.)
+            _up = _rf.get("never_fired_unproven") or []
+            for x in _up[:5]:
+                print("    > unproven : %s" % x)
     elif args.action == "call":
         try:
             tool_args = json.loads(args.value2) if args.value2 else {}
