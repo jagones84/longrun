@@ -6015,9 +6015,17 @@
   <div class="u-df u-aic u-g8">
     <button class="ghost" id="dirUp" data-call="dirUp" title="parent folder" aria-label="parent folder">↑</button>
     <div id="dirPath" class="remaining u-f1 u-wba"></div>
+    <!-- v1481: the browser could only pick folders that already existed. ＋ opens a
+         one-field form that creates a folder HERE and opens it, so it is selected
+         with the same `save` every pick uses. -->
+    <button class="ghost" id="dirNewToggle" data-call="dirNewToggle" title="create a folder here" aria-label="create a folder here">＋</button>
   </div>
   <div class="u-df u-aic u-g8 u-mt8">
     <input id="dirSearch" class="inp u-f1" placeholder="type to jump to a folder — ↑/↓ then Enter" autocomplete="off" aria-label="search folders">
+  </div>
+  <div id="dirNewForm" class="u-df u-aic u-g6 u-mt8" hidden>
+    <input id="dirNewName" class="inp u-f1" placeholder="new folder name…" autocomplete="off" aria-label="new folder name" data-key-fn="createDir">
+    <button class="ghost" data-call="createDir" title="create the folder here, then open it">create</button>
   </div>
   <div id="dirList" style="margin-top:8px;max-height:46vh;overflow:auto"></div>
   <div class="u-df u-g8 u-mt10 u-jcfe">
@@ -11081,7 +11089,7 @@ async function openDirPicker(target) {
   const src = $(_dirTarget);
   await loadDirs((src && src.value.trim()) || "");
 }
-function closeDirPicker() { $("dirPicker").hidden = true; $("dirBackdrop").hidden = true; $("dirResult").textContent = ""; if (_dirCtl) _dirCtl.clear(); }
+function closeDirPicker() { $("dirPicker").hidden = true; $("dirBackdrop").hidden = true; $("dirResult").textContent = ""; $("dirNewForm").hidden = true; $("dirNewName").value = ""; if (_dirCtl) _dirCtl.clear(); }
 async function loadDirs(path) {
   const qs = path ? ("?path=" + encodeURIComponent(path)) : "";
   // JAG-2.8: name the SESSION so the server also allows that session's own workspace
@@ -11114,6 +11122,25 @@ async function loadDirs(path) {
   });
 }
 function dirUp() { if (_dirState.parent) loadDirs(_dirState.parent); }
+/* v1481: create a folder from the browser. ＋ reveals the one-field form; the
+   form has no button the operator must hunt for (Enter works too). A successful
+   create OPENS the new folder — the path line shows it and the existing `save`
+   picks it, so "create" and "select" are one flow for every picker target. */
+function dirNewToggle() {
+  const form = $("dirNewForm"), inp = $("dirNewName");
+  if (form.hidden) { form.hidden = false; inp.value = ""; inp.focus(); }
+  else if (!inp.value.trim()) { form.hidden = true; }
+}
+async function createDir() {
+  const inp = $("dirNewName"), name = (inp.value || "").trim();
+  if (!name) { $("dirNewForm").hidden = false; $("dirResult").textContent = "type a folder name first"; inp.focus(); return; }
+  const sid = (typeof sessionId !== "undefined" && sessionId) ? sessionId : "";
+  const d = await api("POST", "/api/fs/mkdir", { path: _dirState.path || "", name: name, session: sid });
+  if (!d || d.error) { $("dirResult").textContent = "error: " + ((d && d.error) || "create failed"); return; }
+  $("dirNewForm").hidden = true; inp.value = "";
+  await loadDirs(d.path);
+  $("dirResult").textContent = "created " + d.path;
+}
 function pickCurrentDir() {
   const target = _dirTarget, path = _dirState.path || "";
   const el = $(target);

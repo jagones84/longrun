@@ -911,6 +911,7 @@ are aliases of the same verbs.
 | GET | `/api/fs/find` | `fs find` |
 | GET | `/api/fs/read` | `fs read` |
 | POST | `/api/fs/write` | `fs write` |
+| POST | `/api/fs/mkdir` | — (WebUI folder browser) |
 | GET | `/api/improve` | `improve ls` |
 | POST | `/api/improve` | `improve approve` / `improve deny` |
 | GET | `/api/improvement` | `improve show` |
