@@ -104,6 +104,20 @@ check("D1 job.get exposes the per-job cost aggregate",
 _text = LRA.delegation_section(STORES.load_session("s-lead") or {"id": "s-lead"})
 check("E1 the coordinator prompt names the one allowed hand-off",
       "another team's LEAD" in _text, _text[:600])
+# 2026-12-01 (session 777378644e9c): a boss read `agents.json` with a shell script
+# because nothing told it the org-read tools exist. The boss section must name them.
+check("E2 the coordinator prompt names the org-read + reset tools",
+      "agent.list" in _text and "sessions.reset" in _text, _text[-500:])
+
+# ---- F) the org-read tools run for ANY session, and a boss may reset down --
+_fok, _fwhy = LRA.check_dual_permission("agent.list", "s-lead")
+check("F1 a plain coordinator may call agent.list (access=everyone)",
+      _fok is True, _fwhy)
+from longrun.tools import tools as TOOLS  # noqa: E402
+check("F2 a boss MAY reset a session BELOW it in the reporting line",
+      TOOLS._may_manage("s-lead", "s-sub")[0] is True)
+check("F3 a member may NOT reset its boss (never upward)",
+      TOOLS._may_manage("s-sub", "s-lead")[0] is False)
 
 print("---")
 passed = sum(results)
