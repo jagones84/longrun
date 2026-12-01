@@ -601,8 +601,8 @@ def cmd_tools(args):
                      len(_rf.get("never_fired_unproven") or []),
                      len(_rf.get("retired_rules") or [])))
             print("  invalid=%d (do not compile)  shadowed=%d (shipped rule absent live)  "
-                  "dangling=%d (proof names no test)"
-                  % (len(_inv), len(_sh), len(_pu)))
+                  "dangling=%d (proof names no test)  unknown=%d (undeclared args staged)"
+                  % (len(_inv), len(_sh), len(_pu), len(_rf.get("unknown_args") or {})))
             for x in _inv[:5]:
                 print("    ! invalid  : %s" % x)
             for x in _sh[:5]:
@@ -618,6 +618,13 @@ def cmd_tools(args):
             _up = _rf.get("never_fired_unproven") or []
             for x in _up[:5]:
                 print("    > unproven : %s" % x)
+            # v1430: the R4 staging — an UNDECLARED argument that still RUNS the call
+            # and only warns. The count is the evidence that decides whether the
+            # refusal may ship (registry `unknown_args`), and the terminal did not
+            # show it AT ALL. Name the most-staged args (count desc) beside the rest.
+            _ua = _rf.get("unknown_args") or {}
+            for k in sorted(_ua, key=lambda j: -int((_ua[j] or {}).get("n") or 0))[:5]:
+                print("    ~ staged   : %s (n=%s)" % (k, (_ua[k] or {}).get("n")))
     elif args.action == "call":
         try:
             tool_args = json.loads(args.value2) if args.value2 else {}
