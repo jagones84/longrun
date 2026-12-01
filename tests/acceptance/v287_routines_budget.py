@@ -11,6 +11,8 @@ Locked here:
   * the agent daily budget charges once per run and refuses when exhausted;
   * the /api/routines routes answer and never shadow a non-routines path;
   * the Orbit UI has the routines view wired to /api/routines.
+  * v1452: a routine whose agent session is BUSY is SKIPPED + rescheduled, never
+    queued behind the running turn (Paperclip-parity concurrency policy).
 
 Deterministic (the agent runner is stubbed), no live model.
 Run: python3 tests/v287_routines_budget.py
@@ -18,6 +20,7 @@ Run: python3 tests/v287_routines_budget.py
 import os
 import sys
 import tempfile
+import threading
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -110,6 +113,44 @@ check("DELETE /api/routines/<id> releases it", ok and fh.sent["obj"]["deleted"] 
 fh = FakeHandler()
 check("a non routines path is not shadowed",
       orchestration.handle(fh, "GET", "/api/status", {}, None) is False and fh.sent is None)
+
+# --- v1452: paperclip-parity concurrency — a busy session is SKIPPED, not queued
+# The session turn lock is a BLOCKING acquire: a fire started while a turn is in
+# flight waits BEHIND it, so at a cadence shorter than the turn identical turns
+# STACK (runaway spend; a session that never looks idle). The fix SKIPS the cycle
+# and reschedules it (no catch-up storm).
+from longrun.core import events as _events  # noqa: E402
+
+made3 = R.create(worker, "busy-probe", 60)
+check("v1452 create allocates R3", made3["ok"] and made3["routine"]["id"] == "R3")
+_hold_ready, _let_go = threading.Event(), threading.Event()
+
+
+def _hold_turn():
+    # Hold sess-x's turn lock from ANOTHER thread: `turn_active` uses a
+    # non-blocking acquire, and the RLock is re-entrant, so the SAME thread
+    # would look idle.
+    lk = _events._turn_lock("sess-x")
+    lk.acquire()
+    _hold_ready.set()
+    _let_go.wait(5.0)
+    lk.release()
+
+
+_th = threading.Thread(target=_hold_turn, daemon=True)
+_th.start()
+_hold_ready.wait(2.0)
+try:
+    busy_fired = R.tick(now=time.time() + 400000)
+finally:
+    _let_go.set()
+    _th.join(2.0)
+check("v1452 a due routine is SKIPPED while its agent's session is busy",
+      any(x.get("routine") == "R3" and x.get("state") == "busy-skip" for x in busy_fired)
+      and not any(x.get("routine") == "R3" and x.get("state") == "dispatched" for x in busy_fired))
+check("v1452 the skipped cycle is rescheduled, not counted as a run",
+      (R.get("R3") or {}).get("skips", 0) == 1 and (R.get("R3") or {}).get("runs", 0) == 0)
+R.delete("R3")
 
 # --- UI wiring --------------------------------------------------------------
 with open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as f:
