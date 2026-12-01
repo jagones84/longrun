@@ -609,6 +609,8 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `edits approve [PATH] [--session SID]` | `POST /api/edits/approve` (keep the files, drop the pending diff) |
 | `edits reject [PATH] [--session SID]` | `POST /api/edits/reject` (restore the pre-image — the file-change reviewer's twin) |
 | `diagnostics [--session SID] [--model M]` | `GET /api/diagnostics` (config errors/warnings + the actionable issues — the Settings → Diagnostics panel's twin) |
+| `health` | `GET /api/health` (the full health report — probes, parts, llm, host; names WHY the service is `degraded`) |
+| `threads [--session SID]` | `GET /api/threads` (a session's chat turns grouped into named threads — the WebUI thread picker's twin) |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -912,6 +914,8 @@ are aliases of the same verbs.
 | POST | `/api/edits/approve` | `edits approve` |
 | POST | `/api/edits/reject` | `edits reject` |
 | GET | `/api/diagnostics` | `diagnostics` |
+| GET | `/api/health` | `health` |
+| GET | `/api/threads` | `threads` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |
