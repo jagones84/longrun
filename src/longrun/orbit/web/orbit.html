@@ -1113,6 +1113,7 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
         <div class="row" style="gap:6px;margin-top:6px">
           <select class="inp" id="rtAgent" aria-label="routine agent"><option value="">agent…</option></select>
           <input class="inp" id="rtEvery" aria-label="routine interval in seconds" type="number" min="30" value="300" title="every N seconds" style="max-width:100px">
+          <input class="inp" id="rtCron" aria-label="routine cron cadence" placeholder="cron: m h dom mon dow" title="a 5-field cron (min hour day/month month day/week) — overrides the interval" style="max-width:160px">
           <button class="btn" id="rtCreate">＋ add</button>
           <button type="button" class="btn ghost" data-genfield="routine.goal" data-gen-target="#rtGoal" data-genstatus="routine.goal" title="draft this routine aim with AI — the harness knows the pool of agents a cadence aim can be given to">✨</button>
           <span class="small muted" data-genstatus="routine.goal"></span>
@@ -3734,10 +3735,11 @@ class RoutinesView {
     const now = Date.now() / 1000;
     $("routines").innerHTML = this.rows.map(r => {
       const nxt = r.next_run ? Math.max(0, Math.round(r.next_run - now)) : 0;
+      const cad = r.cron ? ("cron " + r.cron) : (r.every_seconds + "s");
       return '<div class="orgrow" data-rid="' + esc(r.id) + '"><span class="aid">' + esc(r.id) + '</span>' +
         '<span class="nm" title="' + esc(r.aim || r.goal || "") + '">' + esc(short(r.aim || r.goal || "", 34)) + '</span>' +
         '<span class="rl">' + esc(r.agent) + '</span>' +
-        '<span class="rl" title="every ' + esc(r.every_seconds) + 's · next in ' + nxt + 's">' + esc(r.every_seconds) + 's</span>' +
+        '<span class="rl" title="' + esc(cad) + ' · next in ' + nxt + 's">' + esc(cad) + '</span>' +
         '<button class="btn ghost" data-edit="' + esc(r.id) + '" style="padding:2px 8px" title="edit aim / cadence">\u270E</button>' +
         '<button class="btn ghost" data-tog="' + esc(r.id) + '" data-on="' + (r.enabled ? "1" : "0") + '" style="padding:2px 8px">' + (r.enabled ? "pause" : "start") + '</button>' +
         '<button class="btn ghost" data-del="' + esc(r.id) + '" style="padding:2px 8px">✕</button></div>';
@@ -3775,13 +3777,16 @@ class RoutinesView {
       'padding:4px 2px;white-space:normal;min-width:250px">' +
       fld("aim", "aim", r.aim || r.goal) +
       fld("every_seconds", "every (seconds)", r.every_seconds, 'type="number" min="30"') +
+      fld("cron", "cron (blank = interval)", r.cron) +
       '<button class="btn primary" data-a="save" type="button" style="margin-top:4px">save</button>' +
       '</form>';
-    const m = openPopover(ev, form, {w: 300, h: 200});
+    const m = openPopover(ev, form, {w: 300, h: 250});
     m.querySelector('[data-a="save"]').onclick = async () => {
       const g = k => (m.querySelector('[data-f="' + k + '"]').value || "").trim();
-      const res = await this.api.post("/api/routines/" + encodeURIComponent(rid), {
-        aim: g("aim"), every_seconds: parseInt(g("every_seconds"), 10) });
+      const body = { aim: g("aim") };
+      if (g("cron")) body.cron = g("cron");
+      else body.every_seconds = parseInt(g("every_seconds"), 10);
+      const res = await this.api.post("/api/routines/" + encodeURIComponent(rid), body);
       if (!res || res.ok === false){ toast((res && res.error) || "save failed", "err"); return; }
       closePopover();
       if (this.onChanged) this.onChanged();
@@ -3791,9 +3796,12 @@ class RoutinesView {
   async toggle(rid, on){ await this.api.post("/api/routines/" + encodeURIComponent(rid) + (on ? "/disable" : "/enable"), {}); if (this.onChanged) this.onChanged(); }
   async del(rid){ await this.api.del("/api/routines/" + encodeURIComponent(rid)); if (this.onChanged) this.onChanged(); }
   async create(){
-    const r = await this.api.post("/api/routines", {agent: $("rtAgent").value, aim: $("rtGoal").value.trim(), every_seconds: parseInt($("rtEvery").value, 10)});
+    const body = { agent: $("rtAgent").value, aim: $("rtGoal").value.trim() };
+    const cron = ($("rtCron").value || "").trim();
+    if (cron) body.cron = cron; else body.every_seconds = parseInt($("rtEvery").value, 10);
+    const r = await this.api.post("/api/routines", body);
     if (!r || !r.ok){ toast((r && r.error) || "create failed", "err"); return; }
-    $("rtGoal").value = ""; if (this.onChanged) this.onChanged();
+    $("rtGoal").value = ""; $("rtCron").value = ""; if (this.onChanged) this.onChanged();
   }
 }
 

@@ -13,10 +13,14 @@ Locked here:
   * the Orbit UI has the routines view wired to /api/routines.
   * v1452: a routine whose agent session is BUSY is SKIPPED + rescheduled, never
     queued behind the running turn (Paperclip-parity concurrency policy).
+  * v1453: an optional 5-field CRON cadence (`cron`) is an alternative to
+    `every_seconds`; a malformed or never-matching expression is refused, and the
+    two cadences are cleared one-at-a-time when the other is set.
 
 Deterministic (the agent runner is stubbed), no live model.
 Run: python3 tests/v287_routines_budget.py
 """
+import datetime
 import os
 import sys
 import tempfile
@@ -151,6 +155,56 @@ check("v1452 a due routine is SKIPPED while its agent's session is busy",
 check("v1452 the skipped cycle is rescheduled, not counted as a run",
       (R.get("R3") or {}).get("skips", 0) == 1 and (R.get("R3") or {}).get("runs", 0) == 0)
 R.delete("R3")
+
+# --- v1453: a CRON cadence is an alternative to every_seconds ----------------
+_ep = time.mktime((2026, 3, 10, 7, 30, 0, 0, 0, -1))          # 2026-03-10 07:30 local
+check("v1453 a valid cron parses",
+      routines.parse_cron("*/15 8-9 * * 1-5")["raw"] == "*/15 8-9 * * 1-5")
+try:
+    routines.parse_cron("0 8 * *")                            # 4 fields, not 5
+    _bad = False
+except ValueError:
+    _bad = True
+check("v1453 a malformed cron raises", _bad)
+check("v1453 a never-matching cron returns None", routines.cron_next("0 0 30 2 *", _ep) is None)
+check("v1453 cron_next picks the same-day slot",
+      datetime.datetime.fromtimestamp(routines.cron_next("0 8 * * *", _ep))
+      == datetime.datetime(2026, 3, 10, 8, 0, 0))
+check("v1453 cron_next rolls to the next day past the slot",
+      datetime.datetime.fromtimestamp(
+          routines.cron_next("0 8 * * *", time.mktime((2026, 3, 10, 9, 0, 0, 0, 0, -1))))
+      == datetime.datetime(2026, 3, 11, 8, 0, 0))
+check("v1453 cron_next steps minutes (*/20)",
+      datetime.datetime.fromtimestamp(
+          routines.cron_next("*/20 * * * *", time.mktime((2026, 3, 10, 7, 31, 0, 0, 0, -1))))
+      == datetime.datetime(2026, 3, 10, 7, 40, 0))
+check("v1453 cron_next honours day-of-week (Fri -> next Mon 00:00)",
+      datetime.datetime.fromtimestamp(
+          routines.cron_next("0 0 * * 1", time.mktime((2026, 3, 13, 12, 0, 0, 0, 0, -1))))
+      == datetime.datetime(2026, 3, 16, 0, 0, 0))
+
+made_c = R.create(worker, "cron-probe", cron="0 8 * * *")
+check("v1453 create accepts cron with no every_seconds",
+      made_c["ok"] and made_c["routine"].get("cron") == "0 8 * * *"
+      and made_c["routine"].get("every_seconds") is None)
+check("v1453 the cron routine's next_run is an 08:00",
+      datetime.datetime.fromtimestamp(made_c["routine"]["next_run"]).minute == 0
+      and datetime.datetime.fromtimestamp(made_c["routine"]["next_run"]).hour == 8)
+check("v1453 create refuses a malformed cron", R.create(worker, "x", cron="0 8 * *")["ok"] is False)
+check("v1453 create refuses a never-matching cron",
+      R.create(worker, "x", cron="0 0 30 2 *")["ok"] is False)
+check("v1453 create still refuses a too-short interval", R.create(worker, "x", every_seconds=5)["ok"] is False)
+
+_rc = made_c["routine"]["id"]
+_up = R.update(_rc, every_seconds=600)
+check("v1453 setting every_seconds clears cron",
+      _up["ok"] and _up["routine"].get("cron") is None and _up["routine"].get("every_seconds") == 600)
+_up = R.update(_rc, cron="30 7 * * *")
+check("v1453 setting cron clears every_seconds",
+      _up["ok"] and _up["routine"].get("cron") == "30 7 * * *"
+      and _up["routine"].get("every_seconds") is None)
+check("v1453 clearing cron without an interval is refused", R.update(_rc, cron="")["ok"] is False)
+R.delete(_rc)
 
 # --- UI wiring --------------------------------------------------------------
 with open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as f:

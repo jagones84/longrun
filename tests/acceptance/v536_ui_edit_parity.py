@@ -220,7 +220,9 @@ check("D4 the team edit offers every editable property",
       and 'data-f="symbol"' in deck and 'data-f="color"' in deck)
 check("D5 the routine row has an edit button", 'data-edit="' in deck)
 check("D6 the routine edit posts to the routine-update route",
-      '"/api/routines/" + encodeURIComponent(rid), {' in deck)
+      # v1453: the body became a variable (cron XOR every_seconds), so the pin is
+      # the CALL to the update route, not the inline `{` that used to follow it.
+      '"/api/routines/" + encodeURIComponent(rid), body' in deck)
 check("D7 both edit forms reopen through the ONE popover primitive",
       deck.count("openPopover(ev,") >= 3)
 check("D8 the create bar carries the description and an ICON PICKER, not free text",

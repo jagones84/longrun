@@ -295,17 +295,19 @@ def handle(handler, method, path, qs, body):
                     rid, agent=data.get("agent"),
                     aim=(data.get("aim") if data.get("aim") is not None else data.get("goal")),
                     every_seconds=data.get("every_seconds"), enabled=data.get("enabled"),
-                    model=data.get("model"), disabled=data.get("disabled")))
+                    model=data.get("model"), disabled=data.get("disabled"),
+                    cron=data.get("cron")))
             data = _body(body)
             # v659: pass `enabled` through as-given (no `True` default here) — a
             # `True` default in the route overruled the `disabled:true` spelling.
             # 2026-11-28: the brief is `aim`; `goal` is accepted for older clients.
+            # v1453: `cron` (5-field) is an alternative cadence to `every_seconds`.
             return _json(handler, 200, rr.create(
                 data.get("agent"),
                 (data.get("aim") if data.get("aim") is not None else data.get("goal")),
                 data.get("every_seconds"),
                 enabled=data.get("enabled"), model=data.get("model"),
-                disabled=data.get("disabled")))
+                disabled=data.get("disabled"), cron=data.get("cron")))
         if method == "DELETE":
             return _json(handler, 200, rr.delete(path[len("/api/routines/"):].split("/")[0]))
         return _json(handler, 404, {"error": "unknown routines route"})
