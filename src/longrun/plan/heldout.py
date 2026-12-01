@@ -14,6 +14,7 @@ import shlex
 import time
 
 from longrun.util import paths
+from longrun.util.fswrite import write_json  # v1440: atomic held-out manifest
 from longrun.model import context_limits as ctx_limits
 
 # JAG-534: the sealed judge lives in the DATA HOME (outside any workspace and
@@ -196,8 +197,11 @@ def pin(paths=None, command=None, canary=None):
     if armed:
         m["canary"] = str(armed)
     os.makedirs(root, exist_ok=True)
-    with open(manifest_path(), "w", encoding="utf-8") as f:
-        json.dump(m, f, indent=2, sort_keys=True)
+    # v1440: atomic (temp + os.replace). This manifest is the sealed judge's
+    # hash baseline, not a cache: `load_manifest` returns None on a truncated or
+    # malformed file, so an in-place write a crash had emptied would answer the
+    # gate `no_manifest` and silently disable the canary/before-promotion check.
+    write_json(manifest_path(), m, indent=2, sort_keys=True)
     return m
 
 
