@@ -2332,16 +2332,12 @@
   #dirPicker .dirbar { display: flex; align-items: center; gap: 6px; min-width: 0; }
   #dirPicker .dirpath { flex: 1; min-width: 0; font-family: var(--mono, ui-monospace, monospace);
     font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #dirPicker .dirnew { display: flex; gap: 6px; }
-  #dirPicker .dirnew[hidden] { display: none; }
   /* v1481: one naming row, shared by the folder picker and the file picker. */
   .dirnew { display: flex; gap: 6px; }
   .dirnew[hidden] { display: none; }
   #dirPicker #dirList { display: flex; flex-direction: column; gap: 1px; max-height: 46vh; overflow: auto; }
   #dirPicker .dirfoot { display: flex; align-items: center; gap: 8px; }
   #dirPicker .dirfoot #dirResult { flex: 1; min-width: 0; }
-  /* JAG-501: keyboard search rows in the folder browser — a hit is one .pick-row. */
-  #dirList .ff-row { display: flex; }
   .pal-item { cursor: pointer; }
   .pal-item:hover, .pal-item.hl { background: var(--hl); }
   #palette-results { max-height: 56vh; overflow: auto; }
@@ -6061,7 +6057,7 @@
   <label class="remaining u-db u-mt10" for="nsWs">folder</label>
   <div class="u-df u-g6 u-mt4">
     <input id="nsWs" class="inp u-f1 u-p610 u-fs12" placeholder="empty = default folder">
-    <button class="ghost" data-call="openDirPicker" aria-label="browse folders" title="browse folders">📁</button>
+    <button class="ghost" id="nsBrowse" data-call="openDirPicker" aria-label="browse folders" title="browse folders">📁</button>
   </div>
   <div class="u-df u-g8 u-mt12 u-jcfe">
     <button class="ghost" data-call="closeNewSess">cancel</button>
@@ -6234,6 +6230,10 @@ const _ICON_EMOJI = {
   "\uD83D\uDCC1": "folder", "\uD83D\uDCC4": "file",
 };
 function uiIcon(name) { return UI_ICON[name] || ""; }
+/* v1481: the static markup cannot call uiIcon at parse time, so the two trigger
+   buttons that used to paint a colour emoji are redrawn with the same folder
+   glyph the browsers' rows use. */
+if ($("nsBrowse")) $("nsBrowse").innerHTML = uiIcon("folder");
 function iconHTML(v) {
   v = (v == null ? "" : String(v));
   const name = UI_ICON[v] ? v : _ICON_EMOJI[v];
@@ -8941,7 +8941,7 @@ async function _pickRemoteRun(q) {
   const d = await F.findPaths(q, _pickRemote || {});
   if (seq !== _pickSeq) return;
   const items = (d.results || []).map(h => ({
-    icon: h.dir ? "📁" : "📄", label: h.rel || h.name,
+    icon: h.dir ? "folder" : "file", label: h.rel || h.name,
     sub: h.dir ? "folder" : "file",
     _dir: h.dir ? h.path : undefined, _file: h.dir ? undefined : h.path }));
   if (d.error) items.unshift({ icon: "⚠", label: d.error, sub: "" });
