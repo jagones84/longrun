@@ -14,7 +14,25 @@ create an import cycle.
 
 import json
 import os
+import stat
 import uuid
+
+
+def _existing_mode(path):
+    """The permission bits of ``path`` when it exists, else ``None``.
+
+    ``os.replace`` lands the TEMP file's mode onto the target, so an atomic
+    overwrite that creates the temp with the umask default silently RESETS the
+    target's mode (a 0755 script becomes 0664; a 0600 secret becomes 0664, i.e.
+    group/other-readable). An in-place ``open(path, "w")`` never did this. The
+    agent doors hand-patched it around ``write_text``; the ONE writer owns the
+    contract now, so every caller — editor Save, undo, rewind, pre-image
+    restore, the JSON stores — keeps the target's own mode (v1446).
+    """
+    try:
+        return stat.S_IMODE(os.stat(path).st_mode)
+    except OSError:
+        return None
 
 
 def read_json(path, default=None):
@@ -65,13 +83,20 @@ def write_json(path, obj, *, indent=2, ensure_ascii=False, sort_keys=False):
 
     Writes to a unique ``<path>.<uuid>.tmp`` in the same directory, then
     ``os.replace`` it onto the target so a reader never sees a half-written
-    file. The unique temp name is deliberate — see the module docstring.
+    file. The unique temp name is deliberate — see the module docstring. An
+    existing target keeps its own mode (v1446).
     """
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    mode = _existing_mode(path)
     tmp = "%s.%s.tmp" % (path, uuid.uuid4().hex)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(obj, f, indent=indent, ensure_ascii=ensure_ascii, sort_keys=sort_keys)
+        if mode is not None:
+            try:
+                os.chmod(tmp, mode)
+            except OSError:
+                pass
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
@@ -87,9 +112,13 @@ def write_text(path, text, *, mode=None):
     When ``mode`` is given (e.g. ``0o600`` for a secrets file such as the repo
     ``.env``) the temp is created with it, so ``os.replace`` lands those
     permissions from birth — no window where the target is world-readable, and
-    no in-place truncate that a crash could leave empty (v1437).
+    no in-place truncate that a crash could leave empty (v1437). When ``mode`` is
+    absent and the target already exists, the target's OWN mode is reused, so an
+    atomic overwrite never resets it (v1446).
     """
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    if mode is None:
+        mode = _existing_mode(path)
     tmp = "%s.%s.tmp" % (path, uuid.uuid4().hex)
     body = text if isinstance(text, str) else ("" if text is None else str(text))
     try:
@@ -100,6 +129,11 @@ def write_text(path, text, *, mode=None):
             fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, mode)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(body)
+            # os.open is umask-filtered; force the exact bits before the replace.
+            try:
+                os.chmod(tmp, mode)
+            except OSError:
+                pass
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):

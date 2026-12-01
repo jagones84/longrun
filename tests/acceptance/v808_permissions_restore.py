@@ -70,8 +70,11 @@ _ship = registry.shipped_tool("shell.exec") or {}
 check("A1 the namespace key answers for the namespaced tool",
       isinstance(_ship.get("deny"), list) and len(_ship.get("deny")) >= 3, _ship.get("deny"))
 _git_ship = registry.shipped_tool("git.run") or {}
+# v1427 made `always_ask` carry the SAME `{pattern, proof}` mapping shape as `deny`,
+# and `_deny_parts` became the ONE normalizer on both sides. A raw `in` test compared a
+# string against a list of mappings and read as "missing" — normalize first, like A4.
 check("A2 git.run reads the shipped `git` block",
-      "^push(\\s|$)" in (_git_ship.get("always_ask") or []), _git_ship)
+      "^push(\\s|$)" in registry._deny_parts(_git_ship.get("always_ask"))[0], _git_ship)
 check("A3 an unknown tool has no shipped entry",
       registry.shipped_tool("nope.nope") is None)
 _row = row("shell.exec")
@@ -85,12 +88,17 @@ check("A4 the catalogue carries the shipped defaults",
 # second rule on 2026-11-10 (`^(log|diff|show)\b.*--output`). The test's subject is
 # "the catalogue publishes the SHIPPED list and reset restores it", not its content,
 # so it reads the shipped list instead of a copy that goes stale.
-_asks = _git_ship.get("always_ask") or ["^push(\\s|$)"]
+# 2026-12-01 (v1427): `always_ask` now ships the `{pattern, proof}` mapping shape
+# (like `deny`), so read the SHIPPED list through the ONE normalizer `_deny_parts`.
+_asks = registry._deny_parts(_git_ship.get("always_ask"))[0] or ["^push(\\s|$)"]
 check("A5 git.run publishes its always-ask default",
       (_row_git := row("git.run")).get("always_ask_default") == _asks, _row_git)
 
 # ---- B: delete a shipped rule, then put it back --------------------------
-_first = _ship["deny"][0]
+# The "still offered" set is the PATTERN list (`deny_default`), so the rule we
+# remove-then-look-for is the NORMALISED pattern, not the raw `{pattern, proof}`
+# mapping the shipped YAML now carries (`_ship_pats` is the ONE normaliser, A4).
+_first = _ship_pats[0]
 _r = api_v02.update_policy({"tool": "shell.exec", "deny": _ship["deny"][1:]})
 registry.load_config(reload=True)
 check("B1 the rule can be removed", _r.get("ok") is True, _r)
