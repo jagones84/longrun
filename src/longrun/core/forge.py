@@ -46,6 +46,8 @@ Usage:
                           | jobs run JN | jobs wake | jobs get JN
   python3 forge.py routines ls | routines new "aim" --agent AX [--every N | --cron "m h dom mon dow"]
                           | routines run RID | routines enable|disable|rm RID
+  python3 forge.py webhooks ls | webhooks new <id> --agent AX [--mode run|observe|triage] [--aim "scope"]
+                          | webhooks rm <id> | webhooks deliveries <id> [--limit N] | webhooks rotate <id>
   python3 forge.py market [ls|sources|status|installed] | market sync [--source S] [--wait]
                           | market remote <query> [--source S] | market import <source> <slug>
                           | market install <id> [--overwrite] | market rm <id> [--files]
@@ -507,6 +509,8 @@ ROUTES = {
     "api_voice_status":             ("GET", "/api/voice/status"),
     "api_voice_stt":                ("POST", "/api/voice/stt"),
     "api_voice_tts":                ("POST", "/api/voice/tts"),
+    "api_webhooks":                 ("GET", "/api/webhooks"),
+    "api_webhooks_post":            ("POST", "/api/webhooks"),
     "chat":                         ("POST", "/api/chat"),
     "control":                      ("POST", "/api/agent/control"),
     "feed":                         ("GET", "/api/feed"),
@@ -5489,6 +5493,57 @@ def cmd_routines(args):
         print(json.dumps(req("POST", "/api/routines/%s/fire" % args.value, {}), indent=2, ensure_ascii=False))
 
 
+def cmd_webhooks(args):
+    """Webhook inlets (external event -> one agent turn/job): the WebUI panel's twin.
+
+    v1458: the Webhooks panel had no CLI verb — a peer of `routines` (which does), so
+    the "CLI is the WebUI's twin" contract had a hole. `new` returns the secret ONCE
+    (server-generated); `rotate` re-issues it.
+    """
+    if args.action == "ls":
+        print(json.dumps(req(*_route("api_webhooks")), indent=2, ensure_ascii=False))
+    elif args.action == "new":
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "webhooks new needs an id"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body = {"id": args.value}
+        for key, val in (("agent", getattr(args, "agent", None)),
+                         ("aim", getattr(args, "aim", None)),
+                         ("mode", getattr(args, "mode", None)),
+                         ("event_field", getattr(args, "event_field", None))):
+            if val:
+                body[key] = val
+        raw_match = getattr(args, "match_any", None)
+        if raw_match:
+            body["match_any"] = [m.strip() for m in raw_match.split(",") if m.strip()]
+        if getattr(args, "disabled", False):
+            body["enabled"] = False
+        print(json.dumps(req(*_route("api_webhooks_post"), body), indent=2, ensure_ascii=False))
+    elif args.action == "rm":
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "webhooks rm needs an id"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        print(json.dumps(req("DELETE", "/api/webhooks/" + args.value), indent=2, ensure_ascii=False))
+    elif args.action == "deliveries":
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "webhooks deliveries needs an id"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        limit = getattr(args, "limit", None)
+        suffix = "/deliveries" + (("?limit=%d" % limit) if limit else "")
+        print(json.dumps(req("GET", "/api/webhooks/" + args.value + suffix),
+                         indent=2, ensure_ascii=False))
+    elif args.action == "rotate":
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "webhooks rotate needs an id"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        print(json.dumps(req("POST", "/api/webhooks/" + args.value + "/rotate", {}),
+                         indent=2, ensure_ascii=False))
+
+
 def cmd_jobs(args):
     if args.action == "ls":
         out = req(*_route("api_jobs"))
@@ -6379,6 +6434,14 @@ def _build_parser():
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)
     p = sub.add_parser("routines"); p.add_argument("action", choices=["ls", "new", "rm", "run", "enable", "disable"]); p.add_argument("value", nargs="?"); p.add_argument("--agent"); p.add_argument("--every", type=int, default=3600); p.add_argument("--cron", help="5-field cron (min hour day/month month day/week) — overrides --every"); p.set_defaults(fn=cmd_routines)
+    p = sub.add_parser("webhooks"); p.add_argument("action", choices=["ls", "new", "rm", "deliveries", "rotate"]); \
+        p.add_argument("value", nargs="?", help="hook id"); p.add_argument("--agent", help="org agent A<number> or session id"); \
+        p.add_argument("--aim", help="the pre-bound brief (run/observe; optional standing scope for triage)"); \
+        p.add_argument("--mode", choices=["run", "observe", "triage"]); \
+        p.add_argument("--event-field", help="payload field naming the event (default: event)"); \
+        p.add_argument("--match-any", help="comma-separated substrings; any match delivers"); \
+        p.add_argument("--disabled", action="store_true", help="create the inlet paused"); \
+        p.add_argument("--limit", type=int, default=20, help="deliveries to list"); p.set_defaults(fn=cmd_webhooks)
     p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--to"); p.add_argument("--blocked-by"); \
         p.add_argument("--agents"); p.add_argument("--coordinator"); p.add_argument("--mode"); \

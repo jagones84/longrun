@@ -558,6 +558,11 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `routines new "aim" --agent AX [--every N]` | `POST /api/routines` |
 | `routines enable RID` / `routines disable RID` | `POST /api/routines/<id>/<action>` |
 | `routines rm RID` | `DELETE /api/routines/<id>` |
+| `webhooks ls` | `GET /api/webhooks` |
+| `webhooks new ID --agent AX [--mode run\|observe\|triage] [--aim T] [--event-field F] [--match-any a,b] [--disabled]` | `POST /api/webhooks` (the secret is returned ONCE) |
+| `webhooks rm ID` | `DELETE /api/webhooks/<id>` |
+| `webhooks deliveries ID [--limit N]` | `GET /api/webhooks/<id>/deliveries` |
+| `webhooks rotate ID` | `POST /api/webhooks/<id>/rotate` |
 | `roles show --session SID` | `GET /api/roles?session=` |
 | `roles set --session SID [--text T]` | `POST /api/roles` (no `--text` reads stdin) |
 | `roles clear --session SID` | `POST /api/roles {text:""}` |
@@ -804,6 +809,11 @@ are aliases of the same verbs.
 | GET | `/api/routines` `/api/routines/<id>` | `routines ls` |
 | POST | `/api/routines` `/api/routines/<id>/<action>` | `routines new` / `routines enable\|disable` |
 | DELETE | `/api/routines/<id>` | `routines rm` |
+| GET | `/api/webhooks` | `webhooks ls` |
+| POST | `/api/webhooks` | `webhooks new` |
+| DELETE | `/api/webhooks/<id>` | `webhooks rm` |
+| GET | `/api/webhooks/<id>/deliveries` | `webhooks deliveries` |
+| POST | `/api/webhooks/<id>/rotate` | `webhooks rotate` |
 | GET | `/api/roles?session=` | `roles show` |
 | POST | `/api/roles` | `roles set` / `roles clear` |
 | DELETE | `/api/roles?session=` | `roles reset` |
