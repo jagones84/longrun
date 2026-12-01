@@ -729,6 +729,7 @@ def _policy_snapshot(policy_hits):
     except Exception:  # noqa: BLE001 — no snapshot is better than no prompt
         return ""
     rows = []
+    details = []
     for name in names[:4]:
         try:
             spec = _reg.tool_spec(name) or {}
@@ -746,13 +747,17 @@ def _policy_snapshot(policy_hits):
         for r in live:
             if r["tool"] != name or not r.get("sample"):
                 continue
-            rows.append("  fired %s x%d — blocked: %s" % (r["kind"], r["n"], r["sample"]))
+            details.append("  fired %s x%d — blocked: %s" % (r["kind"], r["n"], r["sample"]))
         for pat in (spec.get("deny") or []):
             if pat in why:
-                rows.append("  deny why: %s — %s" % (pat, str(why[pat])[:200]))
+                details.append("  deny why: %s — %s" % (pat, str(why[pat])[:200]))
             if pat in proof:
-                rows.append("  deny proof: %s — %s" % (pat, proof[pat]))
-    return "\n".join(rows)[:9000]
+                details.append("  deny proof: %s — %s" % (pat, proof[pat]))
+    # v1424: EVERY named tool's row is emitted before any detail line, so the
+    # 9000-char cap truncates only the detail tail — a tool the evidence names
+    # can never vanish from the snapshot (v1423's store proofs made the detail
+    # section long enough to truncate the 4th tool row away).
+    return "\n".join(rows + details)[:9000]
 
 
 def _read_recent_traces(limit=6):
