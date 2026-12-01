@@ -2445,10 +2445,14 @@
     background: var(--bg2); cursor: zoom-in; }
   .chatimg img { display: block; max-width: min(360px, 62vw); max-height: 260px; object-fit: contain; }
   .diffhead, .diffrow { display: grid; grid-template-columns: 1fr 1fr; }
-  .diffhead > span { padding: 4px 8px; background: var(--bg2); color: var(--dim);
+  .diffhead > span { display: grid; grid-template-columns: 4ch minmax(0,1fr); gap: 8px;
+    padding: 4px 8px; background: var(--bg2); color: var(--dim);
     border-bottom: 1px solid var(--line); position: sticky; top: 0; }
-  .diffrow > span { padding: 0 8px; white-space: pre-wrap; word-break: break-word;
+  .diffrow > span { display: grid; grid-template-columns: 4ch minmax(0,1fr); gap: 8px;
+    padding: 0 8px; white-space: pre-wrap; word-break: break-word;
     border-left: 3px solid transparent; min-height: 1.45em; }
+  .diffrow .dnum { color: var(--muted); text-align: right; user-select: none; }
+  .diffrow .dtext { min-width: 0; white-space: pre-wrap; word-break: break-word; }
   .diffrow.r-add > .dr { background: rgba(80,200,120,.20); border-left-color: var(--ok); }
   .diffrow.r-del > .dl { background: rgba(255,110,110,.20); border-left-color: var(--err); }
   .diffrow.r-chg > .dl { background: rgba(255,110,110,.14); border-left-color: var(--err); }
@@ -2458,7 +2462,7 @@
      change ("I see all the diff instead of specific diffs"). An unchanged run is
      now folded into ONE row that says how many lines it hides. */
   .diffrow.r-skip { grid-template-columns: 1fr; }
-  .diffrow.r-skip > .dskip { color: var(--muted); text-align: center; padding: 1px 8px;
+  .diffrow.r-skip > .dskip { display: block; color: var(--muted); text-align: center; padding: 1px 8px;
     letter-spacing: .04em; background: var(--bg-2); border-left: 0; }
   /* 2026-11-28: Source Control (git). ONE anatomy for the inspector section and
      the expanded window — the same node is RE-PARENTED, so there is one author of
@@ -23686,14 +23690,29 @@ function _renderEditsList(cur) {
 
 /* THE diff window's ONE renderer. The edit journal (a turn's edit) and the
    Source Control panel (a file's git change) both land here — one author for the
-   rows, the header and the rail, never a second copy (`skip` rows included). */
+   rows, line numbers, header and rail, never a second copy (`skip` rows included). */
 function _diffRowsHtml(rows) {
-  return '<div class="diffhead"><span>before</span><span>after</span></div>'
-    + (rows || []).map(r => r.t === "skip"
-      ? '<div class="diffrow r-skip"><span class="dskip">⋯ ' + (r.n || 0)
-        + " unchanged lines</span></div>"
-      : '<div class="diffrow r-' + esc(r.t) + '"><span class="dl">' + esc(r.l)
-        + '</span><span class="dr">' + esc(r.r) + "</span></div>").join("");
+  let oldLine = 1, newLine = 1;
+  const html = (rows || []).map(r => {
+    if (r.t === "skip") {
+      const n = Math.max(0, parseInt(r.n, 10) || 0);
+      oldLine += n; newLine += n;
+      return '<div class="diffrow r-skip"><span class="dskip">⋯ ' + n
+        + " unchanged lines</span></div>";
+    }
+    const hasOld = r.t === "ctx" || r.t === "del"
+      || (r.t === "chg" && r.has_l === true);
+    const hasNew = r.t === "ctx" || r.t === "add"
+      || (r.t === "chg" && r.has_r === true);
+    const oldNumber = hasOld ? oldLine++ : "";
+    const newNumber = hasNew ? newLine++ : "";
+    return '<div class="diffrow r-' + esc(r.t) + '"><span class="dl"><span class="dnum">'
+      + oldNumber + '</span><span class="dtext">' + esc(r.l) + '</span></span>'
+      + '<span class="dr"><span class="dnum">' + newNumber
+      + '</span><span class="dtext">' + esc(r.r) + "</span></span></div>";
+  }).join("");
+  return '<div class="diffhead"><span><span></span><span>before</span></span>'
+    + '<span><span></span><span>after</span></span></div>' + html;
 }
 function _openDiffView(o) {
   const journal = o.mode === "journal";
@@ -23758,8 +23777,9 @@ async function showDiff(path, at) {
    sits in the first fifth of a 25k-line file landed at the bottom of the rail whenever
    the two hunks happened to fill the window. The rail is now the FILE's map: every row
    is placed on an AFTER-side line grid (`skip` advances by its `n`, a delete advances
-   by 0), so bands sit where the change really is, and the thumb covers the file range
-   currently on screen. A click/drag maps the percentage back to the nearest row. */
+   by 0), so bands sit where the change really is. The thumb position follows the
+   visible file line, while its stable height reflects the rendered viewport. A
+   click/drag maps the percentage back to the nearest row. */
 function _buildDiffMap() {
   const body = $("diffBody"), map = $("diffMap");
   if (!body || !map) return;
@@ -23811,15 +23831,17 @@ function _buildDiffMap() {
   map.innerHTML = '<b class="dm-thumb"></b>' + marks.join("");
   map.hidden = false;
   const thumb = map.querySelector(".dm-thumb");
+  const stableThumbHeight = () => Math.max(3, Math.min(100,
+    100 * body.clientHeight / Math.max(1, body.scrollHeight)));
   const sync = () => {
     const h = body.clientHeight || 1;
+    const thumbHeight = stableThumbHeight();
+    thumb.style.height = thumbHeight + "%";
     const view = geo.filter(g => g.px + g.h > body.scrollTop + 1
                              && g.px < body.scrollTop + h - 1);
-    if (!view.length) { thumb.style.top = "0%"; thumb.style.height = "100%"; return; }
+    if (!view.length) { thumb.style.top = "0%"; return; }
     const top = 100 * view[0].start / total;
-    const bottom = 100 * Math.max(view[0].end, view[view.length - 1].end) / total;
-    thumb.style.top = Math.min(100, top) + "%";
-    thumb.style.height = Math.max(3, Math.min(100 - top, bottom - top)) + "%";
+    thumb.style.top = Math.max(0, Math.min(100 - thumbHeight, top)) + "%";
   };
   // A percentage of the rail is a FILE line, not a rendered pixel: land the scroll on
   // the row that owns that line (a collapsed run jumps the whole skipped block).

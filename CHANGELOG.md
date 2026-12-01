@@ -6,6 +6,12 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **The diff rail thumb no longer changes height while scrolling, and both sides show line numbers (v1449).**
+  The thumb now sizes itself from the rendered viewport instead of the visible rows, so crossing a folded
+  unchanged run cannot stretch or shrink it. Before/after line numbers follow their respective sides,
+  including blank changed lines and folded ranges. `v1326_diff_scope_and_scroll` covers the regression.
+
 ### Security
 - **The cost and feedback ledgers are write-protected (v1408).** The store deny lists named
   `data/(runs|sessions|threads|heldout|proposals|improvement|events.db)` but NOT the per-job cost and

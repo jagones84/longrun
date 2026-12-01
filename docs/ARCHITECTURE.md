@@ -1175,10 +1175,12 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   The rail is the **FILE's** map, not the rendered pixels (2026-11-29): every row is placed on
   an after-side line grid (`skip` advances by its hidden `n`, a delete by 0), so a change in
   the first fifth of a long file lands in the first fifth of the rail even when the collapsed
-  hunks fill the window; the thumb covers the file range on screen and a click resolves to the
-  row owning that line. Measured on the real commit diff of `webui/index.html`: the last band
-  sits at **59.6%** of the file (the rendered layout had put it at the bottom). An error hides
-  the rail instead of drawing an empty one.
+  hunks fill the window; the thumb position follows the visible file line, while its height is
+  fixed by the rendered viewport ratio so folded runs cannot resize it during scrolling. A
+  click resolves to the row owning that line. Both sides show line numbers, including blank
+  changed lines and the numbering jump across a folded run. Measured on the real commit diff
+  of `webui/index.html`: the last band sits at **59.6%** of the file (the rendered layout had
+  put it at the bottom). An error hides the rail instead of drawing an empty one.
 - **Source Control** (`core/repogit.py`, `/api/git/*`) — the built-in git panel in the
   Sessions rail, Trae's anatomy in three collapsible sections — **Changes** on top (the
   act), then **Repositories**, then **Graph**:
