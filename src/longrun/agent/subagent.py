@@ -33,6 +33,7 @@ from longrun.tools import approvals
 from longrun.tools import registry
 from longrun.tools import sandbox
 from longrun.util import paths
+from longrun.util.fswrite import write_text  # v1438: atomic config write
 from longrun.plan import taskgraph  # per-run task graph (child gets its own todo list)
 from longrun.tools import tools as toolmod
 
@@ -98,8 +99,10 @@ def save_cfg(cfg):
     except Exception:  # noqa: BLE001
         text = json.dumps(cfg, indent=2)
     os.makedirs(os.path.dirname(CFG_PATH), exist_ok=True)
-    with open(CFG_PATH, "w", encoding="utf-8") as f:
-        f.write(text)
+    # v1438: write ATOMICALLY — a truncated `subagents.yaml` silently RESETS the
+    # operator's subagent settings to the defaults on the next load (`load_cfg`
+    # falls back to `DEFAULT_CFG` on a broken file).
+    write_text(CFG_PATH, text)
     load_cfg._cache = cfg
     return CFG_PATH
 

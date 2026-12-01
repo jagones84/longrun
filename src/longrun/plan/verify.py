@@ -22,6 +22,8 @@ import json
 import os
 import time
 
+from longrun.util.fswrite import write_text  # v1438: atomic restore
+
 DEFAULTS = {
     "enabled": False,
     # "auto" = resolve the project's own test command from its markers (see
@@ -98,8 +100,9 @@ def restore(path, snap):
         return False
     try:
         if snap.get("exists"):
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(snap.get("content") or "")
+            # v1438: restore ATOMICALLY — a partial restore would corrupt the very
+            # file this pre-image is meant to bring back.
+            write_text(path, snap.get("content") or "")
         elif os.path.exists(path):
             os.remove(path)
         return True
