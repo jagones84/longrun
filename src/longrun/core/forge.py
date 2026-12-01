@@ -45,7 +45,8 @@ Usage:
                           | self | selfcheck | sandbox | mcp [tools|ls|add|remove|reload|local-file] | hooks
   python3 forge.py agents ls | agents new NAME [--role R] [--model M] [--reports-to AX]
                           | agents set AX [...] | agents rm AX
-  python3 forge.py jobs ls | jobs new "aim" [--to AX] [--blocked-by JN,JN] [--mode m]
+  python3 forge.py jobs ls | jobs new "aim" [--to AX] [--agents AX,AX] [--coordinator AX]
+                          [--blocked-by JN,JN] [--deps '{"A69":["A68"]}'] [--mode m]
                           | jobs run JN | jobs wake | jobs get JN
   python3 forge.py routines ls | routines new "aim" --agent AX [--every N | --cron "m h dom mon dow"]
                           | routines run RID | routines enable|disable|rm RID
@@ -6180,6 +6181,19 @@ def cmd_jobs(args):
             body["coordinator"] = args.coordinator
         if getattr(args, "mode", None):
             body["mode"] = args.mode
+        if getattr(args, "deps", None):
+            # v1477: the worker DAG (who runs before whom) — the API takes a map
+            # {dependent: [dependency, …]}; the CLI had no way to declare it, so a
+            # dependent subjob (JY after JX) could only be set from the WebUI plan or
+            # the API. JSON is the exact API shape; a bad value is exit 2.
+            try:
+                body["deps"] = json.loads(args.deps)
+            except (ValueError, TypeError):
+                print(json.dumps({"ok": False, "error":
+                                  "jobs new --deps expects a JSON map, "
+                                  "e.g. '{\"A69\": [\"A68\"]}' (A69 runs after A68)"},
+                                 ensure_ascii=False))
+                sys.exit(2)
         print(json.dumps(req(*_route("api_jobs_post"), body), indent=2, ensure_ascii=False))
     elif args.action == "run":
         print(json.dumps(req("POST", "/api/jobs/%s/dispatch" % _q(args.value), {}),
@@ -7136,6 +7150,7 @@ def _build_parser():
     p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--to"); p.add_argument("--blocked-by"); \
         p.add_argument("--agents"); p.add_argument("--coordinator"); p.add_argument("--mode"); \
+        p.add_argument("--deps", help="worker DAG as JSON, e.g. '{\"A69\": [\"A68\"]}'"); \
         p.set_defaults(fn=cmd_jobs)
     p = sub.add_parser("hazard"); \
         p.add_argument("action", choices=["classify", "notice", "audit"]); \
