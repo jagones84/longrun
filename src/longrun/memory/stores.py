@@ -598,9 +598,16 @@ def _purge_session_artifacts(sid):
     # v1382: drop the audit-chain head memo for the ledgers just purged, so a
     # recreated ledger starts a FRESH chain (prev "") instead of chaining onto a
     # stale head and failing its own verification with a bogus `link` break.
+    # v1459: the completeness anchor beside each ledger is a per-session artifact
+    # too — sweep it, and drop the count memo, so a recreated ledger is complete
+    # against its OWN anchor (a stale anchor would read as a false `head-mismatch`).
     for _lp in (_rep, _cmp):
         if _lp:
             _AUDIT_HEAD.pop(_lp, None)
+            _AUDIT_COUNT.pop(_lp, None)
+            _anch = _audit_head_path(_lp)
+            if _anch not in bases:
+                bases.append(_anch)
     try:
         bases.append(taskgraph._path(sid))
         # v812: a RUN keys its graph by the run id (and records the session inside),
@@ -1781,6 +1788,17 @@ def _bounded_json(row, limit=8000):
 _AUDIT_LOCKS: dict[str, object] = {}
 _AUDIT_LOCKS_GUARD = threading.Lock()
 _AUDIT_HEAD: dict[str, str] = {}
+# v1459 (arXiv:2611.40782, "No Decision Without a Record"): tamper-evidence is not
+# COMPLETENESS — a linear chain that lost its NEWEST rows still verifies (nothing
+# follows them). The chained-row COUNT is mirrored beside each ledger as a HEAD
+# anchor (`<path>.head.json`), so `verify_chain` can name a lost tail. The memo
+# keeps the count without re-walking the file on every append.
+_AUDIT_COUNT: dict[str, int] = {}
+
+
+def _audit_head_path(path):
+    """The HEAD anchor that makes a lost TAIL visible (completeness record)."""
+    return str(path) + ".head.json"
 
 
 def _audit_lock(path):
@@ -1794,15 +1812,18 @@ def _row_hash(prev, payload):
     return hashlib.sha256(("%s\n%s" % (prev, payload)).encode("utf-8")).hexdigest()
 
 
-def _chain_head(path):
-    """The last CHAINED row's digest in `path`, or "" when none (memoised).
+def _chain_tail(path):
+    """`(last chained digest, chained-row count)` for `path` — `("", 0)` when none.
 
     Read once per path per process: the ledger is append-only, so the head only
-    ever moves forward, and `_append_chained` keeps the memo current.
+    ever moves forward, and `_append_chained` keeps the memo current. The COUNT is
+    the completeness signal: a linear chain cannot see a deletion of its NEWEST
+    rows, so the count is mirrored into the HEAD anchor and re-checked by
+    `verify_chain` (v1459).
     """
     if path in _AUDIT_HEAD:
-        return _AUDIT_HEAD[path]
-    head = ""
+        return _AUDIT_HEAD[path], _AUDIT_COUNT.get(path, 0)
+    head, count = "", 0
     try:
         with open(path, encoding="utf-8") as fh:
             for line in fh:
@@ -1815,10 +1836,17 @@ def _chain_head(path):
                     continue
                 if isinstance(row, dict) and row.get("h"):
                     head = str(row["h"])
+                    count += 1
     except OSError:
         pass
     _AUDIT_HEAD[path] = head
-    return head
+    _AUDIT_COUNT[path] = count
+    return head, count
+
+
+def _chain_head(path):
+    """The last CHAINED row's digest in `path`, or "" when none (memoised)."""
+    return _chain_tail(path)[0]
 
 
 def _append_chained(path, row):
@@ -1830,7 +1858,7 @@ def _append_chained(path, row):
     JSON and the hashed payload is exactly reproducible.
     """
     with _audit_lock(path):
-        prev = _chain_head(path)
+        prev, count = _chain_tail(path)
         row = dict(row)
         row["prev"] = prev
         payload = _bounded_json(row)
@@ -1842,24 +1870,52 @@ def _append_chained(path, row):
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(line + "\n")
         _AUDIT_HEAD[path] = h
+        count += 1
+        _AUDIT_COUNT[path] = count
+        # v1459: commit the completeness anchor AFTER the row. A failure here only
+        # leaves the anchor STALE (an older count), which `verify_chain` treats as
+        # not-a-loss — the fail-safe direction — and must never break an append.
+        try:
+            write_json(_audit_head_path(path), {"head": h, "count": count})
+        except Exception:  # noqa: BLE001 — the anchor is additive, never fatal
+            pass
     return path
 
 
-def verify_chain(path):
-    """Walk the hash chain in `path`; name the first broken link.
+def _read_anchor(path):
+    """The HEAD anchor `{head, count}` beside a ledger, or `None` when absent."""
+    try:
+        doc = read_json(_audit_head_path(path))
+    except Exception:  # noqa: BLE001 — a broken anchor is simply "unknown"
+        return None
+    return doc if isinstance(doc, dict) and "count" in doc else None
 
-    Returns `{ok, records, chained, unchained_prefix, broken_at, reason, path}`.
-    `ok` is True when every CHAINED row links to its predecessor and hashes
-    correctly; an all-legacy or empty ledger is `ok` with `chained == 0`. A
-    legacy row appearing AFTER a chained one is a splice (`reason: "order"`).
+
+def verify_chain(path):
+    """Walk the hash chain in `path`; name the first broken link OR a lost tail.
+
+    Returns `{ok, records, chained, unchained_prefix, broken_at, reason, path,
+    anchor, complete}`. `ok` is True when every CHAINED row links to its
+    predecessor and hashes correctly; an all-legacy or empty ledger is `ok` with
+    `chained == 0`. A legacy row appearing AFTER a chained one is a splice
+    (`reason: "order"`).
+
+    v1459 (arXiv:2611.40782): a linear chain CANNOT see a deletion of its newest
+    rows — nothing follows them, so it still verifies. When the HEAD anchor beside
+    the ledger records MORE chained rows than the file holds, that is a lost tail
+    (`reason: "truncated"`, `ok` False). `complete` is True (no tail loss), False
+    (a break, or a tail loss), or None (no anchor: completeness unknown — a legacy
+    ledger is reported, never failed).
     """
+    anchor = _read_anchor(path)
     base = {"ok": True, "records": 0, "chained": 0, "unchained_prefix": 0,
-            "broken_at": None, "reason": "", "path": path}
+            "broken_at": None, "reason": "", "path": path,
+            "anchor": anchor is not None, "complete": None}
 
     def _broken(i, reason):
         return {"ok": False, "records": records, "chained": chained,
                 "unchained_prefix": unchained, "broken_at": i, "reason": reason,
-                "path": path}
+                "path": path, "anchor": anchor is not None, "complete": False}
 
     records = chained = unchained = 0
     expected = ""
@@ -1867,7 +1923,7 @@ def verify_chain(path):
         with open(path, encoding="utf-8") as fh:
             lines = fh.read().splitlines()
     except OSError:
-        return base
+        lines = []          # absent ledger: still checked against its anchor below
     for line in lines:
         line = line.strip()
         if not line:
@@ -1892,9 +1948,21 @@ def verify_chain(path):
             return _broken(records - 1, "hash")
         chained += 1
         expected = str(h)
+    if anchor is None:
+        return base
+    try:
+        a_count = int(anchor.get("count") or 0)
+    except (TypeError, ValueError):
+        a_count = 0
+    if chained < a_count:
+        # the anchor saw more chained rows than the file now has: a LOST TAIL.
+        return _broken(records, "truncated")
+    if chained == a_count and a_count > 0 and expected != str(anchor.get("head") or ""):
+        # same count, different last digest: the newest row was REPLACED.
+        return _broken(records, "head-mismatch")
     return {"ok": True, "records": records, "chained": chained,
             "unchained_prefix": unchained, "broken_at": None, "reason": "",
-            "path": path}
+            "path": path, "anchor": True, "complete": True}
 
 
 def audit_ledgers(sid):
@@ -1913,10 +1981,16 @@ def audit_ledgers(sid):
             p = ""
         v = verify_chain(p) if p else {"ok": True, "records": 0, "chained": 0,
                                        "unchained_prefix": 0, "broken_at": None,
-                                       "reason": "", "path": ""}
+                                       "reason": "", "path": "", "anchor": False,
+                                       "complete": None}
         out[key] = v
         if not v.get("ok"):
             out["ok"] = False
+    # v1459: aggregate completeness — True when no ledger reports a lost tail,
+    # False when one does, None when neither carries an anchor (unknown).
+    _comps = [(out.get(k) or {}).get("complete") for k in ("compactions", "reports")]
+    out["complete"] = (False if any(c is False for c in _comps)
+                       else True if any(c is True for c in _comps) else None)
     return out
 
 

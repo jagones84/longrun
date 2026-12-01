@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1459 — `forge.py teams`: the CLI twin of the Control deck's org-chart team panel.
+"""v1460 — `forge.py teams`: the CLI twin of the Control deck's org-chart team panel.
 
 The org chart's **teams** object (a named group of agents — JAG-339, served by
 `orchestrate/orchestration._teams`) is managed by the Control deck over `/api/teams*`,
@@ -20,7 +20,7 @@ Pins:
   E  the usage docstring documents `teams`; docs/CLI.md lists the verbs + §3 rows
 
 Deterministic: `req` is stubbed, no server, no model, no network.
-Run: python3 tests/acceptance/v1459_teams_cli.py
+Run: python3 tests/acceptance/v1460_teams_cli.py
 """
 import contextlib
 import io
