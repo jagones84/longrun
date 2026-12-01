@@ -252,13 +252,18 @@ SECTIONS = [
                  "(J8.1, J8.2 \u2026); a member who reports to another member nests "
                  "under that lead (J8.1.1), so the ids mirror the organigram. "
                  "`org depth` caps how many levels one job covers (1 = assignee + "
-                 "direct reports); `max subjobs` is the hard ceiling per job."),
+                 "direct reports); `max subjobs` is the hard ceiling per job; "
+                 "`max parallel workers` bounds how many run at once."),
         "fields": [
             _f("subjob_depth", "org depth (levels)", "int", min=1, max=6,
                help="1 = the assignee plus its direct reports. 2-6 = the whole "
                     "branch, with nested subjob ids."),
             _f("max_subjobs", "max subjobs per job", "int", min=1, max=512,
                help="Hard ceiling: members past this are left out of the run."),
+            _f("max_parallel_subjobs", "max parallel workers", "int", min=0, max=512,
+               help="How many workers of ONE job run AT ONCE. 0 = unlimited (every "
+                    "worker whose deps are done starts immediately). Lower it (e.g. 4) "
+                    "when a wide job thrashes the router on a single-GPU host."),
         ],
     },
     {
