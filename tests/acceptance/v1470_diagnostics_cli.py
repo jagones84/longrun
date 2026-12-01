@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1469 — `forge.py diagnostics`: the config health report, from the CLI.
+"""v1470 — `forge.py diagnostics`: the config health report, from the CLI.
 
 `GET /api/diagnostics` backs the WebUI Settings → Diagnostics panel (config
 errors/warnings, missing keys, stale paths, unreadable files) — the same report the
@@ -19,7 +19,7 @@ Pins:
   E  the usage docstring documents `diagnostics`; docs/CLI.md lists the verb + the §3 row
 
 Deterministic: `req` is stubbed, no server, no model, no network.
-Run: python3 tests/acceptance/v1469_diagnostics_cli.py
+Run: python3 tests/acceptance/v1470_diagnostics_cli.py
 """
 import contextlib
 import io
@@ -29,7 +29,7 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_tmp = tempfile.mkdtemp(prefix="sf-1469-")
+_tmp = tempfile.mkdtemp(prefix="sf-1470-")
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(_tmp, "sessions")
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(_tmp, "cfg")
 os.makedirs(os.environ["LONGRUN_SESSIONS_DIR"], exist_ok=True)
