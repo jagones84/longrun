@@ -440,6 +440,15 @@ def _rejected_reply_note(answer, finish_reason=None):
         _break = _json_break(snip)
         if _break:
             out.append("That JSON is not valid: " + _break + ". Emit one complete object.")
+        # 2026-12-01 (session architect): the model repeated a DOUBLED `<json>` footer,
+        # and the plain quote above never named it — so it kept re-emitting the shape.
+        # Count the tags and say exactly what is wrong.
+        _opens = len(re.findall(r"<\s*json\b[^>]*>", snip, re.I))
+        _closes = len(re.findall(r"</\s*json\s*>", snip, re.I))
+        if (_opens or _closes) and _closes != _opens:
+            out.append("The `<json>` wrapper is unbalanced: %d opener(s), %d closer(s) "
+                       "— put the object in ONE `<json>…</json>` pair (or no wrapper at "
+                       "all), with nothing repeated outside it." % (_opens, _closes))
     if _repair_misplaced_tool_name(snip) != snip:
         out.append('You wrote the tool NAME where a KEY belongs: the envelope is '
                    '{"action":"tool","tool":"<name>","args":{...}} — a colon and the '
@@ -1485,6 +1494,18 @@ def _looks_like_json_action(text):
     t = mask_quotations(t).strip()
     if t.startswith(("{", "[")):
         return ('"action"' in t) or ('"tool"' in t) or ('"args"' in t)
+    # 2026-12-01 (session architect): the classifier and the PARSER shared ONE brittle
+    # tail predicate (`textkit._TAIL_ONLY`). When the model's `<json>` footer drifted
+    # (a DOUBLED `</json>`), the parser found no action AND this classifier called the
+    # message prose — so the raw `{"action":…}` envelope was shipped as the model's
+    # ANSWER and the turn stopped, with NO retry note (the operator saw the envelope in
+    # the chat). A `<json>`-wrapped object is machine text whatever the footer looks
+    # like: judge the INNER object (tags removed) — a mid-sentence mention, e.g. prose
+    # that merely QUOTES the wrapper, still starts with prose and stays prose below.
+    _unwrapped = re.sub(r"</?\s*json\s*>", "", t, flags=re.I).strip()
+    if _unwrapped != t and _unwrapped.startswith(("{", "[")):
+        return ('"action"' in _unwrapped) or ('"tool"' in _unwrapped) \
+            or ('"args"' in _unwrapped)
     # 2026-11-21: the model also writes PROSE then its call in ONE message
     # ("Vado avanti da solo…  {"action":"tool","tool":"python.run", …}"). The old
     # `startswith` gate treated that as a normal ANSWER, so when the call did not

@@ -100,6 +100,22 @@ check("E1 the markup reply gets the actionable note, not the opaque marker",
 check("E2 a normal invalid-JSON reply still gets the quoting note",
       "could not be executed" in A._rejected_reply_note("Here is {not:json"))
 
+# ── F · the classifier must not go BLIND when the parser does ──────────────
+# The classifier and the parser used to share `_TAIL_ONLY`: a wrapper the parser
+# could not read was also called prose, so the envelope was shipped as the ANSWER
+# with no retry note. A `<json>`-wrapped object is machine text whatever the footer.
+JUNK = ('<json>{"action":"tool","tool":"fs.read","args":{"path":"x"}} '
+        'garbage</json>')
+check("F0 the parser still refuses the junk tail (so the net is what saves it)",
+      A._extract_action(JUNK) is None, A._extract_action(JUNK))
+check("F1 the classifier flags it as machine text (a note is produced, not the answer)",
+      A._looks_like_json_action(JUNK) is True)
+check("F2 prose that merely MENTIONS the wrapper stays prose",
+      A._looks_like_json_action(
+          'The model wrote <json>{"tool":"fs.read"}</json> as its envelope.') is False)
+check("F3 the retry note names the UNBALANCED wrapper",
+      "unbalanced" in A._rejected_reply_note(DOUBLED), A._rejected_reply_note(DOUBLED))
+
 print("\n---")
 print("v1450: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
