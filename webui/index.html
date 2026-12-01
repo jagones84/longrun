@@ -1369,15 +1369,18 @@
      survives the turn, the tab and a service restart. One line, like the toolbar:
      objective (flex) · status/steps (fixed) · pause · edit · delete. */
   #goalBar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 6px 10px;
-    border: 1px solid var(--line); border-left: 2px solid var(--acc); border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--acc) 34%, var(--line)); border-radius: 10px;
     background: color-mix(in srgb, var(--acc) 7%, transparent); font-size: 12px;
     min-width: 0; max-width: 100%; overflow: hidden; }
   #goalBar[hidden] { display: none; }
-  #goalBar.paused { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, transparent); }
-  #goalBar.done { border-left-color: var(--ok); background: color-mix(in srgb, var(--ok) 6%, transparent); }
+  /* 2026-12-02: the one-sided accent bar is replaced by a full accent-tinted border
+     (craft-floor). The state travels on border-color + the leading state icon
+     (.gb-ico), never on the left edge alone. */
+  #goalBar.paused { border-color: color-mix(in srgb, var(--warn) 48%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, transparent); }
+  #goalBar.done { border-color: color-mix(in srgb, var(--ok) 48%, var(--line)); background: color-mix(in srgb, var(--ok) 6%, transparent); }
   /* JAG-1: a goal stored `completed` whose plan reopened is NOT done — it gets a
      warning border so it can never read as finished. */
-  #goalBar.reopened { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, transparent); }
+  #goalBar.reopened { border-color: color-mix(in srgb, var(--warn) 48%, var(--line)); background: color-mix(in srgb, var(--warn) 6%, transparent); }
   #goalBar.reopened .gb-ico { color: var(--warn); }
   #goalBar .gb-ico { flex: 0 0 auto; color: var(--acc); }
   #goalBar.paused .gb-ico { color: var(--warn); }
@@ -1497,12 +1500,12 @@
   /* v1051: the plan/spec bar. Same anatomy as the goal bar (one line: icon ·
      title · meta · badge · actions), because the operator already learned it. */
   #docBar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 6px 10px;
-    border: 1px solid var(--line); border-left: 2px solid var(--acc); border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--acc) 34%, var(--line)); border-radius: 10px;
     background: color-mix(in srgb, var(--acc) 7%, transparent); font-size: 12px;
     min-width: 0; max-width: 100%; overflow: hidden; }
   #docBar[hidden] { display: none; }
-  #docBar.approved { border-left-color: var(--ok); background: color-mix(in srgb, var(--ok) 6%, transparent); }
-  #docBar.rejected, #docBar.stale { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, transparent); }
+  #docBar.approved { border-color: color-mix(in srgb, var(--ok) 48%, var(--line)); background: color-mix(in srgb, var(--ok) 6%, transparent); }
+  #docBar.rejected, #docBar.stale { border-color: color-mix(in srgb, var(--warn) 48%, var(--line)); background: color-mix(in srgb, var(--warn) 6%, transparent); }
   #docBar .gb-ico { flex: 0 0 auto; color: var(--acc); }
   #docBar.approved .gb-ico { color: var(--ok); }
   #docBar.rejected .gb-ico, #docBar.stale .gb-ico { color: var(--warn); }
@@ -1520,14 +1523,17 @@
   #docBar > button.gb-act { width: 24px; padding: 0; text-align: center; }
   #docBar > button:disabled { opacity: .45; cursor: default; }
   /* v1051: the one-shot document card in the transcript (the bar is durable). */
-  .docCard { border: 1px solid var(--line); border-left: 2px solid var(--acc);
+  .docCard { border: 1px solid color-mix(in srgb, var(--acc) 34%, var(--line));
     border-radius: 10px; padding: 8px 10px; margin: 6px 0;
     background: color-mix(in srgb, var(--acc) 5%, transparent); }
   .docCard.pending { opacity: .85; }
-  .docCard.failed { border-left-color: #c0563f; }
+  .docCard.failed { border-color: #c0563f; }
   .docCard.failed .dc-head b { color: #c0563f; }
   .docCard .dc-head { display: flex; align-items: center; gap: 7px; font-size: 12px; }
   .docCard .dc-ico { flex: 0 0 auto; }
+  /* 2026-12-02: the drawn icons (uiIcon vocabulary) sit on the text baseline of their
+     host so a glyph swap cannot shift the row height. */
+  .gb-ico svg, .dc-ico svg, .slashico svg, #plusMenu .mi svg { vertical-align: -2px; }
   .docCard .dc-badge { margin-left: auto; font-size: 10px; text-transform: uppercase;
     color: var(--acc); border: 1px solid color-mix(in srgb, var(--acc) 50%, transparent);
     border-radius: 999px; padding: 0 6px; }
@@ -4652,7 +4658,7 @@
       <!-- v1051: the durable plan/spec bar — same anatomy as the goal bar. It is
            read from GET /api/docs, so it survives a reload and a session switch. -->
       <div id="docBar" class="card" hidden>
-        <span class="gb-ico" id="docIcon" aria-hidden="true">🗺</span>
+        <span class="gb-ico" id="docIcon" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.1 5.55a2 2 0 0 0 1.8 0l3.6-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.55 2.27a2 2 0 0 1-1.8 0l-4.2-2.1a2 2 0 0 0-1.8 0l-3.66 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9l4.56-2.27a2 2 0 0 1 1.79 0z"/><path d="M15 5.76v15"/><path d="M9 3.24v15"/></svg></span>
         <button class="gb-text gb-expand" id="docTitle" data-call="docOpen"
                 title="open the plan/spec document" aria-label="open the document">plan</button>
         <span class="gb-meta" id="docMeta"></span>
@@ -6131,6 +6137,32 @@
 <script src="/assets/filtersort.js"></script>
 <script>
 const $ = id => document.getElementById(id);
+/* 2026-12-02: ONE drawn-icon vocabulary — the fix v766 named ("an icon is not an
+   emoji", craft-floor). Every icon inherits currentColor and matches the tabbar's
+   24x24 / 1.8-stroke set, so the palette, the composer menus, the doc cards and the
+   chips stop painting colour emoji that ignore the theme. The `/` catalogue icons
+   arrive from the SERVER (src/longrun/core/slash.py) as legacy emoji, so `iconHTML()`
+   normalises BOTH a name and a known emoji to the SAME svg — one control point, no
+   second truth. Any other value is escaped as text, so a text glyph still works. */
+const UI_ICON = {
+  map: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.1 5.55a2 2 0 0 0 1.8 0l3.6-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.55 2.27a2 2 0 0 1-1.8 0l-4.2-2.1a2 2 0 0 0-1.8 0l-3.66 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9l4.56-2.27a2 2 0 0 1 1.79 0z"/><path d="M15 5.76v15"/><path d="M9 3.24v15"/></svg>',
+  ruler: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>',
+  box: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+  puzzle: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.44 7.85c-.05.32.06.65.29.88l1.57 1.57c.47.47.7 1.08.7 1.7s-.23 1.23-.7 1.7l-1.61 1.61a.98.98 0 0 1-.84.28c-.47-.07-.8-.48-.97-.93a2.5 2.5 0 1 0-3.21 3.21c.45.17.86.5.93.97a.98.98 0 0 1-.28.84l-1.61 1.61a2.4 2.4 0 0 1-1.7.71 2.4 2.4 0 0 1-1.7-.71l-1.57-1.57a1.03 1.03 0 0 0-.88-.29c-.49.07-.84.5-1.02.97a2.5 2.5 0 1 1-3.24-3.24c.46-.18.9-.53.97-1.02a1.03 1.03 0 0 0-.29-.88l-1.57-1.57A2.4 2.4 0 0 1 2 12c0-.62.24-1.23.71-1.7L4.23 8.77c.24-.24.58-.35.92-.3.51.08.88.53 1.07 1.01a2.5 2.5 0 1 0 3.26-3.26c-.48-.2-.93-.56-1.01-1.07-.05-.34.06-.68.3-.92l1.53-1.53A2.4 2.4 0 0 1 12 2c.62 0 1.23.24 1.7.71l1.57 1.57c.23.23.56.34.88.29.49-.07.84-.5 1.02-.97a2.5 2.5 0 1 1 3.24 3.24c-.46.18-.9.53-.97 1.02Z"/></svg>',
+  plug: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>',
+};
+/* the legacy chrome emoji -> name (written as \u escapes so the file itself stays
+   free of astral characters — the v766 ratchet counts them in this file). */
+const _ICON_EMOJI = {
+  "\uD83D\uDDFA": "map", "\uD83D\uDCD0": "ruler",
+  "\uD83E\uDDF1": "box", "\uD83E\uDDE9": "puzzle", "\uD83D\uDD0C": "plug",
+};
+function uiIcon(name) { return UI_ICON[name] || ""; }
+function iconHTML(v) {
+  v = (v == null ? "" : String(v));
+  const name = UI_ICON[v] ? v : _ICON_EMOJI[v];
+  return name ? UI_ICON[name] : esc(v);
+}
 /* JAG-229: numeric settings inputs must never silently become 0/NaN when the
    user clears a field or types junk. `+""` is 0 and `+"abc"` is NaN, which the
    backend stores verbatim (NaN -> JSON null). Always coerce with a fallback. */
@@ -8725,8 +8757,8 @@ function togglePlus() {
     '<div class="sep"></div>' +
     '<div class="mh">insert</div>' +
     '<div class="mi" data-a="commands">⌘ Commands<span class="k">/</span></div>' +
-    '<div class="mi" data-a="plugins">🧱 Plugins…<span class="k">/plugins</span></div>' +
-    '<div class="mi" data-a="skills">🧩 Skills…<span class="k">/skills</span></div>';
+    '<div class="mi" data-a="plugins">' + uiIcon("box") + ' Plugins…<span class="k">/plugins</span></div>' +
+    '<div class="mi" data-a="skills">' + uiIcon("puzzle") + ' Skills…<span class="k">/skills</span></div>';
   m.hidden = false;
   m.querySelectorAll(".mi").forEach(it => it.onclick =
     () => { _plusAction(it.dataset.a); m.hidden = true; });
@@ -9177,13 +9209,13 @@ function _bindAttachmentChips(root) {
 let SLASH_COMMANDS = [
   { id: "goal", aliases: [], icon: "◎", kind: "goal", insert: "/goal ",
     hint: "run until evidence-backed completion; pauses on blocker, error, Stop, or a configured safety/policy stop" },
-  { id: "plan", aliases: [], icon: "🗺", kind: "doc", doc: "plan", insert: "/plan ",
+  { id: "plan", aliases: [], icon: uiIcon("map"), kind: "doc", doc: "plan", insert: "/plan ",
     hint: "write a reviewed plan document and lock the session until you approve it" },
-  { id: "spec", aliases: [], icon: "📐", kind: "doc", doc: "spec", insert: "/spec ",
+  { id: "spec", aliases: [], icon: uiIcon("ruler"), kind: "doc", doc: "spec", insert: "/spec ",
     hint: "write spec.md + tasks.md + checklist.md under .longrun/documents/specs" },
-  { id: "plugins", aliases: ["plugin"], icon: "🧱", kind: "menu", menu: "plugins", insert: "/",
+  { id: "plugins", aliases: ["plugin"], icon: uiIcon("box"), kind: "menu", menu: "plugins", insert: "/",
     hint: "browse installed plugin bundles and the skills they carry" },
-  { id: "skills", aliases: ["skill"], icon: "🧩", kind: "menu", menu: "skills", insert: "/",
+  { id: "skills", aliases: ["skill"], icon: uiIcon("puzzle"), kind: "menu", menu: "skills", insert: "/",
     hint: "list the skills in this menu — the choice lands as /<name> in the message",
     run: () => openSkillMenu() },
   { id: "compact", aliases: [], icon: "🗜", kind: "ui", insert: "",
@@ -12747,7 +12779,7 @@ function _docPendingCard(kind) {
   const d = document.createElement("div");
   d.className = "docCard pending";
   d.innerHTML = '<div class="dc-head"><span class="dc-ico">' +
-    (kind === "spec" ? "📐" : "🗺") + '</span><b>generating ' + esc(kind) + '…</b></div>' +
+    (kind === "spec" ? uiIcon("ruler") : uiIcon("map")) + '</span><b>generating ' + esc(kind) + '…</b></div>' +
     '<div class="dc-meta">the planner writes the document; the session stays read-only</div>';
   _logAppend(d); scroll();
   return d;
@@ -12760,7 +12792,7 @@ function _renderDocCard(r) {
   const d = document.createElement("div");
   d.className = "docCard";
   d.innerHTML = '<div class="dc-head"><span class="dc-ico">' +
-    (kind === "spec" ? "📐" : "🗺") + '</span><b>' + esc(r.title || (kind + " document")) +
+    (kind === "spec" ? uiIcon("ruler") : uiIcon("map")) + '</span><b>' + esc(r.title || (kind + " document")) +
     '</b><span class="dc-badge">proposed</span></div>' +
     '<div class="dc-meta">' + esc(files) + '</div>' +
     '<pre class="dc-body">' + esc(String(r.excerpt || "").split("\n").slice(0, 12).join("\n")) +
@@ -12867,7 +12899,7 @@ async function loadDocBar() {
   if (a && a.status === "rejected" && !r.plan_mode) { bar.hidden = true; return _docState; }
   bar.hidden = false;
   const kind = a ? (a.kind === "spec" ? "spec" : "plan") : "plan";
-  $("docIcon").textContent = kind === "spec" ? "📐" : "🗺";
+  $("docIcon").innerHTML = kind === "spec" ? uiIcon("ruler") : uiIcon("map");
   $("docTitle").textContent = a ? (a.title || (kind + " document")) : "plan mode · no document";
   $("docTitle").disabled = !a || !!a.stale;
   $("docMeta").textContent = a
@@ -19188,7 +19220,7 @@ function skillsAutocomplete() {
     li.className = "slashrow" + (cls ? " " + cls : "");
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", "false");
-    li.innerHTML = '<span class="slashico" aria-hidden="true">' + esc(icon || "/") + "</span>" +
+    li.innerHTML = '<span class="slashico" aria-hidden="true">' + (icon ? iconHTML(icon) : esc("/")) + "</span>" +
       '<span class="slashmain"><b>' + esc(label) + "</b>" +
       (hint ? '<span class="slashhint">' + esc(hint) + "</span>" : "") + "</span>" +
       '<span class="slashkey">' + esc(key || "") + "</span>";
@@ -19209,14 +19241,14 @@ function skillsAutocomplete() {
     addSection("plugin · " + (_plugin.title || _plugin.name));
     addRow("/plugin:" + _plugin.name,
       "use the whole plugin — its member manifest goes to the model",
-      _plugin.icon || "🧱", () => _apply("/plugin:" + _plugin.name + " "),
+      _plugin.icon || uiIcon("box"), () => _apply("/plugin:" + _plugin.name + " "),
       () => _apply("/plugin:" + _plugin.name + " "), "↵");
     if (hits.length) {
       addSection("skills");
       hits.forEach(s => {
         const _missing = !!s.missing;
         addRow("/" + s.name, (s.title || s.description || "") + (_missing ? " · missing" : ""),
-          "🧩", () => { if (!_missing) _apply("/" + s.name + " "); },
+          uiIcon("puzzle"), () => { if (!_missing) _apply("/" + s.name + " "); },
           () => { if (!_missing) _apply("/" + s.name + " "); }, "↵",
           _missing ? "muted" : "");
       });
@@ -19225,12 +19257,12 @@ function skillsAutocomplete() {
       addSection("other members");
       _members.forEach(m => addRow(m.name,
         (m.kind || "member") + " · open it in Settings",
-        "🔌", null, null, "", "muted"));
+        uiIcon("plug"), null, null, "", "muted"));
     }
   } else {
     if (plugs.length) {
       addSection("plugins");
-      plugs.forEach(p => addRow(p.title || p.name, p.description || "", p.icon || "🧱",
+      plugs.forEach(p => addRow(p.title || p.name, p.description || "", p.icon || uiIcon("box"),
         () => _openPluginMenu(p), () => _apply("/plugin:" + p.name + " "), "plugin"));
     }
     if (cmds.length) {
@@ -19249,7 +19281,7 @@ function skillsAutocomplete() {
     }
     if (hits.length) {
       addSection("skills · " + hits.length + (_more ? " of " + _matched.length : ""));
-      hits.forEach(s => addRow("/" + s.name, s.title || s.description || "", "🧩", () => {
+      hits.forEach(s => addRow("/" + s.name, s.title || s.description || "", uiIcon("puzzle"), () => {
         _apply("/" + s.name + " ");
       }, null, "↵"));
     }
@@ -26781,7 +26813,7 @@ function _renderCmdChips() {
       + 'border-radius:999px;padding:2px 10px;font-size:12px;'
       + (skill ? 'background:transparent;color:inherit;font:inherit;letter-spacing:inherit;' : '')
       + (accent ? 'background:color-mix(in srgb,var(--acc,#4f8cff) 16%,transparent);' : 'opacity:.85;') + '">'
-      + '<span style="font-size:13px">' + icon + '</span><b>' + esc(label) + '</b></' + tag + '>');
+      + '<span style="font-size:13px;display:inline-flex;align-items:center">' + iconHTML(icon) + '</span><b>' + esc(label) + '</b></' + tag + '>');
   };
   let m;
   const _goalCmd = SLASH_BY_ID.goal;
@@ -26799,7 +26831,7 @@ function _renderCmdChips() {
     const _cmd = _slashEntry(t);
     if (names[t]) push("📖", names[t], "open the skill in the editor — /" + t
                             + " rides along with the message", true, true);
-    else if (t.indexOf("plugin:") === 0) push("🧱", "/" + t,
+    else if (t.indexOf("plugin:") === 0) push(uiIcon("box"), "/" + t,
       "whole plugin — the model receives its member manifest", false);
     else if (_cmd) push(_cmd.icon, _cmd.id, _cmd.hint, false);
     else push("/", m[2], "unknown command — sent as plain text", false);
