@@ -46,7 +46,8 @@ from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
                      append_message, drop_inject, load_plan, load_tasks,
                      persist_inject, persist_tool_card, save_plan, save_session,
                      save_tasks, append_report_audit)
-from longrun.util.textkit import (DSML_MARK, extract_action_json, extract_json,
+from longrun.util.textkit import (DSML_MARK, REDACTED_DSML, extract_action_json,
+                                  extract_json,
                                   is_dsml, is_tool_markup, json_value_end,
                                   mask_quotations, redact_dsml, strip_invisible,
                                   tail_json_spans)
@@ -409,6 +410,19 @@ def _rejected_reply_note(answer, finish_reason=None):
     # (`redact_dsml`) — quoting the token re-primes it. A normal JSON reply is not
     # markup, so this is a no-op for the common path.
     snip = redact_dsml(str(answer or "")).strip().replace("\n", " ")
+    if snip == REDACTED_DSML:
+        # 2026-12-01 (session architect): the reply WAS native tool-call markup, yet it
+        # reached HERE instead of the dedicated markup branch above — that branch tests
+        # `_looks_like_dsml` (is_dsml), while `redact_dsml` collapses on `is_dsml OR
+        # is_tool_markup`, so a tool-markup-not-DSML reply (e.g. `<tool_call><function=…`)
+        # slipped through. Quoting the opaque marker ("It was: [the model's native
+        # tool-call markup — removed by the harness]") names nothing and the model cannot
+        # act on it: 8 such notes in 46 s in one turn, each a full round-trip. Say the
+        # truth and the fix, without re-feeding the markup (which re-primes it).
+        return ("Your reply used the model's native tool-call markup, which the harness "
+                "could not parse into a tool call. Emit ONLY plain JSON: "
+                '{"action":"tool","tool":"<tool name>","args":{...}} — no native markup '
+                "and no wrapper. Or answer the user in plain prose.")
     out = ["Your reply could not be executed. It was: " + (snip[:300] or "(empty)")]
     if str(finish_reason or "") == "length":
         out.append('It was CUT at the model\'s output limit — the reply ends before it '
@@ -5283,6 +5297,24 @@ def _normalize_action(act):
         return _out
     if a == "tool":
         name = act.get("tool") or act.get("tool_name") or act.get("name")
+        # 2026-12-01 (session architect): the model wrapped its OWN valid call one
+        # envelope too deep — `{"action":"tool","tool":"tool","args":{"action":
+        # "shell.exec","args":{…}}}` — where the outer `tool` is the literal "tool"
+        # (or absent) and the REAL call sits in `args`. Left as-is it named no tool,
+        # matched nothing and the harness echoed "That was not a valid action" back
+        # into the chat (twice in the session, each a whole model round-trip). Rebuild
+        # the outer envelope from the INNER call and re-normalise, so the tool lane
+        # receives `{"action":"tool","tool":"shell.exec","args":{…}}`.
+        _inner = act.get("args")
+        if (not name or name == "tool") and isinstance(_inner, dict):
+            _in2 = _inner.get("action") or _inner.get("tool") or _inner.get("tool_name")
+            if isinstance(_in2, str) and _in2 and _in2 != "tool" \
+                    and isinstance(_inner.get("args"), dict):
+                _out = {"action": "tool", "tool": _in2, "args": _inner["args"]}
+                for _k in ("thought", "note"):
+                    if isinstance(act.get(_k), str) and _k not in _out:
+                        _out[_k] = act[_k]
+                return _normalize_action(_out)
         if name in _HARNESS_ACTION_NAMES:
             inner = dict(act.get("args") or {})
             inner["action"] = _TODO_ACTION_ALIASES.get(name, name)
