@@ -24,7 +24,7 @@ import time
 from typing import Any
 
 from longrun.util import paths
-from longrun.util.fswrite import write_json
+from longrun.util.fswrite import write_json, write_text
 from longrun.util.paths import REPO_ROOT as REPO
 MAX_ENTRIES = 500
 MAX_TEXT = 200_000     # cap the pre/post image kept per edit
@@ -343,8 +343,8 @@ def undo(key, path=None):
                         os.remove(p)
                     restored.append({"path": p, "action": "removed"})
                 else:
-                    with open(p, "w", encoding="utf-8") as f:
-                        f.write(first["before"])
+                    # v1439: restore the pre-image ATOMICALLY (temp + os.replace).
+                    write_text(p, first["before"])
                     restored.append({"path": p, "action": "restored"})
             except OSError as e:
                 errors.append({"path": p, "error": str(e)})
