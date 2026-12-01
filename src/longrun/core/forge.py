@@ -600,9 +600,17 @@ def cmd_tools(args):
                      len(_rf.get("never_fired") or []),
                      len(_rf.get("never_fired_unproven") or []),
                      len(_rf.get("retired_rules") or [])))
+            # v1431: `unknown=N` is the number of DISTINCT staged keys, not how often
+            # it happened — the R4 decision ("should the refusal ship?") turns on the
+            # FREQUENCY, so the same line also carries the total occurrence count
+            # (the sum of each key's `n`). Live 2026-12-01: 70 keys / 132 events.
+            _ua = _rf.get("unknown_args") or {}
+            _ua_events = (sum(int((v or {}).get("n") or 0) for v in _ua.values())
+                          if isinstance(_ua, dict) else 0)
             print("  invalid=%d (do not compile)  shadowed=%d (shipped rule absent live)  "
-                  "dangling=%d (proof names no test)  unknown=%d (undeclared args staged)"
-                  % (len(_inv), len(_sh), len(_pu), len(_rf.get("unknown_args") or {})))
+                  "dangling=%d (proof names no test)  unknown=%d key(s)/%d event(s) "
+                  "(undeclared args staged)"
+                  % (len(_inv), len(_sh), len(_pu), len(_ua), _ua_events))
             for x in _inv[:5]:
                 print("    ! invalid  : %s" % x)
             for x in _sh[:5]:
@@ -619,10 +627,7 @@ def cmd_tools(args):
             for x in _up[:5]:
                 print("    > unproven : %s" % x)
             # v1430: the R4 staging — an UNDECLARED argument that still RUNS the call
-            # and only warns. The count is the evidence that decides whether the
-            # refusal may ship (registry `unknown_args`), and the terminal did not
-            # show it AT ALL. Name the most-staged args (count desc) beside the rest.
-            _ua = _rf.get("unknown_args") or {}
+            # and only warns. Name the most-staged args (count desc) beside the rest.
             for k in sorted(_ua, key=lambda j: -int((_ua[j] or {}).get("n") or 0))[:5]:
                 print("    ~ staged   : %s (n=%s)" % (k, (_ua[k] or {}).get("n")))
     elif args.action == "call":
