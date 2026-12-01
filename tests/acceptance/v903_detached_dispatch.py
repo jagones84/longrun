@@ -175,7 +175,12 @@ check("F2 the prompt keeps the wait:true escape hatch",
 check("F3 the v618 pins are intact (no silent rewording)",
       "run the dependency waves in order (job.dispatch, no shell needed)" in AG
       and "approvals.mode=full does NOT bypass it" in AG
-      and "`dispatch` (a teammate turn, no grant needed)" in AG)
+      # v618 (`4b59caba`) rewrote this tail ON PURPOSE: the OLD clause
+      # "`dispatch` (a teammate turn, no grant needed)" read as "dispatch bypasses
+      # the other gates". The new text says those namespaces are OPERATOR-ONLY and
+      # a missing grant is NOT fixed by a dispatch. Re-pointed here (2026-12-02).
+      and "are OPERATOR-ONLY: a missing grant there is " in AG
+      and "NOT fixed by `dispatch`" in AG)
 from longrun.core import api_v02 as api            # noqa: E402
 TC = api.tool_context()
 check("F4 tool_context says a dispatch is detached and returns a job id",
