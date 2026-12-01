@@ -68,6 +68,7 @@ Usage:
   python3 forge.py workspace show [--session SID] | workspace set PATH [--session SID]
   python3 forge.py fs ls|read|dirs [PATH] [--session SID] | fs find TERM [--kind K] [--limit N]
                   | fs write PATH [--content T] [--session SID]
+  python3 forge.py improve ls|show | improve approve|deny ID | improve review [--limit N] [--model M]
   python3 forge.py telegram status|setup <token>|pair <code>|unpair [chat-id]|reconnect|logout
   python3 forge.py index [status|build|search] | knowledge [status|notebooks|create|add|search|discover|import|research]
                           | research [ls|set|active] | embedding [models|active|set|add|remove|costs|cost-test]
@@ -480,6 +481,10 @@ ROUTES = {
     "api_git_switch":               ("POST", "/api/git/switch"),
     "api_git_sync":                 ("POST", "/api/git/sync"),
     "api_goal_post":                ("POST", "/api/goal"),
+    "api_improve":                  ("GET", "/api/improve"),
+    "api_improve_post":             ("POST", "/api/improve"),
+    "api_improvement":              ("GET", "/api/improvement"),
+    "api_improvement_review":       ("POST", "/api/improvement/review"),
     "api_jobs":                     ("GET", "/api/jobs"),
     "api_jobs_post":                ("POST", "/api/jobs"),
     "api_jobs_wake":                ("POST", "/api/jobs/wake"),
@@ -5717,6 +5722,38 @@ def cmd_fs(args):
         print(json.dumps(req(*_route("api_fs_write"), body), indent=2, ensure_ascii=False))
 
 
+def cmd_improve(args):
+    """Self-improvement: the proposals, the aggregated view, decide, backlog review.
+
+    v1467: the WebUI's Improvement panel drives `/api/improve` (list + approve/deny),
+    `/api/improvement` (the aggregated "what the loop actually changed" view) and
+    `/api/improvement/review` (the LLM backlog audit), but `forge.py` had no verb — the
+    RSI proposals could only be read and decided in the browser. `review` spends a
+    model call (the panel's "Run review" button); `approve`/`deny` decide one proposal
+    (the server only writes the rules on an approve of a project/global proposal).
+    """
+    act = args.action
+    if act == "ls":
+        print(json.dumps(req(*_route("api_improve")), indent=2, ensure_ascii=False))
+    elif act == "show":
+        print(json.dumps(req(*_route("api_improvement")), indent=2, ensure_ascii=False))
+    elif act in ("approve", "deny"):
+        if not getattr(args, "value", None):
+            print(json.dumps({"ok": False, "error": "improve %s needs a proposal id" % act},
+                             ensure_ascii=False))
+            sys.exit(2)
+        print(json.dumps(req(*_route("api_improve_post"),
+                             {"id": args.value, "decision": act}), indent=2, ensure_ascii=False))
+    else:  # review
+        body = {}
+        if getattr(args, "limit", None):
+            body["limit"] = args.limit
+        if getattr(args, "model", None):
+            body["model"] = args.model
+        print(json.dumps(req(*_route("api_improvement_review"), body),
+                         indent=2, ensure_ascii=False))
+
+
 def cmd_agents(args):
     if args.action == "ls":
         out = req(*_route("api_agents_tree"))
@@ -6852,6 +6889,11 @@ def _build_parser():
         p.add_argument("--limit", type=int, help="find: max results (default 60)"); \
         p.add_argument("--content", help="write: file text ('-' or omitted reads stdin)"); \
         p.set_defaults(fn=cmd_fs)
+    p = sub.add_parser("improve"); p.add_argument("action", choices=["ls", "show", "approve", "deny", "review"]); \
+        p.add_argument("value", nargs="?", help="proposal id (approve/deny)"); \
+        p.add_argument("--limit", type=int, help="review: backlog items to audit (default 24)"); \
+        p.add_argument("--model", help="review: model override"); \
+        p.set_defaults(fn=cmd_improve)
     p = sub.add_parser("agents"); p.add_argument("action", choices=["ls", "new", "set", "rm"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)
