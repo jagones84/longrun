@@ -20,3 +20,10 @@ jobs:
   # Hard ceiling on subjobs minted for ONE job. A deep org cannot explode a
   # single dispatch: members past this limit are left out of that run.
   max_subjobs: 64
+
+  # How many WORKERS of one job may run AT ONCE. 0 = unlimited (every worker
+  # whose dependencies are done starts immediately). Lower it (recommend 4) when a
+  # wide job wants many agents: on a single-GPU host, N simultaneous workers each
+  # call the model and thrash the router. A worker still starts the instant ITS
+  # OWN dependencies finish — this only bounds how many are in flight together.
+  max_parallel_subjobs: 0

@@ -7,8 +7,9 @@ no dependency to honour, so coder 2 started immediately instead of waiting for c
 
 Fix (Paperclip-style): the coordinator's decomposition asks it to END a bullet with
 "(after AX)" when that teammate must wait; the runner reads those declarations into the
-subjob DAG and schedules in WAVES, so a dependent subjob cannot start before the ones
-it waits on are done.
+subjob DAG and schedules BY DEPENDENCY (v1451: `_schedule` starts each subjob the
+instant its OWN deps are done — the old whole-wave barrier is gone), so a dependent
+subjob cannot start before the ones it waits on are done.
 
 Deterministic, no model. Run: python3 tests/acceptance/v330_declared_subjob_deps.py
 """
@@ -72,11 +73,12 @@ with open(os.path.join(REPO, "src", "longrun", "orchestrate/jobs.py"), encoding=
     src = f.read()
 check("E1 the coordinator is ASKED to declare dependencies",
       "DEPENDENCIES (enforced)" in src and "(after AX)" in src)
-check("E2 the runner orders subjobs by the EFFECTIVE deps",
+check("E2 the runner orders subjobs by the EFFECTIVE deps (dependency-driven, v1451)",
       "plan_subjobs(jid, list(sessions.keys())," in src
       and "(coord if _skip_coord_work else None), plan, deps," in src
       and "tree=_tree)" in src          # v629: the org tree drives nesting
-      and "for wave in waves(list(sessions.keys()), deps):" in src)
+      and "self._schedule(jid, job, deps, sessions, subs, plan, coord," in src
+      and "for wave in waves(list(sessions.keys()), deps):" not in src)
 check("E3 the declared deps are stored on the job",
       "j[\"declared_deps\"] = _decl" in src)   # v629: inside the merge updater
 check("E4 the master's chat shows the declared order", "[after %s]" in src)
