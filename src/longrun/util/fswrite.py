@@ -81,14 +81,25 @@ def write_json(path, obj, *, indent=2, ensure_ascii=False, sort_keys=False):
                 pass
 
 
-def write_text(path, text):
-    """Atomically write ``text`` (UTF-8) to ``path`` using a unique temp file."""
+def write_text(path, text, *, mode=None):
+    """Atomically write ``text`` (UTF-8) to ``path`` using a unique temp file.
+
+    When ``mode`` is given (e.g. ``0o600`` for a secrets file such as the repo
+    ``.env``) the temp is created with it, so ``os.replace`` lands those
+    permissions from birth — no window where the target is world-readable, and
+    no in-place truncate that a crash could leave empty (v1437).
+    """
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = "%s.%s.tmp" % (path, uuid.uuid4().hex)
     body = text if isinstance(text, str) else ("" if text is None else str(text))
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(body)
+        if mode is None:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(body)
+        else:
+            fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, mode)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(body)
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):

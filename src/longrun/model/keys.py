@@ -10,6 +10,7 @@ Extracted from ``server.py`` (JAG-371). Stdlib only.
 """
 import os
 
+from longrun.util.fswrite import write_text
 from longrun.util.paths import REPO_ROOT as REPO
 
 # JAG-161: the repo-level .env (gitignored) is the canonical place to SET a key
@@ -58,8 +59,11 @@ def _env_file_upsert(name, value):
         out.append(ln)
     if value and not found:
         out.append("%s=%s" % (name, value))
-    with open(ENV_FILE, "w", encoding="utf-8") as f:
-        f.write("\n".join(out).strip("\n") + "\n")
+    # v1437: the `.env` holds EVERY credential — write it atomically and 0600
+    # from birth. The old `open(ENV_FILE, "w")` truncated in place, so a crash
+    # between the truncate and the flush left the credentials file empty; the
+    # file was also world-readable until a later chmod.
+    write_text(ENV_FILE, "\n".join(out).strip("\n") + "\n", mode=0o600)
     try:
         os.chmod(ENV_FILE, 0o600)
     except Exception:  # noqa: BLE001 — best effort on exotic filesystems
