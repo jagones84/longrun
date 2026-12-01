@@ -585,6 +585,16 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `goal edit SID --objective "…"` / `goal verify SID [--model M] [--judge J]` | `POST /api/goal {action:edit\|verify}` |
 | `costs [show\|refresh\|reset] [--session SID] [--tail N]` | `GET /api/costs?session=`, `POST /api/costs/refresh\|reset` (the Cost panel's twin) |
 | `artifacts [--session SID] [--kind K] [--q TEXT] [--scope journal\|workspace\|sessions] [--limit N]` | `GET /api/artifacts` (the MyArtifacts page's twin) |
+| `git repos\|status\|branches [--session SID] [--repo ROOT]` | `GET /api/git/repos\|status\|branches` (the Source Control panel's twin) |
+| `git diff [--session SID] [--repo ROOT] [--path F] [--staged] [--sha SHA]` | `GET /api/git/diff` |
+| `git log\|tags [--session SID] [--repo ROOT] [--limit N]` | `GET /api/git/log\|tags` |
+| `git stage PATHS... [--session SID] [--repo ROOT] [--unstage]` | `POST /api/git/stage {paths, unstage?}` |
+| `git discard PATHS... [--session SID] [--repo ROOT]` | `POST /api/git/discard {paths}` |
+| `git commit --message "…" [--session SID] [--repo ROOT]` | `POST /api/git/commit {message}` |
+| `git amend [--message "…"] [--session SID] [--repo ROOT]` | `POST /api/git/amend` |
+| `git switch --name B [--create] [--session SID] [--repo ROOT]` | `POST /api/git/switch {name, create?}` |
+| `git fetch\|pull\|sync [--session SID] [--repo ROOT]` | `POST /api/git/fetch\|pull\|sync` |
+| `git push [--set-upstream] [--session SID] [--repo ROOT]` | `POST /api/git/push {set_upstream?}` |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -853,6 +863,21 @@ are aliases of the same verbs.
 | POST | `/api/costs/refresh` | `costs refresh` |
 | POST | `/api/costs/reset` | `costs reset` |
 | GET | `/api/artifacts?session=` | `artifacts` |
+| GET | `/api/git/repos` | `git repos` |
+| GET | `/api/git/status` | `git status` |
+| GET | `/api/git/diff` | `git diff` |
+| GET | `/api/git/log` | `git log` |
+| GET | `/api/git/branches` | `git branches` |
+| GET | `/api/git/tags` | `git tags` |
+| POST | `/api/git/stage` | `git stage` |
+| POST | `/api/git/discard` | `git discard` |
+| POST | `/api/git/commit` | `git commit` |
+| POST | `/api/git/amend` | `git amend` |
+| POST | `/api/git/switch` | `git switch` |
+| POST | `/api/git/fetch` | `git fetch` |
+| POST | `/api/git/pull` | `git pull` |
+| POST | `/api/git/push` | `git push` |
+| POST | `/api/git/sync` | `git sync` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |
