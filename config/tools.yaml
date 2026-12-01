@@ -628,9 +628,9 @@ tools:
       # v1419: the mined-SEQUENCE history (`data/sequences.json`, `util/selfevolve.py`
       # `_history_path`) — the harness's own record of run tool sequences, the input the
       # RSI mining reads to propose skills; a write would poison it. App-written.
-      - pattern: "(?:>>?|\\btee\\b)[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
+      - pattern: "(?:>>?|\\btee\\b)[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
         proof: v1410_harness_state_write_guard
-      - pattern: "\\b(rm|mv|truncate|shred|dd|cp|install)\\b[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
+      - pattern: "\\b(rm|mv|truncate|shred|dd|cp|install)\\b[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
         proof: v1410_harness_state_write_guard
       # 2026-11-18 round 6 — the FOURTH spelling. `python.run` is guarded in code
       # (`matrix_guard.check_python_write`), and the redirect/delete spellings are
@@ -640,7 +640,7 @@ tools:
       # that NAMES the store is denied — read and write alike (a legitimate read has
       # `fs.read`). Bounded text match, not a sandbox: `python3 -m module` whose
       # code writes the store elsewhere is not detectable here (documented limit).
-      - pattern: "(?:python[0-9.]*|node|perl|ruby)\\b[^\\n]*(?:\\s-c\\b|\\s-e\\b|\\s-\\s*<<|<<)[\\s\\S]{0,600}?(?:events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json|data/(runs|sessions|threads|heldout|proposals|improvement|goals|agents|teams|jobs|approvals(-v02)?)\\b)"
+      - pattern: "(?:python[0-9.]*|node|perl|ruby)\\b[^\\n]*(?:\\s-c\\b|\\s-e\\b|\\s-\\s*<<|<<)[\\s\\S]{0,600}?(?:events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json|data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|agents|teams|jobs|approvals(-v02)?)\\b)"
         proof: v1410_harness_state_write_guard
       - pattern: "\\b(cat|head|tail|less|more|strings|xxd|od|base64|cp|rsync|scp)\\b[^\\n]*data/heldout"
         proof: v1071_trace_store_shell_deny
@@ -758,6 +758,16 @@ tools:
       - pattern: "(^|/)data/sequences\\.json$"
         why: "sequences.json is the harness's record of the tool sequences it has run — the input the self-improvement mining reads to propose skills; a write would poison its own improvement input; write your own files under the workspace"
         proof: v1419_sequence_history_guard
+      # v1443: the harness's plan/history RECORD dirs — the task GRAPH
+      # (`data/graphs/`, `plan/taskgraph.py`: the plan/task state the completion
+      # gate and the claim read-back read, so a raw write could forge a `done`
+      # step), the CHECKPOINT snapshots (`data/checkpoints/`: the rollback
+      # record), the team BLACKBOARD (`data/blackboard/`) and the EDIT journal
+      # (`data/edits/`: the undo/rewind evidence). Each is written IN-PROCESS by
+      # the app; a raw tool write would forge or hide the record.
+      - pattern: "(^|/)data/(graphs|checkpoints|blackboard|edits)(/|$)"
+        why: "data/graphs (the plan/task state the completion gate reads), data/checkpoints (the rollback snapshots), data/blackboard (the team board) and data/edits (the undo/rewind journal) are the harness's record about itself — writing them would forge a `done` step, erase a rollback point or hide an edit; the app writes them in-process, work in the workspace instead"
+        proof: v1443_plan_history_store_guard
       # v1411: `$` anchored at `.db`, so the SQLite SIDECARS (`events.db-wal` /
       # `-shm` / `-journal`) beside the log were NOT denied — corrupting a sidecar
       # corrupts the log. The optional tail covers them; a name that merely starts
@@ -819,6 +829,10 @@ tools:
       - pattern: "(^|/)data/sequences\\.json$"
         why: "sequences.json is the harness's record of the tool sequences it has run — an edit would poison the input the self-improvement mining reads to propose skills"
         proof: v1419_sequence_history_guard
+      # v1443: the same plan/history-record reason as `fs.write`.
+      - pattern: "(^|/)data/(graphs|checkpoints|blackboard|edits)(/|$)"
+        why: "data/graphs (the plan/task state), data/checkpoints (the rollback snapshots), data/blackboard (the team board) and data/edits (the undo/rewind journal) are the harness's record about itself — an edit would forge a `done` step, erase a rollback point or hide an edit; work in the workspace instead"
+        proof: v1443_plan_history_store_guard
       # v1411: the same sidecar tail as `fs.write`.
       - pattern: "(^|/)data/events\\.db(-(wal|shm|journal))?$"
         why: "events.db is the harness's audit log — an edit (or of its SQLite -wal/-shm/-journal sidecar) would rewrite history"
