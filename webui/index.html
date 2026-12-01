@@ -2365,6 +2365,18 @@
     body.show-right #toolsBar { display: none !important; }
     body.show-right #resize-right { display: none !important; }
   }
+  /* 2026-12-02: on a portrait phone the 44px in-flow #toolsBar squeezes the chat
+     column, so #tabbar (a child of that column) measured 346px instead of 390px —
+     "the bottom bar is not full width". The chat transcript is MEANT to keep the
+     44px inset (the rail really occupies space), but the nav bar must span the whole
+     viewport. Only the bar is widened here; the rail stays in flow. The rail's foot
+     is lifted above the bar so its lowest control is not hidden behind it.
+     Scoped to `min-height: 501px` so the landscape rule below (which turns #tabbar
+     itself into the 44px right rail) is never touched. */
+  @media (max-width: 900px) and (min-height: 501px) {
+    #toolsBar { padding-bottom: var(--sf-bottombar, 0px); }
+    #tabbar { width: calc(100vw / var(--zoom, 1)); max-width: none; }
+  }
   /* JAG-124: workspace file tree + editor */
   .ftrow { cursor: pointer; padding: 3px 6px; border-radius: 6px; font-size: 12px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
