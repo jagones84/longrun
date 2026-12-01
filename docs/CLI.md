@@ -601,6 +601,9 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `fs find TERM [--kind dir\|file\|any] [--limit N] [--session SID]` | `GET /api/fs/find` |
 | `fs read PATH [--session SID]` | `GET /api/fs/read` (text; binary files report `binary:true`) |
 | `fs write PATH [--content T] [--session SID]` | `POST /api/fs/write` (overwrite-only; no `--content` reads stdin; the editor dock's twin) |
+| `improve ls` / `improve show` | `GET /api/improve` (proposals) / `GET /api/improvement` (the aggregated "what changed" view) — the Improvement panel's twin |
+| `improve approve ID` / `improve deny ID` | `POST /api/improve {id, decision}` |
+| `improve review [--limit N] [--model M]` | `POST /api/improvement/review` (spends a model call — the panel's "Run review") |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -891,6 +894,10 @@ are aliases of the same verbs.
 | GET | `/api/fs/find` | `fs find` |
 | GET | `/api/fs/read` | `fs read` |
 | POST | `/api/fs/write` | `fs write` |
+| GET | `/api/improve` | `improve ls` |
+| POST | `/api/improve` | `improve approve` / `improve deny` |
+| GET | `/api/improvement` | `improve show` |
+| POST | `/api/improvement/review` | `improve review` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |
