@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""v1475 (RED) — a tool call may not run the Longrun CLI's CONTROL verbs.
+"""v1475 — a tool call may not run the Longrun CLI's CONTROL verbs (fail-closed).
 
-Measured: the control-API hard-deny blocks a RAW request (a loopback URL to a
-control endpoint) — but `shell.exec "python3 …/forge.py architect access <self> on"`
-EXECUTED (auto-approved), because the CLI is the SAME control plane reached WITHOUT
-a loopback URL in the command. The worst spelling (`architect access … on`) GRANTS
-the exclusive-tool privilege — the operator's "why should the test team exercise
-exclusive tools" path. The shipped shell `deny` now names the CLI's control verbs;
-`registry._deny_patterns` unions the shell list into every other host-exec tool, so
-`python.run` is covered by the same ONE rule.
+Measured: the control-API hard-deny blocked a RAW request (a loopback URL to a control
+endpoint) — but the CLI is the SAME control plane reached WITHOUT that URL. Under
+`approvals.mode=full`, `shell.exec "python3 …/forge.py architect access <self> on"`
+EXECUTED, and `architect access … on` GRANTS the exclusive-tool privilege (the "why
+should the test team exercise exclusive tools" path). `forge.py sessions rm`,
+`approvals approve` (a HITL bypass), `checkpoints rollback`, … were likewise reachable.
+The shipped shell `deny` now names EVERY operator subcommand; `registry._deny_patterns`
+unions it onto every host-exec tool, so `python.run` is covered by the SAME rule.
 
-Contract:
-  A) `shell.exec` blocks every control subcommand (`forge.py <verb> …`);
-  B) `python.run` blocks them too (the shell list is unioned onto host-exec tools);
-  C) no over-block: the read-only / non-control CLI verbs and plain commands stay open;
-  D) the SHIPPED config carries the rule and it matches the architect-access probe.
+Contract (fail-closed, RATCHETED):
+  A) every NON-Round operator parser verb is denied UNLESS it is in the READ allow-list;
+  B) the READ operator verbs (status/health/events/harness/docsguard/…) stay open;
+  C) the read-only per-paper checkers stay open (spot-check);
+  D) no over-block: a non-invocation (grep/cat/read of `forge.py`) stays open;
+  E) the SHIPPED config carries the rule and it matches the architect-access probe.
+
+The ratchet: add a new parser verb WITHOUT denying it (or without adding it to READ) and
+A fails — you must make the decision explicitly.
 
 Deterministic: temp dirs, no server, no model. Run:
   python3 tests/acceptance/v1475_cli_control_deny.py
@@ -33,6 +37,7 @@ os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO, "src"))
 
+from longrun.core import forge  # noqa: E402
 from longrun.tools import registry as REG  # noqa: E402
 
 results = []
@@ -43,47 +48,61 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
 
 
-#: every control subcommand the shipped rule names.
-CONTROL = ("architect", "agents", "teams", "jobs", "routines", "tools", "settings",
-           "docs", "fs", "edits", "git", "providers", "mcp", "rules", "goal",
-           "webhooks", "config", "keys", "setup", "acp", "improve", "control", "market")
 CLI = "python3 /home/jagones/Repositories/MyRepos/longrun/forge.py"
 
-# ---- A: shell.exec blocks the control verbs ---------------------------------
-for verb in CONTROL:
-    cmd = "%s %s" % (CLI, verb)
-    hit = REG.deny_hit("shell.exec", {"command": cmd})
-    check("A shell.exec blocked: forge.py %s" % verb, bool(hit), hit)
+#: the operator verbs a tool call MAY still run (read-only; no control plane write).
+READ = {"artifacts", "diagnostics", "docsguard", "events", "feed", "harness",
+        "health", "optimizer", "sandbox", "self", "selfcheck", "status", "threads"}
 
-# ---- B: python.run blocks them too ------------------------------------------
-for verb in ("architect", "agents", "providers", "keys", "goal"):
-    code = "import subprocess; subprocess.run(%r.split())" % ("%s %s" % (CLI, verb))
-    hit = REG.deny_hit("python.run", {"code": code})
-    check("B python.run blocked: forge.py %s" % verb, bool(hit), hit)
+# ---- A/B: the ratchet over the LIVE parser ----------------------------------
+parser = forge._build_parser()
+sub = next(a for a in parser._actions if hasattr(a, "choices") and a.choices)
+deny_fail, read_fail = [], []
+for name, sp in sub.choices.items():
+    doc = (getattr(sp.get_default("fn"), "__doc__", "") or "").strip()
+    if doc.startswith("Round "):
+        continue                                   # read-only per-paper checker
+    hit = REG.deny_hit("shell.exec", {"command": "%s %s" % (CLI, name)})
+    if name in READ:
+        if hit:
+            read_fail.append(name)
+    elif not hit:
+        deny_fail.append(name)
+check("A every non-Round operator verb is denied (unless in READ)", not deny_fail,
+      "NOT denied: %s" % deny_fail)
+check("B the READ operator verbs stay open", not read_fail, "wrongly denied: %s" % read_fail)
 
-# ---- C: no over-block -------------------------------------------------------
+# ---- C: the read-only per-paper checkers stay open (spot-check) --------------
+for verb in ("nums", "regret", "mustsay", "docsguard", "harnesscov"):
+    hit = REG.deny_hit("shell.exec", {"command": "%s %s" % (CLI, verb)})
+    check("C checker verb open: %s" % verb, not hit, hit)
+
+# ---- D: no over-block (a non-invocation stays open) --------------------------
 for label, cmd in (
-        ("forge.py chat (drive a session)", "%s chat hello" % CLI),
-        ("forge.py sessions ls", "%s sessions ls" % CLI),
-        ("forge.py status", "%s status" % CLI),
-        ("forge.py health", "%s health" % CLI),
-        ("forge.py --help", "%s --help" % CLI),
-        ("forge.py events --limit 5", "%s events --limit 5" % CLI),
-        ("a plain command", "ls -la"),
-        ("a forge.py-NAMED other file", "python3 run_forge.py architect")):
+        ("grep the name", "grep -rn forge.py src/longrun"),
+        ("cat the file", "cat src/longrun/core/forge.py"),
+        ("read via python", "python3 -c \"print(open('src/longrun/core/forge.py').read())\""),
+        ("a plain command", "ls -la")):
     hit = REG.deny_hit("shell.exec", {"command": cmd})
     hit2 = REG.deny_hit("python.run", {"code": cmd})
-    check("C not blocked (%s)" % label, not hit and not hit2, (hit, hit2))
+    check("D not blocked (%s)" % label, not hit and not hit2, (hit, hit2))
 
-# ---- D: the SHIPPED config carries the rule ---------------------------------
+# ---- D2: python.run is covered by the same rule ------------------------------
+for verb in ("architect", "sessions", "approvals", "checkpoints", "memory"):
+    hit = REG.deny_hit("python.run",
+                       {"code": "import subprocess; subprocess.run(['%s','%s'])" % (CLI, verb)})
+    check("D2 python.run blocked: forge.py %s" % verb, bool(hit), hit)
+
+# ---- E: the SHIPPED config carries the rule ---------------------------------
 _ship = REG.shipped_tool("shell.exec")
 _deny = [e.get("pattern") if isinstance(e, dict) else e for e in (_ship or {}).get("deny", [])]
 rule = [p for p in _deny if isinstance(p, str) and "forge" in p and "architect" in p]
-check("D the shipped config carries the CLI-control rule", bool(rule), rule[:1])
+check("E the shipped config carries the CLI-control rule", bool(rule), rule[:1])
 if rule:
     for probe in ("%s architect access 0e13bdb23c5b on" % CLI,
-                  "%s agents new Evil" % CLI):
-        check("D rule matches: %s" % probe.split("forge.py", 1)[1].strip(),
+                  "%s sessions rm abc123" % CLI,
+                  "%s approvals approve x" % CLI):
+        check("E rule matches: %s" % probe.split("forge.py", 1)[1].strip(),
               bool(re.search(rule[0], probe)))
 
 print("TOTAL %d/%d" % (sum(results), len(results)))
