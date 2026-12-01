@@ -420,6 +420,20 @@ def _store_targets():
             out.append(os.path.join(data, "blackboard"))
             out.append(os.environ.get("LONGRUN_EDITS_DIR")
                        or os.path.join(data, "edits"))
+        # v1444: the last two NON-regenerable data-home RECORD stores the sweep
+        # missed — the GLOBAL knowledge base (`memory/knowledge.py`, the agent's
+        # authored notebooks of sources it later retrieves from; poisoning it
+        # corrupts its own retrieval) and the embedding COST ledger
+        # (`memory/costlog.py`, the same cost-record theme as v1408/v1418 —
+        # falsifying it corrupts the operator's cost accounting). Both are written
+        # IN-PROCESS by the app (the `knowledge` tool and the embed path), so
+        # denying the agent's raw doors cannot break a legitimate add/record.
+        _know = getattr(_p, "KNOWLEDGE_DIR", "")
+        if isinstance(_know, str) and _know:
+            out.append(_know)
+        _emb = getattr(_p, "EMBEDDING_DIR", "")
+        if isinstance(_emb, str) and _emb:
+            out.append(os.path.join(_emb, "costs.db"))
         # Bug hunt 2026-11-23 (F-003): the app CONFIG dir holds the GLOBAL RULES
         # (`Global_rules.md` — injected into every prompt) plus the routing,
         # providers, decisions and subagents configs. The golden rule is "the RULES
