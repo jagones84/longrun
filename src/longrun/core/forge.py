@@ -1070,6 +1070,27 @@ def cmd_docsguard(args):
     _emit(docs_guard, docs_guard.check(REPO_ROOT), lambda o: o["verdict"] == "clean")
 
 
+def cmd_regret(args):
+    """Round 176 (arXiv:2611.23476, GUARD): directional regret — a NEW regression vs an OLD gap."""
+    from longrun.harness.checks import regret_ledger as _rl
+    doc = _load_doc(args, "regret FILE.json   # {baseline:{criterion:pass|fail}, candidate:{...}}")
+    _emit(_rl, _rl.audit(doc), lambda o: not o.get("regression"))
+
+
+def cmd_compensation(args):
+    """Round 177 (arXiv:2611.27090): compensation coverage — a compensable effect with no inverse."""
+    from longrun.harness.checks import compensation as _cp
+    doc = _load_doc(args, "compensation FILE.json   # {effects:[{tool,class,compensation?},...]}")
+    _emit(_cp, _cp.audit(doc), lambda o: o.get("verdict") == "covered")
+
+
+def cmd_mustsay(args):
+    """Round 178 (arXiv:2611.22697): must-say guard — a memory silently dropped a critical item."""
+    from longrun.harness.checks import must_say as _ms
+    doc = _load_doc(args, "mustsay FILE.json   # {baseline, conditioned, must_say?}")
+    _emit(_ms, _ms.audit(doc), lambda o: o.get("verdict") == "clean")
+
+
 def cmd_episodes(args):
     """Round 115 (arXiv:2611.13254): validate a fault episode record and name controls."""
     from longrun.harness.checks import fault_episode
@@ -7080,6 +7101,18 @@ def _build_parser():
                        help="rule port: source rules absent from a target ruleset")
     p.add_argument("file", nargs="?", help="JSON: {source:[...], target:[...]}")
     p.set_defaults(fn=cmd_ruleport)
+    p = sub.add_parser("regret",
+                       help="directional regret: a newly-broken criterion vs a still-unsolved one")
+    p.add_argument("file", nargs="?", help="JSON: {baseline:{...}, candidate:{...}}")
+    p.set_defaults(fn=cmd_regret)
+    p = sub.add_parser("compensation",
+                       help="compensation coverage: a compensable effect with no recorded inverse")
+    p.add_argument("file", nargs="?", help="JSON: {effects:[{tool,class,compensation?},...]}")
+    p.set_defaults(fn=cmd_compensation)
+    p = sub.add_parser("mustsay",
+                       help="must-say guard: a stored memory silently dropped a critical item")
+    p.add_argument("file", nargs="?", help="JSON: {baseline, conditioned, must_say?:[...]}")
+    p.set_defaults(fn=cmd_mustsay)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
