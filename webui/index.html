@@ -295,14 +295,28 @@
   .smodal[hidden] { display: none; }
   .pick-hd { display: flex; align-items: center; gap: 8px; }
   .pick-hd b { flex: 1; }
-  .pick-list { overflow: auto; display: flex; flex-direction: column; gap: 2px; }
-  .pick-row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px;
-    cursor: pointer; font-size: 12.5px; color: var(--txt); border: 1px solid transparent; }
-  .pick-row:hover, .pick-row.hl { background: var(--hover); border-color: var(--acc); }
-  .pick-row .ic { flex-shrink: 0; }
-  .pick-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick-list { overflow: auto; display: flex; flex-direction: column; gap: 1px; }
+  /* v1481: ONE browser-row anatomy — the folder picker, the workspace FILE picker
+     and their search hits share it: 30px row, drawn icon, one-line name, hover
+     only (a card per row made a plain list look like a wall of boxes). */
+  .pick-row { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 9px;
+    border-radius: 7px; cursor: pointer; font-size: 12.5px; color: var(--txt);
+    border: 1px solid transparent; }
+  .pick-row:hover, .pick-row.hl { background: var(--hover); }
+  .pick-row.hl { box-shadow: inset 2px 0 0 var(--acc); }
+  .pick-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pick-row .ic { flex: 0 0 16px; width: 16px; height: 16px; display: flex; align-items: center;
+    justify-content: center; color: var(--dim); }
+  .pick-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pick-row .sub { color: var(--dim); font-size: 10.5px; flex-shrink: 0; }
   .pick-empty { padding: 14px; color: var(--dim); font-size: 12px; text-align: center; }
+  /* v1481: the square icon button used by both browser toolbars (up / new folder). */
+  .brbtn { flex: 0 0 auto; width: 30px; height: 30px; display: inline-flex; align-items: center;
+    justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 7px;
+    background: transparent; color: var(--dim); cursor: pointer; font-size: 15px; line-height: 1; }
+  .brbtn:hover { color: var(--txt); background: var(--hover); }
+  .brbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .brbtn[hidden] { display: none; }
   main { flex: 1; display: grid; grid-template-columns: 320px 1fr; min-height: 0; }
 
   /* ---------------- sidebar ---------------- */
@@ -2310,12 +2324,24 @@
   #dirBackdrop { position: fixed; inset: 0; z-index: 41; background: rgba(0,0,0,.5); }
   #dirBackdrop[hidden] { display: none; }
   #dirPicker { position: fixed; z-index: 42; top: 50%; left: 50%; transform: translate(-50%,-50%);
-    width: min(520px, 94vw); padding: 16px; background: var(--menubg); }
+    width: min(560px, 94vw); padding: 14px; background: var(--menubg);
+    display: flex; flex-direction: column; gap: 10px; }
   #dirPicker[hidden] { display: none; }
-  #dirList button { display: block; width: 100%; text-align: left; margin-bottom: 4px; font-size: 12px; }
-  /* JAG-501: keyboard search rows in the folder browser */
-  #dirList .ff-row { display: block; width: 100%; text-align: left; margin-bottom: 4px; font-size: 12px; }
-  #dirList .ff-row.hl, #dirList .ff-row.hl:hover { background: var(--hl); }
+  /* v1481: toolbar → search → naming row → list → footer, one rhythm. The path is
+     monospace and truncates; the rows are the shared .pick-row anatomy. */
+  #dirPicker .dirbar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  #dirPicker .dirpath { flex: 1; min-width: 0; font-family: var(--mono, ui-monospace, monospace);
+    font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #dirPicker .dirnew { display: flex; gap: 6px; }
+  #dirPicker .dirnew[hidden] { display: none; }
+  /* v1481: one naming row, shared by the folder picker and the file picker. */
+  .dirnew { display: flex; gap: 6px; }
+  .dirnew[hidden] { display: none; }
+  #dirPicker #dirList { display: flex; flex-direction: column; gap: 1px; max-height: 46vh; overflow: auto; }
+  #dirPicker .dirfoot { display: flex; align-items: center; gap: 8px; }
+  #dirPicker .dirfoot #dirResult { flex: 1; min-width: 0; }
+  /* JAG-501: keyboard search rows in the folder browser — a hit is one .pick-row. */
+  #dirList .ff-row { display: flex; }
   .pal-item { cursor: pointer; }
   .pal-item:hover, .pal-item.hl { background: var(--hl); }
   #palette-results { max-height: 56vh; overflow: auto; }
@@ -2651,6 +2677,31 @@
   .gitsc .gitref, #gitTip .gitref { font-size: 10px; padding: 0 5px; border-radius: 6px;
     border: 1px solid var(--line-2); color: var(--acc); background: var(--chipbg);
     white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+  /* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
+     on which branch maybe? high contrast colours"): a BRANCH owns a colour, derived
+     from its NAME (`_gitHue`), so `master` and `Experimental-Refactor` never swap
+     hues between two renders. `--brc` is one of the six semantic tokens every theme
+     defines (the same palette the graph lanes use), so contrast holds in all nine
+     themes and no new colour is invented. Tags keep the panel accent: a release is
+     not a branch. */
+  .br-0 { --brc: var(--acc); }
+  .br-1 { --brc: var(--acc2); }
+  .br-2 { --brc: var(--ok); }
+  .br-3 { --brc: var(--info); }
+  .br-4 { --brc: var(--warn); }
+  .br-5 { --brc: var(--err); }
+  .gitsc .gitref.brc, #gitTip .gitref.brc { color: var(--brc);
+    border-color: color-mix(in srgb, var(--brc) 45%, transparent);
+    background: color-mix(in srgb, var(--brc) 13%, var(--chipbg)); }
+  .gitsc .git-branch.brc, #inspector .gitsc .git-branch.brc { color: var(--brc); }
+  /* The history's next page: the graph used to stop at 40 commits with no way
+     forward. A quiet full-width action, the same weight as a `git-cap`. */
+  .gitsc .git-more { display: block; width: 100%; margin: 4px 0 2px; padding: 5px 8px;
+    border: 1px dashed var(--line-2); border-radius: 7px; background: transparent;
+    color: var(--dim); font: inherit; font-size: 11px; cursor: pointer; text-align: center; }
+  .gitsc .git-more:hover { color: var(--txt); border-color: var(--acc); background: var(--hover); }
+  .gitsc .git-more:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+  .gitsc .git-more[disabled] { opacity: .55; cursor: default; }
   /* The history's lanes, GitLens' reading: one colour per column, the dot carries
      its own column's colour and a background ring so crossing lines stay legible. */
   .gitsc .gitg .gl { stroke-width: 1.7; fill: none; }
@@ -6020,27 +6071,25 @@
 </div>
 <div id="dirBackdrop" hidden data-call="closeDirPicker"></div>
 <div id="dirPicker" class="card" hidden>
-  <div class="u-df u-aic u-g8">
-    <button class="ghost" id="dirUp" data-call="dirUp" title="parent folder" aria-label="parent folder">↑</button>
-    <div id="dirPath" class="remaining u-f1 u-wba"></div>
-    <!-- v1481: the browser could only pick folders that already existed. ＋ opens a
-         one-field form that creates a folder HERE and opens it, so it is selected
-         with the same `save` every pick uses. -->
-    <button class="ghost" id="dirNewToggle" data-call="dirNewToggle" title="create a folder here" aria-label="create a folder here">＋</button>
+  <div class="dirbar">
+    <button class="brbtn" id="dirUp" data-call="dirUp" title="parent folder" aria-label="parent folder">↑</button>
+    <div id="dirPath" class="dirpath" title=""></div>
+    <!-- v1481: ONE create affordance per browser. ＋ reveals a single naming field;
+         Enter creates and Esc cancels, so there is no second "create" button. -->
+    <button class="brbtn" id="dirNewToggle" data-call="dirNewToggle" title="new folder" aria-label="new folder">＋</button>
   </div>
-  <div class="u-df u-aic u-g8 u-mt8">
-    <input id="dirSearch" class="inp u-f1" placeholder="type to jump to a folder — ↑/↓ then Enter" autocomplete="off" aria-label="search folders">
+  <div class="dirbar">
+    <input id="dirSearch" class="inp u-f1" placeholder="jump to a folder — type, then ↑/↓ and Enter" autocomplete="off" aria-label="search folders">
   </div>
-  <div id="dirNewForm" class="u-df u-aic u-g6 u-mt8" hidden>
-    <input id="dirNewName" class="inp u-f1" placeholder="new folder name…" autocomplete="off" aria-label="new folder name" data-key-fn="createDir">
-    <button class="ghost" data-call="createDir" title="create the folder here, then open it">create</button>
+  <div id="dirNewForm" class="dirnew" hidden>
+    <input id="dirNewName" class="inp" placeholder="folder name — Enter to create, Esc to cancel" autocomplete="off" aria-label="new folder name" data-key-fn="createDir">
   </div>
-  <div id="dirList" style="margin-top:8px;max-height:46vh;overflow:auto"></div>
-  <div class="u-df u-g8 u-mt10 u-jcfe">
+  <div id="dirList" role="listbox" aria-label="folders"></div>
+  <div class="dirfoot">
+    <div id="dirResult" class="remaining" role="status" aria-live="polite"></div>
     <button class="ghost" data-call="closeDirPicker">cancel</button>
     <button class="ghost" id="dirPick" data-call="pickCurrentDir" title="use the folder shown above">save</button>
   </div>
-  <div id="dirResult" class="remaining u-mt6"></div>
 </div>
 <div id="rwBackdrop" hidden data-call="closeRewindDlg"></div>
 <div id="rwDlg" class="card" hidden>
@@ -6069,9 +6118,15 @@
   <div class="pick-hd">
     <b id="pickTitle">pick</b>
     <span id="pickHint" class="remaining"></span>
+    <!-- v1481: the workspace FILE picker carries the same single create affordance
+         as the folder picker; it stays hidden for every other picker. -->
+    <button class="brbtn" id="pickNewDir" data-call="pickNewDirToggle" title="new folder" aria-label="new folder" hidden>＋</button>
     <button class="ghost" data-call="closePick" aria-label="close">✕</button>
   </div>
   <input id="pickQuery" class="inp" placeholder="filter…  (type to narrow · ⏎ picks the first)" autocomplete="off" aria-label="filter">
+  <div id="pickNewForm" class="dirnew" hidden>
+    <input id="pickNewName" class="inp" placeholder="folder name — Enter to create, Esc to cancel" autocomplete="off" aria-label="new folder name" data-key-fn="pickCreateDir">
+  </div>
   <div id="pickList" class="pick-list" role="listbox"></div>
 </div>
 <div id="textBackdrop" class="smback" hidden data-call="closeTextModal"></div>
@@ -6166,12 +6221,17 @@ const UI_ICON = {
   box: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
   puzzle: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.44 7.85c-.05.32.06.65.29.88l1.57 1.57c.47.47.7 1.08.7 1.7s-.23 1.23-.7 1.7l-1.61 1.61a.98.98 0 0 1-.84.28c-.47-.07-.8-.48-.97-.93a2.5 2.5 0 1 0-3.21 3.21c.45.17.86.5.93.97a.98.98 0 0 1-.28.84l-1.61 1.61a2.4 2.4 0 0 1-1.7.71 2.4 2.4 0 0 1-1.7-.71l-1.57-1.57a1.03 1.03 0 0 0-.88-.29c-.49.07-.84.5-1.02.97a2.5 2.5 0 1 1-3.24-3.24c.46-.18.9-.53.97-1.02a1.03 1.03 0 0 0-.29-.88l-1.57-1.57A2.4 2.4 0 0 1 2 12c0-.62.24-1.23.71-1.7L4.23 8.77c.24-.24.58-.35.92-.3.51.08.88.53 1.07 1.01a2.5 2.5 0 1 0 3.26-3.26c-.48-.2-.93-.56-1.01-1.07-.05-.34.06-.68.3-.92l1.53-1.53A2.4 2.4 0 0 1 12 2c.62 0 1.23.24 1.7.71l1.57 1.57c.23.23.56.34.88.29.49-.07.84-.5 1.02-.97a2.5 2.5 0 1 1 3.24 3.24c-.46.18-.9.53-.97 1.02Z"/></svg>',
   plug: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.1l2 2h7.9A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5Z"/></svg>',
+  file: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg>',
+  up: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
 };
 /* the legacy chrome emoji -> name (written as \u escapes so the file itself stays
    free of astral characters — the v766 ratchet counts them in this file). */
 const _ICON_EMOJI = {
   "\uD83D\uDDFA": "map", "\uD83D\uDCD0": "ruler",
   "\uD83E\uDDF1": "box", "\uD83E\uDDE9": "puzzle", "\uD83D\uDD0C": "plug",
+  "\uD83D\uDCC1": "folder", "\uD83D\uDCC4": "file",
 };
 function uiIcon(name) { return UI_ICON[name] || ""; }
 function iconHTML(v) {
@@ -8837,6 +8897,9 @@ document.addEventListener("click", (e) => {
 /* JAG-279: generic searchable picker modal (workspace files, skills). */
 let _pickHits = [], _pickHi = -1, _pickOnPick = null;
 let _pickBase = [], _pickRemote = null, _pickTimer = null, _pickSeq = 0;
+/* v1481: set only by the workspace FILE picker — it owns the ＋ control and the
+   folder the new one is created in. Every other picker (skills, …) leaves it off. */
+let _pickFs = false, _pickDir = "";
 function openPick(title, hint, items, onPick, remote) {
   _pickHits = items || []; _pickBase = _pickHits.slice();
   _pickHi = _pickHits.length ? 0 : -1; _pickOnPick = onPick || null;
@@ -8844,17 +8907,23 @@ function openPick(title, hint, items, onPick, remote) {
   $("pickTitle").textContent = title;
   $("pickHint").textContent = hint || "";
   $("pickQuery").value = "";
+  $("pickNewDir").hidden = !_pickFs;
+  $("pickNewForm").hidden = true; $("pickNewName").value = "";
   $("pickBackdrop").hidden = false; $("pickModal").hidden = false;
   _renderPick(_pickHits);
   setTimeout(() => $("pickQuery").focus(), 0);
 }
-function closePick() { $("pickBackdrop").hidden = true; $("pickModal").hidden = true; _pickHits = []; _pickBase = []; _pickRemote = null; _pickOnPick = null; }
+function closePick() { $("pickBackdrop").hidden = true; $("pickModal").hidden = true; $("pickNewForm").hidden = true; $("pickNewName").value = ""; _pickHits = []; _pickBase = []; _pickRemote = null; _pickOnPick = null; _pickFs = false; _pickDir = ""; }
 function _renderPick(hits) {
   const list = $("pickList");
-  if (!hits.length) { list.innerHTML = '<div class="pick-empty">nothing here</div>'; return; }
+  if (!hits.length) {
+    list.innerHTML = '<div class="pick-empty">' +
+      (_pickFs ? "nothing here — ＋ creates a folder" : "nothing here") + "</div>";
+    return;
+  }
   list.innerHTML = hits.map((it, i) =>
     '<div class="pick-row' + (i === _pickHi ? " hl" : "") + '" data-i="' + i + '" role="option">' +
-    '<span class="ic">' + esc(it.icon || "•") + '</span>' +
+    '<span class="ic">' + iconHTML(it.icon || "•") + '</span>' +
     '<span class="nm">' + esc(it.label || "") + '</span>' +
     (it.sub ? '<span class="sub">' + esc(it.sub) + '</span>' : "") + '</div>').join("");
   list.querySelectorAll(".pick-row").forEach((el, i) => {
@@ -8911,17 +8980,20 @@ function _pickKey(e) {
 $("pickQuery").oninput = _pickFilter;
 $("pickQuery").onkeydown = _pickKey;
 
-/* Workspace file picker — browse the session workspace and attach a file path. */
+/* Workspace file picker — browse the session workspace and attach a file path.
+   v1481: it is a BROWSER, so it carries the same ＋ create affordance, the same
+   row anatomy and the same Enter/Esc naming row as the folder picker. */
 async function openFsPicker(path) {
   const qs = new URLSearchParams();
   if (sessionId) qs.set("session", sessionId);
   if (path) qs.set("path", path);
   let d = null;
   try { d = await api("GET", "/api/fs/list?" + qs.toString()); } catch (e) { d = { error: String(e) }; }
+  _pickFs = true; _pickDir = (d && d.path) || "";
   const items = [];
-  if (d && d.parent) items.push({ icon: "↩", label: ".. parent folder", sub: "", _dir: d.parent });
-  (d && d.dirs || []).forEach(x => items.push({ icon: "📁", label: x.name, sub: "folder", _dir: x.path }));
-  (d && d.files || []).forEach(x => items.push({ icon: "📄", label: x.name, sub: _fmtSize(x.size), _file: x.path }));
+  if (d && d.parent) items.push({ icon: "up", label: "parent folder", sub: "", _dir: d.parent });
+  (d && d.dirs || []).forEach(x => items.push({ icon: "folder", label: x.name, sub: "", _dir: x.path }));
+  (d && d.files || []).forEach(x => items.push({ icon: "file", label: x.name, sub: _fmtSize(x.size), _file: x.path }));
   if (d && d.error) items.push({ icon: "⚠", label: d.error, sub: "" });
   openPick("🗂 Workspace file", (d && d.path) || "", items, (it) => {
     if (!it) return;
@@ -8932,6 +9004,25 @@ async function openFsPicker(path) {
     }
   }, { kind: "any", base: (d && d.path) || "" });
 }
+/* v1481: the workspace picker's ONE create affordance (Enter creates, Esc cancels). */
+function pickNewDirToggle() {
+  const form = $("pickNewForm"), inp = $("pickNewName");
+  if (form.hidden) { form.hidden = false; inp.value = ""; inp.focus(); }
+  else { form.hidden = true; inp.value = ""; }
+}
+async function pickCreateDir() {
+  const inp = $("pickNewName"), name = (inp.value || "").trim();
+  if (!name) { $("pickHint").textContent = "type a folder name"; inp.focus(); return; }
+  const sid = (typeof sessionId !== "undefined" && sessionId) ? sessionId : "";
+  const d = await api("POST", "/api/fs/mkdir", { path: _pickDir, name: name, session: sid });
+  if (!d || d.error) { $("pickHint").textContent = "error: " + ((d && d.error) || "create failed"); return; }
+  $("pickNewForm").hidden = true; inp.value = "";
+  await openFsPicker(d.path);            // open the new folder — one flow, no extra click
+  $("pickHint").textContent = "created " + d.path;
+}
+$("pickNewName").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.stopPropagation(); pickNewDirToggle(); }
+});
 
 /* SL-6: the skill catalogue is the SAME inline `/` menu every other command uses.
    It used to open `openPick(...)` — a separate modal window, i.e. two surfaces for
@@ -11088,7 +11179,27 @@ function _bindDirSearch() {
   if (!F || !F.bindSearch) return;
   _dirOpts.onPick = (hit) => loadDirs(hit.path);
   _dirOpts.onEmpty = () => loadDirs(_dirState.path || "");
+  // v1481: a search hit is the SAME row anatomy as the listing below.
+  _dirOpts.render = (hit, i, active) =>
+    _browserRow("folder", hit.rel || hit.name, "", hit.path, active);
   _dirCtl = F.bindSearch($("dirSearch"), $("dirList"), _dirOpts);
+}
+/* v1481: the ONE browser row (folder picker, file picker, their search hits):
+   drawn icon + one-line name + optional right-hand note. */
+function _browserRow(icon, label, sub, title, active) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "pick-row" + (active ? " hl" : "");
+  b.setAttribute("role", "option");
+  const ic = document.createElement("span"); ic.className = "ic"; ic.innerHTML = uiIcon(icon);
+  const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = label;
+  b.appendChild(ic); b.appendChild(nm);
+  if (sub) {
+    const s = document.createElement("span"); s.className = "sub"; s.textContent = sub;
+    b.appendChild(s);
+  }
+  if (title) b.title = title;
+  return b;
 }
 async function openDirPicker(target) {
   _dirTarget = target || "nsWs";
@@ -11118,30 +11229,30 @@ async function loadDirs(path) {
     $("dirResult").textContent = "error: " + d.error + (roots.length ? (" (roots: " + roots.join(" : ") + ")") : "");
     return;
   }
-  _dirState = d; $("dirPath").textContent = d.path;
+  _dirState = d; $("dirPath").textContent = d.path; $("dirPath").title = d.path;
   $("dirUp").disabled = !d.parent;
   _dirOpts.root = (d.roots || [])[0] || "";
   if (_dirCtl) _dirCtl.clear();
   const box = $("dirList"); box.innerHTML = "";
-  if (!(d.dirs || []).length) box.innerHTML = '<div class="remaining">no subfolders</div>';
+  if (!(d.dirs || []).length) box.innerHTML = '<div class="pick-empty">no subfolders — ＋ creates one here</div>';
   (d.dirs || []).forEach(x => {
-    const b = document.createElement("button"); b.className = "ghost"; b.textContent = "📁 " + x.name;
+    const b = _browserRow("folder", x.name, "", x.path, false);
     b.onclick = () => loadDirs(x.path); box.appendChild(b);
   });
 }
 function dirUp() { if (_dirState.parent) loadDirs(_dirState.parent); }
-/* v1481: create a folder from the browser. ＋ reveals the one-field form; the
-   form has no button the operator must hunt for (Enter works too). A successful
-   create OPENS the new folder — the path line shows it and the existing `save`
-   picks it, so "create" and "select" are one flow for every picker target. */
+/* v1481: create a folder from the browser. ＋ reveals the ONE naming field;
+   Enter creates, Esc (or ＋ again) cancels — there is no second "create" button.
+   A successful create OPENS the new folder, so the path line shows it and the
+   existing `save` picks it: create and select are one flow for every target. */
 function dirNewToggle() {
   const form = $("dirNewForm"), inp = $("dirNewName");
   if (form.hidden) { form.hidden = false; inp.value = ""; inp.focus(); }
-  else if (!inp.value.trim()) { form.hidden = true; }
+  else { form.hidden = true; inp.value = ""; }
 }
 async function createDir() {
   const inp = $("dirNewName"), name = (inp.value || "").trim();
-  if (!name) { $("dirNewForm").hidden = false; $("dirResult").textContent = "type a folder name first"; inp.focus(); return; }
+  if (!name) { $("dirResult").textContent = "type a folder name"; inp.focus(); return; }
   const sid = (typeof sessionId !== "undefined" && sessionId) ? sessionId : "";
   const d = await api("POST", "/api/fs/mkdir", { path: _dirState.path || "", name: name, session: sid });
   if (!d || d.error) { $("dirResult").textContent = "error: " + ((d && d.error) || "create failed"); return; }
@@ -11149,6 +11260,9 @@ async function createDir() {
   await loadDirs(d.path);
   $("dirResult").textContent = "created " + d.path;
 }
+$("dirNewName").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.stopPropagation(); dirNewToggle(); }
+});
 function pickCurrentDir() {
   const target = _dirTarget, path = _dirState.path || "";
   const el = $(target);
@@ -24006,6 +24120,9 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                       catch (e) { return {}; }
                     })() };
 const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
+/* One page of history. The server clamps a page to `repogit.MAX_LOG` (60) and
+   answers `more`; the panel draws this many rows, then offers the next page. */
+const _GIT_PAGE = 40;
 
 function _gitSession() { return sessionId || ""; }
 function _gitMsgKey(repo) {
@@ -24149,8 +24266,8 @@ async function loadGit() {
   // every group carries its own (bounded by `_GIT_SEL_MAX`).
   await Promise.all(GIT_STATE.groups.map(async g => {
     if (!(g.st || {}).is_repo) { g.log = null; g.tags = null; return; }
-    g.log = (await api("GET", "/api/git/log?" + _gitQFor(sid, g.path) + "&limit=40"))
-      || { commits: [] };
+    g.log = (await api("GET", "/api/git/log?" + _gitQFor(sid, g.path) + "&limit=" + _GIT_PAGE))
+      || { commits: [], more: false };
     g.tags = (await api("GET", "/api/git/tags?" + _gitQFor(sid, g.path))) || { tags: [] };
   }));
   // The primary's reading stays on the top-level fields (the rail badge and the
@@ -24180,6 +24297,30 @@ async function loadGit() {
   if (stat) stat.textContent = primary.is_repo
     ? "updated " + new Date(GIT_STATE.at).toLocaleTimeString() : (primary.error || "");
   return GIT_STATE.status;
+}
+
+/* The next page of a repository's history. `skip` is the number already drawn, so
+   the pages tile exactly; `more` is re-read from the server, never assumed. */
+async function gitLoadMore(repo) {
+  const g = (GIT_STATE.groups || []).find(x => x.path === (repo || _gitRepo()));
+  if (!g || !g.log || g._moreBusy) return;
+  const drawn = ((g.log.commits) || []).length;
+  g._moreBusy = true;
+  try {
+    const d = await api("GET", "/api/git/log?" + _gitQFor(_gitSession(), g.path)
+      + "&limit=" + _GIT_PAGE + "&skip=" + drawn);
+    const page = ((d || {}).commits) || [];
+    g.log.commits = (g.log.commits || []).concat(page);
+    g.log.more = !!(d && d.more);
+    if (!GIT_STATE.bySha) GIT_STATE.bySha = {};
+    page.forEach(c => { if (c && c.sha) GIT_STATE.bySha[c.sha] = c; });
+    if ((GIT_STATE.groups || [])[0] === g) GIT_STATE.log = g.log;
+    _gitRender();
+  } catch (e) {
+    toast("could not load older commits");
+  } finally {
+    g._moreBusy = false;
+  }
 }
 
 /* ── render ───────────────────────────────────────────────────────────────── */
@@ -24310,7 +24451,8 @@ function _gitGroupHtml(g, multi) {
   let html = '<div class="gitgrp" data-grp="' + _attr(repo) + '">'
     + '<div class="git-top">'
     + (multi ? '<span class="gitgrp-nm" title="' + _attr(repo) + '">' + esc(g.name) + "</span>" : "")
-    + '<button class="git-branch" data-git-branch="1" data-repo="' + _attr(repo)
+    + '<button class="git-branch brc br-' + _gitHue(_gitRefName(branch))
+    + '" data-git-branch="1" data-repo="' + _attr(repo)
     + '" aria-label="switch branch" title="' + _attr(st.root || "")
     + ' — ' + esc(branch) + ' · click to switch or create a branch">'
     + esc(branch) + '<span aria-hidden="true">▾</span></button>'
@@ -24447,6 +24589,28 @@ function _gitRender() {
   });
   _gitWire(p);
 }
+/* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
+   on which branch maybe? high contrast colours"): a branch owns a colour, like
+   GitLens' ref labels. The hue comes from the branch NAME, never from the graph
+   column, so it is stable across renders and two branches never trade colours. The
+   palette is the six semantic tokens every theme defines — the same one the lanes
+   use — so contrast holds in all nine themes without inventing a colour. */
+function _gitHue(name) {
+  const s = String(name || "");
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h % _GIT_COLORS;
+}
+/* The name a ref points at: `HEAD -> main` loses the decoration, and a remote twin
+   (`origin/main`) hashes like its local branch, so the two chips share one colour. */
+function _gitRefName(r) {
+  return String(r || "").replace(/^HEAD -> /, "").replace(/^(?:origin|upstream)\//, "");
+}
+/* The branch a `%D` ref list names — a tag (`tag: v1.0`) is not a branch. */
+function _gitRefBranch(refs) {
+  const names = (refs || []).map(_gitRefName).filter(n => n && !/^tag: /.test(n));
+  return names[0] || "";
+}
 /* Lane layout for the history — the GitLens reading the operator asked for: one
    column per LIVE branch, the first parent keeps its column, an extra parent (a
    merge) opens a NEW column and the row draws the curve down to it. Every key is
@@ -24507,6 +24671,10 @@ function _gitLanes(commits, maxLanes) {
 function _gitGraphRow(row, width, repo) {
   const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const col = j => Math.min(j, _GIT_COLORS - 1);
+  // The dot of a commit that CARRIES a branch takes that branch's colour, so the
+  // label and its anchor read as one object; every other dot keeps its lane colour.
+  const dotOwn = _gitRefBranch((row.c || {}).refs);
+  const dotCol = dotOwn ? _gitHue(dotOwn) : col(row.lane);
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
   row.up.forEach(j => {
@@ -24530,12 +24698,17 @@ function _gitGraphRow(row, width, repo) {
     svg += '<path class="gl gl-' + col(j) + '" d="M' + x1 + " 0 C" + x1 + " " + c1
       + " " + x2 + " " + c1 + " " + x2 + " " + mid + '"/>';
   });
-  svg += '<circle class="gd gd-' + col(row.lane) + '" cx="' + cx(row.lane) + '" cy="' + mid
+  svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
     + '" r="4"/></svg>';
   const c = row.c;
   const sel = GIT_STATE.sha === c.sha;
   const refs = (c.refs || []).slice(0, 2)
-    .map(r => '<span class="gitref">' + esc(String(r).replace(/^HEAD -> /, "")) + "</span>").join("");
+    .map(r => {
+      const name = String(r).replace(/^HEAD -> /, "");
+      const tag = /^tag: /.test(name);
+      return '<span class="gitref' + (tag ? "" : " brc br-" + _gitHue(_gitRefName(name)))
+        + '">' + esc(name) + "</span>";
+    }).join("");
   return '<div class="gitgrow' + (sel ? " sel" : "") + '" data-sha="'
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "")) + '">'
@@ -24617,6 +24790,16 @@ function _gitGraphHtml(g) {
       + '<span class="gitgsub">' + esc(t.subject || "") + "</span>"
       + '<span class="gitgmeta">' + esc(t.sha || "") + "</span></div>").join("");
   }
+  // 2026-12-02 (operator: "why the history is limited to a maximum? … if the user
+  // wants to load more"): a page is bounded, the HISTORY is not. `more` is the
+  // server's exact answer, so the button appears only when older commits exist.
+  const lg = (g.log || GIT_STATE.log) || {};
+  if (lg.more) {
+    html += '<button type="button" class="git-more" data-git-more="' + _attr(repo) + '"'
+      + ' aria-label="load the next page of this repository\'s history"'
+      + ' title="load the next page of this repository\'s history">load '
+      + _GIT_PAGE + " more commits</button>";
+  }
   return html + "</div>";
 }
 /* The commit HOVER CARD: the whole message (subject + body), its author, date,
@@ -24694,7 +24877,11 @@ function _gitTipShow(ev, row) {
   const short = (c && c.short) || (sha ? sha.slice(0, 7) : "");
   const rel = _gitRel(iso), abs = _gitAbs(iso);
   const refs = ((c && c.refs) || [])
-    .map(r => '<span class="gitref">' + esc(String(r).replace(/^HEAD -> /, "")) + "</span>").join("");
+    .map(r => {
+      const name = String(r).replace(/^HEAD -> /, "");
+      return '<span class="gitref' + (/^tag: /.test(name) ? ""
+        : " brc br-" + _gitHue(_gitRefName(name))) + '">' + esc(name) + "</span>";
+    }).join("");
   const when = rel
     ? rel + (abs ? ' <span class="gittip-abs">(' + esc(abs) + ")</span>" : "")
     : esc(abs);
@@ -24778,6 +24965,7 @@ function _gitWire(p) {
     b.onclick = ev => { ev.stopPropagation(); fn(b.dataset.repo, b); };
   });
   wire("[data-git-reload]", () => loadGit());
+  wire("[data-git-more]", repo => gitLoadMore(repo));
   wire("[data-git-sync]", repo => gitSyncChanges(repo));
   wire("[data-git-commit]", repo => gitCommit(repo));
   wire("[data-git-commitmenu]", (repo, b) => gitCommitMenu(b, repo));

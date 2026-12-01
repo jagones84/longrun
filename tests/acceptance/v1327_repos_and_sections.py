@@ -227,7 +227,7 @@ check("ui: one nested Graph block per repository",
       and '_gitSecHtml("graph", "Graph"' in ui
       and "graphBody" in ui)
 check("ui: each repository fetches ITS OWN history",
-      '_gitQFor(sid, g.path) + "&limit=40"' in ui
+      '_gitQFor(sid, g.path) + "&limit=" + _GIT_PAGE' in ui
       and '_gitQFor(sid, g.path))) || { tags: [] }' in ui)
 # The row carries Trae's overflow commands, and the verb icons cannot be crushed
 # into empty boxes by `#inspector button.ghost`'s padding.
@@ -291,6 +291,9 @@ const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_COLORS = 6;
 const GIT_STATE = { sha: null };
 function esc(s) { return String(s == null ? "" : s); }
 function _attr(s) { return esc(s); }
+eval(grab("_gitHue"));
+eval(grab("_gitRefName"));
+eval(grab("_gitRefBranch"));
 eval(grab("_gitLanes"));
 eval(grab("_gitGraphRow"));
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40),

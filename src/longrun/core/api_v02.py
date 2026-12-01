@@ -5872,13 +5872,18 @@ def git_diff(qs=None) -> dict:
 
 
 def git_log(qs=None) -> dict:
-    """GET /api/git/log?session=&repo=&limit= — the history window the graph draws."""
+    """GET /api/git/log?session=&repo=&limit=&skip= — the history window the graph draws.
+
+    `skip` walks OLDER commits: the page is still bounded by `repogit.MAX_LOG`, but
+    the answer carries `more`, so the panel's "load more" never lies.
+    """
     from longrun.core import repogit
     q = qs or {}
     target = _git_target(q.get("session"), q.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "commits": [], "error": target.get("error") or "not a git repository"}
-    return repogit.log(target["root"], limit=_int(q.get("limit"), repogit.MAX_LOG))
+    return repogit.log(target["root"], limit=_int(q.get("limit"), repogit.MAX_LOG),
+                       skip=_int(q.get("skip"), 0))
 
 
 def git_stage(body) -> dict:
