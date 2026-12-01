@@ -81,10 +81,17 @@ check("missing parent authority refuses the spawn",
       res.get("error"))
 
 # ---- 3. a live parent run bounds the child's effective grant ----------------
+SUB.load_cfg._cache = {
+    "roles": {
+        "researcher": {"tools": ["fs.read", "grep.search", "subagent"]},
+        "coder": {"brief": "unrestricted role"},
+    }
+}
+SUB.load_cfg._load_error = None
 api_v02.agent_run_v2 = lambda *a, **k: {"ok": True, "status": "done",
                                         "summary": "fake child", "trace": []}
 parent = api_v02.new_run("parent goal")
-parent.tool_allow = ["fs.read", "grep.search"]
+parent.tool_allow = ["fs.read", "grep.search", "subagent"]
 out = SUB.spawn("delegated", parent_run_id=parent.id, role="researcher")
 sid = out.get("subagent_id")
 check("spawn succeeds under a restricted parent", bool(sid), out)
@@ -94,7 +101,8 @@ if sid:
     child = api_v02.run_get(out["run_id"])
     allowed = getattr(child, "tool_allow", None)
     check("child cannot exceed the parent's grant",
-          isinstance(allowed, list) and set(allowed) <= {"fs.read", "grep.search"},
+          isinstance(allowed, list)
+          and set(allowed) <= {"fs.read", "grep.search", "subagent"},
           allowed)
     check("child grant is the intersection, not the role list",
           "shell.exec" not in (allowed or []), allowed)
@@ -115,7 +123,7 @@ if sid:
         g_allowed = getattr(gchild, "tool_allow", None)
         check("grandchild inherits the grandparent's bound, not the catalogue",
               isinstance(g_allowed, list)
-              and set(g_allowed) <= {"fs.read", "grep.search"}, g_allowed)
+              and set(g_allowed) <= {"fs.read", "grep.search", "subagent"}, g_allowed)
     else:
         check("grandchild spawn under a bound parent", False, out2.get("error"))
 

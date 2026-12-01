@@ -85,10 +85,23 @@ def load_cfg(reload=False):
                 data = yaml.safe_load(text)
             except Exception:  # noqa: BLE001
                 data = json.loads(text)
-            load_cfg._cache = data if isinstance(data, dict) else dict(DEFAULT_CFG)
-    except Exception:  # noqa: BLE001 — a missing/broken file falls back to defaults
+            if not isinstance(data, dict):
+                raise ValueError("subagents config must be an object")
+            load_cfg._cache = data
+            load_cfg._load_error = None
+    except Exception as exc:  # noqa: BLE001 — non-security readers still get defaults
+        load_cfg._load_error = exc
         load_cfg._cache = dict(DEFAULT_CFG)
     return load_cfg._cache
+
+
+def _load_cfg_for_scope():
+    """Load role policy without converting a config failure into no restrictions."""
+    cfg = load_cfg()
+    error = getattr(load_cfg, "_load_error", None)
+    if error is not None:
+        raise ValueError("subagents config unavailable: %s" % str(error)[:200])
+    return cfg
 
 
 def save_cfg(cfg):
@@ -104,6 +117,7 @@ def save_cfg(cfg):
     # falls back to `DEFAULT_CFG` on a broken file).
     write_text(CFG_PATH, text)
     load_cfg._cache = cfg
+    load_cfg._load_error = None
     return CFG_PATH
 
 
@@ -122,9 +136,16 @@ def default_steps():
     return max(1, n)
 
 
-def _role_spec(role):
+def _role_spec(role, strict=False):
     """The raw entry for a role: a bare brief (legacy) or `{brief, tools}` (I-1)."""
-    roles = load_cfg().get("roles") or {}
+    cfg = _load_cfg_for_scope() if strict else load_cfg()
+    roles = cfg.get("roles")
+    if roles is None:
+        roles = {}
+    if not isinstance(roles, dict):
+        if strict:
+            raise ValueError("subagents roles must be an object")
+        return None
     return roles.get(role or "")
 
 
@@ -142,8 +163,10 @@ def role_tools(role):
     `roles.<name>.tools` lists exact tool names ("fs.read") or whole namespaces
     ("fs", which admits every `fs.*` tool). An ABSENT key means no restriction —
     today's behaviour — so adding the key is the only thing that changes it.
+    Raises when role policy cannot be resolved; callers making authorization
+    decisions must not treat a broken config as an unrestricted role.
     """
-    spec = _role_spec(role)
+    spec = _role_spec(role, strict=True)
     if not isinstance(spec, dict) or "tools" not in spec:
         return None
     raw = spec.get("tools")
@@ -266,6 +289,7 @@ _SPAWN_COUNT_MAX_PARENTS = 4096
 # config. In-memory (the live process owns it); `purge_parent` clears it.
 _AUTH = {}        # run_id -> list[str] | None (None = unrestricted)
 _AUTH_MAX_RUNS = 4096
+_PARENT_ALLOW_UNSET = object()
 
 # JAG-533/SJ: a finished subagent used to live ONLY in the in-memory `_running`
 # dict, so a harness restart lost every result — the parent's `collect()` then
@@ -419,7 +443,7 @@ def depth_allowed(depth, max_depth=None):
 
 def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, depth=0,
           role=None, output_schema=None, acceptance_criteria=None, session=None,
-          parent_allow=None, chain=None):
+          parent_allow=_PARENT_ALLOW_UNSET, chain=None):
     """Spawn a subagent run and return its id.
 
     The subagent runs asynchronously in a background thread. Call
@@ -508,21 +532,47 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     # Fail-safe: a parent that is itself a subagent and whose grant is unknown
     # refuses to spawn, instead of silently inheriting the full catalog.
     _parent_depth = _DEPTH.get(parent_run_id) if parent_run_id else None
-    if parent_allow is None and parent_run_id:
-        # The live parent run is the authoritative source of its grant.
-        try:
-            _pst = api_v02.run_get(parent_run_id)
-        except Exception:  # noqa: BLE001
-            _pst = None
-        if _pst is not None and hasattr(_pst, "tool_allow"):
-            parent_allow = getattr(_pst, "tool_allow", None)
-    if parent_allow is None and parent_run_id:
-        _auth = _AUTH.get(parent_run_id)
-        parent_allow = _auth.get("allow") if isinstance(_auth, dict) else _auth
-    if parent_allow is None and _parent_depth is not None and int(_parent_depth) > 0:
+    _parent_scope_name = None
+    if parent_allow is _PARENT_ALLOW_UNSET:
+        parent_allow = None
+        if parent_run_id:
+            try:
+                _pst = api_v02.run_get(parent_run_id)
+            except Exception as exc:  # noqa: BLE001 — authority lookup must fail closed
+                return {"subagent_id": None, "run_id": None, "goal": goal,
+                        "error": "delegation authority unavailable: %s"
+                                 % str(exc)[:200]}
+            if _pst is not None and hasattr(_pst, "tool_allow"):
+                parent_allow = getattr(_pst, "tool_allow", None)
+                _parent_scope_name = getattr(_pst, "role", None)
+            elif parent_run_id in _AUTH:
+                _auth = _AUTH[parent_run_id]
+                parent_allow = (_auth.get("allow") if isinstance(_auth, dict)
+                                else _auth)
+            else:
+                try:
+                    parent_allow, _parent_scope_name = api_v02._session_scope(
+                        parent_run_id)
+                except Exception as exc:  # noqa: BLE001 — no scope means no delegation
+                    return {"subagent_id": None, "run_id": None, "goal": goal,
+                            "error": "delegation authority unavailable: %s"
+                                     % str(exc)[:200]}
+    if parent_allow is None and parent_run_id and _parent_depth is not None \
+            and int(_parent_depth) > 0:
         return {"subagent_id": None, "run_id": None, "goal": goal,
                 "error": "delegation authority unavailable (fail-closed)"}
-    effective, authority = bind_authority(parent_allow, role_tools(role))
+    if not registry.in_scope("subagent", parent_allow):
+        return {"subagent_id": None, "run_id": None, "goal": goal,
+                "error": ("role_scope:%s — this role may not call 'subagent' "
+                          "(allowed: %s)"
+                          % (_parent_scope_name or "?",
+                             ", ".join(parent_allow or ()) or "none"))}
+    try:
+        role_allow = role_tools(role) if role else None
+    except Exception as exc:  # noqa: BLE001 — an unknown child grant cannot widen authority
+        return {"subagent_id": None, "run_id": None, "goal": goal,
+                "error": "role scope unavailable: %s" % str(exc)[:200]}
+    effective, authority = bind_authority(parent_allow, role_allow)
     _path = list(chain or [])
     if parent_run_id and parent_run_id not in _path:
         _path.append(parent_run_id)
