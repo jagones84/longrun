@@ -1502,7 +1502,12 @@ def _looks_like_json_action(text):
     # the chat). A `<json>`-wrapped object is machine text whatever the footer looks
     # like: judge the INNER object (tags removed) — a mid-sentence mention, e.g. prose
     # that merely QUOTES the wrapper, still starts with prose and stays prose below.
-    _unwrapped = re.sub(r"</?\s*json\s*>", "", t, flags=re.I).strip()
+    #
+    # 2026-12-01 (session 5033e643711a, "Master"): the model drifted the wrapper NAME to
+    # `<action>{"action":"todo.write",…}</action>`, which this test did not know either —
+    # so it too was shipped as the answer and the turn stopped. Strip the tag of ANY
+    # single wrapper, not just `json`: the name is drift, the object inside is the call.
+    _unwrapped = re.sub(r"</?\s*[A-Za-z_][\w.:-]*\s*>", " ", t).strip()
     if _unwrapped != t and _unwrapped.startswith(("{", "[")):
         return ('"action"' in _unwrapped) or ('"tool"' in _unwrapped) \
             or ('"args"' in _unwrapped)
