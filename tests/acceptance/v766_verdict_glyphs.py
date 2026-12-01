@@ -122,9 +122,20 @@ check("C the keys list: set / missing",
 # the 🧩 literal and the app has no shared `ui.icon` vocabulary outside the tool card,
 # so a glyph swap would break a pin outside this round's scope. The ratchet keeps
 # forbidding the next one.
+# 2026-12-02: LOWERED 151 -> 124. The 🧱/🗺/📐/🧩/🔌 chrome group SHIPPED as drawn SVG
+# (a shared `uiIcon` / `iconHTML` vocabulary in the shell — the fix this block queued).
+# Removed 19 astral characters: 🧱 (menu, `/` palette, plugin rows, plugin chip), 🗺 (doc
+# header, palette, doc toasts), 📐 (spec icon), 🧩 (skills rows), 🔌 (member row). TWO
+# stay ON PURPOSE: the event-log lines "🗺 plan updated" / "🧩 task graph" are plain
+# text, not chrome, and a log line cannot carry an SVG. The ratchet now forbids 125.
 astral = [ch for ch in ui if ord(ch) >= 0x1F000]
-check("D1 the remaining emoji inventory does not grow (ratchet 151, 12 of them the"
-      " operator's 🏷 control)", len(astral) <= 151, "%d found" % len(astral))
+check("D1 the remaining emoji inventory does not grow (ratchet 124, the 🏷 control and"
+      " two log lines included)", len(astral) <= 124, "%d found" % len(astral))
+check("D3 the drawn-icon vocabulary exists and the chrome group uses it",
+      "function uiIcon(name) { return UI_ICON[name] || \"\"; }" in ui
+      and "function iconHTML(v) {" in ui
+      and 'icon: uiIcon("map")' in ui and 'icon: uiIcon("puzzle")' in ui
+      and 'iconHTML(icon)' in ui)
 check("D2 an error toast leads with the cross, not with a word",
       'toast("\u2715 " + r.error)' in ui
       and 'push("\u2715 blocked "' in ui

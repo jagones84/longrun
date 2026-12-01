@@ -49,7 +49,7 @@ def check(name, ok, detail=""):
 check("A1 the registry is declared once, keyed by id, with the built-in commands",
       "let SLASH_COMMANDS = [" in UI
       and '{ id: "goal", aliases: [], icon: "◎", kind: "goal", insert: "/goal ",' in UI
-      and '{ id: "skills", aliases: ["skill"], icon: "🧩", kind: "menu", menu: "skills", insert: "/",' in UI
+      and '{ id: "skills", aliases: ["skill"], icon: uiIcon("puzzle"), kind: "menu", menu: "skills", insert: "/",' in UI
       and '{ id: "compact", aliases: [], icon: "🗜", kind: "ui", insert: "",' in UI)
 check("A2 an id/alias index is built from that ONE table",
       "const SLASH_BY_ID = {};" in UI
@@ -127,8 +127,8 @@ check("F1 the composer chips read the registry (ONE table, one tooltip)",
       and "else if (_cmd) push(_cmd.icon, _cmd.id, _cmd.hint, false);" in UI)
 check("F2 the false chip tooltip is gone",
       "opens the Skills panel (pick from the / menu)" not in UI)
-check("F3 the + menu prints the canonical spelling",
-      '🧩 Skills…<span class="k">/skills</span>' in UI)
+check("F3 the + menu prints the canonical spelling with the drawn icon",
+      'data-a="skills">\' + uiIcon("puzzle") + \' Skills…<span class="k">/skills</span>' in UI)
 
 # ---- G: SL-6 — the skill reaches the agent, and one menu -------------------
 # The catalogue used to open `openPick(...)`: a MODAL, i.e. a second surface for a
@@ -144,7 +144,7 @@ check("G1 the skills command opens the SAME inline menu, no modal",
       "function openSkillMenu()" in UI and "openSkillPicker" not in UI
       and "openPick(\"🧩 Skill\"" not in UI)
 check("G2 /skills seeds the slash token and switches the menu to skills mode",
-      'id: "skills", aliases: ["skill"], icon: "🧩", kind: "menu", menu: "skills", insert: "/",' in UI
+      'id: "skills", aliases: ["skill"], icon: uiIcon("puzzle"), kind: "menu", menu: "skills", insert: "/",' in UI
       and "_slashSkillsOnly = true;" in UI)
 check("G3 skills mode lists the catalogue with no query (the submenu opener)",
       # 2026-11-29 (v1333): the same suppression now also covers plugins mode.
