@@ -427,7 +427,9 @@ TOOL_SCHEMAS = {
             "job.create — Create a team job (J<n>; not an in-chat Session Job SJ<n>): "
             "an AIM (a delegation brief — NOT the durable `/goal` objective) assigned to "
             "a coordinator agent and optional workers, with optional dependencies. It is "
-            "created NOT dispatched; use `job.dispatch` to run it. Scope: your own "
+            "created NOT dispatched; use `job.dispatch` to run it. If you name `agents`, "
+            "EXACTLY those workers run; if you name none, the coordinator's org team runs. "
+            "Scope: your own "
             "subtree; the one exception is naming another team's LEAD as `coordinator` "
             "with every worker inside that lead's subtree."
         ),
@@ -436,7 +438,7 @@ TOOL_SCHEMAS = {
             "aim": {"type": "string", "description": "The job's AIM (delegation brief), in plain language. `goal` is a legacy alias."},
             "goal": {"type": "string", "description": "Legacy alias of `aim` (older clients/models)."},
             "coordinator": {"type": "string", "description": "Coordinator agent ID/name (optional)."},
-            "agents": {"type": "array", "description": "Worker agent IDs/names (optional)."},
+            "agents": {"type": "array", "description": "Worker agent IDs/names. When you name workers, exactly those run; when omitted, the coordinator's org team runs."},
             "deps": {
                 "anyOf": [{"type": "array"}, {"type": "object"}],
                 "description": "Worker dependencies: the map {agent: [agents]} "
@@ -1799,7 +1801,8 @@ def delegation_section(sess):
         "for its own subtree.\n"
         "- `job.create {aim, agents?, coordinator?, deps?, blocked_by?}` — CREATE a "
         "job (it does not run until you dispatch it). `aim` is the delegation brief; "
-        "`agents` defaults to your subtree and `coordinator` to you.\n"
+        "name `agents` to run EXACTLY those workers, or omit it and your whole subtree "
+        "runs (`coordinator` defaults to you).\n"
         "- `job.dispatch {job}` — run it in dependency waves (this spends real model "
         "calls). `job.wake` releases YOUR blocked jobs whose blockers finished.\n"
         "- `job.get {job}` · `job.list` — read them. `job.update {job, …}` edits one "
@@ -2598,11 +2601,17 @@ def _job_create(args, caller=None):
             return _scope_denied(
                 "job.create", "agents outside %s: %s (yours: %s)"
                 % (where, ", ".join(outside[:6]), ", ".join(sorted(scope)[:12])))
-    if coordinator:
-        # v629.1: the TEAM is org-driven for the tool too. The panel derives it
-        # from the assignee; a tool-created job used to keep only the hand-listed
-        # agents, so its subjobs never nested past one level. Same helper, no
-        # second derivation — the coordinator's org subtree joins the list.
+    if coordinator and not workers:
+        # v1478: the TEAM is derived from the coordinator's ORG SUBTREE **only when
+        # the caller named NO worker**. When the caller names workers, that list IS
+        # the team — a `job.create {agents:["A50"]}` runs A50 alone, exactly like the
+        # CLI/API path (which honours an explicit `agents` list) and like Paperclip's
+        # single-assignee precision (doc/TASKS.md §Assignees: multi-agent work = one
+        # sub-issue per agent). The Jobs PANEL still derives the team because it sends
+        # only `assignee` (no `agents`), so panel and tool stay ONE derivation.
+        # v629.1 had unconditionally unioned the subtree, so an explicit list could
+        # never NARROW — a "job for one worker" billed the whole subtree (A54 live:
+        # 3 probes → ~2M tokens). One helper (`jobs_mod.org_agents`), no second walker.
         try:
             for _aid in jobs_mod.org_agents(coordinator):
                 if _aid and _aid not in workers:
