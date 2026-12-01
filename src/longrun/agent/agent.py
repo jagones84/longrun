@@ -1346,6 +1346,28 @@ def _looks_like_tool_markup(text):
     return is_tool_markup(text)
 
 
+def _tool_call_envelope_body(text):
+    """Inner body of a bare `<tool_call>…</tool_call>` envelope, else None.
+
+    Some models (DeepSeek's own tool-call format, and glm-5.3-flash drifting)
+    wrap the call in the `<tool_call>` envelope with NEITHER `<function=>` NOR
+    `<arg_key>` inside — a shape `_tool_markup_action` (needs `<function=>`)
+    rejects and `_argkv_action` (needs `<arg_value>`) does not own. Live
+    2026-12-01 (session c712b83b0f68): the valid
+    `<tool_call>{"action":"tool","tool":"fs.read","args":{"path":"hello.txt"}}</tool_call>`
+    was not parsed as an action, was stored and shown as the model's final ANSWER,
+    then rejected as illegal ("your final answer was REJECTED … TASK LIST still has
+    3 open step(s)") — the call was dropped. Unwrapping the envelope routes the
+    inner call back through the normal parsers instead of bouncing the turn.
+    """
+    m = re.search(r"<tool_call\b[^>]*>(.*?)</tool_call\s*>", str(text or ""),
+                  re.I | re.S)
+    if not m:
+        return None
+    body = m.group(1).strip()
+    return body or None
+
+
 def _known_tool_name(name):
     """True when `name` is a built-in tool in the live catalogue.
 
@@ -1432,6 +1454,11 @@ def _looks_like_json_action(text):
     model's native DSML/Hermes markup — machine text never shown as a chat reply."""
     t = (text or "").strip()
     if _looks_like_dsml(t) or _looks_like_tool_markup(t):
+        return True
+    # 2026-12-01: a call wrapped in the bare `<tool_call>…</tool_call>` envelope
+    # (no `<function=>`/`<arg_key>`) is machine text too — it must never be
+    # painted as the model's prose answer (session c712b83b0f68).
+    if _tool_call_envelope_body(t):
         return True
     if "<arg_value>" in t and "</arg_key>" in t:
         return True
@@ -5663,6 +5690,15 @@ def _extract_action(answer):
         return _normalize_action(kv)
     if _looks_like_tool_markup(answer):
         return _normalize_action(_tool_markup_action(answer))
+    # 2026-12-01: a call wrapped in the bare `<tool_call>…</tool_call>` envelope
+    # (no `<function=>`, no `<arg_key>` — DeepSeek's native shape). Unwrap it and
+    # re-parse the inner body; otherwise the whole call is dropped (session
+    # c712b83b0f68).
+    _env = _tool_call_envelope_body(answer)
+    if _env:
+        _inner = _extract_action(_env)
+        if _inner:
+            return _inner
     tagged = _tagged_action(answer)
     if tagged:
         return _normalize_action(tagged)
