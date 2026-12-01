@@ -10,13 +10,19 @@ Transport-agnostic: `handle(message, api)` takes a JSON-RPC 2.0 message and an
 MCP tools exposed: longrun_status, longrun_chat, longrun_plan,
 longrun_tasks, longrun_turn, longrun_feed, longrun_tools,
 longrun_approvals + Sperimentale tools (memory, subagent, meta, blackboard,
-acp, swarm) + v0.3 tools (checkpoint, context, routing).
+acp, swarm) + v0.3 tools (checkpoint, context, routing)
++ the Code Mode facade (longrun_search, longrun_code — see mcp_codemode).
+
+The Code Mode facade is a Cloudflare-style call shape: `LONGRUN_MCP_CODEMODE` =
+`on` (default; facade + named tools) | `only` (just the two) | `off` (named only).
 """
 
 import json
 import os
 import urllib.error
 import urllib.request
+
+from longrun.interop import mcp_codemode
 
 PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -172,6 +178,11 @@ MCP_TOOLS = [
     },
 ]
 
+# Cloudflare-style Code Mode facade: two tools instead of ~20. See `mcp_codemode`
+# and the `LONGRUN_MCP_CODEMODE` switch (`on` | `only` | `off`).
+MCP_TOOLS.append(mcp_codemode.SEARCH_TOOL)
+MCP_TOOLS.append(mcp_codemode.CODE_TOOL)
+
 
 def _ok(msg_id, result):
     return {"jsonrpc": "2.0", "id": msg_id, "result": result}
@@ -223,6 +234,18 @@ def call_tool(name, args, api):
         return _context_call(a)
     if name == "longrun_routing":
         return _routing_call(a)
+    # ---- Code Mode facade (Cloudflare) ----
+    if name == "longrun_search":
+        return _text(mcp_codemode.search(a.get("query", ""), a.get("limit", 20)))
+    if name == "longrun_code":
+        if not a.get("code"):
+            return _error_text("code is required")
+        out = mcp_codemode.run_code(a["code"], base=getattr(api, "base", None),
+                                    token=getattr(api, "token", None),
+                                    timeout_secs=a.get("timeout_secs"))
+        if not out.get("ok"):
+            return _error_text(out.get("error") or "code failed")
+        return _text(out.get("stdout", ""))
     return _error_text("unknown tool %r" % name)
 
 
@@ -393,12 +416,18 @@ def handle(msg, api):
                              "subagent delegation (longrun_subagent), meta-harness "
                              "self-improvement (longrun_meta), swarm blackboard "
                              "(longrun_blackboard), ACP (longrun_acp), "
-                             "and swarm coordination (longrun_swarm)."),
+                             "and swarm coordination (longrun_swarm).\n\n"
+                             "Code mode: instead of many tool round-trips, use "
+                             "longrun_search to find names/args, then longrun_code to run "
+                             "one script that composes several calls — only its stdout "
+                             "returns."),
         })
     if method == "ping":
         return _ok(msg_id, {})
     if method == "tools/list":
-        tools_out = list(MCP_TOOLS)
+        _mode = mcp_codemode.current_mode()
+        tools_out = [t for t in MCP_TOOLS
+                     if mcp_codemode.keep_tool(t.get("name", ""), _mode)]
         try:
             from longrun.core import matrix as _mtx
             extra = _mtx.call_hook("interop", "extra_mcp_tools", default=[])

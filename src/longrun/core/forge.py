@@ -4307,6 +4307,24 @@ def cmd_mcp(args):
         for t in tl.get("result", {}).get("tools", []):
             print(" -", t["name"], "::", t["description"][:70])
         return
+    if action == "search":
+        out = req(*_route("mcp"), {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                   "params": {"name": "longrun_search",
+                                              "arguments": {"query": args.value or ""}}})
+        print(json.dumps(out.get("result", {}), indent=2, ensure_ascii=False))
+        return
+    if action == "code":
+        if not getattr(args, "value", None):
+            print("usage: forge.py mcp code '<python>'", file=sys.stderr); sys.exit(2)
+        out = req(*_route("mcp"), {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                                   "params": {"name": "longrun_code",
+                                              "arguments": {"code": args.value}}})
+        res = out.get("result", {}) or {}
+        for part in res.get("content", []):
+            print(part.get("text", ""))
+        if res.get("isError"):
+            sys.exit(1)
+        return
     if action == "ls":
         print(json.dumps(req(*_route("api_mcp_clients")), indent=2, ensure_ascii=False))
         return
@@ -6189,7 +6207,7 @@ def _build_parser():
     p = sub.add_parser("control"); p.add_argument("action", choices=["pause", "resume", "abort"]); \
         p.add_argument("run"); p.set_defaults(fn=cmd_control)
     sub.add_parser("sandbox").set_defaults(fn=cmd_sandbox)
-    p = sub.add_parser("mcp"); p.add_argument("action", nargs="?", default="tools", choices=["tools", "ls", "add", "remove", "reload", "local-file"]); \
+    p = sub.add_parser("mcp"); p.add_argument("action", nargs="?", default="tools", choices=["tools", "search", "code", "ls", "add", "remove", "reload", "local-file"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--json"); p.set_defaults(fn=cmd_mcp)
     p = sub.add_parser("market"); p.add_argument("action", nargs="?", default="ls",
         choices=["ls", "sources", "status", "sync", "remote", "import", "install", "installed",
