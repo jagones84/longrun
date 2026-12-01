@@ -617,20 +617,30 @@ def commit_scope(repo):
 
 # ------------------------------------------------------------------------ log
 
-def log(repo, limit=MAX_LOG):
-    """The last `limit` commits with their parents and their FULL message.
+def log(repo, limit=MAX_LOG, skip=0):
+    """The last `limit` commits after `skip`, with their parents and FULL message.
 
     `body` is the rest of the message after the subject (`%b`): the panel's hover
     card shows what a commit actually says, not only its first line. A record ends
     with `\\x1e` because a multi-line body cannot be parsed line by line.
+
+    2026-12-02 (operator: "why the history is limited to a maximum? … if the user
+    wants to load more"): the page stays bounded (`MAX_LOG`), but it is no longer a
+    dead end — `skip` walks older commits and `more` says whether another page
+    exists. `n + 1` is read and the extra row dropped, so `more` is EXACT (a page
+    that happens to end on the last commit does not offer an empty next page).
     """
     n = max(1, min(_int(limit, MAX_LOG) or MAX_LOG, MAX_LOG))
-    r = _run(repo, ["log", "-n", str(n), "--date-order",
-                    "--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%aI%x1f%s%x1f%D%x1f%b%x1e"])
+    s = max(0, _int(skip, 0))
+    argv = ["log", "-n", str(n + 1), "--date-order"]
+    if s:
+        argv += ["--skip", str(s)]
+    argv.append("--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%aI%x1f%s%x1f%D%x1f%b%x1e")
+    r = _run(repo, argv)
     if not r["ok"]:
         text = (r["err"] or "") + (r["out"] or "")
         if "does not have any commits" in text or "unknown revision" in text:
-            return {"ok": True, "commits": [], "empty": True}
+            return {"ok": True, "commits": [], "empty": True, "skip": s, "more": False}
         return {"ok": False, "commits": [], "error": r["err"] or "git log failed"}
     commits = []
     for rec in (r["out"] or "").split("\x1e"):
@@ -646,7 +656,8 @@ def log(repo, limit=MAX_LOG):
             "refs": [t.strip() for t in refs.split(",") if t.strip()],
             "body": body[:2000],
         })
-    return {"ok": True, "commits": commits}
+    more = len(commits) > n
+    return {"ok": True, "commits": commits[:n], "skip": s, "more": more}
 
 
 # --------------------------------------------------------------------- writes
