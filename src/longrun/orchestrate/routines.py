@@ -528,7 +528,9 @@ class RoutineRegistry:
 
 
 REGISTRY = RoutineRegistry()
-_SCHED = {"thread": None}
+# v1455: `stop` is the cooperative stop signal for the heartbeat; the loop waits on
+# it (not `time.sleep`) so a shutdown wakes it immediately instead of after a tick.
+_SCHED = {"thread": None, "stop": None}
 
 
 def _report(ok, error=""):
@@ -554,17 +556,44 @@ def start_scheduler(interval=DEFAULT_TICK):
     if _SCHED["thread"] and _SCHED["thread"].is_alive():
         return _SCHED["thread"]
 
+    stop = threading.Event()
+    _SCHED["stop"] = stop
+
     def loop():
-        while True:
+        # v1455: wait on the stop event, but still tick on the cadence.
+        while not stop.is_set():
             try:
                 REGISTRY.tick()
                 _report(True)
             except Exception as exc:  # noqa: BLE001 — the heartbeat never dies
                 _report(False, "tick: %s" % exc)
-            time.sleep(max(5, int(interval)))
+            stop.wait(max(5, int(interval)))
 
     t = threading.Thread(target=loop, daemon=True, name="routines")
     _SCHED["thread"] = t
     t.start()
+    try:  # v1455: register the cooperative stopper with the shutdown owner.
+        from longrun.core import shutdown as _shutdown
+        _shutdown.register("routines.scheduler", stop_scheduler)
+    except Exception:  # noqa: BLE001 — registration is best-effort
+        pass
     return t
+
+
+def stop_scheduler(timeout=5.0):
+    """Cooperatively stop the heartbeat thread and join it within `timeout`.
+
+    Returns True when the thread is gone (or was never started). Called by the
+    service shutdown owner (`core/shutdown.run_all`).
+    """
+    stop = _SCHED.get("stop")
+    if stop is None:
+        return True
+    stop.set()
+    t = _SCHED.get("thread")
+    if t and t.is_alive():
+        t.join(timeout=max(0.1, float(timeout)))
+        return not t.is_alive()
+    return True
+
 
