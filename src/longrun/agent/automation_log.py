@@ -29,6 +29,7 @@ import os
 import time
 
 from longrun.util import paths
+from longrun.util.fswrite import write_text  # v1438: atomic ledger compact
 
 LEDGER_DIR = os.path.join(paths.DATA_DIR, "automation")
 LEDGER_FILE = os.environ.get("LONGRUN_AUTOMATION_LEDGER") or os.path.join(
@@ -183,9 +184,11 @@ def _compact(rows):
             keep = keep[n:]
             break
     try:
-        with open(LEDGER_FILE, "w", encoding="utf-8") as f:
-            for r in keep:
-                f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
+        body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n"
+                       for r in keep)
+        # v1438: rewrite ATOMICALLY — a crash mid-compact must not truncate the
+        # automation ledger (the only record of what a stateless run wrote).
+        write_text(LEDGER_FILE, body)
     except OSError:
         pass
 
