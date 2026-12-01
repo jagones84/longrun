@@ -579,6 +579,8 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `goal start --session SID --objective "…"` | `POST /api/goal {action:start}` |
 | `goal pause SID` / `goal resume SID` / `goal delete SID` | `POST /api/goal {action:pause\|resume\|delete}` |
 | `goal edit SID --objective "…"` / `goal verify SID [--model M] [--judge J]` | `POST /api/goal {action:edit\|verify}` |
+| `costs [show\|refresh\|reset] [--session SID] [--tail N]` | `GET /api/costs?session=`, `POST /api/costs/refresh\|reset` (the Cost panel's twin) |
+| `artifacts [--session SID] [--kind K] [--q TEXT] [--scope journal\|workspace\|sessions] [--limit N]` | `GET /api/artifacts` (the MyArtifacts page's twin) |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -841,6 +843,10 @@ are aliases of the same verbs.
 | DELETE | `/api/roles?session=` | `roles reset` |
 | GET | `/api/goal?session=` | `goal show` |
 | POST | `/api/goal` | `goal start` / `pause` / `resume` / `edit` / `verify` / `delete` |
+| GET | `/api/costs?session=` | `costs show` |
+| POST | `/api/costs/refresh` | `costs refresh` |
+| POST | `/api/costs/reset` | `costs reset` |
+| GET | `/api/artifacts?session=` | `artifacts` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |

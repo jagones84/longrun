@@ -57,6 +57,8 @@ Usage:
   python3 forge.py roles show|set|clear|reset --session SID_OR_AX
   python3 forge.py goal show --session SID_OR_AX | goal start --session SID --objective "…"
                           | goal pause|resume|edit|verify|delete --session SID [--note/--model/--judge]
+  python3 forge.py costs [show|refresh|reset] [--session SID] [--tail N]
+  python3 forge.py artifacts [--session SID] [--kind K] [--q TEXT] [--scope journal|workspace|sessions] [--limit N]
   python3 forge.py telegram status|setup <token>|pair <code>|unpair [chat-id]|reconnect|logout
   python3 forge.py index [status|build|search] | knowledge [status|notebooks|create|add|search|discover|import|research]
                           | research [ls|set|active] | embedding [models|active|set|add|remove|costs|cost-test]
@@ -449,6 +451,8 @@ ROUTES = {
     "api_codebase_status":          ("GET", "/api/codebase/status"),
     "api_context_compact":          ("POST", "/api/context/compact"),
     "api_context_preview":          ("POST", "/api/context/preview"),
+    "api_costs_refresh":            ("POST", "/api/costs/refresh"),
+    "api_costs_reset":              ("POST", "/api/costs/reset"),
     "api_embedding_active":         ("GET", "/api/embedding/active"),
     "api_embedding_active_post":    ("POST", "/api/embedding/active"),
     "api_embedding_costs":          ("GET", "/api/embedding/costs"),
@@ -5454,6 +5458,47 @@ def cmd_goal(args):
     print(json.dumps(req(*_route("api_goal_post"), body), indent=2, ensure_ascii=False))
 
 
+def cmd_costs(args):
+    """The session cost ledger + its totals — the Cost panel's twin (JAG-355).
+
+    v1462: `GET/POST /api/costs*` drives the WebUI Cost panel, but the CLI had no verb
+    for it, so spend was only visible in the browser.
+    """
+    if args.action == "show":
+        qs = "tail=%d" % int(getattr(args, "tail", 60) or 60)
+        if getattr(args, "session", None):
+            qs += "&session=" + _q(_resolve_session(args.session))
+        print(json.dumps(req("GET", "/api/costs?" + qs), indent=2, ensure_ascii=False))
+    elif args.action == "refresh":
+        # Refreshes the cloud price cache + official provider table (no session).
+        print(json.dumps(req(*_route("api_costs_refresh"), {}), indent=2, ensure_ascii=False))
+    elif args.action == "reset":
+        body = {}
+        if getattr(args, "session", None):
+            body["session"] = _resolve_session(args.session)
+        print(json.dumps(req(*_route("api_costs_reset"), body), indent=2, ensure_ascii=False))
+
+
+def cmd_artifacts(args):
+    """MyArtifacts: the files the harness produced — the MyArtifacts page's twin.
+
+    v1462: `GET /api/artifacts` backs the WebUI MyArtifacts page (three scopes), but the
+    CLI had no verb for it, so "what did the agents write" needed a browser.
+    """
+    parts = []
+    if getattr(args, "session", None):
+        parts.append("session=" + _q(_resolve_session(args.session)))
+    for key, val in (("kind", getattr(args, "kind", None)), ("q", getattr(args, "q", None)),
+                     ("scope", getattr(args, "scope", None)),
+                     ("workspace", getattr(args, "workspace", None))):
+        if val:
+            parts.append("%s=%s" % (key, _q(val)))
+    if getattr(args, "limit", None):
+        parts.append("limit=%d" % args.limit)
+    print(json.dumps(req("GET", "/api/artifacts" + (("?" + "&".join(parts)) if parts else "")),
+                     indent=2, ensure_ascii=False))
+
+
 def cmd_agents(args):
     if args.action == "ls":
         out = req(*_route("api_agents_tree"))
@@ -6552,6 +6597,14 @@ def _build_parser():
         p.add_argument("--objective", help="the goal text (start/edit)"); p.add_argument("--note", help="pause note"); \
         p.add_argument("--model", help="model for resume/verify"); p.add_argument("--judge", help="judge model for verify"); \
         p.set_defaults(fn=cmd_goal)
+    p = sub.add_parser("costs"); p.add_argument("action", nargs="?", default="show", choices=["show", "refresh", "reset"]); \
+        p.add_argument("--session", help="session id or agent id (AX)"); p.add_argument("--tail", type=int, default=60, help="recent calls to list"); \
+        p.set_defaults(fn=cmd_costs)
+    p = sub.add_parser("artifacts"); \
+        p.add_argument("--session"); p.add_argument("--kind"); p.add_argument("--q"); \
+        p.add_argument("--scope", choices=["journal", "workspace", "sessions"]); \
+        p.add_argument("--workspace"); p.add_argument("--limit", type=int); \
+        p.set_defaults(fn=cmd_artifacts)
     p = sub.add_parser("agents"); p.add_argument("action", choices=["ls", "new", "set", "rm"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)
