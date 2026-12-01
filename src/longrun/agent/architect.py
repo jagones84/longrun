@@ -1819,6 +1819,17 @@ def delegation_section(sess):
         "worker inside that lead's subtree — you keep the job (`assigned_by`), so you "
         "can still get, dispatch and delete it; a bare member is refused.\n"
         "- Available verbs now: %s.\n"
+        # 2026-12-01 (session 777378644e9c, "Studio Director"): a boss asked to reset
+        # its team read `agents.json` with a shell script because NOTHING told it that
+        # the org-read tools exist. `agent.list` is read-only ("everyone") but was named
+        # only to the Architect, so a coordinator never learned it. Name them HERE, in
+        # the section that already lists the team and the `job.*` verbs.
+        "- YOUR TEAM, GROUND TRUTH (read-only, available to EVERY session — no grant): "
+        "`agent.list` → the live org tree, every agent with its id, role, manager and "
+        "SESSION id; `agent.get {agent}` → one record; `team.list`/`team.get` → teams. "
+        "To RESET a teammate's chat use `sessions.reset {session:\"<A-id>\"}` — your "
+        "reporting line may reset its own subtree (irreversible); one call per teammate, "
+        "batch them in ONE turn.\n"
         % (len(reports), shown or "none", ", ".join("`%s`" % t for t in sorted(tools)))
     )
 
