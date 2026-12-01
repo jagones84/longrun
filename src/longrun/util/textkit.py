@@ -290,8 +290,15 @@ def _iter_json_spans(text):
 #: None and the harness persisted/streamed the raw envelope as the turn's final
 #: answer (three todo.update calls were swallowed the same way, so the harness
 #: kept rejecting an answer it thought had never closed its steps).
+#:
+#: 2026-12-01 (session architect, again): the SAME drift one glyph further — the
+#: model emitted the closing tag TWICE (`…}\n</json>\n</json>`), and a single
+#: optional `</json>` could not consume the second one, so `_TAIL_ONLY` failed and
+#: the action was invisible again: the final `agent.get` was never executed and the
+#: turn stopped on a bare harness note. The footer is therefore REPEATED (`*`), and
+#: the empty `</json>` pair `<json></json>` is matched by the same `*` (zero).
 _TAIL_ONLY = re.compile(
-    r"^\s*(?:</\s*json\s*>\s*)?(?:```[ \t]*)?[.,;:!?]*\s*$", re.I)
+    r"^\s*(?:</\s*json\s*>\s*)*(?:```[ \t]*)?[.,;:!?]*\s*$", re.I)
 
 
 def tail_json_spans(text):
