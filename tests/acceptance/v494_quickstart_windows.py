@@ -136,6 +136,12 @@ check("D2 skills are optional, installed from ZIP, and stored in skills/local",
 check("E1 systemd and interactive setup use the same repo .env token source",
       "EnvironmentFile=-%h/Repositories/MyRepos/longrun/.env" in SERVICE
       and "EnvironmentFile=-%h/.config/longrun/env" not in SERVICE)
+# E2 (2026-12-02): the service must read the bearer from the EnvironmentFile, never as
+# `--token <value>` on the ExecStart line — an argv token is exposed to every local
+# `ps`/`/proc/<pid>/cmdline` (the diagnostics check `auth.token_on_cmdline` reports it).
+_exec_start = next((ln for ln in SERVICE.splitlines() if ln.startswith("ExecStart=")), "")
+check("E2 the service ExecStart keeps the bearer OFF the command line",
+      "--token" not in _exec_start, _exec_start)
 
 print("---")
 print("%d/%d PASS" % (sum(results), len(results)))
