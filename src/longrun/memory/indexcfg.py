@@ -10,6 +10,7 @@ import threading
 
 from longrun.util import paths
 from longrun.util.dataio import dump_yaml as _yaml_dump, load_yaml
+from longrun.util.fswrite import write_text  # v1441: atomic settings overlay
 
 LOCK = threading.RLock()
 
@@ -127,8 +128,10 @@ def save_config(patch):
                 else:
                     cur[k] = v
         os.makedirs(os.path.dirname(OVERLAY_PATH), exist_ok=True)
-        with open(OVERLAY_PATH, "w", encoding="utf-8") as f:
-            f.write(_yaml_dump(cur))
+        # v1441: atomic (temp + os.replace). This overlay is the operator's index
+        # SETTINGS delta, not a cache — a truncated in-place write makes
+        # load_config fall back to the defaults, silently reverting them.
+        write_text(OVERLAY_PATH, _yaml_dump(cur))
         return load_config()
 
 

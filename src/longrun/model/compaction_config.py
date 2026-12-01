@@ -14,6 +14,8 @@ import os
 import time
 import threading
 
+from longrun.util.fswrite import write_text  # v1441: atomic settings overlay
+
 try:
     import yaml  # PyYAML — already a dependency
 except ImportError:                # pragma: no cover — bare-bones fallback
@@ -278,13 +280,16 @@ def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None):
             summ["instruction"] = txt[:200000]
     payload = {"compaction": merged}
     with _LOCK:
-        with open(_LOCAL_PATH, "w", encoding="utf-8") as f:
-            if yaml is not None:
-                yaml.safe_dump(payload, f, sort_keys=False, allow_unicode=True)
-            else:  # pragma: no cover — minimal install without PyYAML
-                f.write("compaction:\n"
-                        "  trigger_pct: %s\n  target_pct: %s\n  keep_recent: %s\n"
-                        % (trig, targ, keep))
+        if yaml is not None:
+            body = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
+        else:  # pragma: no cover — minimal install without PyYAML
+            body = ("compaction:\n"
+                    "  trigger_pct: %s\n  target_pct: %s\n  keep_recent: %s\n"
+                    % (trig, targ, keep))
+        # v1441: atomic (temp + os.replace). This overlay is the operator's
+        # compaction SETTINGS, not a cache — a truncated in-place write silently
+        # reverts them to the shipped defaults on the next load.
+        write_text(_LOCAL_PATH, body)
         _CACHE["mtime"] = None
         _CACHE["data"] = None
     return load(force=True)
