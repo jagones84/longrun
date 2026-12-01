@@ -595,6 +595,8 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `git switch --name B [--create] [--session SID] [--repo ROOT]` | `POST /api/git/switch {name, create?}` |
 | `git fetch\|pull\|sync [--session SID] [--repo ROOT]` | `POST /api/git/fetch\|pull\|sync` |
 | `git push [--set-upstream] [--session SID] [--repo ROOT]` | `POST /api/git/push {set_upstream?}` |
+| `workspace show [--session SID]` | `GET /api/workspace` (the resolved folder + the global default) |
+| `workspace set PATH [--session SID]` | `POST /api/workspace {path}` (with `--session`: link to it; without: the global default) |
 
 `jobs …` is the **team-job** surface (`J<n>`, `data/jobs.json`). In-chat Session Jobs
 (`SJ<n>`) are a different object: read them with `self.sj` or
@@ -878,6 +880,8 @@ are aliases of the same verbs.
 | POST | `/api/git/pull` | `git pull` |
 | POST | `/api/git/push` | `git push` |
 | POST | `/api/git/sync` | `git sync` |
+| GET | `/api/workspace?session=` | `workspace show` |
+| POST | `/api/workspace` | `workspace set` |
 | GET | `/api/market/catalog` | `market ls` |
 | GET | `/api/market/sources` | `market sources` |
 | GET | `/api/market/sync/status` | `market status` |
