@@ -5799,7 +5799,7 @@ def cmd_edits(args):
 def cmd_diagnostics(args):
     """The config health report — the Settings → Diagnostics panel's twin.
 
-    v1469: `GET /api/diagnostics` backs the WebUI Settings → Diagnostics view (config
+    v1470: `GET /api/diagnostics` backs the WebUI Settings → Diagnostics view (config
     errors/warnings, missing keys, stale paths, unreadable files) — the same report the
     agent `self` tool's `diagnostics` action returns — but the operator had no CLI verb.
     The per-paper taxonomy checker that used to own the name `diagnostics` is renamed
