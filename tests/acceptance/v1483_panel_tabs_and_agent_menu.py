@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""v1483 — the Control window: tabs pinned left, the agent menu reaches the other
+sheets, and the ONE selection is visible on every sheet you open.
+
+Operator, 2026-12-02:
+
+  *"job, org etcetera tabs in panel shall be left side otherwise change positions
+    because what's on left pushes them ... organize better"*
+  *"still selecting sessions, AGENT panel, some agents doesnt align other sheets to
+    that agent, org, constellation (map)"*
+  *"the dot menu in the AGENT panel doesnt allow to go to map ... integrate best that
+    panel"*
+
+Contract:
+  A) the hosted window's tab strip is the FIRST thing in its header — the panel name
+     is visually hidden (aria only) and the scope text comes AFTER the tabs, so a
+     longer session title can never shift them;
+  B) the Agents row's ⋮ carries the SAME gather verbs as every other object
+     ("show in Org chart" / "show in Map"), wired through the app (which owns the
+     panel switch);
+  C) opening a sheet re-applies the app's selection to it: Org centres the node, Map
+     focuses that agent; and the host's chat-session seed never overrides the row the
+     operator clicked (only an explicit "show in organigram" forces);
+  D) a click anywhere on an agent row selects (before this only the A-id cell did).
+
+Deterministic: static contract on the two files. No server, model or network.
+Run: python3 tests/acceptance/v1483_panel_tabs_and_agent_menu.py
+"""
+import os
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+UI = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+ORBIT = open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"),
+             encoding="utf-8").read()
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
+
+
+# ---- A: tabs pinned left in the hosted window --------------------------------
+_head = UI.split('class="pv-head"')[1].split("</div>")[0]
+check("A1 the tab strip comes before the scope text in the header",
+      _head.find('class="pv-tabs"') != -1
+      and _head.find('class="pv-tabs"') < _head.find('id="pvScope"'))
+check("A2 the panel name is visually hidden (aria only), so it cannot push the tabs",
+      '<b id="pvTitle" class="pv-srtitle">' in UI
+      and "#panelView .pv-srtitle { position: absolute; width: 1px; height: 1px;" in UI)
+check("A3 the tabs neither grow nor shrink (fixed left edge)",
+      "#panelView .pv-tabs { display: inline-flex; align-items: center; gap: 2px; min-width: 0;\n    flex: 0 0 auto; }" in UI)
+
+# ---- B: the Agents ⋮ reaches the other sheets --------------------------------
+check("B1 the row menu carries the gather verbs",
+      'data-amenu="org">\\u25c6 show in Org chart' in ORBIT
+      and 'data-amenu="const">\\u25c6 show in Map' in ORBIT)
+check("B2 the verbs are wired through the app (one navigation path)",
+      "if (this.onShowOrg) this.onShowOrg(a);" in ORBIT
+      and "if (this.onShowConst) this.onShowConst(a);" in ORBIT
+      and "this.agents.onShowOrg = (a) => {" in ORBIT
+      and "this.agents.onShowConst = (a) => {" in ORBIT)
+check("B3 show-in-Map switches the panel and focuses that agent",
+      'this.applyView("const"); try { this.tac.selectSession(a.session); }' in ORBIT)
+
+# ---- C: the selection is visible on whatever sheet opens ---------------------
+check("C1 applyView re-applies the selection (Org centres, Map focuses)",
+      'const _sel = (this.agents && this.agents.focusSid) || "";' in ORBIT
+      and 'if (show.includes("org") && this.org) { try { this.org.selectNode(_sel, true); }' in ORBIT
+      and 'if (show.includes("const") && this.tac' in ORBIT)
+check("C2 the host's chat-session seed only fills an EMPTY selection",
+      "if (d.force || !(app.agents && app.agents.focusSid)) app.focusAgentSession(d.session);" in ORBIT)
+check("C3 an explicit 'show in organigram' forces its target",
+      'type: "longrun-focus-agent", session: sid, force: true' in UI)
+
+# ---- D: clicking the row selects --------------------------------------------
+check("D1 a click anywhere on an agent row selects that agent",
+      'body.querySelectorAll("tr[data-sid]").forEach(tr => {\n      tr.onclick = (ev) => {' in ORBIT
+      and "this.focusAgent(tr.dataset.sid, true);" in ORBIT)
+
+print("---")
+print("v1483: %d/%d PASS" % (sum(results), len(results)))
+raise SystemExit(0 if all(results) else 1)

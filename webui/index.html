@@ -1713,9 +1713,17 @@
      resized; a drag on a button/tab still clicks that control. */
   #panelView .pv-head.dragging { cursor: grabbing; user-select: none; }
   #panelView #pvTitle { font-size: 12px; font-weight: 600; color: var(--txt); white-space: nowrap; }
-  #panelView .pv-scope { font-size: 10.5px; color: var(--dim); max-width: 190px;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #panelView .pv-tabs { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+  /* 2026-12-02 (operator: "job, org etcetera tabs in panel shall be left side
+     otherwise change positions because what's on left pushes them"): the panel name
+     stays for `aria-labelledby`, but is painted at zero size, so the tab strip is the
+     FIRST thing in the row and never moves as the title or the session scope changes
+     length. */
+  #panelView .pv-srtitle { position: absolute; width: 1px; height: 1px; margin: -1px;
+    padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  #panelView .pv-scope { font-size: 10.5px; color: var(--dim); min-width: 0; flex: 0 1 auto;
+    max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #panelView .pv-tabs { display: inline-flex; align-items: center; gap: 2px; min-width: 0;
+    flex: 0 0 auto; }
   #panelView .pv-tabs button { border: 1px solid transparent; border-radius: 6px;
     background: transparent; color: var(--dim); font-size: 11px; padding: 4px 8px; cursor: pointer; }
   #panelView .pv-tabs button:hover { color: var(--txt); border-color: var(--line-2); }
@@ -4458,14 +4466,14 @@
      at a time; the deck's own panel code renders the content. -->
 <div id="panelView" hidden role="dialog" aria-modal="false" aria-labelledby="pvTitle">
   <div class="pv-head">
-    <b id="pvTitle">Agents</b>
-    <span class="pv-scope" id="pvScope"></span>
+    <b id="pvTitle" class="pv-srtitle">Agents</b>
     <nav class="pv-tabs" role="tablist" aria-label="control panels">
       <button type="button" role="tab" data-panel="agents" aria-selected="true">Agents</button>
       <button type="button" role="tab" data-panel="jobs" aria-selected="false">Jobs</button>
       <button type="button" role="tab" data-panel="org" aria-selected="false">Org</button>
       <button type="button" role="tab" data-panel="const" aria-selected="false">Map</button>
     </nav>
+    <span class="pv-scope" id="pvScope"></span>
     <span class="u-f1"></span>
     <button type="button" id="pvControl" title="open the full Control page">Control</button>
     <button type="button" id="pvClose" aria-label="close panel" title="close (Esc)">×</button>
@@ -13494,7 +13502,7 @@ function _showAgentInOrganigram(sid) {
     try {
       if (f && f.contentWindow && f.contentDocument
           && f.contentDocument.readyState === "complete") {
-        f.contentWindow.postMessage({ type: "longrun-focus-agent", session: sid }, location.origin);
+        f.contentWindow.postMessage({ type: "longrun-focus-agent", session: sid, force: true }, location.origin);
       }
     } catch (e) {}
     if (++n >= 10) clearInterval(iv);
