@@ -9652,6 +9652,19 @@ function _bindRenderStream(es, live, adopt) {
   // provider call starts, any compaction that ran before it is over.
   es.addEventListener("chat.phase", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     compactBarClear(d.session); });
+  // v1457 (IR-9): a COLD-model load is a bounded wait (up to MODEL_LOAD_TIMEOUT) that
+  // used to show nothing live — the session looked frozen before the first token. It
+  // rides the status bar (animated dot + label + elapsed) and is cleared by the next
+  // `chat.phase` / `chat.delta` once the provider call actually starts. An in-place
+  // state, never a chat sentence (the 2026-11-08 "waiting for the model" bubble stays gone).
+  es.addEventListener("model.loading", e => { if (!live()) return;
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    _statusBarShow(d.model ? ("loading model " + d.model + "\u2026") : "loading model\u2026"); });
+  // v1457: a FAILED cold load must never leave the bar stuck on "loading\u2026" — clear it;
+  // the failure itself is surfaced as the turn's error reply (`chat.error`).
+  es.addEventListener("model.load_failed", e => { if (!live()) return;
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    compactBarClear(d.session); });
   // JAG-465: a turn triggered by ANOTHER agent (a `dispatch` from a coordinator) is
   // announced by `chat.user`; the receiver's own chat must show the ASSIGNMENT as it
   // starts, not only after a reload. The bubble is attributed to the sender and
@@ -9711,7 +9724,19 @@ function _bindRenderStream(es, live, adopt) {
   // only on a reload — "in sessione devo vedere tutto quello che succede".
   es.addEventListener("chat.final", e => { if (!live()) return;
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    compactBarClear(d.session);   // v1457: a finished turn leaves no status bar behind
     _applyFinalReply(d); });
+  // v1457 (IR-9): a turn that ENDS with no reply used to leave the chat silent until a
+  // reload (the error reply is persisted, but nothing painted live). Render the SAME
+  // assistant error bubble the reload shows (`memory/stores.ERROR_PREFIX`), deduped
+  // against a reply this tab already painted.
+  es.addEventListener("chat.error", e => { if (!live()) return;
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    compactBarClear(d.session);
+    const txt = "\u26a0\ufe0f error: " + (d.error || "the turn ended without a reply");
+    const last = [...document.querySelectorAll("#log .msg.ai .bubble")].pop();
+    if (last && String(last.dataset.raw || "").trim() === txt.trim()) return;
+    who("ai", txt); });
   es.addEventListener("verify.run", e => { if (!live()) return; const d = JSON.parse(e.data);
     if (d && d.ran) who("ai", (d.green ? "\u2705 verifier green" : "\u26d4 verifier RED \u2014 change reverted") + " \u00b7 " + (d.path || "").split("/").pop() + (d.duration_ms ? " \u00b7 " + d.duration_ms + "ms" : "")); });
   // 2026-11-15: the turn summary is NOT a new transient bubble any more — it is a
@@ -15601,15 +15626,22 @@ function _cbPaint() {
   const txt = s < 60 ? (s + "s") : (Math.floor(s / 60) + "m" + (s % 60) + "s");
   const e = el.querySelector(".cb-el"); if (e) e.textContent = txt;
 }
-function compactBarShow(sid, why) {
+/* v1457 (IR-9): the SAME status bar (`#compactBar`, role=status + aria-live) carries
+   every transient turn state, not only compaction — a cold-model LOAD is a bounded
+   wait with the same anatomy (animated dot + label + elapsed). One bar, one painter,
+   so the two states can never drift into two different lookalikes. */
+function _statusBarShow(why) {
   const el = $("compactBar"); if (!el) return;
-  if (sid && sid !== sessionId) return;   // another session's compaction is not on screen
   _cbSince = Date.now();
   el.hidden = false;
-  el.innerHTML = '<span class="cb-dot"></span><span>' + esc(why || "compacting context")
+  el.innerHTML = '<span class="cb-dot"></span><span>' + esc(why || "")
     + '</span><span class="cb-el"></span>';
   _cbPaint();
   if (!_cbTimer) _cbTimer = setInterval(_cbPaint, 1000);
+}
+function compactBarShow(sid, why) {
+  if (sid && sid !== sessionId) return;   // another session's status is not on screen
+  _statusBarShow(why || "compacting context");
 }
 function compactBarClear(sid) {
   if (sid && sid !== sessionId) return;
@@ -16117,7 +16149,7 @@ function _dispatchTurnEvent(kind, d, id) {
   }
 }
 const _TURN_FEED_KINDS = ["chat.run", "chat.phase", "chat.delta", "chat.user", "chat.steer",
-  "chat.final", "chat.stream.end", "chat.done", "chat.error", "model.loading",
+  "chat.final", "chat.stream.end", "chat.done", "chat.error", "model.loading", "model.load_failed",
   "tool.call", "tool.result", "tool.output", "tool.blocked", "harness.inject",
   "harness.drop", "cost.usage", "plan.incomplete", "plan.continuing", "hitl.request",
   "verify.run", "run.metrics", "bestofn.chosen", "graph.node.added", "graph.node.updated"];
