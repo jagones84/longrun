@@ -583,6 +583,23 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
   .job-labels .jpri.p2{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
   .job-labels .jpri.p3{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 45%,transparent)}
   .job-labels .jpri.p4{color:var(--dim);border-color:var(--line)}
+  /* v1487 (IS-2): the jobs BOARD — one column per status, horizontally scrollable.
+     Cards reuse the `.job`/`.job-item` anatomy, so the shared row handlers (select,
+     expand, ⋮ menu, right-click) wire them with no second code path. */
+  .jobboard{display:flex;gap:8px;overflow-x:auto;padding:8px;align-items:flex-start}
+  .jobboard .jcol{flex:0 0 176px;min-width:176px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .jobboard .jcol-h{display:flex;align-items:center;justify-content:space-between;gap:6px;
+    padding:5px 8px;font-size:10px;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--dim);border-bottom:1px solid var(--line);position:sticky;top:0}
+  .jobboard .jcol-h .n{color:var(--ice);font-variant-numeric:tabular-nums}
+  .jobboard .jcol-b{display:flex;flex-direction:column;min-height:6px}
+  .jobboard .jcol .job-item{border-bottom:1px solid var(--line)}
+  .jobboard .jcol .job-item:last-child{border-bottom:0}
+  .jobboard .jcol .job{padding:6px 8px;align-items:flex-start;flex-wrap:wrap;gap:4px}
+  .jobboard .jcol .job-goal{-webkit-line-clamp:3;flex:1 1 100%}
+  .jobboard .jcol .job-labels{flex:1 1 100%}
+  .jobboard .jcol .aid{font-size:10px;color:var(--dim)}
   /* v891 gave the assignee picker a 110px floor — but at a squeezed column that floor
      ate the row and pushed ＋ job and the ✨ Architect call out of the panel (operator,
      2026-11-09: "ho stretto e non si vede il bottone dell'icona autogenerate"). The
@@ -1146,6 +1163,9 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
         <span class="ctools">
           <input class="inp mini" id="jobFilter" type="search" aria-label="filter jobs"
                  placeholder="filter…" title="filter jobs by id, aim, agent or status" style="max-width:132px">
+          <button type="button" class="btn ghost mini icon-action" id="jobView" data-view="list"
+                  aria-label="toggle board view" aria-pressed="false"
+                  title="board view — columns by status">▦</button>
         </span></h2>
       <div class="pad" style="border-bottom:1px solid var(--line)">
         <textarea class="inp" id="jobGoal" aria-label="job aim" placeholder="job aim — the coordinator decomposes it and its team executes…"></textarea>
@@ -3509,6 +3529,56 @@ class JobsView {
     // needs to narrow it. Re-paints in place; the input itself is never rebuilt.
     const filt = $("jobFilter");
     if (filt) filt.oninput = () => this.render(this.allJobs, this.sj);
+    // v1487 (IS-2): list ⇄ board. The board groups the SAME `this.jobs` rows into
+    // one column per status — the operator's "no control at all" fix. The choice
+    // persists per browser so a reload keeps the operator's view.
+    this.mode = "list";
+    try { if (localStorage.getItem("sf_jobs_view") === "board") this.mode = "board"; } catch (e) {}
+    const vb = $("jobView");
+    if (vb) vb.onclick = () => {
+      this.mode = (this.mode === "board") ? "list" : "board";
+      try { localStorage.setItem("sf_jobs_view", this.mode); } catch (e) {}
+      this._paintView();
+      this.render(this.allJobs, this.sj);
+    };
+    this._paintView();
+  }
+  _paintView(){
+    const vb = $("jobView");
+    if (!vb) return;
+    const b = this.mode === "board";
+    vb.dataset.view = this.mode;
+    vb.textContent = b ? "\u25a4" : "\u25a6";
+    vb.setAttribute("aria-pressed", b ? "true" : "false");
+    vb.title = b ? "list view — one row per job" : "board view — columns by status";
+  }
+  /* v1487 (IS-2): the columns, in reading order of the work's life. Every status a
+     job can hold has a home; an unknown status lands in a trailing column so a row
+     is never silently dropped. */
+  _boardCols(){ return ["created", "blocked", "queued", "running", "partial", "done", "error"]; }
+  _boardHtml(){
+    const cols = this._boardCols();
+    const by = {};
+    this.jobs.forEach(j => {
+      const s = String((j && j.status) || "created");
+      (by[cols.indexOf(s) >= 0 ? s : "other"] = by[cols.indexOf(s) >= 0 ? s : "other"] || []).push(j);
+    });
+    const _card = j => '<div class="job-item"><div class="job" data-id="' + esc(j.id) + '" data-kind="team">' +
+      '<span class="jstack"><span class="st ' + esc(j.status) + '">' + esc(j.status) + '</span>' +
+      '<span class="aid">' + esc(j.id) + '</span></span>' +
+      this._tagHtml(j) +
+      '<span class="muted job-goal" title="' + esc(j.aim || j.goal || "") + '">' + esc(j.aim || j.goal || "") + '</span>' +
+      '<button class="btn ghost mini icon-action dots" data-jmore="' + esc(j.id) + '" data-canrun="' +
+      ((j.status !== "running" && j.status !== "blocked") ? "1" : "0") + '"' +
+      ' aria-haspopup="menu" aria-label="job actions for ' + esc(j.id) + '" title="job actions for ' + esc(j.id) + '">\u22ee</button>' +
+      '</div></div>';
+    const keys = cols.concat(Object.keys(by).filter(k => k === "other"));
+    return '<div class="jobboard">' + keys.map(k => {
+      const rows = by[k] || [];
+      return '<div class="jcol" data-col="' + esc(k) + '">' +
+        '<div class="jcol-h"><span>' + esc(k) + '</span><span class="n">' + rows.length + '</span></div>' +
+        '<div class="jcol-b">' + rows.map(_card).join("") + '</div></div>';
+    }).join("") + '</div>';
   }
   setSession(sid, agentId){
     const changed = this.scopeSession !== (sid || "");
@@ -3700,15 +3770,20 @@ class JobsView {
     const _teamSep = this.jobs.length
       ? '<div class="sj-sep"><b>Team jobs</b><span>coordinator + org team \u00b7 dependency waves</span></div>'
       : "";
-    $("jobs").innerHTML = _teamSep + (_teamHtml ||
-      '<div class="empty">' + (this._filterText()
+    const _empty = '<div class="empty">' + (this._filterText()
         ? ('no job matches \u201c' + esc(this._filterText()) + '\u201d \u2014 clear the filter to see all jobs.')
         : (this.scope === "session"
             ? (this.scopeAgent
                 ? "no team job names this agent yet \u2014 switch to all jobs to see every job."
                 : "this session has no agent id yet \u2014 no team jobs.")
-            : "no team jobs yet \u2014 write an aim and pick who to give it to.")) + '</div>') +
-      this._sjHtml();
+            : "no team jobs yet \u2014 write an aim and pick who to give it to.")) + '</div>';
+    /* v1487 (IS-2): board mode replaces the flat list with columns by status (the
+       SJ ledger stays below — a different object). Cards reuse the list anatomy, so
+       the shared handlers below wire them identically. */
+    const _body = (this.mode === "board")
+      ? (this.jobs.length ? this._boardHtml() : _empty)
+      : (_teamSep + (_teamHtml || _empty));
+    $("jobs").innerHTML = _body + this._sjHtml();
     $("jobs").querySelectorAll("[data-jmore]").forEach(b => { b.onclick = (e) => {
       e.stopPropagation();
       this.openJobMenu(e, b.dataset.jmore, b.dataset.canrun === "1");
