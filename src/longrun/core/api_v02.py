@@ -3313,6 +3313,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, res)
         if path == "/api/fs/write":  # JAG-124: save the editor buffer to disk
             return _r(handler, 200, fs_write(body))
+        if path == "/api/fs/mkdir":  # v1481: create a folder from the browser
+            return _r(handler, 200, fs_mkdir(body))
         if path == "/api/edits/undo":  # JAG-127: restore files to their pre-image (REJECT)
             return _r(handler, 200, edits_undo(body))
         if path == "/api/edits/reject":  # JAG-275: explicit reject alias
@@ -5590,6 +5592,43 @@ def fs_write(body) -> dict:
     _journal_save(b.get("session"), p, before, content)
     _publish("fs.write", path=p, bytes=len(raw))
     return {"ok": True, "path": p, "bytes": len(raw)}
+
+
+def fs_mkdir(body) -> dict:
+    """POST /api/fs/mkdir — create ONE folder inside an allowed root (v1481).
+
+    The folder browser could only pick folders that already existed, so creating
+    a workspace from the New-session dialog or the Workspace card meant leaving
+    the app. `path` is the parent folder shown by the picker, `name` a single
+    path segment; the result is the new absolute path. Same sandbox as every
+    other fs door (browse roots PLUS the named session's workspace) and the same
+    hard-deny judge as `fs.write`, so a protected location stays refused. Never
+    recursive: `a/b` is refused instead of silently creating two levels.
+    """
+    import os as _os
+    b = body or {}
+    if not str(b.get("path") or "").strip():
+        return {"error": "path (the folder to create in) required"}
+    parent = _safe_fs_path(_resolve_fs_arg(b.get("path"), b), _fs_allowed_roots(b))
+    if not parent:
+        return {"error": "path outside allowed roots"}
+    if not _os.path.isdir(parent):
+        return {"error": "not a directory: %s" % parent}
+    name = str(b.get("name") or "").strip()
+    if not name or name in (".", "..") or any(c in name for c in ("/", "\\", "\0")):
+        return {"error": "name must be one folder name, no path separators"}
+    p = _os.path.join(parent, name)
+    _deny = _fs_deny(p, "fs.write")
+    if _deny:
+        return {"error": "denied: %s" % _deny}
+    if _os.path.lexists(p):
+        return {"error": "already exists: %s" % p}
+    try:
+        _os.mkdir(p)
+    except OSError as e:
+        return {"error": str(e)}
+    _publish("fs.mkdir", path=p)
+    return {"ok": True, "path": p, "name": name, "parent": parent}
 
 
 # ---------------------------------------------------------------------------
