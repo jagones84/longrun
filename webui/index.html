@@ -5003,19 +5003,19 @@
         <!-- 2026-11-06: an INLET. An external service posts to /api/webhook/<id>;
              the hook's own secret authenticates it and the event becomes ONE job.
              The payload reaches the agent as DATA (fenced), never as instructions. -->
-        <h2 title="External events become one-agent jobs. Each inlet has its own secret; observe mode records what it would do without starting a job.">Webhooks · external events</h2>
+        <h2 title="External events become one-agent jobs. Each inlet has its own secret; observe records what it would do without starting a job; triage runs an advisory turn that recommends (nothing runs until you approve).">Webhooks · external events</h2>
         <div class="card" id="whLive"><div class="remaining">loading…</div></div>
         <div class="card">
           <div class="hcard-hd" title="One inlet = one URL + one secret + one agent + one aim."><span class="dot"></span><b>New inlet</b><span class="hc-sub">id · agent · aim</span></div>
           <div class="hrow">
             <label title="URL segment: /api/webhook/&lt;id&gt;. Lowercase letters, digits, - and _.">id <input id="whId" placeholder="github-issues" spellcheck="false" autocomplete="off"></label>
             <label title="Who receives the work: an org agent id (A12) or a session id.">agent <input id="whAgent" placeholder="A12 or session id" spellcheck="false" autocomplete="off"></label>
-            <label title="run = start a job; observe = record what it WOULD do, start nothing.">mode <select id="whMode"><option value="run">run</option><option value="observe">observe</option></select></label>
+            <label title="run = start a job with the aim; observe = record what it WOULD do, start nothing; triage = an advisory turn where the agent judges the event and recommends (nothing runs until you approve).">mode <select id="whMode"><option value="run">run</option><option value="observe">observe</option><option value="triage">triage</option></select></label>
             <label title="Where the event name lives: a dotted path in the JSON body, or header:X-GitHub-Event.">event field <input id="whField" value="event" spellcheck="false" autocomplete="off"></label>
             <label title="Comma-separated substrings matched against the event name. Empty = every event.">only events containing <input id="whMatch" placeholder="issues, pull_request" autocomplete="off"></label>
           </div>
-          <label class="u-mt8 u-db" title="What the agent must do with an event of this inlet (the delegation brief).">aim
-            <textarea id="whGoal" rows="3" placeholder="What should the agent do with this event?"></textarea></label>
+          <label class="u-mt8 u-db" title="What the agent must do with an event of this inlet (the delegation brief). Required for run/observe; OPTIONAL for triage, where it is a standing scope, not an instruction (the agent judges).">aim
+            <textarea id="whGoal" rows="3" placeholder="What should the agent do with this event? (optional for triage)"></textarea></label>
           <button class="ghost u-mt8" data-call="saveWebhook" title="create or update this inlet">save inlet</button>
           <div id="whSecret" class="u-mt8"></div>
         </div>
@@ -19564,7 +19564,8 @@ async function loadWebhooks() {
       _healthDot(h.enabled ? "ok" : "unknown") + "<b>" + esc(h.id) + "</b>" +
       '<span class="remaining">' + esc(h.agent || "—") + " · " + esc(h.mode) + " · " +
       (h.enabled ? "enabled" : "paused") + " · received " + (Number(h.received) || 0) +
-      " · jobs " + (Number(h.accepted) || 0) +
+      (h.mode === "triage" ? " · triaged " + (Number(h.triaged) || 0)
+                           : " · jobs " + (Number(h.accepted) || 0)) +
       (h.last_status ? " · last " + esc(h.last_status) : "") + "</span>" +
       '<span class="u-f1"></span>' +
       '<button class="ghost" data-call="webhookEdit" data-args=\'' + _whArgs(h.id) + '\' title="load this inlet into the form">edit</button>' +
@@ -19607,8 +19608,9 @@ async function saveWebhook() {
     event_field: (($("whField") || {}).value || "event").trim(),
     match_any: (($("whMatch") || {}).value || "").split(",").map(s => s.trim()).filter(Boolean),
   };
-  if (!body.id || !body.agent || !body.aim) {
-    who("user", "id, agent and aim are required");
+  const needAim = body.mode !== "triage";
+  if (!body.id || !body.agent || (needAim && !body.aim)) {
+    who("user", "id and agent are required" + (needAim ? ", and aim" : ""));
     return;
   }
   const res = await api("POST", "/api/webhooks", body);

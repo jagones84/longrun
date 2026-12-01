@@ -169,10 +169,16 @@ def _save(d):
         pass
 
 
-def _run_agent(session_id, aim, model=None):
-    """Run the aim as one real turn on the agent's session (jobs shares this path)."""
+def _run_agent(session_id, aim, model=None, plan_only=False):
+    """Run the aim as one real turn on the agent's session (jobs shares this path).
+
+    2026-12-02: ``plan_only=True`` runs an ADVISORY turn — dispatch, subagents and
+    mutating tools are refused by the harness (``agent.PLAN_ONLY_TOOLS``). The
+    webhook ``triage`` inlet uses it so an external event can be JUDGED and
+    RECOMMENDED on, never executed.
+    """
     from longrun.orchestrate import jobs as jobs_mod
-    return jobs_mod.JOBS._run_agent(session_id, aim, model=model)
+    return jobs_mod.JOBS._run_agent(session_id, aim, model=model, plan_only=plan_only)
 
 
 # v659: ONE reading of the two spellings of the switch. A caller that sent
