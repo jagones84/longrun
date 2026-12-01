@@ -9,7 +9,7 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
-[![tests](https://img.shields.io/badge/battery-1153%2F1153%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-1154%2F1154%20tests-blue.svg)](#tests)
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
 agents, real tools, and verification, on your own machine.** One Python process
@@ -371,6 +371,13 @@ Neither is required for chat.
 4. Click **reload** in Settings → MCP. Check that each enabled server is connected
    and reports the expected tools.
 
+Longrun is also an MCP **server** (stdio `mcp_server.py`, or `POST /mcp`): besides
+the named `longrun_*` tools it offers a Cloudflare-style **Code Mode** facade —
+`longrun_search` (compact ranked stubs) and `longrun_code` (run one script against
+a typed SDK bound to the live API, returning only its stdout) — so a pilot ingests
+~2 schemas instead of ~20. `LONGRUN_MCP_CODEMODE` = `on` (default) | `only` | `off`.
+See `docs/CLI.md` (`forge.py mcp tools|search|code`).
+
 User server definitions are saved in the gitignored
 `config/mcp_clients.local.json`; the shipped `config/mcp_clients.yaml` contains
 generic examples only.
@@ -588,7 +595,7 @@ launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The full suite runs on
 request. The fast run skips six heavy indexing and document-ingestion tests:
 
-The suite is 1153/1153 tests — every acceptance file under `tests/acceptance/` is
+The suite is 1154/1154 tests — every acceptance file under `tests/acceptance/` is
 counted, and the badge above is the same number (one truth, pinned by `v354`).
 
 ```bash

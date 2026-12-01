@@ -646,6 +646,8 @@ python3 forge.py roles set --session A25 --text "You are the docs lead."
 | `voice stt "text"` | `POST /api/voice/stt` |
 | `voice tts "text"` | `POST /api/voice/tts` |
 | `mcp tools` (default) | `POST /mcp` (initialize + `tools/list`) |
+| `mcp search '<query>'` | `POST /mcp` (`tools/call longrun_search` — code-mode: compact stubs) |
+| `mcp code '<python>'` | `POST /mcp` (`tools/call longrun_code` — run a script, returns only its stdout) |
 | `mcp ls` / `mcp add <preset>\|--json '<spec>'` / `mcp remove <name>` | `GET`/`POST /api/mcp/clients` (+ `/remove`) |
 | `mcp reload` / `mcp local-file <path>` | `POST /api/mcp/reload` / `POST /api/mcp/local-file` |
 | `acp server <method> '[params]'` | `POST /api/acp` |
@@ -660,6 +662,8 @@ python3 forge.py eval tasks
 python3 forge.py voice tts "ciao dal DGX"
 python3 forge.py mcp ls           # configured MCP clients + live connection state
 python3 forge.py mcp tools        # tools the harness itself exposes over MCP
+python3 forge.py mcp search 'read a file'   # code-mode: compact stubs, no schema dump
+python3 forge.py mcp code 'print(len(tools()))'  # code-mode: run a script, print only what you need
 python3 forge.py acp list         # ACP/MCP clients as the server sees them
 ```
 
