@@ -1038,6 +1038,13 @@ DELEGATION_NAMESPACES = frozenset(
     k.split(".", 1)[0] for k, v in TOOL_SCHEMAS.items()
     if v.get("_origin") == "delegation")
 
+#: The delegation tools that only OBSERVE a job RECORD. They share the coordinator
+#: gate (a leaf does not manage work), but a refusal must NOT tell a reader to
+#: "give it a direct report … or delegate" — that is advice for CREATING work, and
+#: it is why the failure register showed a leaf retrying `job.get` and never
+#: recovering (0/3, live 2026-12-02). A read refusal names the read instead.
+DELEGATION_READS = frozenset({"job.get", "job.list"})
+
 
 def is_exclusive_name(name):
     """True when `name` is a GATED tool (exclusive or delegation) or its namespace."""
@@ -1765,6 +1772,12 @@ def check_delegation(tool, run_id=None):
     except Exception:  # noqa: BLE001 — a broken registry must deny, not crash
         me = None
     if not me:
+        if str(tool or "").strip() in DELEGATION_READS:
+            return False, (
+                "session %r is not an org agent — reading a job record (`%s`) is a "
+                "COORDINATOR action: a worker's own brief already carries its job, and "
+                "only a coordinator (an agent with at least one report) or the operator "
+                "reads the job table" % (run_id or "anonymous", tool))
         return False, (
             "session %r is not an org agent — `%s` needs a coordinator: designate "
             "this session as an agent that has at least one teammate reporting to "
@@ -1772,6 +1785,12 @@ def check_delegation(tool, run_id=None):
             % (run_id or "anonymous", tool))
     reports = agents_mod.REGISTRY.reports_of(me.get("id"))
     if not reports:
+        if str(tool or "").strip() in DELEGATION_READS:
+            return False, (
+                "agent %s (%s) is not a coordinator — reading a job record (`%s`) is a "
+                "COORDINATOR action: your own brief already carries the job, and only a "
+                "coordinator (an agent with at least one report) or the operator reads "
+                "the job table" % (me.get("id"), me.get("name") or "", tool))
         return False, (
             "agent %s (%s) is not a coordinator — it has nobody reporting to it, so "
             "there is no team job to run: give it a direct report in the org chart "
