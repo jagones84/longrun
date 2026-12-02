@@ -79,8 +79,12 @@ check("3b legacy body carried into the new block",
       bool(out3) and "legacy decisions" in (out3[0].get("content") or ""), "")
 
 # ---- 4. Combination over the cap prunes from the front, tail intact ----------
+# The carried body is sized against the EFFECTIVE cap (never a literal): a raised
+# `summarizer.output_max_chars` is honoured (`context_engine.combined_summary_cap`),
+# so the body must exceed whatever cap is live for the prune to be exercised.
 seen.clear()
-big_prev = {"role": "system", "content": CE.SUMMARY_PREFIX + "HEADMARKER" + "P" * 5900}
+big_prev = {"role": "system", "content":
+            CE.SUMMARY_PREFIX + "HEADMARKER" + "P" * (CE.COMBINED_SUMMARY_MAX_CHARS + 2000)}
 msgs4 = [big_prev,
          {"role": "user", "content": "fresh turn with TAILMARKER"},
          {"role": "user", "content": "keep me"}]
