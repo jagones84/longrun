@@ -86,6 +86,26 @@ def commit_time():
         return 0
 
 
+def _parse_systemd_ts(out):
+    """Epoch seconds from a `systemctl show -p ActiveEnterTimestamp --value` line.
+
+    The line is e.g. `Wed 2026-12-02 23:43:27 CET` (some builds omit the weekday or
+    the zone). Returns 0 when nothing parses. Factored out so a regression in the
+    parse is pinnable — a widened slice used to cut the seconds off and pin the
+    epoch to 0, silently keeping `last_good` stale (found live 2026-12-03).
+    """
+    out = str(out or "").strip()
+    if not out:
+        return 0
+    for fmt in ("%a %Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+        for cand in (out, out.rsplit(" ", 1)[0], out[:19]):
+            try:
+                return int(time.mktime(time.strptime(cand, fmt)))
+            except ValueError:
+                pass
+    return 0
+
+
 def start_epoch():
     """When the RUNNING unit started; 0 = unknown (treat as 'not this tree')."""
     forced = os.environ.get("LONGRUN_WD_STARTED_AT")
@@ -95,13 +115,8 @@ def start_epoch():
         except ValueError:
             return 0
     out = _run(["systemctl", "--user", "show", UNIT, "-p",
-                "ActiveEnterTimestamp", "--value"]).stdout.strip()
-    if out:
-        try:
-            return int(time.mktime(time.strptime(out[:19], "%a %Y-%m-%d %H:%M:%S")))
-        except ValueError:
-            return 0
-    return 0
+                "ActiveEnterTimestamp", "--value"]).stdout
+    return _parse_systemd_ts(out)
 
 
 def healthy():

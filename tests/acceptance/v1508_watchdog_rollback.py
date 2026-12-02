@@ -69,6 +69,20 @@ with tempfile.TemporaryDirectory() as d:
     check("A the watchdog is the in-repo python supervisor (shipped path src/longrun/watchdog.py)",
           os.path.isfile(SCRIPT) and "def main(" in open(SCRIPT).read())
 
+    # The `systemctl` timestamp parse must handle the REAL format
+    # "Wed 2026-12-02 23:43:27 CET": a widened slice once cut the seconds off and
+    # pinned the process epoch to 0, so `last_good` was silently kept STALE (which
+    # would roll a break back to the wrong commit). Found live 2026-12-03.
+    sys.path.insert(0, os.path.join(REPO, "src"))
+    from longrun import watchdog as _wd  # noqa: E402
+    _e = _wd._parse_systemd_ts("Wed 2026-12-02 23:43:27 CET")
+    check("A2 the systemctl timestamp parse keeps the SECONDS (epoch > 0)",
+          _e > 0 and _e == _wd._parse_systemd_ts("Wed 2026-12-02 23:43:27")
+          and _e == _wd._parse_systemd_ts("2026-12-02 23:43:27"),
+          _e)
+    check("A3 a missing/unparseable timestamp degrades to 0 (no crash)",
+          _wd._parse_systemd_ts("") == 0 and _wd._parse_systemd_ts("garbage") == 0)
+
     # ── broken tree: rollback + keep the failure ──────────────────────────────
     run_wd(dict(base_env, LONGRUN_WD_HEALTH_CMD="false", LONGRUN_WD_STARTED_AT="0"))
     head_now = _git(repo, "rev-parse", "HEAD").stdout.strip()
