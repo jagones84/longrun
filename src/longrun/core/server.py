@@ -159,16 +159,56 @@ CHAT_STREAM_IDLE = ctx_limits.limitf("chat_stream_idle_secs")
 # ----------------------------------------------------- tracing / cost ----
 
 
+def _short_err_text(err, limit=120):
+    """A truncated, credential-scrubbed snippet of the provider's own message.
+
+    The class + status alone hid the actionable text (live 2026-12-03: every
+    OpenRouter call returned 403 and the fix — "Key limit exceeded (total limit)"
+    — was in the JSON body, not in `str(err)`). The snippet is scrubbed of the
+    operator's known secret VALUES and of URL userinfo before it leaves (a
+    provider body can echo a key); an empty body yields nothing.
+    """
+    try:
+        text = ""
+        _read = getattr(err, "read", None)
+        if callable(_read):
+            try:
+                raw = _read()
+                text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+            except Exception:  # noqa: BLE001 — a consumed/absent body is fine
+                text = ""
+        if not text:
+            text = str(err or "")
+        text = " ".join(text.split())
+        try:
+            m = re.search(r'"message"\s*:\s*"([^"]{0,400})"', text)
+            if m:
+                text = m.group(1)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from longrun.tools.tools import _secret_values
+            for _v in _secret_values():
+                if _v and _v in text:
+                    text = text.replace(_v, "[redacted-secret]")
+        except Exception:  # noqa: BLE001 — the scrubber must survive a broken store
+            pass
+        text = re.sub(r"(?i)\b(https?|ftps?)://[^/\s@]+@", r"\1://[redacted]@", text)
+        return text[:limit].strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _fail_reason(err):
     """A short, credential-free label for WHY a model call failed (2026-12-03).
 
-    Measured live: the operator's configured primary `openrouter:z-ai/glm-5.3-flash`
-    answered every call with HTTP 403, so the summarizer/generate/reviewer roles fell
-    back silently and `model.failover` recorded NO reason — a repeated failure nobody
-    could read, and the in-chat "did not answer" notice could not say why either.
-
-    Only the error CLASS, the HTTP status and the retry disposition go out; a provider
-    error body can carry the API key, so the message text never does.
+    Measured live: the operator's OpenRouter key had reached its spending cap
+    (`limit_usd: 133`, `spend_usd: 133.06`, no reset), so EVERY OpenRouter model
+    answered 403 and the roles that named one silently fell back — and
+    `model.failover` recorded NO reason, so neither the log nor the in-chat
+    "did not answer" notice could say why. The label carries the error CLASS, the
+    HTTP status, the retry disposition AND a scrubbed snippet of the provider's
+    own message (which is where "Key limit exceeded (total limit)" lives).
     """
     try:
         name = type(err).__name__ or "error"
@@ -185,7 +225,10 @@ def _fail_reason(err):
             disp = ""
         if disp:
             parts.append(disp)
-        return " ".join(parts)[:80]
+        _msg = _short_err_text(err)
+        if _msg:
+            parts.append("\u2014 " + _msg)
+        return " ".join(parts)[:240]
     except Exception:  # noqa: BLE001
         return "error"
 
