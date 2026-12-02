@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as d:
 
     def call(**kw):
         kw.setdefault("action", "status")
-        return tools._evolve(kw, "v1504")
+        return tools._selfevolve(kw, "v1504")
 
     # ── A · the switch OFF refuses every write verb ──────────────────────────
     os.environ["LONGRUN_EVO_ENABLED"] = "0"
@@ -93,7 +93,11 @@ with tempfile.TemporaryDirectory() as d:
 
     with open(os.path.join(b["path"], "src", "longrun", "m.py"), "w") as f:
         f.write("v=2\n")
-    _git(b["path"], "commit", "-aqm", "evo edit")
+    cm = call(action="commit", name="probe", summary="bump m.py to v=2",
+              changes=["src/longrun/m.py: v=1 -> v=2"], why="prove the self-evolution loop")
+    check("B4a commit writes the RECOGNISABLE structured subject evo(probe): …",
+          cm.get("ok") and str(cm.get("subject", "")).startswith("evo(probe):"),
+          cm.get("subject"))
     lst = call(action="list")
     check("B4 list shows the experiment with its divergence",
           any(e["name"] == "probe" and e["ahead"] == 1 for e in lst.get("experiments", [])),
@@ -101,6 +105,10 @@ with tempfile.TemporaryDirectory() as d:
     df = call(action="diff", name="probe")
     check("B5 diff shows the change vs the base tag",
           df.get("ok") and "v=2" in df.get("diff", ""), df)
+    rv = call(action="review", name="probe")
+    check("B5b review reports history + files + no bad tip signal",
+          rv.get("ok") and rv.get("commits") and rv.get("files_total", 0) >= 1
+          and not any("tip is not" in s for s in rv.get("signals", [])), rv.get("signals"))
 
     # ── C · merge into the integration branch + the restore guarantee ────────
     m = call(action="merge", name="probe")
@@ -123,7 +131,8 @@ with tempfile.TemporaryDirectory() as d:
     fr = call(action="create", name="rb")
     with open(os.path.join(fr["path"], "src", "longrun", "m.py"), "w") as fh:
         fh.write("v=3\n")
-    _git(fr["path"], "commit", "-aqm", "evo rb")
+    call(action="commit", name="rb", summary="bump m.py to v=3",
+         changes=["src/longrun/m.py: v=1 -> v=3"], why="rollback proof")
     call(action="merge", name="rb")
     with open(os.path.join(repo, "src", "longrun", "m.py")) as fh:
         after_merge = fh.read().strip()
@@ -150,12 +159,23 @@ with tempfile.TemporaryDirectory() as d:
     gp = call(action="create", name="pushy")
     with open(os.path.join(gp["path"], "src", "longrun", "m.py"), "w") as fh:
         fh.write("v=4\n")
-    _git(gp["path"], "commit", "-aqm", "evo pushy")
+    call(action="commit", name="pushy", summary="bump m.py to v=4",
+         changes=["src/longrun/m.py: v=3 -> v=4"], why="push-rule proof")
     mp = call(action="merge", name="pushy", push=True)
     check("G1 merge+push with NO remote keeps the merge but refuses the push (fork rule)",
           mp.get("ok") and mp.get("pushed") is False
           and "fork" in str(mp.get("push_error", "")).lower(), mp.get("push_error"))
     call(action="abandon", name="pushy")
+
+    # ── H · a NON-convention tip is refused by merge (recognisability enforced) ─
+    hp = call(action="create", name="rawmsg")
+    with open(os.path.join(hp["path"], "src", "longrun", "m.py"), "w") as fh:
+        fh.write("v=5\n")
+    _git(hp["path"], "commit", "-aqm", "hand-written message")   # NOT evo(rawmsg): …
+    hm = call(action="merge", name="rawmsg")
+    check("H1 merge refuses a branch whose tip is not a selfevolve commit",
+          not hm.get("ok") and "selfevolve{action:'commit'}" in hm.get("error", ""), hm.get("error"))
+    call(action="abandon", name="rawmsg")
 
     # ── E · the switch is READABLE in the prompt ─────────────────────────────
     os.environ["LONGRUN_EVO_ENABLED"] = "1"

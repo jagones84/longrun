@@ -1140,32 +1140,43 @@ _LEGACY_SCHEMAS = {
     # branch (or `abandon`). Every write action is gated in CODE by the operator
     # switch `approvals.allow_nucleous_write` (never by the approval mode): off
     # => `ok:false` with the exact next step. `master` is operator-only.
-    "evolve": {
-        "description": ("Self-evolution via isolated git worktrees. Rewrite the harness "
-                        "itself safely: `create` builds a worktree on branch `evo/<name>` "
-                        "off a tagged base commit, you edit the harness INSIDE that tree, "
-                        "then `merge` lands it on the integration branch (or `abandon`). "
-                        "The main checkout is the fallback tree and is never written in "
-                        "place. Gated in code by the operator switch "
-                        "`approvals.allow_nucleous_write`; `master` is operator-only. "
-                        "Actions: status | prepare | create | list | diff | merge | "
-                        "abandon | rollback."),
+    "selfevolve": {
+        "description": ("Self-evolution via isolated git worktrees — the ONE packaged surface "
+                        "for rewriting the harness itself. `create` builds a worktree on "
+                        "branch `evo/<name>` off a tagged base commit; you edit the harness "
+                        "INSIDE that tree; `commit` records the change with a RECOGNISABLE, "
+                        "structured message (`evo(<name>): …`); `review` reports the branch "
+                        "like GitLens (history, per-file diff, risk signals); `merge` lands it "
+                        "on the integration branch after those checks (or `abandon`). The main "
+                        "checkout is the fallback tree and is never written in place. Every "
+                        "agent — a session, a team member, a subagent — may run it: each gets "
+                        "its OWN worktree by using a unique `name`. Gated in code by the "
+                        "operator switch `approvals.allow_nucleous_write`; `master` is "
+                        "operator-only; push is LOCAL unless the operator set their own fork. "
+                        "Actions: status | prepare | create | list | diff | commit | review | "
+                        "merge | abandon | rollback."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
-                       "enum": ["status", "prepare", "create", "list", "diff", "merge",
-                                "abandon", "rollback"],
+                       "enum": ["status", "prepare", "create", "list", "diff", "commit",
+                                "review", "merge", "abandon", "rollback"],
                        "default": "status"},
             "name": {"type": "string",
                      "description": "experiment name (letters, digits, ._-; the branch is evo/<name>)"},
             "base": {"type": "string",
-                     "description": "base ref for create (default: the evo.base_branch tip)"},
+                     "description": "create: base ref (default: the evo.base_branch tip)"},
             "push": {"type": "boolean", "default": False,
-                     "description": "merge: also push the integration branch to the remote"},
+                     "description": "merge: also push the integration branch (to YOUR fork only)"},
+            "summary": {"type": "string",
+                        "description": "commit: ONE line summarising the change (required)"},
+            "changes": {"type": "array", "items": {"type": "string"},
+                        "description": "commit: bullet points of WHAT changed (most specific first)"},
+            "why": {"type": "string",
+                    "description": "commit: WHY the change is needed (the operator cost it removes)"},
             "label": {"type": "string",
                       "description": "prepare: a human label for the restore point"},
             "limit": {"type": "integer", "default": 400,
-                      "description": "diff: maximum diff lines returned"},
+                      "description": "diff/review: maximum lines returned"},
         },
         "required": [],
         "subject": "action",
@@ -1207,7 +1218,7 @@ LEGACY_DEFAULT_SUBTOOL = {
     "process": "process.list",
     "matrix": "matrix.status",
     "harness": "harness.restart",
-    "evolve": "evolve.status",
+    "selfevolve": "selfevolve.status",
     "human": "human.ask",
 }
 
@@ -1342,12 +1353,14 @@ _SUBTOOL_FIELDS = {
         "docsguard": [],
     },
     # 2026-12-03: each subtool advertises exactly the fields its handler reads.
-    "evolve": {
+    "selfevolve": {
         "status": [],
         "prepare": ["label"],
         "create": ["name", "base"],
         "list": [],
         "diff": ["name", "limit"],
+        "commit": ["name", "summary", "changes", "why"],
+        "review": ["name", "limit"],
         "merge": ["name", "push"],
         "abandon": ["name"],
         "rollback": ["name"],
@@ -1355,10 +1368,13 @@ _SUBTOOL_FIELDS = {
 }
 
 _SUBTOOL_REQUIRED = {
-    # The four evolve verbs act on ONE named experiment / restore point.
-    "evolve.create": ["name"], "evolve.merge": ["name"],
-    "evolve.diff": ["name"], "evolve.abandon": ["name"],
-    "evolve.rollback": ["name"],
+    # The selfevolve write verbs act on ONE named experiment / restore point.
+    "selfevolve.create": ["name"], "selfevolve.merge": ["name"],
+    "selfevolve.diff": ["name"], "selfevolve.abandon": ["name"],
+    "selfevolve.rollback": ["name"],
+    # `commit` builds the recognisable message, so a summary is mandatory; `review`
+    # reads one named branch.
+    "selfevolve.commit": ["name", "summary"], "selfevolve.review": ["name"],
     "skills.search": ["query"], "skills.read": ["name"],
     "index.search": ["query"],
     "knowledge.search": ["query"], "knowledge.read_source": ["ref"],

@@ -1094,11 +1094,12 @@ tools:
     enabled: true
     approval: auto
 
-  # 2026-12-03: the self-evolution worktree controller. Enabled; its write
+  # 2026-12-03: the self-evolution worktree controller — the ONE packaged surface
+  # (`selfevolve.status/create/commit/review/merge/...`). Enabled; its write
   # actions are gated in code by `approvals.allow_nucleous_write` (the operator
   # switch), NOT by the approval mode — a merge is the agent's job once the
   # switch is on, so this row stays `auto`.
-  evolve:
+  selfevolve:
     enabled: true
     approval: auto
 

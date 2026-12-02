@@ -375,6 +375,125 @@ def diff(name, limit=400):
     return out
 
 
+def commit(name, summary, changes=None, why=""):
+    """Record the experiment's change with a RECOGNISABLE, structured message.
+
+    The ONE way a self-evolution commit is written: the subject is
+    `evo(<name>): <summary>`, then a `Changes:` list, then `Why:` and an
+    `Experiment:`/`Base:` trailer. `merge` REQUIRES the branch tip to carry this
+    subject, so every change that reaches the harness is identifiable as a
+    self-evolution and says what it does and why. Built here, never hand-written.
+    """
+    if not enabled():
+        return _refused("commit")
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r" % name}
+    subj = " ".join(str(summary or "").split())[:120]
+    if not subj:
+        return {"ok": False, "error": "commit needs a one-line `summary`"}
+    path = _worktree_path(n)
+    if not os.path.isdir(path):
+        return {"ok": False, "error": "unknown experiment %r (no worktree)" % n}
+    branch = EVO_PREFIX + n
+    base_tag = "%sbase-%s" % (TAG_PREFIX, n)
+    base_sha = ""
+    if _tag_exists(base_tag):
+        base_sha = _git(["rev-parse", "--short", base_tag])["out"].strip()
+    bullets = [str(c).strip() for c in (changes or []) if str(c).strip()]
+    lines = ["evo(%s): %s" % (n, subj), ""]
+    if bullets:
+        lines.append("Changes:")
+        lines.extend("- " + b for b in bullets)
+        lines.append("")
+    lines.append("Why: %s" % (" ".join(str(why or "").split()) if why else "(not stated)"))
+    lines.extend(["", "Experiment: %s" % branch,
+                  "Base: %s%s" % (base_tag, (" (%s)" % base_sha) if base_sha else "")])
+    msg = "\n".join(lines).rstrip() + "\n"
+    _git(["add", "-A"], path)
+    st = _git(["status", "--porcelain"], path)
+    if st["ok"] and not (st["out"] or "").strip():
+        head = _git(["rev-parse", "--short", "HEAD"], path)["out"].strip()
+        return {"ok": True, "name": n, "commit": head, "noop": True,
+                "subject": "evo(%s): %s" % (n, subj), "stdout": "no staged change"}
+    p = _git(["commit", "-m", msg], path)
+    if not p["ok"]:
+        return {"ok": False, "error": p["err"] or "git commit failed"}
+    head = _git(["rev-parse", "--short", "HEAD"], path)["out"].strip()
+    return {"ok": True, "name": n, "commit": head, "subject": "evo(%s): %s" % (n, subj),
+            "message": msg, "stdout": "committed %s (%s)" % (head, "evo(%s)" % n)}
+
+
+def review(name, limit=200):
+    """A GitLens-level review of ONE experiment branch. Deterministic, no model.
+
+    Over `evo/base-<name>..evo/<name>`: the commit history, the per-file add/del,
+    the net size, and the RISK SIGNALS a reviewer must see BEFORE a merge — a
+    source change with NO test change, a net deletion, a large diff, a binary
+    touch, and a branch tip that is not a recognisable `evo(...)` commit.
+    `verdict` is `attention` when any signal fires, else `ok`. This does not
+    replace reading the diff — it is the checklist the operator asks for before a
+    merge, the same discipline `merge` now enforces on the tip.
+    """
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r" % name}
+    branch = EVO_PREFIX + n
+    base_tag = "%sbase-%s" % (TAG_PREFIX, n)
+    if not (_branch_exists(branch) and _tag_exists(base_tag)):
+        return {"ok": False, "error": "unknown experiment %r" % n}
+    rng = "%s..%s" % (base_tag, branch)
+    ns = _git(["diff", "--numstat", "--no-renames", rng])
+    files, add_t, del_t, binary = [], 0, 0, []
+    for line in (ns["out"] or "").splitlines():
+        bits = line.split("\t")
+        if len(bits) < 3:
+            continue
+        a, d, path = bits[0], bits[1], bits[2]
+        if a == "-" or d == "-":
+            binary.append(path)
+            files.append({"path": path, "add": 0, "del": 0, "binary": True})
+            continue
+        try:
+            ai, di = int(a), int(d)
+        except ValueError:
+            continue
+        add_t += ai
+        del_t += di
+        files.append({"path": path, "add": ai, "del": di})
+    lg = _git(["log", "--format=%h\x1f%an\x1f%aI\x1f%s", rng])
+    commits = []
+    for line in (lg["out"] or "").splitlines():
+        bits = line.split("\x1f")
+        if len(bits) >= 4:
+            commits.append({"sha": bits[0], "author": bits[1], "date": bits[2], "subject": bits[3]})
+    tip = commits[0]["subject"] if commits else ""
+    touched_src = any(f["path"].startswith("src/longrun/") for f in files)
+    touched_tests = any(f["path"].startswith("tests/") for f in files)
+    touched_prompt = any(("prompt" in f["path"]) or f["path"].endswith("AGENTS.md") for f in files)
+    signals = []
+    if touched_src and not touched_tests:
+        signals.append("source changed with NO test change — add one or say why it needs none")
+    if files and add_t + del_t == 0:
+        signals.append("no textual change (binary/rename only)")
+    if del_t > add_t:
+        signals.append("net deletion (%d removed vs %d added)" % (del_t, add_t))
+    if add_t + del_t > 600:
+        signals.append("large diff (%d lines) — review it in slices" % (add_t + del_t))
+    if binary:
+        signals.append("binary file(s) touched: " + ", ".join(binary[:3]))
+    if touched_prompt:
+        signals.append("touches a prompt-bearing file — a persistent instruction change")
+    if not str(tip).startswith("evo(%s):" % n):
+        signals.append("branch tip is not a selfevolve commit — use selfevolve{action:'commit'}")
+    shown = max(1, int(limit or 200))
+    return {"ok": True, "name": n, "branch": branch, "base": base_tag,
+            "commits": commits[:20], "files": files[:shown], "files_total": len(files),
+            "add": add_t, "del": del_t, "signals": signals,
+            "verdict": "attention" if signals else "ok",
+            "stdout": "%d file(s), +%d/-%d, %d signal(s)" % (len(files), add_t, del_t, len(signals))}
+
+
 def abandon(name):
     """Remove an experiment's worktree and branch; its tags stay as a record.
 
@@ -425,10 +544,22 @@ def merge(name, push=False):
         return {"ok": False, "error": ("merge lands on %r; the checkout is on %r — switch "
                                        "first" % (merge_branch, cur or "(detached)")),
                 "branch": cur}
+    # Recognisability is ENFORCED, not asked: the change that reaches the harness
+    # must be a `selfevolve{action:'commit'}` commit (`evo(<name>): …`), so the
+    # history itself says it is a self-evolution and what it does. A branch whose
+    # tip is anything else is refused, with the one call that fixes it.
+    tip = _git(["log", "-1", "--format=%s", branch])["out"].strip()
+    if not tip.startswith("evo(%s):" % n):
+        return {"ok": False, "name": n, "branch": branch, "tip": tip[:120],
+                "error": ("the experiment's newest commit is %r — a self-evolution commit "
+                          "must be written with selfevolve{action:'commit'} (subject "
+                          "`evo(%s): <summary>`) so it is identifiable and structured"
+                          % (tip[:80], n))}
     rp = prepare("pre-merge-%s" % n)
     if not rp.get("ok"):
         return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}
-    msg = "merge(evo): integrate %s into %s" % (n, merge_branch)
+    msg = ("merge(evo): integrate %s into %s\n\nExperiment: %s\nChange: %s\nRestore: %s"
+           % (n, merge_branch, branch, tip, rp.get("tag")))
     m = _git(["merge", "--no-ff", "-m", msg, branch])
     if not m["ok"]:
         conflict = ("CONFLICT" in (m["out"] + m["err"])
@@ -532,22 +663,30 @@ def prompt_section_text(sess=None, ws=None):
                 "approvals). Do not try to enable it; ask the operator if you need it.\n"
                 % _FLAG)
     lines = [
-        head + "- **MODE: ON.** You may now evolve the harness ITSELF. Two lanes, your "
-        "choice: (a) the Matrix zone (`src/Matrix/`, additive tools/rules — safe, live); "
-        "or (b) a real self-rewrite of `src/longrun/**` / `webui/**` — ONLY inside an "
-        "isolated git worktree, never in place.",
-        "- Self-rewrite loop (`evolve` tool): `status` → `create{name}` → edit the harness "
-        "INSIDE the returned worktree path → run the battery there → `merge{name}` (or "
-        "`abandon{name}`). The main checkout stays protected and IS the fallback tree.",
+        head + "- **MODE: ON.** You may evolve the harness ITSELF. Two lanes, your choice: "
+        "(a) the Matrix zone (`src/Matrix/`, additive tools/rules — safe, live); or (b) a "
+        "real self-rewrite of `src/longrun/**` / `webui/**` — ONLY inside an isolated git "
+        "worktree, never in place.",
+        "- ONE tool, `selfevolve`. Loop: `status` → `create{name}` → edit the harness INSIDE "
+        "the returned worktree path → run the tests there → `commit{name, summary, changes, "
+        "why}` → `review{name}` → `merge{name}` (or `abandon{name}`). The main checkout stays "
+        "protected and IS the fallback tree.",
+        "- `commit` writes the RECOGNISABLE, structured message (`evo(<name>): <summary>` + a "
+        "`Changes:` list + `Why:` + an Experiment/Base trailer) and `merge` REFUSES a branch "
+        "whose tip is not such a commit — never hand-write the message. `review` is a "
+        "GitLens-level read (history, per-file diff, risk signals): run it and read the diff "
+        "BEFORE you merge.",
+        "- PARALLEL: you, any team member and any subagent may call `selfevolve` at the same "
+        "time — use a UNIQUE `name` and each caller gets its OWN worktree; several "
+        "experiments coexist and are merged one by one.",
         "- Guarantee (enforced in code, not by you): the base commit is tagged "
-        "`evo/base-<name>` at `create`; `merge` tears a restore tag `evo/restore-*` BEFORE "
-        "it changes anything; `rollback{name}` reverts a landed merge without rewriting "
-        "history. The previous configuration is always recoverable.",
+        "`evo/base-<name>` at `create`; every save point is unique (never overwritten); "
+        "`merge` tears a restore tag `evo/restore-*` BEFORE it changes anything; "
+        "`rollback{name}` reverts a landed merge without rewriting history.",
         "- `merge` lands on `%s` (add `push:true` to publish to the operator's OWN fork — "
         "NEVER the shared upstream: this repository is cloneable by anyone, so experiments "
-        "stay LOCAL); `master` is OPERATOR-ONLY — a merge onto it is refused. After a merge "
-        "the running code is still OLD until a `harness{action:'restart'}` loads it. "
-        "Base = `%s`; worktrees root = `%s`."
+        "stay LOCAL); `master` is OPERATOR-ONLY. After a merge the running code is still OLD "
+        "until a `harness{action:'restart'}` loads it. Base = `%s`; worktrees root = `%s`."
         % (str(_cfg().get("merge_branch")), str(_cfg().get("base_branch")),
            str(_cfg().get("worktrees_root"))),
     ]
