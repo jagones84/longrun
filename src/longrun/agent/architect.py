@@ -500,6 +500,24 @@ TOOL_SCHEMAS = {
         "_namespace": "job",
         "_subtool": "update",
     },
+    "job.comment": {
+        "description": (
+            "job.comment — Append a note to a job's discussion thread, so the "
+            "back-and-forth about an issue is RECORDED on the issue itself and "
+            "readable later (job.get carries `comments`), instead of dying with the "
+            "session that wrote it. The author is you. Use it to report progress, "
+            "flag a blocker, or hand a finding to whoever owns the job next."
+        ),
+        "type": "object",
+        "properties": {
+            "job": {"type": "string", "description": "Job ID ('J2')."},
+            "text": {"type": "string", "description": "The comment text (plain language)."},
+        },
+        "required": ["job", "text"],
+        "_origin": "exclusive",
+        "_namespace": "job",
+        "_subtool": "comment",
+    },
     "job.dispatch": {
         "description": (
             "job.dispatch — Run an existing job (coordinator + workers in dependency "
@@ -1819,8 +1837,9 @@ def delegation_section(sess):
         "- `job.dispatch {job}` — run it in dependency waves (this spends real model "
         "calls). `job.wake` releases YOUR blocked jobs whose blockers finished.\n"
         "- `job.get {job}` · `job.list` — read them. `job.update {job, …}` edits one "
-        "in place while it is not running; `job.delete {job}` removes one (asks "
-        "approval).\n"
+        "in place while it is not running; `job.comment {job, text}` records a note "
+        "on the job's thread (readable later in `job.get`); `job.delete {job}` removes "
+        "one (asks approval).\n"
         "- ORDER: `blocked_by: [\"<job id>\", …]` makes one JOB wait for another; "
         "`deps: {agent: [agents]}` orders the WORKERS inside one job. Prefer ONE job "
         "with `blocked_by` over sequential dispatches whenever a piece of work must "
@@ -2747,6 +2766,30 @@ def _job_update(args, caller=None):
         res["stdout"] = "updated job %s [%s, coordinator=%s, workers=%d]" % (
             job["id"], job.get("status"), job.get("coordinator"),
             len(job.get("agents") or []))
+    return res
+
+
+def _job_comment(args, caller=None):
+    from longrun.orchestrate import jobs as jobs_mod
+
+    jid = str(args.get("job") or "").strip()
+    if not jid:
+        return {"ok": False, "error": "job required"}
+    scope = coordinator_scope(caller)
+    if scope is not None:
+        job = jobs_mod.JOBS.get(jid)
+        if not _job_in_scope(job, scope, mutate=True, caller=caller):
+            return _scope_denied("job.comment",
+                                 "job %s is not coordinated by you" % jid)
+    author = ""
+    try:
+        from longrun.agent import agents as _agents_mod
+        author = str((_agents_mod.REGISTRY.get(caller) or {}).get("id") or "")
+    except Exception:  # noqa: BLE001 — bookkeeping must never block a comment
+        author = ""
+    res = jobs_mod.JOBS.add_comment(jid, author=author or "agent", text=args.get("text"))
+    if res.get("ok"):
+        res["stdout"] = "commented on job %s" % jid
     return res
 
 
@@ -3823,6 +3866,7 @@ _SUBTOOL_MAP = {
     "team.models_set": _team_models_set,
     "job.create": _job_create,
     "job.update": _job_update,
+    "job.comment": _job_comment,
     "job.dispatch": _job_dispatch,
     "job.wake": _job_wake,
     "job.get": _job_get,

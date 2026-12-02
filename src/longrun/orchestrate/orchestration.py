@@ -12,6 +12,7 @@ server. Routes:
   GET    /api/jobs/<id>         one job
   POST   /api/jobs              create a job (optional blocked_by: [JN])
   POST   /api/jobs/<id>/dispatch  run it (coordinator + workers, dependency waves)
+  POST   /api/jobs/<id>/comment   v1488: append to a job's discussion thread
   POST   /api/jobs/wake         release blocked jobs whose blockers are done
   DELETE /api/jobs/<id>         remove a job (refused while running)
   GET    /api/roles?session=    the session's ROLE.md (any session)
@@ -416,6 +417,13 @@ def handle(handler, method, path, qs, body):
         if path.startswith("/api/jobs/") and path.endswith("/dispatch"):
             jid = path[len("/api/jobs/"):-len("/dispatch")]
             return _json(handler, 200, jobs_mod.JOBS.dispatch(jid))
+        if path.startswith("/api/jobs/") and path.endswith("/comment"):
+            # v1488 (IS-3): append a comment to the job's discussion thread. The
+            # body is {text, author?}; author defaults to "operator" (an agent's
+            # tool passes its own id). Same per-id inline shape as /dispatch.
+            jid = path[len("/api/jobs/"):-len("/comment")]
+            return _json(handler, 200, jobs_mod.JOBS.add_comment(
+                jid, author=data.get("author"), text=data.get("text")))
     if method == "PATCH" and path == "/api/jobs":
         # v1486 (IS-1): edit a non-running job in place (labels / priority / aim /
         # workers…). The body carries the job id — the same shape `jobs set` sends,
