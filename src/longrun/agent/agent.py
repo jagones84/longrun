@@ -1511,6 +1511,13 @@ def _looks_like_json_action(text):
     if _unwrapped != t and _unwrapped.startswith(("{", "[")):
         return ('"action"' in _unwrapped) or ('"tool"' in _unwrapped) \
             or ('"args"' in _unwrapped)
+    # 2026-12-02 (session b7329cccf94c, A54): the model began the object with a stray
+    # `<` and NO tag name (`<{"action":"batch",…}`), so no rule fired and the raw call
+    # was shipped as the chat answer. A leading run of wrapper/punctuation characters
+    # is not prose — strip it and judge the object the same way.
+    _bare = t.lstrip("<`*>#= \t\r\n")
+    if _bare != t and _bare.startswith(("{", "[")):
+        return ('"action"' in _bare) or ('"tool"' in _bare) or ('"args"' in _bare)
     # 2026-11-21: the model also writes PROSE then its call in ONE message
     # ("Vado avanti da solo…  {"action":"tool","tool":"python.run", …}"). The old
     # `startswith` gate treated that as a normal ANSWER, so when the call did not
