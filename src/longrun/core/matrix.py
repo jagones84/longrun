@@ -307,6 +307,47 @@ def _resolve_target_path(kind, name, repo_root=None):
     return k, nm, ""
 
 
+def _promoted_tool_path(name, repo_root=None):
+    """The Nucleous path of a tool ALREADY promoted out of Matrix, else "".
+
+    2026-12-03 (live `matrix.test target:"tool:skilltemp"` → `ImportError: cannot
+    import name 'skilltemp' from 'Matrix.tools'`): promotion is ONE-WAY — it copies
+    the tool into `src/longrun/tools/promoted/` and DELETES the Matrix copy. Nothing
+    checked that, so testing or promoting an already-promoted tool built a
+    `from Matrix.tools import <name>` that could only raise, and the model retried
+    on a dead end. The callers now name the real state.
+    """
+    try:
+        root, _msrc, _mdot = _roots(repo_root)
+        ns = str(name or "").strip().split(".")[0]
+        if not ns:
+            return ""
+        p = os.path.join(root, "src", "longrun", "tools", "promoted", ns + ".py")
+        return p if os.path.isfile(p) else ""
+    except Exception:  # noqa: BLE001 — a hint must never break the caller
+        return ""
+
+
+def _already_promoted(kind, name, repo_root=None):
+    """A clear refusal when a `tool:` target is ALREADY in the Nucleous, else "".
+
+    Returns "" for any other kind, or when the tool is still in Matrix (a normal
+    test/promote). The message names the promoted path and the two real options.
+    """
+    if str(kind or "").strip().lower() != "tool":
+        return ""
+    _k, nm, fpath = _resolve_target_path("tool", name, repo_root)
+    if fpath and os.path.isfile(fpath):
+        return ""
+    prom = _promoted_tool_path(nm, repo_root)
+    if not prom:
+        return ""
+    root, _msrc, _mdot = _roots(repo_root)
+    return ("tool %r is ALREADY promoted into the Nucleous at %s — there is nothing "
+            "to test or promote in Matrix. Use the tool directly, or edit the "
+            "promoted copy with fs.edit." % (nm, os.path.relpath(prom, root)))
+
+
 def _record_verified(kind, name, script_name="", repo_root=None):
     k, nm, fpath = _resolve_target_path(kind, name, repo_root)
     if not fpath or not os.path.isfile(fpath):
@@ -662,6 +703,14 @@ def run_test(script_name="test_matrix.py", code=None, install_deps=None,
     """
     matrix_guard.ensure_layout(repo_root)
     root, msrc, mdot = _roots(repo_root)
+    # 2026-12-03: a tool already promoted into the Nucleous is GONE from Matrix, so a
+    # test that imports `Matrix.tools.<name>` can only raise (live:
+    # `matrix.test target:"tool:skilltemp"` → ImportError). Name the real state.
+    if target and ":" in str(target):
+        _tk, _tn = str(target).split(":", 1)
+        _ap = _already_promoted(_tk.strip(), _tn.strip(), repo_root)
+        if _ap:
+            return {"ok": False, "exit_code": 1, "already_promoted": True, "error": _ap}
     trash_dir = os.path.join(mdot, "trash")
     safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.basename(str(script_name or "test.py")))
     if not safe_name.endswith(".py"):
@@ -1712,6 +1761,11 @@ def verify_target(kind, name, repo_root=None):
     if k not in ("tool", "hook", "module", "skill", "rule", "webui") or not nm:
         return {"ok": False, "error": "kind must be 'tool', 'hook', 'module', 'skill', 'rule', or 'webui' and name is required"}
     if not fpath or not os.path.isfile(fpath):
+        # 2026-12-03: a `tool:` target that is ALREADY promoted is not "not found" —
+        # name the promoted copy instead of a dead end.
+        _ap = _already_promoted(k, name, repo_root)
+        if _ap:
+            return {"ok": False, "already_promoted": True, "error": _ap}
         return {"ok": False, "error": "Matrix artifact not found at %s" % fpath}
     cur_sha = _file_sha256(fpath)
     vstore = read_json(_verified_store_path(repo_root), {})
