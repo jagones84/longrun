@@ -28,6 +28,7 @@ Run: python3 tests/acceptance/v1501_native_tool_calls.py
 import inspect
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -188,23 +189,41 @@ try:
                       for k in (t["function"]["parameters"].get("properties") or {}))
               for t in ts))
     check("F3 the highest-frequency tools come first (priority order)",
-          ts[0]["function"]["name"] in ("fs.read", "fs.write", "fs.edit", "shell.exec",
-                                        "python.run", "self.tools"),
+          ts[0]["function"]["name"] in ("fs__read", "fs__write", "fs__edit",
+                                        "shell__exec", "python__run", "self__tools"),
           ts[0]["function"]["name"])
     check("F4 `limit=9999` equals the unlimited list",
           len(REG.openai_tools(limit=9999)) == len(REG.openai_tools()))
 
-    # ---- G · config plumbing + the turn's gated/capped schema list ---------
-    check("G1 `stream_with_fallback` plumbs `tools=`",
+    # ---- G · the wire name is provider-safe AND decodes back ---------------
+    # A live DeepSeek call answered `400 Invalid 'tools[0].function.name'` because a
+    # DOTTED name (`fs.read`) does not match `^[a-zA-Z0-9_-]+$` — the wire name must
+    # replace `.` with `__` and be decoded back to the canonical name before dispatch.
+    check("G1 every wire tool name matches the provider pattern",
+          all(re.match(r"^[a-zA-Z0-9_-]+$", t["function"]["name"]) for t in ts),
+          [t["function"]["name"] for t in ts[:3]])
+    check("G2 a dotted name is encoded and decodes back; an unknown name is untouched",
+          REG.canonical_tool_name("fs__read") == "fs.read"
+          and REG.canonical_tool_name("not__offered") == "not__offered")
+    _serve(_sse(_delta({"tool_calls": [{"index": 0,
+                                        "function": {"name": "fs__read", "arguments": "{}"}}]})))
+    _ans, _t = rllm._router_stream([{"role": "user", "content": "hi"}], "m",
+                                   lambda ch, t: None, guard=False, tools=_SCHEMA)
+    _act = AG._extract_action(_ans)
+    check("G3 a wire name is decoded to the canonical dotted tool",
+          isinstance(_act, dict) and _act.get("tool") == "fs.read", _act)
+
+    # ---- H · config plumbing + the turn's gated/capped schema list ---------
+    check("H1 `stream_with_fallback` plumbs `tools=`",
           "tools" in inspect.signature(server.stream_with_fallback).parameters)
     with REG.scoped_config(dict(REG.load_config(),
                                 llm={"native_tools": True, "native_tools_max": 5})):
         got = AG._native_tool_schemas()
-    check("G2 the turn offers a CAPPED list when enabled", len(got) == 5, len(got))
+    check("H2 the turn offers a CAPPED list when enabled", len(got) == 5, len(got))
     with REG.scoped_config(dict(REG.load_config(), llm={"native_tools": False})):
         got0 = AG._native_tool_schemas()
-    check("G3 `native_tools: false` sends nothing", got0 == [], got0)
-    check("G4 the shipped default is a recognized bool",
+    check("H3 `native_tools: false` sends nothing", got0 == [], got0)
+    check("H4 the shipped default is a recognized bool",
           isinstance((REG.load_config().get("llm") or {}).get("native_tools"), bool),
           (REG.load_config().get("llm") or {}).get("native_tools"))
 finally:
