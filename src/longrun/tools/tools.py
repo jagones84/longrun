@@ -4865,6 +4865,8 @@ def _evolve(args, run_id):
                                push=bool((args or {}).get("push", False)))
     if action == "abandon":
         return evolution.abandon((args or {}).get("name") or "")
+    if action == "rollback":
+        return evolution.rollback((args or {}).get("name") or "")
     return {"ok": False, "error": "unknown evolve action %r" % action}
 
 

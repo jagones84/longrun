@@ -82,6 +82,11 @@ DEFAULT_CONFIG = {
     "difficulty": {},
     "selfevolve": {},
     "reasoning": {},
+    # 2026-12-03: the self-evolution worktree controller (`core/evolution.py`).
+    # Same rule as the other blocks: it MUST be listed here AND in `_merge_into`,
+    # or `load_config()` silently drops the `evo:` block of `config/tools.yaml`
+    # and the controller falls back to its own defaults forever.
+    "evo": {},
     # 2026-11-05: every context budget (`model/context_limits.py` reads it). It
     # MUST be listed here and in `_merge_into` below, or `load_config()` silently
     # drops the block and the resolver falls back to its DEFAULTS forever.
@@ -1143,12 +1148,13 @@ _LEGACY_SCHEMAS = {
                         "The main checkout is the fallback tree and is never written in "
                         "place. Gated in code by the operator switch "
                         "`approvals.allow_nucleous_write`; `master` is operator-only. "
-                        "Actions: status | prepare | create | list | diff | merge | abandon."),
+                        "Actions: status | prepare | create | list | diff | merge | "
+                        "abandon | rollback."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
                        "enum": ["status", "prepare", "create", "list", "diff", "merge",
-                                "abandon"],
+                                "abandon", "rollback"],
                        "default": "status"},
             "name": {"type": "string",
                      "description": "experiment name (letters, digits, ._-; the branch is evo/<name>)"},
@@ -1344,6 +1350,7 @@ _SUBTOOL_FIELDS = {
         "diff": ["name", "limit"],
         "merge": ["name", "push"],
         "abandon": ["name"],
+        "rollback": ["name"],
     },
 }
 
@@ -1351,6 +1358,7 @@ _SUBTOOL_REQUIRED = {
     # The four evolve verbs act on ONE named experiment / restore point.
     "evolve.create": ["name"], "evolve.merge": ["name"],
     "evolve.diff": ["name"], "evolve.abandon": ["name"],
+    "evolve.rollback": ["name"],
     "skills.search": ["query"], "skills.read": ["name"],
     "index.search": ["query"],
     "knowledge.search": ["query"], "knowledge.read_source": ["ref"],
@@ -2231,7 +2239,7 @@ def _merge_into(cfg, data):
                 "turn_verify",
                 "bestofn", "difficulty", "selfevolve", "reasoning",
                 "loop_detection", "budget", "context", "shell", "limits",
-                "webhooks", "llm"):
+                "webhooks", "llm", "evo"):
         if isinstance(data.get(key), dict):
             cfg[key].update(data[key])
     for tname, tentry in (data.get("tools") or {}).items():
@@ -2350,7 +2358,7 @@ def _diff_overlay(cfg, base_data):
     if tools_diff:
         out["tools"] = tools_diff
     for key in ("sandbox", "approvals", "runtime", "verifier", "bestofn",
-                "difficulty", "selfevolve", "reasoning"):
+                "difficulty", "selfevolve", "reasoning", "evo"):
         e = eff.get(key) or {}
         d = {k: v for k, v in (cfg.get(key) or {}).items() if e.get(k) != v}
         if d:
