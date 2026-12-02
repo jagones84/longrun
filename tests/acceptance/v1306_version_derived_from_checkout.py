@@ -58,12 +58,13 @@ from longrun import _version_from_describe as V  # noqa: E402
 
 # ---- A: derived at the package root, literal only as the fallback ----------
 check("A1 the package root derives the version from the checkout",
-      "git\", \"-C\", root, \"describe\", \"--tags\", \"--always\", \"--dirty\"" in PKG
+      "git\", \"-C\", root, \"describe\", \"--tags\", \"--always\", \"--dirty" in PKG
+      and "\"--exclude=evo/*\"" in PKG
       and "__version__ = _derive_version(_BASE)" in PKG)
 check("A2 the fallback base is a release literal, not a live value",
       re.search(r'^_BASE = "(\d+\.\d+\.\d+)"$', PKG, re.M) is not None,
       re.search(r'^_BASE = ".*"$', PKG, re.M).group(0) if "_BASE = " in PKG else "missing")
-_newest = git("describe", "--tags", "--abbrev=0")
+_newest = git("describe", "--tags", "--exclude=evo/*", "--abbrev=0")
 if _newest:
     _base = re.search(r'^_BASE = "(.*)"$', PKG, re.M).group(1)
     check("A3 the fallback equals the newest tag (so a copy without .git is not stale)",
@@ -87,6 +88,13 @@ for root, dirs, names in os.walk(os.path.join(REPO, "src", "longrun")):
             _literals.append("%s: %s" % (rel, m.group(1)))
 check("A4 no module outside the package root types a release version",
       not _literals, _literals[:3])
+# The self-evolution tags (`evo/base-*`, `evo/restore-*`, `evo/watchdog-failed-*`,
+# created by `core/evolution.py`) are NOT releases: the version machinery must
+# exclude them, or the app reports a version off a worktree tag (found live
+# 2026-12-03: the newest tag was `evo/base-graph-lane-colors`).
+check("A5 the self-evolution evo/* tags are EXCLUDED from the version",
+      "--exclude=evo/*" in PKG and not (_newest or "").startswith("evo/"),
+      "%r" % (_newest,))
 
 # ---- B: the transformation is pure and total -------------------------------
 check("B1 exactly on a tag -> the bare release",
@@ -111,7 +119,7 @@ check("C1 __version__ is never empty and never the old stale release claim",
       bool(str(longrun.__version__).strip()) and longrun.__version__ != "1.0.0",
       longrun.__version__)
 if _newest:
-    _desc = git("describe", "--tags", "--always", "--dirty")
+    _desc = git("describe", "--tags", "--always", "--dirty", "--exclude=evo/*")
     _tag = _newest.lstrip("v")
     check("C2 the live value starts with the newest release tag",
           str(longrun.__version__).startswith(_tag), "%r vs tag %r"

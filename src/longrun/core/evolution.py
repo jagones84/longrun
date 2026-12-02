@@ -805,30 +805,29 @@ def prompt_section_text(sess=None, ws=None):
         "the returned worktree path → run the tests there → `commit{name, summary, changes, "
         "why}` → `review{name}` → `merge{name}` (or `abandon{name}`). The main checkout stays "
         "protected and IS the fallback tree.",
-        "- `commit` writes the RECOGNISABLE, structured message (`evo(<name>): <summary>` + a "
-        "`Changes:` list + `Why:` + an Experiment/Base trailer) and `merge` REFUSES a branch "
-        "whose tip is not such a commit — never hand-write the message. `review` is a "
-        "GitLens-level read (history, per-file diff, risk signals): run it and read the diff "
-        "BEFORE you merge.",
-        "- PARALLEL: you, any team member and any subagent may call `selfevolve` at the same "
-        "time — use a UNIQUE `name` and each caller gets its OWN worktree; several "
-        "experiments coexist and are merged one by one.",
-        "- Guarantee (enforced in code, not by you): the base commit is tagged "
-        "`evo/base-<name>` at `create`; every save point is unique (never overwritten); "
-        "`merge` tears a restore tag `evo/restore-*` BEFORE it changes anything; "
+        "- `commit` writes the ONE structured message (`evo(<name>): <summary>` + a "
+        "`Changes:` list + `Why:` + an Experiment/Base trailer) and `merge` REFUSES any "
+        "other tip — never hand-write it. `review` is a model-free GitLens-level read "
+        "(history, per-file diff, risk signals): run it BEFORE you merge.",
+        "- PARALLEL: you, any team member and any subagent may call `selfevolve` at the "
+        "same time — use a UNIQUE `name` and each caller gets its OWN worktree.",
+        "- Guarantee (in code, not by you): the base is tagged `evo/base-<name>` at "
+        "`create`; `merge` tears a restore tag `evo/restore-*` BEFORE changing anything; "
         "`rollback{name}` reverts a landed merge without rewriting history.",
         "- `merge` lands on `%s` (add `push:true` to publish to the operator's OWN fork — "
-        "NEVER the shared upstream: this repository is cloneable by anyone, so experiments "
-        "stay LOCAL); `master` is OPERATOR-ONLY. After a merge the running code is still OLD "
-        "until a `harness{action:'restart'}` loads it. Base = `%s`; worktrees root = `%s`."
-        % (str(_cfg().get("merge_branch")), str(_cfg().get("base_branch")),
-           str(_cfg().get("worktrees_root"))),
+        "NEVER the shared upstream: this repository is cloneable, so experiments stay "
+        "LOCAL); `master` is OPERATOR-ONLY. After a merge the running code is still OLD "
+        "until a `harness{action:'restart'}` loads it. Worktrees root = `%s`."
+        % (str(_cfg().get("merge_branch")), str(_cfg().get("worktrees_root"))),
     ]
     try:
         exps = list_experiments()
         if exps:
-            lines.append("- Open experiments: " + ", ".join(
-                "%s (+%d/-%d)" % (e["name"], e["ahead"], e["behind"]) for e in exps[:8]))
+            # Capped and name-only: this line is volatile (it grows with every open
+            # worktree) and must never bloat the composed prompt (v198 G1).
+            more = "" if len(exps) <= 5 else " (+%d more)" % (len(exps) - 5)
+            lines.append("- Open experiments: "
+                         + ", ".join(e["name"] for e in exps[:5]) + more)
     except Exception:  # noqa: BLE001 — the prompt must never break on a read
         pass
     return "\n".join(lines)
