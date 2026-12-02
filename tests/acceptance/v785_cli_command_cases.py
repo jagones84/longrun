@@ -164,6 +164,34 @@ check("F3 a populated roster is NOT silent (the old JAG-241 bug)", o.strip() != 
 o, e, code, _ = run(forge.cmd_models, Args(action="ls"), {("GET", "/api/models"): {}})
 check("F4 an empty payload dumps the raw JSON", o.strip() == "{}", o)
 
+# The CONFIGURED default is named and tagged, and a DARK default provider is flagged
+# (added 2026-12-02: `models ls` listed every provider but never the model a session
+# actually runs, so a dead default router — and the fallback it caused — was invisible).
+MODELS_DEF = {("GET", "/api/models"): {
+    "default": "deepseek:deepseek-flash",
+    "router_models": [],
+    "providers": [
+        {"id": "deepseek", "name": "DeepSeek", "available": True,
+         "models": [{"ref": "deepseek:deepseek-flash", "context_length": 1048576}]},
+        {"id": "win", "name": "Llama.cpp (Windows)", "available": False,
+         "models": [{"ref": "win:x", "context_length": 0}]}]}}
+o, e, code, _ = run(forge.cmd_models, Args(action="ls"), MODELS_DEF)
+check("F5 the CONFIGURED default is named up front",
+      "default model: deepseek:deepseek-flash" in o, o)
+_dline = next((ln for ln in o.splitlines()
+               if "deepseek:deepseek-flash" in ln and "<- default" in ln), "")
+check("F6 the default model's LIST row carries the `<- default` tag", bool(_dline), o)
+check("F7 a REACHABLE default provider is NOT flagged (only the default's provider counts)",
+      "UNAVAILABLE" not in o, o)
+
+MODELS_DARK = {("GET", "/api/models"): {
+    "default": "win:nex-n2.5-mini-uncensored-iq4xs",
+    "providers": [{"id": "win", "name": "Llama.cpp (Windows)", "available": False,
+                   "models": [{"ref": "win:nex-n2.5-mini-uncensored-iq4xs"}]}]}}
+o, e, code, _ = run(forge.cmd_models, Args(action="ls"), MODELS_DARK)
+check("F8 a DARK default provider is flagged (the invisible fallback)",
+      "UNAVAILABLE" in o and "provider 'win'" in o, o)
+
 # ------------------------------------------------- G: events encoding + order --
 EV = {("GET", "/api/events?since=0&limit=5&session=a%20b&kind=x%26y"): {
     "events": [{"id": 1, "kind": "first"}, {"id": 2, "kind": "second"}]}}
