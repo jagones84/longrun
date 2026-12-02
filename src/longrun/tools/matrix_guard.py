@@ -469,6 +469,14 @@ def _store_targets():
             _cfgd = ""
         if isinstance(_cfgd, str) and _cfgd:
             out.append(_cfgd)
+        # v1508: the self-evolution WATCHDOG is the safety net OUTSIDE the repo that
+        # rolls the checkout back when a self-evolution breaks the boot. The agent
+        # must never rewrite it (`~/.config/longrun/watchdog.sh`) or its state
+        # (`<data>/evo/last_good`), or the net disappears. Operator-written files, so
+        # denying the agent's doors cannot break a legitimate boot.
+        out.append(os.path.join(os.path.expanduser("~"), ".config", "longrun"))
+        if isinstance(data, str) and data:
+            out.append(os.path.join(data, "evo"))
     except Exception:  # noqa: BLE001 — the guard must not break on an import
         pass
     # The in-repo spelling needs no entry of its own: `paths.DATA_DIR` IS the

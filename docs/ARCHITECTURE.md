@@ -745,6 +745,37 @@ isolated worktrees". Shape validated by `2609.37834` *Mixture of Self-Improving
 Branches* and `2607.13683` *Self-Evolving Agent Harnesses via Gated Semantic
 Quality-Diversity*.
 
+### The self-evolution watchdog — the out-of-repo safety net (2026-12-03)
+
+A self-evolution is only safe if a broken result cannot kill the agent permanently. If the
+agent rewrites the harness, merges it and the restart fails on a syntax/runtime error, the
+process that would fix the tree is the very process that no longer boots — evolution stops
+forever. The deterministic answer is a supervisor that lives **OUTSIDE** the repository and
+therefore cannot be rewritten by the evolution it guards.
+
+- **The script** `deploy/watchdog.sh` (installed by the operator to
+  `~/.config/longrun/watchdog.sh`, run by a systemd USER timer `longrun-watchdog.timer`,
+  `OnBootSec=30` + `OnUnitInactiveSec=60`, `Type=oneshot`). Each tick, with no model and no
+  network beyond localhost:
+  - **HEALTHY** (`GET /` 200) → it records `last_good = HEAD` **only when the RUNNING process
+    started at/after the HEAD commit** (`ActiveEnterTimestamp` ≥ the commit time), so a merge
+    that landed but has NOT been restarted yet is deliberately never mistaken for good.
+  - **UNHEALTHY** → if a distinct `last_good` exists, it TAGS the failed commit
+    `evo/watchdog-failed-<ts>` (kept forever) and `git reset --hard <last_good>`, then restarts
+    the unit — so the healthy harness comes back and can inspect the failed tag and fix it.
+    Nothing is deleted. With no distinct good, it does nothing (never a blind reset).
+- **State** lives outside the checkout under the protected data home (`<data>/evo/last_good`,
+  `<data>/evo/watchdog.log`).
+- **It cannot be defeated by the agent:** the path is on the store-deny list at BOTH doors —
+  `tools/matrix_guard._store_targets()` (the python/fs doors) and `config/tools.yaml`
+  `shell.exec.deny` (the shell spellings).
+- **Installable by any clone** (this repo is cloned by anyone): `bash deploy/install-watchdog.sh`
+  discovers THIS repo from its own location, copies the script, records the repo path
+  (`~/.config/longrun/evo-repo`, which the watchdog reads when no env override), writes the
+  user units and enables the timer; `--uninstall` reverses it. `deploy/watchdog.sh` reads
+  `LONGRUN_WD_REPO` → the recorded path → the maintainer default, so it guards the right tree
+  in any clone. Proved deterministically by `tests/acceptance/v1508_watchdog_rollback.py`.
+
 ### Self-evolve: who owns which state (one map, two entry points)
 
 "Unify" here means one lifecycle, not one file: the modules have disjoint jobs, so
