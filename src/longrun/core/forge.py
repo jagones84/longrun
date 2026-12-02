@@ -655,10 +655,20 @@ def cmd_architect(args):
     if act == "writes":
         print(json.dumps(req(*_route("api_architect_writes")), indent=2, ensure_ascii=False))
         return
-    # access: grant/revoke the exclusive-tool privilege on one session
+    # access: no argument LISTS who holds the privilege; `<SESSION> on|off` grants.
     target = getattr(args, "target", None)
     state = str(getattr(args, "state", "") or "").strip().lower()
-    if not target or state not in ("on", "off"):
+    if not target:
+        # v1490: an audit, not a usage error — "who may exercise the exclusive
+        # tools, and why?" (the operator's recurring test-team question). One read
+        # of the architect status carries it.
+        method, path = _route("api_architect_status")
+        out = req(method, path)
+        priv = out.get("privileged") or []
+        print(json.dumps({"ok": out.get("ok", True), "count": len(priv),
+                          "privileged": priv}, indent=2, ensure_ascii=False))
+        return
+    if state not in ("on", "off"):
         print(json.dumps({"ok": False,
                           "error": "usage: architect access <SESSION> on|off "
                                    "(grants/revokes the exclusive-tool privilege)"},

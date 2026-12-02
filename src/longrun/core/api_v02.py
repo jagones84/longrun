@@ -2835,6 +2835,9 @@ def handle(handler, method, path, qs, body):
                 "model": _lra.resolve_automation_model(active_session_id=sid),
                 "preferred_cheap_models": list(_lra.PREFERRED_CHEAP_MODELS),
                 "session_access": _lra.session_has_access(sid) if sid else False,
+                # v1490: WHO may exercise the exclusive tools, and WHY — the audit
+                # that answers "does the test team hold the privilege?" in one read.
+                "privileged": _lra.privileged_sessions(),
             })
         # JAG-535 follow-up: the stateless wipe erases an automation run from the
         # session, the graph and the chat, so these two routes read the ONE
