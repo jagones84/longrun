@@ -595,6 +595,15 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
   .cmtbox .cmt-t{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:var(--txt)}
   .cmtbox .cmt-w{color:var(--dim);font-size:10px;flex:0 0 auto}
   .cmtbox .cmt-none{color:var(--dim);font-size:11px;font-style:italic}
+  /* v1494 (IS-4): the opened job's DETAIL — the write CONFLICTS (I-7) and the WORK
+     PRODUCT (the files its subjobs touched). Same anatomy as the comment thread: a
+     dashed top rule, a quiet uppercase label, one row per subjob. */
+  .job-detail{border-top:1px dashed var(--line);margin-top:4px;padding:6px 8px 8px}
+  .wpbox{display:flex;flex-direction:column;gap:3px;margin-top:4px}
+  .wpbox .wp-h{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);font-weight:600}
+  .wpbox .wp{font-size:11px}
+  .wpbox .wp-files{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:var(--txt)}
+  .wpbox .wp-none{color:var(--dim);font-size:11px;font-style:italic}
   /* v1487 (IS-2): the jobs BOARD — one column per status, horizontally scrollable.
      Cards reuse the `.job`/`.job-item` anatomy, so the shared row handlers (select,
      expand, ⋮ menu, right-click) wire them with no second code path. */
@@ -3526,6 +3535,11 @@ class JobsView {
     this.api = api; this.onChanged = onChanged;
     this.onOpenAgent = onOpenAgent; this.onScopeChange = onScopeChange;
     this.jobs = []; this.allJobs = []; this.open = null;
+    // v1494: the OPENED job's FULL detail (GET /api/jobs/<id>) — the LIST payload
+    // does not carry `conflicts` (I-7) or `products` (IS-4), so they are read from
+    // detail ONLY for the one row the operator expanded (no per-job graph reads on
+    // the list path).
+    this.openDetail = null;
     // 2026-11-16: the Sessions window opens this panel SCOPED to the active chat.
     // `all` is the Control parity mode; `session` filters the team jobs to the
     // session's agent and prepends the read-only in-session subagent ledger.
@@ -3661,6 +3675,39 @@ class JobsView {
       '<span class="cmt-w">' + esc(this._stamp(c.ts)) + '</span></div>').join("");
     return '<div class="cmtbox" data-cmt="' + esc(j.id) + '">' +
       (rows || '<div class="cmt-none">no comments yet</div>') + '</div>';
+  }
+  /* v1494 (IS-4): the opened job's WORK PRODUCT — the files its subjobs touched —
+     plus the write CONFLICTS (I-7: one path two agents wrote, where one write may
+     have lost work). Both live only on the job's DETAIL and are painted when the
+     row is expanded. The conflict strip is collapsed when there are none; the work
+     product box always renders and SPEAKS when empty ("nothing written yet"), so an
+     expanded job never shows a blank gap the operator must interpret. */
+  _detailHtml(d){
+    if (!d) return "";
+    const conf = (d.conflicts || []).map(c =>
+      '<span class="rl bad" title="written by more than one agent of this job \u2014 one write may have overwritten the other">\u26a0 ' +
+      esc(c.path) + ' (' + esc((c.agents || []).join(", ")) + ')</span>').join("");
+    const prod = d.products || [];
+    const prodRows = prod.map(r => '<div class="runrow wp" title="files this subjob\u2019s work touched">' +
+      '<span class="st">' + esc(r.subjob) + ' \u2192 ' + esc(r.agent || "") + '</span>' +
+      '<span class="wp-files">' + esc((r.files || []).join(", ")) + '</span></div>').join("");
+    const prodHtml = '<div class="wpbox"><b class="wp-h">Work product</b>' +
+      (prodRows || '<div class="wp-none">nothing written yet by this job\u2019s agents</div>') + '</div>';
+    if (!conf && !prod.length) return '<div class="job-detail">' + prodHtml + '</div>';
+    return '<div class="job-detail">' +
+      (conf ? '<div class="job-meta">' + conf + '</div>' : "") + prodHtml + '</div>';
+  }
+  /* v1494: fetch ONE job's full detail (GET /api/jobs/<id>) and re-render IF it is
+     still the open row. The list payload is cheap (no graph reads); the detail —
+     which resolves per-subjob paths from the task graphs — is read only on expand. */
+  async _loadDetail(jid){
+    let d = null;
+    try { d = await this.api.get("/api/jobs/" + encodeURIComponent(jid)); }
+    catch (e) { d = null; }
+    if (this.open === jid && d && d.id === jid) {
+      this.openDetail = d;
+      this.render(this.allJobs, this.sj);
+    }
   }
   /* 2026-11-18 (A54, round 103): the first version of this header listed a HARDCODED
      three states ("running · blocked · pending"), so a session whose rows were
@@ -3803,13 +3850,16 @@ class JobsView {
            blocked" on a DONE row (live: J35/J32/J29 done, each wearing "blocked by
            J3x"). The chip is painted only while the dependency can still hold. */
         ((j.blocked_by && j.blocked_by.length && ["pending", "queued", "blocked"].indexOf(j.status) >= 0)
-          ? '<span class="rl" title="job dependencies">blocked by ' + esc(j.blocked_by.join(", ")) + '</span>' : "") +
-        /* I-7: one path written by two of this job's agents — one overwrite may
-           have lost work while both reported success. */
-        (j.conflicts && j.conflicts.length
-          ? '<span class="rl bad" title="written by more than one agent of this job — one write may have overwritten the other">⚠ ' +
-            esc(j.conflicts.map(c => c.path + " (" + (c.agents || []).join(", ") + ")").join("; ")) + '</span>' : "");
+          ? '<span class="rl" title="job dependencies">blocked by ' + esc(j.blocked_by.join(", ")) + '</span>' : "");
       const relationHtml = relHtml ? '<div class="job-meta">' + relHtml + '</div>' : "";
+      /* v1494: write CONFLICTS (I-7) and the WORK PRODUCT (IS-4) live only on the
+         job's DETAIL, never on the LIST — so they are painted from `openDetail`
+         (fetched when the row was expanded) and only for the open row. The old
+         inline `j.conflicts` chip read a field the list never carried and so never
+         rendered; it moved here, where the data actually arrives. */
+      const detailHtml = ((this.open === j.id && this.openDetail
+                           && this.openDetail.id === j.id)
+        ? this._detailHtml(this.openDetail) : "");
       return '<div class="job-item"><div class="job" data-id="' + esc(j.id) + '" data-kind="team">' +
         '<span class="jstack"><span class="st ' + esc(j.status) + '">' + esc(j.status) + '</span>' +
         '<span class="aid">' + esc(j.id) + '</span></span>' +
@@ -3818,7 +3868,7 @@ class JobsView {
         /* v891: run/delete are ONE vertical menu, so the aim keeps the row's width. */
         '<button class="btn ghost mini icon-action dots" data-jmore="' + esc(j.id) + '" data-canrun="' + (canRun ? "1" : "0") + '"' +
         ' aria-haspopup="menu" aria-label="job actions for ' + esc(j.id) + '" title="job actions for ' + esc(j.id) + '">⋮</button></div>' +
-        relationHtml + threadHtml + runHtml + '</div>'; }).join("");
+        relationHtml + detailHtml + threadHtml + runHtml + '</div>'; }).join("");
     const _teamSep = this.jobs.length
       ? '<div class="sj-sep"><b>Team jobs</b><span>coordinator + org team \u00b7 dependency waves</span></div>'
       : "";
@@ -3869,7 +3919,13 @@ class JobsView {
       // operator's "click one and select the other"). The expand toggle is unchanged.
       el.onclick = () => { clearTimeout(jt);
         if (this.onSelect) this.onSelect(this._coord(el.dataset.id));
-        jt = setTimeout(() => { this.open = (this.open === el.dataset.id) ? null : el.dataset.id; this.render(this.allJobs, this.sj); }, 210); };
+        jt = setTimeout(() => {
+          const id = el.dataset.id;
+          this.open = (this.open === id) ? null : id;
+          this.openDetail = null;                 // never leak the previous job's detail
+          this.render(this.allJobs, this.sj);
+          if (this.open === id) this._loadDetail(id);   // conflicts (I-7) + work product (IS-4)
+        }, 210); };
       el.ondblclick = () => { clearTimeout(jt);
         if (this.onOpenAgent) this.onOpenAgent(this._coord(el.dataset.id)); };
     });
@@ -3905,7 +3961,9 @@ class JobsView {
     }
     if (!rec) return;
     this.open = rec.id;
+    this.openDetail = null;
     this.render(this.allJobs, this.sj);
+    this._loadDetail(rec.id);   // v1494: conflicts + work product arrive with the detail
     const panel = document.querySelector('section.panel[data-panel="jobs"]');
     if (panel && panel.hidden === false) {
       try { panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {}

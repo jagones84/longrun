@@ -1040,43 +1040,93 @@ class JobRegistry:
             pass
         return out
 
-    def write_overlaps(self, jid, job=None):
+    def _subjob_writes(self, job):
+        """{subjob_id: {"agent": AX, "paths": [str, ...]}} for ONE job.
+
+        The task graph is the source of truth: each step node carries the `paths`
+        its mutating tool calls touched (`agent._note_mutation` →
+        `taskgraph.note_mutation`). ONE resolver feeds BOTH the write-conflict
+        report (`write_overlaps`) and the work-product list (`products`), so the
+        two views of "what this job wrote" can never disagree.
+
+        Only the LATEST plan a subjob appeared in is read (a re-run reuses the
+        subjob id — `latest_plan_nodes`). Read-only; never raises (a missing graph
+        or roster yields an empty map). A subjob that touched no path is omitted.
+        """
+        out = {}
+        subs = (job or {}).get("subjobs") or {}
+        try:
+            from longrun.agent import agents as agents_mod
+            from longrun.plan import taskgraph as tg
+            roster = {a["id"]: a for a in agents_mod.REGISTRY.list()["agents"]}
+            cache = {}
+            for sid, s in subs.items():
+                asid = (roster.get(s.get("agent")) or {}).get("session")
+                if not asid:
+                    continue
+                if asid not in cache:
+                    cache[asid] = tg.load(asid) or {}
+                g = cache[asid]
+                mine = latest_plan_nodes([n for n in (g.get("nodes") or [])
+                                          if n.get("subjob") == sid])
+                paths = []
+                for n in mine:
+                    for p in (n.get("paths") or []):
+                        p = str(p or "").strip()
+                        if p and p not in paths:
+                            paths.append(p)
+                if paths:
+                    out[str(sid)] = {"agent": str(s.get("agent") or sid),
+                                     "paths": paths[:64]}
+        except Exception:  # noqa: BLE001 — a read-only view must never raise
+            pass
+        return out
+
+    def write_overlaps(self, jid, job=None, writes=None):
         """I-7: paths written by MORE THAN ONE agent of this job.
 
         Two teammates of one job run concurrently (different addresses are
         dispatched in parallel, `agent._dispatch_key`), so two sessions can write
         one file — the second write may rest on a stale read and one agent's work
-        is lost while both report success. The task graph is the source of truth
-        (each node carries the `paths` its tool calls touched); this is a
-        read-only pivot like `subjob_todos`, and it never raises.
+        is lost while both report success. Built on `_subjob_writes` (the one
+        resolver of a job's per-subjob paths); read-only, and it never raises.
 
         A path written twice by the SAME agent is not a conflict: that overwrite
         is sequential and the agent owns both writes.
         """
         job = job if isinstance(job, dict) else (self.get(jid) or {})
-        subs = job.get("subjobs") or {}
+        if writes is None:
+            writes = self._subjob_writes(job)
         owners = {}
-        try:
-            from longrun.agent import agents as agents_mod
-            from longrun.plan import taskgraph as tg
-            roster = {a["id"]: a for a in agents_mod.REGISTRY.list()["agents"]}
-            for sid, s in subs.items():
-                asid = (roster.get(s.get("agent")) or {}).get("session")
-                if not asid:
-                    continue
-                g = tg.load(asid) or {}
-                mine = latest_plan_nodes([n for n in (g.get("nodes") or [])
-                                          if n.get("subjob") == sid])
-                who = str(s.get("agent") or sid)
-                for n in mine:
-                    for p in (n.get("paths") or []):
-                        seen = owners.setdefault(str(p), [])
-                        if who not in seen:
-                            seen.append(who)
-        except Exception:  # noqa: BLE001 — a read-only view must never raise
-            pass
+        for sid, info in writes.items():
+            who = info["agent"]
+            for p in info["paths"]:
+                seen = owners.setdefault(p, [])
+                if who not in seen:
+                    seen.append(who)
         return [{"path": p, "agents": sorted(a)}
                 for p, a in sorted(owners.items()) if len(a) > 1]
+
+    def products(self, jid, job=None, writes=None):
+        """IS-4: the WORK PRODUCT of a job — the files its subjobs touched.
+
+        Paperclip parity: an issue lists what the work PRODUCED, not only its
+        status. Read from the SAME task-graph seam as `write_overlaps` (each
+        subjob's latest plan nodes carry the `paths` its mutating tools touched),
+        so a job's deliverable file is named on the issue itself. Read-only; never
+        raises. A subjob that touched no path is omitted.
+        """
+        job = job if isinstance(job, dict) else (self.get(jid) or {})
+        if writes is None:
+            writes = self._subjob_writes(job)
+        subs = job.get("subjobs") or {}
+        rows = []
+        for sid in sorted(writes, key=str):
+            info = writes[sid]
+            rows.append({"subjob": sid, "agent": info["agent"],
+                         "status": (subs.get(sid) or {}).get("status"),
+                         "files": info["paths"]})
+        return rows
 
     def detail(self, jid):
         """A job enriched with its subjobs' todo membership (JAG-324).
@@ -1085,6 +1135,10 @@ class JobRegistry:
         (the subjobs nested directly under it), so the tree is readable at any
         depth without re-deriving it from the id string on the client.
         I-7: `conflicts` lists the paths more than one member agent wrote.
+        IS-4: `products` lists, per subjob, the files its work touched — the
+        issue's WORK PRODUCT. Both read the SAME `_subjob_writes` map, resolved
+        ONCE here so the two views can never disagree and the graphs are loaded
+        a single time.
         """
         job = self.get(jid)
         if not job:
@@ -1099,7 +1153,9 @@ class JobRegistry:
                                   depth=subjob_depth(sid),
                                   children=subjob_children(subs, sid))
                         for sid, s in subs.items()}
-        j["conflicts"] = self.write_overlaps(jid, job)
+        writes = self._subjob_writes(job)
+        j["conflicts"] = self.write_overlaps(jid, job, writes=writes)
+        j["products"] = self.products(jid, job, writes=writes)
         return j
 
     def reconcile(self):
