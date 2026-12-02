@@ -46,7 +46,7 @@ CALLS = []
 
 
 def stub(messages, alias, on_delta, timeout, usage, guard, cancel,
-         no_reasoning=False, max_tokens=None, temperature=None, seed=None):
+         no_reasoning=False, max_tokens=None, temperature=None, seed=None, tools=None):
     CALLS.append(alias)
     r = REPLIES.get(alias)
     if isinstance(r, Exception):

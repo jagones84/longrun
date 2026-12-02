@@ -289,7 +289,7 @@ _pcalls = {"n": 0, "cancel": None}
 
 
 def _fake_router(msgs, model, on_delta, timeout=300, usage=None, guard=None,
-                 cancel=None):
+                 cancel=None, tools=None):
     _pcalls["n"] += 1
     _pcalls["cancel"] = cancel
     return "", ""

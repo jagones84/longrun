@@ -449,6 +449,19 @@ loop_detection:
   per_tool:
     shell: {warn: 100, hard: 200}
 
+# ---- native tool calling (2026-12-02) ----------------------------------------
+# When `native_tools` is true the harness offers the model OpenAI-style `tools=`
+# on the agent turn and consumes the provider's STRUCTURED `tool_calls` reply —
+# the root fix for "a tool call leaks into the chat as a message" (the model
+# drifted the JSON/markup and the harness could not parse it). `native_tools_max`
+# caps how many schemas ride each request (highest-frequency first; 0 = all
+# enabled). A cap is SAFE: any tool not offered natively is still reachable on the
+# text path via `self.tools {query}`. Set `native_tools: false` for a byte-identical
+# request body (the pre-2026-12-02 text-only path).
+llm:
+  native_tools: true
+  native_tools_max: 40
+
 # ---- tool registry -----------------------------------------------------------
 tools:
 

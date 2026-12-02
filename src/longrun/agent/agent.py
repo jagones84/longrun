@@ -5803,6 +5803,28 @@ def _step_is_action(answer):
         return _looks_like_json_action(answer)
 
 
+def _native_tool_schemas():
+    """The OpenAI `tools` list for an agent turn, or [] when disabled by config.
+
+    2026-12-02: NATIVE tool calling is the ROOT fix for "a tool call leaks into the
+    chat": the model asks for a tool by NAME and the provider returns a STRUCTURED
+    `tool_calls`, so nothing is parsed out of prose. Config lives in
+    `config/tools.yaml` -> `llm.native_tools` (bool) and `llm.native_tools_max`
+    (cap, highest-frequency first; 0 = all enabled). A capped list is SAFE: any
+    tool not offered natively is still reachable on the text path (`self.tools
+    {query}` + the JSON envelope), so the long tail is never removed.
+    """
+    try:
+        from longrun.tools import registry as _reg
+        cfg = _reg.load_config().get("llm") or {}
+        if not cfg.get("native_tools"):
+            return []
+        cap = int(cfg.get("native_tools_max") or 0)
+        return _reg.openai_tools(limit=cap or None)
+    except Exception:  # noqa: BLE001 — a config/schema hiccup must never break a turn
+        return []
+
+
 def _turn_flags(autonomous=False, goal_mode=False, plan_only=False, headless=False):
     """`(wrap_goal, autonomous)` for one turn — the ONE place the two questions
     `autonomous` used to answer together are separated (JAG-526).
@@ -6008,6 +6030,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # turn's total. Track the running total in `_total_work_steps`.
     _total_work_steps = 0
     used_tools = []
+    # 2026-12-02: the native `tools` schema list is the SAME for every round of the
+    # turn — resolve it once (config-gated; [] when off, so the body is unchanged).
+    _native_tools = _native_tool_schemas()
     # E-4 (2026-11-04): card boundary of THIS turn. Cards persist on the session
     # (`stores.persist_tool_card`), so the boundary is what lets the end-of-turn
     # distiller read this turn's outcomes instead of the whole session history.
@@ -6674,7 +6699,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 msgs, model, "chat", _capture, timeout=_model_call_timeout(),
                 usage=chat_usage, cancel=_abort_now,
                 reasoning_only_is_blank=_reasoning_failover,
-                advance_from=_advance_from, on_failover=_on_failover)
+                advance_from=_advance_from, on_failover=_on_failover,
+                tools=_native_tools)
             _reasoning_failover = False
             _note_fallback(_requested_model, model)
         except Exception as _e:  # noqa: BLE001 — record the attempt, then surface it

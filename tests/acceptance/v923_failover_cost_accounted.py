@@ -49,7 +49,7 @@ FINISH = '{"action":"finish","summary":"done"}'
 
 def stub_stream(messages, alias, on_delta, timeout=None, usage=None, guard=None,
                 cancel=None, no_reasoning=False, max_tokens=None,
-                temperature=None, seed=None):
+                temperature=None, seed=None, tools=None):
     """m1 streams 120 tokens and then DIES; m2 answers and finishes the run."""
     CALLS.append(alias)
     if alias == "m1":
@@ -85,7 +85,7 @@ CALLS.clear()
 
 def stub_bare(messages, alias, on_delta, timeout=None, usage=None, guard=None,
               cancel=None, no_reasoning=False, max_tokens=None,
-              temperature=None, seed=None):
+              temperature=None, seed=None, tools=None):
     CALLS.append(alias)
     if alias == "m1":
         raise RuntimeError("connection reset before any byte")

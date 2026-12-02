@@ -62,7 +62,7 @@ _attempts: list = []
 
 def _fake_stream(messages, model, on_delta, timeout=300, usage=None, guard=None,
                  cancel=None, no_reasoning=False, max_tokens=None,
-                 temperature=None, seed=None):
+                 temperature=None, seed=None, tools=None):
     """Cloud primary fails; the fake LOCAL alias would 'answer' — it must never be tried.
 
     The trailing `temperature`/`seed` mirror the real `_router_stream` signature

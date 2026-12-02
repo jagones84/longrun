@@ -237,7 +237,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
                          guard=None, cancel=None, max_tokens=None,
                          temperature=None, seed=None,
                          reasoning_only_is_blank=False, advance_from=None,
-                         on_failover=None):
+                         on_failover=None, tools=None):
     """v0.3 multi-model routing with fallback.
 
     Tries `model` (or the role-selected one) first; on a router failure walks
@@ -309,7 +309,8 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
                                                usage, guard, cancel,
                                                no_reasoning=no_reasoning,
                                                max_tokens=max_tokens,
-                                               temperature=temperature, seed=seed)
+                                               temperature=temperature, seed=seed,
+                                               tools=tools)
                 # A COMPLETELY blank reply (no answer AND no reasoning) is a
                 # provider defect, not an answer: the agent loop nudged the same
                 # model twice and then killed the turn ("the model returned an
