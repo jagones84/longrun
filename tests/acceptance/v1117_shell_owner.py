@@ -77,6 +77,13 @@ try:
     set_env(SHELL=user, LONGRUN_TERM_SHELL=over)
     check("A1 LONGRUN_TERM_SHELL wins over $SHELL",
           osutil.shell_path() == over, osutil.shell_path())
+    # A1b — the override is normalised, not pasted verbatim: surrounding
+    # whitespace and extra argv are stripped/split (shlex) and only the first
+    # token is the shell, which still beats a perfectly valid `$SHELL`.
+    set_env(SHELL=user, LONGRUN_TERM_SHELL="  %s -l  " % over)
+    check("A1b an explicit override is stripped and wins over a valid $SHELL",
+          osutil.shell_path() == over, osutil.shell_path())
+    set_env(SHELL=user, LONGRUN_TERM_SHELL=over)
     check("A2 term agrees with osutil under the same override",
           term._shell_argv() == [over], term._shell_argv())
     set_env(LONGRUN_TERM_SHELL=None)
