@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1510 — a delegation is ONE tool row; the brief opens on click, like every tool.
+"""v1512 — a delegation is ONE tool row; the brief opens on click, like every tool.
 
 2026-12-03 (operator, screenshot): *"the dispatch tool shall not show all of that. only
 clicking on it as other tools will show. make subagents delegations correct as modern
@@ -14,7 +14,7 @@ Locked here:
   * the FULL brief stays in the card body, behind the same click as any other tool, and it
     is shown as text (`to: A52 · job J70` + `brief:`), not as one escaped JSON line;
   * `subagent` takes the same shape (its brief is `aim` too).
-Deterministic, no browser. Run: python3 tests/acceptance/v1510_dispatch_row_is_one_line.py
+Deterministic, no browser. Run: python3 tests/acceptance/v1512_dispatch_row_is_one_line.py
 """
 import json
 import os
