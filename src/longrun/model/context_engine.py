@@ -39,10 +39,39 @@ RETRIEVAL_TOP_K = ctx_limits.limit("context_retrieval_k")
 SUMMARY_PREFIX = "Earlier conversation (summary):\n"
 EXTRACTIVE_PREFIX = "Earlier conversation (compacted):\n"
 _SUMMARY_PREFIXES = (SUMMARY_PREFIX, EXTRACTIVE_PREFIX)
-# M7: cap on the COMBINED (carried + fresh) summary body, mirroring
-# `config/compaction.yaml` output_max_chars. Pruned from the front (most-recent
-# bullets win — same policy as the summarizer instruction).
-COMBINED_SUMMARY_MAX_CHARS = 6000
+# M7: cap on the COMBINED (carried + fresh) summary body. It MUST track the
+# summary OUTPUT bound the operator actually ships (`summarizer.output_max_chars`
+# in `config/compaction.yaml`, overridable by `compaction.local.yaml`). The old
+# literal `6000` mirrored only the SHIPPED DEFAULT and silently IGNORED a raised
+# cap — measured live 2026-12-02: effective 20000 vs code 6000, so the carried
+# summary was truncated on every compaction and context the operator asked to keep
+# was lost. Pruned from the front (most-recent bullets win — same policy as the
+# summarizer instruction).
+_COMBINED_SUMMARY_FALLBACK = 6000
+
+
+def combined_summary_cap():
+    """The effective cap on the COMBINED summary body — the ONE source of truth.
+
+    It is the summarizer's OWN output bound (`rllm.SUMMARIZER_OUTPUT_CHARS`, itself
+    read from `config/compaction.yaml` / `compaction.local.yaml`), so the carried
+    block can never outgrow what the summarizer is allowed to write, and a raised
+    `output_max_chars` is honoured without a code edit.
+    """
+    try:
+        from longrun.model import rllm
+        return max(1, int(rllm.SUMMARIZER_OUTPUT_CHARS))
+    except Exception:  # pragma: no cover — never let config load break compaction
+        return _COMBINED_SUMMARY_FALLBACK
+
+
+def __getattr__(name):
+    # PEP 562: `COMBINED_SUMMARY_MAX_CHARS` stays readable (legacy callers/tests)
+    # but resolves from the LIVE policy, never a frozen literal — the same pattern
+    # `rllm` uses for its legacy constants.
+    if name == "COMBINED_SUMMARY_MAX_CHARS":
+        return combined_summary_cap()
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
 
 
 def _summary_body(content):
@@ -403,8 +432,9 @@ def compact(messages, budget_tokens, keep_recent=DEFAULT_KEEP_RECENT, summarizer
                 if prev_bodies:
                     combined = "\n".join([b for b in prev_bodies if b] +
                                          ([new_body] if new_body else []))
-                    if len(combined) > COMBINED_SUMMARY_MAX_CHARS:
-                        combined = combined[-COMBINED_SUMMARY_MAX_CHARS:]
+                    _cap = combined_summary_cap()
+                    if len(combined) > _cap:
+                        combined = combined[-_cap:]
                     summary = SUMMARY_PREFIX + combined
                 else:
                     summary = SUMMARY_PREFIX + new_body

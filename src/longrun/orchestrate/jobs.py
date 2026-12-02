@@ -57,11 +57,12 @@ _JOBS_DEFAULTS = {
     # Hard ceiling on minted subjobs for one job (a runaway org must not
     # explode a single dispatch).
     "max_subjobs": 64,
-    # Orchestration parity: how many WORKERS of one job may run at once. 0 =
-    # unlimited (the pre-parity behaviour: every ready worker starts together).
-    # Recommend ~4 on a single-GPU host so a wide job cannot thrash the router;
-    # mirrors the Session-Job cap (`config/subagents.yaml` max_parallel).
-    "max_parallel_subjobs": 0,
+    # Orchestration parity: how many WORKERS of one job may run at once. Default 4
+    # on a single-GPU host (the recommendation the shipped `config/jobs.yaml` now
+    # carries) so a wide job cannot thrash the router; 0 = unlimited (every ready
+    # worker starts together). Mirrors the Session-Job cap (`config/subagents.yaml`
+    # max_parallel).
+    "max_parallel_subjobs": 4,
 }
 
 
