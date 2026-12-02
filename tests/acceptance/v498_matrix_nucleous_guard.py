@@ -194,19 +194,25 @@ with tempfile.TemporaryDirectory() as tmp:
     check("I the files that land in the system prompt are write-protected",
           not any(ok_prompt), str(ok_prompt))
 
-    # ---- J) the DANGEROUS operator opt-in -----------------------------------
+    # ---- J) 2026-12-03: the switch is the SELF-EVOLUTION switch, not a lift ---
+    # It no longer unlocks the checkout's Nucleous. The agent rewrites the harness
+    # only inside an isolated worktree (`core/evolution.py`, the `evolve` tool), so
+    # the main checkout stays protected EVEN with the switch ON.
     from longrun.tools import registry as _reg
     _orig_load = _reg.load_config
     try:
         _reg.load_config = lambda reload=False: {"approvals": {"allow_nucleous_write": True}}
-        j_write, _ = matrix_guard.check_write_allowed(
+        j_write, j_write_err = matrix_guard.check_write_allowed(
             os.path.join(tmp, "src", "longrun", "core", "server.py"), tmp)
-        j_shell, _ = matrix_guard.check_shell_command(
+        j_shell, j_shell_err = matrix_guard.check_shell_command(
             "echo x > src/longrun/core/server.py", cwd=tmp, repo_root=tmp)
-        j_py, _ = matrix_guard.check_python_write(
+        j_py, j_py_err = matrix_guard.check_python_write(
             'open("src/longrun/core/server.py", "w")', workspace=tmp, repo_root=tmp)
-        check("J the dangerous opt-in unlocks writes (fs/shell/python)",
-              j_write and j_shell and j_py)
+        check("J with the switch ON the checkout Nucleous is STILL refused (worktree-only)",
+              not any((j_write, j_shell, j_py))
+              and all("NUCLEOUS_PROTECTED" in e
+                      for e in (j_write_err, j_shell_err, j_py_err)),
+              " ".join((j_write_err, j_shell_err, j_py_err)))
         _reg.load_config = lambda reload=False: {"approvals": {}}
         j_locked, _ = matrix_guard.check_write_allowed(
             os.path.join(tmp, "src", "longrun", "core", "server.py"), tmp)

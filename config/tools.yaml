@@ -32,13 +32,15 @@ approvals:
   # is a question the operator has not answered yet: it does not count towards
   # this cap and is never evicted — the store grows instead.
   max_records: 500
-  # JAG-510 — DANGEROUS, leave it false. When true it unlocks writes into the
-  # immutable Nucleous (`src/longrun/`, `webui/`, `config/`, `deploy/`, `tests/`,
-  # `docs/`, project state (the data home's `projects/`), `Global_rules.md` / `Project_rules.md`, `AGENTS.md`, ...) for EVERY tool: the shell
-  # write-target gate, `fs.write`/`fs.edit` and the tamper-restore all stand down,
-  # so the agent can rewrite the harness mid-run. It is the only kill-switch for
-  # the Nucleous and it is enabled exclusively from the checkbox marked DANGEROUS
-  # in Settings > Tools & approvals — never by `approvals.mode: full`.
+  # 2026-12-03 — the SELF-EVOLUTION switch (JAG-510, repurposed). You, the
+  # operator, own it; the agent can never enable it. OFF: self-evolution is
+  # refused. ON: the agent may rewrite the harness ITSELF — but ONLY inside
+  # isolated git worktrees (branch `evo/<name>`) it creates with the `evolve`
+  # tool, each carrying a tagged restore point; what works is merged into
+  # Experimental-Refactor (`master` stays operator-only). The checkout's Nucleous
+  # (`src/longrun/`, `webui/`, `config/`, `tests/`, ...) is ALWAYS protected and is
+  # NEVER written in place. Enabled exclusively from the checkbox in
+  # Settings > Tools & approvals — never by `approvals.mode: full`.
   allow_nucleous_write: false
   # JAG-451: approval policy BY CATEGORY — everything the harness can emit on its
   # own. auto = apply/run without asking (still recorded in the audit ledger);
@@ -49,6 +51,19 @@ approvals:
     proposals: required # agent-proposed rule/skill changes
     skills: required    # self-generated skill drafts (mined -> promoted)
     subagent: auto      # spawning a delegated subagent
+
+# ---- self-evolution (isolated worktrees) ------------------------------------
+# The `evolve` tool builds an evolutionary tree of git worktrees so the harness
+# can rewrite ITSELF safely. It is gated by the SAME operator switch as the
+# Nucleous checkbox below (`approvals.allow_nucleous_write`): off => every write
+# action refuses; on => the agent may create experiments and merge what works.
+# The main checkout is NEVER written in place — it is the fallback tree.
+# Env overrides: LONGRUN_EVO_ROOT, LONGRUN_EVO_BASE, LONGRUN_EVO_MERGE, LONGRUN_EVO_REMOTE.
+evo:
+  worktrees_root: ~/.config/superpowers/worktrees/longrun
+  base_branch: Experimental-Refactor
+  merge_branch: Experimental-Refactor
+  remote: origin
 
 # ---- runtime / long-horizon (JAG-129) ---------------------------------------
 # Controlla il loop di completamento: l'harness non lascia chiudere il turno
@@ -1073,6 +1088,14 @@ tools:
   # running turn), not a Matrix artifact operation. The row is mandatory: a
   # namespace with no row is DISABLED by default (registry.tool_spec).
   harness:
+    enabled: true
+    approval: auto
+
+  # 2026-12-03: the self-evolution worktree controller. Enabled; its write
+  # actions are gated in code by `approvals.allow_nucleous_write` (the operator
+  # switch), NOT by the approval mode — a merge is the agent's job once the
+  # switch is on, so this row stays `auto`.
+  evolve:
     enabled: true
     approval: auto
 

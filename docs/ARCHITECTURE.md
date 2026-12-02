@@ -701,6 +701,34 @@ Whether a draft already IS a live Matrix tool is not a stored flag: the row asks
 `selfevolve.forge_target()` and checks the module, so `matrix.remove` stops the
 claim at once and the panel hides the forge action for a live one.
 
+### Self-evolution via isolated git worktrees (2026-12-03)
+
+Real recursive self-improvement, safe by construction. The operator's
+`approvals.allow_nucleous_write` checkbox is repurposed as the SELF-EVOLUTION
+switch (it no longer lifts the Nucleous write gate): OFF ⇒ every write verb of
+the `evolve` tool refuses; ON ⇒ the agent builds an evolutionary tree. An
+experiment is a real git worktree on branch `evo/<name>` created OFF the base
+commit, which is tagged `evo/base-<name>` before the tree is used; the agent
+edits the harness only INSIDE that tree, runs the battery there, then `merge`
+lands it on the integration branch (`Experimental-Refactor`, `--no-ff`, optional
+push) or `abandon` removes it. `master` is operator-only — a merge onto it is
+refused. Every `merge` tears a restore tag `evo/restore-*` FIRST (a `git stash
+create` commit when the tree is dirty, else HEAD), so the previous configuration
+is always one `git reset` away — the deterministic "a restorable commit exists
+before the harness changes" guarantee, enforced in code, never left to the agent.
+
+Owners: `core/evolution.py` (the git worktree controller + restore points +
+prompt text), the `evolve` tool (`status`/`prepare`/`create`/`list`/`diff`/
+`merge`/`abandon`, `config/tools.yaml` `tools.evolve` row), the `evo:` config
+block (worktrees root, branches, remote), the `self-evolve` prompt section
+(`model/prompt.py`) that renders `MODE: ON/OFF` so the agent can READ the switch,
+and the guard (`tools/matrix_guard.py`): the checkout's Nucleous is ALWAYS
+protected and is never written in place — the worktree (outside the checkout) is
+the only self-evolution write zone, so "raw Nucleous writes happen only inside
+isolated worktrees". Shape validated by `2609.37834` *Mixture of Self-Improving
+Branches* and `2607.13683` *Self-Evolving Agent Harnesses via Gated Semantic
+Quality-Diversity*.
+
 ### Self-evolve: who owns which state (one map, two entry points)
 
 "Unify" here means one lifecycle, not one file: the modules have disjoint jobs, so

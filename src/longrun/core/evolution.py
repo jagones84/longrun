@@ -1,0 +1,463 @@
+#!/usr/bin/env python3
+"""Self-evolution controller — the harness rewrites itself in isolated git worktrees.
+
+Real recursive self-improvement, safe by construction (operator decision
+2026-12-03). The harness's own code is the immutable Nucleous INSIDE the main
+checkout: it can only be changed from an experiment tree, never in place. An
+experiment is a real git worktree on branch `evo/<name>` created off a recorded
+base commit, and the base commit is tagged BEFORE anything is written. A merge
+back into the integration branch tears a restore point first, so the previous
+configuration is always one `git reset` away.
+
+Trigger: the operator's `approvals.allow_nucleous_write` checkbox IS the
+self-evolution switch. Off ⇒ every write action refuses. On ⇒ the agent may
+build the evolutionary tree. The agent perceives the switch through
+`prompt_section_text` (prompt section `self-evolve`).
+
+Shape (validated by `2609.37834` *Mixture of Self-Improving Branches* and
+`2607.13683` *Self-Evolving Agent Harnesses via Gated Semantic
+Quality-Diversity* — search organised into separate branches, gated admission):
+
+  integration branch  Experimental-Refactor   (the agent merges here, may push)
+  experiment branch   evo/<name>              (one per experiment, its own tree)
+  base tag            evo/base-<name>         (the restore point of the base)
+  restore tag         evo/restore-<ts>        (pre-merge / manual save point)
+  backup branch       master                  (OPERATOR ONLY, never the agent)
+
+Git is the only dependency and every call returns a dict; no model call, no
+network unless the caller asks to push, so the controller runs headless
+(batch) and inside a chat turn alike.
+"""
+import os
+import re
+import time
+
+from longrun.util import paths
+from longrun.util.paths import REPO_ROOT as REPO
+
+EVO_PREFIX = "evo/"
+TAG_PREFIX = "evo/"
+#: Branch names the agent may NEVER move: the operator alone fast-forwards master.
+PROTECTED_BRANCHES = ("master", "main")
+_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$")
+_DEFAULT_MERGE_BRANCH = "Experimental-Refactor"
+#: A meta-value not present because it is the flag the whole module turns on.
+_FLAG = "approvals.allow_nucleous_write"
+
+
+def _defaults():
+    return {
+        "worktrees_root": os.environ.get("LONGRUN_EVO_ROOT")
+        or os.path.join(os.path.expanduser("~"), ".config", "superpowers",
+                        "worktrees", "longrun"),
+        "base_branch": os.environ.get("LONGRUN_EVO_BASE") or _DEFAULT_MERGE_BRANCH,
+        "merge_branch": os.environ.get("LONGRUN_EVO_MERGE") or _DEFAULT_MERGE_BRANCH,
+        "remote": os.environ.get("LONGRUN_EVO_REMOTE") or "origin",
+    }
+
+
+def _cfg():
+    """The `evo:` block of `config/tools.yaml` over the defaults (fail-open).
+
+    The `LONGRUN_EVO_*` env vars WIN over the file, so the battery / a CI run can
+    point the whole controller at a fixture repository and a throwaway worktrees
+    root without touching the shipped config.
+    """
+    out = _defaults()
+    try:
+        from longrun.tools import registry
+        got = registry.section_config("evo", out)
+        if isinstance(got, dict):
+            out = got
+    except Exception:  # noqa: BLE001 — a missing config is just the defaults
+        pass
+    for env, key in (("LONGRUN_EVO_ROOT", "worktrees_root"),
+                     ("LONGRUN_EVO_BASE", "base_branch"),
+                     ("LONGRUN_EVO_MERGE", "merge_branch"),
+                     ("LONGRUN_EVO_REMOTE", "remote")):
+        v = os.environ.get(env)
+        if v:
+            out[key] = v
+    return out
+
+
+def enabled():
+    """True only when the operator flipped the self-evolution switch.
+
+    Read dynamically from the live config (like `allow_matrix_promote`) so the
+    Settings checkbox applies without a restart. Anything unreadable ⇒ OFF.
+    `LONGRUN_EVO_ENABLED` is a test/CI seam (same idiom as `LONGRUN_OPTIMIZER`):
+    when set it decides, so the deterministic battery never touches live config.
+    """
+    env = os.environ.get("LONGRUN_EVO_ENABLED")
+    if env is not None and str(env).strip() != "":
+        return str(env).strip().lower() not in ("0", "false", "no", "off")
+    try:
+        from longrun.tools import registry
+        ap = (registry.load_config() or {}).get("approvals") or {}
+        return bool(ap.get("allow_nucleous_write", False))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _repo_root():
+    # `LONGRUN_EVO_REPO` points the whole controller at a fixture repository so
+    # the acceptance tests drive the real git flow without touching the checkout.
+    return os.environ.get("LONGRUN_EVO_REPO") or REPO
+
+
+# ------------------------------------------------------------------- git core
+
+def _git(args, cwd=None, timeout=60):
+    """One git command. Returns `{ok, code, out, err}` — never raises."""
+    import subprocess
+    try:
+        p = subprocess.run(["git", "-C", cwd or _repo_root()] + list(args),
+                           capture_output=True, text=True, timeout=timeout)
+    except Exception as e:  # noqa: BLE001 — a broken git is data, not a crash
+        return {"ok": False, "code": 1, "out": "", "err": "git failed: %s" % e}
+    return {"ok": p.returncode == 0, "code": p.returncode,
+            "out": p.stdout or "", "err": (p.stderr or "").strip()}
+
+
+def _head_sha(cwd=None):
+    r = _git(["rev-parse", "HEAD"], cwd)
+    return (r["out"] or "").strip() if r["ok"] else ""
+
+
+def _current_branch(cwd=None):
+    r = _git(["rev-parse", "--abbrev-ref", "HEAD"], cwd)
+    b = (r["out"] or "").strip() if r["ok"] else ""
+    return "" if b in ("", "HEAD") else b
+
+
+def _is_clean(cwd=None):
+    """True when the tracked working tree has no uncommitted change."""
+    r = _git(["status", "--porcelain", "--untracked-files=no"], cwd)
+    return r["ok"] and not (r["out"] or "").strip()
+
+
+def _branch_exists(name, cwd=None):
+    return _git(["rev-parse", "--verify", "--quiet",
+                 "refs/heads/%s" % name], cwd)["ok"]
+
+
+def _tag_exists(name, cwd=None):
+    return _git(["rev-parse", "--verify", "--quiet",
+                 "refs/tags/%s" % name], cwd)["ok"]
+
+
+def _stamp():
+    return time.strftime("%Y%m%d-%H%M%S", time.localtime())
+
+
+def _valid_name(name):
+    n = str(name or "").strip()
+    if (not n or not _NAME_RE.match(n) or ".." in n
+            or n.startswith(EVO_PREFIX) or n.endswith(".lock")):
+        return ""
+    return n
+
+
+def _worktree_path(name):
+    root = str(_cfg().get("worktrees_root") or _defaults()["worktrees_root"])
+    return os.path.join(root, EVO_PREFIX.rstrip("/") + "-" + name)
+
+
+# ------------------------------------------------------------- restore points
+
+def restore_points(limit=20):
+    """The newest `evo/restore-*` tags (a restorable save point per line)."""
+    r = _git(["for-each-ref", "--sort=-creatordate",
+              "--format=%(refname:short)\t%(objectname:short)\t%(creatordate:iso)",
+              "refs/tags/%s" % TAG_PREFIX])
+    out = []
+    if r["ok"]:
+        for line in (r["out"] or "").splitlines():
+            bits = line.split("\t")
+            if len(bits) >= 2 and "/restore-" in bits[0]:
+                out.append({"tag": bits[0], "sha": bits[1] if len(bits) > 1 else "",
+                            "date": bits[2] if len(bits) > 2 else ""})
+    return out[:max(1, int(limit or 20))]
+
+
+def prepare(label="", cwd=None):
+    """Tear a restore tag for the CURRENT tree without touching the working tree.
+
+    Dirty state is captured with `git stash create` (a dangling commit, the tree
+    is NOT modified) and tagged `evo/restore-<ts>`; a clean tree tags HEAD. This
+    is the deterministic "a restorable commit exists before the harness changes"
+    guarantee — enforced here, never left to the agent's discretion.
+    """
+    root = cwd or _repo_root()
+    tag = "%srestore-%s" % (TAG_PREFIX, _stamp())
+    dirty = not _is_clean(root)
+    sha = ""
+    method = "head"
+    if dirty:
+        r = _git(["stash", "create"], root)
+        sha = (r["out"] or "").strip()
+        method = "stash"
+    if not sha:
+        sha = _head_sha(root)
+        method = "head"
+    if not sha:
+        return {"ok": False, "error": "no commit to point a restore tag at"}
+    t = _git(["tag", "-f", tag, sha], root)
+    if not t["ok"]:
+        return {"ok": False, "error": t["err"] or "git tag failed"}
+    return {"ok": True, "tag": tag, "sha": sha, "method": method,
+            "label": str(label or ""), "dirty": dirty}
+
+
+# ------------------------------------------------------------- the tree verbs
+
+def status():
+    """The whole self-evolution state in one deterministic read."""
+    flag = enabled()
+    return {
+        "ok": True,
+        "enabled": flag,
+        "switch": _FLAG,
+        "repo": _repo_root(),
+        "branch": _current_branch(),
+        "head": _head_sha(),
+        "clean": _is_clean(),
+        "merge_branch": str(_cfg().get("merge_branch")),
+        "base_branch": str(_cfg().get("base_branch")),
+        "worktrees_root": str(_cfg().get("worktrees_root")),
+        "experiments": list_experiments(),
+        "restore_points": restore_points(10),
+        "stdout": ("self-evolution %s (branch %s, %d experiment(s))"
+                   % ("ON" if flag else "OFF", _current_branch(),
+                      len(_experiments_raw()))),
+    }
+
+
+def _experiments_raw():
+    r = _git(["for-each-ref", "--format=%(refname:short)", "refs/heads/%s" % EVO_PREFIX])
+    return [x.strip() for x in (r["out"] or "").splitlines() if x.strip()]
+
+
+def _worktree_map():
+    """`{branch: path}` parsed from `git worktree list --porcelain`."""
+    out = {}
+    r = _git(["worktree", "list", "--porcelain"])
+    if not r["ok"]:
+        return out
+    path = ""
+    for line in (r["out"] or "").splitlines():
+        if line.startswith("worktree "):
+            path = line[len("worktree "):].strip()
+        elif line.startswith("branch refs/heads/"):
+            out[line[len("branch refs/heads/"):].strip()] = path
+    return out
+
+
+def list_experiments():
+    """Every `evo/<name>` branch with its base tag, path, and divergence."""
+    wt = _worktree_map()
+    rows = []
+    for branch in _experiments_raw():
+        name = branch[len(EVO_PREFIX):]
+        base_tag = "%sbase-%s" % (TAG_PREFIX, name)
+        base_sha = ""
+        if _tag_exists(base_tag):
+            base_sha = _git(["rev-parse", "--short", base_tag])["out"].strip()
+        ahead = behind = 0
+        if base_sha:
+            ab = _git(["rev-list", "--left-right", "--count",
+                       "%s...%s" % (base_tag, branch)])
+            if ab["ok"]:
+                parts = (ab["out"] or "").split()
+                if len(parts) == 2:
+                    behind, ahead = int(parts[0]), int(parts[1])
+        rows.append({"name": name, "branch": branch, "base_tag": base_tag,
+                     "base": base_sha, "ahead": ahead, "behind": behind,
+                     "path": wt.get(branch, ""), "live": bool(wt.get(branch))})
+    rows.sort(key=lambda x: x["name"])
+    return rows
+
+
+def create(name, base=None):
+    """Create one experiment worktree + branch off a recorded base commit.
+
+    Deterministic guarantee: the base commit is tagged `evo/base-<name>` BEFORE
+    the worktree exists, so the experiment always has a named restore point.
+    Refuses when the switch is off, the name is unsafe, or the branch/worktree
+    already exist.
+    """
+    if not enabled():
+        return _refused("create")
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r (letters, digits, ._-)" % name}
+    branch = EVO_PREFIX + n
+    if _branch_exists(branch):
+        return {"ok": False, "error": "branch %r already exists" % branch, "branch": branch}
+    path = _worktree_path(n)
+    if os.path.exists(path):
+        return {"ok": False, "error": "worktree path already exists: %s" % path}
+    base_ref = str(base or "").strip() or str(_cfg().get("base_branch"))
+    rb = _git(["rev-parse", "--verify", "--quiet", base_ref])
+    if not rb["ok"]:
+        return {"ok": False, "error": "base %r is not a valid ref" % base_ref}
+    base_sha = _git(["rev-parse", base_ref])["out"].strip()
+    base_tag = "%sbase-%s" % (TAG_PREFIX, n)
+    tg = _git(["tag", "-f", base_tag, base_sha])
+    if not tg["ok"]:
+        return {"ok": False, "error": tg["err"] or "could not tag the base commit"}
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+    except OSError as e:
+        _git(["tag", "-d", base_tag])
+        return {"ok": False, "error": "cannot create worktrees root: %s" % e}
+    w = _git(["worktree", "add", "-b", branch, path, base_sha])
+    if not w["ok"]:
+        _git(["tag", "-d", base_tag])
+        return {"ok": False, "error": w["err"] or "git worktree add failed"}
+    return {"ok": True, "name": n, "branch": branch, "path": path,
+            "base_tag": base_tag, "base": base_sha[:12],
+            "stdout": ("experiment %r at %s (branch %s, base %s tagged %s) — edit the "
+                       "harness inside that tree; the main checkout stays protected"
+                       % (n, path, branch, base_sha[:12], base_tag))}
+
+
+def diff(name, limit=400):
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r" % name}
+    branch = EVO_PREFIX + n
+    base_tag = "%sbase-%s" % (TAG_PREFIX, n)
+    if not (_branch_exists(branch) and _tag_exists(base_tag)):
+        return {"ok": False, "error": "unknown experiment %r" % n}
+    r = _git(["diff", "--stat", "%s..%s" % (base_tag, branch)])
+    d = _git(["diff", "%s..%s" % (base_tag, branch)])
+    lines = (d["out"] or "").splitlines()
+    return {"ok": True, "name": n, "branch": branch, "stat": (r["out"] or "").strip(),
+            "diff": "\n".join(lines[:max(1, int(limit or 400))]),
+            "truncated": len(lines) > int(limit or 400)}
+
+
+def abandon(name):
+    """Remove an experiment's worktree and branch; its tags stay as a record.
+
+    A tree mutation like `create`/`merge`, so it is gated by the same switch.
+    """
+    if not enabled():
+        return _refused("abandon")
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r" % name}
+    branch = EVO_PREFIX + n
+    if not _branch_exists(branch):
+        return {"ok": False, "error": "unknown experiment %r" % n}
+    path = _worktree_path(n)
+    wt = _worktree_map()
+    if wt.get(branch):
+        _git(["worktree", "remove", "--force", wt[branch]])
+    db = _git(["branch", "-D", branch])
+    if not db["ok"]:
+        return {"ok": False, "error": db["err"] or "could not delete the branch"}
+    return {"ok": True, "name": n, "removed": bool(wt.get(branch)),
+            "path": wt.get(branch, path),
+            "stdout": "abandoned experiment %r (base tag kept as a record)" % n}
+
+
+def merge(name, push=False):
+    """Merge a proven experiment into the integration branch, Tearing a restore point.
+
+    Deterministic guarantee: `prepare()` runs first, so the exact pre-merge state
+    is a tagged commit before anything changes. Refuses when the switch is off, on
+    a protected branch (`master`), or off the configured merge branch. A conflict
+    is aborted and reported — the tree is left untouched.
+    """
+    if not enabled():
+        return _refused("merge")
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r" % name}
+    branch = EVO_PREFIX + n
+    if not _branch_exists(branch):
+        return {"ok": False, "error": "unknown experiment %r" % n}
+    cur = _current_branch()
+    merge_branch = str(_cfg().get("merge_branch"))
+    if cur in PROTECTED_BRANCHES:
+        return {"ok": False, "error": ("%r is operator-only — the agent never fast-forwards "
+                                       "or merges into it" % cur), "branch": cur}
+    if cur != merge_branch:
+        return {"ok": False, "error": ("merge lands on %r; the checkout is on %r — switch "
+                                       "first" % (merge_branch, cur or "(detached)")),
+                "branch": cur}
+    rp = prepare("pre-merge-%s" % n)
+    if not rp.get("ok"):
+        return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}
+    msg = "merge(evo): integrate %s into %s" % (n, merge_branch)
+    m = _git(["merge", "--no-ff", "-m", msg, branch])
+    if not m["ok"]:
+        conflict = ("CONFLICT" in (m["out"] + m["err"])
+                    or "would be overwritten" in (m["out"] + m["err"]))
+        _git(["merge", "--abort"])
+        return {"ok": False, "error": ("merge conflict integrating %r — aborted, tree "
+                                       "unchanged" % n) if conflict else (m["err"] or "merge failed"),
+                "restore": rp.get("tag")}
+    sha = _head_sha()
+    out = {"ok": True, "name": n, "branch": merge_branch, "merge_commit": sha[:12],
+           "restore": rp.get("tag"),
+           "stdout": "integrated %r into %s @ %s (restore point %s)"
+                     % (n, merge_branch, sha[:12], rp.get("tag"))}
+    if push:
+        rem = str(_cfg().get("remote") or "origin")
+        pu = _git(["push", rem, merge_branch], timeout=120)
+        out["pushed"] = bool(pu["ok"])
+        if not pu["ok"]:
+            out["push_error"] = pu["err"] or "push failed"
+    return out
+
+
+def _refused(action):
+    return {
+        "ok": False,
+        "error": ("SELF_EVOLUTION_OFF: %s needs the operator's self-evolution switch "
+                  "(`%s`) in Settings > Tools & approvals. The agent cannot enable it." % (action, _FLAG)),
+        "enabled": False,
+        "switch": _FLAG,
+    }
+
+
+# ------------------------------------------------------------- prompt section
+
+def prompt_section_text(sess=None, ws=None):
+    """The `self-evolve` prompt block: the switch the agent must be able to read."""
+    flag = enabled()
+    head = "## Self-Evolution (isolated worktrees)\n"
+    if not flag:
+        return (head
+                + "- **MODE: OFF.** You may self-evolve only inside `src/Matrix/` and the "
+                "Matrix runtime dir. Rewriting the harness itself (`src/longrun/**`, "
+                "`webui/**`) is LOCKED.\n"
+                + "- The operator alone owns the switch (`%s`, Settings > Tools & "
+                "approvals). Do not try to enable it; ask the operator if you need it.\n"
+                % _FLAG)
+    lines = [
+        head + "- **MODE: ON.** The operator enabled self-evolution. You may rewrite the "
+        "harness itself — but ONLY inside an isolated git worktree, never in place.",
+        "- Workflow (`evolve` tool): `status` → `create{name}` → edit the harness inside "
+        "the returned worktree path → run the battery there → `merge{name}` (or "
+        "`abandon{name}`). The main checkout stays protected and IS the fallback tree.",
+        "- Guarantee (enforced in code, not by you): the base commit is tagged "
+        "`evo/base-<name>` at `create`, and `merge` tags `evo/restore-*` BEFORE it "
+        "changes anything — the previous configuration is always one `git reset` away.",
+        "- `merge` lands on `%s` (and may `push`); `master` is OPERATOR-ONLY — a merge "
+        "onto it is refused. Base = `%s`; worktrees root = `%s`."
+        % (str(_cfg().get("merge_branch")), str(_cfg().get("base_branch")),
+           str(_cfg().get("worktrees_root"))),
+    ]
+    try:
+        exps = list_experiments()
+        if exps:
+            lines.append("- Open experiments: " + ", ".join(
+                "%s (+%d/-%d)" % (e["name"], e["ahead"], e["behind"]) for e in exps[:8]))
+    except Exception:  # noqa: BLE001 — the prompt must never break on a read
+        pass
+    return "\n".join(lines)

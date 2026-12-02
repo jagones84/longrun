@@ -21,8 +21,15 @@ paragraph below): with nothing reverting, there is no creation sweep to fool.
 The gate judges the write TARGETS (with `cd` tracking) and fails CLOSED on a
 target it cannot resolve. NOTHING is ever reverted: enforcement is deny-only,
 by operator decision — a post-hoc whole-tree diff cannot attribute a change to
-its author, so it destroyed concurrent legitimate work. Everything is
-unlocked only by the DANGEROUS `approvals.allow_nucleous_write` operator opt-in.
+its author, so it destroyed concurrent legitimate work.
+
+2026-12-03 (operator decision): the checkout's Nucleous is ALWAYS protected.
+The `approvals.allow_nucleous_write` switch no longer lifts this gate; it
+ENABLES self-evolution through isolated git worktrees (`core/evolution.py`, the
+`evolve` tool) — the agent rewrites the harness only inside an experiment tree
+(outside the checkout, a normal workspace write) and merges what works back,
+tearing a restore tag first. "Raw Nucleous writes happen only inside isolated
+worktrees", never in the running checkout.
 """
 import ast
 import json
@@ -242,10 +249,20 @@ def _contains_nucleous(target, repo_root=None):
 
 
 def nucleous_write_unlocked():
-    """True only when the operator flipped the DANGEROUS `allow_nucleous_write` opt-in.
+    """True when the operator flipped the `allow_nucleous_write` SELF-EVOLUTION switch.
 
     Read dynamically from the live config (like `allow_matrix_promote`) so the
-    Settings checkbox applies without a restart. Anything unreadable => LOCKED.
+    Settings checkbox applies without a restart. Anything unreadable => OFF.
+
+    2026-12-03 (operator decision): the switch no longer lifts the write gate on
+    the checkout — the main checkout is protected whether it is on or off. It now
+    ENABLES self-evolution through ISOLATED git worktrees (`core/evolution.py`,
+    the `evolve` tool): the agent rewrites the harness only inside an experiment
+    tree (which lives OUTSIDE the checkout, so it is a normal workspace write) and
+    merges what works back into the integration branch, tearing a restore tag
+    first. "Raw Nucleous writes happen only inside isolated worktrees." This
+    function is kept as the ONE reader of the switch (the prompt, the tool and the
+    operator surfaces all agree).
     """
     try:
         from longrun.tools import registry
@@ -257,17 +274,21 @@ def nucleous_write_unlocked():
 
 
 def check_write_allowed(path, repo_root=None):
-    """Deterministic write gate for `fs.write` and `fs.edit`.
+    """Deterministic write gate for `fs.write` and `fs.edit` (deny-only).
 
-    Paths outside `repo_root` (e.g. a separate user workspace or scratch dir)
-    are governed by the normal workspace policy. Paths inside `repo_root` that
-    belong to Nucleous are hard-blocked, unless the operator enabled the DANGEROUS
-    `approvals.allow_nucleous_write` opt-in (JAG-510).
+    Paths outside `repo_root` (a separate workspace, a scratch dir, or a
+    self-evolution WORKTREE that lives under the operator's worktrees root) follow
+    the normal workspace policy. Paths INSIDE `repo_root` that belong to the
+    Nucleous are ALWAYS hard-blocked.
+
+    2026-12-03 (operator decision): the `allow_nucleous_write` switch no longer
+    lifts THIS gate — the checkout's Nucleous is protected whether the switch is
+    on or off. The switch enables self-evolution through isolated worktrees
+    (`core/evolution.py`, the `evolve` tool), so "raw Nucleous writes happen only
+    inside isolated worktrees", never in the running checkout.
     """
     if not path:
         return False, "empty path"
-    if nucleous_write_unlocked():
-        return True, ""
     root, msrc, mdot = _roots(repo_root)
     p = os.path.realpath(path if os.path.isabs(path) else os.path.join(root, path))
     if not _under(p, root):
@@ -524,8 +545,6 @@ def check_python_write(code, workspace=None, repo_root=None):
     """
     src = str(code or "")
     if not src.strip():
-        return True, ""
-    if nucleous_write_unlocked():
         return True, ""
     try:
         tree = ast.parse(src, mode="exec")
@@ -1115,8 +1134,6 @@ def check_shell_command(command, cwd=None, repo_root=None):
     """
     cmd = str(command or "")
     if not cmd.strip():
-        return True, ""
-    if nucleous_write_unlocked():
         return True, ""
     # JAG-510/C9: a `python* -c` line has no shell write target — judge its code
     # with the SAME AST gate `python.run` uses, so the shell door is not a way

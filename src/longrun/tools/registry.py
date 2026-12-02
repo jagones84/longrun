@@ -1128,6 +1128,42 @@ _LEGACY_SCHEMAS = {
         "required": [],
         "subject": "action",
     },
+    # 2026-12-03: self-evolution via isolated git worktrees. The agent rewrites
+    # the harness ITSELF without touching the main checkout: `create` makes a
+    # worktree on branch `evo/<name>` off a TAGGED base commit, the agent edits
+    # the harness INSIDE that tree, then `merge` lands it on the integration
+    # branch (or `abandon`). Every write action is gated in CODE by the operator
+    # switch `approvals.allow_nucleous_write` (never by the approval mode): off
+    # => `ok:false` with the exact next step. `master` is operator-only.
+    "evolve": {
+        "description": ("Self-evolution via isolated git worktrees. Rewrite the harness "
+                        "itself safely: `create` builds a worktree on branch `evo/<name>` "
+                        "off a tagged base commit, you edit the harness INSIDE that tree, "
+                        "then `merge` lands it on the integration branch (or `abandon`). "
+                        "The main checkout is the fallback tree and is never written in "
+                        "place. Gated in code by the operator switch "
+                        "`approvals.allow_nucleous_write`; `master` is operator-only. "
+                        "Actions: status | prepare | create | list | diff | merge | abandon."),
+        "type": "object",
+        "properties": {
+            "action": {"type": "string",
+                       "enum": ["status", "prepare", "create", "list", "diff", "merge",
+                                "abandon"],
+                       "default": "status"},
+            "name": {"type": "string",
+                     "description": "experiment name (letters, digits, ._-; the branch is evo/<name>)"},
+            "base": {"type": "string",
+                     "description": "base ref for create (default: the evo.base_branch tip)"},
+            "push": {"type": "boolean", "default": False,
+                     "description": "merge: also push the integration branch to the remote"},
+            "label": {"type": "string",
+                      "description": "prepare: a human label for the restore point"},
+            "limit": {"type": "integer", "default": 400,
+                      "description": "diff: maximum diff lines returned"},
+        },
+        "required": [],
+        "subject": "action",
+    },
 }
 
 # Single-action plain tools mapped to their canonical `<namespace>.<subtool>` name.
@@ -1165,6 +1201,7 @@ LEGACY_DEFAULT_SUBTOOL = {
     "process": "process.list",
     "matrix": "matrix.status",
     "harness": "harness.restart",
+    "evolve": "evolve.status",
     "human": "human.ask",
 }
 
@@ -1298,9 +1335,22 @@ _SUBTOOL_FIELDS = {
         "graph": [],
         "docsguard": [],
     },
+    # 2026-12-03: each subtool advertises exactly the fields its handler reads.
+    "evolve": {
+        "status": [],
+        "prepare": ["label"],
+        "create": ["name", "base"],
+        "list": [],
+        "diff": ["name", "limit"],
+        "merge": ["name", "push"],
+        "abandon": ["name"],
+    },
 }
 
 _SUBTOOL_REQUIRED = {
+    # The four evolve verbs act on ONE named experiment / restore point.
+    "evolve.create": ["name"], "evolve.merge": ["name"],
+    "evolve.diff": ["name"], "evolve.abandon": ["name"],
     "skills.search": ["query"], "skills.read": ["name"],
     "index.search": ["query"],
     "knowledge.search": ["query"], "knowledge.read_source": ["ref"],
