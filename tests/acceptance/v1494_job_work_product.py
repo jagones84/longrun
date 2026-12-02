@@ -121,11 +121,14 @@ HTML = open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"),
 check("E1 the panel has the detail renderer", "_detailHtml(" in HTML and "Work product" in HTML)
 check("E2 the panel fetches the job DETAIL on expand",
       "_loadDetail(" in HTML and "/api/jobs/" in HTML and "openDetail.id === j.id" in HTML)
-check("E3 the row wires the detail block",
-      "relationHtml + detailHtml + threadHtml + runHtml" in HTML)
+check("E3 the row wires the SHARED open body",
+      "relationHtml + this._openBody(j)" in HTML and "_openBody(j){" in HTML)
 check("E4 the dead inline conflicts chip (a list field) is GONE",
       "j.conflicts && j.conflicts.length" not in HTML)
 check("E5 the detail CSS exists", ".job-detail" in HTML and ".wpbox" in HTML)
+# v1494b: the BOARD card shares that body, so a card click expands (it used to render nothing).
+check("E6 a board card appends the SAME open body",
+      "_openBody(j) + '</div>'" in HTML and "_subRows(j){" in HTML)
 
 # ---- F) executed: _detailHtml renders the product + a conflict ---------------
 def _method_body(name):

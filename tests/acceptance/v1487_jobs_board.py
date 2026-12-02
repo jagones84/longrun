@@ -68,6 +68,8 @@ if shutil.which("node"):
         # v1488: board cards draw the comment chip too — stub it (the real one lives in JobsView).
         "app._commentChip = function(j){ return ((j && j.comments) || []).length"
         " ? '<span class=\"jcmt\">' + j.comments.length + '</span>' : ''; };\n"
+        # v1494b: a card appends the SHARED open body (empty unless the row is open) — stub it.
+        "app._openBody = function(j){ return ''; };\n"
         "app._boardCols = function(){ %s };\n"
         "app._boardHtml = function(){ %s };\n"
         "process.stdout.write(app._boardHtml());\n"

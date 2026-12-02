@@ -3589,6 +3589,8 @@ class JobsView {
       const s = String((j && j.status) || "created");
       (by[cols.indexOf(s) >= 0 ? s : "other"] = by[cols.indexOf(s) >= 0 ? s : "other"] || []).push(j);
     });
+    /* v1494b: a card carries the SAME open body as a list row (`_openBody`), so a
+       card click expands in place — before, it set `open` and rendered nothing. */
     const _card = j => '<div class="job-item"><div class="job" data-id="' + esc(j.id) + '" data-kind="team">' +
       '<span class="jstack"><span class="st ' + esc(j.status) + '">' + esc(j.status) + '</span>' +
       '<span class="aid">' + esc(j.id) + '</span></span>' +
@@ -3597,7 +3599,7 @@ class JobsView {
       '<button class="btn ghost mini icon-action dots" data-jmore="' + esc(j.id) + '" data-canrun="' +
       ((j.status !== "running" && j.status !== "blocked") ? "1" : "0") + '"' +
       ' aria-haspopup="menu" aria-label="job actions for ' + esc(j.id) + '" title="job actions for ' + esc(j.id) + '">\u22ee</button>' +
-      '</div></div>';
+      '</div>' + this._openBody(j) + '</div>';
     const keys = cols.concat(Object.keys(by).filter(k => k === "other"));
     return '<div class="jobboard">' + keys.map(k => {
       const rows = by[k] || [];
@@ -3709,6 +3711,37 @@ class JobsView {
       this.render(this.allJobs, this.sj);
     }
   }
+  /* v1494b: a job's SUBJOB rows (J8.1, J8.1.1 …), in HIERARCHICAL natural order
+     (by numeric path, so a child follows its parent at ANY depth). ONE builder for
+     the list row and the board card, so the two modes never drift. */
+  _subRows(j){
+    const subs = (j && j.subjobs) || {};
+    const _path = s => String(s).split(".").slice(1).map(n => parseInt(n, 10) || 0);
+    const _cmp = (a, b) => { const A = _path(a), B = _path(b);
+      for (let i = 0; i < Math.max(A.length, B.length); i++) {
+        const d = (A[i] || 0) - (B[i] || 0); if (d) return d; } return 0; };
+    return Object.keys(subs).sort(_cmp).map(sid => {
+      const s = subs[sid];
+      const depth = Math.max(0, String(sid).split(".").length - 2);   // J8.1 -> 0, J8.1.2 -> 1
+      const dur = (s.started && s.ended) ? (' \u00b7 ' + Math.round(s.ended - s.started) + 's') : '';
+      return '<div class="runrow subjob" data-sub="' + esc(sid) + '" style="padding-left:' + (12 + depth * 16) + 'px">' +
+        '<span class="st">' + esc(s.id) + ' \u2192 ' + esc(s.agent) + '</span>' +
+        '<span>' + esc(s.status || "pending") + dur + '</span>' +
+        '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(short(s.result || s.error || s.assignment || "", 70)) + '</span>' +
+        '<button class="btn mini ghost icon-action" data-go="' + esc(s.agent) + '" title="Open ' + esc(s.agent) + '\u2019s session" aria-label="Open ' + esc(s.agent) + '\u2019s session">\u2197</button></div>';
+    }).join("");
+  }
+  /* v1494b: the body of an OPEN job row — the write conflicts + work product
+     (`_detailHtml`, from the DETAIL the row fetched on expand), the discussion
+     thread, and the subjob rows. ONE builder shared by the LIST row and the BOARD
+     card, so clicking a card in EITHER mode shows the same expanded job (before,
+     a board-card click set `open` but rendered nothing). */
+  _openBody(j){
+    if (this.open !== j.id) return "";
+    const det = (this.openDetail && this.openDetail.id === j.id)
+      ? this._detailHtml(this.openDetail) : "";
+    return det + this._threadHtml(j) + this._subRows(j);
+  }
   /* 2026-11-18 (A54, round 103): the first version of this header listed a HARDCODED
      three states ("running · blocked · pending"), so a session whose rows were
      7 `error` + 16 `done` printed "0 running / 23" above them — the same lie as the
@@ -3812,32 +3845,10 @@ class JobsView {
        dispatched. Team rows come first so the panel opens on its subject. */
     $("jobsCount").textContent = this._countText(this.jobs);
     const _teamHtml = this.jobs.map(j => {
-      const subs = j.subjobs || {};
-      // JAG-322/335/484: the job's SUBJOBS (J8.1, J8.1.1 …) — who was assigned what,
-      // tracked and timed. Each row is INDENTED by its org depth and carries an
-      // explicit "↗ session" button that opens that agent's chat; the row itself is
-      // NOT a click target (that would duplicate the ORG chart's open). The old flat
-      // per-agent `runs` list is GONE: only the JN.j indexes make sense (they ARE the
-      // structure), not one row per agent.
-      // JAG-326 / v629: HIERARCHICAL natural order — sort by the numeric PATH
-      // (J8.1, J8.1.1, J8.1.2, J8.2), not by the trailing number, so a child
-      // stays immediately after its parent at ANY depth.
-      const _path = s => String(s).split(".").slice(1).map(n => parseInt(n, 10) || 0);
-      const _cmp = (a, b) => { const A = _path(a), B = _path(b);
-        for (let i = 0; i < Math.max(A.length, B.length); i++) {
-          const d = (A[i] || 0) - (B[i] || 0); if (d) return d; } return 0; };
-      const subHtml = Object.keys(subs).sort(_cmp).map(sid => {
-        const s = subs[sid];
-        const depth = Math.max(0, String(sid).split(".").length - 2);   // J8.1 -> 0, J8.1.2 -> 1
-        const dur = (s.started && s.ended) ? (' · ' + Math.round(s.ended - s.started) + 's') : '';
-        return '<div class="runrow subjob" data-sub="' + esc(sid) + '" style="padding-left:' + (12 + depth * 16) + 'px">' +
-          '<span class="st">' + esc(s.id) + ' \u2192 ' + esc(s.agent) + '</span>' +
-          '<span>' + esc(s.status || "pending") + dur + '</span>' +
-          '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(short(s.result || s.error || s.assignment || "", 70)) + '</span>' +
-          '<button class="btn mini ghost icon-action" data-go="' + esc(s.agent) + '" title="Open ' + esc(s.agent) + '\u2019s session" aria-label="Open ' + esc(s.agent) + '\u2019s session">↗</button></div>';
-      }).join("");
-      const threadHtml = (this.open === j.id) ? this._threadHtml(j) : "";
-      const runHtml = (this.open === j.id) ? subHtml : "";
+      // JAG-322/335/484 + JAG-326/v629: the job's SUBJOBS, indented by org depth in
+      // HIERARCHICAL natural order, are drawn by `_subRows`. v1494/v1494b: the open
+      // body (write conflicts + work product + thread + those subjob rows) is ONE
+      // builder, `_openBody`, shared with the BOARD card — so a card click expands.
       const canRun = (j.status !== "running" && j.status !== "blocked");
       // v893 (operator: "no sense A12->A12, it's a self giving work"): the coordinator is
       // named ONCE, and the arrow appears only when there is a DISTINCT crew to hand to.
@@ -3852,14 +3863,6 @@ class JobsView {
         ((j.blocked_by && j.blocked_by.length && ["pending", "queued", "blocked"].indexOf(j.status) >= 0)
           ? '<span class="rl" title="job dependencies">blocked by ' + esc(j.blocked_by.join(", ")) + '</span>' : "");
       const relationHtml = relHtml ? '<div class="job-meta">' + relHtml + '</div>' : "";
-      /* v1494: write CONFLICTS (I-7) and the WORK PRODUCT (IS-4) live only on the
-         job's DETAIL, never on the LIST — so they are painted from `openDetail`
-         (fetched when the row was expanded) and only for the open row. The old
-         inline `j.conflicts` chip read a field the list never carried and so never
-         rendered; it moved here, where the data actually arrives. */
-      const detailHtml = ((this.open === j.id && this.openDetail
-                           && this.openDetail.id === j.id)
-        ? this._detailHtml(this.openDetail) : "");
       return '<div class="job-item"><div class="job" data-id="' + esc(j.id) + '" data-kind="team">' +
         '<span class="jstack"><span class="st ' + esc(j.status) + '">' + esc(j.status) + '</span>' +
         '<span class="aid">' + esc(j.id) + '</span></span>' +
@@ -3868,7 +3871,7 @@ class JobsView {
         /* v891: run/delete are ONE vertical menu, so the aim keeps the row's width. */
         '<button class="btn ghost mini icon-action dots" data-jmore="' + esc(j.id) + '" data-canrun="' + (canRun ? "1" : "0") + '"' +
         ' aria-haspopup="menu" aria-label="job actions for ' + esc(j.id) + '" title="job actions for ' + esc(j.id) + '">⋮</button></div>' +
-        relationHtml + detailHtml + threadHtml + runHtml + '</div>'; }).join("");
+        relationHtml + this._openBody(j) + '</div>'; }).join("");
     const _teamSep = this.jobs.length
       ? '<div class="sj-sep"><b>Team jobs</b><span>coordinator + org team \u00b7 dependency waves</span></div>'
       : "";
