@@ -119,6 +119,22 @@ with tempfile.TemporaryDirectory() as d:
     check("C4 abandon removes the worktree (base tag kept as a record)",
           ab.get("ok") and not os.path.isdir(b.get("path", "")), ab)
 
+    # ── F · rollback reverts a landed merge without rewriting history ─────────
+    fr = call(action="create", name="rb")
+    with open(os.path.join(fr["path"], "src", "longrun", "m.py"), "w") as fh:
+        fh.write("v=3\n")
+    _git(fr["path"], "commit", "-aqm", "evo rb")
+    call(action="merge", name="rb")
+    with open(os.path.join(repo, "src", "longrun", "m.py")) as fh:
+        after_merge = fh.read().strip()
+    rb = call(action="rollback", name="rb")
+    with open(os.path.join(repo, "src", "longrun", "m.py")) as fh:
+        after_rb = fh.read().strip()
+    check("F1 rollback reverts the landed merge (previous configuration returns)",
+          fr.get("ok") and after_merge == "v=3" and rb.get("ok") and after_rb == "v=1",
+          "%s -> %s | %s" % (after_merge, after_rb, rb.get("error")))
+    call(action="abandon", name="rb")
+
     # ── D · master is operator-only ──────────────────────────────────────────
     os.environ["LONGRUN_EVO_ENABLED"] = "1"
     c2 = call(action="create", name="probe2")
@@ -139,6 +155,9 @@ with tempfile.TemporaryDirectory() as d:
           "MODE: ON" in on and "MODE: OFF" not in on, on[:120])
     check("E2 the prompt states MODE: OFF and that the operator owns the switch",
           "MODE: OFF" in off and "operator" in off.lower(), off[:120])
+    from longrun.tools import registry as _reg
+    check("E3 the `evo:` config block is LOADED (not dropped by the section whitelist)",
+          isinstance((_reg.load_config() or {}).get("evo"), dict))
 
     for k in ("LONGRUN_EVO_REPO", "LONGRUN_EVO_ROOT", "LONGRUN_EVO_ENABLED",
               "LONGRUN_EVO_BASE", "LONGRUN_EVO_MERGE"):

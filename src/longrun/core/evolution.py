@@ -78,6 +78,11 @@ def _cfg():
         v = os.environ.get(env)
         if v:
             out[key] = v
+    # The shipped `evo.worktrees_root` is written with a `~`; expand it here so a
+    # config value (which wins over the default) is never a literal `~` directory.
+    root = out.get("worktrees_root")
+    if isinstance(root, str) and root:
+        out["worktrees_root"] = os.path.expanduser(root)
     return out
 
 
@@ -415,6 +420,53 @@ def merge(name, push=False):
     return out
 
 
+def rollback(name):
+    """Undo the LAST merge of an experiment by REVERTING it — no history rewrite.
+
+    The counterpart of `merge`, and the operator's "restore the old configuration"
+    made deterministic: it finds the newest `merge(evo): integrate <name> …` commit
+    on the INTEGRATION branch and runs `git revert -m 1 --no-edit <sha>`, so the
+    previous configuration returns as a NEW commit (the merge stays in history, so
+    the record is intact). Requires the switch ON, the integration branch checked
+    out, and a clean tree; `master` is refused. A conflict is aborted and reported.
+    """
+    if not enabled():
+        return _refused("rollback")
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r" % name}
+    cur = _current_branch()
+    merge_branch = str(_cfg().get("merge_branch"))
+    if cur in PROTECTED_BRANCHES:
+        return {"ok": False, "error": ("%r is operator-only — a rollback there is the "
+                                       "operator's act" % cur), "branch": cur}
+    if cur != merge_branch:
+        return {"ok": False, "error": ("rollback acts on %r; the checkout is on %r"
+                                       % (merge_branch, cur or "(detached)")), "branch": cur}
+    if not _is_clean():
+        return {"ok": False, "error": "the working tree is dirty — commit or stash before a rollback"}
+    r = _git(["log", "--merges", "-n", "40", "--format=%H\x1f%s"])
+    sha = ""
+    for line in (r["out"] or "").splitlines():
+        bits = line.split("\x1f")
+        if len(bits) >= 2 and ("integrate %s into" % n) in bits[1]:
+            sha = bits[0]
+            break
+    if not sha:
+        return {"ok": False, "error": "no merge of %r found on %s" % (n, merge_branch)}
+    rv = _git(["revert", "-m", "1", "--no-edit", sha])
+    if not rv["ok"]:
+        conflict = "conflict" in ((rv.get("out") or "") + (rv.get("err") or "")).lower()
+        _git(["revert", "--abort"])
+        return {"ok": False, "error": ("rollback conflict reverting %r — aborted, tree "
+                                       "unchanged" % n) if conflict else (rv.get("err") or "git revert failed"),
+                "reverted": sha[:12]}
+    new_sha = _head_sha()
+    return {"ok": True, "name": n, "reverted": sha[:12], "commit": new_sha[:12],
+            "stdout": "rolled back %r (reverted %s as %s; history preserved)"
+                      % (n, sha[:12], new_sha[:12])}
+
+
 def _refused(action):
     return {
         "ok": False,
@@ -440,16 +492,20 @@ def prompt_section_text(sess=None, ws=None):
                 "approvals). Do not try to enable it; ask the operator if you need it.\n"
                 % _FLAG)
     lines = [
-        head + "- **MODE: ON.** The operator enabled self-evolution. You may rewrite the "
-        "harness itself — but ONLY inside an isolated git worktree, never in place.",
-        "- Workflow (`evolve` tool): `status` → `create{name}` → edit the harness inside "
-        "the returned worktree path → run the battery there → `merge{name}` (or "
+        head + "- **MODE: ON.** You may now evolve the harness ITSELF. Two lanes, your "
+        "choice: (a) the Matrix zone (`src/Matrix/`, additive tools/rules — safe, live); "
+        "or (b) a real self-rewrite of `src/longrun/**` / `webui/**` — ONLY inside an "
+        "isolated git worktree, never in place.",
+        "- Self-rewrite loop (`evolve` tool): `status` → `create{name}` → edit the harness "
+        "INSIDE the returned worktree path → run the battery there → `merge{name}` (or "
         "`abandon{name}`). The main checkout stays protected and IS the fallback tree.",
         "- Guarantee (enforced in code, not by you): the base commit is tagged "
-        "`evo/base-<name>` at `create`, and `merge` tags `evo/restore-*` BEFORE it "
-        "changes anything — the previous configuration is always one `git reset` away.",
-        "- `merge` lands on `%s` (and may `push`); `master` is OPERATOR-ONLY — a merge "
-        "onto it is refused. Base = `%s`; worktrees root = `%s`."
+        "`evo/base-<name>` at `create`; `merge` tears a restore tag `evo/restore-*` BEFORE "
+        "it changes anything; `rollback{name}` reverts a landed merge without rewriting "
+        "history. The previous configuration is always recoverable.",
+        "- `merge` lands on `%s` (add `push:true` to publish it); `master` is OPERATOR-ONLY "
+        "— a merge onto it is refused. After a merge the running code is still OLD until a "
+        "`harness{action:'restart'}` loads it. Base = `%s`; worktrees root = `%s`."
         % (str(_cfg().get("merge_branch")), str(_cfg().get("base_branch")),
            str(_cfg().get("worktrees_root"))),
     ]
