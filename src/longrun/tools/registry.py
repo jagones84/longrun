@@ -137,7 +137,17 @@ _LEGACY_SCHEMAS = {
                         "string: `fs.write` the script then run `python3 <file>`, or use "
                         "`python.run` (it stages the snippet itself). A multi-line "
                         "heredoc inside `command` is the most common source of "
-                        "SyntaxError turns."),
+                        "SyntaxError turns. "
+                        # 2026-12-03: the tool-over-shell contract, mirrored from the
+                        # system prompt — the model meets it at CALL time, the way the
+                        # commercial harnesses state it ("ALWAYS use Grep … NEVER invoke
+                        # `grep`/`rg` as a Bash command").
+                        "Do NOT use this to READ, LIST, FIND or SEARCH files "
+                        "(`cat`/`head`/`tail`/`ls`/`find`/`grep`/`rg`) or to WRITE or "
+                        "EDIT them (`>`/`sed -i`): each has a dedicated, "
+                        "permission-checked tool — `fs.read`, `fs.list`, `glob.list`, "
+                        "`grep.search`, `fs.write`, `fs.edit`. Reserve the shell for "
+                        "what no tool covers: build, run, test, git, a pipeline."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
