@@ -33,7 +33,7 @@ Written down so a future session does not have to rediscover it.
    never leave the harness polluted (that was itself a past complaint).
 6. **Never test inside the harness repo.** Bind every live test session to a
    dedicated workspace under `/home/jagones/Repositories/_workspace/TESTS/`
-   (e.g. `TESTS/harness-e2e`) — **not** `Repositories/longrun`. Driving an
+   (e.g. `TESTS/harness-e2e`) — **not** `Repositories/MyRepos/longrun`. Driving an
    agent/tool loop in the harness's own repo pollutes `data/`, risks edits to the
    source and muddies git state.
 7. Before a browser reload, check `/api/chat/live` and the editor's dirty/save
