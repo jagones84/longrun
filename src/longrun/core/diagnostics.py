@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable, Mapping
 from urllib.parse import urlsplit
 
-from longrun.util.paths import DATA_DIR, REPO_ROOT
+from longrun.util.paths import DATA_DIR, REPO_ROOT, WEBUI_DIR
 
 _SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 _SAFE_REF = re.compile(r"^[A-Za-z0-9._:/~+-]{1,180}$")
@@ -792,6 +792,92 @@ def guardrails_issues() -> list[dict]:
         "tools:policy", panel="tools")]
 
 
+# v1498: the shells the operator's "restart after any mod" rule covers — the Python
+# product and the served WebUI. A generated `__pycache__/*.pyc` (rewritten at every
+# start) or a non-source file is NOT an edit.
+_FRESHNESS_ROOTS = ("src/longrun", "webui")
+_FRESHNESS_EXTS = (".py", ".html", ".js", ".css")
+_FRESHNESS_SKIP_DIRS = {"__pycache__"}
+_RESTART_GRACE = 2.0
+
+
+def _dur_label(seconds: float) -> str:
+    """A short human age ("12s"/"5m"/"2h"/"1d") — never a raw float."""
+    s = int(max(0.0, seconds))
+    if s < 90:
+        return "%ds" % s
+    if s < 5400:
+        return "%dm" % (s // 60)
+    if s < 172800:
+        return "%dh" % (s // 3600)
+    return "%dd" % (s // 86400)
+
+
+def _newest_source(root: str) -> tuple[str, float] | None:
+    """(relpath, mtime) of the newest real source under `src/longrun` + `webui`, or None.
+
+    Only the file kinds a restart actually reloads count (`.py`/`.html`/`.js`/`.css`);
+    `__pycache__` and dotted dirs are skipped so the bytecode the interpreter rewrites
+    at every start never looks like an edit. Read-only; never raises.
+    """
+    newest: tuple[str, float] | None = None
+    for sub in _FRESHNESS_ROOTS:
+        for dirpath, dirnames, filenames in os.walk(os.path.join(root, sub)):
+            dirnames[:] = [d for d in dirnames
+                           if d not in _FRESHNESS_SKIP_DIRS and not d.startswith(".")]
+            for name in filenames:
+                if not name.lower().endswith(_FRESHNESS_EXTS):
+                    continue
+                path = os.path.join(dirpath, name)
+                try:
+                    mtime = os.stat(path).st_mtime
+                except OSError:
+                    continue
+                if newest is None or mtime > newest[1]:
+                    newest = (os.path.relpath(path, root), mtime)
+    return newest
+
+
+def service_freshness_issues(repo_root: str | None = None,
+                             started: float | None = None) -> list[dict]:
+    """v1498: name a RUNNING service whose build is OLDER than the product on disk.
+
+    The operator's standing rule — *"restart the app after any codebase mod"* — is
+    checkable only by comparing the process START (`core.health.BOARD.started`, the
+    same epoch `/api/build` and `/api/health` count from) with the newest source mtime.
+    A forgotten restart leaves the operator on an old build with NO visible signal
+    (measured live 2026-12-02: `webui/assets/editor.js` was committed at 20:22 under a
+    process that had started at 20:00, and the 20:34 merge again ran under a 20:33
+    process). This turns that drift into a WARNING naming the file, so "my fix is not
+    showing" has an answer instead of a guess. Read-only; never raises.
+    """
+    if started is None:
+        try:
+            from longrun.core import health as _health
+            started = float(_health.BOARD.started)
+        except Exception:  # noqa: BLE001 — a clock read must never break diagnostics
+            return []
+    try:
+        started = float(started)
+    except (TypeError, ValueError):
+        return []
+    if not started:
+        return []
+    newest = _newest_source(repo_root or REPO_ROOT)
+    if not newest:
+        return []
+    rel, mtime = newest
+    if mtime <= started + _RESTART_GRACE:
+        return []
+    return [_issue(
+        "service.stale", "warning",
+        "The running service is older than the code on disk",
+        "A source file changed %s after this process started; the live build does not "
+        "include it (newest: %s). Restart the service (`systemctl --user restart "
+        "longrun`) and reload the page." % (_dur_label(mtime - started), rel),
+        "service:freshness", file=rel, panel="diagnostics")]
+
+
 def summarize(issues: list[dict]) -> dict:
     """Count findings without treating optional information as actionable."""
     counts = {severity: 0 for severity in ("error", "warning", "info")}
@@ -986,6 +1072,7 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("channels", _channels),
         ("governance", governance_issues),
         ("guardrails", guardrails_issues),
+        ("service freshness", service_freshness_issues),
     ]
     issues = _dedupe(run_checks(checks))
     return {
