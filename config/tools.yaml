@@ -721,17 +721,16 @@ tools:
       - pattern: "(?:>>?|\\btee\\b|\\b(?:rm|mv|truncate|shred|dd|cp|install)\\b)[^\\n]*\\.longrun/config/"
         proof: v1284_agent_config_dir_is_not_writable
         why: "the app config dir holds the global rules and the model/routing configs — propose a rule change (improve), never write them from a tool call"
-      # 2026-12-03 (RSI requirement 3): the self-evolution WATCHDOG is the safety net
-      # that lives OUTSIDE the repo (`~/.config/longrun/watchdog.sh`, run by a systemd
-      # user timer) and rolls the checkout back when a self-evolution breaks the boot.
-      # The agent must never rewrite the script OR its `last_good` state (`<data>/evo/`),
-      # or the net disappears exactly when it is needed. Path-token match wherever the
-      # name appears (like the `.env` rule above); the python door denies it too
-      # (`matrix_guard._store_targets`). The operator installs/updates it with
-      # `deploy/install-watchdog.sh`, never from a tool call.
-      - pattern: "(\\.longrun/(?:data/)?evo|\\.config/longrun/watchdog)"
-        proof: v1508_watchdog_rollback
-        why: "the watchdog is the immutable out-of-repo safety net — rewriting it (or its last_good state) defeats the automatic rollback that keeps a broken self-evolution from killing the agent; install it with deploy/install-watchdog.sh"
+      # 2026-12-03 (RSI requirement 1): the self-evolution WATCHDOG is the immutable
+      # safety net that rolls the checkout back when a self-evolution breaks the boot.
+      # Its CODE lives IN the repo (`src/longrun/watchdog.py`, shipped to every clone)
+      # and is HARD-LOCKED — NO checkbox, switch or flag lifts it, not even inside an
+      # evolution worktree (the python/fs doors enforce the same lock in
+      # `matrix_guard.is_watchdog_locked`). Its STATE lives under the data home. A
+      # path-token match wherever the name appears.
+      - pattern: "(src/longrun/watchdog\\.py|\\.longrun/(?:data/)?evo|\\.config/longrun/watchdog)"
+        proof: v1509_watchdog_write_lock
+        why: "the watchdog is the immutable safety net — rewriting its code (or its last_good state) defeats the automatic rollback that keeps a broken self-evolution from killing the agent; the code is a hard, non-liftable lock, changed only as an operator-reviewed commit"
 
   # read a file (host-side, constrained to allowed roots)
   fs.read:

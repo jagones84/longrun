@@ -2,8 +2,9 @@
 """v1508 — the self-evolution WATCHDOG rolls back a broken tree, keeps the failure.
 
 Requirement 3 of the RSI spec (the most critical): a self-evolution that lands in the
-checkout and then fails on restart must not kill the agent. `deploy/watchdog.sh`
-(installed OUTSIDE the repo, run by a systemd user timer) must, deterministically:
+checkout and then fails on restart must not kill the agent. The watchdog lives INSIDE
+the repository (`src/longrun/watchdog.py`, shipped to every clone) and is run by a
+systemd user timer; it must, deterministically:
   * tag the FAILED commit (`evo/watchdog-failed-*`, kept for inspection) and reset the
     checkout to the last-known-good — NEVER deleting the failure;
   * record a new last-known-good ONLY when the RUNNING process is really this tree
@@ -20,7 +21,7 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SCRIPT = os.path.join(REPO, "deploy", "watchdog.sh")
+SCRIPT = os.path.join(REPO, "src", "longrun", "watchdog.py")
 
 results = []
 
@@ -38,7 +39,7 @@ def _git(root, *a):
 def run_wd(env):
     e = dict(os.environ)
     e.update(env)
-    return subprocess.run(["bash", SCRIPT], env=e, capture_output=True, text=True)
+    return subprocess.run([sys.executable, SCRIPT], env=e, capture_output=True, text=True)
 
 
 with tempfile.TemporaryDirectory() as d:
@@ -65,8 +66,8 @@ with tempfile.TemporaryDirectory() as d:
     base_env = {"LONGRUN_WD_REPO": repo, "LONGRUN_WD_STATE": state,
                 "LONGRUN_WD_GRACE": "0", "LONGRUN_WD_NO_RESTART": "1"}
 
-    check("A the watchdog source exists and is a bash script",
-          os.path.isfile(SCRIPT) and open(SCRIPT).read().lstrip().startswith("#!"))
+    check("A the watchdog is the in-repo python supervisor (shipped path src/longrun/watchdog.py)",
+          os.path.isfile(SCRIPT) and "def main(" in open(SCRIPT).read())
 
     # ── broken tree: rollback + keep the failure ──────────────────────────────
     run_wd(dict(base_env, LONGRUN_WD_HEALTH_CMD="false", LONGRUN_WD_STARTED_AT="0"))

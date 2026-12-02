@@ -745,36 +745,40 @@ isolated worktrees". Shape validated by `2609.37834` *Mixture of Self-Improving
 Branches* and `2607.13683` *Self-Evolving Agent Harnesses via Gated Semantic
 Quality-Diversity*.
 
-### The self-evolution watchdog — the out-of-repo safety net (2026-12-03)
+### The self-evolution watchdog — the immutable in-repo safety net (2026-12-03)
 
 A self-evolution is only safe if a broken result cannot kill the agent permanently. If the
 agent rewrites the harness, merges it and the restart fails on a syntax/runtime error, the
 process that would fix the tree is the very process that no longer boots — evolution stops
-forever. The deterministic answer is a supervisor that lives **OUTSIDE** the repository and
-therefore cannot be rewritten by the evolution it guards.
+forever. The answer is a supervisor the evolution can NEVER rewrite.
 
-- **The script** `deploy/watchdog.sh` (installed by the operator to
-  `~/.config/longrun/watchdog.sh`, run by a systemd USER timer `longrun-watchdog.timer`,
-  `OnBootSec=30` + `OnUnitInactiveSec=60`, `Type=oneshot`). Each tick, with no model and no
-  network beyond localhost:
-  - **HEALTHY** (`GET /` 200) → it records `last_good = HEAD` **only when the RUNNING process
-    started at/after the HEAD commit** (`ActiveEnterTimestamp` ≥ the commit time), so a merge
-    that landed but has NOT been restarted yet is deliberately never mistaken for good.
-  - **UNHEALTHY** → if a distinct `last_good` exists, it TAGS the failed commit
-    `evo/watchdog-failed-<ts>` (kept forever) and `git reset --hard <last_good>`, then restarts
-    the unit — so the healthy harness comes back and can inspect the failed tag and fix it.
-    Nothing is deleted. With no distinct good, it does nothing (never a blind reset).
-- **State** lives outside the checkout under the protected data home (`<data>/evo/last_good`,
-  `<data>/evo/watchdog.log`).
-- **It cannot be defeated by the agent:** the path is on the store-deny list at BOTH doors —
-  `tools/matrix_guard._store_targets()` (the python/fs doors) and `config/tools.yaml`
-  `shell.exec.deny` (the shell spellings).
-- **Installable by any clone** (this repo is cloned by anyone): `bash deploy/install-watchdog.sh`
-  discovers THIS repo from its own location, copies the script, records the repo path
-  (`~/.config/longrun/evo-repo`, which the watchdog reads when no env override), writes the
-  user units and enables the timer; `--uninstall` reverses it. `deploy/watchdog.sh` reads
-  `LONGRUN_WD_REPO` → the recorded path → the maintainer default, so it guards the right tree
-  in any clone. Proved deterministically by `tests/acceptance/v1508_watchdog_rollback.py`.
+- **It lives INSIDE the repository** — `src/longrun/watchdog.py`, shipped with every clone
+  (the operator's 2026-12-03 correction: an out-of-repo copy would be missing from a fresh
+  clone, and `.longrun/` outside the repo is agent-writable anyway). It is stdlib-only and
+  standalone — it does NOT import the harness, so a broken `agent.py`/`__init__.py` cannot
+  stop it. A systemd USER timer `longrun-watchdog.timer` (`OnBootSec=30` +
+  `OnUnitInactiveSec=60`, `Type=oneshot`) runs `python3 src/longrun/watchdog.py` every 60 s;
+  `deploy/install-watchdog.sh` installs the units for any clone (one command, discovers the
+  repo, records `~/.config/longrun/evo-repo`; `--uninstall` reverses).
+- **It is HARD-CODED write-locked** in the harness's own doors — `tools/matrix_guard.py`
+  denies `src/longrun/watchdog.py` in `check_write_allowed` (fs.write/fs.edit),
+  `check_python_write` (python.run) and `check_shell_command` (shell.exec: a redirect, a
+  `python -c` line, or an `rm`/`mv` of an ancestor that holds it). The match is on the
+  realpath TAIL, so the lock holds for the checkout AND for every evolution WORKTREE — where
+  the checkout-relative Nucleous gate does not reach. It is NEVER lifted by the
+  self-evolution switch: no checkbox, flag or mode unlocks it (`config/tools.yaml` carries
+  the same deny for the shell spellings). Changing the watchdog is an operator-reviewed
+  commit, never an agent action.
+- **Each tick** (no model, no network beyond localhost): **HEALTHY** (`GET /` 200) →
+  records `last_good = HEAD` **only when the RUNNING process started at/after the HEAD
+  commit** (`ActiveEnterTimestamp` ≥ the commit time), so a merge that landed but has NOT
+  been restarted yet is never mistaken for good. **UNHEALTHY** → if a distinct `last_good`
+  exists, it TAGS the failed commit `evo/watchdog-failed-<ts>` (kept forever) and `git reset
+  --hard <last_good>`, then restarts the unit — the healthy harness returns and can inspect
+  the failure. Nothing is deleted; with no distinct good it does nothing (never a blind
+  reset). State (`<data>/evo/last_good`, `watchdog.log`) is store-denied too.
+- Pinned by `v1508` (rollback, keep-failure, freshness) and `v1509` (the hard lock — every
+  door, both roots, not liftable by the switch).
 
 ### Self-evolve: who owns which state (one map, two entry points)
 
