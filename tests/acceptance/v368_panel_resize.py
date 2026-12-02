@@ -94,8 +94,8 @@ check("D1 the app caps the dock by the room the panels + chat floor leave",
       and "window._dockMaxW = _dockMaxW;" in HTML, "")
 check("D2 the dock drag is bounded by that cap (not only the viewport)",
       "function _dockMaxW()" in EDITOR
-      and "const cap = Math.min(_vw() - 120, _dockMaxW());" in EDITOR
-      and "Math.max(MIN_DOCK_W, Math.min(cap," in EDITOR, "")
+      and "dockCap = Math.min(_vw() - 120, _dockMaxW());" in EDITOR
+      and "Math.max(MIN_DOCK_W, Math.min(dockCap," in EDITOR, "")
 check("D3 releasing the dock resize re-fits the panels (pointerup: mouse + touch)",
       "const _dockUp = () => {" in EDITOR
       and 'state.resizeEl.addEventListener("pointerup", _dockUp);' in EDITOR
