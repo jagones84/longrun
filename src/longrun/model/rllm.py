@@ -1200,6 +1200,14 @@ def _native_calls_action(calls):
         name = str(c.get("name") or "").strip()
         if not name:
             continue
+        # 2026-12-02: the wire name replaces `.` with `__` (providers require
+        # `^[a-zA-Z0-9_-]+$`); decode it back to the canonical dotted tool name so
+        # the tool lane dispatches the REAL tool. An unknown name is left unchanged.
+        try:
+            from longrun.tools import registry as _reg
+            name = _reg.canonical_tool_name(name)
+        except Exception:  # noqa: BLE001 — a registry hiccup must not drop the call
+            pass
         raw = c.get("arguments")
         if isinstance(raw, str):
             try:

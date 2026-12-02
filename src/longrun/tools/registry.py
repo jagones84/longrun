@@ -3283,6 +3283,27 @@ _NATIVE_PRIORITY = (
     "agent.list", "agent.get", "human.ask",
 )
 
+#: wire name -> canonical tool name. OpenAI/DeepSeek REQUIRE `function.name` to
+#: match `^[a-zA-Z0-9_-]+$`, which a DOTTED namespace (`fs.read`) does NOT — a live
+#: DeepSeek call answered `400 Invalid 'tools[0].function.name'` (2026-12-02). So
+#: the wire name replaces `.` with `__` and this map decodes it back before dispatch.
+_TOOL_WIRE = {}
+
+
+def _wire_tool_name(name):
+    """The provider-safe wire name of a canonical tool (`fs.read` -> `fs__read`)."""
+    return str(name).replace(".", "__")
+
+
+def canonical_tool_name(wire):
+    """Decode a provider tool name back to Longrun's canonical name.
+
+    A name the catalogue never offered (a hallucination, or an MCP tool already
+    spelled with `__`) is returned UNCHANGED — only names `openai_tools` actually
+    emitted are mapped, so a `server__tool` name is never rewritten to `server.tool`.
+    """
+    return _TOOL_WIRE.get(str(wire), str(wire))
+
 
 def openai_tools(limit=None, names=None):
     """The enabled tools as OpenAI function schemas (for NATIVE `tool_calls`).
@@ -3311,8 +3332,10 @@ def openai_tools(limit=None, names=None):
             params["required"] = list(sch["required"])
         if sch.get("anyOf"):
             params["anyOf"] = sch["anyOf"]
+        wire = _wire_tool_name(name)
+        _TOOL_WIRE[wire] = name
         out.append({"type": "function", "function": {
-            "name": name,
+            "name": wire,
             "description": str(sch.get("description") or name)[:400],
             "parameters": params}})
         if limit and len(out) >= int(limit):
