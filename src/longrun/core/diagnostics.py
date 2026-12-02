@@ -733,6 +733,39 @@ def _structured_setting_issues(config_issues: list[dict]) -> list[dict]:
     return issues
 
 
+def governance_issues() -> list[dict]:
+    """v1491: surface an EXPLICIT exclusive-tool grant to a NON-top-leader.
+
+    An explicit `allow_architect` grant reaches the EXCLUSIVE tools (`agent.*`,
+    `team.*`, `provider.*`, `webui.*`, `kb.*`, `mcp.*`, `routine.*`, `job.*`). The
+    NATURAL holder is a TOP org leader (granted by default) or a SYSTEM session; an
+    explicit grant on anything else — a plain chat or an ordinary member, e.g. a
+    verification agent — is the one case worth a second look, because a verifier must
+    run the SAME public surfaces, unprivileged. Read-only; never raises.
+    """
+    try:
+        from longrun.agent import architect as _lra
+        holders = [r for r in _lra.privileged_sessions()
+                   if r.get("source") == "explicit" and not r.get("top_leader")]
+    except Exception:  # noqa: BLE001 — a governance read must never break diagnostics
+        return []
+    if not holders:
+        return []
+    names = ", ".join(
+        "%s%s" % ((h.get("agent") or h["session"]),
+                  (" \u201c%s\u201d" % h["name"]) if h.get("name") else "")
+        for h in holders[:8])
+    return [_issue(
+        "governance.explicit_architect_grant", "warning",
+        "%d session(s) hold an EXPLICIT exclusive-tool grant" % len(holders),
+        "An explicit `allow_architect` grant reaches the exclusive "
+        "(`agent.*`/`team.*`/`provider.*`/\u2026) tools: %s. A top leader holds this by "
+        "default and needs no grant; a verification agent must stay unprivileged. Confirm "
+        "with `forge.py architect access`, and revoke with `forge.py architect access "
+        "<session> off`." % names,
+        "architect:access", panel="tools")]
+
+
 def summarize(issues: list[dict]) -> dict:
     """Count findings without treating optional information as actionable."""
     counts = {severity: 0 for severity in ("error", "warning", "info")}
@@ -925,6 +958,7 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("configuration", _configuration),
         ("model providers", _models),
         ("channels", _channels),
+        ("governance", governance_issues),
     ]
     issues = _dedupe(run_checks(checks))
     return {
