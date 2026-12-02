@@ -1182,6 +1182,20 @@ def cmd_mustsay(args):
     _emit(_ms, _ms.audit(doc), lambda o: o.get("verdict") == "clean")
 
 
+def cmd_preset(args):
+    """Round 179 (arXiv:2612.02442, Freehand): a harness preset that cages a frontier model."""
+    from longrun.harness.checks import preset_audit as _pa
+    doc = _load_doc(args, "presets FILE.json   # {model_tier, presets:[{name,kind,decided_by,overridable?}]}")
+    _emit(_pa, _pa.audit(doc), lambda o: o.get("verdict") != "caged")
+
+
+def cmd_carry(args):
+    """Round 180 (arXiv:2611.41417, No Reset): a later task carried an unchecked earlier assumption."""
+    from longrun.harness.checks import assumption_carry as _ac
+    doc = _load_doc(args, "carryover FILE.json   # {tasks:[{id,assumptions:[...]}], revalidated?:[...]}")
+    _emit(_ac, _ac.audit(doc), lambda o: o.get("verdict") != "stale-carry")
+
+
 def cmd_episodes(args):
     """Round 115 (arXiv:2611.13254): validate a fault episode record and name controls."""
     from longrun.harness.checks import fault_episode
@@ -7282,6 +7296,16 @@ def _build_parser():
                        help="must-say guard: a stored memory silently dropped a critical item")
     p.add_argument("file", nargs="?", help="JSON: {baseline, conditioned, must_say?:[...]}")
     p.set_defaults(fn=cmd_mustsay)
+    p = sub.add_parser("presets",
+                       help="preset audit: a harness preset that cages a frontier model")
+    p.add_argument("file", nargs="?",
+                   help="JSON: {model_tier, presets:[{name,kind,decided_by,overridable?}]}")
+    p.set_defaults(fn=cmd_preset)
+    p = sub.add_parser("carryover",
+                       help="assumption carry: a later task relied on an unchecked earlier assumption")
+    p.add_argument("file", nargs="?",
+                   help="JSON: {tasks:[{id,assumptions:[...]}], revalidated?:[...]}")
+    p.set_defaults(fn=cmd_carry)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
