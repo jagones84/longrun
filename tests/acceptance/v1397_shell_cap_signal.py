@@ -68,6 +68,12 @@ check("C2 the marker points at a way to see the rest",
 # ── D · EXACTLY the cap is not truncated ─────────────────────────────────────
 exact = "y" * CAP
 check("D1 a reply of exactly the cap is not truncated", T._cap_output(exact) == exact)
+# D2 pins the OFF-BY-ONE on the kept side: the body before the marker must be
+# EXACTLY CAP chars — a helper that kept CAP+1 or CAP-1 would still satisfy B1
+# (startswith) and C1 (the counts are printed from the caller's arithmetic), so
+# only measuring the kept body separates "cut at the cap" from "cut near it".
+body = out.split("\n[output truncated")[0]
+check("D2 the kept body is exactly CAP chars (no off-by-one)", len(body) == CAP, len(body))
 
 # ── E · one helper, both paths (regression pin) ──────────────────────────────
 with open(os.path.join(SRC, "longrun", "tools", "term.py"), encoding="utf-8") as f:
