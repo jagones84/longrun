@@ -35,6 +35,9 @@ check("A4 the 5s auto-poll that this guards still exists",
 check("A5 the model editor is the popover's own <select> (v890: no inline control)",
       'data-aedit-f="model"' in o and "openAgentEditor(ev, a, kind){" in o)
 
+check("A6 the same guard also defers a poll rebuild mid-drag (v623)",
+      'body.querySelector(".dragging")' in o)
+
 print("---")
 ok = sum(1 for r in results if r)
 print("%d/%d PASS" % (ok, len(results)))
