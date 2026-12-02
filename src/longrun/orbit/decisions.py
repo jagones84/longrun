@@ -93,8 +93,10 @@ class DecisionQueue:
                     "status": rec.get("status")}
 
         if action == "retry":
-            if kind != "failed" or not ref:
-                return {"ok": False, "error": "only failed runs can be retried"}
+            # v1492: a failed Orbit dispatch (`failed:<key>`) OR a durable team job
+            # (`job:J<n>`) can be retried; both go through the ONE `retry` callback.
+            if kind not in ("failed", "job") or not ref:
+                return {"ok": False, "error": "only failed runs / jobs can be retried"}
             res = self.retry(ref)
             if not res or not res.get("ok"):
                 return {"ok": False, "error": (res or {}).get("error") or "retry failed"}

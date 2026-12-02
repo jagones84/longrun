@@ -25,7 +25,20 @@ WEB = os.path.join(HERE, "web")
 _BAY = ModelBay()
 _REGISTRY = SessionRegistry()
 _ORCH = Orchestrator()
-_ATTN = AttentionFeed(_REGISTRY, lambda: _ORCH.jobs().get("jobs", []))
+def _durable_jobs():
+    """The durable TEAM jobs (`orchestrate/jobs.py` JOBS) for the attention inbox.
+
+    v1492: a SEPARATE registry from the in-memory Orbit dispatch ledger; read lazily
+    so the inbox covers a failed team job (J<n>) too, and never raises on a store read.
+    """
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        return _jobs.JOBS.list().get("jobs", [])
+    except Exception:  # noqa: BLE001 — the inbox must never break on a store read
+        return []
+
+
+_ATTN = AttentionFeed(_REGISTRY, lambda: _ORCH.jobs().get("jobs", []), _durable_jobs)
 
 
 def dispatch_message(session: str, message: str, model: str | None = None) -> dict:
@@ -44,7 +57,13 @@ def _retry_run(ref):
         if str(j.get("job")) == str(ref):
             return _ORCH.dispatch([j.get("session")], j.get("goal"),
                                   model=j.get("model"), mode=j.get("mode"))
-    return {"ok": False, "error": "run not found"}
+    # v1492: a durable TEAM job (J<n>) — retried through the jobs registry (the drain's
+    # "retry a failed run" now covers the Jobs panel's own object, not just a dispatch).
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        return _jobs.JOBS.dispatch(str(ref))
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e) or "run not found"}
 
 
 _QUEUE = DecisionQueue(_ATTN, _retry_run)

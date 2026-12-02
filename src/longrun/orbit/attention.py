@@ -6,16 +6,19 @@ ranked by severity (critical/high/medium/low). Orbit mirrors that with the
 primitives Longrun already has:
 
   * approval        — a tool waiting on the HITL gate (`approvals.list_all`)
-  * failed_run      — a dispatched job that ended in error
+  * failed_run      — an Orbit dispatch that ended in error
   * blocked_session — a session stopped with steps still open
   * budget_alert    — a session whose context window is nearly exhausted
+  * job_failed      — a durable TEAM job (J<n>) that ended in `error`
+  * job_partial     — a durable TEAM job that ended `partial` (some subjobs failed)
 
 Nothing here invents state: every item is derived from a live app module.
 """
 import time
 
 SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-SOURCES = ("approval", "failed_run", "blocked_session", "budget_alert")
+SOURCES = ("approval", "failed_run", "blocked_session", "budget_alert",
+           "job_failed", "job_partial")
 BUDGET_WARN_PCT = 90
 BUDGET_CRIT_PCT = 98
 
@@ -30,15 +33,21 @@ def _mods():
 class AttentionFeed:
     """Builds the single ranked inbox of things that need a human."""
 
-    def __init__(self, registry, jobs_provider=None):
+    def __init__(self, registry, jobs_provider=None, durable_jobs_provider=None):
         self.registry = registry
         self.jobs_provider = jobs_provider or (lambda: [])
+        # v1492: the DURABLE team jobs (`orchestrate/jobs.py` JOBS) are a DIFFERENT
+        # registry from the in-memory Orbit dispatch ledger (`jobs_provider`); a job
+        # that only lived in memory would never reach this inbox, so a failed team
+        # job (error/partial) stayed invisible in "what needs me".
+        self.durable_jobs_provider = durable_jobs_provider or (lambda: [])
 
     def snapshot(self, sessions=None):
         approvals, server, taskgraph = _mods()
         items = []
         items += self._approvals(approvals)
         items += self._failed_runs()
+        items += self._durable_jobs()
         if sessions is None:
             sessions = self.registry.list().get("sessions", [])
         for s in sessions:
@@ -89,6 +98,41 @@ class AttentionFeed:
                     "actionable": False,
                     "ref": {"job": j.get("job")},
                 })
+        return out
+
+    def _durable_jobs(self):
+        """v1492: a durable TEAM job that ended `error` (high) or `partial` (medium).
+
+        `failed_run` above only sees the in-memory Orbit dispatch ledger; the durable
+        registry (`orchestrate/jobs.py` JOBS, the Jobs panel's object) reaches this
+        inbox nowhere else. A failed team job is exactly what needs a human, so it is
+        a source here. `ref.job` = `J<n>`; the drain retries it via `JOBS.dispatch`.
+        """
+        out = []
+        try:
+            jobs = self.durable_jobs_provider() or []
+        except Exception:  # noqa: BLE001 — the inbox must never break on a store read
+            jobs = []
+        for j in jobs:
+            status = str((j or {}).get("status") or "")
+            if status not in ("error", "partial"):
+                continue
+            jid = str(j.get("id") or "")
+            if not jid:
+                continue
+            aim = str(j.get("aim") or j.get("goal") or "")
+            out.append({
+                "id": "job:" + jid,
+                "kind": "job_failed" if status == "error" else "job_partial",
+                "severity": "high" if status == "error" else "medium",
+                "title": "Job %s %s — %s" % (jid, status, aim[:60]),
+                "detail": (j.get("error")
+                           or "one or more subjobs did not complete — review or re-dispatch"),
+                "session": j.get("coordinator"),
+                "ts": j.get("ended") or j.get("created"),
+                "actionable": True,
+                "ref": {"job": jid},
+            })
         return out
 
     def _open_steps(self, taskgraph, s):

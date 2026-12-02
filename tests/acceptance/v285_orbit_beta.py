@@ -96,9 +96,10 @@ if orbit_beta:
     feed = AttentionFeed(_Reg(), lambda: [{"job": "j1", "session": "s1", "state": "error",
                                            "error": "boom", "started": 1}])
     snap = feed.snapshot()
-    check("the attention feed ranks items and exposes the four sources",
+    check("the attention feed ranks items and exposes every source",
           isinstance(snap.get("items"), list) and "by_severity" in snap
-          and snap["sources"] == ["approval", "failed_run", "blocked_session", "budget_alert"])
+          and snap["sources"] == ["approval", "failed_run", "blocked_session",
+                                  "budget_alert", "job_failed", "job_partial"])
     check("a failed dispatch job becomes a failed_run item",
           any(i["kind"] == "failed_run" and i["severity"] == "high" for i in snap["items"]))
     board = AttentionFeed.board(
