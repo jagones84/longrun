@@ -347,6 +347,14 @@ DEDICATED = {
         "bestofn": "Settings ▸ Harness",
         "difficulty": "Settings ▸ Harness",
         "selfevolve": "Settings ▸ Harness",
+        # 2026-12-03: the self-evolution worktree block (worktrees root, base/merge
+        # branch, remote) — server-side, read by core/evolution.py. The operator's
+        # SWITCH itself lives in Settings ▸ Tools & approvals
+        # (`approvals.allow_nucleous_write`); there is no generic form for the block.
+        "evo": "config/tools.yaml (server-side self-evolution knobs)",
+        # 2026-12-03: the native tool-calling knobs (router/LLM I/O) — server-side,
+        # read by model/routing; no generic form.
+        "llm": "config/tools.yaml (server-side native-tool-calling knobs)",
         "loop_detection": "Settings ▸ Harness",
         # JAG-1: independent GOAL verification (acceptance + judge) — Harness panel.
         "goal_verify": "Settings ▸ Harness",

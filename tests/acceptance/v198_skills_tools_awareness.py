@@ -175,8 +175,14 @@ check("F5 search without a query fails gracefully",
 # 2026-12-01: measured 31,801 at baseline 4f9237d7 in the same isolated battery
 # setup. This warning stays close to the measured prompt; `v1354_system_prompt_budget`
 # independently enforces the 45,000-character safety ceiling.
-check("G1 composed system prompt stays near its measured baseline (<32.2k chars)",
-      len(sp) < 32200, "chars=%d" % len(sp))
+# 2026-12-03: the SELF-EVOLUTION section (`core/evolution.py` `prompt_section_text` —
+# the agent must be able to READ the RSI switch and the worktree loop, +~1.7k) and the
+# native-tool-calling lines added real capability text; measured 33,255 under the
+# battery's isolation. Bound raised to the measured value + margin; it still fails a
+# runaway dump. (The selfevolve section's open-experiment list is CAPPED and name-only,
+# so it can never grow unbounded with the number of worktrees.)
+check("G1 composed system prompt stays near its measured baseline (<33.9k chars)",
+      len(sp) < 33900, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]

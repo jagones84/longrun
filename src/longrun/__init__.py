@@ -66,7 +66,13 @@ def _derive_version(base=None):
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     try:
         out = subprocess.run(
-            ["git", "-C", root, "describe", "--tags", "--always", "--dirty"],
+            # `--exclude=evo/*`: the self-evolution tags (`evo/base-*`, `evo/restore-*`,
+            # `evo/watchdog-failed-*`, created by `core/evolution.py`) are NOT releases.
+            # Without the exclude `git describe` picked the newest one and the whole
+            # app reported a bogus version like `1.2.0+…` off a worktree tag (found
+            # live 2026-12-03, v1306).
+            ["git", "-C", root, "describe", "--tags", "--always", "--dirty",
+             "--exclude=evo/*"],
             capture_output=True, text=True, timeout=3)
         desc = (out.stdout or "").strip() if out.returncode == 0 else ""
     except Exception:  # noqa: BLE001 — no git / no repo / no permission: the literal stands

@@ -1497,6 +1497,47 @@ _SUBTOOL_GUIDANCE = {
         "Discover enabled tools. Set `query` to filter names/descriptions, or "
         "`tool` to return one exact tool schema; provide one of those fields."
     ),
+    # 2026-12-03: the self-evolution worktree controller — one actionable line per
+    # action (v1008 D1). The Nucleous is rewritten ONLY inside an experiment worktree.
+    "selfevolve.status": (
+        "Show the self-evolution state: whether the operator's switch is ON, the "
+        "current branch/HEAD, and every experiment with its divergence."
+    ),
+    "selfevolve.prepare": (
+        "Tear a restore tag `evo/restore-*` for the CURRENT tree WITHOUT touching it "
+        "(a `git stash create` when dirty, else HEAD). Use it before a risky manual step."
+    ),
+    "selfevolve.create": (
+        "Start a self-evolution experiment: a git worktree on branch `evo/<name>` off "
+        "the base commit (tagged `evo/base-<name>` first). Edit the harness ONLY inside "
+        "that tree; a UNIQUE `name` lets parallel sessions and subagents never collide."
+    ),
+    "selfevolve.list": (
+        "List every `evo/<name>` experiment with its base tag, path and how far ahead it is."
+    ),
+    "selfevolve.diff": "Show an experiment's change versus its base tag (`name`, optional `limit`).",
+    "selfevolve.commit": (
+        "Write the ONE legal self-evolution commit inside the worktree: subject "
+        "`evo(<name>): <summary>`, then a `Changes:` list, a `Why:` line and an `Agent:` "
+        "line. A merge REFUSES a branch whose tip is not such a commit."
+    ),
+    "selfevolve.review": (
+        "Model-free GitLens-level review of an experiment BEFORE merging: per-file diff, "
+        "risk signals, history blame, a bounded impact grep and a regression note."
+    ),
+    "selfevolve.merge": (
+        "Merge a proven experiment into the integration branch, tearing a restore tag "
+        "FIRST. Refuses a tip not written by `selfevolve.commit` and a `src/longrun/` "
+        "change with no test change. `master` is operator-only."
+    ),
+    "selfevolve.rollback": (
+        "Undo the newest landed merge of an experiment by REVERTING it (`git revert -m 1`) "
+        "— the previous configuration returns without rewriting history."
+    ),
+    "selfevolve.abandon": (
+        "Remove an experiment's worktree and branch; its tags stay as a record. A tree "
+        "mutation, gated by the same operator switch."
+    ),
     "skills.search": (
         "Find skills by keyword. Use the returned exact skill name with "
         "`skills.read` before following that skill."
