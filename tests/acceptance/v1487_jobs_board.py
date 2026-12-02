@@ -65,6 +65,9 @@ if shutil.which("node"):
         "const app = { jobs: JSON.parse(process.argv[process.argv.length - 1]),\n"
         "  _tagHtml: function(j){ return (j && j.labels && j.labels.length)"
         " ? '<span class=\"job-labels\">' + j.labels.join(',') + '</span>' : ''; } };\n"
+        # v1488: board cards draw the comment chip too — stub it (the real one lives in JobsView).
+        "app._commentChip = function(j){ return ((j && j.comments) || []).length"
+        " ? '<span class=\"jcmt\">' + j.comments.length + '</span>' : ''; };\n"
         "app._boardCols = function(){ %s };\n"
         "app._boardHtml = function(){ %s };\n"
         "process.stdout.write(app._boardHtml());\n"

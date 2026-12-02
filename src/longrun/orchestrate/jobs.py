@@ -521,6 +521,24 @@ def _clean_priority(p):
         return 0
 
 
+# v1488 (IS-3, Paperclip tracker parity): a job IS the durable issue, so it also
+# carries the DISCUSSION — the back-and-forth about the work, recorded ON the
+# work instead of dying with a session. Free text, bounded: a runaway caller
+# cannot bloat the store, and the read model stays small.
+_MAX_COMMENTS = 100
+_MAX_COMMENT_LEN = 2000
+_MAX_AUTHOR_LEN = 48
+
+
+def _clean_comment(text):
+    """Canonical comment body: trimmed and truncated; empty degrades to "".
+
+    A comment is human prose, never worth a failed write — junk becomes "" which
+    the caller refuses explicitly (an empty comment is nothing to record).
+    """
+    return str(text or "").strip()[:_MAX_COMMENT_LEN]
+
+
 _STATUS_RE = re.compile(r"^[ \t]*STATUS[ \t]*:[ \t]*(DONE|OK|COMPLETE|BLOCKED|FAILED)\b[:\-]?[ \t]*(.*)$",
                         re.I | re.M)
 
@@ -628,6 +646,11 @@ def readable_job(job):
     # pre-v1486 record (no such keys) reads back uniformly as `[], 0`.
     out.setdefault("labels", [])
     out.setdefault("priority", 0)
+    # v1488 (IS-3): the issue's discussion thread. A pre-v1488 record has none and
+    # reads back as `comments: []`; the list is COPIED, never aliased, so this read
+    # view can never rewrite the store the runner holds.
+    out["comments"] = [dict(c) for c in (job.get("comments") or [])
+                       if isinstance(c, dict)]
     runs = job.get("runs")
     if isinstance(runs, dict):
         out["runs"] = {k: (dict(v, result=readable_text(v.get("result")))
@@ -832,6 +855,37 @@ class JobRegistry:
         except Exception:  # noqa: BLE001 — the reference report must never block an edit
             unresolved = []
         return {"ok": True, "job": readable_job(job), "unresolved": unresolved}
+
+    def add_comment(self, jid, author=None, text=None):
+        """v1488 (IS-3): append a comment to a job's discussion thread.
+
+        The job record IS the thread — there is no parallel comment store (one
+        truth). Append-only: a comment is never edited or deleted here. `author`
+        defaults to "operator" (a REST/CLI caller); an agent's tool passes its
+        own id. Bounded by `_MAX_COMMENTS` (oldest dropped) and `_MAX_COMMENT_LEN`
+        so no caller can bloat the store.
+        """
+        jid = _norm_jid(jid)
+        body = _clean_comment(text)
+        if not body:
+            return {"ok": False, "error": "comment text required"}
+        with _LOCK:
+            d = _load()
+            job = d["jobs"].get(jid)
+            if not job:
+                return {"ok": False, "error": "job not found: %s" % jid}
+            who = str(author or "").strip()[:_MAX_AUTHOR_LEN] or "operator"
+            comment = {"id": "c" + uuid.uuid4().hex[:8], "author": who,
+                       "text": body, "ts": round(time.time(), 3)}
+            comments = job.get("comments")
+            if not isinstance(comments, list):
+                comments = []
+            comments.append(comment)
+            if len(comments) > _MAX_COMMENTS:
+                del comments[:len(comments) - _MAX_COMMENTS]
+            job["comments"] = comments
+            _save(d)
+        return {"ok": True, "comment": comment, "job": readable_job(job)}
 
     @staticmethod
     def _clean_blockers(d, jid, blocked_by):

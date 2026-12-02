@@ -6222,6 +6222,18 @@ def cmd_jobs(args):
         print(json.dumps(req(*_route("api_jobs_wake"), {}), indent=2, ensure_ascii=False))
     elif args.action == "get":
         print(json.dumps(req("GET", "/api/jobs/" + _q(args.value)), indent=2, ensure_ascii=False))
+    elif args.action == "comment":
+        # v1488 (IS-3): append to a job's discussion thread. Inline per-id route,
+        # like `jobs run`'s /dispatch (a path built at call time — ADR-0006 keeps
+        # those inline; a per-id shape has no static ROUTES entry).
+        if not args.value or not getattr(args, "text", None):
+            print("usage: forge.py jobs comment <job-id> --text \"...\" [--author NAME]")
+            sys.exit(2)
+        body = {"text": args.text}
+        if getattr(args, "author", None):
+            body["author"] = args.author
+        print(json.dumps(req("POST", "/api/jobs/%s/comment" % _q(args.value), body),
+                         indent=2, ensure_ascii=False))
 
 
 def cmd_paperclip_bot(args):
@@ -7167,13 +7179,15 @@ def _build_parser():
         p.add_argument("--lead", help="lead model (models)"); p.add_argument("--member", help="member model (models)"); \
         p.add_argument("--slots", type=int, help="local slots N (models)"); \
         p.add_argument("extra", nargs="?", help="bulk action: reset|compact|drop-old-plans|delete-sessions"); p.set_defaults(fn=cmd_teams)
-    p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get", "set"]); \
+    p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get", "set", "comment"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--to"); p.add_argument("--blocked-by"); \
         p.add_argument("--agents"); p.add_argument("--coordinator"); p.add_argument("--mode"); \
         p.add_argument("--deps", help="worker DAG as JSON, e.g. '{\"A69\": [\"A68\"]}'"); \
         p.add_argument("--labels", help="comma-separated tags (v1486), e.g. 'security,ui'"); \
         p.add_argument("--priority", type=int, help="0-4 issue priority (v1486), 0 = none"); \
         p.add_argument("--aim", help="new aim (jobs set, v1486)"); \
+        p.add_argument("--text", help="comment text (jobs comment, v1488)"); \
+        p.add_argument("--author", help="comment author (jobs comment, v1488; default operator)"); \
         p.set_defaults(fn=cmd_jobs)
     p = sub.add_parser("hazard"); \
         p.add_argument("action", choices=["classify", "notice", "audit"]); \

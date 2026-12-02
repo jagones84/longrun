@@ -583,6 +583,18 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
   .job-labels .jpri.p2{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
   .job-labels .jpri.p3{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 45%,transparent)}
   .job-labels .jpri.p4{color:var(--dim);border-color:var(--line)}
+  /* v1488 (IS-3): the issue's DISCUSSION — a count chip on the row (same chip
+     anatomy as a tag) and a read-only thread under the expanded job. Adding goes
+     through the ⋮ menu, so the 5s poll never destroys a half-typed comment. */
+  .jcmt{border:1px solid var(--line);border-radius:6px;padding:0 5px;height:16px;
+    display:inline-flex;align-items:center;gap:3px;font-size:10px;color:var(--dim);white-space:nowrap}
+  .cmtbox{border-top:1px dashed var(--line);margin-top:4px;padding:6px 8px 8px;
+    display:flex;flex-direction:column;gap:4px}
+  .cmtbox .cmt{display:flex;gap:6px;align-items:baseline;font-size:11px}
+  .cmtbox .cmt-a{color:var(--ice);font-weight:600;flex:0 0 auto}
+  .cmtbox .cmt-t{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:var(--txt)}
+  .cmtbox .cmt-w{color:var(--dim);font-size:10px;flex:0 0 auto}
+  .cmtbox .cmt-none{color:var(--dim);font-size:11px;font-style:italic}
   /* v1487 (IS-2): the jobs BOARD — one column per status, horizontally scrollable.
      Cards reuse the `.job`/`.job-item` anatomy, so the shared row handlers (select,
      expand, ⋮ menu, right-click) wire them with no second code path. */
@@ -3566,7 +3578,7 @@ class JobsView {
     const _card = j => '<div class="job-item"><div class="job" data-id="' + esc(j.id) + '" data-kind="team">' +
       '<span class="jstack"><span class="st ' + esc(j.status) + '">' + esc(j.status) + '</span>' +
       '<span class="aid">' + esc(j.id) + '</span></span>' +
-      this._tagHtml(j) +
+      this._tagHtml(j) + this._commentChip(j) +
       '<span class="muted job-goal" title="' + esc(j.aim || j.goal || "") + '">' + esc(j.aim || j.goal || "") + '</span>' +
       '<button class="btn ghost mini icon-action dots" data-jmore="' + esc(j.id) + '" data-canrun="' +
       ((j.status !== "running" && j.status !== "blocked") ? "1" : "0") + '"' +
@@ -3623,6 +3635,32 @@ class JobsView {
     const labs = (j.labels || []).map(l =>
       '<span class="jlab">' + esc(l) + '</span>').join("");
     return (pri || labs) ? '<span class="job-labels">' + pri + labs + '</span>' : "";
+  }
+  /* v1488 (IS-3): the comment count, drawn ONLY when the thread is non-empty (an
+     empty slot collapses, per the WebUI graphic rule). The ⋮ menu adds a comment;
+     the expanded row shows the thread. */
+  _commentChip(j){
+    const n = ((j && j.comments) || []).length;
+    if (!n) return "";
+    const lbl = n + " comment" + (n === 1 ? "" : "s");
+    return '<span class="jcmt" title="' + lbl + '" aria-label="' + lbl + '">\uD83D\uDCAC' +
+      esc(String(n)) + '</span>';
+  }
+  _stamp(ts){
+    if (!ts) return "";
+    try { return new Date(ts * 1000).toLocaleString(); } catch (e) { return ""; }
+  }
+  /* v1488 (IS-3): the READ-ONLY discussion thread, shown when the row is expanded.
+     Adding is a modal (the ⋮ menu), never an inline field, so the panel's 5s poll
+     re-render cannot wipe a half-typed comment. */
+  _threadHtml(j){
+    const cs = (j && j.comments) || [];
+    const rows = cs.map(c => '<div class="cmt">' +
+      '<span class="cmt-a" title="' + esc(c.author || "") + '">' + esc(c.author || "?") + '</span>' +
+      '<span class="cmt-t">' + esc(c.text || "") + '</span>' +
+      '<span class="cmt-w">' + esc(this._stamp(c.ts)) + '</span></div>').join("");
+    return '<div class="cmtbox" data-cmt="' + esc(j.id) + '">' +
+      (rows || '<div class="cmt-none">no comments yet</div>') + '</div>';
   }
   /* 2026-11-18 (A54, round 103): the first version of this header listed a HARDCODED
      three states ("running · blocked · pending"), so a session whose rows were
@@ -3692,6 +3730,19 @@ class JobsView {
     // 2026-12-02: the SAME gather vocabulary as every other object; the job's own
     // run/delete actions ride after the separator (`extra`).
     const extra = [];
+    // v1488 (IS-3): add to the job's discussion thread. A MODAL prompt (never an
+    // inline field inside #jobs, which the 5s poll re-renders); the thread itself
+    // is read-only on the expanded row.
+    extra.push(["\uD83D\uDCAC add comment", async () => {
+      const text = await uiAsk({title: "Comment on " + jid,
+        hint: "What should be recorded on this issue? (readable by the coordinator and in the thread)",
+        value: "", okLabel: "comment"});
+      if (text === null || !String(text).trim()) return;
+      const r = await this.api.post("/api/jobs/" + encodeURIComponent(jid) + "/comment",
+        {text: String(text)});
+      if (!r || r.ok === false){ toast((r && r.error) || "comment failed", "err"); return; }
+      if (this.onChanged) this.onChanged(); else this.render(this.allJobs, this.sj);
+    }]);
     if (canRun) extra.push(["\u25b6 run job", () => this.dispatch(jid)]);
     extra.push(["\u00d7 delete job", async () => {
       if (!(await uiConfirm("Delete job " + jid + "?", "",
@@ -3738,6 +3789,7 @@ class JobsView {
           '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(short(s.result || s.error || s.assignment || "", 70)) + '</span>' +
           '<button class="btn mini ghost icon-action" data-go="' + esc(s.agent) + '" title="Open ' + esc(s.agent) + '\u2019s session" aria-label="Open ' + esc(s.agent) + '\u2019s session">↗</button></div>';
       }).join("");
+      const threadHtml = (this.open === j.id) ? this._threadHtml(j) : "";
       const runHtml = (this.open === j.id) ? subHtml : "";
       const canRun = (j.status !== "running" && j.status !== "blocked");
       // v893 (operator: "no sense A12->A12, it's a self giving work"): the coordinator is
@@ -3762,11 +3814,11 @@ class JobsView {
         '<span class="jstack"><span class="st ' + esc(j.status) + '">' + esc(j.status) + '</span>' +
         '<span class="aid">' + esc(j.id) + '</span></span>' +
         '<span class="muted job-goal" title="' + esc(j.aim || j.goal || "") + '">' + esc(j.aim || j.goal || "") + '</span>' +
-        this._tagHtml(j) +
+        this._tagHtml(j) + this._commentChip(j) +
         /* v891: run/delete are ONE vertical menu, so the aim keeps the row's width. */
         '<button class="btn ghost mini icon-action dots" data-jmore="' + esc(j.id) + '" data-canrun="' + (canRun ? "1" : "0") + '"' +
         ' aria-haspopup="menu" aria-label="job actions for ' + esc(j.id) + '" title="job actions for ' + esc(j.id) + '">⋮</button></div>' +
-        relationHtml + runHtml + '</div>'; }).join("");
+        relationHtml + threadHtml + runHtml + '</div>'; }).join("");
     const _teamSep = this.jobs.length
       ? '<div class="sj-sep"><b>Team jobs</b><span>coordinator + org team \u00b7 dependency waves</span></div>'
       : "";
