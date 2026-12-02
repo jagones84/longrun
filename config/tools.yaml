@@ -63,7 +63,10 @@ evo:
   worktrees_root: ~/.config/superpowers/worktrees/longrun
   base_branch: Experimental-Refactor
   merge_branch: Experimental-Refactor
-  remote: origin
+  # EMPTY on purpose: this repository is cloned by anyone, so `origin` is the SHARED
+  # upstream — never push a self-evolution merge there. Experiments stay LOCAL; a user
+  # who wants to publish merges into THEIR OWN fork and sets this to that fork.
+  remote: ""
 
 # ---- runtime / long-horizon (JAG-129) ---------------------------------------
 # Controlla il loop di completamento: l'harness non lascia chiudere il turno

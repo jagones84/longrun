@@ -52,7 +52,10 @@ def _defaults():
                         "worktrees", "longrun"),
         "base_branch": os.environ.get("LONGRUN_EVO_BASE") or _DEFAULT_MERGE_BRANCH,
         "merge_branch": os.environ.get("LONGRUN_EVO_MERGE") or _DEFAULT_MERGE_BRANCH,
-        "remote": os.environ.get("LONGRUN_EVO_REMOTE") or "origin",
+        # No push remote by DEFAULT: this repository is cloned by anyone, so `origin`
+        # is the SHARED upstream — pushing there is wrong. Experiments stay LOCAL; a
+        # user who wants to publish merges into THEIR OWN fork and sets this to it.
+        "remote": os.environ.get("LONGRUN_EVO_REMOTE") or "",
     }
 
 
@@ -421,11 +424,20 @@ def merge(name, push=False):
            "stdout": "integrated %r into %s @ %s (restore point %s)"
                      % (n, merge_branch, sha[:12], rp.get("tag"))}
     if push:
-        rem = str(_cfg().get("remote") or "origin")
-        pu = _git(["push", rem, merge_branch], timeout=120)
-        out["pushed"] = bool(pu["ok"])
-        if not pu["ok"]:
-            out["push_error"] = pu["err"] or "push failed"
+        rem = str(_cfg().get("remote") or "").strip()
+        if not rem:
+            # The cloneable-repo rule: never assume the shared `origin` is ours. The
+            # merge itself stands (local), the push is refused WITH the reason.
+            out["pushed"] = False
+            out["push_error"] = ("no push remote configured: this repository is cloned by "
+                                 "anyone, so experiments stay LOCAL. Fork the repository and "
+                                 "set `evo.remote` (or LONGRUN_EVO_REMOTE) to YOUR fork "
+                                 "before pushing.")
+        else:
+            pu = _git(["push", rem, merge_branch], timeout=120)
+            out["pushed"] = bool(pu["ok"])
+            if not pu["ok"]:
+                out["push_error"] = pu["err"] or "push failed"
     return out
 
 
@@ -512,9 +524,11 @@ def prompt_section_text(sess=None, ws=None):
         "`evo/base-<name>` at `create`; `merge` tears a restore tag `evo/restore-*` BEFORE "
         "it changes anything; `rollback{name}` reverts a landed merge without rewriting "
         "history. The previous configuration is always recoverable.",
-        "- `merge` lands on `%s` (add `push:true` to publish it); `master` is OPERATOR-ONLY "
-        "— a merge onto it is refused. After a merge the running code is still OLD until a "
-        "`harness{action:'restart'}` loads it. Base = `%s`; worktrees root = `%s`."
+        "- `merge` lands on `%s` (add `push:true` to publish to the operator's OWN fork — "
+        "NEVER the shared upstream: this repository is cloneable by anyone, so experiments "
+        "stay LOCAL); `master` is OPERATOR-ONLY — a merge onto it is refused. After a merge "
+        "the running code is still OLD until a `harness{action:'restart'}` loads it. "
+        "Base = `%s`; worktrees root = `%s`."
         % (str(_cfg().get("merge_branch")), str(_cfg().get("base_branch")),
            str(_cfg().get("worktrees_root"))),
     ]
