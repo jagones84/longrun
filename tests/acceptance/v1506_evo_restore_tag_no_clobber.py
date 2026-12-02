@@ -21,6 +21,8 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SRC = open(os.path.join(REPO, "src", "longrun", "core", "evolution.py"),
+           encoding="utf-8").read()
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 results = []
@@ -92,6 +94,9 @@ with tempfile.TemporaryDirectory() as d:
     check("G a third call keeps growing the suffix instead of clobbering",
           c.get("ok") is True and c.get("tag") not in (a["tag"], b["tag"])
           and c.get("tag").startswith("evo/restore-20260101-120000"), c)
+
+    check("H prepare() carries no force-tag path (the fix is in the CODE, not only in behaviour)",
+          "_free_restore_tag(" in SRC and '["tag", "-f", tag]' not in SRC)
 
     for k in ("LONGRUN_EVO_REPO", "LONGRUN_EVO_ROOT", "LONGRUN_EVO_ENABLED"):
         os.environ.pop(k, None)
