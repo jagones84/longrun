@@ -17240,7 +17240,7 @@ function renderTools(el, d) {
        </div>
        <div class="pol-sec">
          <div class="pol-hd" style="color:var(--err)">Danger zone</div>
-         <label class="pol-check" style="color:var(--err)" title="DANGEROUS self-evolution switch. ON: the agent may rewrite the harness ITSELF — but only inside isolated git worktrees (branch evo/&lt;name&gt;) it creates with the `evolve` tool, each carrying a tagged restore point; what works is merged into Experimental-Refactor (master stays operator-only). The main checkout is NEVER written in place. OFF: self-evolution is refused. Off by default; never unlocked by FULL approval mode.">
+         <label class="pol-check" style="color:var(--err)" title="DANGEROUS self-evolution switch. ON: the agent may rewrite the harness ITSELF — but only inside isolated git worktrees (branch evo/&lt;name&gt;) it creates with the evolve tool, each carrying a tagged restore point; what works is merged into Experimental-Refactor (master stays operator-only). The main checkout is NEVER written in place. OFF: self-evolution is refused. Off by default; never unlocked by FULL approval mode.">
            <input id="apNucleousUnlock" type="checkbox"${pol.allow_nucleous_write ? " checked" : ""}>
            <span><b>Enable self-evolution (worktrees)</b><span class="remaining">the agent rewrites the harness in isolated trees, never in place</span></span>
          </label>
