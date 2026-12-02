@@ -1130,7 +1130,8 @@
     stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .toolcard .tc-action:hover { background: var(--hover); border-color: var(--acc); color: var(--acc); }
   .toolcard .tc-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .toolcard .tc-name { font-weight: 400; color: var(--txt); font-size: 12px; }
+  .toolcard .tc-name { font-weight: 400; color: var(--txt); font-size: 12px;
+    min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* The file name is the row's primary action (TRAE: click the name to open). */
   .toolcard .tc-link { cursor: pointer; }
   .toolcard .tc-link:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -7314,6 +7315,23 @@ function _argsObj(args) {
   if (typeof args === "string") { try { return JSON.parse(args) || {}; } catch (e) { return {}; } }
   return (args && typeof args === "object") ? args : {};
 }
+/* 2026-12-03: the card body is READ, not parsed. A delegation used to print as one
+   escaped JSON line; the writer, the job and the brief are what a human checks, so they
+   are shown as text — the full brief VERBATIM (nothing dropped, only moved behind the
+   click that opens the card). Every other tool keeps the plain input line. */
+function _toolArgsText(tool, args) {
+  const t = String(tool || "");
+  const a = _argsObj(args);
+  if (t === "dispatch" || t === "subagent") {
+    const rows = [];
+    const to = String(a.agent || a.name || "").trim();
+    if (to) rows.push("to: " + to + (a.job ? "  \u00b7  job " + a.job : ""));
+    const brief = String(a.aim || a.goal || "");
+    if (brief) rows.push("brief:\n" + brief);
+    return rows.length ? rows.join("\n\n") : "input: " + JSON.stringify(args);
+  }
+  return "input: " + (typeof args === "string" ? args : JSON.stringify(args));
+}
 function _toolUI(tool, args) {
   const t = String(tool || "tool");
   const a = _argsObj(args);
@@ -7337,8 +7355,20 @@ function _toolUI(tool, args) {
   if (t === "shell" || t === "shell.exec") return { icon: TOOL_SVG.term, label: "Command executed" };
   // v1322: a subagent carries its brief as `aim` (a dispatch carries the target
   // `agent`), so the delegated step names WHO or WHAT it handed off.
-  if (t === "dispatch" || t === "subagent") return { icon: TOOL_SVG.branch,
-    label: "Delegated" + (a.agent ? " to " + a.agent : "") + (a.aim ? ' "' + a.aim + '"' : "") };
+  // 2026-12-03 (operator, screenshot: "the dispatch tool shall not show all of that …
+  // only clicking on it as other tools will show"): the WHOLE aim used to be the row
+  // label, so one delegation wrapped into a wall of text in the transcript. A row is ONE
+  // line in every harness: name the target + the brief's first line (≤ 64 chars); the
+  // complete brief stays in the card body, behind the same click as any other tool.
+  if (t === "dispatch" || t === "subagent") {
+    const _who = String(a.agent || a.name || "").trim();
+    const _b = String(a.aim || a.goal || "").split("\n")[0].trim();
+    const _brief = _b.length > 64 ? _b.slice(0, 63).trimEnd() + "\u2026" : _b;
+    return { icon: TOOL_SVG.branch,
+      label: (t === "dispatch" ? "Delegated" : "Subagent")
+        + (_who ? " to " + _who : "")
+        + (_brief ? " \u00b7 " + _brief : "") };
+  }
   if (t === "model.attempt") return { icon: TOOL_SVG.alert,
     label: "Model attempt · " + (a.mode || "no answer")
       + (a.model ? " · " + String(a.model).split("/").pop() : "") };
@@ -7671,7 +7701,7 @@ function toolCard(tool, args) {
   _toggle.addEventListener("click", () => toggleTool(id));
   if (args) {
     const a = d.querySelector(".tc-args");
-    if (a) a.textContent = "input: " + (typeof args === "string" ? args : JSON.stringify(args));
+    if (a) a.textContent = _toolArgsText(name, args);
   }
   d.classList.add("pending");
   _nowLast = "→ " + name;
@@ -7750,7 +7780,7 @@ function updateToolCard(data) {
     card.querySelector(".toolcard-head").appendChild(_o);
   }
   const argsEl = card.querySelector(".tc-args");
-  if (argsEl && data.args) argsEl.textContent = "input: " + (typeof data.args === "string" ? data.args : JSON.stringify(data.args));
+  if (argsEl && data.args) argsEl.textContent = _toolArgsText(tool, data.args);
   const outEl = card.querySelector(".tc-out");
   const body = data.output || data.stdout || data.result || "";
   const _hasWeb = !!card.querySelector(".webhits .webhit");

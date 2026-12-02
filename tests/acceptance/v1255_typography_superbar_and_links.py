@@ -44,7 +44,10 @@ check("A1 an answer and a thought are the SAME 12.5px/400 text",
 check("A2 the file name is one step smaller than the row verb (11.5px, italic)",
       ".toolcard .tc-file { font-style: italic; font-size: 11.5px; }" in HTML)
 check("A3 the row verb is the normal 12px/400 text in BOTH bold modes",
-      ".toolcard .tc-name { font-weight: 400; color: var(--txt); font-size: 12px; }" in HTML
+      # 2026-12-03: the rule gained the one-line clamp (a delegation label must never wrap
+      # the row); the typography it pins is unchanged.
+      ".toolcard .tc-name { font-weight: 400; color: var(--txt); font-size: 12px;" in HTML
+      and "text-overflow: ellipsis; }" in HTML
       and "html:not(.bold-text) .toolcard .tc-name," not in HTML)
 check("A4 the bolder-text preference never reaches the transcript body",
       "html.bold-text body, html.bold-text .card" in HTML
