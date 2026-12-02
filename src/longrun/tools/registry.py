@@ -3287,7 +3287,7 @@ _NATIVE_PRIORITY = (
 #: match `^[a-zA-Z0-9_-]+$`, which a DOTTED namespace (`fs.read`) does NOT — a live
 #: DeepSeek call answered `400 Invalid 'tools[0].function.name'` (2026-12-02). So
 #: the wire name replaces `.` with `__` and this map decodes it back before dispatch.
-_TOOL_WIRE = {}
+_TOOL_WIRE: dict[str, str] = {}
 
 
 def _wire_tool_name(name):
