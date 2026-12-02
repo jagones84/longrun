@@ -57,7 +57,7 @@ PYTEST_COMMAND = "python3 -m pytest -q"
 # Bounded closeout memo: per (workspace, node) we remember the last verdict and
 # the mutation stamp it was taken on. A second `done` with NO new mutation must
 # not re-run an expensive suite — the model is re-claiming, not repairing.
-_CLOSEOUT_MEMO = collections.OrderedDict()
+_CLOSEOUT_MEMO: dict = collections.OrderedDict()
 _CLOSEOUT_MEMO_MAX = 512
 
 
