@@ -30,6 +30,14 @@ ENABLES self-evolution through isolated git worktrees (`core/evolution.py`, the
 (outside the checkout, a normal workspace write) and merges what works back,
 tearing a restore tag first. "Raw Nucleous writes happen only inside isolated
 worktrees", never in the running checkout.
+
+2026-12-03 (RSI requirement 1): the self-evolution WATCHDOG
+(`src/longrun/watchdog.py`) gets its OWN permanent lock — `WATCHDOG_LOCKED_REL` /
+`is_watchdog_locked`. It is matched on the realpath TAIL, so it holds for the
+checkout AND for every evolution WORKTREE (where the checkout-relative Nucleous gate
+does not reach), it is enforced in all three doors (fs.write/fs.edit, python.run,
+shell.exec), and it is NEVER lifted by the switch: no checkbox, flag or mode can
+unlock it. The watchdog is the one thing a self-evolution may not rewrite.
 """
 import ast
 import json
@@ -226,6 +234,81 @@ def is_nucleous_path(path, repo_root=None):
     return False
 
 
+# ── The IMMUTABLE in-repo WATCHDOG lock (RSI 2026-12-03, non-negotiable) ─────────
+# The self-evolution watchdog (`src/longrun/watchdog.py`) is the deterministic
+# supervisor that rolls the checkout back when a self-evolution lands and then fails
+# to boot. It lives IN the repository so every clone ships it, and it is HARD-CODED
+# write-locked here — in the SAME gate that protects the Nucleous, but WITHOUT the
+# `allow_nucleous_write` escape the Nucleous used to have: NO checkbox, switch or
+# flag can lift it, and (the reason it needs its OWN matcher) it stays locked even
+# inside an evolution WORKTREE, where the checkout-relative Nucleous gate does not
+# reach and the agent is otherwise free to write. The lock is matched on the
+# repo-relative TAIL, so it holds for `<checkout>/src/longrun/watchdog.py` and for
+# `<worktree>/src/longrun/watchdog.py` alike.
+WATCHDOG_LOCKED_REL = (
+    os.path.join("src", "longrun", "watchdog.py"),
+)
+_WATCHDOG_TAILS = tuple("/" + r.replace(os.sep, "/") for r in WATCHDOG_LOCKED_REL)
+# The directory-ancestor spellings: the tails with 1, 2 and 3 leading segments
+# removed, so a `rm -rf <worktree>` / `<worktree>/src` / `<worktree>/src/longrun`
+# that would DELETE the watchdog is recognised (each joined under the target dir).
+_WATCHDOG_ANCESTOR_JOINS = ("src/longrun/watchdog.py", "longrun/watchdog.py",
+                            "watchdog.py")
+
+_WATCHDOG_MSG = (
+    "WATCHDOG_LOCKED: '%s' is the immutable self-evolution watchdog. It is "
+    "hard-coded write-protected in every tool door and can never be rewritten by "
+    "the agent — no checkbox, switch or flag unlocks it, not even inside an "
+    "evolution worktree. To change the watchdog, ask the operator (it is a manual, "
+    "reviewed change)."
+)
+
+
+def is_watchdog_locked(path):
+    """True when `path` IS the immutable in-repo watchdog, for ANY root.
+
+    Matched on the realpath TAIL, so it holds in the checkout AND in every
+    evolution worktree. Hard-coded: never lifted by `nucleous_write_unlocked`.
+    """
+    if not path:
+        return False
+    try:
+        p = os.path.realpath(path).replace("\\", "/")
+    except (OSError, ValueError):
+        return False
+    return p.endswith(_WATCHDOG_TAILS)
+
+
+def _is_watchdog_ancestor(resolved):
+    """True when `resolved` is a DIRECTORY that would DELETE the watchdog.
+
+    `<worktree>` (or `…/src`, `…/src/longrun`) contains `src/longrun/watchdog.py`,
+    so removing or moving it destroys the safety net. Only a directory that really
+    holds a watchdog counts, so a harmless `rm -rf build` is untouched.
+    """
+    if not resolved:
+        return False
+    try:
+        rp = os.path.realpath(resolved)
+    except (OSError, ValueError):
+        return False
+    if not os.path.isdir(rp):
+        return False
+    for tail in _WATCHDOG_ANCESTOR_JOINS:
+        if os.path.exists(os.path.join(rp, tail)):
+            return True
+    return False
+
+
+def _watchdog_deny(path, what="writes"):
+    try:
+        shown = os.path.relpath(os.path.realpath(path), os.path.realpath(REPO))
+    except (OSError, ValueError):
+        shown = str(path)
+    return False, _WATCHDOG_MSG % shown
+
+
+
 def _contains_nucleous(target, repo_root=None):
     """True when `target` IS or CONTAINS a Nucleous path.
 
@@ -291,6 +374,11 @@ def check_write_allowed(path, repo_root=None):
         return False, "empty path"
     root, msrc, mdot = _roots(repo_root)
     p = os.path.realpath(path if os.path.isabs(path) else os.path.join(root, path))
+    # The immutable in-repo watchdog is locked for ANY root — including an evolution
+    # worktree, which the checkout-relative gate below would otherwise allow. This is
+    # checked FIRST and is never lifted by `nucleous_write_unlocked`.
+    if is_watchdog_locked(p):
+        return _watchdog_deny(p)
     if not _under(p, root):
         return True, ""
     if is_matrix_writable(p, root):
@@ -469,11 +557,13 @@ def _store_targets():
             _cfgd = ""
         if isinstance(_cfgd, str) and _cfgd:
             out.append(_cfgd)
-        # v1508: the self-evolution WATCHDOG is the safety net OUTSIDE the repo that
-        # rolls the checkout back when a self-evolution breaks the boot. The agent
-        # must never rewrite it (`~/.config/longrun/watchdog.sh`) or its state
-        # (`<data>/evo/last_good`), or the net disappears. Operator-written files, so
-        # denying the agent's doors cannot break a legitimate boot.
+        # 2026-12-03 (RSI): the self-evolution WATCHDOG lives IN the repo
+        # (`src/longrun/watchdog.py`, shipped with every clone) and its CODE is
+        # HARD-LOCKED there by `is_watchdog_locked` — every door, any root (checkout
+        # AND evolution worktrees), never lifted by the switch. These entries cover
+        # the non-code side: its STATE (`<data>/evo/last_good`, `watchdog.log`) and
+        # the operator install dir (`~/.config/longrun/evo-repo` + the systemd units).
+        # Operator/install-written, so denying the agent's doors cannot break a boot.
         out.append(os.path.join(os.path.expanduser("~"), ".config", "longrun"))
         if isinstance(data, str) and data:
             out.append(os.path.join(data, "evo"))
@@ -605,6 +695,10 @@ def check_python_write(code, workspace=None, repo_root=None):
 
     def _refuse(resolved, what):
         """The one write-target verdict this guard can return (None = allow)."""
+        if resolved is not None and is_watchdog_locked(resolved):
+            return _watchdog_deny(resolved, what)
+        if resolved is not None and _is_watchdog_ancestor(resolved):
+            return _watchdog_deny(resolved, what)
         if _is_nucleous(resolved):
             return _deny(resolved, what)
         if _is_store(resolved):
@@ -1098,6 +1192,8 @@ def _scan_line(cmd, whence0, root):
                 )
             if not resolved or resolved in _SAFE_DEVICES:
                 continue
+            if is_watchdog_locked(resolved):
+                return _watchdog_deny(resolved)  # locked for ANY root (worktrees too)
             if not _under(resolved, root):
                 continue  # outside the repository: normal workspace policy applies
             if is_nucleous_path(resolved, root):
@@ -1119,6 +1215,8 @@ def _scan_line(cmd, whence0, root):
             resolved = _resolve_target(rmv, whence)
             if not resolved or resolved in _SAFE_DEVICES:
                 continue
+            if is_watchdog_locked(resolved) or _is_watchdog_ancestor(resolved):
+                return _watchdog_deny(resolved)   # deletes/moves the watchdog (any root)
             if is_nucleous_path(resolved, root) or _contains_nucleous(resolved, root):
                 try:
                     rel = os.path.relpath(resolved, os.path.realpath(root)).replace("\\", "/")

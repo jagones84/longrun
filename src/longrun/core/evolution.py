@@ -28,8 +28,11 @@ Git is the only dependency and every call returns a dict; no model call, no
 network unless the caller asks to push, so the controller runs headless
 (batch) and inside a chat turn alike.
 """
+import contextlib
+import functools
 import os
 import re
+import threading
 import time
 
 from longrun.util import paths
@@ -128,6 +131,90 @@ def _git(args, cwd=None, timeout=60):
             "out": p.stdout or "", "err": (p.stderr or "").strip()}
 
 
+# ----------------------------------------------------- concurrency (RSI 2026-12-03)
+# MANY sessions / team leads / subagents may run self-evolution AT ONCE — each in
+# its OWN worktree. Even so they all share ONE `.git`: concurrent `worktree add`,
+# `merge`, `stash create` (prepare) or `reset --hard` mutate the same refs and the
+# same index, and two writers on one index is exactly how a merge corrupts. This is
+# a CROSS-PROCESS mutex (a `flock` on the shared git dir) around the MUTATING verbs
+# ONLY — reads (`status`/`list`/`diff`/`review`) never take it. Re-entrant within a
+# thread (a verb that calls another verb, e.g. `merge` → `prepare`), and it degrades
+# to a no-op when `fcntl` or the lock file is unavailable, so an exotic filesystem
+# can never make evolution hang or fail.
+_LOCK_STATE = threading.local()
+
+
+def _lock_path():
+    r = _git(["rev-parse", "--git-common-dir"])
+    d = (r["out"] or "").strip()
+    if not d:
+        return None
+    if not os.path.isabs(d):
+        d = os.path.join(_repo_root(), d)
+    return os.path.join(d, "longrun-evo.lock")
+
+
+@contextlib.contextmanager
+def evo_lock(timeout=40.0):
+    """Serialize the MUTATING self-evolution verbs across threads and processes."""
+    depth = getattr(_LOCK_STATE, "depth", 0)
+    if depth > 0:                      # re-entrant: already held by THIS thread
+        _LOCK_STATE.depth = depth + 1
+        try:
+            yield
+        finally:
+            _LOCK_STATE.depth -= 1
+        return
+    path = _lock_path()
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
+    fh = None
+    if path and fcntl is not None:
+        try:
+            fh = open(path, "a+")
+        except OSError:
+            fh = None
+    got = False
+    if fh is not None:
+        deadline = time.time() + timeout
+        while True:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                got = True
+                break
+            except OSError:
+                if time.time() >= deadline:
+                    break
+                time.sleep(0.1)
+    _LOCK_STATE.depth = 1
+    try:
+        yield
+    finally:
+        _LOCK_STATE.depth = 0
+        if fh is not None:
+            if got:
+                try:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                except OSError:
+                    pass
+            try:
+                fh.close()
+            except OSError:
+                pass
+
+
+def _serialised(fn):
+    """Run a MUTATING verb under the self-evolution lock (see `evo_lock`)."""
+    @functools.wraps(fn)
+    def _wrapped(*args, **kwargs):
+        with evo_lock():
+            return fn(*args, **kwargs)
+    return _wrapped
+
+
+
 def _head_sha(cwd=None):
     r = _git(["rev-parse", "HEAD"], cwd)
     return (r["out"] or "").strip() if r["ok"] else ""
@@ -206,6 +293,7 @@ def restore_points(limit=20):
     return out[:max(1, int(limit or 20))]
 
 
+@_serialised
 def prepare(label="", cwd=None):
     """Tear a restore tag for the CURRENT tree without touching the working tree.
 
@@ -306,6 +394,7 @@ def list_experiments():
     return rows
 
 
+@_serialised
 def create(name, base=None):
     """Create one experiment worktree + branch off a recorded base commit.
 
@@ -375,6 +464,7 @@ def diff(name, limit=400):
     return out
 
 
+@_serialised
 def commit(name, summary, changes=None, why="", agent=""):
     """Record the experiment's change with a RECOGNISABLE, structured message.
 
@@ -526,6 +616,7 @@ def review(name, limit=200):
             "stdout": "%d file(s), +%d/-%d, %d signal(s)" % (len(files), add_t, del_t, len(signals))}
 
 
+@_serialised
 def abandon(name):
     """Remove an experiment's worktree and branch; its tags stay as a record.
 
@@ -551,6 +642,7 @@ def abandon(name):
             "stdout": "abandoned experiment %r (base tag kept as a record)" % n}
 
 
+@_serialised
 def merge(name, push=False):
     """Merge a proven experiment into the integration branch, Tearing a restore point.
 
@@ -632,6 +724,7 @@ def merge(name, push=False):
     return out
 
 
+@_serialised
 def rollback(name):
     """Undo the LAST merge of an experiment by REVERTING it — no history rewrite.
 
