@@ -4314,7 +4314,7 @@ def publish_system_prompt(sess, msgs, on_event):
         return False
 
 
-def model_fallback_notice(intended, used, state=None):
+def model_fallback_notice(intended, used, state=None, reason=""):
     """The ONE line that tells the operator the answering model is not the asked one.
 
     `stream_with_fallback` walks the role's chain when the primary fails (2026-11-10:
@@ -4322,6 +4322,11 @@ def model_fallback_notice(intended, used, state=None):
     `openrouter:z-ai/glm-5.3-flash`; the only trace was a global `model.fallback`
     event with no session). A reply produced by a different model than the one the
     session is configured with must be visible in THAT chat.
+
+    `reason` (2026-12-03) is the WHY the primary did not answer (e.g. `HTTPError 403
+    fatal`), passed by the caller from the failover hook — it turns "did not answer"
+    into "did not answer (HTTPError 403)", so an operator whose configured model is
+    forbidden by the key can see it instead of guessing.
 
     Returns "" when there is nothing to say: same model, or the same fallback was
     already announced in this turn (`state["used"]`, a per-turn dict). `state` is
@@ -4334,8 +4339,9 @@ def model_fallback_notice(intended, used, state=None):
             if state.get("used") == used:
                 return ""
             state["used"] = used
-        return ("Model fallback \u2014 %s did not answer; this turn continues on %s."
-                % (intended, used))
+        _why = (" (%s)" % reason) if reason else ""
+        return ("Model fallback \u2014 %s did not answer%s; this turn continues on %s."
+                % (intended, _why, used))
     except Exception:  # noqa: BLE001 — a notice must never break a turn
         return ""
 
@@ -6230,9 +6236,17 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # fallback, displayed as a notice (never as a harness→LLM chip: the model did not
     # receive this text) and persisted so a reload still shows which model answered.
     _fallback_state = {}
+    # 2026-12-03: WHY the last candidate failed — set by the `stream_with_fallback`
+    # hook below, read by `_note_fallback`. A per-turn dict (one chat loop per
+    # thread) so two sessions never share it.
+    _fail_reason_state = {"reason": ""}
+
+    def _on_failover(_role, _failed, reason):
+        _fail_reason_state["reason"] = reason or ""
 
     def _note_fallback(intended, used):
-        _txt = model_fallback_notice(intended, used, _fallback_state)
+        _txt = model_fallback_notice(intended, used, _fallback_state,
+                                     _fail_reason_state.get("reason") or "")
         if not _txt:
             return False
         try:
@@ -6660,7 +6674,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 msgs, model, "chat", _capture, timeout=_model_call_timeout(),
                 usage=chat_usage, cancel=_abort_now,
                 reasoning_only_is_blank=_reasoning_failover,
-                advance_from=_advance_from)
+                advance_from=_advance_from, on_failover=_on_failover)
             _reasoning_failover = False
             _note_fallback(_requested_model, model)
         except Exception as _e:  # noqa: BLE001 — record the attempt, then surface it
@@ -6916,7 +6930,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         msgs, model, "chat", lambda ch, t: None,
                         timeout=_model_call_timeout(),
                         usage=chat_usage, cancel=_abort_now,
-                        temperature=_btemp, seed=_bseed)
+                        temperature=_btemp, seed=_bseed, on_failover=_on_failover)
                 except Exception:  # noqa: BLE001
                     break
                 finally:
@@ -8188,7 +8202,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             try:
                 final_answer, think, model = server.stream_with_fallback(
                     msgs, model, "chat", _cap_final, usage=chat_usage,
-                    timeout=_model_call_timeout(), cancel=_abort_now)
+                    timeout=_model_call_timeout(), cancel=_abort_now,
+                    on_failover=_on_failover)
                 _note_fallback(_requested_model, model)
             except Exception as _e:  # noqa: BLE001 — record the attempt, then surface it
                 _record_usage(latency_ms=int((time.time() - _t_model) * 1000),
