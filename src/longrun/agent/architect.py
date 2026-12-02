@@ -1548,6 +1548,61 @@ def effective_access_map(rows):
     return out
 
 
+def privileged_sessions():
+    """v1490: WHO may invoke the exclusive (`namespace.tool`) tools, and WHY.
+
+    Operator (recurring): *"why shall the test team exercise exclusive tools?"* —
+    this is the audit that answers it in one read. The privilege is a per-session
+    tri-state (`access_from_record`): the SYSTEM sessions always; an EXPLICIT
+    `allow_architect` grant/revoke the operator set; otherwise a TOP leader is
+    granted by default. One row per holder carries its `source`, so the operator can
+    SEE — and revoke — a privilege that should not be there (a verification/testing
+    agent must run the SAME public surfaces, unprivileged). Read-only; never raises
+    (an audit must always answer).
+    """
+    from longrun.memory import stores
+    try:
+        rows = stores.list_sessions()
+    except Exception:  # noqa: BLE001 — an audit must always answer
+        rows = []
+    eff = effective_access_map(rows)
+    roster = {}
+    try:
+        from longrun.agent import agents as _agents
+        for a in (_agents.REGISTRY.list().get("agents") or []):
+            sid = str((a or {}).get("session") or "")
+            if sid:
+                roster[sid] = {"agent": a.get("id"), "name": a.get("name"),
+                               "role": a.get("role")}
+    except Exception:  # noqa: BLE001 — a roster must never break the audit
+        roster = {}
+    out, seen = [], set()
+    for r in rows:
+        sid = str((r or {}).get("id") or "")
+        if not sid or not eff.get(sid):
+            continue
+        seen.add(sid)
+        if sid in SYSTEM_SESSIONS or sid.startswith(ARCHITECT_SESSION_ID + "_"):
+            source = "system"
+        else:
+            # A list ROW carries the EFFECTIVE bool (a top leader reads True with NO
+            # decision); the SOURCE needs the record's tri-state, so read it.
+            rec = stores.load_session(sid) or {}
+            source = ("explicit" if isinstance(rec.get("allow_architect"), bool)
+                      else "top-leader")
+        ag = roster.get(sid) or {}
+        out.append({"session": sid, "agent": ag.get("agent"), "name": ag.get("name"),
+                    "role": ag.get("role"), "source": source})
+    # A SYSTEM session is always privileged; name it even if the store listing omits it.
+    for sid in SYSTEM_SESSIONS:
+        if sid not in seen:
+            ag = roster.get(sid) or {}
+            out.append({"session": sid, "agent": ag.get("agent"), "name": ag.get("name"),
+                        "role": ag.get("role"), "source": "system"})
+    out.sort(key=lambda e: (e["source"], str(e.get("agent") or e["session"])))
+    return out
+
+
 def session_has_access(sid):
     """True when `sid` is permitted to invoke the exclusive (`namespace.tool`) tools.
 
