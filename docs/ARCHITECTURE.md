@@ -716,11 +716,19 @@ refused. Every `merge` tears a restore tag `evo/restore-*` FIRST (a `git stash
 create` commit when the tree is dirty, else HEAD), so the previous configuration
 is always one `git reset` away — the deterministic "a restorable commit exists
 before the harness changes" guarantee, enforced in code, never left to the agent.
+`rollback{name}` is the counterpart of `merge`: it finds the newest `merge(evo):
+integrate <name>` on the integration branch and `git revert -m 1` it, so the
+previous configuration returns WITHOUT rewriting history (clean tree required;
+`master` refused). Verified end-to-end on the live checkout: a worktree was
+created, edited, tested, merged (`482a5ec0`, restore tag `evo/restore-*`), and
+`abandon`ed — the merged change (`v1505`) then ran from the integration branch.
 
 Owners: `core/evolution.py` (the git worktree controller + restore points +
 prompt text), the `evolve` tool (`status`/`prepare`/`create`/`list`/`diff`/
-`merge`/`abandon`, `config/tools.yaml` `tools.evolve` row), the `evo:` config
-block (worktrees root, branches, remote), the `self-evolve` prompt section
+`merge`/`abandon`/`rollback`, `config/tools.yaml` `tools.evolve` row), the `evo:`
+config block (worktrees root, branches, remote — a LISTED section: `registry`
+`DEFAULT_CONFIG` + `_merge_into`, or the block is silently dropped), the
+`self-evolve` prompt section
 (`model/prompt.py`) that renders `MODE: ON/OFF` so the agent can READ the switch,
 and the guard (`tools/matrix_guard.py`): the checkout's Nucleous is ALWAYS
 protected and is never written in place — the worktree (outside the checkout) is
