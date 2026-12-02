@@ -375,7 +375,7 @@ def diff(name, limit=400):
     return out
 
 
-def commit(name, summary, changes=None, why=""):
+def commit(name, summary, changes=None, why="", agent=""):
     """Record the experiment's change with a RECOGNISABLE, structured message.
 
     The ONE way a self-evolution commit is written: the subject is
@@ -409,6 +409,11 @@ def commit(name, summary, changes=None, why=""):
     lines.append("Why: %s" % (" ".join(str(why or "").split()) if why else "(not stated)"))
     lines.extend(["", "Experiment: %s" % branch,
                   "Base: %s%s" % (base_tag, (" (%s)" % base_sha) if base_sha else "")])
+    ag = " ".join(str(agent or "").split())[:80]
+    if ag:
+        # WHO made the change (the agent/session/worktree), so the history is
+        # unambiguous about which autonomous worker produced it.
+        lines.append("Agent: %s" % ag)
     msg = "\n".join(lines).rstrip() + "\n"
     _git(["add", "-A"], path)
     st = _git(["status", "--porcelain"], path)
@@ -486,10 +491,37 @@ def review(name, limit=200):
         signals.append("touches a prompt-bearing file — a persistent instruction change")
     if not str(tip).startswith("evo(%s):" % n):
         signals.append("branch tip is not a selfevolve commit — use selfevolve{action:'commit'}")
+    # History context (GitLens blame): the last commit that touched each changed
+    # file BEFORE the experiment, so a reviewer sees what the change is built on.
+    blame = []
+    for f in files[:8]:
+        lg1 = _git(["log", "-1", "--format=%h\x1f%an\x1f%aI\x1f%s", base_tag, "--", f["path"]])
+        bits = (lg1["out"] or "").strip().split("\x1f")
+        if len(bits) >= 4:
+            blame.append({"path": f["path"], "sha": bits[0], "author": bits[1],
+                          "date": bits[2], "subject": bits[3]})
+    # Impact (a HINT, not a proof): a bounded grep for each changed source module's
+    # base name — who else might consume it. Honest limit: substring match.
+    impact = []
+    for f in files:
+        pth = f["path"]
+        if not (pth.startswith("src/longrun/") and pth.endswith(".py")):
+            continue
+        base_mod = pth[:-3].rsplit("/", 1)[-1]
+        g = _git(["grep", "-l", "-w", base_mod, "--", "src", "webui"])
+        consumers = [x for x in (g.get("out") or "").splitlines() if x and x != pth]
+        if consumers:
+            impact.append({"module": pth, "consumers": consumers[:12], "n": len(consumers)})
+        if len(impact) >= 8:
+            break
+    regression = ("run the battery INSIDE the worktree before merging (e.g. "
+                  "`bash tests/battery.sh` or the touched family); merge REFUSES a source "
+                  "change that carries NO test change.")
     shown = max(1, int(limit or 200))
     return {"ok": True, "name": n, "branch": branch, "base": base_tag,
             "commits": commits[:20], "files": files[:shown], "files_total": len(files),
-            "add": add_t, "del": del_t, "signals": signals,
+            "add": add_t, "del": del_t, "signals": signals, "blame": blame,
+            "impact": impact, "regression": regression,
             "verdict": "attention" if signals else "ok",
             "stdout": "%d file(s), +%d/-%d, %d signal(s)" % (len(files), add_t, del_t, len(signals))}
 
@@ -555,6 +587,15 @@ def merge(name, push=False):
                           "must be written with selfevolve{action:'commit'} (subject "
                           "`evo(%s): <summary>`) so it is identifiable and structured"
                           % (tip[:80], n))}
+    # Automated-verification proxy (deterministic + cheap): a harness SOURCE change
+    # must carry a TEST change, or the merge is refused — the operator's "pass
+    # automated verification" rule made concrete without spawning a heavy run.
+    _sig = (review(n).get("signals") or [])
+    if any("NO test change" in s for s in _sig):
+        return {"ok": False, "name": n, "branch": branch, "signals": _sig,
+                "error": ("merge refused: this experiment changes `src/longrun/` with NO test "
+                          "change. Add a test that pins it (or explain why none is needed), then "
+                          "re-run selfevolve{action:'review'} and merge.")}
     rp = prepare("pre-merge-%s" % n)
     if not rp.get("ok"):
         return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}

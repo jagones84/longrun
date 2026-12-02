@@ -10,6 +10,9 @@ Pins the operator decision of 2026-12-03:
     harness INSIDE that tree, and `merge` lands it on the integration branch,
     tearing a restore tag FIRST;
   * the merge is refused on a protected branch (`master` is operator-only);
+  * `merge` REFUSES a `src/longrun/` change that carries NO test change (the automated
+    verification rule made deterministic), and a `commit`ed change that DOES carry one
+    merges;
   * the restore tag really restores the previous configuration;
   * the agent can READ the switch in the prompt (SELF-EVOLUTION MODE: ON/OFF).
 
@@ -42,11 +45,14 @@ with tempfile.TemporaryDirectory() as d:
     repo = os.path.join(d, "repo")
     os.makedirs(os.path.join(repo, "src", "longrun"))
     os.makedirs(os.path.join(repo, "webui"))
+    os.makedirs(os.path.join(repo, "tests", "acceptance"))
     _git(repo, "init", "-q", "-b", "Experimental-Refactor")
     _git(repo, "config", "user.email", "t@t")
     _git(repo, "config", "user.name", "t")
     with open(os.path.join(repo, "src", "longrun", "m.py"), "w") as f:
         f.write("v=1\n")
+    with open(os.path.join(repo, "tests", "acceptance", "t.py"), "w") as f:
+        f.write("x=1\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "base")
     _git(repo, "branch", "master")
@@ -93,8 +99,11 @@ with tempfile.TemporaryDirectory() as d:
 
     with open(os.path.join(b["path"], "src", "longrun", "m.py"), "w") as f:
         f.write("v=2\n")
+    with open(os.path.join(b["path"], "tests", "acceptance", "t.py"), "w") as f:
+        f.write("x=2\n")
     cm = call(action="commit", name="probe", summary="bump m.py to v=2",
-              changes=["src/longrun/m.py: v=1 -> v=2"], why="prove the self-evolution loop")
+              changes=["src/longrun/m.py: v=1 -> v=2", "tests/acceptance/t.py: x=1 -> x=2"],
+              why="prove the self-evolution loop")
     check("B4a commit writes the RECOGNISABLE structured subject evo(probe): …",
           cm.get("ok") and str(cm.get("subject", "")).startswith("evo(probe):"),
           cm.get("subject"))
@@ -131,8 +140,11 @@ with tempfile.TemporaryDirectory() as d:
     fr = call(action="create", name="rb")
     with open(os.path.join(fr["path"], "src", "longrun", "m.py"), "w") as fh:
         fh.write("v=3\n")
+    with open(os.path.join(fr["path"], "tests", "acceptance", "t.py"), "w") as fh:
+        fh.write("x=3\n")
     call(action="commit", name="rb", summary="bump m.py to v=3",
-         changes=["src/longrun/m.py: v=1 -> v=3"], why="rollback proof")
+         changes=["src/longrun/m.py: v=1 -> v=3", "tests/acceptance/t.py: x -> x3"],
+         why="rollback proof")
     call(action="merge", name="rb")
     with open(os.path.join(repo, "src", "longrun", "m.py")) as fh:
         after_merge = fh.read().strip()
@@ -159,8 +171,11 @@ with tempfile.TemporaryDirectory() as d:
     gp = call(action="create", name="pushy")
     with open(os.path.join(gp["path"], "src", "longrun", "m.py"), "w") as fh:
         fh.write("v=4\n")
+    with open(os.path.join(gp["path"], "tests", "acceptance", "t.py"), "w") as fh:
+        fh.write("x=4\n")
     call(action="commit", name="pushy", summary="bump m.py to v=4",
-         changes=["src/longrun/m.py: v=3 -> v=4"], why="push-rule proof")
+         changes=["src/longrun/m.py: v=3 -> v=4", "tests/acceptance/t.py: x -> x4"],
+         why="push-rule proof")
     mp = call(action="merge", name="pushy", push=True)
     check("G1 merge+push with NO remote keeps the merge but refuses the push (fork rule)",
           mp.get("ok") and mp.get("pushed") is False
@@ -176,6 +191,17 @@ with tempfile.TemporaryDirectory() as d:
     check("H1 merge refuses a branch whose tip is not a selfevolve commit",
           not hm.get("ok") and "selfevolve{action:'commit'}" in hm.get("error", ""), hm.get("error"))
     call(action="abandon", name="rawmsg")
+
+    # ── I · merge REFUSES a source change with NO test change (verify gate) ───
+    ip = call(action="create", name="srconly")
+    with open(os.path.join(ip["path"], "src", "longrun", "m.py"), "w") as fh:
+        fh.write("v=6\n")
+    call(action="commit", name="srconly", summary="bump m.py with no test",
+         changes=["src/longrun/m.py: v=4 -> v=6"], why="pin the verification gate")
+    im = call(action="merge", name="srconly")
+    check("I1 merge refuses a src change that carries NO test change",
+          not im.get("ok") and "NO test change" in im.get("error", ""), im.get("error"))
+    call(action="abandon", name="srconly")
 
     # ── E · the switch is READABLE in the prompt ─────────────────────────────
     os.environ["LONGRUN_EVO_ENABLED"] = "1"
