@@ -4620,6 +4620,18 @@ def cmd_models(args):
     # is NO top-level "models" key, so the old `out.get("models")` printed NOTHING
     # even with the router full. List the local router roster + the providers.
     rm = out.get("router_models") or []
+    provs = out.get("providers") or []
+    # 2026-12-02: name the CONFIGURED default up front — and whether its provider is
+    # reachable. The list showed every provider but never the model a session actually
+    # runs, so a dead default router was invisible (a fresh chat fell back to
+    # `deepseek:deepseek-flash` while the roster showed only the reachable ones).
+    default = str(out.get("default") or "").strip()
+    if default:
+        dprov = default.split(":", 1)[0]
+        avail = next((bool(p.get("available")) for p in provs if p.get("id") == dprov), None)
+        note = ("  (!) provider '%s' is UNAVAILABLE — a run using it fails or falls back"
+                % dprov) if avail is False else ""
+        print("default model: %s%s" % (default, note))
     if rm:
         print("local router models:")
         for m in rm:
@@ -4627,7 +4639,6 @@ def cmd_models(args):
             print("  %-52s %-9s %s" % (m.get("alias") or m.get("id"),
                                        "LOADED" if m.get("loaded") else (m.get("status") or ""),
                                        ctx))
-    provs = out.get("providers") or []
     if provs:
         print("providers:")
         for p in provs:
@@ -4635,8 +4646,10 @@ def cmd_models(args):
             for mm in p.get("models") or []:
                 cl = mm.get("context_length")
                 tag = "loaded" if mm.get("loaded") else (("%sk" % (int(cl) // 1024)) if cl else "")
+                if default and mm.get("ref") == default:
+                    tag = (tag + "  " if tag else "") + "<- default"
                 print("     %-56s %s" % (mm.get("ref"), tag))
-    if not rm and not provs:
+    if not default and not rm and not provs:
         print(json.dumps(out, indent=2, ensure_ascii=False)[:2000])
 
 
