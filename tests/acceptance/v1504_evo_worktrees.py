@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""v1504 — self-evolution via isolated git worktrees (real RSI, deterministic).
+
+Pins the operator decision of 2026-12-03:
+
+  * the `allow_nucleous_write` switch is the SELF-EVOLUTION switch: OFF => every
+    write verb of the `evolve` tool refuses; the read verbs still work;
+  * ON => the agent builds an evolutionary tree: `create` makes an experiment
+    worktree on branch `evo/<name>` off a TAGGED base commit, the agent edits the
+    harness INSIDE that tree, and `merge` lands it on the integration branch,
+    tearing a restore tag FIRST;
+  * the merge is refused on a protected branch (`master` is operator-only);
+  * the restore tag really restores the previous configuration;
+  * the agent can READ the switch in the prompt (SELF-EVOLUTION MODE: ON/OFF).
+
+A throwaway git repository is used (`LONGRUN_EVO_REPO` + `LONGRUN_EVO_ROOT`), so the
+checkout is never touched. No model, no network, no server.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(REPO, "src"))
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name
+          + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
+
+
+def _git(root, *argv):
+    return subprocess.run(["git", "-C", root] + list(argv),
+                          capture_output=True, text=True)
+
+
+with tempfile.TemporaryDirectory() as d:
+    repo = os.path.join(d, "repo")
+    os.makedirs(os.path.join(repo, "src", "longrun"))
+    os.makedirs(os.path.join(repo, "webui"))
+    _git(repo, "init", "-q", "-b", "Experimental-Refactor")
+    _git(repo, "config", "user.email", "t@t")
+    _git(repo, "config", "user.name", "t")
+    with open(os.path.join(repo, "src", "longrun", "m.py"), "w") as f:
+        f.write("v=1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "base")
+    _git(repo, "branch", "master")
+
+    os.environ["LONGRUN_EVO_REPO"] = repo
+    os.environ["LONGRUN_EVO_ROOT"] = os.path.join(d, "wt")
+    os.environ["LONGRUN_EVO_BASE"] = "Experimental-Refactor"
+    os.environ["LONGRUN_EVO_MERGE"] = "Experimental-Refactor"
+
+    from longrun.core import evolution as ev  # noqa: E402
+    from longrun.tools import tools  # noqa: E402
+
+    def call(**kw):
+        kw.setdefault("action", "status")
+        return tools._evolve(kw, "v1504")
+
+    # ── A · the switch OFF refuses every write verb ──────────────────────────
+    os.environ["LONGRUN_EVO_ENABLED"] = "0"
+    a_create = call(action="create", name="x")
+    a_merge = call(action="merge", name="x")
+    a_abandon = call(action="abandon", name="x")
+    check("A1 with the switch OFF create/merge/abandon refuse (SELF_EVOLUTION_OFF)",
+          not a_create.get("ok") and "SELF_EVOLUTION_OFF" in a_create.get("error", "")
+          and not a_merge.get("ok") and "SELF_EVOLUTION_OFF" in a_merge.get("error", "")
+          and not a_abandon.get("ok") and "SELF_EVOLUTION_OFF" in a_abandon.get("error", ""),
+          "%s | %s" % (a_create.get("error"), a_merge.get("error")))
+    a_status = call(action="status")
+    check("A2 status reads the real state regardless of the switch",
+          a_status.get("ok") is True and a_status.get("enabled") is False
+          and a_status.get("switch") == "approvals.allow_nucleous_write")
+
+    # ── B · the switch ON builds the evolutionary tree ───────────────────────
+    os.environ["LONGRUN_EVO_ENABLED"] = "1"
+    b = call(action="create", name="probe")
+    check("B1 create makes branch evo/probe + the worktree + the base tag",
+          b.get("ok") and os.path.isdir(b.get("path", "")) and b.get("branch") == "evo/probe"
+          and b.get("base_tag") == "evo/base-probe", b)
+    check("B2 the base tag points at the recorded base commit",
+          bool(b.get("base")) and _git(repo, "rev-parse", "--verify",
+                                       "refs/tags/evo/base-probe").returncode == 0)
+    dup = call(action="create", name="probe")
+    check("B3 re-creating an existing experiment is refused by name",
+          not dup.get("ok") and "already exists" in dup.get("error", ""), dup)
+
+    with open(os.path.join(b["path"], "src", "longrun", "m.py"), "w") as f:
+        f.write("v=2\n")
+    _git(b["path"], "commit", "-aqm", "evo edit")
+    lst = call(action="list")
+    check("B4 list shows the experiment with its divergence",
+          any(e["name"] == "probe" and e["ahead"] == 1 for e in lst.get("experiments", [])),
+          lst)
+    df = call(action="diff", name="probe")
+    check("B5 diff shows the change vs the base tag",
+          df.get("ok") and "v=2" in df.get("diff", ""), df)
+
+    # ── C · merge into the integration branch + the restore guarantee ────────
+    m = call(action="merge", name="probe")
+    check("C1 merge lands on the integration branch and tears a restore tag",
+          m.get("ok") and str(m.get("restore", "")).startswith("evo/restore-")
+          and m.get("branch") == "Experimental-Refactor", m)
+    with open(os.path.join(repo, "src", "longrun", "m.py")) as f:
+        merged = f.read().strip()
+    check("C2 the merged code is in the integration (main) tree", merged == "v=2", merged)
+    _git(repo, "reset", "--hard", m["restore"])
+    with open(os.path.join(repo, "src", "longrun", "m.py")) as f:
+        restored = f.read().strip()
+    check("C3 the restore tag restores the PREVIOUS configuration", restored == "v=1", restored)
+
+    ab = call(action="abandon", name="probe")
+    check("C4 abandon removes the worktree (base tag kept as a record)",
+          ab.get("ok") and not os.path.isdir(b.get("path", "")), ab)
+
+    # ── D · master is operator-only ──────────────────────────────────────────
+    os.environ["LONGRUN_EVO_ENABLED"] = "1"
+    c2 = call(action="create", name="probe2")
+    _git(repo, "checkout", "-q", "master")
+    dm = call(action="merge", name="probe2")
+    check("D1 the agent never merges onto master (operator-only)",
+          not dm.get("ok") and "operator-only" in dm.get("error", ""), dm)
+    _git(repo, "checkout", "-q", "Experimental-Refactor")
+    call(action="abandon", name="probe2")
+    check("D2 the experiment branch exists after create", bool(c2.get("ok")))
+
+    # ── E · the switch is READABLE in the prompt ─────────────────────────────
+    os.environ["LONGRUN_EVO_ENABLED"] = "1"
+    on = ev.prompt_section_text()
+    os.environ["LONGRUN_EVO_ENABLED"] = "0"
+    off = ev.prompt_section_text()
+    check("E1 the prompt states MODE: ON when the switch is on",
+          "MODE: ON" in on and "MODE: OFF" not in on, on[:120])
+    check("E2 the prompt states MODE: OFF and that the operator owns the switch",
+          "MODE: OFF" in off and "operator" in off.lower(), off[:120])
+
+    for k in ("LONGRUN_EVO_REPO", "LONGRUN_EVO_ROOT", "LONGRUN_EVO_ENABLED",
+              "LONGRUN_EVO_BASE", "LONGRUN_EVO_MERGE"):
+        os.environ.pop(k, None)
+
+print("\n---\nv1504: %d/%d PASS" % (sum(results), len(results)))
+sys.exit(0 if all(results) else 1)

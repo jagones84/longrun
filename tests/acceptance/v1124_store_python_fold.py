@@ -20,7 +20,7 @@ read is not a write), and a target behind a NAME still fails open.
   F  a target behind a NAME stays fail-open (v1072 P7)
   G  an ordinary workspace write is allowed
   H  a literal Nucleous write keeps its own NUCLEOUS_PROTECTED message
-  I  the operator window still lifts the guard
+  I  the operator switch no longer lifts the guard (record stays protected)
   J  `pathlib.Path(os.path.expanduser(...)).write_text` refused
 
 Deterministic: the guard is a pure function of the snippet; no process, no model.
@@ -102,12 +102,15 @@ ok, why = verdict("open('src/longrun/tools/matrix_guard.py','a').write('')")
 check("H1 a Nucleous write keeps its own message",
       ok is False and "NUCLEOUS_PROTECTED" in why, why)
 
-# I — the operator window still lifts it.
+# I — 2026-12-03: the operator switch is the SELF-EVOLUTION switch, not a lift. It
+# no longer unlocks the Nucleous NOR the record: the store stays protected even with
+# the switch ON (the agent must never rewrite its own record).
 _real_unlocked = G.nucleous_write_unlocked
 G.nucleous_write_unlocked = lambda: True
 try:
     ok, why = verdict("open(%r,'a').write('')" % STORE)
-    check("I1 the unlocked window still lifts the guard", ok is True and not why, why)
+    check("I1 with the switch ON the record stays protected (no blanket lift)",
+          ok is False and "STORE_PROTECTED" in why, why)
 finally:
     G.nucleous_write_unlocked = _real_unlocked
 

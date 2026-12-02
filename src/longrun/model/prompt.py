@@ -54,6 +54,7 @@ SECTIONS = [
     {"id": "tools",         "order": 55, "kind": "dynamic"},
     {"id": "rules",         "order": 60, "kind": "dynamic"},
     {"id": "matrix",        "order": 62, "kind": "dynamic"},
+    {"id": "self-evolve",   "order": 63, "kind": "dynamic"},
     {"id": "skills",        "order": 65, "kind": "dynamic"},
 ]
 
@@ -556,6 +557,21 @@ def _provider_matrix(sess, ws, ctx):
         return ""
 
 
+def _provider_self_evolve(sess, ws, ctx):
+    """The `self-evolve` block — the switch the agent must be able to READ.
+
+    2026-12-03: `allow_nucleous_write` is the operator's self-evolution switch,
+    and the agent could not see it. `core/evolution.prompt_section_text` renders
+    MODE: ON/OFF plus the worktree workflow, so the behaviour switch is explicit
+    in the prompt (never inferred) instead of being a silent gate.
+    """
+    try:
+        from longrun.core import evolution
+        return evolution.prompt_section_text(sess=sess, ws=ws)
+    except Exception:  # noqa: BLE001 — the prompt must never break on this block
+        return ""
+
+
 def _provider_skills(sess, ws, ctx):
     try:
         from longrun.memory import skills
@@ -675,6 +691,7 @@ _PROVIDERS = {
     "tools": _provider_tools,
     "rules": _provider_rules,
     "matrix": _provider_matrix,
+    "self-evolve": _provider_self_evolve,
     "skills": _provider_skills,
 }
 

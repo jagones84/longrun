@@ -4838,6 +4838,36 @@ def _harness(args, run_id):
     return {"ok": False, "error": "unknown harness action %r" % action}
 
 
+def _evolve(args, run_id):
+    """Self-evolution controller (`evolve.*`): isolated worktrees + restore points.
+
+    2026-12-03: gated in CODE by the operator switch `approvals.allow_nucleous_write`
+    (see `core/evolution`). The read verbs (`status`/`list`/`diff`) and the safety
+    verb `prepare` are always available; the tree-building verbs (`create`/`merge`/
+    `abandon`) refuse while the switch is off — the agent can never enable it.
+    """
+    from longrun.core import evolution
+    action = str((args or {}).get("action") or "status").strip().lower()
+    if action in ("status", "info"):
+        return evolution.status()
+    if action == "list":
+        return {"ok": True, "experiments": evolution.list_experiments()}
+    if action == "prepare":
+        return evolution.prepare(label=(args or {}).get("label") or "")
+    if action == "create":
+        return evolution.create((args or {}).get("name") or "",
+                                base=(args or {}).get("base"))
+    if action == "diff":
+        return evolution.diff((args or {}).get("name") or "",
+                              limit=(args or {}).get("limit") or 400)
+    if action == "merge":
+        return evolution.merge((args or {}).get("name") or "",
+                               push=bool((args or {}).get("push", False)))
+    if action == "abandon":
+        return evolution.abandon((args or {}).get("name") or "")
+    return {"ok": False, "error": "unknown evolve action %r" % action}
+
+
 def _matrix(args, run_id):
     """Execute Matrix self-evolution suite actions."""
     from longrun.core import matrix
@@ -5146,7 +5176,7 @@ _DISPATCH = {"shell": _shell_hinted, "shell.exec": _shell_hinted,
              "python": _python, "python.run": _python,
              "process": _process,
              "glob": _glob, "glob.list": _glob,
-             "matrix": _matrix, "harness": _harness}
+             "matrix": _matrix, "harness": _harness, "evolve": _evolve}
 
 
 def normalize_args(tool: str, args: Any) -> Any:
