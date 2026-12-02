@@ -1592,13 +1592,14 @@ def privileged_sessions():
                       else "top-leader")
         ag = roster.get(sid) or {}
         out.append({"session": sid, "agent": ag.get("agent"), "name": ag.get("name"),
-                    "role": ag.get("role"), "source": source})
+                    "role": ag.get("role"), "source": source,
+                    "top_leader": _is_top_leader(sid)})
     # A SYSTEM session is always privileged; name it even if the store listing omits it.
     for sid in SYSTEM_SESSIONS:
         if sid not in seen:
             ag = roster.get(sid) or {}
             out.append({"session": sid, "agent": ag.get("agent"), "name": ag.get("name"),
-                        "role": ag.get("role"), "source": "system"})
+                        "role": ag.get("role"), "source": "system", "top_leader": False})
     out.sort(key=lambda e: (e["source"], str(e.get("agent") or e["session"])))
     return out
 
