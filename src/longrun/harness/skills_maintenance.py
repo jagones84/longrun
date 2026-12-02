@@ -77,6 +77,14 @@ def audit(text, repo=None, names=None, repo_root=None):
             if _PATHISH.match(tok) and not tok.endswith("/"):
                 if tok.startswith(("http", "~")):
                     continue
+                # v1495: a TEMPLATED / elision path is a PATTERN, not a real file.
+                # The tracked `repo-orientation` skill forbids absolute paths by
+                # NAMING their shape (``~/...``, ``/home/...``) and names a glob
+                # example (`skills/*/*/SKILL.md`); flagging those made it report
+                # "stale" forever (measured 2026-12-02). Mirrors the rules doctor's
+                # v1364 exclusion of glob / placeholder markers.
+                if any(ch in tok for ch in "<>*") or "..." in tok:
+                    continue
                 if not (tok.startswith(_REPO_PREFIX) or os.path.isabs(tok)):
                     continue
                 full = tok if os.path.isabs(tok) else os.path.join(repo, tok)
