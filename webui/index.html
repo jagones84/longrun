@@ -24686,8 +24686,15 @@ function _gitLanes(commits, maxLanes) {
     }
     // A brand-new column takes its OWN branch (if the commit names one); a live
     // column keeps the branch it already carries, so one line never changes colour.
-    if (!above) names[lane] = refOf[k] || null;
-    else if (refOf[k] && !names[lane]) names[lane] = refOf[k];
+    // 2026-12-02 (operator, live graph: *"i colori dei rami non sono uniformi, sul ramo
+    // non partono dal pallino dello stesso colore"*): a commit that CARRIES a branch
+    // retitles its column to that branch — not only when it opens a new one. Before
+    // this, a branch whose tip landed in a column already named by another branch kept
+    // the OLD name, so the line above the dot was drawn in the other branch's hue while
+    // the dot itself took its own branch hue (`_gitGraphRow`'s `dotOwn`): the line and
+    // its dot disagreed. One column, one name, one colour.
+    if (refOf[k]) names[lane] = refOf[k];
+    else if (!above) names[lane] = null;
     // A branch that MERGED BACK here: its column still holds this sha. The line ends
     // at THIS dot (an incoming curve), and the column is freed below — otherwise the
     // line would continue under a commit it already reached (the old renderer did).
@@ -24705,7 +24712,9 @@ function _gitLanes(commits, maxLanes) {
     lanes[lane] = parents[0] || null;
     // A lane that ENDS keeps its name for this row: the segment above the last dot is
     // still that branch's line. The name is replaced only when the slot is reused.
-    if (parents[0]) names[lane] = refOf[parents[0]] || names[lane] || null;
+    // TRAE anatomy (2026-12-02): a column is born with ONE branch and keeps that
+    // colour down its whole length; an ancestor's ref must not rename a live line.
+    if (parents[0] && !names[lane]) names[lane] = refOf[parents[0]] || null;
     const curves = [];
     parents.slice(1).forEach(par => {
       let j = lanes.indexOf(par);
@@ -24742,11 +24751,11 @@ function _gitGraphRow(row, width, repo) {
     const hue = laneHue(j);
     return "gl-" + (hue >= 0 ? hue : col(j));
   };
-  // The dot of a commit that CARRIES a branch takes that branch's colour, so the
-  // label and its anchor read as one object; every other dot keeps its lane colour.
-  const dotOwn = _gitRefBranch((row.c || {}).refs);
-  const dotCol = dotOwn ? _gitHue(dotOwn)
-    : (laneHue(row.lane) >= 0 ? laneHue(row.lane) : col(row.lane));
+  // TRAE anatomy (2026-12-02, operator: "the branch colours are not uniform, on the
+  // branch they do not start from a dot of the same colour"): the DOT always takes
+  // the colour of the line it sits on. A dot coloured by its own ref while the lane
+  // above it carried another branch's hue was exactly the mismatch reported.
+  const dotCol = laneHue(row.lane) >= 0 ? laneHue(row.lane) : col(row.lane);
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
   row.up.forEach(j => {
