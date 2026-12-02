@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable, Mapping
 from urllib.parse import urlsplit
 
-from longrun.util.paths import DATA_DIR, REPO_ROOT, WEBUI_DIR
+from longrun.util.paths import DATA_DIR, REPO_ROOT
 
 _SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 _SAFE_REF = re.compile(r"^[A-Za-z0-9._:/~+-]{1,180}$")
