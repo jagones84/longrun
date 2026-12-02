@@ -1426,6 +1426,45 @@ def _known_tool_name(name):
         return False
 
 
+def _decode_wire_tool(name):
+    """Map a provider WIRE tool name (`ns__action`) back to the canonical `ns.action`.
+
+    2026-12-03 (session 5033e643711a, "Master"): the native tool API rejects a dot in
+    `function.name` (`^[a-zA-Z0-9_-]+$`), so `openai_tools()` sends `fs.read` as
+    `fs__read` (`registry._wire_tool_name`). A model that has SEEN that list sometimes
+    echoes the wire spelling back in its TEXTUAL JSON — `{"action":"tool","tool":
+    "selfevolve__create",…}` — but the textual parsers only knew the dotted form, so
+    every such call bounced as "That was not a valid action" and cost a whole model
+    round-trip (the Master burned two on `selfevolve__create`). Decode the wire form
+    the same way the native path does, so both dialects name ONE tool.
+
+    Decoding is CONSERVATIVE: the map first (only names `openai_tools` actually
+    emitted), then a structural `ns__action` -> `ns.action` fallback accepted ONLY
+    when the live catalogue knows the result — so an MCP `server__tool` name is never
+    rewritten, and a hallucinated name is never invented into a real tool.
+    """
+    n = str(name or "").strip()
+    if not n:
+        return n
+    try:
+        from longrun.tools import registry as _reg
+        dec = _reg.canonical_tool_name(n)
+        if dec != n:
+            return dec
+    except Exception:  # noqa: BLE001 — a name nicety must never break the answer path
+        pass
+    if "__" in n and "." not in n:
+        ns, _, action = n.partition("__")
+        cand = ns + "." + action
+        try:
+            from longrun.tools import registry as _reg
+            if cand in _reg.TOOL_SCHEMAS:
+                return cand
+        except Exception:  # noqa: BLE001
+            pass
+    return n
+
+
 def _argkv_action(text):
     """Parse the `<arg_key>K</arg_key><arg_value>V</arg_value>` template dialect.
 
@@ -5348,12 +5387,19 @@ def _normalize_action(act):
                 _args = json.loads(_args)
             except Exception:  # noqa: BLE001
                 _args = {}
-        _out = {"action": "tool", "tool": act["name"], "args": _args or {}}
+        _out = {"action": "tool", "tool": _decode_wire_tool(act["name"]),
+                "args": _args or {}}
         if isinstance(act.get("thought"), str) and act["thought"].strip():
             _out["thought"] = act["thought"]
         return _out
     if a == "tool":
         name = act.get("tool") or act.get("tool_name") or act.get("name")
+        # 2026-12-03 (session 5033e643711a, "Master"): the native `tools=` request tells
+        # the model the WIRE spelling (`selfevolve__create`); a model that echoes it in
+        # TEXTUAL JSON must still reach the same tool. Decode before the harness-action
+        # and catalogue checks below, so one spelling rule covers both dialects.
+        if isinstance(name, str):
+            name = _decode_wire_tool(name)
         # 2026-12-01 (session architect): the model wrapped its OWN valid call one
         # envelope too deep — `{"action":"tool","tool":"tool","args":{"action":
         # "shell.exec","args":{…}}}` — where the outer `tool` is the literal "tool"
@@ -8257,6 +8303,68 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             finally:
                 _phase(on_event, sess["id"], "idle")
             _record_usage(latency_ms=int((time.time() - _t_model) * 1000))
+            # 2026-12-03 (session 5033e643711a, "Master"): the loop can end while the
+            # model still OWES a mandatory action — here `selfevolve.commit` — and this
+            # forced "answer in prose, do NOT emit JSON" round then DROPPED it: the call
+            # was rejected three times as "an announcement/JSON", the commit never ran,
+            # and the turn closed on a false "Done." (the operator: "where is the commit?
+            # where is the restart?"). A VALID tool call in the closing rounds is NOT a
+            # stray announcement — run it and let the model report the RESULT next round,
+            # so the turn can never end with a still-owed, executable action on the table.
+            _closing = _extract_action(final_answer) if final_answer else None
+            _closing_tc = (_chat_tool_call(_closing, api_v02)
+                           if (tool_ctx and _closing) else None)
+            if _closing_tc:
+                _ct_raw, _ct_args = _closing_tc
+                _ct = _card_tool_name(_ct_raw, _ct_args)
+                _ct_ev = on_event("tool.call", session=sess["id"], tool=_ct,
+                                  args=_card_args(_ct_raw, _ct_args), inline=True)
+                try:
+                    _ct_res = api_v02.gated_call(
+                        _ct_raw, _ct_args, run_id=sess["id"],
+                        timeout=CHAT_APPROVAL_WAIT,
+                        workspace=_chat_workspace(sess),
+                        obs_max=CHAT_OBS_FULL, hist=msgs,
+                        trace=_effect_trace(sess), announce=False)
+                except Exception as _ce:  # noqa: BLE001 — a tool failure must not kill the close
+                    _ct_res = {"status": "error", "error": str(_ce)}
+                _ct_sub = _ct_res.get("result") or {}
+                _ct_obs = (_ct_res.get("observation") or _ct_res.get("error")
+                           or _ct_res.get("status") or "")
+                _ct_gobs, _ct_gerr = _gate_observation(_ct_raw, _ct_res)
+                if _ct_gobs:
+                    _ct_obs = _ct_gobs
+                _ct_ok = (_ct_res.get("status") == "executed"
+                          and _ct_sub.get("ok") is not False
+                          and _ct_sub.get("exit_code") in (None, 0))
+                if _ct_ok:
+                    _note_chat_mutation(sess, _ct_raw, _ct_args, state=_deliv_state)
+                    _note_chat_verification(_ct_raw, _ct_args, sess, _deliv_state)
+                on_event("tool.result", session=sess["id"], tool=_ct, ok=_ct_ok,
+                         args=_ct_args, output=str(_ct_obs),
+                         exit_code=_ct_sub.get("exit_code"),
+                         backend=_ct_sub.get("backend") or "harness",
+                         data=_ct_sub.get("data"),
+                         caused_by=(_ct_ev or {}).get("id"),
+                         summary=("error" if not _ct_ok else ""), inline=True)
+                try:
+                    persist_tool_card(sess, _ct, _ct_ok, args=_ct_args,
+                                      result=(_ct_sub.get("stdout") or str(_ct_obs)),
+                                      error=(_ct_sub.get("stderr")
+                                             or _ct_sub.get("error") or _ct_gerr or ""),
+                                      exit_code=_ct_sub.get("exit_code"),
+                                      backend=_ct_sub.get("backend") or "harness",
+                                      node=_cur_node(), after=_after(),
+                                      data=_ct_sub.get("data"))
+                except Exception:  # noqa: BLE001 — the card is best-effort
+                    pass
+                msgs.append({"role": "assistant", "content": final_answer or ""})
+                _inject(
+                    "Observation for tool %s:\n%s\n\nNow report the RESULT in plain "
+                    "prose — what you actually did, with that evidence."
+                    % (_ct, str(_ct_obs)[:CHAT_OBS_FULL]), "observation")
+                final_answer = None
+                continue
             if ((final_answer or "").strip() and not _looks_like_json_action(final_answer)
                     and not _looks_like_promise(final_answer)):
                 for ch, t in forced:  # only a REAL reply reaches the user live
