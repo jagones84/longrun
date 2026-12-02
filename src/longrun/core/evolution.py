@@ -159,6 +159,23 @@ def _stamp():
     return time.strftime("%Y%m%d-%H%M%S", time.localtime())
 
 
+def _free_restore_tag(base, cwd=None):
+    """First of `<base>`, `<base>-2`, `<base>-3`, … not already taken by a tag.
+
+    `_stamp()` has ONE-SECOND resolution, so two `prepare()` calls landing in the
+    same second want the same name. Tagging with `-f` would then MOVE the earlier
+    save point onto the newer commit and silently lose the state it recorded — the
+    exact opposite of the recoverability promise. A save point is therefore given
+    a free name, and an existing tag is never rewritten.
+    """
+    tag = str(base)
+    n = 1
+    while _tag_exists(tag, cwd):
+        n += 1
+        tag = "%s-%d" % (base, n)
+    return tag
+
+
 def _valid_name(name):
     n = str(name or "").strip()
     if (not n or not _NAME_RE.match(n) or ".." in n
@@ -193,12 +210,14 @@ def prepare(label="", cwd=None):
     """Tear a restore tag for the CURRENT tree without touching the working tree.
 
     Dirty state is captured with `git stash create` (a dangling commit, the tree
-    is NOT modified) and tagged `evo/restore-<ts>`; a clean tree tags HEAD. This
+    is NOT modified) and tagged `evo/restore-<ts>` (with a `-2`, `-3`, … suffix when
+    that name is taken, so a same-second call never overwrites a save point); a
+    clean tree tags HEAD. This
     is the deterministic "a restorable commit exists before the harness changes"
     guarantee — enforced here, never left to the agent's discretion.
     """
     root = cwd or _repo_root()
-    tag = "%srestore-%s" % (TAG_PREFIX, _stamp())
+    tag = _free_restore_tag("%srestore-%s" % (TAG_PREFIX, _stamp()), root)
     dirty = not _is_clean(root)
     sha = ""
     method = "head"
@@ -211,7 +230,7 @@ def prepare(label="", cwd=None):
         method = "head"
     if not sha:
         return {"ok": False, "error": "no commit to point a restore tag at"}
-    t = _git(["tag", "-f", tag, sha], root)
+    t = _git(["tag", tag, sha], root)
     if not t["ok"]:
         return {"ok": False, "error": t["err"] or "git tag failed"}
     return {"ok": True, "tag": tag, "sha": sha, "method": method,
