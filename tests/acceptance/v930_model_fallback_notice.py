@@ -73,6 +73,12 @@ check("A5 a DIFFERENT fallback model later in the turn is announced again",
       bool(agent.model_fallback_notice(DGX, "openrouter:openrouter/auto", state)))
 check("A6 a foreign state object never raises",
       bool(agent.model_fallback_notice(DGX, REMOTE, "not-a-dict")))
+check("A7 the WHY is shown when the failover hook hands one over",
+      "(HTTPError 403 fatal)" in agent.model_fallback_notice(DGX, REMOTE, {}, "HTTPError 403 fatal"),
+      agent.model_fallback_notice(DGX, REMOTE, {}, "HTTPError 403 fatal"))
+check("A8 with no reason the sentence is EXACTLY as before",
+      agent.model_fallback_notice(DGX, REMOTE, {}, "")
+      == agent.model_fallback_notice(DGX, REMOTE))
 
 # ---- B. the wiring in the chat loop ---------------------------------------
 _src = _read("src", "longrun", "agent", "agent.py")

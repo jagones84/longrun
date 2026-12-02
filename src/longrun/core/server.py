@@ -73,7 +73,7 @@ from longrun.model.rllm import (ROUTER_BASE, ROUTER_RETRIES, ROUTER_BACKOFF,
                    _set_read_idle, _chat_endpoint, MAX_TOKENS, REPEAT_GUARD,
                    _REPEAT_MIN_PERIOD, _REPEAT_MAX_PERIOD, _REPEAT_LIMIT,
                    _RepetitionGuard, _reasoning_effort, _completion_body,
-                   CONNECT_TIMEOUT, _reachable, _router_stream)
+                   CONNECT_TIMEOUT, _reachable, _router_stream, classify_retry)
 from longrun.util.evals import (EVAL_DIR, GOLD_PATH, EVAL_RESULTS_DIR, eval_list_tasks,
                     _is_subsequence, eval_score, eval_run)
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, WEBUI_DIR,
@@ -159,10 +159,42 @@ CHAT_STREAM_IDLE = ctx_limits.limitf("chat_stream_idle_secs")
 # ----------------------------------------------------- tracing / cost ----
 
 
+def _fail_reason(err):
+    """A short, credential-free label for WHY a model call failed (2026-12-03).
+
+    Measured live: the operator's configured primary `openrouter:z-ai/glm-5.3-flash`
+    answered every call with HTTP 403, so the summarizer/generate/reviewer roles fell
+    back silently and `model.failover` recorded NO reason — a repeated failure nobody
+    could read, and the in-chat "did not answer" notice could not say why either.
+
+    Only the error CLASS, the HTTP status and the retry disposition go out; a provider
+    error body can carry the API key, so the message text never does.
+    """
+    try:
+        name = type(err).__name__ or "error"
+        parts = [name]
+        try:
+            code = getattr(err, "code", None)
+            if code is not None:
+                parts.append(str(int(code)))
+        except (TypeError, ValueError):
+            pass
+        try:
+            disp = classify_retry(err).get("disposition") or ""
+        except Exception:  # noqa: BLE001 — a label must never break a turn
+            disp = ""
+        if disp:
+            parts.append(disp)
+        return " ".join(parts)[:80]
+    except Exception:  # noqa: BLE001
+        return "error"
+
+
 def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=None,
                          guard=None, cancel=None, max_tokens=None,
                          temperature=None, seed=None,
-                         reasoning_only_is_blank=False, advance_from=None):
+                         reasoning_only_is_blank=False, advance_from=None,
+                         on_failover=None):
     """v0.3 multi-model routing with fallback.
 
     Tries `model` (or the role-selected one) first; on a router failure walks
@@ -220,7 +252,12 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     reasoning_on = bool(_reasoning_effort())
     attempts = (False, True) if reasoning_on else (False,)
     last_err = None
+    # 2026-12-03: WHY the PREVIOUS candidate did not answer. Carried into the
+    # success event (`model.fallback`) and, for the chat path, into the in-chat
+    # notice — an operator saw repeated silent failovers and no reason anywhere.
+    last_reason = ""
     for i, alias in enumerate(chain):
+        fail_reason = ""
         for no_reasoning in attempts:
             try:
                 if usage is not None:
@@ -241,16 +278,27 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
                 _blank = not str(answer or "").strip() and (
                     reasoning_only_is_blank or not str(think or "").strip())
                 if _blank and i + 1 < len(chain):
+                    fail_reason = "empty reply"
                     break  # next candidate
                 if i > 0:
                     publish("model.fallback", role=role,
-                            from_model=advance_from or chain[0], to_model=alias)
+                            from_model=advance_from or chain[0], to_model=alias,
+                            reason=last_reason or None)
                 return answer, think, alias
             except Exception as e:  # noqa: BLE001
                 last_err = e
+                fail_reason = _fail_reason(e)
                 if no_reasoning:
                     break  # already retried without the field
+        if fail_reason:
+            last_reason = fail_reason
+        if on_failover:
+            try:
+                on_failover(role, alias, fail_reason)
+            except Exception:  # noqa: BLE001 — a hook must never break the turn
+                pass
         publish("model.failover", role=role, failed=alias,
+                error=fail_reason or None,
                 next_model=chain[i + 1] if i + 1 < len(chain) else None)
     raise last_err if last_err else RuntimeError("no router model available")
 

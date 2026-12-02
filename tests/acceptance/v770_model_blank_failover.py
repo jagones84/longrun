@@ -102,5 +102,67 @@ REPLIES = {"m1": ("   \n ", ""), "m2": ("REAL", "")}
 ans, think, used = run("m1")
 check("A7 a whitespace-only reply counts as blank", used == "m2" and ans == "REAL")
 
+# --- 2026-12-03: a failover records WHY (the operator's GLM 403 was invisible) ----
+EVENTS = []
+_orig_publish = S.publish
+
+
+def _cap_publish(kind, **d):
+    EVENTS.append((kind, d))
+
+
+S.publish = _cap_publish
+
+
+def _fails():
+    return [d for k, d in EVENTS if k == "model.failover"]
+
+
+def _fallback():
+    return [d for k, d in EVENTS if k == "model.fallback"]
+
+
+# An exception's CLASS lands on `model.failover`, and is carried on the success
+# event so a reader of `model.fallback` also learns WHY the primary was skipped.
+EVENTS.clear()
+REPLIES = {"m1": RuntimeError("boom"), "m2": ("ANSWER-2", "")}
+run("m1")
+check("A8 model.failover names the failure class",
+      _fails() and "RuntimeError" in str(_fails()[0].get("error") or ""), _fails())
+check("A9 model.fallback carries the reason it fell over",
+      _fallback() and "RuntimeError" in str(_fallback()[0].get("reason") or ""), _fallback())
+
+
+# An HTTP status is named, so a dead key (the live 403) is diagnosable from the log.
+class _HTTPErr(Exception):
+    code = 403
+
+
+EVENTS.clear()
+REPLIES = {"m1": _HTTPErr("forbidden"), "m2": ("OK2", "")}
+run("m1")
+check("A10 an HTTP status + disposition are named (403 fatal)",
+      _fails() and "403" in str(_fails()[0].get("error") or "")
+      and "fatal" in str(_fails()[0].get("error") or ""), _fails())
+
+# A blank reply names ITSELF as the reason.
+EVENTS.clear()
+REPLIES = {"m1": ("", ""), "m2": ("OK3", "")}
+run("m1")
+check("A11 a blank reply records 'empty reply'",
+      _fails() and "empty reply" in str(_fails()[0].get("error") or ""), _fails())
+
+# The hook the chat loop uses to fill the in-chat notice gets role/failed/reason.
+SEEN = []
+REPLIES = {"m1": _HTTPErr("x"), "m2": ("OK4", "")}
+ans, think, used = S.stream_with_fallback(
+    [{"role": "user", "content": "hi"}], "m1", "chat", lambda *a: None,
+    on_failover=lambda role, failed, reason: SEEN.append((role, failed, reason)))
+check("A12 the on_failover hook hands over role/failed/reason",
+      used == "m2" and SEEN and SEEN[0][0] == "chat" and SEEN[0][1] == "m1"
+      and "403" in SEEN[0][2], SEEN)
+
+S.publish = _orig_publish
+
 print("\n%d/%d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
