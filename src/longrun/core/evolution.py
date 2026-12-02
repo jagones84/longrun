@@ -339,9 +339,18 @@ def diff(name, limit=400):
     r = _git(["diff", "--stat", "%s..%s" % (base_tag, branch)])
     d = _git(["diff", "%s..%s" % (base_tag, branch)])
     lines = (d["out"] or "").splitlines()
-    return {"ok": True, "name": n, "branch": branch, "stat": (r["out"] or "").strip(),
-            "diff": "\n".join(lines[:max(1, int(limit or 400))]),
-            "truncated": len(lines) > int(limit or 400)}
+    cap = max(1, int(limit or 400))
+    truncated = len(lines) > cap
+    out = {"ok": True, "name": n, "branch": branch, "stat": (r["out"] or "").strip(),
+           "diff": "\n".join(lines[:cap]), "truncated": truncated}
+    if truncated:
+        # Never clip silently (the codebase rule: a truncated reply says so and how
+        # to continue). A 400-line cap used to hide how much of the experiment was
+        # dropped, so the agent could merge believing it had seen the whole diff.
+        out["hint"] = ("the diff was clipped at %d line(s) of %d — read the worktree "
+                       "directly at %s for the rest"
+                       % (cap, len(lines), _worktree_path(n)))
+    return out
 
 
 def abandon(name):
