@@ -72,6 +72,14 @@ for keep in ("PATH", "HOME"):
     check("A6 %s is kept" % keep, keep in env)
 check("A7 an SSH socket is not a credential", "SSH_AUTH_SOCK" not in os.environ or
       "SSH_AUTH_SOCK" in env)
+# A8 pins that the scrub is a PURE projection: A1-A7 would all still pass if the
+# implementation deleted the names from `os.environ` itself (a `pop` loop), and
+# that version poisons the SERVICE process — every later child, and the scrub's
+# own second call, would see a stripped environment. The invariant is the input
+# map, not the returned one.
+check("A8 the scrub does not mutate os.environ",
+      all(k in os.environ for k in list(FAKE) + list(KEEP)),
+      [k for k in list(FAKE) + list(KEEP) if k not in os.environ])
 
 # --- B: the operator's allowlist --------------------------------------------
 env2 = osutil.scrubbed_env(["FAKE_HF_TOKEN"])
