@@ -4863,7 +4863,8 @@ def _selfevolve(args, run_id):
         return evolution.diff(a.get("name") or "", limit=a.get("limit") or 400)
     if action == "commit":
         return evolution.commit(a.get("name") or "", a.get("summary") or "",
-                                changes=a.get("changes"), why=a.get("why") or "")
+                                changes=a.get("changes"), why=a.get("why") or "",
+                                agent=a.get("agent") or run_id or "")
     if action == "review":
         return evolution.review(a.get("name") or "", limit=a.get("limit") or 400)
     if action == "merge":
