@@ -162,6 +162,30 @@ check("A12 the on_failover hook hands over role/failed/reason",
       used == "m2" and SEEN and SEEN[0][0] == "chat" and SEEN[0][1] == "m1"
       and "403" in SEEN[0][2], SEEN)
 
+# A provider BODY carries the actionable message (live: OpenRouter's "Key limit
+# exceeded") — it must be named, and a secret echoed in it must be scrubbed.
+_SECRET = "sk-or-v1-ZZZZdeadbeefZZZZ0123456789secretvalue"
+os.environ["OPENROUTER_API_KEY"] = _SECRET
+
+
+class _BodyErr(Exception):
+    code = 403
+
+    def read(self):
+        return ('{"error":{"message":"Key limit exceeded (total limit); key '
+                + _SECRET + '"}}').encode()
+
+
+EVENTS.clear()
+REPLIES = {"m1": _BodyErr(), "m2": ("OK5", "")}
+run("m1")
+check("A13 the provider's own message is named",
+      _fails() and "Key limit exceeded" in str(_fails()[0].get("error") or ""), _fails())
+check("A14 a secret echoed in the body is scrubbed, the message kept",
+      _fails() and _SECRET not in str(_fails()[0].get("error") or "")
+      and "[redacted-secret]" in str(_fails()[0].get("error") or "")
+      and "Key limit exceeded" in str(_fails()[0].get("error") or ""), _fails())
+
 S.publish = _orig_publish
 
 print("\n%d/%d checks passed" % (sum(results), len(results)))
