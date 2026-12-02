@@ -1658,7 +1658,10 @@
   /* v1051: the `/` menu is a real PANEL, not a list of inline-styled lines:
      plugins · commands · skills sections, an icon slot, a one-line hint and a
      sticky key footer. Theme tokens only; the row anatomy matches the rail. */
-  #slashMenu { padding: 0; border-radius: 10px; }
+  #slashMenu { padding: 0; border-radius: 10px; z-index: 80; }
+  /* 2026-12-03: the menu is pinned to the INPUT (see _placeSlashMenu), so it overlaps
+     the status strip (#cmpSuper, whose .cs-body dropup is z-70) — it must paint above
+     that chrome, or its last rows would sit under it and be unpressable. */
   #slashMenu .slashsec { position: sticky; top: 0; z-index: 1; padding: 6px 10px 3px;
     font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--dim);
     background: var(--menubg); border-bottom: 1px solid var(--line); }
@@ -19242,6 +19245,33 @@ function _paintSlashHi() {
   const cur = _slashItems[_slashHi];
   if (cur && cur.el.scrollIntoView) cur.el.scrollIntoView({ block: "nearest" });
 }
+/* 2026-12-03 (operator: "slash command in the msg chat box opens a menu too high, not
+   correspondent and visible wrt the window page, whatever the window height"): the
+   menu used to hang off the COMPOSER CARD's top and grow to 46vh. With a chips / queue /
+   goal strip above the text box that left it ~90px away from the line being typed, and on
+   a short window its top ran past the page. It is now pinned to the INPUT box and its
+   height is the space that actually exists above it — always attached, always inside the
+   window (the list scrolls, the footer stays). */
+function _placeSlashMenu() {
+  const box = $("slashMenu"), inp = $("inp"), comp = $("composer");
+  if (!box || !inp || !comp || box.hidden) return;
+  // a rect is VISUAL px, while the absolute child is laid out in the composer's
+  // (zoomed) padding box — the same trap every popover here pays for once.
+  const z = (typeof _pageScale === "function") ? _pageScale() : 1;
+  const cr = comp.getBoundingClientRect(), ir = inp.getBoundingClientRect();
+  if (!cr.height || !ir.height) return;
+  const gap = 6;
+  box.style.left = ((ir.left - cr.left) / z) + "px";
+  box.style.right = ((cr.right - ir.right) / z) + "px";
+  box.style.bottom = ((cr.bottom - ir.top) / z + gap) + "px";
+  // the window edge it must not cross: the fixed header when there is one, else 8px
+  const head = document.querySelector("header");
+  const hr = head && head.getBoundingClientRect();
+  const topLimit = (hr && hr.height && hr.bottom < ir.top) ? hr.bottom : 8;
+  const avail = (ir.top - topLimit) / z - gap - 8;
+  const cap = Math.round((window.innerHeight / z) * 0.46);
+  box.style.maxHeight = Math.max(80, Math.min(avail, cap)) + "px";
+}
 /* v1051: installed plugin bundles, filtered like a command row. */
 function _slashPluginHits(q) {
   const all = _SLASH_PLUGINS || [];
@@ -19368,6 +19398,7 @@ function skillsAutocomplete() {
     } else {
       box.hidden = true;
     }
+    _placeSlashMenu();
     _slashSkillsOnly = false; _slashPluginsOnly = false; _slashPluginOnly = null;
     return;
   }
@@ -19450,6 +19481,7 @@ function skillsAutocomplete() {
   _slashHi = Math.min(_slashHi, Math.max(0, _slashItems.length - 1));
   _paintSlashHi();
   box.hidden = false;
+  _placeSlashMenu();
 }
 
 /* JAG-150: movable settings window (non-blocking). */
@@ -27154,8 +27186,13 @@ if (window.ResizeObserver) {
     const _jro = new ResizeObserver(() => updateJump());
     _jro.observe($("log"));
     const _chatBox = $("chat"); if (_chatBox) _jro.observe(_chatBox);
+    // 2026-12-03: the `/` menu is pinned to the input — follow the composer as it
+    // grows (attachments, queue, chips) and the window as it resizes.
+    const _sro = new ResizeObserver(() => _placeSlashMenu());
+    const _compBox = $("composer"); if (_compBox) _sro.observe(_compBox);
   } catch (e) {}
 }
+window.addEventListener("resize", () => _placeSlashMenu());
 $("jumpBtn").onclick = () => { _stick = true; const l = $("log"); l.scrollTop = l.scrollHeight; updateJump(); };
 ["nsTitle", "nsWs"].forEach(id => { const el = $(id); if (el) el.addEventListener("keydown", e => { if (e.key === "Enter") createNewSession(); }); });
 $("inp").addEventListener("keydown", e => {
