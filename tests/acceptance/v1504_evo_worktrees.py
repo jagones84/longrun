@@ -146,6 +146,17 @@ with tempfile.TemporaryDirectory() as d:
     call(action="abandon", name="probe2")
     check("D2 the experiment branch exists after create", bool(c2.get("ok")))
 
+    # ── G · push is LOCAL by default (this repo is cloneable by anyone) ───────
+    gp = call(action="create", name="pushy")
+    with open(os.path.join(gp["path"], "src", "longrun", "m.py"), "w") as fh:
+        fh.write("v=4\n")
+    _git(gp["path"], "commit", "-aqm", "evo pushy")
+    mp = call(action="merge", name="pushy", push=True)
+    check("G1 merge+push with NO remote keeps the merge but refuses the push (fork rule)",
+          mp.get("ok") and mp.get("pushed") is False
+          and "fork" in str(mp.get("push_error", "")).lower(), mp.get("push_error"))
+    call(action="abandon", name="pushy")
+
     # ── E · the switch is READABLE in the prompt ─────────────────────────────
     os.environ["LONGRUN_EVO_ENABLED"] = "1"
     on = ev.prompt_section_text()
