@@ -80,6 +80,21 @@ _d, _r = REG.classify("job.delete", {"run_id": "s-solo"})
 _d2, _r2 = REG.classify("job.delete", {"run_id": "s-lead"})
 check("A6 classify() carries the same verdict (one gate, two entry points)",
       _d == "denied" and "nobody reporting" in _r and _d2 != "denied", (_d, _d2))
+# A READ refusal names the READ (added 2026-12-02). The old copy answered a leaf's
+# `job.get` with "give it a direct report … or delegate to a teammate with dispatch"
+# — advice for CREATING work — which is why the failure register showed a leaf
+# retrying the read and never recovering (0/3, live 2026-12-02).
+_rd_ok, _rd_why = LRA.check_delegation("job.get", "s-solo")
+check("A7 a leaf's job.get refusal names the READ, not create-advice",
+      _rd_ok is False and "reading a job record" in _rd_why
+      and "delegate to a teammate" not in _rd_why, _rd_why)
+check("A8 the same refusal does NOT tell a reader to make a report",
+      "direct report" not in _rd_why, _rd_why)
+check("A9 a coordinator still reads freely (the gate did not narrow)",
+      LRA.check_delegation("job.get", "s-lead")[0] is True
+      and LRA.check_delegation("job.list", "s-sub")[0] is True)
+check("A10 a WRITE refusal keeps the create-advice (unchanged)",
+      "nobody reporting" in LRA.check_delegation("job.create", "s-solo")[1])
 
 # ---- B) the scope is the caller's subtree ---------------------------------
 check("B1 the scope of a middle manager is its own subtree",
