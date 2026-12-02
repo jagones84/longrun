@@ -1083,12 +1083,14 @@ def _is_reasoning_rejection(err):
 
 
 def _completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=False,
-                     temperature=None, seed=None):
+                     temperature=None, seed=None, tools=None):
     """Single place that builds the OpenAI-compatible request body (JAG-111).
     JAG-403: `no_reasoning=True` omits the reasoning fields (retry path for a
     model that rejects them).
     B-5: `temperature`/`seed` override the fixed 0.7 for THIS call only, so a
-    best-of-N fan-out can ask for candidates that actually differ."""
+    best-of-N fan-out can ask for candidates that actually differ.
+    2026-12-02: `tools` (OpenAI function schemas) is added ONLY when supplied, so
+    the text-only callers' body is byte-identical to before."""
     # JAG-167: strip harness-only metadata (e.g. the per-message `node` used to
     # rebuild the in-chat tree) so ONLY wire-valid fields reach the provider.
     clean = []
@@ -1114,6 +1116,15 @@ def _completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=F
             "temperature": 0.7 if temperature is None else float(temperature)}
     if seed is not None:
         body["seed"] = int(seed)
+    # 2026-12-02: NATIVE tool calling. When the caller supplies OpenAI-style
+    # `tools`, the provider returns a STRUCTURED `tool_calls` reply instead of the
+    # model writing the call as prose — the root fix for "a tool call leaks into
+    # the chat" (the model drifted the JSON/markup and the harness could not parse
+    # it). `tool_choice: auto` still lets the model answer in plain text when no
+    # tool is needed. Absent `tools`, this block adds nothing.
+    if tools:
+        body["tools"] = tools
+        body["tool_choice"] = "auto"
     if stream:
         body["stream_options"] = {"include_usage": True}
     if max_tokens:
@@ -1149,9 +1160,77 @@ def _reachable(url, timeout=None):
         return False
 
 
+def _acc_tool_calls(acc, frags):
+    """Accumulate streamed `delta.tool_calls` fragments into `acc` (index -> call).
+
+    2026-12-02: the OpenAI streaming contract delivers a tool call in PIECES — the
+    `index` identifies the call, `function.name` arrives once and
+    `function.arguments` is a JSON string split across many chunks. Reassembling by
+    index is what turns the fragments back into one whole call.
+    """
+    for fr in frags or []:
+        if not isinstance(fr, dict):
+            continue
+        idx = fr.get("index")
+        if idx is None:
+            idx = len(acc)
+        slot = acc.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+        if fr.get("id"):
+            slot["id"] = fr["id"]
+        fn = fr.get("function") or {}
+        if isinstance(fn, dict):
+            if fn.get("name"):
+                slot["name"] = fn["name"]
+            if fn.get("arguments"):
+                slot["arguments"] += str(fn["arguments"])
+
+
+def _native_calls_action(calls):
+    """A native `tool_calls` reply as the harness action TEXT the loop already runs.
+
+    ONE call -> `{"action":"tool","tool":<name>,"args":{…}}`; two or more ->
+    `{"action":"batch","calls":[…]}`. Either shape round-trips through the agent
+    loop's own `_extract_action` / `_normalize_action`, so NO loop change is needed:
+    the tool lane executes it exactly as if the model had written the JSON itself.
+    An empty/malformed call yields "" (nothing is synthesised).
+    """
+    acts = []
+    for k in sorted(calls):
+        c = calls[k] or {}
+        name = str(c.get("name") or "").strip()
+        if not name:
+            continue
+        raw = c.get("arguments")
+        if isinstance(raw, str):
+            try:
+                args = json.loads(raw) if raw.strip() else {}
+            except Exception:  # noqa: BLE001 — a malformed blob is an empty call
+                args = {}
+        else:
+            args = raw or {}
+        if not isinstance(args, dict):
+            args = {"value": args}
+        acts.append({"action": "tool", "tool": name, "args": args})
+    if not acts:
+        return ""
+    if len(acts) == 1:
+        return json.dumps(acts[0], ensure_ascii=False)
+    return json.dumps({"action": "batch", "calls": acts}, ensure_ascii=False)
+
+
+def _flush_native_calls(answer, calls):
+    """Append the synthesised action for a native reply, exactly once (drain `calls`)."""
+    if not calls:
+        return
+    text = _native_calls_action(calls)
+    calls.clear()
+    if text:
+        answer.append("\n" + text)
+
+
 def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None,
                    cancel=None, no_reasoning=False, max_tokens=None,
-                   temperature=None, seed=None):
+                   temperature=None, seed=None, tools=None):
     """POST /chat/completions with stream=true; feed deltas to on_delta.
 
     on_delta(channel, text) with channel in {think, answer}. Returns the
@@ -1179,9 +1258,12 @@ def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=Non
                                        max_tokens or _max_tokens() or None,
                                        no_reasoning=no_reasoning,
                                        temperature=temperature,
-                                       seed=seed)).encode("utf-8")
+                                       seed=seed, tools=tools)).encode("utf-8")
     req = urllib.request.Request(url, data=body, headers=headers)
     answer, think = [], []
+    # 2026-12-02: native `tool_calls` accumulated by `index` (see `_acc_tool_calls`)
+    # and synthesised into the action text on the way out — never streamed to the UI.
+    tool_calls = {}
     rg = _RepetitionGuard() if (guard if guard is not None else REPEAT_GUARD) else None
     try:
         with _open_with_retry(req, timeout, model=model) as resp:
@@ -1242,6 +1324,10 @@ def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=Non
                 if usage is not None and _choices and _choices[0].get("finish_reason"):
                     usage["finish_reason"] = _choices[0]["finish_reason"]
                 delta = ((chunk.get("choices") or [{}])[0].get("delta")) or {}
+                # 2026-12-02: a NATIVE tool call rides the delta (never the content);
+                # reassemble the fragments so the action can be synthesised on exit.
+                if delta.get("tool_calls"):
+                    _acc_tool_calls(tool_calls, delta["tool_calls"])
                 # JAG-383: the reasoning delta has NO single name across providers —
                 # llama.cpp / vLLM (OpenAI-compat) use `reasoning_content`, OpenRouter
                 # uses `reasoning` (+ a structured `reasoning_details`). Reading only
@@ -1279,20 +1365,22 @@ def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=Non
         if not no_reasoning and _reasoning_effort() and _is_reasoning_rejection(e):
             return _router_stream(messages, model, on_delta, timeout, usage, guard,
                                   cancel, no_reasoning=True, temperature=temperature,
-                                  seed=seed)
+                                  seed=seed, tools=tools)
         # JAG-197: an abort must never enter the blocking non-streaming fallback.
         # That fallback re-issues the WHOLE generation, ignores Stop, and can hold
         # the run — and a single-slot router — hostage for the full timeout.
         if cancel is not None and cancel():
+            _flush_native_calls(answer, tool_calls)
             return "".join(answer), "".join(think)
         if answer or think:
+            _flush_native_calls(answer, tool_calls)
             return "".join(answer), "".join(think)
         # non-streaming fallback
         body = json.dumps(_completion_body(model_id, messages, False,
                                            _max_tokens() or None,
                                            no_reasoning=no_reasoning,
                                            temperature=temperature,
-                                           seed=seed)).encode("utf-8")
+                                           seed=seed, tools=tools)).encode("utf-8")
         req = urllib.request.Request(url, data=body, headers=headers)
         with _open_with_retry(req, timeout, model=model) as resp:
             # The non-streaming fallback: a 429 here is the SAME closed window, so
@@ -1301,6 +1389,9 @@ def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=Non
         if usage is not None and isinstance(data.get("usage"), dict):
             usage.update(data["usage"])
         msg = (data.get("choices") or [{}])[0].get("message") or {}
+        # 2026-12-02: the non-streaming reply carries the whole `tool_calls` array.
+        if msg.get("tool_calls"):
+            _acc_tool_calls(tool_calls, msg["tool_calls"])
         rc = msg.get("reasoning_content") or msg.get("reasoning") or ""
         c = msg.get("content") or ""
         if rc:
@@ -1316,4 +1407,5 @@ def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=Non
         if clean:
             answer.append(clean)
             on_delta("answer", clean)
+    _flush_native_calls(answer, tool_calls)
     return "".join(answer), "".join(think)

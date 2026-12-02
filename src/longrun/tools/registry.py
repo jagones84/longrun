@@ -99,6 +99,11 @@ DEFAULT_CONFIG = {
         "enabled": True, "window": 50, "warn": 30, "hard": 50,
         "per_tool": {"shell": {"warn": 100, "hard": 200}},
     },
+    # 2026-12-02: native tool calling (`model/rllm` + `agent/agent`). An unlisted
+    # block is silently dropped by `_merge_into`, so this MUST be listed here AND
+    # below. `native_tools` toggles the `tools=` request; `native_tools_max` caps
+    # the schemas per request (0 = all enabled).
+    "llm": {},
     "tools": {},
 }
 
@@ -2166,7 +2171,7 @@ def _merge_into(cfg, data):
                 "turn_verify",
                 "bestofn", "difficulty", "selfevolve", "reasoning",
                 "loop_detection", "budget", "context", "shell", "limits",
-                "webhooks"):
+                "webhooks", "llm"):
         if isinstance(data.get(key), dict):
             cfg[key].update(data[key])
     for tname, tentry in (data.get("tools") or {}).items():
@@ -3264,6 +3269,55 @@ def session_plan_locked(sid):
     # The gate opens only with `implement` (the bar's ▶, the auto-policy, or an
     # explicit `docs implement`).
     return not bool(plan.get("implement"))
+
+
+#: Tools offered NATIVELY to a model (OpenAI `tools=`) — highest-frequency first, so a
+#: cap keeps the ones an agent calls constantly. The long tail stays reachable on the
+#: text path (`self.tools {query}` + the JSON envelope), which is why a cap is safe.
+_NATIVE_PRIORITY = (
+    "fs.read", "fs.write", "fs.edit", "shell.exec", "python.run", "self.tools",
+    "todo.write", "todo.update", "todo.replan",
+    "grep.search", "glob.list", "fs.list", "web.search", "web.fetch",
+    "memory.recall", "memory.core", "skills.search", "skills.read",
+    "sessions.list", "sessions.read", "sessions.send", "job.create", "job.get",
+    "agent.list", "agent.get", "human.ask",
+)
+
+
+def openai_tools(limit=None, names=None):
+    """The enabled tools as OpenAI function schemas (for NATIVE `tool_calls`).
+
+    2026-12-02: the ROOT fix for "a tool call leaks into the chat" — the model calls a
+    tool by NAME and the SERVER returns a structured `tool_calls`, so nothing is parsed
+    out of prose. `names`/`limit` are the caller's policy; a capped list is SAFE because
+    any tool not sent can still be reached on the text path.
+    """
+    try:
+        enabled = {t["name"] for t in catalog() if t.get("enabled", True)}
+    except Exception:  # noqa: BLE001 — a catalogue hiccup must never break a turn
+        return []
+    if names is not None:
+        order = [n for n in names if n in enabled]
+    else:
+        order = [n for n in _NATIVE_PRIORITY if n in enabled]
+        order += sorted(n for n in enabled if n not in _NATIVE_PRIORITY)
+    out = []
+    for name in order:
+        sch = TOOL_SCHEMAS.get(name) or {}
+        props = {k: v for k, v in (sch.get("properties") or {}).items()
+                 if not str(k).startswith("_")}
+        params = {"type": "object", "properties": props}
+        if sch.get("required"):
+            params["required"] = list(sch["required"])
+        if sch.get("anyOf"):
+            params["anyOf"] = sch["anyOf"]
+        out.append({"type": "function", "function": {
+            "name": name,
+            "description": str(sch.get("description") or name)[:400],
+            "parameters": params}})
+        if limit and len(out) >= int(limit):
+            break
+    return out
 
 
 def catalog():
