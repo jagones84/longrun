@@ -706,12 +706,19 @@ claim at once and the panel hides the forge action for a live one.
 Real recursive self-improvement, safe by construction. The operator's
 `approvals.allow_nucleous_write` checkbox is repurposed as the SELF-EVOLUTION
 switch (it no longer lifts the Nucleous write gate): OFF ⇒ every write verb of
-the `evolve` tool refuses; ON ⇒ the agent builds an evolutionary tree. An
+the `selfevolve` tool refuses; ON ⇒ the agent builds an evolutionary tree. An
 experiment is a real git worktree on branch `evo/<name>` created OFF the base
 commit, which is tagged `evo/base-<name>` before the tree is used; the agent
-edits the harness only INSIDE that tree, runs the battery there, then `merge`
-lands it on the integration branch (`Experimental-Refactor`, `--no-ff`, optional
-push) or `abandon` removes it. `master` is operator-only — a merge onto it is
+edits the harness only INSIDE that tree, runs the battery there, `commit`s it
+(the ONLY way a self-evolution commit is written: the subject is
+`evo(<name>): <summary>` + a `Changes:` list + `Why:` + an Experiment/Base
+trailer), `review`s it (a GitLens-level read: history, per-file diff, risk
+signals — run BEFORE the merge), then `merge` lands it on the integration branch
+(`Experimental-Refactor`, `--no-ff`, optional push) or `abandon` removes it.
+`merge` REFUSES a branch whose tip is not such a `selfevolve{action:'commit'}`
+commit, so recognisability is enforced in code, not asked. Every session, team
+member and subagent may call `selfevolve`; a UNIQUE `name` gives each caller its
+OWN worktree, so experiments are parallel by construction. `master` is operator-only — a merge onto it is
 refused. Every `merge` tears a restore tag `evo/restore-*` FIRST (a `git stash
 create` commit when the tree is dirty, else HEAD), so the previous configuration
 is always one `git reset` away — the deterministic "a restorable commit exists
@@ -724,8 +731,9 @@ created, edited, tested, merged (`482a5ec0`, restore tag `evo/restore-*`), and
 `abandon`ed — the merged change (`v1505`) then ran from the integration branch.
 
 Owners: `core/evolution.py` (the git worktree controller + restore points +
-prompt text), the `evolve` tool (`status`/`prepare`/`create`/`list`/`diff`/
-`merge`/`abandon`/`rollback`, `config/tools.yaml` `tools.evolve` row), the `evo:`
+structured commit + review + prompt text), the `selfevolve` tool
+(`status`/`prepare`/`create`/`list`/`diff`/`commit`/`review`/`merge`/`abandon`/
+`rollback`; `config/tools.yaml` `tools.selfevolve` row), the `evo:`
 config block (worktrees root, branches, remote — a LISTED section: `registry`
 `DEFAULT_CONFIG` + `_merge_into`, or the block is silently dropped), the
 `self-evolve` prompt section

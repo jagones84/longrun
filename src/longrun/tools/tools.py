@@ -4838,36 +4838,41 @@ def _harness(args, run_id):
     return {"ok": False, "error": "unknown harness action %r" % action}
 
 
-def _evolve(args, run_id):
-    """Self-evolution controller (`evolve.*`): isolated worktrees + restore points.
+def _selfevolve(args, run_id):
+    """Self-evolution worktree controller (`selfevolve.*`): the ONE packaged surface.
 
     2026-12-03: gated in CODE by the operator switch `approvals.allow_nucleous_write`
-    (see `core/evolution`). The read verbs (`status`/`list`/`diff`) and the safety
-    verb `prepare` are always available; the tree-building verbs (`create`/`merge`/
-    `abandon`) refuse while the switch is off — the agent can never enable it.
+    (see `core/evolution`). The read verbs (`status`/`list`/`diff`/`review`) and the
+    safety verb `prepare` are always available; the tree-building verbs (`create`/
+    `commit`/`merge`/`abandon`/`rollback`) refuse while the switch is off — the agent
+    can never enable it. Every session/team member/subagent may call it; a UNIQUE
+    `name` is what gives each caller its own worktree.
     """
     from longrun.core import evolution
-    action = str((args or {}).get("action") or "status").strip().lower()
+    a = args if isinstance(args, dict) else {}
+    action = str(a.get("action") or "status").strip().lower()
     if action in ("status", "info"):
         return evolution.status()
     if action == "list":
         return {"ok": True, "experiments": evolution.list_experiments()}
     if action == "prepare":
-        return evolution.prepare(label=(args or {}).get("label") or "")
+        return evolution.prepare(label=a.get("label") or "")
     if action == "create":
-        return evolution.create((args or {}).get("name") or "",
-                                base=(args or {}).get("base"))
+        return evolution.create(a.get("name") or "", base=a.get("base"))
     if action == "diff":
-        return evolution.diff((args or {}).get("name") or "",
-                              limit=(args or {}).get("limit") or 400)
+        return evolution.diff(a.get("name") or "", limit=a.get("limit") or 400)
+    if action == "commit":
+        return evolution.commit(a.get("name") or "", a.get("summary") or "",
+                                changes=a.get("changes"), why=a.get("why") or "")
+    if action == "review":
+        return evolution.review(a.get("name") or "", limit=a.get("limit") or 400)
     if action == "merge":
-        return evolution.merge((args or {}).get("name") or "",
-                               push=bool((args or {}).get("push", False)))
+        return evolution.merge(a.get("name") or "", push=bool(a.get("push", False)))
     if action == "abandon":
-        return evolution.abandon((args or {}).get("name") or "")
+        return evolution.abandon(a.get("name") or "")
     if action == "rollback":
-        return evolution.rollback((args or {}).get("name") or "")
-    return {"ok": False, "error": "unknown evolve action %r" % action}
+        return evolution.rollback(a.get("name") or "")
+    return {"ok": False, "error": "unknown selfevolve action %r" % action}
 
 
 def _matrix(args, run_id):
@@ -5178,7 +5183,7 @@ _DISPATCH = {"shell": _shell_hinted, "shell.exec": _shell_hinted,
              "python": _python, "python.run": _python,
              "process": _process,
              "glob": _glob, "glob.list": _glob,
-             "matrix": _matrix, "harness": _harness, "evolve": _evolve}
+             "matrix": _matrix, "harness": _harness, "selfevolve": _selfevolve}
 
 
 def normalize_args(tool: str, args: Any) -> Any:
