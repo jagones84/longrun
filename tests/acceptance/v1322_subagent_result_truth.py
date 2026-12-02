@@ -184,9 +184,14 @@ check("G2 the chat prompt points the child budget at config/subagents.yaml",
 # delegated step is an anonymous "Delegated" row. (The Telegram side of the same
 # contract is pinned by v1320 V9a.)
 _HTML = _read("webui", "index.html")
-_cardline = next((l for l in _HTML.splitlines() if '"Delegated"' in l), "")
+# 2026-12-03: the row label carries the brief's FIRST LINE (the whole aim wrapped the row
+# into a wall of text) and the full aim lives in the card body — the invariant is
+# unchanged: the delegation names WHAT was handed off, never an anonymous "Delegated".
+_dispatch_block = (_HTML.split("function _toolUI(tool, args)", 1)[1]
+                    .split('if (t === "dispatch" || t === "subagent") {', 1)[1].split("}", 1)[0])
 check("H1 the WebUI delegation card names the brief (a.aim)",
-      "a.aim" in _cardline, _cardline.strip()[:140])
+      "a.aim" in _dispatch_block and '+ _brief : "")' in _dispatch_block,
+      _dispatch_block.strip()[:140])
 
 _bad = results.count(False)
 print("\n%d/%d checks passed%s" % (len(results) - _bad, len(results),
