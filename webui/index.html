@@ -4023,10 +4023,20 @@
      one flex row squeezed the filename to zero, so the list showed a change with
      no file — the exact report this fixes. The name owns the full width; the
      controls share the line under it. */
-  #editsList .ftrow { display: flex; flex-direction: column; align-items: stretch;
-    gap: 3px; padding: 4px 0; }
+  /* 2026-12-01 (operator): a change row was a NAME line + a META line, so a
+     session with 8 files ate 16 lines of a ~150 px rail. One change is ONE line:
+     name, kind, +N/−M and the two buttons share a single flex row, the name
+     flexes and truncates, everything else stays fixed. */
+  #editsList .ftrow { display: flex; flex-direction: row; align-items: center;
+    gap: 5px; padding: 2px 0; }
   #editsList .ftrow + .ftrow { border-top: 1px solid var(--line); }
-  #editsList .edmeta { display: flex; align-items: center; gap: 6px; width: 100%; }
+  #editsList .edmeta { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+  /* the row controls are one size smaller than a panel button: they ride INSIDE a
+     row now, not under it. */
+  #editsList .edname { flex: 1 1 auto; min-width: 0; font-size: 11.5px; }
+  #editsList .edmeta .edstat { gap: 4px; padding: 0 2px; font-size: 10.5px; }
+  #editsList .edmeta button.ghost { height: 18px; min-height: 18px; padding: 0 4px;
+    font-size: 10px; line-height: 1; }
   /* the context list classified its rows with five different COLOURED emoji, which
      broke the single-accent rule and never aligned between rows. One quiet mono
      label in a fixed column does the same job and reads as one list. */
@@ -23958,15 +23968,16 @@ function _renderEditsList(cur) {
         + '">' + (d === "missing" ? "⊘" : "●") + "</span></span>";
     })();
     row.innerHTML =
-      // The BASENAME owns the line (a 150 px rail can only show that much); the
-      // full path is in the tooltip and in the diff header.
-      '<span class="edname" title="' + _attr(f.path) + ' — open in the editor" style="width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-bottom:1px dotted transparent">' +
+      // 2026-12-01 (operator): ONE line per change. The basename flexes and
+      // truncates; the kind chip, the +/-N badge and the two buttons stay fixed
+      // on the right, so a 20-file session costs 20 lines, not 40. The full path
+      // stays in the tooltip and in the diff header.
+      '<span class="edname" title="' + _attr(f.path) + ' — open in the editor" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-bottom:1px dotted transparent">' +
       esc(_short(f.path)) + "</span>" +
       '<div class="edmeta">' + kindChip +
       // JAG-452: the +/-N badge is its own control (opens the diff); the name opens the file.
-      '<span class="edstat" title="show the diff for this file" style="display:flex;gap:6px;cursor:pointer;border-radius:5px;padding:0 4px;border-bottom:1px dotted var(--line)">' +
+      '<span class="edstat" title="show the diff for this file" style="cursor:pointer;border-radius:5px;padding:0 2px;border-bottom:1px dotted var(--line)">' +
       '<span class="add">+' + f.add + '</span><span class="del">−' + f.del + "</span></span>" +
-      '<span class="u-f1"></span>' +
       '<button class="ghost ed-ok" title="approve: keep this file as written, clear it from the list">✓</button>' +
       '<button class="ghost ed-no" title="reject: restore this file to its pre-image">↩</button></div>';
     row.title = f.path;
