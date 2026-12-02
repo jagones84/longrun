@@ -304,8 +304,15 @@ def _iter_json_spans(text):
 #: shipped as the model's ANSWER and the turn stopped. The closing tag of ANY single
 #: wrapper is machine noise — accept `</name>` whatever the model names it, so the
 #: object INSIDE is judged as the message's conclusion.
+#:
+#: 2026-12-02 (session b7329cccf94c, A54): the model closed the object with ONE brace
+#: TOO MANY (`…,"end_line":270}}]}}` — balance −1), and a stray `<` preceded it
+#: (`<{"action":"batch",…}`). The balanced object no longer ENDED the message (a `}`
+#: followed), so `tail_json_spans` dropped it, `extract_action_json` returned None and
+#: the raw call was painted in the chat. A trailing run of STRAY closers is not prose:
+#: accept `}`/`]` after the value, the same way punctuation is accepted.
 _TAIL_ONLY = re.compile(
-    r"^\s*(?:</\s*[A-Za-z_][\w.:-]*\s*>\s*)*(?:```[ \t]*)?[.,;:!?]*\s*$", re.I)
+    r"^\s*(?:</\s*[A-Za-z_][\w.:-]*\s*>\s*)*(?:```[ \t]*)?[.,;:!?}\]]*\s*$", re.I)
 
 
 def tail_json_spans(text):

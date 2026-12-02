@@ -134,6 +134,26 @@ check("G3 a bare action object is unchanged (no regression)",
       (A._extract_action('{"action":"tool","tool":"fs.read","args":{"path":"x"}}')
        or {}).get("tool") == "fs.read")
 
+# ── H · a stray leading `<` and a stray trailing `}` (session b7329cccf94c, A54) ──
+# The model closed the object with ONE brace too many and prefixed it with a bare `<`,
+# so the balanced object no longer ENDED the message: it was painted in the chat.
+STRAY_LEAD = '<{"action":"tool","tool":"fs.read","args":{"path":"x"}}'
+EXTRA_CLOSE = '{"action":"tool","tool":"fs.read","args":{"path":"x"}}}'
+check("H0 a stray leading `<` still PARSES (the call runs)",
+      (A._extract_action(STRAY_LEAD) or {}).get("tool") == "fs.read",
+      A._extract_action(STRAY_LEAD))
+check("H1 a stray trailing `}` still PARSES",
+      (A._extract_action(EXTRA_CLOSE) or {}).get("tool") == "fs.read",
+      A._extract_action(EXTRA_CLOSE))
+check("H2 stray `<` + stray `}` together still PARSE",
+      (A._extract_action('<{"action":"batch","calls":[]}}') or {}).get("action") == "batch",
+      A._extract_action('<{"action":"batch","calls":[]}}'))
+check("H3 the classifier flags the stray-`<` shape as machine text",
+      A._looks_like_json_action(STRAY_LEAD) is True)
+check("H4 a quotaless PROSE mention of a call stays prose (guard intact)",
+      A._looks_like_json_action(
+          'The model wrote <json>{"tool":"fs.read"}</json> as its envelope.') is False)
+
 print("\n---")
 print("v1450: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
