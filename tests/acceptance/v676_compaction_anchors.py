@@ -121,11 +121,13 @@ check("C1 the path is listed once, not once per compaction",
       _c2.count("src/longrun/core/server.py") == 1, _c2.count("src/longrun/core/server.py"))
 
 # ---- D: the anchors survive the COMBINED cap (they are appended last) -------
-_prev = {"role": "system", "content": CE.SUMMARY_PREFIX + ("old body " * 900) + "\nkept"}
+# The carried body is larger than the EFFECTIVE cap (read from the policy, never
+# a literal), so it is pruned regardless of the shipped `output_max_chars`.
+_prev = {"role": "system", "content": CE.SUMMARY_PREFIX + ("old body " * 3000) + "\nkept"}
 _d_msgs, _d_st = CE.compact([_prev] + MSGS, budget_tokens=10, keep_recent=1,
                             summarizer=_llm_summary, force=True)
 _d = (_d_msgs[0] or {}).get("content", "")
-check("D1 a 7k-char carried body is pruned but the anchors are still the tail",
+check("D1 an over-cap carried body is pruned but the anchors are still the tail",
       len(_d) > CE.COMBINED_SUMMARY_MAX_CHARS * 0.5
       and CE.ANCHOR_PREFIX in _d
       and _d.rstrip().endswith("pytest==8.2.1")
