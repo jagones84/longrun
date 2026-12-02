@@ -5253,11 +5253,21 @@ function initPanels(){
     const f = saved[key];
     if (f != null) { g.style.setProperty("--cA", (f * 2).toFixed(3) + "fr"); g.style.setProperty("--cB", ((1 - f) * 2).toFixed(3) + "fr"); }
     sp.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
       e.preventDefault();
       try { sp.setPointerCapture(e.pointerId); } catch (_) {}
       const rect = g.getBoundingClientRect();
+      const x0 = (e.clientX - rect.left) / (rect.width || 1);
+      let moved = false;
       const move = (ev) => {
-        let x = (ev.clientX - rect.left) / rect.width;
+        // 2026-12-03 (operator: a pressed edge must stay put): the divider follows the
+        // DISTANCE TRAVELLED from the press, never the cursor's absolute X (that snapped
+        // the boundary under the pointer with no drag at all), and only after 4px.
+        if (!moved) {
+          if (Math.abs(ev.clientX - e.clientX) < 4) return;
+          moved = true;
+        }
+        let x = x0 + (ev.clientX - e.clientX) / (rect.width || 1);
         x = Math.min(0.85, Math.max(0.15, x));
         g.style.setProperty("--cA", (x * 2).toFixed(3) + "fr");
         g.style.setProperty("--cB", ((1 - x) * 2).toFixed(3) + "fr");

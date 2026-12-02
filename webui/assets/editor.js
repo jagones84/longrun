@@ -333,7 +333,7 @@ function buildDock() {
   // JAG-3xx: POINTER events, not mouse — a phone/tablet only fires pointerdown/move/up,
   // so the old mousedown drag made the grip dead on touch (the dock width could not be
   // changed at all on a mobile device).
-  let dragging = false;
+  let dragging = false, dockX0 = 0, dockW0 = 0, dockCap = 0;
   const _dockMove = (e) => {
     if (!dragging) return;
     // JAG-369: never let the dock grow so wide that it shoves the inspector off-screen.
@@ -341,10 +341,15 @@ function buildDock() {
     // bounded by it (and by the viewport) so the inspector stays put. Only the arrows
     // may hide a panel — a resize must not.
     const z = (typeof window._pageScale === "function") ? window._pageScale() : 1;
-    const right = dock.getBoundingClientRect().right;
-    const cap = Math.min(_vw() - 120, _dockMaxW());
+    // 2026-12-03 (operator): the width follows the DISTANCE TRAVELLED from the press,
+    // never the cursor's absolute X — the old `right - clientX` snapped the edge onto
+    // the pointer on the very first move, with no drag at all. And a press is inert
+    // until the pointer really travels (GRIP_PX), like the main panel borders.
+    const dx = _gripDx(dockX0, e.clientX, z);
+    if (dx === null) return;
+    state.resizeEl.classList.add("active");
     // JAG-510: never persist a width that would collapse the dock to a sliver.
-    const w = Math.max(MIN_DOCK_W, Math.min(cap, (right - e.clientX) / z));
+    const w = Math.max(MIN_DOCK_W, Math.min(dockCap, dockW0 - dx));
     dock.style.width = w + "px";
     localStorage.setItem(LS_W, String(Math.round(w)));
   };
@@ -355,8 +360,12 @@ function buildDock() {
     _notifyLayout();
   };
   state.resizeEl.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     dragging = true;
-    state.resizeEl.classList.add("active");
+    dockX0 = e.clientX;
+    const z = (typeof window._pageScale === "function") ? window._pageScale() : 1;
+    dockW0 = dock.getBoundingClientRect().width / z;
+    dockCap = Math.min(_vw() - 120, _dockMaxW());
     try { state.resizeEl.setPointerCapture(e.pointerId); } catch (_) {}
     e.preventDefault();
   });
@@ -372,13 +381,21 @@ function buildDock() {
   // JAG-3xx: pointer events so the splitter also works by touch — a finger never
   // produces the mousedown/mousemove pair the old code waited for, so on a phone the
   // file-tree pane could not be shrunk at all (it stayed at its 210px default).
-  let treeDragging = false;
+  let treeDragging = false, treeX0 = 0, treeW0 = 0;
   const _treeMove = (e) => {
     if (!treeDragging) return;
-    const left = state.treeEl.getBoundingClientRect().left;
-    const w = Math.min(_vw() - 160, Math.max(70, e.clientX - left));
+    // 2026-12-03 (operator): the same INERT-press rule as the dock edge — the tree grows
+    // by the distance travelled, not to the cursor's absolute X, and not at all until the
+    // pointer really moves (GRIP_PX). The travelled distance is divided by the page zoom:
+    // `getBoundingClientRect()` is VISUAL px while `style.width` is laid out inside the
+    // zoomed tree, so the old `clientX - left` overshot by the zoom factor on one move.
+    const z = (typeof window._pageScale === "function") ? window._pageScale() : 1;
+    const dx = _gripDx(treeX0, e.clientX, z);
+    if (dx === null) return;
+    treeResize.classList.add("active");
+    const w = Math.min(_vw() - 160, Math.max(70, treeW0 + dx));
     state.treeEl.style.width = w + "px";
-    localStorage.setItem(LS_TREE_W, String(w));
+    localStorage.setItem(LS_TREE_W, String(Math.round(w)));
   };
   const _treeUp = () => {
     if (!treeDragging) return;
@@ -386,8 +403,11 @@ function buildDock() {
     treeResize.classList.remove("active");
   };
   treeResize.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     treeDragging = true;
-    treeResize.classList.add("active");
+    treeX0 = e.clientX;
+    const z = (typeof window._pageScale === "function") ? window._pageScale() : 1;
+    treeW0 = state.treeEl.getBoundingClientRect().width / z;
     try { treeResize.setPointerCapture(e.pointerId); } catch (_) {}
     e.preventDefault();
   });
@@ -453,6 +473,18 @@ function _vw() { return document.documentElement.clientWidth || window.innerWidt
    The app owns the panel widths and the chat floor, so it exports window._dockMaxW; fall
    back to a plain viewport bound only if it is missing (should never happen). */
 function _dockMaxW() { return (typeof window._dockMaxW === "function") ? window._dockMaxW() : (_vw() - 120); }
+/* 2026-12-03 (operator: "this edge, moving it, causes a strange edge move once the mouse
+   is held pressed on it — when grabbed it shall stay fixed if the user does not move"):
+   the ONE rule every edge grip obeys — a PRESS alone is INERT. Returns the distance
+   travelled since the press in LAYOUT px, or null while the pointer has not moved far
+   enough to mean a drag (a 1-3px wobble, or the pointermove Chrome fires when capture is
+   taken, is still a press). `z` is the page zoom: clientX/Y are VISUAL px while
+   style.width is laid out inside the zoomed tree. */
+const GRIP_PX = 4;
+function _gripDx(x0, x, z) {
+  const dx = (x - x0) / (z || 1);
+  return Math.abs(dx) < GRIP_PX ? null : dx;
+}
 /* JAG-3xx: the visible header height — a fixed overlay must start BELOW it. */
 function _headerH() {
   const h = document.querySelector("header");
