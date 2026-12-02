@@ -766,6 +766,32 @@ def governance_issues() -> list[dict]:
         "architect:access", panel="tools")]
 
 
+def guardrails_issues() -> list[dict]:
+    """v1493: a SHIPPED deny/always_ask brake ABSENT from the live policy is a fail-open.
+
+    An overlay REPLACES a list (the operator's delta wins — `registry.py`), so an
+    overlay that empties `always_ask`/`deny` silently drops a shipped safety rule.
+    Measured live 2026-12-02: `git.run: always_ask: []` in the overlay disabled the
+    `git push` / `--output` brakes (`classify('git.run', {'args': 'push'})` answered
+    `auto`). Surface every shadowed shipped rule so a disabled brake cannot hide.
+    Read-only; never raises.
+    """
+    try:
+        from longrun.tools import registry
+        shadowed = registry.policy_report().get("shadowed_rules") or []
+    except Exception:  # noqa: BLE001 — a policy read must never break diagnostics
+        return []
+    if not shadowed:
+        return []
+    return [_issue(
+        "guardrails.shadowed_rule", "warning",
+        "%d shipped guardrail rule(s) are absent from the live policy" % len(shadowed),
+        "A shipped deny/always_ask brake is not in the live policy: %s. An overlay that "
+        "REPLACES a list can drop a safety rule — restore it (Settings ▸ Permissions, or "
+        "drop the overlay override)." % ", ".join(str(r) for r in shadowed[:8]),
+        "tools:policy", panel="tools")]
+
+
 def summarize(issues: list[dict]) -> dict:
     """Count findings without treating optional information as actionable."""
     counts = {severity: 0 for severity in ("error", "warning", "info")}
@@ -959,6 +985,7 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("model providers", _models),
         ("channels", _channels),
         ("governance", governance_issues),
+        ("guardrails", guardrails_issues),
     ]
     issues = _dedupe(run_checks(checks))
     return {
