@@ -11,6 +11,7 @@ Run: python3 tests/acceptance/v603_research_citations.py
 import os
 import sys
 
+# A54-DELIBERATE-BREAK marker: matching test change for the boot-rollback probe
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ROLES = open(os.path.join(REPO, "config", "subagents.yaml"), encoding="utf-8").read()
 RES = open(os.path.join(REPO, "src", "longrun", "research", "research.py"),
