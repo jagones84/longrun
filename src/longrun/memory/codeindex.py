@@ -135,6 +135,16 @@ def build(ws: str, force: bool = False,
                     continue
                 text = _chunk.read_text(abspath, maxk)
                 if text is None:
+                    # v1489: a binary document (scanned PDF, image-only doc) whose
+                    # extraction yields NO text produces no chunks — but it MUST
+                    # still be recorded. Otherwise the mtime/size short-circuit
+                    # above never matches it and the file is RE-extracted (docling
+                    # layout + OCR, ~40 MB of unreleased RSS per pass) on EVERY
+                    # background rebuild: measured 2026-12-02, an image-only PDF in
+                    # a watched workspace drove `longrun` to 25 GB RSS (+202 MB/min).
+                    _drop_path(db, abspath)
+                    db.execute("INSERT OR REPLACE INTO files(path, mtime, size, hash, lang) VALUES(?,?,?,?,?)",
+                               (abspath, st.st_mtime, st.st_size, "", lang))
                     continue
                 _drop_path(db, abspath)
                 ids = _insert_chunks(db, abspath, lang, kind, _chunk.chunk_file(text, lang, kind, cfg), fts)
