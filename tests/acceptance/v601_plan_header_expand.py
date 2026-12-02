@@ -39,5 +39,8 @@ check("T5 counts + history + rewind survive (no regression)",
       '" nodes \u00b7 "' in HTML and "OLD PLAN" in HTML
       and "rewind to just before this todo" in HTML)
 
+check("T6 the full-goal body keeps its line breaks (pre-wrap, not collapsed)",
+      ".goalfull-body { white-space: pre-wrap;" in HTML)
+
 print("\n%d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
