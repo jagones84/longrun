@@ -448,8 +448,13 @@ def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
             if not real or real in seen or w.get("bare") or w.get("prunable"):
                 continue
             seen.add(real)
+            # The main checkout this worktree belongs to: the panel draws the
+            # worktree UNDER that repository (2026-12-04, operator: *"longrun repos
+            # dovrebbe avere al disotto di lui i worktree afferenti a quella REPO"*).
+            # `root` is the repo already in the list, so the row is never a path the
+            # browser invented — the allow-set stays git's own `worktree list`.
             wt_rows.append({"path": real, "branch": w.get("branch") or "",
-                            "head": w.get("head") or ""})
+                            "head": w.get("head") or "", "parent": root})
     rows = []
     for root in found[:limit]:
         info = outline(root)
@@ -465,7 +470,7 @@ def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
         info = outline(w["path"])
         rows.append({"path": w["path"],
                      "name": os.path.basename(w["path"].rstrip(os.sep)) or w["path"],
-                     "nested": True, "worktree": True,
+                     "nested": True, "worktree": True, "parent": w["parent"],
                      "branch": info.get("branch") or w["branch"],
                      "upstream": info.get("upstream", ""),
                      "ahead": info.get("ahead", 0), "behind": info.get("behind", 0),
