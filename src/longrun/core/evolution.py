@@ -823,7 +823,10 @@ def boot_failure_block(limit=1600):
 
     It rides the CURRENT user turn (never the system prompt) for the same
     prefix-cache reason as the other volatile blocks, and it names the preserved
-    tag so the agent can `git show` the exact broken commit.
+    tag so the agent can `git show` the exact broken commit. It also names EVERY
+    reference that actually works for the agent: the record dir is outside its read
+    fence by design (hard-deny), so the record is read through `selfevolve` action
+    `failure`, the diff through the tag, and the deep logs are the operator's.
     """
     d = boot_failure()
     if not d:
@@ -832,16 +835,29 @@ def boot_failure_block(limit=1600):
     if len(err) > limit:
         err = "…" + err[-limit:]
     short = lambda v: str(v or "")[:12]  # noqa: E731 — one trivial formatter
+    state = _state_dir()
+    unit = str(d.get("unit") or "longrun")
+    when = str(d.get("ts") or "")
+    tag = d.get("tag")
     return (
         "## A self-evolution FAILED to boot — fix it\n"
-        "The previous evolution commit `%s` did not start. The watchdog rolled the\n"
-        "checkout back to `%s` and PRESERVED the failed commit as tag `%s`\n"
-        "(nothing was deleted). The unit's own boot error:\n```\n%s\n```\n"
+        "The previous evolution commit `%s` did not start (unit `%s`%s). The\n"
+        "watchdog rolled the checkout back to `%s` and PRESERVED the failed commit\n"
+        "as tag `%s` (nothing was deleted). The unit's own boot error:\n```\n%s\n```\n"
+        "References that work for you:\n"
+        "- `selfevolve` action `failure` — this record in full. The state directory\n"
+        "  (`%s`) is OUTSIDE your read fence on purpose: use the tool, never a path.\n"
+        "- `git show %s` — the exact broken diff; `git show %s:<file>` — that file as\n"
+        "  the failed commit left it.\n"
+        "- Deeper logs are the OPERATOR's: `%s` and\n"
+        "  `journalctl --user -u %s -n 200`.\n"
         "Inspect the failed commit (`git show %s`), fix the ROOT CAUSE in a new\n"
         "commit on the evolution branch, restart to prove it boots, then clear this\n"
         "record with `selfevolve` action `ack-failure`."
-        % (short(d.get("head")), short(d.get("last_good")), d.get("tag"),
-           err or "(the unit produced no output)", d.get("tag"))
+        % (short(d.get("head")), unit, (" on " + when) if when else "",
+           short(d.get("last_good")), tag,
+           err or "(the unit produced no output)", state, tag, tag,
+           os.path.join(state, "watchdog.log"), unit, tag)
     )
 
 
