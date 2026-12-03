@@ -26,6 +26,11 @@ _HARD_TIMEOUT = 8
 #: The network verbs (`fetch`/`pull`/`push`) legitimately take longer than a local
 #: read: a push to a slow remote must not read as "timed out" after 8 seconds.
 _NET_TIMEOUT = 60
+#: git's refusal to check out a branch a LINKED worktree already holds. Both
+#: spellings are matched: git >= 2.40 says "is already used by worktree at '<path>'",
+#: older releases say "is already checked out at '<path>'". The captured path is the
+#: worktree the panel should SELECT instead of failing.
+_WT_HELD = re.compile(r"already (?:used by worktree|checked out) at '([^']+)'")
 #: The graph window. Bounded on purpose: the panel draws this many commits and
 #: says so, instead of claiming to render the whole DAG.
 MAX_LOG = 60
@@ -152,6 +157,48 @@ def outline(repo):
             "changes": staged + unstaged + untracked + conflicted}
 
 
+def worktrees(repo):
+    """Every LINKED worktree of `repo` — `git worktree list --porcelain`, main first.
+
+    2026-12-03 (operator, TRAE as the reference): a branch held by a worktree cannot
+    be checked out in the main tree (`fatal: '<b>' is already used by worktree at
+    '<path>'`), so the panel must OFFER that worktree as a place to look instead of
+    reporting git's refusal. The list is the only truthful source of those paths: a
+    directory is a worktree because git says so, never because it holds a `.git`.
+    """
+    r = _run(repo, ["worktree", "list", "--porcelain"])
+    if not r["ok"]:
+        return []
+    out, cur = [], {}
+    for line in (r["out"] or "").splitlines():
+        line = line.rstrip()
+        if not line:
+            if cur.get("path"):
+                out.append(cur)
+            cur = {}
+            continue
+        key, _sep, val = line.partition(" ")
+        if key == "worktree":
+            cur["path"] = val
+        elif key == "HEAD":
+            cur["head"] = val
+        elif key == "branch":
+            cur["branch"] = re.sub(r"^refs/heads/", "", val)
+        elif key in ("detached", "bare", "locked", "prunable"):
+            cur[key] = True
+    if cur.get("path"):
+        out.append(cur)
+    main = os.path.realpath(repo)
+    for w in out:
+        w["main"] = bool(os.path.realpath(w.get("path") or "") == main)
+    return out
+
+
+def worktree_paths(repo):
+    """The realpaths of every linked worktree of `repo` — the fence's allow-set."""
+    return {os.path.realpath(w["path"]) for w in worktrees(repo) if w.get("path")}
+
+
 def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
           limit=_REPO_LIMIT):
     """Every repository the panel can show for this workspace, the main one first.
@@ -196,6 +243,23 @@ def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
                 dirnames[:] = []
             if len(found) >= limit:
                 break
+    # 2026-12-03 (operator: *"if in source control pane i change the branch it tells
+    # fatal is used by worktree … in trae that selection changes the whole graph"*):
+    # the LINKED worktrees are rows too, exactly like TRAE's list. They live outside
+    # the workspace (the evolution root), which the discovery scan above can never
+    # reach, so they are read from `git worktree list` on each repository already in
+    # the fence — and only from there, which is what keeps this an allow-set rather
+    # than an arbitrary path the browser may name.
+    wt_rows = []
+    for root in list(found[:limit]):
+        for w in worktrees(root):
+            p = w.get("path") or ""
+            real = os.path.realpath(p) if p else ""
+            if not real or real in seen or w.get("bare") or w.get("prunable"):
+                continue
+            seen.add(real)
+            wt_rows.append({"path": real, "branch": w.get("branch") or "",
+                            "head": w.get("head") or ""})
     rows = []
     for root in found[:limit]:
         info = outline(root)
@@ -206,6 +270,18 @@ def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
                      "ahead": info.get("ahead", 0), "behind": info.get("behind", 0),
                      "counts": info.get("counts", {}),
                      "changes": info.get("changes", 0),
+                     "error": info.get("error") if not info.get("ok") else None})
+    for w in wt_rows:
+        info = outline(w["path"])
+        rows.append({"path": w["path"],
+                     "name": os.path.basename(w["path"].rstrip(os.sep)) or w["path"],
+                     "nested": True, "worktree": True,
+                     "branch": info.get("branch") or w["branch"],
+                     "upstream": info.get("upstream", ""),
+                     "ahead": info.get("ahead", 0), "behind": info.get("behind", 0),
+                     "counts": info.get("counts", {}),
+                     "changes": info.get("changes", 0),
+                     "workspace": ws,
                      "error": info.get("error") if not info.get("ok") else None})
     return {"ok": True, "workspace": ws, "repos": rows}
 
@@ -836,7 +912,18 @@ def switch(repo, name, create=False):
         return {"ok": False, "error": "invalid branch name: %s" % (name,)}
     r = _run(repo, ["checkout", "-b", n] if create else ["checkout", n])
     if not r["ok"]:
-        return {"ok": False, "error": r["err"] or "git checkout failed"}
+        err = r["err"] or "git checkout failed"
+        # 2026-12-03 (operator): git REFUSES to check out a branch another worktree
+        # holds (`fatal: '<b>' is already used by worktree at '<path>'`, older git:
+        # "already checked out at"). That is not a dead end — the panel selects that
+        # worktree instead, so `switch` answers WHICH one and the browser follows it.
+        m = _WT_HELD.search(err)
+        if m:
+            return {"ok": False, "worktree": m.group(1).strip(), "branch": n,
+                    "code": "worktree",
+                    "error": "branch %s is checked out in the worktree %s — the panel "
+                             "selects that worktree instead" % (n, m.group(1).strip())}
+        return {"ok": False, "error": err}
     return _result(repo, {"ok": True, "branch": n, "created": bool(create)})
 
 
