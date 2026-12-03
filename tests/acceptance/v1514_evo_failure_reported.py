@@ -118,6 +118,21 @@ with tempfile.TemporaryDirectory() as d:
           and "server.py" in block, block[:300])
     check("B4 the block tells the agent to fix and to acknowledge",
           "fix the ROOT CAUSE" in block and "ack-failure" in block, block[:300])
+    # 2026-12-03 (operator: *"the harness shall tell which error … is there a log that
+    # can be referenced to the agent?"*): the block must name the references that
+    # ACTUALLY work for the agent — the tool (the state dir is read-denied), the tag
+    # for the diff, and the operator-only logs. Naming a path the agent cannot open
+    # would cost a denied turn, which is the defect this pins.
+    check("B5 the block names the unit and the rollback timestamp",
+          rec.get("unit", "longrun") in block
+          and (not rec.get("ts") or rec["ts"] in block), block[:400])
+    check("B6 the block says HOW to read the record (the tool, not a path)",
+          "selfevolve" in block and "action `failure`" in block
+          and "OUTSIDE your read fence" in block, block[:600])
+    check("B7 the block points at the deeper logs (watchdog.log + journalctl)",
+          "watchdog.log" in block and "journalctl --user -u" in block, block[-500:])
+    check("B8 the block stays bounded (the prompt never bloats)",
+          len(block) < 4000, len(block))
 
     from longrun.agent import agent as _ag  # noqa: E402
     src = inspect.getsource(_ag.user_turn_context)
