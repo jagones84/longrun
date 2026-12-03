@@ -34,6 +34,9 @@ COOLDOWN_S = int(os.environ.get("LONGRUN_REPAIR_COOLDOWN", "3600") or 3600)
 #: Delay before the boot attempt: the HTTP listener, providers and the resume
 #: sweep must be ready before a turn can run.
 START_DELAY_S = float(os.environ.get("LONGRUN_REPAIR_DELAY", "12") or 12)
+#: A turn that ends WITHOUT closing the record gets the next bounded attempt after
+#: this pause (a diagnosis is not a repair — RSI.md §5).
+RETRY_DELAY_S = float(os.environ.get("LONGRUN_REPAIR_RETRY", "45") or 45)
 
 STATE_NAME = "repair_state.json"
 
@@ -117,53 +120,68 @@ def operator_note(now=None):
             "manually (`selfevolve` action `ack-failure`)." % pol.get("why"))
 
 
-def brief(record):
-    """The repair turn's instructions — strict, bounded, evidence-first."""
+def brief(record, attempt=1, of=None, previous=False):
+    """The repair turn's instructions — strict, bounded, evidence-first.
+
+    It carries the EXACT tool calls (the model fumbled the namespace live on
+    2026-12-03) and forbids the "diagnosis = repair" ending: the record must be
+    CLOSED before the turn ends, or a hard blocker named.
+    """
     tag = str(record.get("tag"))
     head = str(record.get("head") or "")[:12]
     good = str(record.get("last_good") or "")[:12]
     err = str(record.get("error") or "").strip()
-    if len(err) > 1400:
-        err = "…" + err[-1400:]
+    if len(err) > 1200:
+        err = "…" + err[-1200:]
+    of = int(of or MAX_ATTEMPTS)
+    nm = "repair-%s-%d" % (tag[-6:], attempt)
+    prev = ("\nThe PREVIOUS automatic attempt ended WITHOUT closing the record. A\n"
+            "diagnosis is NOT a repair: execute every step below and close it.\n"
+            if previous else "")
     return (
-        "[Self-repair — autonomous, started by the harness itself]\n"
+        "[Self-repair — autonomous, started by the harness itself; attempt %d of %d]\n"
         "Your previous evolution commit `%s` did not boot. The watchdog restored\n"
         "`%s` and preserved the failed commit as tag `%s`. The unit's own error:\n"
-        "```\n%s\n```\n"
-        "You must repair this WITHOUT waiting for the operator:\n"
-        "1. `selfevolve` action `create` with `base` = `%s` (that worktree CONTAINS\n"
-        "   the failure), then work only inside it.\n"
-        "2. Reproduce the error, fix the ROOT CAUSE above with the smallest change.\n"
-        "   Never edit `watchdog.py`; never touch `master`.\n"
-        "3. Run the targeted battery INSIDE the worktree; it must be green.\n"
-        "4. `selfevolve` action `merge`, then `harness` action `restart` ONLY when no\n"
-        "   other turn is running; verify `GET /` answers 200.\n"
-        "5. `selfevolve` action `ack-failure` to close the record.\n"
-        "If you cannot repair it safely, STOP, leave the record in place and state in\n"
-        "one line what blocks you. Never merge a guess."
-        % (head, good, tag, err or "(the unit produced no output)", tag)
+        "```\n%s\n```%s"
+        "Execute these steps with REAL tool calls (exact shapes):\n"
+        "1. `selfevolve` {\"action\":\"create\",\"name\":\"%s\",\"base\":\"%s\"} → work ONLY\n"
+        "   inside the returned worktree.\n"
+        "2. Fix the ROOT CAUSE above with the smallest change. Never edit\n"
+        "   `watchdog.py`; never touch `master`.\n"
+        "3. `selfevolve` {\"action\":\"commit\",\"name\":\"%s\",\"summary\":\"...\",\"changes\":[\"...\"],\n"
+        "   \"why\":\"...\"} then run the targeted battery INSIDE the worktree.\n"
+        "4. `selfevolve` {\"action\":\"merge\",\"name\":\"%s\"}, then `harness`\n"
+        "   {\"action\":\"restart\"} only when no other turn is running; verify `GET /` = 200.\n"
+        "5. `selfevolve` {\"action\":\"ack-failure\"} — the record MUST be gone.\n"
+        "Do not end the turn while the record exists: if something is impossible, say\n"
+        "in one line WHICH step is blocked and why. Never merge a guess."
+        % (attempt, of, head, good, tag, err or "(the unit produced no output)", prev,
+           nm, tag, nm, nm)
     )
 
 
-def _launch(record):
+def _launch(record, text, attempt=1):
     """Create the visible repair session and run ONE turn (blocking, in-thread)."""
     from longrun.agent import agent as _agent
     from longrun.core import evolution
     from longrun.memory.stores import get_or_create_session
-    sess = get_or_create_session(None, "Self-Repair %s" % str(record.get("tag"))[-17:],
+    sess = get_or_create_session(None, "Self-Repair %s a%d"
+                                 % (str(record.get("tag"))[-17:], attempt),
                                  evolution._repo_root())
     from longrun.core.events import publish
-    publish("evo.self_repair.turn", session=sess["id"], tag=record.get("tag"))
-    _agent.chat_once(sess, brief(record), model=_agent.default_model(),
+    publish("evo.self_repair.turn", session=sess["id"], tag=record.get("tag"),
+            attempt=attempt)
+    _agent.chat_once(sess, text, model=_agent.default_model(),
                      on_delta=lambda *a, **k: None, on_event=lambda *a, **k: None)
     return sess["id"]
 
 
 def start(delay=None, launch=None):
-    """The boot hook: decide, record the attempt, and repair (bounded).
+    """The boot hook: decide, then run the BOUNDED repair attempts.
 
-    Returns the decision dict — `{"action":"none"|"repair"|"escalate"|"error", ...}`
-    — so tests and the event log never guess. Never raises.
+    A turn that ends without closing the record is not a repair: the harness runs
+    the next attempt (up to `MAX_ATTEMPTS`), then escalates and leaves the record
+    for the operator. Returns the decision dict; never raises.
     """
     from longrun.core import evolution
     from longrun.core.events import publish
@@ -188,16 +206,35 @@ def start(delay=None, launch=None):
                     why=pol.get("why"), tag=rec.get("tag"),
                     attempts=pol.get("attempts"))
             return out
-        save_state({"attempts": pol["attempts"], "last_ts": time.time(),
-                    "tag": rec.get("tag")})
-        out = {"action": "repair", "attempts": pol["attempts"],
-               "tag": rec.get("tag")}
-        publish("evo.self_repair", action="repair", tag=rec.get("tag"),
-                attempts=pol["attempts"])
-        sid = (launch or _launch)(rec)
-        out["session"] = sid
-        publish("evo.self_repair.done", session=sid, tag=rec.get("tag"))
-        return out
+        attempt = int(pol.get("attempts") or 1)
+        sessions = []
+        while True:
+            save_state({"attempts": attempt, "last_ts": time.time(),
+                        "tag": rec.get("tag")})
+            publish("evo.self_repair", action="repair", tag=rec.get("tag"),
+                    attempts=attempt)
+            text = brief(rec, attempt=attempt, of=MAX_ATTEMPTS,
+                         previous=attempt > 1)
+            sid = (launch or _launch)(rec, text, attempt)
+            sessions.append(sid)
+            if not evolution.boot_failure():
+                out = {"action": "repair", "attempts": attempt,
+                       "tag": rec.get("tag"), "session": sid}
+                publish("evo.self_repair.done", session=sid, tag=rec.get("tag"))
+                return out
+            if attempt >= MAX_ATTEMPTS:
+                out = {"action": "escalate", "attempts": attempt,
+                       "tag": rec.get("tag"), "sessions": sessions,
+                       "why": ("the record is still open after %d automatic "
+                               "attempt(s) — the OPERATOR must decide" % attempt)}
+                publish("evo.self_repair", action="escalate", why=out["why"],
+                        tag=rec.get("tag"), attempts=attempt)
+                return out
+            publish("evo.self_repair", action="retry", tag=rec.get("tag"),
+                    attempts=attempt)
+            if RETRY_DELAY_S:
+                time.sleep(RETRY_DELAY_S)
+            attempt += 1
     except Exception as e:  # noqa: BLE001 — a repair must never break the boot
         out = {"action": "error", "error": str(e)[:300]}
         try:
