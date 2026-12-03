@@ -858,7 +858,22 @@ def boot_failure_block(limit=1600):
            short(d.get("last_good")), tag,
            err or "(the unit produced no output)", state, tag, tag,
            os.path.join(state, "watchdog.log"), unit, tag)
-    )
+    ) + _operator_note()
+
+
+def _operator_note():
+    """The escalation line when automatic self-repair is exhausted ('' otherwise).
+
+    RSI.md §5: the HARNESS repairs itself, bounded; at the cap the operator must
+    know that no further automatic attempt will happen — otherwise the record looks
+    like a pending job forever.
+    """
+    try:
+        from longrun.core import self_repair as _sr
+        note = _sr.operator_note()
+    except Exception:  # noqa: BLE001 — the report must never break on the note
+        return ""
+    return ("\n\n" + note) if note else ""
 
 
 # ------------------------------------------------------------- prompt section
