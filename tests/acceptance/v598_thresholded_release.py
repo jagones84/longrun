@@ -132,12 +132,12 @@ def _nocall(fn, *a, **k):
         return repr(e), None
 
 
-err, res = _nocall(api_v02.update_policy, {"selfevolve": {"min_green_streak": 3}})
+err, res = _nocall(api_v02.update_policy, {"skills_miner": {"min_green_streak": 3}})
 check("D1 bar settable via API",
       err is None and (res or {}).get("ok") is True
-      and (res or {}).get("selfevolve", {}).get("min_green_streak") == 3,
+      and (res or {}).get("skills_miner", {}).get("min_green_streak") == 3,
       err or repr(res)[:120])
-err, res = _nocall(api_v02.update_policy, {"selfevolve": {"min_green_streak": "abc"}})
+err, res = _nocall(api_v02.update_policy, {"skills_miner": {"min_green_streak": "abc"}})
 check("D2 invalid bar rejected cleanly (no raise, no drop)",
       err is None and (res or {}).get("ok") is False, err or repr(res)[:120])
 

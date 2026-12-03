@@ -5208,7 +5208,7 @@
         </div>
         <div class="card hcard" style="--hc:#fb923c">
           <div class="hcard-hd" title="Recognizes recurring patterns in your tasks and proposes saving them as reusable skills."><span class="dot"></span><b>Self-evolving</b><span class="hc-sub">new skills</span>
-            <button class="ghost config-save" data-call="saveSelfevolve" disabled title="no changes to save">save selfevolve</button></div>
+            <button class="ghost config-save" data-call="saveSelfevolve" disabled title="no changes to save">save skills_miner</button></div>
           <div class="hrow">
             <label title="Minimum length (in lines) for a pattern to become a skill.">minimum length <input id="seMinLen" type="number" min="1" value="2"></label>
             <label title="How many times a pattern must recur before becoming a skill.">minimum occurrences <input id="seMinCount" type="number" min="2" value="3"></label>
@@ -18841,7 +18841,7 @@ async function saveDifficulty() {
 }
 async function loadSelfevolve() {
   const d = await api("GET", "/api/tools");
-  const x = (d && d.selfevolve) || {};
+  const x = (d && d.skills_miner) || {};
   if ($("seMinLen")) $("seMinLen").value = x.min_len ?? 2;
   if ($("seMinCount")) $("seMinCount").value = x.min_count ?? 3;
   if ($("seMaxLen")) $("seMaxLen").value = x.max_len ?? 6;
@@ -18849,13 +18849,13 @@ async function loadSelfevolve() {
   if ($("seMinLen")) gateEnroll($("seMinLen").closest(".card"));   // JAG-496
 }
 async function saveSelfevolve() {
-  await api("POST", "/api/tools", { selfevolve: {
+  await api("POST", "/api/tools", { skills_miner: {
     min_len: numField("seMinLen", 2),
     min_count: numField("seMinCount", 3),
     max_len: numField("seMaxLen", 6),
     category: $("seCat").value,
   }});
-  who("ai", "✓ selfevolve updated");
+  who("ai", "✓ skills_miner updated");
   if ($("seMinLen")) gateEnroll($("seMinLen").closest(".card"));   // JAG-496: re-base after a save
 }
 async function loadReasoning() {

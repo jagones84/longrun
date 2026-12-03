@@ -50,7 +50,7 @@ def check(name, ok, detail=""):
 
 def set_selfevolve(**kw):
     cfg = registry.load_config()
-    sec = cfg.setdefault("selfevolve", {})
+    sec = cfg.setdefault("skills_miner", {})
     sec.update(kw)
     registry.save_config(cfg)
     registry.load_config(reload=True)

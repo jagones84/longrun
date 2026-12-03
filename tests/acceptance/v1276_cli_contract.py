@@ -73,7 +73,7 @@ REQUIRED_FLAGS = {"jobs": {"--blocked-by", "--agents", "--coordinator"},
                   "market": {"--source", "--category", "--offset", "--wait"}}
 # A policy WRITE is an operator act: the CLI must have no verb for it (v1052).
 FORBIDDEN_TOOL_ACTIONS = {"runtime", "verifier", "bestofn", "difficulty",
-                          "selfevolve", "reasoning", "approvals", "policy"}
+                          "skills_miner", "reasoning", "approvals", "policy"}
 
 parser = forge._build_parser()
 _sub = next(a for a in parser._actions if hasattr(a, "choices") and a.choices)

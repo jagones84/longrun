@@ -53,7 +53,7 @@ BAD_TOOLS = [
     {"bestofn": {"min_score": "abc"}},
     {"difficulty": {"easy_n": "abc"}},
     {"difficulty": {"medium_at": "abc"}},
-    {"selfevolve": {"min_len": "abc"}},
+    {"skills_miner": {"min_len": "abc"}},
     {"tool": "web_search", "auto_approve": 123},
 ]
 for body in BAD_TOOLS:
