@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1522 — Source Control: compare two worktrees (GitLens' two-step compare).
+"""v1523 — Source Control: compare two worktrees (GitLens' two-step compare).
 
 Operator (2026-12-04): *"perché doppia checkbox nei nomi repositories worktree? no
 ne basta una? perché non c'è la possibilità di fare compare tra diversi worktree?
@@ -20,7 +20,7 @@ Pinned here:
     close), and a row opens the diff through the `a`/`b` reading.
 
 Deterministic, no server, no network.
-Run: python3 tests/acceptance/v1522_git_worktree_compare.py
+Run: python3 tests/acceptance/v1523_git_worktree_compare.py
 """
 import os
 import shutil
@@ -29,7 +29,7 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TMP = tempfile.mkdtemp(prefix="sf-v1522-")
+TMP = tempfile.mkdtemp(prefix="sf-v1523-")
 for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
     os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR"):
@@ -63,8 +63,8 @@ def write(path, text):
 def mkrepo(path):
     os.makedirs(path, exist_ok=True)
     sh("init", "-q", "-b", "main", cwd=path)
-    sh("config", "user.email", "v1522@example.com", cwd=path)
-    sh("config", "user.name", "v1522", cwd=path)
+    sh("config", "user.email", "v1523@example.com", cwd=path)
+    sh("config", "user.name", "v1523", cwd=path)
     sh("config", "commit.gpgsign", "false", cwd=path)
     write(os.path.join(path, "a.txt"), "one\n")
     sh("add", "-A", cwd=path)
