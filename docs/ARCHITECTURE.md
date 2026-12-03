@@ -739,9 +739,16 @@ harness then (a) REPORTS that error on the next turn
 (`core/evolution.boot_failure_block`, current user turn, never the system prompt) and
 (b) REPAIRS ITSELF with no prompt from anyone: `core/self_repair.py` is armed by
 `core/httpapi.main` at boot, opens the failed tag in a fresh worktree, fixes the root
-cause, runs the battery, merges only when green, restarts to prove the boot and acks.
-It is bounded (attempt cap + cooldown) and escalates to the operator instead of
-looping; the repair turn is a visible `Self-Repair <tag>` session.
+cause, runs the battery, merges only when green, acks the record, then restarts to
+prove the boot. Bounded (attempt cap + cooldown, escalation instead of a loop) and
+visible (`Self-Repair <tag>` session, up to three turns in the same session — a turn
+that ends with the record open is continued). The last steps are MECHANICAL and the
+harness owns them: `_settle()` closes the record on verified facts — the experiment
+restores the last-good tree (pure revert), its commits are already in HEAD, or it
+passes `merge`'s own guards (then the harness merges it) — acks, and schedules a
+restart that spawns no continuation turn; nothing settles while another turn runs. A
+pure revert needs no new test, since `evolution.same_tree`/`is_ancestor` are the two
+facts both paths read.
 
 Owners: `core/evolution.py` (the git worktree controller + restore points +
 structured commit + review + prompt text), the `selfevolve` tool
