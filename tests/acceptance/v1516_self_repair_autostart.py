@@ -176,6 +176,33 @@ try:
     out = sr.start(delay=0, launch=boom)
     check("B11 a failing launch is DATA, never a boot crash",
           out.get("action") == "error" and "provider down" in (out.get("error") or ""), out)
+
+    # The model ended a turn with "Done." while merge/restart/ack were undone (live
+    # 2026-12-03 21:24). The harness must CONTINUE the same session until the record
+    # is closed — bounded by REPAIR_TURNS.
+    texts = []
+
+    def open_chat(_sess, msg, **kw):
+        texts.append(msg)
+
+    holder["rec"] = dict(REC)
+    sr._launch(dict(REC), "brief-1", 1, chat=open_chat)
+    check("B12 an open record keeps the SAME session going (bounded turns)",
+          len(texts) == sr.REPAIR_TURNS and texts[0] == "brief-1"
+          and "STILL OPEN" in texts[1] and "ack-failure" in texts[1],
+          (len(texts), texts[1][:120] if len(texts) > 1 else ""))
+
+    texts2 = []
+
+    def closing_chat(_sess, msg, **kw):
+        texts2.append(msg)
+        if len(texts2) == 2:
+            holder["rec"] = None       # the second turn closes the record
+
+    holder["rec"] = dict(REC)
+    sr._launch(dict(REC), "brief-1", 1, chat=closing_chat)
+    check("B13 it stops as soon as the record is closed (no wasted turns)",
+          len(texts2) == 2, len(texts2))
 finally:
     evo.boot_failure, evo.enabled = _orig_bf, _orig_en
 
