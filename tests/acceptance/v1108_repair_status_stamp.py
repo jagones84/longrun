@@ -35,7 +35,7 @@ for _d in (os.environ["LONGRUN_CONFIG_DIR"], os.environ["LONGRUN_DATA_DIR"],
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server as S  # noqa: E402,F401 — the supported import order
-from longrun.util import selfevolve  # noqa: E402
+from longrun.util import skills_miner as selfevolve  # noqa: E402
 
 results = []
 

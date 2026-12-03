@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.tools import registry as R  # noqa: E402
 from longrun.tools import tools as T  # noqa: E402
-from longrun.util import selfevolve  # noqa: E402
+from longrun.util import skills_miner as selfevolve  # noqa: E402
 
 results = []
 

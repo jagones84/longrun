@@ -30,7 +30,7 @@ from longrun.core import server  # noqa: E402,F401
 from longrun.core import httpapi  # noqa: E402
 from longrun.agent import agent as agent_mod  # noqa: E402
 from longrun.util import improve as improve_mod  # noqa: E402
-from longrun.util import selfevolve as selfevolve_mod  # noqa: E402
+from longrun.util import skills_miner as selfevolve_mod  # noqa: E402
 
 registry._external_tools = lambda: {}
 registry._matrix_tools = lambda: {}

@@ -33,7 +33,7 @@ os.makedirs(os.environ["LONGRUN_SESSIONS_DIR"], exist_ok=True)
 os.makedirs(os.environ["LONGRUN_GRAPH_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
-from longrun.util import selfevolve as SE      # noqa: E402
+from longrun.util import skills_miner as SE      # noqa: E402
 from longrun.agent import agent as AG          # noqa: E402
 from longrun.tools import tools as T           # noqa: E402
 

@@ -486,7 +486,7 @@ def _store_targets():
                    or os.path.join(data, "routines.json"))
         out.append(os.environ.get("LONGRUN_PRICES_FILE")
                    or os.path.join(data, "prices.json"))
-        # v1419: the mined-SEQUENCE history (`util/selfevolve.py` `_history_path`) — the
+        # v1419: the mined-SEQUENCE history (`util/skills_miner.py` `_history_path`) — the
         # harness's own record of run tool sequences, the input the RSI mining reads to
         # propose skills. App-written; a write would poison its own improvement input.
         if isinstance(data, str) and data:

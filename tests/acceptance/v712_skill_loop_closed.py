@@ -79,7 +79,7 @@ check("B3 a read-only action stays ungated",
       registry.subtool_gate("improve", {"action": "review", "scope": "review"}) is None, "")
 
 # ------------------------------------- C: approval installs that draft -------
-from longrun.util import selfevolve as SE  # noqa: E402
+from longrun.util import skills_miner as SE  # noqa: E402
 
 _old_verify, _old_promote = SE.verify, SE.promote
 SE.verify = lambda d, runner=None, c=None: {"green": True, "output": "ok"}

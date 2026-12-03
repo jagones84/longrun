@@ -78,7 +78,7 @@ check("C2 the tool does not sweep by itself any more",
       "selfevolve.prune_junk" not in tools_src and "improve.sweep_drafts()" in tools_src, "")
 check("C3 mine_once sweeps before it mines",
       improve_src.index("        sweep_drafts()\n")
-      < improve_src.index("return selfevolve.mine_history(out, note=note) or []"), "")
+      < improve_src.index("return skills_miner.mine_history(out, note=note) or []"), "")
 agent_src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
 check("C4 the end-of-turn pass mines through the same funnel",
       "improve_mod.mine_once(" in agent_src, "")

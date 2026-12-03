@@ -40,7 +40,7 @@ from longrun.core import server as S  # noqa: E402,F401 — the supported import
 from longrun.core import httpapi  # noqa: E402
 from longrun.tools import tools as T  # noqa: E402
 from longrun.util import improve  # noqa: E402
-from longrun.util import selfevolve  # noqa: E402
+from longrun.util import skills_miner as selfevolve  # noqa: E402
 
 results = []
 

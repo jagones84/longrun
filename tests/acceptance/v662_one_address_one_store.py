@@ -35,7 +35,7 @@ for _var, _tail in (
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.util import improve  # noqa: E402
-from longrun.util import selfevolve  # noqa: E402
+from longrun.util import skills_miner as selfevolve  # noqa: E402
 from longrun.memory import memory as memory_mod  # noqa: E402
 
 SRC = os.path.join(REPO, "src", "longrun")

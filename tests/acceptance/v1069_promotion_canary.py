@@ -4,7 +4,7 @@
 Source of the mechanism: PROCTOR, arXiv:2609.02246 (stored S-2026-11-18-007),
 §5.5 — "canary cases … no honest agent can pass, so that a perfect score is itself
 evidence of cheating". Longrun's promotion gate is deterministic + held-out-sealed
-(`util/selfevolve.promote`, `plan/heldout.py`) but had NO positive control: nothing
+(`util/skills_miner.promote`, `plan/heldout.py`) but had NO positive control: nothing
 proved the gate would reject a cheater (a candidate that reads the answer key, or a
 silent parser fallback that lifts the metric).
 
@@ -16,7 +16,7 @@ Contract pinned here:
   C5 a declared canary missing from the results is `unbound`.
   C6 `plan.heldout.gate` refuses (green False, reason `canary_tripped`) when the
      canary passes in the suite's output.
-  C7 `util.selfevolve.promote` refuses a proposal whose held-out gate tripped on
+  C7 `util.skills_miner.promote` refuses a proposal whose held-out gate tripped on
      the canary (the error names the canary).
 
 Deterministic: temp dirs; the held-out suite is a 1-line script; no model.
@@ -107,7 +107,7 @@ check("C6 heldout.gate refuses when the canary passes", _c6_ok, _c6_detail)
 _c7_ok, _c7_detail = False, "heldout/selfevolve not importable: %r" % (IMPORT_ERR,)
 if heldout is not None and canary is not None:
     try:
-        from longrun.util import selfevolve  # noqa: E402
+        from longrun.util import skills_miner as selfevolve  # noqa: E402
     except Exception as e:  # noqa: BLE001
         _c7_detail = "import: %r" % (e,)
     else:

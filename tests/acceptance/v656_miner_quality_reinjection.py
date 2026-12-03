@@ -60,7 +60,7 @@ def _read(p):
 
 
 # ---- A: miner quality bar ----------------------------------------------------
-from longrun.util import selfevolve as E  # noqa: E402
+from longrun.util import skills_miner as E  # noqa: E402
 
 check("A1 the DEFAULTS min_len is 3 (a 2-tool pair is not a skill)",
       E.DEFAULTS.get("min_len") == 3, repr(E.DEFAULTS))

@@ -31,7 +31,7 @@ os.environ["LONGRUN_AGENTS_FILE"] = os.path.join(TMP, "agents.json")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.util import runtree as RT  # noqa: E402
-from longrun.util import selfevolve as SE  # noqa: E402
+from longrun.util import skills_miner as SE  # noqa: E402
 from longrun.memory import stores  # noqa: E402
 
 results = []
@@ -177,7 +177,7 @@ check("G2 the CLI verb exists and calls it",
       and 'elif args.action in ("history", "graph", "tree"):' in FORGE, "forge")
 check("G3 the CLI documents the verb", "sessions tree [ID]" in FORGE and "sessions tree" in DOC, "docs")
 check("G4 the failure class has ONE owner (no second normalizer)",
-      "def error_class(" in open(os.path.join(REPO, "src/longrun/util/selfevolve.py"),
+      "def error_class(" in open(os.path.join(REPO, "src/longrun/util/skills_miner.py"),
                                  encoding="utf-8").read()
       and "_error_class" not in open(os.path.join(REPO, "src/longrun/util/runtree.py"),
                                      encoding="utf-8").read(), "selfevolve")

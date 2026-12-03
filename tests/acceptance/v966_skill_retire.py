@@ -62,7 +62,7 @@ young_dir = skill("created", "young-never-opened",
 from longrun.memory import attribution  # noqa: E402
 from longrun.memory import skills as S  # noqa: E402
 from longrun.tools import tools as T  # noqa: E402
-from longrun.util import selfevolve  # noqa: E402
+from longrun.util import skills_miner as selfevolve  # noqa: E402
 
 attribution.note(["skill:old-but-opened"], ["skill:old-but-opened"])
 

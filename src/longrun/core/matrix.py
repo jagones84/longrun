@@ -1978,7 +1978,7 @@ def promote_to_nucleous(kind, name, repo_root=None):
             src_sdir = os.path.dirname(src_path)
             dst_pdir = os.path.join(root, "skills", "created", nm)
             from longrun.memory import skills as skills_mod
-            # One installer for skills/created (util.selfevolve uses the same one):
+            # One installer for skills/created (util.skills_miner uses the same one):
             # graduation never clobbers an existing skill, and the runtime copy is
             # removed only after the install is confirmed.
             moved = skills_mod.install_skill_dir(src_sdir, dst_pdir)

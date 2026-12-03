@@ -26,7 +26,7 @@ for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR", "DB"):
     os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k.lower())
 sys.path.insert(0, os.path.join(REPO, "src"))
 
-from longrun.util import selfevolve as SE  # noqa: E402
+from longrun.util import skills_miner as SE  # noqa: E402
 
 results = []
 
@@ -89,7 +89,7 @@ check("D1 a draft with an unreplayable step is swept",
 check("D2 a replayable draft survives", left == ["fs.read-fs.edit-shell"], left)
 check("D3 the policy is the same predicate the miner uses",
       "not all(_dispatchable(" in open(os.path.join(
-          REPO, "src", "longrun", "util", "selfevolve.py"), encoding="utf-8").read(), "")
+          REPO, "src", "longrun", "util", "skills_miner.py"), encoding="utf-8").read(), "")
 
 print("\n---\nv716: %d/%d PASS" % (sum(results), len(results)))
 shutil.rmtree(TMP, ignore_errors=True)

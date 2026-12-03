@@ -45,7 +45,7 @@ for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "MATRIX_DOT", "MATRIX_SRC",
     os.environ["LONGRUN_" + _k] = os.path.join(tmp, _k)
 
 from longrun.tools import registry              # noqa: E402
-from longrun.util import selfevolve as SE       # noqa: E402
+from longrun.util import skills_miner as SE       # noqa: E402
 
 registry._external_tools = lambda: {}           # never start an MCP client in a test
 

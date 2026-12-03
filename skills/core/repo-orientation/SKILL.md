@@ -57,7 +57,7 @@ To answer "what can it do", map the feature to its source (all under `src/longru
 - **Model routing** (local + cloud, OpenAI-compatible) → `providers.py`, `routing.py`.
 - **Knowledge** (memory, skills, rules, roles, checkpoints) → `memory.py`, `skills.py`, `rules.py`, `roles.py`, `checkpoints.py`.
 - **Interop** (bidirectional MCP, ACP) → `mcp.py`, `mcp_client.py`, `mcp_server.py`, `acp.py`.
-- **Self-improvement** → `selfevolve.py`, `improve.py`, `meta.py`.
+- **Self-improvement** → `skills_miner.py`, `improve.py`, `meta.py`.
 - **Interfaces**: WebUI `webui/index.html`, Orbit `src/longrun/orbit/`, CLI `forge.py`.
 - **State** (the data home, `~/.longrun/data` by default; never in the checkout): sessions, task graphs, runs, edits, memory, checkpoints, `events.db`.
 
