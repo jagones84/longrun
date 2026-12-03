@@ -1154,12 +1154,13 @@ _LEGACY_SCHEMAS = {
                         "operator switch `approvals.allow_nucleous_write`; `master` is "
                         "operator-only; push is LOCAL unless the operator set their own fork. "
                         "Actions: status | prepare | create | list | diff | commit | review | "
-                        "merge | abandon | rollback."),
+                        "merge | abandon | rollback | failure | ack-failure."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
                        "enum": ["status", "prepare", "create", "list", "diff", "commit",
-                                "review", "merge", "abandon", "rollback"],
+                                "review", "merge", "abandon", "rollback",
+                                "failure", "ack-failure"],
                        "default": "status"},
             "name": {"type": "string",
                      "description": "experiment name (letters, digits, ._-; the branch is evo/<name>)"},
@@ -1366,6 +1367,8 @@ _SUBTOOL_FIELDS = {
         "merge": ["name", "push"],
         "abandon": ["name"],
         "rollback": ["name"],
+        "failure": [],
+        "ack-failure": [],
     },
 }
 
@@ -1537,6 +1540,15 @@ _SUBTOOL_GUIDANCE = {
     "selfevolve.abandon": (
         "Remove an experiment's worktree and branch; its tags stay as a record. A tree "
         "mutation, gated by the same operator switch."
+    ),
+    "selfevolve.failure": (
+        "Read the last self-evolution boot FAILURE the watchdog rolled back: the failed "
+        "commit, the preserved `evo/watchdog-failed-<ts>` tag and the unit's own error "
+        "text. Empty when the last boot was healthy."
+    ),
+    "selfevolve.ack-failure": (
+        "Clear the boot-failure record once the root cause is fixed and the fix booted. "
+        "Until then every turn carries the failure block."
     ),
     "skills.search": (
         "Find skills by keyword. Use the returned exact skill name with "
