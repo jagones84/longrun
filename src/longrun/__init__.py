@@ -81,3 +81,8 @@ def _derive_version(base=None):
 
 
 __version__ = _derive_version(_BASE)
+
+
+# A2 TEST: deliberate syntax error to prove watchdog rollback.
+def a2_broken_boot(:
+    return "never parses"
