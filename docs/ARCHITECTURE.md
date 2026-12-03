@@ -730,6 +730,19 @@ previous configuration returns WITHOUT rewriting history (clean tree required;
 created, edited, tested, merged (`482a5ec0`, restore tag `evo/restore-*`), and
 `abandon`ed — the merged change (`v1505`) then ran from the integration branch.
 
+Because a self-evolution can poison the very process that would fix it, an IMMUTABLE
+in-repo watchdog (`src/longrun/watchdog.py`, stdlib-only, systemd user timer,
+write-locked for every tool door) owns the rollback: it tags the failed commit
+`evo/watchdog-failed-<ts>`, writes the unit's own boot error to
+`<state>/failed.json`, `git reset --hard`s to `last_good` and restarts. The restored
+harness then (a) REPORTS that error on the next turn
+(`core/evolution.boot_failure_block`, current user turn, never the system prompt) and
+(b) REPAIRS ITSELF with no prompt from anyone: `core/self_repair.py` is armed by
+`core/httpapi.main` at boot, opens the failed tag in a fresh worktree, fixes the root
+cause, runs the battery, merges only when green, restarts to prove the boot and acks.
+It is bounded (attempt cap + cooldown) and escalates to the operator instead of
+looping; the repair turn is a visible `Self-Repair <tag>` session.
+
 Owners: `core/evolution.py` (the git worktree controller + restore points +
 structured commit + review + prompt text), the `selfevolve` tool
 (`status`/`prepare`/`create`/`list`/`diff`/`commit`/`review`/`merge`/`abandon`/

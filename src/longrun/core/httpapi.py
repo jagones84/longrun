@@ -4539,6 +4539,15 @@ def main():
         except (ValueError, OSError):  # not the main thread — keep the default
             pass
     try:
+        # RSI.md §5 (operator, 2026-12-03: *"the HARNESS must fix itself"*): after a
+        # rolled-back evolution the RESTORED harness starts the repair by itself — one
+        # bounded, visible turn. A no-op when there is no failure record or the switch
+        # is off; a failure here must never block the boot.
+        from longrun.core import self_repair as _self_repair
+        _self_repair.start_async()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         server.serve_forever()
     finally:
         try:
