@@ -4873,6 +4873,12 @@ def _selfevolve(args, run_id):
         return evolution.abandon(a.get("name") or "")
     if action == "rollback":
         return evolution.rollback(a.get("name") or "")
+    if action in ("overlaps", "collisions"):
+        return evolution.overlaps()
+    if action in ("plan", "order"):
+        return evolution.plan()
+    if action == "rebase":
+        return evolution.rebase(a.get("name") or "")
     if action in ("failure", "boot-failure"):
         return {"ok": True, "failure": evolution.boot_failure()}
     if action in ("ack-failure", "ack_failure"):
