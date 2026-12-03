@@ -154,9 +154,13 @@ def brief(record, attempt=1, of=None, previous=False):
         "   `watchdog.py`; never touch `master`.\n"
         "3. `selfevolve` {\"action\":\"commit\",\"name\":\"%s\",\"summary\":\"...\",\"changes\":[\"...\"],\n"
         "   \"why\":\"...\"} then run the targeted battery INSIDE the worktree.\n"
-        "4. `selfevolve` {\"action\":\"merge\",\"name\":\"%s\"}, then `harness`\n"
-        "   {\"action\":\"restart\"} only when no other turn is running; verify `GET /` = 200.\n"
-        "5. `selfevolve` {\"action\":\"ack-failure\"} — the record MUST be gone.\n"
+        "4. `selfevolve` {\"action\":\"merge\",\"name\":\"%s\"} — only after the battery\n"
+        "   is green.\n"
+        "5. `selfevolve` {\"action\":\"ack-failure\"} — the record MUST be gone BEFORE the\n"
+        "   restart: a restart kills this process, nothing you do after it runs.\n"
+        "6. `harness` {\"action\":\"restart\"} only when no other turn is running; after\n"
+        "   boot `GET /` must be 200. If the restart fails, the watchdog records a NEW\n"
+        "   failure and the harness repairs that one the same way.\n"
         "Do not end the turn while the record exists: if something is impossible, say\n"
         "in one line WHICH step is blocked and why. Never merge a guess."
         % (attempt, of, head, good, tag, err or "(the unit produced no output)", prev,
@@ -168,11 +172,13 @@ def continue_text(record):
     """The continuation when a turn ends with the record still open (bounded)."""
     return (
         "[Self-repair — the record is STILL OPEN]\n"
-        "You have not finished: the failure record still exists (tag `%s`). Steps 4-5\n"
+        "You have not finished: the failure record still exists (tag `%s`). Steps 4-6\n"
         "are not done. Execute them NOW with real tool calls:\n"
         "  `selfevolve` {\"action\":\"merge\",\"name\":\"<your experiment name>\"}\n"
-        "  `harness` {\"action\":\"restart\"} — only when no other turn is running\n"
-        "  verify `GET /` = 200, then `selfevolve` {\"action\":\"ack-failure\"}\n"
+        "  `selfevolve` {\"action\":\"ack-failure\"} — BEFORE any restart: it kills this\n"
+        "  process, so nothing after it runs\n"
+        "  `harness` {\"action\":\"restart\"} — only when no other turn is running; after\n"
+        "  boot `GET /` must be 200\n"
         "Do not answer 'Done' until the record is gone; if a step is impossible, name\n"
         "it in one line." % str(record.get("tag"))
     )
