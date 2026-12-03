@@ -256,6 +256,114 @@ check("E3 it is a DAEMON thread (never keeps a stopped process alive)",
       "daemon=True" in open(os.path.join(REPO, "src", "longrun", "core",
                                         "self_repair.py"), encoding="utf-8").read())
 
+# --- F: the harness finishes the MECHANICAL steps ---------------------------
+# Live 2026-12-03 21:45: the model committed the fix + a regression test, then
+# answered "Done." with merge/ack/restart undone. The judgment is the model's;
+# the mechanics are the harness's — but only on verifiable facts.
+from longrun.core import inflight as _inflight          # noqa: E402
+from longrun.core import restart as _restart            # noqa: E402
+
+_orig_f = (evo.list_experiments, evo._git, evo.merge, evo.ack_boot_failure,
+           _inflight.snapshot, _restart.schedule_restart)
+try:
+    state = {"acks": 0, "restarts": [], "merges": [], "busy": {}}
+
+    def _fake_ack():
+        state["acks"] += 1
+        return {"ok": True, "cleared": "failed.json"}
+
+    def _fake_restart(session_id=None, reason="", **_kw):
+        state["restarts"].append({"session_id": session_id, "reason": reason})
+        return {"ok": True}
+
+    def _experiment(name, base, branch=None):
+        return {"name": name, "branch": branch or ("evo/" + name), "base": base}
+
+    def _git_answering(diff_ok, ancestor_ok):
+        def _g(argv, **_kw):
+            if argv[:2] == ["diff", "--quiet"]:
+                return {"ok": diff_ok, "out": "", "err": ""}
+            if argv[:2] == ["merge-base", "--is-ancestor"]:
+                return {"ok": ancestor_ok, "out": "", "err": ""}
+            return {"ok": False, "out": "", "err": "unexpected git call %r" % (argv,)}
+        return _g
+
+    evo.ack_boot_failure = _fake_ack
+    _inflight.snapshot = lambda: state["busy"]
+    _restart.schedule_restart = _fake_restart
+
+    # F1 a pure revert: the integration branch already holds that tree
+    evo.list_experiments = lambda: [_experiment("r1", REC["head"][:10])]
+    evo._git = _git_answering(diff_ok=True, ancestor_ok=False)
+    out = sr._settle(dict(REC))
+    check("F1 a pure revert is closed as such (nothing to merge, no restart)",
+          out and out.get("reason") == "pure-revert" and not out.get("restart")
+          and out.get("experiment") == "r1", out)
+
+    # F2 the model merged but forgot the ack: close it and prove the boot
+    evo._git = _git_answering(diff_ok=False, ancestor_ok=True)
+    out = sr._settle(dict(REC))
+    check("F2 an already-merged experiment is acked and restarted",
+          out and out.get("reason") == "already-merged" and out.get("restart"),
+          out)
+    check("F2b the restart carries NO session (no continuation turn is spawned)",
+          state["restarts"] and state["restarts"][-1]["session_id"] == "",
+          state["restarts"][-1:] if state["restarts"] else [])
+
+    # F3 an experiment from ANOTHER failure can never close this record
+    evo.list_experiments = lambda: [_experiment("unrelated", "ffffffff")]
+    evo._git = _git_answering(diff_ok=True, ancestor_ok=True)
+    check("F3 an unrelated experiment never closes the record",
+          sr._settle(dict(REC)) is None)
+
+    # F4 under a running turn: never merge/restart
+    evo.list_experiments = lambda: [_experiment("r1", REC["head"][:10])]
+    state["busy"] = {"some-sid": True}
+    check("F4 nothing is settled while another turn is in flight",
+          sr._settle(dict(REC)) is None)
+    state["busy"] = {}
+
+    # F5 the experiment passes merge's own guards: the harness lands it
+    def _fake_merge(name, push=False):
+        state["merges"].append(name)
+        return {"ok": True, "merge_commit": "abc123def456"}
+    evo.merge = _fake_merge
+    evo._git = _git_answering(diff_ok=False, ancestor_ok=False)
+    out = sr._settle(dict(REC))
+    check("F5 a mergeable experiment is merged, acked and restarted BY THE HARNESS",
+          out and out.get("reason") == "merged-by-harness"
+          and out.get("merge_commit") == "abc123def456" and out.get("restart")
+          and state["merges"][-1:] == ["r1"], out)
+
+    # F6 the boot hook settles BEFORE spending a model turn — even at the cap
+    holder6 = {"launches": 0}
+
+    def _boom_launch(*_a, **_k):
+        holder6["launches"] += 1
+        raise AssertionError("a mechanically closable record must not spend a turn")
+
+    _orig_bf6, _orig_en6 = evo.boot_failure, evo.enabled
+    evo.boot_failure = lambda: dict(REC)
+    evo.enabled = lambda: True
+    evo.list_experiments = lambda: [_experiment("r1", REC["head"][:10])]
+    evo._git = _git_answering(diff_ok=True, ancestor_ok=False)
+    _orig_state6 = sr._state_path
+    try:
+        sr._state_path = lambda: os.path.join(STATE, sr.STATE_NAME)
+        sr.save_state({"attempts": sr.MAX_ATTEMPTS, "last_ts": time.time(),
+                       "tag": REC["tag"]})
+        out6 = sr.start(delay=0, launch=_boom_launch)
+        check("F6 the boot hook closes a settled record before any model turn",
+              holder6["launches"] == 0 and out6.get("settled", {}).get("reason")
+              == "pure-revert", out6)
+    finally:
+        sr._state_path = _orig_state6
+        evo.boot_failure, evo.enabled = _orig_bf6, _orig_en6
+        sr.save_state({})
+finally:
+    (evo.list_experiments, evo._git, evo.merge, evo.ack_boot_failure,
+     _inflight.snapshot, _restart.schedule_restart) = _orig_f
+
 print("\n---")
 print("v1516: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
