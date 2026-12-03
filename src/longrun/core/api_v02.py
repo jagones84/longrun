@@ -5824,7 +5824,22 @@ def _git_target(session_id, repo=None):
         inside = bool(ws_real) and (real_root == ws_real
                                     or real_root.startswith(ws_real + os.sep)
                                     or ws_real.startswith(real_root + os.sep))
-        if not real_root or real_root != want or not (inside or real_root == fb_real):
+        # 2026-12-03 (operator, TRAE as the reference): a LINKED worktree of a fenced
+        # repository is a valid target. It lives outside the workspace by design (the
+        # evolution root), so the ancestry test above cannot admit it — and the panel
+        # needs it, because a branch held by a worktree cannot be checked out in the
+        # main tree at all. The allow-set is git's OWN list for a repository already
+        # in the fence: a path is admitted only when `git worktree list` names it, so
+        # this widens the fence to worktrees OF THIS WORKSPACE, never to an arbitrary
+        # path the browser supplies.
+        wt_ok = False
+        if real_root != want or not (inside or real_root == fb_real):
+            for base in (ws_real, fb_real):
+                if base and want in repogit.worktree_paths(base):
+                    wt_ok = True
+                    break
+        if not wt_ok and (not real_root or real_root != want
+                          or not (inside or real_root == fb_real)):
             return {"ok": False, "is_repo": False, "target": "refused",
                     "workspace": str(ws or ""),
                     "error": "repository outside the session workspace: %s" % repo}
