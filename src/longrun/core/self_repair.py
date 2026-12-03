@@ -37,6 +37,10 @@ START_DELAY_S = float(os.environ.get("LONGRUN_REPAIR_DELAY", "12") or 12)
 #: A turn that ends WITHOUT closing the record gets the next bounded attempt after
 #: this pause (a diagnosis is not a repair — RSI.md §5).
 RETRY_DELAY_S = float(os.environ.get("LONGRUN_REPAIR_RETRY", "45") or 45)
+#: Turns INSIDE one attempt: the model may end a turn with "Done." while steps 4-5
+#: are undone (measured live 2026-12-03 21:24). The harness continues the SAME
+#: session with an explicit "the record is STILL OPEN" until it closes it (bounded).
+REPAIR_TURNS = int(os.environ.get("LONGRUN_REPAIR_TURNS", "3") or 3)
 
 STATE_NAME = "repair_state.json"
 
@@ -160,8 +164,22 @@ def brief(record, attempt=1, of=None, previous=False):
     )
 
 
-def _launch(record, text, attempt=1):
-    """Create the visible repair session and run ONE turn (blocking, in-thread)."""
+def continue_text(record):
+    """The continuation when a turn ends with the record still open (bounded)."""
+    return (
+        "[Self-repair — the record is STILL OPEN]\n"
+        "You have not finished: the failure record still exists (tag `%s`). Steps 4-5\n"
+        "are not done. Execute them NOW with real tool calls:\n"
+        "  `selfevolve` {\"action\":\"merge\",\"name\":\"<your experiment name>\"}\n"
+        "  `harness` {\"action\":\"restart\"} — only when no other turn is running\n"
+        "  verify `GET /` = 200, then `selfevolve` {\"action\":\"ack-failure\"}\n"
+        "Do not answer 'Done' until the record is gone; if a step is impossible, name\n"
+        "it in one line." % str(record.get("tag"))
+    )
+
+
+def _launch(record, text, attempt=1, chat=None):
+    """Create the visible repair session and run the bounded turns (in-thread)."""
     from longrun.agent import agent as _agent
     from longrun.core import evolution
     from longrun.memory.stores import get_or_create_session
@@ -171,8 +189,13 @@ def _launch(record, text, attempt=1):
     from longrun.core.events import publish
     publish("evo.self_repair.turn", session=sess["id"], tag=record.get("tag"),
             attempt=attempt)
-    _agent.chat_once(sess, text, model=_agent.default_model(),
-                     on_delta=lambda *a, **k: None, on_event=lambda *a, **k: None)
+    run = chat or _agent.chat_once
+    for i in range(max(1, REPAIR_TURNS)):
+        run(sess, text if i == 0 else continue_text(record),
+            model=_agent.default_model(),
+            on_delta=lambda *a, **k: None, on_event=lambda *a, **k: None)
+        if not evolution.boot_failure():
+            break
     return sess["id"]
 
 
