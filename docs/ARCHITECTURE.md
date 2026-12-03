@@ -942,11 +942,15 @@ Re-rankers are ordinary entries in `config/providers.yaml` flagged `rerank: true
 
 ## Web search, and how a turn shows its work (2026-11-16)
 
-The public-internet tool is `web` with two actions: `web.search` runs one query **or 2–4 `queries`
+The public-internet tool is `web` with THREE actions: `web.search` runs one query **or 2–4 `queries`
 in one call** (parallel fan-out capped at 4 workers, URL de-duplication by host+path, `max_total`
 15, 25 s wall clock, `partial` when the clock cuts a query) and `web.fetch` reads one URL or up to
 five. Both accept `days`, `include_domains`/`exclude_domains`, `search_depth` (Tavily) and a 16 KB
-fetch default (`tools.py:_web_search_many`, `_web_open`). The provider chain stays
+fetch default (`tools.py:_web_search_many`, `_web_open`). `web.deep_search` is DEEP WEB RESEARCH for
+a broad question — it reuses the `research` executor (`tools.py:_web_deep_search` →
+`longrun/research/research.py:run`): depth `shallow`/`medium`/`deep` = 1/2/3 rounds of search, each
+page read and imported into a knowledge notebook, then a **cited summary** from the research model;
+the agent gets the sources and the summary back. The provider chain stays
 Tavily → Brave → DuckDuckGo → Bing, but each miss is now **named** with its reason
 (`tavily(missing TAVILY_API_KEY)`), because a swallowed key used to look exactly like "no results".
 

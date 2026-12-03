@@ -256,6 +256,10 @@ def run(query, notebook="default", depth="shallow", n=5, max_rounds=4,
                                "chunks": tres.get("chunks", 0),
                                "source_id": tres.get("source_id")})
     _emit({"type": "summary", "text": summary})
+    # 2026-12-03: the summary is a RESULT, not only a log event — the agent tool
+    # `web.deep_search` returns it to the model, and the API caller can read it
+    # without replaying `log`.
+    out["summary"] = summary
     out["ok"] = True
     _emit({"type": "done", "rounds": out["rounds"], "sources_added": out["sources_added"]})
     try:
