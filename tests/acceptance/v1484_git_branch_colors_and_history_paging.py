@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""v1484 — Source Control: a branch has its OWN colour, and the history is pageable.
+"""v1484 — Source Control: distinct lane colours, and the history is pageable.
 
 Two operator questions (2026-12-02): *"why the branch in the source control doesn't
 have different colours? depending on which branch maybe? high contrast colours"* and
 *"why the history is limited to a maximum? and if the user wants to load more in the
-webui?"*.
+webui?"*. Then (2026-12-04, live graph): *"sono colori troppo simili! se non uguali
+proprio"* — colouring a lane by its BRANCH NAME painted the whole main history one
+hue and repeated it on anonymous merge lanes; a lane now takes its COLUMN's slot.
 
 Pinned here:
-  * `_gitHue` derives a STABLE hue from the branch NAME (so `master` and
-    `Experimental-Refactor` never trade colours between two renders) out of the six
-    semantic tokens every theme defines — no invented colour;
+  * `_gitHue` derives a STABLE hue from the branch NAME (the branch picker's dot)
+    out of the six dedicated `--br0..5` tokens every theme defines (`--br0..5` are
+    vivid on the dark themes, deepened on the light ones — 2026-12-04, operator
+    asked for Trae-like contrast);
   * `_gitRefName` makes a remote twin (`origin/main`) hash like its local branch and
     `_gitRefBranch` ignores tags (`tag: v1.0` is a release, not a branch);
-  * the ref chips, the commit dot and the branch picker all carry `br-<hue>`;
+  * the graph lanes, the commit dot and its ref chips all carry the LANE's slot
+    (`br-<column>`), and the palette has as many hues as lanes, so two lines drawn
+    at the same time never share a colour;
   * `repogit.log(skip=)` walks older commits and answers an EXACT `more`;
   * `api_v02.git_log` passes `skip`; the panel draws `_GIT_PAGE` rows and offers the
     next page through `gitLoadMore` / `[data-git-more]`.
@@ -62,11 +67,21 @@ check("ui: `_gitRefName` strips `HEAD ->` and the remote prefix",
       and '.replace(/^HEAD -> /, "").replace(/^(?:origin|upstream)\\//, "")' in UI)
 check("ui: `_gitRefBranch` refuses tags (`tag: v1` is not a branch)",
       "function _gitRefBranch(refs)" in UI and '!/^tag: /.test(n)' in UI)
-# The palette is the SIX semantic tokens every theme defines — no new colour, so the
-# nine themes hold (sand/celestial are light: invented hues would fail AA there).
-check("css: the six branch hues are the theme's own semantic tokens",
-      all((".br-%d { --brc: var(--%s); }" % (i, tok)) in UI
-          for i, tok in enumerate(("acc", "acc2", "ok", "info", "warn", "err"))))
+# 2026-12-04 (operator: "colori migliori con più contrasto? vedi Trae"): the six hues
+# are a DEDICATED palette (`--br0..5`), not the muted semantic tokens — the old
+# `--acc/--acc2/--ok/--info/--warn/--err` lanes read washed out on the dark themes.
+# The three light themes re-point the same six hues in ONE rule so AA still holds.
+check("css: the six branch hues are the dedicated `--br0..5` palette",
+      all((".br-%d { --brc: var(--br%d); }" % (i, i)) in UI for i in range(6))
+      and all((".gl-%d { stroke: var(--br%d); }" % (i, i)) in UI for i in range(6))
+      and all((".gd-%d { fill: var(--br%d); }" % (i, i)) in UI for i in range(6)))
+check("css: the default palette lives on `:root`",
+      all(("--br%d: #" % i) in UI for i in range(6)))
+check("css: the three light themes re-point all six hues in ONE rule",
+      'html[data-theme="sand"], html[data-theme="celestial"], html[data-theme="sakura"] {'
+      in UI
+      and all(("--br%d: #" % i) in UI[UI.index("celestial\"]") :]
+              for i in range(6)))
 check("css: a ref chip and the branch picker READ `--brc`",
       ".gitsc .gitref.brc, #gitTip .gitref.brc { color: var(--brc);" in UI
       and ".gitsc .git-branch.brc" in UI)
@@ -75,29 +90,33 @@ check("css: the tag keeps the panel accent (no `brc` class on a tag)",
       or '/^tag: /.test(name) ? ""' in UI)
 # 2026-12-02 (operator, live graph: *"i colori dei rami non sono uniformi, sul ramo
 # non partono dal pallino dello stesso colore"*): TRAE's rule — a dot takes the
-# colour of the LINE it sits on, always. The old code let a dot take its own ref's
-# hue (`dotOwn`) while the lane above it carried a DIFFERENT branch's hue, which is
-# precisely the dot/line mismatch the operator reported.
+# colour of the LINE it sits on, always. 2026-12-04 (operator: *"sono colori troppo
+# simili! se non uguali proprio"*): the lane is coloured by its COLUMN, not by the
+# BRANCH NAME — the name rule painted the whole main history one hue and repeated it
+# on anonymous merge lanes. Columns are handed out in order, max lanes == palette
+# size, so two lanes on screen can never share a colour.
 _graph = UI[UI.index("function _gitGraphRow"):UI.index("function _gitCommitRow")]
 check("ui: the dot takes the colour of its own lane (never a second `dotOwn` hue)",
-      "const dotCol = laneHue(row.lane) >= 0 ? laneHue(row.lane) : col(row.lane);" in _graph
+      "const dotCol = col(row.lane);" in _graph
       and "dotOwn" not in _graph
+      and "laneHue" not in _graph
       and 'gd gd-\' + dotCol' in _graph)
 # A live column keeps ONE branch name for its whole length: an ancestor's ref must
 # not repaint a line mid-way (`parents[0] && !names[lane]`).
 check("ui: an ancestor ref does not rename a live column",
       "if (parents[0] && !names[lane]) names[lane] = refOf[parents[0]] || null;"
       in UI[UI.index("function _gitLanes"):UI.index("function _gitGraphRow")])
-# The lane LINES carry the branch hue too; a lane with no branch keeps its column's
-# slot (`laneCls`), so an anonymous ancestor line is still drawn and distinguishable.
-check("ui: the lane lines are coloured by the branch they carry",
-      "const laneHue = j => {" in _graph
-      and "return n ? _gitHue(_gitRefName(n)) : -1;" in _graph
-      and '"gl-" + (hue >= 0 ? hue : col(j))' in _graph
-      and "gl ' + laneCls(j)" in _graph)
-check("ui: every ref chip carries `brc br-<hue>`",
-      '" brc br-" + _gitHue(_gitRefName(name))' in _graph
-      and '_gitHue(_gitRefName(name))' in UI)
+# The lane LINES are coloured by their column slot, the Git Graph/Trae reading: the
+# six palette hues are handed out in column order so concurrent lanes never collide.
+check("ui: the lane lines are coloured by their COLUMN, never two equal on screen",
+      'const laneCls = j => "gl-" + col(j);' in _graph
+      and "gl ' + laneCls(j)" in _graph
+      and "const col = j => Math.min(j, _GIT_COLORS - 1);" in _graph
+      and "const width = Math.max(1, Math.min(maxLanes, seen + 1));"
+      in UI[UI.index("function _gitLanes"):UI.index("function _gitGraphRow")])
+check("ui: a ref chip takes ITS row's lane hue (`brc br-<lane>`)",
+      '" brc br-" + col(row.lane)' in _graph
+      and '_gitHue(_gitRefName(name))' not in _graph)
 
 # --- 2. the page is bounded, the HISTORY is not -------------------------------
 check("ui: one page constant, used by the first fetch AND the next page",
