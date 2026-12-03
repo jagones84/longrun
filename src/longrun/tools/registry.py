@@ -3459,9 +3459,12 @@ def session_plan_locked(sid):
 #: Tools offered NATIVELY to a model (OpenAI `tools=`) — highest-frequency first, so a
 #: cap keeps the ones an agent calls constantly. The long tail stays reachable on the
 #: text path (`self.tools {query}` + the JSON envelope), which is why a cap is safe.
+#: NOTE: `todo.write`/`todo.update`/`todo.replan` do NOT belong here — they are HARNESS
+#: ACTIONS applied by the agent loop, not registry tools, so listing them here offered
+#: nothing (they were filtered out) while mis-describing them; `diag.tools_report`
+#: answers their real shape instead (2026-12-04).
 _NATIVE_PRIORITY = (
     "fs.read", "fs.write", "fs.edit", "shell.exec", "python.run", "self.tools",
-    "todo.write", "todo.update", "todo.replan",
     "grep.search", "glob.list", "fs.list", "web.search", "web.fetch",
     "web.deep_search",
     "memory.recall", "memory.core", "skills.search", "skills.read",
