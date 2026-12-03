@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""v1522 — Source Control: compare two worktrees (GitLens' two-step compare).
+
+Operator (2026-12-04): *"perché doppia checkbox nei nomi repositories worktree? no
+ne basta una? perché non c'è la possibilità di fare compare tra diversi worktree?
+vedi come le altre harness IDE GitLens lo implementano nel dettaglio e fixa in
+worktree"*.
+
+Pinned here:
+  * `repogit.compare(a, b)` diffs the TIPS of two checkouts of ONE git dir
+    (worktrees share their object database); two unrelated repositories are
+    refused with the reason, and identical tips answer an empty list;
+  * `repogit.diff(..., a=, b=)` answers ONE file between the two commits, and a
+    revision that looks like an option is refused before git runs;
+  * `GET /api/git/compare` and `GET /api/git/diff?a=&b=` exist; both paths pass
+    the SAME workspace fence as every other panel read;
+  * the repository row paints ONE state (the checkbox) — the second ▣/▢ glyph is
+    gone — and carries the compare control (`data-git-cmp`, the ⇄ glyph);
+  * the panel renders a `Compare` section (two tips, one row per file, ✕ to
+    close), and a row opens the diff through the `a`/`b` reading.
+
+Deterministic, no server, no network.
+Run: python3 tests/acceptance/v1522_git_worktree_compare.py
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="sf-v1522-")
+for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
+    os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
+for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR"):
+    os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
+os.makedirs(os.environ["LONGRUN_DATA_DIR"], exist_ok=True)
+sys.path.insert(0, os.path.join(REPO, "src"))
+
+from longrun.core import repogit as G          # noqa: E402
+from longrun.core import api_v02 as A          # noqa: E402
+
+UI = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+API_SRC = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
+               encoding="utf-8").read()
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
+
+
+def sh(*argv, cwd):
+    return subprocess.run(["git"] + list(argv), cwd=cwd, capture_output=True, text=True)
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def mkrepo(path):
+    os.makedirs(path, exist_ok=True)
+    sh("init", "-q", "-b", "main", cwd=path)
+    sh("config", "user.email", "v1522@example.com", cwd=path)
+    sh("config", "user.name", "v1522", cwd=path)
+    sh("config", "commit.gpgsign", "false", cwd=path)
+    write(os.path.join(path, "a.txt"), "one\n")
+    sh("add", "-A", cwd=path)
+    sh("commit", "-qm", "base", cwd=path)
+    return path
+
+
+# --- 1. two worktrees of ONE repository, each on its own branch ---------------
+WS = mkrepo(os.path.join(TMP, "ws"))
+wt1 = os.path.join(TMP, "wt1")
+wt2 = os.path.join(TMP, "wt2")
+sh("worktree", "add", "-q", "-b", "feature1", wt1, cwd=WS)
+sh("worktree", "add", "-q", "-b", "feature2", wt2, cwd=WS)
+write(os.path.join(wt1, "a.txt"), "one\nfeature\n")
+write(os.path.join(wt1, "b.txt"), "new\n")
+sh("add", "-A", cwd=wt1)
+sh("commit", "-qm", "feature one", cwd=wt1)
+write(os.path.join(wt2, "a.txt"), "one\ntwo\n")
+sh("add", "-A", cwd=wt2)
+sh("commit", "-qm", "feature two", cwd=wt2)
+
+cmp_ = G.compare(wt1, wt2)
+files = {f["path"]: f for f in (cmp_.get("files") or [])}
+check("compare: the two worktrees answer ok with both tips named",
+      cmp_.get("ok") is True
+      and (cmp_.get("a") or {}).get("branch") == "feature1"
+      and (cmp_.get("b") or {}).get("branch") == "feature2",
+      str(cmp_)[:200])
+check("compare: both tips carry a full commit id",
+      len((cmp_.get("a") or {}).get("sha") or "") == 40
+      and len((cmp_.get("b") or {}).get("sha") or "") == 40)
+check("compare: the changed file is listed with its status and counts",
+      files.get("a.txt", {}).get("status") == "M"
+      and files.get("a.txt", {}).get("add") == 1
+      and files.get("a.txt", {}).get("del") == 1, str(files.get("a.txt")))
+check("compare: a file only the FIRST tip has reads as a deletion A→B",
+      files.get("b.txt", {}).get("status") == "D"
+      and files.get("b.txt", {}).get("del") == 1, str(files.get("b.txt")))
+# A third worktree born from the SAME commit as the main checkout: identical tips
+# answer an empty list with ok True — "the two checkouts agree", not an error.
+wt3 = os.path.join(TMP, "wt3")
+sh("worktree", "add", "-q", "-b", "same-tip", wt3, cwd=WS)
+same = G.compare(WS, wt3)
+check("compare: identical tips answer an empty list, never an error",
+      same.get("ok") is True and same.get("files") == [], str(same)[:200])
+check("compare: the file list is bounded (`truncated` is part of the answer)",
+      "truncated" in G.compare(WS, wt1))
+
+# The main checkout is a checkout of the SAME git dir: it compares too.
+main_cmp = G.compare(WS, wt1)
+check("compare: the main checkout compares with its worktree",
+      main_cmp.get("ok") is True
+      and "b.txt" in {f["path"] for f in (main_cmp.get("files") or [])}, str(main_cmp)[:200])
+
+# Two UNRELATED repositories cannot be compared — a clear refusal, not a guess.
+other = mkrepo(os.path.join(TMP, "other"))
+bad = G.compare(wt1, other)
+check("compare: two unrelated repositories are refused with the reason",
+      bad.get("ok") is False and "same repository" in (bad.get("error") or ""),
+      str(bad)[:200])
+check("compare: the SAME path twice is refused",
+      G.compare(wt1, wt1).get("ok") is False)
+
+# --- 2. one file between the two tips ----------------------------------------
+ta, tb = G.tip(wt1), G.tip(wt2)
+one = G.diff(wt1, "a.txt", a=ta["sha"], b=tb["sha"])
+check("diff a/b: the file's rows compare tipA with tipB",
+      one.get("ok") is True
+      and any(r.get("l") == "feature" and r.get("r") == "two" for r in one.get("rows") or []),
+      str(one)[:200])
+check("diff a/b: an option-looking revision never reaches git",
+      G.diff(wt1, "a.txt", a="--upload-pack=x", b=tb["sha"]).get("ok") is False)
+check("diff a/b: a missing path is an error, not an empty diff",
+      G.diff(wt1, None, a=ta["sha"], b=tb["sha"]).get("ok") is False)
+check("tip: names the branch and the commit of a checkout",
+      ta["branch"] == "feature1" and len(ta["sha"]) == 40, str(ta))
+
+# --- 3. the API handlers and the fence ---------------------------------------
+A._session_ws = lambda sid: (WS, None)
+ok_api = A.git_compare({"session": "s", "a": wt1, "b": wt2})
+check("api: the compare handler answers the two worktrees",
+      ok_api.get("ok") is True, str(ok_api)[:200])
+check("api: a path OUTSIDE the workspace is refused by the same fence",
+      A.git_compare({"session": "s", "a": wt1, "b": other}).get("ok") is False)
+check("api: /api/git/compare is routed, and /api/git/diff carries a/b",
+      '"/api/git/compare"' in API_SRC
+      and "a=(q.get(\"a\") or \"\").strip() or None" in API_SRC
+      and "b=(q.get(\"b\") or \"\").strip() or None" in API_SRC)
+
+# --- 4. the panel: ONE state per row, and the compare controls ---------------
+check("ui: the duplicate ▣/▢ state glyph is gone from the row",
+      "gitrepo-ic" not in UI and ">▣<" not in UI and ">▢<" not in UI)
+check("ui: every row carries the compare control (`data-git-cmp`, ⇄)",
+      "function _gitRepoCmpHtml(r)" in UI
+      and 'data-git-cmp="' in UI and ">⇄</button>" in UI)
+check("ui: the compare is GitLens' two-step pick, then the second click fetches",
+      "async function gitPickCompare(path)" in UI
+      and '"/api/git/compare?session="' in UI
+      and "GIT_STATE.cmp = path;" in UI)
+check("ui: the Compare section names both tips and lists the files",
+      '_gitSecHtml("compare"' in UI
+      and "function _gitCompareHtml(cmp)" in UI
+      and 'data-git-cdiff="' in UI
+      and 'data-git-cmp-clear="1"' in UI)
+check("ui: a compare row opens the diff through the a/b reading",
+      "gitShowDiff(row.dataset.gitCdiff, false, undefined," in UI
+      and 'cmp.a.sha, cmp.b.sha' in UI
+      and '+ (a && b ? "&a=" + encodeURIComponent(a)' in UI)
+
+# --- 5. the inline script still parses (one JS syntax error freezes the panel) --
+if shutil.which("node"):
+    js = r"""
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+const parts = [];
+let i = 0;
+while (true) {
+  const s = src.indexOf("<script", i);
+  if (s < 0) break;
+  const e = src.indexOf(">", s);
+  if (e < 0) break;
+  const c = src.indexOf("</script>", e);
+  if (c < 0) break;
+  if (src.slice(s, e + 1).indexOf("src=") < 0) parts.push(src.slice(e + 1, c));
+  i = c + 9;
+}
+if (!parts.length) { console.log("no inline script"); process.exit(1); }
+parts.forEach(p => new Function(p));
+console.log("parsed");
+"""
+    jf = os.path.join(TMP, "parse.js")
+    write(jf, js)
+    p = subprocess.run(["node", jf, os.path.join(REPO, "webui", "index.html")],
+                       capture_output=True, text=True, timeout=60)
+    check("js: the inline script parses", p.stdout.strip() == "parsed",
+          (p.stderr or p.stdout)[:200])
+else:
+    print("SKIP js: node is not installed")
+
+failed = [i for i, ok in enumerate(results) if not ok]
+print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
+sys.exit(1 if failed else 0)

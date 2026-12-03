@@ -3172,6 +3172,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_status(qs))
         if path == "/api/git/diff":  # Source Control: one file (or one commit)
             return _r(handler, 200, git_diff(qs))
+        if path == "/api/git/compare":  # Source Control: two worktrees, tip to tip
+            return _r(handler, 200, git_compare(qs))
         if path == "/api/git/log":  # Source Control: the history window
             return _r(handler, 200, git_log(qs))
         if path == "/api/git/branches":  # Source Control: the branch picker
@@ -5882,7 +5884,12 @@ def git_status(qs=None) -> dict:
 
 
 def git_diff(qs=None) -> dict:
-    """GET /api/git/diff?session=&repo=&path=&staged=&sha= — one file, or one commit."""
+    """GET /api/git/diff?session=&repo=&path=&staged=&sha=[&a=&b=] — one file.
+
+    `a`/`b` compare one file between TWO checkouts of the same repository (the
+    Compare section's rows); `sha` shows what one commit changed; without either
+    the answer is the working tree against the index.
+    """
     from longrun.core import repogit
     q = qs or {}
     target = _git_target(q.get("session"), q.get("repo"))
@@ -5890,7 +5897,28 @@ def git_diff(qs=None) -> dict:
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     return repogit.diff(target["root"], path=q.get("path") or None,
                         staged=str(q.get("staged") or "").lower() in ("1", "true", "yes"),
-                        sha=(q.get("sha") or "").strip() or None)
+                        sha=(q.get("sha") or "").strip() or None,
+                        a=(q.get("a") or "").strip() or None,
+                        b=(q.get("b") or "").strip() or None)
+
+
+def git_compare(qs=None) -> dict:
+    """GET /api/git/compare?session=&a=<path>&b=<path> — two checkouts, tip to tip.
+
+    Both paths pass the SAME fence every panel read uses (`_git_target`), so a
+    browser-supplied path outside the workspace — or outside git's own worktree
+    list — is refused. Two unrelated repositories answer `ok: False` with the
+    reason: only checkouts of ONE git dir can be compared.
+    """
+    from longrun.core import repogit
+    q = qs or {}
+    ta = _git_target(q.get("session"), q.get("a"))
+    tb = _git_target(q.get("session"), q.get("b"))
+    if not ta.get("is_repo"):
+        return {"ok": False, "error": ta.get("error") or "first checkout is not a repository"}
+    if not tb.get("is_repo"):
+        return {"ok": False, "error": tb.get("error") or "second checkout is not a repository"}
+    return repogit.compare(ta["root"], tb["root"])
 
 
 def git_log(qs=None) -> dict:

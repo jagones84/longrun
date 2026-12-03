@@ -34,6 +34,9 @@ _WT_HELD = re.compile(r"already (?:used by worktree|checked out) at '([^']+)'")
 #: The graph window. Bounded on purpose: the panel draws this many commits and
 #: says so, instead of claiming to render the whole DAG.
 MAX_LOG = 60
+#: A worktree comparison lists at most this many files; past it the answer says
+#: `truncated` instead of shipping an unbounded payload to the panel.
+MAX_COMPARE_FILES = 500
 #: A diff larger than this is answered with `truncated` and no rows.
 _MAX_TEXT = 2 * 1024 * 1024
 #: Context lines kept around a hunk when an unchanged run is collapsed. A run
@@ -197,6 +200,93 @@ def worktrees(repo):
 def worktree_paths(repo):
     """The realpaths of every linked worktree of `repo` — the fence's allow-set."""
     return {os.path.realpath(w["path"]) for w in worktrees(repo) if w.get("path")}
+
+
+# ------------------------------------------------------ comparing two checkouts
+# GitLens' "Select for Compare" → "Compare with Selected", applied to WORKTREES:
+# two checkouts of one repository share a single object database, so the diff is a
+# plain `git diff <tipA> <tipB>`. Two unrelated repositories cannot be compared —
+# they have different databases — and that answer is data, never a guess.
+
+def _rev(repo, rev):
+    """The commit a revision names, or None — option-looking input never runs."""
+    s = str(rev or "").strip()
+    if not s or s.startswith("-") or len(s) > 200:
+        return None
+    r = _run(repo, ["rev-parse", "--verify", "--quiet", s + "^{commit}"])
+    out = (r["out"] or "").strip()
+    return out if r["ok"] and out else None
+
+
+def git_common_dir(repo):
+    """The `.git` every checkout of one repository shares (worktrees included)."""
+    r = _run(repo, ["rev-parse", "--git-common-dir"])
+    p = (r["out"] or "").strip()
+    if not r["ok"] or not p:
+        return None
+    return os.path.realpath(os.path.join(repo, p))
+
+
+def tip(repo):
+    """The current branch and commit of a checkout — the labels a compare shows."""
+    r = _run(repo, ["symbolic-ref", "--quiet", "--short", "HEAD"])
+    branch = (r["out"] or "").strip() if r["ok"] else ""
+    return {"branch": branch, "sha": _rev(repo, "HEAD") or ""}
+
+
+def compare(repo_a, repo_b, limit=MAX_COMPARE_FILES):
+    """Two CHECKOUTS of one repository, diffed at their current tips.
+
+    The answer names both sides (`branch`, `sha`, `root`, `name`) and the files
+    that differ (`path`, `status`, `add`, `del`, `binary`), so the panel can draw
+    the list and ask for one file's rows through `diff(..., a=, b=)`. Identical
+    tips answer an empty list — the two checkouts agree.
+    """
+    a, b = os.path.realpath(str(repo_a or "")), os.path.realpath(str(repo_b or ""))
+    if not repo_a or not repo_b:
+        return {"ok": False, "error": "two checkouts are required"}
+    if a == b:
+        return {"ok": False, "error": "pick two DIFFERENT checkouts"}
+    da, db = git_common_dir(a), git_common_dir(b)
+    if not da or not db or da != db:
+        return {"ok": False,
+                "error": "not the same repository — comparing needs two worktrees "
+                         "of one git dir (or a worktree and its main checkout)"}
+    ta, tb = tip(a), tip(b)
+    if not ta["sha"] or not tb["sha"]:
+        return {"ok": False, "error": "a checkout has no commit yet"}
+    out = {"ok": True,
+           "a": dict(ta, root=a, name=os.path.basename(a.rstrip(os.sep))),
+           "b": dict(tb, root=b, name=os.path.basename(b.rstrip(os.sep))),
+           "files": [], "truncated": False}
+    if ta["sha"] == tb["sha"]:
+        return out
+    counts = _run(a, ["-c", "core.quotepath=false", "diff", "--numstat",
+                      "--no-renames", ta["sha"], tb["sha"]])
+    if not counts["ok"]:
+        return {"ok": False, "error": counts["err"] or "git diff failed"}
+    status = _run(a, ["-c", "core.quotepath=false", "diff", "--name-status",
+                      "--no-renames", ta["sha"], tb["sha"]])
+    letters = {}
+    if status["ok"]:
+        for line in status["out"].splitlines():
+            bits = line.split("\t")
+            if len(bits) >= 2:
+                letters[bits[-1]] = (bits[0] or "M")[:1]
+    files = []
+    for line in counts["out"].splitlines():
+        bits = line.split("\t")
+        if len(bits) < 3:
+            continue
+        add, dele, path = bits[0], bits[1], bits[2]
+        files.append({"path": path, "status": letters.get(path, "M"),
+                      "add": _int(add, 0), "del": _int(dele, 0),
+                      "binary": add == "-" or dele == "-"})
+        if len(files) >= limit:
+            out["truncated"] = True
+            break
+    out["files"] = files
+    return out
 
 
 def branch_worktrees(repo):
@@ -645,13 +735,26 @@ def collapse_rows(rows, context=_HUNK_CONTEXT):
     return out
 
 
-def diff(repo, path=None, staged=False, sha=None):
+def diff(repo, path=None, staged=False, sha=None, a=None, b=None):
     """Side-by-side rows for one file, in the shape `#diffView` already renders.
 
     `sha` answers "what did this commit change": with a `path` the rows compare
     the commit against its first parent; without one the answer is the commit's
     `files` list only (bounded — the reader picks a file).
+
+    `a`/`b` answer "what differs between these two checkouts" (see `compare`):
+    both are resolved to commits first, so no option-looking string reaches git.
     """
+    if a or b:
+        if not path:
+            return {"ok": False, "error": "path required"}
+        ra, rb = _rev(repo, a), _rev(repo, b)
+        if not ra or not rb:
+            return {"ok": False, "error": "bad revision: %s" % (a if not ra else b)}
+        old = _blob(repo, "%s:%s" % (ra, path))
+        new = _blob(repo, "%s:%s" % (rb, path))
+        return _diff_payload(path, old, new)
+
     if sha:
         # The id arrives in a query string: reject anything that is not a commit
         # id BEFORE it reaches `git show` (an option-looking value would be
