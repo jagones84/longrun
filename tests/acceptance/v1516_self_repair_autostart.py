@@ -90,82 +90,111 @@ check("A4 a failure after the cooldown is a NEW problem (counter resets)",
       p.get("action") == "repair" and p.get("attempts") == 1, p)
 
 # --- B: the boot hook --------------------------------------------------------
-calls = {"n": 0, "rec": None}
+holder = {"rec": dict(REC), "launches": [], "sid": ""}
 
 
-def fake_launch(rec):
-    calls["n"] += 1
-    calls["rec"] = rec
-    return "sess-test"
+def fake_launch(rec, text, attempt=1):
+    holder["launches"].append({"tag": rec.get("tag"), "text": text, "attempt": attempt})
+    return "sess-%d" % attempt
+
+
+def clear_launch(rec, text, attempt=1):
+    holder["launches"].append({"tag": rec.get("tag"), "text": text, "attempt": attempt})
+    holder["rec"] = None          # the repair closed the record
+    return "sess-ok"
 
 
 _orig_bf, _orig_en = evo.boot_failure, evo.enabled
-_orig_state = sr._state_path
 try:
-    evo.boot_failure = lambda: None
+    holder["rec"] = None
+    evo.boot_failure = lambda: holder["rec"]
     out = sr.start(delay=0, launch=fake_launch)
     check("B1 no record ⇒ no turn and no state file",
-          out.get("action") == "none" and calls["n"] == 0
+          out.get("action") == "none" and not holder["launches"]
           and not os.path.exists(os.path.join(STATE, sr.STATE_NAME)), out)
 
-    evo.boot_failure = lambda: dict(REC)
+    holder["rec"] = dict(REC)
     evo.enabled = lambda: False
     out = sr.start(delay=0, launch=fake_launch)
     check("B2 the self-evolution switch OFF ⇒ nothing happens",
-          out.get("action") == "none" and calls["n"] == 0
+          out.get("action") == "none" and not holder["launches"]
           and "OFF" in (out.get("why") or ""), out)
 
     evo.enabled = lambda: True
+    holder["launches"] = []
+    holder["rec"] = dict(REC)
+    seen, orig = pub_capture()
+    try:
+        out = sr.start(delay=0, launch=clear_launch)
+    finally:
+        restore_pub(orig)
+    st = sr.load_state()
+    check("B3 a closed record ends after ONE repair turn",
+          out.get("action") == "repair" and len(holder["launches"]) == 1
+          and holder["launches"][0]["attempt"] == 1, (out, holder["launches"]))
+    check("B4 the attempt is announced and recorded",
+          any(k == "evo.self_repair" and w.get("action") == "repair"
+              for k, w in seen)
+          and st.get("attempts") == 1 and st.get("tag") == REC["tag"], (seen[:3], st))
+    check("B5 `start` hands the REAL record to the turn",
+          holder["launches"][0]["tag"] == REC["tag"], holder["launches"][:1])
+    check("B6 the watchdog's failed.json is never written by the repair",
+          not os.path.exists(os.path.join(STATE, "failed.json")), os.listdir(STATE))
+
+    # A turn that only DIAGNOSES leaves the record open: the harness must run the
+    # NEXT bounded attempt, then escalate — never stop at a diagnosis (live 21:19).
+    holder["launches"] = []
+    holder["rec"] = dict(REC)
+    sr.save_state({})
     seen, orig = pub_capture()
     try:
         out = sr.start(delay=0, launch=fake_launch)
     finally:
         restore_pub(orig)
     st = sr.load_state()
-    check("B3 a failure launches ONE repair turn and records the attempt",
-          out.get("action") == "repair" and calls["n"] == 1
-          and st.get("attempts") == 1 and st.get("tag") == REC["tag"], (out, st))
-    check("B4 the attempt is announced in the event log",
-          any(k == "evo.self_repair" and w.get("action") == "repair"
-              for k, w in seen), seen[:3])
-    check("B5 `start` hands the REAL record to the turn",
-          (calls["rec"] or {}).get("tag") == REC["tag"], calls["rec"])
-    check("B6 the watchdog's failed.json is never written by the repair",
-          not os.path.exists(os.path.join(STATE, "failed.json")), os.listdir(STATE))
+    check("B7 a turn that leaves the record open gets the SECOND attempt",
+          len(holder["launches"]) == 2 and holder["launches"][1]["attempt"] == 2
+          and out.get("action") == "escalate", (out, holder["launches"]))
+    check("B8 the retry says a diagnosis is NOT a repair",
+          "diagnosis is NOT a repair" in holder["launches"][1]["text"],
+          holder["launches"][1]["text"][:200])
+    check("B9 after the last attempt it ESCALATES and stops at the cap",
+          out.get("action") == "escalate" and st.get("attempts") == 2
+          and any(k == "evo.self_repair" and w.get("action") == "escalate"
+                  for k, w in seen), (out, st))
 
     sr.save_state({"attempts": 2, "last_ts": time.time(), "tag": REC["tag"]})
-    calls["n"] = 0
-    seen, orig = pub_capture()
-    try:
-        out = sr.start(delay=0, launch=fake_launch)
-    finally:
-        restore_pub(orig)
-    check("B7 at the cap it ESCALATES and launches nothing", out.get("action") == "escalate"
-          and calls["n"] == 0, out)
-    check("B8 the escalation is announced (the operator can see it)",
-          any(k == "evo.self_repair" and w.get("action") == "escalate"
-              for k, w in seen), seen[:3])
+    holder["launches"] = []
+    out = sr.start(delay=0, launch=fake_launch)
+    check("B10 a preseeded cap launches NOTHING (no loop across boots)",
+          out.get("action") == "escalate" and not holder["launches"], out)
 
-    def boom(_rec):
+    def boom(_rec, _text, _attempt=1):
         raise RuntimeError("provider down")
 
     sr.save_state({})
     out = sr.start(delay=0, launch=boom)
-    check("B9 a failing launch is DATA, never a boot crash",
+    check("B11 a failing launch is DATA, never a boot crash",
           out.get("action") == "error" and "provider down" in (out.get("error") or ""), out)
 finally:
     evo.boot_failure, evo.enabled = _orig_bf, _orig_en
 
 # --- C: the brief ------------------------------------------------------------
 b = sr.brief(REC)
-_need = ["Self-repair", "WITHOUT waiting for the operator", REC["tag"], "SyntaxError",
-         "`base`", "battery", "`merge`", "`restart`", "200", "`ack-failure`",
-         "watchdog.py", "master", "Never merge a guess"]
+b2 = sr.brief(REC, attempt=2, of=2, previous=True)
+_need = ["Self-repair", "attempt 1 of 2", REC["tag"], "SyntaxError",
+         '"action":"create"', '"base":"' + REC["tag"] + '"',
+         '"action":"commit"', '"action":"merge"', '"action":"restart"',
+         '"action":"ack-failure"', "MUST be gone", "watchdog.py", "master",
+         "Never merge a guess", "Do not end the turn while the record exists"]
 _missing = [n for n in _need if n not in b]
 check("C1 the brief carries every clause of the repair contract", not _missing, _missing)
-check("C2 the brief is bounded (a turn, not a chapter)", len(b) < 3200, len(b))
+check("C2 the brief is bounded (a turn, not a chapter)", len(b) < 3600, len(b))
+check("C3 the retry brief names the previous failure and demand",
+      "attempt 2 of 2" in b2 and "diagnosis is NOT a repair" in b2)
 
 # --- D: escalation reaches the report ---------------------------------------
+_orig_state = sr._state_path
 try:
     sr._state_path = lambda: os.path.join(STATE, sr.STATE_NAME)
     with open(os.path.join(STATE, "failed.json"), "w", encoding="utf-8") as fh:
