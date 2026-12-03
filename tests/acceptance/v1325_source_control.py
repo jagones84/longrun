@@ -539,7 +539,8 @@ pins = [
     ("the window's saved geometry", '["#gitView", ":scope > div:first-child", "sf_win_git"]'),
     ("the command palette row", '["git", "Source Control"]'),
     ("the one-node/two-mount rule", "function _gitMount(where)"),
-    ("the diff reuses the journal renderer", "async function gitShowDiff(path, staged, sha, repo)"),
+    # 2026-12-04: the SAME window also shows one file between two checkouts (a/b).
+    ("the diff reuses the journal renderer", "async function gitShowDiff(path, staged, sha, repo, a, b)"),
     ("Ctrl+Enter commits", "ev.ctrlKey || ev.metaKey"),
     # P0 — the diff folds unchanged runs (the operator saw "all the diff")
     ("the skip-row renderer", 'r.t === "skip"'),

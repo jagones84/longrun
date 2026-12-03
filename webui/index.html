@@ -2613,7 +2613,6 @@
     padding: 2px 6px; min-height: 24px; border-radius: 7px; cursor: pointer; }
   .gitsc .gitrepo:hover { background: var(--hover); }
   .gitsc .gitrepo.cur { background: var(--sel); }
-  .gitsc .gitrepo-ic { color: var(--acc); font-size: 11px; }
   .gitsc .gitrepo-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; }
   .gitsc .gitrepo-tag { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em;
@@ -2629,6 +2628,14 @@
      inside the row's `role="button"`. */
   .gitsc .gitrepo-add { flex: 0 0 auto; height: 22px; min-width: 22px;
     padding: 0 4px; font-size: 13px; line-height: 1; opacity: .6; }
+  /* Compare (2026-12-04, GitLens' "Select for Compare" / "Compare with Selected"):
+     the SAME anatomy as the worktree "+" — a named glyph beside the row. A picked
+     row keeps the glyph lit until the second checkout is chosen. */
+  .gitsc .gitrepo-cmp { flex: 0 0 auto; height: 22px; min-width: 22px;
+    padding: 0 4px; font-size: 12px; line-height: 1; opacity: .6; }
+  .gitsc .gitrepo-cmp.on { opacity: 1; color: var(--acc); border-color: var(--acc); }
+  /* The comparison itself: its two tips, then one row per differing file. */
+  .gitsc .gitcmp-arrow { color: var(--acc); font-size: 11px; }
   /* A commit row opens its files NESTED under it (one level of indentation). */
   .gitsc .gitgchev { width: 9px; font-size: 9px; color: var(--muted); flex: 0 0 auto; }
   .gitsc .gitcfiles { margin: 0 0 4px 18px; padding-left: 8px;
@@ -24230,6 +24237,7 @@ function closeDiff() {
    journal already renders (same `{t,l,r}` rows, one renderer). */
 const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log: null,
                     sha: null, shaRepo: null, files: null, tags: null, bySha: {},
+                    cmp: "", compare: null,
                     at: 0, open: (() => {
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
@@ -24352,6 +24360,31 @@ function _gitToggleRepo(path, on) {
 }
 function _gitQFor(sid, repo) {
   return "session=" + sid + (repo ? "&repo=" + encodeURIComponent(repo) : "");
+}
+/* GitLens' two-step compare ("Select for Compare" → "Compare with Selected"),
+   applied to the checkouts this panel lists. First click picks, second compares the
+   two TIPS; the answer becomes the Compare section (one row per differing file). */
+async function gitPickCompare(path) {
+  if (!path) return;
+  if (!GIT_STATE.cmp) {
+    GIT_STATE.cmp = path;
+    _gitRender();
+    toast("selected " + _short(path) + " for compare — now pick the second checkout");
+    return;
+  }
+  if (GIT_STATE.cmp === path) { GIT_STATE.cmp = ""; _gitRender(); return; }
+  const first = GIT_STATE.cmp;
+  GIT_STATE.cmp = "";
+  const d = await api("GET", "/api/git/compare?session=" + encodeURIComponent(_gitSession())
+    + "&a=" + encodeURIComponent(first) + "&b=" + encodeURIComponent(path));
+  if (!d || d.ok === false) {
+    toast((d && d.error) || "cannot compare these checkouts");
+    _gitRender();
+    return;
+  }
+  GIT_STATE.compare = d;
+  GIT_STATE.open["compare"] = true;
+  _gitRender();
 }
 function _gitQ(sid) { return _gitQFor(sid, _gitRepo()); }
 /* Every POST body names the same pair — one place, never a forgotten repo. */
@@ -24517,6 +24550,51 @@ function _gitRepoAddHtml(r) {
       + " — a separate folder on its own branch, shown as another repository")
     + '">＋</button>';
 }
+/* 2026-12-04 (operator: "perché non c'è la possibilità di fare compare tra diversi
+   worktree? vedi GitLens"): GitLens' two-step compare, rendered like the worktree
+   "+". The first click PICKS this checkout; the second click compares the two tips.
+   A picked row keeps the glyph lit (`on`) so the pending choice is visible. */
+function _gitRepoCmpHtml(r) {
+  const on = GIT_STATE.cmp === r.path;
+  return '<button class="ghost gita gitrepo-cmp' + (on ? " on" : "") + '" data-git-cmp="'
+    + _attr(r.path) + '" aria-pressed="' + (on ? "true" : "false") + '" aria-label="'
+    + _attr((on ? "compare with " : "select ") + r.name + " for compare") + '" title="'
+    + _attr(on ? "selected — click another checkout to compare the two tips"
+      : "select this checkout for compare, then pick the second one") + '">⇄</button>';
+}
+/* The comparison's own body: the two tips and one row per differing file. A row
+   opens the file's diff between the two commits through `/api/git/diff?a=&b=`. */
+function _gitCompareHtml(cmp) {
+  const a = cmp.a || {}, b = cmp.b || {};
+  const label = x => (x.branch || x.name || "?") + (x.sha ? " · " + String(x.sha).slice(0, 7) : "");
+  let html = '<div class="gitcmp"><div class="git-cap">'
+    + "<span>" + esc(label(a)) + "</span><span class='gitcmp-arrow' aria-hidden='true'>↔</span>"
+    + "<span>" + esc(label(b)) + "</span><span class='u-f1'></span>"
+    + '<button type="button" class="ghost gita" data-git-cmp-clear="1"'
+    + ' aria-label="close the comparison" title="close the comparison">✕</button></div>';
+  const files = cmp.files || [];
+  if (!files.length) {
+    html += '<div class="remaining">the two checkouts point at the same commit — nothing to compare</div>';
+  } else {
+    html += files.map(f => {
+      const p = String(f.path || ""), i = p.lastIndexOf("/");
+      return '<div class="gitrow" data-git-cdiff="' + _attr(p) + '" role="button" tabindex="0"'
+        + ' aria-label="' + _attr(p + " — show the diff between the two checkouts") + '">'
+        + _gitChip(f.status || "M")
+        + '<span class="gitname">' + esc(i >= 0 ? p.slice(i + 1) : p) + "</span>"
+        + (i >= 0 ? '<span class="gitdir">' + esc(p.slice(0, i)) + "</span>" : "")
+        + '<span class="u-f1"></span>'
+        + (f.binary ? '<span class="gitstat">binary</span>'
+          : '<span class="gitstat"><span class="a">+' + (f.add || 0) + '</span> <span class="d">−'
+            + (f.del || 0) + "</span></span>")
+        + "</div>";
+    }).join("");
+  }
+  if (cmp.truncated) {
+    html += '<div class="remaining">the list is capped at ' + files.length + " files</div>";
+  }
+  return html + "</div>";
+}
 /* Repositories = Trae's list: a CHECKBOX per checkout (several at once, see their
    changes together) and the row itself selects that one alone. The checkbox is a
    native input OUTSIDE the `role="button"` row — a disclosure never contains a
@@ -24539,7 +24617,6 @@ function _gitReposHtml() {
       + '<div class="gitrepo' + (on ? " cur" : "") + '" data-git-repo="' + _attr(r.path)
       + '" role="button" tabindex="0" aria-pressed="' + (on ? "true" : "false")
       + '" title="' + _attr(r.path) + ' — click to inspect only this repository">'
-      + '<span class="gitrepo-ic" aria-hidden="true">' + (on ? "▣" : "▢") + "</span>"
       + '<span class="gitrepo-name">' + esc(r.name) + "</span>"
       + (r.worktree ? '<span class="gitrepo-tag" title="a linked git worktree — its branch cannot be checked out in the main tree, so this row shows THAT tree">worktree</span>'
         : (r.nested ? '<span class="gitrepo-tag">nested</span>' : ""))
@@ -24548,6 +24625,10 @@ function _gitReposHtml() {
       + (ab ? '<span class="gitrepo-ab">' + ab + "</span>" : "")
       + (r.changes ? '<span class="gitrepo-n">' + r.changes + "</span>" : "")
       + "</div>"
+      // 2026-12-04 (operator: "doppia checkbox … no ne basta una?"): the row no
+      // longer paints a second ▣/▢ state glyph — the checkbox already shows it.
+      // GitLens' two-step compare lives beside the row, like the worktree "+".
+      + _gitRepoCmpHtml(r)
       // TRAE's Repositories → Worktrees → Create Worktree. It is built by its OWN
       // function so the row builder stays "spans only" (the a11y invariant: a
       // `role="button"` row never CONTAINS a control); absent on a worktree row —
@@ -24695,6 +24776,15 @@ function _gitRender() {
                          groups.length ? groups.map(g => _gitGroupHtml(g, multi)).join("")
                            : '<div class="remaining">' + esc(st.error || "not a git repository") + "</div>");
   html += _gitSecHtml("repos", "Repositories", repos.length ? repos.length : "", _gitReposHtml());
+  // The Compare section exists only while a comparison is loaded: its header names
+  // the two tips, ESC/✕ clears it, a row opens that file's diff. Folding follows the
+  // panel's one `sf_git_sec` state (open by default).
+  const cmp = GIT_STATE.compare;
+  if (cmp && cmp.ok) {
+    html += _gitSecHtml("compare",
+      "Compare · " + (cmp.a.branch || cmp.a.name) + " ↔ " + (cmp.b.branch || cmp.b.name),
+      (cmp.files || []).length, _gitCompareHtml(cmp));
+  }
   // ONE graph per TICKED repository, each its own collapsible block (Trae's
   // multi-repo view). A single checkout keeps the plain list — no needless level.
   const graphBody = !graphGroups.length
@@ -25174,6 +25264,26 @@ function _gitWire(p) {
   wire("[data-git-amend]", repo => gitAmend(repo));
   wire("[data-git-menu]", (repo, b) => gitRepoMenu(b, repo));
   wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo));
+  // GitLens' compare pair: one click picks a checkout, the next compares the two
+  // tips. The Compare rows then open ONE file's diff between the two commits.
+  Array.from(p.querySelectorAll("[data-git-cmp]")).forEach(b => {
+    b.onclick = ev => { ev.stopPropagation(); gitPickCompare(b.dataset.gitCmp); };
+  });
+  Array.from(p.querySelectorAll("[data-git-cmp-clear]")).forEach(b => {
+    b.onclick = ev => { ev.stopPropagation(); GIT_STATE.compare = null; _gitRender(); };
+  });
+  Array.from(p.querySelectorAll("[data-git-cdiff]")).forEach(row => {
+    const cmp = GIT_STATE.compare || {};
+    const open = () => {
+      if (!cmp.ok) return;
+      gitShowDiff(row.dataset.gitCdiff, false, undefined,
+                  cmp.a.root, cmp.a.sha, cmp.b.sha);
+    };
+    row.onclick = open;
+    row.onkeydown = ev => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+    };
+  });
   Array.from(p.querySelectorAll(".gitrow[data-path]")).forEach(row => {
     const path = row.dataset.path, kind = row.dataset.kind, repo = row.dataset.repo;
     const open = () => gitShowDiff(path, kind === "staged", undefined, repo);
@@ -25475,19 +25585,22 @@ async function gitBranchMenu(anchor, repo) {
 }
 /* The SAME diff window, fed by /api/git/diff (a whole file's git change — the
    Source Control panel's reading). The journal's approve/reject pair is hidden:
-   a git change is staged or discarded, not "approved" into a journal. */
-async function gitShowDiff(path, staged, sha, repo) {
+   a git change is staged or discarded, not "approved" into a journal.
+   `a`/`b` add the Compare reading: one file between two checkouts' tips. */
+async function gitShowDiff(path, staged, sha, repo, a, b) {
   const q = "?" + _gitQFor(encodeURIComponent(_gitSession()), repo || _gitRepo())
     + "&path=" + encodeURIComponent(path)
-    + (staged ? "&staged=1" : "") + (sha ? "&sha=" + encodeURIComponent(sha) : "");
+    + (staged ? "&staged=1" : "") + (sha ? "&sha=" + encodeURIComponent(sha) : "")
+    + (a && b ? "&a=" + encodeURIComponent(a) + "&b=" + encodeURIComponent(b) : "");
   const d = await api("GET", "/api/git/diff" + q);
   if (!d || d.error || d.ok === false) { toast((d && d.error) || "cannot read the diff"); return; }
   _openDiffView({
     title: path, mode: "git", add: d.add, del: d.del, rows: d.rows || [],
     sub: d.binary ? "binary file — no text diff"
       : d.truncated ? "file too large to render"
-        : sha ? "commit " + String(sha).slice(0, 7) + " vs its first parent"
-          : staged ? "index vs HEAD" : "working tree vs the index",
+        : a && b ? "checkout A vs checkout B, tip to tip"
+          : sha ? "commit " + String(sha).slice(0, 7) + " vs its first parent"
+            : staged ? "index vs HEAD" : "working tree vs the index",
   });
 }
 
