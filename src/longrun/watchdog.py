@@ -134,6 +134,23 @@ def healthy():
         return False
 
 
+def _one_failure_cycle(text):
+    """Collapse a boot-failure RESTART LOOP to the cycle that carries the cause.
+
+    A unit that cannot boot restarts every few seconds, so `journalctl -n 120` is
+    the SAME traceback repeated; taking the tail of that cut the message mid-line
+    and buried the `file:line` under two copies of the loop (measured 2026-12-03 on
+    a live rollback). Split on the unit's own start marker and keep the LAST cycle
+    — the most recent failure, complete, with one traceback. A single cycle (or a
+    forced `LONGRUN_WD_ERROR_CMD` output) is returned unchanged.
+    """
+    lines = (text or "").splitlines()
+    starts = [i for i, ln in enumerate(lines) if ln.startswith("Starting ")]
+    if len(starts) >= 2:
+        lines = lines[starts[-1]:]
+    return "\n".join(lines).strip()
+
+
 def failed_unit_output(limit=120):
     """The failed unit's OWN last lines — the specific error the agent must fix.
 
@@ -145,13 +162,14 @@ def failed_unit_output(limit=120):
     """
     forced = os.environ.get("LONGRUN_WD_ERROR_CMD")
     if forced:
-        return _run(["/bin/sh", "-c", forced]).stdout.strip()[-4000:]
+        return _one_failure_cycle(
+            _run(["/bin/sh", "-c", forced]).stdout)[-4000:]
     out = _run(["journalctl", "--user", "-u", UNIT, "-n", str(limit),
                 "--no-pager", "-o", "cat"]).stdout
     if not (out or "").strip():
         out = _run(["systemctl", "--user", "status", UNIT, "--no-pager",
                     "-n", str(limit)]).stdout
-    return (out or "").strip()[-4000:]
+    return _one_failure_cycle(out)[-4000:]
 
 
 def write_failed_record(head, good, tag):

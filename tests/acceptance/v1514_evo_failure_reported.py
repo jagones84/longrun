@@ -152,5 +152,34 @@ with tempfile.TemporaryDirectory() as d:
     check("E1 the selfevolve tool exposes failure / ack-failure",
           "ack-failure" in tsrc and '"failure"' in tsrc)
 
+    # --- F: a restart LOOP is one cycle, not N copies of the same traceback ----
+    # Measured on the live rollback of 2026-12-03 20:40: the journal tail held the
+    # same traceback three times, so the 1600-char report started mid-line (`…7`).
+    # The cause must appear ONCE, complete, with its file:line.
+    import importlib.util
+    _spec = importlib.util.spec_from_file_location("lr_watchdog_v1514", SCRIPT)
+    _wd = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_wd)
+    _cycle = (
+        "Starting longrun.service - Longrun — local agent harness (always-on).\n"
+        "Started longrun.service - Longrun — local agent harness (always-on).\n"
+        "Traceback (most recent call last):\n"
+        '  File "/r/src/longrun/__init__.py", line 87\n'
+        "    def broken(:\n"
+        "SyntaxError: invalid syntax\n"
+        "longrun.service: Failed with result 'exit-code'.\n"
+        "longrun.service: Scheduled restart job, restart counter is at 19.\n")
+    _one = _wd._one_failure_cycle(_cycle * 3)
+    check("F1 a boot loop collapses to ONE complete failure cycle",
+          _one.startswith("Starting ") and _one.count("SyntaxError") == 1
+          and "__init__.py" in _one and "line 87" in _one and "counter is at" in _one,
+          _one[:200])
+    check("F2 a single cycle is returned unchanged (no false collapse)",
+          _wd._one_failure_cycle(_cycle).count("SyntaxError") == 1
+          and _wd._one_failure_cycle("plain error") == "plain error")
+    check("F3 the captured error keeps the file:line, never a mid-line start",
+          "def broken(:" in _one and _one.splitlines()[0].startswith("Starting "),
+          _one[:120])
+
 print("\n---\nv1514: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
