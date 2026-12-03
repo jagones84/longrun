@@ -2624,6 +2624,11 @@
   .gitsc .gitrepo-n { min-width: 16px; padding: 0 4px; border-radius: 999px;
     background: var(--hover); color: var(--txt); font: 600 10px/15px var(--mono);
     text-align: center; }
+  /* Create worktree — the ONE control that adds a checkout (TRAE's anatomy): a
+     named icon button beside the row, never a second row and never a control
+     inside the row's `role="button"`. */
+  .gitsc .gitrepo-add { flex: 0 0 auto; height: 22px; min-width: 22px;
+    padding: 0 4px; font-size: 13px; line-height: 1; opacity: .6; }
   /* A commit row opens its files NESTED under it (one level of indentation). */
   .gitsc .gitgchev { width: 9px; font-size: 9px; color: var(--muted); flex: 0 0 auto; }
   .gitsc .gitcfiles { margin: 0 0 4px 18px; padding-left: 8px;
@@ -24485,6 +24490,17 @@ function _gitRow(r, kind, repo) {
     + '" title="discard this change">↩</button>'
     + "</div>";
 }
+/* The ONE control that ADDS a checkout — TRAE's Repositories → Worktrees → Create
+   Worktree. Its own builder: the repository row stays a disclosure holding spans
+   only, and this NAMED icon button is its SIBLING (a disclosure never contains a
+   control). `data-repo` is the repository it acts on. */
+function _gitRepoAddHtml(r) {
+  return '<button class="ghost gita gitrepo-add" data-git-worktree-add="1" data-repo="'
+    + _attr(r.path) + '" aria-label="' + _attr("create a worktree from " + r.name)
+    + '" title="' + _attr("create a worktree from " + r.name
+      + " — a separate folder on its own branch, shown as another repository")
+    + '">＋</button>';
+}
 /* Repositories = Trae's list: a CHECKBOX per checkout (several at once, see their
    changes together) and the row itself selects that one alone. The checkbox is a
    native input OUTSIDE the `role="button"` row — a disclosure never contains a
@@ -24515,6 +24531,12 @@ function _gitReposHtml() {
       + '<span class="gitrepo-br">' + esc(r.branch || "—") + "</span>"
       + (ab ? '<span class="gitrepo-ab">' + ab + "</span>" : "")
       + (r.changes ? '<span class="gitrepo-n">' + r.changes + "</span>" : "")
+      + "</div>"
+      // TRAE's Repositories → Worktrees → Create Worktree. It is built by its OWN
+      // function so the row builder stays "spans only" (the a11y invariant: a
+      // `role="button"` row never CONTAINS a control); absent on a worktree row —
+      // a worktree already holds the branch.
+      + (r.worktree ? "" : _gitRepoAddHtml(r))
       + "</div></div>";
   }).join("");
 }
@@ -25120,6 +25142,7 @@ function _gitWire(p) {
   wire("[data-git-push]", repo => gitSync("push", repo));
   wire("[data-git-amend]", repo => gitAmend(repo));
   wire("[data-git-menu]", (repo, b) => gitRepoMenu(b, repo));
+  wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo));
   Array.from(p.querySelectorAll(".gitrow[data-path]")).forEach(row => {
     const path = row.dataset.path, kind = row.dataset.kind, repo = row.dataset.repo;
     const open = () => gitShowDiff(path, kind === "staged", undefined, repo);
@@ -25339,6 +25362,34 @@ async function gitAmend(repo) {
   toast("amended " + (r.short || String(r.sha || "").slice(0, 7)));
   await loadGit();
 }
+/* Show a LINKED worktree as the selected repository — TRAE's "the whole panel
+   follows that tree". The row must exist in the server's list first: a stale list
+   (a worktree created seconds ago) is refreshed once, never silently dropped. */
+async function _gitShowWorktree(path, branch) {
+  const has = () => (GIT_STATE.repos || []).some(r => r && r.path === path);
+  if (!has()) await loadGit();
+  if (!has()) { toast("worktree " + _short(path) + " is not in the list"); return; }
+  _gitSetRepo(path);
+  toast("showing the worktree " + _short(path) + (branch ? " (" + branch + ")" : ""));
+}
+/* TRAE's Repositories → Worktrees → Create Worktree: one prompt for the branch
+   (an existing one keeps its commits; a new name starts from HEAD), then the new
+   tree appears as another repository and the panel selects it. The server picks
+   the location and owns every refusal. */
+async function gitCreateWorktree(repo) {
+  repo = repo || _gitRepo();
+  const name = await uiAsk({ title: "Create a worktree",
+    placeholder: "branch for the new worktree",
+    hint: "A separate folder on its own branch, shown as another repository. "
+      + "An existing branch keeps its commits; a new name is created from HEAD." });
+  const n = (name || "").trim();
+  if (!n) return;
+  const r = await api("POST", "/api/git/worktree", _gitBody({ branch: n }, repo));
+  if (r && r.code === "worktree" && r.worktree) { await _gitShowWorktree(r.worktree, r.branch || n); return; }
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not create the worktree"); return; }
+  toast("created the worktree " + _short(r.worktree) + " (" + (r.branch || n) + ")");
+  await _gitShowWorktree(r.worktree, r.branch || n);
+}
 async function _gitSwitch(name, create, repo) {
   const r = await api("POST", "/api/git/switch",
     _gitBody({ name: name, create: !!create }, repo));
@@ -25349,8 +25400,7 @@ async function _gitSwitch(name, create, repo) {
   // answers `code:'worktree'` plus the path, so the choice is data, never a string
   // parse in the browser.
   if (r && r.code === "worktree" && r.worktree) {
-    _gitSetRepo(r.worktree);
-    toast("showing the worktree " + _short(r.worktree) + " (" + (r.branch || name) + ")");
+    await _gitShowWorktree(r.worktree, r.branch || name);
     return;
   }
   if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not switch branch"); return; }
@@ -25374,10 +25424,17 @@ async function gitBranchMenu(anchor, repo) {
   if (!d || d.error || d.ok === false) { toast((d && d.error) || "could not read branches"); return; }
   const items = ((d.branches) || []).map(b => ({
     ic: b.current ? "●" : "○",
-    label: b.name + ((b.ahead || b.behind)
+    label: b.name + (b.worktree ? "   ↗ worktree" : "") + ((b.ahead || b.behind)
       ? "   ↑" + (b.ahead || 0) + " ↓" + (b.behind || 0)
-      : (b.upstream ? "" : "   (no upstream)")),
-    act: () => { if (!b.current) _gitSwitch(b.name, false, repo); },
+      : (b.upstream || b.worktree ? "" : "   (no upstream)")),
+    // A branch a linked worktree holds is not a checkout target: git refuses it.
+    // TRAE shows that worktree, so the row does the same — no failed attempt, no
+    // "already in use" toast. `b.worktree` is the server's own git list.
+    act: () => {
+      if (b.current) return;
+      if (b.worktree) { _gitShowWorktree(b.worktree, b.name); return; }
+      _gitSwitch(b.name, false, repo);
+    },
   }));
   items.push({ ic: "+", label: "Create a new branch…", act: () => _gitNewBranch(repo) });
   const r = anchor.getBoundingClientRect();

@@ -1314,6 +1314,18 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
     there is no hover, so a 420 ms long press opens it (`row.dataset.tiplock`) and the finger
     can scroll the card without dismissing it — a quick tap still toggles the commit, and a
     tap outside closes the card.
+  **Linked worktrees are repositories, exactly like TRAE** (VS Code 1.103+ Source Control
+  Repositories view: each worktree is its own entry, `Worktrees → Create Worktree` adds one —
+  v1513/v1515). `repogit.repos` appends every `git worktree list` entry of a fenced repo as a
+  row flagged `worktree`, so ticking it renders THAT tree's Changes and its own Graph; since git
+  forbids one branch in two working trees, `repogit.branches` marks each held branch with its
+  worktree path (the picker shows `↗ worktree` and SELECTS it — no failed checkout, no "already
+  in use" toast), `repogit.switch` still answers `code:'worktree'` + the path as the fallback,
+  and `POST /api/git/worktree` (`repogit.worktree_add`, root from
+  `$LONGRUN_GIT_WORKTREES_ROOT` else `~/.config/superpowers/worktrees/<repo>`) creates one
+  (existing branch, or a new name created from HEAD) whose row the panel selects immediately.
+  The create control (＋) is a NAMED sibling of the repository row, never a control inside it,
+  and is absent on a worktree row (it already holds the branch).
   Every handler resolves the repository from the SESSION workspace (`_git_target`) and
   an explicit `repo=` is FENCED to a root inside it (the commit-message gatherer re-fences
   it too); an agent's `shell.exec` cannot reach `/api/git/*`.
