@@ -205,6 +205,85 @@ def _launch(record, text, attempt=1, chat=None):
     return sess["id"]
 
 
+def _settle(record):
+    """Close the record MECHANICALLY when the end state is already TRUE.
+
+    The model produces the FIX; the last three steps (merge, ack, restart) are
+    mechanical, and measured live (2026-12-03 21:24, 21:45) the model ends a turn
+    with "Done." before doing them. The harness therefore finishes the repair
+    itself, but only on facts it can verify — never on prose:
+
+      * `pure-revert`  — the experiment's tree equals the last-good tree: the
+        integration branch already holds it, so there is nothing to merge;
+      * `already-merged` — the experiment's commits are in HEAD: only the ack
+        (and the proving restart) is missing;
+      * `merged-by-harness` — the experiment passes `evolution.merge`'s own
+        guards (evolution commit + a test change), so the harness lands it, acks
+        and restarts; a bad boot is caught by the watchdog, which records a NEW
+        failure.
+
+    Only an experiment whose BASE is the failed head can close this record, so an
+    unrelated experiment never does. Nothing runs while another turn is in flight
+    (a restart and a merge both change the world under it). Returns a small dict
+    describing what was closed, or None when the record is not closable yet.
+    """
+    from longrun.core import evolution
+    head = str(record.get("head") or "").strip()
+    good = str(record.get("last_good") or "").strip()
+    if not head or not good:
+        return None
+    try:
+        exps = [ex for ex in (evolution.list_experiments() or [])
+                if str(ex.get("branch") or "")
+                and str(ex.get("base") or "")
+                and head.startswith(str(ex.get("base")))]
+    except Exception:  # noqa: BLE001 — a broken list is "nothing settled"
+        return None
+    if not exps:
+        return None
+    try:
+        from longrun.core import inflight
+        if inflight.snapshot() or {}:
+            return None       # never merge/restart under a running turn
+    except Exception:  # noqa: BLE001
+        pass
+    for ex in exps:
+        br = str(ex.get("branch") or "")
+        if evolution._git(["diff", "--quiet", good, br])["ok"]:
+            return _close(record, ex, "pure-revert")
+        if evolution._git(["merge-base", "--is-ancestor", br, "HEAD"])["ok"]:
+            return _close(record, ex, "already-merged", restart=True)
+        m = evolution.merge(str(ex.get("name") or ""))
+        if m.get("ok"):
+            return _close(record, ex, "merged-by-harness", restart=True,
+                          merge=m.get("merge_commit"))
+    return None
+
+
+def _close(record, ex, reason, restart=False, merge=None):
+    """Ack the record, publish the fact, and (when asked) schedule the restart."""
+    from longrun.core import evolution
+    from longrun.core.events import publish
+    out = {"closed": True, "reason": reason, "experiment": ex.get("name"),
+           "branch": ex.get("branch"), "ack": evolution.ack_boot_failure()}
+    if merge:
+        out["merge_commit"] = merge
+    try:
+        publish("evo.self_repair.closed", experiment=ex.get("name"), reason=reason,
+                tag=record.get("tag"), merge_commit=merge)
+    except Exception:  # noqa: BLE001
+        pass
+    if restart:
+        try:
+            from longrun.core import restart as _restart
+            out["restart"] = _restart.schedule_restart(
+                session_id="", reason="self-repair: %s (%s)"
+                % (ex.get("name"), reason))
+        except Exception as e:  # noqa: BLE001
+            out["restart_error"] = str(e)[:200]
+    return out
+
+
 def start(delay=None, launch=None):
     """The boot hook: decide, then run the BOUNDED repair attempts.
 
@@ -228,6 +307,16 @@ def start(delay=None, launch=None):
             publish("evo.self_repair", action="none", why=out["why"],
                     tag=rec.get("tag"))
             return out
+        # A previous attempt may already have produced a closable end state (the
+        # model fixed the tree but ended with "Done."). The mechanics are the
+        # harness's own: close it before spending another model turn — even when
+        # the attempt counter is at the cap (this is a fact, not an attempt).
+        settled = _settle(rec)
+        if settled:
+            out = {"action": "repair", "tag": rec.get("tag"), "settled": settled,
+                   "why": "closed mechanically: %s" % settled.get("reason")}
+            publish("evo.self_repair.done", tag=rec.get("tag"), settled=settled)
+            return out
         pol = policy(rec, load_state())
         if pol.get("action") != "repair":
             out = pol
@@ -250,6 +339,15 @@ def start(delay=None, launch=None):
                 out = {"action": "repair", "attempts": attempt,
                        "tag": rec.get("tag"), "session": sid}
                 publish("evo.self_repair.done", session=sid, tag=rec.get("tag"))
+                return out
+            # The turn may have produced the fix and stopped before the mechanical
+            # steps (merge/ack/restart): the harness finishes them itself.
+            settled = _settle(rec)
+            if settled:
+                out = {"action": "repair", "attempts": attempt,
+                       "tag": rec.get("tag"), "session": sid, "settled": settled}
+                publish("evo.self_repair.done", session=sid, tag=rec.get("tag"),
+                        settled=settled)
                 return out
             if attempt >= MAX_ATTEMPTS:
                 out = {"action": "escalate", "attempts": attempt,
