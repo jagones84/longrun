@@ -12,7 +12,8 @@ Pins the operator decision of 2026-12-03:
   * the merge is refused on a protected branch (`master` is operator-only);
   * `merge` REFUSES a `src/longrun/` change that carries NO test change (the automated
     verification rule made deterministic), and a `commit`ed change that DOES carry one
-    merges;
+    merges; an EMPTY change (a pure revert that restores the integration branch's own
+    tree) merges without a test — there is nothing new to verify;
   * the restore tag really restores the previous configuration;
   * the agent can READ the switch in the prompt (SELF-EVOLUTION MODE: ON/OFF).
 
@@ -202,6 +203,21 @@ with tempfile.TemporaryDirectory() as d:
     check("I1 merge refuses a src change that carries NO test change",
           not im.get("ok") and "NO test change" in im.get("error", ""), im.get("error"))
     call(action="abandon", name="srconly")
+
+    # ── I2 · an EMPTY change (a pure revert) merges: nothing new to verify ───
+    ip2 = call(action="create", name="empty")
+    with open(os.path.join(ip2["path"], "src", "longrun", "m.py"), "w") as fh:
+        fh.write("v=7\n")
+    call(action="commit", name="empty", summary="bump m.py, then restore it",
+         changes=["src/longrun/m.py: v=6 -> v=7"], why="pin the empty-change allowance")
+    _git(ip2["path"], "checkout", "HEAD~1", "--", "src/longrun/m.py")
+    _git(ip2["path"], "commit", "-aqm",
+         "evo(empty): restore the tree — a repair that is a pure revert")
+    im2 = call(action="merge", name="empty")
+    check("I2 an EMPTY change (pure revert of the broken commit) merges",
+          bool(im2.get("ok")) and bool(im2.get("merge_commit")),
+          im2.get("error") or im2)
+    call(action="abandon", name="empty")
 
     # ── E · the switch is READABLE in the prompt ─────────────────────────────
     os.environ["LONGRUN_EVO_ENABLED"] = "1"

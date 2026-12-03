@@ -263,8 +263,8 @@ check("E3 it is a DAEMON thread (never keeps a stopped process alive)",
 from longrun.core import inflight as _inflight          # noqa: E402
 from longrun.core import restart as _restart            # noqa: E402
 
-_orig_f = (evo.list_experiments, evo._git, evo.merge, evo.ack_boot_failure,
-           _inflight.snapshot, _restart.schedule_restart)
+_orig_f = (evo.list_experiments, evo.same_tree, evo.is_ancestor, evo.merge,
+           evo.ack_boot_failure, _inflight.snapshot, _restart.schedule_restart)
 try:
     state = {"acks": 0, "restarts": [], "merges": [], "busy": {}}
 
@@ -279,14 +279,9 @@ try:
     def _experiment(name, base, branch=None):
         return {"name": name, "branch": branch or ("evo/" + name), "base": base}
 
-    def _git_answering(diff_ok, ancestor_ok):
-        def _g(argv, **_kw):
-            if argv[:2] == ["diff", "--quiet"]:
-                return {"ok": diff_ok, "out": "", "err": ""}
-            if argv[:2] == ["merge-base", "--is-ancestor"]:
-                return {"ok": ancestor_ok, "out": "", "err": ""}
-            return {"ok": False, "out": "", "err": "unexpected git call %r" % (argv,)}
-        return _g
+    def _answers(diff_same, ancestor):
+        evo.same_tree = lambda a, b: bool(diff_same)
+        evo.is_ancestor = lambda rev, of="HEAD": bool(ancestor)
 
     evo.ack_boot_failure = _fake_ack
     _inflight.snapshot = lambda: state["busy"]
@@ -294,14 +289,14 @@ try:
 
     # F1 a pure revert: the integration branch already holds that tree
     evo.list_experiments = lambda: [_experiment("r1", REC["head"][:10])]
-    evo._git = _git_answering(diff_ok=True, ancestor_ok=False)
+    _answers(diff_same=True, ancestor=False)
     out = sr._settle(dict(REC))
     check("F1 a pure revert is closed as such (nothing to merge, no restart)",
           out and out.get("reason") == "pure-revert" and not out.get("restart")
           and out.get("experiment") == "r1", out)
 
     # F2 the model merged but forgot the ack: close it and prove the boot
-    evo._git = _git_answering(diff_ok=False, ancestor_ok=True)
+    _answers(diff_same=False, ancestor=True)
     out = sr._settle(dict(REC))
     check("F2 an already-merged experiment is acked and restarted",
           out and out.get("reason") == "already-merged" and out.get("restart"),
@@ -312,7 +307,7 @@ try:
 
     # F3 an experiment from ANOTHER failure can never close this record
     evo.list_experiments = lambda: [_experiment("unrelated", "ffffffff")]
-    evo._git = _git_answering(diff_ok=True, ancestor_ok=True)
+    _answers(diff_same=True, ancestor=True)
     check("F3 an unrelated experiment never closes the record",
           sr._settle(dict(REC)) is None)
 
@@ -328,7 +323,7 @@ try:
         state["merges"].append(name)
         return {"ok": True, "merge_commit": "abc123def456"}
     evo.merge = _fake_merge
-    evo._git = _git_answering(diff_ok=False, ancestor_ok=False)
+    _answers(diff_same=False, ancestor=False)
     out = sr._settle(dict(REC))
     check("F5 a mergeable experiment is merged, acked and restarted BY THE HARNESS",
           out and out.get("reason") == "merged-by-harness"
@@ -346,7 +341,7 @@ try:
     evo.boot_failure = lambda: dict(REC)
     evo.enabled = lambda: True
     evo.list_experiments = lambda: [_experiment("r1", REC["head"][:10])]
-    evo._git = _git_answering(diff_ok=True, ancestor_ok=False)
+    _answers(diff_same=True, ancestor=False)
     _orig_state6 = sr._state_path
     try:
         sr._state_path = lambda: os.path.join(STATE, sr.STATE_NAME)
@@ -361,8 +356,9 @@ try:
         evo.boot_failure, evo.enabled = _orig_bf6, _orig_en6
         sr.save_state({})
 finally:
-    (evo.list_experiments, evo._git, evo.merge, evo.ack_boot_failure,
-     _inflight.snapshot, _restart.schedule_restart) = _orig_f
+    (evo.list_experiments, evo.same_tree, evo.is_ancestor, evo.merge,
+     evo.ack_boot_failure, _inflight.snapshot,
+     _restart.schedule_restart) = _orig_f
 
 print("\n---")
 print("v1516: %d/%d PASS" % (sum(results), len(results)))
