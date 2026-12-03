@@ -2703,7 +2703,7 @@ def handle(handler, method, path, qs, body):
                                      "goal_verify": registry.load_config().get("goal_verify") or {},
                                      "turn_verify": registry.load_config().get("turn_verify") or {},
                                      "difficulty": registry.load_config().get("difficulty") or {},
-                                     "selfevolve": registry.load_config().get("selfevolve") or {},
+                                     "skills_miner": registry.load_config().get("skills_miner") or {},
                                      "reasoning": registry.load_config().get("reasoning") or {},
                                      # V-2 (v820): how often each configured deny/
                                      # always-ask rule fires, and which never have —
@@ -4406,10 +4406,12 @@ def _update_policy(body):
         registry.load_config(reload=True)
         _publish("tools.update", difficulty=dict(d))
         return {"ok": True, "tools": registry.catalog(), "difficulty": dict(d)}
-    # JAG-133/135: self-evolving (miner di sequenze + stadio 2)
-    if isinstance(body.get("selfevolve"), dict):
-        s = cfg.setdefault("selfevolve", {})
-        src = body["selfevolve"]
+    # JAG-133/135: self-evolving (miner di sequenze + stadio 2). The section was
+    # renamed `selfevolve` -> `skills_miner` so `selfevolve` names ONLY the worktree
+    # controller (the tool); the WebUI card reads/writes this key.
+    if isinstance(body.get("skills_miner"), dict):
+        s = cfg.setdefault("skills_miner", {})
+        src = body["skills_miner"]
         for k in ("min_len", "min_count", "max_len", "verify_timeout",
                   "min_green_streak"):
             if src.get(k) is not None:
@@ -4418,8 +4420,8 @@ def _update_policy(body):
             s["category"] = str(src["category"] or "auto").strip() or "auto"
         registry.save_config(cfg)
         registry.load_config(reload=True)
-        _publish("tools.update", selfevolve=dict(s))
-        return {"ok": True, "tools": registry.catalog(), "selfevolve": dict(s)}
+        _publish("tools.update", skills_miner=dict(s))
+        return {"ok": True, "tools": registry.catalog(), "skills_miner": dict(s)}
     # JAG-281: thinking effort — OpenAI-compatible `reasoning_effort` (OPT-IN: the
     # field is sent only when enabled AND a valid value is set, so plain/local
     # models that reject it are unaffected by default).
