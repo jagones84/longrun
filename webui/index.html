@@ -24268,7 +24268,13 @@ function _gitForgetSession() {
 function _gitInWs(path, ws) {
   if (!ws) return true;
   const w = String(ws).replace(/\/+$/, "");
-  return path === w || String(path).indexOf(w + "/") === 0;
+  if (path === w || String(path).indexOf(w + "/") === 0) return true;
+  // 2026-12-03 (operator, TRAE as the reference): a LINKED WORKTREE of a repository in
+  // this workspace is a legitimate target even though it lives OUTSIDE the folder (the
+  // evolution root). It is accepted only when the server's own repo list returned it
+  // as a worktree row — the allow-set stays the server's answer, never a path the
+  // browser invented — so the workspace fence still holds for anything else.
+  return (GIT_STATE.repos || []).some(r => r && r.worktree && r.path === path);
 }
 function _gitSel() {
   if (GIT_STATE.sel && GIT_STATE.sel.length) return GIT_STATE.sel;
@@ -24316,6 +24322,9 @@ async function loadGit() {
   // The selection survives a reload; a vanished repo — or one from ANOTHER workspace,
   // which the always-listed harness fallback would otherwise keep — drops out, and the
   // panel falls back to the workspace's OWN checkout (repos[0], `nested: false`).
+  // `known` already contains the worktree rows the server listed, and `_gitInWs`
+  // admits a worktree only when it IS one of those rows — so a worktree selection
+  // survives the reload that used to snap the panel back to the workspace repo.
   let sel = _gitSel().filter(p => known.indexOf(p) >= 0 && _gitInWs(p, ws));
   if (!sel.length) {
     const own = GIT_STATE.repos.find(x => !x.nested) || GIT_STATE.repos[0];
@@ -24476,7 +24485,8 @@ function _gitReposHtml() {
       + '" title="' + _attr(r.path) + ' — click to inspect only this repository">'
       + '<span class="gitrepo-ic" aria-hidden="true">' + (on ? "▣" : "▢") + "</span>"
       + '<span class="gitrepo-name">' + esc(r.name) + "</span>"
-      + (r.nested ? '<span class="gitrepo-tag">nested</span>' : "")
+      + (r.worktree ? '<span class="gitrepo-tag" title="a linked git worktree — its branch cannot be checked out in the main tree, so this row shows THAT tree">worktree</span>'
+        : (r.nested ? '<span class="gitrepo-tag">nested</span>' : ""))
       + '<span class="u-f1"></span>'
       + '<span class="gitrepo-br">' + esc(r.branch || "—") + "</span>"
       + (ab ? '<span class="gitrepo-ab">' + ab + "</span>" : "")
@@ -25299,6 +25309,17 @@ async function gitAmend(repo) {
 async function _gitSwitch(name, create, repo) {
   const r = await api("POST", "/api/git/switch",
     _gitBody({ name: name, create: !!create }, repo));
+  // 2026-12-03 (operator, TRAE as the reference): a branch a LINKED worktree holds
+  // cannot be checked out here — git answers `fatal: '<b>' is already used by
+  // worktree at '<path>'`. TRAE does not stop there: the selection follows that
+  // worktree and the whole panel (Changes, Graph, history) shows IT. The server
+  // answers `code:'worktree'` plus the path, so the choice is data, never a string
+  // parse in the browser.
+  if (r && r.code === "worktree" && r.worktree) {
+    _gitSetRepo(r.worktree);
+    toast("showing the worktree " + _short(r.worktree) + " (" + (r.branch || name) + ")");
+    return;
+  }
   if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not switch branch"); return; }
   toast((create ? "created " : "switched to ") + name);
   await loadGit();
