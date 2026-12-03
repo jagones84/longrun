@@ -782,6 +782,69 @@ def _refused(action):
     }
 
 
+# ----------------------------------------------- boot-failure record (RSI.md §5)
+
+def _state_dir():
+    """The watchdog's state directory — its ONE env seam (`LONGRUN_WD_STATE`)."""
+    return os.environ.get("LONGRUN_WD_STATE") or os.path.join(
+        os.path.expanduser("~"), ".longrun", "data", "evo")
+
+
+def boot_failure():
+    """The last failed self-evolution boot, as the watchdog recorded it.
+
+    RSI.md §5: a broken evolution that cannot boot is rolled back, but the FAILED
+    commit is preserved as `evo/watchdog-failed-<ts>` — and the restored harness
+    must be told WHICH error that commit produced. The watchdog writes ONE record
+    (`<state>/failed.json`, see `src/longrun/watchdog.py`); this is its only
+    reader, so the cause has a single truth.
+    """
+    import json
+    try:
+        with open(os.path.join(_state_dir(), "failed.json"), encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) and d.get("tag") else None
+
+
+def ack_boot_failure():
+    """Clear the boot-failure record once the agent has taken the repair."""
+    p = os.path.join(_state_dir(), "failed.json")
+    try:
+        os.remove(p)
+        return {"ok": True, "cleared": p}
+    except OSError:
+        return {"ok": True, "cleared": None}
+
+
+def boot_failure_block(limit=1600):
+    """The per-turn block that hands the failure to the agent (empty when none).
+
+    It rides the CURRENT user turn (never the system prompt) for the same
+    prefix-cache reason as the other volatile blocks, and it names the preserved
+    tag so the agent can `git show` the exact broken commit.
+    """
+    d = boot_failure()
+    if not d:
+        return ""
+    err = str(d.get("error") or "").strip()
+    if len(err) > limit:
+        err = "…" + err[-limit:]
+    short = lambda v: str(v or "")[:12]  # noqa: E731 — one trivial formatter
+    return (
+        "## A self-evolution FAILED to boot — fix it\n"
+        "The previous evolution commit `%s` did not start. The watchdog rolled the\n"
+        "checkout back to `%s` and PRESERVED the failed commit as tag `%s`\n"
+        "(nothing was deleted). The unit's own boot error:\n```\n%s\n```\n"
+        "Inspect the failed commit (`git show %s`), fix the ROOT CAUSE in a new\n"
+        "commit on the evolution branch, restart to prove it boots, then clear this\n"
+        "record with `selfevolve` action `ack-failure`."
+        % (short(d.get("head")), short(d.get("last_good")), d.get("tag"),
+           err or "(the unit produced no output)", d.get("tag"))
+    )
+
+
 # ------------------------------------------------------------- prompt section
 
 def prompt_section_text(sess=None, ws=None):

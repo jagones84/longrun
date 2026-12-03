@@ -52,6 +52,10 @@ except ValueError:
 HEALTH_URL = os.environ.get("LONGRUN_WD_HEALTH_URL", "http://127.0.0.1:8790/")
 LOG = os.path.join(STATE_DIR, "watchdog.log")
 GOOD_FILE = os.path.join(STATE_DIR, "last_good")
+#: The record the RESTORED harness reads (RSI.md §5): WHICH error killed the failed
+#: commit, so the agent is told the cause instead of being left to guess. One file,
+#: written by this supervisor and read by `core/evolution.boot_failure`.
+FAILED_FILE = os.path.join(STATE_DIR, "failed.json")
 
 
 def log(msg):
@@ -130,6 +134,48 @@ def healthy():
         return False
 
 
+def failed_unit_output(limit=120):
+    """The failed unit's OWN last lines — the specific error the agent must fix.
+
+    RSI.md §5 (operator, 2026-12-03): rolling back is not enough; the restored
+    harness must be told *which* error killed the evolution. The unit's journal is
+    the only truthful source (a SyntaxError line names the file and the line).
+    Falls back to `systemctl status`, which keeps the traceback in its tail.
+    `LONGRUN_WD_ERROR_CMD` is the deterministic seam for `v1514`.
+    """
+    forced = os.environ.get("LONGRUN_WD_ERROR_CMD")
+    if forced:
+        return _run(["/bin/sh", "-c", forced]).stdout.strip()[-4000:]
+    out = _run(["journalctl", "--user", "-u", UNIT, "-n", str(limit),
+                "--no-pager", "-o", "cat"]).stdout
+    if not (out or "").strip():
+        out = _run(["systemctl", "--user", "status", UNIT, "--no-pager",
+                    "-n", str(limit)]).stdout
+    return (out or "").strip()[-4000:]
+
+
+def write_failed_record(head, good, tag):
+    """Persist the failure the restored harness will read (`FAILED_FILE`)."""
+    import json
+    rec = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "unit": UNIT,
+        "head": head,
+        "last_good": good,
+        "tag": tag,
+        "error": failed_unit_output(),
+    }
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        tmp = FAILED_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh, indent=1, sort_keys=True)
+        os.replace(tmp, FAILED_FILE)
+    except OSError:
+        pass
+    return rec
+
+
 def main():
     cur = head_sha()
     if not cur:
@@ -162,9 +208,13 @@ def main():
             % (good, cur))
         return 0
     tag = "evo/watchdog-failed-%s" % time.strftime("%Y%m%d-%H%M%S")
+    # Capture the failure BEFORE the restart: the journal keeps the unit's own last
+    # error (the SyntaxError line), and the restored harness must be told it.
+    rec = write_failed_record(cur, good, tag)
     _git("tag", "-f", tag, cur)
-    log("UNHEALTHY: head=%s last_good=%s -> tag %s, reset --hard %s, restart %s"
-        % (cur, good, tag, good, UNIT))
+    log("UNHEALTHY: head=%s last_good=%s -> tag %s, reset --hard %s, restart %s; "
+        "failure recorded (%s)"
+        % (cur, good, tag, good, UNIT, (rec.get("error") or "").strip().splitlines()[-1:]))
     _git("reset", "--hard", good)
     if not os.environ.get("LONGRUN_WD_NO_RESTART"):
         _run(["systemctl", "--user", "restart", UNIT])

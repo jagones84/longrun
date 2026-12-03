@@ -4873,6 +4873,10 @@ def _selfevolve(args, run_id):
         return evolution.abandon(a.get("name") or "")
     if action == "rollback":
         return evolution.rollback(a.get("name") or "")
+    if action in ("failure", "boot-failure"):
+        return {"ok": True, "failure": evolution.boot_failure()}
+    if action in ("ack-failure", "ack_failure"):
+        return evolution.ack_boot_failure()
     return {"ok": False, "error": "unknown selfevolve action %r" % action}
 
 

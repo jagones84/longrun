@@ -4234,6 +4234,16 @@ def user_turn_context(session_id=None, sess=None, history=None):
             parts.append(_state)
     except Exception:  # noqa: BLE001
         pass
+    # RSI.md §5: a failed self-evolution was rolled back and PRESERVED; the restored
+    # harness must tell the agent WHICH error it produced and that it must fix it.
+    # One owner (`core.evolution.boot_failure_block`), the watchdog wrote the record.
+    try:
+        from longrun.core import evolution as _evo
+        _fail = _evo.boot_failure_block()
+        if _fail:
+            parts.append(_fail)
+    except Exception:  # noqa: BLE001 — never break a turn over the record
+        pass
     # Round 168 (harness engineering, LangChain 2026-02-17): the session's FIRST
     # turn gets a small OBSERVED map of its workspace — root, top-level entries,
     # the project's own check. Discovery through `fs.read`/`shell` is error prone
