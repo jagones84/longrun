@@ -73,12 +73,21 @@ check("css: a ref chip and the branch picker READ `--brc`",
 check("css: the tag keeps the panel accent (no `brc` class on a tag)",
       '/^tag: /.test(name) ? ""\n        : " brc br-"' in UI
       or '/^tag: /.test(name) ? ""' in UI)
-# The commit that CARRIES a branch paints its dot in that branch's colour.
+# 2026-12-02 (operator, live graph: *"i colori dei rami non sono uniformi, sul ramo
+# non partono dal pallino dello stesso colore"*): TRAE's rule — a dot takes the
+# colour of the LINE it sits on, always. The old code let a dot take its own ref's
+# hue (`dotOwn`) while the lane above it carried a DIFFERENT branch's hue, which is
+# precisely the dot/line mismatch the operator reported.
 _graph = UI[UI.index("function _gitGraphRow"):UI.index("function _gitCommitRow")]
-check("ui: the dot of a branch tip takes the branch hue",
-      "const dotOwn = _gitRefBranch((row.c || {}).refs);" in _graph
-      and "const dotCol = dotOwn ? _gitHue(dotOwn)" in _graph
+check("ui: the dot takes the colour of its own lane (never a second `dotOwn` hue)",
+      "const dotCol = laneHue(row.lane) >= 0 ? laneHue(row.lane) : col(row.lane);" in _graph
+      and "dotOwn" not in _graph
       and 'gd gd-\' + dotCol' in _graph)
+# A live column keeps ONE branch name for its whole length: an ancestor's ref must
+# not repaint a line mid-way (`parents[0] && !names[lane]`).
+check("ui: an ancestor ref does not rename a live column",
+      "if (parents[0] && !names[lane]) names[lane] = refOf[parents[0]] || null;"
+      in UI[UI.index("function _gitLanes"):UI.index("function _gitGraphRow")])
 # The lane LINES carry the branch hue too; a lane with no branch keeps its column's
 # slot (`laneCls`), so an anonymous ancestor line is still drawn and distinguishable.
 check("ui: the lane lines are coloured by the branch they carry",
