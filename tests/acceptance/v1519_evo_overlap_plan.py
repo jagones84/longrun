@@ -9,7 +9,7 @@ behind after another merge (`rebase`), and a merge conflict that NAMES the files
 
 Deterministic, no model, no network, no server. Drives the REAL controller on a fixture
 repo (LONGRUN_EVO_REPO / LONGRUN_EVO_ROOT / LONGRUN_EVO_ENABLED).
-Run: python3 tests/acceptance/v1518_evo_overlap_plan.py
+Run: python3 tests/acceptance/v1519_evo_overlap_plan.py
 """
 import os
 import subprocess
@@ -156,5 +156,5 @@ with tempfile.TemporaryDirectory() as d:
               "LONGRUN_EVO_MERGE", "LONGRUN_EVO_ENABLED"):
         os.environ.pop(k, None)
 
-print("\n---\nv1518: %d/%d PASS" % (sum(results), len(results)))
+print("\n---\nv1519: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
