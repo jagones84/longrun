@@ -27,7 +27,7 @@ os.environ["LONGRUN_DATA_DIR"] = os.path.join(TMP, "data")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.tools import registry as R  # noqa: E402
-from longrun.util import selfevolve as SE  # noqa: E402
+from longrun.util import skills_miner as SE  # noqa: E402
 
 results = []
 

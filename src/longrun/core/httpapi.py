@@ -2635,13 +2635,13 @@ def improvement_failures(limit=8):
     the check, the retry and recovery rates, the refusals, the WHO, the two
     corpora and the unresolved-first order. None of it was visible in Settings ▸
     Improvements, which listed drafts only. This returns the top `limit` issues —
-    `selfevolve.failure_candidates`' own rows, never re-derived — with the store's
+    `skills_miner.failure_candidates`' own rows, never re-derived — with the store's
     session count so the reader knows what was scanned. Measured cost: 125 ms over
     138 session files (2026-11-18).
     """
-    from longrun.util import selfevolve
+    from longrun.util import skills_miner
     try:
-        rep = selfevolve.failure_candidates(limit=limit, include_sessions=True)
+        rep = skills_miner.failure_candidates(limit=limit, include_sessions=True)
     except Exception:  # noqa: BLE001 — an unreadable store is data, not a crash
         return {"issues": [], "sessions": 0, "runs": 0, "since": None,
                 "checks": {}}
@@ -2662,13 +2662,13 @@ def improvement_repairs():
     rounds 34–35, records the commit that answered one and counts its class in the
     sessions written after it. None of that reached the operator's surface — the
     Settings ▸ Improvements panel listed skill drafts only. One read, one shape:
-    the rows are `selfevolve.repair_states`' own dicts, never re-derived here.
+    the rows are `skills_miner.repair_states`' own dicts, never re-derived here.
     """
-    from longrun.util import selfevolve
+    from longrun.util import skills_miner
     from longrun.util import improve as improve_mod
     out = os.path.join(str(improve_mod.PROPOSAL_DIR), "repairs")
     try:
-        rep = selfevolve.repair_states(out)
+        rep = skills_miner.repair_states(out)
     except Exception:  # noqa: BLE001 — an unreadable folder is data, not a crash
         return {"states": [], "total": 0, "open": 0, "sessions": 0, "runs": 0}
     states = [s for s in (rep.get("states") or []) if isinstance(s, dict)]

@@ -43,7 +43,7 @@ for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR", "HELDOUT_DIR")
 os.makedirs(os.path.join(os.environ["LONGRUN_SKILLS_DIR"], "created"), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
-from longrun.util import selfevolve as SE  # noqa: E402
+from longrun.util import skills_miner as SE  # noqa: E402
 from longrun.util import improve as IMP  # noqa: E402
 from longrun.plan import heldout as HO  # noqa: E402
 

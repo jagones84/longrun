@@ -2,7 +2,7 @@
 """Sealed held-out promotion gate (RDD point 2).
 
 The self-improvement verifier must stay OUTSIDE the agent's workspace:
-an external judge suite, anchored to a manifest of hashes, that `selfevolve.promote`
+an external judge suite, anchored to a manifest of hashes, that `skills_miner.promote`
 must pass (fail-closed) before archiving a proposal. This way the agent can
 neither read nor tamper with the judge. Pure module (no dependency on the server).
 """
@@ -346,8 +346,8 @@ def install(tools=None, force=False):
                 "manifest": manifest_path(), "hint": "pass force=True to replace"}
     if tools is None:
         try:
-            from longrun.util import selfevolve
-            tools = sorted(set(selfevolve._known_tools()))
+            from longrun.util import skills_miner
+            tools = sorted(set(skills_miner._known_tools()))
         except Exception:  # noqa: BLE001 — an install must explain itself
             return {"ok": False, "reason": "no tool list (pass tools=[...])"}
     tools = sorted({str(t) for t in (tools or []) if str(t).strip()})

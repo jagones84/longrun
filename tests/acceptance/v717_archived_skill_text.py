@@ -23,7 +23,7 @@ for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR", "DB"):
 os.environ["LONGRUN_SKILLS_DIR"] = os.path.join(TMP, "skills")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
-from longrun.util import selfevolve as SE  # noqa: E402
+from longrun.util import skills_miner as SE  # noqa: E402
 from longrun.memory import skills as skills_mod  # noqa: E402
 
 results = []

@@ -414,7 +414,7 @@ difficulty:
 # Se l'harness ripete la stessa sequenza di tool su run diversi, la impacchetta
 # come skill. Stadio 1 = bozza; stadio 2 = synth + verify in sandbox + archive
 # (solo se verde). min_len/min_count/max_len = soglie del miner.
-selfevolve:
+skills_miner:
   # v656: min_len 2 -> 3 — una coppia di tool (fs.read + shell) è generica, non
   # una skill: i suoi draft dicevano all'operatore esattamente niente.
   min_len: 3                # lunghezza minima della sequenza (n. tool)
@@ -681,7 +681,7 @@ tools:
       # LONGRUN_ROUTINES_FILE) — the durable scheduled automations — and the PRICE cache
       # (`data/prices.json`, `model/costs.py`, LONGRUN_PRICES_FILE) read to price turns.
       # Operator config / app-written; reads stay allowed.
-      # v1419: the mined-SEQUENCE history (`data/sequences.json`, `util/selfevolve.py`
+      # v1419: the mined-SEQUENCE history (`data/sequences.json`, `util/skills_miner.py`
       # `_history_path`) — the harness's own record of run tool sequences, the input the
       # RSI mining reads to propose skills; a write would poison it. App-written.
       - pattern: "(?:>>?|\\btee\\b)[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"

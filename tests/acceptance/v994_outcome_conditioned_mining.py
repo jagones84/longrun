@@ -33,7 +33,7 @@ for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR", "HELDOUT_DIR")
     os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
-from longrun.util import selfevolve as SE  # noqa: E402
+from longrun.util import skills_miner as SE  # noqa: E402
 
 PAT = ["fs.read", "fs.write", "shell.exec"]
 # A SECOND pattern built from whatever THIS install can actually dispatch: the
@@ -180,8 +180,8 @@ check("G1 the end-of-turn recorder passes the outcome and the purpose",
 # the call site gained `times=_tss`; the intent is unchanged — evolve mines
 # through the ONE `history_split`, never a rebuilt list.
 check("G2 evolve mines through the ONE aligned split, never a rebuilt list",
-      "selfevolve.history_split()" in IMPROVE
-      and "selfevolve.mine(_seqs, c, outcomes=_ocs, purposes=_pps, times=_tss)"
+      "skills_miner.history_split()" in IMPROVE
+      and "skills_miner.mine(_seqs, c, outcomes=_ocs, purposes=_pps, times=_tss)"
       in IMPROVE,
       "improve.py")
 

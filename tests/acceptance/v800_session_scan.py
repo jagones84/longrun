@@ -2,7 +2,7 @@
 """v800 — a scan reads the operator's own sessions and PROPOSES routines (disabled).
 
 Evidence for the need (2026-11-04): the harness could mine sequences of tool NAMES
-(`util/selfevolve.py:22-29`) but nothing read WHAT the operator keeps asking for, so
+(`util/skills_miner.py:22-29`) but nothing read WHAT the operator keeps asking for, so
 every routine had to be invented by hand — the install had exactly one (`R1`).
 
 Contract locked here:

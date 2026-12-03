@@ -26,7 +26,7 @@ os.environ["LONGRUN_REQUIRE_HELDOUT"] = "0"
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.plan import bestofn as B        # noqa: E402
-from longrun.util import selfevolve as E     # noqa: E402
+from longrun.util import skills_miner as E     # noqa: E402
 
 results = []
 

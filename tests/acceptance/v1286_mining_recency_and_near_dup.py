@@ -50,7 +50,7 @@ for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "MATRIX_DOT", "MATRIX_SRC",
 os.makedirs(os.environ["LONGRUN_DATA_DIR"], exist_ok=True)
 
 from longrun.tools import registry              # noqa: E402
-from longrun.util import selfevolve as SE       # noqa: E402
+from longrun.util import skills_miner as SE       # noqa: E402
 
 registry._external_tools = lambda: {}
 

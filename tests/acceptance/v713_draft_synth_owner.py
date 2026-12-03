@@ -32,7 +32,7 @@ for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR", "DB"):
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.util import improve  # noqa: E402
-from longrun.util import selfevolve as SE  # noqa: E402
+from longrun.util import skills_miner as SE  # noqa: E402
 from longrun.tools import tools as T  # noqa: E402
 
 results = []
@@ -96,8 +96,8 @@ check("B3 promote names the real reason a draft cannot be verified",
 imp_src = open(os.path.join(REPO, "src", "longrun", "util", "improve.py"), encoding="utf-8").read()
 tools_src = open(os.path.join(REPO, "src", "longrun", "tools", "tools.py"), encoding="utf-8").read()
 check("B4 the synth-if-missing rule lives in ONE place",
-      "selfevolve.ensure_check(draft)" in imp_src
-      and tools_src.count("selfevolve.ensure_check(") == 2
+      "skills_miner.ensure_check(draft)" in imp_src
+      and tools_src.count("skills_miner.ensure_check(") == 2
       and '"check.py"' not in imp_src.split("def decide(")[1].split("def ")[0], "")
 
 # --------------------- D: a recorded name counts as a known tool -------------

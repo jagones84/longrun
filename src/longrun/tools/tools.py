@@ -2077,7 +2077,7 @@ def _skills(args, run_id):
         # A machine-created skill that was NEVER OPENED and is older than the
         # bar is moved aside (skills/_retired/ + ledger), never deleted; the
         # default is a dry run, so a model cannot remove a skill by accident.
-        from longrun.util import selfevolve
+        from longrun.util import skills_miner
         days = args.get("days")
         if days is not None:
             try:
@@ -2086,7 +2086,7 @@ def _skills(args, run_id):
                 return {"ok": False, "error": "days must be an integer",
                         "exit_code": 1, "stdout": "", "stderr": "",
                         "backend": "host", "sandboxed": False}
-        rep = selfevolve.retire_unused_skills(
+        rep = skills_miner.retire_unused_skills(
             days=days, dry_run=not bool(args.get("confirm")))
         if not rep.get("ok"):
             return {"ok": False, "error": rep.get("error") or "retire failed",
@@ -2410,7 +2410,7 @@ def _self(args, run_id):
             # traces agents actually made — the same (tool, class) grouping the
             # improver ranks by, plus the live session corpus, labelled into
             # families with a severity, a fix and (when one exists) a check.
-            from longrun.util import selfevolve as _se
+            from longrun.util import skills_miner as _se
             rep = _se.failure_candidates(
                 limit=(args or {}).get("limit") or 10, include_sessions=True,
                 since=(args or {}).get("since"))
@@ -3100,14 +3100,14 @@ def _improve(args, run_id=None):
     # Round 34: the loop's closing act — record the commit that applied a drafted
     # repair, so the next read can say whether the class left the store.
     if action in ("repair-fixed", "repair_fixed", "repair-done"):
-        from longrun.util import selfevolve
+        from longrun.util import skills_miner
         out = os.path.join(improve.PROPOSAL_DIR, "repairs")
-        rep = selfevolve.repair_mark(out, args.get("issue"), args.get("commit"),
+        rep = skills_miner.repair_mark(out, args.get("issue"), args.get("commit"),
                                      note=args.get("note") or "",
                                      when=args.get("when"))
         if not rep.get("ok"):
             return rep
-        st = selfevolve.repair_states(out)
+        st = skills_miner.repair_states(out)
         mine = next((s for s in st.get("states") or []
                      if s.get("issue") == rep["issue"]), {})
         if mine.get("status") == "unobserved":
@@ -3133,13 +3133,13 @@ def _improve(args, run_id=None):
     # the check. It drafts only: no code runs, no policy changes, and the write
     # gate that turns a draft into a change is untouched.
     if action in ("repairs", "repair-drafts", "from-failures", "from_failures"):
-        from longrun.util import selfevolve
+        from longrun.util import skills_miner
         try:
             limit = int(args.get("limit") or 5)
         except (TypeError, ValueError):
             limit = 5
         out = os.path.join(improve.PROPOSAL_DIR, "repairs")
-        rep = selfevolve.issue_drafts(
+        rep = skills_miner.issue_drafts(
             out, limit=max(1, min(limit, 20)),
             min_severity=str(args.get("min_severity") or "warning").strip().lower(),
             since=args.get("since"))
@@ -3174,7 +3174,7 @@ def _improve(args, run_id=None):
         # Round 34: a draft that carries a fix states its OUTCOME in the same
         # answer — the loop closes where it started. Round 35: with its window's
         # denominator, because "0 in 0 sessions" is not "resolved".
-        st = selfevolve.repair_states(out)
+        st = skills_miner.repair_states(out)
         for s in st.get("states") or []:
             if s.get("status") == "proposed":
                 continue
@@ -3261,7 +3261,7 @@ def _improve(args, run_id=None):
                            else "(no routine proposed: %s)"
                                 % (got.get("reason") or "nothing repeated enough"))}
     if scope == "mine":
-        from longrun.util import selfevolve
+        from longrun.util import skills_miner
         # v662: the proposal store has ONE home (`improve.PROPOSAL_DIR`); this line
         # spelled the same directory a second time, from a different root.
         # v711: the drafts folder has one owner too (`improve.DRAFT_DIR`), and the
@@ -3297,7 +3297,7 @@ def _improve(args, run_id=None):
             # v713: a mined draft has no check.py yet — synth it first, or every
             # verify answered "can't open file …/check.py" (the documented
             # mine -> verify -> promote loop dead-ended on its first step).
-            ready = selfevolve.ensure_check(path)
+            ready = skills_miner.ensure_check(path)
             if not ready.get("ok"):
                 return {"ok": False,
                         "error": ready.get("error") or "draft is not verifiable"}
@@ -3305,8 +3305,8 @@ def _improve(args, run_id=None):
             # when the caller supplied them, so an injected verify (tests, a
             # wrapper) keeps its older signature.
             _bc = args.get("baseline_counts")
-            rep = (selfevolve.verify(path, baseline_counts=_bc) if _bc
-                   else selfevolve.verify(path))
+            rep = (skills_miner.verify(path, baseline_counts=_bc) if _bc
+                   else skills_miner.verify(path))
             _pub("improve.verify", path=path, green=bool(rep.get("green")))
             return {"ok": True, "synth": bool(ready.get("synth")), "verify": rep}
         if action == "promote":
@@ -3317,25 +3317,25 @@ def _improve(args, run_id=None):
                         "error": "promote path must be under %s" % proposals_root}
             # promote refuses an unverified draft with "the sandbox check did not
             # go green", which a fresh draft cannot even run: state the real reason.
-            ready = selfevolve.ensure_check(path)
+            ready = skills_miner.ensure_check(path)
             if not ready.get("ok"):
                 return {"ok": False,
                         "error": ready.get("error") or "draft is not verifiable"}
-            res = selfevolve.promote(path, supersede=bool(args.get("supersede")))
+            res = skills_miner.promote(path, supersede=bool(args.get("supersede")))
             if res.get("ok"):
                 _pub("improve.archived", name=res.get("name"), rel=res.get("rel"))
             return res
         if action == "forge":
             # EV-11: the mining lane's executive arm — a replayable draft becomes a
             # REAL Matrix tool that is tested and verified before it stays. One
-            # implementation (`selfevolve.forge_from_draft`), which also records the
+            # implementation (`skills_miner.forge_from_draft`), which also records the
             # outcome on the draft and in the ledger.
             if not path:
                 return {"ok": False, "error": "path required for action=forge"}
             if not _inside_proposals(path):
                 return {"ok": False,
                         "error": "forge path must be under %s" % proposals_root}
-            res = selfevolve.forge_from_draft(
+            res = skills_miner.forge_from_draft(
                 path, name=str(args.get("name") or ""),
                 description=str(args.get("content") or ""))
             _pub("improve.forge", matrix_tool=res.get("matrix_tool"),

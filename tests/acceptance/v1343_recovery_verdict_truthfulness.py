@@ -3,9 +3,9 @@
 
 Commit `c3ad1e65` replaced "recovered" with "later same-tool success" in the two
 surfaces it saw (the `self.failures` line in `tools.py` and `_repair_md` in
-`util/selfevolve.py`) — but it missed the ORIGIN of that semantics:
+`util/skills_miner.py`) — but it missed the ORIGIN of that semantics:
 `util/runtree._verdict`, which the same module cites by name
-(`selfevolve.py:1321` "the trace tree's own (`runtree.onset`: same tool, same
+(`skills_miner.py:1321` "the trace tree's own (`runtree.onset`: same tool, same
 node)"). The trace tree still printed
 
     ... — recovered by a later shell.exec that succeeded
@@ -104,7 +104,7 @@ check("D3 no failure means no verdict, honestly empty",
       RT.build({"id": "sD", "tool_cards": [card("fs.read", after=1)]})["verdict"])
 
 # ------------------------- E: the two surfaces c3ad1e65 fixed stay honest ---
-SE = open(os.path.join(REPO, "src/longrun/util/selfevolve.py"), encoding="utf-8").read()
+SE = open(os.path.join(REPO, "src/longrun/util/skills_miner.py"), encoding="utf-8").read()
 TOOLS = open(os.path.join(REPO, "src/longrun/tools", "tools.py"), encoding="utf-8").read()
 check("E1 _repair_md keeps the 'does not verify the original operation' clause",
       "it does not verify the original operation" in SE, "selfevolve")

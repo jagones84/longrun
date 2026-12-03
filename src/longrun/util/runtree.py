@@ -25,14 +25,14 @@ Two facts this is careful about:
   todo must not silently delete the evidence of what failed.
 
 Read-only: nothing is written, no model is called. The failure CLASS is
-`selfevolve.error_class` — the same normalizer `failure_candidates` ranks by, so a
+`skills_miner.error_class` — the same normalizer `failure_candidates` ranks by, so a
 tree's class and the miner's class are one string, never two.
 PURE module: no server dependency, unit-testable.
 """
 import os
 
 from longrun.plan import taskgraph
-from longrun.util import selfevolve
+from longrun.util import skills_miner
 
 #: The statuses a plan node is considered FINISHED in. A finished node with no
 #: tool call is a CLAIM (round 64); anything else with no call is simply not
@@ -45,7 +45,7 @@ def failed(card):
 
     A card with NO verdict fails closed (measured 2026-11-18: all 2704 live cards
     carry `ok`, so the default never fires on the real store). The failure
-    register (`selfevolve.session_failures`) uses this same predicate.
+    register (`skills_miner.session_failures`) uses this same predicate.
     """
     if not card.get("ok"):
         return True
@@ -72,7 +72,7 @@ def steps(sess):
                "node": c.get("node") or "",
                # U+2014: a failure's class, or the empty string for a success —
                # never "ok", so a reader cannot mistake a class for a verdict.
-               "reason": selfevolve.error_class(c.get("error")) if bad else "",
+               "reason": skills_miner.error_class(c.get("error")) if bad else "",
                "after": c.get("after"),
                "ts": c.get("ts")}
         out.append(rec)

@@ -60,7 +60,7 @@ from longrun.plan import bestofn as BN          # noqa: E402
 from longrun.plan import difficulty as DF       # noqa: E402
 from longrun.plan import keepgoing as KG        # noqa: E402
 from longrun.plan import verify as VF           # noqa: E402
-from longrun.util import selfevolve as SE       # noqa: E402
+from longrun.util import skills_miner as SE       # noqa: E402
 
 results = []
 

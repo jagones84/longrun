@@ -33,7 +33,7 @@ with open(check_all, "w", encoding="utf-8") as f:
     f.write("print('judge: invariants ok')\n")
 
 from longrun.plan import heldout  # noqa: E402
-from longrun.util import selfevolve  # noqa: E402
+from longrun.util import skills_miner as selfevolve  # noqa: E402
 
 results = []
 

@@ -600,7 +600,7 @@ def install_skill_file(category, name, content, root=None):
 def install_skill_dir(src_dir, dest_dir):
     """Install ONE skill folder under `dest_dir`, never clobbering (single writer).
 
-    Both writers of `skills/created` — automatic promotion (`util.selfevolve`)
+    Both writers of `skills/created` — automatic promotion (`util.skills_miner`)
     and Matrix graduation (`core.matrix`) — go through this function, so the
     two paths cannot disagree about overwriting. Code that ran in Matrix loses
     its runtime copy only after this returns ok.

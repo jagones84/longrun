@@ -29,7 +29,7 @@ from longrun.memory import skills as skills_mod
 from longrun.tools import hooks as hooks_mod
 from longrun.util import fswrite
 from longrun.util import paths
-from longrun.util import selfevolve
+from longrun.util import skills_miner
 from longrun.util import tracing
 
 SCHEMA = 1
@@ -203,7 +203,7 @@ def _steps(cards):
             # `ok: true` with `error: "candidate inspection completed"` — a
             # successful step carried a fake error (v693's `success` case).
             "error": ("" if card.get("ok") is True
-                      else str(selfevolve.failure_text(card))[:ERROR_MAX]),
+                      else str(skills_miner.failure_text(card))[:ERROR_MAX]),
             "backend": card.get("backend") or "",
             "args_keys": sorted(args.keys()),
             "args_len": len(_canonical(args)),

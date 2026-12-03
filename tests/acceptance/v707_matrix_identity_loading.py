@@ -31,7 +31,7 @@ from longrun.core import matrix  # noqa: E402
 from longrun.harness import record  # noqa: E402
 from longrun.memory import skills  # noqa: E402
 from longrun.tools import matrix_guard, registry, tools  # noqa: E402
-from longrun.util import selfevolve  # noqa: E402
+from longrun.util import skills_miner as selfevolve  # noqa: E402
 
 matrix_guard.ensure_layout()
 ROOT, MSRC, MDOT = matrix._roots()
@@ -77,7 +77,7 @@ fresh = os.path.join(TMP, "created", "fresh")
 installed = skills.install_skill_dir(os.path.dirname(repo_skill), fresh)
 check("B2 it installs into a free destination",
       installed.get("ok") is True and os.path.isfile(os.path.join(fresh, "SKILL.md")), installed)
-se_src = open(os.path.join(REPO, "src", "longrun", "util", "selfevolve.py"),
+se_src = open(os.path.join(REPO, "src", "longrun", "util", "skills_miner.py"),
               encoding="utf-8").read()
 check("B3 selfevolve promotes through that installer (no second copytree)",
       "install_skill_dir" in se_src)

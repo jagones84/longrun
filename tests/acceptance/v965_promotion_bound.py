@@ -22,7 +22,7 @@ os.environ["LONGRUN_REQUIRE_HELDOUT"] = "0"   # the sealed suite is not V's subj
 os.makedirs(os.environ["LONGRUN_CONFIG_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
-from longrun.util import selfevolve  # noqa: E402
+from longrun.util import skills_miner as selfevolve  # noqa: E402
 
 results = []
 

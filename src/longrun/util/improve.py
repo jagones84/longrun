@@ -831,8 +831,8 @@ def sweep_drafts():
     Never raises.
     """
     try:
-        from longrun.util import selfevolve
-        return (selfevolve.prune_junk(DRAFT_DIR, selfevolve.cfg()) or {}).get("removed") or []
+        from longrun.util import skills_miner
+        return (skills_miner.prune_junk(DRAFT_DIR, skills_miner.cfg()) or {}).get("removed") or []
     except Exception:  # noqa: BLE001 — a sweep must never break mining
         return []
 
@@ -874,7 +874,7 @@ def list_drafts(limit=50):
         forged = ""
         if pattern:
             try:
-                from longrun.util import selfevolve as _se
+                from longrun.util import skills_miner as _se
                 # The namespace the forge RECORDED wins (a forge may be given an
                 # explicit name); the semantic name from EV-22 and the derived
                 # default follow. Either way the MODULE decides.
@@ -929,8 +929,8 @@ def list_forged():
     tools, read from the recorded runs — no score, no guess.
     """
     try:
-        from longrun.util import selfevolve
-        return selfevolve.forged_usage()
+        from longrun.util import skills_miner
+        return skills_miner.forged_usage()
     except Exception as e:  # noqa: BLE001 — a read-only view must never break the panel
         return {"ok": False, "error": "forged usage unavailable: %s" % e,
                 "tools": [], "count": 0, "unused": 0}
@@ -1136,10 +1136,10 @@ def abstract_draft(proposal_dir, model=None):
     """Name the capability a mined draft's sequence IS, and record it (EV-22).
 
     The operator-facing door (`improve{action:"abstract"}`) and the background
-    pass share `selfevolve.abstract`; this wrapper only reads the draft's pattern
+    pass share `skills_miner.abstract`; this wrapper only reads the draft's pattern
     and refuses anything that is not a draft.
     """
-    from longrun.util import selfevolve
+    from longrun.util import skills_miner
     prop_path = os.path.join(str(proposal_dir), "proposal.json")
     if not os.path.isfile(prop_path):
         return {"ok": False, "compact": False,
@@ -1150,7 +1150,7 @@ def abstract_draft(proposal_dir, model=None):
     except (OSError, ValueError) as e:
         return {"ok": False, "compact": False, "error": "unreadable draft: %s" % e}
     pattern = [str(x) for x in ((rec or {}).get("pattern") or [])]
-    return selfevolve.abstract(pattern, support=int((rec or {}).get("support") or 0),
+    return skills_miner.abstract(pattern, support=int((rec or {}).get("support") or 0),
                               draft=str(proposal_dir), model=model)
 
 
@@ -1181,8 +1181,8 @@ def evolve_once(note="", allow_code=None):
     background end-of-turn pass therefore can never put code in the live zone on
     its own.
     """
-    from longrun.util import selfevolve
-    c = selfevolve.cfg()
+    from longrun.util import skills_miner
+    c = skills_miner.cfg()
     out = DRAFT_DIR
     reports = []
     # The INSTALL bound (SE-3, `v975`): `forge_per_run` has bounded the code arm
@@ -1198,9 +1198,9 @@ def evolve_once(note="", allow_code=None):
     installed = 0
     # OCM (2026-11-14): mine with the outcome and the purpose of the runs the
     # sequences came from — one aligned split, never reconstructed here.
-    _seqs, _ocs, _pps = selfevolve.history_split()
-    _tss = selfevolve.history_ts()          # I-1: recency tiebreak for the ranking
-    for cand in selfevolve.mine(_seqs, c, outcomes=_ocs, purposes=_pps, times=_tss):
+    _seqs, _ocs, _pps = skills_miner.history_split()
+    _tss = skills_miner.history_ts()          # I-1: recency tiebreak for the ranking
+    for cand in skills_miner.mine(_seqs, c, outcomes=_ocs, purposes=_pps, times=_tss):
         if installed >= pcap:
             break
         # I-3 (2026-11-23): the pass already installed this habit on an earlier
@@ -1208,7 +1208,7 @@ def evolve_once(note="", allow_code=None):
         # rediscover a skill that is live, and `promote` could only refuse it as a
         # clobber. The report says so instead of hiding the pattern.
         pattern = [str(x) for x in (cand.get("pattern") or [])]
-        if selfevolve.skill_installed(pattern, c=c):
+        if skills_miner.skill_installed(pattern, c=c):
             reports.append({"pattern": pattern,
                             "support": int(cand.get("support") or 0),
                             "green": True, "rel": "", "dir": "",
@@ -1217,7 +1217,7 @@ def evolve_once(note="", allow_code=None):
         # `promote_per_run: 0` means "keep mining, install nothing" — the same
         # reading `forge_per_run: 0` has for the code arm, so the pass still
         # drafts and verifies instead of silently doing nothing at all.
-        rep = selfevolve.pipeline(cand["pattern"], out, cand["support"], c=c,
+        rep = skills_miner.pipeline(cand["pattern"], out, cand["support"], c=c,
                                   promote_if_green=pcap > 0,
                                   # Bug hunt 2026-11-23 (F-004): carry the purpose
                                   # `mine()` derived from the runs' stated purposes.
@@ -1262,7 +1262,7 @@ def evolve_once(note="", allow_code=None):
             # fail-open: `ok: False` with `compact: True`, so the lane still runs.
             if c.get("abstract_on_evolve") and named < acap:
                 named += 1
-                ab = selfevolve.abstract(
+                ab = skills_miner.abstract(
                     r.get("pattern") or [], support=r.get("support") or 0,
                     draft=r["dir"], model=str(c.get("abstract_model") or "") or None)
                 r["abstract"] = {k: ab.get(k) for k in ("ok", "compact", "name",
@@ -1278,7 +1278,7 @@ def evolve_once(note="", allow_code=None):
             # An earlier pass may have forged this pattern already. Re-forging is
             # refused as a clobber, which is not an error: it is work already done.
             # Ask the ONE naming owner rather than guessing the module path.
-            tpath, _tns = selfevolve.forge_target(r.get("pattern") or [], ab_ns)
+            tpath, _tns = skills_miner.forge_target(r.get("pattern") or [], ab_ns)
             if os.path.isfile(tpath):
                 r["matrix"] = {"ok": True, "skipped": "already forged",
                                "matrix_tool": os.path.basename(tpath)[:-3]}
@@ -1302,7 +1302,7 @@ def evolve_once(note="", allow_code=None):
                                % (prev.get("status") or "?")}
                 continue
             if mode == "auto":
-                fr = selfevolve.forge_from_draft(r["dir"])
+                fr = skills_miner.forge_from_draft(r["dir"])
                 r["matrix"] = {"ok": bool(fr.get("ok")),
                                "matrix_tool": fr.get("matrix_tool"),
                                "error": fr.get("error")}
@@ -1311,7 +1311,7 @@ def evolve_once(note="", allow_code=None):
                 continue
             # 'required': build the SAME bytes a forge would write and put them in
             # front of the operator. Nothing touches src/Matrix until the approval.
-            bnd = selfevolve.forge_bundle(r["pattern"], support=r.get("support") or 0,
+            bnd = skills_miner.forge_bundle(r["pattern"], support=r.get("support") or 0,
                                           draft=r["dir"], name=ab_ns)
             if not bnd.get("ok"):
                 r["matrix"] = {"ok": False, "error": bnd.get("error")}
@@ -1349,12 +1349,12 @@ def mine_once(note="", evolve=False):
     Never raises.
     """
     try:
-        from longrun.util import selfevolve
+        from longrun.util import skills_miner
         out = DRAFT_DIR
         # v711: sweep before mining, for BOTH callers (tool and end-of-turn pass).
         sweep_drafts()
         if not evolve:
-            return selfevolve.mine_history(out, note=note) or []
+            return skills_miner.mine_history(out, note=note) or []
         return [r["rel"] for r in evolve_once(note) if r["rel"]]
     except Exception:  # noqa: BLE001 — mining must never break a turn
         return []
@@ -1593,19 +1593,19 @@ def decide(pid, decision):
         if not draft or not os.path.isdir(draft):
             return {"ok": False,
                     "error": "the drafted skill folder is missing (%s) — nothing to install" % draft}
-        from longrun.util import selfevolve
+        from longrun.util import skills_miner
         try:
             # v713: the synth-if-missing step has ONE owner (`ensure_check`), so
             # this path and the tool's verify action cannot drift apart.
-            ready = selfevolve.ensure_check(draft)
+            ready = skills_miner.ensure_check(draft)
             if not ready.get("ok"):
                 return {"ok": False, "error": ready.get("error") or "draft is not verifiable"}
-            rep = selfevolve.verify(draft)
+            rep = skills_miner.verify(draft)
             if not rep.get("green"):
                 return {"ok": False, "verify": rep,
                         "error": "skill not verified: the sandbox check failed — "
                                  + str(rep.get("output") or "")[-300:]}
-            pr = selfevolve.promote(draft, human=True,
+            pr = skills_miner.promote(draft, human=True,
                                     purpose=str(rec.get("content") or ""),
                                     supersede=True)
             if not pr.get("ok"):

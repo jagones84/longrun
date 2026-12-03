@@ -346,7 +346,9 @@ DEDICATED = {
         "budget": "Settings ▸ Harness",
         "bestofn": "Settings ▸ Harness",
         "difficulty": "Settings ▸ Harness",
-        "selfevolve": "Settings ▸ Harness",
+        # 2026-12-03: the skill MINER's knobs (mine/verify/promote thresholds). Renamed
+        # from `selfevolve` so `selfevolve` names ONLY the worktree controller (the tool).
+        "skills_miner": "Settings ▸ Harness",
         # 2026-12-03: the self-evolution worktree block (worktrees root, base/merge
         # branch, remote) — server-side, read by core/evolution.py. The operator's
         # SWITCH itself lives in Settings ▸ Tools & approvals

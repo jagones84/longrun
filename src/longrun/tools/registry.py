@@ -80,7 +80,7 @@ DEFAULT_CONFIG = {
     "budget": {},
     "bestofn": {},
     "difficulty": {},
-    "selfevolve": {},
+    "skills_miner": {},
     "reasoning": {},
     # 2026-12-03: the self-evolution worktree controller (`core/evolution.py`).
     # Same rule as the other blocks: it MUST be listed here AND in `_merge_into`,
@@ -2330,7 +2330,7 @@ def _merge_into(cfg, data):
         return
     for key in ("sandbox", "approvals", "runtime", "verifier", "goal_verify",
                 "turn_verify",
-                "bestofn", "difficulty", "selfevolve", "reasoning",
+                "bestofn", "difficulty", "skills_miner", "reasoning",
                 "loop_detection", "budget", "context", "shell", "limits",
                 "webhooks", "llm", "evo"):
         if isinstance(data.get(key), dict):
@@ -2451,7 +2451,7 @@ def _diff_overlay(cfg, base_data):
     if tools_diff:
         out["tools"] = tools_diff
     for key in ("sandbox", "approvals", "runtime", "verifier", "bestofn",
-                "difficulty", "selfevolve", "reasoning", "evo"):
+                "difficulty", "skills_miner", "reasoning", "evo"):
         e = eff.get(key) or {}
         d = {k: v for k, v in (cfg.get(key) or {}).items() if e.get(k) != v}
         if d:
@@ -3213,19 +3213,19 @@ def footprint(days=30, now=None):
     model-facing index on EVERY turn, whether used or not — the talk behind lot H
     names "too many tools" as the most common failure. This joins the enabled list
     (this module) with the run history the harness already records
-    (`util.selfevolve.history_rows`, one row per finished turn) and names the tools
+    (`util.skills_miner.history_rows`, one row per finished turn) and names the tools
     that were never called inside the window.
 
     Read-only advice: nothing is disabled. The window is explicit in the answer,
     because an unused tool after one day is not evidence.
     """
     import time as _time
-    from longrun.util import selfevolve
+    from longrun.util import skills_miner
 
     span = int(days)
     horizon = float(now if now is not None else _time.time()) - span * 86400
     used, runs = set(), 0
-    for row in selfevolve.history_rows():
+    for row in skills_miner.history_rows():
         try:
             ts = float(row.get("ts") or 0)
         except (TypeError, ValueError):

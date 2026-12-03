@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v1419 (RED) — the mined-sequence history is not agent-writable.
 
-`util/selfevolve.py` keeps `<data home>/sequences.json` (`_history_path`): the harness's
+`util/skills_miner.py` keeps `<data home>/sequences.json` (`_history_path`): the harness's
 own record of the tool sequences it has run (`record_sequence` writes; `history` /
 `history_rows` read). The RSI mining (`mine`) reads it to PROPOSE skills and Matrix tools —
 so an agent that could rewrite the history would poison the very input its self-improvement

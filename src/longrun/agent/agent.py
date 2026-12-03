@@ -8682,7 +8682,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             model=model, think_chars=len(think), error=bool(meta.get("error")),
             duration_s=(_turn_stats or {}).get("duration_s"))
     try:  # JAG-133: records the turn's tool sequence for skill mining
-        from longrun.util import selfevolve as _se
+        from longrun.util import skills_miner as _se
         if used_tools:
             # per-TURN key (not per-session): so mining sees sequences
             # repeated across different runs instead of always overwriting the same record.

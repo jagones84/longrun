@@ -38,9 +38,9 @@ AUTOGEN = "generated automatically (JAG-135)"
 
 
 def cfg(override=None):
-    """Effective config: DEFAULTS+STAGE2 <- tools.yaml (selfevolve) -> override."""
+    """Effective config: DEFAULTS+STAGE2 <- tools.yaml (skills_miner) -> override."""
     from longrun.tools.registry import section_config
-    return section_config("selfevolve", {**DEFAULTS, **STAGE2_DEFAULTS}, override)
+    return section_config("skills_miner", {**DEFAULTS, **STAGE2_DEFAULTS}, override)
 
 
 def _ngrams(seq, k):

@@ -98,7 +98,7 @@ check("R2 an ordinary fs.read still executes (ok=True)", _ok.get("ok") is True, 
 check("R2 and returns the file content", bool(_ok.get("content")), str(_ok)[:200])
 
 # ---- R4: the forged-tool step runner routes through execute ----------------
-_src = open(os.path.join(REPO, "src", "longrun", "util", "selfevolve.py"),
+_src = open(os.path.join(REPO, "src", "longrun", "util", "skills_miner.py"),
             encoding="utf-8").read()
 check("R4 the forged-tool step runner calls tools.execute",
       "_tools.execute(name, step_args" in _src)
