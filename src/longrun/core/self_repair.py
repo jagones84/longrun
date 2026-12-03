@@ -249,9 +249,9 @@ def _settle(record):
         pass
     for ex in exps:
         br = str(ex.get("branch") or "")
-        if evolution._git(["diff", "--quiet", good, br])["ok"]:
+        if evolution.same_tree(good, br):
             return _close(record, ex, "pure-revert")
-        if evolution._git(["merge-base", "--is-ancestor", br, "HEAD"])["ok"]:
+        if evolution.is_ancestor(br):
             return _close(record, ex, "already-merged", restart=True)
         m = evolution.merge(str(ex.get("name") or ""))
         if m.get("ok"):

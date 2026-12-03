@@ -369,6 +369,21 @@ def _worktree_map():
     return out
 
 
+def same_tree(a, b):
+    """True when two revisions carry the SAME tree (a change with no net effect).
+
+    The ONE reader of that fact: `merge` uses it to allow an EMPTY change (a pure
+    revert needs no test), and `self_repair._settle` uses it to recognise a repair
+    that already restores the known-good tree.
+    """
+    return bool(_git(["diff", "--quiet", str(a), str(b)])["ok"])
+
+
+def is_ancestor(rev, of="HEAD"):
+    """True when `rev` is already contained in `of` — its commits are in history."""
+    return bool(_git(["merge-base", "--is-ancestor", str(rev), str(of)])["ok"])
+
+
 def list_experiments():
     """Every `evo/<name>` branch with its base tag, path, and divergence."""
     wt = _worktree_map()
@@ -682,8 +697,10 @@ def merge(name, push=False):
     # Automated-verification proxy (deterministic + cheap): a harness SOURCE change
     # must carry a TEST change, or the merge is refused — the operator's "pass
     # automated verification" rule made concrete without spawning a heavy run.
+    # An EMPTY change (a pure revert that restores the integration branch's own
+    # tree) has nothing new to verify and needs no test.
     _sig = (review(n).get("signals") or [])
-    if any("NO test change" in s for s in _sig):
+    if not same_tree(merge_branch, branch) and any("NO test change" in s for s in _sig):
         return {"ok": False, "name": n, "branch": branch, "signals": _sig,
                 "error": ("merge refused: this experiment changes `src/longrun/` with NO test "
                           "change. Add a test that pins it (or explain why none is needed), then "
