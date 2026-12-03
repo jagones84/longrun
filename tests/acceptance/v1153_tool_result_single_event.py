@@ -138,8 +138,17 @@ check("E2 stderr is carried", ev.get("stderr") == "warn-line", ev)
 # F/G — the call sites: chat suppresses, the external doors keep publishing
 src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
            encoding="utf-8").read()
-chat = src.count("gated_call(tool, args, run_id=sess[\"id\"]")
-quiet = src.count("announce=False")
+_needle = 'gated_call(tool, args, run_id=sess["id"]'
+chat = src.count(_needle)
+# The pin is PER CALL SITE: `announce=False` also belongs to unrelated calls (an
+# effects/commit trace has its own event) and counting the whole file broke the
+# invariant it meant to protect. Every chat `gated_call` must suppress the
+# duplicate within its own argument list.
+quiet, _i = 0, src.find(_needle)
+while _i >= 0:
+    if "announce=False" in src[_i:_i + 400]:
+        quiet += 1
+    _i = src.find(_needle, _i + 1)
 check("F1 both chat call sites exist", chat == 2, chat)
 check("F2 both chat call sites suppress the duplicate", quiet == 2, quiet)
 check("F3 no chat call site left publishing", src.count("announce=True") == 0,

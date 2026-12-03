@@ -125,8 +125,12 @@ check("D1 the turn loop counts edits", "edit_loop as _el" in source)
 check("D2 the turn loop warns about time", "time_budget as _tb" in source)
 check("D3 the session gets an environment card", "env_card as _env" in source)
 _utc = source.find("def user_turn_context(")
+# The owner is the FUNCTION, not a character window: v1514 added the boot-failure
+# block inside it and pushed the card past the old 3000-char slice while the card
+# stayed exactly where it belongs.
+_utc_end = source.find("\ndef ", _utc + 1)
 check("D4 the card is built by the user-turn owner",
-      "env_card as _env" in source[_utc:_utc + 3000])
+      "env_card as _env" in source[_utc:_utc_end if _utc_end > 0 else _utc + 12000])
 _loop = source.find("edit_loop as _el")
 _hazard = source.find("hazard_notice as _hazard")
 check("D5 the edit note is attached before the hazard note",

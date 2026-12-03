@@ -35,9 +35,11 @@ def check(name, ok, detail=""):
 
 
 # --- A: the tree carries enough identity to be walked -------------------------
-check("A1 folder rows expose their path", 'row.dataset.path = dir.path;' in JS)
+check("A1 folder rows expose their path",
+      'row.dataset.path = path;' in JS
+      and 'treeRowNode("folder", dir.name, dir.path, { dir: true, depth })' in JS)
 check("A2 folder rows are marked as folders", 'row.dataset.dir = "1";' in JS)
-check("A3 folder rows remember their depth", 'row.dataset.depth = String(depth);' in JS)
+check("A3 folder rows remember their depth", 'row.dataset.depth = String(o.depth || 0);' in JS)
 check("A4 one shared expander exists", "async function toggleDir(row, kids, dir, depth)" in JS)
 check("A5 the click handler uses that expander", "toggleDir(row, kids, dir, depth)" in JS)
 check("A6 the expander is idempotent (loaded flag on the DOM)",
@@ -53,7 +55,7 @@ check("B5 the reveal expands before the final lookup",
       "await _expandTo(path); hit = _treeRow(path);" in JS)
 check("B6 a folder row is never marked active",
       'hit.dataset.dir !== "1"' in JS
-      and 'r.dataset.dir !== "1" && r.textContent.trim().endsWith(base)' in JS)
+      and 'r.dataset.dir !== "1" && _dirName(r).endsWith(base)' in JS)
 
 # --- C: open() reveals, restore() does not ------------------------------------
 check("C1 opening a file reveals it in the tree",

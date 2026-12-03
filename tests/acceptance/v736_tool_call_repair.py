@@ -132,7 +132,11 @@ check("C1 the turn asks the failure verdict before accepting prose",
       len(_failed_checks) == 1, _texts[-3:])
 check("C2 the verdict carries the harness error, not a generic sentence",
       _failed_checks and "tool_ids" in _failed_checks[0], _failed_checks[:1])
-check("C3 it fires ONCE (bounded — no loop)", calls <= 4, calls)
+# The failed-call check itself fires exactly ONCE (C1). The model-call ceiling has
+# to leave room for the INDEPENDENT post-turn verifier (`plan/turn_verify.py`,
+# `max_rounds: 2`): 1 tool round + 1 answer + up to 2 verifier rounds = 5. A loop
+# would exceed it; C1 proves the gate never repeats.
+check("C3 it fires ONCE (bounded — no loop)", calls <= 5, calls)
 check("C4 the observation of a failed call no longer says 'or report the result'",
       any("FAILED — this is NOT a result" in t for t in _texts),
       [t[:80] for t in _texts if "Observation for tool" in t])
