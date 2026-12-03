@@ -120,7 +120,10 @@ try:
     _orig_default = rllm.default_model
 
     def _stub(messages, alias, on_delta, timeout, usage, guard, cancel,
-              no_reasoning=False, max_tokens=None, temperature=None, seed=None):
+              no_reasoning=False, max_tokens=None, temperature=None, seed=None,
+              tools=None):
+        # `tools=` arrived with native tool-calling; this stub only proves WHICH
+        # alias reached the transport, so it accepts the kwarg and ignores it.
         _attempts.append(alias)
         return "ok:" + alias, ""
 

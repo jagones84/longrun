@@ -112,11 +112,17 @@ check("A2 the verdict quotes the operator's ORIGINAL request",
 check("A3 the forced-final instruction still exists", bool(fin), "n=%d" % len(fin))
 if cc and fin:
     order = [d.get("inject_kind") for d in injects]
+    # fed2792c executes a VALID tool call emitted in a closing round (it is no
+    # longer dropped), so its `observation` may follow the two instructions. What
+    # must hold is the pair itself: ONE verdict, ONE answer instruction, and the
+    # verdict BEFORE the instruction — both injected into the same model call.
+    _instr = [k for k in order if k in ("forced-close-verify", "final")]
     check("B1 the verdict lands BEFORE the answer instruction",
-          order.index("forced-close-verify") < len(order) - 1 - order[::-1].index("final"),
-          order)
+          _instr == ["forced-close-verify", "final"], order)
     check("B2 both travel in the same model call (one round, no extra latency)",
-          order.count("forced-close-verify") == 1 and order[-1] == "final", order[-3:])
+          _instr == ["forced-close-verify", "final"]
+          and order.count("forced-close-verify") == 1 and order.count("final") == 1,
+          order[-4:])
 else:
     check("B1 the verdict lands BEFORE the answer instruction", False, "missing inject")
     check("B2 both travel in the same model call (one round, no extra latency)", False, "missing inject")

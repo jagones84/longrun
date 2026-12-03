@@ -36,7 +36,9 @@ check("A4 depth comes from the id dots (J8.1 -> 0, J8.1.2 -> 1)",
 check("A5 the redundant flat `runs` list is GONE",
       "Object.keys(runs)" not in o and "const runs = j.runs" not in o)
 check("A6 the collapsed body is just the subjob rows",
-      'const runHtml = (this.open === j.id) ? subHtml : "";' in o)
+      'const open = this.open === key;' in o
+      and 'const subHtml = open ? subs.map(' in o
+      and "subHtml + '</div>';" in o)
 check("A7 coordinator and dependency relations render on a separate row",
       'class="job-item"' in o and 'class="job-meta"' in o
       and "j.blocked_by" in o)
@@ -47,7 +49,7 @@ check("A8 run and delete are ONE vertical menu per job (v891; v1481: the ONE gat
       and '>▶ run</button>' not in o)
 check("A9 subjob session action is an icon with an explanation",
       'data-go="' in o and 'aria-label="Open ' in o
-      and '">↗</button>' in o)
+      and '\\u2197</button>' in o)
 check("A10 the job goal can clamp to two readable lines",
       'class="muted job-goal"' in o and ".job-goal{" in o
       and "-webkit-line-clamp:2" in o and "white-space:normal" in o)

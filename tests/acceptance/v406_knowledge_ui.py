@@ -36,7 +36,9 @@ check("1a org-chart single click also highlights the agent in the AGENTS table (
       and "_applyFocus()" in ORBIT and 'classList.add("rowsel")' in ORBIT
       and "scrollIntoView" in ORBIT and "_scrollNext" in ORBIT)
 check("1b the constellation opens from the right-click menu, not a single click (2026-11-28)",
-      "this.onPick(a)" in ORBIT
+      # The owner is the menu's explicit "Constellation" action; the single click
+      # still only SELECTS. The callback is an arrow that calls the same opener.
+      'this.tac.open(a, "agent")' in ORBIT
       and "if (this.onSelect) this.onSelect(this.bySid[n.dataset.sid]);" in ORBIT)
 
 # ------------------------------------------------------------------ 3) text source
