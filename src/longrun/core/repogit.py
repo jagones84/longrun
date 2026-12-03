@@ -199,6 +199,106 @@ def worktree_paths(repo):
     return {os.path.realpath(w["path"]) for w in worktrees(repo) if w.get("path")}
 
 
+def branch_worktrees(repo):
+    """`{branch: path}` for the LINKED worktrees only — the main tree is not an answer.
+
+    git forbids one local branch in two working trees, so a branch named here can
+    never be checked out in `repo`: the panel SHOWS that worktree instead. The
+    map comes from git's own list (`worktrees`), never from a folder name.
+    """
+    main = os.path.realpath(repo)
+    out = {}
+    for w in worktrees(repo):
+        p = w.get("path") or ""
+        b = w.get("branch") or ""
+        if not p or not b or os.path.realpath(p) == main:
+            continue
+        out[b] = os.path.realpath(p)
+    return out
+
+
+def worktree_root(repo):
+    """Where a NEW worktree is created for `repo`.
+
+    `$LONGRUN_GIT_WORKTREES_ROOT` wins (tests and another deployment set it);
+    otherwise the per-user superpowers root, `~/.config/superpowers/worktrees/<repo>`
+    — the same place the evolution controller already uses for this checkout, so a
+    worktree created from the panel and one created by the agent sit together.
+    """
+    env = os.environ.get("LONGRUN_GIT_WORKTREES_ROOT")
+    if env:
+        return os.path.abspath(os.path.expanduser(env))
+    name = os.path.basename(os.path.realpath(repo).rstrip(os.sep)) or "repo"
+    return os.path.join(os.path.expanduser("~"), ".config", "superpowers",
+                        "worktrees", name)
+
+
+def _slug(text):
+    """A folder name derived from a branch: path-safe, never empty."""
+    s = re.sub(r"[^A-Za-z0-9._-]+", "-", str(text or "")).strip("-.")
+    return s or "worktree"
+
+
+def worktree_add(repo, branch, path=None, create=None, base=None):
+    """Create a LINKED worktree — TRAE's Repositories → Worktrees → Create Worktree.
+
+    `branch` is the branch the new tree checks out. `create` is tri-state: `True`
+    creates the branch from `base` (default HEAD), `False` requires an existing
+    branch, `None` creates it only when it does not exist yet (one prompt for the
+    operator, no second question). A branch another worktree already holds is NOT
+    an error: the answer names that worktree (`code:'worktree'`), exactly like
+    `switch`, so the panel selects it instead of showing a dead end.
+    """
+    n = _safe_branch(branch)
+    if not n:
+        return {"ok": False, "error": "invalid branch name: %s" % (branch,)}
+    held = branch_worktrees(repo)
+    if n in held:
+        return {"ok": False, "code": "worktree", "worktree": held[n], "branch": n,
+                "error": "branch %s is checked out in the worktree %s — the panel "
+                         "selects that worktree instead" % (n, held[n])}
+    if path:
+        raw = str(path).strip()
+        if not os.path.isabs(os.path.expanduser(raw)):
+            return {"ok": False, "error": "the worktree path must be absolute: %s" % raw}
+        dest = os.path.abspath(os.path.expanduser(raw))
+    else:
+        dest = os.path.join(worktree_root(repo), _slug(n))
+    real = os.path.realpath(dest)
+    for w in worktrees(repo):
+        if os.path.realpath(w.get("path") or "") == real:
+            return {"ok": False, "code": "worktree", "worktree": real, "branch": n,
+                    "error": "the worktree %s already exists — the panel selects it" % real}
+    if os.path.exists(dest) and not os.path.isdir(dest):
+        return {"ok": False, "error": "that path exists and is not a folder: %s" % dest}
+    if os.path.isdir(dest) and os.listdir(dest):
+        return {"ok": False, "error": "that folder already exists and is not empty: %s" % dest}
+    exists = _run(repo, ["rev-parse", "--verify", "--quiet", "refs/heads/" + n])["ok"]
+    if create is True and exists:
+        return {"ok": False, "error": "branch %s already exists — pick another name" % n}
+    if create is False and not exists:
+        return {"ok": False, "error": "branch %s does not exist" % n}
+    made = not exists
+    argv = ["worktree", "add", "-b", n, dest, _safe_branch(base) or "HEAD"] if made \
+        else ["worktree", "add", dest, n]
+    try:
+        os.makedirs(os.path.dirname(dest) or dest, exist_ok=True)
+    except OSError as e:
+        return {"ok": False, "error": "cannot create the worktree folder: %s" % e}
+    r = _run(repo, argv)
+    if not r["ok"]:
+        # A race with another caller: between the read and the add, the branch got
+        # a worktree. git names it — the same answer as the branch-held check.
+        m = _WT_HELD.search(r["err"] or "")
+        if m:
+            return {"ok": False, "code": "worktree", "worktree": m.group(1).strip(),
+                    "branch": n,
+                    "error": "branch %s is checked out in the worktree %s — the panel "
+                             "selects that worktree instead" % (n, m.group(1).strip())}
+        return {"ok": False, "error": r["err"] or "git worktree add failed"}
+    return {"ok": True, "worktree": real, "branch": n, "created": made, "root": real}
+
+
 def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
           limit=_REPO_LIMIT):
     """Every repository the panel can show for this workspace, the main one first.
@@ -882,6 +982,10 @@ def branches(repo):
                     "refs/heads"])
     if not r["ok"]:
         return {"ok": False, "branches": [], "error": r["err"] or "git branch failed"}
+    # A branch a linked worktree holds cannot be checked out here (git: "already
+    # used by worktree"). The picker must KNOW that before it tries: the row names
+    # the worktree and the panel selects it, so no checkout is attempted at all.
+    held = branch_worktrees(repo)
     out = []
     for line in (r["out"] or "").splitlines():
         bits = line.split("\x1f")
@@ -896,7 +1000,8 @@ def branches(repo):
             elif bit.startswith("behind "):
                 behind = _int(bit[7:])
         out.append({"name": name, "current": head.strip() == "*", "upstream": upstream,
-                    "ahead": ahead, "behind": behind, "sha": sha, "subject": subject})
+                    "ahead": ahead, "behind": behind, "sha": sha, "subject": subject,
+                    "worktree": held.get(name)})
     out.sort(key=lambda b: (not b["current"], b["name"]))
     return {"ok": True, "branches": out}
 

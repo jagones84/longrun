@@ -148,8 +148,13 @@ check("api_v02: an unrelated repository outside the fence is still refused",
 check("ui: a worktree row is tagged `worktree`",
       "r.worktree ?" in UI and '>worktree</span>' in UI)
 check("ui: `_gitSwitch` follows `code:'worktree'` by selecting that repository",
+      # v1515 moved the follow into `_gitShowWorktree` (refresh the row list first,
+      # then select) — the invariant is unchanged: the answer's path becomes the
+      # selected repository through the ONE setter. It is not weakened, only
+      # re-pointed at the function that now owns it.
       'r.code === "worktree" && r.worktree' in UI
-      and "_gitSetRepo(r.worktree)" in UI)
+      and "await _gitShowWorktree(r.worktree" in UI
+      and "_gitSetRepo(path)" in UI)
 check("ui: selecting it goes through the ONE setter (the panel follows)",
       "function _gitSetRepo(path) { if (path) _gitSetSel([path]); }" in UI)
 

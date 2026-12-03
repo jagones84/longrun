@@ -3334,6 +3334,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_amend(body))
         if path == "/api/git/switch":  # Source Control: check out / create a branch
             return _r(handler, 200, git_switch(body))
+        if path == "/api/git/worktree":  # Source Control: create a linked worktree
+            return _r(handler, 200, git_worktree(body))
         if path == "/api/git/fetch":  # Source Control: refresh remote-tracking refs
             return _r(handler, 200, git_fetch(body))
         if path == "/api/git/pull":  # Source Control: fast-forward only
@@ -5963,6 +5965,30 @@ def git_switch(body) -> dict:
     if res.get("ok"):
         _publish("git.branch", session=b.get("session"), branch=res.get("branch"),
                  created=res.get("created"), root=target.get("root"))
+    return res
+
+
+def git_worktree(body) -> dict:
+    """POST /api/git/worktree {session, repo, branch, create?, base?, path?}.
+
+    Creates a LINKED worktree (TRAE's Repositories → Worktrees → Create Worktree)
+    and answers the new row's `repos`, so the panel can show it without a second
+    round trip. A branch another worktree holds comes back as `code:'worktree'`
+    + its path — the panel selects that tree instead of failing.
+    """
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.worktree_add(target["root"], b.get("branch"), path=b.get("path"),
+                               create=b.get("create"), base=b.get("base"))
+    if res.get("ok"):
+        _publish("git.worktree", session=b.get("session"), worktree=res.get("worktree"),
+                 branch=res.get("branch"), created=res.get("created"),
+                 root=target.get("root"))
+        res["repos"] = repogit.repos(target.get("workspace") or target["root"],
+                                     target["root"]).get("repos", [])
     return res
 
 
