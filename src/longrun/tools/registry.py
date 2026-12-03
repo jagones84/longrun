@@ -1154,13 +1154,16 @@ _LEGACY_SCHEMAS = {
                         "operator switch `approvals.allow_nucleous_write`; `master` is "
                         "operator-only; push is LOCAL unless the operator set their own fork. "
                         "Actions: status | prepare | create | list | diff | commit | review | "
-                        "merge | abandon | rollback | failure | ack-failure."),
+                        "overlaps | plan | rebase | merge | abandon | rollback | failure | "
+                        "ack-failure. For many parallel experiments, `overlaps` shows which "
+                        "open branches touch the same files and `plan` gives a merge order; "
+                        "`rebase` re-attaches a branch left behind after another merge."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
                        "enum": ["status", "prepare", "create", "list", "diff", "commit",
-                                "review", "merge", "abandon", "rollback",
-                                "failure", "ack-failure"],
+                                "review", "overlaps", "plan", "rebase", "merge", "abandon",
+                                "rollback", "failure", "ack-failure"],
                        "default": "status"},
             "name": {"type": "string",
                      "description": "experiment name (letters, digits, ._-; the branch is evo/<name>)"},
@@ -1364,6 +1367,9 @@ _SUBTOOL_FIELDS = {
         "diff": ["name", "limit"],
         "commit": ["name", "summary", "changes", "why", "agent"],
         "review": ["name", "limit"],
+        "overlaps": [],
+        "plan": [],
+        "rebase": ["name"],
         "merge": ["name", "push"],
         "abandon": ["name"],
         "rollback": ["name"],
@@ -1376,7 +1382,7 @@ _SUBTOOL_REQUIRED = {
     # The selfevolve write verbs act on ONE named experiment / restore point.
     "selfevolve.create": ["name"], "selfevolve.merge": ["name"],
     "selfevolve.diff": ["name"], "selfevolve.abandon": ["name"],
-    "selfevolve.rollback": ["name"],
+    "selfevolve.rollback": ["name"], "selfevolve.rebase": ["name"],
     # `commit` builds the recognisable message, so a summary is mandatory; `review`
     # reads one named branch.
     "selfevolve.commit": ["name", "summary"], "selfevolve.review": ["name"],
@@ -1527,6 +1533,22 @@ _SUBTOOL_GUIDANCE = {
     "selfevolve.review": (
         "Model-free GitLens-level review of an experiment BEFORE merging: per-file diff, "
         "risk signals, history blame, a bounded impact grep and a regression note."
+    ),
+    "selfevolve.overlaps": (
+        "Model-free read of which OPEN experiments touch the SAME files (and how far each "
+        "is behind HEAD). `disjoint: true` means they can merge in any order; a non-empty "
+        "`shared` means order matters. Run it before merging several parallel branches."
+    ),
+    "selfevolve.plan": (
+        "A deterministic integration ORDER for the open experiments: disjoint ones first "
+        "(any order), overlapping ones grouped in chains where only the smallest-diff "
+        "branch merges first and the rest are `needs-rebase`. Run it, then merge, rebasing "
+        "what the plan marks `needs-rebase`."
+    ),
+    "selfevolve.rebase": (
+        "Re-attach a `name`d experiment onto the current integration HEAD so a branch left "
+        "behind by another merge is mergeable again. Aborts on conflict and names the "
+        "conflicting files; re-run the battery INSIDE the worktree before merging."
     ),
     "selfevolve.merge": (
         "Merge a proven experiment into the integration branch, tearing a restore tag "

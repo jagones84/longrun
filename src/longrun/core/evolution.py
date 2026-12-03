@@ -342,6 +342,7 @@ def status():
         "base_branch": str(_cfg().get("base_branch")),
         "worktrees_root": str(_cfg().get("worktrees_root")),
         "experiments": list_experiments(),
+        "overlaps": overlaps(),
         "restore_points": restore_points(10),
         "stdout": ("self-evolution %s (branch %s, %d experiment(s))"
                    % ("ON" if flag else "OFF", _current_branch(),
@@ -382,6 +383,146 @@ def same_tree(a, b):
 def is_ancestor(rev, of="HEAD"):
     """True when `rev` is already contained in `of` — its commits are in history."""
     return bool(_git(["merge-base", "--is-ancestor", str(rev), str(of)])["ok"])
+
+
+def _unmerged(cwd=None):
+    """The files git left UNMERGED (a conflict), in the given tree."""
+    r = _git(["diff", "--name-only", "--diff-filter=U"], cwd)
+    return [x.strip() for x in (r["out"] or "").splitlines() if x.strip()]
+
+
+def _own_range(branch, cwd=None):
+    """`<merge-base(branch, HEAD)>..<branch>` — what the branch adds ON TOP of HEAD.
+
+    Using the base TAG would count OTHER experiments' already-merged work that a
+    `rebase` pulled into the branch (measured v1513: a rebased branch looked like it
+    touched a peer's files). The merge-base is where the branch left HEAD, so the range
+    holds ONLY the branch's own commits — exactly the set that would be merged. An
+    empty string means the branch has nothing pending (already merged / no commit).
+    """
+    mb = _git(["merge-base", str(branch), "HEAD"], cwd)
+    base = (mb["out"] or "").strip()
+    return ("%s..%s" % (base, branch)) if base else ""
+
+
+def _branch_files(branch, base_ref, cwd=None):
+    """The files a branch would MERGE into HEAD (its own change; empty if nothing)."""
+    rng = _own_range(branch, cwd)
+    if not rng:
+        return []
+    r = _git(["diff", "--name-only", rng], cwd)
+    return [x.strip() for x in (r["out"] or "").splitlines() if x.strip()]
+
+
+def _change_size(name):
+    """Lines added+removed the experiment would merge (a blast-radius proxy)."""
+    n = _valid_name(name)
+    if not n:
+        return 10 ** 9
+    rng = _own_range(EVO_PREFIX + n)
+    if not rng:
+        return 0
+    ab = _git(["diff", "--numstat", "--no-renames", rng])
+    total = 0
+    for line in (ab["out"] or "").splitlines():
+        bits = line.split("\t")
+        if len(bits) >= 2:
+            try:
+                total += int(bits[0]) + int(bits[1])
+            except ValueError:
+                continue
+    return total
+
+
+def overlaps():
+    """Which OPEN experiments touch the SAME files — the anti-collision read.
+
+    Deterministic, no model, no writes (like `review`). For every `evo/<name>`
+    branch it takes the file set changed versus its OWN `evo/base-<name>` tag, then
+    reports `shared` (every pair whose sets intersect, with the common files) and
+    `behind_head` (commits HEAD has that the branch does not, i.e. what must be
+    rebased before a merge). `disjoint: true` means the experiments touch no common
+    file and may merge in ANY order. This is the ONE place that fact is computed:
+    `plan` builds on it, `status` shows it.
+    """
+    exps = list_experiments()
+    files, behind = {}, {}
+    for e in exps:
+        br = e.get("branch") or ""
+        base_tag = e.get("base_tag") or ""
+        if not (br and base_tag and _tag_exists(base_tag)):
+            continue
+        fl = _branch_files(br, base_tag)
+        # A branch with NOTHING pending (already merged, or no commit) is not part of
+        # the merge plan: only what WOULD be merged can overlap.
+        if fl:
+            files[e["name"]] = fl
+    names = sorted(files)
+    shared = []
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            a, b = names[i], names[j]
+            common = sorted(set(files[a]) & set(files[b]))
+            if common:
+                shared.append({"a": a, "b": b, "files": common})
+    head = _head_sha()
+    for name in files:
+        br = EVO_PREFIX + name
+        r = _git(["rev-list", "--count", "%s..%s" % (br, head)])
+        try:
+            behind[name] = int((r["out"] or "0").strip() or 0)
+        except ValueError:
+            behind[name] = 0
+    return {"ok": True, "files": files, "shared": shared, "behind_head": behind,
+            "disjoint": not shared,
+            "stdout": ("%d open experiment(s): %d overlapping pair(s)"
+                       % (len(files), len(shared)))}
+
+
+def plan():
+    """A deterministic integration ORDER for the OPEN experiments.
+
+    Disjoint experiments (sharing a file with none) may merge in ANY order and come
+    first, smallest diff first. Overlapping experiments are grouped into CHAINS over
+    the shared-file graph: inside a chain only the FIRST (smallest blast radius) can
+    merge as-is; the others are `needs-rebase` — after the first lands, `rebase`
+    re-attaches them to the moved HEAD, then they merge. Reads `overlaps()` and
+    `list_experiments()`; no model, no writes.
+    """
+    ov = overlaps()
+    parent = {n: n for n in ov["files"]}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for s in ov["shared"]:
+        if s["a"] in parent and s["b"] in parent:
+            ra, rb = find(s["a"]), find(s["b"])
+            if ra != rb:
+                parent[ra] = rb
+    groups = {}
+    for n in ov["files"]:
+        groups.setdefault(find(n), []).append(n)
+    order, chains = [], []
+    for members in groups.values():
+        if len(members) == 1:
+            order.append({"name": members[0], "order": "any", "reason": "disjoint"})
+            continue
+        sized = sorted(members, key=_change_size)
+        chains.append({"shared_with": sorted(members), "sequence": [
+            {"name": n, "order": idx,
+             "reason": ("merge first" if idx == 0
+                        else "needs-rebase after the first lands")}
+            for idx, n in enumerate(sized)]})
+    order.sort(key=lambda r: r["name"])
+    chains.sort(key=lambda c: c["sequence"][0]["name"])
+    return {"ok": True, "disjoint": ov["disjoint"], "order": order, "chains": chains,
+            "behind_head": ov["behind_head"],
+            "stdout": ("%d disjoint, %d overlapping chain(s)"
+                       % (len(order), len(chains)))}
 
 
 def list_experiments():
@@ -714,10 +855,21 @@ def merge(name, push=False):
     if not m["ok"]:
         conflict = ("CONFLICT" in (m["out"] + m["err"])
                     or "would be overwritten" in (m["out"] + m["err"]))
+        # Name the files BEFORE the abort wipes the index, so the conflict is not a
+        # blind "it failed": the caller sees WHICH files clash and how to recover.
+        files = _unmerged() if conflict else []
         _git(["merge", "--abort"])
-        return {"ok": False, "error": ("merge conflict integrating %r — aborted, tree "
-                                       "unchanged" % n) if conflict else (m["err"] or "merge failed"),
-                "restore": rp.get("tag")}
+        out = {"ok": False, "name": n, "branch": n,
+               "error": ("merge conflict integrating %r — aborted, tree "
+                         "unchanged" % n) if conflict else (m["err"] or "merge failed"),
+               "restore": rp.get("tag")}
+        if files:
+            out["conflicts"] = files
+            out["hint"] = ("the experiment is behind the moved integration branch — "
+                           "run selfevolve{action:'rebase', name:'%s'} inside its "
+                           "worktree, re-run the battery, then review and merge again"
+                           % n)
+        return out
     sha = _head_sha()
     out = {"ok": True, "name": n, "branch": merge_branch, "merge_commit": sha[:12],
            "restore": rp.get("tag"),
@@ -739,6 +891,53 @@ def merge(name, push=False):
             if not pu["ok"]:
                 out["push_error"] = pu["err"] or "push failed"
     return out
+
+
+@_serialised
+def rebase(name):
+    """Re-attach an experiment onto the moved integration HEAD — no dead conflict.
+
+    After another experiment merged, an open experiment is BEHIND the integration
+    branch and a plain merge conflicts. `rebase` rewrites the experiment's commits on
+    top of the CURRENT HEAD so it can be reviewed and merged cleanly. On conflict it
+    ABORTS (the tree is left exactly as it was) and reports the CONFLICTing files, so
+    the caller resolves them inside the worktree. Requires the switch ON and a clean
+    worktree. The base tag is untouched: history is rewritten, the record is not lost.
+    """
+    if not enabled():
+        return _refused("rebase")
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r" % name}
+    branch = EVO_PREFIX + n
+    if not _branch_exists(branch):
+        return {"ok": False, "error": "unknown experiment %r" % n}
+    path = _worktree_path(n)
+    if not os.path.isdir(path):
+        return {"ok": False, "error": "unknown experiment %r (no worktree)" % n}
+    if _current_branch(path) in PROTECTED_BRANCHES:
+        return {"ok": False, "error": "%r is operator-only" % _current_branch(path)}
+    if not _is_clean(path):
+        return {"ok": False, "error": "the experiment worktree is dirty — commit inside it "
+                                      "with selfevolve{action:'commit'} before a rebase"}
+    head = _head_sha()
+    before = _head_sha(path)
+    if before == head:
+        return {"ok": True, "name": n, "up_to_date": True,
+                "stdout": "experiment %r is already on HEAD" % n}
+    r = _git(["rebase", head], path)
+    if not r["ok"]:
+        files = _unmerged(path)
+        _git(["rebase", "--abort"], path)
+        return {"ok": False, "name": n, "conflicts": files,
+                "error": ("rebase of %r hit a conflict — aborted; resolve these files "
+                          "in %s then retry" % (n, path)) if files
+                         else (r["err"] or "rebase failed")}
+    after = _head_sha(path)
+    return {"ok": True, "name": n, "branch": branch, "base": before[:12],
+            "head": after[:12], "onto": head[:12],
+            "stdout": ("rebased %r onto %s; re-run the battery INSIDE the worktree, then "
+                       "selfevolve{action:'review'} and merge" % (n, head[:12]))}
 
 
 @_serialised
@@ -921,7 +1120,13 @@ def prompt_section_text(sess=None, ws=None):
         "other tip — never hand-write it. `review` is a model-free GitLens-level read "
         "(history, per-file diff, risk signals): run it BEFORE you merge.",
         "- PARALLEL: you, any team member and any subagent may call `selfevolve` at the "
-        "same time — use a UNIQUE `name` and each caller gets its OWN worktree.",
+        "same time — use a UNIQUE `name` and each caller gets its OWN worktree. Before "
+        "merging several, call `overlaps` (which open experiments touch the same files) "
+        "and `plan` (a deterministic merge order); when an experiment is behind after a "
+        "merge, `rebase{name}` re-attaches it before merging again.",
+        "- The strategy (small branches, one capability each, run the battery INSIDE the "
+        "worktree, merge order, restart discipline) is the `self-evolve` skill — read it "
+        "before a parallel cycle.",
         "- Guarantee (in code, not by you): the base is tagged `evo/base-<name>` at "
         "`create`; `merge` tears a restore tag `evo/restore-*` BEFORE changing anything; "
         "`rollback{name}` reverts a landed merge without rewriting history.",
