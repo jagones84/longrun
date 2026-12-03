@@ -2623,6 +2623,12 @@
   .gitsc .gitrepo-n { min-width: 16px; padding: 0 4px; border-radius: 999px;
     background: var(--hover); color: var(--txt); font: 600 10px/15px var(--mono);
     text-align: center; }
+  /* A repository, then the LINKED worktrees that belong to it, nested (2026-12-04,
+     operator: "sotto di lui i worktree afferenti a quella REPO"). One level of
+     indentation on the SAME rail as a commit's files (`gitcfiles`), so the panel
+     keeps one vocabulary and the worktrees read as children of the repo above. */
+  .gitsc .gitrepo-kids { margin: 0 0 4px 18px; padding-left: 8px;
+    border-left: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 1px; }
   /* Create worktree — the ONE control that adds a checkout (TRAE's anatomy): a
      named icon button beside the row, never a second row and never a control
      inside the row's `role="button"`. */
@@ -24595,47 +24601,69 @@ function _gitCompareHtml(cmp) {
   }
   return html + "</div>";
 }
-/* Repositories = Trae's list: a CHECKBOX per checkout (several at once, see their
-   changes together) and the row itself selects that one alone. The checkbox is a
-   native input OUTSIDE the `role="button"` row — a disclosure never contains a
-   control (no nested interactive). */
+/* ONE row of the Repositories list: a CHECKBOX per checkout (several at once, see
+   their changes together) and the row itself selects that one alone. The checkbox
+   is a native input OUTSIDE the `role="button"` row — a disclosure never contains
+   a control (no nested interactive). `child` marks a worktree row, drawn indented
+   under the repository it belongs to (see `_gitReposHtml`). */
+function _gitRepoRowHtml(r, child) {
+  const sel = _gitSel();
+  const on = sel.indexOf(r.path) >= 0;
+  const only = sel.length === 1;
+  const ab = (r.ahead ? "↑" + r.ahead : "") + (r.behind ? " ↓" + r.behind : "");
+  const lock = on && only;
+  return '<div class="gitrepo-row' + (child ? " wt" : "") + '">'
+    + '<input type="checkbox" class="gitrepo-cb" data-git-pick="' + _attr(r.path) + '"'
+    + (on ? " checked" : "") + (lock ? " disabled" : "")
+    + ' aria-label="' + _attr("show the changes of " + r.name) + '" title="'
+    + _attr(lock ? "one repository always stays open" : "show this repository together with the others")
+    + '" />'
+    + '<div class="gitrepo' + (on ? " cur" : "") + '" data-git-repo="' + _attr(r.path)
+    + '" role="button" tabindex="0" aria-pressed="' + (on ? "true" : "false")
+    + '" title="' + _attr(r.path) + ' — click to inspect only this repository">'
+    + '<span class="gitrepo-name">' + esc(r.name) + "</span>"
+    + (r.worktree ? '<span class="gitrepo-tag" title="a linked git worktree — its branch cannot be checked out in the main tree, so this row shows THAT tree">worktree</span>'
+      : (r.nested ? '<span class="gitrepo-tag">nested</span>' : ""))
+    + '<span class="u-f1"></span>'
+    + '<span class="gitrepo-br">' + esc(r.branch || "—") + "</span>"
+    + (ab ? '<span class="gitrepo-ab">' + ab + "</span>" : "")
+    + (r.changes ? '<span class="gitrepo-n">' + r.changes + "</span>" : "")
+    + "</div>"
+    // 2026-12-04 (operator: "doppia checkbox … no ne basta una?"): the row no
+    // longer paints a second ▣/▢ state glyph — the checkbox already shows it.
+    // GitLens' two-step compare lives beside the row, like the worktree "+".
+    + _gitRepoCmpHtml(r)
+    // TRAE's Repositories → Worktrees → Create Worktree. It is built by its OWN
+    // function so the row builder stays "spans only" (the a11y invariant: a
+    // `role="button"` row never CONTAINS a control); absent on a worktree row —
+    // a worktree already holds the branch.
+    + (r.worktree ? "" : _gitRepoAddHtml(r))
+    + "</div>";
+}
+/* Repositories, ONE LEVEL DEEP: a main checkout, then the LINKED worktrees that
+   belong to it, nested under it. 2026-12-04 (operator: *"longrun repos dovrebbe
+   avere al disotto di lui i worktree afferenti a quella REPO"*): a worktree is a
+   child of the repository it was created from, never a flat sibling with no home.
+   The parent link is data the server named (`parent`, git's own `worktree list`),
+   so the tree is never a path the browser guessed. A worktree whose main checkout
+   this workspace did not list still renders — at the top level, so nothing hides. */
 function _gitReposHtml() {
   const rows = GIT_STATE.repos || [];
   if (!rows.length) return '<div class="remaining">no repository found in this workspace</div>';
-  const sel = _gitSel();
-  const only = sel.length === 1;
-  return rows.map(r => {
-    const on = sel.indexOf(r.path) >= 0;
-    const ab = (r.ahead ? "↑" + r.ahead : "") + (r.behind ? " ↓" + r.behind : "");
-    const lock = on && only;
-    return '<div class="gitrepo-row">'
-      + '<input type="checkbox" class="gitrepo-cb" data-git-pick="' + _attr(r.path) + '"'
-      + (on ? " checked" : "") + (lock ? " disabled" : "")
-      + ' aria-label="' + _attr("show the changes of " + r.name) + '" title="'
-      + _attr(lock ? "one repository always stays open" : "show this repository together with the others")
-      + '" />'
-      + '<div class="gitrepo' + (on ? " cur" : "") + '" data-git-repo="' + _attr(r.path)
-      + '" role="button" tabindex="0" aria-pressed="' + (on ? "true" : "false")
-      + '" title="' + _attr(r.path) + ' — click to inspect only this repository">'
-      + '<span class="gitrepo-name">' + esc(r.name) + "</span>"
-      + (r.worktree ? '<span class="gitrepo-tag" title="a linked git worktree — its branch cannot be checked out in the main tree, so this row shows THAT tree">worktree</span>'
-        : (r.nested ? '<span class="gitrepo-tag">nested</span>' : ""))
-      + '<span class="u-f1"></span>'
-      + '<span class="gitrepo-br">' + esc(r.branch || "—") + "</span>"
-      + (ab ? '<span class="gitrepo-ab">' + ab + "</span>" : "")
-      + (r.changes ? '<span class="gitrepo-n">' + r.changes + "</span>" : "")
-      + "</div>"
-      // 2026-12-04 (operator: "doppia checkbox … no ne basta una?"): the row no
-      // longer paints a second ▣/▢ state glyph — the checkbox already shows it.
-      // GitLens' two-step compare lives beside the row, like the worktree "+".
-      + _gitRepoCmpHtml(r)
-      // TRAE's Repositories → Worktrees → Create Worktree. It is built by its OWN
-      // function so the row builder stays "spans only" (the a11y invariant: a
-      // `role="button"` row never CONTAINS a control); absent on a worktree row —
-      // a worktree already holds the branch.
-      + (r.worktree ? "" : _gitRepoAddHtml(r))
-      + "</div></div>";
+  const mains = rows.filter(r => !r.worktree);
+  const wt = rows.filter(r => r.worktree);
+  const shown = new Set();
+  let html = mains.map(m => {
+    const kids = wt.filter(r => (r.parent || "") === m.path);
+    kids.forEach(k => shown.add(k.path));
+    return _gitRepoRowHtml(m, false)
+      + (kids.length
+        ? '<div class="gitrepo-kids">' + kids.map(k => _gitRepoRowHtml(k, true)).join("") + "</div>"
+        : "");
   }).join("");
+  // A worktree the list could not attach to a listed repository is still shown.
+  html += wt.filter(r => !shown.has(r.path)).map(r => _gitRepoRowHtml(r, true)).join("");
+  return html;
 }
 /* One repository's commit area + its lists. Trae's Changes section holds the
    commit box on top and the files below; with SEVERAL repositories ticked the same

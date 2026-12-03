@@ -214,7 +214,10 @@ check("E2 the timestamp (--dim at opacity %s) reaches 4.5:1 in every theme" % MT
 # `aria-expanded` (a commit / a repository row) — legitimate, as long as they hold
 # spans only. The pin now names that invariant instead of banning the attribute
 # everywhere (the tool card is still a native button, first clause unchanged).
-_gitrows = html[html.index("function _gitReposHtml"):html.index("function _gitGroupHtml")]
+# 2026-12-04: the repository/worktree row markup moved into its own builder
+# (`_gitRepoRowHtml`, drawn once per row) so a worktree can nest under its repo.
+# The invariant is unchanged; the region starts at that builder now.
+_gitrows = html[html.index("function _gitRepoRowHtml"):html.index("function _gitGroupHtml")]
 _graphrow = html[html.index("function _gitGraphRow"):html.index("function _gitCommitRow")]
 check("F1 the tool-card disclosure is a native button (no nested interactive)",
       '<div class="toolcard-head"><button type="button" class="tc-toggle"' in html

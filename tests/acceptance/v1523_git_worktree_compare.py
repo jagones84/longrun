@@ -17,7 +17,11 @@ Pinned here:
   * the repository row paints ONE state (the checkbox) — the second ▣/▢ glyph is
     gone — and carries the compare control (`data-git-cmp`, the ⇄ glyph);
   * the panel renders a `Compare` section (two tips, one row per file, ✕ to
-    close), and a row opens the diff through the `a`/`b` reading.
+    close), and a row opens the diff through the `a`/`b` reading;
+  * the Repositories list is a TREE: a worktree row carries its main checkout's
+    path (`parent`) and is drawn INDENTED under that repository, never as a flat
+    sibling — and the markup is balanced (a stray `</div>` used to close the
+    section one row early).
 
 Deterministic, no server, no network.
 Run: python3 tests/acceptance/v1523_git_worktree_compare.py
@@ -174,7 +178,36 @@ check("ui: a compare row opens the diff through the a/b reading",
       and 'cmp.a.sha, cmp.b.sha' in UI
       and '+ (a && b ? "&a=" + encodeURIComponent(a)' in UI)
 
-# --- 5. the inline script still parses (one JS syntax error freezes the panel) --
+# --- 5. the Repositories list is a TREE: worktrees under their repo ----------
+# 2026-12-04 (operator: *"longrun repos dovrebbe avere al disotto di lui i
+# worktree afferenti a quella REPO"*): the row carries WHO its main checkout is.
+rr = G.repos(WS)
+main_real = os.path.realpath(WS)
+wrows = [r for r in rr["repos"] if r.get("worktree")]
+check("repos: a linked worktree is a row the list returns",
+      len(wrows) >= 2, str([r.get("path") for r in rr["repos"]]))
+check("repos: every worktree row names its main checkout (`parent`)",
+      bool(wrows) and all(r.get("parent") == main_real for r in wrows),
+      str([(r.get("name"), r.get("parent")) for r in wrows]))
+# A worktree is attached to ITS repository — never to another one's row.
+other_wt = os.path.join(TMP, "other-wt")
+sh("worktree", "add", "-q", "-b", "other-branch", other_wt, cwd=other)
+ow = [r for r in G.repos(other)["repos"] if r.get("worktree")]
+check("repos: a worktree is attached to its OWN repo, never another",
+      bool(ow) and all(r.get("parent") == os.path.realpath(other)
+                       and r.get("parent") != main_real for r in ow),
+      str([(r.get("name"), r.get("parent")) for r in ow]))
+check("ui: a worktree is drawn indented under its repository (nested, not flat)",
+      "function _gitRepoRowHtml(r, child)" in UI
+      and "gitrepo-kids" in UI
+      and '(r.parent || "") === m.path' in UI)
+_seg = UI.split("function _gitRepoRowHtml", 1)[1].split("/* One repository's commit area", 1)[0]
+check("ui: the Repositories markup is balanced (a stray </div> closed the section "
+      "one row early)",
+      _seg.count("<div") == _seg.count("</div>") and _seg.count("<div") >= 4,
+      "div=%d /div=%d" % (_seg.count("<div"), _seg.count("</div>")))
+
+# --- 6. the inline script still parses (one JS syntax error freezes the panel) --
 if shutil.which("node"):
     js = r"""
 const fs = require("fs");
