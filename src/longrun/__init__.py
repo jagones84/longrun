@@ -81,5 +81,3 @@ def _derive_version(base=None):
 
 
 __version__ = _derive_version(_BASE)
-
-def live_repair_broken(:
