@@ -2685,16 +2685,17 @@
   /* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
      on which branch maybe? high contrast colours"): a BRANCH owns a colour, derived
      from its NAME (`_gitHue`), so `master` and `Experimental-Refactor` never swap
-     hues between two renders. `--brc` is one of the six semantic tokens every theme
-     defines (the same palette the graph lanes use), so contrast holds in all nine
-     themes and no new colour is invented. Tags keep the panel accent: a release is
-     not a branch. */
-  .br-0 { --brc: var(--acc); }
-  .br-1 { --brc: var(--acc2); }
-  .br-2 { --brc: var(--ok); }
-  .br-3 { --brc: var(--info); }
-  .br-4 { --brc: var(--warn); }
-  .br-5 { --brc: var(--err); }
+     hues between two renders. 2026-12-04 (operator: the semantic tokens read washed
+     out next to Trae's graph — "colori migliori con più contrasto"): the lanes now
+     use a DEDICATED six-hue palette (`--br0..5`), vivid on the dark surfaces and
+     deepened on the three light themes so each hue keeps AA. Tags keep the panel
+     accent: a release is not a branch. */
+  .br-0 { --brc: var(--br0); }
+  .br-1 { --brc: var(--br1); }
+  .br-2 { --brc: var(--br2); }
+  .br-3 { --brc: var(--br3); }
+  .br-4 { --brc: var(--br4); }
+  .br-5 { --brc: var(--br5); }
   .gitsc .gitref.brc, #gitTip .gitref.brc { color: var(--brc);
     border-color: color-mix(in srgb, var(--brc) 45%, transparent);
     background: color-mix(in srgb, var(--brc) 13%, var(--chipbg)); }
@@ -2708,21 +2709,23 @@
   .gitsc .git-more:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
   .gitsc .git-more[disabled] { opacity: .55; cursor: default; }
   /* The history's lanes, GitLens' reading: one colour per column, the dot carries
-     its own column's colour and a background ring so crossing lines stay legible. */
-  .gitsc .gitg .gl { stroke-width: 1.7; fill: none; }
-  .gitsc .gitg .gl-0 { stroke: var(--acc); }
-  .gitsc .gitg .gl-1 { stroke: var(--acc2); }
-  .gitsc .gitg .gl-2 { stroke: var(--ok); }
-  .gitsc .gitg .gl-3 { stroke: var(--info); }
-  .gitsc .gitg .gl-4 { stroke: var(--warn); }
-  .gitsc .gitg .gl-5 { stroke: var(--err); }
+     its own column's colour and a background ring so crossing lines stay legible.
+     2px + the dedicated `--brN` hues (2026-12-04): the old 1.7px on muted semantic
+     tokens read as a dull dashed line; a lane must be findable at a glance. */
+  .gitsc .gitg .gl { stroke-width: 2; fill: none; }
+  .gitsc .gitg .gl-0 { stroke: var(--br0); }
+  .gitsc .gitg .gl-1 { stroke: var(--br1); }
+  .gitsc .gitg .gl-2 { stroke: var(--br2); }
+  .gitsc .gitg .gl-3 { stroke: var(--br3); }
+  .gitsc .gitg .gl-4 { stroke: var(--br4); }
+  .gitsc .gitg .gl-5 { stroke: var(--br5); }
   .gitsc .gitg .gd { stroke: var(--bg); stroke-width: 1.6; }
-  .gitsc .gitg .gd-0 { fill: var(--acc); }
-  .gitsc .gitg .gd-1 { fill: var(--acc2); }
-  .gitsc .gitg .gd-2 { fill: var(--ok); }
-  .gitsc .gitg .gd-3 { fill: var(--info); }
-  .gitsc .gitg .gd-4 { fill: var(--warn); }
-  .gitsc .gitg .gd-5 { fill: var(--err); }
+  .gitsc .gitg .gd-0 { fill: var(--br0); }
+  .gitsc .gitg .gd-1 { fill: var(--br1); }
+  .gitsc .gitg .gd-2 { fill: var(--br2); }
+  .gitsc .gitg .gd-3 { fill: var(--br3); }
+  .gitsc .gitg .gd-4 { fill: var(--br4); }
+  .gitsc .gitg .gd-5 { fill: var(--br5); }
   /* The commit hover card: the WHOLE message in the panel's tokens, floating above
      every surface (the inspector is narrow, the window is modal). Anatomy follows
      Trae's commit card: an author avatar + "5 minutes ago (November 28, 2026 at 8:27 PM)"
@@ -3319,6 +3322,12 @@
     --hl: rgba(207,138,74,.22); --menubg: #14181f;
     --menuline: #3a3f49; --chipbg: rgba(255,255,255,.06);
     --chipbd: #2d323b; --scroll: #3b414c;
+    /* 2026-12-04 (operator: "colori migliori con più contrasto? vedi Trae"): the six
+       branch hues of the source-control graph — categorical, never the muted semantic
+       tokens. Distinct by hue (blue, pink, amber, mint, violet, coral), vivid on the
+       dark themes; the three light themes re-point them below to keep AA. */
+    --br0: #58a6ff; --br1: #ff6fb5; --br2: #ffb020;
+    --br3: #33d6a6; --br4: #b48cff; --br5: #ff7a5c;
   }
   html[data-theme="dark"] {
     --bg: #0c0d10; --panel: #14161b; --panel2: #181b21;
@@ -3436,6 +3445,13 @@
     --menuline: #47505f; --chipbg: rgba(169,182,205,.10);
     --chipbd: #3f4857; --scroll: #4a5464;
     color-scheme: dark;
+  }
+  /* The three LIGHT themes (sand, celestial, sakura): the same six hues, deepened so a
+     lane, its dot and its ref chip stay readable on paper surfaces (≥ 4.5:1). One rule
+     for all three keeps a single source for the light palette. */
+  html[data-theme="sand"], html[data-theme="celestial"], html[data-theme="sakura"] {
+    --br0: #1a54b0; --br1: #a81f63; --br2: #7d4b00;
+    --br3: #086349; --br4: #6a3fc0; --br5: #a02f22;
   }
   /* theme polish: re-point the tinted hotspots at the tokens (later rules win) */
   body { background: linear-gradient(180deg, var(--grad-a) 0%, var(--bg) 240px); }
@@ -24631,9 +24647,10 @@ function _gitGroupHtml(g, multi) {
 }
 /* ONE nested disclosure inside a section — the per-repository "Changes" and the
    per-repository "Graph" of Trae's multi-repo view. Same open-state mechanism as
-   the sections (`sf_git_sec`, keyed `files|<repo>` / `graph|<repo>`). */
-function _gitDisclosure(key, title, count, body) {
-  const open = GIT_STATE.open[key] !== false;
+   the sections (`sf_git_sec`, keyed `files|<repo>` / `graph|<repo>`). `closed` makes
+   a block start FOLDED (the tag list): an explicit stored state still wins. */
+function _gitDisclosure(key, title, count, body, closed) {
+  const open = key in GIT_STATE.open ? GIT_STATE.open[key] : !closed;
   return '<details class="gfld" data-git-sec="' + _attr(key) + '"' + (open ? " open" : "") + ">"
     + '<summary class="gfld-h"><span class="gfld-t">' + esc(title) + "</span>"
     + (count != null && count !== "" ? '<span class="gsec-n">' + count + "</span>" : "")
@@ -24719,8 +24736,8 @@ function _gitRender() {
    on which branch maybe? high contrast colours"): a branch owns a colour, like
    GitLens' ref labels. The hue comes from the branch NAME, never from the graph
    column, so it is stable across renders and two branches never trade colours. The
-   palette is the six semantic tokens every theme defines — the same one the lanes
-   use — so contrast holds in all nine themes without inventing a colour. */
+   palette is the six dedicated `--br0..5` hues (2026-12-04: vivid, Trae-like) that
+   every theme defines, so contrast holds in all nine themes. */
 function _gitHue(name) {
   const s = String(name || "");
   let h = 2166136261;
@@ -24827,21 +24844,21 @@ function _gitLanes(commits, maxLanes) {
 function _gitGraphRow(row, width, repo) {
   const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const col = j => Math.min(j, _GIT_COLORS - 1);
-  // A lane drawn for a KNOWN branch uses that branch's hue; a lane with no branch
-  // (an anonymous ancestor line) falls back to its column's palette slot.
-  const laneHue = j => {
-    const n = (row.names || [])[j];
-    return n ? _gitHue(_gitRefName(n)) : -1;
-  };
-  const laneCls = j => {
-    const hue = laneHue(j);
-    return "gl-" + (hue >= 0 ? hue : col(j));
-  };
+  // 2026-12-04 (operator, live graph: "sono colori troppo simili! se non uguali
+  // proprio"): a lane is coloured by its COLUMN — the Git Graph / Trae reading. The
+  // six slots are handed out in column order (`col(j)` = j), so two lanes on screen
+  // can never share a hue. The previous rule coloured a lane by its BRANCH NAME: it
+  // painted the whole main history one colour (most commits live on ONE branch) and
+  // anonymous merge lanes fell back to a slot that repeated it — exactly the wall of
+  // identical amber the operator saw. Max lanes == palette size, so the columns are
+  // always distinct.
+  const laneCls = j => "gl-" + col(j);
   // TRAE anatomy (2026-12-02, operator: "the branch colours are not uniform, on the
   // branch they do not start from a dot of the same colour"): the DOT always takes
   // the colour of the line it sits on. A dot coloured by its own ref while the lane
-  // above it carried another branch's hue was exactly the mismatch reported.
-  const dotCol = laneHue(row.lane) >= 0 ? laneHue(row.lane) : col(row.lane);
+  // above it carried another branch's hue was exactly the mismatch reported. With a
+  // column-coloured lane this is simply the column's slot.
+  const dotCol = col(row.lane);
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
   row.up.forEach(j => {
@@ -24873,7 +24890,10 @@ function _gitGraphRow(row, width, repo) {
     .map(r => {
       const name = String(r).replace(/^HEAD -> /, "");
       const tag = /^tag: /.test(name);
-      return '<span class="gitref' + (tag ? "" : " brc br-" + _gitHue(_gitRefName(name)))
+      // A branch label sits on ITS commit, so it takes the colour of that row's lane —
+      // the same rule as the dot. A label in another hue next to its own line was the
+      // second half of the "uniform" complaint (2026-12-02 and 2026-12-04).
+      return '<span class="gitref' + (tag ? "" : " brc br-" + col(row.lane))
         + '">' + esc(name) + "</span>";
     }).join("");
   return '<div class="gitgrow' + (sel ? " sel" : "") + '" data-sha="'
@@ -24950,12 +24970,17 @@ function _gitGraphHtml(g) {
       && !commits.some(c => c.sha === GIT_STATE.sha)) {
     html += _gitCommitFilesHtml(repo);
   }
+  // 2026-12-04 (operator: "what is this? … can it be collapsed?"): the tag list is
+  // its own FOLDED disclosure. This checkout carries 48 self-evolution checkpoints
+  // (`evo/base-*`, `evo/restore-*`, `evo/watchdog-failed-*`, made by core/evolution.py
+  // — not releases), and the open list buried the history. Folding the list hides
+  // noise; the count stays on the header, the state is remembered per repository.
   const tags = (((g.tags || GIT_STATE.tags) || {}).tags) || [];
   if (tags.length) {
-    html += '<div class="git-cap">tags · ' + tags.length + "</div>";
-    html += tags.map(t => '<div class="git-tag"><span class="gitref">' + esc(t.name) + "</span>"
-      + '<span class="gitgsub">' + esc(t.subject || "") + "</span>"
-      + '<span class="gitgmeta">' + esc(t.sha || "") + "</span></div>").join("");
+    html += _gitDisclosure("tags|" + repo, "Tags", tags.length,
+      tags.map(t => '<div class="git-tag"><span class="gitref">' + esc(t.name) + "</span>"
+        + '<span class="gitgsub">' + esc(t.subject || "") + "</span>"
+        + '<span class="gitgmeta">' + esc(t.sha || "") + "</span></div>").join(""), true);
   }
   // 2026-12-02 (operator: "why the history is limited to a maximum? … if the user
   // wants to load more"): a page is bounded, the HISTORY is not. `more` is the
@@ -25046,8 +25071,14 @@ function _gitTipShow(ev, row) {
   const refs = ((c && c.refs) || [])
     .map(r => {
       const name = String(r).replace(/^HEAD -> /, "");
+      // The card floats over ONE graph row: its branch label uses that row's lane hue
+      // (the dot's `gd-N`), so card, label, dot and line stay one colour. Rows outside
+      // the graph (incoming/outgoing) have no dot and fall back to the branch hue.
+      const dot = row.querySelector && row.querySelector(".gd");
+      const m = dot && /gd-(\d+)/.exec(dot.getAttribute("class") || "");
+      const hue = m ? m[1] : _gitHue(_gitRefName(name));
       return '<span class="gitref' + (/^tag: /.test(name) ? ""
-        : " brc br-" + _gitHue(_gitRefName(name))) + '">' + esc(name) + "</span>";
+        : " brc br-" + hue) + '">' + esc(name) + "</span>";
     }).join("");
   const when = rel
     ? rel + (abs ? ' <span class="gittip-abs">(' + esc(abs) + ")</span>" : "")

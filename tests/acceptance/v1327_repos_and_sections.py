@@ -222,10 +222,18 @@ check("ui: the graph lanes compare short shas on BOTH sides",
       and "lanes.indexOf(k)" in _lanes and "lanes.indexOf(c.sha)" not in _lanes)
 # Multi-repository: ONE expandable Graph per ticked checkout, each with its own log.
 check("ui: one nested Graph block per repository",
-      "function _gitDisclosure(key, title, count, body)" in ui
+      "function _gitDisclosure(key, title, count, body, closed)" in ui
       and '_gitDisclosure("graph|" + g.path' in ui
       and '_gitSecHtml("graph", "Graph"' in ui
       and "graphBody" in ui)
+# 2026-12-04 (operator: "what is this? … can it be collapsed?"): the tag list is a
+# nested disclosure FOLDED by default — this checkout owns 48 self-evolution tags
+# (`evo/base-*`, `evo/restore-*`, `evo/watchdog-failed-*`) and the open list buried
+# the history. The count stays on the header, the open state is remembered per repo.
+check("ui: the tag list is a folded nested disclosure (never a loose list)",
+      '_gitDisclosure("tags|" + repo, "Tags", tags.length' in ui
+      and 'join(""), true);' in ui
+      and "const open = key in GIT_STATE.open ? GIT_STATE.open[key] : !closed;" in ui)
 check("ui: each repository fetches ITS OWN history",
       '_gitQFor(sid, g.path) + "&limit=" + _GIT_PAGE' in ui
       and '_gitQFor(sid, g.path))) || { tags: [] }' in ui)
