@@ -340,10 +340,10 @@ and guessing. `util/runtree.py` is the read model over those stores, and
   same stage followed it (a signal, NOT a verified recovery of the original operation), and how
   many times that tool was retried. `verdict` is one operator-readable line; it is empty when
   nothing failed, never an invented cause.
-- **One failure vocabulary.** The class comes from `selfevolve.error_class` (public since this
+- **One failure vocabulary.** The class comes from `skills_miner.error_class` (public since this
   change), the same normalizer the miner ranks failures by — the tree and `failure_candidates`
   cannot name the same failure two ways.
-- **A retry is a reliability signal.** `selfevolve.session_failures` counts a failure class that
+- **A retry is a reliability signal.** `skills_miner.session_failures` counts a failure class that
   comes back in the same shape within the next three tool calls (`retry_signal`, one severity step
   at ≥3 retries and ≥34 %, never past `error` and never against a `gate` refusal). This is the
   register's question (a class re-hit in place); the trace tree's onset `retries` is a different one
@@ -404,7 +404,7 @@ Layout (2026-11-20), by runtime role:
   domain), and the mapping from an existing proposal or cycle candidate onto the
   field it edits. Read-only; `cycle.run` reports the composed genotype of the
   candidates it supported, and `decide(approve)` stamps the field plus one
-  `adapter` ledger row that `history()` reads back. `selfevolve.skill_retention()` feeds the
+  `adapter` ledger row that `history()` reads back. `skills_miner.skill_retention()` feeds the
   retention predicate with recorded evidence (the target habit vs the rest of the runs), so an
   improvement that costs the off-target work is named, not averaged away. Imported by `cycle` and by
   `improve._save` (the decision stamp), so it counts as one of the root modules above.
@@ -643,7 +643,7 @@ there, and reports any promoted file that fails to load in `matrix.status`
 - `matrix{action:'load_module'}` imports ONE arbitrary Matrix module on demand.
   It is never executed at boot, and import failures (including `SystemExit`) are
   isolated like any other dynamic artifact.
-- The MINING lane reaches the same gate (EV-17). `selfevolve.forge_bundle` is the
+- The MINING lane reaches the same gate (EV-17). `skills_miner.forge_bundle` is the
   one owner of the generated module (validation + bytes + sha); `improve{forge}`
   and a human-approved `improve{evolve}` write those bytes and prove them with
   `matrix.run_test` + `matrix.verify_target`, while the background end-of-turn
@@ -653,7 +653,7 @@ there, and reports any promoted file that fails to load in `matrix.status`
   decides: `auto` lets the background pass write, `required` (default) proposes,
   `denied` emits nothing.
 - A forged module is proven by BEHAVIOUR, not by its refusals (EV-19).
-  `selfevolve._forge_test` generates the proof that `matrix.run_test` executes:
+  `skills_miner._forge_test` generates the proof that `matrix.run_test` executes:
   step order, the caller's arguments reaching each step, a failing step stopping
   the run, the ok-count, plus the three refusals — the dispatcher is stubbed
   through `sys.modules`, so the proof needs neither the harness nor a config.
@@ -662,12 +662,12 @@ there, and reports any promoted file that fails to load in `matrix.status`
   and a private `PYTHONPYCACHEPREFIX`: CPython keys a `.pyc` on
   (source mtime in SECONDS, size), so a same-second same-size rewrite would
   otherwise attest bytes it never ran.
-- `selfevolve.forged_usage()` is the OUTCOME-attribution owner (EV-20): it walks
+- `skills_miner.forged_usage()` is the OUTCOME-attribution owner (EV-20): it walks
   the forged modules (only those whose head carries the forge marker), the run
   history and each module's mtime, and answers `used ×N` / `never used · N run(s)
   since it landed` / `new` — the same object `/api/improvement` serves and the
   WebUI renders.
-- `selfevolve.abstract` is the ABSTRACTION owner (EV-22), and the only step that
+- `skills_miner.abstract` is the ABSTRACTION owner (EV-22), and the only step that
   reads a repeat as a procedure: ONE single-shot completion (`improve.single_shot`,
   role `reviewer`, injectable call seam) answers
   `{compact, name, goal, why, confidence}`. The record is stored on the draft
@@ -691,14 +691,14 @@ read-only view of that state, surfaced by `GET /api/improvement` as `drafts` /
 "verify, then promote — nothing here is installed".
 
 A draft moves on by one path: `improve.sweep_drafts()` prunes the junk (single-tool
-loops, below `min_len`), `selfevolve.ensure_check()` synthesizes `skill.json` /
+loops, below `min_len`), `skills_miner.ensure_check()` synthesizes `skill.json` /
 `runner.py` / `check.py` when the draft has none, `verify` runs that check in the
 sandbox and `promote` archives only a green draft under `skills/created`. Both the
 `improve` tool (`verify`/`promote`) and the approval path (`decide`, for a skill
 proposal bound to a draft with `target_path`) call those three functions — the
 same owner each time, so a mined draft can never be unverifiable-by-construction.
 Whether a draft already IS a live Matrix tool is not a stored flag: the row asks
-`selfevolve.forge_target()` and checks the module, so `matrix.remove` stops the
+`skills_miner.forge_target()` and checks the module, so `matrix.remove` stops the
 claim at once and the panel hides the forge action for a live one.
 
 ### Self-evolution via isolated git worktrees (2026-12-03)
@@ -730,6 +730,21 @@ previous configuration returns WITHOUT rewriting history (clean tree required;
 created, edited, tested, merged (`482a5ec0`, restore tag `evo/restore-*`), and
 `abandon`ed — the merged change (`v1505`) then ran from the integration branch.
 
+**Parallel branches without a mess.** A UNIQUE `name` isolates each experiment, but
+nothing told a caller which OPEN branches COLLIDE before merging. `selfevolve{action:
+'overlaps'}` (model-free, like `review`) reports the file set each open experiment
+would MERGE — its own change since it left HEAD (`merge-base(branch,HEAD)..branch`, so
+a `rebase` never counts a peer's already-merged work) — the intersecting PAIRS with
+the shared files, and `behind_head`. `plan` turns that into a deterministic integration
+ORDER: disjoint experiments first, overlapping ones grouped in chains where only the
+smallest-diff branch merges as-is. When an experiment is left behind by another merge,
+`rebase{name}` re-attaches it to the moved HEAD (abort + the conflicting files on
+conflict), and `merge` now NAMES the files it conflicts on with a rebase hint instead
+of a blind failure. A branch with nothing pending leaves the plan. The strategy itself
+(one capability per branch, small blast radius, check overlaps/plan before merging,
+restart discipline, never `master`) is the `self-evolve` skill
+(`skills/core/self-evolve/`).
+
 Because a self-evolution can poison the very process that would fix it, an IMMUTABLE
 in-repo watchdog (`src/longrun/watchdog.py`, stdlib-only, systemd user timer,
 write-locked for every tool door) owns the rollback: it tags the failed commit
@@ -751,9 +766,11 @@ pure revert needs no new test, since `evolution.same_tree`/`is_ancestor` are the
 facts both paths read.
 
 Owners: `core/evolution.py` (the git worktree controller + restore points +
-structured commit + review + prompt text), the `selfevolve` tool
-(`status`/`prepare`/`create`/`list`/`diff`/`commit`/`review`/`merge`/`abandon`/
-`rollback`; `config/tools.yaml` `tools.selfevolve` row), the `evo:`
+structured commit + review + the parallel-branch reads `overlaps`/`plan`/`rebase` +
+prompt text), the `selfevolve` tool
+(`status`/`prepare`/`create`/`list`/`diff`/`commit`/`review`/`overlaps`/`plan`/
+`rebase`/`merge`/`abandon`/`rollback`; `config/tools.yaml` `tools.selfevolve` row;
+the STRATEGY is the `self-evolve` skill under `skills/core/`), the `evo:`
 config block (worktrees root, branches, remote — a LISTED section: `registry`
 `DEFAULT_CONFIG` + `_merge_into`, or the block is silently dropped), the
 `self-evolve` prompt section
@@ -809,13 +826,13 @@ owners:
 
 | state | entry point | owner | what it means |
 |---|---|---|---|
-| tool sequence recorded | agent turn | `selfevolve.record/history_rows` | raw material, not a skill; only a name the registry ACCEPTS is recorded (`_dispatchable`), because the loop's own pseudo-actions (`batch`, `subagent`, `dispatch`) can never be replayed. The row also carries HOW the turn ended (`outcome`) and WHAT it asked for (`purpose`); a row without an outcome is UNKNOWN and is never read as a success |
-| mined draft (`proposals/skills/<name>`) | end-of-turn pass or `improve{mine}` | `improve.sweep_drafts` + `selfevolve.draft/synth` | material; `mine` annotates each candidate with the outcome split and the most common purpose of its runs, and refuses a pattern whose known runs ALL failed; `prune_junk` drops drafts whose steps are not dispatchable |
+| tool sequence recorded | agent turn | `skills_miner.record/history_rows` | raw material, not a skill; only a name the registry ACCEPTS is recorded (`_dispatchable`), because the loop's own pseudo-actions (`batch`, `subagent`, `dispatch`) can never be replayed. The row also carries HOW the turn ended (`outcome`) and WHAT it asked for (`purpose`); a row without an outcome is UNKNOWN and is never read as a success |
+| mined draft (`proposals/skills/<name>`) | end-of-turn pass or `improve{mine}` | `improve.sweep_drafts` + `skills_miner.draft/synth` | material; `mine` annotates each candidate with the outcome split and the most common purpose of its runs, and refuses a pattern whose known runs ALL failed; `prune_junk` drops drafts whose steps are not dispatchable |
 | harness candidate (`skill` kind) | harness cycle editor | `harness/editors.propose` → `probe.stage` | material tested by a matched run |
-| verified | `improve{verify}` / `decide` | `selfevolve.ensure_check` + `verify` | the sandbox check went green |
+| verified | `improve{verify}` / `decide` | `skills_miner.ensure_check` + `verify` | the sandbox check went green |
 | proposal (`scope=skill`, bound to a draft OR to tested bytes) | mined draft or matched experiment | `improve.propose` | ONE decision object |
-| installed skill | approval, or `evolve` when `approvals.kinds.skills=auto` **and** the sealed held-out suite is installed | `selfevolve.promote` (draft) / `skills.install_skill_file` (harness bytes) | never clobbers an existing skill — it supersedes it (retire + swap); one ledger `promote` row per install |
-| forged Matrix tool (`learned_<slug>.run`) | `improve{forge}` on a draft, `improve{evolve}` (human-approved), or the background pass when `approvals.kinds.matrix=auto` | `selfevolve.forge_target` (the naming) → `selfevolve.forge_bundle` (validation + the exact bytes) → `selfevolve.forge_matrix` → `matrix.scaffold` → `matrix.run_test` → `matrix.verify_target` | executable, but only after its own generated test and the sha-bound contract gate pass; removed when they do not. `evolve` asks `forge_target` first, so a pattern forged in an earlier pass is `skipped`, never a clobber refusal |
+| installed skill | approval, or `evolve` when `approvals.kinds.skills=auto` **and** the sealed held-out suite is installed | `skills_miner.promote` (draft) / `skills.install_skill_file` (harness bytes) | never clobbers an existing skill — it supersedes it (retire + swap); one ledger `promote` row per install |
+| forged Matrix tool (`learned_<slug>.run`) | `improve{forge}` on a draft, `improve{evolve}` (human-approved), or the background pass when `approvals.kinds.matrix=auto` | `skills_miner.forge_target` (the naming) → `skills_miner.forge_bundle` (validation + the exact bytes) → `skills_miner.forge_matrix` → `matrix.scaffold` → `matrix.run_test` → `matrix.verify_target` | executable, but only after its own generated test and the sha-bound contract gate pass; removed when they do not. `evolve` asks `forge_target` first, so a pattern forged in an earlier pass is `skipped`, never a clobber refusal |
 | learned Matrix bundle (proposal) | background `evolve` when the `matrix` policy is not `auto` | `improve.propose(scope="matrix", artifacts=[…sha256])` → `improve.decide` → `matrix.apply_learning` | the same bytes `forge_bundle` would write, held pending until the operator approves; approving writes + hot-loads, denying writes nothing |
 | Matrix artifact | approval | `core.matrix.apply_learning` | outside Nucleous, hash-bound |
 
@@ -847,7 +864,7 @@ purpose into `proposal.json` and as a `## What it was for` section of `SKILL.md`
 and the outcome split into the draft note. No gate changed: the purpose is
 recorded, never required.
 
-**One evolve pass installs at most `selfevolve.promote_per_run` skills** (default
+**One evolve pass installs at most `skills_miner.promote_per_run` skills** (default
 1), the same bound the code arm has had since EV-13 (`forge_per_run`). Without it
 a pass over the recorded history would promote every green candidate at once — 91
 on this install — and fill `skills/created/` to its 25-skill cap in one go. The
@@ -870,11 +887,11 @@ per-case stability bound alone compared the candidate to a fair coin, so a draft
 that gained a stale-false case could still lose on every rate and be promoted.
 `verify(path, baseline_counts=…)` now stores the incumbent's per-case counts as
 `baseline_runs`, and `promote` runs `_paired_bound`: a one-sided exact sign test
-over the per-case pass-rate differences (alpha `selfevolve.promotion_alpha`),
+over the per-case pass-rate differences (alpha `skills_miner.promotion_alpha`),
 refusing a candidate with any rate regression. Without counts the verdict is
 `no-baseline-counts` — visible, never faked. Separately, `record_capability()`
 appends one row to `data/improvement/capability.jsonl` at every promotion
-(`improve.decide` branches, `selfevolve.promote`, `matrix.promote_to_nucleous`);
+(`improve.decide` branches, `skills_miner.promote`, `matrix.promote_to_nucleous`);
 `improve{action="capability"}` lists the promotions no external benchmark has
 measured yet, and `improve{action="measure"}` attaches one. A measurement older
 than the promotion does not cover it.

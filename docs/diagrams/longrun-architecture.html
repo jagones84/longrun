@@ -7309,7 +7309,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <li>Harness state: sessions, graphs, append-only memory. It is WRITTEN and RE-READ every turn, into data/ (atomic JSON via util/fswrite). Memory is operator-wide, scoped by project workspace.</li>
           <li>Self-evolution: record tool sequences → mine patterns (outcome-conditioned: refuses all-failure) → draft a skill → verify in sandbox → promote ONLY if the HELD-OUT judge is green (fail-closed).</li>
           <li>heldout.py: a SEALED judge suite outside the workspace (hash manifest, ~/.longrun/heldout). The agent cannot read or tamper with it. Checks dispatchable tools, ≥2 distinct, no approval-bypass in SKILL.md.</li>
-          <li>Matrix Runtime: dynamic code hot-loaded on demand. Forge: selfevolve.forge_bundle → matrix.run_test → matrix.verify_target. Bytecode is dropped before each load; nothing enters Nucleus.</li>
+          <li>Matrix Runtime: dynamic code hot-loaded on demand. Forge: skills_miner.forge_bundle → matrix.run_test → matrix.verify_target. Bytecode is dropped before each load; nothing enters Nucleus.</li>
           <li>Harness runner (src/longrun/harness/): the evidence half of recursive harness refinement — record → contrast → compose → cycle in a pinned, network-less container (snapshot, reference run, hardlinked variant, contrast verdict); the ONLY path that can admit a learning bundle. NOTE: the external Harness² upstream (arXiv:2610.14224) is a benchmark comparison arm only — it is NOT part of Longrun.</li>
           <li>Bidirectional MCP: external tools enter the registry (mcp -&gt; registry); the harness IS an MCP server, an external client drives it (mcp -&gt; gateway).</li>
         </ul>
