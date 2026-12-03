@@ -219,6 +219,15 @@ check("C1 the brief carries every clause of the repair contract", not _missing, 
 check("C2 the brief is bounded (a turn, not a chapter)", len(b) < 3600, len(b))
 check("C3 the retry brief names the previous failure and demand",
       "attempt 2 of 2" in b2 and "diagnosis is NOT a repair" in b2)
+# Found reading the live path: `harness.restart` is os._exit(0), so a step AFTER
+# the restart can never run in that turn. The ack MUST precede it.
+_c = sr.continue_text(REC)
+_i_ack, _i_rst = b.find('"action":"ack-failure"'), b.find('"action":"restart"')
+_c_ack, _c_rst = _c.find('"action":"ack-failure"'), _c.find('"action":"restart"')
+check("C4 the brief acks BEFORE the restart (a restart kills the process)",
+      -1 < _i_ack < _i_rst, (_i_ack, _i_rst))
+check("C5 the continuation acks BEFORE the restart too",
+      -1 < _c_ack < _c_rst, (_c_ack, _c_rst))
 
 # --- D: escalation reaches the report ---------------------------------------
 _orig_state = sr._state_path
