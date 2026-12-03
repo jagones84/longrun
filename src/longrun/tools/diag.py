@@ -386,6 +386,44 @@ TOOL_QUERY_STOP = frozenset((
 ))
 
 
+#: The exact payload SHAPE of the plan actions, so a model that DISCOVERS before it
+#: acts is told how to emit them instead of being told they do not exist. The action
+#: names themselves are owned by `agent._HARNESS_ACTION_NAMES` (imported lazily).
+_HARNESS_ACTION_SHAPES = {
+    "todo.write": '{"action":"todo.write","todos":[{"label":"<imperative step>","deps":[]}]}',
+    "todo.update": ('{"action":"todo.update","steps":[{"id":"<node id, e.g. n3>",'
+                    '"status":"doing|done|superseded","evidence":"<proof; REQUIRED for done>"}]}'),
+    "todo.replan": '{"action":"todo.replan","note":"<why the list changes>"}',
+}
+
+
+def _harness_action_answer(name):
+    """The discovery answer for a HARNESS ACTION, or None when `name` is a real tool.
+
+    A harness action is applied by the agent loop, not by the tool lane, so it is
+    absent from the registry — but to the model it is a thing it may DO. Reporting
+    `unknown tool` for it made agents give up on their own task list (`todo.update`
+    answered this 25 times across 6 sessions, 2026-12-04). Answer the exact shape.
+    """
+    try:
+        from longrun.agent import agent as _agent
+        names = getattr(_agent, "_HARNESS_ACTION_NAMES", ())
+    except Exception:  # noqa: BLE001 — discovery must never fail on an import
+        return None
+    if name not in names:
+        return None
+    canon = {"write_todos": "todo.write", "update_todos": "todo.update",
+             "replan_todos": "todo.replan"}.get(name, name)
+    shape = _HARNESS_ACTION_SHAPES.get(canon) or ('{"action":"%s", ...}' % canon)
+    return {
+        "ok": True,
+        "harness_action": {"name": canon, "registry_tool": False, "shape": shape},
+        "hint": ("`%s` is a HARNESS ACTION, not a registry tool — it is applied by the "
+                 "agent loop. Emit it as TOP-LEVEL JSON in your message (a native tool "
+                 "call with this name also works), exactly like: %s" % (canon, shape)),
+    }
+
+
 def tools_report(tool=None, query=None, semantic=None) -> dict:
     """What the harness can do right now: native tools + their policy + MCP.
 
@@ -440,6 +478,16 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
     total = len(index)
     if tool:
         want = str(tool).strip()
+        # 2026-12-04 (operator, session 5033e643711a): the todo/plan actions are HARNESS
+        # ACTIONS applied by the agent loop (`_apply_chat_todos`, `_normalize_action`),
+        # NOT registry tools — but this surface only read the registry, so
+        # `self.tools {tool:"todo.update"}` answered `unknown tool` and the model
+        # concluded the todo namespace did not exist and could not close its own task
+        # list (25 times across 6 sessions: Master A8, A54, A52, A11). A name the
+        # harness DOES accept must never be reported as unknown: answer the real shape.
+        _ha = _harness_action_answer(want)
+        if _ha is not None:
+            return _ha
         entry = index.get(want)
         if entry is None:
             # Accept a bare subtool name when it is UNIQUE ("read" -> fs.read) and
