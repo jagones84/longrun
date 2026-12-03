@@ -1082,6 +1082,24 @@ def _is_reasoning_rejection(err):
     return "reasoning" in body or "effort" in body
 
 
+def _replays_reasoning_content(model_id):
+    """True when the provider DEMANDS `reasoning_content` on replayed assistant turns.
+
+    DeepSeek's thinking mode (direct api.deepseek.com) answers 400
+    "The `reasoning_content` in the thinking mode must be passed back to the API"
+    as soon as a request carries native `tools` and ANY assistant message in the
+    history lacks that field. Measured 2026-12-04 on `deepseek:deepseek-flash`:
+    the same two-turn history is 200 with no `tools` and 400 with them, and 200
+    again once every assistant turn carries the field (stored chain of thought,
+    or "" when the harness never kept it). Only the DIRECT provider enforces it;
+    an OpenRouter-hosted deepseek model keeps its own transport.
+    """
+    p = _provider_of(model_id)
+    if p is not None:
+        return str(p.get("kind") or "").strip().lower() == "deepseek"
+    return str(model_id or "").strip().lower().startswith("deepseek:")
+
+
 def _completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=False,
                      temperature=None, seed=None, tools=None):
     """Single place that builds the OpenAI-compatible request body (JAG-111).
@@ -1094,6 +1112,7 @@ def _completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=F
     # JAG-167: strip harness-only metadata (e.g. the per-message `node` used to
     # rebuild the in-chat tree) so ONLY wire-valid fields reach the provider.
     clean = []
+    _replay_rc = _replays_reasoning_content(model_id)
     for m in messages or []:
         if not isinstance(m, dict):
             continue
@@ -1111,6 +1130,16 @@ def _completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=F
         cm = {"role": m.get("role", "user"), "content": _c}
         if m.get("name"):
             cm["name"] = m["name"]
+        # DeepSeek thinking mode: with native `tools` in the body it REFUSES a
+        # history whose assistant turns lack `reasoning_content` (400, measured
+        # 2026-12-04). Replay the stored chain of thought verbatim — "" when the
+        # turn never kept one — so the model call can continue instead of falling
+        # back to another provider.
+        if _replay_rc and cm["role"] == "assistant":
+            _rc = m.get("reasoning_content")
+            if _rc is None:
+                _rc = m.get("reasoning")
+            cm["reasoning_content"] = _rc if isinstance(_rc, str) else ""
         clean.append(cm)
     body = {"model": model_id, "messages": clean, "stream": bool(stream),
             "temperature": 0.7 if temperature is None else float(temperature)}
