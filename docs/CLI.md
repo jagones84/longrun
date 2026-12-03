@@ -504,7 +504,7 @@ python3 forge.py blackboard post idea "usare SQLite per i checkpoint" --tags db,
 | `knowledge search "q" [--notebook NB] [--limit N]` | `GET /api/knowledge/search` | lexical (+ vectors when configured) |
 | `knowledge discover "q" [--limit N]` | `POST /api/knowledge/discover` | web candidates, pick before import |
 | `knowledge import <url…> [--notebook NB]` | `POST /api/knowledge/import` | import chosen URLs |
-| `knowledge research "q" [--notebook NB] [--depth shallow\|medium\|deep] [--limit N] [--max-rounds M]` | `POST /api/knowledge/research` | auto agent: search + fetch + summarise + import |
+| `knowledge research "q" [--notebook NB] [--depth shallow\|medium\|deep] [--limit N] [--max-rounds M]` | `POST /api/knowledge/research` | auto agent: search + fetch + summarise + import (the agent reaches the same engine as the tool `web.deep_search`) |
 | `research ls` / `research active` / `research set <id>` | `GET`/`POST /api/research/model` | pick the research LLM |
 | `index status` / `index build [--force]` / `index search "q"` | `GET /api/codebase/status`, `POST /api/codebase/build`, `GET /api/codebase/search` | the workspace code index |
 | `embedding models` / `active` / `set <id>` / `add '<json>'` / `remove <id>` / `costs` / `cost-test` | `GET`/`POST /api/embedding/*` | embedding model catalogue + cost log (`cost-test` probes in-process) |

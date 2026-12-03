@@ -5784,9 +5784,9 @@
         </div>
         <!-- JAG-505: the subagent model + failover live in Settings ▸ Subagents —
              this card was a duplicate of it. -->
-        <h2 title="Model that writes the cited summary for Research (Knowledge → Research · web → notebook). Same setting as the Knowledge-panel picker — one writer (POST /api/research/model → research_model in the index overlay), two views, no duplication.">Research model · web → notebook <span class="set-chip live" title="applies the moment you pick a model — no save button">live</span></h2>
+        <h2 title="Model that writes the cited summary for deep search (Knowledge → Deep search · web → notebook; also the agent tool web.deep_search). Same setting as the Knowledge-panel picker — one writer (POST /api/research/model → research_model in the index overlay), two views, no duplication.">Deep-search model · web → notebook <span class="set-chip live" title="applies the moment you pick a model — no save button">live</span></h2>
         <div class="card">
-          <select aria-label="research model" id="researchModelSettings" data-change="researchSetActive" class="inp u-w100 u-p610 u-fs12"></select>
+          <select aria-label="deep-search model" id="researchModelSettings" data-change="researchSetActive" class="inp u-w100 u-p610 u-fs12"></select>
           <div class="remaining u-mt6" id="researchModelSettingsOut"></div>
         </div>
         <h2 title="Semantic vectors for the codebase + knowledge retrieval. Empty = keyword-only (bm25). The catalogue lives in your PERSONAL config (config/embedding.yaml) — the shipped entries are editable, and you can add your own below.">Embedding · knowledge index <span class="set-chip live" title="applies the moment you pick a model — no save button">live</span></h2>
@@ -6000,15 +6000,15 @@
           <summary class="remaining u-ptr">Session notebooks <span id="kbSessionCount" class="remaining"></span></summary>
           <div id="kbSessions" class="u-mt6"><div class="remaining">expand to see session-scoped notebooks…</div></div>
         </details>
-        <h2 title="One topic bar, two modes. Manual: search the web and pick the URLs to import. Auto (agent): search, fetch, summarise with the research LLM and import automatically.">Research · web → notebook</h2>
+        <h2 title="One topic bar, two modes. Manual: search the web and pick the URLs to import. Auto (agent): deep search — plan several rounds, search, read the pages, summarise with the deep-search model and import automatically (the same engine the agent tool web.deep_search uses).">Deep search · web → notebook</h2>
         <div class="card">
           <div class="u-df u-g6">
-            <input aria-label="research topic" id="kbDiscoverQ" class="inp u-f1 u-p610 u-fs12" placeholder="research topic…" data-key="Enter" data-key-fn="kbResearchGo">
+            <input aria-label="deep-search topic" id="kbDiscoverQ" class="inp u-f1 u-p610 u-fs12" placeholder="deep-search topic…" data-key="Enter" data-key-fn="kbResearchGo">
             <button class="ghost" id="kbResearchBtn" data-call="kbResearchGo">🔎 discover</button>
             <!-- v656: the mode switch rides the topic row — a checkbox alone on its
                  own line wasted a full line of vertical space. -->
             <label class="remaining u-df u-g6 u-aic u-ptr"
-                   title="search + fetch + summarise + import, using the research LLM — one round per depth level">
+                   title="search + fetch + summarise + import, using the deep-search model — one round per depth level">
               <input type="checkbox" id="kbAutoMode" data-change="kbResearchMode">
               <span>auto</span>
             </label>
@@ -6018,7 +6018,7 @@
                behind the auto checkbox made them look gone. -->
           <div class="u-df u-g10 u-fww u-aic u-mt8">
             <label class="remaining u-df u-g6 u-aic">depth
-              <select id="researchDepth" class="inp" style="width:auto;padding:6px 10px;font-size:12px" title="research rounds: shallow = 1, medium = 2, deep = 3">
+              <select id="researchDepth" class="inp" style="width:auto;padding:6px 10px;font-size:12px" title="deep-search rounds: shallow = 1, medium = 2, deep = 3">
                 <option value="shallow">shallow</option>
                 <option value="medium" selected>medium</option>
                 <option value="deep">deep</option>
@@ -6030,10 +6030,10 @@
           </div>
           <div id="kbAutoOpts" hidden>
             <div class="u-df u-g6 u-fww u-aic u-mt6">
-              <select id="researchModel" aria-label="research model for this notebook" data-change="researchSetActive" class="inp" style="flex:2;min-width:220px;padding:6px 10px;font-size:12px" title="research LLM (provider:model)"></select>
+              <select id="researchModel" aria-label="deep-search model for this notebook" data-change="researchSetActive" class="inp" style="flex:2;min-width:220px;padding:6px 10px;font-size:12px" title="deep-search LLM (provider:model)"></select>
             </div>
             <div class="u-df u-g6 u-mt4">
-              <button class="ghost" data-call="researchModelLs" title="refresh research models">↻ models</button>
+              <button class="ghost" data-call="researchModelLs" title="refresh deep-search models">↻ models</button>
             </div>
             <div id="researchLog" style="margin-top:6px;font-family:ui-monospace,monospace;font-size:11px"></div>
           </div>
@@ -22469,14 +22469,14 @@ async function kbFiles() {
 function kbRefresh() {
   if (kbState.view === "files") kbFiles(); else kbLoadSources();
 }
-/* Merged "Research · web → notebook": ONE topic bar; the "auto (agent)" checkbox
-   switches between manual discover and the automated research agent. */
+/* Merged "Deep search · web → notebook": ONE topic bar; the "auto (agent)" checkbox
+   switches between manual discover and the automated deep-search agent. */
 function kbResearchMode() {
   const auto = !!($("kbAutoMode") && $("kbAutoMode").checked);
   const opts = $("kbAutoOpts"); if (opts) opts.hidden = !auto;
-  const btn = $("kbResearchBtn"); if (btn) btn.innerHTML = auto ? "🧬 research" : "🔎 discover";
+  const btn = $("kbResearchBtn"); if (btn) btn.innerHTML = auto ? "🧬 deep search" : "🔎 discover";
   const q = $("kbDiscoverQ");
-  if (q) q.placeholder = auto ? "research topic (e.g. kubernetes operator patterns)…" : "research topic…";
+  if (q) q.placeholder = auto ? "deep-search topic (e.g. kubernetes operator patterns)…" : "deep-search topic…";
   if (auto) { const c = $("kbCandidates"); if (c) c.innerHTML = ""; }
   else { const log = $("researchLog"); if (log) log.innerHTML = ""; }
 }

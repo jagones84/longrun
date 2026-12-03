@@ -944,11 +944,17 @@ _LEGACY_SCHEMAS = {
                         "`include_domains`, `exclude_domains`, "
                         "`search_depth=advanced` (Tavily). action=fetch downloads a "
                         "URL (or `urls`, up to 5, in one call) and returns readable "
-                        "text via r.jina.ai, else direct HTML->text. Read-only: cite "
-                        "the [wN] ids you actually used."),
+                        "text via r.jina.ai, else direct HTML->text. "
+                        "action=deep_search is DEEP WEB RESEARCH for a broad question: "
+                        "it plans several rounds, searches, reads the pages, and "
+                        "returns the sources it read plus a cited summary (imported "
+                        "into a knowledge notebook). Reach for it instead of running "
+                        "search+fetch by hand when one question needs several pages. "
+                        "Cite the sources you actually used."),
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": ["search", "fetch"], "default": "search"},
+            "action": {"type": "string", "enum": ["search", "fetch", "deep_search"],
+                       "default": "search"},
             "query": {"type": "string", "description": "search query (action=search)"},
             "queries": {"type": "array", "items": {"type": "string"},
                         "description": ("2–4 search queries run in ONE call, in parallel "
@@ -974,6 +980,16 @@ _LEGACY_SCHEMAS = {
             "max_bytes": {"type": "integer", "default": 16384,
                           "description": ("cap on returned page text, per URL "
                                           "(action=fetch, default 16384)")},
+            "depth": {"type": "string", "enum": ["shallow", "medium", "deep"],
+                      "default": "medium",
+                      "description": ("how hard to dig (action=deep_search): shallow=1 "
+                                      "round, medium=2, deep=3 rounds of search+read")},
+            "notebook": {"type": "string", "default": "default",
+                         "description": ("knowledge notebook that receives the sources "
+                                         "(action=deep_search, default 'default')")},
+            "max_rounds": {"type": "integer", "default": 4,
+                           "description": ("cap on search+read rounds "
+                                           "(action=deep_search, default 4)")},
         },
         "required": [],
         "subject": "query",
@@ -1330,6 +1346,10 @@ _SUBTOOL_FIELDS = {
         "search": ["query", "queries", "max_results", "max_total", "days",
                    "include_domains", "exclude_domains", "search_depth"],
         "fetch": ["url", "urls", "max_bytes"],
+        # 2026-12-03: deep web research reuses the `research` executor (plan →
+        # rounds of search+read → cited summary); the sources land in a notebook.
+        "deep_search": ["query", "queries", "depth", "notebook", "max_rounds",
+                        "max_results", "max_total"],
     },
     "diff": {
         "files": ["a", "b", "context"],
@@ -2045,6 +2065,10 @@ TOOL_EFFECTS = {
     "git.run": {"effect": "external", "idempotent": False, "writes": ["repo"]},
     "web.search": {"effect": "read", "idempotent": True, "reads": ["network"]},
     "web.fetch": {"effect": "read", "idempotent": True, "reads": ["network"]},
+    # Deep search reads the web AND appends the pages it read to a knowledge
+    # notebook, so it is an APPEND: repeating it adds duplicate sources.
+    "web.deep_search": {"effect": "append", "idempotent": False,
+                        "reads": ["network"], "writes": ["knowledge"]},
     "http.fetch": {"effect": "read", "idempotent": True, "reads": ["network"]},
     "memory.recall": {"effect": "read", "idempotent": True, "reads": ["memory"]},
     "memory.integrity": {"effect": "read", "idempotent": True, "reads": ["memory"]},
@@ -3439,6 +3463,7 @@ _NATIVE_PRIORITY = (
     "fs.read", "fs.write", "fs.edit", "shell.exec", "python.run", "self.tools",
     "todo.write", "todo.update", "todo.replan",
     "grep.search", "glob.list", "fs.list", "web.search", "web.fetch",
+    "web.deep_search",
     "memory.recall", "memory.core", "skills.search", "skills.read",
     "sessions.list", "sessions.read", "sessions.send", "job.create", "job.get",
     "agent.list", "agent.get", "human.ask",

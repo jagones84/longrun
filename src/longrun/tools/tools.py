@@ -1850,7 +1850,95 @@ def _web(args, run_id):
     t0 = time.time()
     if action in ("fetch", "get", "read"):
         return _web_open(args, t0)
+    if action in ("deep_search", "deepsearch", "deep", "research"):
+        return _web_deep_search(args, run_id, t0)
     return _web_search_call(args, run_id, t0)
+
+
+def _web_deep_search(args, run_id, t0=None):
+    """Deep WEB RESEARCH: plan → rounds of search+read → cited summary.
+
+    2026-12-03 (operator: *"è un deep search"*): `web.search` returns 300-char
+    snippets and `web.fetch` reads ONE page; a broad question ("which skill is
+    best online?") therefore cost the agent many hand-run turns and it judged on
+    snippets. This action reuses the shipped `research` executor
+    (`longrun.research.run`: shallow=1 / medium=2 / deep=3 rounds of search, read
+    each page, import into a knowledge notebook, then a CITED summary from the
+    research model) and exposes it to the AGENT, which until now could only reach
+    it through `POST /api/knowledge/research`.
+    """
+    t0 = t0 or time.time()
+    query = str(args.get("query") or args.get("q") or "").strip()
+    if not query:
+        return {"ok": False, "error": "query required for action=deep_search",
+                "backend": "host(web)", "sandboxed": False}
+    notebook = str(args.get("notebook") or "default").strip() or "default"
+    # Validate the target BEFORE spending rounds: the executor reaches the notebook
+    # only at import time, so a typo used to burn every search+fetch and return
+    # "imported 0 sources". A refusal that names the available notebooks is cheaper.
+    try:
+        from longrun.memory import knowledge as _kb0
+        _ids, _names = [], set()
+        for _nb in (_kb0.list_notebooks() or []):
+            if _nb.get("id"):
+                _ids.append(str(_nb["id"]))
+                _names.add(str(_nb["id"]).lower())
+            if _nb.get("name"):
+                _names.add(str(_nb["name"]).lower())
+        if notebook.lower() not in _names:
+            return {"ok": False, "error": ("no such notebook %r; available: %s"
+                                           % (notebook, ", ".join(sorted(_ids)) or "none")),
+                    "backend": "host(web)", "sandboxed": False}
+    except Exception:  # noqa: BLE001 — a notebook probe must never block the tool
+        pass
+    depth = str(args.get("depth") or "medium").strip().lower()
+    if depth not in ("shallow", "medium", "deep"):
+        depth = "medium"
+    try:
+        n = int(args.get("max_results") or 5)
+    except (TypeError, ValueError):
+        n = 5
+    n = max(1, min(n, 10))
+    try:
+        max_rounds = int(args.get("max_rounds") or 4)
+    except (TypeError, ValueError):
+        max_rounds = 4
+    max_rounds = max(1, min(max_rounds, 6))
+    try:
+        from longrun.research import executor as _rs
+        res = _rs.run(query, notebook=notebook, depth=depth, n=n,
+                      max_rounds=max_rounds)
+    except Exception as e:  # noqa: BLE001 — a research failure is an observation
+        return {"ok": False, "exit_code": 1, "stderr": str(e),
+                "error": "deep_search failed: %s" % str(e)[:300],
+                "backend": "host(web)", "sandboxed": False,
+                "duration_ms": int((time.time() - t0) * 1000)}
+    res = res if isinstance(res, dict) else {}
+    sources = res.get("sources") or []
+    summary = res.get("summary") or ""
+    warning = res.get("warning") or ""
+    lines = ["deep_search: %s  [%s, %d round(s), %d source(s) → notebook %r]"
+             % (query, depth, int(res.get("rounds") or 0),
+                len(sources), notebook)]
+    for i, s in enumerate(sources, start=1):
+        title = (s.get("title") or s.get("url") or "").strip()
+        url = (s.get("url") or "").strip()
+        lines.append("[s%d] %s\n   %s" % (i, title, url or (s.get("ref") or "")))
+    if summary:
+        lines.append("\nSummary:\n" + str(summary))
+    if warning:
+        lines.append("\n[!] " + str(warning))
+    ok = bool(res.get("ok")) and bool(sources)
+    return {"ok": ok, "exit_code": 0 if ok else 1, "stderr": "",
+            "stdout": _truncate("\n".join(lines), 32768),
+            "sources": sources, "summary": summary, "rounds": res.get("rounds"),
+            "notebook": notebook, "depth": depth,
+            "data": _web_data({"action": "deep_search", "query": query,
+                               "depth": depth, "notebook": notebook,
+                               "sources": sources,
+                               "rounds": res.get("rounds")}),
+            "duration_ms": int((time.time() - t0) * 1000),
+            "backend": "host(web)", "sandboxed": False}
 
 
 def _web_open(args, t0):
