@@ -166,5 +166,16 @@ HOSTFN = _fn("function _settingsSectionHost(panel, id)", "async function loadSet
 check("E1 the 'every role' header is APPENDED, never insertBefore() a detached host",
       "cat.appendChild(t)" in HOSTFN and "cat.insertBefore(t, host)" not in HOSTFN)
 
+# --- E2: a generated field is the `.set-f` CLASS (label over its control) --------
+# 2026-12-05: the picker/input wrapper was an inline `flex:1 1 240px` div whose
+# <label> and <input> shared the `.hrow` baseline, so a row of numeric knobs came
+# out ragged (operator: "la grafica delle textboxes … quanto fa schifo"). It is now
+# the `.set-f` class (column: label ABOVE its control); the inline style must not
+# come back.
+FIELDFN = _fn("function _setFieldEl(f, val)", "function _setRowEl(")
+check("E2 a generated config field is the .set-f class, not an inline flex wrapper",
+      'wrap.className = "set-f";' in FIELDFN and "flex:1 1 240px" not in FIELDFN
+      and "#swMain .set-f {" in HTML)
+
 print("\n---\nv1532: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
