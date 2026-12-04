@@ -3255,6 +3255,13 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[3] == "trace":
                 t = get_run_trace(parts[2])
                 return self._send(200, t) if t else self._send(404, {"error": "run not found"})
+            if len(parts) == 4 and parts[3] == "metrics":
+                # v1526: the design-layer operational metrics, DERIVED from the
+                # session record + the per-run ledger (`harness/run_metrics.py`).
+                # Read-only; nothing stored, so no second truth.
+                from longrun.harness import run_metrics
+                m = run_metrics.for_id(parts[2])
+                return self._send(200, m) if m else self._send(404, {"error": "run not found"})
             if len(parts) == 4 and parts[3] == "graph":
                 # v0.6: the run's task graph (linked to run_id + session_id).
                 # JAG-189: a run with no graph YET is not an error — return an

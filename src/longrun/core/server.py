@@ -258,6 +258,22 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     primary = model or routing.pick(role)
     if not primary:
         primary = default_model()
+    # v1527: gated semantic answer cache (OFF by default via `answer_cache.enabled`).
+    # A hit replays a stored answer + reasoning instead of paying the provider again;
+    # it is refused for a tool-calling turn or a tainted context (`answer_cache.eligible`).
+    try:
+        from longrun.model import answer_cache
+        if answer_cache.eligible(messages, tools):
+            _hit = answer_cache.get(messages, primary)
+            if _hit:
+                if on_delta:
+                    try:
+                        on_delta(_hit["answer"])
+                    except Exception:  # noqa: BLE001 — a render hook never breaks the turn
+                        pass
+                return _hit["answer"], _hit.get("think", ""), _hit.get("model") or primary
+    except Exception:  # noqa: BLE001 — the cache is always optional
+        pass
     # JAG-461: the failover chain is built from EXPLICIT configured refs only
     # (`roles.<role>.model` + its literal `fallbacks`, via `model_chain`). It used
     # to walk `routing.fallback_chain(role)`, which resolved the role PATTERN
@@ -328,6 +344,13 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
                     publish("model.fallback", role=role,
                             from_model=advance_from or chain[0], to_model=alias,
                             reason=last_reason or None)
+                # v1527: fill the cache on a real success (a no-op when disabled or refused).
+                try:
+                    from longrun.model import answer_cache
+                    if answer_cache.eligible(messages, tools):
+                        answer_cache.put(messages, alias, answer, think)
+                except Exception:  # noqa: BLE001
+                    pass
                 return answer, think, alias
             except Exception as e:  # noqa: BLE001
                 last_err = e
