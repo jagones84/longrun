@@ -26304,7 +26304,17 @@ function _readable(p) {
   return READABLE_END_RE.test(p || "");
 }
 function _isImage(u) {
-  return /\.(png|jpe?g|gif|svg|webp|bmp|avif|ico)(\?|#|$)/i.test(String(u || ""));
+  // 2026-12-05 (operator: "su telegram la vedo … webui no"): the extension used to
+  // have to sit at the very END of the string (`(\?|#|$)` after the extension still
+  // required the extension itself to be final), so a CDN URL carrying a query —
+  // `…/photo.jpeg?auto=compress&cs=tinysrgb&w=1200` — was not an image at all and no
+  // preview could ever appear, while Telegram (which trusts the fetched
+  // Content-Type, not the name) showed the very same URL fine. The extension is now
+  // matched on the LAST PATH SEGMENT, with a query/fragment allowed after it, so
+  // `photo.jpg?v=2` qualifies but a `.jpg` buried inside a query value still does not.
+  const s = String(u || "");
+  const pathPart = s.split("#")[0].split("?")[0];
+  return /\.(png|jpe?g|gif|svg|webp|bmp|avif|ico)$/i.test(pathPart);
 }
 /* 2026-11-20 (operator): "se chiedo fammi vedere una foto X, me la fai vedere IN CHAT oltre
    che darmi il path". Preview every image the agent REFERENCED as a medium inline box;
