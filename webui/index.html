@@ -2673,6 +2673,36 @@
   .gitsc .gitfind-snip { font-family: var(--mono); font-size: 10.5px; color: var(--muted);
     white-space: pre-wrap; word-break: break-all; }
   .gitsc .gitrev-reopen { align-self: flex-start; font-size: 11px; }
+  /* The LLM-guided review (GitLens' "Review Diff"), 2026-12-04: an AI tag + overview,
+     the instructions box with its model chip, focus-area headers, a per-finding source
+     badge, the reviewer's suggested fix, and an in-flight ring on the trigger. */
+  .gitsc .gitrev-ai { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--acc); border: 1px solid var(--acc); border-radius: 4px; padding: 0 4px; }
+  .gitsc .gitrev-ov { font-size: 11.5px; color: var(--txt); line-height: 1.5; padding: 5px 7px;
+    border-radius: 6px; background: var(--hover); }
+  .gitsc .gitrev-run { display: flex; align-items: center; gap: 6px; }
+  .gitsc .gitrev-instr { flex: 1 1 auto; min-width: 0; height: 22px; font-size: 11px;
+    background: var(--bg2); color: var(--txt); border: 1px solid var(--line-2);
+    border-radius: 6px; padding: 0 7px; }
+  .gitsc .gitrev-model { font-family: var(--mono); font-size: 10px; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+  .gitsc .gitrev-err { font-size: 11px; color: var(--warn); }
+  .gitsc .gitfoc { font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--dim); font-weight: 600; margin: 4px 0 1px; }
+  .gitsc .gitfind-src { font-size: 9px; text-transform: uppercase; letter-spacing: .04em;
+    border-radius: 3px; padding: 0 3px; margin-left: 5px; border: 1px solid var(--line);
+    color: var(--muted); }
+  .gitsc .gitfind-src.ai { color: var(--acc); border-color: var(--acc); }
+  .gitsc .gitfind-sug { font-size: 11px; color: var(--ok); }
+  .gitsc .gitfind-sug span { text-transform: uppercase; font-size: 9px; letter-spacing: .05em;
+    color: var(--dim); }
+  .gitsc .gitmsel-ai { color: var(--acc); border-color: var(--acc); }
+  .gitsc .gitmsel-ai.busy { opacity: 1; }
+  .gitsc .gitbusyring { display: inline-block; width: 10px; height: 10px; box-sizing: border-box;
+    border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--acc);
+    animation: sfspin .7s linear infinite; vertical-align: -1px; }
+  @media (prefers-reduced-motion: reduce) { .gitsc .gitbusyring { animation: none; } }
   /* The comparison itself: its two tips, then one row per differing file. */
   .gitsc .gitcmp-arrow { color: var(--acc); font-size: 11px; }
   /* A commit row opens its files NESTED under it (one level of indentation). */
@@ -24278,6 +24308,7 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                     sha: null, shaRepo: null, files: null, tags: null, bySha: {},
                     cmp: "", compare: null,
                     msel: [], mAnchor: "", review: null, rfHidden: {},
+                    revBusy: false, revInstr: "",
                     at: 0, open: (() => {
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
@@ -24350,7 +24381,7 @@ function _gitForget() {
   GIT_STATE.tags = null; GIT_STATE.bySha = {}; GIT_STATE.at = 0;
   GIT_STATE.cmp = ""; GIT_STATE.compare = null;
   GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; GIT_STATE.review = null;
-  GIT_STATE.rfHidden = {};
+  GIT_STATE.rfHidden = {}; GIT_STATE.revBusy = false; GIT_STATE.revInstr = "";
 }
 /* A WORKSPACE change invalidates the session's own choice too: those paths belong to the
    old folder. The next load starts from the workspace's own repository (repos[0]). */
@@ -24528,6 +24559,34 @@ async function gitReviewSelection(repo) {
   _gitRender();
   toast((d.findings || []).length + " finding(s) in " + (d.scope || {}).range);
 }
+/* The LLM-guided review — GitLens' "Review Diff" over the SAME selection. It POSTs
+   to /api/git/review, which runs the rule engine first (free, instant) and then ONE
+   `reviewer`-role call that adds an overview and focus-area findings. `revBusy` holds
+   the button's spinner in place while the model reads. A miss is DATA (`ai_error`):
+   the rule findings still land, so the panel never comes back empty on a model hiccup. */
+async function gitReviewAI(repo) {
+  repo = repo || _gitRepo();
+  const shas = _gitMsel();
+  if (!shas.length) { toast("select commits first — ctrl-click or shift-click in the graph"); return; }
+  if (GIT_STATE.revBusy) return;
+  GIT_STATE.revBusy = true;
+  GIT_STATE.open["review"] = true;
+  _gitRender();
+  let d = null;
+  try {
+    d = await api("POST", "/api/git/review",
+                  _gitBody({ shas: shas, instructions: GIT_STATE.revInstr || "" }, repo));
+  } catch (e) { d = { ok: false, error: "the AI review request failed" }; }
+  GIT_STATE.revBusy = false;
+  if (!d || d.ok === false) { toast((d && d.error) || "cannot run the AI review"); _gitRender(); return; }
+  GIT_STATE.review = d;
+  GIT_STATE.rfHidden = {};
+  GIT_STATE.open["review"] = true;
+  _gitRender();
+  if (d.ai_error) toast("AI review: " + d.ai_error, "warn");
+  else toast("AI review: " + (d.findings || []).length + " finding(s)"
+             + (d.model ? " · " + d.model : ""));
+}
 function gitCopySelection() {
   const shas = _gitMsel();
   if (!shas.length) return;
@@ -24541,7 +24600,10 @@ function _gitReviewBrief(rv, findings) {
   const s = rv.scope || {};
   let out = "Code review findings — " + _short(rv.repo) + " " + (s.range || "")
     + " (" + ((rv.summary || {}).commits || 0) + " commits, "
-    + ((rv.summary || {}).files || 0) + " files)\n\n";
+    + ((rv.summary || {}).files || 0) + " files)"
+    + (rv.mode === "ai" && rv.model ? " [AI reviewer: " + rv.model + "]" : "") + "\n";
+  if (rv.overview) out += "\n" + rv.overview + "\n";
+  out += "\n";
   ["critical", "warning", "suggestion"].forEach(sev => {
     const list = findings.filter(f => f.severity === sev);
     if (!list.length) return;
@@ -24550,6 +24612,7 @@ function _gitReviewBrief(rv, findings) {
       out += "- " + (f.path ? f.path + (f.line ? ":" + f.line : "") : "whole range")
         + " — " + f.message + "\n";
       if (f.snippet) out += "    " + f.snippet + "\n";
+      if (f.suggestion) out += "    fix: " + f.suggestion + "\n";
     });
     out += "\n";
   });
@@ -24571,12 +24634,53 @@ function _gitVisibleFindings(rv) {
   const hid = GIT_STATE.rfHidden || {};
   return (rv.findings || []).filter(f => !hid[f.id]);
 }
+/* One finding row — rule and AI findings share ONE anatomy: severity chip, message,
+   its file:line, a small source badge (`rule`|`ai`), the AI's suggested fix when
+   present, the offending line, and the three actions (address / copy / dismiss). */
+function _gitFindingHtml(f) {
+  const where = f.path ? (f.path + (f.line ? ":" + f.line : "")) : "whole range";
+  const src = f.source === "ai"
+    ? '<span class="gitfind-src ai" title="found by the AI reviewer">AI</span>'
+    : '<span class="gitfind-src rule" title="found by the built-in rule checks">rule</span>';
+  return '<div class="gitfind" data-fid="' + _attr(f.id) + '">'
+    + '<span class="gitsev sev-' + _attr(f.severity) + '">' + esc(f.severity) + "</span>"
+    + '<div class="gitfind-main"><div class="gitfind-msg">' + esc(f.message) + "</div>"
+    + '<div class="gitfind-where">' + esc(where) + src + "</div>"
+    + (f.suggestion ? '<div class="gitfind-sug"><span>Suggestion</span> ' + esc(f.suggestion) + "</div>" : "")
+    + (f.snippet ? '<code class="gitfind-snip">' + esc(f.snippet) + "</code>" : "")
+    + "</div>"
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita" data-git-rf-address="' + _attr(f.id) + '" aria-label="address this finding with the agent" title="address this finding with the agent">⇢</button>'
+    + '<button class="ghost gita" data-git-rf-copy="' + _attr(f.id) + '" aria-label="copy this finding" title="copy this finding">⧉</button>'
+    + '<button class="ghost gita" data-git-rf-dismiss="' + _attr(f.id) + '" aria-label="dismiss this finding" title="dismiss this finding">✕</button>'
+    + "</div>";
+}
+/* Group the visible findings of an AI review by FOCUS AREA (GitLens' "focus areas"),
+   keeping the model's own order; the rule findings collect under one last "Rule checks"
+   group. A rule-only review stays a flat severity-ordered list (one group, no header). */
+function _gitReviewGroups(rv, vis) {
+  const order = [];
+  (rv.focus_areas || []).forEach(a => { if (a && a.name && order.indexOf(a.name) < 0) order.push(a.name); });
+  const byName = {}, groups = [];
+  vis.forEach(f => {
+    const name = f.focus || (f.source === "ai" ? "AI review" : "Rule checks");
+    if (!byName[name]) { byName[name] = { name: name, findings: [] }; groups.push(byName[name]); }
+    byName[name].findings.push(f);
+  });
+  groups.sort((a, b) => {
+    const ia = order.indexOf(a.name), ib = order.indexOf(b.name);
+    return (ia < 0 ? 9999 : ia) - (ib < 0 ? 9999 : ib);
+  });
+  return groups;
+}
 function _gitReviewHtml(rv) {
   const s = rv.scope || {}, sm = rv.summary || {};
   const vis = _gitVisibleFindings(rv);
   const hidden = (rv.findings || []).length - vis.length;
+  const ai = rv.mode === "ai";
   let html = '<div class="gitrev"><div class="gitrev-top">'
     + '<span class="gitrev-range" title="the reviewed range">' + esc(s.range || "") + "</span>"
+    + (ai ? '<span class="gitrev-ai" title="findings reasoned by the AI reviewer">AI</span>' : "")
     + '<span class="u-f1"></span>'
     + '<span class="remaining">' + (sm.commits || 0) + " commits · " + (sm.files || 0)
     + " files · <span class='a'>+" + (sm.add || 0) + "</span> <span class='d'>−" + (sm.del || 0) + "</span></span>"
@@ -24590,22 +24694,29 @@ function _gitReviewHtml(rv) {
     + '<span class="gitsev sev-warning">' + (sm.warning || 0) + " warning</span>"
     + '<span class="gitsev sev-suggestion">' + (sm.suggestion || 0) + " suggestion</span>"
     + "</div>";
+  // The AI header: the reviewer's OVERVIEW and the instructions box (GitLens' "Review
+  // Diff") — a free-text note plus the model chip, with ✨ to run again over the SAME
+  // selection. The box appears only once an AI pass has run, so it never duplicates
+  // the toolbar's trigger.
+  if (ai) {
+    if (rv.overview) html += '<div class="gitrev-ov">' + esc(rv.overview) + "</div>";
+    html += '<div class="gitrev-run">'
+      + '<input class="gitrev-instr" data-gitrev-instr="1" type="text" spellcheck="false"'
+      + ' placeholder="instructions for the reviewer (optional)" aria-label="AI review instructions">'
+      + '<span class="u-f1"></span>'
+      + (rv.model ? '<span class="gitrev-model" title="the model that ran this review">' + esc(rv.model) + "</span>" : "")
+      + '<button class="ghost gita" data-gitrev-run="1" aria-label="run the AI review again with these instructions"'
+      + ' title="run the AI review again with these instructions">✨</button>'
+      + "</div>";
+    if (rv.ai_error) html += '<div class="gitrev-err">AI pass: ' + esc(rv.ai_error) + "</div>";
+  }
   if (!vis.length) {
     html += '<div class="remaining">' + (hidden ? "every finding is dismissed" : "no findings — the reviewed range looks clean") + "</div>";
   } else {
-    html += vis.map(f => {
-      const where = f.path ? (f.path + (f.line ? ":" + f.line : "")) : "whole range";
-      return '<div class="gitfind" data-fid="' + _attr(f.id) + '">'
-        + '<span class="gitsev sev-' + _attr(f.severity) + '">' + esc(f.severity) + "</span>"
-        + '<div class="gitfind-main"><div class="gitfind-msg">' + esc(f.message) + "</div>"
-        + '<div class="gitfind-where">' + esc(where) + "</div>"
-        + (f.snippet ? '<code class="gitfind-snip">' + esc(f.snippet) + "</code>" : "")
-        + "</div>"
-        + '<span class="u-f1"></span>'
-        + '<button class="ghost gita" data-git-rf-address="' + _attr(f.id) + '" aria-label="address this finding with the agent" title="address this finding with the agent">⇢</button>'
-        + '<button class="ghost gita" data-git-rf-copy="' + _attr(f.id) + '" aria-label="copy this finding" title="copy this finding">⧉</button>'
-        + '<button class="ghost gita" data-git-rf-dismiss="' + _attr(f.id) + '" aria-label="dismiss this finding" title="dismiss this finding">✕</button>'
-        + "</div>";
+    const groups = ai ? _gitReviewGroups(rv, vis) : [{ name: "", findings: vis }];
+    html += groups.map(g => {
+      const head = (ai && g.name) ? '<div class="gitfoc">' + esc(g.name) + "</div>" : "";
+      return head + g.findings.map(f => _gitFindingHtml(f)).join("");
     }).join("");
   }
   if (hidden) {
@@ -25067,6 +25178,16 @@ function _gitRender() {
       : _gitGraphHtml(graphGroups[0]);
   html += _gitSecHtml("graph", "Graph", multi ? "" : (graphGroups.length ? nCommits : ""), graphBody);
   p.innerHTML = html;
+  // The AI review's instructions box lives across re-renders: restore its text and keep
+  // `GIT_STATE.revInstr` in sync, so a background render never drops what was typed.
+  // Enter re-runs the AI pass over the SAME repository the review belongs to.
+  Array.from(p.querySelectorAll("[data-gitrev-instr]")).forEach(inp => {
+    inp.value = GIT_STATE.revInstr || "";
+    inp.oninput = () => { GIT_STATE.revInstr = inp.value; };
+    inp.onkeydown = ev => {
+      if (ev.key === "Enter") { ev.preventDefault(); gitReviewAI(((GIT_STATE.review || {}).repo) || undefined); }
+    };
+  });
   const scope = $("gitWinScope");
   if (scope) scope.textContent = st.root || "";
   // ONE textarea + ONE ✨ per repository; the draft is keyed by that checkout.
@@ -25329,11 +25450,17 @@ function _gitGraphHtml(g) {
   // REVIEW action for the whole selection, copy, and clear. It rides above the graph
   // of the repository whose commits are selected, so it names what it acts on.
   const nsel = _gitMsel().length;
+  const revAi = '<button class="ghost gita gitmsel-ai' + (GIT_STATE.revBusy ? " busy" : "")
+    + '" data-git-review-ai="1" data-repo="' + _attr(repo) + '"'
+    + ' aria-label="review the selected commits with the AI reviewer"'
+    + ' title="AI review — the reviewer reads the diff and reports findings">'
+    + (GIT_STATE.revBusy ? '<span class="gitbusyring"></span>' : "✨") + " AI Review</button>";
   const bar = nsel ? '<div class="gitmsel">'
     + '<span class="gitmsel-n">' + nsel + " commit" + (nsel > 1 ? "s" : "") + " selected</span>"
     + '<span class="u-f1"></span>'
     + '<button class="ghost gita gitmsel-rev" data-git-review="1" data-repo="' + _attr(repo)
     + '" aria-label="review the selected commits" title="review the selected commits — find issues">Review</button>'
+    + revAi
     + '<button class="ghost gita" data-git-msel-copy="1" aria-label="copy the selected commit ids" title="copy the selected commit ids">⧉</button>'
     + '<button class="ghost gita" data-git-msel-clear="1" aria-label="clear the selection" title="clear the selection (Esc)">✕</button>'
     + "</div>" : "";
@@ -25553,12 +25680,16 @@ function _gitWire(p) {
   wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo));
   // Commit selection + review (GitLens' Review Changes).
   wire("[data-git-review]", repo => gitReviewSelection(repo));
+  // GitLens' "Review Diff" — the SAME selection, read by the LLM reviewer.
+  wire("[data-git-review-ai]", repo => gitReviewAI(repo));
   const on = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
     b.onclick = ev => { ev.stopPropagation(); fn(b); };
   });
   on("[data-git-msel-copy]", () => gitCopySelection());
   on("[data-git-msel-clear]", () => _gitMselClear());
   on("[data-git-review-clear]", () => { GIT_STATE.review = null; _gitRender(); });
+  // Re-run the AI review with the instructions box's text (GitLens' instructions box).
+  on("[data-gitrev-run]", () => gitReviewAI(((GIT_STATE.review || {}).repo) || undefined));
   on("[data-git-review-reopen]", () => { GIT_STATE.rfHidden = {}; _gitRender(); });
   on("[data-git-review-copy]", () => {
     const rv = GIT_STATE.review;

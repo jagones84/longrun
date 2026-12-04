@@ -15,6 +15,7 @@ absent: the panel stages, commits and publishes, it never rebases.
 Paths coming from the browser are untrusted: `_safe_paths` is the one gate every
 write passes (relative, inside the repository, never inside `.git`).
 """
+import json
 import os
 import re
 import shutil
@@ -540,6 +541,174 @@ def review(repo, shas):
                         "suggestion": sum(1 for f in findings if f["severity"] == "suggestion"),
                         "files": len(files), "commits": len(commits),
                         "add": total_add, "del": total_del}}
+
+
+# ── The LLM-guided review — GitLens' "Review Diff" (2026-12-04) ──────────────
+# `review()` above is deterministic and free; it catches the mechanical slips (a
+# leaked key, a committed conflict marker). A second reader that REASONS about
+# the diff is a different tool, and Longrun already owns the seam for it — the
+# `reviewer` role in `config/routing.yaml` behind `util.improve.single_shot`, so
+# the reviewer is never the model that produced the change (E-1, `v796`) and it
+# runs on the cheap GLM tier the operator pinned. One call, one JSON answer: an
+# OVERVIEW and findings grouped into FOCUS AREAS, every finding a row of the SAME
+# shape as a rule finding (severity/path/line/message/snippet), plus a
+# `suggestion` — so the panel draws rule and AI findings with one anatomy and can
+# hand either to an agent.
+AI_REVIEW_MAX_LINES = 1600      # added lines handed to the model (bounded prompt)
+AI_REVIEW_MAX_FINDINGS = 80     # a model that over-reports is capped, never trusted blindly
+
+_REVIEW_SYSTEM = (
+    "You are a senior code reviewer. You read a git DIFF — only the ADDED lines "
+    "are shown, each numbered — and report what is wrong with it.\n"
+    "Answer ONLY with a JSON object, no prose and no markdown code fences:\n"
+    '{"overview": "<2-4 sentences: what the change does and its main risks>",'
+    ' "focus_areas": [{"name": "<short area, e.g. Auth / Migration / Tests>",'
+    ' "findings": [{"severity": "critical|warning|suggestion",'
+    ' "path": "<file path exactly as shown>", "line": <added-line number>,'
+    ' "message": "<one line: what is wrong and why>",'
+    ' "suggestion": "<one line: the fix>",'
+    ' "snippet": "<the offending line, short>"}]}]}\n'
+    "Rules: judge ONLY the added lines. Prefer CORRECTNESS, SECURITY and BUGS "
+    "over style. severity: critical = corrupts/breaks/leaks; warning = a real bug "
+    "or risk; suggestion = an improvement. Use the real path and the added-line "
+    "number shown. Never invent a file. If the diff is clean, answer "
+    '{"overview": "<what it does>", "focus_areas": []}.'
+)
+
+_SEVERITIES = ("critical", "warning", "suggestion")
+
+
+def _review_diff_union(real, commits):
+    """The added lines over a NON-linear selection: reviewed per commit, unioned."""
+    out = []
+    for m in commits or []:
+        ps = _parents(real, m["sha"])
+        out.extend(_added_lines(real, ps[0] if ps else None, m["sha"]))
+    return out
+
+
+def _review_prompt(base, added, instructions):
+    """The user message: scope, commits, files, the numbered added lines, and any
+    operator instructions. Text only — the model never gets a path it can run."""
+    s = base.get("scope") or {}
+    lines = ["Review this change.", "", "Range: " + (s.get("range") or ""), "", "Commits:"]
+    for c in (base.get("commits") or [])[:60]:
+        lines.append("- %s %s" % (c.get("short", "")[:8], c.get("subject", "")))
+    lines += ["", "Files:"]
+    for f in (base.get("files") or [])[:200]:
+        lines.append("- [%s] %s (+%d/-%d)" % (f.get("status", "M"), f.get("path", ""),
+                                              f.get("add", 0), f.get("del", 0)))
+    lines += ["", "Added lines (path:line<TAB>text):"]
+    for path, line, text in (added or [])[:AI_REVIEW_MAX_LINES]:
+        lines.append("%s:%d\t%s" % (path, line, text))
+    if instructions:
+        lines += ["", "Extra instructions from the operator: " + str(instructions)[:1000]]
+    return "\n".join(lines)
+
+
+def _parse_ai_review(text):
+    """`(overview, focus_areas)` from a model answer, or `(None, None)`.
+
+    Tolerant on purpose: the model may wrap the JSON in a code fence or add a
+    sentence around it, so the object is cut from the first `{` to the last `}`.
+    A malformed answer is DATA (`None`), never an exception — the rule findings
+    still stand and the panel says the AI pass could not be read.
+    """
+    if not text:
+        return None, None
+    t = str(text).strip()
+    if t.startswith("```"):
+        t = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", t)
+        t = re.sub(r"\s*```$", "", t)
+    i, j = t.find("{"), t.rfind("}")
+    if i < 0 or j <= i:
+        return None, None
+    try:
+        obj = json.loads(t[i:j + 1])
+    except Exception:
+        return None, None
+    if not isinstance(obj, dict):
+        return None, None
+    overview = obj.get("overview")
+    overview = overview.strip() if isinstance(overview, str) else ""
+    areas, count = [], 0
+    for a in (obj.get("focus_areas") or []):
+        if not isinstance(a, dict):
+            continue
+        name = (str(a.get("name") or "").strip() or "Findings")[:80]
+        finds = []
+        for f in (a.get("findings") or []):
+            if not isinstance(f, dict) or count >= AI_REVIEW_MAX_FINDINGS:
+                continue
+            sev = str(f.get("severity") or "").strip().lower()
+            msg = str(f.get("message") or "").strip()
+            if sev not in _SEVERITIES or not msg:
+                continue
+            finds.append({"severity": sev, "path": str(f.get("path") or "").strip()[:400],
+                          "line": _int(f.get("line"), 0), "message": msg[:400],
+                          "suggestion": str(f.get("suggestion") or "").strip()[:400],
+                          "snippet": str(f.get("snippet") or "").strip()[:200],
+                          "focus": name})
+            count += 1
+        if finds:
+            areas.append({"name": name, "findings": finds})
+    return overview, areas
+
+
+def review_ai(repo, shas, instructions=None, model=None, timeout=180):
+    """Review a selection with the LLM reviewer, ON TOP of the rule engine.
+
+    Runs `review()` first (free, instant, deterministic) and then one
+    `single_shot` call on the `reviewer` role. The answer is the rule findings
+    merged with the model's, every row tagged `source` (`rule`|`ai`) and, for an
+    AI row, its `focus` area — plus the model's `overview` and the `focus_areas`
+    tree the panel groups by. `model` overrides the role pin (the panel shows the
+    one used). A model failure is never fatal: the rule findings still answer,
+    with `ai_error` explaining the miss.
+    """
+    base = review(repo, shas)
+    if not base.get("ok"):
+        return base
+    real = base["repo"]
+    scope = base.get("scope") or {}
+    linear = bool(base.get("linear"))
+    base_sha = (scope.get("base") or None) or None
+    if linear:
+        added = _added_lines(real, base_sha, scope.get("tip"))
+    else:
+        added = _review_diff_union(real, base.get("commits"))
+    from longrun.util import improve  # lazy: the rule path never imports the model
+    messages = [{"role": "system", "content": _REVIEW_SYSTEM},
+                {"role": "user", "content": _review_prompt(base, added, instructions)}]
+    overview, areas, used, ai_error = "", [], "", ""
+    try:
+        answer, used = improve.single_shot(messages, model=model, role="reviewer",
+                                           timeout=timeout, max_tokens=6000)
+        overview, areas = _parse_ai_review(answer)
+        if areas is None:
+            ai_error = "the reviewer did not return parseable findings"
+            overview, areas = "", []
+    except Exception as exc:  # noqa: BLE001 — a model miss must not hide the rule findings
+        ai_error = "%s: %s" % (type(exc).__name__, str(exc)[:200])
+        overview, areas = "", []
+    findings = [dict(f, source="rule") for f in (base.get("findings") or [])]
+    for ai, a in enumerate(areas):
+        for k, f in enumerate(a["findings"]):
+            findings.append(dict(f, id="ai:%d:%d" % (ai, k), rule="ai", source="ai"))
+    rank = {s: i for i, s in enumerate(_SEVERITIES)}
+    findings.sort(key=lambda x: (rank.get(x["severity"], 9), x.get("path") or "",
+                                 x.get("line") or 0))
+    return {"ok": True, "mode": "ai", "model": used, "overview": overview,
+            "focus_areas": areas, "ai_error": ai_error, "repo": real, "linear": linear,
+            "scope": base.get("scope"), "commits": base.get("commits"),
+            "files": base.get("files"), "findings": findings,
+            "summary": {"critical": sum(1 for f in findings if f["severity"] == "critical"),
+                        "warning": sum(1 for f in findings if f["severity"] == "warning"),
+                        "suggestion": sum(1 for f in findings if f["severity"] == "suggestion"),
+                        "files": len(base.get("files") or []),
+                        "commits": len(base.get("commits") or []),
+                        "add": (base.get("summary") or {}).get("add", 0),
+                        "del": (base.get("summary") or {}).get("del", 0)}}
 
 
 def branch_worktrees(repo):
