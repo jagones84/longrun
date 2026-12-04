@@ -1311,6 +1311,22 @@ def evolve_once(note="", allow_code=None):
                 continue
             # 'required': build the SAME bytes a forge would write and put them in
             # front of the operator. Nothing touches src/Matrix until the approval.
+            # 2026-12-05 (operator, "ancora spuntano ste cose — solo cose intelligenti"):
+            # a CARD must NAME a capability. The abstraction step is what decides the
+            # repeat MEANS something and names it; when it did not run
+            # (`abstract_on_evolve` off) or FAILED (a dead/limited model), the module is
+            # labelled `learned_<raw-slug>` — the `improve.matrix` noise the operator kept
+            # seeing. Fail CLOSED for the PROPOSAL only (the mining lane still installs
+            # skills): no semantic name, no card.
+            _abx0 = r.get("abstract") or {}
+            if c.get("abstract_on_evolve") and not str(_abx0.get("goal") or "").strip():
+                r["matrix"] = {"ok": False,
+                               "skipped": "no semantic name: the abstraction step did not "
+                                          "name this repeat as a capability%s"
+                                          % ((" (%s)" % (_abx0.get("error")
+                                             or _abx0.get("why"))) if (_abx0.get("error")
+                                             or _abx0.get("why")) else "")}
+                continue
             bnd = skills_miner.forge_bundle(r["pattern"], support=r.get("support") or 0,
                                           draft=r["dir"], name=ab_ns)
             if not bnd.get("ok"):

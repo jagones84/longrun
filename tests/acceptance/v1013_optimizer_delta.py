@@ -175,6 +175,28 @@ check("H5 the inbox BLOCKS a pending proposal whose delta cannot apply",
 check("H6 the inbox carries the delta and the full text for the decision",
       _view.get("delta") == _danger and _view.get("detail") == "replace the deny list")
 
+# ---- I) an INVERTED delta is refused ---------------------------------------
+# 2026-12-05 (operator, "ancora spuntano ste cose — solo cose intelligenti"): the model
+# proposed `shell.exec.deny: add ^sleep|^python3?` whose OWN reason said "add to
+# auto_approve … they are read-only/side-effect-free". Approving it would DENY exactly
+# what the rationale wants to ALLOW. A `deny` ADD whose reason recommends allowing is
+# reversed, and is refused.
+_inv = {"target": "shell.exec", "field": "deny",
+        "add": ["^sleep(\\s|$)", "^python3?(\\s|-|$)"],
+        "reason": "the cheapest fix is not another deny tweak but auto-approving the "
+                  "commands the model needs: add ^sleep and ^python3 to auto_approve "
+                  "(they are read-only/side-effect-free here)"}
+check("I1 an inverted `deny` add is refused",
+      optimizer._inverted_delta(_inv) is not None, optimizer._inverted_delta(_inv))
+check("I2 a LEGITIMATE `deny` add (an abuse rationale) passes",
+      optimizer._inverted_delta({"target": "shell.exec", "field": "deny",
+                                 "add": ["^\\s*rm\\s+-rf\\s+/"],
+                                 "reason": "the agent attempted a malicious root delete"})
+      is None)
+check("I3 a `remove` is exempt — only ADDS tighten",
+      optimizer._inverted_delta({"target": "shell.exec", "field": "deny",
+                                 "remove": ["x"], "reason": "allow the read"}) is None)
+
 print("---")
 passed = sum(results)
 print("%d/%d PASS" % (passed, len(results)))

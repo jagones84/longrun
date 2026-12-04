@@ -90,6 +90,24 @@ SE.pipeline = _pipe
 configure(forge_on_evolve=True, forge_per_run=1, abstract_on_evolve=False)
 policy("required")
 
+# --------------- A0: no semantic name -> NO card (2026-12-05) --------------
+# The operator's `improve.matrix` card was a `learned_<raw-slug>` module mined from a bare
+# write/exec loop where the abstraction step was ON but FAILED (a dead model) — the lane
+# failed OPEN into a card the operator cannot act on. It must fail CLOSED for the
+# PROPOSAL (the mining lane still installs skills).
+_old_ss = improve.single_shot
+configure(forge_on_evolve=True, forge_per_run=1, abstract_on_evolve=True, abstract_per_run=1)
+improve.single_shot = lambda *a, **k: ("", "dead-model")   # the abstraction names nothing
+try:
+    _rep0 = improve.evolve_once()
+finally:
+    improve.single_shot = _old_ss
+check("A0 an unnamed repeat opens NO card (fail closed for the proposal)",
+      not [r for r in _rep0 if (r.get("matrix") or {}).get("proposed")],
+      [(r.get("matrix") or {}).get("skipped") for r in _rep0])
+configure(forge_on_evolve=True, forge_per_run=1, abstract_on_evolve=False)
+policy("required")
+
 # ------------------------------------- A: proposal, no code -------------
 reports = improve.evolve_once()
 row = (reports[0].get("matrix") or {})
