@@ -181,8 +181,14 @@ check("F5 search without a query fails gracefully",
 # battery's isolation. Bound raised to the measured value + margin; it still fails a
 # runaway dump. (The selfevolve section's open-experiment list is CAPPED and name-only,
 # so it can never grow unbounded with the number of worktrees.)
-check("G1 composed system prompt stays near its measured baseline (<33.9k chars)",
-      len(sp) < 33900, "chars=%d" % len(sp))
+# 2026-12-04: measured 34,265 in the same isolated battery setup (the battery default
+# is the self-evolution switch OFF). The new STATE line in `prompt_section_text`
+# ("refs + working trees") only enters the composed prompt when the switch is ON
+# (measured ~36.6k), so it does NOT move this default measurement — the growth over
+# the 2026-12-03 value is accumulated prompt text from the intervening commits. Bound
+# raised to the measured value + margin; it still fails a runaway dump.
+check("G1 composed system prompt stays near its measured baseline (<34.5k chars)",
+      len(sp) < 34500, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]

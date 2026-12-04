@@ -42,6 +42,12 @@ mess. The mechanics are the ONE tool `selfevolve` (never hand-run `git worktree`
   merge it and you get a CONFLICT (which now NAMES the files). Run
   `selfevolve{action:"rebase", name:"<other>"}`, re-run the battery INSIDE that worktree,
   review again, then merge.
+- **A branch view is NOT the state — count the working trees.** An experiment's work lives in
+  its WORKTREE. A branch with 0 unmerged commits can still hold UNCOMMITTED edits that no ref
+  shows, so `overlaps`/`plan` (branch-level) never prove "nothing left". `status` gives each
+  experiment's `path` and `ahead`/`behind` (`clean` covers the MAIN tree only); judge what
+  exists and what is left to merge from the WORKING TREES, not the branch list alone. `merge`
+  takes ONLY committed work — `commit` first, then merge.
 
 ## Boundaries (never cross)
 
