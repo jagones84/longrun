@@ -64,7 +64,11 @@ _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 ALLOWED_CLIENT_KEYS = ("enabled", "command", "args", "url", "headers", "env", "cwd")
 
 PROTOCOL_VERSION = "2025-06-18"
-SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+# The 2026-07-28 stateless revision is an ADDITION: we still initialize with
+# 2025-06-18 (a 2025-only server is unaffected) but accept a server that answers
+# 2026-07-28, after which each request carries `params._meta` (see `_send_raw`).
+LATEST_PROTOCOL = "2026-07-28"
+SUPPORTED_PROTOCOLS = ("2026-07-28", "2025-06-18", "2025-03-26", "2024-11-05")
 
 # A credential reference (`${VAR}` / `$VAR`) that `os.path.expandvars` could not
 # resolve. Measured 2026-11-15: the GitHub connector ships
@@ -153,6 +157,7 @@ class MCPSession:
         self._http_base = None    # HTTP transport base URL
         self._http_headers = {}   # extra HTTP headers (e.g. Authorization)
         self._http_session_id = None  # MCP streamable-HTTP session id
+        self._server_protocol = None  # version the server negotiated at initialize
         # 2026-11-16: the child's stderr used to be DEVNULL, so a server that
         # refused to start (wrong Node, missing binary, bad flag) answered
         # "initialize returned no response" and the reason was unreachable. The
@@ -286,6 +291,17 @@ class MCPSession:
             req = {"jsonrpc": "2.0", **obj}
             if not is_notification:
                 req["id"] = mid
+            # 2026-07-28 is stateless: the version and client identity ride on each
+            # request in `_meta` (there is no session id). Applied only after the
+            # server negotiated that revision, so a 2025 server sees the same bytes.
+            if self._server_protocol == LATEST_PROTOCOL and "method" in req:
+                p = dict(req.get("params") or {})
+                p.setdefault("_meta", {
+                    "io.modelcontextprotocol/protocolVersion": LATEST_PROTOCOL,
+                    "io.modelcontextprotocol/clientInfo": {"name": "longrun",
+                                                           "version": "0.3.0"},
+                })
+                req["params"] = p
             if self.proc and self.proc.stdin:
                 # JAG-bugfinder: a dead child keeps a non-None proc/stdin, but
                 # writing raises BrokenPipeError. Check liveness and guard the
@@ -446,6 +462,7 @@ class MCPSession:
             self.connection_error = "initialize returned an invalid response"
             return False
         server_ver = result.get("protocolVersion", "unknown")
+        self._server_protocol = server_ver
         if server_ver not in SUPPORTED_PROTOCOLS and server_ver != "unknown":
             log("%s: protocol version %s may be incompatible", self.name, server_ver)
         # Send initialized notification

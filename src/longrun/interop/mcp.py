@@ -25,9 +25,19 @@ import urllib.request
 from longrun.interop import mcp_codemode
 
 PROTOCOL_VERSION = "2025-06-18"
-SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+# 2026-07-28 is the stateless revision of MCP: no `initialize` handshake, no
+# `Mcp-Session-Id`, per-request `params._meta`, and a cache hint on list
+# responses. It is an ADDITION, never a substitution: the server offers it only
+# when a client asks for it (see `handle`), the 2025-06-18 path is unchanged, and
+# older pilots keep negotiating the version they already speak.
+LATEST_PROTOCOL = "2026-07-28"
+SUPPORTED_PROTOCOLS = ("2026-07-28", "2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_INFO = {"name": "longrun", "title": "Longrun agent harness",
                "version": "0.3.0-sperimentale"}
+# tools/list cache hint (ms): the 2026-07-28 revision lets a client hold a list
+# response this long before re-fetching. The catalog order is deterministic, so a
+# cached copy stays valid. Env-overridable; 0 disables the hint.
+LIST_TTL_MS = max(0, int(os.environ.get("LONGRUN_MCP_LIST_TTL_MS", "60000")))
 
 
 def _text(s):
@@ -38,6 +48,16 @@ def _text(s):
 
 def _error_text(s):
     return {"content": [{"type": "text", "text": s}], "isError": True}
+
+
+def _request_protocol(msg):
+    """The protocol a request declares. The 2026-07-28 stateless revision carries
+    it per request in `params._meta` (there is no `initialize`), so a request that
+    names no version is answered as the default — never rejected."""
+    params = msg.get("params") or {}
+    meta = params.get("_meta") or {}
+    ver = meta.get("io.modelcontextprotocol/protocolVersion")
+    return ver if ver in SUPPORTED_PROTOCOLS else PROTOCOL_VERSION
 
 
 MCP_TOOLS = [
@@ -403,7 +423,9 @@ def handle(msg, api):
         return None
     if method == "initialize":
         params = msg.get("params") or {}
-        want = params.get("protocolVersion") or PROTOCOL_VERSION
+        # The 2025 flow declares the version here; a 2026-07-28 client may instead
+        # carry it in `params._meta`, so fall back to that.
+        want = params.get("protocolVersion") or _request_protocol(msg)
         return _ok(msg_id, {
             "protocolVersion": want if want in SUPPORTED_PROTOCOLS else PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": False}},
@@ -435,7 +457,12 @@ def handle(msg, api):
                 tools_out.extend(t for t in extra if isinstance(t, dict) and t.get("name"))
         except Exception:  # noqa: BLE001
             pass
-        return _ok(msg_id, {"tools": tools_out})
+        result = {"tools": tools_out}
+        # 2026-07-28: a list response carries a cache hint so a client may hold the
+        # catalog; the order is deterministic (a fixed source list), so a cached
+        # copy stays valid.
+        result["ttlMs"] = LIST_TTL_MS
+        return _ok(msg_id, result)
     if method == "tools/call":
         params = msg.get("params") or {}
         name = params.get("name")
