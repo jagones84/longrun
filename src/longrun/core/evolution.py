@@ -1132,6 +1132,10 @@ def prompt_section_text(sess=None, ws=None):
         "uncommitted state: a branch with `ahead: 0` can still hold UNCOMMITTED edits that no "
         "ref shows — count the working trees, not the branch list. `merge` takes ONLY "
         "committed work (`commit` first).",
+        "- DEAD BRANCHES DO NOT PILE UP: `merge` does NOT remove the experiment, so after a "
+        "successful `merge{name}` call `abandon{name}` to delete the now-dead worktree and "
+        "branch (its base tag stays as the record). Never abandon an UNMERGED experiment — "
+        "the work would be lost. A branch list that only grows is a defect.",
         "- The strategy (small branches, one capability each, run the battery INSIDE the "
         "worktree, merge order, restart discipline) is the `self-evolve` skill — read it "
         "before a parallel cycle.",
