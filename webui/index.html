@@ -24370,10 +24370,10 @@ function _gitRepo() {
 function _gitRepoKey() { return "sf_git_repo:" + (sessionId || "default"); }
 function _gitSelKey() { return "sf_git_sel:" + (sessionId || "default"); }
 /* 2026-11-29 (operator: *"se cambio workspace o sessione il Source Control non si sposta
-   su quel workspace"*). `GIT_STATE` lives for the whole page and the harness checkout is
-   ALWAYS listed as a fallback, so a selection made in workspace A still passed the
-   `known` filter after switching to workspace B and the panel stayed there. Forgetting
-   the in-memory reading makes the per-session keys the only memory. */
+   su quel workspace"*). `GIT_STATE` lives for the whole page, so a selection made in
+   workspace A still passed the `known` filter after switching to workspace B and the panel
+   stayed there. Forgetting the in-memory reading makes the per-session keys the only
+   memory. */
 function _gitForget() {
   GIT_STATE.repos = []; GIT_STATE.sel = []; GIT_STATE.repo = "";
   GIT_STATE.groups = []; GIT_STATE.status = null; GIT_STATE.sha = null;
@@ -24390,8 +24390,9 @@ function _gitForgetSession() {
   try { localStorage.removeItem(_gitRepoKey()); } catch (e) {}
   _gitForget();
 }
-/* Is this checkout inside the workspace the panel just resolved? The always-listed
-   harness fallback is not (that is the stale selection this guards against). */
+/* Is this checkout inside the workspace the panel just resolved? A stale selection from
+   another workspace is not, and it is what this guards against (the backend no longer
+   lists the harness checkout as a row, 2026-12-04). */
 function _gitInWs(path, ws) {
   if (!ws) return true;
   const w = String(ws).replace(/\/+$/, "");
@@ -24736,9 +24737,11 @@ async function loadGit() {
   GIT_STATE.repos = (r && r.repos) || [];
   const known = GIT_STATE.repos.map(x => x.path);
   const ws = String((r && r.workspace) || "");
-  // The selection survives a reload; a vanished repo — or one from ANOTHER workspace,
-  // which the always-listed harness fallback would otherwise keep — drops out, and the
-  // panel falls back to the workspace's OWN checkout (repos[0], `nested: false`).
+  // The selection survives a reload; a vanished repo — or one from ANOTHER workspace —
+  // drops out, and the panel falls back to the workspace's OWN checkout (repos[0],
+  // `nested: false`). An EMPTY list stays empty: the backend lists nothing but this
+  // workspace's checkouts (2026-12-04), so the panel says the folder has no repository
+  // instead of showing another tree's branch.
   // `known` already contains the worktree rows the server listed, and `_gitInWs`
   // admits a worktree only when it IS one of those rows — so a worktree selection
   // survives the reload that used to snap the panel back to the workspace repo.

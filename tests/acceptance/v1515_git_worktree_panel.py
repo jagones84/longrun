@@ -134,7 +134,7 @@ check("worktree_add: a non-empty folder is refused, its files untouched",
       occupied.get("ok") is False and os.path.isfile(os.path.join(dirty, "keep.txt")), occupied)
 
 # --- 4. the Repositories rows ------------------------------------------------
-rows = G.repos(root, root)["repos"]
+rows = G.repos(root)["repos"]
 paths = {r["path"]: r for r in rows}
 check("repos: the created worktree is a row flagged `worktree` with its own branch",
       bool(paths.get(new_path)) and paths[new_path].get("worktree") is True
@@ -177,7 +177,8 @@ check("ui: the create control is a NAMED sibling — its builder holds no `role=
 check("ui: the repository row BUILDER still appends it outside its own role=button div",
       '(r.worktree ? "" : _gitRepoAddHtml(r))' in UI)
 check("ui: one repository still always stays selected (the panel never empties)",
-      "one repository always stays open" in UI)
+      'if (!cur.length) { toast("at least one repository stays selected — tick another first");'
+      in UI)
 
 shutil.rmtree(TMP, ignore_errors=True)
 failed = [i for i, (ok, _l, _d) in enumerate(results) if not ok]
