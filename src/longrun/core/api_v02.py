@@ -5859,11 +5859,15 @@ def _git_target(session_id, repo=None):
 
 
 def git_repos(qs=None) -> dict:
-    """GET /api/git/repos?session= — every repository this workspace can show."""
+    """GET /api/git/repos?session= — every repository this workspace can show.
+
+    Nothing but the workspace's own checkout, the repositories under it and their
+    linked worktrees: a workspace with no checkout answers an EMPTY list (the panel
+    says so) instead of substituting the harness checkout (operator 2026-12-04).
+    """
     from longrun.core import repogit
-    from longrun.util.paths import REPO_ROOT
     ws, _sess = _session_ws((qs or {}).get("session"))
-    return repogit.repos(ws, REPO_ROOT)
+    return repogit.repos(ws)
 
 
 def _git_scope(target, **extra):
@@ -6065,8 +6069,7 @@ def git_worktree(body) -> dict:
         _publish("git.worktree", session=b.get("session"), worktree=res.get("worktree"),
                  branch=res.get("branch"), created=res.get("created"),
                  root=target.get("root"))
-        res["repos"] = repogit.repos(target.get("workspace") or target["root"],
-                                     target["root"]).get("repos", [])
+        res["repos"] = repogit.repos(target.get("workspace") or target["root"]).get("repos", [])
     return res
 
 

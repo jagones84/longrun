@@ -1306,10 +1306,11 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   act), then **Repositories**, then **Graph**:
   a **Repositories** list of every checkout that workspace holds (its OWN repository plus
   the NESTED ones, e.g. `src/Matrix`) with a CHECKBOX per row, branch/ahead/change-count;
-  the harness checkout is listed only as a FALLBACK, when the workspace holds no repository of
-  its own (a scratch folder, no session) — never beside another tree's repo, so switching
-  session/workspace moves the panel entirely (`_gitForget` on a session switch,
-  `_gitForgetSession` on a workspace change, both then reload when the panel is open);
+  the harness checkout is NEVER a row (2026-12-04): a workspace with no repository of its
+  own answers an EMPTY list and the panel says so, so a scratch folder never shows another
+  tree's branch, and switching session/workspace moves the panel entirely (`_gitForget` on
+  a session switch, `_gitForgetSession` on a workspace change, both then reload when the
+  panel is open);
    ticking several checkboxes renders one Changes group per checkout (each naming its own
     repository, its own commit box and its own nested collapsible **Changes N** with the file
     rows), the unticked row's click selects that one alone, and the FIRST ticked one feeds the

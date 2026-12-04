@@ -95,7 +95,7 @@ check("repogit: a non-repository answers no worktrees, never an exception",
       G.worktrees(TMP) == [] and G.worktree_paths(TMP) == set())
 
 # --- 2. the Repositories rows -------------------------------------------------
-rows = G.repos(root, root)["repos"]
+rows = G.repos(root)["repos"]
 paths = [r["path"] for r in rows]
 check("repogit.repos: the workspace repo AND its linked worktree are rows",
       real_root in paths and real_tree in paths, paths)

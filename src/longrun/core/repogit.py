@@ -832,16 +832,21 @@ def worktree_add(repo, branch, path=None, create=None, base=None):
     return {"ok": True, "worktree": real, "branch": n, "created": made, "root": real}
 
 
-def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
-          limit=_REPO_LIMIT):
+def repos(workspace, max_depth=_REPO_SCAN_MAX_DEPTH, limit=_REPO_LIMIT):
     """Every repository the panel can show for this workspace, the main one first.
 
     Trae's Source Control lists a Repositories section because one workspace can
-    hold several checkouts: the main one and the NESTED ones (`src/Matrix` has its
-    own `.git`). Discovery is bounded (depth, skipped folders, a row cap) and every
-    row carries the cheap `outline`, so the list says which repo has changes before
-    the operator clicks. `workspace` is the fence: a repo outside it is never
-    listed, and `_git_target` re-checks it on every route.
+    hold several checkouts: the one the workspace lives in and the NESTED ones
+    (`src/Matrix` has its own `.git`). Discovery is bounded (depth, skipped folders,
+    a row cap) and every row carries the cheap `outline`, so the list says which
+    repo has changes before the operator clicks.
+
+    2026-12-04 (operator: *"if the workspace is set to a place only repositories of
+    that place (and nested) can be showed, not the default longrun"*): the harness
+    checkout is NOT a fallback row any more. The list is nothing but the workspace's
+    own checkout, the repositories under it, and the linked worktrees of those — a
+    workspace with no checkout answers an EMPTY list, and the panel says so. Listing
+    an unrelated tree here showed another workspace's branch inside this one.
     """
     ws = os.path.realpath(str(workspace)) if workspace else ""
     found, seen = [], set()
@@ -856,14 +861,9 @@ def repos(workspace, fallback_root=None, max_depth=_REPO_SCAN_MAX_DEPTH,
         seen.add(real)
         found.append(real)
 
-    add(ws or fallback_root or "")
-    # The harness checkout is only a FALLBACK: it is listed when the workspace has no
-    # repository of its own (a scratch folder, no session). Listing it beside a real
-    # workspace repo showed another tree's branch inside this workspace's panel
-    # (operator 2026-11-29: "il source control non si sposta interamente su quel
-    # workspace e sulle repo che contiene").
-    if fallback_root and not found:
-        add(fallback_root)
+    # The checkout the workspace LIVES IN (the workspace itself or its enclosing
+    # repository — opening a subfolder of a repo shows that repo, as TRAE does).
+    add(ws)
     if ws and os.path.isdir(ws) and len(found) < limit:
         for dirpath, dirnames, _files in os.walk(ws):
             rel = os.path.relpath(dirpath, ws)

@@ -4,8 +4,10 @@
 Operator (2026-11-29):
   0) *"se cambio workspace o cambio sessione il cazzo di source control non si sposta
      interamente su quel workspace e sulle repo che contiene"* — `GIT_STATE` lived for the
-     whole page and the harness checkout is ALWAYS listed as a fallback, so the selection
-     made in workspace A still passed the `known` filter after the switch.
+     whole page and the harness checkout was ALWAYS listed as a fallback, so the selection
+     made in workspace A still passed the `known` filter after the switch. 2026-12-04 the
+     fallback row is gone from `repogit.repos` itself: only the workspace's own checkout and
+     the repositories under it are listed (A8–A10).
   1) *"on mouse on sui commit si apre la finestra ma se è troppo lungo … da mobile appena
      cerco di scrollare con le dita scompare"* — the card clipped its body (`overflow:
      hidden`), took no pointer and hid on any scroll / on leaving the row.
@@ -81,17 +83,27 @@ def _mk(path):
 
 
 _ws = _mk(os.path.join(_TMP, "ws"))
-_foreign = _mk(os.path.join(_TMP, "foreign"))
-_rows = G.repos(_ws, _foreign)["repos"]
-check("A8 a workspace with its OWN repo never lists the fallback checkout beside it",
+_rows = G.repos(_ws)["repos"]
+check("A8 a workspace with its OWN repo lists exactly that checkout",
       [os.path.realpath(r["path"]) for r in _rows] == [os.path.realpath(_ws)],
       [r["path"] for r in _rows])
 _scratch = os.path.join(_TMP, "scratch")
 os.makedirs(_scratch, exist_ok=True)
-_rows2 = G.repos(_scratch, _foreign)["repos"]
-check("A9 a workspace with NO repo still falls back to the harness checkout",
-      [os.path.realpath(r["path"]) for r in _rows2] == [os.path.realpath(_foreign)],
-      [r["path"] for r in _rows2])
+_rows2 = G.repos(_scratch)["repos"]
+# 2026-12-04 (operator: *"if the workspace is set to a place only repositories of that
+# place (and nested) can be showed, not the default longrun"*): the harness checkout
+# used to be substituted here, so a scratch workspace showed ANOTHER tree's branch in
+# its Source Control panel. An empty list is the honest answer; the panel states it.
+check("A9 a workspace with NO repo lists NOTHING (the harness checkout is never a row)",
+      _rows2 == [], [r["path"] for r in _rows2])
+_nested_parent = os.path.join(_TMP, "parent")
+os.makedirs(_nested_parent, exist_ok=True)
+_nested_inner = _mk(os.path.join(_nested_parent, "inner"))
+_rows3 = G.repos(_nested_parent)["repos"]
+check("A10 a non-repo workspace lists the repository NESTED in it (and only that)",
+      [os.path.realpath(r["path"]) for r in _rows3] == [os.path.realpath(_nested_inner)]
+      and _rows3[0].get("nested") is True,
+      [r["path"] for r in _rows3])
 
 # ---- B. the commit card is scrollable and survives the pointer/finger --------
 tip = block("#gitTip")
