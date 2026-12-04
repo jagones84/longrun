@@ -413,6 +413,10 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
   .orgcanvas .node.cut::before{content:"";position:absolute;left:50%;top:-16px;width:0;height:16px;
     border-left:1.4px dashed var(--line);transform:translateX(-.7px)}
   .orgcanvas .node .ncut{font-family:ui-monospace,monospace;font-size:9px;line-height:1.2;color:var(--warn)}
+  /* 2026-12-04: the selected agent's reporting CHAIN — its box and every manager above
+     it — carries a second, quieter accent, so .sel stays the one you picked and the
+     chain answers "who is my boss" at a glance. */
+  .orgcanvas .node.chain{box-shadow:inset 0 0 0 1px var(--acc2)}
   /* JAG-403f: right-click quick actions on an org-chart node. */
   .ctxmenu{position:fixed;z-index:90;background:var(--panel2);border:1px solid var(--line);
     border-radius:9px;padding:4px;min-width:186px;box-shadow:0 12px 30px rgba(0,0,0,.5);font-size:12px}
@@ -2569,6 +2573,27 @@ class OrgChartView {
     // mere cross-panel selection must not yank the camera.
     if (scroll === true && hit) { try { hit.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" }); }
                catch (_) { try { hit.scrollIntoView(); } catch (_) {} } }
+    this._paintChain();
+  }
+  /* 2026-12-04 (operator: *"don't understand the hierarchy from graphics … who is the
+     boss of marketing team?"*): the selected agent's REPORTING CHAIN lights up — its box
+     and every manager above it — so "who is my boss" is readable without following thin
+     connectors. It stops at the first manager the chart does not hold (a team scope cut)
+     and is repainted after every 5s rebuild, like `.sel`. */
+  _paintChain(){
+    if (!this.box) return;
+    const nodes = Array.prototype.slice.call(this.box.querySelectorAll(".node"));
+    nodes.forEach(n => n.classList.remove("chain"));
+    const sel = this.selSid ? this.bySid[this.selSid] : null;
+    if (!sel) return;
+    const seen = {};
+    let a = sel;
+    while (a && !seen[a.id]) {
+      seen[a.id] = 1;
+      const n = a.session && nodes.find(x => x.dataset.sid === a.session);
+      if (n) n.classList.add("chain");
+      a = (a.reports_to && this.byId && this.byId[a.reports_to]) || null;
+    }
   }
   /* JAG-342-zoom: fit / zoom / pan on a transform-scaled inner canvas. */
   _bindControls(){
@@ -2660,6 +2685,8 @@ class OrgChartView {
       return ""; };
     const box = this.box;
     this.bySid = {};
+    this.byId = {};
+    agents.forEach(a => { this.byId[a.id] = a; });   // a node's MANAGER, for the chain
     if (!agents.length){ this.canvas = null; box.innerHTML = '<div class="empty">no agents yet.</div>'; return; }
     const by = {};
     agents.forEach(a => { const p = a.reports_to || ""; (by[p] = by[p] || []).push(a); });
@@ -2770,10 +2797,16 @@ class OrgChartView {
       // OPENS the agent's session in the main LH rail/chat and KEEPS that panel on screen.
       const _one = document.documentElement.classList.contains("embed-panel");
       this.one = _one;
+      // 2026-12-04: every box NAMES its manager (or says it has none) — the question
+      // "who is the boss of this team?" is answered on hover without a second panel.
+      const mgr = (a.reports_to && !cut) ? (this.byId[a.reports_to] || null) : null;
       const tip = (_one
           ? "click = open this agent's session in the LH rail (panel stays) \u00b7 right-click = actions"
           : "click = select this agent \u00b7 double-click = open its sheet in the Sessions tab \u00b7 right-click = more actions") +
-        (cut ? "\nreports to " + cut + " — outside this scope, so the chain is cut here" : "");
+        (cut ? "\nreports to " + cut + " — outside this scope, so the chain is cut here"
+             : (a.reports_to
+                 ? "\nreports to " + a.reports_to + (mgr && mgr.name ? " " + mgr.name : "")
+                 : "\nno manager — top of its reporting tree"));
       const tc = colorOf(a);
       nodes += '<div class="node' + (cut ? " cut" : "") + '" data-sid="' + esc(a.session) + '"' +
         (tc ? ' data-team="1"' : '') +
@@ -2788,6 +2821,7 @@ class OrgChartView {
     // JAG-2.9: repaint the remembered selection after every rebuild (5s poll).
     if (this.selSid) box.querySelectorAll(".node").forEach(x =>
       x.classList.toggle("sel", x.dataset.sid === this.selSid));
+    this._paintChain();   // 2026-12-04: the manager chain survives the rebuild too
     box.querySelectorAll(".node").forEach(n => { n.onclick = () => {
       this.selectNode(n.dataset.sid);
       // 2026-11-28 (operator): a single click SELECTS only — it no longer opens or
@@ -5523,10 +5557,14 @@ window.addEventListener("message", (e) => {
   // it must only SEED an empty selection, or it would override the row the operator
   // clicked in the Agents panel (the "doesn't align to that agent" report). An
   // explicit "show in organigram" carries `force:true`.
+  // 2026-12-04 (operator: *"selecting sessions doesn't select automatically the agent
+  // box in organigram"*): a session CHANGE in the host carries `silent:true` — follow it
+  // ALWAYS, but without moving the camera (highlight + AGENTS row, v615).
   if (d && d.type === "longrun-focus-agent" && window.__orbitApp) {
     try {
       const app = window.__orbitApp;
-      if (d.force || !(app.agents && app.agents.focusSid)) app.focusAgentSession(d.session);
+      if (d.silent) app.selectAgentSession(d.session);
+      else if (d.force || !(app.agents && app.agents.focusSid)) app.focusAgentSession(d.session);
     } catch (_) {}
   }
 });

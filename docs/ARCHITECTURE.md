@@ -1378,7 +1378,12 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   `longrun-open-task` bridge — the same procedure as "View agent sheet" — but with
   `keepPanel:true`, so the float panel stays on screen (`showSessions(keepPanel)` skips the
   `_closeDeckPanel` teardown). The Control tab / standalone org chart keeps click = select,
-  double-click = open (a select never yanks the operator elsewhere there).
+  double-click = open (a select never yanks the operator elsewhere there). The reverse
+  direction exists too: a session CHANGE in the rail re-selects that agent's box in the deck
+  (`longrun-focus-agent` with `silent:true` → `selectAgentSession`: highlight only, camera
+  still), and a selected box lights its REPORTING CHAIN (the agent plus every manager above
+  it) while its tooltip names the manager — or states `no manager — top of its reporting
+  tree`, which is what tells two independent trees apart.
 - **CLI** `forge.py` — chat, agent runs, tasks, models, MCP.
 - **Telegram channel** (`core/telegram/`) — an optional inbox that talks to ONE
   Longrun session. A daemon thread long-polls `getUpdates`; an authorised DM calls

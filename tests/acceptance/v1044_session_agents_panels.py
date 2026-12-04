@@ -122,7 +122,21 @@ check("D4 closing stops the deck (about:blank), Escape closes",
 check("D5 the full Control tab remains the backup door",
       'if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); showControl(); }' in UI)
 check("D6 the window follows the active session",
-      '_DP.sid = sessionId; _dpPaint(_DP.panel); _dpSend(_DP.panel);' in UI)
+      '_DP.sid = sessionId; _dpPaint(_DP.panel); _dpSend(_DP.panel, { silent: true });' in UI)
+check("D6b a session CHANGE selects its agent box SILENTLY (highlight, no camera)",
+      # 2026-12-04 (operator: "selecting sessions doesn't select automatically the agent box
+      # in organigram"): once the deck held ANY selection the seed-only message could never
+      # move it, so switching sessions left the old box lit. A session change now says so.
+      'silent: !!(opts && opts.silent)' in UI
+      and 'if (d.silent) app.selectAgentSession(d.session);' in ORBIT
+      and "selectAgentSession(sid){" in ORBIT)
+check("D6c the selected agent's REPORTING CHAIN lights up (who is the boss)",
+      "_paintChain(){" in ORBIT and "this._paintChain();" in ORBIT)
+check("D6d every org box NAMES its manager, or states it has none",
+      '"\\nno manager — top of its reporting tree"' in ORBIT
+      and '"\\nreports to " + a.reports_to' in ORBIT)
+check("D6e the chain has its own quieter accent (never a second .sel)",
+      ".orgcanvas .node.chain{box-shadow:inset 0 0 0 1px var(--acc2)}" in ORBIT)
 check("D7 the constellation/org/job bridges now target #panelFrame",
       'const f = document.getElementById("panelFrame");' in UI
       and "_ensureDeckPanel(\"const\")" in UI and "_ensureDeckPanel(\"org\")" in UI
