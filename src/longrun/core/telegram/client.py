@@ -20,6 +20,8 @@ Rules this module enforces:
 from __future__ import annotations
 
 import json
+import os
+import random
 import urllib.error
 import urllib.request
 
@@ -121,6 +123,73 @@ class BotClient:
             params["allowed_updates"] = list(allowed_updates)
         return self.call("getUpdates", params,
                          timeout=float(timeout) + LONGPOLL_SLACK)
+
+    def send_photo(self, chat_id, photo_path, caption=None, reply_to=None):
+        """Upload ONE local image as a real photo (multipart, not a URL).
+
+        2026-12-04 (operator: "immagini png o di qualsiasi formato locali voglio
+        vederle in preview in chat"): `sendMessage` can only make a link PREVIEW,
+        and a workspace path is not reachable by Telegram's servers at all — a
+        local file has to travel as BYTES. `/api/fs/raw` already decides which
+        types are safe to show inline (an allow-list with no `text/html` and no
+        `+xml`), so that same judgement governs what may be uploaded here.
+
+        Stdlib only: `multipart/form-data` is built by hand, because this wrapper
+        is urllib and there is no `requests`. The token travels in the URL path as
+        everywhere else, and every error is sanitised by `_sanitize`.
+        """
+        name = os.path.basename(str(photo_path or "")) or "image"
+        with open(photo_path, "rb") as fh:
+            blob = fh.read()
+        boundary = "----longrun%08x" % random.randrange(1 << 32)
+        parts = []
+
+        def _field(key, value):
+            parts.append(("--" + boundary + "\r\n").encode())
+            parts.append(("Content-Disposition: form-data; name=\"%s\"\r\n\r\n"
+                          % key).encode())
+            parts.append(str(value).encode("utf-8") + b"\r\n")
+
+        _field("chat_id", chat_id)
+        if caption:
+            _field("caption", str(caption)[:1024])
+        if reply_to is not None:
+            _field("reply_to_message_id", int(reply_to))
+        parts.append(("--" + boundary + "\r\n").encode())
+        parts.append(("Content-Disposition: form-data; name=\"photo\"; "
+                      "filename=\"%s\"\r\n" % name).encode())
+        parts.append(b"Content-Type: application/octet-stream\r\n\r\n")
+        parts.append(blob + b"\r\n")
+        parts.append(("--" + boundary + "--\r\n").encode())
+        body = b"".join(parts)
+        url = "%s/bot%s/sendPhoto" % (self.base, self.token)
+        request = urllib.request.Request(
+            url, data=body, method="POST",
+            headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
+        try:
+            response = self._opener(request, timeout=self.timeout)
+        except urllib.error.HTTPError as exc:
+            raise TelegramError(self._http_error(exc)) from None
+        except BaseException as exc:  # timeout, DNS, connection reset
+            raise TelegramError(_sanitize(
+                "%s: %s" % (type(exc).__name__, exc), self.token)) from None
+        try:
+            raw = response.read()
+        finally:
+            close = getattr(response, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except BaseException:  # noqa: BLE001
+                    pass
+        try:
+            doc = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, AttributeError):
+            raise TelegramError("unreadable Bot API reply") from None
+        if not isinstance(doc, dict) or not doc.get("ok"):
+            desc = doc.get("description") if isinstance(doc, dict) else ""
+            raise TelegramError(_sanitize(desc or "sendPhoto refused", self.token))
+        return doc.get("result")
 
     def send_message(self, chat_id, text, reply_to=None, keyboard=None,
                      disable_preview=True, parse_mode=None, reply_markup=None):
