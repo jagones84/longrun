@@ -1127,6 +1127,11 @@ def prompt_section_text(sess=None, ws=None):
         "merging several, call `overlaps` (which open experiments touch the same files) "
         "and `plan` (a deterministic merge order); when an experiment is behind after a "
         "merge, `rebase{name}` re-attaches it before merging again.",
+        "- STATE = the committed REFS + the WORKING TREES. `status` reports each experiment's "
+        "`path`/`ahead`/`behind` (`clean` = the MAIN tree only), never a per-worktree "
+        "uncommitted state: a branch with `ahead: 0` can still hold UNCOMMITTED edits that no "
+        "ref shows — count the working trees, not the branch list. `merge` takes ONLY "
+        "committed work (`commit` first).",
         "- The strategy (small branches, one capability each, run the battery INSIDE the "
         "worktree, merge order, restart discipline) is the `self-evolve` skill — read it "
         "before a parallel cycle.",
