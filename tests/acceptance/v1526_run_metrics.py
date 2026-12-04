@@ -66,5 +66,20 @@ check("3a for_id finds a known ledger key", isinstance(got, dict) and got["outco
 check("3b for_id returns None for an unknown id", rm.for_id("does-not-exist") is None)
 check("3c for_id returns None for an empty id", rm.for_id("") is None)
 
+# A RUN id (the ledger is session-keyed, the runs table has no session column)
+# falls back to its own trace so the endpoint still reports tokens/cost/status.
+from longrun.util import tracing  # noqa: E402
+_real_trace = tracing.get_run_trace
+tracing.get_run_trace = lambda rid: (
+    {"run_id": rid, "kind": "chat", "tokens_in": 5, "tokens_out": 7,
+     "cost_usd": 0.01, "status": "done"} if rid == "run-xyz" else None)
+try:
+    rt = rm.for_id("run-xyz")
+    check("4a a run id falls back to its trace", isinstance(rt, dict) and rt["tokens"] == 12, rt)
+    check("4b the run's cost, outcome and kind are carried",
+          rt["usd"] == 0.01 and rt["outcome"] == "done" and rt.get("kind") == "chat", rt)
+finally:
+    tracing.get_run_trace = _real_trace
+
 print("TOTAL %d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

@@ -75,7 +75,10 @@ def derive(record, ledger=None):
 def for_id(rid):
     """Metrics for a run OR session id. None when nothing at all is known.
 
-    Fail-safe: any error while reading the two owners returns None rather than
+    The ledger (`runmetrics`) is keyed by SESSION; the `runs` table has no session
+    column, so a RUN id cannot reach it. A run id therefore falls back to its own
+    trace (`tracing.get_run_trace`), which still carries the run's tokens, cost and
+    status even without tool steps. Fail-safe: any error returns None rather than
     raising into an HTTP handler.
     """
     if not rid:
@@ -83,13 +86,22 @@ def for_id(rid):
     try:
         from longrun.harness import record as record_mod
         from longrun.model import runmetrics
+        from longrun.util import tracing
 
         ledger = runmetrics.get(rid)
         rec = record_mod.load(rid)
         if rec is None:
             rec = record_mod.build(rid)
-        if not ledger and not (rec and rec.get("steps")):
+        if ledger or (rec and rec.get("steps")):
+            return derive(rec, ledger)
+        trace = tracing.get_run_trace(rid)
+        if not trace:
             return None
-        return derive(rec, ledger)
+        led = {"tokens": (trace.get("tokens_in") or 0) + (trace.get("tokens_out") or 0),
+               "usd": trace.get("cost_usd"), "outcome": trace.get("status"),
+               "stop_reason": None, "failure_cause": None}
+        out = derive({"run_id": rid}, led)
+        out["kind"] = trace.get("kind")
+        return out
     except Exception:  # noqa: BLE001 — metrics are additive, never break a request
         return None
