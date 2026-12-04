@@ -94,6 +94,12 @@ def _f_or_zero(v):
     return 0.0 if x is None else x
 
 
+def _median(values):
+    """Middle value of a numeric list, or None when empty (p50, like latency_ms_p50)."""
+    vals = sorted(float(v) for v in values if isinstance(v, (int, float)))
+    return None if not vals else round(vals[len(vals) // 2], 3)
+
+
 def _pair(v):
     """Normalise one price entry to (input_per_1m, output_per_1m) floats."""
     r = _rates(v)
@@ -343,6 +349,32 @@ def usage_tokens(usage):
     return pt, ct, read, write
 
 
+def timings_split(usage):
+    """The provider's OWN latency split, when it reports one (llama.cpp `timings`).
+
+    Total latency says WHERE the time is not: a slow turn is either a long prompt
+    (prefill) or a slow answer (decode). llama.cpp reports both — `prompt_ms` is
+    the prefill (the wait before the FIRST output token, i.e. TTFT) and
+    `predicted_ms` / `predicted_per_second` are the decode (generation) time and
+    rate. Returns {} when the provider says nothing: the OpenAI-compatible shape
+    carries no timings, and a caller must never invent a split it cannot measure.
+    """
+    t = (usage or {}).get("timings")
+    if not isinstance(t, dict):
+        return {}
+    out = {}
+    ttft = _f(t.get("prompt_ms"))
+    decode = _f(t.get("predicted_ms"))
+    rate = _f(t.get("predicted_per_second"))
+    if ttft is not None:
+        out["ttft_ms"] = round(ttft, 3)
+    if decode is not None:
+        out["decode_ms"] = round(decode, 3)
+    if rate is not None:
+        out["tokens_per_sec"] = round(rate, 3)
+    return out
+
+
 def provider_cost(usage):
     """The provider's OWN charge for this call, when it reports one (EXACT).
 
@@ -440,6 +472,9 @@ def _summarise(led):
     tin = tout = tcached = tcached_w = 0
     failed = missing_usage = 0
     latencies = []
+    ttfts = []
+    decodes = []
+    rates = []
     by_model = {}
     for c in led:
         tin += c.get("prompt") or 0
@@ -454,6 +489,12 @@ def _summarise(led):
         if not _failed and isinstance(c.get("latency_ms"), (int, float)) \
                 and c["latency_ms"] >= 0:
             latencies.append(int(c["latency_ms"]))
+        # AISHC-6: the prefill/decode split of the rows whose provider reported it.
+        for _key, _bucket in (("ttft_ms", ttfts), ("decode_ms", decodes),
+                              ("tokens_per_sec", rates)):
+            _v = c.get(_key)
+            if isinstance(_v, (int, float)) and _v >= 0:
+                _bucket.append(float(_v))
         if c.get("usd") is None:
             unknown += 1
         else:
@@ -480,6 +521,9 @@ def _summarise(led):
             "provider_calls": provider_calls, "estimated_calls": estimated_calls,
             "failed": failed, "missing_usage": missing_usage,
             "latency_ms_p50": (latencies[len(latencies) // 2] if latencies else None),
+            "ttft_ms_p50": _median(ttfts),
+            "decode_ms_p50": _median(decodes),
+            "tokens_per_sec_p50": _median(rates),
             "by_model": by_model}
 
 
@@ -529,6 +573,11 @@ def record(session, model, usage, run=None, status="completed", error=None,
            "usd": usd, "src": src, "run": (run or None),
            "status": "failed" if failed else "completed",
            "usage_basis": "reported" if has_tokens else "missing"}
+    # AISHC-6: the provider's prefill/decode split (llama.cpp `timings`) rides on
+    # the SAME row as the total `latency_ms`, so the Cost panel can show WHERE the
+    # time went — a long prompt (TTFT) vs a slow answer (tokens/s). Absent when the
+    # provider reports no timings; the row then carries no split, never a fake one.
+    rec.update(timings_split(usage))
     if latency_ms is not None:
         try:
             rec["latency_ms"] = max(0, int(latency_ms))
