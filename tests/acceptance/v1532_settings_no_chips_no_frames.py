@@ -156,5 +156,15 @@ check("D4 Subagents and the rest of the panel body are untouched by the fold",
       'id="subModel"' in SUBCAT and 'id="subDepth"' in SUBCAT
       and "function _setSectionValues(card, sec)" in HTML)
 
+# ------------------------------------ E: the section header attaches SAFELY -----
+# 2026-12-04: the "every role" header was inserted with `cat.insertBefore(t, host)`
+# while `host` was a FRESH node (created in the same block, appended only LATER), so
+# opening Settings ▸ Models rejected with `NotFoundError: insertBefore … is not a
+# child of this node`. A static pin cannot run the DOM, but it CAN forbid the
+# detached-node reference: the header must be APPENDED before the host is attached.
+HOSTFN = _fn("function _settingsSectionHost(panel, id)", "async function loadSettingsForms")
+check("E1 the 'every role' header is APPENDED, never insertBefore() a detached host",
+      "cat.appendChild(t)" in HOSTFN and "cat.insertBefore(t, host)" not in HOSTFN)
+
 print("\n---\nv1532: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
