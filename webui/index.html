@@ -2664,6 +2664,16 @@
   .gitsc .gitrev-top { display: flex; align-items: center; gap: 6px; }
   .gitsc .gitrev-range { font-family: var(--mono); font-size: 11px; color: var(--txt); }
   .gitsc .gitrev-cnt { display: flex; gap: 6px; flex-wrap: wrap; }
+  /* 2026-12-04: the rule CHECKLIST — what the free pass actually looked at. A folded
+     summary ("10 rule checks ran · all clean") plus one row per check. */
+  .gitsc .gitrev-chk { font-size: 11px; color: var(--dim); }
+  .gitsc .gitrev-chk > summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+  .gitsc .gitchk { display: flex; align-items: center; gap: 6px; padding: 1px 4px; }
+  .gitsc .gitchk.hit .gitchk-n { color: #f0b429; font-weight: 600; }
+  .gitsc .gitchk-m { width: 10px; text-align: center; color: var(--dim); }
+  .gitsc .gitchk.hit .gitchk-m { color: #f0b429; }
+  .gitsc .gitrev-next { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .gitsc .gitrev-next .remaining { font-size: 11px; }
   .gitsc .gitsev { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em;
     border-radius: 4px; padding: 0 4px; border: 1px solid var(--line); color: var(--dim); }
   .gitsc .gitsev.sev-critical { color: #ff6b6b; border-color: #ff6b6b; }
@@ -24711,6 +24721,26 @@ function _gitReviewGroups(rv, vis) {
   });
   return groups;
 }
+/* 2026-12-04 (operator: *"perché c'è review? a che serve? solo AI review fa davvero
+   qualcosa"*): the deterministic pass must PROVE it ran. This line names every check
+   with its hit count, so a clean review reads "10 of 10 checks clean" instead of an
+   empty pane that looks like a dead button. Folded by default; the summary is the
+   evidence. */
+function _gitReviewChecksHtml(rv) {
+  const checks = rv.checks || [];
+  if (!checks.length) return "";
+  const hit = checks.filter(c => (c.hits || 0) > 0).length;
+  const clean = checks.length - hit;
+  const line = hit
+    ? clean + " of " + checks.length + " rule checks clean · " + hit + " flagged"
+    : checks.length + " rule checks ran · all clean";
+  const rows = checks.map(c => '<div class="gitchk' + (c.hits ? " hit" : "") + '">'
+    + '<span class="gitchk-m">' + (c.hits ? "⚑" : "✓") + "</span>"
+    + '<span class="gitchk-l">' + esc(c.label) + "</span>"
+    + '<span class="u-f1"></span>'
+    + '<span class="gitchk-n">' + (c.hits ? c.hits : "clean") + "</span></div>").join("");
+  return '<details class="gitrev-chk"><summary>' + esc(line) + "</summary>" + rows + "</details>";
+}
 function _gitReviewHtml(rv) {
   const s = rv.scope || {}, sm = rv.summary || {};
   const vis = _gitVisibleFindings(rv);
@@ -24733,6 +24763,9 @@ function _gitReviewHtml(rv) {
     + '<span class="gitsev sev-warning">' + (sm.warning || 0) + " warning</span>"
     + '<span class="gitsev sev-suggestion">' + (sm.suggestion || 0) + " suggestion</span>"
     + "</div>";
+  // The rule checklist: what ran, and what each check found. A clean answer is a
+  // RESULT, not an empty pane (the operator's "does this button do anything?").
+  html += _gitReviewChecksHtml(rv);
   // The AI header: the reviewer's OVERVIEW and the instructions box (GitLens' "Review
   // Diff") — a free-text note plus the model chip, with ✨ to run again over the SAME
   // selection. The box appears only once an AI pass has run, so it never duplicates
@@ -24751,6 +24784,17 @@ function _gitReviewHtml(rv) {
   }
   if (!vis.length) {
     html += '<div class="remaining">' + (hidden ? "every finding is dismissed" : "no findings — the reviewed range looks clean") + "</div>";
+    // 2026-12-04: a clean RULE review is the moment to offer the deeper reader — the
+    // next step is one click, on the SAME selection, instead of a hidden second button.
+    if (!ai) {
+      html += '<div class="gitrev-next">'
+        + '<span class="remaining">the rules only catch mechanical slips — the reviewer '
+        + "reads the diff and reasons about it</span>"
+        + '<button class="ghost gita gitmsel-ai" data-git-review-ai="1" data-repo="'
+        + _attr(rv.repo || _gitRepo()) + '" aria-label="run the AI review over the same selection"'
+        + ' title="AI review — the reviewer reads the diff and reasons about it">✨ AI Review</button>'
+        + "</div>";
+    }
   } else {
     const groups = ai ? _gitReviewGroups(rv, vis) : [{ name: "", findings: vis }];
     html += groups.map(g => {
@@ -25498,13 +25542,16 @@ function _gitGraphHtml(g) {
   const revAi = '<button class="ghost gita gitmsel-ai' + (GIT_STATE.revBusy ? " busy" : "")
     + '" data-git-review-ai="1" data-repo="' + _attr(repo) + '"'
     + ' aria-label="review the selected commits with the AI reviewer"'
-    + ' title="AI review — the reviewer reads the diff and reports findings">'
+    + ' title="AI Review — the cheap reviewer model reads the diff and reasons about '
+    + 'logic bugs (one model call; the rule checks run first, free)">'
     + (GIT_STATE.revBusy ? '<span class="gitbusyring"></span>' : "✨") + " AI Review</button>";
   const bar = nsel ? '<div class="gitmsel">'
     + '<span class="gitmsel-n">' + nsel + " commit" + (nsel > 1 ? "s" : "") + " selected</span>"
     + '<span class="u-f1"></span>'
     + '<button class="ghost gita gitmsel-rev" data-git-review="1" data-repo="' + _attr(repo)
-    + '" aria-label="review the selected commits" title="review the selected commits — find issues">Review</button>'
+    + '" aria-label="run the free rule checks on the selected commits"'
+    + ' title="Review — free, offline rule checks: conflict markers, keys, credentials, '
+    + 'debug code, TODOs, secret files, missing tests">Review</button>'
     + revAi
     + '<button class="ghost gita" data-git-msel-copy="1" aria-label="copy the selected commit ids" title="copy the selected commit ids">⧉</button>'
     + '<button class="ghost gita" data-git-msel-clear="1" aria-label="clear the selection" title="clear the selection (Esc)">✕</button>'
