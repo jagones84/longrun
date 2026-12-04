@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1531 — Settings: no LIVE/SAVE chips, no card frames, one row per model stage.
+"""v1532 — Settings: no LIVE/SAVE chips, no card frames, one row per model stage.
 
 Operator (2026-12-04): "cancella live save da tutta la webui. togli i frame fanno
 schifo davvero... non capisco distinzione tra routing.yaml e box in settings models...
@@ -16,7 +16,7 @@ Locked here (all STATIC — deterministic, no browser, no network):
   * the two halves of Models say WHICH half they are: `model per stage` (one model
     per pipeline stage, writes on change) and `every role · route + fallbacks`
     (config/routing.yaml, one save for the table). That was the operator's question.
-Run: python3 tests/acceptance/v1531_settings_no_chips_no_frames.py
+Run: python3 tests/acceptance/v1532_settings_no_chips_no_frames.py
 """
 import os
 import re
@@ -133,5 +133,5 @@ check("D4 Subagents and the rest of the panel body are untouched by the fold",
       'id="subModel"' in SUBCAT and 'id="subDepth"' in SUBCAT
       and "function _setSectionValues(card, sec)" in HTML)
 
-print("\n---\nv1531: %d/%d PASS" % (sum(results), len(results)))
+print("\n---\nv1532: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
