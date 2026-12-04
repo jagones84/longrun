@@ -61,7 +61,9 @@ undefined name or type slip is caught in seconds (`pyproject.toml` owns the rule
   spec index `.agent/docs/tech-spec/SPEC-INDEX.md`).
 - **Never kill an agent turn.** Restart only when both `/api/chat/live` and
   `/api/tools/running` answer empty (never chained with `&&`), then announce it and read
-  `service.resume` (`docs/OPERATIONS.md`).
+  `service.resume` (`docs/OPERATIONS.md`). The harness's OWN restart enforces this in code:
+  `harness.restart` / Telegram `/restart` defer the exit while a session OTHER than the requester
+  has a turn in flight (`runtime.restart_idle_wait_secs`, `core/restart.py`).
 - **Reports to the operator** (proposals, rankings, diagrams) follow `docs/REPORTING.md`.
 
 ## Source layout — by runtime role, not by subject
