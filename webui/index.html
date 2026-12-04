@@ -9810,6 +9810,18 @@ async function send(text, display, atts) {
     inp.value = ""; if (inp.style) inp.style.height = ""; _renderCmdChips(); _draftClear(sessionId); return;
   }
   let msg = raw;
+  // 2026-12-04: `/preview on|off` flips the session-wide default. Images are
+  // HYPERLINKS unless asked for, and this is the "asked for" switch — handled on
+  // the CLIENT, so it costs no model turn and works offline.
+  const _pv = raw.match(/^\/preview(?:\s+(on|off))?\s*$/i);
+  if (_pv) {
+    _previewAll = String(_pv[1] || "on").toLowerCase() !== "off";
+    who("system", _previewAll
+      ? "image preview ON for this session — images now render inline"
+      : "image preview OFF — images are plain links (use [[img]] on one answer)");
+    scroll();
+    inp.value = ""; _draftClear(sessionId); return;
+  }
   // JAG-92: "/goal <..." runs the SAME chat loop in autonomous mode (JAG-78) —
   // the model plans (write_todos) then executes end-to-end without asking.
   let mode = "";
@@ -26271,6 +26283,21 @@ function _isImage(u) {
    che darmi il path". Preview every image the agent REFERENCED as a medium inline box;
    clicking it opens the dedicated image window. Fail-safe: a path the backend cannot
    serve simply does not render. Idempotent (re-render replaces, never doubles). */
+/* 2026-12-04 (operator): an image is an HYPERLINK by default, never a thumbnail.
+   The old behaviour inlined EVERY image it recognised — a pasted URL, a file path, a
+   build artefact — so a report full of paths filled the transcript with pictures nobody
+   asked for, and the pictures pushed the text off the screen. Preview is now OPT-IN:
+   `[[img]]` / `[[preview]]` turns it on for one answer (or `/preview on` for the whole
+   session). `_inlineImages` only reads `.imglink`, and `.imglink` is now minted for a
+   MARKED url/path — everything else stays a plain link that opens on click. */
+let _previewAll = false;          // /preview on|off — the session-wide default
+const PREVIEW_MARK_G = /\[\[\s*(?:img|image|preview|anteprima)\s*\]\]/gi;
+const PREVIEW_MARK = /\[\[\s*(?:img|image|preview|anteprima)\s*\]\]/i;
+function _previewRequested(text) {
+  // PREVIEW_MARK is the NON-global copy on purpose: `.test()` on a /g regex
+  // advances lastIndex, so asking twice about the same text alternated true/false.
+  return _previewAll || PREVIEW_MARK.test(String(text == null ? "" : text));
+}
 function _inlineImages(bubble) {
   if (!bubble) return;
   bubble.querySelectorAll(".chatimgs").forEach(e => e.remove());
@@ -26360,9 +26387,13 @@ function decorateHtmlPreviews(root) {
 function renderAnswerBubble(b) {
   if (!b) return;
   b.classList.add("md-content");
+  // 2026-12-04: the marker decides it for the WHOLE answer, computed before linkify
+  // so the marker text itself is stripped from the rendered body.
+  const wantPreview = _previewRequested(b.dataset.raw || "");
+  if (wantPreview) { b.dataset.raw = (b.dataset.raw || "").replace(PREVIEW_MARK_G, ""); }
   b.innerHTML = mdToHtml(b.dataset.raw || "");
   decorateHtmlPreviews(b);
-  linkifyNodes(b);
+  linkifyNodes(b, wantPreview);
   _inlineImages(b);
   _resolveCitations(b);   // 2026-11-16: [wN] markers become links to the hit
   b.querySelectorAll('a[href^="http"]').forEach(a => { a.target = "_blank"; a.rel = "noopener noreferrer"; });
@@ -26391,8 +26422,11 @@ function appendAnswer(t) {
 }
 /* Turn file paths + URLs into clickable links, walking text nodes so it also
    works on already-rendered (markdown) HTML. Idempotent (skips <a>/<code>/<pre>). */
-function linkifyNodes(root) {
+function linkifyNodes(root, wantPreview) {
   if (!root) return;
+  // 2026-12-04: the bubble decides ONCE whether its images become thumbnails.
+  // Omitted => OFF (the hyperlink default), so every existing caller stays plain.
+  wantPreview = !!wantPreview;
   const re = new RegExp("(" + URL_RE.source + ")|(" + READABLE_RE.source + ")", "gi");
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
@@ -26417,7 +26451,9 @@ function linkifyNodes(root) {
         const trail = u.match(/[.,;:!?]+$/);
         if (trail) u = u.slice(0, -trail[0].length);
         const a = document.createElement("a");
-        if (_isImage(u)) { a.href = "#"; a.className = "imglink"; a.dataset.u = u; }
+        // _wantPreview(nodes) is decided ONCE per bubble (the answer as a whole
+        // asked for it) — not per match, so a marker anywhere lights the whole reply.
+        if (_isImage(u) && wantPreview) { a.href = "#"; a.className = "imglink"; a.dataset.u = u; }
         else { a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "weblink"; }
         a.textContent = u; frag.appendChild(a);
         last = m.index + u.length;
@@ -26429,7 +26465,7 @@ function linkifyNodes(root) {
         // 2026-11-21: `data-u` always carries the PATH (one truth) — the two readers
         // build the raw URL themselves. Storing `_rawUrl(p)` here made `_inlineImages`
         // wrap it a SECOND time and the preview 404'd.
-        if (_isImage(p)) { a.className = "imglink"; a.dataset.u = p; }
+        if (_isImage(p) && wantPreview) { a.className = "imglink"; a.dataset.u = p; }
         else { a.className = "filelink"; a.dataset.p = p; }
         a.textContent = p;
         frag.appendChild(a);
@@ -26451,7 +26487,7 @@ function linkifyNodes(root) {
   root.querySelectorAll("a.imglink").forEach(a =>
     a.onclick = e => { e.preventDefault(); showImage(_rawUrl(a.dataset.u)); });
 }
-function linkifyFiles(bubble) { linkifyNodes(bubble); }
+function linkifyFiles(bubble) { linkifyNodes(bubble, _previewRequested(bubble && bubble.dataset ? bubble.dataset.raw || "" : "")); }
 function linkifyAll() {
   document.querySelectorAll("#log .msg .bubble").forEach(linkifyFiles);
 }

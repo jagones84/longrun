@@ -91,9 +91,11 @@ check("C3 the boot path restores the stored draft",
 check("D1 every place that empties the composer clears its draft",
       # 2026-11-24: the count now covers the two session-AWARE sites as well — the
       # sent-from-box path clears the id the message is typed in (`turnSession`) and
-      # `/reset` clears the session it resets (`S`). One definition + seven calls;
+      # `/reset` clears the session it resets (`S`). One definition + eight calls;
       # a new path that empties the box without clearing its draft still fails here.
-      UI.count("_draftClear(") == 8
+      # v1604 adds the EIGHTH: `/preview on|off` empties the box and answers locally,
+      # so it is another exit that must clear the draft like every other.
+      UI.count("_draftClear(") == 9
       and "_draftClear(turnSession)" in UI and "_draftClear(S)" in UI,
       "%d sites" % UI.count("_draftClear("))
 check("D2 only a send FROM the box clears it (a flushed queue item must not delete the draft)",

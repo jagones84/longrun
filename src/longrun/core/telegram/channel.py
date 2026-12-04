@@ -1859,6 +1859,17 @@ class _Live:
         reasoning = ""
         if self.reason_on and not is_error:
             reasoning = self._reasoning()
+        # 2026-12-04 (operator: "immagini … voglio vederle in preview in chat"): the
+        # marker decides it for the WHOLE answer, and it is STRIPPED before the body is
+        # formatted — the operator asked for a picture, not for a tag in the prose.
+        # Absent the marker nothing changes: an image path stays a hyperlink.
+        self.preview = bool(_PREVIEW_MARK.search(body))
+        if self.preview:
+            body = _PREVIEW_MARK.sub("", body).strip()
+            try:
+                _send_local_images(self.chat_id, body)
+            except Exception:  # noqa: BLE001 — a photo must never cost the answer
+                log.warning("telegram: local image upload failed", exc_info=True)
         head = _header_html()
         block = ""
         # 2026-11-28 (operator: "il reason slash non mostra in telegram il thought!!!
@@ -2221,10 +2232,14 @@ def _chunks(text):
     return [text[i:i + size] for i in range(0, len(text), size)]
 
 
-def _notify(chat_id, text, parse_mode=None):
+def _notify(chat_id, text, parse_mode=None, preview=False):
     if _client is None:
         raise RuntimeError("channel not running")
-    return _client.send_message(chat_id, str(text)[:4096], parse_mode=parse_mode)
+    # 2026-12-04: `disable_preview` is passed THROUGH. It used to be omitted, so the
+    # client's default (True) always won and NO link could ever show a preview —
+    # the operator asked for images in chat and there was no way to say yes.
+    return _client.send_message(chat_id, str(text)[:4096], parse_mode=parse_mode,
+                                disable_preview=not preview)
 
 
 #: Tags our OWN formatters emit (Telegram HTML, 2026-11-28). When one is present the
@@ -2255,7 +2270,7 @@ def _html_chunks(text, limit):
     return out or [text]
 
 
-def _reply(chat_id, text, parse_mode=None):
+def _reply(chat_id, text, parse_mode=None, preview=False):
     """Send `text` to `chat_id`; an EMPTY text sends nothing (the relay covers it).
 
     2026-11-28 (operator: "perché in generale telegram ha questo formato orrendo del
@@ -2268,19 +2283,54 @@ def _reply(chat_id, text, parse_mode=None):
     if not text.strip():
         return
     mode = parse_mode or ("HTML" if any(t in text for t in _HTML_HINT) else None)
+    # 2026-12-04: an image the operator ASKED for travels as a real photo; every
+    # other link stays a plain hyperlink (the default the operator wants).
+    if preview:
+        try:
+            _send_local_images(chat_id, text)
+        except Exception:  # noqa: BLE001 — a photo must never cost the message
+            pass
     try:
         if mode == "HTML":
             for chunk in _html_chunks(text, _max_chars()):
-                _notify(chat_id, chunk, parse_mode=mode)
+                _notify(chat_id, chunk, parse_mode=mode, preview=preview)
         else:
             for chunk in _chunks(text):
-                _notify(chat_id, chunk)
+                _notify(chat_id, chunk, preview=preview)
     except Exception:  # noqa: BLE001 — a bad entity must never drop the message
         try:
             for chunk in _chunks(_strip_tags(text) if mode else text):
                 _notify(chat_id, chunk)
         except Exception:  # noqa: BLE001
             pass
+
+
+#: `[[img]]` / `[[preview]]` in an answer, and the image paths it points at.
+_PREVIEW_MARK = re.compile(r"\[\[\s*(?:img|image|preview|anteprima)\s*\]\]", re.I)
+_IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff")
+
+
+def _send_local_images(chat_id, text):
+    """Upload every LOCAL image path in `text` as a photo (Telegram cannot fetch it).
+
+    Only the types `/api/fs/raw` would show inline are uploaded, so the bot cannot be
+    turned into a door for `text/html` or an SVG script container. A path that does
+    not exist, is too big, or is not an image is skipped in silence: the link in the
+    message is still there and remains the honest answer.
+    """
+    if _client is None:
+        return
+    for raw in re.findall(r"[^\s<>\"']+%s" % "|".join(_IMG_EXT), text, re.I):
+        path = raw.strip().rstrip(".,;:)")
+        try:
+            if not os.path.isfile(path) or os.path.getsize(path) > 50 * 1024 * 1024:
+                continue
+        except OSError:
+            continue
+        try:
+            _client.send_photo(chat_id, path, caption=os.path.basename(path))
+        except Exception:  # noqa: BLE001 — one photo must not stop the rest
+            continue
 
 
 def _answer_callback(cq_id, text):
