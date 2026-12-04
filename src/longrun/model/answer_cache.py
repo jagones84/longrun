@@ -6,15 +6,14 @@ Source: the `@aish_reganti` optimization layer (S-2026-12-04-005), arXiv:2601.06
 bypassing 4,023 LLM calls). A model call whose prompt repeats may reuse a stored
 answer instead of paying the provider again.
 
-What makes a replay safe is the KIND of the answer, not the absence of tools: a
-plain FINAL answer may be reused, a tool CALL must never be (the tool lane would
-run it a second time), and an answer influenced by untrusted content must never be
-— so a tainted context is REFUSED (fail-closed). The whole cache is inert unless
+What makes a replay safe is CONTENT ADDRESSING: the key is the full message list +
+model + tools, so a hit only ever replays an answer for the IDENTICAL request and
+no answer crosses into a different context. The other guard is the KIND of the
+answer: a plain FINAL answer may be reused, a tool CALL must never be (the tool
+lane would run it a second time). The whole cache is inert unless
 `answer_cache.enabled` is set in `config/tools.yaml` (default `false`).
 
-It reuses the taint probe the harness already owns
-(`registry.context_has_untrusted`) and the run ledger's own directory, so it
-introduces no third vocabulary and no new state when disabled.
+It introduces no new vocabulary and no new state when disabled.
 
 Formats: `longrun-answer-cache/1`.
 """
@@ -52,15 +51,6 @@ def enabled():
         return False
 
 
-def _tainted(messages):
-    """Fail-CLOSED: an unknown taint state refuses the cache."""
-    try:
-        from longrun.tools import registry
-        return bool(registry.context_has_untrusted(messages or []))
-    except Exception:  # noqa: BLE001
-        return True
-
-
 def _is_action(answer):
     """True when the text is a harness ACTION envelope (a tool call, a batch, a
     finish) — such an answer must NEVER be replayed, or the tool lane would run the
@@ -90,16 +80,16 @@ def _is_action(answer):
 def eligible(messages, tools=None):
     """Whether a model call may READ or WRITE the cache at all.
 
-    A tool-carrying turn is ELIGIBLE: what makes a replay safe is not the absence of
-    tools but the KIND of the answer — a final answer is cacheable, a tool CALL is
-    not (`_is_action`, enforced in `put`). A tainted context is always refused
-    (fail-closed).
+    The cache is CONTENT-ADDRESSED (the key is the full message list + model +
+    tools): a hit only ever replays an answer for the IDENTICAL request, so no
+    answer crosses into a different context — that, not a taint check, is what
+    makes a replay safe. What remains to guard is the KIND of the answer: a plain
+    final answer is cacheable, a tool CALL is not (`_is_action`, enforced in
+    `put`). Only an empty request is refused here.
     """
     if not enabled():
         return False
-    if not messages:
-        return False
-    return not _tainted(messages)
+    return bool(messages)
 
 
 def _tools_digest(tools):

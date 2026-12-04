@@ -7,8 +7,9 @@ version: "0.2"
 
 # ---- semantic answer cache (v1527, DEFAULT OFF) ------------------------------
 # Reuses a stored answer for a repeated prompt instead of paying the provider
-# again (`model/answer_cache.py`). Refused for any tool-calling turn or a tainted
-# context; leave `enabled: false` for zero behaviour change.
+# again (`model/answer_cache.py`). Content-addressed (the full message list + model
+# + tools); a tool CALL is never cached — only a plain final answer. Leave
+# `enabled: false` for no behaviour change.
 answer_cache:
   enabled: false              # operator switch; a hit replays the stored answer
   ttl_secs: 3600              # a stored answer older than this is ignored
