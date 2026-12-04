@@ -12207,6 +12207,11 @@ function renderCosts() {
                                 : c.latency_ms_p50 + "ms")
     : "";
   if (_p50) _sourceCounts.push("p50 " + _p50);
+  // AISHC-6: WHERE the time went — prefill (ttft) vs the decode rate, from the
+  // provider's own `timings` (llama.cpp). Shown only when a provider reported them.
+  if (c.ttft_ms_p50 != null) _sourceCounts.push("ttft " + c.ttft_ms_p50 + "ms");
+  if (c.tokens_per_sec_p50 != null)
+    _sourceCounts.push(c.tokens_per_sec_p50.toFixed(1) + " tok/s");
   // v634: the ROW shows the number, the PROOF opens on demand — the exact/estimated/
   // unpriced/failed breakdown is the tooltip, not a wrapped second paragraph.
   if (sub) sub.textContent = c.calls
