@@ -3879,8 +3879,13 @@
      how the row ended up with 9px / 10px / 9.5px for the same line of information. */
   /* 2026-11-29: the ⋮ size is declared ONCE in the rail block above (12px, no vertical
      padding) — this block used to re-declare it and silently raised the row floor. */
-  .sgroup { margin: 6px 0 4px; }
-  .sgroup-h { padding: 5px 6px; border-radius: 6px; font-size: 10.5px;
+  /* 2026-12-04 (operator, screenshot of the rail: "troppo spazio fra i team, un
+     minimo di compattezza in più"): the group spacing is declared TWICE and the
+     later block silently raised it (3px/5px here, 6px/4px below). The rail must
+     stay the densest list on screen, so the final word is the tight one: 4px
+     between groups and a header that pads 3px instead of 5px. */
+  .sgroup { margin: 4px 0 3px; }
+  .sgroup-h { padding: 3px 6px; border-radius: 6px; font-size: 10.5px;
     letter-spacing: .08em; color: var(--dim); }
   .runs-panel, .sess-menu { border-radius: var(--r-sm); border-color: var(--line-2); box-shadow: var(--shadow-2); }
   .runs-panel { padding: 6px; }
