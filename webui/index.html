@@ -10121,8 +10121,14 @@ function selectSession(s) {
   // it. `flushQueue` is the one door: it re-checks the session + the live stream.
   if (!turnSSE[s.id]) flushQueue(s.id);
   // 2026-11-16: the reusable panel window is session-scoped — follow the switch.
+  // 2026-12-04 (operator: *"selecting sessions doesn't select automatically the agent
+  // box in organigram"*): a session CHANGE also moves the deck's SELECTION. It goes
+  // SILENT — the box and the AGENTS row light up, the camera never moves (v615) — and
+  // it is the one path allowed to override a selection the deck already held.
   const _pv = $("panelView");
-  if (_pv && !_pv.hidden && _DP.panel) { _DP.sid = sessionId; _dpPaint(_DP.panel); _dpSend(_DP.panel); }
+  if (_pv && !_pv.hidden && _DP.panel) {
+    _DP.sid = sessionId; _dpPaint(_DP.panel); _dpSend(_DP.panel, { silent: true });
+  }
 }
 let _agents = {};   // JAG-287: session id -> org-agent record (empty if none)
 let _sessMeta = {};  // 2026-11-16: /api/orbit/sessions row truth (prompt_chars/model/running)
@@ -26979,7 +26985,7 @@ function _dpPushFilter() {
   const st = _dpFilterState();
   if (st) _dpPostReady([{ type: "longrun-scope-filter", state: st }]);
 }
-function _dpSend(panel) {
+function _dpSend(panel, opts) {
   const sid = _DP.sid || "";
   const msgs = [{ type: "longrun-show-panel", panel: panel }];
   if (panel === "jobs") {
@@ -26987,7 +26993,10 @@ function _dpSend(panel) {
   } else if (panel === "const") {
     msgs.push({ type: "longrun-focus-node", id: _dpTaskNode(), session: sid });
   } else if (sid) {
-    msgs.push({ type: "longrun-focus-agent", session: sid });
+    // `silent` = the HOST's active session changed: follow it (highlight only). Without
+    // it this is the seed-only message an open/panel switch sends, which never overrides
+    // a selection the operator made inside the deck.
+    msgs.push({ type: "longrun-focus-agent", session: sid, silent: !!(opts && opts.silent) });
   }
   const fst = _dpFilterState();
   if (fst) msgs.push({ type: "longrun-scope-filter", state: fst });
