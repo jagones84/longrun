@@ -2644,6 +2644,35 @@
   .gitsc .gitrepo-cmpbr { flex: 0 0 auto; height: 22px; min-width: 22px;
     padding: 0 4px; font-size: 12px; line-height: 1; opacity: .6; }
   .gitsc .gitrepo-cmpbr.on { opacity: 1; color: var(--acc); border-color: var(--acc); }
+  /* Commit multi-selection + Review (GitLens' Review Changes), 2026-12-04. A selected
+     commit row is tinted and ticked; the toolbar rides above the graph; a finding is a
+     row with a severity chip, its message, its file:line and an agent action. */
+  .gitsc .gitgrow.msel { background: color-mix(in srgb, var(--acc) 14%, transparent); }
+  .gitsc .gitgrow.msel .gitgsub { font-weight: 600; }
+  .gitsc .gitgselmark { color: var(--acc); font-size: 11px; flex: 0 0 auto; }
+  .gitsc .gitmsel { display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    margin: 0 0 5px; border-radius: 7px; background: var(--hover);
+    border: 1px solid var(--acc); position: sticky; top: 0; z-index: 2; }
+  .gitsc .gitmsel-n { font-size: 11px; font-weight: 600; color: var(--txt); }
+  .gitsc .gitmsel-rev { color: var(--acc); border-color: var(--acc); }
+  .gitsc .gitrev { display: flex; flex-direction: column; gap: 6px; }
+  .gitsc .gitrev-top { display: flex; align-items: center; gap: 6px; }
+  .gitsc .gitrev-range { font-family: var(--mono); font-size: 11px; color: var(--txt); }
+  .gitsc .gitrev-cnt { display: flex; gap: 6px; flex-wrap: wrap; }
+  .gitsc .gitsev { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em;
+    border-radius: 4px; padding: 0 4px; border: 1px solid var(--line); color: var(--dim); }
+  .gitsc .gitsev.sev-critical { color: #ff6b6b; border-color: #ff6b6b; }
+  .gitsc .gitsev.sev-warning { color: #f0b429; border-color: #f0b429; }
+  .gitsc .gitsev.sev-suggestion { color: var(--muted); }
+  .gitsc .gitfind { display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px;
+    border-radius: 6px; }
+  .gitsc .gitfind:hover { background: var(--hover); }
+  .gitsc .gitfind-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .gitsc .gitfind-msg { font-size: 11.5px; color: var(--txt); }
+  .gitsc .gitfind-where { font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
+  .gitsc .gitfind-snip { font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+    white-space: pre-wrap; word-break: break-all; }
+  .gitsc .gitrev-reopen { align-self: flex-start; font-size: 11px; }
   /* The comparison itself: its two tips, then one row per differing file. */
   .gitsc .gitcmp-arrow { color: var(--acc); font-size: 11px; }
   /* A commit row opens its files NESTED under it (one level of indentation). */
@@ -24248,6 +24277,7 @@ function closeDiff() {
 const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log: null,
                     sha: null, shaRepo: null, files: null, tags: null, bySha: {},
                     cmp: "", compare: null,
+                    msel: [], mAnchor: "", review: null, rfHidden: {},
                     at: 0, open: (() => {
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
@@ -24319,6 +24349,8 @@ function _gitForget() {
   GIT_STATE.shaRepo = null; GIT_STATE.files = null; GIT_STATE.log = null;
   GIT_STATE.tags = null; GIT_STATE.bySha = {}; GIT_STATE.at = 0;
   GIT_STATE.cmp = ""; GIT_STATE.compare = null;
+  GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; GIT_STATE.review = null;
+  GIT_STATE.rfHidden = {};
 }
 /* A WORKSPACE change invalidates the session's own choice too: those paths belong to the
    old folder. The next load starts from the workspace's own repository (repos[0]). */
@@ -24430,6 +24462,159 @@ async function gitPickBranchCompare(anchor, repo) {
   _openCtx(r.left, r.bottom + 4, "compare: " + _short(repo), items);
 }
 function _gitQ(sid) { return _gitQFor(sid, _gitRepo()); }
+
+/* ── commit SELECTION + REVIEW (GitLens' Review Changes) ──────────────────────
+   2026-12-04 (operator: *"con ctrl+click … selezioni più commit uno per uno … e
+   poi tra due selezioni come classico … ci sarà un tasto REVIEW che fa la review
+   dei commit contenuti dentro la selezione, trovando i FINDINGS"*). The selection
+   is sticky: ctrl/cmd-click toggles one commit, shift-click selects the range from
+   the anchor to the clicked row (the classic file-manager rule), Esc clears. */
+function _gitMsel() { return GIT_STATE.msel || []; }
+function _gitMselHas(sha) { return !!sha && _gitMsel().indexOf(sha) >= 0; }
+function _gitMselClear() { GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; _gitRender(); }
+// Esc clears the commit selection while the Source Control panel is on screen —
+// bound ONCE for the page (a per-render binding would stack listeners).
+if (!window._gitEscBound) {
+  window._gitEscBound = true;
+  document.addEventListener("keydown", ev => {
+    if (ev.key !== "Escape" || !(GIT_STATE.msel || []).length) return;
+    const panel = _gitPanel();
+    if (panel && panel.offsetParent !== null) _gitMselClear();
+  });
+}
+/* Every commit row of one repository, in graph order — the range a shift-click spans. */
+function _gitRowsOf(repo) {
+  const p = _gitPanel();
+  if (!p) return [];
+  return Array.from(p.querySelectorAll(".gitgrow[data-sha]"))
+    .filter(r => (r.dataset.repo || _gitRepo()) === repo)
+    .map(r => r.dataset.sha);
+}
+function _gitSelClick(sha, repo, ev) {
+  if (ev.shiftKey && (GIT_STATE.mAnchor || _gitMsel().length)) {
+    const order = _gitRowsOf(repo);
+    let a = order.indexOf(GIT_STATE.mAnchor || _gitMsel()[0]);
+    const b = order.indexOf(sha);
+    if (a < 0) a = b;
+    if (b < 0) return;
+    const [lo, hi] = a <= b ? [a, b] : [b, a];
+    GIT_STATE.msel = order.slice(lo, hi + 1);
+    _gitRender();
+    return;
+  }
+  if (ev.ctrlKey || ev.metaKey) {
+    const cur = _gitMsel().slice(), at = cur.indexOf(sha);
+    if (at >= 0) cur.splice(at, 1); else cur.push(sha);
+    GIT_STATE.msel = cur;
+    GIT_STATE.mAnchor = sha;
+    _gitRender();
+    return;
+  }
+  // A plain click keeps the old behaviour (open the commit's files) and sets the
+  // anchor, so a following shift-click ranges from here.
+  GIT_STATE.mAnchor = sha;
+}
+async function gitReviewSelection(repo) {
+  repo = repo || _gitRepo();
+  const shas = _gitMsel();
+  if (!shas.length) { toast("select commits first — ctrl-click or shift-click in the graph"); return; }
+  const d = await api("GET", "/api/git/review?session="
+    + encodeURIComponent(_gitSession()) + "&repo=" + encodeURIComponent(repo)
+    + "&shas=" + encodeURIComponent(shas.join(",")));
+  if (!d || d.ok === false) { toast((d && d.error) || "cannot review this selection"); return; }
+  GIT_STATE.review = d;
+  GIT_STATE.rfHidden = {};
+  GIT_STATE.open["review"] = true;
+  _gitRender();
+  toast((d.findings || []).length + " finding(s) in " + (d.scope || {}).range);
+}
+function gitCopySelection() {
+  const shas = _gitMsel();
+  if (!shas.length) return;
+  try { navigator.clipboard.writeText(shas.join("\n")); toast("copied " + shas.length + " commit id(s)"); }
+  catch (e) { toast("could not copy", "warn"); }
+}
+/* The findings as a plain-text brief for the AGENT channel — one block per severity,
+   each finding on its file:line with its snippet. Nothing is sent: it lands in the
+   composer so the operator reads it and presses Enter. */
+function _gitReviewBrief(rv, findings) {
+  const s = rv.scope || {};
+  let out = "Code review findings — " + _short(rv.repo) + " " + (s.range || "")
+    + " (" + ((rv.summary || {}).commits || 0) + " commits, "
+    + ((rv.summary || {}).files || 0) + " files)\n\n";
+  ["critical", "warning", "suggestion"].forEach(sev => {
+    const list = findings.filter(f => f.severity === sev);
+    if (!list.length) return;
+    out += sev.toUpperCase() + "\n";
+    list.forEach(f => {
+      out += "- " + (f.path ? f.path + (f.line ? ":" + f.line : "") : "whole range")
+        + " — " + f.message + "\n";
+      if (f.snippet) out += "    " + f.snippet + "\n";
+    });
+    out += "\n";
+  });
+  out += "Please fix these findings. For each: state what you will change, apply it, "
+    + "and run the relevant tests.";
+  return out;
+}
+function _gitAddressFindings(rv, findings) {
+  if (!rv || !findings || !findings.length) return;
+  const inp = $("inp");
+  if (!inp) { toast("open a chat, then address the findings", "warn"); return; }
+  const brief = _gitReviewBrief(rv, findings);
+  inp.value = (inp.value ? inp.value.replace(/\s+$/, "") + "\n\n" : "") + brief;
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+  inp.focus();
+  toast("findings added to the message box — press Enter to send to the agent");
+}
+function _gitVisibleFindings(rv) {
+  const hid = GIT_STATE.rfHidden || {};
+  return (rv.findings || []).filter(f => !hid[f.id]);
+}
+function _gitReviewHtml(rv) {
+  const s = rv.scope || {}, sm = rv.summary || {};
+  const vis = _gitVisibleFindings(rv);
+  const hidden = (rv.findings || []).length - vis.length;
+  let html = '<div class="gitrev"><div class="gitrev-top">'
+    + '<span class="gitrev-range" title="the reviewed range">' + esc(s.range || "") + "</span>"
+    + '<span class="u-f1"></span>'
+    + '<span class="remaining">' + (sm.commits || 0) + " commits · " + (sm.files || 0)
+    + " files · <span class='a'>+" + (sm.add || 0) + "</span> <span class='d'>−" + (sm.del || 0) + "</span></span>"
+    + '<button class="ghost gita" data-git-review-address="1" aria-label="address all findings with the agent"'
+    + ' title="put every finding in the message box, for the agent">Address all</button>'
+    + '<button class="ghost gita" data-git-review-copy="1" aria-label="copy all findings" title="copy all findings">⧉</button>'
+    + '<button class="ghost gita" data-git-review-clear="1" aria-label="close the review" title="close the review">✕</button>'
+    + "</div>";
+  html += '<div class="gitrev-cnt">'
+    + '<span class="gitsev sev-critical">' + (sm.critical || 0) + " critical</span>"
+    + '<span class="gitsev sev-warning">' + (sm.warning || 0) + " warning</span>"
+    + '<span class="gitsev sev-suggestion">' + (sm.suggestion || 0) + " suggestion</span>"
+    + "</div>";
+  if (!vis.length) {
+    html += '<div class="remaining">' + (hidden ? "every finding is dismissed" : "no findings — the reviewed range looks clean") + "</div>";
+  } else {
+    html += vis.map(f => {
+      const where = f.path ? (f.path + (f.line ? ":" + f.line : "")) : "whole range";
+      return '<div class="gitfind" data-fid="' + _attr(f.id) + '">'
+        + '<span class="gitsev sev-' + _attr(f.severity) + '">' + esc(f.severity) + "</span>"
+        + '<div class="gitfind-main"><div class="gitfind-msg">' + esc(f.message) + "</div>"
+        + '<div class="gitfind-where">' + esc(where) + "</div>"
+        + (f.snippet ? '<code class="gitfind-snip">' + esc(f.snippet) + "</code>" : "")
+        + "</div>"
+        + '<span class="u-f1"></span>'
+        + '<button class="ghost gita" data-git-rf-address="' + _attr(f.id) + '" aria-label="address this finding with the agent" title="address this finding with the agent">⇢</button>'
+        + '<button class="ghost gita" data-git-rf-copy="' + _attr(f.id) + '" aria-label="copy this finding" title="copy this finding">⧉</button>'
+        + '<button class="ghost gita" data-git-rf-dismiss="' + _attr(f.id) + '" aria-label="dismiss this finding" title="dismiss this finding">✕</button>'
+        + "</div>";
+    }).join("");
+  }
+  if (hidden) {
+    html += '<button class="ghost gita gitrev-reopen" data-git-review-reopen="1"'
+      + ' aria-label="reopen dismissed findings" title="reopen dismissed findings">'
+      + hidden + " dismissed · reopen</button>";
+  }
+  return html + "</div>";
+}
 /* Every POST body names the same pair — one place, never a forgotten repo. */
 function _gitBody(extra, repo) {
   return Object.assign({ session: _gitSession(), repo: repo || _gitRepo() }, extra || {});
@@ -24863,6 +25048,15 @@ function _gitRender() {
       "Compare · " + (cmp.a.branch || cmp.a.name) + " ↔ " + (cmp.b.branch || cmp.b.name),
       (cmp.files || []).length, _gitCompareHtml(cmp));
   }
+  // The Review section exists only while a review is loaded (GitLens' "Reviewing
+  // Changes" panel): its header names the range and the finding count, the body holds
+  // the severity tally and one row per finding — each addressable to the agent.
+  const rv = GIT_STATE.review;
+  if (rv && rv.ok) {
+    const vis = _gitVisibleFindings(rv);
+    html += _gitSecHtml("review", "Review · " + vis.length + " finding" + (vis.length === 1 ? "" : "s"),
+                        vis.length ? vis.length : "", _gitReviewHtml(rv));
+  }
   // ONE graph per TICKED repository, each its own collapsible block (Trae's
   // multi-repo view). A single checkout keeps the plain list — no needless level.
   const graphBody = !graphGroups.length
@@ -25054,6 +25248,7 @@ function _gitGraphRow(row, width, repo) {
     + '" r="4"/></svg>';
   const c = row.c;
   const sel = GIT_STATE.sha === c.sha;
+  const msel = _gitMselHas(c.sha);
   const refs = (c.refs || []).slice(0, 2)
     .map(r => {
       const name = String(r).replace(/^HEAD -> /, "");
@@ -25064,11 +25259,13 @@ function _gitGraphRow(row, width, repo) {
       return '<span class="gitref' + (tag ? "" : " brc br-" + col(row.lane))
         + '">' + esc(name) + "</span>";
     }).join("");
-  return '<div class="gitgrow' + (sel ? " sel" : "") + '" data-sha="'
+  return '<div class="gitgrow' + (sel ? " sel" : "") + (msel ? " msel" : "") + '" data-sha="'
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
-    + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "")) + '">'
+    + '" aria-selected="' + (msel ? "true" : "false")
+    + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "") + (msel ? " · selected for review" : "")) + '">'
     + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + svg
     + '<span class="gitgsub">' + esc(c.subject || "") + "</span>" + refs
+    + (msel ? '<span class="gitgselmark" aria-hidden="true">✓</span>' : "")
     + '<span class="gitgmeta">' + esc(c.short || "") + " · " + esc(String(c.date || "").slice(5, 10))
     + "</span></div>";
 }
@@ -25128,7 +25325,19 @@ function _gitGraphHtml(g) {
   const repo = g.path || _gitRepo();
   if (!commits.length) return '<div class="remaining">no commits yet</div>';
   const lanes = _gitLanes(commits, 6);
-  let html = '<div class="git-graph">' + lanes.rows.map(row => {
+  // The selection toolbar (GitLens' Review Changes trigger): a sticky count, the
+  // REVIEW action for the whole selection, copy, and clear. It rides above the graph
+  // of the repository whose commits are selected, so it names what it acts on.
+  const nsel = _gitMsel().length;
+  const bar = nsel ? '<div class="gitmsel">'
+    + '<span class="gitmsel-n">' + nsel + " commit" + (nsel > 1 ? "s" : "") + " selected</span>"
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita gitmsel-rev" data-git-review="1" data-repo="' + _attr(repo)
+    + '" aria-label="review the selected commits" title="review the selected commits — find issues">Review</button>'
+    + '<button class="ghost gita" data-git-msel-copy="1" aria-label="copy the selected commit ids" title="copy the selected commit ids">⧉</button>'
+    + '<button class="ghost gita" data-git-msel-clear="1" aria-label="clear the selection" title="clear the selection (Esc)">✕</button>'
+    + "</div>" : "";
+  let html = bar + '<div class="git-graph">' + lanes.rows.map(row => {
     const h = _gitGraphRow(row, lanes.width, repo);
     return row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
   }).join("");
@@ -25342,6 +25551,41 @@ function _gitWire(p) {
   wire("[data-git-amend]", repo => gitAmend(repo));
   wire("[data-git-menu]", (repo, b) => gitRepoMenu(b, repo));
   wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo));
+  // Commit selection + review (GitLens' Review Changes).
+  wire("[data-git-review]", repo => gitReviewSelection(repo));
+  const on = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
+    b.onclick = ev => { ev.stopPropagation(); fn(b); };
+  });
+  on("[data-git-msel-copy]", () => gitCopySelection());
+  on("[data-git-msel-clear]", () => _gitMselClear());
+  on("[data-git-review-clear]", () => { GIT_STATE.review = null; _gitRender(); });
+  on("[data-git-review-reopen]", () => { GIT_STATE.rfHidden = {}; _gitRender(); });
+  on("[data-git-review-copy]", () => {
+    const rv = GIT_STATE.review;
+    if (rv) { try { navigator.clipboard.writeText(_gitReviewBrief(rv, _gitVisibleFindings(rv))); toast("copied findings"); } catch (e) {} }
+  });
+  on("[data-git-review-address]", () => {
+    const rv = GIT_STATE.review;
+    if (rv) _gitAddressFindings(rv, _gitVisibleFindings(rv));
+  });
+  const findOf = b => {
+    const rv = GIT_STATE.review;
+    const id = b.dataset.gitRfCopy || b.dataset.gitRfAddress || b.dataset.gitRfDismiss || "";
+    return { rv: rv, f: rv && (rv.findings || []).find(x => x.id === id) };
+  };
+  on("[data-git-rf-copy]", b => {
+    const { rv, f } = findOf(b);
+    if (rv && f) { try { navigator.clipboard.writeText(_gitReviewBrief(rv, [f])); toast("copied finding"); } catch (e) {} }
+  });
+  on("[data-git-rf-address]", b => {
+    const { rv, f } = findOf(b);
+    if (rv && f) _gitAddressFindings(rv, [f]);
+  });
+  on("[data-git-rf-dismiss]", b => {
+    GIT_STATE.rfHidden = GIT_STATE.rfHidden || {};
+    GIT_STATE.rfHidden[b.dataset.gitRfDismiss] = true;
+    _gitRender();
+  });
   // GitLens' compare pair: one click picks a checkout, the next compares the two
   // tips. The Compare rows then open ONE file's diff between the two commits.
   Array.from(p.querySelectorAll("[data-git-cmp]")).forEach(b => {
@@ -25428,8 +25672,29 @@ function _gitWire(p) {
       GIT_STATE.files = (d && d.files) || [];
       _gitRender();
     };
-    row.onclick = toggle;
+    // 2026-12-04 (operator): ctrl/cmd-click toggles ONE commit in the selection,
+    // shift-click selects the RANGE from the anchor to this row (the classic rule);
+    // both leave the commit's files alone (that is the plain click's job). The plain
+    // click also moves the anchor, so a following shift-click ranges from here.
+    row.onclick = ev => {
+      if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { ev.preventDefault(); _gitSelClick(sha, repo, ev); return; }
+      _gitSelClick(sha, repo, ev);
+      toggle();
+    };
     row.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } };
+    // Right-click: the selection menu (GitLens' row context menu). If this row is not
+    // in the selection, it BECOMES the selection first, so the menu always acts on
+    // something the operator can see.
+    row.addEventListener("contextmenu", ev => {
+      ev.preventDefault();
+      if (!_gitMselHas(sha)) { GIT_STATE.msel = [sha]; GIT_STATE.mAnchor = sha; _gitRender(); }
+      const n = _gitMsel().length;
+      _openCtx(ev.clientX, ev.clientY, "commit " + String(sha).slice(0, 7), [
+        { ic: "☑", label: "Review " + n + " commit" + (n > 1 ? "s" : ""), act: () => gitReviewSelection(repo) },
+        { ic: "⧉", label: "Copy commit id" + (n > 1 ? "s" : ""), act: () => gitCopySelection() },
+        { ic: "✕", label: "Clear selection", act: () => _gitMselClear() },
+      ]);
+    });
   });
   Array.from(p.querySelectorAll("[data-git-cfile]")).forEach(el => {
     el.onclick = () => {

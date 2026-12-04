@@ -3174,6 +3174,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_diff(qs))
         if path == "/api/git/compare":  # Source Control: two worktrees, tip to tip
             return _r(handler, 200, git_compare(qs))
+        if path == "/api/git/review":  # Source Control: review a commit selection
+            return _r(handler, 200, git_review(qs))
         if path == "/api/git/log":  # Source Control: the history window
             return _r(handler, 200, git_log(qs))
         if path == "/api/git/branches":  # Source Control: the branch picker
@@ -5923,6 +5925,24 @@ def git_compare(qs=None) -> dict:
         return {"ok": False, "error": tb.get("error") or "second checkout is not a repository"}
     return repogit.compare(ta["root"], tb["root"],
                            ref_a=q.get("aref"), ref_b=q.get("bref"))
+
+
+def git_review(qs=None) -> dict:
+    """GET /api/git/review?session=&repo=&shas=<sha,sha,…> — review a SELECTION.
+
+    GitLens' "Review Changes" over the commits the operator ctrl/shift-clicked in
+    the graph: the RANGE they span is read and a deterministic rule set answers
+    findings (severity, file, line, message). `repo` passes the SAME fence every
+    panel read uses; a SHA that is not hex is dropped before git runs, so a
+    browser-supplied string never becomes a git argument.
+    """
+    from longrun.core import repogit
+    q = qs or {}
+    target = _git_target(q.get("session"), q.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    shas = [s.strip() for s in (q.get("shas") or "").split(",") if s.strip()]
+    return repogit.review(target["root"], shas)
 
 
 def git_log(qs=None) -> dict:

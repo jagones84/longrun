@@ -315,6 +315,233 @@ def compare(repo_a, repo_b, ref_a=None, ref_b=None, limit=MAX_COMPARE_FILES):
     return out
 
 
+# ------------------------------------------------------------- commit review
+# GitLens' "Review Changes", over a commit SELECTION: the operator ctrl/shift-clicks
+# commits in the graph, the panel reviews the RANGE they span and lists findings,
+# and any finding can be handed to a coding agent ("Address with agent").
+# This engine is DETERMINISTIC — no model, no network: it reads the diff of the
+# range and applies a small, explicit rule set, so a review costs nothing, always
+# answers the same, and can be pinned by a test. Findings are DATA (severity, file,
+# line, message, snippet); drawing them and addressing them is the panel's job.
+
+MAX_REVIEW_LINES = 4000  # a diff larger than this is reviewed up to the cap
+
+# (id, severity, compiled pattern, message) — matched against ADDED lines.
+_RULES = (
+    ("conflict-marker", "critical", re.compile(r"^(<{7}|={7}|>{7})( |$)"),
+     "a merge conflict marker was committed"),
+    ("private-key", "critical",
+     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----"),
+     "a private key block was added"),
+    ("aws-access-key", "critical", re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+     "an AWS access key id was added"),
+    ("secret-assign", "critical",
+     re.compile(r"""(?i)\b(?:api[_-]?key|secret|token|passwd|password|access[_-]?key)\b\s*[:=]\s*['"][^'"\s]{12,}['"]"""),
+     "a hard-coded credential was added"),
+    ("debug-breakpoint", "warning",
+     re.compile(r"(?<![.\w])(?:pdb\.set_trace\(|breakpoint\(\)|debugger;)"),
+     "a debug breakpoint was left in"),
+    ("debug-print", "warning", re.compile(r"(?<![\w.])console\.log\("),
+     "a console.log debug statement was added"),
+    ("todo-fixme", "suggestion", re.compile(r"(?i)\b(?:TODO|FIXME|XXX|HACK)\b"),
+     "an unresolved TODO/FIXME marker was added"),
+)
+# A committed file that usually holds secrets.
+_SECRET_PATHS = re.compile(r"(?i)(^|/)(\.env(\..*)?|id_rsa|id_dsa|id_ecdsa|id_ed25519)$"
+                           r"|\.(pem|key|p12|pfx)$")
+# A test file — a source change with no test touched gets a scope-level finding.
+_TEST_HINT = re.compile(r"(?i)(^|/)(tests?|spec|__tests__)/"
+                        r"|(^|/)test_[^/]+\.py$|_test\.(py|go)$|\.(test|spec)\.[jt]sx?$")
+
+
+def _commit_meta(repo, sha):
+    r = _run(repo, ["show", "-s", "--format=%H%x1f%h%x1f%ct%x1f%an%x1f%s", sha])
+    if not r["ok"] or not (r["out"] or "").strip():
+        return None
+    parts = (r["out"].strip().split("\x1f") + [""] * 5)[:5]
+    return {"sha": parts[0], "short": parts[1], "ct": _int(parts[2], 0),
+            "author": parts[3], "subject": parts[4]}
+
+
+def _parents(repo, sha):
+    r = _run(repo, ["rev-list", "--parents", "-n", "1", sha])
+    bits = (r["out"] or "").split() if r["ok"] else []
+    return bits[1:]
+
+
+def _added_lines(repo, base, tip):
+    """`[(path, line, text)]` — the lines a range ADDS (unified diff, zero context)."""
+    if base:
+        r = _run(repo, ["-c", "core.quotepath=false", "diff", "--no-color", "-U0",
+                        "--no-renames", base, tip])
+    else:
+        r = _run(repo, ["-c", "core.quotepath=false", "show", "--no-color", "-U0",
+                        "--format=", "--no-renames", tip])
+    if not r["ok"]:
+        return []
+    out, path, newno = [], "", 0
+    for line in (r["out"] or "").splitlines():
+        if line.startswith("+++ "):
+            p = line[4:].strip()
+            path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
+            continue
+        if line.startswith("--- "):
+            continue
+        if line.startswith("@@"):
+            m = re.search(r"\+(\d+)", line)
+            newno = _int(m.group(1), 0) if m else 0
+            continue
+        if path and line.startswith("+") and not line.startswith("+++"):
+            out.append((path, newno, line[1:]))
+            newno += 1
+            if len(out) >= MAX_REVIEW_LINES:
+                break
+    return out
+
+
+def _range_files(repo, base, tip):
+    """The files a range changes, with numstat + status letters (or `show` at root)."""
+    def run(kind, extra):
+        if base:
+            return _run(repo, ["-c", "core.quotepath=false", "diff", kind,
+                               "--no-renames"] + extra + [base, tip])
+        return _run(repo, ["-c", "core.quotepath=false", "show", kind, "--no-renames",
+                           "--format="] + extra + [tip])
+
+    counts, status = run("--numstat", []), run("--name-status", [])
+    letters = {}
+    if status["ok"]:
+        for line in status["out"].splitlines():
+            bits = line.split("\t")
+            if len(bits) >= 2:
+                letters[bits[-1]] = (bits[0] or "M")[:1]
+    files = []
+    if counts["ok"]:
+        for line in counts["out"].splitlines():
+            bits = line.split("\t")
+            if len(bits) < 3:
+                continue
+            add, dele, path = bits[0], bits[1], bits[2]
+            files.append({"path": path, "status": letters.get(path, "M"),
+                          "add": _int(add, 0), "del": _int(dele, 0),
+                          "binary": add == "-" or dele == "-"})
+    return files
+
+
+def review(repo, shas):
+    """Review a commit SELECTION and answer findings (deterministic).
+
+    The selection spans a RANGE: its newest commit is the tip, its OLDEST commit's
+    first parent is the base. When the selection is linear on one history that
+    range is reviewed as one diff; when it spans a merge, each commit is reviewed
+    on its own and the findings are the union — never a silent truncation.
+
+    The answer carries `scope`, `commits`, `files`, `findings` and a `summary`, so
+    the panel draws a checklist plus a findings pane; every finding is plain data
+    (`severity`, `path`, `line`, `message`, `snippet`) that can be handed to an
+    agent. Nothing is written and no model is called.
+    """
+    real = os.path.realpath(str(repo or ""))
+    if not real or not os.path.isdir(real) or not toplevel(real):
+        return {"ok": False, "error": "not a git repository"}
+    shas = [s.strip() for s in (shas or [])
+            if s and re.fullmatch(r"[0-9a-fA-F]{4,64}", s.strip())]
+    if not shas:
+        return {"ok": False, "error": "select at least one commit to review"}
+    metas = [m for m in (_commit_meta(real, s) for s in shas) if m]
+    if not metas:
+        return {"ok": False, "error": "no commit could be read from the selection"}
+    # Order the selection by ANCESTRY, never by timestamp: several commits made in
+    # the same second share a committer time, so a timestamp sort picked the wrong
+    # "oldest" and silently turned a linear range into a per-commit union (v1524).
+    # `rev-list --topo-order` lists the selection's reachable history children-first;
+    # filtering to the selection gives newest → oldest regardless of clock ties.
+    sel = {m["sha"] for m in metas}
+    rv = _run(real, ["rev-list", "--topo-order"] + [m["sha"] for m in metas])
+    topo = [s for s in (rv["out"] or "").split() if s in sel] if rv["ok"] else []
+    by_sha = {m["sha"]: m for m in metas}
+    metas = [by_sha[s] for s in (topo or [m["sha"] for m in metas]) if s in by_sha]
+    tip = metas[0]["sha"]
+    parents = _parents(real, metas[-1]["sha"])
+    base = parents[0] if parents else None
+    linear = False
+    if base:
+        rg = _run(real, ["rev-list", "--topo-order", base + ".." + tip])
+        linear = bool(rg["ok"]) and sel.issubset(set((rg["out"] or "").split()))
+        if not linear:
+            base = None
+    if linear:
+        r = _run(real, ["-c", "core.quotepath=false", "log", "--no-color",
+                        "--format=%H%x1f%h%x1f%ct%x1f%an%x1f%s", base + ".." + tip])
+        commits = []
+        for line in (r["out"] or "").splitlines():
+            parts = (line.split("\x1f") + [""] * 5)[:5]
+            commits.append({"sha": parts[0], "short": parts[1],
+                            "ct": _int(parts[2], 0), "author": parts[3],
+                            "subject": parts[4]})
+        commits = commits or list(metas)
+        added = _added_lines(real, base, tip)
+        files = _range_files(real, base, tip)
+    else:
+        commits = list(metas)
+        added, files, by_path = [], [], {}
+        for m in metas:
+            ps = _parents(real, m["sha"])
+            b0 = ps[0] if ps else None
+            added.extend(_added_lines(real, b0, m["sha"]))
+            for f in _range_files(real, b0, m["sha"]):
+                cur = by_path.get(f["path"])
+                if cur:
+                    cur["add"] += f["add"]
+                    cur["del"] += f["del"]
+                else:
+                    f = dict(f)
+                    by_path[f["path"]] = f
+                    files.append(f)
+    for f in files:
+        f["is_test"] = bool(_TEST_HINT.search(f["path"]))
+    findings, seen = [], set()
+    for path, line, text in added:
+        for rid, sev, pat, msg in _RULES:
+            if not pat.search(text) or (rid, path, line) in seen:
+                continue
+            seen.add((rid, path, line))
+            findings.append({"id": "%s:%s:%d" % (rid, path, line), "rule": rid,
+                             "severity": sev, "path": path, "line": line,
+                             "message": msg, "snippet": text.strip()[:200]})
+    for f in files:
+        if f.get("status") != "D" and _SECRET_PATHS.search(f["path"]):
+            findings.append({"id": "secret-file:" + f["path"], "rule": "secret-file",
+                             "severity": "critical", "path": f["path"], "line": 0,
+                             "message": "a file that usually holds secrets was added "
+                                        "or changed", "snippet": f["path"]})
+    src = [f for f in files if not f["is_test"] and not f["path"].startswith(".")]
+    if src and not any(f["is_test"] for f in files):
+        findings.append({"id": "no-test-touch", "rule": "no-test-touch",
+                         "severity": "suggestion", "path": "", "line": 0,
+                         "message": "source changed but no test file was touched",
+                         "snippet": "%d source file(s)" % len(src)})
+    total_add = sum(f.get("add", 0) for f in files)
+    total_del = sum(f.get("del", 0) for f in files)
+    if len(files) > 40 or (total_add + total_del) > 1500:
+        findings.append({"id": "large-change", "rule": "large-change",
+                         "severity": "suggestion", "path": "", "line": 0,
+                         "message": "this is a large change — review it in focused "
+                                    "batches",
+                         "snippet": "%d files, +%d/−%d" % (len(files), total_add, total_del)})
+    rank = {"critical": 0, "warning": 1, "suggestion": 2}
+    findings.sort(key=lambda x: (rank.get(x["severity"], 9), x["path"], x["line"]))
+    return {"ok": True, "repo": real, "linear": linear,
+            "scope": {"base": base or "", "tip": tip,
+                      "range": ((base[:7] + ".." if base else "") + tip[:7])},
+            "commits": commits, "files": files, "findings": findings,
+            "summary": {"critical": sum(1 for f in findings if f["severity"] == "critical"),
+                        "warning": sum(1 for f in findings if f["severity"] == "warning"),
+                        "suggestion": sum(1 for f in findings if f["severity"] == "suggestion"),
+                        "files": len(files), "commits": len(commits),
+                        "add": total_add, "del": total_del}}
+
+
 def branch_worktrees(repo):
     """`{branch: path}` for the LINKED worktrees only — the main tree is not an answer.
 
