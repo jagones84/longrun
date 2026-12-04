@@ -3041,7 +3041,7 @@ _HEX_RE = re.compile(r"\b[0-9a-fA-F]{32,}\b")
 
 
 def _sample_of(subject, pattern=None):
-    """The blocked input, clipped AROUND the text that matched (round 79/86).
+    """The blocked input, clipped AROUND the text that matched (round 79, tightened 2026-12-05).
 
     The sample used to be the FIRST `_SAMPLE_MAX` characters. Measured live on
     2026-12-05: a long chained command was clipped BEFORE the loopback URL that
@@ -3102,7 +3102,7 @@ def note_rule_hit(tool, kind, pattern, sample=None):
         rec["n"] = int(rec.get("n") or 0) + 1
         rec["first_ts"] = rec.get("first_ts") or ts
         rec["last_ts"] = ts
-        # Round 86: a POLICY row passes its regex, so the sample can be clipped
+        # 2026-12-05: a POLICY row passes its regex, so the sample can be clipped
         # around the match; `unknown_arg` carries an error message in `pattern`.
         s = _sample_of(sample,
                        pattern if kind in ("deny", "always_ask") else None) \
