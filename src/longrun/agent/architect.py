@@ -2361,6 +2361,17 @@ def _agent_list(args=None):
                  % (len(shown), len(agents)))
     head = ("%d agent(s)%s — read one with agent.get {agent}:\n"
             % (len(agents), (" under %s" % mid) if mid else ""))
+    if mid:
+        # The list shows the whole SUBTREE, but `dispatch` reaches only an agent's
+        # DIRECT reports — naming them keeps the two in step (2026-12-04: an agent
+        # picked a grandchild and the dispatch was refused one round later).
+        try:
+            _reports = [str(i) for i in reg.team_of(mid) if str(i) != mid]
+        except Exception:  # noqa: BLE001 — a note must never break the listing
+            _reports = []
+        if _reports:
+            head += ("  direct reports of %s (the only agents that can be dispatched "
+                     "to): %s\n" % (mid, ", ".join(_reports)))
     return {"ok": True, "exit_code": 0,
             "agents": agents, "count": len(agents),
             "stdout": head + body, "stderr": "",
