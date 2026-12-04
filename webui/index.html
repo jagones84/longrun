@@ -3359,6 +3359,12 @@
   .term-tab.on { color: var(--txt); border-color: var(--acc);
     background: color-mix(in srgb, var(--acc) 12%, transparent); }
   .term-tab.busy { color: var(--warn); }
+  /* JAG-1603: a tab the OPERATOR opened carries its own × (see termClose). */
+  .term-tabwrap { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+  .term-tabx { padding: 2px 5px; border: 1px solid var(--line-2); border-radius: 6px;
+    background: var(--panel2); color: var(--dim); font-size: 10.5px; line-height: 1;
+    cursor: pointer; font-family: ui-monospace, monospace; }
+  .term-tabx:hover { color: var(--err); border-color: var(--err); }
   .cb-empty, .cb-error { display: block; margin-top: 8px; padding: 7px 9px;
     border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent);
     border-radius: 8px; color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, transparent); }
@@ -26630,17 +26636,28 @@ async function termTabs() {
       _termKey = ""; _termCursor = 0; termClear();
     }
     const cur = _termSel();
+    // JAG-1603: only an OPERATOR tab is closable. The session shell is the panel's
+    // permanent one (`reset` already gives a fresh shell), and a `run_` tab dies with
+    // its run — an × there would let the operator kill a live agent's shell mid-command
+    // with no way back. A tab button inside a button is invalid HTML, hence the wrap.
+    const closable = t => String(t.key).indexOf("t_" + sessionId + "_") === 0;
     box.innerHTML = rows.map(t => {
       const label = t.key === sessionId ? "session"
         : String(t.key).replace(/^run_/, "run ")
             .replace(new RegExp("^t_" + sessionId + "_"), "shell ");
       const cls = "term-tab" + (t.key === cur ? " on" : "") + (t.busy ? " busy" : "");
-      return '<button class="' + cls + '" role="tab" aria-selected="' + (t.key === cur) +
+      const tab = '<button class="' + cls + '" role="tab" aria-selected="' + (t.key === cur) +
         '" data-term="' + _attr(t.key) + '" title="' + _attr((t.cwd || "") + (t.busy ? " · busy" : "")) +
         '">● ' + esc(label) + "</button>";
+      if (!closable(t)) return tab;
+      return '<span class="term-tabwrap">' + tab +
+        '<button class="term-tabx" data-termx="' + _attr(t.key) +
+        '" title="close this shell and kill its process" aria-label="close shell">\u00d7</button></span>';
     }).join("");
     box.querySelectorAll("[data-term]").forEach(el =>
       el.onclick = () => termSelect(el.getAttribute("data-term")));
+    box.querySelectorAll("[data-termx]").forEach(el =>
+      el.onclick = (ev) => { ev.stopPropagation(); termClose(el.getAttribute("data-termx")); });
   } catch (e) { /* transient */ }
 }
 function termSelect(key) {
@@ -26662,6 +26679,20 @@ async function termReset() {
   await api("POST", "/api/term/reset", { session: _termSel() });
   _termCursor = 0; termClear();
   _termLine("· fresh shell", "remaining");
+}
+/* JAG-1603: close ONE extra tab — the door the "+" was missing.
+
+   `/api/term/reset` IS the kill route (it pops the key from the pool and kills the
+   process), so a close is a reset ADDRESSED to that key. Closing the tab you are
+   looking at falls back to the session shell, instead of leaving the panel pointing
+   at a key that no longer exists (which termTabs() would silently reset anyway). */
+async function termClose(key) {
+  if (!key || key === sessionId) return;
+  try {
+    await api("POST", "/api/term/reset", { session: key });
+  } catch (e) { _termLine("✕ " + String(e)); return; }
+  if (_termKey === key) { _termKey = ""; _termCursor = 0; termClear(); }
+  await termTabs(); _termTick();
 }
 /* JAG-1602: the "+" door — the operator opens EXTRA shells as tabs.
 
