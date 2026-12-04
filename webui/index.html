@@ -5779,6 +5779,7 @@
           <div id="termTabs" class="term-tabs" role="tablist" aria-label="terminals"></div>
           <div class="u-df u-aic u-g6 u-mb6">
             <span class="remaining" id="termCwd" style="flex:1;font-family:ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="the shell's working directory">…</span>
+            <button class="lnk" data-call="termNew" title="open ANOTHER shell as a new tab — the agent can run in it with shell{terminal:'<key>'} (max_shells caps the pool)">+</button>
             <button class="lnk" data-call="termClear" title="clear the screen (keeps the shell)">clear</button>
             <button class="lnk" data-call="termReset" title="kill the shell and start a fresh one">reset</button>
           </div>
@@ -26623,6 +26624,7 @@ async function termTabs() {
   try {
     const r = await api("GET", "/api/term/list?session=" + encodeURIComponent(sessionId));
     const rows = (r && r.terminals) || [];
+    _termRows = rows;   // JAG-1602: termNew() picks a free key from these
     // A run terminal that died (reaped) must not leave the panel pointing at nothing.
     if (_termKey && !rows.some(t => t.key === _termKey)) {
       _termKey = ""; _termCursor = 0; termClear();
@@ -26630,7 +26632,8 @@ async function termTabs() {
     const cur = _termSel();
     box.innerHTML = rows.map(t => {
       const label = t.key === sessionId ? "session"
-        : String(t.key).replace(/^run_/, "run ");
+        : String(t.key).replace(/^run_/, "run ")
+            .replace(new RegExp("^t_" + sessionId + "_"), "shell ");
       const cls = "term-tab" + (t.key === cur ? " on" : "") + (t.busy ? " busy" : "");
       return '<button class="' + cls + '" role="tab" aria-selected="' + (t.key === cur) +
         '" data-term="' + _attr(t.key) + '" title="' + _attr((t.cwd || "") + (t.busy ? " · busy" : "")) +
@@ -26659,6 +26662,36 @@ async function termReset() {
   await api("POST", "/api/term/reset", { session: _termSel() });
   _termCursor = 0; termClear();
   _termLine("· fresh shell", "remaining");
+}
+/* JAG-1602: the "+" door — the operator opens EXTRA shells as tabs.
+
+   The panel used to show only the session's own shell plus whatever agent run
+   happened to be alive. The backend already keys a shell by an arbitrary string
+   (`/api/term/exec` calls `term.get(sid, ws)`, which CREATES on demand), so a tab
+   is just a new key: nothing to add server-side.
+
+   The key is `t_<sessionId>_<n>`. The prefix is load-bearing, not cosmetic: the
+   agent can reach these tabs with `shell{terminal:'<key>'}`, and `_shell` accepts
+   a terminal name ONLY when it starts with `t_<its own run id>_` — so a tab can
+   never be used to climb into ANOTHER session's shell. Keep the two in sync.
+   `max_shells` (config/tools.yaml -> shell:) still caps the pool and reaps idle
+   shells, so an old tab may disappear on its own. */
+let _termRows = [];
+function _termTabKey(n) { return "t_" + sessionId + "_" + n; }
+async function termNew() {
+  if (!sessionId) return;
+  const taken = new Set(_termRows.map(t => t.key));
+  let n = 1;
+  while (taken.has(_termTabKey(n))) n++;
+  const key = _termTabKey(n);
+  // Materialise the shell before selecting it, so the tab exists on the next
+  // `termTabs()` poll and the operator sees its cwd immediately.
+  try {
+    const r = await api("POST", "/api/term/exec", { session: key, cmd: "pwd" });
+    if (!r || r.error) { _termLine("✕ " + ((r && r.error) || "could not open a shell")); return; }
+  } catch (e) { _termLine("✕ " + String(e)); return; }
+  await termTabs();
+  termSelect(key);
 }
 async function termSend() {
   const inp = $("termInp"); if (!inp) return;
