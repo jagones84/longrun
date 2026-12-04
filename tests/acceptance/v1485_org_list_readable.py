@@ -69,6 +69,13 @@ check("B2 an unrelated root is NOT in the subtree", other not in ss, ss[:300])
 check("B3 the subtree count is 4", sub.get("count") == 4, sub.get("count"))
 check("B4 `of` accepts the boss by NAME too",
       _agent_list({"of": "Boss"}).get("count") == 4)
+# B5 pins the 2026-12-04 fix: the listing NAMES the root's DIRECT reports, because
+# `dispatch` reaches only those while the list shows the whole subtree (an agent
+# picked a grandchild and the dispatch was refused one round later).
+_reports_line = next((ln for ln in ss.splitlines() if "direct reports of" in ln), "")
+check("B5 the listing names the root's DIRECT reports (not the whole subtree)",
+      kid1 in _reports_line and kid2 in _reports_line and grand not in _reports_line,
+      _reports_line)
 
 # ── C · an unknown `of` fails cleanly ──────────────────────────────────────
 bad = _agent_list({"of": "A-nope"})
