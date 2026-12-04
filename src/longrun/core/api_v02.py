@@ -5903,12 +5903,15 @@ def git_diff(qs=None) -> dict:
 
 
 def git_compare(qs=None) -> dict:
-    """GET /api/git/compare?session=&a=<path>&b=<path> — two checkouts, tip to tip.
+    """GET /api/git/compare?session=&a=<path>&b=<path>[&aref=&bref=] — tip to tip.
 
     Both paths pass the SAME fence every panel read uses (`_git_target`), so a
     browser-supplied path outside the workspace — or outside git's own worktree
-    list — is refused. Two unrelated repositories answer `ok: False` with the
-    reason: only checkouts of ONE git dir can be compared.
+    list — is refused. `aref`/`bref` name a BRANCH of that side instead of its
+    HEAD (operator: *"tutto deve poter confrontare"*), so a checkout compares
+    against a branch or two branches compare against each other. Two unrelated
+    repositories answer `ok: False` with the reason: only checkouts of ONE git
+    dir can be compared.
     """
     from longrun.core import repogit
     q = qs or {}
@@ -5918,7 +5921,8 @@ def git_compare(qs=None) -> dict:
         return {"ok": False, "error": ta.get("error") or "first checkout is not a repository"}
     if not tb.get("is_repo"):
         return {"ok": False, "error": tb.get("error") or "second checkout is not a repository"}
-    return repogit.compare(ta["root"], tb["root"])
+    return repogit.compare(ta["root"], tb["root"],
+                           ref_a=q.get("aref"), ref_b=q.get("bref"))
 
 
 def git_log(qs=None) -> dict:

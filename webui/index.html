@@ -2640,6 +2640,10 @@
   .gitsc .gitrepo-cmp { flex: 0 0 auto; height: 22px; min-width: 22px;
     padding: 0 4px; font-size: 12px; line-height: 1; opacity: .6; }
   .gitsc .gitrepo-cmp.on { opacity: 1; color: var(--acc); border-color: var(--acc); }
+  /* Compare with a BRANCH — the SAME anatomy as the ⇄, one glyph further right. */
+  .gitsc .gitrepo-cmpbr { flex: 0 0 auto; height: 22px; min-width: 22px;
+    padding: 0 4px; font-size: 12px; line-height: 1; opacity: .6; }
+  .gitsc .gitrepo-cmpbr.on { opacity: 1; color: var(--acc); border-color: var(--acc); }
   /* The comparison itself: its two tips, then one row per differing file. */
   .gitsc .gitcmp-arrow { color: var(--acc); font-size: 11px; }
   /* A commit row opens its files NESTED under it (one level of indentation). */
@@ -24314,6 +24318,7 @@ function _gitForget() {
   GIT_STATE.groups = []; GIT_STATE.status = null; GIT_STATE.sha = null;
   GIT_STATE.shaRepo = null; GIT_STATE.files = null; GIT_STATE.log = null;
   GIT_STATE.tags = null; GIT_STATE.bySha = {}; GIT_STATE.at = 0;
+  GIT_STATE.cmp = ""; GIT_STATE.compare = null;
 }
 /* A WORKSPACE change invalidates the session's own choice too: those paths belong to the
    old folder. The next load starts from the workspace's own repository (repos[0]). */
@@ -24361,28 +24366,40 @@ function _gitToggleRepo(path, on) {
   else return;
   // The panel always reads at least one repository: a refused untick re-paints the
   // checkbox from the state, so the control never shows a value the data does not.
-  if (!cur.length) { _gitRender(); return; }
+  // 2026-12-04 (operator: "la checkbox … non funziona su longrun"): the checkbox is
+  // never silently `disabled` — a refused untick says WHY, so the click always acts.
+  if (!cur.length) { toast("at least one repository stays selected — tick another first"); _gitRender(); return; }
   _gitSetSel(cur);
 }
 function _gitQFor(sid, repo) {
   return "session=" + sid + (repo ? "&repo=" + encodeURIComponent(repo) : "");
 }
 /* GitLens' two-step compare ("Select for Compare" → "Compare with Selected"),
-   applied to the checkouts this panel lists. First click picks, second compares the
-   two TIPS; the answer becomes the Compare section (one row per differing file). */
-async function gitPickCompare(path) {
-  if (!path) return;
+   applied to everything this panel lists. A TARGET is a checkout (`ref` empty —
+   its HEAD) or a BRANCH of one (`ref` = the branch name), ONE shape for both
+   (2026-12-04, operator: *"tutto deve poter confrontare"*). The first click picks,
+   the second compares the two TIPS; the answer becomes the Compare section. */
+function _gitCmpTarget(root, ref) { return { root: String(root || ""), ref: String(ref || "") }; }
+function _gitCmpSame(t, root, ref) {
+  return !!t && t.root === root && String(t.ref || "") === String(ref || "");
+}
+function _gitCmpLabel(t) { return t.ref ? t.ref : _short(t.root); }
+async function gitPickCompare(root, ref) {
+  const t = _gitCmpTarget(root, ref);
+  if (!t.root) return;
   if (!GIT_STATE.cmp) {
-    GIT_STATE.cmp = path;
+    GIT_STATE.cmp = t;
     _gitRender();
-    toast("selected " + _short(path) + " for compare — now pick the second checkout");
+    toast("selected " + _gitCmpLabel(t) + " for compare — now pick the second side");
     return;
   }
-  if (GIT_STATE.cmp === path) { GIT_STATE.cmp = ""; _gitRender(); return; }
+  if (_gitCmpSame(GIT_STATE.cmp, t.root, t.ref)) { GIT_STATE.cmp = ""; _gitRender(); return; }
   const first = GIT_STATE.cmp;
   GIT_STATE.cmp = "";
   const d = await api("GET", "/api/git/compare?session=" + encodeURIComponent(_gitSession())
-    + "&a=" + encodeURIComponent(first) + "&b=" + encodeURIComponent(path));
+    + "&a=" + encodeURIComponent(first.root) + "&b=" + encodeURIComponent(t.root)
+    + (first.ref ? "&aref=" + encodeURIComponent(first.ref) : "")
+    + (t.ref ? "&bref=" + encodeURIComponent(t.ref) : ""));
   if (!d || d.ok === false) {
     toast((d && d.error) || "cannot compare these checkouts");
     _gitRender();
@@ -24391,6 +24408,26 @@ async function gitPickCompare(path) {
   GIT_STATE.compare = d;
   GIT_STATE.open["compare"] = true;
   _gitRender();
+}
+/* Pick a BRANCH of `root` as a compare side (2026-12-04, operator: *"tutto deve
+   poter confrontare"*): the branch list opens in COMPARE mode — each row sets the
+   compare target instead of switching branch — so a branch compares against the
+   working tree, or two branches against each other. Same two-step as ⇄. */
+async function gitPickBranchCompare(anchor, repo) {
+  repo = repo || _gitRepo();
+  let d = null;
+  try { d = await api("GET", "/api/git/branches?"
+    + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
+  catch (e) { d = null; }
+  if (!d || d.error || d.ok === false) { toast((d && d.error) || "could not read branches"); return; }
+  const items = ((d.branches) || []).map(b => ({
+    ic: (_gitCmpSame(GIT_STATE.cmp, repo, b.name) ? "●" : "○"),
+    label: b.name + (b.current ? "   (current)" : "") + (b.worktree ? "   ↗ worktree" : ""),
+    act: () => gitPickCompare(repo, b.name),
+  }));
+  if (!items.length) { toast("no branch to compare in " + _short(repo)); return; }
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "compare: " + _short(repo), items);
 }
 function _gitQ(sid) { return _gitQFor(sid, _gitRepo()); }
 /* Every POST body names the same pair — one place, never a forgotten repo. */
@@ -24561,12 +24598,24 @@ function _gitRepoAddHtml(r) {
    "+". The first click PICKS this checkout; the second click compares the two tips.
    A picked row keeps the glyph lit (`on`) so the pending choice is visible. */
 function _gitRepoCmpHtml(r) {
-  const on = GIT_STATE.cmp === r.path;
+  const on = _gitCmpSame(GIT_STATE.cmp, r.path, "");
   return '<button class="ghost gita gitrepo-cmp' + (on ? " on" : "") + '" data-git-cmp="'
     + _attr(r.path) + '" aria-pressed="' + (on ? "true" : "false") + '" aria-label="'
     + _attr((on ? "compare with " : "select ") + r.name + " for compare") + '" title="'
-    + _attr(on ? "selected — click another checkout to compare the two tips"
-      : "select this checkout for compare, then pick the second one") + '">⇄</button>';
+    + _attr(on ? "selected — click another side to compare the two tips"
+      : "select this checkout for compare, then pick the second side") + '">⇄</button>';
+}
+/* Compare against a BRANCH of this checkout (2026-12-04, operator: *"tutto deve
+   poter confrontare"*): the SAME two-step pick as ⇄, but the side is a REF chosen
+   from the branch menu — so a branch compares against the working tree, or two
+   branches against each other. Same anatomy as the ⇄ and the worktree "+"; lit
+   while ANY side of this repository is picked. */
+function _gitRepoCmpBranchHtml(r) {
+  const any = !!GIT_STATE.cmp && GIT_STATE.cmp.root === r.path;
+  return '<button class="ghost gita gitrepo-cmpbr' + (any ? " on" : "") + '" data-git-cmpbranch="1"'
+    + ' data-repo="' + _attr(r.path) + '" aria-pressed="' + (any ? "true" : "false")
+    + '" aria-label="' + _attr("compare " + r.name + " with a branch") + '" title="'
+    + _attr("compare " + r.name + " with one of its branches") + '">⎇</button>';
 }
 /* The comparison's own body: the two tips and one row per differing file. A row
    opens the file's diff between the two commits through `/api/git/diff?a=&b=`. */
@@ -24611,12 +24660,12 @@ function _gitRepoRowHtml(r, child) {
   const on = sel.indexOf(r.path) >= 0;
   const only = sel.length === 1;
   const ab = (r.ahead ? "↑" + r.ahead : "") + (r.behind ? " ↓" + r.behind : "");
-  const lock = on && only;
   return '<div class="gitrepo-row' + (child ? " wt" : "") + '">'
     + '<input type="checkbox" class="gitrepo-cb" data-git-pick="' + _attr(r.path) + '"'
-    + (on ? " checked" : "") + (lock ? " disabled" : "")
+    + (on ? " checked" : "")
     + ' aria-label="' + _attr("show the changes of " + r.name) + '" title="'
-    + _attr(lock ? "one repository always stays open" : "show this repository together with the others")
+    + _attr(only ? "at least one repository stays selected — tick another before unticking this"
+      : "show this repository together with the others")
     + '" />'
     + '<div class="gitrepo' + (on ? " cur" : "") + '" data-git-repo="' + _attr(r.path)
     + '" role="button" tabindex="0" aria-pressed="' + (on ? "true" : "false")
@@ -24633,6 +24682,7 @@ function _gitRepoRowHtml(r, child) {
     // longer paints a second ▣/▢ state glyph — the checkbox already shows it.
     // GitLens' two-step compare lives beside the row, like the worktree "+".
     + _gitRepoCmpHtml(r)
+    + _gitRepoCmpBranchHtml(r)
     // TRAE's Repositories → Worktrees → Create Worktree. It is built by its OWN
     // function so the row builder stays "spans only" (the a11y invariant: a
     // `role="button"` row never CONTAINS a control); absent on a worktree row —
@@ -25297,6 +25347,8 @@ function _gitWire(p) {
   Array.from(p.querySelectorAll("[data-git-cmp]")).forEach(b => {
     b.onclick = ev => { ev.stopPropagation(); gitPickCompare(b.dataset.gitCmp); };
   });
+  // Compare with a BRANCH: the same two-step pick, the side chosen from the list.
+  wire("[data-git-cmpbranch]", (repo, b) => gitPickBranchCompare(b, repo));
   Array.from(p.querySelectorAll("[data-git-cmp-clear]")).forEach(b => {
     b.onclick = ev => { ev.stopPropagation(); GIT_STATE.compare = null; _gitRender(); };
   });

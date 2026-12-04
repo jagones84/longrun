@@ -234,27 +234,53 @@ def tip(repo):
     return {"branch": branch, "sha": _rev(repo, "HEAD") or ""}
 
 
-def compare(repo_a, repo_b, limit=MAX_COMPARE_FILES):
-    """Two CHECKOUTS of one repository, diffed at their current tips.
+def _compare_side(repo, ref):
+    """`{branch, sha}` for one compare side — the named REF, or the checkout's HEAD.
+
+    None when the ref is unknown (`_rev` already refuses option-looking input) or
+    the checkout has no commit yet: the caller turns that into a reason, never an
+    exception.
+    """
+    ref = str(ref or "").strip()
+    if ref:
+        sha = _rev(repo, ref)
+        return {"branch": ref, "sha": sha} if sha else None
+    t = tip(repo)
+    return t if t["sha"] else None
+
+
+def compare(repo_a, repo_b, ref_a=None, ref_b=None, limit=MAX_COMPARE_FILES):
+    """Two CHECKOUTS — or two BRANCHES of one repository — diffed tip to tip.
 
     The answer names both sides (`branch`, `sha`, `root`, `name`) and the files
     that differ (`path`, `status`, `add`, `del`, `binary`), so the panel can draw
     the list and ask for one file's rows through `diff(..., a=, b=)`. Identical
-    tips answer an empty list — the two checkouts agree.
+    tips answer an empty list — the two sides agree.
+
+    2026-12-04 (operator: *"tutto deve poter confrontare"*): a side may name a REF
+    (`ref_a`/`ref_b` — a local branch) instead of the checkout's HEAD, so a branch
+    compares against the working tree OR against another branch of the same git
+    dir. The two sides must still share ONE object database; two unrelated
+    repositories are refused with the reason.
     """
     a, b = os.path.realpath(str(repo_a or "")), os.path.realpath(str(repo_b or ""))
     if not repo_a or not repo_b:
         return {"ok": False, "error": "two checkouts are required"}
-    if a == b:
-        return {"ok": False, "error": "pick two DIFFERENT checkouts"}
+    ra, rb = str(ref_a or "").strip(), str(ref_b or "").strip()
+    if a == b and ra == rb:
+        return {"ok": False, "error": "pick two DIFFERENT checkouts or branches"}
     da, db = git_common_dir(a), git_common_dir(b)
     if not da or not db or da != db:
         return {"ok": False,
                 "error": "not the same repository — comparing needs two worktrees "
                          "of one git dir (or a worktree and its main checkout)"}
-    ta, tb = tip(a), tip(b)
-    if not ta["sha"] or not tb["sha"]:
-        return {"ok": False, "error": "a checkout has no commit yet"}
+    ta, tb = _compare_side(a, ra), _compare_side(b, rb)
+    if ta is None:
+        return {"ok": False, "error": ("unknown branch: %s" % ra) if ra
+                else "a checkout has no commit yet"}
+    if tb is None:
+        return {"ok": False, "error": ("unknown branch: %s" % rb) if rb
+                else "a checkout has no commit yet"}
     out = {"ok": True,
            "a": dict(ta, root=a, name=os.path.basename(a.rstrip(os.sep))),
            "b": dict(tb, root=b, name=os.path.basename(b.rstrip(os.sep))),

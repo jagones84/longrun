@@ -21,7 +21,11 @@ Pinned here:
   * the Repositories list is a TREE: a worktree row carries its main checkout's
     path (`parent`) and is drawn INDENTED under that repository, never as a flat
     sibling — and the markup is balanced (a stray `</div>` used to close the
-    section one row early).
+    section one row early);
+  * a compare SIDE may be a BRANCH, not only a checkout (`ref_a`/`ref_b`, applied
+    through `/api/git/compare?aref=&bref=`), so a branch compares against the
+    working tree or another branch; the picker checkbox is never silently
+    `disabled` — a refused untick says why instead of doing nothing.
 
 Deterministic, no server, no network.
 Run: python3 tests/acceptance/v1523_git_worktree_compare.py
@@ -158,6 +162,29 @@ check("api: /api/git/compare is routed, and /api/git/diff carries a/b",
       and "a=(q.get(\"a\") or \"\").strip() or None" in API_SRC
       and "b=(q.get(\"b\") or \"\").strip() or None" in API_SRC)
 
+# --- 3b. compare with a BRANCH (a ref), not only two checkouts ----------------
+# 2026-12-04 (operator: *"tutto deve poter confrontare"*): a side may name a ref,
+# so a branch compares with the working tree, or two branches with each other.
+br = G.compare(WS, WS, ref_a="feature1", ref_b="feature2")
+check("compare: two BRANCHES of one repo compare tip to tip",
+      br.get("ok") is True
+      and (br.get("a") or {}).get("branch") == "feature1"
+      and (br.get("b") or {}).get("branch") == "feature2", str(br)[:200])
+check("compare: a branch compares against the working tree (one ref empty)",
+      G.compare(WS, WS, ref_a="feature1").get("ok") is True)
+check("compare: the SAME branch twice is refused",
+      G.compare(WS, WS, ref_a="feature1", ref_b="feature1").get("ok") is False)
+check("compare: an unknown branch is refused with the reason",
+      (lambda r: r.get("ok") is False and "unknown branch" in (r.get("error") or ""))(
+          G.compare(WS, WS, ref_a="no-such-branch")))
+check("compare: an option-looking ref never reaches git",
+      G.compare(WS, WS, ref_a="--upload-pack=x").get("ok") is False)
+_ref_api = A.git_compare({"session": "s", "a": WS, "b": WS,
+                          "aref": "feature1", "bref": "feature2"})
+check("api: /api/git/compare carries aref/bref through to repogit.compare",
+      _ref_api.get("ok") is True and 'ref_a=q.get("aref")' in API_SRC
+      and 'ref_b=q.get("bref")' in API_SRC, str(_ref_api)[:160])
+
 # --- 4. the panel: ONE state per row, and the compare controls ---------------
 check("ui: the duplicate ▣/▢ state glyph is gone from the row",
       "gitrepo-ic" not in UI and ">▣<" not in UI and ">▢<" not in UI)
@@ -165,9 +192,9 @@ check("ui: every row carries the compare control (`data-git-cmp`, ⇄)",
       "function _gitRepoCmpHtml(r)" in UI
       and 'data-git-cmp="' in UI and ">⇄</button>" in UI)
 check("ui: the compare is GitLens' two-step pick, then the second click fetches",
-      "async function gitPickCompare(path)" in UI
+      "async function gitPickCompare(root, ref)" in UI
       and '"/api/git/compare?session="' in UI
-      and "GIT_STATE.cmp = path;" in UI)
+      and "GIT_STATE.cmp = t;" in UI)
 check("ui: the Compare section names both tips and lists the files",
       '_gitSecHtml("compare"' in UI
       and "function _gitCompareHtml(cmp)" in UI
@@ -206,6 +233,15 @@ check("ui: the Repositories markup is balanced (a stray </div> closed the sectio
       "one row early)",
       _seg.count("<div") == _seg.count("</div>") and _seg.count("<div") >= 4,
       "div=%d /div=%d" % (_seg.count("<div"), _seg.count("</div>")))
+check("ui: a compare side may be a BRANCH (same two-step pick, chosen from the list)",
+      "async function gitPickBranchCompare(anchor, repo)" in UI
+      and "function _gitCmpTarget(root, ref)" in UI
+      and 'data-git-cmpbranch="1"' in UI
+      and '"&aref=" + encodeURIComponent(first.ref)' in UI
+      and '"&bref=" + encodeURIComponent(t.ref)' in UI)
+check("ui: the picker checkbox is never silently `disabled` — a click always acts",
+      "disabled" not in _seg
+      and "at least one repository stays selected" in UI)
 
 # --- 6. the inline script still parses (one JS syntax error freezes the panel) --
 if shutil.which("node"):
