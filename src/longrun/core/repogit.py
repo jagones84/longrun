@@ -353,6 +353,23 @@ _SECRET_PATHS = re.compile(r"(?i)(^|/)(\.env(\..*)?|id_rsa|id_dsa|id_ecdsa|id_ed
 # A test file — a source change with no test touched gets a scope-level finding.
 _TEST_HINT = re.compile(r"(?i)(^|/)(tests?|spec|__tests__)/"
                         r"|(^|/)test_[^/]+\.py$|_test\.(py|go)$|\.(test|spec)\.[jt]sx?$")
+# 2026-12-04 (operator: *"perché c'è review? a che serve? solo AI review fa davvero
+# qualcosa"*): a CLEAN rule review used to answer "no findings", which is
+# indistinguishable from "nothing ran". Every rule therefore carries the short name
+# the panel prints, and `review()` returns the full checklist with its hit count —
+# so "10 of 10 checks clean" is evidence, never silence.
+_RULE_LABELS = {
+    "conflict-marker": "merge conflict markers",
+    "private-key": "private key blocks",
+    "aws-access-key": "AWS access key ids",
+    "secret-assign": "hard-coded credentials",
+    "debug-breakpoint": "debug breakpoints",
+    "debug-print": "console.log statements",
+    "todo-fixme": "TODO/FIXME markers",
+    "secret-file": "secret-holding files",
+    "no-test-touch": "source change without a test",
+    "large-change": "change size",
+}
 
 
 def _commit_meta(repo, sha):
@@ -532,10 +549,20 @@ def review(repo, shas):
                          "snippet": "%d files, +%d/−%d" % (len(files), total_add, total_del)})
     rank = {"critical": 0, "warning": 1, "suggestion": 2}
     findings.sort(key=lambda x: (rank.get(x["severity"], 9), x["path"], x["line"]))
+    # The checklist the panel prints: every check that RAN, with how many findings it
+    # produced (0 = it looked and found nothing). A clean review is therefore stated
+    # as a result, never as an empty pane.
+    hits = {}
+    for f in findings:
+        rid = f.get("rule") or ""
+        hits[rid] = hits.get(rid, 0) + 1
+    checks = [{"id": rid, "label": _RULE_LABELS.get(rid, rid), "hits": hits.get(rid, 0)}
+              for rid in _RULE_LABELS]
     return {"ok": True, "repo": real, "linear": linear,
             "scope": {"base": base or "", "tip": tip,
                       "range": ((base[:7] + ".." if base else "") + tip[:7])},
             "commits": commits, "files": files, "findings": findings,
+            "checks": checks,
             "summary": {"critical": sum(1 for f in findings if f["severity"] == "critical"),
                         "warning": sum(1 for f in findings if f["severity"] == "warning"),
                         "suggestion": sum(1 for f in findings if f["severity"] == "suggestion"),
@@ -723,6 +750,9 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180):
             "focus_areas": areas, "ai_error": ai_error, "repo": real, "linear": linear,
             "scope": base.get("scope"), "commits": base.get("commits"),
             "files": base.get("files"), "findings": findings,
+            # The rule checklist travels with the AI answer too: it ran first, so the
+            # panel can state both readers ("rule checks" + "AI"), never one alone.
+            "checks": base.get("checks") or [],
             "summary": {"critical": sum(1 for f in findings if f["severity"] == "critical"),
                         "warning": sum(1 for f in findings if f["severity"] == "warning"),
                         "suggestion": sum(1 for f in findings if f["severity"] == "suggestion"),

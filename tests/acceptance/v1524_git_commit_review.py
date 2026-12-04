@@ -127,6 +127,20 @@ check("review: findings are sorted critical → warning → suggestion",
 check("review: the findings point at the file and line of the added code",
       any(f["rule"] == "debug-breakpoint" and f["path"] == "app.py" and f["line"] >= 1
           for f in r["findings"]))
+# 2026-12-04 (operator: "perché c'è review? a che serve? solo AI review fa davvero
+# qualcosa"): a clean review printed "no findings" and nothing else, so it read as a
+# dead button. The answer now carries the CHECKLIST it ran, with each check's hits.
+checks = r.get("checks") or []
+by_id = {c.get("id"): c for c in checks}
+check("review: the answer lists EVERY check that ran (a clean pass is evidence)",
+      {"conflict-marker", "private-key", "aws-access-key", "secret-assign",
+       "debug-breakpoint", "debug-print", "todo-fixme", "secret-file",
+       "no-test-touch", "large-change"} <= set(by_id),
+      str(sorted(by_id)))
+check("review: each check carries a human label and its hit count",
+      all(c.get("label") and isinstance(c.get("hits"), int) for c in checks)
+      and by_id["debug-breakpoint"]["hits"] >= 1 and by_id["private-key"]["hits"] == 0,
+      str([(c.get("id"), c.get("hits")) for c in checks]))
 
 # --- 2. one commit, and the refusals ----------------------------------------
 one = G.review(WS, [c1])
@@ -189,6 +203,14 @@ check("ui: Esc clears the selection", "window._gitEscBound" in UI
 check("ui: a Review section lists the findings by severity",
       '_gitSecHtml("review"' in UI and "function _gitReviewHtml(rv)" in UI
       and "sev-critical" in UI and "sev-warning" in UI and "sev-suggestion" in UI)
+check("ui: the section STATES the rule checklist (a clean pass is not a blank pane)",
+      "function _gitReviewChecksHtml(rv)" in UI and "_gitReviewChecksHtml(rv)" in UI
+      and "rule checks ran · all clean" in UI and "gitrev-chk" in UI)
+check("ui: a clean rule review offers the AI pass in place (one click, same selection)",
+      "the rules only catch mechanical slips" in UI
+      and '<div class="gitrev-next">' in UI and "gitrev-next" in UI)
+check("ui: the two buttons STATE their difference (free rules vs one model call)",
+      "free, offline rule checks" in UI and "one model call" in UI)
 check("ui: every finding can be ADDRESSED to the agent, copied, dismissed",
       "function _gitAddressFindings(rv, findings)" in UI
       and 'data-git-rf-address="' in UI and 'data-git-rf-copy="' in UI
