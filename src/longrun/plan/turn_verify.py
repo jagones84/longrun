@@ -16,6 +16,16 @@ This is a SEPARATE model call from the cheap SAME-model closure check
 (`agent._closure_check_prompt`), which stays. It reuses the shared judge call
 (`plan.judge.ask_json`) that the L3 goal judge also uses, so there is ONE
 mechanism. Config: `turn_verify` in `config/tools.yaml` (Settings-editable).
+
+The verifier FIRST classifies the operator's request:
+
+* **ACTIONABLE** — the operator asked to PERFORM work or produce a result. Here
+  the strict rule holds: a promise ("I will…") is NOT a completion.
+* **ADVISORY** — the operator asked a question, for advice, an opinion, a plan
+  or an analysis. Here a substantive answer IS the deliverable, and an offer to
+  do more later is a COMPLETE answer; demanding artefacts the operator never
+  asked for is the bug it fixes (2026-12-04: a marketing-advice question was
+  bounced as "incomplete" and derailed into an unbounded work loop).
 """
 
 from longrun.plan import judge
@@ -41,18 +51,30 @@ def _prompt(request_text, last_message, open_steps, gaps):
         "You are an INDEPENDENT verifier of ONE finished agent turn. You did NOT do "
         "the work and you see ONLY what follows — not the tool logs, not the agent's "
         "reasoning.\n\n"
+        "STEP 1 — classify THE USER'S REQUEST:\n"
+        "* ACTIONABLE: the user asked to PERFORM work or produce a result (build, "
+        "fix, run, change, deliver a file or artefact).\n"
+        "* ADVISORY: the user asked a QUESTION, for advice, an opinion, a plan, "
+        "options, an explanation or an analysis (\"what do you suggest\", \"is it "
+        "ok?\", \"how does X become Y?\").\n\n"
         "THE USER'S REQUEST (the goal of the turn):\n%s\n\n"
         "THE AGENT'S FINAL MESSAGE (its own claim of what it did):\n%s\n\n"
         "PLAN STEPS STILL OPEN when it closed (verify it completed EVERY step it "
         "created; 'done' must be real, not a promise):\n%s\n\n"
         "MECHANICAL GAPS THE HARNESS ALREADY FOUND:\n%s\n\n"
-        "Return STRICT JSON only: {\"complete\": true|false, \"missing\": [\"...\"]}. "
-        "`complete` is true ONLY if the request is satisfied AND no step of the "
-        "agent's own list was left unfinished (an open step that is not declared "
-        "superseded is unfinished). Otherwise list, concretely, what is still "
-        "missing. Be strict: a promise (\"I will…\") is NOT a completion, and a "
-        "claim with no evidence in the message is not a completion — answer false "
-        "and name what is missing."
+        "STEP 2 — judge the turn against the class from STEP 1. "
+        "Return STRICT JSON only: {\"complete\": true|false, \"missing\": [\"...\"]}.\n"
+        "* ADVISORY request: `complete` is true when the final message ACTUALLY "
+        "ANSWERS the question with substance. An advice, a suggestion or an offer to "
+        "do more later (\"I can do that if you want\") IS a complete answer — do NOT "
+        "answer false to demand artefacts the user never asked for; answer false only "
+        "if the question itself is left unanswered.\n"
+        "* ACTIONABLE request: `complete` is true ONLY if the request is satisfied "
+        "AND no step of the agent's own list was left unfinished (an open step that is "
+        "not declared superseded is unfinished). Be strict: a promise (\"I will…\") is "
+        "NOT a completion, and a claim with no evidence in the message is not a "
+        "completion — answer false and name what is missing.\n"
+        "When you answer false, list concretely what is still missing."
         % (str(request_text or "")[:6000],
            str(last_message or "")[:4000],
            "\n".join("- %s" % s for s in (open_steps or []))[:2000] or "(none)",

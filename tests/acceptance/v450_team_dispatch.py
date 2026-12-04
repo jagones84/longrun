@@ -122,6 +122,11 @@ check("A7 the leaf's OWN session received the cascaded turn",
 res_b = S._apply_chat_dispatch(master_sess,
                                {"action": "dispatch", "agent": "A99", "goal": "x"}, on_event)
 check("B1 dispatching to a NON-report is refused", "not one of your direct reports" in res_b, res_b)
+# B1b pins the 2026-12-04 fix: the refusal NAMES the caller's real direct reports
+# (`agent.list {of:X}` shows the whole subtree, so an agent picks a grandchild and
+# only learns its mistake one round later).
+check("B1b the refusal names the caller's direct reports",
+      "direct reports are" in res_b and C["id"] in res_b, res_b)
 res_c = S._apply_chat_dispatch({"id": "sess_nobody", "messages": []},
                                {"action": "dispatch", "agent": C["id"], "goal": "x"}, on_event)
 check("B2 a non-agent session cannot dispatch", "not an org agent" in res_c, res_c)

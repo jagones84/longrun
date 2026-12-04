@@ -104,6 +104,13 @@ _p = TV._prompt("REQ-MARK", "LAST-MARK", ["OPEN-MARK"], [])
 check("C5 the independent message carries request + last message + open steps",
       "THE AGENT'S FINAL MESSAGE" in _p and "REQ-MARK" in _p
       and "LAST-MARK" in _p and "OPEN-MARK" in _p, _p[:200])
+# C6 pins the 2026-12-04 fix: the verifier must tell an ADVISORY request (a
+# question / advice), whose answer IS the deliverable, apart from an ACTIONABLE
+# one — otherwise a consulted turn is bounced and derails into a work loop.
+_p_adv = TV._prompt("what do you suggest for marketing of this app?", "Here is my advice…", [], [])
+check("C6 the verifier distinguishes an ADVISORY request from an actionable one",
+      "ADVISORY" in _p_adv and "ACTIONABLE" in _p_adv
+      and "never asked for" in _p_adv, _p_adv[:400])
 TV.judge.ask_json = _orig_ask
 
 # ---- D: the agent helper ----------------------------------------------------

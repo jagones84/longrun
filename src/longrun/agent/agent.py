@@ -2675,6 +2675,25 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
         return "subagent error: %s" % e
 
 
+def _direct_reports_hint(me):
+    """' — your direct reports are A22, A23; dispatch through them' (or '').
+
+    The delegation rule (`architect.can_delegate`) reaches ONLY an agent's DIRECT
+    reports, but `agent.list {of:X}` shows the whole SUBTREE, so an agent picks a
+    grandchild by mistake. Naming the real reports turns a refusal into the fix
+    (measured 2026-12-04: a dispatch to a grandchild was refused and cost a
+    retry). Never raises — a hint must never break a dispatch.
+    """
+    try:
+        from longrun.agent import agents as _agents_mod
+        mid = str((me or {}).get("id") or "")
+        mine = [str(i) for i in _agents_mod.REGISTRY.team_of(mid) if str(i) != mid]
+    except Exception:  # noqa: BLE001 — a hint must never break a dispatch
+        return ""
+    return (" — your direct reports are %s; dispatch through them"
+            % ", ".join(mine)) if mine else ""
+
+
 def _apply_chat_dispatch(sess, act, on_event, node=None, after=None, state=None):
     """Harness action `dispatch` (JAG-450): hand a subtask to a TEAMMATE agent's
     OWN session (the org chart), not a fresh anonymous child run.
@@ -2733,7 +2752,8 @@ def _apply_chat_dispatch(sess, act, on_event, node=None, after=None, state=None)
         from longrun.agent import architect as _arch_gate
         _ok, member = _arch_gate.can_delegate(sess["id"], to)
         if not _ok:
-            return _fail("%r is not one of your direct reports" % to)
+            return _fail("%r is not one of your direct reports%s"
+                         % (to, _direct_reports_hint(me)))
         sid2 = member.get("session")
         if not sid2:
             return _fail("teammate %s has no session" % member.get("id"))
@@ -2976,7 +2996,8 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
         from longrun.agent import architect as _arch_gate
         _ok, member = _arch_gate.can_delegate(sess["id"], to)
         if not _ok:
-            return _fail("%r is not one of your direct reports" % to)
+            return _fail("%r is not one of your direct reports%s"
+                         % (to, _direct_reports_hint(me)))
         sid2 = member.get("session")
         if not sid2:
             return _fail("teammate %s has no session" % member.get("id"))
