@@ -2654,6 +2654,11 @@
     margin: 0 0 5px; border-radius: 7px; background: var(--hover);
     border: 1px solid var(--acc); position: sticky; top: 0; z-index: 2; }
   .gitsc .gitmsel-n { font-size: 11px; font-weight: 600; color: var(--txt); }
+  /* 2026-12-04: the SAME row with nothing selected — a quiet dashed hint that teaches
+     the ctrl/shift-click gesture, so the review surface is never invisible. */
+  .gitsc .gitmsel-hint { background: transparent; border: 1px dashed var(--line);
+    position: static; }
+  .gitsc .gitmsel-hint .remaining { font-size: 11px; }
   .gitsc .gitmsel-rev { color: var(--acc); border-color: var(--acc); }
   .gitsc .gitrev { display: flex; flex-direction: column; gap: 6px; }
   .gitsc .gitrev-top { display: flex; align-items: center; gap: 6px; }
@@ -24608,7 +24613,7 @@ function gitCopySelection() {
 /* The findings as a plain-text brief for the AGENT channel — one block per severity,
    each finding on its file:line with its snippet. Nothing is sent: it lands in the
    composer so the operator reads it and presses Enter. */
-function _gitReviewBrief(rv, findings) {
+function _gitReviewBrief(rv, findings, withAsk) {
   const s = rv.scope || {};
   let out = "Code review findings — " + _short(rv.repo) + " " + (s.range || "")
     + " (" + ((rv.summary || {}).commits || 0) + " commits, "
@@ -24628,9 +24633,30 @@ function _gitReviewBrief(rv, findings) {
     });
     out += "\n";
   });
-  out += "Please fix these findings. For each: state what you will change, apply it, "
-    + "and run the relevant tests.";
+  // The trailing request belongs to the COMPOSER brief (copy / address); a SAVED
+  // report is a record of the review, so the save path passes `withAsk:false`.
+  if (withAsk !== false) {
+    out += "Please fix these findings. For each: state what you will change, apply it, "
+      + "and run the relevant tests.";
+  }
   return out;
+}
+/* Save the review as a Markdown file (the operator's *"salvare i findings"*): ONE
+   download of the SAME brief, so the report and the composer text never diverge. */
+function _gitReviewSave() {
+  const rv = GIT_STATE.review;
+  if (!rv) return;
+  const text = _gitReviewBrief(rv, _gitVisibleFindings(rv), false);
+  const stem = String((rv.scope || {}).range || "selection").replace(/[^0-9a-zA-Z._-]+/g, "_");
+  const name = "code-review-" + stem + ".md";
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("findings saved to " + name);
+  } catch (e) { toast("could not save the findings", "err"); }
 }
 function _gitAddressFindings(rv, findings) {
   if (!rv || !findings || !findings.length) return;
@@ -24699,6 +24725,7 @@ function _gitReviewHtml(rv) {
     + '<button class="ghost gita" data-git-review-address="1" aria-label="address all findings with the agent"'
     + ' title="put every finding in the message box, for the agent">Address all</button>'
     + '<button class="ghost gita" data-git-review-copy="1" aria-label="copy all findings" title="copy all findings">⧉</button>'
+    + '<button class="ghost gita" data-git-review-save="1" aria-label="save the findings to a file" title="save the findings to a Markdown file">⤓</button>'
     + '<button class="ghost gita" data-git-review-clear="1" aria-label="close the review" title="close the review">✕</button>'
     + "</div>";
   html += '<div class="gitrev-cnt">'
@@ -25463,6 +25490,10 @@ function _gitGraphHtml(g) {
   // The selection toolbar (GitLens' Review Changes trigger): a sticky count, the
   // REVIEW action for the whole selection, copy, and clear. It rides above the graph
   // of the repository whose commits are selected, so it names what it acts on.
+  // 2026-12-04 (operator: *"non vedo nessuna interfaccia … per fare review"*): with no
+  // selection the whole review surface used to be INVISIBLE — a gesture nobody can see
+  // is not a control. The same row is now always present: empty it TEACHES the gesture,
+  // with a selection it is the toolbar.
   const nsel = _gitMsel().length;
   const revAi = '<button class="ghost gita gitmsel-ai' + (GIT_STATE.revBusy ? " busy" : "")
     + '" data-git-review-ai="1" data-repo="' + _attr(repo) + '"'
@@ -25477,7 +25508,9 @@ function _gitGraphHtml(g) {
     + revAi
     + '<button class="ghost gita" data-git-msel-copy="1" aria-label="copy the selected commit ids" title="copy the selected commit ids">⧉</button>'
     + '<button class="ghost gita" data-git-msel-clear="1" aria-label="clear the selection" title="clear the selection (Esc)">✕</button>'
-    + "</div>" : "";
+    + "</div>" : '<div class="gitmsel gitmsel-hint">'
+    + '<span class="remaining">select commits to review — ctrl-click one by one, '
+    + "shift-click for a range, then Review</span></div>";
   let html = bar + '<div class="git-graph">' + lanes.rows.map(row => {
     const h = _gitGraphRow(row, lanes.width, repo);
     return row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
@@ -25709,6 +25742,7 @@ function _gitWire(p) {
     const rv = GIT_STATE.review;
     if (rv) { try { navigator.clipboard.writeText(_gitReviewBrief(rv, _gitVisibleFindings(rv))); toast("copied findings"); } catch (e) {} }
   });
+  on("[data-git-review-save]", () => _gitReviewSave());
   on("[data-git-review-address]", () => {
     const rv = GIT_STATE.review;
     if (rv) _gitAddressFindings(rv, _gitVisibleFindings(rv));
