@@ -1045,7 +1045,7 @@ def read_runs(limit=20):
 def _delta_headline(delta):
     """The one-line change the card's title states — add/remove, never `= null`.
 
-    Round 86 (2026-12-05): a LIST delta carries `add`/`remove` and no `value`, so
+    2026-12-05: a LIST delta carries `add`/`remove` and no `value`, so
     the title rendered `shell.exec.deny = null` and the operator read a broken card
     for a plain change. The title now names the exact entries; a scalar change
     keeps the `field = value` shape.
