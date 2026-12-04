@@ -647,6 +647,79 @@ def _safe_search(pattern, text):
         return False
 
 
+def _proven_removal(delta, policy_hits=None):
+    """A PROVEN rule whose removal unblocks a RECORDED call (None = nothing proven).
+
+    Measured 2026-12-04 (the operator's Inspector, two pending cards): the loop
+    proposed replacing the bare `LONGRUN_TOKEN` rule with a narrower
+    `\\bLONGRUN_TOKEN\\b(?![^\\n]*=)`. That narrower form no longer matches the RECORDED
+    blocked input — `... $(grep -oP '(?<=LONGRUN_TOKEN=).*' deploy/longrun.service) ...`
+    — so a shell-capable agent could read the operator's bearer and call the local API
+    as the operator. The card argued the blocked call was "credential-safety
+    compliant" because the value was never printed; the rule's own `why` says a tool
+    call never needs to READ it at all.
+
+    `_uncovered_removal` answered None: its witness is built from the removed
+    pattern's own literals (`LONGRUN_TOKEN`, which carries no `=`), and the narrower
+    rule still matches that synthetic string. `_unchanged_friction` answered None
+    too — it only refutes a removal that unblocks NOTHING. The missing question is
+    the inverse: does the delta unblock a call a PROVEN rule blocked? A rule carrying
+    `proof:` is pinned by a test, so its recorded inputs are the operator's security
+    surface; the loop must not relax one, whatever the model's storyline. The
+    OPERATOR still can — the config is theirs.
+
+    Evidence, never prose: only the RECORDED blocked inputs are judged, so a
+    replacement that still blocks every one of them keeps the guardrail and is
+    allowed (`v1144` C4). No recorded input = no evidence of relaxation = no refusal.
+    """
+    if str((delta or {}).get("field") or "") != "deny":
+        return None
+    removed = [str(x) for x in ((delta or {}).get("remove") or []) if str(x).strip()]
+    if not removed:
+        return None
+    target = str((delta or {}).get("target") or "")
+    rows = [target]
+    ns = target.split(".", 1)[0]
+    if ns and ns != target:
+        rows.append(ns)          # `shell.exec` inherits from the `shell` row
+    proofs, live = {}, []
+    try:
+        from longrun.tools import registry as _reg
+    except Exception:  # noqa: BLE001 — no live list is no check, never a refusal
+        return None
+    for name in rows:
+        try:
+            spec = _reg.tool_spec(name) or {}
+        except Exception:  # noqa: BLE001
+            continue
+        for pat, proof in (spec.get("deny_proof") or {}).items():
+            if str(proof or "").strip():
+                proofs.setdefault(str(pat), str(proof))
+        for pat in (spec.get("deny") or []):
+            if str(pat) not in live:
+                live.append(str(pat))
+    if not proofs:
+        return None
+    add = [str(x) for x in ((delta or {}).get("add") or []) if str(x).strip()]
+    remaining = [p for p in live if p not in removed] + add
+    firings = (policy_hits or {}).get("firings") or {}
+    for pat in removed:
+        if pat not in proofs:
+            continue
+        samples = []
+        for name in rows:
+            rec = firings.get("%s:deny:%s" % (name, pat)) or {}
+            for s in (rec.get("samples") or []):
+                if str(s).strip() and str(s) not in samples:
+                    samples.append(str(s))
+        for s in samples:
+            if not _safe_search(pat, s):
+                continue
+            if not any(p and _safe_search(p, s) for p in remaining):
+                return {"pattern": pat, "proof": proofs[pat], "sample": s}
+    return None
+
+
 def _unchanged_friction(delta, policy_hits):
     """A removal that leaves every recorded blocked input blocked is not a fix.
 
@@ -1203,6 +1276,21 @@ def run(sid, jid=None):
         return result
     # Round 79: a removal offered as a friction fix that leaves every recorded
     # blocked input still blocked changes nothing the operator can feel.
+    # 2026-12-04: the INVERSE is judged FIRST — a proven rule's removal that
+    # UNBLOCKS a recorded call. `_unchanged_friction` cannot see it (it only
+    # refutes a removal that unblocks nothing), and `_uncovered_removal`'s witness
+    # is the rule's bare literal, which a narrower lookahead still matches.
+    _prov = _proven_removal(delta, policy_hits)
+    if _prov:
+        result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
+                  "evidence": evidence, "reply": str(reply)[:1500],
+                  "reason": "the removal relaxes a PROVEN guardrail: %r is pinned by %s, "
+                            "and the recorded call %r would no longer be blocked — "
+                            "relaxing a proven hard deny is the operator's call, never "
+                            "the loop's" % (_prov["pattern"], _prov["proof"],
+                                            str(_prov["sample"])[:200])}
+        _log_run(sid, result)
+        return result
     _fric = _unchanged_friction(delta, policy_hits)
     if _fric:
         result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
