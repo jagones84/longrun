@@ -154,6 +154,22 @@ check("H4 a quotaless PROSE mention of a call stays prose (guard intact)",
       A._looks_like_json_action(
           'The model wrote <json>{"tool":"fs.read"}</json> as its envelope.') is False)
 
+# ── I · a `}`-wrapped stray closer BEFORE the `</json>` footer (architect) ────
+# Session `architect` (2026-12-05): the model emitted BOTH a `<json>` wrapper AND a
+# stray trailing brace, the brace BEFORE the footer (`…]}}\n</json>`). The tail grammar
+# was ORDERED (tags, then punctuation), so `</json>}` matched but `}</json>` did not —
+# the call went invisible and the turn spent THREE rounds re-emitting it.
+H_STRAY_FOOTER = ('<json>\n{"action":"batch","calls":[{"tool":"fs.read","args":'
+                  '{"path":"x"}}]}}\n</json>')
+check("I1 a wrapped action with a stray `}` before `</json>` still PARSES",
+      (A._extract_action(H_STRAY_FOOTER) or {}).get("action") == "batch",
+      A._extract_action(H_STRAY_FOOTER))
+check("I2 the classifier flags that shape as machine text",
+      A._looks_like_json_action(H_STRAY_FOOTER) is True)
+check("I3 the junk-tail guard still holds (garbage after the value is prose)",
+      A._extract_action('<json>{"action":"tool","tool":"fs.read","args":'
+                        '{"path":"x"}} garbage</json>') is None)
+
 print("\n---")
 print("v1450: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
