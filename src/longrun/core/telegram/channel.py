@@ -1923,18 +1923,44 @@ class _Live:
         _pump()
 
     def _send_or_edit_html(self, index, html_text, plain):
-        """Deliver one formatted piece; fall back to PLAIN text, never lose it."""
+        """Deliver one formatted piece; fall back to PLAIN text, never lose it.
+
+        2026-12-05 (operator: "in telegram no la vedo piu vedo il link li"): the
+        preview opt-in was DECIDED in `finish` (`self.preview`) and then lost here —
+        this method called `_client.send_message` directly, so `_notify`'s
+        `disable_preview=not preview` was never reached and every answer kept
+        Telegram's link-only rendering. `edit_message_text` has no preview switch at
+        all (Telegram refuses to re-render a link preview on edit), so a placeholder
+        that must carry one is DROPPED and the answer goes out fresh instead: the
+        operator asked for a picture, not an invisible edit.
+        """
+        want = bool(getattr(self, "preview", False))
         try:
             if index == 0 and self.message_id is not None:
-                _client.edit_message_text(self.chat_id, self.message_id, html_text,
-                                          parse_mode="HTML")
+                if want:
+                    # An edit can never turn on a link preview: send it fresh.
+                    try:
+                        _client.delete_message(self.chat_id, self.message_id)
+                    except Exception:  # noqa: BLE001 — then edit, better than silence
+                        _client.edit_message_text(self.chat_id, self.message_id,
+                                                  html_text, parse_mode="HTML")
+                        self.message_id = None
+                        return
+                    self.message_id = None
+                    _client.send_message(self.chat_id, html_text, parse_mode="HTML",
+                                         disable_preview=False)
+                else:
+                    _client.edit_message_text(self.chat_id, self.message_id, html_text,
+                                              parse_mode="HTML")
             else:
-                _client.send_message(self.chat_id, html_text, parse_mode="HTML")
+                _client.send_message(self.chat_id, html_text, parse_mode="HTML",
+                                     disable_preview=not want)
         except Exception as exc:  # noqa: BLE001 — a formatting failure must not drop the text
             # A silent fallback is how a missing reasoning block stayed invisible.
             log.warning("telegram: HTML send failed (%s), plain fallback", exc)
             try:
-                _client.send_message(self.chat_id, plain[: _max_chars()])
+                _client.send_message(self.chat_id, plain[: _max_chars()],
+                                     disable_preview=not want)
             except Exception:  # noqa: BLE001
                 log.warning("telegram: plain fallback ALSO failed", exc_info=True)
 
