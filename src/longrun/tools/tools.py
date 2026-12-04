@@ -337,6 +337,26 @@ def _shell(args, run_id):
     """
     action = str(args.get("action") or "run").strip().lower()
     sid = str(run_id or "")
+    # JAG-1602: which TERMINAL to act on. `sid` stays the SESSION/run id — it is
+    # what `_session_trust()` loads a record for, so it must never be repurposed
+    # as a shell key (a `locked` session would silently fall back to `standard`).
+    # `tkey` is only the shell key, and it may differ from `sid` when the operator
+    # opened an extra tab with the panel's "+".
+    tkey = sid
+    _term = str(args.get("terminal") or "").strip()
+    if _term and _term != sid:
+        # The tab keys the panel creates are `t_<sessionId>_<n>`. Accepting an
+        # arbitrary name would be a cross-session door: `/api/term/list` shows
+        # EVERY live shell in the process, so `terminal:"<other session>"` would
+        # run a command in someone else's shell. Only this caller's own tab
+        # namespace is reachable, and the answer says why when it is not.
+        if not _term.startswith("t_" + sid + "_"):
+            return {"ok": False, "error": (
+                "terminal %r is not one of this session's tabs: the accepted names "
+                "are the session's own shell, or the extra tabs the Terminal panel "
+                "opens ('+' -> t_<session>_<n>). Omit `terminal` to use the session "
+                "shell." % _term)}
+        tkey = _term
 
     # 2026-11-05: background job controls. `status` polls, `stop` terminates the
     # process group; neither executes a command, so neither is a second door
@@ -347,7 +367,7 @@ def _shell(args, run_id):
 
     if action in ("read", "tail", "history"):
         from longrun.tools import term
-        sh = term.peek(sid)
+        sh = term.peek(tkey)
         if not sh:
             return {"ok": True, "stdout": "", "terminal": True,
                     "note": "no terminal session for this session yet"}
@@ -359,7 +379,7 @@ def _shell(args, run_id):
                 "cwd": sh.cwd, "shell": sh.kind}
     if action in ("reset", "clear"):
         from longrun.tools import term
-        return {"ok": True, "reset": bool(term.reset(sid)), "terminal": True}
+        return {"ok": True, "reset": bool(term.reset(tkey)), "terminal": True}
 
     command = str(args.get("command", ""))
     if not command.strip():
@@ -407,7 +427,7 @@ def _shell(args, run_id):
     # P3 trust: a `locked` session must never touch the host terminal, even
     # when the global backend is `none` — it goes through the isolated sandbox.
     _trust = _session_trust(sid)
-    sh = None if _trust == "locked" else _shell_terminal(sid, cwd or os.getcwd())
+    sh = None if _trust == "locked" else _shell_terminal(tkey, cwd or os.getcwd())
     if sh is not None:
         # JAG-1: stream each output line to the UI as it arrives, so a running
         # `shell` card shows what the command prints instead of a blank
