@@ -26452,9 +26452,20 @@ function renderAnswerBubble(b) {
   b.classList.add("md-content");
   // 2026-12-04: the marker decides it for the WHOLE answer, computed before linkify
   // so the marker text itself is stripped from the rendered body.
+  // 2026-12-05 (operator: "l'ho vista solo per pochi secondi poi è sparita"):
+  // the marker used to be STRIPPED FROM dataset.raw, which is the bubble's own
+  // source of truth. The first render saw it, drew the picture and erased it; the
+  // next render (a streaming tick, a poll, a linkifyAll) re-read `dataset.raw`,
+  // found no marker, computed wantPreview = false, and `_inlineImages` — which
+  // removes `.chatimgs` on entry — took the picture back down. The answer is
+  // therefore built from a COPY with the marker removed: the stored text keeps
+  // asking for the preview for as long as the bubble lives, and the marker never
+  // reaches the screen.
   const wantPreview = _previewRequested(b.dataset.raw || "");
-  if (wantPreview) { b.dataset.raw = (b.dataset.raw || "").replace(PREVIEW_MARK_G, ""); }
-  b.innerHTML = mdToHtml(b.dataset.raw || "");
+  const body = wantPreview
+    ? (b.dataset.raw || "").replace(PREVIEW_MARK_G, "")
+    : (b.dataset.raw || "");
+  b.innerHTML = mdToHtml(body);
   decorateHtmlPreviews(b);
   // 2026-12-05 (operator: "non vedo l'immagine"): `marked` already turns a bare URL
   // into `<a href="…">`, and linkifyNodes REJECTS every text node under an `<a>` —
