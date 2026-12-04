@@ -1558,6 +1558,14 @@ def _looks_like_json_action(text):
     # real finish summary was discarded as "the turn ended before a final answer").
     # Mask first — backticks AND well-formed `'…'` spans (`textkit.quotation_ranges`).
     t = mask_quotations(t).strip()
+    # 2026-12-05 (session architect): the model wrote its legacy action TAG with NO
+    # JSON body and closed the message with it ("… <action>batch</action>"). No rule
+    # fired, so the bare tag was shipped as the turn's ANSWER — the chat showed machine
+    # text and the user got no reply (the turn looked "stuck"). `<action>NAME</action>`
+    # is the model's OWN call syntax (`_tagged_action`): with a body it parses, without
+    # one it is still a CALL ATTEMPT at the message's conclusion, never prose.
+    if re.search(r"<action>\s*[A-Za-z_.]+\s*</action\s*>\s*$", t, re.I):
+        return True
     if t.startswith(("{", "[")):
         return ('"action"' in t) or ('"tool"' in t) or ('"args"' in t)
     # 2026-12-01 (session architect): the classifier and the PARSER shared ONE brittle

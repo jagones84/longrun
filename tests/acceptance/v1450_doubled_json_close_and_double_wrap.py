@@ -207,6 +207,20 @@ _elapsed_ms = (_time.perf_counter() - _t0) * 1000.0
 check("J7 the tail scan is LINEAR: a 20k-item tail answers in well under 50 ms",
       _elapsed_ms < 50.0, "%.3f ms" % _elapsed_ms)
 
+# ── K · a BARE legacy action tag with NO body is machine text, not the answer ──
+# Session `architect` (2026-12-05): the model closed its turn with `… <action>batch</action>`
+# and NO JSON. No rule fired, so the bare tag was shipped as the ANSWER — the chat showed
+# machine text and the user got no reply (the turn looked "stuck"). A call tag at the
+# message's CONCLUSION is a call ATTEMPT whether or not its body arrived.
+BARE_TAG = "Il blocco è sul redirect `2>/dev/null`. Uso fs.read.\n\n<action>batch</action>"
+check("K1 a bare `<action>NAME</action>` with no JSON is machine text (a note, not the answer)",
+      A._looks_like_json_action(BARE_TAG) is True, A._looks_like_json_action(BARE_TAG))
+check("K2 a tag mentioned MID-sentence stays prose (only the CONCLUSION is a call)",
+      A._looks_like_json_action(
+          "The model wrote <action>batch</action> and then stopped.") is False)
+check("K3 a plain prose answer is untouched",
+      A._looks_like_json_action("Here is the result: the paper is applicable. 42.") is False)
+
 print("\n---")
 print("v1450: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
