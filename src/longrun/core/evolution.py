@@ -1136,6 +1136,12 @@ def prompt_section_text(sess=None, ws=None):
         "successful `merge{name}` call `abandon{name}` to delete the now-dead worktree and "
         "branch (its base tag stays as the record). Never abandon an UNMERGED experiment — "
         "the work would be lost. A branch list that only grows is a defect.",
+        "- AN OPEN EXPERIMENT IS A LOOSE END — integrate it, or say why not. A prune removes only "
+        "MERGED branches; the open ones must not be left to rot. `status` lists them — for each, "
+        "bring it in ONLY when it is VALUABLE, ALIGNED (`rebase{name}` replays with NO conflict) "
+        "and NOT SUPERSEDED (it does not replace a better change landed later — read the DIFF, not "
+        "the subject): `rebase{name}` → run the battery INSIDE its worktree → `merge{name}`. "
+        "Otherwise leave it and say why; never merge a discordant branch you cannot justify.",
         "- The strategy (small branches, one capability each, run the battery INSIDE the "
         "worktree, merge order, restart discipline) is the `self-evolve` skill — read it "
         "before a parallel cycle.",

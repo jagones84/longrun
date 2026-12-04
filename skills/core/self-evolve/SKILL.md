@@ -48,6 +48,11 @@ mess. The mechanics are the ONE tool `selfevolve` (never hand-run `git worktree`
   experiment's `path` and `ahead`/`behind` (`clean` covers the MAIN tree only); judge what
   exists and what is left to merge from the WORKING TREES, not the branch list alone. `merge`
   takes ONLY committed work — `commit` first, then merge.
+- **An OPEN experiment is a loose end — integrate it, or say why not.** A prune removes only
+  MERGED branches; the open ones must not be left to rot. `status` lists them — merge one ONLY
+  when it is VALUABLE, ALIGNED (`rebase{name}` replays with NO conflict) and NOT SUPERSEDED (it
+  does not replace a BETTER change landed later — read the DIFF, not the subject). Sequence:
+  `rebase{name}` → battery INSIDE the worktree → `merge{name}`. Otherwise leave it and say why.
 
 ## Boundaries (never cross)
 
