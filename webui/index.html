@@ -1618,6 +1618,14 @@
     width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%;
     font-size: 19px; justify-content: center; margin-right: 2px; }
   #composerBar .cb-right > #micBtn.rec { color: #fff; }
+  /* 2026-12-05 (operator: "se clicco sull'icona col sonoro non capisco se e accesa"):
+     the reply-voice toggle showed its state by TINTING THE ICON, which on a dark bar
+     is nearly invisible. It now uses the SAME filled pill the mic uses while it
+     records — one visual language for "this control is ON" — with no animation,
+     because it is a standing preference, not an activity. */
+  #composerBar .cb-right > #speakBtn.on { color: #fff; background: var(--acc);
+    border-color: transparent; }
+  #composerBar .cb-right > #speakBtn.on:hover { background: var(--acc); }
   /* JAG-424: the SAME button IS "stop" while the active session runs — a red square.
      This removes the separate stop control so the toolbar fits one row.
      EV-42 (operator, 2026-10-30): the toolbar keeps exactly ONE button. The
@@ -9497,7 +9505,9 @@ function _speakPaint() {
   const b = $("speakBtn");
   if (!b) return;
   b.setAttribute("aria-pressed", _speakOn ? "true" : "false");
-  b.style.color = _speakOn ? "var(--acc)" : "";
+  // A FILLED pill when ON — the same mark the mic uses while recording. Tinting the
+  // icon alone was invisible on a dark bar, so the operator could not tell the state.
+  b.classList.toggle("on", !!_speakOn);
   b.style.opacity = (_speakInfo && _speakInfo.enabled === false) ? ".45" : "";
   b.title = _speakOn
     ? "speaking replies aloud - click to stop"
@@ -9554,6 +9564,18 @@ if ($("speakBtn")) {
       try { document.querySelectorAll("audio.lr-tts").forEach((a) => a.pause()); } catch (e) {}
     }
     _speakPaint();
+    // Say it in words too: the colour alone was not enough to tell ON from OFF.
+    if (_speakOn) {
+      if (!_speakInfo || _speakInfo.enabled === false) {
+        who("ai", "🔇 reply voice is ON, but no voice is installed on the server" +
+            ((_speakInfo && _speakInfo.reason) ? " (" + _speakInfo.reason + ")" : "") +
+            " — the chat still works; put a voice pack in ~/.longrun/data/models.");
+      } else {
+        who("ai", "🔊 reply voice ON — the next answers will be spoken aloud" +
+            ((_speakInfo.voices && _speakInfo.voices.length) ?
+             " with " + _speakInfo.voices.length + " voice(s) available." : "."));
+      }
+    }
   };
   _speakPaint();
   _speakInit();
