@@ -17,8 +17,13 @@ that adds an OVERVIEW and findings grouped into FOCUS AREAS. Pinned here:
   * a capped number of findings (a model that over-reports is bounded);
   * a MODEL FAILURE is DATA: `ai_error` is set, `ok` stays True and the rule findings
     still answer — the panel never comes back empty on a model hiccup;
-  * an UNPARSEABLE answer (a flash reviewer sometimes stops mid-JSON) is retried ONCE
-    with a stricter nudge, and a SECOND miss stops with `ai_error` (no runaway retry);
+  * an UNPARSEABLE answer (an empty reasoning-only reply, or one cut off mid-JSON) is
+    retried ONCE with a stricter nudge, and a SECOND miss stops with `ai_error` (no
+    runaway retry);
+  * the reviewer call is given the router's FULL output ceiling (16000 tokens): the
+    `reviewer` tier is a reasoning model, and a smaller cap let it spend the whole
+    budget on reasoning and emit no JSON at all (measured 3/4 calls on a large
+    selection, 2026-12-04) — so the AI half silently vanished;
   * the JSON rule is `{"overview", "focus_areas":[{"name","findings":[...]}]}`;
   * `POST /api/git/review` is routed to `git_review_ai` and passes the SAME workspace
     fence; a `sha` is filtered to hex before git runs;
@@ -211,6 +216,24 @@ dbl = G.review_ai(WS, [c1, c2])
 check("review_ai: a SECOND unparseable answer STOPS with ai_error (no runaway retry)",
       _calls2["n"] == 2 and dbl.get("ai_error")
       and "parseable" in (dbl.get("ai_error") or ""), "calls=%d" % _calls2["n"])
+
+# --- 3c. the reviewer call gets full output HEADROOM ------------------------
+# A reasoning reviewer (glm-5.3-flash) spends its OUTPUT budget on reasoning; a
+# 6000 cap starved the JSON (measured 3/4 calls reasoning-only on a large
+# selection, 2026-12-04, so the AI half silently vanished). The call must be
+# given the router's full ceiling (16000) or the operator sees no AI findings.
+_seen = {}
+
+
+def _capture(*a, **k):
+    _seen.update(k)
+    return (json.dumps(FAKE), MODEL)
+
+
+IMP.single_shot = _capture
+G.review_ai(WS, [c1, c2])
+check("review_ai: the reviewer call gets full output HEADROOM (>=16000 tokens)",
+      int(_seen.get("max_tokens") or 0) >= 16000, "max_tokens=%s" % _seen.get("max_tokens"))
 
 # --- 4. the API handler and the fence ---------------------------------------
 IMP.single_shot = lambda *a, **k: (json.dumps(FAKE), MODEL)

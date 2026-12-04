@@ -664,9 +664,10 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180):
     AI row, its `focus` area — plus the model's `overview` and the `focus_areas`
     tree the panel groups by. `model` overrides the role pin (the panel shows the
     one used). A model failure is never fatal: the rule findings still answer,
-    with `ai_error` explaining the miss. An unparseable answer is retried ONCE
-    with a stricter nudge (a flash reviewer occasionally stops mid-JSON), so a
-    transient formatting miss does not read as "no AI findings".
+    with `ai_error` explaining the miss. The call is given the router's full
+    output ceiling so a reasoning reviewer cannot starve its own JSON, and an
+    unparseable answer is retried ONCE with a stricter nudge — so neither an
+    empty nor a transient formatting miss reads as "no AI findings".
     """
     base = review(repo, shas)
     if not base.get("ok"):
@@ -683,11 +684,16 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180):
     messages = [{"role": "system", "content": _REVIEW_SYSTEM},
                 {"role": "user", "content": _review_prompt(base, added, instructions)}]
     overview, areas, used, ai_error = "", [], "", ""
-    # A flash-tier reviewer occasionally stops mid-JSON (measured 1/4 on a
-    # ~600-line diff, 2026-12-04): its tail is unparseable, so the rule findings
-    # would silently stand alone and the operator sees "no AI findings". ONE
-    # retry with an explicit nudge recovers it; a second miss stays DATA
-    # (`ai_error`), never a hidden rerun loop.
+    # The `reviewer` tier is a REASONING model (glm-5.3-flash): on a large
+    # selection it spends its whole OUTPUT budget on reasoning and then emits no
+    # content — or a JSON cut off mid-token. Measured 2026-12-04 on the real
+    # 1376-line selection: with a 6000-token cap, 3/4 calls were reasoning-only
+    # (think 16–37k chars, answer ""), so the rule findings stood alone and the
+    # operator saw "no AI findings" / an `ai_error`. The cause is HEADROOM, not
+    # format: at the router's default ceiling (16000 = MAX_TOKENS) reasoning AND
+    # the JSON both fit and 4/4 parses at every size. The retry below stays as a
+    # safety net for a genuine provider miss; a second miss is DATA (`ai_error`),
+    # never a hidden rerun loop.
     _nudge = {"role": "user", "content":
               "Your previous reply was not valid JSON. Reply with ONLY the JSON "
               "object described in the system message — no prose, no code fences."}
@@ -695,7 +701,7 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180):
         try:
             msgs = messages + ([_nudge] if attempt else [])
             answer, used = improve.single_shot(msgs, model=model, role="reviewer",
-                                               timeout=timeout, max_tokens=6000)
+                                               timeout=timeout, max_tokens=16000)
         except Exception as exc:  # noqa: BLE001 — a model miss must not hide the rule findings
             ai_error = "%s: %s" % (type(exc).__name__, str(exc)[:200])
             overview, areas = "", []
