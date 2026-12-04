@@ -198,6 +198,19 @@ _LEGACY_SCHEMAS = {
                                     "session workspace); relative paths resolve "
                                     "against the session workspace, mirroring "
                                     "shell.rs implementation")},
+            # JAG-1602: WHICH shell to act on. Omitted (the normal case) = this
+            # session's own terminal, exactly as before. The operator can open
+            # extra shells as Terminal-panel tabs with the "+" button; those are
+            # keyed `t_<sessionId>_<n>` and this argument is how the agent runs
+            # in one of them. Only that namespace is accepted — `/api/term/list`
+            # shows every live shell in the process, so an unguarded name would
+            # be a door into ANOTHER session's shell.
+            "terminal": {"type": "string",
+                         "description": ("which shell to act on: omit for this "
+                                         "session's own terminal; pass one of the "
+                                         "operator's extra tab keys "
+                                         "('t_<session>_<n>', opened with the "
+                                         "Terminal panel's '+') to run there")},
         },
         # JAG-530: `command` IS required for action=run (the default), so it stays
         # declared — that is what makes the model supply it and what lets the
