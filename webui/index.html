@@ -26335,6 +26335,32 @@ function _previewRequested(text) {
   // advances lastIndex, so asking twice about the same text alternated true/false.
   return _previewAll || PREVIEW_MARK.test(String(text == null ? "" : text));
 }
+/* 2026-12-05: promote an ALREADY-LINKED image URL to a thumbnail.
+
+   `marked` emits `<a href="https://…/photo.jpeg?w=1200">https://…</a>` for a bare
+   URL, and `linkifyNodes` deliberately rejects every text node under an `<a>` (it
+   must not re-link an existing link). So the image branch of `linkifyNodes` — the
+   only place that minted `.imglink` for a URL — could never fire for a URL the
+   markdown layer had already linked, which is every URL in practice.
+
+   Runs ONLY when the answer asked for a preview, so the hyperlink default is
+   untouched: without the marker the `<a>` stays exactly what marked produced. */
+function _promoteLinkedImages(root) {
+  if (!root) return;
+  root.querySelectorAll("a[href]").forEach(a => {
+    if (a.classList.contains("imglink")) return;      // already promoted
+    if (a.closest("pre, code")) return;               // never inside a code block
+    const href = String(a.getAttribute("href") || "");
+    if (!/^https?:\/\//i.test(href)) return;          // local paths take the other door
+    if (!_isImage(href)) return;
+    a.classList.remove("filelink", "weblink");
+    a.classList.add("imglink");
+    a.dataset.u = href;
+    a.href = "#";
+    a.removeAttribute("target");
+    a.onclick = e => { e.preventDefault(); showImage(href); };
+  });
+}
 function _inlineImages(bubble) {
   if (!bubble) return;
   bubble.querySelectorAll(".chatimgs").forEach(e => e.remove());
@@ -26430,6 +26456,12 @@ function renderAnswerBubble(b) {
   if (wantPreview) { b.dataset.raw = (b.dataset.raw || "").replace(PREVIEW_MARK_G, ""); }
   b.innerHTML = mdToHtml(b.dataset.raw || "");
   decorateHtmlPreviews(b);
+  // 2026-12-05 (operator: "non vedo l'immagine"): `marked` already turns a bare URL
+  // into `<a href="…">`, and linkifyNodes REJECTS every text node under an `<a>` —
+  // so an image URL reached `_isImage` only when markdown left it as PLAIN text, which
+  // it never does. That is why a correct `_isImage` changed nothing on screen. The
+  // opt-in now also PROMOTES an already-linked URL to a thumbnail, before inlining.
+  if (wantPreview) _promoteLinkedImages(b);
   linkifyNodes(b, wantPreview);
   _inlineImages(b);
   _resolveCitations(b);   // 2026-11-16: [wN] markers become links to the hit
