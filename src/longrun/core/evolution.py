@@ -1110,7 +1110,10 @@ def prompt_section_text(sess=None, ws=None):
         head + "- **MODE: ON.** You may evolve the harness ITSELF. Two lanes, your choice: "
         "(a) the Matrix zone (`src/Matrix/`, additive tools/rules — safe, live); or (b) a "
         "real self-rewrite of `src/longrun/**` / `webui/**` — ONLY inside an isolated git "
-        "worktree, never in place.",
+        "worktree, never in place. The switch being ON IS the operator's authorization: when "
+        "a needed change lives in `src/longrun/**` or `webui/**`, START the `selfevolve` loop "
+        "YOURSELF — never ask the operator to unblock you and never report such a change as "
+        "blocked.",
         "- ONE tool, `selfevolve`. Loop: `status` → `create{name}` → edit the harness INSIDE "
         "the returned worktree path → run the tests there → `commit{name, summary, changes, "
         "why}` → `review{name}` → `merge{name}` (or `abandon{name}`). The main checkout stays "
