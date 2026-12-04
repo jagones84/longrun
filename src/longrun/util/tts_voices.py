@@ -147,17 +147,63 @@ def _pack(voice_id):
     return None
 
 
-def _build(voice_id):
+def guess_lang(text):
+    """A rough language guess — enough to PICK A VOICE, never to translate.
+
+    A Piper voice is monolingual: Italian text read by an English voice comes out with
+    English phonetics. With more than one voice installed we must not blindly use the
+    first one. This scores function words and accents; a wrong guess costs an accent,
+    never a broken reply.
+    """
+    t = (text or "").lower()
+    if not t.strip():
+        return ""
+    it = sum(t.count(w) for w in (
+        " il ", " la ", " che ", " di ", " non ", " per ", " una ", " sono ",
+        " questo ", " anche ", " cosa ", " come ", " con ", " mio ", " sei ",
+        # words an Italian speaker very often types WITHOUT the accent (v1607 D1
+        # failed on exactly this: no function words and no accents in the sample)
+        " perche ", " pero ", " gia ", " cosi ", " piu ", " puo ", " cioe ",
+        " citta ", " caffe ", " essere ", " ecco ", " ancora ", " sempre "))
+    en = sum(t.count(w) for w in (
+        " the ", " and ", " is ", " you ", " that ", " for ", " with ", " this ",
+        " have ", " what ", " are ", " of ", " to "))
+    if any(c in t for c in "\u00e0\u00e8\u00e9\u00ec\u00f2\u00f9"):
+        it += 2
+    if it == 0 and en == 0:
+        return ""
+    return "it" if it >= en else "en"
+
+
+def voices_for_lang(lang):
+    """Installed packs whose id carries that language tag."""
+    if not lang:
+        return []
+    tag = lang.lower()[:2]
+    out = []
+    for p in discover_packs():
+        # A pack id carries the locale as `it_IT` / `en_US`; lowercased that is `it_it`,
+        # so matching on ONE separator misses it (found live: Italian text was spoken
+        # by the English voice because `-it-` never matched `-it_it-`). Normalise every
+        # separator to `-` and look for the tag as a WHOLE segment.
+        low = p["id"].lower().replace("_", "-")
+        if low.startswith(tag + "-") or ("-" + tag + "-") in low:
+            out.append(p)
+    return out
+
+
+def _build(voice_id, text=""):
     """Construct an OfflineTts for a pack, or raise. Caller is guarded."""
     import sherpa_onnx
     p = _pack(voice_id)
     if p is None:
-        # No voice named: take the first pack that exists, so a fresh install with one
-        # voice needs no configuration at all.
+        # No voice named: prefer the one that SPEAKS THE TEXT'S LANGUAGE, then fall
+        # back to the first pack so a single-voice install still needs no configuration.
         packs = discover_packs()
         if not packs:
             raise RuntimeError("no voice pack installed")
-        p = packs[0]
+        same = voices_for_lang(guess_lang(text))
+        p = same[0] if same else packs[0]
     d = p["root"]
     tokens = os.path.join(d, "tokens.txt")
     espeak = os.path.join(d, "espeak-ng-data")
@@ -183,7 +229,7 @@ def synthesise(text, voice_id="", data_dir=""):
             return {"ok": False, "error": "nothing to speak"}
         out_dir = data_dir or os.path.expanduser("~/.longrun/data")
         os.makedirs(out_dir, exist_ok=True)
-        tts, p = _build(voice_id)
+        tts, p = _build(voice_id, text)
         audio = tts.generate(str(text))
         samples = getattr(audio, "samples", None)
         rate = int(getattr(audio, "sample_rate", 0) or 0)
