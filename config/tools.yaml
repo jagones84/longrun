@@ -121,6 +121,15 @@ runtime:
   # 0 windows the marker out (only crashes are resumed).
   restart_resume_window_secs: 60
   restart_resume_max: 10
+  # 2026-12-04: a restart kills EVERY running turn in EVERY session, so a caller
+  # must never guillotine another session's work (`Never kill an agent turn`).
+  # `harness.restart` / the Telegram `/restart` now DEFER the exit while a session
+  # OTHER than the requester has a turn in flight (core/restart.py). This is the
+  # bound: after this many seconds the restart forces anyway, so a stuck turn
+  # cannot block it forever. The requester's own turn is always excluded (a
+  # self-restart exits at once and its ticket resumes it). 0 = never defer (old
+  # behaviour). Env `LONGRUN_RESTART_IDLE_WAIT` overrides it (tests).
+  restart_idle_wait_secs: 1800
   # I-1: how many unexecutable replies in a row the harness RETRIES before it
   # switches strategy (one bounded self-check round, then plain prose) instead of
   # ending the turn. It is a safety valve, not a stop: the goal stays open and

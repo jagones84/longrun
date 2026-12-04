@@ -7,6 +7,14 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **A restart can no longer guillotine ANOTHER session's turn (v1610).** `harness.restart` and the
+  Telegram `/restart` used to `os._exit(0)` at once, killing every running turn in every session — on
+  2026-12-04 a parallel `telegram` merge-restart cut the architect's in-flight turn three times
+  (improvement ledger 23:15:22 / 23:22:28 / 23:27:15). `core/restart.schedule_restart` now writes its
+  durable ticket and DEFERS the exit while a session OTHER than the requester has a turn in flight,
+  up to `runtime.restart_idle_wait_secs` (the bound is a safety valve so a stuck turn cannot block a
+  restart forever; `0` restores the old immediate exit). The requester's OWN turn is excluded — a
+  self-restart still exits at once and its ticket resumes it. `v1610_restart_idle_safety` 10/10.
 - **The diff rail thumb no longer changes height while scrolling, and both sides show line numbers (v1449).**
   The thumb now sizes itself from the rendered viewport instead of the visible rows, so crossing a folded
   unchanged run cannot stretch or shrink it. Before/after line numbers follow their respective sides,

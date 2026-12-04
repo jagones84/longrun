@@ -15,6 +15,16 @@ case: the tool ran inside a turn), boot lets `inflight.recover` deliver the
 standard `[Harness restart]` continuation. The ticket path only spawns its own
 turn when there is no inflight record to recover.
 
+The exit is IDLE-SAFE (2026-12-04). A restart kills every running turn in every
+session, so a caller must never guillotine ANOTHER session's work: the operator's
+rule is `Never kill an agent turn` (AGENTS.md). Before exiting we read the durable
+in-flight set (`core/inflight.snapshot()`); when a session OTHER than the requester
+has a turn in flight the exit is DEFERRED until that set is empty (bounded by
+`runtime.restart_idle_wait_secs`), while the ticket is already durable. The
+requester's OWN turn is excluded: a self-restart still exits at once, and its
+ticket resumes it. Measured defect this fixes: a parallel `telegram` merge-restart
+killed the architect's in-flight turn three times (ledger 2026-12-04 23:15/23:22/23:27).
+
 Nothing here may break a turn: every write is best-effort.
 """
 import json
@@ -26,6 +36,13 @@ from longrun.util import fswrite
 from longrun.util.paths import DATA_DIR
 
 TICKET_NAME = "restart_ticket.json"
+
+#: How long a restart may wait for OTHER sessions to go idle before it forces
+#: (seconds). Env `LONGRUN_RESTART_IDLE_WAIT` wins, then
+#: `runtime.restart_idle_wait_secs`, then this. 0 = never defer (old behaviour).
+DEFAULT_IDLE_WAIT = 1800.0
+#: How often the deferred waiter re-reads the in-flight set.
+_POLL_SECS = 2.0
 
 
 def _ticket_path(data_dir=None):
@@ -50,10 +67,80 @@ def _ledger(kind, **fields):
         pass
 
 
+def _idle_wait_secs():
+    """Seconds a restart may wait for OTHER sessions before it forces."""
+    env = os.environ.get("LONGRUN_RESTART_IDLE_WAIT")
+    if env not in (None, ""):
+        try:
+            return max(0.0, float(env))
+        except (TypeError, ValueError):
+            pass
+    try:
+        from longrun.tools import registry
+        rt = (registry.load_config() or {}).get("runtime") or {}
+        return max(0.0, float(rt.get("restart_idle_wait_secs", DEFAULT_IDLE_WAIT)))
+    except Exception:  # noqa: BLE001
+        return float(DEFAULT_IDLE_WAIT)
+
+
+def _others_running(session_id):
+    """The sessions with a turn in flight NOW, minus the requester.
+
+    The requester's OWN turn may end (its ticket resumes it); another session's
+    turn is off-limits (`Never kill an agent turn`, AGENTS.md).
+    """
+    try:
+        from longrun.core import inflight
+        running = set((inflight.snapshot() or {}).keys())
+    except Exception:  # noqa: BLE001 — no reader is "nothing to wait for"
+        return set()
+    sid = str(session_id or "").strip()
+    if sid:
+        running.discard(sid)
+    return running
+
+
+def _arm_exit(delay=0.6):
+    """Exit the process after a short grace, so the caller's return can flush."""
+    def _go():
+        time.sleep(delay)
+        os._exit(0)
+    threading.Thread(target=_go, daemon=True).start()
+
+
+def _deferred_restart(path, sid, wait_secs):
+    """Wait for the other sessions to go idle, then exit (bounded by `wait_secs`).
+
+    The ticket is already durable; this only delays the exit, never cancels it.
+    """
+    deadline = time.time() + max(0.0, float(wait_secs or 0))
+    while time.time() < deadline:
+        if not _others_running(sid):
+            break
+        time.sleep(_POLL_SECS)
+    forced = bool(_others_running(sid))
+    # The ticket names the requester; if its turn already ENDED while we waited,
+    # clear the name so boot does not spawn a continuation turn nobody needs
+    # (`inflight.recover` still owns any turn the exit really interrupted).
+    try:
+        if sid:
+            from longrun.core import inflight
+            if sid not in (inflight.snapshot() or {}):
+                t = _read(path) or {}
+                if t.get("session_id"):
+                    t["session_id"] = ""
+                    fswrite.write_json(path, t)
+    except Exception:  # noqa: BLE001
+        pass
+    _ledger("harness.restart_executed", session=sid, forced=forced)
+    _arm_exit()
+
+
 def schedule_restart(session_id=None, reason="", data_dir=None, dry_run=False):
-    """Write a durable session continuation ticket and optionally restart."""
+    """Write a durable session continuation ticket and restart WHEN IT IS SAFE."""
+    sid = str(session_id or "").strip()
     ticket = {
-        "session_id": str(session_id or "").strip(),
+        "session_id": sid,
         "reason": str(reason or "Harness restart").strip()[:300],
         "ts": round(time.time(), 3),
     }
@@ -65,14 +152,22 @@ def schedule_restart(session_id=None, reason="", data_dir=None, dry_run=False):
     path = _ticket_path(data_dir)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     fswrite.write_json(path, ticket)
-    _ledger("harness.restart_scheduled", session=ticket["session_id"],
-            reason=ticket["reason"])
-    if not dry_run:
-        def _delayed_restart():
-            time.sleep(0.6)
-            os._exit(0)
-        threading.Thread(target=_delayed_restart, daemon=True).start()
-    return {"ok": True, "ticket": ticket, "dry_run": bool(dry_run)}
+    _ledger("harness.restart_scheduled", session=sid, reason=ticket["reason"])
+    if dry_run:
+        return {"ok": True, "ticket": ticket, "dry_run": True}
+    wait = _idle_wait_secs()
+    others = _others_running(sid) if wait > 0 else set()
+    if others:
+        # Another session is working: NEVER kill its turn. The ticket is durable,
+        # so the restart lands at the next idle moment (or when the bound elapses).
+        _ledger("harness.restart_deferred", session=sid, reason=ticket["reason"],
+                running=sorted(others), wait_secs=wait)
+        threading.Thread(target=_deferred_restart, args=(path, sid, wait),
+                         daemon=True).start()
+        return {"ok": True, "ticket": ticket, "dry_run": False,
+                "deferred": True, "running": sorted(others)}
+    _arm_exit()
+    return {"ok": True, "ticket": ticket, "dry_run": False}
 
 
 def consume_resume_ticket(data_dir=None):

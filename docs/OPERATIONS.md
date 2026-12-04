@@ -27,6 +27,14 @@ mandatory for every agent working in this repository.
    The `.env` path is repo-anchored so the command works from any directory (a relative `grep` would
    yield an empty token and a 401); if the service gets its token from an `EnvironmentFile` instead,
    substitute that as the source.
+   **The harness's OWN restart now enforces this in code** (`core/restart.schedule_restart`, 2026-12-04):
+   `harness.restart` / the Telegram `/restart` read the durable in-flight set and, when a session OTHER
+   than the requester has a turn in flight, write their ticket and DEFER the exit until that set is
+   empty — bounded by `runtime.restart_idle_wait_secs` (default 1800 s; a safety valve for a stuck turn;
+   `0` restores the old immediate exit). The requester's OWN turn is excluded, so a self-restart still
+   exits at once and its ticket resumes it. Before this, a parallel session's restart `os._exit(0)`d the
+   whole process and killed the architect's in-flight turn three times (ledger 2026-12-04 23:15/23:22/23:27);
+   `v1610_restart_idle_safety` pins the new behaviour.
 2. Never `kill`, `pkill`, `kill -9` or `systemctl stop` the service to make a change land.
    `systemctl --user restart longrun` is the only supported form, and only under rule 1.
 3. Announce it in the same message: what changed, why the restart, and that a turn was or was
