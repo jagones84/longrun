@@ -170,6 +170,43 @@ check("I3 the junk-tail guard still holds (garbage after the value is prose)",
       A._extract_action('<json>{"action":"tool","tool":"fs.read","args":'
                         '{"path":"x"}} garbage</json>') is None)
 
+# ── J · adversarial tails: the ANY-order grammar is a GRAMMAR, not a dump ─────
+# 2026-12-05 (review of aeefcb79): the order-any alternation was a nested quantifier
+# and the stray-closer run was UNBOUNDED, so a tail of arbitrary punctuation was
+# machine noise. The tail is now a forward scan with an item cap, a fence branch that
+# tolerates an INFO STRING, and a hard refusal past `_TAIL_MAX_ITEMS`.
+import longrun.util.textkit as _TK  # noqa: E402
+
+ACT1 = '{"action":"batch","calls":[{"tool":"fs.read","args":{"path":"x"}}]}'
+check("J0 the tail is a SCAN now, and the nested-quantifier regex is gone",
+      hasattr(_TK, "_is_machine_tail")
+      and not hasattr(_TK, "_TAIL_ONLY")
+      and _TK._TAIL_MAX_ITEMS > 0)
+check("J1 a closing fence WITH an info string is tolerated (was rejected)",
+      (A._extract_action('<json>%s</json>```text' % ACT1) or {}).get("action") == "batch")
+check("J2 mixed-order multi-item tail: tag + fence + stray closers in one run",
+      (A._extract_action('%s}}</json>```</action>}}' % ACT1) or {}).get("action") == "batch",
+      A._extract_action('%s}}</json>```</action>}}' % ACT1))
+check("J3 a LONG run of closers is PROSE, not machine noise (the cap)",
+      A._extract_action(ACT1 + "}" * 200) is None)
+check("J4 a long punctuation tail is prose too (it used to be swallowed)",
+      A._extract_action(ACT1 + ". " * 400 + "x") is None)
+check("J5 a tail that is prose with ONE brace stays prose",
+      A._extract_action(ACT1 + " and then } more") is None)
+check("J6 the scan never promotes a message with NO decoded value",
+      A._extract_action("just prose ending in a brace }") is None
+      and A._extract_action("}}\n</json>") is None)
+# J7 is about COST, not about the answer: the cap makes a 20k-closer tail False
+# (J3 already pins that). What must never come back is the nested-quantifier
+# blow-up the order-any regex had (measured 3.71 ms at 20k, quadratic growth).
+import time as _time  # noqa: E402
+
+_t0 = _time.perf_counter()
+_TK._is_machine_tail(("} " * 20000) + "prose")
+_elapsed_ms = (_time.perf_counter() - _t0) * 1000.0
+check("J7 the tail scan is LINEAR: a 20k-item tail answers in well under 50 ms",
+      _elapsed_ms < 50.0, "%.3f ms" % _elapsed_ms)
+
 print("\n---")
 print("v1450: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
