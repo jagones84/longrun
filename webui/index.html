@@ -3246,15 +3246,41 @@
   /* 2026-11-05: a MERGED form shares the card of a live picker (Settings ▸ Models ▸
      Re-ranker): separated by ONE divider, its controls sized alike, and one save on
      the right. The value the picker owns is not repeated here. */
-  #swMain .set-merged { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  /* the merged sheet is a SIBLING of the picker inside `.mx-v` (a flex row), so it
+     must claim a full line of its own — otherwise it shares the row with the select
+     and gets whatever width is left (the squeezed boxes the operator saw). */
+  #swMain .set-merged {
+    flex: 1 1 100%; margin-top: 10px; padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
   /* two columns: the five knobs read as a sheet instead of five stacked rows; a
      checkbox (the on/off of the whole stage) takes the full width. */
+  /* 2026-12-04 (operator: "non mi piace rerank model la grafica delle textboxes"):
+     a MERGED section lives inside the RIGHT column of a `.mx-row` (168px | 1fr), so
+     a two-column grid of the five re-ranker knobs had ~100px per field and every
+     input was squeezed into a sliver. The fields keep the full width of their own
+     column and wrap, each one a readable control: the sheet is a sheet because the
+     fields breathe, not because they are packed in two of them per line. */
   #swMain .set-merged .hrow {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px;
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 16px;
   }
-  #swMain .set-merged .hrow > div { flex: none; min-width: 0; }
-  #swMain .set-merged .hrow > div:has(input[type="checkbox"]) { grid-column: 1 / -1; }
-  #swMain .set-merged .hrow input[type="number"] { width: 96px; }
+  /* the label sits OVER its control, so a 200px field reads as a field and not as
+     a 90px input after a 110px caption. */
+  #swMain .set-merged .hrow > div {
+    flex: 1 1 220px; min-width: 180px; display: flex; flex-direction: column; gap: 3px;
+  }
+  #swMain .set-merged .hrow > div > label { display: flex; flex-direction: column; gap: 3px; }
+  #swMain .set-merged .hrow > div > label > span,
+  #swMain .set-merged .hrow > div > label:not(:has(input)) { font-size: 10.5px; }
+  #swMain .set-merged .hrow input:not([type="checkbox"]),
+  #swMain .set-merged .hrow select { width: 100%; box-sizing: border-box; }
+  /* a boolean is ONE short row (box + caption side by side); nothing to stretch. */
+  #swMain .set-merged .hrow > div:has(> label > input[type="checkbox"]) {
+    flex: 0 0 100%;
+  }
+  #swMain .set-merged .hrow > div:has(> label > input[type="checkbox"]) > label {
+    flex-direction: row; align-items: center; gap: 6px;
+  }
   #swMain .set-merged .set-owned { display: none; }
   #swMain .set-merged .set-foot {
     display: flex; align-items: center; justify-content: flex-end;
