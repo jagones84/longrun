@@ -311,8 +311,16 @@ def _iter_json_spans(text):
 #: followed), so `tail_json_spans` dropped it, `extract_action_json` returned None and
 #: the raw call was painted in the chat. A trailing run of STRAY closers is not prose:
 #: accept `}`/`]` after the value, the same way punctuation is accepted.
+#:
+#: 2026-12-05 (session architect): the drift COMBINED — a `<json>` wrapper AND the stray
+#: trailing brace, the brace BEFORE the footer (`…]}}\n</json>`). The tail grammar was
+#: ORDERED (closing tags, then punctuation), so `</json>}` matched but `}</json>` did
+#: not: the call went invisible and the turn spent THREE rounds re-emitting it. The tail
+#: items (closing tag / fence / stray closer+punctuation) are now accepted in ANY order
+#: and repetition.
 _TAIL_ONLY = re.compile(
-    r"^\s*(?:</\s*[A-Za-z_][\w.:-]*\s*>\s*)*(?:```[ \t]*)?[.,;:!?}\]]*\s*$", re.I)
+    r"^\s*(?:(?:</\s*[A-Za-z_][\w.:-]*\s*>\s*)|(?:```[ \t]*\s*)|(?:[.,;:!?}\]]\s*))*$",
+    re.I)
 
 
 def tail_json_spans(text):
