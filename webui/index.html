@@ -5027,8 +5027,8 @@
           <div id="modelMenu" hidden></div>
           </div>
           <button class="ghost" id="micBtn" title="voice input (Alt+X) — browser speech-to-text (Chrome/Edge; needs a microphone + permission); stops after 3s of silence" aria-label="voice input"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14.5a3.2 3.2 0 0 0 3.2-3.2V6.2a3.2 3.2 0 0 0-6.4 0v5.1A3.2 3.2 0 0 0 12 14.5Z"/><path d="M6.4 11.2a5.6 5.6 0 0 0 11.2 0"/><path d="M12 16.8V20"/></svg></button>
-          <button id="sendBtn" data-call="sendOrStop" title="send (Enter — Shift+Enter for a newline)" aria-label="send">↑</button>
-        </div>
+          <button class="ghost" id="speakBtn" type="button" title="speak every new reply aloud (uses a voice installed on the server; the chat works without one)" aria-label="speak replies aloud" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3l4 3.5V6L7 9.5H4Z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+          <button id="sendBtn" data-call="sendOrStop" title="send (Enter — Shift+Enter for a newline)" aria-label="send">↑</button>        </div>
       </div>
     </div>
     <div id="tabbar">
@@ -9486,6 +9486,79 @@ async function micToggle() {
 }
 $("micBtn").onclick = micToggle;
 
+/* 2026-12-05 (operator): speak the answer aloud, optionally. A toggle in the composer,
+   OFF by default, remembered per browser. The voice lives on the SERVER, so this needs
+   no Google service and no key. Every failure is silent: with no voice installed the
+   button greys out and the chat keeps working exactly as before. */
+let _speakOn = false;
+try { _speakOn = localStorage.getItem("lr.speakReplies") === "1"; } catch (e) {}
+let _speakInfo = null;
+function _speakPaint() {
+  const b = $("speakBtn");
+  if (!b) return;
+  b.setAttribute("aria-pressed", _speakOn ? "true" : "false");
+  b.style.color = _speakOn ? "var(--acc)" : "";
+  b.style.opacity = (_speakInfo && _speakInfo.enabled === false) ? ".45" : "";
+  b.title = _speakOn
+    ? "speaking replies aloud - click to stop"
+    : ("speak replies aloud" +
+       ((_speakInfo && _speakInfo.reason) ? " (" + _speakInfo.reason + ")" : ""));
+}
+async function _speakInit() {
+  try {
+    const qs = authQS() ? "?" + authQS() : "";
+    const r = await fetch("/api/voice/replies/voices" + qs);
+    _speakInfo = await r.json();
+  } catch (e) { _speakInfo = { enabled: false, reason: "voice layer unreachable" }; }
+  _speakPaint();
+}
+function _speakText(plain) {
+  if (!_speakOn || !plain) return;
+  if (!_speakInfo || _speakInfo.enabled === false) return;
+  const qs = authQS() ? "?" + authQS() : "";
+  fetch("/api/voice/replies/say" + qs, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: plain.slice(0, 4000), voice: "" }),
+  }).then((r) => r.json()).then((j) => {
+    if (!j || !j.ok || !j.file) return;
+    try {
+      const a = new Audio("/api/voice/audio/" + encodeURIComponent(j.file) +
+        (authQS() ? "?" + authQS() : ""));
+      a.className = "lr-tts";
+      a.play().catch(() => {});
+    } catch (e) {}
+  }).catch(() => {});
+}
+/* The text worth reading aloud: the last AI bubble, minus code blocks (a shell
+   snippet read out loud is noise) and minus the attribution header. */
+function _speakLastAnswer() {
+  if (!_speakOn) return;
+  let nodes = [];
+  try { nodes = $("log").querySelectorAll(".msg.ai .bubble"); } catch (e) { return; }
+  if (!nodes.length) return;
+  const last = nodes[nodes.length - 1];
+  let txt = "";
+  try {
+    const clone = last.cloneNode(true);
+    clone.querySelectorAll("pre, code, .toolcard, .tcwhy, table").forEach((n) => n.remove());
+    txt = (clone.textContent || "").replace(/\s+/g, " ").trim();
+  } catch (e) { return; }
+  if (txt.length > 20) _speakText(txt);
+}
+if ($("speakBtn")) {
+  $("speakBtn").onclick = () => {
+    _speakOn = !_speakOn;
+    try { localStorage.setItem("lr.speakReplies", _speakOn ? "1" : "0"); } catch (e) {}
+    if (!_speakOn) {
+      try { document.querySelectorAll("audio.lr-tts").forEach((a) => a.pause()); } catch (e) {}
+    }
+    _speakPaint();
+  };
+  _speakPaint();
+  _speakInit();
+}
+
 /* JAG-283: attachments must be CLICKABLE in the chat — a file opens in the editor,
    an image in the image window, a skill/text is a note. The chips keep the real
    path, and the path also stays in the transcript so a reload re-linkifies it. */
@@ -9962,7 +10035,7 @@ async function send(text, display, atts) {
       const _last = _bubs[_bubs.length - 1];
       if (_t && _last && _last.textContent.indexOf(_t) >= 0) return;
       who("user", "🎯 steer: " + _t); });
-    es.addEventListener("done", () => end(true, true));
+    es.addEventListener("done", () => { _speakLastAnswer(); end(true, true); });
     // JAG-431r4b: the terminal `event: error` frame (a turn that crashed server-side)
     // carried the error text but the handler just closed the stream — the turn looked
     // SILENT until a manual reload. Render the payload; a bare reconnect `error` has

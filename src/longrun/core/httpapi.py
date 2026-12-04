@@ -3440,6 +3440,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, eval_list_tasks())
         if path == "/api/voice/status":
             return self._send(200, voice_status())
+        # 2026-12-05: the reply-voice catalogue is a READ, so it belongs in the GET
+        # block. It was declared only under POST and the browser got
+        # {"error": "not found"} — found by BOOTING the server, not by reading a diff.
+        if path == "/api/voice/replies/voices":
+            from longrun.util import tts_voices as _tv
+            return self._send(200, _tv.list_voices())
         if path.startswith("/api/voice/audio/"):
             fname = path.split("/")[-1]
             if not fname.startswith("tts-") or not fname.endswith(".wav") \
@@ -4038,6 +4044,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, voice_stt(body.get("text") or body.get("path")))
         if path == "/api/voice/tts":
             return self._send(200, voice_tts(body.get("text", "")))
+        # 2026-12-05: the reply-voice layer. Every branch answers 200 with a dict, even
+        # when nothing is installed: the chat must never fail because voice is missing.
+        if path == "/api/voice/replies/voices":
+            from longrun.util import tts_voices as _tv
+            return self._send(200, _tv.list_voices())
+        if path == "/api/voice/replies/say":
+            from longrun.util import tts_voices as _tv
+            return self._send(200, _tv.synthesise(
+                body.get("text", ""), body.get("voice", ""), DATA_DIR))
         if path.startswith("/api/telegram/"):
             # 2026-11-28: operator-only channel control (the bearer proves the operator;
             # a session/run body is refused nowhere special because these are not tool
