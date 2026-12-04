@@ -30,8 +30,10 @@ import json
 import logging
 import os
 import re
+import tempfile
 import threading
 import time
+import urllib.request
 
 from longrun.core.telegram import binding, client, slash
 
@@ -2336,18 +2338,86 @@ _PREVIEW_MARK = re.compile(r"\[\[\s*(?:img|image|preview|anteprima)\s*\]\]", re.
 _IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff")
 
 
-def _send_local_images(chat_id, text):
-    """Upload every LOCAL image path in `text` as a photo (Telegram cannot fetch it).
+def _image_urls(text):
+    """Every http(s) URL in `text` whose PATH ends in an image extension.
 
-    Only the types `/api/fs/raw` would show inline are uploaded, so the bot cannot be
-    turned into a door for `text/html` or an SVG script container. A path that does
-    not exist, is too big, or is not an image is skipped in silence: the link in the
-    message is still there and remains the honest answer.
+    2026-12-05 (operator: "ora la vedo nella webui ma in telegram no vedo il link"):
+    a URL is not a local path, so `_send_local_images` used to skip it and Telegram
+    was left to its own link-preview scraper — which needs `disable_preview=False`
+    AND a page whose Open-Graph metadata it likes, so a bare CDN image (a resize
+    query, no HTML) often produced nothing at all. Downloading it ourselves and
+    sending the BYTES makes the two surfaces agree, because the same picture is then
+    what WebUI draws.
+
+    The extension test runs on the URL's PATH (query and fragment stripped), matching
+    `_isImage` in the SPA: `photo.jpeg?w=1200` is an image, `page?file=a.jpg` is not.
+    """
+    out = []
+    # Take the URL WHOLE, then judge it. Putting the extension INSIDE the regex was
+    # measured wrong: `…jpeg?auto=compress&w=1200` matched only up to `&w`, because
+    # the pattern needed an extension at the END of the match and the engine
+    # backtracked into the query string. One rule, applied to the path afterwards.
+    for raw in re.findall(r"https?://[^\s<>\"']+", text, re.I):
+        url = raw.strip().rstrip(".,;:)")
+        path = url.split("#")[0].split("?")[0].lower()
+        if path.endswith(_IMG_EXT):
+            out.append(url)
+    return out
+
+
+def _fetch_image(url, max_bytes=50 * 1024 * 1024):
+    """Download ONE image URL to a temp file; None when it is not a usable image.
+
+    Deliberately literal: no proxy, no size header trusted, and the CONTENT is
+    checked (the first bytes must look like an image) because the extension in the
+    URL is a claim. Anything else returns None and the link stays a link — a failed
+    preview must never cost the message.
+    """
+    try:
+        req = urllib.request.Request(str(url), headers={"User-Agent": "longrun/1.0"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            ctype = str(resp.headers.get("Content-Type") or "").lower()
+            if ctype and not ctype.startswith("image/"):
+                return None
+            data = resp.read(max_bytes + 1)
+    except Exception:  # noqa: BLE001 — an unreachable preview is not an error
+        return None
+    if not data or len(data) > max_bytes:
+        return None
+    # Sniff the magic bytes: a 200 with an HTML error page must not become a photo.
+    head = data[:16]
+    if not (head.startswith(b"\x89PNG") or head.startswith(b"\xff\xd8")
+            or head.startswith(b"GIF8") or head.startswith(b"RIFF")
+            or head.startswith(b"BM") or head.startswith(b"II*\x00")
+            or head.startswith(b"MM\x00*")):
+        return None
+    suffix = ".png" if head.startswith(b"\x89PNG") else (
+        ".jpg" if head.startswith(b"\xff\xd8") else ".img")
+    try:
+        fd, tmp = tempfile.mkstemp(prefix="tgimg-", suffix=suffix)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        return tmp
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _send_local_images(chat_id, text):
+    """Upload every image the answer points at as a REAL photo.
+
+    Two doors, one result: a LOCAL path is uploaded from disk, an http(s) URL is
+    DOWNLOADED first and then uploaded. Only the types `/api/fs/raw` would show inline
+    travel, so the bot cannot be turned into a door for `text/html` or an SVG script
+    container. A path that does not exist, is too big, is not an image, or a URL that
+    does not answer with image bytes is skipped in silence: the link in the message is
+    still there and remains the honest answer.
     """
     if _client is None:
         return
     for raw in re.findall(r"[^\s<>\"']+%s" % "|".join(_IMG_EXT), text, re.I):
         path = raw.strip().rstrip(".,;:)")
+        if path.startswith(("http://", "https://")):
+            continue                      # URLs take the _image_urls door below
         try:
             if not os.path.isfile(path) or os.path.getsize(path) > 50 * 1024 * 1024:
                 continue
@@ -2357,6 +2427,19 @@ def _send_local_images(chat_id, text):
             _client.send_photo(chat_id, path, caption=os.path.basename(path))
         except Exception:  # noqa: BLE001 — one photo must not stop the rest
             continue
+    for url in _image_urls(text):
+        tmp = _fetch_image(url)
+        if not tmp:
+            continue
+        try:
+            _client.send_photo(chat_id, tmp, caption=os.path.basename(url.split("?")[0]))
+        except Exception:  # noqa: BLE001 — one photo must not stop the rest
+            continue
+        finally:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def _answer_callback(cq_id, text):
