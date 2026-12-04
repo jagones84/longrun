@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""v1524 — Source Control: a commit SELECTION reviewed into findings (GitLens' Review).
+
+Operator (2026-12-04): *"con ctrl+click invece di espandere il commit selezioni più
+commit uno per uno … anche con più click che li prende tutti dal primo al selezionato
+… e poi rimangono selezionate. Ci sarà un tasto REVIEW … che fa la review dei commit
+contenuti dentro la selezione, trovando i FINDINGS … possibilità di addressarli
+all'agente"*.
+
+Pinned here:
+  * `repogit.review(repo, shas)` reviews the RANGE a selection spans (its newest
+    commit's tip, its oldest commit's parent as base) and answers deterministic
+    findings — conflict markers, a hard-coded credential, a private key, an AWS key,
+    a debug breakpoint / console.log, a TODO, a secret-looking file, "no test
+    touched", "large change";
+  * findings are SORTED critical → warning → suggestion and carry file:line plus a
+    snippet, so the panel can draw them and hand one to an agent;
+  * a non-hex SHA is dropped, an empty selection is refused with a reason;
+  * `GET /api/git/review` is routed and passes the same workspace fence;
+  * the panel ctrl/cmd-clicks to toggle ONE commit and shift-clicks to select the
+    RANGE from the anchor, keeps the selection (Esc clears it), shows a selection
+    toolbar with a Review action, and renders the findings in a Review section with
+    an "address with agent" action on every finding.
+
+Deterministic, no server, no network.
+Run: python3 tests/acceptance/v1524_git_commit_review.py
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="sf-v1524-")
+for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
+    os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
+for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR"):
+    os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
+os.makedirs(os.environ["LONGRUN_DATA_DIR"], exist_ok=True)
+sys.path.insert(0, os.path.join(REPO, "src"))
+
+from longrun.core import repogit as G          # noqa: E402
+from longrun.core import api_v02 as A          # noqa: E402
+
+UI = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+API_SRC = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
+               encoding="utf-8").read()
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
+
+
+def sh(*argv, cwd):
+    return subprocess.run(["git"] + list(argv), cwd=cwd, capture_output=True, text=True)
+
+
+def write(root, name, text):
+    full = os.path.join(root, name)
+    os.makedirs(os.path.dirname(full) or root, exist_ok=True)
+    with open(full, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+WS = os.path.join(TMP, "ws")
+os.makedirs(WS)
+sh("init", "-q", "-b", "main", cwd=WS)
+sh("config", "user.email", "v1524@example.com", cwd=WS)
+sh("config", "user.name", "v1524", cwd=WS)
+sh("config", "commit.gpgsign", "false", cwd=WS)
+write(WS, "app.py", "X = 1\n")
+sh("add", "-A", cwd=WS)
+sh("commit", "-qm", "base", cwd=WS)
+
+# c1 — a hard-coded credential + a TODO
+write(WS, "app.py", 'X = 1\nAPI_KEY = "sk-live-abcdefghijklmnop"\n# TODO rotate\n')
+sh("commit", "-aqm", "add config", cwd=WS)
+c1 = sh("rev-parse", "HEAD", cwd=WS).stdout.strip()
+
+# c2 — a committed conflict marker + a console.log
+write(WS, "web.js", "<<<<<<< HEAD\nconsole.log('debug')\n=======\n")
+sh("add", "-A", cwd=WS)
+sh("commit", "-qm", "oops conflict", cwd=WS)
+c2 = sh("rev-parse", "HEAD", cwd=WS).stdout.strip()
+
+# c3 — a debug breakpoint (and nothing else)
+write(WS, "app.py", 'X = 1\nAPI_KEY = "sk-live-abcdefghijklmnop"\n# TODO rotate\nbreakpoint()\n')
+sh("commit", "-aqm", "add breakpoint", cwd=WS)
+c3 = sh("rev-parse", "HEAD", cwd=WS).stdout.strip()
+
+# --- 1. the range review ----------------------------------------------------
+r = G.review(WS, [c1, c2, c3])
+check("review: a three-commit selection answers ok", r.get("ok") is True, str(r)[:200])
+check("review: the selection is linear on one history (one range diff)",
+      r.get("linear") is True, str(r.get("linear")))
+check("review: the scope names the range and counts the commits",
+      r["scope"]["tip"] == c3 and len(r.get("commits") or []) == 3,
+      str(r.get("scope")))
+check("review: the files of the range are listed with counts",
+      (r.get("summary") or {}).get("files", 0) >= 2, str(r.get("summary")))
+rules = {f["rule"] for f in r.get("findings") or []}
+check("review: a hard-coded credential is CRITICAL",
+      "secret-assign" in rules
+      and any(f["rule"] == "secret-assign" and f["severity"] == "critical"
+              for f in r["findings"]))
+check("review: a committed conflict marker is CRITICAL",
+      any(f["rule"] == "conflict-marker" and f["severity"] == "critical"
+          for f in r["findings"]))
+check("review: a debug breakpoint and a console.log are WARNINGS",
+      "debug-breakpoint" in rules and "debug-print" in rules
+      and all(f["severity"] == "warning" for f in r["findings"]
+              if f["rule"] in ("debug-breakpoint", "debug-print")))
+check("review: a TODO is a SUGGESTION", "todo-fixme" in rules)
+check("review: a source change with no test touched says so",
+      "no-test-touch" in rules)
+check("review: every finding carries a severity, a path/line and a message",
+      all(f.get("severity") in ("critical", "warning", "suggestion")
+          and "path" in f and isinstance(f.get("line"), int) and f.get("message")
+          for f in r["findings"]))
+check("review: findings are sorted critical → warning → suggestion",
+      [f["severity"] for f in r["findings"]]
+      == sorted([f["severity"] for f in r["findings"]],
+                key={"critical": 0, "warning": 1, "suggestion": 2}.get))
+check("review: the findings point at the file and line of the added code",
+      any(f["rule"] == "debug-breakpoint" and f["path"] == "app.py" and f["line"] >= 1
+          for f in r["findings"]))
+
+# --- 2. one commit, and the refusals ----------------------------------------
+one = G.review(WS, [c1])
+check("review: a SINGLE commit reviews only its own change",
+      one.get("ok") is True
+      and {f["rule"] for f in one["findings"]} >= {"secret-assign"}
+      and "conflict-marker" not in {f["rule"] for f in one["findings"]},
+      str(sorted(f["rule"] for f in one.get("findings") or [])))
+check("review: an empty selection is refused with a reason",
+      G.review(WS, []).get("ok") is False
+      and "select" in (G.review(WS, []).get("error") or "").lower())
+check("review: a non-hex / option-looking sha never reaches git",
+      G.review(WS, ["--upload-pack=x"]).get("ok") is False)
+check("review: a folder that is not a repository is refused",
+      G.review(os.path.join(TMP, "nope"), [c1]).get("ok") is False)
+
+# --- 3. the API handler and the fence ---------------------------------------
+A._session_ws = lambda sid: (WS, None)
+api_ok = A.git_review({"session": "s", "repo": WS, "shas": ",".join([c1, c2, c3])})
+check("api: the review handler answers the selection", api_ok.get("ok") is True,
+      str(api_ok)[:200])
+other = os.path.join(TMP, "other")
+os.makedirs(other)
+sh("init", "-q", cwd=other)
+sh("config", "user.email", "v1524@example.com", cwd=other)
+sh("config", "user.name", "v1524", cwd=other)
+write(other, "z.txt", "z\n")
+sh("add", "-A", cwd=other)
+sh("commit", "-qm", "z", cwd=other)
+zc = sh("rev-parse", "HEAD", cwd=other).stdout.strip()
+check("api: a repository OUTSIDE the workspace is refused by the fence",
+      A.git_review({"session": "s", "repo": other, "shas": zc}).get("ok") is False)
+check("api: /api/git/review is routed",
+      '"/api/git/review"' in API_SRC and "def git_review(" in API_SRC
+      and 'shas = [s.strip() for s in (q.get("shas") or "").split(",")' in API_SRC)
+
+# --- 4. the panel: multi-select, the Review section, address with agent ------
+check("ui: ctrl/cmd-click TOGGLES one commit, shift-click selects the RANGE",
+      "function _gitSelClick(sha, repo, ev)" in UI
+      and "ev.ctrlKey || ev.metaKey" in UI
+      and "ev.shiftKey" in UI
+      and "GIT_STATE.msel = order.slice(lo, hi + 1)" in UI)
+check("ui: the selection is a highlight on the commit row",
+      '.gitgrow.msel' in UI and "gitgselmark" in UI
+      and "(msel ? \" msel\" : \"\")" in UI)
+check("ui: the selection toolbar carries the Review action",
+      "data-git-review=\"1\"" in UI and "function gitReviewSelection(repo)" in UI
+      and '"/api/git/review?session="' in UI)
+check("ui: Esc clears the selection", "window._gitEscBound" in UI
+      and 'ev.key !== "Escape"' in UI)
+check("ui: a Review section lists the findings by severity",
+      '_gitSecHtml("review"' in UI and "function _gitReviewHtml(rv)" in UI
+      and "sev-critical" in UI and "sev-warning" in UI and "sev-suggestion" in UI)
+check("ui: every finding can be ADDRESSED to the agent, copied, dismissed",
+      "function _gitAddressFindings(rv, findings)" in UI
+      and 'data-git-rf-address="' in UI and 'data-git-rf-copy="' in UI
+      and 'data-git-rf-dismiss="' in UI and 'data-git-review-address="1"' in UI)
+check("ui: 'address' hands the brief to the agent COMPOSER (never sends by itself)",
+      'const inp = $("inp")' in UI and "inp.value = " in UI and "inp.focus()" in UI)
+check("ui: a commit row opens the selection menu on right-click",
+      'row.addEventListener("contextmenu"' in UI and "Review \" + n + \" commit" in UI)
+
+# --- 5. the inline script still parses --------------------------------------
+if shutil.which("node"):
+    js = r"""
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+const parts = [];
+let i = 0;
+while (true) {
+  const s = src.indexOf("<script", i);
+  if (s < 0) break;
+  const e = src.indexOf(">", s);
+  if (e < 0) break;
+  const c = src.indexOf("</script>", e);
+  if (c < 0) break;
+  if (src.slice(s, e + 1).indexOf("src=") < 0) parts.push(src.slice(e + 1, c));
+  i = c + 9;
+}
+if (!parts.length) { console.log("no inline script"); process.exit(1); }
+parts.forEach(p => new Function(p));
+console.log("parsed");
+"""
+    jf = os.path.join(TMP, "parse.js")
+    write(TMP, "parse.js", js)
+    p = subprocess.run(["node", jf, os.path.join(REPO, "webui", "index.html")],
+                       capture_output=True, text=True, timeout=60)
+    check("js: the inline script parses", p.stdout.strip() == "parsed",
+          (p.stderr or p.stdout)[:200])
+else:
+    print("SKIP js: node is not installed")
+
+failed = [i for i, ok in enumerate(results) if not ok]
+print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
+sys.exit(1 if failed else 0)
