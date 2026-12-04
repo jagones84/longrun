@@ -3193,6 +3193,31 @@
     #swMain .mx-row { grid-template-columns: 1fr; gap: 3px; }
     #swMain .mx-k { font-size: 10.5px; color: var(--dim); letter-spacing: .04em; }
   }
+  /* 2026-12-05 (operator: "la grafica delle textboxes... quanto fa schifo"): a
+     generated config field is a LABEL OVER ITS CONTROL. It used to be an inline
+     `flex:1 1 240px` wrapper whose <label> and <input> shared one baseline inside
+     a `.hrow` that CENTRES its items — so a row of numeric knobs came out ragged:
+     inputs of unequal width, labels touching the box before them, and the picker's
+     `u-w100` pushed the "test" button onto a line of its own. */
+  #swMain .set-f { flex: 1 1 200px; min-width: 150px; display: flex;
+    flex-direction: column; gap: 3px; }
+  #swMain .set-f.wide { flex: 1 1 100%; }
+  #swMain .set-f > label { display: flex; flex-direction: column; gap: 3px;
+    font-size: 10.5px; color: var(--dim); letter-spacing: .02em; }
+  #swMain .set-f label > .inp,
+  #swMain .set-f label > input,
+  #swMain .set-f label > select { width: 100%; box-sizing: border-box; }
+  #swMain .set-f > .remaining { font-size: 10.5px; }
+  /* a generated form INSIDE a table row: it spans the row and lays its own grid,
+     starting from the top so a tall textarea never drags its neighbour down */
+  #swMain .mx-v > .setFormsHost { flex: 1 1 100%; min-width: 0; }
+  #swMain .mx-v .set-merged { display: block; }
+  #swMain .mx-v .hrow { display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px 16px; align-items: start; }
+  #swMain .mx-v .set-foot { justify-content: flex-start; margin-top: 6px; }
+  /* a picker that shares its line with a button must not claim the whole width */
+  #swMain .mx-v .u-df > select.inp { flex: 1 1 auto; width: auto; min-width: 0; }
   #swMain .rt-grid { display: grid; width: 100%;
     grid-template-columns: 96px minmax(0, 1.7fr) minmax(0, .9fr) minmax(0, 1.7fr);
     gap: 6px 8px; align-items: center; }
@@ -12818,10 +12843,10 @@ function _setRoutingFields(box, sec) {
 }
 function _setFieldEl(f, val) {
   const wrap = document.createElement("div");
-  wrap.style.cssText = "flex:1 1 240px;min-width:200px";
+  wrap.className = "set-f";
   // v656: a field can declare itself full-width (`wide`) so it does not leave a
   // half-empty row next to a textarea-sized neighbour.
-  if (f.wide) wrap.style.flex = "1 1 100%";
+  if (f.wide) wrap.classList.add("wide");
   const tip = f.help ? ' title="' + esc(f.help) + '"' : "";
   const dp = ' data-path="' + esc(f.path) + '"';
   if (f.owned) {
@@ -12829,8 +12854,7 @@ function _setFieldEl(f, val) {
     // re-ranker picker writes `rerank.yaml model` — renders as a pointer, never
     // as a second input, and stays out of this form's save payload (see
     // _setSectionValues). ONE writer per value.
-    wrap.style.flex = "1 1 100%";
-    wrap.className = "set-owned";
+    wrap.className = "set-owned wide";
     wrap.setAttribute("data-path", f.path);
     wrap.setAttribute("data-owned", "1");
     wrap.title = f.help || "written by another control on this panel";
@@ -12839,7 +12863,7 @@ function _setFieldEl(f, val) {
     return wrap;
   }
   if (f.type === "rows") {
-    wrap.style.flex = "1 1 100%";
+    wrap.classList.add("wide");
     const head = document.createElement("div");
     head.className = "remaining"; head.style.marginBottom = "4px";
     head.textContent = f.label + (f.help ? " — " + f.help : "");
