@@ -259,12 +259,13 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     if not primary:
         primary = default_model()
     # v1527: gated semantic answer cache (OFF by default via `answer_cache.enabled`).
-    # A hit replays a stored answer + reasoning instead of paying the provider again;
-    # it is refused for a tool-calling turn or a tainted context (`answer_cache.eligible`).
+    # A hit replays a stored FINAL answer + reasoning instead of paying the provider
+    # again; a tool CALL is never cached, and a tainted context is refused
+    # (`answer_cache.eligible` / `put`).
     try:
         from longrun.model import answer_cache
         if answer_cache.eligible(messages, tools):
-            _hit = answer_cache.get(messages, primary)
+            _hit = answer_cache.get(messages, primary, tools)
             if _hit:
                 if on_delta:
                     try:
@@ -348,7 +349,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
                 try:
                     from longrun.model import answer_cache
                     if answer_cache.eligible(messages, tools):
-                        answer_cache.put(messages, alias, answer, think)
+                        answer_cache.put(messages, alias, answer, think, tools)
                 except Exception:  # noqa: BLE001
                     pass
                 return answer, think, alias

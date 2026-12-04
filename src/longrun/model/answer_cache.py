@@ -6,10 +6,10 @@ Source: the `@aish_reganti` optimization layer (S-2026-12-04-005), arXiv:2601.06
 bypassing 4,023 LLM calls). A model call whose prompt repeats may reuse a stored
 answer instead of paying the provider again.
 
-It is safe only when the answer cannot depend on a live tool result or an
-approval-gated action and the context is not tainted — an answer influenced by
-untrusted content must never be replayed into a later turn. Those cases are
-REFUSED here (fail-closed), and the whole cache is inert unless
+What makes a replay safe is the KIND of the answer, not the absence of tools: a
+plain FINAL answer may be reused, a tool CALL must never be (the tool lane would
+run it a second time), and an answer influenced by untrusted content must never be
+— so a tainted context is REFUSED (fail-closed). The whole cache is inert unless
 `answer_cache.enabled` is set in `config/tools.yaml` (default `false`).
 
 It reuses the taint probe the harness already owns
@@ -61,21 +61,63 @@ def _tainted(messages):
         return True
 
 
+def _is_action(answer):
+    """True when the text is a harness ACTION envelope (a tool call, a batch, a
+    finish) — such an answer must NEVER be replayed, or the tool lane would run the
+    call a second time. A plain final answer is not an action.
+
+    The native-tool path appends the synthesised action as the LAST line
+    (`rllm._flush_native_calls`); the text path makes the whole message the action.
+    """
+    text = str(answer or "").strip()
+    if not text:
+        return False
+    cands = [text]
+    lines = text.splitlines()
+    if lines and lines[-1].strip() != text:
+        cands.append(lines[-1].strip())
+    for cand in cands:
+        if cand.startswith("{"):
+            try:
+                obj = json.loads(cand)
+            except (ValueError, TypeError):
+                continue
+            if isinstance(obj, dict) and obj.get("action"):
+                return True
+    return False
+
+
 def eligible(messages, tools=None):
-    """Whether a model call may read or write the cache at all."""
+    """Whether a model call may READ or WRITE the cache at all.
+
+    A tool-carrying turn is ELIGIBLE: what makes a replay safe is not the absence of
+    tools but the KIND of the answer — a final answer is cacheable, a tool CALL is
+    not (`_is_action`, enforced in `put`). A tainted context is always refused
+    (fail-closed).
+    """
     if not enabled():
         return False
-    if tools:
-        return False  # a tool-calling turn must really run — never replay it
     if not messages:
         return False
     return not _tainted(messages)
 
 
-def key(messages, model):
-    """A stable key over the request + the model. None when not serialisable."""
+def _tools_digest(tools):
+    """A short digest of the offered tool set, so one tool set's answer is never
+    served for another."""
+    if not tools:
+        return ""
     try:
-        payload = json.dumps({"m": messages, "model": model},
+        payload = json.dumps(tools, ensure_ascii=False, sort_keys=True)
+    except (TypeError, ValueError):
+        return "tools"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def key(messages, model, tools=None):
+    """A stable key over the request + the model + the offered tools."""
+    try:
+        payload = json.dumps({"m": messages, "model": model, "t": _tools_digest(tools)},
                              ensure_ascii=False, sort_keys=True)
     except (TypeError, ValueError):
         return None
@@ -98,11 +140,11 @@ def _save(store):
         pass
 
 
-def get(messages, model):
+def get(messages, model, tools=None):
     """The stored {answer, think, model}, or None (absent, expired, ineligible)."""
-    if not eligible(messages, None):
+    if not eligible(messages, tools):
         return None
-    k = key(messages, model)
+    k = key(messages, model, tools)
     if not k:
         return None
     with _LOCK:
@@ -117,13 +159,19 @@ def get(messages, model):
             "model": row.get("model") or model}
 
 
-def put(messages, model, answer, think=""):
-    """Store one answer; True when written. Ineligible or serialisation failure -> False."""
-    if not eligible(messages, None):
+def put(messages, model, answer, think="", tools=None):
+    """Store one FINAL answer; True when written.
+
+    Refused when the cache is off, the context is tainted, the answer is empty, or
+    the answer is a harness ACTION envelope (a tool call must never be replayed).
+    """
+    if not eligible(messages, tools):
         return False
     if not str(answer or "").strip():
         return False  # never cache an empty answer
-    k = key(messages, model)
+    if _is_action(answer):
+        return False  # never replay a tool call / action envelope
+    k = key(messages, model, tools)
     if not k:
         return False
     try:
