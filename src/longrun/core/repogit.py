@@ -664,7 +664,9 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180):
     AI row, its `focus` area — plus the model's `overview` and the `focus_areas`
     tree the panel groups by. `model` overrides the role pin (the panel shows the
     one used). A model failure is never fatal: the rule findings still answer,
-    with `ai_error` explaining the miss.
+    with `ai_error` explaining the miss. An unparseable answer is retried ONCE
+    with a stricter nudge (a flash reviewer occasionally stops mid-JSON), so a
+    transient formatting miss does not read as "no AI findings".
     """
     base = review(repo, shas)
     if not base.get("ok"):
@@ -681,15 +683,28 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180):
     messages = [{"role": "system", "content": _REVIEW_SYSTEM},
                 {"role": "user", "content": _review_prompt(base, added, instructions)}]
     overview, areas, used, ai_error = "", [], "", ""
-    try:
-        answer, used = improve.single_shot(messages, model=model, role="reviewer",
-                                           timeout=timeout, max_tokens=6000)
-        overview, areas = _parse_ai_review(answer)
-        if areas is None:
-            ai_error = "the reviewer did not return parseable findings"
+    # A flash-tier reviewer occasionally stops mid-JSON (measured 1/4 on a
+    # ~600-line diff, 2026-12-04): its tail is unparseable, so the rule findings
+    # would silently stand alone and the operator sees "no AI findings". ONE
+    # retry with an explicit nudge recovers it; a second miss stays DATA
+    # (`ai_error`), never a hidden rerun loop.
+    _nudge = {"role": "user", "content":
+              "Your previous reply was not valid JSON. Reply with ONLY the JSON "
+              "object described in the system message — no prose, no code fences."}
+    for attempt in (0, 1):
+        try:
+            msgs = messages + ([_nudge] if attempt else [])
+            answer, used = improve.single_shot(msgs, model=model, role="reviewer",
+                                               timeout=timeout, max_tokens=6000)
+        except Exception as exc:  # noqa: BLE001 — a model miss must not hide the rule findings
+            ai_error = "%s: %s" % (type(exc).__name__, str(exc)[:200])
             overview, areas = "", []
-    except Exception as exc:  # noqa: BLE001 — a model miss must not hide the rule findings
-        ai_error = "%s: %s" % (type(exc).__name__, str(exc)[:200])
+            break
+        overview, areas = _parse_ai_review(answer)
+        if areas is not None:
+            ai_error = ""
+            break
+        ai_error = "the reviewer did not return parseable findings"
         overview, areas = "", []
     findings = [dict(f, source="rule") for f in (base.get("findings") or [])]
     for ai, a in enumerate(areas):

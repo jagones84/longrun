@@ -17,6 +17,8 @@ that adds an OVERVIEW and findings grouped into FOCUS AREAS. Pinned here:
   * a capped number of findings (a model that over-reports is bounded);
   * a MODEL FAILURE is DATA: `ai_error` is set, `ok` stays True and the rule findings
     still answer — the panel never comes back empty on a model hiccup;
+  * an UNPARSEABLE answer (a flash reviewer sometimes stops mid-JSON) is retried ONCE
+    with a stricter nudge, and a SECOND miss stops with `ai_error` (no runaway retry);
   * the JSON rule is `{"overview", "focus_areas":[{"name","findings":[...]}]}`;
   * `POST /api/git/review` is routed to `git_review_ai` and passes the SAME workspace
     fence; a `sha` is filtered to hex before git runs;
@@ -177,6 +179,38 @@ bad = G.review_ai(WS, [c1, c2])
 check("review_ai: an unparseable answer sets ai_error",
       bad.get("ok") is True and bad.get("ai_error")
       and "parseable" in (bad.get("ai_error") or ""), str(bad.get("ai_error"))[:120])
+
+# --- 3b. an unparseable answer is retried ONCE with a nudge -----------------
+_calls = {"n": 0}
+
+
+def _flaky(*a, **k):
+    _calls["n"] += 1
+    if _calls["n"] == 1:
+        return ("{not valid json", MODEL)          # first answer stopped mid-JSON
+    return (json.dumps(FAKE), MODEL)               # the nudge recovers it
+
+
+IMP.single_shot = _flaky
+retry = G.review_ai(WS, [c1, c2])
+check("review_ai: an unparseable first answer is RETRIED once and recovered",
+      _calls["n"] == 2 and retry.get("ai_error") == ""
+      and any(f.get("source") == "ai" for f in (retry.get("findings") or [])),
+      "calls=%d ai_error=%r" % (_calls["n"], retry.get("ai_error")))
+
+_calls2 = {"n": 0}
+
+
+def _always_bad(*a, **k):
+    _calls2["n"] += 1
+    return ("prose, still no json", MODEL)
+
+
+IMP.single_shot = _always_bad
+dbl = G.review_ai(WS, [c1, c2])
+check("review_ai: a SECOND unparseable answer STOPS with ai_error (no runaway retry)",
+      _calls2["n"] == 2 and dbl.get("ai_error")
+      and "parseable" in (dbl.get("ai_error") or ""), "calls=%d" % _calls2["n"])
 
 # --- 4. the API handler and the fence ---------------------------------------
 IMP.single_shot = lambda *a, **k: (json.dumps(FAKE), MODEL)
