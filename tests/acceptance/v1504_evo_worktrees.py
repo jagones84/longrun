@@ -228,6 +228,10 @@ with tempfile.TemporaryDirectory() as d:
           "MODE: ON" in on and "MODE: OFF" not in on, on[:120])
     check("E2 the prompt states MODE: OFF and that the operator owns the switch",
           "MODE: OFF" in off and "operator" in off.lower(), off[:120])
+    # E4 pins the 2026-12-04 fix: with MODE ON the switch IS the authorization, so the
+    # agent STARTS the worktree loop itself instead of asking the operator to unblock.
+    check("E4 MODE: ON states the switch is the authorization to act, not to ask",
+          "operator's authorization" in on and "YOURSELF" in on, on[:400])
     from longrun.tools import registry as _reg
     check("E3 the `evo:` config block is LOADED (not dropped by the section whitelist)",
           isinstance((_reg.load_config() or {}).get("evo"), dict))

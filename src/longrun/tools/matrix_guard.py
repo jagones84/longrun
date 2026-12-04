@@ -389,9 +389,10 @@ def check_write_allowed(path, repo_root=None):
         except ValueError:
             rel = str(path)
         return False, (
-            "NUCLEOUS_PROTECTED: '%s' belongs to the immutable Nucleous. "
-            "Agent self-evolution writes are restricted to `src/Matrix/` (code) and "
-            "the Matrix runtime dir (`matrix.status.matrix_dot`, default ~/.longrun/matrix)." % rel
+            "NUCLEOUS_PROTECTED: '%s' is the immutable Nucleous — read-only IN PLACE. "
+            "To CHANGE it, run the `selfevolve` worktree loop (Self-Evolution MODE: ON); "
+            "`src/Matrix/` and the Matrix runtime dir "
+            "(`matrix.status.matrix_dot`, default ~/.longrun/matrix) are the live additive lanes." % rel
         )
     return True, ""
 
@@ -670,8 +671,9 @@ def check_python_write(code, workspace=None, repo_root=None):
             rel = what
         return (False,
                 "NUCLEOUS_PROTECTED: python snippet %s inside the immutable "
-                "Nucleous (%s). Modify only `src/Matrix/` or the Matrix runtime dir "
-                "(`matrix.status.matrix_dot`)." % (what, rel))
+                "Nucleous (%s). Change it through the `selfevolve` worktree loop "
+                "(Self-Evolution MODE: ON); `src/Matrix/` and the Matrix runtime dir "
+                "(`matrix.status.matrix_dot`) are the live additive lanes." % (what, rel))
 
     def _is_nucleous(resolved):
         return (resolved is not None and _under(resolved, os.path.realpath(root))
@@ -1203,8 +1205,9 @@ def _scan_line(cmd, whence0, root):
                     rel = target
                 return False, (
                     "NUCLEOUS_PROTECTED: shell command targets immutable Nucleous path (%s). "
-                    "Modify only `src/Matrix/` or the Matrix runtime dir "
-                    "(`matrix.status.matrix_dot`)." % rel
+                    "Change it through the `selfevolve` worktree loop "
+                    "(Self-Evolution MODE: ON); `src/Matrix/` and the Matrix runtime dir "
+                    "(`matrix.status.matrix_dot`) are the live additive lanes." % rel
                 )
         for rmv in removals:
             # JAG-510/C12: a REMOVAL of the Nucleous or of an ANCESTOR of it
@@ -1225,8 +1228,8 @@ def _scan_line(cmd, whence0, root):
                 return False, (
                     "NUCLEOUS_PROTECTED: a removal or move targets the immutable Nucleous "
                     "or a directory that CONTAINS it (%s) — deleting or moving that "
-                    "container destroys the framework. Modify only `src/Matrix/` or the "
-                    "Matrix runtime dir (`matrix.status.matrix_dot`)." % rel
+                    "container destroys the framework. Use the `selfevolve` worktree loop "
+                    "to change the harness (Self-Evolution MODE: ON)." % rel
                 )
     return True, ""
 
