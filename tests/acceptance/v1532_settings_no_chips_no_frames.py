@@ -92,6 +92,29 @@ check("C4 the second half names itself too — this is the routing.yaml table",
 check("C5 a row collapses to one column on a narrow panel",
       "@media (max-width: 640px) {\n    #swMain .mx-row { grid-template-columns: 1fr;" in HTML)
 
+# ------------------------- C6) the merged sheet breathes inside its column ------ #
+# 2026-12-04 (operator: "non mi piace rerank model la grafica delle textboxes"): the
+# re-ranker knobs render in a MERGED section that is a SIBLING of the picker inside
+# `.mx-v` — a flex ROW — so without `flex: 1 1 100%` it shared the line with the
+# select and every input was crushed. And a 2-column GRID inside the 1fr column of a
+# `.mx-row` gave each of the five fields ~100px. The sheet must own a full line and
+# lay its fields out by wrapping.
+MERGED_CSS = _fn("  #swMain .set-merged {", "  #swMain .set-merged .set-foot {")
+check("C6 the merged sheet claims a full line beside its picker",
+      "flex: 1 1 100%" in MERGED_CSS)
+check("C7 its fields wrap instead of sitting in a grid of two narrow columns",
+      "display: flex; flex-wrap: wrap;" in _fn("  #swMain .set-merged .hrow {",
+                                               "  #swMain .set-merged .hrow > div {")
+      # scope the negative to the merged sheet: other panels legitimately own their
+      # own 2-col grids (`.sbx-grid` in the sandbox panel) — a page-wide assertion
+      # would pin THOSE by accident and fail on unrelated code.
+      and "repeat(2" not in MERGED_CSS)
+check("C8 a field never shrinks below a usable width, label OVER control",
+      "flex: 1 1 220px; min-width: 180px; display: flex; flex-direction: column;" in HTML
+      and '#swMain .set-merged .hrow input:not([type="checkbox"]),' in HTML)
+check("C9 the old crush rules are gone (`width: 96px` on a number box)",
+      '#swMain .set-merged .hrow input[type="number"] { width: 96px; }' not in HTML)
+
 # ------------------------------------ D) NOTHING WAS LOST (the real regression) -
 def _tokens(html):
     return {
