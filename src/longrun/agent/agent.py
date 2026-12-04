@@ -7441,6 +7441,27 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 work_steps += 1
                 _total_work_steps += 1
                 continue
+            # AISHC-4: the DESTINATION-side control beside the taint check above —
+            # config/tools.yaml -> `egress.allow_hosts`. EMPTY = OFF (any host
+            # allowed; the taint check alone decides), so this is inert until the
+            # operator sets a list. Fail-open: a probe error never blocks a turn.
+            try:
+                from longrun.harness import effect_state as _es2
+                from longrun.tools import registry as _reg
+                _eg_allow = (_reg.section_config("egress", {"allow_hosts": []})
+                             .get("allow_hosts") or [])
+                _eg_host = _es2.unlisted_destination(tool, args, _eg_allow)
+            except Exception:  # noqa: BLE001 — a policy probe must never kill a turn
+                _eg_host = ""
+            if _eg_host:
+                _effect_blocks += 1
+                msgs.append({"role": "assistant", "content": answer})
+                _inject(_es2.reason_destination(_eg_host), "nudge")
+                publish("egress.blocked", session=sess["id"], tool=tool,
+                        host=_eg_host)
+                work_steps += 1
+                _total_work_steps += 1
+                continue
             _raw_tool = tool
             # The VERIFY GATE reads this: a real tool call after the read-back is the
             # only thing that discharges it (`todo.*` never reaches this branch).
