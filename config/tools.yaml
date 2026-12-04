@@ -15,6 +15,19 @@ answer_cache:
   ttl_secs: 3600              # a stored answer older than this is ignored
   max_entries: 256            # oldest entries are dropped past this cap
 
+# ---- egress destination allowlist (AISHC-4, DEFAULT OFF) ---------------------
+# The stateful taint block (`harness/effect_state.py`) refuses an egress call that
+# NAMES a sensitive local path this session read or copied. This is a SECOND,
+# destination-side control: it bounds WHERE a shell egress may go.
+#   allow_hosts: []           -> OFF (any host allowed; the taint check alone
+#                                decides) — the default, so nothing changes until
+#                                a list is set (matches the plan's rollback).
+#   allow_hosts: [a.com, ...] -> a shell egress (curl/wget/ssh/scp/…) whose host is
+#                                NOT in the list is refused before dispatch.
+# `http`/`browser` already carry their own `allow_hosts` in the `tools:` block.
+egress:
+  allow_hosts: []
+
 # ---- real sandbox (bubblewrap / nsjail / container) --------------------------
 sandbox:
   # auto | docker | bwrap | nsjail | none

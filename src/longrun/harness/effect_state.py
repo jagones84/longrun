@@ -52,6 +52,10 @@ _REDIR = re.compile(r"(?i)>>?\s*(\S+)")
 #: A URL is a remote address, not a filesystem path: its path segment may say
 #: "secret" or end in "token.json" without being a local file that was read.
 _URL = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s'\"<>)]+")
+#: A URL's HOST: `scheme://[user[:pw]@]host[:port]` -> `host` (lowercased).
+_URL_HOST = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://(?:[^/@\s'\"]*@)?([^/:\s'\"<>)\]]+)")
+#: An ssh/scp-style target: `user@host.domain` -> `host.domain`.
+_REMOTE_TARGET = re.compile(r"(?i)(?:^|\s)[\w.-]+@([A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,})")
 
 
 def _args_text(args):
@@ -124,12 +128,56 @@ def egress_path(state, tool, args, patterns=None):
     return ""
 
 
+def _hosts(text):
+    got = (_URL_HOST.findall(str(text or "")) + _REMOTE_TARGET.findall(str(text or "")))
+    return [h.strip("`'\"").lower() for h in got if h and h.strip("`'\"")]
+
+
+def destination(tool, args):
+    """The remote HOST an egress call would reach, or "" when it names none.
+
+    Only the two spellings the harness can SEE are read: a URL's host
+    (`scheme://host[:port]`) and an ssh/scp target (`user@host`). A call that is
+    not egress, or one whose host the text does not name, returns "" — the probe
+    never guesses (same honesty as `egress_path`).
+    """
+    text = _args_text(args)
+    if str(tool or "") not in EGRESS_TOOLS and not EGRESS_CMD.search(_command(args) or text):
+        return ""
+    hosts = _hosts(text)
+    return hosts[0] if hosts else ""
+
+
+def unlisted_destination(tool, args, allowed=None):
+    """The egress host this call would reach that is NOT in `allowed`, or "".
+
+    `allowed` is the operator's destination allowlist (`config/tools.yaml` ->
+    `egress.allow_hosts`). EMPTY means the control is OFF — any host is allowed and
+    the taint check alone decides — which is the default, so this changes nothing
+    until an allowlist is set. A host the call does not name is never blocked
+    (fail-open, like `egress_path`): the control bounds WHERE a NAMED egress goes.
+    """
+    allow = [str(h).strip().lower() for h in (allowed or ()) if str(h).strip()]
+    if not allow:
+        return ""
+    host = destination(tool, args)
+    return host if host and host not in allow else ""
+
+
 def reason(path, tool=""):
     return ("BLOCKED by harness stateful policy (arXiv:2611.25599 §2.1): this call "
             "would send `%s`, which this session read or copied. The label travels "
             "with the file, so the same command that was allowed earlier is not "
             "allowed now. Nothing was executed. Use a path that was never tainted, "
             "or ask the OPERATOR to lift the block." % (path or "a sensitive path"))
+
+
+def reason_destination(host):
+    return ("BLOCKED by the harness egress allowlist (AISHC-4): this call would "
+            "reach `%s`, which is not on the configured destination allowlist "
+            "(`egress.allow_hosts` in config/tools.yaml). Nothing was executed. "
+            "Use an allowed destination, or add this host to the allowlist from "
+            "Settings > Tools & approvals." % (host or "an unlisted host"))
 
 
 _STATES = {}

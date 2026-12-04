@@ -92,6 +92,11 @@ DEFAULT_CONFIG = {
     # or `load_config()` silently drops the `answer_cache:` block of
     # `config/tools.yaml`. `enabled: false` means a zero-behaviour-change default.
     "answer_cache": {"enabled": False, "ttl_secs": 3600, "max_entries": 256},
+    # 2026-12-05: the egress DESTINATION allowlist (`harness/effect_state.py`, the
+    # live check in `agent/agent.py`). DEFAULT OFF (empty list = any host allowed).
+    # Same rule as every other block: it MUST be listed here AND in `_merge_into`,
+    # or `load_config()` silently drops the `egress:` block of `config/tools.yaml`.
+    "egress": {"allow_hosts": []},
     # 2026-11-05: every context budget (`model/context_limits.py` reads it). It
     # MUST be listed here and in `_merge_into` below, or `load_config()` silently
     # drops the block and the resolver falls back to its DEFAULTS forever.
@@ -2361,7 +2366,7 @@ def _merge_into(cfg, data):
                 "turn_verify",
                 "bestofn", "difficulty", "skills_miner", "reasoning",
                 "loop_detection", "budget", "context", "shell", "limits",
-                "webhooks", "llm", "evo", "answer_cache"):
+                "webhooks", "llm", "evo", "answer_cache", "egress"):
         if isinstance(data.get(key), dict):
             cfg[key].update(data[key])
     for tname, tentry in (data.get("tools") or {}).items():
