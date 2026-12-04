@@ -245,6 +245,29 @@ SECTIONS = [
         ],
     },
     {
+        # v1528: the @aish_reganti optimization layer's semantic answer cache
+        # (S-2026-12-04-005; arXiv:2601.06007, arXiv:2601.16286). Content-addressed
+        # (full message list + model + offered tools); never caches a tool CALL;
+        # OFF by default. Writes the SAME sparse overlay the Harness/Tools panels
+        # use, then hot-reloads — so the switch is live with no restart.
+        "file": "tools.yaml", "id": "answer_cache", "panel": "harness",
+        "title": "Answer cache",
+        "help": ("Reuse a stored answer for a REPEATED identical model request instead "
+                 "of paying the provider again. Content-addressed: the key is the full "
+                 "message list + model + offered tools, so a hit only ever replays an "
+                 "answer for the same request. A tool CALL is never cached — only a "
+                 "plain final answer. Off = no behaviour change."),
+        "fields": [
+            _f("answer_cache.enabled", "enable the answer cache", "bool",
+               help="Replay a stored answer for a repeated identical request."),
+            _f("answer_cache.ttl_secs", "entry lifetime (seconds)", "int",
+               min=0, max=604800,
+               help="A stored answer older than this is ignored. 0 = never expires."),
+            _f("answer_cache.max_entries", "max entries", "int", min=0, max=100000,
+               help="Oldest entries are dropped past this cap."),
+        ],
+    },
+    {
         "file": "jobs.yaml", "id": "jobs", "panel": "harness",
         "title": "Team jobs \u00b7 org depth",
         "help": ("A team job is goal + who you give it to. The assignee's ORG SUBTREE "
@@ -582,6 +605,11 @@ def _effective(name):
         # form shows what the harness actually uses, not just the shipped file.
         from longrun.model import rerank
         return rerank.cfg(reload=True)
+    if name == "tools.yaml":
+        # v1528: the answer-cache card. The merged config IS what the harness uses
+        # (shipped file <- sparse overlay), so the form shows the live value.
+        from longrun.tools import registry
+        return registry.load_config()
     raise ValueError("no structured form for %s" % name)
 
 
@@ -677,6 +705,16 @@ def _save(name, clean):
         _write_overlay(RERANK_OVERLAY, merged)
         from longrun.model import rerank
         rerank.cfg(reload=True)
+    elif name == "tools.yaml":
+        # v1528: the answer-cache card. Merge into the SAME sparse overlay the
+        # Tools/Harness panels write — never the shipped file — then reload, so the
+        # toggle is LIVE with no restart (one writer, one truth).
+        import copy as _copy
+        from longrun.tools import registry
+        cfg = _copy.deepcopy(registry.load_config())
+        for path, val in clean.items():
+            _set(cfg, path, val)
+        registry.save_config(cfg)
     else:
         raise ValueError("no writer for %s" % name)
     return _effective(name)
