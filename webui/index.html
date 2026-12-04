@@ -12577,7 +12577,10 @@ function _settingsSectionHost(panel, id) {
       t.title = "every role in config/routing.yaml \u2014 model, pattern and the "
         + "fallback chain it falls back to; ONE save for the whole table";
       t.textContent = "every role \u00b7 route + fallbacks";
-      cat.insertBefore(t, host);
+      // Append t BEFORE host is attached: `host` is a fresh node (created above),
+      // so `insertBefore(t, host)` throws NotFoundError — `host` is not a child of
+      // `cat` yet (2026-12-04: opening Settings ▸ Models rejected with that error).
+      cat.appendChild(t);
     }
     cat.appendChild(host);
     if (NOTE[panel]) {
