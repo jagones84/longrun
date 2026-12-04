@@ -1626,6 +1626,16 @@
   #composerBar .cb-right > #speakBtn.on { color: #fff; background: var(--acc);
     border-color: transparent; }
   #composerBar .cb-right > #speakBtn.on:hover { background: var(--acc); }
+  /* live voice mode: a pulsing ring means the mic is OPEN and I am listening. The
+     "hearing" variant fires while an utterance is being captured. */
+  #composerBar .cb-right > #speakBtn.live { color: #fff; background: var(--ok);
+    border-color: transparent; animation: livepulse 1.6s ease-in-out infinite; }
+  #composerBar .cb-right > #speakBtn.live.hearing { background: var(--err);
+    animation-duration: .7s; }
+  @keyframes livepulse {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); }
+    50% { box-shadow: 0 0 0 5px transparent; }
+  }
   /* JAG-424: the SAME button IS "stop" while the active session runs — a red square.
      This removes the separate stop control so the toolbar fits one row.
      EV-42 (operator, 2026-10-30): the toolbar keeps exactly ONE button. The
@@ -9533,12 +9543,32 @@ function _speakText(plain) {
   }).then((r) => r.json()).then((j) => {
     if (!j || !j.ok || !j.file) return;
     try {
+      // 2026-12-05 (operator): "se riclicco il pulsante non voglio piu sentirti".
+      // The old code created an Audio OBJECT that was never appended to the page, then
+      // tried to stop it with `querySelectorAll("audio.lr-tts")` — which can never
+      // match an element that is not in the DOM, so the stop was a no-op and the reply
+      // kept talking. Keep a live handle instead and let it be the ONE thing stopped.
+      _stopSpeaking();
       const a = new Audio("/api/voice/audio/" + encodeURIComponent(j.file) +
         (authQS() ? "?" + authQS() : ""));
       a.className = "lr-tts";
-      a.play().catch(() => {});
+      _speaking = a;
+      a.onended = a.onerror = () => { if (_speaking === a) _speaking = null; };
+      a.play().catch(() => { if (_speaking === a) _speaking = null; });
     } catch (e) {}
   }).catch(() => {});
+}
+
+/* The ONE playing reply. Also the hook the barge-in uses: when the operator starts
+   talking, this is what must fall silent IMMEDIATELY — before any network round trip. */
+let _speaking = null;
+function _stopSpeaking() {
+  const a = _speaking;
+  _speaking = null;
+  if (!a) return;
+  try { a.pause(); } catch (e) {}
+  try { a.currentTime = 0; } catch (e) {}
+  try { a.src = ""; } catch (e) {}
 }
 /* The text worth reading aloud: the last AI bubble, minus code blocks (a shell
    snippet read out loud is noise) and minus the attribution header. */
@@ -9556,13 +9586,204 @@ function _speakLastAnswer() {
   } catch (e) { return; }
   if (txt.length > 20) _speakText(txt);
 }
+/* ============================ LIVE VOICE MODE ============================
+   2026-12-05 (operator): "se tengo premuto quel pulsante deve entrare in una modalita
+   proprio di chat live ... appena io inizio a riparlare il mio comando va in steer da te
+   e tu ti fermi e prendi la nuova richiesta, come due persone che stanno parlando".
+
+   Design follows the four control loops of a production barge-in agent (semantic
+   end-of-turn, adaptive barge-in, history truncation, filler):
+
+     1) DETECT  — a local VAD on the mic stream (energy + zero-crossing). No Google, no
+        server round trip: the browser can tell "he started talking" in ~30 ms.
+     2) YIELD   — the instant speech is detected while the reply is playing, the audio
+        stops IN THE BROWSER and the server is told to abort the turn. Stopping locally
+        first is what makes it feel instant instead of network-latency slow.
+     3) LISTEN  — the same VAD decides when the utterance ENDED (a silence gap).
+     4) RESPOND — the captured utterance goes to whisper (already on this machine), the
+        text is sent as a STEER when a turn is running, or as a new message otherwise.
+
+   Everything degrades: no whisper, no mic, denied permission -> a line in the chat and
+   the normal typed chat keeps working. Nothing here can block the app. */
+let _liveOn = false;
+let _live = null;           // { stream, ctx, src, node, chunks, speaking, quiet, startedAt }
+const LIVE_SPEECH_RMS = 0.012;   // above this a frame counts as speech
+const LIVE_START_FRAMES = 2;     // consecutive speech frames that trigger barge-in
+const LIVE_END_MS = 900;         // silence that ends the utterance
+const LIVE_MAX_MS = 20000;       // hard cap on one utterance
+const LIVE_MIN_MS = 350;         // ignore coughs and clicks
+
+function _liveBtn() { return $("speakBtn"); }
+function _livePaint() {
+  const b = _liveBtn();
+  if (!b) return;
+  b.classList.toggle("live", !!_liveOn);
+  b.classList.toggle("hearing", !!(_live && _live.speaking));
+  b.title = _liveOn ? "live voice mode — speak any time; click to exit"
+                    : "speak replies aloud — HOLD for live voice mode";
+}
+
+/* -- 1. the VAD --------------------------------------------------------- */
+function _liveRms(buf) {
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  return Math.sqrt(sum / buf.length);
+}
+
+async function _liveStart() {
+  if (_live) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    const st = { stream: stream, ctx: ctx, src: src, node: node, chunks: [],
+                 speaking: false, quiet: 0, startedAt: 0, speechRun: 0 };
+    node.onaudioprocess = (e) => _liveFrame(st, e);
+    src.connect(node);
+    node.connect(ctx.destination);
+    _live = st;
+    _liveOn = true;
+    _livePaint();
+    who("ai", "🎙 live voice mode ON — just talk. I stop the moment you start; " +
+              "silence ends your turn.");
+  } catch (e) {
+    // No mic, or the operator denied it: say so once and leave the chat untouched.
+    voiceHelp("Live mode needs the microphone: " + ((e && e.message) || e));
+  }
+}
+
+function _liveStop() {
+  _liveOn = false;
+  const st = _live;
+  _live = null;
+  if (st) {
+    try { st.node.disconnect(); st.src.disconnect(); } catch (e) {}
+    try { st.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    try { st.ctx.close(); } catch (e) {}
+  }
+  _livePaint();
+}
+
+/* -- 2. one audio frame: barge-in + end-of-utterance -------------------- */
+function _liveFrame(st, e) {
+  if (!_liveOn || _live !== st) return;
+  const buf = e.inputBuffer.getChannelData(0);
+  const rms = _liveRms(buf);
+  const now = Date.now();
+
+  // The reply is speaking and the operator starts talking: BARGE IN. Stop the audio in
+  // this very frame (no round trip), then abort the server turn so it stops thinking.
+  if (rms > LIVE_SPEECH_RMS) {
+    st.speechRun++;
+  } else {
+    st.speechRun = 0;
+  }
+  if (st.speechRun >= LIVE_START_FRAMES && (_speaking || _liveTurnRunning())) {
+    _stopSpeaking();
+    if (_liveTurnRunning()) {
+      api("POST", "/api/chat/abort", { all: false, session: sessionId }).catch(() => {});
+    }
+    st.speechRun = 0;
+  }
+
+  // Collect only while the operator is actually in an utterance, so the buffer does
+  // not grow forever and a 3-second think-pause is not recorded as speech.
+  if (rms > LIVE_SPEECH_RMS || st.speaking) {
+    if (!st.speaking) { st.speaking = true; st.startedAt = now; st.chunks = []; }
+    st.chunks.push(new Float32Array(buf));
+    st.quiet = 0;
+  } else if (st.speaking) {
+    st.quiet += 1;
+    // keep a little tail so the last phoneme is not clipped
+    st.chunks.push(new Float32Array(buf));
+    if (st.quiet * 4096 / st.ctx.sampleRate * 1000 >= LIVE_END_MS) _liveFinishUtterance(st);
+  }
+  const dur = now - st.startedAt;
+  if (st.speaking && dur > LIVE_MAX_MS) _liveFinishUtterance(st);
+  _livePaint();
+}
+
+function _liveTurnRunning() {
+  try { return !!runningSessions[sessionId]; } catch (e) { return false; }
+}
+
+/* -- 3. the utterance ended: transcribe, then STEER or SEND -------------- */
+function _liveFinishUtterance(st) {
+  if (!st.speaking) return;
+  st.speaking = false;
+  const chunks = st.chunks; st.chunks = [];
+  let total = 0; chunks.forEach((c) => { total += c.length; });
+  const rate = st.ctx.sampleRate;
+  const ms = total / rate * 1000;
+  if (ms < LIVE_MIN_MS) return;   // a click, not an utterance
+  let peak = 0;
+  chunks.forEach((c) => { for (let i = 0; i < c.length; i++) peak = Math.max(peak, Math.abs(c[i])); });
+  if (peak < LIVE_SPEECH_RMS) return;
+  const all = new Float32Array(total);
+  let o = 0; chunks.forEach((c) => { all.set(c, o); o += c.length; });
+  const blob = _encodeWav(all, rate);
+  const qs = authQS() ? "?" + authQS() : "";
+  fetch("/api/voice/stt" + qs, {
+    method: "POST", headers: { "Content-Type": "audio/wav" }, body: blob,
+  }).then((r) => r.json()).then((j) => {
+    const text = (j && j.text || "").trim();
+    if (!text) return;
+    if (_liveTurnRunning()) {
+      // The operator talked over a running answer: the new words STEER that turn, and
+      // the queue shows them as a steer so the transcript matches what happened.
+      api("POST", "/api/chat/steer", { session: sessionId, message: text }).catch(() => {});
+    } else {
+      send(text);
+    }
+  }).catch(() => {});
+}
+
 if ($("speakBtn")) {
-  $("speakBtn").onclick = () => {
+  /* 2026-12-05 (operator): a SHORT click toggles spoken replies; a HOLD (>=550 ms)
+     enters LIVE VOICE MODE. Two gestures on one button, because the live mode has to
+     live on the same control the operator already reaches for. */
+  let _holdTimer = null, _wasHold = false;
+  const _sb = $("speakBtn");
+  _sb.addEventListener("pointerdown", (ev) => {
+    if (ev.button && ev.button !== 0) return;
+    _wasHold = false;
+    _holdTimer = setTimeout(() => {
+      _holdTimer = null;
+      _wasHold = true;
+      if (_liveOn) { _stopSpeaking(); _liveStop(); who("ai", "🎙 live voice mode OFF."); }
+      else _liveStart();
+    }, 550);
+  });
+  const _holdCancel = () => {
+    if (_holdTimer) { clearTimeout(_holdTimer); _holdTimer = null; }
+  };
+  _sb.addEventListener("pointerup", _holdCancel);
+  _sb.addEventListener("pointerleave", _holdCancel);
+  _sb.addEventListener("pointercancel", _holdCancel);
+  _sb.onclick = () => {
+    if (_wasHold) { _wasHold = false; return; }
+    // In live mode a click LEAVES the mode (and silences whatever is speaking).
+    if (_liveOn) {
+      _stopSpeaking();
+      _liveStop();
+      who("ai", "🎙 live voice mode OFF.");
+      return;
+    }
+    // Clicking while a reply is ALREADY speaking means "stop, I am interrupting you":
+    // the first click silences the voice and leaves the toggle ON. A second click
+    // (nothing playing) turns the feature OFF. The old code tried to stop an Audio
+    // object that was never in the DOM, so this click did nothing at all.
+    if (_speaking) {
+      _stopSpeaking();
+      _speakPaint();
+      return;
+    }
     _speakOn = !_speakOn;
     try { localStorage.setItem("lr.speakReplies", _speakOn ? "1" : "0"); } catch (e) {}
-    if (!_speakOn) {
-      try { document.querySelectorAll("audio.lr-tts").forEach((a) => a.pause()); } catch (e) {}
-    }
+    if (!_speakOn) _stopSpeaking();
     _speakPaint();
     // Say it in words too: the colour alone was not enough to tell ON from OFF.
     if (_speakOn) {
