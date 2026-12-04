@@ -134,6 +134,13 @@ check("E7 a missing voice greys the button instead of erroring",
       '.45' in ui and '_speakInfo' in ui)
 check("E8 code blocks are stripped before speaking",
       'pre, code, .toolcard' in ui)
+# 2026-12-05: the toggle's ON state was a tinted icon, invisible on a dark bar — the
+# operator asked the mic button instead. It now carries a filled pill AND says it in
+# words, so "is it on?" never needs a second look.
+check("E9 the ON state is a filled pill, not a tinted icon",
+      '#speakBtn.on' in ui and 'classList.toggle("on"' in ui)
+check("E10 turning it on says so in the transcript",
+      'reply voice ON' in ui)
 
 print("\nv1606: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
