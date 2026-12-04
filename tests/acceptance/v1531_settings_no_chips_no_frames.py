@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""v1531 — Settings: no LIVE/SAVE chips, no card frames, one row per model stage.
+
+Operator (2026-12-04): "cancella live save da tutta la webui. togli i frame fanno
+schifo davvero... non capisco distinzione tra routing.yaml e box in settings models...
+si può selezionare tutto a menu come nella prima parte ma più compatto... compattare i
+menu di settings".
+
+Locked here (all STATIC — deterministic, no browser, no network):
+  * the LIVE/SAVE vocabulary is GONE from the panel body: the legend in the window
+    header, the hand-written chips, the chip the generated cards emitted and the
+    DOM pass that derived one per card. What a control does is still in its tooltip.
+  * a settings card is a SECTION, not a box: no border, no radius, no shadow.
+  * the Models panel is a table of rows (`.mx-row`: key left, control right) — the
+    eight stacked cards are gone, the fields and their handlers are not.
+  * the two halves of Models say WHICH half they are: `model per stage` (one model
+    per pipeline stage, writes on change) and `every role · route + fallbacks`
+    (config/routing.yaml, one save for the table). That was the operator's question.
+Run: python3 tests/acceptance/v1531_settings_no_chips_no_frames.py
+"""
+import os
+import re
+import subprocess
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+with open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8") as f:
+    HTML = f.read()
+
+BASE_REF = "evo/base-settings-compact-ui"
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
+
+
+def _fn(start, end):
+    """The text between two markers (the file is one big HTML+JS document)."""
+    a = HTML.find(start)
+    if a < 0:
+        return ""
+    b = HTML.find(end, a)
+    return HTML[a:b if b > 0 else a + 4000]
+
+
+MODELS = _fn('<div class="sw-cat" data-cat="models" hidden>',
+             '<div class="sw-cat" data-cat="subagents" hidden>')
+HEAD = _fn('<div id="settingsWin"', '<div class="sw-body">')
+SECTION = _fn("function _setSectionEl(sec, merged)", "function _setSectionValues(sec")
+SUBCAT = _fn('<div class="sw-cat" data-cat="subagents" hidden>',
+             '<div class="sw-cat" data-cat="orchestrate" hidden>')
+
+# ---------------------------------------------------------------- A) no chips --
+check("A1 the window header carries no live/save legend",
+      "sw-legend" not in HTML and "applies on change" not in HTML
+      and "needs the save button" not in HTML)
+check("A2 no hand-written chip is left anywhere in the document",
+      'class="set-chip' not in HTML and ".set-chip" not in HTML)
+check("A3 a generated card emits no chip of its own",
+      'class="set-chip save"' not in SECTION
+      and "only when you press this button" not in SECTION)
+check("A4 the DOM pass that derived a chip per card is gone",
+      "function _markApplyModes" not in HTML and "_markApplyModes()" not in HTML)
+check("A5 what a control does is still said — in the tooltip",
+      'title="applies the moment you pick a model' in HTML
+      or 'title="applies the moment you change it' in HTML)
+
+# --------------------------------------------------------------- B) no frames -
+CARDCSS = _fn("  #settingsWin .sw-main .card {", "  #settingsWin .sw-main .remaining {")
+check("B1 a settings card has no frame",
+      CARDCSS and "border: 0" in CARDCSS and "background: transparent" in CARDCSS
+      and "box-shadow: none" in CARDCSS and "border-radius: 0" in CARDCSS)
+check("B2 a category heading no longer draws a rule",
+      "#settingsWin .sw-main .sw-cat h2 {\n    margin: 16px 0 6px; padding-bottom: 0; border-bottom: 0;" in HTML)
+
+# ------------------------------------------------------- C) Models is a table --
+check("C1 every stage is a row: key on the left, control on the right",
+      "  #swMain .mx-row { display: grid; grid-template-columns: 168px 1fr;" in HTML
+      and 'class="mx-k"' in MODELS and 'class="mx-v"' in MODELS)
+check("C2 all seven stages were folded, and no stage card is left",
+      MODELS.count('<div class="mx-row">') == 7
+      and '<h2>Thinking effort' not in MODELS
+      and '<div class="card">' not in MODELS[:MODELS.index(">Providers</h2>")])
+check("C3 the first half of the panel names itself",
+      'class="mx-sec"' in MODELS and "model per stage" in MODELS)
+check("C4 the second half names itself too — this is the routing.yaml table",
+      't.textContent = "every role \\u00b7 route + fallbacks";' in HTML
+      and 'panel === "models" && id === "routing"' in HTML)
+check("C5 a row collapses to one column on a narrow panel",
+      "@media (max-width: 640px) {\n    #swMain .mx-row { grid-template-columns: 1fr;" in HTML)
+
+# ------------------------------------ D) NOTHING WAS LOST (the real regression) -
+def _tokens(html):
+    return {
+        "id": set(re.findall(r'id="([A-Za-z0-9_-]+)"', html)),
+        "call": set(re.findall(r'data-call="([A-Za-z0-9_]+)"', html)),
+        "change": set(re.findall(r'data-change="([A-Za-z0-9_]+)"', html)),
+    }
+
+
+try:
+    base = subprocess.run(["git", "show", BASE_REF + ":webui/index.html"],
+                          cwd=REPO, capture_output=True, text=True, check=True).stdout
+except Exception as e:  # noqa: BLE001
+    base = ""
+    print("note: base ref unavailable (%s) — D1/D2 fall back to their own counts" % (e,))
+
+b, n = _tokens(base) if base else ({}, {}), _tokens(HTML)
+if base:
+    check("D1 every id, call and change of the base document survives",
+          not (b["id"] - n["id"]) and not (b["call"] - n["call"])
+          and not (b["change"] - n["change"]),
+          "lost ids=%s calls=%s changes=%s" % (sorted(b["id"] - n["id"])[:6],
+                                               sorted(b["call"] - n["call"])[:6],
+                                               sorted(b["change"] - n["change"])[:6]))
+else:
+    check("D1 the panel still declares its controls", len(n["id"]) > 500)
+
+check("D2 the Models controls still exist with their handlers",
+      all(k in MODELS for k in ('id="reOn"', 'id="reEffort"', 'id="compactionModel"',
+                                'id="architectModel"', 'id="tvModel"', 'id="emModel"',
+                                'id="rerankModel"', 'id="provCard"', 'id="modelsList"'))
+      and all(k in MODELS for k in ('saveReasoning', 'saveCompactionModel',
+                                    'saveArchitectModel', 'saveTurnVerify',
+                                    'saveRerankModel')))
+check("D3 the routing table still renders through its own grammar",
+      'if (sec.id === "routing") _setRoutingFields(box, sec);' in HTML
+      and "function _setRoutingFields(box, sec)" in HTML)
+check("D4 Subagents and the rest of the panel body are untouched by the fold",
+      'id="subModel"' in SUBCAT and 'id="subDepth"' in SUBCAT
+      and "function _setSectionValues(card, sec)" in HTML)
+
+print("\n---\nv1531: %d/%d PASS" % (sum(results), len(results)))
+sys.exit(0 if all(results) else 1)
