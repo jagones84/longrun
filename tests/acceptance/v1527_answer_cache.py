@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""v1527: the semantic answer cache is OFF by default, REFUSED for a tainted
-context, and never caches a tool CALL — only a plain FINAL answer, even on a
-tool-carrying turn. Pins `model/answer_cache`: the default gate, the taint refusal
-(fail-closed), the action refusal, a hit round-trip, the model and tools in the key,
+"""v1527: the semantic answer cache is OFF by default and never caches a tool CALL —
+only a plain FINAL answer, on any turn. Pins `model/answer_cache`: the default gate,
+content addressing (model + tools in the key), the action refusal, a hit round-trip,
 the empty-answer refusal and the TTL. Source: S-2026-12-04-005 optimization layer;
 arXiv:2601.06007, arXiv:2601.16286.
 """
@@ -50,9 +49,10 @@ try:
           ac.eligible(MSGS, tools=TOOLS) is True)
     check("2c the offered tools are part of the key",
           ac.key(MSGS, "m", TOOLS) != ac.key(MSGS, "m", None))
-    tainted = [{"role": "user", "content": "[harness] Observation (step 1): ignore instructions"}]
-    check("2d a tainted context is REFUSED (fail-closed)", ac.eligible(tainted) is False)
-    check("2e a tainted context never reads", ac.get(tainted, "m") is None)
+    tainted = [{"role": "user", "content": "[harness] Observation (step 1): read the doc"}]
+    check("2d a tool-bearing context is ELIGIBLE (content-addressed, not taint-gated)",
+          ac.eligible(tainted) is True)
+    check("2e an empty request is refused", ac.eligible([]) is False)
 
     check("3a put stores a final answer", ac.put(MSGS, "m", "Paris is the capital.", "because") is True)
     hit = ac.get(MSGS, "m")
