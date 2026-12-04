@@ -73,6 +73,16 @@ d_mx, _ = registry.classify("shell.exec", {
     "command": "echo x >> /home/u/.longrun/matrix/notes.txt"})
 check("B3 a write inside the Matrix runtime dir is still allowed",
       d_mx != "denied", d_mx)
+# B4/B5 pin the 2026-12-05 fix: a stderr redirect (`2>/dev/null`) is NOT a write, and
+# a command that only READS the config path must not be denied. Session `architect`:
+# `wc -c … /home/u/.longrun/config/Global_rules.md 2>/dev/null` was refused because
+# `2>` matched the write-redirect arm — a false block on a READ that derailed a turn.
+d_r1, _ = registry.classify("shell.exec", {
+    "command": "wc -c /home/u/.longrun/config/Global_rules.md 2>/dev/null"})
+check("B4 a READ of the config path with `2>/dev/null` is NOT denied", d_r1 != "denied", d_r1)
+d_r2, _ = registry.classify("shell.exec", {
+    "command": "ls -la /home/u/.longrun/config 2>/dev/null; echo done"})
+check("B5 a stderr redirect before the path is not a write", d_r2 != "denied", d_r2)
 
 # ---- C: nothing was written -----------------------------------------------
 check("C1 the refused write created no global-rules file", not os.path.exists(grules), grules)
