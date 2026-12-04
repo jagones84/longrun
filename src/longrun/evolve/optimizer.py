@@ -595,6 +595,37 @@ def _uncovered_removal(delta):
     return None
 
 
+def _inverted_delta(delta):
+    """A `deny` add whose rationale argues to ALLOW the same call (None = coherent).
+
+    2026-12-05 (operator, "ancora spuntano ste cose — solo cose intelligenti"): the
+    model inverted the direction. Measured: `shell.exec.deny: add ["^sleep(\\s|$)",
+    "^python3?(\\s|-|$)"]` whose OWN reason said "add to auto_approve … they are
+    read-only/side-effect-free here" — approving it would DENY exactly the commands
+    the rationale wants to ALLOW. A `deny` field TIGHTENS; when the reason recommends
+    allowing (auto-approve / allow / read-only / side-effect-free) and names no abuse,
+    the two halves contradict and the delta is refused.
+    """
+    if not isinstance(delta, dict) or str(delta.get("field") or "") != "deny":
+        return None
+    if not ([str(x) for x in (delta.get("add") or []) if str(x).strip()]
+            or delta.get("value")):
+        return None
+    reason = str(delta.get("reason") or "").lower()
+    if not reason:
+        return None
+    allow = re.search(r"auto[_\s-]?approv|\ballow\b|\bpermit\b|whitelist|read-?only|"
+                      r"side-?effect-?free|\bunblock\b", reason)
+    abuse = re.search(r"abuse|malicious|danger|exfiltrat|destructiv|\binject|\bleak\b|"
+                      r"credential|bypass|attack|exploit", reason)
+    if allow and not abuse:
+        return {"reason": "the rationale argues to ALLOW the call (%r) while the delta "
+                          "ADDS a `deny` rule — the direction is inverted, so approving "
+                          "it would refuse what the reason wants to permit"
+                          % allow.group(0)}
+    return None
+
+
 def _redundant_add(delta):
     """An `add` that writes nothing (None = the add changes something).
 
@@ -1318,6 +1349,16 @@ def run(sid, jid=None):
         result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
                   "evidence": evidence, "reply": str(reply)[:1500],
                   "reason": "the add writes nothing: %r %s" % (_dup["pattern"], _dup["why"])}
+        _log_run(sid, result)
+        return result
+    # 2026-12-05 (operator, "ancora spuntano ste cose — solo cose intelligenti"): the
+    # model can INVERT the direction — a `deny` add whose own rationale argues to ALLOW
+    # the same call. Approving it would refuse exactly what the reason wants to permit.
+    _inv = _inverted_delta(delta)
+    if _inv:
+        result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
+                  "evidence": evidence, "reply": str(reply)[:1500],
+                  "reason": _inv["reason"]}
         _log_run(sid, result)
         return result
     # RRSI pruner ("no longer useful"): the same delta already decided or still
