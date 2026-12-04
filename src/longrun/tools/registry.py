@@ -3033,21 +3033,47 @@ _HITS = None
 # agent that ran `curl -H "Authorization: Bearer …"` would otherwise write its own
 # token into `policy_hits.json`.
 _SAMPLE_MAX = 160      # chars kept per blocked input
+_SAMPLE_CONTEXT = 60   # chars of lead-in kept before the matching span
 _SAMPLES_KEEP = 3      # distinct inputs remembered per rule
 _BEARER_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}")
 _SECRET_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{8,}\b")
 _HEX_RE = re.compile(r"\b[0-9a-fA-F]{32,}\b")
 
 
-def _sample_of(subject):
-    """The blocked input, clipped and with credentials removed (round 79)."""
+def _sample_of(subject, pattern=None):
+    """The blocked input, clipped AROUND the text that matched (round 79/86).
+
+    The sample used to be the FIRST `_SAMPLE_MAX` characters. Measured live on
+    2026-12-05: a long chained command was clipped BEFORE the loopback URL that
+    made the control-API rule fire, so the optimizer quoted a "repo inspection that
+    never touches the API", invented a cause and proposed an `add` to a deny list —
+    which can only block MORE. The window now starts `_SAMPLE_CONTEXT` characters
+    before the match, so the proposer sees WHY the rule fired. A pattern that does
+    not compile or does not match (the `unknown_arg` ledger passes a message, not a
+    regex) keeps the old head.
+    """
     s = " ".join(str(subject or "").split())
     if not s:
         return ""
     s = _BEARER_RE.sub("Bearer <redacted>", s)
     s = _SECRET_RE.sub("<key>", s)
     s = _HEX_RE.sub("<hex>", s)
-    return s[:_SAMPLE_MAX]
+    m = None
+    if pattern:
+        try:
+            m = re.search(pattern, s)
+        except re.error:
+            m = None
+    if not m:
+        return s[:_SAMPLE_MAX]
+    start = max(0, m.start() - _SAMPLE_CONTEXT)
+    end = min(len(s), start + _SAMPLE_MAX)
+    frag = s[start:end]
+    if start > 0:
+        frag = "\u2026" + frag[1:]      # the ellipsis REPLACES a char: bounded
+    if end < len(s):
+        frag = frag[:-1] + "\u2026"
+    return frag
 
 
 def _hits():
@@ -3076,7 +3102,11 @@ def note_rule_hit(tool, kind, pattern, sample=None):
         rec["n"] = int(rec.get("n") or 0) + 1
         rec["first_ts"] = rec.get("first_ts") or ts
         rec["last_ts"] = ts
-        s = _sample_of(sample) if sample is not None else ""
+        # Round 86: a POLICY row passes its regex, so the sample can be clipped
+        # around the match; `unknown_arg` carries an error message in `pattern`.
+        s = _sample_of(sample,
+                       pattern if kind in ("deny", "always_ask") else None) \
+            if sample is not None else ""
         if s:
             keep = [x for x in (rec.get("samples") or []) if isinstance(x, str)]
             if s in keep:

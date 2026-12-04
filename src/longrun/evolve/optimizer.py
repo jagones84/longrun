@@ -1042,6 +1042,28 @@ def read_runs(limit=20):
     return rows
 
 
+def _delta_headline(delta):
+    """The one-line change the card's title states — add/remove, never `= null`.
+
+    Round 86 (2026-12-05): a LIST delta carries `add`/`remove` and no `value`, so
+    the title rendered `shell.exec.deny = null` and the operator read a broken card
+    for a plain change. The title now names the exact entries; a scalar change
+    keeps the `field = value` shape.
+    """
+    target = str((delta or {}).get("target") or "")
+    field = str((delta or {}).get("field") or "")
+    add = [str(x) for x in ((delta or {}).get("add") or []) if str(x).strip()]
+    remove = [str(x) for x in ((delta or {}).get("remove") or []) if str(x).strip()]
+    if add or remove:
+        parts = []
+        if add:
+            parts.append("add %s" % json.dumps(add, ensure_ascii=False))
+        if remove:
+            parts.append("remove %s" % json.dumps(remove, ensure_ascii=False))
+        return "%s.%s: %s" % (target, field, "; ".join(parts))
+    return "%s.%s = %s" % (target, field, json.dumps((delta or {}).get("value")))
+
+
 def _submit(delta, evidence, sid):
     """Register the delta as a `registry` proposal. Returns the proposal id or None.
 
@@ -1055,9 +1077,7 @@ def _submit(delta, evidence, sid):
         # NO `reason` key, which would have shown the operator a dangling "— " in
         # the inbox. The fallback says what is true instead of leaving a blank.
         why = str(delta.get("reason") or "").strip() or "the optimizer gave no reason"
-        content = "%s.%s = %s — %s" % (
-            delta.get("target"), delta.get("field"),
-            json.dumps(delta.get("value")), why)
+        content = "%s — %s" % (_delta_headline(delta), why)
         # ITER-01 / R162: carry the failure mode and the reproduction verdict when
         # the evidence has them, so `improve.decide` can apply the reproduce-or-revert
         # rule (arXiv:2610.02616 §2.2). Absent keys change nothing.
