@@ -61,3 +61,10 @@ mess. The mechanics are the ONE tool `selfevolve` (never hand-run `git worktree`
 
 Restart to load the new code (`harness{action:"restart"}`), then prove the live surface
 (`GET /` = 200). A merged change that was never restarted is not shipped.
+
+**Remove the dead experiment.** `merge` does NOT remove the worktree or the branch, so
+without a cleanup merged experiments pile up as dead branches. Call
+`selfevolve{action:"abandon", name:"<name>"}` to delete the now-dead worktree and branch
+(its base tag stays as the record). Only a MERGED (or genuinely failed) experiment is
+removable — NEVER abandon an UNMERGED one, its work would be lost. A branch list that only
+grows is a defect.
