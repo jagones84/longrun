@@ -3169,25 +3169,30 @@
   #swMain .set-hd .set-t { min-width: 0; }
   #swMain .set-hd .set-acts { margin: 0 0 0 auto; }
   #swMain .set-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
-  /* v654: every control says HOW it applies. "live" writes the config the moment
-     you change it; "save" needs the save button of its card. The panel used to
-     print a separate "active: <value>" line under each picker, which repeated the
-     selected option and never said whether a save was needed (operator). */
-  #swMain .set-chip { font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
-    border: 1px solid currentColor; border-radius: 6px; padding: 0 4px; margin-left: 6px;
-    vertical-align: 1px; font-weight: 600; }
-  #swMain .set-chip.live { color: var(--ok); }
-  #swMain .set-chip.save { color: var(--warn); }
-  #settingsWin .sw-head .set-chip { font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
-    border: 1px solid currentColor; border-radius: 6px; padding: 0 4px; font-weight: 600; }
-  #settingsWin .sw-head .set-chip.live { color: var(--ok); }
-  #settingsWin .sw-head .set-chip.save { color: var(--warn); }
-  #settingsWin .sw-head .sw-legend { margin-left: 10px; font-size: 10px; color: var(--dim); }
-  @media (max-width: 900px) { #settingsWin .sw-head .sw-legend { display: none; } }
+  /* 2026-12-04: the v654 "live"/"save" chip vocabulary is gone (operator: "cancella
+     live save da tutta la webui"). A control that writes at once still says so in
+     its tooltip; there is no legend and no per-card chip to read. */
   /* v654: Routing — ONE row per role. The generated form stacked chat.model,
      chat.pattern, chat.fallbacks, agent.model … in one wrapping soup, with a
      3-row textarea per fallback list (operator: "routing è disordinatissima e
      non si capisce niente"). */
+  /* 2026-12-04: the Models panel is a TABLE of rows, not eight stacked cards:
+     what the row controls on the left, the control itself on the right, one
+     hairline between rows. Same fields, same handlers, a third of the height. */
+  #swMain .mx-sec { margin: 14px 0 4px; font-size: 10px; font-weight: 600;
+    letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  #swMain .mx-row { display: grid; grid-template-columns: 168px 1fr; gap: 4px 14px;
+    align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+  #swMain .mx-sec + .mx-row { border-top: 0; }
+  #swMain .mx-k { font-size: 11.5px; color: var(--txt); min-width: 0; }
+  #swMain .mx-v { min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 8px;
+    align-items: center; }
+  #swMain .mx-v > select, #swMain .mx-v > input { flex: 1 1 200px; min-width: 0; }
+  #swMain .mx-v > .remaining { flex: 1 1 100%; }
+  @media (max-width: 640px) {
+    #swMain .mx-row { grid-template-columns: 1fr; gap: 3px; }
+    #swMain .mx-k { font-size: 10.5px; color: var(--dim); letter-spacing: .04em; }
+  }
   #swMain .rt-grid { display: grid; width: 100%;
     grid-template-columns: 96px minmax(0, 1.7fr) minmax(0, .9fr) minmax(0, 1.7fr);
     gap: 6px 8px; align-items: center; }
@@ -4206,8 +4211,6 @@
   #settingsWin .sw-head { padding: 12px 16px; gap: 10px;
     border-bottom: 1px solid var(--line); }
   #settingsWin .sw-head .sw-title { font-size: 13px; letter-spacing: .01em; }
-  #settingsWin .set-chip { font-size: 9px; letter-spacing: .1em; padding: 2px 8px;
-    border-radius: 999px; }
   /* 2026-11-18 round 71 — this layer's GEOMETRY is desktop-only. Declared unconditionally
      it came after the 640px block and silently beat it: measured at 390px the nav kept
      `flex-basis: 204px` (its buttons are display:none there) and `#swMain` started 204px
@@ -4219,16 +4222,19 @@
   #settingsWin .sw-nav button { padding: 7px 10px; margin-bottom: 1px; font-size: 12px;
     border-radius: 7px; border-left: 2px solid transparent; }
   #settingsWin .sw-nav button.active { border-left-color: var(--acc); }
+  /* 2026-12-04 (operator: "togli i frame fanno schifo"): a settings card is a
+     SECTION, not a box. No frame, no radius, no shadow — grouping is carried by
+     proximity plus one hairline between sections. */
   #settingsWin .sw-main .sw-cat h2 {
-    margin: 20px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line);
+    margin: 16px 0 6px; padding-bottom: 0; border-bottom: 0;
     font-size: 10.5px; font-weight: 600; letter-spacing: .14em; color: var(--dim);
     text-transform: uppercase; }
   #settingsWin .sw-main .sw-cat h2:first-child { margin-top: 0; }
   #settingsWin .sw-main .card {
-    background: var(--bg-2); border: 1px solid var(--line); border-radius: 9px;
-    padding: 10px 12px; margin-bottom: 8px; box-shadow: none; }
-  #settingsWin .sw-main .card:hover { border-color: var(--line-2); }
-  #settingsWin .sw-main .card + h2 { margin-top: 16px; }
+    background: transparent; border: 0; border-radius: 0;
+    padding: 2px 0 6px; margin-bottom: 2px; box-shadow: none; }
+  #settingsWin .sw-main .card:hover { border-color: transparent; }
+  #settingsWin .sw-main .card + h2 { margin-top: 14px; }
   #settingsWin .sw-main .remaining { font-size: 10.5px; line-height: 1.45; }
   #settingsWin .sw-main .inp { height: 28px; padding: 0 10px; border-radius: 7px;
     font-size: 12px; }
@@ -5813,7 +5819,6 @@
 <div id="settingsWin" role="dialog" aria-labelledby="settingsTitle" hidden>
   <div class="sw-head">
     <span class="grip">⠿</span><span class="sw-title" id="settingsTitle">Settings</span>
-    <span class="remaining sw-legend" title="live: the config is written the moment you change the control. save: the value is only written when you press the save button of that card."><span class="set-chip live">live</span> applies on change · <span class="set-chip save">save</span> needs the save button</span>
     <span class="sp"></span>
     <button class="ghost" data-call="closeSettings" title="close (Esc)">✕</button>
   </div>
@@ -5821,8 +5826,8 @@
     <nav class="sw-nav" id="swNav"></nav>
     <div class="sw-main" id="swMain">
       <div class="sw-cat" data-cat="models" hidden>
-        <h2>Thinking effort <span class="set-chip live" title="applies the moment you change it — there is no save button">live</span></h2>
-        <div class="card">
+        <div class="mx-sec" title="Each row writes the moment you change it — there is no save button.">model per stage</div>
+        <div class="mx-row"><div class="mx-k" title="applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Thinking effort</div><div class="mx-v">
           <div class="u-df u-g12 u-aic u-fww">
             <label class="u-df u-g6 u-aic u-ptr" title="Send the reasoning_effort field at all.">enabled <input id="reOn" type="checkbox" data-change="saveReasoning"></label>
             <label class="u-df u-g6 u-aic" title="Depth of reasoning requested from the model. The level is ABSOLUTE: if the model's own default is already `high`, choosing high adds nothing and only `max` raises it (measured 2026-11-03: deepseek-v4.1 median reasoning tokens 640 with no field, 910 at high, 1055 at max; gemini-2.5-flash 0 at default, ~4400 at high).">effort
@@ -5853,35 +5858,30 @@
           </div>
           <div class="remaining u-mt6" title="A level is a FLOOR, never a cap: `high` asks for 24000 thinking tokens (xhigh 32000). Off leaves the provider's own default alone, because a model that thinks by default keeps thinking; pick `none` to switch thinking off where the provider allows it (not every model does).">a level is a floor · off = provider default · `none` = switch thinking off</div>
           <div class="remaining u-mt6" id="reResult"></div>
-        </div>
-        <h2>Compaction model <span class="set-chip live" title="applies the moment you pick a model — no save button">live</span></h2>
-        <div class="card">
+        </div></div>
+        <div class="mx-row"><div class="mx-k" title="applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Compaction model</div><div class="mx-v">
           <select aria-label="compaction model" id="compactionModel" data-change="saveCompactionModel" class="inp u-w100 u-p610 u-fs12"></select>
           <div class="remaining u-mt6" id="compactionResult"></div>
-        </div>
-        <h2 title="Stateless system automation agent (Architect) for Teamorg and WebUI section automation. Prefers lightweight, cost-effective cloud models (or follows the active session's model).">Architect · automation model <span class="set-chip live" title="applies the moment you pick a model — no save button">live</span></h2>
-        <div class="card">
+        </div></div>
+        <div class="mx-row"><div class="mx-k" title="Stateless system automation agent (Architect) for Teamorg and WebUI section automation. Prefers lightweight, cost-effective cloud models (or follows the active session's model). · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Architect · automation model</div><div class="mx-v">
           <select aria-label="Architect model" id="architectModel" data-change="saveArchitectModel" class="inp u-w100 u-p610 u-fs12"></select>
           <div class="remaining u-mt6" id="architectResult"></div>
-        </div>
-        <h2 title="After a turn that produced a final answer, an INDEPENDENT model reads ONLY your request, the agent's own last message and its still-open plan steps, and can ask the agent to finish the missing work — bounded by `max rounds`, so no infinite loop. It never sees the tool transcript.">Turn verifier · independent <span class="set-chip live" title="applies to the next turn end">live</span></h2>
-        <div class="card">
+        </div></div>
+        <div class="mx-row"><div class="mx-k" title="After a turn that produced a final answer, an INDEPENDENT model reads ONLY your request, the agent's own last message and its still-open plan steps, and can ask the agent to finish the missing work — bounded by `max rounds`, so no infinite loop. It never sees the tool transcript. · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Turn verifier · independent</div><div class="mx-v">
           <div class="u-df u-g6 u-aic u-fww">
             <select aria-label="turn verifier model" id="tvModel" class="inp u-w100 u-p610 u-fs12"></select>
             <label class="u-df u-g6 u-aic" title="off = no verifier call at the end of a turn"><input type="checkbox" id="tvOn" data-change="saveTurnVerify"> enabled</label>
             <label class="u-df u-g6 u-aic" title="max extra rounds the verifier may ask for in one turn (anti-loop)">max rounds <input id="tvMax" type="number" min="0" max="9" class="inp" style="width:64px;padding:6px 8px;font-size:12px" data-change="saveTurnVerify"></label>
           </div>
           <div class="remaining u-mt6" id="tvResult"></div>
-        </div>
+        </div></div>
         <!-- JAG-505: the subagent model + failover live in Settings ▸ Subagents —
              this card was a duplicate of it. -->
-        <h2 title="Model that writes the cited summary for deep search (Knowledge → Deep search · web → notebook; also the agent tool web.deep_search). Same setting as the Knowledge-panel picker — one writer (POST /api/research/model → research_model in the index overlay), two views, no duplication.">Deep-search model · web → notebook <span class="set-chip live" title="applies the moment you pick a model — no save button">live</span></h2>
-        <div class="card">
+        <div class="mx-row"><div class="mx-k" title="Model that writes the cited summary for deep search (Knowledge → Deep search · web → notebook; also the agent tool web.deep_search). Same setting as the Knowledge-panel picker — one writer (POST /api/research/model → research_model in the index overlay), two views, no duplication. · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Deep-search model · web → notebook</div><div class="mx-v">
           <select aria-label="deep-search model" id="researchModelSettings" data-change="researchSetActive" class="inp u-w100 u-p610 u-fs12"></select>
           <div class="remaining u-mt6" id="researchModelSettingsOut"></div>
-        </div>
-        <h2 title="Semantic vectors for the codebase + knowledge retrieval. Empty = keyword-only (bm25). The catalogue lives in your PERSONAL config (config/embedding.yaml) — the shipped entries are editable, and you can add your own below.">Embedding · knowledge index <span class="set-chip live" title="applies the moment you pick a model — no save button">live</span></h2>
-        <div class="card">
+        </div></div>
+        <div class="mx-row"><div class="mx-k" title="Semantic vectors for the codebase + knowledge retrieval. Empty = keyword-only (bm25). The catalogue lives in your PERSONAL config (config/embedding.yaml) — the shipped entries are editable, and you can add your own below. · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Embedding · knowledge index</div><div class="mx-v">
           <div class="u-df u-g6 u-aic u-fww">
             <select aria-label="embedding model" id="emModel" data-change="emSetActive" class="inp" style="flex:1;min-width:260px;padding:6px 10px;font-size:12px"></select>
             <button class="ghost" data-call="emTest" title="probe the model (one test embedding)">test</button>
@@ -5916,13 +5916,12 @@
             </div>
           </details>
           <button class="ghost u-mt8" data-call="openSettings" data-args='["knowledge"]' title="manage sources, build, search the global knowledge index">open Knowledge settings →</button>
-        </div>
+        </div></div>
         <!-- 2026-11-05: the re-ranker is the SECOND stage of the retrieval the
              embedding model feeds, so it is a normal live MODEL picker here, next
              to it. It used to be a bare text input inside the generic config form,
              rendered at the very END of the panel. -->
-        <h2 title="A cross-encoder scores every retrieved passage TOGETHER with the query, so the passages that ANSWER it rise to the top of what enters the prompt. It reorders candidates BM25+vector search already found — it never invents one — and it costs one small model call per retrieval. Only `rerank: true` entries are offered (config/providers.yaml): a chat model cannot answer /rerank. Empty = rank fusion only.">Re-ranker model <span class="set-chip live" title="applies the moment you pick a model — no save button">live</span></h2>
-        <div class="card">
+        <div class="mx-row"><div class="mx-k" title="A cross-encoder scores every retrieved passage TOGETHER with the query, so the passages that ANSWER it rise to the top of what enters the prompt. It reorders candidates BM25+vector search already found — it never invents one — and it costs one small model call per retrieval. Only `rerank: true` entries are offered (config/providers.yaml): a chat model cannot answer /rerank. Empty = rank fusion only. · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Re-ranker model</div><div class="mx-v">
           <div class="u-df u-g6 u-aic u-fww">
             <select aria-label="rerank model" id="rerankModel" data-change="saveRerankModel" class="inp u-w100 u-p610 u-fs12"></select>
             <button class="ghost" data-call="rerankTest" title="one REAL rerank call (2 documents) on this model — OK with the latency, or the reason it failed">test</button>
@@ -5933,7 +5932,7 @@
                `data-merged` says the card already names the stage, so the form adds no
                second title, no second file link and no second save chip: ONE sheet. -->
           <div class="setFormsHost" data-for="rerank" data-merged="1"></div>
-        </div>
+        </div></div>
         <h2 title="Where the models come from. A provider is one base_url + one key (or none, when it is local); the models under it are the ones config/providers.yaml declares.">Providers</h2>
         <div class="card">
           <div class="prov-head">
@@ -12525,6 +12524,18 @@ function _settingsSectionHost(panel, id) {
         "rest of config/subagents.yaml.",
       compaction: "Automatic and manual compaction share this one global policy and overlay.",
     };
+    if (panel === "models" && id === "routing") {
+      // 2026-12-04: the operator could not tell WHY the panel had two halves. The
+      // first half is one model per STAGE (each writes the moment you pick); this
+      // half is one row per ROLE in config/routing.yaml. Same config, two views -
+      // so each half now names which one it is.
+      const t = document.createElement("div");
+      t.className = "mx-sec";
+      t.title = "every role in config/routing.yaml \u2014 model, pattern and the "
+        + "fallback chain it falls back to; ONE save for the whole table";
+      t.textContent = "every role \u00b7 route + fallbacks";
+      cat.insertBefore(t, host);
+    }
     cat.appendChild(host);
     if (NOTE[panel]) {
       const n = document.createElement("div");
@@ -12609,7 +12620,6 @@ function _setSectionEl(sec, merged) {
       esc(sec.title) +
       ' <span class="remaining" data-config-files>· ' + _settingsFileLinks(files) + '</span></div>' +
       '<div class="set-acts">' +
-      '<span class="set-chip save" title="writes ' + _attr(sec.file) + ' only when you press this button">save</span>' +
       '<button class="ghost config-save" data-save disabled>save ' + esc(sec.id) + "</button>" +
       '<span data-msg class="remaining" role="status" aria-live="polite"></span>' +
       "</div></div>" +
@@ -20200,36 +20210,7 @@ function settingsCategory(name) {
     });
   }
   initLlmTestBtns();
-  _markApplyModes();
   _paintKbSessionBtn();   // 2026-11-15: the notebook rail door follows this category
-}
-/* v654: a card that only writes on save SAYS so, next to its heading, and a
-   picker that writes at once carries `live` (the Models cards do). The chips are
-   derived from the controls actually present — a card with a save button is
-   `save`, a card whose controls carry data-change (no save button anywhere) is
-   `live`, so the same derivation covers EVERY panel, not only Models. */
-function _markApplyModes() {
-  document.querySelectorAll("#swMain .card").forEach(card => {
-    if (card.querySelector(".set-chip")) return;      // the header already says it
-    const save = !!card.querySelector("button.config-save");
-    if (!save && !card.querySelector("[data-change]")) return;
-    let node = card;
-    while (node && node.previousElementSibling) {
-      node = node.previousElementSibling;
-      if (node.classList && node.classList.contains("card")) return;   // no heading of its own
-      if (node.tagName !== "H2") continue;
-      if (!node.querySelector(".set-chip")) {
-        const chip = document.createElement("span");
-        chip.className = "set-chip " + (save ? "save" : "live");
-        chip.textContent = save ? "save" : "live";
-        chip.title = save
-          ? "does not apply until you press the save button in this card"
-          : "applies the moment you change it — there is no save button";
-        node.appendChild(chip);
-      }
-      return;
-    }
-  });
 }
 function buildSettingsWin() {
   if (document.querySelector("#swNav button")) return;

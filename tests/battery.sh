@@ -59,7 +59,7 @@ SLOW_TESTS="v408_doc_ingest v399_codebase_index v431r5_pdf_kb v400_knowledge_not
 # TARGETED run therefore always adds these shell/rail/pane pins: a file replaced by an
 # older copy fails on the spot. `LONGRUN_BATTERY_UI=0` opts out for a deliberate rewrite.
 UI_GUARD="v352_appearance_theme v360_shell_fixes v368_panel_resize v497_inspector_bulk_toggle
-v600_agents_session_button v644_view_cols_fit v655_single_writer_test_chips v758_rail_grammar
+v600_agents_session_button v644_view_cols_fit v758_rail_grammar
 v761_mobile_drawers v763_ui_icons v774_invalid_reply_recovery v777_landscape_chat
 v778_session_ids_and_sparkle_cache v851_ui_a11y_gate v888_team_click_and_page_fit
 v890_rail_groups_team_colour_and_compact_rows v891_deck_fit_and_row_menus v910_no_team_bulk
