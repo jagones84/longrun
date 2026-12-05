@@ -5,7 +5,7 @@ The `session` parameter arrives verbatim from the wire (query string or JSON
 body) and was concatenated into a file path: `data/sessions/<sid>.json`. A sid
 like `../../foo` therefore let an attacker READ an arbitrary `*.json`, WRITE a
 transcript over it, or (via the delete endpoint / artifact purge) UNLINK files
-outside the store. `_valid_sid()` now rejects any id that is not a plain token
+outside the store. `valid_sid()` now rejects any id that is not a plain token
 (no path separator, no `..`, string type, bounded length) and every fs-touching
 helper refuses it.
 
@@ -41,12 +41,12 @@ def check(name, ok, detail=""):
 SESS = server.SESSIONS_DIR
 os.makedirs(SESS, exist_ok=True)
 
-# ---- _valid_sid: accept real ids, reject traversal/type-confusion ----
+# ---- valid_sid: accept real ids, reject traversal/type-confusion ----
 for good in ("991db778424b", "v062-live-c47f39", "JX.TY", "a", "A_b-1.2"):
-    check("valid id accepted: " + good, server._valid_sid(good))
+    check("valid id accepted: " + good, server.valid_sid(good))
 for bad in ("../../etc/passwd", "..", "a/b", "a\\b", "a\x00b", "", None, 123,
             "a" * 121, "./x", "../x"):
-    check("unsafe id rejected: %r" % bad, not server._valid_sid(bad))
+    check("unsafe id rejected: %r" % bad, not server.valid_sid(bad))
 
 # ---- load_session must not escape the store ----
 # plant a secret .json one level above the sessions dir
@@ -69,17 +69,17 @@ check("save_session('../../escape') wrote NOTHING outside",
 # ---- get_or_create_session must allocate a SAFE id, never honour a bad one ----
 s = server.get_or_create_session("../../pwn")
 sid = s.get("id")
-check("get_or_create_sanitises to a safe id", server._valid_sid(sid), "id=%r" % sid)
+check("get_or_create_sanitises to a safe id", server.valid_sid(sid), "id=%r" % sid)
 inside = os.path.join(SESS, sid + ".json")
 check("the sanitised session persists INSIDE the store", os.path.isfile(inside))
 check("no 'pwn.json' created one level up",
       not os.path.exists(os.path.join(os.path.dirname(SESS), "pwn.json")))
 
-# ---- _purge_session_artifacts must refuse an unsafe id for unlink() ----
+# ---- purge_session_artifacts must refuse an unsafe id for unlink() ----
 victim = os.path.join(os.path.dirname(SESS), "keepme.json")
 with open(victim, "w", encoding="utf-8") as f:
     f.write("{}")
-removed = server._purge_session_artifacts("../keepme")
+removed = server.purge_session_artifacts("../keepme")
 check("purge returns nothing for an unsafe id", removed == [], "removed=%r" % removed)
 check("purge did NOT unlink outside the store", os.path.isfile(victim))
 

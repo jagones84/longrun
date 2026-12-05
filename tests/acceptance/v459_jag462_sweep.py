@@ -124,7 +124,7 @@ check("D1 the query embedding is a flat float vector (cosine can work)",
 costs.record("vsweep", "m", {"prompt_tokens": 5, "completion_tokens": 5})
 _cpath = costs._path("vsweep")
 check("E0 the cost ledger exists before the purge", os.path.exists(_cpath), _cpath)
-stores._purge_session_artifacts("vsweep")
+stores.purge_session_artifacts("vsweep")
 check("E1 deleting a session purges its cost ledger", not os.path.exists(_cpath), _cpath)
 
 # ---- F) the skills fingerprint includes the SKILL.md file ---------------------

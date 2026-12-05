@@ -115,10 +115,10 @@ check("agent exists before delete", agents.REGISTRY.get(s3) is not None)
 
 # mirror the DELETE handler's cascade
 steering.push_abort(s3)
-with server._deleted_lock:
-    server._DELETED_SESSIONS.add(s3)
-removed = server._purge_session_artifacts(s3)
-server._forget_session_runtime(s3)
+with server.deleted_lock:
+    server.DELETED_SESSIONS.add(s3)
+removed = server.purge_session_artifacts(s3)
+server.forget_session_state(s3)
 agents.REGISTRY.release(s3)
 check("session transcript gone", server.load_session(s3) is None)
 check("agent released on session delete", agents.REGISTRY.get(s3) is None)

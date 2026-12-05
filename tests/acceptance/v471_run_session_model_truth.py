@@ -134,7 +134,7 @@ API._routed_agent_model = _routed
 try:
     # --- 1: a session pinned to X RUNS on X ----------------------------------
     pinned = STORES.get_or_create_session("sess-pinned", "pinned task")
-    API._srv()._set_session_model("sess-pinned", PIN)
+    API._srv().set_session_model("sess-pinned", PIN)
     ROUTED[:] = []
     before = len(CALLS)
     post_stream({"goal": "reply with pong", "session": "sess-pinned"})
@@ -189,7 +189,7 @@ check("test_the_single_resolver_exists",
       "def agent_model_for(" in AV and "def _routed_agent_model(" in AV)
 check("test_the_stream_route_resolves_then_records",
       "agent_model_for(goal, model, visible)" in AV
-      and "_set_session_model(visible[\"id\"]" in AV)
+      and "set_session_model(visible[\"id\"]" in AV)
 check("test_the_agent_loop_reuses_the_same_resolver",
       "model = model or _routed_agent_model(goal)" in AV)
 check("test_the_chat_keeps_the_same_precedence",

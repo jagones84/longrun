@@ -47,9 +47,9 @@ def spath(sid):
 def delete_like_handler(sid):
     """Mirror the JAG-222 DELETE handler body (abort + tombstone + purge)."""
     steering.push_abort(sid)
-    with server._deleted_lock:
-        server._DELETED_SESSIONS.add(sid)
-    return server._purge_session_artifacts(sid)
+    with server.deleted_lock:
+        server.DELETED_SESSIONS.add(sid)
+    return server.purge_session_artifacts(sid)
 
 
 # ---- A: create, then a late write cannot resurrect -------------------------
@@ -93,7 +93,7 @@ check("C1 a concurrent late worker cannot resurrect the file",
 # ---- B: a deleted id is NEVER resurrected (JAG-315 strengthened JAG-222) ---
 s3 = server.get_or_create_session(SID, title="again")
 check("B1 a deleted id is not resurrected", s3["id"] != SID, s3["id"])
-check("B2 the tombstone is retained", SID in server._DELETED_SESSIONS)
+check("B2 the tombstone is retained", SID in server.DELETED_SESSIONS)
 check("B3 the deleted transcript is not rewritten", not os.path.isfile(spath(SID)))
 
 print("---")

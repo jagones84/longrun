@@ -378,11 +378,11 @@ def handle(handler, method, path, qs, body):
                 try:
                     from longrun.core import server as srv
                     if "model" in data:
-                        srv._set_session_model(sid, data.get("model") or "")
+                        srv.set_session_model(sid, data.get("model") or "")
                     else:
                         sess = srv.load_session(str(sid or ""))
                         if sess and sess.get("model"):
-                            srv._set_session_model(sid, sess["model"])
+                            srv.set_session_model(sid, sess["model"])
                 except Exception:  # noqa: BLE001 — model sync must never fail the call
                     pass
                 # JAG-339: optional team membership at designate time.

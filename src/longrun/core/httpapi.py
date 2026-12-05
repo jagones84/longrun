@@ -44,12 +44,10 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      DATA_DIR, FEED_REPLAY_MAX,
                      HARNESS_MARK, MAX_BODY_BYTES, REPO, ROUTER_BASE, RunTrace,
                      SESSIONS_DIR, SUMMARIZER_MAX_CHARS, ThinkCoalescer, VERSION,
-                     WEBUI_DIR, _DELETED_SESSIONS,
-                     _deleted_lock,
-                     _ensure_dirs, _forget_session_runtime, _local_ref,
-                     orbit_handle, orbit_page, _persist_tombstones,
-                     _purge_session_artifacts, _set_session_model,
-                     _valid_sid, agent_run,
+                     WEBUI_DIR,
+                     _local_ref,
+                     orbit_handle, orbit_page,
+                     agent_run,
                      append_message, backfill_agents, backfill_session_workspaces,
                      card_by_handle, card_index_by_handle,
                      chat_once, clear_session, context_budget, default_model,
@@ -66,6 +64,11 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      turn_begin, turn_end, user_turn_context, voice_status, voice_stt, voice_tts)
 from longrun.util.tracing import forget_real_tokens, real_cached_tokens, real_prompt_tokens
 from longrun.core import events  # design decoupling: the runtime registry's public API
+# design decoupling: the persistence owner's public API (tombstones, ids, session
+# state) — imported from `memory.stores` directly, never through the server facade.
+from longrun.memory.stores import (DELETED_SESSIONS, deleted_lock, ensure_dirs,
+                                   forget_session_state, persist_tombstones,
+                                   purge_session_artifacts, set_session_model, valid_sid)
 from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
@@ -161,8 +164,8 @@ def _open_session(sid, title=None, workspace=None):
     only a request that carries NO id gets a fresh session.
     """
     if sid:
-        with _deleted_lock:
-            gone = sid in _DELETED_SESSIONS
+        with deleted_lock:
+            gone = sid in DELETED_SESSIONS
         if gone:
             return None
     return get_or_create_session(sid, title, workspace)
@@ -309,15 +312,14 @@ def _bad_session_id(sid):
     session (`/graph` answers an empty graph on purpose, `threads`/`context` answer
     defaults — JAG-189: a fresh or just-deleted session must not log 404s on every
     poll). A MALFORMED id is a different thing: a traversal or a type confusion, which
-    the stores refuse to touch anyway (`stores._valid_sid`). Answering "empty" to it
+    the stores refuse to touch anyway (`stores.valid_sid`). Answering "empty" to it
     hides a client bug and pretends the request was understood — measured 2026-11-25:
     `/api/threads?session=..%2F..%2Fetc%2Fpasswd` and `/api/context?session=…` both
     returned 200 with the id echoed back.
     """
     if sid in (None, ""):
         return False
-    from longrun.memory.stores import _valid_sid
-    return not _valid_sid(sid)
+    return not valid_sid(sid)
 
 
 def _int_arg(qs, key, default):
@@ -3955,7 +3957,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(code, err if err else payload)
         if path.startswith("/api/sessions/") and path.endswith("/clear"):
             sid = path[len("/api/sessions/"):-len("/clear")].strip("/")
-            if not _valid_sid(sid) or load_session(sid) is None:
+            if not valid_sid(sid) or load_session(sid) is None:
                 return self._send(404, {"error": "session not found"})
             clear_session(sid)
             return self._send(200, {"ok": True, "cleared": sid})
@@ -3984,7 +3986,7 @@ class Handler(BaseHTTPRequestHandler):
             # Fork = a NEW session holding messages[:at] of the source; the source
             # is never touched. `model` lets the same prefix run as an A/B arm.
             sid = path[len("/api/sessions/"):-len("/fork")].strip("/")
-            if not _valid_sid(sid) or load_session(sid) is None:
+            if not valid_sid(sid) or load_session(sid) is None:
                 return self._send(404, {"error": "session not found"})
             b = body or {}
             res = fork_session(sid, at=b.get("at"), title=b.get("title"),
@@ -4053,7 +4055,7 @@ class Handler(BaseHTTPRequestHandler):
             sess = load_session(sid)
             if not sess:
                 return self._send(404, {"error": "session not found"})
-            ref = _set_session_model(sid, body.get("model"))
+            ref = set_session_model(sid, body.get("model"))
             return self._send(200, {"ok": True, "session": sid, "model": ref})
         # JAG-431r4: DEAD — api_v02.handle() (POST) already owns POST /api/checkpoints
         # (and accepts idempotency_key); this unreachable copy silently dropped it.
@@ -4208,7 +4210,7 @@ def delete_session(sid):
     jobs and routines) and JAG-431r6 (drop the hidden per-session knowledge notebook).
     """
     sid = str(sid or "")
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return {"ok": False, "status": 404, "error": "session not found"}
     from longrun.agent import architect as _arch_guard
     # One owner for the identity (`architect.ARCHITECT_SESSION_ID`), so a rename
@@ -4223,11 +4225,11 @@ def delete_session(sid):
         return {"ok": False, "status": 404, "error": "session not found"}
     push_abort(sid)
     abort_session_processes(sid)
-    with _deleted_lock:
-        _DELETED_SESSIONS.add(sid)
-        _persist_tombstones()
-    removed = _purge_session_artifacts(sid)
-    _forget_session_runtime(sid)
+    with deleted_lock:
+        DELETED_SESSIONS.add(sid)
+        persist_tombstones()
+    removed = purge_session_artifacts(sid)
+    forget_session_state(sid)
     try:
         # 2026-11-28: deleting the Telegram session clears the channel binding, so
         # the bot goes idle and onboarding must be redone (the operator's contract).
@@ -4365,7 +4367,7 @@ def main():
               "localhost, or pass --insecure-lan to accept the risk."
               % args.host, flush=True)
         raise SystemExit(2)
-    _ensure_dirs()
+    ensure_dirs()
     try:
         from longrun.model import providers
         providers.load_env()
@@ -4373,7 +4375,7 @@ def main():
         pass
     # JAG-123: CLAIM THE PORT FIRST, before any side effect. A second instance
     # (systemd auto-restart after a manual/orphan server already owns :8790) used
-    # to run _ensure_dirs + providers.warm + backfill_session_workspaces and
+    # to run ensure_dirs + providers.warm + backfill_session_workspaces and
     # publish("service.start") — writing to events.db and rewriting every session
     # every RestartSec — and ONLY THEN failed to bind. That crash looped 15k+
     # times, flooding the event feed and contending on SQLite with the live
