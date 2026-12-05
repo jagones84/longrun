@@ -117,14 +117,18 @@ def _role_refs():
 
     `config/cascade.yaml` ships with two empty aliases, so before this resolver the
     cascade could never enable without hand-editing the file. The operator already
-    names a model per role (`config/models.yaml` -> `roles.subagent` / `roles.agent`);
-    those are the two tiers a cascade needs. A DYNAMIC ref (`@chat`) is refused: the
-    cascade needs a concrete model, and silently passing `@chat` would escalate into
-    a second resolution the caller never priced.
+    names a model per role; the two tiers a CHAT turn can use are `roles.chat`
+    (small) and `roles.agent` (large). 2026-12-05: this used to read
+    `roles.subagent` as the small tier, which meant an enabled cascade overrode the
+    session's own (stronger) chat model with the cheap child model before the first
+    call. Chat and agent are the right pair; when they resolve to the same model
+    `plan()` reports "tiers identical" and the cascade stays inert. A DYNAMIC ref
+    (`@chat`) is refused: the cascade needs a concrete model, and silently passing
+    `@chat` would escalate into a second resolution the caller never priced.
     """
     try:
         from longrun.model import routing as _routing
-        small = str(_routing.role_model("subagent") or "").strip()
+        small = str(_routing.role_model("chat") or "").strip()
         large = str(_routing.role_model("agent") or "").strip()
     except Exception:  # noqa: BLE001 — a caller without the app gets no refs
         return "", ""

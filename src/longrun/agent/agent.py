@@ -1079,6 +1079,12 @@ def graph_post(run_id, body):
 # (`model/context_limits.py`), which keeps the LONGRUN_* env override for tests
 # and a DEFAULT only as a fallback. Nothing here is a literal any more.
 CHAT_TOOL_MAX_STEPS = ctx_limits.get("chat_tool_steps")
+# 2026-12-05: a long turn with NO task list cannot be continued by keepgoing
+# (`open_nodes == 0` -> `goal_reached`), so the harness grants ONE plan-first
+# round after this many real tool calls instead of closing on an unverified
+# answer. Measured live: a research/audit turn used 12 steps, wrote no todos,
+# and closed `goal_reached` with "NON ANCORA DIMOSTRATO" as its own answer.
+PLAN_FIRST_STEPS = ctx_limits.get("plan_first_steps")
 # JAG-84: hard cap on TOTAL loop iterations (bookkeeping + retries included), so
 # that making plan/todo actions "free" can never spin the loop forever.
 # JAG-164: the iters cap must NOT preempt the continuation loop — with the tool
@@ -1159,6 +1165,13 @@ CHAT_TOOL_PROMPT = (
     "(config/subagents.yaml `max_steps`): leave `max_steps` out so it gets the full "
     "budget; pass a smaller cap only for a genuinely tiny subtask, and never so low "
     "that the child has no turn left to answer. "
+    "When the request has TWO OR MORE INDEPENDENT workstreams (several audit "
+    "dimensions, questions or files), plan them and run them TOGETHER in ONE "
+    "batch — one subagent per workstream: "
+    '{"action":"batch","calls":[{"action":"subagent","aim":"<step 1>",'
+    '"role":"researcher"},{"action":"subagent","aim":"<step 2>",'
+    '"role":"reviewer"}]}. A batch runs CONCURRENTLY (`max_parallel` in '
+    "config/subagents.yaml). "
     'If your role prompt lists a TEAM (the org chart), DISTRIBUTE work to it: emit ONLY '
     '{"action":"dispatch","agent":"<A-id>","aim":"<the subtask>"} to start a real '
     "turn in that teammate's own session (their role and model). It is DETACHED: the "
@@ -1209,8 +1222,14 @@ TASK_POLICY = (
     "Follow it strictly:\n"
     "- Work through it ONE step at a time. BEFORE starting a step, mark it 'doing' "
     "(todo.update).\n"
+    "- Open steps with no `deps` between them may run TOGETHER: put them in ONE "
+    "`batch` call — one `subagent` per step, each `aim` complete and self-contained "
+    "— instead of serializing them; the batch runs CONCURRENTLY (cap `max_parallel` "
+    "in config/subagents.yaml). Use role `reviewer` for code audits and `researcher` "
+    "for source/web work.\n"
     "- The moment a step is really finished, mark it 'done' with concrete evidence (the "
-    "command you ran and its result). Never batch; never redo a step already marked [x].\n"
+    "command you ran and its result). Do not close several steps in one claim; never "
+    "redo a step already marked [x].\n"
     "- A step must describe work that is STILL TO DO. Never author a step for something "
     "you have already finished in the same turn — mark it 'done' with evidence instead. "
     "Planning AFTER doing the work (writing steps you just completed) is wrong.\n"
@@ -2124,6 +2143,71 @@ def _open_todo_brief(sess, limit=10):
     if len(opn) > limit:
         lines.append("  - … +%d more" % (len(opn) - limit))
     return len(opn), "\n".join(lines)
+
+
+def _independent_open_nodes(nodes):
+    """Open plan steps that can run TOGETHER: no `deps`/`parent` among open steps.
+
+    2026-12-05: the fan-out directive needs a deterministic test of independence —
+    the model's own plan already carries it (`deps` are node ids, `parent` is
+    hierarchy). A chain (each step depends on the previous) returns ONE step at a
+    time; an audit of N dimensions (no deps) returns N, which is what TRAE showed
+    as parallel subagent cards. Pure: nodes in, nodes out; never raises.
+    """
+    nodes = nodes or []
+    open_ids = {str(n.get("id")) for n in nodes
+                if n.get("status") in taskgraph.OPEN_STATUSES}
+    out = []
+    for n in nodes:
+        if n.get("status") not in taskgraph.OPEN_STATUSES:
+            continue
+        deps = {str(d) for d in (n.get("deps") or [])}
+        parent = str(n.get("parent") or "")
+        if (deps & open_ids) or (parent and parent in open_ids):
+            continue
+        out.append(n)
+    return out
+
+
+def _fanout_text(nodes, limit=6):
+    """The harness directive that turns INDEPENDENT open steps into ONE batch.
+
+    The contract lives in the prompt (TASK_POLICY + CHAT_TOOL_PROMPT); this is the
+    moment-specific push after a plan is written or a round is refilled — the
+    measured gap was a model that wrote a 3-step audit plan and then ran the steps
+    serially inside its own tool loop (0 subagents in the whole turn).
+    """
+    nodes = nodes or []
+    labels = [str(n.get("label") or "")[:120] for n in nodes[:limit]]
+    shown = "; ".join(labels)
+    if len(nodes) > len(labels):
+        shown += "; … +%d more" % (len(nodes) - len(labels))
+    return (
+        "FAN-OUT — %d open step(s) are INDEPENDENT (%s). Do not serialize them: run "
+        "them TOGETHER in ONE batch, one subagent per step, instead of one round "
+        "each. Each `aim` must be complete and self-contained (the child cannot see "
+        "this conversation). Use role \"reviewer\" for code audits and \"researcher\" "
+        "for source/web work.\n"
+        '{"action":"batch","calls":[{"action":"subagent","aim":"<complete '
+        'instruction for the first step>","role":"researcher"},{"action":"subagent",'
+        '"aim":"<complete instruction for the next step>","role":"reviewer"}]}'
+        % (len(nodes), shown))
+
+
+def _plan_first_text(steps):
+    """The ONE harness-granted round that asks for a plan instead of closing.
+
+    keepgoing decides on the TASK LIST: with zero nodes it returns `goal_reached`
+    even when the answer itself says the work is unfinished. This round converts
+    the turn's remaining work into open nodes, which is what grants continuation.
+    """
+    return (
+        "STOP — this turn has already made %d real tool call(s) with NO task list, "
+        "so the harness cannot tell what is still missing and would have to close "
+        "on an unverified answer (the failure this round prevents). Write the plan "
+        "NOW with todo.write (2-8 steps, each work STILL TO DO; mark anything you "
+        "already finished as done with its evidence), then continue from the first "
+        "open step. Do not restart work you already did." % int(steps or 0))
 
 
 def _nudge_open_todos(sess, errors=None, changed=None):
@@ -4959,6 +5043,43 @@ def _failure_contract_text(failures):
     return "\n".join(lines)
 
 
+def _turn_verify_text(missing):
+    """The "CONTINUE" wording shared by every close path that owes the verifier."""
+    miss = "; ".join(str(m) for m in (missing or [])[:5]) \
+        or "the request is not fully done"
+    return ("CONTINUE — an INDEPENDENT verifier read your FINAL message against "
+            "the user's request and your own plan and found the turn INCOMPLETE: "
+            "%s. Do the missing work now with real tool calls and evidence (one "
+            "tool call per message — the harness runs it), or — if it is truly "
+            "done — point to the concrete evidence. Do not merely restate the "
+            "result." % miss)
+
+
+def _turn_verify_verdict(answer, request_text, sess):
+    """The verifier's raw verdict `{"ok", "missing"}` or None (never raises).
+
+    2026-12-05: the forced-close path (the loop ran out of tool steps without a
+    prose answer) used to skip this verifier entirely, so a turn whose OWN final
+    message said "not yet proven" was still recorded `goal_reached`. The forced
+    close now asks the same independent verifier and can either grant a work round
+    or record `incomplete`.
+    """
+    try:
+        from longrun.plan import turn_verify as _tv
+        if not _tv.config().get("enabled", True):
+            return None
+        open_steps = []
+        try:
+            _g = taskgraph.load(sess["id"]) or {}
+            open_steps = [str(n.get("label") or "") for n in taskgraph.plan_nodes(_g)
+                          if n.get("status") in taskgraph.OPEN_STATUSES][:8]
+        except Exception:  # noqa: BLE001
+            open_steps = []
+        return _tv.verify_turn(request_text, answer, open_steps)
+    except Exception:  # noqa: BLE001 — a verifier must never break a turn
+        return None
+
+
 def _turn_verify_bounce(answer, request_text, sess, used):
     """The INDEPENDENT post-turn verifier (operator 2026-11-20).
 
@@ -4973,23 +5094,10 @@ def _turn_verify_bounce(answer, request_text, sess, used):
         cfg = _tv.config()
         if not cfg.get("enabled", True) or used >= int(cfg.get("max_rounds") or 0):
             return None
-        open_steps = []
-        try:
-            _g = taskgraph.load(sess["id"]) or {}
-            open_steps = [str(n.get("label") or "") for n in taskgraph.plan_nodes(_g)
-                          if n.get("status") in taskgraph.OPEN_STATUSES][:8]
-        except Exception:  # noqa: BLE001
-            open_steps = []
-        v = _tv.verify_turn(request_text, answer, open_steps)
+        v = _turn_verify_verdict(answer, request_text, sess)
         if not v or v.get("ok"):
             return None
-        miss = "; ".join(str(m) for m in (v.get("missing") or [])[:5]) \
-            or "the request is not fully done"
-        return ("CONTINUE — an INDEPENDENT verifier read your FINAL message against "
-                "the user's request and your own plan and found the turn INCOMPLETE: "
-                "%s. Do the missing work now with real tool calls and evidence, or — "
-                "if it is truly done — point to the concrete evidence. Do not merely "
-                "restate the result." % miss)
+        return _turn_verify_text(v.get("missing"))
     except Exception:  # noqa: BLE001 — a verifier must never break a turn
         return None
 
@@ -6531,6 +6639,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     "cite_left": 1, "since": _deliv_since}
     _verify_gate_used = False   # one round when the turn closes without opening its output
     _delivery_floor_used = False  # one extra round when a stop leaves nothing written
+    # 2026-12-05: one harness-granted round to WRITE the task list when a long turn
+    # has none (keepgoing can only continue on open nodes), and one FAN-OUT push
+    # when the plan carries independent steps.
+    _plan_first_used = False
+    _fanout_used = False
+    # The independent verifier's verdict at the forced close: when it says the turn
+    # is unfinished, the stop reason is `incomplete`, never `goal_reached`.
+    _final_incomplete = None
     # L-2 (2026-11-07): how much SCAFFOLDING this turn earns. 'full' is every gate
     # this harness has (goal/autonomous turns, unfinished plans, long or multi-artefact
     # requests); 'lite' is a short, single-artefact turn with no open work, where the
@@ -7038,6 +7154,23 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 else:
                     _dec = _pivot_decide(_user_pivot, _dec, len(_open), _pivot_state)
             if not _dec["continue"]:
+                # 2026-12-05 (operator: the audit turn stopped at 12 steps and its
+                # own answer said "not yet proven"). keepgoing decides on the TASK
+                # LIST: with ZERO nodes it returns `goal_reached` no matter how much
+                # work the turn actually did. A long turn with no list therefore
+                # earns ONE harness-granted round to write it instead of closing on
+                # an unverified answer — the plan is what makes the remaining work
+                # visible to the continuation loop.
+                if (not _nodes and not _plan_first_used and not goal_mode
+                        and not plan_only and not autonomous and tool_ctx
+                        and not _is_aborted(sess["id"])
+                        and _total_work_steps >= PLAN_FIRST_STEPS):
+                    _plan_first_used = True
+                    _kg_rounds += 1
+                    _kg_charged += 1
+                    work_steps = 0
+                    _inject(_plan_first_text(_total_work_steps), "plan-first")
+                    continue
                 # DELIVERY FLOOR: one extra round, ONCE, when a hard stop leaves
                 # open steps and an empty workspace (see `_stop_floor_text`).
                 _floor = _stop_floor_text(sess, _deliv_since, _delivery_floor_used,
@@ -7084,13 +7217,19 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     "act on it now (start with `todo.write` if multi-step).",
                     "steer_only")
             else:
-                _inject(
-                    "CONTINUE — %d task(s) are still OPEN (the full list is in "
-                    "'Harness state' at the end of your message). Work ONE step at a time: mark the current "
-                    "step 'doing', do the work with a tool call, then mark it 'done' with "
-                    "the concrete evidence via todo.update. Never redo a step already "
-                    "marked [x]. Open now:\n%s"
-                    % (len(_open), _open_todo_brief(sess)[1]), "continue")
+                _cont = ("CONTINUE — %d task(s) are still OPEN (the full list is in "
+                         "'Harness state' at the end of your message). Work ONE step at a time: "
+                         "mark the current step 'doing', do the work with a tool call, then mark "
+                         "it 'done' with the concrete evidence via todo.update. Never redo a step "
+                         "already marked [x]. Open now:\n%s"
+                         % (len(_open), _open_todo_brief(sess)[1]))
+                # 2026-12-05: independent steps are the ONE case where "one at a
+                # time" is the wrong shape — push the batch-of-subagents form once.
+                _indep = _independent_open_nodes(_open)
+                if len(_indep) >= 2 and not _fanout_used and not plan_only:
+                    _fanout_used = True
+                    _cont += "\n\n" + _fanout_text(_indep)
+                _inject(_cont, "continue")
             continue
         # JAG-127b: inject any steering message typed while this turn was running.
         for _s in drain_steer(sess["id"]):
@@ -7452,14 +7591,26 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _invalid_streak = 0
             msgs.append({"role": "assistant", "content": answer})
             _on, _brief = _open_todo_brief(sess)
-            _inject(
-                "Task list saved (%d new step(s)) — it is YOURS to keep current. "
-                "OPEN (%d):\n%s\nA step must describe work STILL TO DO: if you already "
-                "did that work in this turn, mark it 'done' NOW with the concrete evidence "
-                "— never leave finished work as an open step. Otherwise start with the "
-                "FIRST open step: mark it 'doing' before you start it, do the work, then "
-                "'done' with concrete evidence."
-                % (n, _on, _brief), "nudge")
+            _saved = ("Task list saved (%d new step(s)) — it is YOURS to keep current. "
+                      "OPEN (%d):\n%s\nA step must describe work STILL TO DO: if you already "
+                      "did that work in this turn, mark it 'done' NOW with the concrete evidence "
+                      "— never leave finished work as an open step. Otherwise start with the "
+                      "FIRST open step: mark it 'doing' before you start it, do the work, then "
+                      "'done' with concrete evidence."
+                      % (n, _on, _brief))
+            # 2026-12-05: the moment a plan is written is the moment to choose the
+            # SHAPE of the work. Independent steps (no deps/parent between them) run
+            # as ONE batch of subagents — the same parallel cards TRAE showed —
+            # instead of a serial round each. One push per turn.
+            try:
+                _indep = _independent_open_nodes(taskgraph.plan_nodes(
+                    taskgraph.load(sess["id"]) or {}))
+            except Exception:  # noqa: BLE001 — a nudge must never break a turn
+                _indep = []
+            if len(_indep) >= 2 and not _fanout_used and not plan_only:
+                _fanout_used = True
+                _saved += "\n\n" + _fanout_text(_indep)
+            _inject(_saved, "nudge")
             continue
         if isinstance(act, dict) and act.get("action") in ("todo.update", "todo.replan"):
             # JAG-75: the model advances its own plan mid-run (in_progress → done
@@ -8707,6 +8858,18 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # action consumes one of the `_final_tries` attempts.
         _tries = _final_tries
         _work_left = CHAT_CLOSE_ACTIONS
+        # 2026-12-05: the forced close owes the SAME independent verdict as a
+        # normal close. Measured live: the loop spent its tool budget, this path
+        # asked for prose, the model answered "NON ANCORA DIMOSTRATO — manca la
+        # parte decisiva", and the turn was still recorded `goal_reached`. The
+        # verifier can grant work rounds OR make the stop honest (`incomplete`).
+        try:
+            from longrun.plan import turn_verify as _tv_cfg
+            _tv_max = int(_tv_cfg.config().get("max_rounds") or 0)
+        except Exception:  # noqa: BLE001 — the verifier is optional
+            _tv_max = 0
+        _verifier_ok = bool(_total_work_steps and not autonomous and not plan_only
+                            and not goal_mode and _request_thread_text)
         while _tries > 0:
             _tries -= 1
             forced = []
@@ -8803,6 +8966,26 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 continue
             if ((final_answer or "").strip() and not _looks_like_json_action(final_answer)
                     and not _looks_like_promise(final_answer)):
+                _vv = None
+                if (_verifier_ok and _turn_verify_used < _tv_max
+                        and not _is_aborted(sess["id"])):
+                    _vv = _turn_verify_verdict(final_answer, _request_thread_text, sess)
+                if _vv is not None and not _vv.get("ok"):
+                    # The turn is NOT done, whatever the plan says. Grant a real
+                    # work round (bounded by `turn_verify.max_rounds`) instead of
+                    # shipping the incomplete answer; if the next reply is still
+                    # judged incomplete once the budget is spent, the stop below
+                    # is recorded as `incomplete`, never `goal_reached`.
+                    _turn_verify_used += 1
+                    _final_incomplete = _vv
+                    msgs.append({"role": "assistant", "content": final_answer})
+                    _inject(_turn_verify_text(_vv.get("missing")), "verifier")
+                    final_answer = None
+                    work_steps = 0
+                    _tries += 1
+                    continue
+                if _vv is not None and _vv.get("ok"):
+                    _final_incomplete = None
                 for ch, t in forced:  # only a REAL reply reaches the user live
                     on_delta(ch, t)
                 break
@@ -8815,6 +8998,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             if final_answer and not _looks_like_json_action(final_answer):
                 for ch, t in forced:
                     on_delta(ch, t)
+    # 2026-12-05: the stop is HONEST. When the independent verifier judged the
+    # final message incomplete (and the work rounds are spent), the turn did not
+    # reach its goal: `goal_reached` here would be the harness agreeing with an
+    # answer that itself says the work is missing.
+    if _final_incomplete and not _is_aborted(sess["id"]) and not goal_mode:
+        _kg_stop_reason = "incomplete"
     answer = final_answer or answer
     if trace:
         # B-6: `ctx_stats["memories"]` carries the injected memory BODIES (used by
@@ -8852,6 +9041,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # typed stop; when the loop ended without one, the honest cause is
             # "open_todos". Guarded so one stop is not published twice.
             on_event("plan.stopped", session=sess["id"], reason=_reason2,
+                     open=len(_open2), total=len(_all2), rounds=_kg_rounds,
+                     duration_s=round(time.time() - _kg_started, 1),
+                     difficulty=_diff_level)
+        elif _kg_stop_reason == "incomplete":
+            # The verifier already published the loop's stop as `goal_reached`;
+            # the LAST event of the turn must carry the honest reason, which the
+            # run ledger and the operator's turn footer read.
+            on_event("plan.stopped", session=sess["id"], reason="incomplete",
                      open=len(_open2), total=len(_all2), rounds=_kg_rounds,
                      duration_s=round(time.time() - _kg_started, 1),
                      difficulty=_diff_level)
