@@ -73,10 +73,10 @@ check("A1 extract_action_json reads the call behind </json>",
       (TK.extract_action_json(WRAPPED) or {}).get("tool") == "shell.exec",
       TK.extract_action_json(WRAPPED))
 check("A2 the agent extracts it as an ACTION (so the call RUNS)",
-      (A._extract_action(WRAPPED) or {}).get("tool") == "shell.exec",
-      A._extract_action(WRAPPED))
-check("A3 _looks_like_json_action treats the wrapper as machine text",
-      A._looks_like_json_action(WRAPPED) is True)
+      (A.extract_action(WRAPPED) or {}).get("tool") == "shell.exec",
+      A.extract_action(WRAPPED))
+check("A3 looks_like_json_action treats the wrapper as machine text",
+      A.looks_like_json_action(WRAPPED) is True)
 check("A4 a call with prose before the wrapper is still an action",
       (TK.extract_action_json("Vado avanti.\n" + WRAPPED) or {}).get("tool")
       == "shell.exec",
@@ -84,11 +84,11 @@ check("A4 a call with prose before the wrapper is still an action",
 
 # ── B · prose that merely MENTIONS the envelope is not a call ───────────────
 check("B1 a call inside inline backticks stays prose",
-      A._looks_like_json_action(
+      A.looks_like_json_action(
           'The model writes `<json>{"tool":"fs.read"}</json>` as its envelope.')
       is False)
 check("B2 a normal prose answer stays prose",
-      A._looks_like_json_action("Done. The command ran and the test passes.")
+      A.looks_like_json_action("Done. The command ran and the test passes.")
       is False)
 
 # ── C · the request thread is THIS turn's task ─────────────────────────────

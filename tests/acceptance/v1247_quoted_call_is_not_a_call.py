@@ -19,7 +19,7 @@ block is NOT a span (models wrap REAL calls in ```json), and raw JSON after pros
 still runs — the 2026-11-21 A8 fix must survive.
 
   A  the live report shapes no longer parse as actions
-  B  `_looks_like_json_action` agrees (the reply stays a reply)
+  B  `looks_like_json_action` agrees (the reply stays a reply)
   C  a real call still runs: raw after prose, fenced, last-after-quoted, whole
   D  the span scanner: inline yes, fence no, double-backtick yes
   E  `stores.turn_reply` still shows a real call's companion prose, never a quote
@@ -58,11 +58,11 @@ _REPORT_ARGS = (
     "error = `matches hard-deny pattern`."
 )
 check("A1 a quoted `{tool:fs.read}` in a report is not an action",
-      A._extract_action(_REPORT) is None, A._extract_action(_REPORT))
+      A.extract_action(_REPORT) is None, A.extract_action(_REPORT))
 check("A2 nor when the quotation carries args",
-      A._extract_action(_REPORT_ARGS) is None, A._extract_action(_REPORT_ARGS))
+      A.extract_action(_REPORT_ARGS) is None, A.extract_action(_REPORT_ARGS))
 check("A3 the legacy prose+RAW-call shape still parses (no regression)",
-      (A._extract_action('Vado avanti. {"action":"tool","tool":"python.run",'
+      (A.extract_action('Vado avanti. {"action":"tool","tool":"python.run",'
                          '"args":{"code":"print(1)"}}') or {}).get("tool") == "python.run")
 
 # --- A2: bare (unquoted) example quoted MID-SENTENCE ------------------------
@@ -73,30 +73,30 @@ _GHOST = ('Il dispatch era già riuscito: chiamata '
           '{"action":"dispatch","agent":"A60","goal":"...","wait":true} '
           'eseguita senza errori; nessun tool usato.')
 check("A4 a bare example mid-sentence is NOT an action (no ghost execution)",
-      A._extract_action(_GHOST) is None, A._extract_action(_GHOST))
+      A.extract_action(_GHOST) is None, A.extract_action(_GHOST))
 check("B3 …and the report stays a reply, not machine text",
-      A._looks_like_json_action(_GHOST) is False,
-      A._looks_like_json_action(_GHOST))
-check("B1 `_looks_like_json_action` is False for the report (a reply, not a call)",
-      A._looks_like_json_action(_REPORT) is False)
+      A.looks_like_json_action(_GHOST) is False,
+      A.looks_like_json_action(_GHOST))
+check("B1 `looks_like_json_action` is False for the report (a reply, not a call)",
+      A.looks_like_json_action(_REPORT) is False)
 check("B2 and still True for the raw call after prose",
-      A._looks_like_json_action('Go. {"action":"tool","tool":"python.run",'
+      A.looks_like_json_action('Go. {"action":"tool","tool":"python.run",'
                                 '"args":{"code":"x"}}') is True)
 
 # --- C: real calls keep running --------------------------------------------
 _FENCED = ('Here is the call:\n```json\n{"action":"tool","tool":"shell.exec",'
            '"args":{"command":"ls"}}\n```')
 check("C1 a call inside a ```json fence still runs",
-      (A._extract_action(_FENCED) or {}).get("tool") == "shell.exec",
-      A._extract_action(_FENCED))
+      (A.extract_action(_FENCED) or {}).get("tool") == "shell.exec",
+      A.extract_action(_FENCED))
 _QUOTED_THEN_REAL = ('I quoted `{"tool":"fs.read"}` above.\n\n'
                      '{"action":"tool","tool":"fs.read","args":{"path":"/tmp/x"}}')
-_real = A._extract_action(_QUOTED_THEN_REAL) or {}
+_real = A.extract_action(_QUOTED_THEN_REAL) or {}
 check("C2 the REAL call after a quotation wins (last action-shaped, unquoted)",
       _real.get("args", {}).get("path") == "/tmp/x", _real)
 _WHOLE = '{"action":"todo.update","steps":[{"id":"n1","status":"done"}]}'
 check("C3 a whole-message action object is unchanged",
-      (A._extract_action(_WHOLE) or {}).get("action") == "todo.update")
+      (A.extract_action(_WHOLE) or {}).get("action") == "todo.update")
 
 # --- D: the scanner ---------------------------------------------------------
 check("D1 a single-backtick span is a span",

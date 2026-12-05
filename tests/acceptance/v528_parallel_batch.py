@@ -54,14 +54,14 @@ from longrun.agent import agent as A  # noqa: E402
 from longrun.agent import subagent as SA  # noqa: E402
 from longrun.agent import session_jobs as SJw  # noqa: E402
 
-check("B1 _parallel_tool_cap() reads runtime.max_parallel_tools (4)",
-      A._parallel_tool_cap() == 4, A._parallel_tool_cap())
+check("B1 parallel_tool_cap() reads runtime.max_parallel_tools (4)",
+      A.parallel_tool_cap() == 4, A.parallel_tool_cap())
 
 _orig_ri = A._runtime_int
 A._runtime_int = lambda k, d: 0
-check("B2 a tool cap of 0 clamps to 1", A._parallel_tool_cap() == 1)
+check("B2 a tool cap of 0 clamps to 1", A.parallel_tool_cap() == 1)
 A._runtime_int = lambda k, d: -5
-check("B3 a negative tool cap clamps to 1", A._parallel_tool_cap() == 1)
+check("B3 a negative tool cap clamps to 1", A.parallel_tool_cap() == 1)
 A._runtime_int = _orig_ri
 
 check("B4 the parallel-subagent cap reads subagents.yaml max_parallel (4)",
@@ -71,13 +71,13 @@ SA.load_cfg = lambda reload=False: {"max_parallel": 0}
 check("B5 a subagent cap of 0 clamps to 1", SJw._worker_cap() == 1)
 SA.load_cfg = _orig_load
 
-check("C _batch_items reads calls / tool_calls / batch / parallel",
-      len(A._batch_items({"calls": [{"tool": "a"}]})) == 1
-      and len(A._batch_items({"tool_calls": [{"tool": "a"}, {"tool": "b"}]})) == 2
-      and len(A._batch_items({"batch": [{"tool": "a"}]})) == 1
-      and len(A._batch_items({"parallel": [{"tool": "a"}, {"tool": "b"}]})) == 2
-      and A._batch_items({"calls": "nope"}) == []
-      and A._batch_items(None) == [])
+check("C batch_items reads calls / tool_calls / batch / parallel",
+      len(A.batch_items({"calls": [{"tool": "a"}]})) == 1
+      and len(A.batch_items({"tool_calls": [{"tool": "a"}, {"tool": "b"}]})) == 2
+      and len(A.batch_items({"batch": [{"tool": "a"}]})) == 1
+      and len(A.batch_items({"parallel": [{"tool": "a"}, {"tool": "b"}]})) == 2
+      and A.batch_items({"calls": "nope"}) == []
+      and A.batch_items(None) == [])
 
 
 class _Reg:
@@ -143,13 +143,13 @@ check("D2 one tool.call + one tool.result per item",
       sum(1 for k, _ in ev if k == "tool.call") == 3
       and sum(1 for k, _ in ev if k == "tool.result") == 3)
 
-_orig_cap = A._parallel_tool_cap
-A._parallel_tool_cap = lambda: 1
+_orig_cap = A.parallel_tool_cap
+A.parallel_tool_cap = lambda: 1
 f2 = _Fake(0.12)
 A._apply_chat_batch(sess, three, on_event, f2)
 check("D3 a cap of 1 serialises the batch (max in-flight == 1)",
       f2.maxinflight == 1, "max=%s" % f2.maxinflight)
-A._parallel_tool_cap = _orig_cap
+A.parallel_tool_cap = _orig_cap
 
 # G) the ONE terminal per caller: shell calls inside a batch must NOT overlap.
 # `batch_action`/`_apply_chat_batch` used to run every tool item in the pool, so a

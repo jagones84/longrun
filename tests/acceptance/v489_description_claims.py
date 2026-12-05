@@ -62,7 +62,7 @@ check("A4 the tool-observation budget is bounded and configurable",
 agent.DATA_DIR = os.path.join(TMP, "data")
 payload = "x" * agent.CHAT_TOOL_OBS_LIMIT + \
           "\nEND-MARKER-" + ("y" * 12000) + "-TAIL"
-ref = agent._offload_observation({"id": "sess-v489"}, "shell", payload)
+ref = agent.offload_observation({"id": "sess-v489"}, "shell", payload)
 files = []
 root = os.path.join(agent.DATA_DIR, "offload", "sess-v489")
 if os.path.isdir(root):

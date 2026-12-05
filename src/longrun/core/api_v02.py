@@ -927,12 +927,12 @@ def _run_observation(st, tool, res, text=None):
     if len(text) <= limit:
         return text
     try:
-        # `server` re-exports the chat loop's offload (one owner, no second
-        # implementation); importing `longrun.agent.agent` from HERE would be a
-        # circular import when this module loads first.
-        _offload = getattr(_srv(), "_offload_observation")
-        return _offload({"id": getattr(st, "id", None) or "run"}, tool, text,
-                        tail=_RUN_OBS_TAIL)
+        # the chat loop's offload is the ONE implementation; a lazy import keeps
+        # this module loadable first (a module-level import of `agent.agent` here
+        # would be an eager cycle).
+        from longrun.agent.agent import offload_observation
+        return offload_observation({"id": getattr(st, "id", None) or "run"}, tool, text,
+                                   tail=_RUN_OBS_TAIL)
     except Exception:  # noqa: BLE001 — an offload failure must not lose the call
         return text[:limit]
 
@@ -955,7 +955,7 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
     because those mutate harness state (plan.json, the task graph) and must not race.
     Returns ``(observation, results)`` in the model's order.
     """
-    from longrun.agent.agent import _map_tools, _parallel_tool_cap
+    from longrun.agent.agent import map_tools, parallel_tool_cap
 
     def _is_tool(it):
         return str(it.get("action") or "") in ("", "tool") and bool(it.get("tool"))
@@ -974,7 +974,7 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
     other_items = [it for it in items if not _is_tool(it)]
     results = []
     if tool_items:
-        results.extend(_map_tools(tool_items, _parallel_tool_cap(), _one_tool))
+        results.extend(map_tools(tool_items, parallel_tool_cap(), _one_tool))
     for it in other_items:
         if str(it.get("action") or "") == "batch":
             obs = ("nested `batch` is not supported — put its calls in the TOP-LEVEL "
@@ -1455,9 +1455,9 @@ def _action_tool_names(act, action):
     if not isinstance(act, dict):
         return [str(action or "note")]
     if action == "batch":
-        from longrun.agent.agent import _batch_items
+        from longrun.agent.agent import batch_items
         names = []
-        for it in _batch_items(act):
+        for it in batch_items(act):
             t = str(it.get("tool") or it.get("action") or "").strip()
             if not t:
                 continue
@@ -1953,7 +1953,8 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 # alone sees no action in the model's native DSML markup, so a
                 # subagent whose model emitted it turned every iteration into a
                 # no-op "note" and the run died at max_steps / on the repeat guard.
-                act = srv._extract_action(answer) or {}
+                from longrun.agent.agent import extract_action
+                act = extract_action(answer) or {}
                 if not isinstance(act, dict) or not act.get("action"):
                     act = {"thought": answer[:200], "action": "note", "detail": answer[:400]}
                 thought = str(act.get("thought", ""))[:400]
@@ -2114,8 +2115,8 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 pass
             items = []
             if action == "batch":
-                from longrun.agent.agent import _batch_items
-                items = _batch_items(act)
+                from longrun.agent.agent import batch_items
+                items = batch_items(act)
                 if len(items) == 1:
                     # A one-item batch is just a normal call: unwrap it so it
                     # keeps the ordinary single-action semantics (and its gate).

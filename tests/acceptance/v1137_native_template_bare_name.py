@@ -15,7 +15,7 @@ Session `b7329cccf94c` burned 54 such nudges on it.
      action in the same envelope, separate arg keys, JSON-in-a-string args)
   B  it stays a PARSER, not a guess: an unknown name never executes, prose with no
      argument pair is not a call, and the two older dialects are unchanged
-  C  `_extract_action` (the live entry point) uses it, and the name check reads the
+  C  `extract_action` (the live entry point) uses it, and the name check reads the
      static schema table instead of spawning the MCP catalogue from the parse path
 
 Deterministic: pure functions + a temporary data dir; no model, no network, no server.
@@ -46,7 +46,7 @@ def check(name, ok, detail=""):
 
 
 def act(text):
-    return A._extract_action(text)
+    return A.extract_action(text)
 
 
 # --- A: the measured shape, and its neighbours -------------------------------
@@ -106,7 +106,7 @@ check("B6 a two-call reply is not merged into one guessed call",
       not (isinstance(b6, dict) and b6.get("tool") == "shell.exec"), b6)
 
 # --- C: the live entry point, and the name check's cost ---------------------
-check("C1 _extract_action (what the loop calls) accepts the live shape",
+check("C1 extract_action (what the loop calls) accepts the live shape",
       isinstance(act(live), dict))
 check("C2 a built-in name is known, a made-up one is not",
       A._known_tool_name("fs.write") and A._known_tool_name("shell.exec")

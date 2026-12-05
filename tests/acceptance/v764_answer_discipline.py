@@ -150,7 +150,7 @@ check("X1 the LAST action-shaped object wins over a quoted one",
 check("X2 extract_json still returns the FIRST object (the two are not the same job)",
       (extract_json(_quoted) or {}).get("tool") == "todo.update")
 
-_act = A._normalize_action({"tool": "todo.update", "args": {"steps": [{"id": "n1"}]}})
+_act = A.normalize_action({"tool": "todo.update", "args": {"steps": [{"id": "n1"}]}})
 check("X3 a harness action inside the tool envelope is coerced, not rejected",
       _act.get("action") == "todo.update" and _act.get("steps"), _act)
 

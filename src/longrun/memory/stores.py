@@ -282,7 +282,7 @@ def prune_offload(session_id=None, keep_files=None, keep_days=None):
 #: The per-session FOLDER stores: each is keyed by a session id, each is written
 #: on demand, and before v973 NONE was swept when its session went away.
 #: v1390: the stores whose owner (a live `sessions/<sid>.json`) can go away.
-#: `offload/` was MISSED — `_offload_observation` writes
+#: `offload/` was MISSED — `offload_observation` writes
 #: `offload/<sid>/`, the same shape as `sandbox`/`attachments` (measured
 #: 2026-12-01: **49 of 88 `offload/<sid>/` had no live session**). A session that
 #: disappears WITHOUT the delete path (`purge_offload`) left the folder forever.

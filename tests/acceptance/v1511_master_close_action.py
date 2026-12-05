@@ -71,20 +71,20 @@ check("A4 a real MCP `server__tool` name is NOT rewritten to `server.tool`",
 check("A5 an unknown wire-looking name stays itself (never invented into a tool)",
       A._decode_wire_tool("nope__x") == "nope__x")
 
-_act = A._normalize_action({"action": "tool", "tool": "evolve__create",
+_act = A.normalize_action({"action": "tool", "tool": "evolve__create",
                             "args": {"name": "cs"}})
 check("A6 the parser returns the canonical tool name for a wire spelling",
       isinstance(_act, dict) and _act.get("tool") == "evolve.create"
       and _act.get("args") == {"name": "cs"}, _act)
 
-_openai = A._normalize_action({"name": "evolve__create", "arguments": {}})
+_openai = A.normalize_action({"name": "evolve__create", "arguments": {}})
 check("A7 the OpenAI function envelope decodes the name too",
       isinstance(_openai, dict) and _openai.get("tool") == "evolve.create", _openai)
 
 # Locked behaviour (v369/v278): a genuine dotted call is returned UNCHANGED.
 _keep = {"action": "tool", "tool": "fs.read", "args": {"path": "p"}}
 check("A8 a canonical dotted call is unchanged (no regression on the locked contract)",
-      A._normalize_action(dict(_keep)) == _keep, A._normalize_action(dict(_keep)))
+      A.normalize_action(dict(_keep)) == _keep, A.normalize_action(dict(_keep)))
 
 
 # ---- B. a VALID action at the close is EXECUTED, never silently dropped ---------

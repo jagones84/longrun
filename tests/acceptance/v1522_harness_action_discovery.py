@@ -4,7 +4,7 @@
 Live report 2026-12-04 (operator, session `5033e643711a`): the agent could not close
 its own task list, saying `todo.update` answers `unknown tool`. The plan actions
 (`todo.write`/`todo.update`/`todo.replan`) are HARNESS ACTIONS applied by the agent
-loop (`_apply_chat_todos` / `_normalize_action`), NOT registry tools — but
+loop (`apply_chat_todos` / `normalize_action`), NOT registry tools — but
 `self.tools {tool:"todo.update"}`, the discovery surface the prompt points at, read
 ONLY the registry, so it answered `unknown tool` and the model concluded the todo
 namespace did not exist. Measured 25 times across 6 sessions, including real agents
@@ -104,15 +104,15 @@ check("D3 openai_tools still offers the real high-frequency tools",
       "fs__read" in _offered and "shell__exec" in _offered, _offered[:12])
 
 # ---- E. the route still works --------------------------------------------
-check("E1 _HARNESS_ACTION_NAMES still holds the three plan actions",
-      all(n in A._HARNESS_ACTION_NAMES
+check("E1 HARNESS_ACTION_NAMES still holds the three plan actions",
+      all(n in A.HARNESS_ACTION_NAMES
           for n in ("todo.write", "todo.update", "todo.replan")))
-_norm = A._normalize_action({"action": "tool", "tool": "todo.update",
+_norm = A.normalize_action({"action": "tool", "tool": "todo.update",
                              "args": {"steps": [{"id": "n1", "status": "doing"}]}})
 check("E2 a native todo.update call is coerced to the plan action",
       _norm.get("action") == "todo.update"
       and _norm.get("steps") == [{"id": "n1", "status": "doing"}], _norm)
-_norm2 = A._normalize_action({"action": "tool", "tool": "fs.read",
+_norm2 = A.normalize_action({"action": "tool", "tool": "fs.read",
                               "args": {"path": "x"}})
 check("E3 a real tool call is NOT coerced",
       _norm2.get("action") == "tool" and _norm2.get("tool") == "fs.read", _norm2)

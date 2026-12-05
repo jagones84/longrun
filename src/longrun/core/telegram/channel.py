@@ -1000,7 +1000,7 @@ def _send_or_edit(chat_id, message_id, text, keyboard):
 # type the keyword, and the SAME list is re-rendered filtered. A tap on a skill (or a
 # plugin member) sends a second ForceReply asking for the request, and the reply runs
 # `/<skill> <request>` (or `/plugin:<name> <request>`) as a REAL turn — the skill is
-# ACTIVATED in the chat context by `agent._apply_skill_slash`, never just described.
+# ACTIVATED in the chat context by `agent.apply_skill_slash`, never just described.
 _prompts: dict = {}                       # chat_id -> {"mid", "kind", "skill", "plugin"}
 _prompts_lock = threading.RLock()
 

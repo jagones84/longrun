@@ -5,7 +5,7 @@ The boot sweep moves a gone session's per-session FOLDERS to trash
 (`stores.sweep_session_folders`, v973) and FILES (`sweep_session_files`, v1385).
 The rule is the module's own: an artifact whose OWNER is gone is unreachable and
 "must not pile up in the data home". `offload/` — written by
-`_offload_observation` as `offload/<sid>/`, the SAME shape as `sandbox` and
+`offload_observation` as `offload/<sid>/`, the SAME shape as `sandbox` and
 `attachments` — was MISSED from the folder list, so a session that disappeared
 WITHOUT the delete path (`purge_offload`) left its folder forever. Measured
 2026-12-01 in the LIVE data home: **49 of 88 `offload/<sid>/` had no live

@@ -42,7 +42,7 @@ READ = ('<tool_call>action</arg_key><arg_value>tool</arg_value><arg_key>tool</ar
         '<arg_value>{"path": "/home/jagones/.longrun/data/offload/cfbf25499a77/002.txt"}'
         '</arg_value></tool_call>')
 
-act = agent._extract_action(READ)
+act = agent.extract_action(READ)
 check("A1 the dialect resolves to a tool action",
       isinstance(act, dict) and act.get("action") == "tool", act)
 check("A2 the tool name is read", (act or {}).get("tool") == "fs.read", act)
@@ -53,7 +53,7 @@ check("A3 the JSON args are decoded, not left as text",
 CMD = ('<tool_call>action</arg_key><arg_value>tool</arg_value><arg_key>tool</arg_key>'
        '<arg_value>shell.exec</arg_value><arg_key>args</arg_key>'
        '<arg_value>{"cmd": "grep -v MATCH /tmp/x.txt | head -60"}</arg_value></tool_call>')
-act2 = agent._extract_action(CMD)
+act2 = agent.extract_action(CMD)
 check("A4 a shell command survives the pipe characters",
       (act2 or {}).get("args", {}).get("cmd", "").startswith("grep -v MATCH"), act2)
 
@@ -61,16 +61,16 @@ check("A4 a shell command survives the pipe characters",
 TODO = ('<tool_call>action</arg_key><arg_value>todo.update</arg_value>'
         '<arg_key>steps</arg_key><arg_value>[{"id":"n3","status":"done"}]</arg_value>'
         '</tool_call>')
-act3 = agent._extract_action(TODO)
+act3 = agent.extract_action(TODO)
 check("A5 a harness action in the dialect keeps its payload",
       isinstance(act3, dict) and act3.get("action") == "todo.update"
       and isinstance(act3.get("steps"), list), act3)
 
 check("A6 the dialect is machine text, never chat prose",
-      agent._looks_like_json_action(READ) is True)
+      agent.looks_like_json_action(READ) is True)
 check("A7 ordinary prose does not match", agent._argkv_action("I read the file.") is None)
 check("A8 a half-written key is not an action",
-      agent._extract_action("<arg_value>nothing</arg_value>") is None)
+      agent.extract_action("<arg_value>nothing</arg_value>") is None)
 
 # Live 2026-11-14 (session b7329cccf94c): glm-5.3-flash dropped the `action` pair
 # entirely and wrote its name bare after `<tool_call>` — the k/v pairs carry
@@ -80,7 +80,7 @@ check("A8 a half-written key is not an action",
 LIVE = ('<tool_call>action\n<arg_key>tool</arg_key>\n<arg_value>fs.read</arg_value>\n'
         '<arg_key>args</arg_key>\n'
         '<arg_value>{"path": "src/Matrix/memory/hooks.py"}</arg_value>\n</tool_call>')
-act_live = agent._extract_action(LIVE)
+act_live = agent.extract_action(LIVE)
 check("A9 the live bare-`action` dialect resolves to a tool action",
       isinstance(act_live, dict) and act_live.get("action") == "tool", act_live)
 check("A10 the live dialect's tool name is read",
@@ -91,16 +91,16 @@ check("A11 the live dialect's JSON args are decoded, not left as text",
 LIVE2 = ('<tool_call>action\n<arg_key>tool</arg_key>\n<arg_value>matrix.status</arg_value>\n'
          '<arg_key>args</arg_key>\n<arg_value>{}</arg_value>\n</tool_call>')
 check("A12 an empty-args live dialect still resolves",
-      (agent._extract_action(LIVE2) or {}).get("tool") == "matrix.status",
-      agent._extract_action(LIVE2))
+      (agent.extract_action(LIVE2) or {}).get("tool") == "matrix.status",
+      agent.extract_action(LIVE2))
 # The tool fallback must NOT hijack a call that names a real action.
 MIXED = ('<tool_call>action</arg_key><arg_value>todo.update</arg_value>'
          '<arg_key>tool</arg_key><arg_value>fs.read</arg_value>'
          '<arg_key>steps</arg_key><arg_value>[{"id":"n1","status":"done"}]</arg_value>'
          '</tool_call>')
 check("A13 an explicit action pair is never re-labelled as a tool call",
-      (agent._extract_action(MIXED) or {}).get("action") == "todo.update",
-      agent._extract_action(MIXED))
+      (agent.extract_action(MIXED) or {}).get("action") == "todo.update",
+      agent.extract_action(MIXED))
 
 print("%d/%d checks" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

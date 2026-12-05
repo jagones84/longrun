@@ -16,7 +16,7 @@ Live findings this locks:
   C) The Master session "got stuck" and popped a HUMAN IN THE LOOP card too early.
      Ground truth from the event log: the model emitted its native DSML tool call
      with a BARE closing tag (`</|DSML|>`); `_dsml_action` did not parse it, so
-     `_extract_action` fell back to `extract_json`, which returned the JSON *inside*
+     `extract_action` fell back to `extract_json`, which returned the JSON *inside*
      the markup (`{"script": …}`). That dict has no action key, so the chat loop
      accepted it as the model's final ARTIFACT and ended the turn with 2 todos open
      and 0 keepgoing rounds used — the tool never ran, and the gate reported a
@@ -134,7 +134,7 @@ BARE = (_o(" calls") + _o(' invoke name="tool"')
         + '{"script": "verify.py", "target": "tool:x"}' + _c(" parameter")
         + _o(' parameter name="tool" string="true"') + "matrix.test" + _c(" parameter")
         + _c() + _c(" calls"))
-act = A._extract_action(BARE)
+act = A.extract_action(BARE)
 check("D1 the bare closing tag parses into a REAL tool call",
       isinstance(act, dict) and act.get("tool") == "matrix.test"
       and act.get("args", {}).get("script") == "verify.py", act)
@@ -142,17 +142,17 @@ WRAPPED = (_o(" calls") + _o(' invoke name="update_todos"')
            + _o(' parameter name="steps" string="false"')
            + '[{"id": "n1", "status": "doing"}]' + _c(" parameter")
            + _c() + _c(" calls"))
-act2 = A._extract_action(WRAPPED)
+act2 = A.extract_action(WRAPPED)
 check("D2 a harness action keeps its canonical name + payload",
       isinstance(act2, dict) and act2.get("action") == "todo.update"
       and isinstance(act2.get("steps"), list), act2)
 check("D3 DSML never degenerates into an 'artifact' answer",
-      A._extract_action(BARE) is not None
+      A.extract_action(BARE) is not None
       and not A._looks_like_action_dict({"script": "x"}), "")
 SRC = read("src", "longrun", "agent", "agent.py")
 check("D4 DSML is parsed as DSML only (no extract_json fallback)",
       "if _looks_like_dsml(answer):" in SRC
-      and "return _normalize_action(_dsml_action(answer))" in SRC)
+      and "return normalize_action(_dsml_action(answer))" in SRC)
 check("D5 the turn-end gate reports the REAL reason",
       "_reason2 = _kg_stop_reason or \"open_todos\"" in SRC
       and 'reason=_reason2' in SRC)

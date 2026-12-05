@@ -151,7 +151,7 @@ def single_quote_ranges(text):
     2026-11-21 (round 165, session b7329cccf94c): the model's explicit finish summary
     read *"the exact sentence **'**The harness once executed the quotation
     POST /api/tools/call {"tool":"fs.read"} and it was denied.**'** was quoted…"*. The
-    JSON sat inside SINGLE quotes, so `_looks_like_json_action` still called the whole
+    JSON sat inside SINGLE quotes, so `looks_like_json_action` still called the whole
     summary machine text and the harness replaced a real answer with "The turn ended
     before a final answer" — the operator's *"I don't want agents stopping
     unexpectedly"*. Prose quotes a sentence with `'…'`; that is a quotation too.

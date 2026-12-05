@@ -69,7 +69,7 @@ PROSE_MARKER_JSON = (PROSE + "\n\n" + MARKER + "\n"
 
 # ---- A: the real final message is an action, and never ships as prose ----------
 check("A1 the bare marker ALONE is an action",
-      A._looks_like_json_action(FINAL) is True)
+      A.looks_like_json_action(FINAL) is True)
 check("A2 it has no prose, so the synthetic note is persisted (not the marker)",
       A._reply_prose_before_call(A._visible_reply(FINAL)) == ""
       and A._answer_from_reply(FINAL).startswith("The turn ended"),
@@ -79,11 +79,11 @@ check("A3 the reply the operator sees is the harness note, not machine text",
 
 # ---- B: marker + a valid call still parses to the real call (no regression) -----
 check("B1 a marker PREPENDED to a valid call is still an action",
-      A._looks_like_json_action(PREAMBLE) is True)
+      A.looks_like_json_action(PREAMBLE) is True)
 check("B2 and the parser still returns the REAL call, not the marker",
-      A._extract_action(PREAMBLE) == {"action": "tool", "tool": "evolve.abandon",
+      A.extract_action(PREAMBLE) == {"action": "tool", "tool": "evolve.abandon",
                                       "args": {"name": "explain-the-why"}},
-      A._extract_action(PREAMBLE))
+      A.extract_action(PREAMBLE))
 
 # ---- C: prose + marker + call -> the kept prose has the marker STRIPPED ---------
 check("C1 the marker terminates the kept prose and is dropped",
@@ -94,13 +94,13 @@ check("C2 the kept reply never leaks the marker",
 
 # ---- D: the sibling bare tag is unchanged ---------------------------------------
 check("D1 `<action>batch</action>` alone is still an action",
-      A._looks_like_json_action("<action>batch</action>") is True)
+      A.looks_like_json_action("<action>batch</action>") is True)
 check("D2 and a message that is NOTHING but that tag keeps the note",
       A._reply_prose_before_call("<action>batch</action>") == "")
 
 # ---- E: a QUOTED marker stays prose (mask_quotations runs first) ---------------
 check("E1 a marker inside a backtick quotation stays prose",
-      A._looks_like_json_action("a report writes `" + MARKER + "` here") is False)
+      A.looks_like_json_action("a report writes `" + MARKER + "` here") is False)
 
 # ---- F: the source pins ---------------------------------------------------------
 check("F1 the action-marker pattern has ONE owner",
