@@ -91,7 +91,12 @@ check("E4 live mode is visibly ON (it pulses, not just a tint)",
 
 # ---- F. degradation -----------------------------------------------------
 check("F1 a denied microphone is REPORTED, not thrown",
-      re.search(r"_liveStart[\s\S]{0,900}catch \(e\)[\s\S]{0,200}voiceHelp", ui) is not None)
+      # The old window (900 chars from any `_liveStart`) was measured against the
+      # ORIGINAL short handler: a comment added inside `_liveStart` pushed the catch
+      # past it, so this pin failed on a HEAD that was perfectly correct (verified on
+      # a clean tree). Anchor on the FUNCTION and give the window room for comments —
+      # the behaviour pinned is unchanged: a failed getUserMedia speaks, it does not throw.
+      re.search(r"async function _liveStart\(\)[\s\S]{0,3000}catch \(e\)[\s\S]{0,300}voiceHelp", ui) is not None)
 check("F2 live mode can be left from the same button",
       "_liveStop" in ui)
 
