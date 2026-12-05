@@ -9509,6 +9509,39 @@ function _recSilenceStop() {
   if (_recSilence) { clearTimeout(_recSilence); _recSilence = null; }
   if (_recOn && _rec) { try { _rec.stop(); } catch (e) {} }
 }
+/* 2026-12-05 (operator, THIRD report of the same bug: *"il Send deve annullare la
+   trascrizione in atto e immediatamente in tempo zero cancellare"*).
+
+   There are THREE capture paths in this file, not one:
+     1. `_rec` — the browser SpeechRecognizer (`micToggle`), which keeps firing
+        `onresult` while the operator speaks;
+     2. `_sttRec` — the whisper fallback recorder (`_sttFallbackStart`), which keeps
+        buffering audio until `_sttFallbackStop` runs;
+     3. `_live` — the live voice mode, which is a continuous loop by design.
+   The epoch counter added earlier made a LATE transcript get discarded, but left all
+   three RUNNING: the operator kept talking into a box whose message had already been
+   sent, and the next callback filled it again. Discarding the result of a recording
+   you never stopped is not a fix.
+
+   So sending now ABORTS dictation — synchronously, all three paths, before the turn
+   opens. This is the ONE door: adding a fourth capture path later means adding it
+   here, which is why the function names its paths instead of looping over a registry
+   that does not exist. */
+function _abortDictation() {
+  // (1) the browser recognizer
+  try { _recSilenceStop(); } catch (e) {}
+  try { if (_rec) { _rec.onresult = null; _rec.onerror = null; _rec.abort(); } } catch (e) {}
+  try { _rec = null; } catch (e) {}
+  try { _recOn = false; } catch (e) {}
+  const _mic = $("micBtn"); if (_mic) _mic.classList.remove("rec");
+  // (2) the whisper fallback recorder — CAPTURE-ONLY teardown. Calling the full
+  // `_sttFallbackStop` would POST the buffered audio of a message that has ALREADY
+  // been sent and then write the transcript back: the exact bug this fixes. The
+  // capture-only half stops the mic and returns the buffer, which we drop.
+  try { _sttFallbackStopCapture(); } catch (e) {}
+  // (3) live voice mode — the continuous loop
+  try { if (_liveOn) _liveStop(); } catch (e) {}
+}
 /* 2026-12-04: LOCAL speech-to-text. Records mono PCM with getUserMedia, wraps it in a
    WAV container in the browser, and POSTs it to /api/voice/stt, which runs the whisper
    binary ON THIS MACHINE. No Google service, no network STT, works on Chrome/Linux where
@@ -9570,8 +9603,13 @@ let _sttSilence = 0, _sttTimer = null;
    out. `_sendEpoch` is bumped by every Send; a callback that sees a different epoch
    knows the box it was describing no longer exists and must not restore it. */
 let _sendEpoch = 0;
-async function _sttFallbackStop() {
-  const r = _sttRec; if (!r) return;
+/* 2026-12-05: the CAPTURE half, split out of `_sttFallbackStop`. `_abortDictation`
+   needs to STOP the microphone without transcribing what it heard — calling the full
+   stop would POST the audio of a message that had already been sent and then write the
+   result back, which is the very bug being fixed. One function owns the teardown;
+   `_sttFallbackStop` keeps composing it with the transcription. */
+function _sttFallbackStopCapture() {
+  const r = _sttRec; if (!r) return null;
   _sttRec = null;
   if (_sttTimer) { clearInterval(_sttTimer); _sttTimer = null; }
   const mic = $("micBtn"); if (mic) mic.classList.remove("rec");
@@ -9579,6 +9617,12 @@ async function _sttFallbackStop() {
   try { r.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
   const rate = r.ctx.sampleRate;
   try { r.ctx.close(); } catch (e) {}
+  return { r, rate };
+}
+async function _sttFallbackStop() {
+  const _cap = _sttFallbackStopCapture();
+  if (!_cap) return;
+  const r = _cap.r, rate = _cap.rate;
   let total = 0; r.chunks.forEach((c) => { total += c.length; });
   const all = new Float32Array(total);
   let o = 0; r.chunks.forEach((c) => { all.set(c, o); o += c.length; });
@@ -10404,6 +10448,14 @@ async function send(text, display, atts) {
   // box. Bumped here (once the text is known non-empty) so BOTH write-back paths
   // below — the browser recognizer and the whisper fallback — can tell.
   _sendEpoch++;
+  // 2026-12-05 (operator, THIRD report: *"il Send deve annullare la trascrizione in
+  // atto e immediatamente in tempo zero cancellare"*). The epoch alone was not enough:
+  // it made a late transcript get DISCARDED, but the recording kept running, so the
+  // operator was still dictating into a box whose message had already gone out and the
+  // next `onresult` / the fallback's write-back put the text straight back. Sending is
+  // a decision that ENDS dictation: stop every capture path NOW, synchronously, before
+  // the turn is opened. `_abortDictation` is that ONE door (see its comment).
+  _abortDictation();
   // 2026-11-24 (operator: *"se eseguo un comando in una chat … me lo fa in un'altra …
   // viene redirezionato ad un altra sessione"*): a slash command belongs to the session
   // that was on screen WHEN IT WAS TYPED. Capture it here — every action below receives
