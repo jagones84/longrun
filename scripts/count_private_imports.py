@@ -17,9 +17,15 @@ import os
 import sys
 
 
-def modules(root: str) -> dict[str, str]:
+def modules(root: str) -> dict[str, tuple[str, bool]]:
+    """Map dotted module name -> (path, is_package).
+
+    2026-12-06 (code review): the `.__init__` suffix is stripped for the NAME, but
+    package-ness must survive — `resolve()` needs it to anchor a relative import
+    on the package itself instead of one level too high.
+    """
     src = os.path.join(root, "src")
-    found: dict[str, str] = {}
+    found: dict[str, tuple[str, bool]] = {}
     for dirpath, _dirs, filenames in os.walk(os.path.join(src, "longrun")):
         for name in filenames:
             if not name.endswith(".py"):
@@ -27,18 +33,25 @@ def modules(root: str) -> dict[str, str]:
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, src)
             mod = rel[:-3].replace(os.sep, ".")
-            if mod.endswith(".__init__"):
+            is_pkg = mod.endswith(".__init__")
+            if is_pkg:
                 mod = mod[: -len(".__init__")]
-            found[mod] = path
+            found[mod] = (path, is_pkg)
     return found
 
 
-def resolve(cur_mod: str, node_module: str | None, level: int) -> str:
-    """Resolve a possibly-relative module reference to an absolute dotted name."""
+def resolve(cur_mod: str, is_pkg: bool, node_module: str | None, level: int) -> str:
+    """Resolve a possibly-relative module reference to an absolute dotted name.
+
+    A package (`__init__.py`) resolves `from . import x` against the package ITSELF
+    (`pkg.sub`); a plain module resolves it against its parent (`pkg`). Losing that
+    distinction made `from . import _helper` in `pkg/sub/__init__.py` resolve to
+    `pkg._helper`, so a same-package import was counted as a cross-module one.
+    """
     if level == 0:
         return node_module or ""
     parts = cur_mod.split(".")
-    if not cur_mod.endswith("__init__"):
+    if not is_pkg:
         base = parts[:-1]
     else:
         base = parts
@@ -56,7 +69,7 @@ def is_private(name: str) -> bool:
 
 def count(root: str) -> int:
     total = 0
-    for mod, path in modules(root).items():
+    for mod, (path, is_pkg) in modules(root).items():
         try:
             tree = ast.parse(open(path, encoding="utf-8").read(), path)
         except SyntaxError:
@@ -64,7 +77,7 @@ def count(root: str) -> int:
         for node in ast.walk(tree):
             if not isinstance(node, ast.ImportFrom):
                 continue
-            from_mod = resolve(mod, node.module, node.level)
+            from_mod = resolve(mod, is_pkg, node.module, node.level)
             for alias in node.names:
                 name = alias.name
                 target = f"{from_mod}.{name}" if from_mod else name

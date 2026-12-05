@@ -64,10 +64,34 @@ check("C2 .gitrepo-br wraps", "white-space: normal" in br)
 # Control fix). The behaviour these two pins assert is unchanged and shipped; the
 # old regex required `pointer:coarse){` with no comma and no space, so it went red
 # on a formatting-only difference. Match the shipped query, keep the assertion.
+# 2026-12-06 (code review): anchor the selectors INSIDE that media block. The old
+# `pointer:coarse\)[\s\S]*?…` could be satisfied by any later rule anywhere in the
+# page, so moving the selectors out of the query kept the pin green. `media_block`
+# extracts the block by balanced braces; a selector outside it no longer matches.
+def media_block(query):
+    start = html.find("@media " + query)
+    if start < 0:
+        return ""
+    brace = html.find("{", start)
+    if brace < 0:
+        return ""
+    depth = 0
+    for i in range(brace, len(html)):
+        if html[i] == "{":
+            depth += 1
+        elif html[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return html[brace + 1:i]
+    return ""
+
+
+coarse = media_block("(pointer:coarse)")
+check("C0 the coarse-pointer media block exists", bool(coarse))
 check("C3 coarse pointer: tag drops below the name (order)",
-      re.search(r"pointer:coarse\)[\s\S]*?\.gitsc \.gitrepo-tag \{ order: 10", html) is not None)
+      re.search(r"\.gitsc \.gitrepo-tag \{ order: 10", coarse) is not None)
 check("C4 coarse pointer: the row wraps",
-      re.search(r"pointer:coarse\)[\s\S]*?\.gitsc \.gitrepo \{ flex-wrap: wrap", html) is not None)
+      re.search(r"\.gitsc \.gitrepo \{ flex-wrap: wrap", coarse) is not None)
 
 # ---- D: the free-ordinal fallback in applyThreadTitles -----------------------
 check("D1 fallback comment names the operator defect", "FREE.2 stayed blank" in html)
