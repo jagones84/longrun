@@ -37,6 +37,7 @@ def read(*parts):
 
 
 from longrun.core import server as srv  # noqa: E402
+from longrun.core import events  # noqa: E402
 from longrun.util import steering as steer  # noqa: E402
 from longrun.util import tracing as TR  # noqa: E402
 
@@ -55,28 +56,28 @@ steer.STEER_INBOX[SID] = ["x"]
 steer.ABORT_INBOX.add(SID)
 TR.set_real_tokens(SID, prompt=111)
 TR.set_real_tokens(SID, cached=22)
-srv._TURN_LOCKS[SID] = object()
+events._TURN_LOCKS[SID] = object()
 srv.forget_session_state(SID)
 check("steer entry cleared", SID not in steer.STEER_INBOX)
 check("abort flag cleared when the session is idle", SID not in steer.ABORT_INBOX)
 check("ctx cache cleared",
       TR.real_prompt_tokens(SID) is None and TR.real_cached_tokens(SID) == 0)
-check("turn lock cleared", SID not in srv._TURN_LOCKS)
+check("turn lock cleared", SID not in events._TURN_LOCKS)
 
 # the active-chat registration is dropped too
 SID3 = "v302leak3"
-srv._ACTIVE_CHAT[SID3] = {"ev0": 0, "ts": 0, "tok": object()}
+events._ACTIVE_CHAT[SID3] = {"ev0": 0, "ts": 0, "tok": object()}
 srv.forget_session_state(SID3)
-check("active-chat entry cleared", SID3 not in srv._ACTIVE_CHAT)
+check("active-chat entry cleared", SID3 not in events._ACTIVE_CHAT)
 
 # --- a LIVE turn must keep its abort flag -----------------------------------
 SID2 = "v302leak2"
 steer.push_abort(SID2)
-srv._ACTIVE_CHAT[SID2] = {"ev0": 0, "ts": 0, "tok": object()}
+events._ACTIVE_CHAT[SID2] = {"ev0": 0, "ts": 0, "tok": object()}
 srv.forget_session_state(SID2)
 check("abort flag kept while a turn is still live", steer.is_aborted(SID2) is True)
 check("the live turn's active-chat entry is still dropped",
-      SID2 not in srv._ACTIVE_CHAT)
+      SID2 not in events._ACTIVE_CHAT)
 steer.clear_abort(SID2)
 
 # ------------------------------------------------------------- source locks
