@@ -12,6 +12,6 @@
 #   private_attrs   private cross-module `mod._x` reaches     (encapsulation)
 ruff=307
 mypy=88
-cycles=2
+cycles=0
 private_imports=0
-private_attrs=101
+private_attrs=98
