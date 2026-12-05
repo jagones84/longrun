@@ -136,10 +136,10 @@ check("F6 the transcript persistence redacts ASSISTANT turns only (user verbatim
 # ── G: the READ side — the provider payload never carries assistant markup ───
 # The write side cleans NEW turns, but the session already held 135 markup
 # messages (compaction drops nothing under budget), so the model kept reading its
-# own junk. `_completion_body` is the ONE place the provider payload is built
+# own junk. `completion_body` is the ONE place the provider payload is built
 # (JAG-111), so the invariant lives there: redact assistant content, pass a `user`
 # OBSERVATION verbatim (a file dump may legitimately quote the marker).
-_body = R._completion_body("m", [
+_body = R.completion_body("m", [
     {"role": "assistant", "content": EMPTY},
     {"role": "user", "content": "OBS " + ZM},
     {"role": "assistant", "content": "a normal answer"},

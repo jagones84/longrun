@@ -237,7 +237,7 @@ def _session_stopped(st):
 
 
 def cancel_of(st):
-    """Hard-cancel predicate for ONE run, for `_router_stream(cancel=...)`.
+    """Hard-cancel predicate for ONE run, for `router_stream(cancel=...)`.
 
     Three doors lead to the same run — its own abort (`/api/agent/control`),
     `abort_all_runs` (the UI Stop) and the session flag (`/api/chat/abort`) — and
@@ -1911,7 +1911,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                             _tc = srv.ThinkCoalescer(
                                 lambda ch, txt: on_event("agent.think", channel=ch, text=txt))
                             try:
-                                answer, think = srv._router_stream(
+                                answer, think = srv.router_stream(
                                     msgs, cand, _tc.feed,
                                     usage=_call_usage, cancel=cancel_of(st))
                             finally:
@@ -6387,7 +6387,7 @@ def model_counterfactual_run(sid, index, change, model=None, by="model-counterfa
     msgs.append({"role": "user", "content": plan["replacement"]})
     usage = {}
     try:
-        answer, think = _ag._router_stream(msgs, model, lambda ch, t: None,
+        answer, think = _ag.router_stream(msgs, model, lambda ch, t: None,
                                            usage=usage)
     except Exception as exc:  # noqa: BLE001 — a provider failure is a result, not a crash
         return {"ok": False, "status": 502,

@@ -1458,7 +1458,7 @@ def generate_from_model(run_id, goal, session_id=None, model=None, on_event=None
         except Exception:  # noqa: BLE001
             pass
 
-    answer, _think = srv._router_stream(msgs, m, on_delta, cancel=cancel)
+    answer, _think = srv.router_stream(msgs, m, on_delta, cancel=cancel)
     if cancel is not None and cancel():
         # JAG-197: the run was aborted mid-planning — add nothing.
         return graph, []
@@ -1503,7 +1503,7 @@ def replan_from_model(graph, note=None, model=None, on_event=None):
             except Exception:  # noqa: BLE001
                 pass
 
-    answer, _think = srv._router_stream(msgs, m, on_delta)
+    answer, _think = srv.router_stream(msgs, m, on_delta)
     if not stream.got:
         stream.feed(answer)
     stream.flush()

@@ -62,11 +62,11 @@ from longrun.model.rllm import (ROUTER_BASE, ROUTER_RETRIES, ROUTER_BACKOFF, ROU
                                 MODEL_LOAD_TIMEOUT, ROUTER_IDLE_TIMEOUT, router_models,
                                 CONTEXT_RESERVE, AUTOCOMPACT_PCT, AUTOCOMPACT_TARGET_PCT,
                                 COMPACT_FORCE_RATIO, SUMMARIZER_MAX_CHARS, model_context_window,
-                                context_budget, _local_ref, default_model, model_loaded,
-                                router_ping, _fire, ensure_model, measure_llm_latency,
-                                selfcheck_payload, _chat_endpoint, MAX_TOKENS, REPEAT_GUARD,
-                                _reasoning_effort, _completion_body, CONNECT_TIMEOUT,
-                                _router_stream, classify_retry)
+                                context_budget, default_model, model_loaded,
+                                router_ping, ensure_model, measure_llm_latency,
+                                selfcheck_payload, MAX_TOKENS, REPEAT_GUARD,
+                                reasoning_effort, completion_body, CONNECT_TIMEOUT,
+                                router_stream, classify_retry)
 from longrun.util.evals import (EVAL_DIR, GOLD_PATH, EVAL_RESULTS_DIR, eval_list_tasks,
                                 eval_score, eval_run)
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, WEBUI_DIR,
@@ -237,7 +237,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     when it exists in the roster) before giving up. Returns (answer, think,
     model_used).
 
-    JAG-431r: `max_tokens` is plumbed through to `_router_stream` so the
+    JAG-431r: `max_tokens` is plumbed through to `router_stream` so the
     summarizer can cap its own output. Defaults to the global `MAX_TOKENS`
     (16k) for the chat path; the summarizer passes `max(60, max_chars // 4)`
     so a 10x-compressed summary cannot blow past the user's configured ceiling.
@@ -301,7 +301,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     # JAG-403: a non-thinking model may reject `reasoning_effort`. When thinking
     # effort is ON, retry the SAME model once with the field OMITTED before
     # failing over — a model without reasoning must never crash the turn.
-    reasoning_on = bool(_reasoning_effort())
+    reasoning_on = bool(reasoning_effort())
     attempts = (False, True) if reasoning_on else (False,)
     last_err = None
     # 2026-12-03: WHY the PREVIOUS candidate did not answer. Carried into the
@@ -314,7 +314,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
             try:
                 if usage is not None:
                     usage.clear()  # a failed attempt must not leave stale numbers
-                answer, think = _router_stream(messages, alias, on_delta, timeout,
+                answer, think = router_stream(messages, alias, on_delta, timeout,
                                                usage, guard, cancel,
                                                no_reasoning=no_reasoning,
                                                max_tokens=max_tokens,

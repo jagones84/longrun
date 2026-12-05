@@ -61,8 +61,8 @@ check("A8 all_models() is the catalogue + providers (every entry has a group)",
       and len(rc.all_models()) >= len(rc.MODELS))
 _rpy = open(os.path.join(REPO, "src", "longrun", "research", "research.py"),
             encoding="utf-8").read()
-check("A8b the executor resolves provider-saved models via rllm._chat_endpoint",
-      "rllm._chat_endpoint" in _rpy)
+check("A8b the executor resolves provider-saved models via rllm.chat_endpoint",
+      "rllm.chat_endpoint" in _rpy)
 
 # --------------------------------------------------------------------------- B
 from longrun.research import research as rs  # noqa: E402

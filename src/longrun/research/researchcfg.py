@@ -12,7 +12,7 @@ Resolution for a call (see ``research._default_llm``):
   * a catalogue entry with a ``base_url`` (Perplexity / OpenRouter pass-through)
     -> that endpoint with its env key;
   * ``local:<alias>`` -> the local llama.cpp router;
-  * anything else -> the normal provider resolution (``rllm._chat_endpoint``).
+  * anything else -> the normal provider resolution (``rllm.chat_endpoint``).
 """
 from longrun.memory import indexcfg as _base
 

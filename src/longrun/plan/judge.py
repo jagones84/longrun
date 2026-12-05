@@ -4,7 +4,7 @@ The pattern behind TWO judges in this codebase — the L3 goal judge
 (`plan/goal.py::_check_judge`) and the per-turn completeness verifier
 (`plan/turn_verify.py`) — is the same: a SECOND model, never the one that did the
 work, reads a bounded prompt and answers strict JSON. Keeping the call here means
-both judges share ONE mechanism (resolve the model, one `_router_stream`, a
+both judges share ONE mechanism (resolve the model, one `router_stream`, a
 tolerant JSON parse) and can never drift apart.
 
 Offline-safe: no model reachable → `None`, which both callers read as "no verdict"
@@ -27,7 +27,7 @@ def ask_json(prompt, model=None, timeout=None):
     ref = (str(model).strip() or None) if model else None
     try:
         kwargs = {"timeout": timeout} if timeout else {}
-        text, _think = srv._router_stream([{"role": "user", "content": prompt}],
+        text, _think = srv.router_stream([{"role": "user", "content": prompt}],
                                           ref, lambda *a: None, **kwargs)
     except Exception:  # noqa: BLE001 — no model → no verdict
         return None

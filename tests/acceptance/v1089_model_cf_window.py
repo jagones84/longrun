@@ -106,7 +106,7 @@ old = patch(api_v02, _session_ws=lambda sid: ("/tmp", SESS),
             _publish=lambda *a, **k: None)
 old2 = patch(S_MOD, _system_prompt=FakeSrv._system_prompt,
              _tool_context=FakeSrv._tool_context)
-old3 = patch(A_MOD, _router_stream=fake_stream)
+old3 = patch(A_MOD, router_stream=fake_stream)
 old4 = patch(R, context_budget=lambda alias=None: 2000)  # ~8000 chars
 try:
     out = api_v02.model_counterfactual_run("s1", TARGET, {"content": "other"})

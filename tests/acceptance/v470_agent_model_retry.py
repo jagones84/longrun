@@ -62,7 +62,7 @@ def _run_with(sequence):
             raise item
         return item, ""
 
-    SRV._router_stream = fake_stream
+    SRV.router_stream = fake_stream
     st = API.new_run("goal", "fake:model", 2)
     res = API.agent_run_v2("goal", 2, "fake:model",
                            lambda kind, **d: seen.append(kind), run_id=st.id)
