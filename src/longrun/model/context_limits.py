@@ -52,10 +52,15 @@ DEFAULTS = {
     "acceptance_max_predicate_len": 200,
     "acceptance_missing_items": 6,
     "acceptance_missing_chars": 300,
-    "chat_tool_steps": 12,
-    "chat_tool_iters": 144,
+    "chat_tool_steps": 32,
+    "chat_tool_iters": 360,
     "chat_close_actions": 3,
     "plan_tool_steps": 3,
+    # After this many real tool calls in one turn, a turn with NO task list gets
+    # ONE harness-granted round to write it (2026-12-05). Measured live: a
+    # research/audit turn spent its whole 12-step budget with zero todos, so
+    # keepgoing had no open step and closed `goal_reached` on a half answer.
+    "plan_first_steps": 3,
     "subagent_wait_secs": 600,
 }
 
@@ -73,6 +78,7 @@ ENV = {
     "chat_tool_iters": "LONGRUN_CHAT_TOOL_ITERS",
     "chat_close_actions": "LONGRUN_CHAT_CLOSE_ACTIONS",
     "plan_tool_steps": "LONGRUN_PLAN_TOOL_STEPS",
+    "plan_first_steps": "LONGRUN_PLAN_FIRST_STEPS",
     "subagent_wait_secs": "LONGRUN_SUBAGENT_WAIT",
 }
 

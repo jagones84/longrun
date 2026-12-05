@@ -238,6 +238,7 @@ BOUND = {
     "chat_tool_steps": ("agent", A.CHAT_TOOL_MAX_STEPS),
     "chat_tool_iters": ("agent", A.CHAT_TOOL_MAX_ITERS),
     "plan_tool_steps": ("agent", A.PLAN_ONLY_MAX_STEPS),
+    "plan_first_steps": ("agent", A.PLAN_FIRST_STEPS),
     "tool_obs_limit": ("agent", A.CHAT_TOOL_OBS_LIMIT),
     "subagent_wait_secs": ("agent", A.SUBAGENT_WAIT),
     "render_max": ("agent", A.CHAT_OBS_FULL),
