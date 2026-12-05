@@ -189,11 +189,17 @@ check("ui: the selection is a highlight on the commit row",
 check("ui: the selection toolbar carries the Review action",
       "data-git-review=\"1\"" in UI and "function gitReviewSelection(repo)" in UI
       and '"/api/git/review?session="' in UI)
-check("ui: the review row is ALWAYS visible — empty it teaches the ctrl/shift gesture",
+check("ui: the review row is ALWAYS visible — empty it teaches the gesture",
       # 2026-12-04 (operator: "non vedo nessuna interfaccia … per fare review"): the
       # surface used to exist only AFTER a hidden gesture, so it looked absent.
+      # 2026-12-05 (v1634): the sentence is now ONE PER DEVICE — a phone was being
+      # taught `ctrl-click`, a gesture it cannot perform. Both texts must exist, and
+      # the pointer one must keep the exact desktop keys.
       "gitmsel-hint" in UI and ".gitmsel-hint" in UI
-      and "select commits to review — ctrl-click one by one, " in UI)
+      and "hint-pointer" in UI and "hint-touch" in UI
+      and "select commits to review — " in UI
+      and "ctrl-click one by one, shift-click for a range" in UI
+      and "tap a commit to review it" in UI)
 check("ui: the review can SAVE the findings to a Markdown file",
       'data-git-review-save="1"' in UI and "function _gitReviewSave()" in UI
       and "code-review-" in UI and "URL.createObjectURL" in UI

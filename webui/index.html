@@ -2579,7 +2579,10 @@
   .gitsc .git-ic svg { width: 15px; height: 15px; flex: 0 0 auto; }
   .gitsc .git-msghd { display: flex; align-items: center; gap: 6px; }
   .gitsc .git-tag { display: flex; align-items: center; gap: 6px; padding: 1px 4px;
-    border-radius: 6px; font-size: 11px; }
+    border-radius: 6px; font-size: 11px;
+    /* 2026-12-05: the tags list is the graph row's twin — it is a CLOSED box too,
+       so a `tag: evo/restore-…` chip can never be painted past the panel's edge. */
+    min-width: 0; max-width: 100%; overflow: hidden; box-sizing: border-box; }
   .gitsc .git-cbox { display: flex; flex-direction: column; gap: 6px; }
   .gitsc .git-cbox textarea { width: 100%; min-height: 44px; resize: vertical; font: inherit;
     font-size: 12px; padding: 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--line);
@@ -2641,18 +2644,37 @@
   .gitsc .gitrepo:hover { background: var(--hover); }
   .gitsc .gitrepo.cur { background: var(--sel); }
   /* v611 (operator, mobile screenshots): the name WRAPS instead of being cut
-     ('evo…', 'lo…' hid the worktree name entirely); the branch line too. */
-  .gitsc .gitrepo-name { font-weight: 600; overflow-wrap: anywhere; white-space: normal; }
+     ('evo…', 'lo…' hid the worktree name entirely); the branch line too.
+     2026-12-05 (operator, phone screenshot of this exact panel: the repositories
+     still read `evo…`, `lo…`, `M…`): wrapping alone was not enough. The tag is
+     `flex: 0 0 auto` by nature and the branch could shrink to nothing, so the
+     NAME — the one word that says which checkout this is — paid for both. The
+     name is now the ELASTIC element and the badges leave its line on a phone. */
+  .gitsc .gitrepo-name { font-weight: 600; overflow-wrap: anywhere; white-space: normal;
+    flex: 1 1 auto; min-width: 0; }
   .gitsc .gitrepo-tag { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em;
-    color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; }
+    color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px;
+    flex: 0 0 auto; white-space: nowrap; }
   .gitsc .gitrepo-br { font-family: var(--mono); font-size: 11px; color: var(--dim);
-    overflow-wrap: anywhere; white-space: normal; }
+    overflow-wrap: anywhere; white-space: normal; min-width: 0; }
+  .gitsc .gitrepo-n { flex: 0 0 auto; }
   /* v611: on TOUCH the tag (worktree/nested) drops BELOW the name — it used to
-     cover it (operator screenshot: the badge sat over 'evo…'). */
-  @media (pointer:coarse){
-    .gitsc .gitrepo { flex-wrap: wrap; }
+     cover it (operator screenshot: the badge sat over 'evo…').
+     2026-12-05: the row's own spacer becomes the LINE BREAK (an empty item with
+     `flex-basis: 100%`), so line 1 is `name · count` and line 2 is exactly
+     `tag · branch · ahead/behind`. `max-width: 640px` joins the coarse-pointer
+     query because a narrow desktop window needs the same anatomy. */
+  @media (pointer:coarse), (max-width: 640px) {
+    .gitsc .gitrepo { flex-wrap: wrap; row-gap: 0; }
+    /* The row's spacer is `flex: 1 !important` (a global utility), so it cannot be
+       turned into the break itself. The break is a PSEUDO item instead — it is not
+       the utility, so no `!important` war — and the spacer simply leaves the flow. */
+    .gitsc .gitrepo .u-f1 { display: none; }
+    .gitsc .gitrepo::after { content: ""; order: 4; flex: 0 0 100%; height: 0; }
     .gitsc .gitrepo-tag { order: 10; }
-    .gitsc .gitrepo-br { order: 11; }
+    .gitsc .gitrepo-ab { order: 11; }
+    .gitsc .gitrepo-br { order: 12; flex: 0 1 auto; max-width: 62%;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
   .gitsc .gitrepo-ab { font-family: var(--mono); font-size: 11px; color: var(--dim); }
   .gitsc .gitrepo-n { min-width: 16px; padding: 0 4px; border-radius: 999px;
@@ -2694,6 +2716,13 @@
   .gitsc .gitmsel-hint { background: transparent; border: 1px dashed var(--line);
     position: static; }
   .gitsc .gitmsel-hint .remaining { font-size: 11px; }
+  /* 2026-12-05: one gesture sentence per device. A finger cannot ctrl-click, and a
+     mouse cannot tap — the hint that taught the impossible one was the defect. */
+  .gitsc .gitmsel-hint .hint-touch { display: none; }
+  @media (hover: none) {
+    .gitsc .gitmsel-hint .hint-pointer { display: none; }
+    .gitsc .gitmsel-hint .hint-touch { display: inline; }
+  }
   .gitsc .gitmsel-rev { color: var(--acc); border-color: var(--acc); }
   .gitsc .gitrev { display: flex; flex-direction: column; gap: 6px; }
   .gitsc .gitrev-top { display: flex; align-items: center; gap: 6px; }
@@ -2791,6 +2820,12 @@
   .gitsc .gitrow:hover .gita { opacity: 1; }
   .gitsc.wide { gap: 10px; }
   .gitsc .gitgrow { display: flex; align-items: center; gap: 8px; padding: 1px 4px;
+    /* 2026-12-05 (operator, phone screenshot: *"guarda come sbordano tutti i tag …
+       dalla finestra"* — every ref chip was sliced by the panel's right edge): a row
+       is a CLOSED box. Two chips whose text cannot shrink add up past the panel and
+       were painted over the edge; `overflow: hidden` is the hard guarantee that
+       nothing inside a row escapes it again. */
+    overflow: hidden; max-width: 100%; box-sizing: border-box;
     border-radius: 6px; cursor: pointer; }
   .gitsc .gitgrow:hover { background: var(--hover); }
   .gitsc .gitgrow.sel { background: var(--sel); }
@@ -2821,6 +2856,10 @@
        least critical label on the row — while `max-width` still bounds a pathological
        ref. */
     flex: 0 0 auto; }
+  /* 2026-12-05: the row's refs live in ONE container, so the phone can keep a single
+     chip and leave the subject readable; the container's tooltip names every ref. */
+  .gitsc .gitgrefs { display: inline-flex; align-items: center; gap: 4px;
+    flex: 0 0 auto; min-width: 0; }
   /* 2026-12-05: on a PHONE the row has no room for the sha·date column AND two whole
      ref chips. The branch name is what the operator reads; the short sha is also the
      row's own `data-sha` (the tooltip and the commit view keep it). Dropping the meta
@@ -2828,6 +2867,23 @@
   @media (max-width: 640px) {
     .gitsc .git-graph > .gitgrow { gap: 5px; }
     .gitsc .git-graph > .gitgrow .gitgmeta { display: none; }
+    /* 2026-12-05 (operator, phone screenshot: *"guarda come sbordano tutti i tag"*
+       and, one row lower, a subject squeezed to `merg…`): on a phone both ref chips
+       and the subject must be able to give width back. A chip may now SHRINK (it
+       ellipsizes, and its `title` keeps the whole ref), while the subject keeps a
+       third of the row so the commit is still identifiable. */
+    .gitsc .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0; max-width: 40vw; }
+    .gitsc .git-graph > .gitgrow .gitgsub { flex: 1 1 25%; min-width: 33%; }
+    /* ONE chip on a phone. Two chips ate the subject (measured at 390 px: the subject
+       fell to 0–4 px, i.e. `merg…`); a single chip keeps it ~200 px wide, and the
+       container's `title` still names every ref. */
+    .gitsc .git-graph > .gitgrow .gitgrefs { flex: 0 1 auto; max-width: 42vw; }
+    .gitsc .git-graph > .gitgrow .gitgrefs .gitref { max-width: 100%; }
+    .gitsc .git-graph > .gitgrow .gitgrefs .gitref ~ .gitref { display: none; }
+    /* The tags list paints the same anatomy one level down (`_gitGraphHtml`), so the
+       same two rules apply or the fix would exist in one of two twin surfaces. */
+    .gitsc .git-tag .gitref { flex: 0 1 auto; min-width: 0; max-width: 44vw; }
+    .gitsc .git-tag .gitgsub { flex: 1 1 25%; min-width: 30%; }
   }
   /* 2026-12-05 (operator, phone screenshots of the INSPECTOR's "source commit" rows:
      *"non si vede niente, non riesco a leggere il nome del commit"*). Two separate
@@ -4320,6 +4376,10 @@
   #inspector .acts, #inspector .ctxacts { flex-wrap: wrap; gap: 6px 12px; align-items: center; }
   #inspector .acts > .remaining { flex: 1 1 100%; }
   #inspector #graphHead { white-space: normal; line-height: 1.35; }
+  /* 2026-12-05: the run id is a NAME — it elides as one unit instead of being
+     sliced to 8 characters in JS, and the whole text stays in its tooltip. */
+  #inspector #graphHead .gh-run { display: inline-block; max-width: 46%; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   /* 2026-11-01: the Plan rows were a wall of unexplained counters and always-on
      destructive controls. The id line is quiet until you point at the row, the
      rewind button only exists on hover/focus, and the single remaining chip is
@@ -14499,8 +14559,14 @@ function renderGraph() {
   // v607: the header carries NO session/job number. The run id identifies the
   // run; the session lives in the sidebar (roster A id or J sequence). A bare
   // "J155"/"J182" prefix read as a team job that does not exist — so it is gone.
-  $("graphHead").innerHTML = esc("run " + (graph.run_id || "").slice(0, 8) + " · " +
-    _nodes.length + " nodes · " + (c.done || 0) + " done") +
+  // 2026-12-05 (operator, phone screenshot of the Plan panel: the header read
+  // `run architec · 5 nodes · 4 done`). The run id was SLICED to 8 characters, so
+  // a real name was cut mid-word. An id is a NAME, not a hash: print it whole, let
+  // the panel elide it when the row is narrow, and keep the full text in `title`.
+  const _rid = String(graph.run_id || "");
+  $("graphHead").innerHTML = '<span class="gh-run" title="' + _attr(_rid) + '">run '
+    + esc(_rid) + "</span>"
+    + esc(" · " + _nodes.length + " nodes · " + (c.done || 0) + " done") +
     (_goalFull ? ' · <details class="goalfull"><summary title="click to expand the full run goal">' +
       esc(_goalPrev) +
       (_staleGoal ? ' <span class="stale-goal" title="this run started with this goal; the plans above moved on since">· run-start goal</span>' : "") +
@@ -26404,16 +26470,25 @@ function _gitGraphRow(row, width, repo) {
   const c = row.c;
   const sel = GIT_STATE.sha === c.sha;
   const msel = _gitMselHas(c.sha);
-  const refs = (c.refs || []).slice(0, 2)
+  const refList = (c.refs || []).slice(0, 2)
     .map(r => {
       const name = String(r).replace(/^HEAD -> /, "");
       const tag = /^tag: /.test(name);
       // A branch label sits on ITS commit, so it takes the colour of that row's lane —
       // the same rule as the dot. A label in another hue next to its own line was the
       // second half of the "uniform" complaint (2026-12-02 and 2026-12-04).
+      // 2026-12-05: a chip may now shrink on a phone, so the FULL ref must stay
+      // reachable — the long-press tooltip is where the rest of the name lives.
       return '<span class="gitref' + (tag ? "" : " brc br-" + col(row.lane))
-        + '">' + esc(name) + "</span>";
-    }).join("");
+        + '" title="' + _attr(name) + '">' + esc(name) + "</span>";
+    });
+  // 2026-12-05 (operator, phone screenshot): two chips + a subject do not fit on
+  // 390 px. The refs get ONE container so the phone can keep a single chip (the
+  // subject stays readable) while the whole list stays in the container's tooltip.
+  const refs = refList.length
+    ? '<span class="gitgrefs" title="' + _attr(refList.map(r => String(r).replace(/^HEAD -> /, "")).join(" · "))
+      + '">' + refList.join("") + "</span>"
+    : "";
   return '<div class="gitgrow' + (sel ? " sel" : "") + (msel ? " msel" : "") + '" data-sha="'
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" aria-selected="' + (msel ? "true" : "false")
@@ -26505,8 +26580,15 @@ function _gitGraphHtml(g) {
     + '<button class="ghost gita" data-git-msel-copy="1" aria-label="copy the selected commit ids" title="copy the selected commit ids">⧉</button>'
     + '<button class="ghost gita" data-git-msel-clear="1" aria-label="clear the selection" title="clear the selection (Esc)">✕</button>'
     + "</div>" : '<div class="gitmsel gitmsel-hint">'
-    + '<span class="remaining">select commits to review — ctrl-click one by one, '
-    + "shift-click for a range, then Review</span></div>";
+    // 2026-12-05 (operator, phone screenshot: the hint was TWO lines of DESKTOP
+    // vocabulary — `ctrl-click`, `shift-click` — in the prime vertical space of a
+    // phone panel, teaching a gesture the device cannot perform). One sentence per
+    // device, chosen by CSS: the pointer keeps the exact desktop keys, a finger gets
+    // the tap it can actually do.
+    + '<span class="remaining"><span class="hint-pointer">select commits to review — '
+    + "ctrl-click one by one, shift-click for a range, then Review</span>"
+    + '<span class="hint-touch">tap a commit to review it — tap several for a range</span>'
+    + "</span></div>";
   let html = bar + '<div class="git-graph">' + lanes.rows.map(row => {
     const h = _gitGraphRow(row, lanes.width, repo);
     return row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
@@ -26525,7 +26607,7 @@ function _gitGraphHtml(g) {
   const tags = (((g.tags || GIT_STATE.tags) || {}).tags) || [];
   if (tags.length) {
     html += _gitDisclosure("tags|" + repo, "Tags", tags.length,
-      tags.map(t => '<div class="git-tag"><span class="gitref">' + esc(t.name) + "</span>"
+      tags.map(t => '<div class="git-tag"><span class="gitref" title="' + _attr(t.name) + '">' + esc(t.name) + "</span>"
         + '<span class="gitgsub">' + esc(t.subject || "") + "</span>"
         + '<span class="gitgmeta">' + esc(t.sha || "") + "</span></div>").join(""), true);
   }
