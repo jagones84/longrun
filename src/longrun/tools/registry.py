@@ -97,6 +97,12 @@ DEFAULT_CONFIG = {
     # Same rule as every other block: it MUST be listed here AND in `_merge_into`,
     # or `load_config()` silently drops the `egress:` block of `config/tools.yaml`.
     "egress": {"allow_hosts": []},
+    # 2026-12-05: the OUTPUT LANGUAGE for generated labels (the 🏷 autoname and the
+    # `chapters` tool; Settings ▸ Harness ▸ Output language). DEFAULT `auto` = follow
+    # the user's own request language, per label. Same rule as every other block: it
+    # MUST be listed here AND in `_merge_into`, or `load_config()` silently drops the
+    # `language:` block of `config/tools.yaml`.
+    "language": {"output": "auto"},
     # 2026-11-05: every context budget (`model/context_limits.py` reads it). It
     # MUST be listed here and in `_merge_into` below, or `load_config()` silently
     # drops the block and the resolver falls back to its DEFAULTS forever.
@@ -696,7 +702,10 @@ _LEGACY_SCHEMAS = {
                         "read id=<gN> -> a group's full record; title id=<gN> "
                         "title=\"…\" summary=\"…\" -> name a FREE group (it is a user "
                         "request + its answer, so title it with a 3-7 word SUMMARY of "
-                        "the ask — a paraphrase in the request's language, never a copy "
+                        "the ask — a paraphrase in the configured OUTPUT LANGUAGE "
+                        "(Settings ▸ Harness; `auto`, the default, follows the request's "
+                        "own language, while a set name like English/Italian PINS every "
+                        "label; a project rule that names a language wins), never a copy "
                         "of the request text, no \"request to\" prefix, and no copied "
                         "trailing confirmation — and give a one-line summary). "
                         "Read-only except title."),
@@ -2410,7 +2419,7 @@ def _merge_into(cfg, data):
                 "turn_verify",
                 "bestofn", "difficulty", "skills_miner", "reasoning",
                 "loop_detection", "budget", "context", "shell", "limits",
-                "webhooks", "llm", "evo", "answer_cache", "egress"):
+                "webhooks", "llm", "evo", "answer_cache", "egress", "language"):
         if isinstance(data.get(key), dict):
             cfg[key].update(data[key])
     for tname, tentry in (data.get("tools") or {}).items():
@@ -2475,6 +2484,36 @@ def section_config(section, defaults, override=None):
     return out
 
 
+#: The DEFAULT output language for generated labels — `auto` = follow the user's
+#: own request language, per label (operator, 2026-12-05: "switcha in automatico …
+#: non voglio hardcodare lingue").
+DEFAULT_OUTPUT_LANGUAGE = "auto"
+
+
+def output_language():
+    """The language the harness asks a model to WRITE IN for generated labels.
+
+    Governs the text the harness generates on the operator's behalf — the Free.*
+    group titles/justifications named by the 🏷 button (`httpapi.autoname_untitled`)
+    and the `chapters` tool. Read from `config/tools.yaml` `language.output`
+    (Settings ▸ Harness). DEFAULT `auto`: follow the language of each item's own
+    request. Any other value is a PINNED language name ("English", "Italian", …).
+    A project rule that names a language wins on the AGENT path, because the agent
+    reads the rules.
+    """
+    try:
+        lang = section_config("language", {"output": DEFAULT_OUTPUT_LANGUAGE})
+        return str(lang.get("output") or "").strip() or DEFAULT_OUTPUT_LANGUAGE
+    except Exception:  # noqa: BLE001 — a config read must never break labelling
+        return DEFAULT_OUTPUT_LANGUAGE
+
+
+def is_auto_language(language):
+    """True when the configured language means 'follow the request's own language'."""
+    v = str(language or "").strip().lower()
+    return v in ("", "auto", "same", "request")
+
+
 _OVERLAY_HEADER = (
     "# Longrun policy overlay — written automatically by POST /api/tools\n"
     "# (the SETTINGS panel in the Longrun WebUI). Only the keys that DIFFER from\n"
@@ -2529,7 +2568,7 @@ def _diff_overlay(cfg, base_data):
     if tools_diff:
         out["tools"] = tools_diff
     for key in ("sandbox", "approvals", "runtime", "verifier", "bestofn",
-                "difficulty", "skills_miner", "reasoning", "evo"):
+                "difficulty", "skills_miner", "reasoning", "evo", "language"):
         e = eff.get(key) or {}
         d = {k: v for k, v in (cfg.get(key) or {}).items() if e.get(k) != v}
         if d:
