@@ -9,9 +9,11 @@ reflection / pivot helpers. Extracted from ``server.py`` (JAG-380).
 It reaches back into ``server`` for the five app-level names it does not own —
 ``VERSION``, ``stream_with_fallback`` and the prompt/context helpers
 ``_system_prompt`` / ``_tool_context`` / ``context_display`` (the latter three live
-in ``httpapi`` and are re-exported by ``server``). They are read through the module
-object (``server.<name>``) so test monkeypatches on ``server.<name>`` keep taking
-effect. Everything else is stdlib or a sibling module.
+in ``httpapi`` and are re-exported by ``server``). They are read through the live
+module object (``_server().<name>``) so test monkeypatches on ``server.<name>``
+keep taking effect; ``_server()`` resolves the module lazily, so this module holds
+no eager import edge back to ``server``. Everything else is stdlib or a sibling
+module.
 """
 import base64
 import hashlib
@@ -386,7 +388,7 @@ def self_summary():
         "native tools are all namespaced `<namespace>.<subtool>` in "
         "registry.TOOL_SCHEMAS + tools.py. Full self report: GET /api/self or "
         "`self.info` (the `self` tool)."
-    ) % (server.VERSION, REPO, DATA_DIR, osutil.service_hint())
+    ) % (_server().VERSION, REPO, DATA_DIR, osutil.service_hint())
 
 
 def self_knowledge():
@@ -898,7 +900,7 @@ def _reference_block(session_id=None, graph_key=None, max_chars=None):
         ws = None
         if session_id:
             try:
-                _sess = server.load_session(session_id) or {}
+                _sess = _server().load_session(session_id) or {}
                 ws = rules_mod.resolve_workspace(_sess)
             except Exception:  # noqa: BLE001
                 ws = None
@@ -4652,8 +4654,8 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
     the context engine is unavailable (plain fallback).
     """
     if tool_ctx is None:
-        tool_ctx = server._tool_context()
-    sys = server._system_prompt(sess, tool_ctx, model=model)
+        tool_ctx = _server()._tool_context()
+    sys = _server()._system_prompt(sess, tool_ctx, model=model)
     eff_message = apply_skill_slash(message)
     if autonomous:
         eff_message = (
@@ -4787,7 +4789,7 @@ def model_fallback_notice(intended, used, state=None, reason=""):
 def _sync_compacted_turn(sess, msgs, turn_base, message, tool_ctx, model,
                          autonomous=False):
     """Adopt a manual compaction before the active turn next saves its history."""
-    latest = server.load_session(sess.get("id"))
+    latest = _server().load_session(sess.get("id"))
     if not latest:
         return msgs, turn_base, None
     in_flight = list(msgs[turn_base:])
@@ -6461,7 +6463,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # if the tool registry is unavailable.
     # JAG-70/JAG-100: one shared assembler builds the EXACT prompt sent here and
     # measured by the context indicator, so the number cannot drift from reality.
-    tool_ctx = server._tool_context()
+    tool_ctx = _server()._tool_context()
     # Round 166 (arXiv:2611.24324): a cheap first stage. The prompt is assembled
     # for the model that will actually serve the turn, so the small model's own
     # context budget is the one that applies. Disabled unless config/cascade.yaml
@@ -6484,7 +6486,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # JAG-78: `on_event` (not `publish`), so the chat STREAM carries the live
         # prompt size and the app's ctx meter updates during the turn.
         on_event("context.built", session=sess["id"],
-                 display=server.context_display(ctx_stats.get("final_tokens"),
+                 display=_server().context_display(ctx_stats.get("final_tokens"),
                                                 ctx_stats.get("budget_tokens")),
                  **{
                      k: v for k, v in ctx_stats.items() if k in (
@@ -6590,7 +6592,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         if real and int(real) > 0:
             payload["final_tokens"] = int(real)
         if payload:
-            payload["display"] = server.context_display(
+            payload["display"] = _server().context_display(
                 payload.get("final_tokens"), payload.get("budget_tokens"))
             on_event("context.built", session=sess["id"], **payload)
 
@@ -7297,7 +7299,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         _requested_model = model
         _advance_from = model if _reasoning_failover else None
         try:
-            answer, think, model = server.stream_with_fallback(
+            answer, think, model = _server().stream_with_fallback(
                 msgs, model, "chat", _capture, timeout=_model_call_timeout(),
                 usage=chat_usage, cancel=_abort_now,
                 reasoning_only_is_blank=_reasoning_failover,
@@ -7554,7 +7556,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _btemp, _bseed = _bn.sample_params(_si)
                 _t2_start = time.time()
                 try:
-                    _a2, _t2, _m2 = server.stream_with_fallback(
+                    _a2, _t2, _m2 = _server().stream_with_fallback(
                         msgs, model, "chat", lambda ch, t: None,
                         timeout=_model_call_timeout(),
                         usage=chat_usage, cancel=_abort_now,
@@ -8895,7 +8897,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _phase(on_event, sess["id"], "model", model=model)
             _requested_model = model
             try:
-                final_answer, think, model = server.stream_with_fallback(
+                final_answer, think, model = _server().stream_with_fallback(
                     msgs, model, "chat", _cap_final, usage=chat_usage,
                     timeout=_model_call_timeout(), cancel=_abort_now,
                     on_failover=_on_failover)
@@ -9707,7 +9709,7 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
             on_event("agent.iteration", i=i + 1, of=max_steps)
             # H6: the chat path coalesces per-token reasoning since JAG-265; this
             # loop forwarded every chunk as one event. Same owner, same config.
-            _tc = server.ThinkCoalescer(
+            _tc = _server().ThinkCoalescer(
                 lambda ch, txt: on_event("agent.think", channel=ch, text=txt))
             try:
                 answer, think = router_stream(msgs, model, _tc.feed,
@@ -9783,12 +9785,20 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
             "aborted": aborted}
 
 
-# JAG-380: imported at the BOTTOM on purpose. `server.py` imports the names THIS
-# module defines (also at its bottom), so a top-level import here made the pair
+# JAG-380: this module and `server.py` are mutually dependent — `server` re-exports
+# the agent entry points THIS module defines, and this module reads the server's
+# app-level names. A top-level `from longrun.core import server` made the pair
 # order-dependent: `import longrun.agent.agent` FIRST (a plugin, a test, `forge.py`)
 # raised `ImportError: cannot import name 'SYSTEM_PROMPT' from partially initialized
-# module` — measured 2026-11-25 while probing the rules collector. With both imports
-# at the bottom each module is complete before the other reads it, in either order.
-# The call-time `server.<name>` reads (and the monkeypatches they honour) are unchanged.
-from longrun.core import server  # noqa: E402 — deliberately last: the server cycle
+# module` — measured 2026-11-25 while probing the rules collector.
+#
+# Design decoupling: the edge is now LAZY — the same idiom `server.__getattr__`
+# uses for its `httpapi` re-exports. `_server()` resolves the module on first use,
+# so neither import order reaches a partially initialized module and the eager
+# `agent <-> server` cycle is gone. Reads still go through the LIVE module object,
+# so test monkeypatches on `server.<name>` keep taking effect.
+def _server():
+    """The `longrun.core.server` module, resolved lazily (see the note above)."""
+    from longrun.core import server
+    return server
 

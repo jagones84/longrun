@@ -11,8 +11,9 @@ directly (a plugin, a test, `forge.py`, a worker) died on import.
 Contract:
   A  the modules a caller may reach directly import in a FRESH interpreter, each on
      its own (agent core, the server aggregate, tools, memory, plan, orchestrate);
-  B  the mechanism: `agent.py` binds `server` at its BOTTOM (both halves complete
-     before either reads the other), and the comment says why;
+  B  the mechanism: `agent.py` holds NO module-level `server` import — it resolves
+     the module LAZILY through `_server()`, so neither half is ever reached while
+     partially initialized; the comment says why;
   C  the former exception is CLOSED: `httpapi` no longer needs `server` first —
      `server` re-exports the httpapi names LAZILY (PEP 562 `__getattr__`), so
      `import longrun.core.httpapi` succeeds in a fresh interpreter too (design
@@ -88,16 +89,21 @@ for mod in DIRECT:
 
 # ---- B: the mechanism that makes it order-independent -----------------------
 AGENT = read("src", "longrun", "agent", "agent.py")
-# the BOTTOM import (a lazy `as _srv` inside one function is a different, fine thing)
-_imp = AGENT.rfind("\nfrom longrun.core import server")
-_last_def = max(AGENT.rfind("\ndef "), AGENT.rfind("\nasync def "))
-check("B1 agent.py binds `server` at its BOTTOM, after every definition",
-      _imp > _last_def > 0, "import at %d, last def at %d" % (_imp, _last_def))
-check("B2 the reason is written where the next maintainer will read it",
-      "import cycle" in AGENT[max(0, _imp - 900):_imp + 200].lower()
-      or "partially initialized" in AGENT[max(0, _imp - 900):_imp + 200])
-check("B3 no module-level `server.<name>` use can run before the bottom import",
-      "server.VERSION" not in AGENT[:AGENT.find("\ndef ")])
+_top_def = AGENT.find("\ndef ")
+# the eager edge is GONE: no module-level `from longrun.core import server`.
+_eager = AGENT[: _top_def].find("from longrun.core import server") if _top_def > 0 else -1
+check("B1 agent.py holds NO module-level (eager) `server` import",
+      _eager == -1, "module-level import found at %d" % _eager)
+# the edge is DEFERRED: the import lives INSIDE the `_server()` accessor.
+_acc = AGENT.find("def _server(")
+check("B2 agent.py defers the `server` import into `_server()`",
+      _acc != -1 and AGENT.find("from longrun.core import server", _acc) != -1,
+      "accessor at %d" % _acc)
+check("B3 the reason is written where the next maintainer will read it",
+      "import cycle" in AGENT[max(0, _acc - 900):_acc + 400].lower()
+      or "partially initialized" in AGENT[max(0, _acc - 900):_acc + 400])
+check("B4 no module-level `server.<name>` use can run before `_server()` resolves it",
+      "server.VERSION" not in AGENT[: _top_def])
 
 # ---- C: the former order-dependent exception is now closed -----------------
 SRV = read("src", "longrun", "core", "server.py")
