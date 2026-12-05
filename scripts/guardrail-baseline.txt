@@ -6,12 +6,14 @@
 # Lower a number whenever you pay findings down. Never raise one to make the check
 # pass — if it needs to grow, that is a finding, not a fix.
 #
-# The three design counts map onto the design principles:
+# The four design counts map onto the design principles:
 #   cycles          eager import cycles                       (coupling)
 #   private_imports private cross-module `from mod import _x` (encapsulation)
 #   private_attrs   private cross-module `mod._x` reaches     (encapsulation)
+#   god_units       modules >3000 lines + functions >400 lines (cohesion)
 ruff=307
 mypy=88
 cycles=0
 private_imports=0
 private_attrs=0
+god_units=13
