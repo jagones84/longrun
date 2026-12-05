@@ -145,7 +145,9 @@ check("D3 the deck copy says Architect and no longer the old name",
       and "automate with architect" not in ORBIT
       and "what architect wrote" not in ORBIT)
 check("D4 the Sessions Settings row is renamed",
-      ">Architect · automation model " in INDEX
+      # 2026-12-05: the label ends at the tag boundary (no trailing space) — the pin
+      # follows the served markup, not a whitespace artefact.
+      ">Architect · automation model<" in INDEX
       and (lra._LEGACY_TITLE + " automation model") not in INDEX)
 
 stores.save_session({"id": "architect", "title": lra._LEGACY_TITLE, "messages": []})

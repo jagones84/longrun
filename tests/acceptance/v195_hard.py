@@ -53,7 +53,9 @@ def check(name, ok, detail=""):
 
 def wsdir(name):
     """A workspace under an allowed root, OUTSIDE the checkout (JAG-534)."""
-    p = tempfile.mkdtemp(prefix="sf-v195-%s-" % name, dir=os.path.dirname(REPO))
+    # 2026-12-05: inside the checkout — beside-the-repo fixtures fail in a
+    # worktree/clean clone, whose parent is not an allow-list root (v834's note).
+    p = tempfile.mkdtemp(prefix="sf-v195-%s-" % name, dir=REPO)
     atexit.register(lambda: shutil.rmtree(p, ignore_errors=True))
     return p
 

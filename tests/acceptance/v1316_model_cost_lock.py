@@ -130,6 +130,11 @@ try:
     S._router_stream = _stub
     routing.model_chain = lambda role: []
     rllm.default_model = lambda: "deepseek:deepseek-flash"
+    # 2026-12-05: server.py binds `default_model` BY NAME at import (line 70), so
+    # patching `rllm.default_model` alone left the real (operator-local) default in
+    # place and the assertion read the operator's routing.yaml — environment leak.
+    _orig_sdef = S.default_model
+    S.default_model = lambda: "deepseek:deepseek-flash"
     try:
         answer, _think, used = S.stream_with_fallback(
             [{"role": "user", "content": "x"}], "openai:gpt-6-astra", "chat", lambda *a: None)
@@ -137,6 +142,7 @@ try:
         S._router_stream = _orig_stream
         routing.model_chain = _orig_chain
         rllm.default_model = _orig_default
+        S.default_model = _orig_sdef
     check("E1 the unauthorized model never reaches the transport",
           "openai:gpt-6-astra" not in _attempts, _attempts)
     check("E2 the turn runs on the listed default instead",

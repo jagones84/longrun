@@ -22,7 +22,8 @@ def check(name: str, ok: bool, detail: str = "") -> None:
           + ((" :: " + str(detail)) if detail else ""))
 
 
-linkifier = HTML.split("function linkifyNodes(root)", 1)[1].split(
+# 2026-12-04: linkifyNodes took a wantPreview flag — the split follows the real signature.
+linkifier = HTML.split("function linkifyNodes(root, wantPreview)", 1)[1].split(
     "function linkifyFiles", 1
 )[0]
 helper = HTML.split("function _markdownFilePath(", 1)

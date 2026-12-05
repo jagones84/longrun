@@ -32,6 +32,25 @@ os.environ.setdefault("LONGRUN_DATA_DIR", os.path.join(TMP, "data"))
 os.environ.setdefault("LONGRUN_CONFIG_DIR", os.path.join(TMP, "cfg"))
 os.environ.setdefault("LONGRUN_DB", os.path.join(TMP, "events.db"))
 os.environ.setdefault("LONGRUN_SESSIONS_DIR", os.path.join(TMP, "sessions"))
+# 2026-12-05: the skill library is GITIGNORED (a dev checkout's local state), so
+# a worktree/clone has only `core/repo-orientation`. The search tests need a skill
+# whose name matches the query: the test ships its OWN one-skill fixture library
+# and points LONGRUN_SKILLS_DIR at it — hermetic in any checkout.
+_SKFIX = os.path.join(TMP, "skills", "productivity", "brainstorming")
+os.makedirs(_SKFIX, exist_ok=True)
+with open(os.path.join(_SKFIX, "SKILL.md"), "w", encoding="utf-8") as _f:
+    _f.write("---\nname: brainstorming\ndescription: \"Expand a rough idea into "
+             "design options before building. Use when the user asks to "
+             "brainstorm.\"\n---\n\n# Brainstorming\n\nProduce three "
+             "candidate approaches, then pick one and say why.\n")
+_SKFIX2 = os.path.join(TMP, "skills", "infra", "dgx-spark-setup")
+os.makedirs(_SKFIX2, exist_ok=True)
+with open(os.path.join(_SKFIX2, "SKILL.md"), "w", encoding="utf-8") as _f:
+    _f.write("---\nname: dgx-spark-setup\ndescription: \"Prepare a DGX Spark "
+             "box: drivers, llama.cpp router, model cache. Use when a turn "
+             "must set up a dgx spark machine.\"\n---\n\n# DGX Spark setup\n\n"
+             "Flash the OS, install the router, warm the model cache.\n")
+os.environ.setdefault("LONGRUN_SKILLS_DIR", os.path.join(TMP, "skills"))
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server as _server          # noqa: E402
