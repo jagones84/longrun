@@ -78,8 +78,8 @@ def fake_fetch_json(url, cfg):
     return None, "unexpected url"
 
 
-market._fetch_json = fake_fetch_json
-market._fetch = lambda url, cfg, limit: (ZIP, "")
+market.fetch_json = fake_fetch_json
+market.fetch = lambda url, cfg, limit: (ZIP, "")
 
 # ── A: a preview, not an install ───────────────────────────────────────────
 res = market_sync.search_remote("clawhub", "browser", limit=10)

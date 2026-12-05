@@ -117,13 +117,13 @@ write_local([
     {"id": "skill/tampered", "kind": "skill", "name": "tampered", "title": "Tampered",
      "sha256": "d" * 64, "source": {"type": "https", "url": "https://h.test/t.zip"}},
 ])
-market._config()["allow_hosts"] = ["h.test"]           # the only concession: the host
-_orig_fetch = market._fetch
-market._fetch = lambda url, cfg, limit: (b"not-the-hashed-bytes", "")
+market.config()["allow_hosts"] = ["h.test"]           # the only concession: the host
+_orig_fetch = market.fetch
+market.fetch = lambda url, cfg, limit: (b"not-the-hashed-bytes", "")
 try:
     res = market.install("skill/tampered")
 finally:
-    market._fetch = _orig_fetch
+    market.fetch = _orig_fetch
 check("F1 a digest mismatch is refused by name",
       res.get("ok") is False and "digest mismatch" in res.get("error", ""), res.get("error"))
 check("F2 the mismatch names expected and actual digests",
@@ -151,12 +151,12 @@ write_local([
      "sha256": hashlib.sha256(good).hexdigest(),
      "source": {"type": "https", "url": "https://h.test/good.zip"}},
 ])
-market._config()["allow_hosts"] = ["h.test"]
-market._fetch = lambda url, cfg, limit: (good, "")
+market.config()["allow_hosts"] = ["h.test"]
+market.fetch = lambda url, cfg, limit: (good, "")
 try:
     res = market.install("skill/good")
 finally:
-    market._fetch = _orig_fetch
+    market.fetch = _orig_fetch
 check("G1 a verified skill installs", res.get("ok") is True, res)
 check("G2 the installed record carries id, digest and source",
       market.installed()["count"] == 1

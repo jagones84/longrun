@@ -87,7 +87,7 @@ market_sync._write_imported({"clawhub": {
                "source": {"type": "https",
                           "url": "https://clawhub.ai/api/v1/download?slug=remote-skill&version=1"}}],
 }})
-market._fetch = lambda url, cfg, limit: (ZIP, "")
+market.fetch = lambda url, cfg, limit: (ZIP, "")
 
 # ── A: one label vocabulary ────────────────────────────────────────────────
 check("A1 bundled is 'Bundled'", market.origin_label("bundled") == "Bundled")
