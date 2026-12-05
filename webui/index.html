@@ -17053,16 +17053,25 @@ setInterval(reconcileAllTurns, 8000);
 function stopRun() {
   // JAG-168/271: a chat turn is stopped SERVER-side; the live EventSource stays open so
   // the interruption is rendered, never lost.
-  // 2026-12-05 (operator: "the stop acts on all the sessions thats wrong"): Stop
-  // targets THE CHAT IT IS PRESSED IN — the server's per-session path (`session=`),
-  // which aborts this session's turn, its processes and its runs, and nothing else.
-  // The old `all: true` panic (JAG-431q) killed every parallel agent too; the other
-  // sessions keep their own ⋮ menu → Stop for that. No session focused: nothing to
-  // target, so the request is refused client-side instead of wiping the board.
-  if (!sessionId) { toast("no chat focused — open one before stopping", "warn"); return; }
-  api("POST", "/api/chat/abort", { session: sessionId }).catch(() => {});
-  who("ai", "⏹ stop requested…");
-  if (!turnSSE[sessionId]) attachIfRunning(sessionId);
+  // JAG-431q: with agents running in parallel, aborting one session left the others
+  // decoding, and on a single-slot local router the GPU stayed busy: "Stop" looked like
+  // a no-op. The server can fan `all` out over its ACTIVE-turn registry.
+  // 2026-12-05 (operator: "architect si è interrotto bruscamente … non deve fermarsi"):
+  // sending `all` on EVERY press made this button a guillotine — a Stop meant for the
+  // session on screen ALSO killed turns in other sessions (measured: `chat.abort
+  // {session:null, all:2}` at 00:18:32 ended the architect turn while it was still
+  // editing files, and the operator had to prod it to continue). Stop now targets the
+  // session on screen; it escalates to `all` ONLY when that session is not running
+  // (nothing on screen to stop), so the GPU is still freed and no turn the operator did
+  // not point at can die.
+  const ids = Object.keys(runningSessions || {});
+  const onScreen = composerBusy();
+  if (onScreen) api("POST", "/api/chat/abort", { session: sessionId }).catch(() => {});
+  else api("POST", "/api/chat/abort", { all: true }).catch(() => {});
+  who("ai", (onScreen || ids.length < 2)
+            ? "⏹ stop requested…"
+            : ("⏹ stop requested — " + ids.length + " running turn(s)"));
+  if (sessionId && !turnSSE[sessionId]) attachIfRunning(sessionId);
 }
 /* JAG-431o: the ⚡ "run agent" UI is REMOVED. It drove the legacy /api/agent/run loop
    (a separate, older agent loop with NO todo enforcement and a graph keyed by the RUN
