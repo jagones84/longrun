@@ -105,12 +105,25 @@ class _WarmWorker:
         env = dict(os.environ)
         # Keep the child from opening a browser/telemetry or rewriting its source.
         env.setdefault("PYTHONUNBUFFERED", "1")
+        # 2026-12-05: `python -m longrun.util.stt_worker` must be able to FIND the
+        # longrun package. The child runs on the whisper venv's interpreter, which
+        # does not have longrun installed, and the service does not export
+        # PYTHONPATH — so the first REAL start answered
+        # "ModuleNotFoundError: No module named 'longrun'" and the warm path never
+        # existed outside my own shell (where I had exported PYTHONPATH by hand).
+        # A fix verified only under a hand-made environment is not verified.
+        # Inherit an existing PYTHONPATH and PREPEND this package's root, derived
+        # from the module's own location, so it works wherever the repo lives.
+        pkg_root = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))          # .../src
+        prev = env.get("PYTHONPATH") or ""
+        env["PYTHONPATH"] = pkg_root + (os.pathsep + prev if prev else "")
         self.proc = subprocess.Popen(
             [self.py, "-m", "longrun.util.stt_worker", "--child",
              "--model", self.model, "--device", self.device],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, bufsize=1, env=env,
-            cwd=os.environ.get("LONGRUN_REPO_ROOT") or None,
+            cwd=pkg_root,
         )
         # The child prints {"ready": true, ...} once the model is loaded, or {"error"}.
         deadline = time.time() + timeout
