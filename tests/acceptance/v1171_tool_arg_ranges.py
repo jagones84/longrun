@@ -71,7 +71,7 @@ check("A5 a value above the declared maximum is exit 64",
 
 # ---- A6: every timeout_secs schema declares its bounds -------------------
 missing = []
-for name, schema in registry._LEGACY_SCHEMAS.items():
+for name, schema in registry.LEGACY_SCHEMAS.items():
     prop = (schema.get("properties") or {}).get("timeout_secs")
     if prop is None:
         continue

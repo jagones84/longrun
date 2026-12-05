@@ -1217,7 +1217,14 @@ def _enable_client_tools(name):
         import copy
         from longrun.tools import registry
         prefix = str(name) + "__"
-        names = sorted(t for t in registry._external_tools() if t.startswith(prefix))
+        # Serve the external tool list HERE — this module owns the MCP sessions and
+        # `list_tools()`; `registry._external_tools()` merely wraps it, so reaching
+        # back into registry was a needless cross-module private reach (and a
+        # mutual dependency).
+        mgr = get_manager()
+        if not mgr.sessions:
+            mgr.start_all()
+        names = sorted(t["name"] for t in list_tools() if t["name"].startswith(prefix))
         if not names:
             return []
         cfg = copy.deepcopy(registry.load_config())

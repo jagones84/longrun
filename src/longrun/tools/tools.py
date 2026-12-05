@@ -35,7 +35,7 @@ from longrun.util import provenance
 from longrun.tools import registry
 from longrun.tools import sandbox
 from longrun.model import context_limits as ctx_limits
-from longrun.util.fswrite import write_text
+from longrun.util.fswrite import path_under, write_text
 
 REPO = registry.REPO
 
@@ -682,7 +682,7 @@ def _glob(args, run_id):
         # Confinement: a `../` (or otherwise escaping) pattern may expand outside
         # `root`; keep only real paths that stay inside it. The tool is read-only,
         # but the roots are the advertised boundary — same rule as fs.read.
-        if os.path.isfile(m) and registry._under(os.path.realpath(m), root_real):
+        if os.path.isfile(m) and path_under(os.path.realpath(m), root_real):
             if len(hits) >= cap:
                 # v1396: the cap silently hid every match past `cap` (a big repo
                 # matches far more than 200). Say so, and how to see more — the
@@ -1292,7 +1292,7 @@ def _http(args, run_id):
     spec = registry.tool_spec("http")
     url = str(args.get("url", ""))
     max_bytes = int(args.get("max_bytes", 32768))
-    route, host = http_route(url, spec["allow_hosts"], registry._approvals_full())
+    route, host = http_route(url, spec["allow_hosts"], registry.approvals_full())
     if route == "deny":
         return {"ok": False, "backend": "host(http)", "sandboxed": False,
                 "error": ("host %r is not in this tool's allow_hosts %s — either "
@@ -3410,7 +3410,6 @@ def _improve(args, run_id=None):
         # the harness proposals root — otherwise a hostile path could promote
         # arbitrary directories. Defence in depth: realpath + startswith check.
         proposals_root = os.path.realpath(out)
-        from longrun.util.fswrite import path_under
 
         def _inside_proposals(p):
             return path_under(p, proposals_root)
@@ -3544,7 +3543,6 @@ def _improve(args, run_id=None):
     if scope == "skill":
         want = str(args.get("path", "") or "").strip()
         if want:
-            from longrun.util.fswrite import path_under
             root = os.path.realpath(improve.DRAFT_DIR)
             if not path_under(want, root):
                 return {"ok": False, "error": "draft path must be under %s" % root}
@@ -5879,7 +5877,7 @@ def _dispatch_execute_raw(tool, args, run_id=None):
             from longrun.tools import registry as _reg
             # Round 81: the record keeps the call that carried the undeclared
             # argument — the argument name alone names no call.
-            _subj = _reg._subject(tool, args)
+            _subj = _reg.tool_subject(tool, args)
             for _text in _ignored:
                 _reg.note_rule_hit(tool, "unknown_arg", _text, _subj)
         except Exception:  # noqa: BLE001 — counting must never fail a call

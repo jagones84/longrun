@@ -111,7 +111,7 @@ check("G3 a cross-team read through the handler is refused with a read sentence"
 
 # H — the prompt states the same rule the code enforces.
 from longrun.tools import registry  # noqa: E402
-desc = registry._LEGACY_SCHEMAS["sessions"]["description"]
+desc = registry.LEGACY_SCHEMAS["sessions"]["description"]
 check("H1 the schema says the own session is readable, not messageable",
       "always readable" in desc and "cannot message yourself" in desc.lower(),
       desc[-300:])

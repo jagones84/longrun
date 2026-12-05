@@ -750,7 +750,7 @@ def tool_action(st, tool, args, on_event, workspace=None, hist=None):
     # Round 119/155: the declaration and objective audits only ESCALATE an
     # automatic approval. `approvals.mode=full` is the operator's explicit
     # "never ask", so it stays the one opt-out; a hard deny above is unaffected.
-    _may_ask = not registry._approvals_full()
+    _may_ask = not registry.approvals_full()
     if decision == "auto" and _may_ask:
         _ef_rule, _ef_reason = _effect_escalation(
             tool, _judged_args, getattr(st, "trace", None) or [])
@@ -1088,7 +1088,7 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
             decision, reason = "required", _tp_reason
             _publish("agent.trace_policy", run=run_id, tool=tool,
                      rule=_tp_rule, reason=_tp_reason)
-    if decision == "auto" and not registry._approvals_full():
+    if decision == "auto" and not registry.approvals_full():
         # Round 119: a declared destructive effect (or an exact repeat of a
         # non-idempotent call) may not be auto-approved; it takes the existing
         # `required` path. `trace` is the caller's prior calls, when it has them.
@@ -1098,14 +1098,14 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
             decision, reason = "required", _ef_reason
             _publish("agent.effect_policy", run=run_id, tool=tool,
                      rule=_ef_rule, reason=_ef_reason)
-    if decision == "auto" and not registry._approvals_full():
+    if decision == "auto" and not registry.approvals_full():
         # Round 116: the recovery adjudication sees the same trace.
         _rc_rule, _rc_reason = _recovery_escalation(tool, _judged_args, trace or [])
         if _rc_reason:
             decision, reason = "required", _rc_reason
             _publish("agent.effect_recovery", run=run_id, tool=tool,
                      rule=_rc_rule, reason=_rc_reason)
-    if decision == "auto" and not registry._approvals_full():
+    if decision == "auto" and not registry.approvals_full():
         # Round 158: an action carrying content written from an untrusted
         # context takes the existing `required` path.
         _ma_rule, _ma_reason = _memory_gate(tool, args, run_id)
@@ -4216,7 +4216,7 @@ def _apply_tool_fields(entry, body, name=None):
                 # `classify('zzz')` answered `required`. Normalise through the ONE
                 # owner the reader uses (`_deny_parts`), so a mapping written by an
                 # operator means the same thing as one shipped in the YAML.
-                entry[key] = [p[:500] for p in registry._deny_parts(vals)[0]]
+                entry[key] = [p[:500] for p in registry.deny_parts(vals)[0]]
                 continue
             _bad = [x for x in vals if isinstance(x, (dict, list))]
             if _bad:
@@ -4239,7 +4239,7 @@ def _apply_tool_fields(entry, body, name=None):
                 # list is always patterns (see above) — restore what the LIVE field
                 # means, not the file's internal shape.
                 if k in ("deny", "always_ask"):
-                    entry[k] = [p[:500] for p in registry._deny_parts(direct[k])[0]]
+                    entry[k] = [p[:500] for p in registry.deny_parts(direct[k])[0]]
                 else:
                     entry[k] = copy.deepcopy(direct[k])
             else:

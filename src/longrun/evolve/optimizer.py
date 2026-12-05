@@ -651,7 +651,7 @@ def _redundant_add(delta):
         if field not in _reg.REGISTRY_LIST_FIELDS:
             return None
         spec = _reg.tool_spec(target) or {}
-        live = _reg._effective_list(target, field)
+        live = _reg.effective_list(target, field)
     except Exception:  # noqa: BLE001 — no live list is no check, never a refusal
         return None
     if not spec:

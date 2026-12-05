@@ -103,7 +103,7 @@ _dw, _why = reg.classify("fs.write", {"path": "/tmp/r100_content.py",
 check("D1 fs.write never judges its CONTENT (the alternative the hint names)",
       _dw != "denied", (_dw, _why))
 check("D2 `_subject` is the raw command",
-      reg._subject("shell.exec", {"command": MEASURED}) == MEASURED)
+      reg.tool_subject("shell.exec", {"command": MEASURED}) == MEASURED)
 check("D3 `_deny_text` still strips the body (used only to word the hint)",
       ".env" not in reg._deny_text(MEASURED))
 _d, _why = denied("ls -la src")

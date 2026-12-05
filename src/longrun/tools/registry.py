@@ -137,7 +137,7 @@ _P_PATH = ("file path. RELATIVE paths resolve against the session workspace "
            "'src/longrun/tools/registry.py'.")
 
 # JSON-schema-ish descriptions exposed to the agent prompt and to MCP clients.
-_LEGACY_SCHEMAS = {
+LEGACY_SCHEMAS = {
     "shell": {
         "description": ("Run a shell command. When the sandbox backend is 'none' the "
                         "command runs in THIS SESSION'S persistent terminal — the same "
@@ -2008,7 +2008,7 @@ _SUBTOOL_GUIDANCE = {
 
 def _build_canonical_schemas():
     out = {}
-    for k, sch in _LEGACY_SCHEMAS.items():
+    for k, sch in LEGACY_SCHEMAS.items():
         if "." in k:
             out[k] = dict(sch)
             continue
@@ -2108,8 +2108,8 @@ class _NamespacedSchemasDict(dict):
 
 
 _CANONICAL_SCHEMAS = _build_canonical_schemas()
-TOOL_SCHEMAS = _NamespacedSchemasDict(_CANONICAL_SCHEMAS, _LEGACY_SCHEMAS)
-KNOWN_NAMESPACES = frozenset(k.split(".", 1)[0] for k in TOOL_SCHEMAS.keys()) | frozenset(_LEGACY_SCHEMAS.keys())
+TOOL_SCHEMAS = _NamespacedSchemasDict(_CANONICAL_SCHEMAS, LEGACY_SCHEMAS)
+KNOWN_NAMESPACES = frozenset(k.split(".", 1)[0] for k in TOOL_SCHEMAS.keys()) | frozenset(LEGACY_SCHEMAS.keys())
 
 # Effect declarations (round 119, arXiv:2610.35981). A tool that declares what a
 # call DOES — its effect, whether it is idempotent, and the resources it reads and
@@ -2657,7 +2657,7 @@ def save_config(cfg):
 #: dropped from the persisted delta (a pattern that cannot compile can never
 #: match) and recorded, so one typo can no longer fail CLOSED on everything.
 #: Live 2026-11-29: a previously written overlay carried an unbalanced-paren
-#: `.env` deny regex, so `_match` denied EVERY `shell.exec` command for two days.
+#: `.env` deny regex, so `match_patterns` denied EVERY `shell.exec` command for two days.
 _POLICY_REGEX_FIELDS = ("deny", "always_ask", "auto_approve")
 
 
@@ -2719,7 +2719,7 @@ REGISTRY_LIST_FIELDS = ("auto_approve", "roots", "deny", "allow_hosts", "always_
 _APPROVAL_VALUES = ("auto", "required", "denied")
 
 
-def _effective_list(target, field):
+def effective_list(target, field):
     """The LIVE list a registry delta edits, resolved through its namespace.
 
     `shell.exec` inherits `deny`/`auto_approve` from the `shell` namespace, so
@@ -2784,7 +2784,7 @@ def delta_error(delta):
             if seq is not None and not (isinstance(seq, list)
                                         and all(isinstance(x, str) for x in seq)):
                 return "`%s` must be a list of strings" % key
-        current = _effective_list(target, field)
+        current = effective_list(target, field)
         missing = [str(x) for x in (rem or []) if str(x) not in current]
         if missing:
             return ("`remove` names %d rule(s) that are not in the live `%s`: %s"
@@ -2812,7 +2812,7 @@ def apply_delta(delta):
     if not isinstance(row, dict):
         row = {}
     if field in REGISTRY_LIST_FIELDS:
-        current = _effective_list(target, field)
+        current = effective_list(target, field)
         rem = [str(x) for x in (delta.get("remove") or [])]
         new = [x for x in current if x not in rem]
         for x in (str(y) for y in (delta.get("add") or [])):
@@ -2898,7 +2898,7 @@ def _promoted_tools():
 def tool_names():
     """All known tools: canonical namespaced tools + promoted + Matrix + external MCP (+ legacy aliases)."""
     cfg_tools = set(load_config()["tools"])
-    return sorted(cfg_tools | set(TOOL_SCHEMAS.keys()) | set(_LEGACY_SCHEMAS.keys())
+    return sorted(cfg_tools | set(TOOL_SCHEMAS.keys()) | set(LEGACY_SCHEMAS.keys())
                   | set(_promoted_tools()) | set(_matrix_tools()) | set(_external_tools()))
 
 
@@ -3063,11 +3063,11 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
     if entry is None and ext:
         entry = {}  # external MCP default policy below
     entry = entry or {}
-    deny_patterns, deny_notes, deny_proofs = _deny_parts(entry.get("deny"))
+    deny_patterns, deny_notes, deny_proofs = deny_parts(entry.get("deny"))
     # v1427: `always_ask` is normalised the same way, so an operator brake may also
     # carry a `proof` (a test that proves it) — else a never-fired `always_ask` rule
     # could never leave `never_fired_unproven` (the report read `deny_proof` only).
-    ask_patterns, ask_notes, ask_proofs = _deny_parts(entry.get("always_ask"))
+    ask_patterns, ask_notes, ask_proofs = deny_parts(entry.get("always_ask"))
     return {
         "name": name,
         "origin": ("delegation" if is_delegation else
@@ -3085,7 +3085,7 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
         "enabled": bool(entry.get("enabled", False)),
         "approval": entry.get("approval", "required"),
         "auto_approve": list(entry.get("auto_approve") or []),
-        # Round 63: `deny` stays a plain pattern list (the panel, `_match` and the
+        # Round 63: `deny` stays a plain pattern list (the panel, `match_patterns` and the
         # policy report read strings); the optional `why` of a rule travels beside
         # it, keyed by its own pattern, so a refusal can explain itself.
         # Round 68: `deny_proof` does the same for the test that proves the rule.
@@ -3316,7 +3316,7 @@ def policy_report():
             ship = shipped_tool(name, _ship_all)
             if isinstance(ship, dict):
                 for kind in ("deny", "always_ask"):
-                    ship_pats = _deny_parts(ship.get(kind))[0]
+                    ship_pats = deny_parts(ship.get(kind))[0]
                     live_pats = {str(p) for p in (spec.get(kind) or [])}
                     for pat in ship_pats:
                         if str(pat) not in live_pats:
@@ -3709,10 +3709,10 @@ def catalog():
         # round 63, and `str(mapping)` published a Python repr as the "default
         # rule" — the page rendered `{'pattern': …}` and "restore default" would
         # have installed that repr as a regex (a silently disabled guardrail).
-        # `_deny_parts` is the ONE normalizer; the catalogue publishes patterns.
+        # `deny_parts` is the ONE normalizer; the catalogue publishes patterns.
         _ship = shipped_tool(name, ship) or {}
-        _dflt = {"deny": _deny_parts(_ship.get("deny"))[0],
-                 "always_ask": _deny_parts(_ship.get("always_ask"))[0]}
+        _dflt = {"deny": deny_parts(_ship.get("deny"))[0],
+                 "always_ask": deny_parts(_ship.get("always_ask"))[0]}
         for _k in ("deny", "always_ask"):
             _vals = _dflt[_k]
             if _vals:
@@ -3737,7 +3737,7 @@ _ENV_ASSIGN_RE = re.compile(
     r")\s+)+")
 
 
-def _subject(tool, args):
+def tool_subject(tool, args):
     """The string a policy regex is matched against for this action."""
     spec = TOOL_SCHEMAS.get(tool) or {}
     key = spec.get("subject")
@@ -3815,12 +3815,12 @@ def _deny_text(text):
 def deny_subject(tool, args):
     """The ONE subject for the hard-deny match (classify + the heuristic door).
 
-    Round 94: the four consumers of `_subject` do different jobs — ask/auto and
+    Round 94: the four consumers of `tool_subject` do different jobs — ask/auto and
     the off-intent note want the WHOLE text, the deny wants the command with
     heredoc data removed. Both doors that judge a denial call this one, so a
     second opinion cannot drift (`test_acceptance/v1156`).
     """
-    return _deny_text(_subject(tool, args))
+    return _deny_text(tool_subject(tool, args))
 
 
 #: v1371: EVERY host-execution tool carries the secret / permission-layer guard,
@@ -3942,7 +3942,7 @@ def deny_hit(tool, args):
     return _deny_match(_cname, _deny_patterns(_cname, spec), deny_subject(tool, args)) or ""
 
 
-def _deny_parts(entries):
+def deny_parts(entries):
     """Split a configured deny list into (patterns, notes, proofs).
 
     Round 63: a deny entry may be a bare regex (the historical shape) or a
@@ -3979,7 +3979,7 @@ def _deny_parts(entries):
     return patterns, notes, proofs
 
 
-def _match(patterns, text, on_broken="restrict", field=None):
+def match_patterns(patterns, text, on_broken="restrict", field=None):
     """The first pattern matching `text`, else None.
 
     `on_broken` decides what a NON-COMPILING pattern means, because the caller's
@@ -4033,11 +4033,11 @@ def _deny_match(tool, patterns, subject):
     subject is already a command string, so it is judged as-is; `_host_exec` is the
     same ONE classifier the guard itself uses, so a new `*.run` tool inherits this.
     """
-    hit = _match(patterns, subject, field="deny")
+    hit = match_patterns(patterns, subject, field="deny")
     if not hit and _host_exec(tool) and tool not in ("shell", "shell.exec"):
         flat = _LIST_SEP.sub(" ", subject)
         if flat != subject:
-            hit = _match(patterns, flat, field="deny")
+            hit = match_patterns(patterns, flat, field="deny")
     return hit
 
 
@@ -4063,7 +4063,7 @@ def _is_system(path):
     return any(path == r or path.startswith(r + "/") for r in _SYSTEM_ROOTS)
 
 
-def _approvals_full():
+def approvals_full():
     """JAG-516: True when the operator chose `approvals.mode=full` (or the
     `auto`/`yolo` aliases) — the explicit "let the agent work" opt-out.
 
@@ -4267,7 +4267,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
                           % (scope_name or "?", tool, ", ".join(allow or ()) or "none"))
     if not spec["enabled"]:
         return "disabled", "tool %r is not in the allowlist (config/tools.yaml)" % tool
-    subject = _subject(tool, args)
+    subject = tool_subject(tool, args)
     # Round 100: the deny judges the RAW subject again — three adversarial sweeps
     # (A54 r94/r95-97/r98) found a new one-command execution route each time the
     # heredoc body was stripped. The friction it removed was one refusal; the
@@ -4285,7 +4285,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
         reason = ("matches hard-deny pattern %r — denied because %s" % (hit, why)
                   if why else "matches hard-deny pattern %r" % hit)
         if tool in ("shell", "shell.exec") and \
-                not _match(_deny_patterns(tool, spec), _deny_text(subject), field="deny"):
+                not match_patterns(_deny_patterns(tool, spec), _deny_text(subject), field="deny"):
             # Round 100: the only match is inside a heredoc BODY this command
             # writes to a file. Still refused (one-command execution routes kept
             # appearing), but the caller is told the act that IS allowed.
@@ -4378,7 +4378,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     # global approvals.mode is FULL. It is checked before that fast path below, so
     # the operator can protect one action (git push) without giving up FULL for the
     # other 180 tools. It is NOT a hard deny: approving the card still runs it.
-    hit_ask = _match(spec["always_ask"], subject, field="always_ask")
+    hit_ask = match_patterns(spec["always_ask"], subject, field="always_ask")
     if hit_ask:
         note_rule_hit(tool, "always_ask", hit_ask, subject)
         return "required", "matches always-ask pattern %r (FULL does not skip it)" % hit_ask
@@ -4427,7 +4427,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
         if _standing_suspended(hist):
             return "required", _TAINT_REASON
         return "auto", "tool policy is 'auto'"
-    hit = _match(spec["auto_approve"], subject, on_broken="ignore", field="auto_approve")
+    hit = match_patterns(spec["auto_approve"], subject, on_broken="ignore", field="auto_approve")
     if hit:
         if _standing_suspended(hist):
             return "required", _TAINT_REASON
@@ -4456,7 +4456,7 @@ def resolve_path(path, roots=None, base=None):
     # JAG-516: `approvals.mode=full` is the explicit opt-out; with it the fs
     # tools see the WHOLE filesystem (shell.exec already could), so the
     # allow-list below is the boundary for every OTHER mode.
-    if _approvals_full():
+    if approvals_full():
         return p, None
     for r in roots:
         r = os.path.expanduser(str(r))

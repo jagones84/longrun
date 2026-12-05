@@ -76,7 +76,7 @@ NS = registry.shipped_tool("shell.exec") or {}
 # normalizer, `_deny_parts`, and the rule under test is selected BY PATTERN, not
 # by list index (the entry order is not part of the contract).
 RAW = list(NS.get("deny") or [])
-_PATTERNS = list(registry._deny_parts(RAW)[0])
+_PATTERNS = list(registry.deny_parts(RAW)[0])
 ENVPAT = next(p for p in _PATTERNS if ".env(?!" in p)     # the `.env` file rule
 DENIED_CMD = {"command": "grep TOKEN .env"}               # matches that rule
 
@@ -110,7 +110,7 @@ registry.save_config(_cfg)
 registry.load_config(reload=True)
 
 check("B1 a deliberate deletion is stored in the overlay",
-      list(registry._deny_parts(
+      list(registry.deny_parts(
           (overlay_tools().get("shell.exec") or {}).get("deny") or [])[0])
       == [p for p in _PATTERNS if p != RMPAT],
       overlay_tools().get("shell.exec"))

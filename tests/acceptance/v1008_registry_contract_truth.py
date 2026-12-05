@@ -64,7 +64,7 @@ check("B4 memory.hygiene takes kind/confirm",
 check("B5 knowledge.search no longer advertises an undeclared `kind`",
       "kind" not in CANON["knowledge.search"]["properties"])
 _missing_maps = []
-for ns, schema in registry._LEGACY_SCHEMAS.items():
+for ns, schema in registry.LEGACY_SCHEMAS.items():
     if "." in ns or ns in registry._SINGLE_SUBTOOL_MAP:
         continue
     actions = list(((schema.get("properties") or {}).get("action") or {}).get("enum") or [])
@@ -81,7 +81,7 @@ check("C1 browser.fetch no longer says 'Disabled by default'",
       "disabled by default" not in CANON["browser.fetch"]["description"].lower()
       and "ssrf" in CANON["browser.fetch"]["description"].lower())
 check("C2 improve prose names scan",
-      "scan" in (registry._LEGACY_SCHEMAS["improve"].get("description") or "").lower())
+      "scan" in (registry.LEGACY_SCHEMAS["improve"].get("description") or "").lower())
 check("C3 memory.list is an alias, not a 14th canonical action",
       "memory.list" not in CANON
       and registry.canonical_name("memory.list", {}) == "memory.recent"
@@ -89,7 +89,7 @@ check("C3 memory.list is an alias, not a 14th canonical action",
 
 # ---- D) R2: one actionable line per multi-action tool ----------------------
 _acts = collections.defaultdict(list)
-for ns, schema in registry._LEGACY_SCHEMAS.items():
+for ns, schema in registry.LEGACY_SCHEMAS.items():
     if "." in ns:
         continue
     _acts[ns] = list(((schema.get("properties") or {}).get("action") or {}).get("enum") or [])

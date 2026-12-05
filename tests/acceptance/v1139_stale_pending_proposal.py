@@ -52,7 +52,7 @@ def put(pid, rec):
     return rec
 
 
-live_deny = registry._effective_list("shell.exec", "deny")
+live_deny = registry.effective_list("shell.exec", "deny")
 check("A0 the policy has a rule to remove (fixture precondition)", len(live_deny) >= 1, live_deny)
 
 gone = {"target": "shell.exec", "field": "deny",

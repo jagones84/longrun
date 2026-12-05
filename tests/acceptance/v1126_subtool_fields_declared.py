@@ -83,7 +83,7 @@ check("E2 the subtool guidance is what the schema carries",
 
 bad = []
 for ns, acts in R._SUBTOOL_FIELDS.items():
-    props = (R._LEGACY_SCHEMAS.get(ns) or {}).get("properties") or {}
+    props = (R.LEGACY_SCHEMAS.get(ns) or {}).get("properties") or {}
     for act, fields in (acts or {}).items():
         miss = [f for f in (fields or []) if f not in props]
         if miss:
