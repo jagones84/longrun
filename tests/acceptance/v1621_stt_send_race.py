@@ -33,14 +33,20 @@ def main():
           re.search(r"const _ep = _sendEpoch;", fb) is not None)
     check("B3 the snapshot precedes the fetch",
           fb.index("const _ep = _sendEpoch;") < fb.index("await res.json()"))
-    check("B4 the fallback drops the stale prefix after a Send",
-          "const _stale = _sendEpoch !== _ep;" in fb)
-    check("B5 the stale path uses an empty base",
-          re.search(r'const base = _stale \? "" :', fb) is not None)
+    # 2026-12-05 (SECONDA segnalazione dell'operatore). Questo blocco pinnava il mio
+    # PRIMO tentativo, che era SBAGLIATO: azzerava il prefisso (`base = _stale ? "" : ...`)
+    # ma eseguiva comunque `inp.value = base + j.text`, e `j.text` E' la frase gia'
+    # inviata — il box si riempiva lo stesso. La correzione vera e' un `return` PRIMA
+    # della scrittura; `v1625_stt_send_race_behaviour.py` la pinna sul flusso.
+    check("B4 the fallback compares the send epoch before writing",
+          "if (_sendEpoch !== _ep) {" in fb)
+    _stale_branch = fb.split("if (_sendEpoch !== _ep)")[-1].split("inp.value")[0]
+    check("B5 the write is unreachable on a stale epoch (return)",
+          "return;" in _stale_branch)
     check("B6 it still writes the fresh text", "inp.value = base + j.text;" in fb)
 
     check("C1 the browser recognizer re-baselines",
-          "if (_recEpoch !== _sendEpoch) { base = \"\"; _recEpoch = _sendEpoch; }" in src)
+          "if (_recEpoch !== _sendEpoch) { base = \"\"; _recEpoch = _sendEpoch; return; }" in src)
     check("C2 the recognizer captures the epoch at start",
           "let _recEpoch = _sendEpoch;" in src)
 
