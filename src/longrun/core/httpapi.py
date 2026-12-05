@@ -3445,6 +3445,17 @@ class Handler(BaseHTTPRequestHandler):
         # {"error": "not found"} — found by BOOTING the server, not by reading a diff.
         if path == "/api/voice/replies/voices":
             from longrun.util import tts_voices as _tv
+            # 2026-12-05: the browser asks for the voice list as soon as the composer
+            # is built — the earliest honest moment to start loading the STT weights.
+            # Without this the FIRST utterance paid ~3 s of model loading (measured:
+            # 3.12 s first call vs 0.17 s warm), landing exactly when the operator had
+            # just started talking. Best effort: no whisper venv, no prewarm.
+            try:
+                from longrun.util import stt_worker as _sw
+                from longrun.util import voice as _voice
+                _sw.prewarm(_voice.resolve_model())
+            except Exception:
+                pass
             return self._send(200, _tv.list_voices())
         if path.startswith("/api/voice/audio/"):
             fname = path.split("/")[-1]

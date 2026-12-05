@@ -131,6 +131,26 @@ def voice_stt(wav_path, language=""):
     model = resolve_model()
     if not model:
         return {"error": "whisper model not configured (LONGRUN_WHISPER_MODEL) and none found in the cache"}
+
+    # 2026-12-05 (operator): the wait was too long. MEASURED: the CLI reloads the
+    # weights on EVERY call, so a 2 s phrase cost 4.6 s and an 8 s phrase cost the
+    # same -- the cost was the LOAD, not the audio. A warm worker answers in
+    # ~0.1-0.2 s on this GPU. It is tried FIRST; the CLI below stays as the fallback
+    # so a missing venv, a dead child or a broken GPU degrades to 'slow but working'
+    # and never to 'voice is broken'. LONGRUN_STT_WARM=0 disables it outright.
+    if os.environ.get("LONGRUN_STT_WARM", "1") not in ("0", "false", "False"):
+        try:
+            from longrun.util import stt_worker
+            warm = stt_worker.warm_transcribe(wav_path, lang, model=model)
+            if "text" in warm:
+                publish("voice.stt", chars=len(warm.get("text") or ""), warm=True)
+                return {"text": warm["text"]}
+            # An error here is EXPECTED on a machine without the venv: fall through to
+            # the CLI rather than failing the operator's sentence.
+            publish("voice.stt.fallback", reason=str(warm.get("error"))[:200])
+        except Exception as e:
+            publish("voice.stt.fallback", reason=str(e)[:200])
+
     import subprocess as sp
     import tempfile
     try:
