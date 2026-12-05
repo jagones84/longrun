@@ -61,6 +61,12 @@ DEFAULTS = {
     # research/audit turn spent its whole 12-step budget with zero todos, so
     # keepgoing had no open step and closed `goal_reached` on a half answer.
     "plan_first_steps": 3,
+    # 2026-12-05: the two WIDTHS of the fan-out/continuation text — how many independent
+    # steps the FAN-OUT directive names, and how many open steps the continuation brief
+    # lists. They were literals (`limit=6`, `limit=10`); the operator's rule is that a cap
+    # lives in the config and is settable from the WebUI.
+    "fanout_max_steps": 6,
+    "open_todo_brief_limit": 10,
     "subagent_wait_secs": 600,
 }
 
@@ -79,6 +85,8 @@ ENV = {
     "chat_close_actions": "LONGRUN_CHAT_CLOSE_ACTIONS",
     "plan_tool_steps": "LONGRUN_PLAN_TOOL_STEPS",
     "plan_first_steps": "LONGRUN_PLAN_FIRST_STEPS",
+    "fanout_max_steps": "LONGRUN_FANOUT_MAX_STEPS",
+    "open_todo_brief_limit": "LONGRUN_OPEN_TODO_BRIEF_LIMIT",
     "subagent_wait_secs": "LONGRUN_SUBAGENT_WAIT",
 }
 

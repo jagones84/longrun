@@ -82,7 +82,15 @@ class ChatDiagnostics(unittest.TestCase):
                 # makes its own model call at the close; stubbed here so this
                 # fixture test stays deterministic and network-free (the new
                 # behaviour is exercised by v1243, not here).
+                # 2026-12-05: the model cascade is now REAL (roles.chat != roles.agent,
+                # both operator-editable from the WebUI), so an enabled cascade would
+                # overwrite the fixture's `model="fixture"` with the small tier and this
+                # pin would fail on routing.yaml alone. The cascade is pinned OFF here:
+                # this test is about the tool-error card, not about routing.
                 with patch.object(server, "_tool_context", return_value="fs.read"), \
+                        patch("longrun.harness.model_cascade.plan",
+                              return_value={"enabled": False, "model": "",
+                                            "reason": "fixture: cascade off"}), \
                         patch.object(A, "assemble_turn", return_value=(
                             [{"role": "system", "content": "Fixture tool context."},
                              {"role": "user", "content": message}], {})), \

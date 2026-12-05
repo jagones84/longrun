@@ -1096,6 +1096,11 @@ CHAT_TOOL_MAX_STEPS = ctx_limits.get("chat_tool_steps")
 # answer. Measured live: a research/audit turn used 12 steps, wrote no todos,
 # and closed `goal_reached` with "NON ANCORA DIMOSTRATO" as its own answer.
 PLAN_FIRST_STEPS = ctx_limits.get("plan_first_steps")
+# 2026-12-05: the two WIDTHS of the directives that describe open work — how many
+# independent steps the FAN-OUT directive names, and how many open steps the
+# continuation brief lists. Config caps, not literals (Settings ▸ Harness ▸ Turn budgets).
+FANOUT_MAX_STEPS = ctx_limits.get("fanout_max_steps")
+OPEN_TODO_BRIEF_LIMIT = ctx_limits.get("open_todo_brief_limit")
 # JAG-84: hard cap on TOTAL loop iterations (bookkeeping + retries included), so
 # that making plan/todo actions "free" can never spin the loop forever.
 # JAG-164: the iters cap must NOT preempt the continuation loop — with the tool
@@ -2131,7 +2136,7 @@ def _open_plan_steps(sess):
         return 0
 
 
-def _open_todo_brief(sess, limit=10):
+def _open_todo_brief(sess, limit=None):
     """JAG-271: the EXACT open steps (id + status + label) for a harness nudge.
 
     "mark the next step 'doing'" told the model nothing it could not guess, so it
@@ -2145,6 +2150,10 @@ def _open_todo_brief(sess, limit=10):
         opn = [n for n in nodes if n.get("status") in taskgraph.OPEN_STATUSES]
     except Exception:  # noqa: BLE001
         return 0, ""
+    if limit is None:
+        # 2026-12-05: the width is a config cap (`context.open_todo_brief_limit`), not a
+        # literal — Settings ▸ Harness ▸ Turn budgets owns it.
+        limit = OPEN_TODO_BRIEF_LIMIT
     if not nodes:
         return 0, "(none — the current plan is empty)"
     if not opn:
@@ -2180,7 +2189,7 @@ def _independent_open_nodes(nodes):
     return out
 
 
-def _fanout_text(nodes, limit=6):
+def _fanout_text(nodes, limit=None):
     """The harness directive that turns INDEPENDENT open steps into ONE batch.
 
     The contract lives in the prompt (TASK_POLICY + CHAT_TOOL_PROMPT); this is the
@@ -2189,6 +2198,10 @@ def _fanout_text(nodes, limit=6):
     serially inside its own tool loop (0 subagents in the whole turn).
     """
     nodes = nodes or []
+    if limit is None:
+        # 2026-12-05: how many steps the directive names is a config cap
+        # (`context.fanout_max_steps`) — Settings ▸ Harness ▸ Turn budgets owns it.
+        limit = FANOUT_MAX_STEPS
     labels = [str(n.get("label") or "")[:120] for n in nodes[:limit]]
     shown = "; ".join(labels)
     if len(nodes) > len(labels):

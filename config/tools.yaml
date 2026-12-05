@@ -227,6 +227,13 @@ context:
   # harness grants ONE extra round asking for the plan instead of closing
   # `goal_reached` (the plan is what keepgoing reads to decide whether work remains).
   plan_first_steps: 3
+  # 2026-12-05: the WIDTH of the two directives that describe open work — how many
+  # INDEPENDENT steps the FAN-OUT directive names (the rest are counted as
+  # "… +N more"), and how many open steps the continuation/pivot brief lists by id.
+  # They were literals in `agent.py` (`limit=6`, `limit=10`); a cap belongs here, and
+  # both are settable in Settings ▸ Harness ("Turn budgets", restart to apply).
+  fanout_max_steps: 6
+  open_todo_brief_limit: 10
   # How many extra closing rounds a turn gets when the model KEEPS EMITTING VALID
   # ACTIONS instead of the prose answer the harness just asked for. Each such round
   # RUNS the action and does NOT consume one of the three "answer now" attempts, so

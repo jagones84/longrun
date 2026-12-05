@@ -128,6 +128,42 @@ for name in sorted(os.listdir(os.path.join(REPO, "config"))):
 check("A1 every config leaf is a form field or a documented dedicated panel",
       not missing, missing)
 check("A2 the audit actually walked the config store", checked >= 25, checked)
+
+# ---- A6/A7) a `Settings ▸ panel` promise must be PROVEN (2026-12-05) --------
+# The operator's rule: every value in a config file must be settable from the WebUI by
+# hand. `DEDICATED` said `tools.yaml ▸ context` belonged to "Settings ▸ Harness" while
+# the panel rendered NONE of its keys — the only way in was the raw YAML fallback, and
+# this pin could not see it because it only checked the DECLARATION. So a panel claim is
+# now a promise with an obligation: the schema carries a field under that prefix, or
+# `settings.PANEL_PROOF` names the control (a literal that MUST exist in the WebUI).
+_UI = _read(os.path.join("webui", "index.html"))
+_unproven, _stale = [], []
+_claims = [(f, p) for f, d in settings.DEDICATED.items() for p, v in d.items()
+           if isinstance(v, str) and v.startswith("Settings ▸") and p != "*"]
+for _f, _p in _claims:
+    _backed = any(pp == _p or pp.startswith(_p + ".") for pp in _schema_paths(_f))
+    _anchor = settings.PANEL_PROOF.get((_f, _p))
+    if not _backed and not (_anchor and _anchor in _UI):
+        _unproven.append("%s ▸ %s — claimed for a panel, rendered by no field and no proof"
+                         % (_f, _p))
+for (_f, _p), _anchor in settings.PANEL_PROOF.items():
+    # A proof may belong to ANY DEDICATED prefix (a rail control is a surface too), but it
+    # must belong to one that still exists and its anchor must still be in the WebUI.
+    if _p not in (settings.DEDICATED.get(_f) or {}):
+        _stale.append("%s ▸ %s — proof for a prefix that is no longer declared"
+                      % (_f, _p))
+    elif _anchor not in _UI:
+        _stale.append("%s ▸ %s — anchor gone from the WebUI: %r" % (_f, _p, _anchor))
+check("A6 every Settings-panel claim is backed by a field or a live control",
+      not _unproven, _unproven)
+check("A7 every proof anchor exists and its prefix is still declared (no dead proof)",
+      not _stale, _stale)
+check("A8 the context budgets the agent loop reads are settable from a panel",
+      {"context.chat_tool_steps", "context.chat_tool_iters", "context.plan_first_steps",
+       "context.plan_tool_steps", "context.chat_close_actions", "context.subagent_wait_secs",
+       "context.fanout_max_steps", "context.open_todo_brief_limit",
+       "context.tool_obs_limit", "context.render_max", "context.fs_read_max_bytes"}
+      <= _schema_paths("tools.yaml"))
 _ids = {s["id"] for s in settings._sections()}
 check("A3 the six structured sections exist",
       {"index", "compaction", "routing", "decisions",

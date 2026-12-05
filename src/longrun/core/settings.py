@@ -329,6 +329,112 @@ SECTIONS = [
         ],
     },
     {
+        # 2026-12-05 (operator: "all the caps and every number shall not be hardcoded …
+        # and each value in the config file … shall be also selectable in the webui by
+        # hand by the user somewhere"). `DEDICATED` claimed `tools.yaml ▸ context` for
+        # "Settings ▸ Harness" while the panel rendered NONE of its keys: the strength
+        # of a turn could only be changed by hand-editing YAML. This card closes that
+        # hole for the numbers that decide HOW MUCH WORK a turn may do.
+        # Binding: `agent.py` reads these at import (`CHAT_TOOL_MAX_STEPS = ctx_limits
+        # .get(...)`), so a change here is ACTIVE after `harness{action:'restart'}` —
+        # the card's help says so instead of pretending it is live.
+        "file": "tools.yaml", "id": "turn_budgets", "panel": "harness",
+        "title": "Turn budgets · per-round caps",
+        "help": ("How much work ONE turn may do before the harness closes it. These are the "
+                 "numbers that decide whether a research/audit turn can finish in one round "
+                 "or stops half-done. The agent loop binds them when the service starts, so "
+                 "a change applies after a restart (Harness ▸ restart)."),
+        "fields": [
+            _f("context.chat_tool_steps", "real tool calls per round", "int", min=1, max=512,
+               help="Tool calls a round may spend on REAL work. Too low and a multi-phase "
+                    "turn is cut mid-way; `chat_tool_iters` must stay above this x keepgoing."),
+            _f("context.chat_tool_iters", "iterations per round (bookkeeping included)", "int",
+               min=1, max=4096,
+               help="Hard backstop on total loop iterations of one round — real steps PLUS "
+                    "bookkeeping (todo writes, retries, verifier bounces). Must stay above "
+                    "tool calls x keepgoing_max or it preempts the continuation loop."),
+            _f("context.plan_first_steps", "plan-first threshold (tool calls)", "int",
+               min=0, max=128,
+               help="After this many real tool calls in a turn with NO task list, the harness "
+                    "grants ONE round asking for the plan instead of closing as complete. "
+                    "0 = never demand a plan."),
+            _f("context.plan_tool_steps", "tool calls of a plan-only round", "int", min=1, max=128,
+               help="The narrower budget of a turn whose only job is to plan."),
+            _f("context.chat_close_actions", "closing rounds", "int", min=0, max=64,
+               help="Extra rounds granted when the model keeps emitting valid actions instead "
+                    "of the prose answer the harness asked for."),
+            _f("context.subagent_wait_secs", "subagent wait (s)", "int", min=30, max=86400,
+               help="How long a delegated subagent is awaited before it counts as lost."),
+            _f("context.fanout_max_steps", "steps named in a fan-out directive", "int",
+               min=1, max=32,
+               help="How many INDEPENDENT open steps the FAN-OUT directive names when it asks "
+                    "for one batch of subagents (the rest are counted as “… +N more”)."),
+            _f("context.open_todo_brief_limit", "open steps in the continuation brief", "int",
+               min=1, max=64,
+               help="How many open steps the continuation/pivot brief lists by id before it "
+                    "summarises the rest."),
+        ],
+    },
+    {
+        # The other half of `context`: the caps that bound what ENTERS the prompt and what a
+        # tool result may bring back. Same operator point as the card above.
+        "file": "tools.yaml", "id": "prompt_caps", "panel": "harness",
+        "title": "Prompt and output caps",
+        "help": ("Caps on what enters the model's context and what a tool may return. Lower "
+                 "them to spend less per turn and lose detail; raise them when a read or a "
+                 "command is being truncated before the part you need. Bound at service start."),
+        "fields": [
+            _f("context.tool_obs_limit", "tool observation cap (chars)", "int", min=500, max=200000,
+               help="A tool observation longer than this is off-loaded to a file."),
+            _f("context.render_max", "chat render cap (chars)", "int", min=1000, max=2000000,
+               help="How much of a tool result the chat renders in full."),
+            _f("context.offload_head", "off-load head (chars)", "int", min=0, max=50000,
+               help="Head kept inline when an observation is off-loaded to a file."),
+            _f("context.offload_tail", "off-load tail (chars)", "int", min=0, max=50000,
+               help="Tail kept inline when an observation is off-loaded to a file."),
+            _f("context.reference_max_chars", "reference block cap (chars)", "int",
+               min=500, max=200000,
+               help="Cap on the reference block (files/attachments) injected into the prompt."),
+            _f("context.reference_role_max_chars", "reference cap per role (chars)", "int",
+               min=200, max=100000,
+               help="Per-role cap inside the reference block."),
+            _f("context.skills_prompt_max_chars", "skills index cap (chars)", "int",
+               min=200, max=50000,
+               help="Cap on the always-on skills index in the prompt."),
+            _f("context.memory_prompt_max_chars", "memory block cap (chars)", "int",
+               min=200, max=50000,
+               help="Cap on the memory lessons injected into the prompt."),
+            _f("context.memory_item_chars", "chars per memory item", "int", min=20, max=2000,
+               help="How long one injected memory line may be."),
+            _f("context.memory_lessons_cap", "memory items", "int", min=0, max=64,
+               help="How many memory lessons are injected at most."),
+            _f("context.rules_prompt_max_bytes", "rules file cap (bytes)", "int",
+               min=1024, max=8388608,
+               help="A rules file larger than this is refused rather than pasted into the prompt."),
+            _f("context.shell_capture_max", "shell output cap (bytes)", "int",
+               min=1000, max=20000000,
+               help="Output captured from one shell command before it is truncated."),
+            _f("context.fs_read_max_bytes", "fs.read default (bytes)", "int",
+               min=1000, max=20000000,
+               help="How much one file read returns when no explicit range is given."),
+            _f("context.sandbox_max_output_bytes", "sandbox output cap (bytes)", "int",
+               min=1000, max=20000000,
+               help="Output cap of the sandboxed executor."),
+            _f("context.acceptance_max_predicates", "acceptance predicates", "int",
+               min=1, max=200,
+               help="How many acceptance predicates one check may carry."),
+            _f("context.acceptance_max_predicate_len", "acceptance predicate length", "int",
+               min=20, max=2000,
+               help="Max characters of one acceptance predicate."),
+            _f("context.acceptance_missing_items", "missing items reported", "int",
+               min=1, max=64,
+               help="How many missing acceptance items are listed."),
+            _f("context.acceptance_missing_chars", "chars per missing item", "int",
+               min=20, max=2000,
+               help="How long each reported missing item may be."),
+        ],
+    },
+    {
         "file": "hooks.yaml", "id": "hooks", "panel": "hooks",
         "title": "Lifecycle hooks",
         "help": ("Deterministic shell commands around every tool call. Exit 2 on "
@@ -361,6 +467,15 @@ SECTIONS = [
 
 # Settings owned by a dedicated panel: file -> {path prefix: panel}.
 # A leaf is covered when it is under one of these prefixes (or its exact path).
+#
+# 2026-12-05 (operator's rule: every value in a config file must be settable from the
+# WebUI by hand): a prefix that names a **Settings ▸ <panel>** is a PROMISE, so it must be
+# provable — either the schema above carries a field under that prefix (the panel renders
+# it), or PANEL_PROOF below names the real control (an anchor that must exist in
+# `webui/index.html`). `v491_settings_forms.py` enforces this, so a claim can never rot
+# into a lie again: `tools.yaml ▸ context` was claimed for "Settings ▸ Harness" while the
+# panel rendered NONE of its keys and the only way in was the raw YAML fallback.
+# A prefix that is genuinely server-side is labelled `config/<file> (…)`, never a panel.
 DEDICATED = {
     "routing.yaml": {
         "roles.subagent.model": "Settings ▸ Subagents",
@@ -377,16 +492,22 @@ DEDICATED = {
         # 2026-11-05: every context budget (offload threshold, preview size,
         # reference/role caps, prompt indexes, shell capture, fs.read default…)
         # — the operator ruled none of them may be a Python literal.
+        # 2026-12-05: rendered by the two cards added above ("Turn budgets",
+        # "Prompt and output caps") — the claim is now backed, and proven by v491.
         "context": "Settings ▸ Harness",
         # 2026-11-05: the persistent-terminal pool (max shells, idle reap, backlog).
-        "shell": "Settings ▸ Harness",
+        # 2026-12-05: NO panel control exists (only the tooltip on the terminal +
+        # button names `max_shells`) — labelled honestly instead of promising one.
+        "shell": "config/tools.yaml (advanced · raw YAML)",
         # 2026-11-06: webhook intake limits — the Webhooks panel shows them and
         # the inlets themselves live in `<data home>/webhooks.json` (not config/).
         "webhooks": "Settings ▸ Webhooks",
         # 2026-11-05: router/LLM I/O, model context, repeat guard, HTTP/SSE,
         # retention, stores, skills/jobs/teams — the values that used to be
         # `int(os.environ.get(..., <literal>))` in Python.
-        "limits": "Settings ▸ Harness",
+        # 2026-12-05: NO control renders this block (measured: none of its keys appears
+        # in `webui/index.html`) — labelled honestly.
+        "limits": "config/tools.yaml (advanced · raw YAML)",
         "verifier": "Settings ▸ Harness",
         "budget": "Settings ▸ Harness",
         "bestofn": "Settings ▸ Harness",
@@ -402,7 +523,9 @@ DEDICATED = {
         # 2026-12-03: the native tool-calling knobs (router/LLM I/O) — server-side,
         # read by model/routing; no generic form.
         "llm": "config/tools.yaml (server-side native-tool-calling knobs)",
-        "loop_detection": "Settings ▸ Harness",
+        # 2026-12-05: NO control renders this block — labelled honestly (was claimed
+        # for the Harness panel, which never rendered a single key).
+        "loop_detection": "config/tools.yaml (advanced · raw YAML)",
         # JAG-1: independent GOAL verification (acceptance + judge) — Harness panel.
         "goal_verify": "Settings ▸ Harness",
         # 2026-11-28: the Telegram channel knobs (poll cadence, preview caps, page
@@ -440,6 +563,38 @@ DEDICATED = {
         "research_model": "Settings ▸ Models + Knowledge ▸ Research",
         "research_active": "Settings ▸ Models + Knowledge ▸ Research",
     },
+}
+
+# The PROOF behind every `Settings ▸ <panel>` promise in DEDICATED (2026-12-05).
+# Either the schema above carries a field under the prefix (the panel renders it, nothing
+# to declare here) or the pair below names the CONTROL, as a literal that MUST exist in
+# `webui/index.html`. `v491_settings_forms.py` fails on a promise with no proof and on a
+# proof whose anchor is gone, so neither the claim nor the control can rot silently.
+PANEL_PROOF = {
+    ("routing.yaml", "roles.subagent.model"): 'id="subModel"',
+    ("routing.yaml", "roles.subagent.fallbacks"): 'id="subModel"',
+    ("index.yaml", "embed_model"): "Embedding · knowledge index",
+    ("index.yaml", "auto_index"): 'data-call="cbBuild"',
+    ("index.yaml", "custom_models"): 'data-call="emAddModel"',
+    ("index.yaml", "disabled_models"): 'data-call="emAddModel"',
+    ("index.yaml", "research_model"): "Deep-search model · web → notebook",
+    ("index.yaml", "research_active"): "Deep-search model · web → notebook",
+    ("mcp_clients.yaml", "clients"): 'data-call="reloadMcp"',
+    ("tools.yaml", "approvals"): 'id="apOutside"',
+    ("tools.yaml", "sandbox"): 'id="sbxSave"',
+    ("tools.yaml", "runtime"): 'data-call="saveRuntime"',
+    ("tools.yaml", "webhooks"): 'data-call="saveWebhook"',
+    ("tools.yaml", "verifier"): 'data-call="saveVerifier"',
+    ("tools.yaml", "budget"): 'data-call="saveBudget"',
+    ("tools.yaml", "bestofn"): 'data-call="saveBestofn"',
+    ("tools.yaml", "difficulty"): 'data-call="saveDifficulty"',
+    ("tools.yaml", "goal_verify"): 'data-call="saveGoalVerify"',
+    ("tools.yaml", "skills_miner"): 'data-call="saveSelfevolve"',
+    ("tools.yaml", "tools"): "tool: b.dataset.tool, enabled",
+    ("tools.yaml", "turn_verify"): "Turn verifier · independent",
+    ("tools.yaml", "reasoning"): "Thinking effort",
+    # `tools.yaml ▸ context` needs NO entry: the "Turn budgets" and "Prompt and output
+    # caps" sections above carry a field for all 24 of its keys.
 }
 
 _FILE_SECTIONS = {s["file"]: s for s in SECTIONS}
