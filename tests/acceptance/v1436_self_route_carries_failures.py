@@ -83,7 +83,7 @@ _lines = _f.get("lines")
 check("A4 the human line form is carried and capped (<=5)",
       isinstance(_lines, list) and 0 < len(_lines) <= 5, len(_lines) if isinstance(_lines, list) else _lines)
 check("A5 the AGENT's self.info is NOT bloated with the register",
-      "failures" not in T._self({"action": "info"}, None))
+      "failures" not in T.self_tool({"action": "info"}, None))
 check("A6 name/version/policy are still present (additive)",
       all(k in info for k in ("name", "version", "policy")))
 

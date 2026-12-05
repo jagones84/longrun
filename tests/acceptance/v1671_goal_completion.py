@@ -190,7 +190,7 @@ _script = [
 ]
 _calls = {"count": 0}
 _original_stream = server.stream_with_fallback
-_original_tool_context = server._tool_context
+_original_tool_context = server.chat_tool_context
 
 
 def _scripted_stream(msgs, model, kind, on_delta, **kwargs):
@@ -199,14 +199,14 @@ def _scripted_stream(msgs, model, kind, on_delta, **kwargs):
 
 
 server.stream_with_fallback = _scripted_stream
-server._tool_context = lambda: "fixture tool context"
+server.chat_tool_context = lambda: "fixture tool context"
 try:
     _reply, _model = A.chat_once(
         _session, "Complete and verify the requested task.", "fixture",
         autonomous=True, goal_mode=True)
 finally:
     server.stream_with_fallback = _original_stream
-    server._tool_context = _original_tool_context
+    server.chat_tool_context = _original_tool_context
     mcp_client.get_manager = _original_mcp_get_manager
 
 _graph = taskgraph.load(_sid)
@@ -245,7 +245,7 @@ _expired_calls = {"count": 0}
 _expired_clock = _DeadlineClock()
 _expired_originals = {
     "stream": server.stream_with_fallback,
-    "tool_context": server._tool_context,
+    "tool_context": server.chat_tool_context,
     "get_manager": mcp_client.get_manager,
     "cfg": keepgoing.cfg,
     "time": A.time,
@@ -258,7 +258,7 @@ def _expired_stream(msgs, model, kind, on_delta, **kwargs):
 
 
 server.stream_with_fallback = _expired_stream
-server._tool_context = lambda: "fixture tool context"
+server.chat_tool_context = lambda: "fixture tool context"
 mcp_client.get_manager = lambda: _offline_mcp_manager
 keepgoing.cfg = lambda override=None: dict(_LIMITS, **(override or {}))
 A.time = _expired_clock
@@ -269,7 +269,7 @@ try:
         goal_started=_expired_clock.current - _LIMITS["max_wall_secs"])
 finally:
     server.stream_with_fallback = _expired_originals["stream"]
-    server._tool_context = _expired_originals["tool_context"]
+    server.chat_tool_context = _expired_originals["tool_context"]
     mcp_client.get_manager = _expired_originals["get_manager"]
     keepgoing.cfg = _expired_originals["cfg"]
     A.time = _expired_originals["time"]
@@ -291,7 +291,7 @@ _bestofn_calls = {"count": 0}
 _bestofn_clock = _DeadlineClock()
 _bestofn_originals = {
     "stream": server.stream_with_fallback,
-    "tool_context": server._tool_context,
+    "tool_context": server.chat_tool_context,
     "get_manager": mcp_client.get_manager,
     "cfg": keepgoing.cfg,
     "n_of": bestofn.n_of,
@@ -306,7 +306,7 @@ def _bestofn_stream(msgs, model, kind, on_delta, **kwargs):
 
 
 server.stream_with_fallback = _bestofn_stream
-server._tool_context = lambda: "fixture tool context"
+server.chat_tool_context = lambda: "fixture tool context"
 mcp_client.get_manager = lambda: _offline_mcp_manager
 keepgoing.cfg = lambda override=None: dict(_LIMITS, **(override or {}))
 bestofn.n_of = lambda *args, **kwargs: 3
@@ -317,7 +317,7 @@ try:
         autonomous=True, goal_mode=True)
 finally:
     server.stream_with_fallback = _bestofn_originals["stream"]
-    server._tool_context = _bestofn_originals["tool_context"]
+    server.chat_tool_context = _bestofn_originals["tool_context"]
     mcp_client.get_manager = _bestofn_originals["get_manager"]
     keepgoing.cfg = _bestofn_originals["cfg"]
     bestofn.n_of = _bestofn_originals["n_of"]
@@ -348,7 +348,7 @@ _wall_calls = {"count": 0}
 _wall_clock = _DeadlineClock()
 _wall_originals = {
     "stream": server.stream_with_fallback,
-    "tool_context": server._tool_context,
+    "tool_context": server.chat_tool_context,
     "get_manager": mcp_client.get_manager,
     "cfg": keepgoing.cfg,
     "time": A.time,
@@ -362,7 +362,7 @@ def _wall_stream(msgs, model, kind, on_delta, **kwargs):
 
 
 server.stream_with_fallback = _wall_stream
-server._tool_context = lambda: "fixture tool context"
+server.chat_tool_context = lambda: "fixture tool context"
 mcp_client.get_manager = lambda: _offline_mcp_manager
 keepgoing.cfg = lambda override=None: dict(_LIMITS, **(override or {}))
 A.time = _wall_clock
@@ -372,7 +372,7 @@ try:
         autonomous=True, goal_mode=True)
 finally:
     server.stream_with_fallback = _wall_originals["stream"]
-    server._tool_context = _wall_originals["tool_context"]
+    server.chat_tool_context = _wall_originals["tool_context"]
     mcp_client.get_manager = _wall_originals["get_manager"]
     keepgoing.cfg = _wall_originals["cfg"]
     A.time = _wall_originals["time"]

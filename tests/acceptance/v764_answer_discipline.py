@@ -294,7 +294,7 @@ check("E16 a level is a FLOOR, not a cap: `high` asks for most of the budget",
       # RH-16: `max` is a level of its own — it was unreachable before, which is how
       # "send nothing" looked deeper than any level.
       and _LV["max"] == 32000 and "max" in R._LEVELS)
-_F = R._reasoning_fields                                                    # noqa: E305
+_F = R.reasoning_fields                                                    # noqa: E305
 check("E17 each dialect sends ITS OWN field and never a foreign one",
       _F("x", {"enabled": True, "effort": "high", "format": "openai"}) ==
       {"reasoning_effort": "high"}
@@ -363,8 +363,8 @@ for _p in _P.providers():
     _ref = "%s:%s" % (_p.get("id"), _p["models"][0].get("id"))
     _kind = str(_p.get("kind") or "").strip().lower()
     _fmt = R._reasoning_format({}, _ref)
-    _hi = R._reasoning_fields(_ref, {"enabled": True, "effort": "high"}, max_tokens=64000)
-    _off = R._reasoning_fields(_ref, {"enabled": True, "effort": "none"}, max_tokens=64000)
+    _hi = R.reasoning_fields(_ref, {"enabled": True, "effort": "high"}, max_tokens=64000)
+    _off = R.reasoning_fields(_ref, {"enabled": True, "effort": "none"}, max_tokens=64000)
     _matrix.append("%s(%s)->%s %s|%s" % (_p.get("id"), _kind, _fmt,
                                          json.dumps(_hi, sort_keys=True)[:60],
                                          json.dumps(_off, sort_keys=True)[:40]))
@@ -399,7 +399,7 @@ check("E19b the level table and the clamp are READ from the config",
       and R._fit_budget(99999, 8000, floor=2048, ceiling=40000, reserve=4096) == 3904
       and R._fit_budget(99999, 5000, floor=2048, ceiling=40000, reserve=4096) == 0
       # the envelope itself comes from `reasoning.max_tokens`
-      and R._max_tokens() == 32768)
+      and R.completion_max_tokens() == 32768)
 
 # ---- S. a keyless search must return real, followable URLs ----
 # Measured 2026-11-01: DuckDuckGo's html and lite endpoints answer every query with

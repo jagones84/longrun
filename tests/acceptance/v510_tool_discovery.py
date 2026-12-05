@@ -97,7 +97,7 @@ check("A3d2 discovery stays a RECIPE (self.tools + MCP gateway), never a list",
       "self.tools {query:...}" in tctx
       and "pmcp__gateway.catalog_search" in tctx
       and "learned_" not in tctx)
-_chat_tool_context = _server._tool_context()
+_chat_tool_context = _server.chat_tool_context()
 check("A3e chat assembly includes the discovery recipe",
       "Tool discovery" in _chat_tool_context
       and "self.tools {query:" in _chat_tool_context)
@@ -211,14 +211,14 @@ check("A8f a present-but-blank required value is not reported as missing",
       _blank_shell.get("empty_args") == ["command"]
       and not _blank_shell.get("missing_args"),
       _blank_shell.get("error"))
-_original_web_search = T._web_search
+_original_web_search = T.web_search
 _web_search_calls = []
-T._web_search = lambda query, count: (
+T.web_search = lambda query, count: (
     _web_search_calls.append(query) or ([], "test"))
 try:
     _blank_web = T._web({"query": "   "}, None)
 finally:
-    T._web_search = _original_web_search
+    T.web_search = _original_web_search
 check("A8g an empty web search is rejected before invoking a search backend",
       "query required" in (_blank_web.get("error") or "")
       and not _web_search_calls,

@@ -549,7 +549,7 @@ def _skill_md_problem(folder):
     """Why this folder is not a usable skill, or '' when it is.
 
     Reuses the loader's own reader (parse the frontmatter the way
-    longrun.memory.skills._parse_skill_md does) so a skill that would load as
+    longrun.memory.skills.parse_skill_md does) so a skill that would load as
     nameless/descriptionless is refused here instead of landing broken.
     """
     md = os.path.join(str(folder or ""), "SKILL.md")

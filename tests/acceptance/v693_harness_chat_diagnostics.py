@@ -82,7 +82,7 @@ class ChatDiagnostics(unittest.TestCase):
                 # makes its own model call at the close; stubbed here so this
                 # fixture test stays deterministic and network-free (the new
                 # behaviour is exercised by v1243, not here).
-                with patch.object(server, "_tool_context", return_value="fs.read"), \
+                with patch.object(server, "chat_tool_context", return_value="fs.read"), \
                         patch.object(A, "assemble_turn", return_value=(
                             [{"role": "system", "content": "Fixture tool context."},
                              {"role": "user", "content": message}], {})), \

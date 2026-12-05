@@ -104,7 +104,7 @@ check("B4 the synth-if-missing rule lives in ONE place",
 # The live check answered "unknown tools: shell, matrix, shell" for a sequence
 # that had just run: the catalogue holds only `<ns>.<subtool>` names, while a
 # recorded sequence keeps the name the model called.
-known = SE._known_tools()
+known = SE.known_tools()
 check("D1 a legacy plain name the registry accepts is known",
       "shell" in known and "matrix" in known, [n for n in known if not "." in n][:12])
 check("D2 a canonical name is still known", "fs.read" in known and "shell.exec" in known, "")

@@ -89,7 +89,7 @@ finally:
 
 # ---- B: the number the UI renders is the one the meter already defined ----
 sess = S.load_session(sid) or {}
-sysp = S._system_prompt(sess)
+sysp = S.chat_system_prompt(sess)
 aug = "a pending question" + "\n\n" + S.state_block(session_id=sid)
 want = (CE.count_tokens(sysp)
         + sum(CE.count_tokens(m.get("content", "")) for m in sess.get("messages", []))

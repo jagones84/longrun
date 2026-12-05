@@ -2990,7 +2990,7 @@ def handle(handler, method, path, qs, body):
                             # A member skill: the panel must name the plugin it came with.
                             it["market"]["plugin"] = m["plugin"]
             return _r(handler, 200, {"skills": items, "count": len(items),
-                                     "local_dir": skills_mod._local_dir(),
+                                     "local_dir": skills_mod.local_dir(),
                                      "discovery": disc})
         if path.startswith("/api/skills/"):
             from longrun.memory import skills as skills_mod
@@ -6358,7 +6358,7 @@ def model_counterfactual_run(sid, index, change, model=None, by="model-counterfa
     if not model:
         model = _rllm.default_model()
     try:
-        sys_prompt = _server._system_prompt(sess, _server._tool_context(), model=model)
+        sys_prompt = _server.chat_system_prompt(sess, _server.chat_tool_context(), model=model)
     except Exception as exc:  # noqa: BLE001 — name the failure, never a fake prompt
         return {"ok": False, "status": 500,
                 "error": "could not rebuild the system prompt: %s" % exc}

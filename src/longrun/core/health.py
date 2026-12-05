@@ -125,7 +125,7 @@ def _probe(name: str, fn, severity: str = "warn") -> dict:
 
 def _scheduler_probe():
     from longrun.orchestrate import routines
-    thread = (routines._SCHED or {}).get("thread")
+    thread = (routines.SCHED or {}).get("thread")
     if thread is None:
         return False, "not started", {}
     alive = bool(thread.is_alive())

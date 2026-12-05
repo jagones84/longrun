@@ -835,7 +835,7 @@ def _budget_limits(cfg):
             _num("budget_reserve", _BUDGET_DEFAULTS["reserve"]))
 
 
-def _max_tokens():
+def completion_max_tokens():
     """The completion envelope: `reasoning.max_tokens`, else the env/default cap.
 
     A thinking budget is clamped strictly BELOW this, so a small envelope silently
@@ -965,7 +965,7 @@ def _fit_budget(tokens, max_tokens=None, floor=1024, ceiling=32000, reserve=1024
     return max(floor, t)
 
 
-def _reasoning_fields(model_id, cfg=None, max_tokens=None):
+def reasoning_fields(model_id, cfg=None, max_tokens=None):
     """The reasoning fields to merge into the body for `model_id` (never raises).
 
     `cfg` is the `reasoning` block; when None it is read from the live config, which is
@@ -1064,7 +1064,7 @@ def _reasoning_fields(model_id, cfg=None, max_tokens=None):
         return {}
 
 
-def _is_reasoning_rejection(err):
+def is_reasoning_rejection(err):
     """True when a provider rejected the request BECAUSE OF a reasoning field.
 
     JAG-422: a non-thinking model may answer 400/404/422 naming the unsupported
@@ -1159,7 +1159,7 @@ def completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=Fa
     if max_tokens:
         body["max_tokens"] = int(max_tokens)
     if not no_reasoning:
-        body.update(_reasoning_fields(model_id, max_tokens=max_tokens))
+        body.update(reasoning_fields(model_id, max_tokens=max_tokens))
     return body
 
 
@@ -1292,7 +1292,7 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
     if not _reachable(url):
         raise urllib.error.URLError("provider unreachable: %s" % url)
     body = json.dumps(completion_body(model_id, messages, True,
-                                       max_tokens or _max_tokens() or None,
+                                       max_tokens or completion_max_tokens() or None,
                                        no_reasoning=no_reasoning,
                                        temperature=temperature,
                                        seed=seed, tools=tools)).encode("utf-8")
@@ -1399,7 +1399,7 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
         # Retry ONCE with the field OMITTED so thinking-effort can never break a turn.
         # This covers the DIRECT router_stream callers (compaction, planning, lessons)
         # that do NOT pass through stream_with_fallback's own retry loop.
-        if not no_reasoning and reasoning_effort() and _is_reasoning_rejection(e):
+        if not no_reasoning and reasoning_effort() and is_reasoning_rejection(e):
             return router_stream(messages, model, on_delta, timeout, usage, guard,
                                   cancel, no_reasoning=True, temperature=temperature,
                                   seed=seed, tools=tools)
@@ -1414,7 +1414,7 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
             return "".join(answer), "".join(think)
         # non-streaming fallback
         body = json.dumps(completion_body(model_id, messages, False,
-                                           _max_tokens() or None,
+                                           completion_max_tokens() or None,
                                            no_reasoning=no_reasoning,
                                            temperature=temperature,
                                            seed=seed, tools=tools)).encode("utf-8")

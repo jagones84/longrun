@@ -1127,7 +1127,7 @@ def providers_catalog():
     return cat
 
 
-def _tool_context():
+def chat_tool_context():
     """The tool-registry block for the chat system prompt ("" if unavailable)."""
     try:
         return CHAT_TOOL_PROMPT + "\n" + api_v02.tool_context()
@@ -1135,7 +1135,7 @@ def _tool_context():
         return ""
 
 
-def _system_prompt(sess, tool_ctx=None, sections=None, model=None):
+def chat_system_prompt(sess, tool_ctx=None, sections=None, model=None):
     """Single source of truth for the chat system prompt (JAG-70).
 
     JAG-128A: now delegates to the section registry (prompt.render_sections). It remains
@@ -1540,7 +1540,7 @@ def context_usage(session_id=None, message=None, model=None,
                 "pct": 0.0, "over_threshold": False, "over_budget": False,
                 "display": context_display(available=False,
                                            reason="session not found")}
-    sysp = _system_prompt(sess, sections=sections)
+    sysp = chat_system_prompt(sess, sections=sections)
     # JAG-276 / 2026-11-10: the live task list AND the memory index are injected
     # into the user turn (see agent.assemble_turn / user_turn_context). Mirror that
     # here — ONE owner — so the meter counts what is REALLY sent, including the
@@ -2257,7 +2257,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
         budget = int(budget_tokens)
         # JAG-99: the system prompt is sent uncompacted and consumes the budget,
         # so the transcript is compacted against what is really LEFT for it.
-        room = max(1024, budget - context_engine.count_tokens(_system_prompt(sess)))
+        room = max(1024, budget - context_engine.count_tokens(chat_system_prompt(sess)))
     else:
         # JAG-102: manual action — target a fraction of the CURRENT transcript.
         # JAG-104: the floor is small (256) so the ratio also applies to short
@@ -3078,11 +3078,11 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 — the panel must still load
                 pass
             # v662: WHICH memory records count as improvement artifacts is ONE policy
-            # (`improve._memory_artifacts`, shared with the LLM backlog review); the
+            # (`improve.memory_artifacts`, shared with the LLM backlog review); the
             # panel only renames `text` to `content` for its own view. It used to
             # copy the same three rules, so the review could audit a backlog the
             # panel did not show.
-            for _r in improve_mod._memory_artifacts(120):
+            for _r in improve_mod.memory_artifacts(120):
                 records.append({"mid": _r["mid"], "ts": _r["ts"], "kind": _r["kind"],
                                 "origin": _r["origin"], "session": _r["session"],
                                 "content": _r["text"], "path": _r["path"]})

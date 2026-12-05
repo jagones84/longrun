@@ -107,10 +107,10 @@ check("D2 no single section exceeds half the budget",
 
 # ---- E. the assembled prompt agrees with the sections -------------------------
 try:
-    sp = httpapi._system_prompt(plain)
+    sp = httpapi.chat_system_prompt(plain)
 except Exception as e:  # noqa: BLE001
     sp = "ERR:" + str(e)
-check("E1 _system_prompt assembles without error", not sp.startswith("ERR:"), sp[:80])
+check("E1 chat_system_prompt assembles without error", not sp.startswith("ERR:"), sp[:80])
 check("E2 the assembled prompt fits the budget", 0 < len(sp) <= BUDGET, "chars=%d" % len(sp))
 check("E3 the assembled prompt is the sections joined (agreement within 5%)",
       abs(len(sp) - _total) <= max(1, _total // 20),

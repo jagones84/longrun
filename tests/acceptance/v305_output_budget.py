@@ -60,11 +60,11 @@ s = read("src", "longrun", "model/rllm.py")
 check("the default is 16384 and config-overridable",
       'MAX_TOKENS = ctx_limits.limit("max_tokens")' in s
       and "max_tokens: 16384" in read("config", "tools.yaml"))
-# RH-15: the chat call passes the cap through `_max_tokens()`, which prefers
+# RH-15: the chat call passes the cap through `completion_max_tokens()`, which prefers
 # `reasoning.max_tokens` from config/tools.yaml and falls back to this constant — the
 # cap stopped being a constant that a config could not raise.
-check("the chat call passes the cap", "_max_tokens() or None" in s
-      and "def _max_tokens()" in s and "MAX_TOKENS" in s)
+check("the chat call passes the cap", "completion_max_tokens() or None" in s
+      and "def completion_max_tokens()" in s and "MAX_TOKENS" in s)
 
 print("---")
 passed = sum(results)

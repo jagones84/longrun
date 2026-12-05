@@ -148,7 +148,7 @@ def enabled():
 # A call evolves ONE repository: the harness ITSELF (SELF — gated by the operator
 # switch) or the ACTIVE WORKSPACE (GENERIC — any codebase the agent is working in).
 # The choice is resolved ONCE per call into a thread-local target that the module's
-# helpers (`_repo_root`/`_cfg`/`enabled`/`_worktree_path`) read, so the git flow is
+# helpers (`repo_root`/`_cfg`/`enabled`/`_worktree_path`) read, so the git flow is
 # IDENTICAL for both and nothing below branches on it.
 _TGT = threading.local()
 
@@ -248,7 +248,7 @@ def _targeted(fn):
     return _w
 
 
-def _repo_root():
+def repo_root():
     # The active target's repo; else `LONGRUN_EVO_REPO` (the test/CI seam), else the
     # harness checkout — the SELF default when no target was resolved.
     t = _active()
@@ -263,7 +263,7 @@ def _git(args, cwd=None, timeout=60):
     """One git command. Returns `{ok, code, out, err}` — never raises."""
     import subprocess
     try:
-        p = subprocess.run(["git", "-C", cwd or _repo_root()] + list(args),
+        p = subprocess.run(["git", "-C", cwd or repo_root()] + list(args),
                            capture_output=True, text=True, timeout=timeout)
     except Exception as e:  # noqa: BLE001 — a broken git is data, not a crash
         return {"ok": False, "code": 1, "out": "", "err": "git failed: %s" % e}
@@ -290,7 +290,7 @@ def _lock_path():
     if not d:
         return None
     if not os.path.isabs(d):
-        d = os.path.join(_repo_root(), d)
+        d = os.path.join(repo_root(), d)
     return os.path.join(d, "longrun-evo.lock")
 
 
@@ -446,7 +446,7 @@ def prepare(label="", cwd=None):
     is the deterministic "a restorable commit exists before the harness changes"
     guarantee — enforced here, never left to the agent's discretion.
     """
-    root = cwd or _repo_root()
+    root = cwd or repo_root()
     tag = _free_restore_tag("%srestore-%s" % (TAG_PREFIX, _stamp()), root)
     dirty = not _is_clean(root)
     sha = ""
@@ -477,7 +477,7 @@ def status():
         "ok": True,
         "enabled": flag,
         "switch": _FLAG,
-        "repo": _repo_root(),
+        "repo": repo_root(),
         "branch": _current_branch(),
         "head": _head_sha(),
         "clean": _is_clean(),
@@ -541,7 +541,7 @@ def _in_progress(cwd=None):
     if not d:
         return ""
     if not os.path.isabs(d):
-        d = os.path.join(cwd or _repo_root(), d)
+        d = os.path.join(cwd or repo_root(), d)
     if (os.path.isdir(os.path.join(d, "rebase-merge"))
             or os.path.isdir(os.path.join(d, "rebase-apply"))):
         return "rebase"
@@ -1261,7 +1261,7 @@ def _refused(action):
 
 # ----------------------------------------------- boot-failure record (RSI.md §5)
 
-def _state_dir():
+def state_dir():
     """The watchdog's state directory — its ONE env seam (`LONGRUN_WD_STATE`)."""
     return os.environ.get("LONGRUN_WD_STATE") or os.path.join(
         os.path.expanduser("~"), ".longrun", "data", "evo")
@@ -1278,7 +1278,7 @@ def boot_failure():
     """
     import json
     try:
-        with open(os.path.join(_state_dir(), "failed.json"), encoding="utf-8") as fh:
+        with open(os.path.join(state_dir(), "failed.json"), encoding="utf-8") as fh:
             d = json.load(fh)
     except (OSError, ValueError):
         return None
@@ -1287,7 +1287,7 @@ def boot_failure():
 
 def ack_boot_failure():
     """Clear the boot-failure record once the agent has taken the repair."""
-    p = os.path.join(_state_dir(), "failed.json")
+    p = os.path.join(state_dir(), "failed.json")
     try:
         os.remove(p)
         return {"ok": True, "cleared": p}
@@ -1312,7 +1312,7 @@ def boot_failure_block(limit=1600):
     if len(err) > limit:
         err = "…" + err[-limit:]
     short = lambda v: str(v or "")[:12]  # noqa: E731 — one trivial formatter
-    state = _state_dir()
+    state = state_dir()
     unit = str(d.get("unit") or "longrun")
     when = str(d.get("ts") or "")
     tag = d.get("tag")

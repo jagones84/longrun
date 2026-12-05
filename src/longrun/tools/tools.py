@@ -1522,7 +1522,7 @@ def _web_domain_ops(query, opts):
 def _search_tavily(query, n, opts=None):
     """Tavily provider: keyed API search. Raises when the key is absent.
 
-    Raising (instead of returning None) is what lets `_web_search` name the
+    Raising (instead of returning None) is what lets `web_search` name the
     reason a provider produced nothing — `None` used to mean both "no key" and
     "no hits", so a dead key was indistinguishable from an empty result set.
     """
@@ -1633,7 +1633,7 @@ def _search_bing(query, n, opts=None):
     return _parse_bing_rss(xml, n) or None
 
 
-def _web_search(query, n, providers=None, opts=None):
+def web_search(query, n, providers=None, opts=None):
     """One tool, explicit ordered fall-through chain (v605).
 
     Tavily/Brave when a key is present, then the keyless engines. `providers`
@@ -1691,7 +1691,7 @@ def _web_search_many(queries, n, max_total, opts, providers=None):
     groups = {q: {"query": q, "engine": "", "results": []} for q in queries}
     notes, partial, seen = [], False, set()
     ex = ThreadPoolExecutor(max_workers=max(1, min(4, len(queries))))
-    futs = {ex.submit(_web_search, q, n, providers, opts): q for q in queries}
+    futs = {ex.submit(web_search, q, n, providers, opts): q for q in queries}
     try:
         for fut in as_completed(futs, timeout=25):
             q = futs[fut]
@@ -2229,7 +2229,7 @@ def _skills(args, run_id):
             "count": len(skills), "backend": "host", "sandboxed": False}
 
 
-def _self(args, run_id):
+def self_tool(args, run_id):
     """v0.5 self-knowledge: paths, config, docs, systemd state, extension recipe.
 
     JAG-426: `action` (default "info") adds DYNAMIC self-diagnosis with no new
@@ -5332,7 +5332,7 @@ _DISPATCH = {"shell": _shell_hinted, "shell.exec": _shell_hinted,
              "git": _git, "git.run": _git,
              "http": _http, "http.fetch": _http,
              "browser": _browser, "browser.fetch": _browser,
-             "self": _self, "skills": _skills, "memory": _memory, "web": _web,
+             "self": self_tool, "skills": _skills, "memory": _memory, "web": _web,
              "improve": _improve,
              "reconcile": _reconcile, "reconcile.run": _reconcile,
              "sessions": _sessions, "index": _index,

@@ -8,7 +8,7 @@ reflection / pivot helpers. Extracted from ``server.py`` (JAG-380).
 
 It reaches back into ``server`` for the five app-level names it does not own —
 ``VERSION``, ``stream_with_fallback`` and the prompt/context helpers
-``_system_prompt`` / ``_tool_context`` / ``context_display`` (the latter three live
+``chat_system_prompt`` / ``chat_tool_context`` / ``context_display`` (the latter three live
 in ``httpapi`` and are re-exported by ``server``). They are read through the live
 module object (``_server().<name>``) so test monkeypatches on ``server.<name>``
 keep taking effect; ``_server()`` resolves the module lazily, so this module holds
@@ -394,7 +394,7 @@ def self_summary():
 def self_knowledge():
     """Full self report: paths, config, docs, service state, extension recipe."""
     from longrun.tools import tools as _tmod
-    info = dict(_tmod._self({"action": "info"}, None))
+    info = dict(_tmod.self_tool({"action": "info"}, None))
     for k in ("ok", "backend", "sandboxed", "exit_code", "stdout", "stderr"):
         info.pop(k, None)
     # v1436: the harness's own FRICTION — the failure register (ranked by
@@ -403,11 +403,11 @@ def self_knowledge():
     # operator's daily command) never carried it, so the terminal could not say
     # WHAT the harness keeps failing at. Add a COMPACT `failures` block — the
     # register's corpus size, the top 5 rows and the capped human lines.
-    # ROUTE-ONLY: the agent's `self.info` (`_self`, action=info) is untouched, so
+    # ROUTE-ONLY: the agent's `self.info` (`self_tool`, action=info) is untouched, so
     # the model's context is NOT bloated (the register is a diagnostic, not prompt
     # material).
     try:
-        rep = _tmod._self({"action": "failures"}, None)
+        rep = _tmod.self_tool({"action": "failures"}, None)
         reg = rep.get("failures") or {}
         rows = reg.get("issues") or []
         info["failures"] = {
@@ -4654,8 +4654,8 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
     the context engine is unavailable (plain fallback).
     """
     if tool_ctx is None:
-        tool_ctx = _server()._tool_context()
-    sys = _server()._system_prompt(sess, tool_ctx, model=model)
+        tool_ctx = _server().chat_tool_context()
+    sys = _server().chat_system_prompt(sess, tool_ctx, model=model)
     eff_message = apply_skill_slash(message)
     if autonomous:
         eff_message = (
@@ -6463,7 +6463,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # if the tool registry is unavailable.
     # JAG-70/JAG-100: one shared assembler builds the EXACT prompt sent here and
     # measured by the context indicator, so the number cannot drift from reality.
-    tool_ctx = _server()._tool_context()
+    tool_ctx = _server().chat_tool_context()
     # Round 166 (arXiv:2611.24324): a cheap first stage. The prompt is assembled
     # for the model that will actually serve the turn, so the small model's own
     # context budget is the one that applies. Disabled unless config/cascade.yaml
@@ -7369,7 +7369,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _budget = None
             try:
                 from longrun.model import rllm as _rllm
-                _budget = _rllm._max_tokens()
+                _budget = _rllm.completion_max_tokens()
             except Exception:  # noqa: BLE001 — the message must never break the turn
                 _budget = None
             _think_chars = len(str(think or ""))

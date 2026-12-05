@@ -215,9 +215,9 @@ def _setting_reason(field: dict, value) -> str:
         if not isinstance(value, list) or not all(isinstance(x, dict) for x in value):
             return "must be a list of rows"
     try:
-        settings._coerce(field, value)
+        settings.coerce(field, value)
     except ValueError as exc:
-        # `_coerce` names the field and the bound it broke ("auto trigger (%) must be
+        # `coerce` names the field and the bound it broke ("auto trigger (%) must be
         # <= 100"); drop the leading label because the caller adds it once.
         text = str(exc)
         label = str(field.get("label") or field.get("path") or "")
@@ -697,7 +697,7 @@ def _structured_setting_issues(config_issues: list[dict]) -> list[dict]:
     routing_path = os.path.join(REPO_ROOT, "config", "routing.yaml")
     routing_ready = os.path.isfile(routing_path) and "routing.yaml" not in invalid_files
     try:
-        sections = (settings._sections() if routing_ready else
+        sections = (settings.sections() if routing_ready else
                     [section for section in settings.SECTIONS if section.get("id") != "routing"])
     except Exception:  # noqa: BLE001 — malformed routing must not hide other setting issues
         sections = [section for section in settings.SECTIONS if section.get("id") != "routing"]
@@ -713,9 +713,9 @@ def _structured_setting_issues(config_issues: list[dict]) -> list[dict]:
         if not os.path.isfile(path):
             continue
         try:
-            effective = settings._effective(filename)
+            effective = settings.effective(filename)
             values = {
-                field["path"]: settings._get(effective, field["path"])
+                field["path"]: settings.get_path(effective, field["path"])
                 for field in (section.get("fields") or [])
                 if field.get("path")
             }

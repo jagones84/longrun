@@ -39,19 +39,19 @@ from longrun.tools import tools as T  # noqa: E402
 SID = "sess-v613-probe"
 SJ.create(SID, "probe goal", [{"label": "a"}, {"label": "b", "deps": ["a"]}])
 
-r = T._self({"action": "sj", "session": SID}, SID)
+r = T.self_tool({"action": "sj", "session": SID}, SID)
 check("T1 self sj renders the live ledger (not a stub)",
       r.get("ok") and r["sj"]["jobs"][0]["id"] == "SJ1"
       and [s["id"] for s in r["sj"]["jobs"][0]["subjobs"]] == ["SJ1.1", "SJ1.2"],
       r.get("sj"))
-r1 = T._self({"action": "sj", "session": SID, "job": "SJ1"}, SID)
+r1 = T.self_tool({"action": "sj", "session": SID, "job": "SJ1"}, SID)
 check("T2 self sj filters to one job",
       r1.get("ok") and len(r1["sj"]["jobs"]) == 1, "")
 for alias in ("session-jobs", "sessionjobs", "subjobs"):
-    ra = T._self({"action": alias, "session": SID}, SID)
+    ra = T.self_tool({"action": alias, "session": SID}, SID)
     check("T3 alias %r reaches the same ledger" % alias,
           ra.get("ok") and ra["sj"]["jobs"][0]["id"] == "SJ1", "")
-r9 = T._self({"action": "sj", "session": SID, "job": "SJ99"}, SID)
+r9 = T.self_tool({"action": "sj", "session": SID, "job": "SJ99"}, SID)
 check("T4 unknown SJ id falls back to latest open (never a traceback)",
       r9.get("ok") and len(r9["sj"]["jobs"]) == 1 and r9["sj"]["jobs"][0]["id"] == "SJ1", "")
 check("T5 SJ payload is self-describing and carries no team-job keys",
@@ -75,7 +75,7 @@ check("T5b a dynamic self action ships its own payload + the repo path, not the 
       and "self.info" in (r.get("hint") or ""), sorted(r.keys()))
 check("T5c action=info still carries the full report (the ONE copy)",
       {"repo_path", "config", "docs", "service", "skills", "namespaces", "mcp"}
-      <= set(T._self({"action": "info"}, SID).keys()), "")
+      <= set(T.self_tool({"action": "info"}, SID).keys()), "")
 
 # ---- T5d/T5e. self.trace reports what the HARNESS did, not the model ---------
 # The survey this comes from (Awesome-Agent-Harness, ETCSLV) rates nearly every system
@@ -90,14 +90,14 @@ ST.append_message(_ts, "assistant", "R1A")
 ST.append_message(_ts, "user", "[harness] CONTINUE — your TASK LIST still has 2 open step(s)")
 ST.append_message(_ts, "assistant", "R1A")
 ST.append_message(_ts, "assistant", "[tool] exit=1 ok=False backend=host sandboxed=False")
-_tr = (T._self({"action": "trace", "session": _TS}, _TS) or {}).get("trace") or {}
+_tr = (T.self_tool({"action": "trace", "session": _TS}, _TS) or {}).get("trace") or {}
 check("T5d self.trace counts the gates the harness fired and spots the repeated answer",
       _tr.get("gates", {}).get("continue") == 1
       and len(_tr.get("repeated_answers") or []) == 1
       and _tr.get("tool_calls_reported_failed") == 1
       and _tr.get("gate_source") == "messages", _tr)
 check("T5e an empty/unknown session is a clean error, never a traceback",
-      (T._self({"action": "trace", "session": "nope-nope"}, "nope-nope") or {})
+      (T.self_tool({"action": "trace", "session": "nope-nope"}, "nope-nope") or {})
       .get("trace", {}).get("ok") is False)
 
 s = T._sessions({"action": "send"}, SID)

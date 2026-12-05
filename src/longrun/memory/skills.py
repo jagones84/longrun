@@ -109,7 +109,7 @@ def verify_skill_digests(baseline, live=None):
     return {"ok": ok, "changed": changed, "new": new, "gone": gone}
 
 
-def _local_dir():
+def local_dir():
     """Directory of user-uploaded skills (gitignored)."""
     return os.environ.get("LONGRUN_SKILLS_LOCAL_DIR") or \
         os.path.join(SKILLS_DIR, LOCAL_CATEGORY)
@@ -212,7 +212,7 @@ def _skills_sig():
     return tuple(parts)
 
 
-def _parse_skill_md(text, fallback_name):
+def parse_skill_md(text, fallback_name):
     """Extract (title, description) from a SKILL.md (YAML frontmatter or headings)."""
     title, desc = fallback_name, ""
     body = text
@@ -263,7 +263,7 @@ def list_skills(reload=False):
                         text = raw.decode("utf-8", errors="replace")[:8192]
                     except OSError:
                         continue
-                    title, desc = _parse_skill_md(text, name)
+                    title, desc = parse_skill_md(text, name)
                     bodies[sp] = text.lower()
                     skills.append({"name": name, "category": cat,
                                    "path": os.path.relpath(sp, REPO),
@@ -286,7 +286,7 @@ def list_skills(reload=False):
                     text = raw.decode("utf-8", errors="replace")[:8192]
                 except OSError:
                     continue
-                title, desc = _parse_skill_md(text, name)
+                title, desc = parse_skill_md(text, name)
                 try:
                     rel_p = os.path.relpath(sp, REPO)
                 except ValueError:
@@ -622,7 +622,7 @@ def install_skill_dir(src_dir, dest_dir):
 
 
 def install_zip(data, name=None, overwrite=False):
-    """Extract a skill zip into _local_dir()/<name>. Returns {ok,...} or {error}."""
+    """Extract a skill zip into local_dir()/<name>. Returns {ok,...} or {error}."""
     if not data:
         return {"error": "empty zip body"}
     if len(data) > _max_zip():
@@ -648,7 +648,7 @@ def install_zip(data, name=None, overwrite=False):
             only = next(iter(tops))
             if only not in raw_names:  # compare only as a directory prefix
                 strip = only
-        local = _local_dir()
+        local = local_dir()
         os.makedirs(local, exist_ok=True)
         stage = tempfile.mkdtemp(prefix=".install-", dir=local)
         try:
@@ -709,7 +709,7 @@ def install_zip(data, name=None, overwrite=False):
 def is_local(name):
     """True if a user-uploaded skill with this name exists."""
     safe = _safe_name(name)
-    return bool(safe) and os.path.isdir(os.path.join(_local_dir(), safe))
+    return bool(safe) and os.path.isdir(os.path.join(local_dir(), safe))
 
 
 def remove(name):
@@ -717,7 +717,7 @@ def remove(name):
     safe = _safe_name(name)
     if not safe:
         return {"error": "invalid name: %r" % name}
-    target = os.path.join(_local_dir(), safe)
+    target = os.path.join(local_dir(), safe)
     if not os.path.isdir(target):
         return {"error": "local skill not found: %s" % safe}
     shutil.rmtree(target)
