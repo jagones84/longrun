@@ -59,6 +59,12 @@ trash/
 # the root on purpose, so a nested `.patch_*.py` that IS a fixture stays trackable.
 /.patch_*.py
 
+# Root-level agent probes (`.agent-<topic>.py`): a throwaway script that measures
+# ONE function of this checkout, used once and never part of the product. An
+# anchored pattern so a nested fixture with the same shape stays trackable.
+# `.agent-measure.py` reached a commit by accident (`c28f143f`).
+/.agent-*.py
+
 # Agent-produced audit/test deliverables (`reports/…`) are the output of ONE run,
 # exactly like `trash/` — never a shipped artifact. `88f774c` tracked four such
 # files by accident; v787 removed them from the index and they stay on disk only
