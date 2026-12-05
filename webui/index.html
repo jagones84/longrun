@@ -11160,7 +11160,12 @@ function _orgRankMap() {
 /* Every rail row uses its own `/api/sessions` snapshot. The selected chat has a
    separate live meter in the composer; mixing that value into the active rail row
    made the same row jump between the live estimate and its last-turn snapshot as
-   focus changed. Rows without a measurement render nothing, never a fake 0%. */
+   focus changed. Rows without a measurement render nothing, never a fake 0%.
+   2026-12-05 (operator: *"nell'estpanel il context è diverso da quello che vedo
+   nella barra circolare del context saturation della message box"*): the ACTIVE row
+   is the exception — it is the SAME chat the composer meters, so it carries the
+   composer's LIVE number (`_ctxPct` from /api/context) instead of the row's
+   snapshot. One chat, one number, everywhere. */
 let _ctxPct = null;
 /* ONE ring geometry for every saturation circle in the app (the rail row's pill and the
    composer's `#cmpCtx`): a track + a fill whose dash offset is the UNUSED fraction.
@@ -11171,6 +11176,14 @@ function _ringCircles(attr, pct) {
     + '<circle class="mfill"' + (attr || "") + ' cx="18" cy="18" r="15.9155" style="stroke-dashoffset:' + off + '"></circle>';
 }
 function _ctxRingHtml(s) {
+  // 2026-12-05: the ACTIVE row is the chat the composer meters — it shows the SAME
+  // live number (`_ctxPct`, /api/context) the composer ring shows, so the left panel
+  // and the message box can never disagree about the selected chat. Every OTHER row
+  // keeps its own /api/sessions snapshot (a stale live value from a row the operator
+  // merely hovered was the JAG-431 defect this comment replaced).
+  if (s.id === sessionId && _ctxPct != null && isFinite(Number(_ctxPct))) {
+    s = { ...s, ctx_pct: _ctxPct };
+  }
   const _n = Number(s.ctx_pct);
   const pct = (s.ctx_pct == null || !isFinite(_n)) ? null : _n;
   if (pct == null) return "";
@@ -11209,7 +11222,19 @@ function _setCmpRing(pct) {
 function _repaintCtx() {
   // The LH rail is a per-session snapshot; only the composer's ring follows this
   // focused chat's live `/api/context` value.
+  // 2026-12-05: EXCEPT the active row — it is the same chat, so it shows the same
+  // live number. `_ctxRingHtml` paints the row ONCE per rail render; the live poll
+  // runs every ~5 s, so the active row's ring is repainted here, in place, without
+  // rebuilding the whole rail (a full loadSessions() per poll would thrash it).
   _setCmpRing(_ctxPct);
+  const _row = document.querySelector('.sess[data-sid="' + CSS.escape(sessionId || "") + '"]');
+  if (_row && _ctxPct != null && isFinite(Number(_ctxPct))) {
+    const _pill = _row.querySelector(".sess-ctx");
+    const _d = _ctxDisplay || {};
+    if (_pill) _pill.outerHTML = _ctxRingHtml({ id: sessionId, ctx_pct: _ctxPct,
+                                                 ctx_tokens: _d.tokens,
+                                                 ctx_budget: _d.budget });
+  }
 }
 /* 2026-11-20 (operator): click the composer context ring → a MINIMAL popover (the numbers
    the meter already carries) + the `compact` action. Reuses `compactNow()` (the ONE
