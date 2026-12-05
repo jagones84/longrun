@@ -2798,6 +2798,125 @@
   @media (prefers-reduced-motion: reduce) { .gitsc .gitbusyring { animation: none; } }
   /* The comparison itself: its two tips, then one row per differing file. */
   .gitsc .gitcmp-arrow { color: var(--acc); font-size: 11px; }
+  /* 2026-12-06 — GitLens' "Reviewing Comparison" as a MODE of the panel: header
+     (base..tip, progress, findings), reading controls, a checklist grouped by
+     commit, viewed/excluded marks, the findings pane and the instructions row. */
+  .gitsc .gitrv { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .gitsc .gitrv-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    border: 1px solid var(--line-2); border-radius: 8px; background: var(--hover);
+    min-width: 0; box-sizing: border-box; }
+  .gitsc .gitrv-back { flex: 0 0 auto; }
+  .gitsc .gitrv-titles { min-width: 0; display: flex; flex-direction: column; }
+  .gitsc .gitrv-title { font-size: 12px; font-weight: 600; color: var(--txt);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gitsc .gitrv-scope { display: flex; align-items: center; gap: 3px;
+    font-family: var(--mono); font-size: 10.5px; color: var(--dim); min-width: 0; }
+  .gitsc .gitrv-sha { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    max-width: 12ch; }
+  .gitsc .gitrv-dots { color: var(--muted); }
+  .gitsc .gitrv-prog, .gitsc .gitrv-open { font-size: 10.5px; white-space: nowrap;
+    color: var(--muted); }
+  .gitsc .gitrv-prog { font-weight: 600; color: var(--txt); }
+  .gitsc .gitrv-read { display: flex; align-items: center; gap: 5px; padding: 3px 6px;
+    border-radius: 7px; background: var(--hover); position: sticky; top: 0; z-index: 2;
+    min-width: 0; }
+  .gitsc .gitrv-read-n { font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+  .gitsc .gitrv-read-p { font-family: var(--mono); font-size: 10.5px; color: var(--dim);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .gitsc .gitrv-next { color: var(--acc); border-color: var(--acc); white-space: nowrap; }
+  .gitsc .gitrv-done { border: 1px solid var(--ok); border-radius: 8px; padding: 6px 8px;
+    display: flex; flex-direction: column; gap: 3px; }
+  .gitsc .gitrv-done-h { font-size: 12px; font-weight: 600; color: var(--ok); }
+  .gitsc .gitrv-done-s { font-size: 11px; color: var(--muted); }
+  .gitsc .gitrv-done-a { display: flex; gap: 6px; flex-wrap: wrap; }
+  .gitsc .gitrv-sec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .gitsc .gitrv-sec-h { display: flex; align-items: center; gap: 6px; font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .gitsc .gitrv-sec-h button { text-transform: none; letter-spacing: 0; }
+  .gitsc .gitrv-sec-n { text-transform: none; letter-spacing: 0; color: var(--dim); }
+  .gitsc .gitrv-commit { border: 1px solid var(--line); border-radius: 7px;
+    overflow: hidden; min-width: 0; }
+  .gitsc .gitrv-ch { display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    cursor: pointer; background: var(--hover); list-style: none; min-width: 0; }
+  .gitsc .gitrv-ch::-webkit-details-marker { display: none; }
+  .gitsc .gitrv-chev { color: var(--muted); font-size: 9px; flex: 0 0 auto; }
+  .gitsc .gitrv-commit:not([open]) .gitrv-chev { transform: rotate(-90deg); }
+  .gitsc .gitrv-subj { font-size: 11.5px; font-weight: 600; color: var(--txt);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .gitsc .gitrv-meta { font-family: var(--mono); font-size: 10px; color: var(--dim);
+    white-space: nowrap; flex: 0 0 auto; }
+  .gitsc .gitrv-gbtn { flex: 0 0 auto; opacity: .65; }
+  .gitsc .gitrv-ch:hover .gitrv-gbtn { opacity: 1; }
+  .gitsc .gitrv-body { font-size: 11px; color: var(--muted); padding: 4px 8px;
+    white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid var(--line-2); }
+  .gitsc .gitrv-files { display: flex; flex-direction: column; min-width: 0; }
+  .gitsc .gitrv-f { display: flex; align-items: center; gap: 5px; padding: 3px 6px;
+    min-height: 24px; border-radius: 5px; cursor: pointer; min-width: 0;
+    box-sizing: border-box; flex-wrap: wrap; row-gap: 1px; }
+  .gitsc .gitrv-f:hover { background: var(--hover); }
+  .gitsc .gitrv-f.viewed { opacity: .6; }
+  .gitsc .gitrv-f.viewed .gitrv-name { text-decoration: line-through; }
+  .gitsc .gitrv-f.excluded { opacity: .42; }
+  .gitsc .gitrv-cb { flex: 0 0 auto; width: 13px; height: 13px; margin: 0;
+    accent-color: var(--acc); }
+  .gitsc .gitrv-name { font-size: 11.5px; color: var(--txt); overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+  .gitsc .gitrv-dir { font-size: 10px; color: var(--muted); overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto;
+    max-width: 45%; }
+  .gitsc .gitrv-f .gitstat { margin-left: auto; }
+  .gitsc .gitrv-fn { font-size: 9.5px; color: #f0b429; border: 1px solid #f0b429;
+    border-radius: 4px; padding: 0 4px; white-space: nowrap; flex: 0 0 auto; }
+  .gitsc .gitrv-ex { flex: 0 0 auto; opacity: .45; }
+  .gitsc .gitrv-f:hover .gitrv-ex { opacity: 1; }
+  .gitsc .gitrv-fw { display: flex; flex-direction: column; min-width: 0; }
+  .gitsc .gitrv-note { font-size: 10.5px; color: var(--muted); padding: 0 8px 3px 28px;
+    overflow-wrap: anywhere; }
+  .gitsc .gitrv-plan { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .gitsc .gitrv-plan-h { display: flex; align-items: center; gap: 6px; }
+  .gitsc .gitrv-plan-t { font-size: 11px; font-weight: 600; }
+  .gitsc .gitrv-pgroup { border: 1px solid var(--line); border-radius: 7px;
+    overflow: hidden; min-width: 0; }
+  .gitsc .gitrv-pg-h { display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    background: var(--hover); min-width: 0; }
+  .gitsc .gitrv-pg-n { width: 16px; height: 16px; border-radius: 50%; text-align: center;
+    font-size: 9.5px; line-height: 16px; background: var(--acc); color: var(--bg);
+    flex: 0 0 auto; }
+  .gitsc .gitrv-pg-t { font-size: 11.5px; font-weight: 600; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .gitsc .gitrv-pg-c { font-size: 10px; color: var(--dim); white-space: nowrap;
+    flex: 0 0 auto; }
+  .gitsc .gitrv-pg-s { font-size: 11px; color: var(--muted); padding: 3px 8px;
+    overflow-wrap: anywhere; }
+  .gitsc .gitrv-findings { border: 1px solid var(--line); border-radius: 7px;
+    min-width: 0; }
+  .gitsc .gitrv-fh { display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    cursor: pointer; background: var(--hover); list-style: none; }
+  .gitsc .gitrv-fh::-webkit-details-marker { display: none; }
+  .gitsc .gitrv-fh-t { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em;
+    font-weight: 600; }
+  .gitsc .gitrv-fh-n { font-size: 10.5px; color: var(--muted); }
+  .gitsc .gitrv-addr { color: var(--acc); border-color: var(--acc); }
+  .gitsc .gitrv-facts { display: flex; align-items: center; gap: 4px; padding: 3px 6px; }
+  .gitsc .gitrv-run { display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    padding: 4px 6px; border: 1px solid var(--line-2); border-radius: 8px;
+    background: var(--hover); }
+  .gitsc .gitrv-run .gitrev-instr { flex: 1 1 140px; }
+  @media (max-width: 640px) {
+    /* The rail is narrow even in a drawer: the header keeps its name on line 1, the
+       progress on line 2, never a 300px nowrap row that pushes the panel sideways. */
+    .gitsc .gitrv-head { flex-wrap: wrap; row-gap: 2px; }
+    .gitsc .gitrv-titles { flex: 1 1 calc(100% - 30px); order: 1; }
+    .gitsc .gitrv-prog { order: 2; margin-left: 28px; }
+    .gitsc .gitrv-open { order: 3; }
+    .gitsc .gitrv-read { flex-wrap: wrap; row-gap: 2px; }
+    .gitsc .gitrv-read-p { flex: 1 1 100%; order: 3; padding-left: 2px; }
+    .gitsc .gitrv-meta { display: none; }
+    .gitsc .gitrv-ch { flex-wrap: wrap; row-gap: 1px; }
+    .gitsc .gitrv-subj { flex: 1 1 100%; order: 2; white-space: normal; }
+    .gitsc .gitrv-dir { flex: 1 1 100%; order: 3; padding-left: 42px; }
+    .gitsc .gitrv-note { padding-left: 28px; }
+  }
   /* A commit row opens its files NESTED under it (one level of indentation). */
   .gitsc .gitgchev { width: 9px; font-size: 9px; color: var(--muted); flex: 0 0 auto; }
   .gitsc .gitcfiles { margin: 0 0 4px 18px; padding-left: 8px;
@@ -25562,6 +25681,12 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                     cmp: "", compare: null,
                     msel: [], mAnchor: "", review: null, rfHidden: {},
                     revBusy: false, revInstr: "",
+                    // 2026-12-06 (GitLens' "Reviewing Comparison"): the review is a
+                    // MODE of the panel, with a checklist grouped by commit, viewed /
+                    // excluded marks and an Orient reading plan. `viewed` and
+                    // `excluded` are keyed by path and persisted per repo+range.
+                    reviewView: false, viewed: {}, excluded: {}, plan: null,
+                    orientBusy: false, readPath: "",
                     at: 0, open: (() => {
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
@@ -25635,6 +25760,8 @@ function _gitForget() {
   GIT_STATE.cmp = ""; GIT_STATE.compare = null;
   GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; GIT_STATE.review = null;
   GIT_STATE.rfHidden = {}; GIT_STATE.revBusy = false; GIT_STATE.revInstr = "";
+  GIT_STATE.reviewView = false; GIT_STATE.viewed = {}; GIT_STATE.excluded = {};
+  GIT_STATE.plan = null; GIT_STATE.orientBusy = false; GIT_STATE.readPath = "";
 }
 /* A WORKSPACE change invalidates the session's own choice too: those paths belong to the
    old folder. The next load starts from the workspace's own repository (repos[0]). */
@@ -25799,6 +25926,80 @@ function _gitSelClick(sha, repo, ev) {
   // anchor, so a following shift-click ranges from here.
   GIT_STATE.mAnchor = sha;
 }
+/* ── the review session (GitLens' "Reviewing Comparison") ─────────────────────
+   2026-12-06 (operator, GitLens screenshot: *"has also orientation button in
+   review … can you implement in longrun?"*). The review is no longer a section
+   at the bottom of the panel: it is a MODE that takes the panel over, with the
+   header (`base..tip`, progress, findings), the diff reading controls, a
+   checklist grouped by COMMIT, viewed/excluded marks, the findings pane and the
+   instructions row (Review Diff / Orient / Review in Repo). */
+function _gitReviewKey(rv) {
+  const s = (rv && rv.scope) || {};
+  return "sf_git_rev:" + ((rv && rv.repo) || _gitRepo()) + ":" + (s.range || s.tip || "");
+}
+function _gitReviewRestore(rv) {
+  GIT_STATE.viewed = {}; GIT_STATE.excluded = {};
+  try {
+    const o = JSON.parse(localStorage.getItem(_gitReviewKey(rv)) || "{}") || {};
+    if (o && typeof o.viewed === "object" && o.viewed) GIT_STATE.viewed = o.viewed;
+    if (o && typeof o.excluded === "object" && o.excluded) GIT_STATE.excluded = o.excluded;
+  } catch (e) {}
+}
+function _gitReviewPersist(rv) {
+  if (!rv) return;
+  try {
+    localStorage.setItem(_gitReviewKey(rv), JSON.stringify(
+      { viewed: GIT_STATE.viewed || {}, excluded: GIT_STATE.excluded || {} }));
+  } catch (e) {}
+}
+/* Every (commit, file) pair, newest commit first — the checklist's own order. A
+   path CAN repeat here (two commits touched it); `viewed` is per PATH, so reading
+   the file once checks it everywhere, like GitLens. */
+function _gitReviewItems(rv) {
+  const out = [];
+  ((rv && rv.commits) || []).forEach(c => {
+    ((c && c.files) || []).forEach(f => {
+      out.push(Object.assign({}, f, { commit: c.sha || "", short: c.short || "",
+                                       subject: c.subject || "" }));
+    });
+  });
+  return out;
+}
+/* The reading order: the Orient plan when one is loaded, else commit order. ONE
+   row per path — the diff is the unit a reader opens. */
+function _gitReviewOrder(rv) {
+  const items = _gitReviewItems(rv), byPath = {}, order = [], seen = {};
+  items.forEach(f => { if (!byPath[f.path]) byPath[f.path] = f; });
+  const plan = GIT_STATE.plan;
+  if (plan && (plan.groups || []).length) {
+    plan.groups.forEach(g => (g.files || []).forEach(x => {
+      const f = byPath[x.path];
+      if (f && !seen[x.path]) {
+        seen[x.path] = 1;
+        order.push(Object.assign({}, f, { note: x.note || "", planGroup: g.name || "" }));
+      }
+    }));
+    (plan.unplaced || []).forEach(p => {
+      const f = byPath[p];
+      if (f && !seen[p]) { seen[p] = 1; order.push(f); }
+    });
+  }
+  items.forEach(f => { if (!seen[f.path]) { seen[f.path] = 1; order.push(f); } });
+  return order;
+}
+function _gitReviewCounts(rv) {
+  const excluded = GIT_STATE.excluded || {}, viewed = GIT_STATE.viewed || {};
+  const seen = {};
+  let total = 0, done = 0;
+  _gitReviewOrder(rv).forEach(f => {
+    if (seen[f.path] || excluded[f.path]) return;
+    seen[f.path] = 1; total += 1;
+    if (viewed[f.path]) done += 1;
+  });
+  const vis = _gitVisibleFindings(rv || {});
+  return { total: total, done: done, open: vis.length,
+           dismissed: ((rv && rv.findings) || []).length - vis.length };
+}
 async function gitReviewSelection(repo) {
   repo = repo || _gitRepo();
   const shas = _gitMsel();
@@ -25809,9 +26010,152 @@ async function gitReviewSelection(repo) {
   if (!d || d.ok === false) { toast((d && d.error) || "cannot review this selection"); return; }
   GIT_STATE.review = d;
   GIT_STATE.rfHidden = {};
+  GIT_STATE.reviewView = true;
+  GIT_STATE.plan = null;
+  GIT_STATE.readPath = "";
+  _gitReviewRestore(d);
   GIT_STATE.open["review"] = true;
   _gitRender();
-  toast((d.findings || []).length + " finding(s) in " + (d.scope || {}).range);
+  const n = _gitReviewCounts(d);
+  toast((d.findings || []).length + " finding(s) in " + (d.scope || {}).range
+        + " · " + n.total + " file(s) to read");
+}
+/* GitLens' "Orient": ONE model call that plans the READING ORDER (groups by
+   concern + a note per file). It is not a layout toggle — it reorders the SAME
+   checklist and leaves viewed marks, exclusions and findings alone. */
+async function gitReviewOrient(repo) {
+  const rv = GIT_STATE.review;
+  if (!rv) { toast("start a review first"); return; }
+  if (GIT_STATE.orientBusy) return;
+  const shas = (rv.commits || []).map(c => c.sha).filter(Boolean);
+  if (!shas.length) { toast("start a review first"); return; }
+  GIT_STATE.orientBusy = true;
+  _gitRender();
+  let d = null;
+  try {
+    d = await api("POST", "/api/git/review", _gitBody(
+      { shas: shas, mode: "orient", instructions: GIT_STATE.revInstr || "" },
+      rv.repo || repo));
+  } catch (e) { d = { ok: false, error: "the Orient request failed" }; }
+  GIT_STATE.orientBusy = false;
+  if (!d || d.ok === false) {
+    toast((d && d.error) || "cannot plan the reading order"); _gitRender(); return;
+  }
+  if (d.ai_error || !(d.groups || []).length) {
+    GIT_STATE.plan = null;
+    toast("Orient: " + (d.ai_error || "no reading plan"), "warn");
+  } else {
+    GIT_STATE.plan = d;
+    const placed = (d.groups || []).reduce((n, g) => n + ((g.files || []).length), 0);
+    toast("reading plan: " + d.groups.length + " group(s) · " + placed + " file(s) placed");
+  }
+  _gitRender();
+}
+/* GitLens' "Review in Repo": hand the CHANGE to the coding agent. Longrun's
+   channel is the composer (never an auto-send), so the brief lands there and the
+   operator presses Enter. */
+function gitReviewInRepo() {
+  const rv = GIT_STATE.review;
+  if (!rv) return;
+  const inp = $("inp");
+  if (!inp) { toast("open a chat, then hand the review to the agent", "warn"); return; }
+  const s = rv.scope || {}, sm = rv.summary || {};
+  const all = _gitReviewOrder(rv);
+  const brief = "Review this change in the repository, as a code reviewer.\n\n"
+    + "Repo: " + _short(rv.repo) + "\nRange: " + (s.range || "") + " ("
+    + (sm.commits || 0) + " commits, " + (sm.files || 0) + " files)\n"
+    + "Read the code, its callers and its tests, then report findings as CRITICAL / "
+    + "WARNING / SUGGESTION with file:line and a suggested fix. Do not change files yet.\n\n"
+    + "Files:\n"
+    + all.map(f => "- " + f.path + " ([" + (f.status || "M") + "] +" + (f.add || 0)
+      + "/-" + (f.del || 0) + ")").join("\n");
+  inp.value = (inp.value ? inp.value.replace(/\s+$/, "") + "\n\n" : "") + brief;
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+  inp.focus();
+  toast("the review brief is in the message box — press Enter to send it to the agent");
+}
+function _gitReviewExit() {
+  GIT_STATE.reviewView = false;
+  GIT_STATE.review = null;
+  GIT_STATE.plan = null;
+  GIT_STATE.readPath = "";
+  _gitRender();
+}
+function _gitReviewToggleView(path, on) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const seen = GIT_STATE.viewed || (GIT_STATE.viewed = {});
+  if (on) seen[path] = true; else delete seen[path];
+  _gitReviewPersist(rv);
+  _gitRender();
+}
+function _gitReviewToggleExclude(path) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const ex = GIT_STATE.excluded || (GIT_STATE.excluded = {});
+  if (ex[path]) delete ex[path]; else ex[path] = true;
+  _gitReviewPersist(rv);
+  _gitRender();
+}
+function _gitReviewGroupToggle(sha) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const c = (rv.commits || []).find(x => x.sha === sha);
+  const files = (c && c.files) || [];
+  if (!files.length) return;
+  const seen = GIT_STATE.viewed || (GIT_STATE.viewed = {});
+  const all = files.every(f => seen[f.path]);
+  files.forEach(f => { if (all) delete seen[f.path]; else seen[f.path] = true; });
+  _gitReviewPersist(rv);
+  _gitRender();
+}
+function _gitReviewMarkAll(on) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const seen = GIT_STATE.viewed || (GIT_STATE.viewed = {});
+  _gitReviewOrder(rv).forEach(f => {
+    if ((GIT_STATE.excluded || {})[f.path]) return;
+    if (on) seen[f.path] = true; else delete seen[f.path];
+  });
+  _gitReviewPersist(rv);
+  _gitRender();
+}
+function _gitReviewOpen(path, sha) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  GIT_STATE.readPath = path;
+  _gitRender();
+  const s = rv.scope || {};
+  if (rv.linear && s.base) {
+    gitShowDiff(path, false, undefined, rv.repo || _gitRepo(), s.base, s.tip);
+  } else {
+    gitShowDiff(path, false, sha || undefined, rv.repo || _gitRepo());
+  }
+}
+/* Previous / Next / "Mark Viewed & Next" — Next lands on the nearest file not
+   viewed yet, then continues in list order (GitLens' own rule). */
+function _gitReviewNav(step) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const order = _gitReviewOrder(rv).filter(f => !(GIT_STATE.excluded || {})[f.path]);
+  if (!order.length) return;
+  let i = order.findIndex(f => f.path === GIT_STATE.readPath);
+  if (i < 0) i = 0;
+  if (step === "viewnext") {
+    GIT_STATE.viewed = GIT_STATE.viewed || {};
+    GIT_STATE.viewed[order[i].path] = true;
+    _gitReviewPersist(rv);
+    let n = -1;
+    for (let k = 1; k <= order.length; k++) {
+      const j = (i + k) % order.length;
+      if (!(GIT_STATE.viewed || {})[order[j].path]) { n = j; break; }
+    }
+    i = n >= 0 ? n : (i + 1) % order.length;
+  } else {
+    i = (i + Number(step) + order.length) % order.length;
+  }
+  _gitReviewOpen(order[i].path, order[i].commit);
+}
+function _gitReviewSummary(rv) {
+  const c = _gitReviewCounts(rv), s = rv.scope || {};
+  return "Review " + (s.range || "") + " — " + c.done + "/" + c.total
+    + " files viewed · " + c.open + " finding(s) open"
+    + (c.dismissed ? " · " + c.dismissed + " dismissed" : "") + "\n"
+    + _gitReviewBrief(rv, _gitVisibleFindings(rv), false);
 }
 /* The LLM-guided review — GitLens' "Review Diff" over the SAME selection. It POSTs
    to /api/git/review, which runs the rule engine first (free, instant) and then ONE
@@ -25835,6 +26179,8 @@ async function gitReviewAI(repo) {
   if (!d || d.ok === false) { toast((d && d.error) || "cannot run the AI review"); _gitRender(); return; }
   GIT_STATE.review = d;
   GIT_STATE.rfHidden = {};
+  GIT_STATE.reviewView = true;
+  _gitReviewRestore(d);
   GIT_STATE.open["review"] = true;
   _gitRender();
   if (d.ai_error) toast("AI review: " + d.ai_error, "warn");
@@ -26036,6 +26382,228 @@ function _gitReviewHtml(rv) {
   }
   return html + "</div>";
 }
+/* ── the GitLens-shaped review view (right panel) ──────────────────────────────
+   2026-12-06. The checklist is grouped by COMMIT (subject + description + its
+   files); each file has a viewed checkbox, an exclusion, its change counts and a
+   finding badge. The Orient plan, when present, REPLACES the commit groups with
+   ordered reading groups and per-file notes. */
+function _gitReviewFileRow(rv, f) {
+  const p = String(f.path || ""), i = p.lastIndexOf("/");
+  const base = i >= 0 ? p.slice(i + 1) : p, dir = i >= 0 ? p.slice(0, i) : "";
+  const viewed = !!(GIT_STATE.viewed || {})[p];
+  const excluded = !!(GIT_STATE.excluded || {})[p];
+  const n = f.findings || 0;
+  const row = '<div class="gitrv-f' + (viewed ? " viewed" : "") + (excluded ? " excluded" : "")
+    + '" data-gitv-row="1" data-gitv-path="' + _attr(p) + '" data-gitv-sha="' + _attr(f.commit || "")
+    + '" role="button" tabindex="0" aria-label="' + _attr("open the diff of " + p) + '">'
+    + '<input type="checkbox" class="gitrv-cb" data-gitv-view="' + _attr(p) + '"'
+    + (viewed ? " checked" : "")
+    + ' aria-label="' + _attr("mark " + p + " viewed") + '">'
+    + _gitChip(f.status || "M")
+    + '<span class="gitrv-name" title="' + _attr(p) + '">' + esc(base) + "</span>"
+    + (dir ? '<span class="gitrv-dir">' + esc(dir) + "</span>" : "")
+    + (n ? '<span class="gitrv-fn" title="' + _attr(n + " finding(s) in this file") + '">⚑ '
+      + n + "</span>" : "")
+    + (f.binary ? '<span class="gitstat">binary</span>'
+      : '<span class="gitstat"><span class="a">+' + (f.add || 0) + '</span> <span class="d">−'
+        + (f.del || 0) + "</span></span>")
+    + '<button class="ghost gita gitrv-ex" data-gitv-exclude="' + _attr(p) + '"'
+    + ' aria-label="' + _attr((excluded ? "include " : "exclude from review ") + p) + '"'
+    + ' title="' + _attr(excluded ? "include in the review" : "exclude from the review") + '">'
+    + (excluded ? "↺" : "⊘") + "</button>"
+    + "</div>";
+  return f.note ? '<div class="gitrv-fw">' + row
+    + '<div class="gitrv-note">' + esc(f.note) + "</div></div>" : row;
+}
+function _gitReviewCommitHtml(rv, c) {
+  const files = c.files || [];
+  if (!files.length) return "";
+  const seen = GIT_STATE.viewed || {};
+  const all = files.every(f => seen[f.path]);
+  const when = c.ct ? _gitAbs(new Date(c.ct * 1000).toISOString()) : "";
+  const body = String(c.body || "").trim();
+  return '<details class="gitrv-commit" open>'
+    + '<summary class="gitrv-ch">'
+    + '<span class="gitrv-chev" aria-hidden="true">▾</span>'
+    + '<span class="gitrv-subj" title="' + _attr(c.subject || "") + '">'
+    + esc(c.subject || c.short || "") + "</span>"
+    + '<span class="u-f1"></span>'
+    + '<span class="gitrv-meta">' + esc(String(c.short || "").slice(0, 7))
+    + (when ? " · " + esc(when) : "") + " · " + files.length + " file"
+    + (files.length === 1 ? "" : "s") + "</span>"
+    + '<button class="ghost gita gitrv-gbtn" data-gitv-group-view="' + _attr(c.sha || "") + '"'
+    + ' aria-label="' + _attr(all ? "mark all as not viewed" : "mark all as viewed") + '"'
+    + ' title="' + _attr(all ? "mark every file in this commit as not viewed"
+      : "mark every file in this commit as viewed") + '">'
+    + (all ? "☑" : "☐") + "</button>"
+    + "</summary>"
+    + (body ? '<div class="gitrv-body">' + esc(body) + "</div>" : "")
+    + '<div class="gitrv-files">'
+    + files.map(f => _gitReviewFileRow(rv, Object.assign({ commit: c.sha }, f))).join("")
+    + "</div></details>";
+}
+function _gitReviewPlanHtml(rv) {
+  const plan = GIT_STATE.plan;
+  if (!plan) return "";
+  const byPath = {};
+  _gitReviewItems(rv).forEach(f => { if (!byPath[f.path]) byPath[f.path] = f; });
+  let html = '<div class="gitrv-plan">'
+    + '<div class="gitrv-plan-h"><span class="gitrv-plan-t">Reading plan</span>'
+    + (plan.model ? '<span class="gitrev-model" title="the model that planned this order">'
+      + esc(plan.model) + "</span>" : "")
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita" data-gitv-plan-dismiss="1"'
+    + ' aria-label="dismiss the reading plan" title="go back to the commit checklist">'
+    + "Dismiss Plan</button></div>";
+  if (plan.overview) html += '<div class="gitrev-ov">' + esc(plan.overview) + "</div>";
+  (plan.groups || []).forEach((g, gi) => {
+    const rows = (g.files || []).map(x => {
+      const f = byPath[x.path];
+      return f ? _gitReviewFileRow(rv, Object.assign({ note: x.note || "" }, f)) : "";
+    }).join("");
+    const nf = (g.files || []).length;
+    html += '<div class="gitrv-pgroup"><div class="gitrv-pg-h">'
+      + '<span class="gitrv-pg-n">' + (gi + 1) + "</span>"
+      + '<span class="gitrv-pg-t">' + esc(g.name || "Reading group") + "</span>"
+      + '<span class="u-f1"></span><span class="gitrv-pg-c">' + nf + " file"
+      + (nf === 1 ? "" : "s") + "</span></div>"
+      + (g.summary ? '<div class="gitrv-pg-s">' + esc(g.summary) + "</div>" : "")
+      + '<div class="gitrv-files">' + rows + "</div></div>";
+  });
+  const un = plan.unplaced || [];
+  if (un.length) {
+    html += '<div class="gitrv-pgroup"><div class="gitrv-pg-h">'
+      + '<span class="gitrv-pg-t">Not in the plan</span><span class="u-f1"></span>'
+      + '<span class="gitrv-pg-c">' + un.length + "</span></div>"
+      + '<div class="gitrv-files">'
+      + un.map(p => (byPath[p] ? _gitReviewFileRow(rv, byPath[p]) : "")).join("")
+      + "</div></div>";
+  }
+  return html + "</div>";
+}
+function _gitReviewViewHtml(rv) {
+  const s = rv.scope || {}, sm = rv.summary || {};
+  const counts = _gitReviewCounts(rv);
+  const order = _gitReviewOrder(rv);
+  const idx = order.findIndex(f => f.path === GIT_STATE.readPath);
+  const reading = idx >= 0 ? order[idx] : null;
+  const baseSh = s.base ? String(s.base).slice(0, 7) : "(root)";
+  const tipSh = s.tip ? String(s.tip).slice(0, 7) : "?";
+  let html = '<div class="gitrv"><div class="gitrv-head">'
+    + '<button class="ghost gita gitrv-back" data-git-review-exit="1"'
+    + ' aria-label="close the review and return to Source Control" title="close the review">←</button>'
+    + '<div class="gitrv-titles"><div class="gitrv-title">Reviewing Comparison</div>'
+    + '<div class="gitrv-scope" title="' + _attr((s.range || "") + " · "
+      + (sm.commits || 0) + " commits") + '">'
+    + '<span class="gitrv-sha">' + esc(baseSh) + '</span>'
+    + '<span class="gitrv-dots" aria-hidden="true">..</span>'
+    + '<span class="gitrv-sha">' + esc(tipSh) + "</span></div></div>"
+    + '<span class="u-f1"></span>'
+    + '<span class="gitrv-prog" id="gitvProg">' + counts.done + "/" + counts.total
+    + " viewed</span>"
+    + '<span class="gitrv-open" id="gitvOpen">' + counts.open + " finding"
+    + (counts.open === 1 ? "" : "s") + " open</span></div>";
+  if (reading) {
+    html += '<div class="gitrv-read" id="gitvRead">'
+      + '<span class="gitrv-read-n">Reading ' + (idx + 1) + " of " + order.length + "</span>"
+      + '<span class="gitrv-read-p" title="' + _attr(reading.path) + '">'
+      + esc(reading.path) + "</span><span class=\"u-f1\"></span>"
+      + '<button class="ghost gita" data-gitv-nav="-1" aria-label="previous file in the review"'
+      + ' title="previous file">←</button>'
+      + '<button class="ghost gita gitrv-next" data-gitv-nav="viewnext"'
+      + ' aria-label="mark this file viewed and go to the next" title="mark viewed &amp; next">'
+      + "✓ Mark Viewed &amp; Next</button>"
+      + '<button class="ghost gita" data-gitv-nav="1" aria-label="next file in the review"'
+      + ' title="next file">→</button></div>';
+  }
+  if (counts.total && counts.done === counts.total) {
+    html += '<div class="gitrv-done"><div class="gitrv-done-h">✓ Review complete</div>'
+      + '<div class="gitrv-done-s">' + counts.total + " files viewed"
+      + (counts.open ? " · " + counts.open + " finding" + (counts.open === 1 ? "" : "s")
+        + " open" : "")
+      + (counts.dismissed ? " · " + counts.dismissed + " dismissed" : "") + "</div>"
+      + '<div class="gitrv-done-a">'
+      + '<button class="ghost gita" data-gitv-copy-summary="1"'
+      + ' aria-label="copy the review summary" title="copy the review summary">'
+      + "⧉ Copy Summary</button>"
+      + (counts.open ? '<button class="ghost gita" data-git-review-address="1"'
+        + ' aria-label="address the remaining findings with the agent"'
+        + ' title="put the findings in the message box, for the agent">'
+        + "Address Remaining with Agent</button>" : "")
+      + "</div></div>";
+  }
+  html += '<div class="gitrv-sec"><div class="gitrv-sec-h">'
+    + '<span class="gitrv-sec-t">' + (GIT_STATE.plan ? "Reading plan" : "Checklist") + "</span>"
+    + '<span class="u-f1"></span>'
+    + '<span class="gitrv-sec-n" id="gitvCheck">' + counts.done + " of " + counts.total
+    + " viewed</span>"
+    + '<button class="ghost gita" data-gitv-all="1"'
+    + ' aria-label="mark every included file viewed or not viewed"'
+    + ' title="mark every included file viewed / not viewed">'
+    + (counts.total && counts.done === counts.total ? "Mark all as not viewed" : "Mark all as viewed")
+    + "</button></div>";
+  if (GIT_STATE.plan) html += _gitReviewPlanHtml(rv);
+  else {
+    const groups = (rv.commits || []).map(c => _gitReviewCommitHtml(rv, c)).join("");
+    html += groups || '<div class="remaining">no files to check in this range</div>';
+  }
+  html += "</div>";
+  const vis = _gitVisibleFindings(rv);
+  html += '<details class="gitrv-findings"' + (vis.length || counts.dismissed ? " open" : "") + ">"
+    + '<summary class="gitrv-fh"><span class="gitrv-fh-t">Findings</span>'
+    + '<span class="gitrv-fh-n">' + counts.open + " open"
+    + (counts.dismissed ? " · " + counts.dismissed + " dismissed" : "") + "</span>"
+    + "</summary>"
+    + '<div class="gitrv-facts">'
+    + (vis.length ? '<button class="ghost gita gitrv-addr" data-git-review-address="1"'
+      + ' aria-label="address all findings with the agent"'
+      + ' title="put every finding in the message box, for the agent">'
+      + "Address Findings with Agent</button>" : "")
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita" data-git-review-copy="1" aria-label="copy all findings"'
+    + ' title="copy all findings">⧉</button>'
+    + '<button class="ghost gita" data-git-review-save="1"'
+    + ' aria-label="save the findings to a file" title="save the findings to a Markdown file">'
+    + "⤓</button></div>";
+  if (rv.ai_error) html += '<div class="gitrev-err">AI pass: ' + esc(rv.ai_error) + "</div>";
+  if (!vis.length) {
+    html += '<div class="remaining">' + (counts.dismissed
+      ? "every finding is dismissed" : "no findings — the reviewed range looks clean") + "</div>";
+  } else {
+    const fg = rv.mode === "ai" ? _gitReviewGroups(rv, vis) : [{ name: "", findings: vis }];
+    html += fg.map(g => (g.name ? '<div class="gitfoc">' + esc(g.name) + "</div>" : "")
+      + g.findings.map(f => _gitFindingHtml(f)).join("")).join("");
+  }
+  if (counts.dismissed) {
+    html += '<button class="ghost gita gitrev-reopen" data-git-review-reopen="1"'
+      + ' aria-label="reopen dismissed findings" title="reopen dismissed findings">'
+      + counts.dismissed + " dismissed · reopen</button>";
+  }
+  html += "</details>";
+  html += '<div class="gitrv-run">'
+    + '<input class="gitrev-instr" data-gitrev-instr="1" type="text" spellcheck="false"'
+    + ' placeholder="Instructions — e.g. focus on security and error handling"'
+    + ' aria-label="review instructions">'
+    + (rv.model ? '<span class="gitrev-model" title="the model that ran this review">'
+      + esc(rv.model) + "</span>" : "")
+    + '<button class="ghost gita gitmsel-ai' + (GIT_STATE.revBusy ? " busy" : "") + '"'
+    + ' data-git-review-ai="1" data-repo="' + _attr(rv.repo || _gitRepo()) + '"'
+    + ' aria-label="run Review Diff on this selection"'
+    + ' title="Review Diff — one model call that reads the diff and reports findings">'
+    + (GIT_STATE.revBusy ? '<span class="gitbusyring"></span>' : "✨") + " Review Diff</button>"
+    + '<button class="ghost gita' + (GIT_STATE.orientBusy ? " busy" : "") + '"'
+    + ' data-git-review-orient="1" data-repo="' + _attr(rv.repo || _gitRepo()) + '"'
+    + ' aria-label="orientation: plan a reading order for this review"'
+    + ' title="Orient — one model call that plans the order to read these files">'
+    + (GIT_STATE.orientBusy ? '<span class="gitbusyring"></span>' : "") + " Orient</button>"
+    + '<button class="ghost gita" data-git-review-repo="1"'
+    + ' aria-label="review the change in the repository with the agent"'
+    + ' title="Review in Repo — hand the change to the coding agent (lands in the '
+    + 'message box, never auto-sends)">Review in Repo</button>'
+    + "</div>";
+  return html + "</div>";
+}
+
 /* Every POST body names the same pair — one place, never a forgotten repo. */
 function _gitBody(extra, repo) {
   return Object.assign({ session: _gitSession(), repo: repo || _gitRepo() }, extra || {});
@@ -26445,6 +27013,19 @@ function _gitRender() {
   const st = GIT_STATE.status || {};
   const groups = GIT_STATE.groups || [];
   const repos = GIT_STATE.repos || [];
+  // 2026-12-06 (GitLens' details panel SWITCHES to "Reviewing Comparison"): while
+  // a review is open the panel draws the review view INSTEAD of Changes /
+  // Repositories / Graph. The back arrow returns to the panel; the selection and
+  // the review's viewed marks stay in GIT_STATE.
+  const rv0 = GIT_STATE.review;
+  if (GIT_STATE.reviewView && rv0 && rv0.ok) {
+    p.innerHTML = _gitReviewViewHtml(rv0);
+    _gitWire(p);
+    _gitWireReview(p);
+    const wscope = $("gitWinScope");
+    if (wscope) wscope.textContent = ((rv0.scope || {}).range || "");
+    return;
+  }
   if (!groups.length && !repos.length && !st.is_repo) {
     p.innerHTML = '<div class="remaining">'
       + esc(st.error || "no git repository in this workspace") + "</div>";
@@ -27187,6 +27768,59 @@ function _gitWire(p) {
       const holder = el.closest("[data-repo]");
       gitShowDiff(el.dataset.gitCfile, false, el.dataset.sha,
                   holder ? holder.dataset.repo : _gitRepo());
+    };
+  });
+}
+
+/* The review view's OWN controls (2026-12-06). `_gitWire` above already serves the
+   shared review actions (Review Diff, address/copy/save, dismiss/reopen and the
+   per-finding buttons); this adds the session controls: exit/back, Orient,
+   Review in Repo, viewed/excluded marks, per-commit "mark all", the reading
+   controls, the plan dismissal and Copy Summary. */
+function _gitWireReview(p) {
+  const rv = GIT_STATE.review;
+  if (!rv) return;
+  const on = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
+    b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); fn(b); };
+  });
+  on("[data-git-review-exit]", () => _gitReviewExit());
+  on("[data-git-review-orient]", () => gitReviewOrient(rv.repo || undefined));
+  on("[data-git-review-repo]", () => gitReviewInRepo());
+  on("[data-gitv-all]", () => {
+    const c = _gitReviewCounts(rv);
+    _gitReviewMarkAll(!(c.total && c.done === c.total));
+  });
+  on("[data-gitv-plan-dismiss]", () => { GIT_STATE.plan = null; _gitRender(); });
+  on("[data-gitv-copy-summary]", () => {
+    try { navigator.clipboard.writeText(_gitReviewSummary(rv)); toast("review summary copied"); }
+    catch (e) { toast("could not copy the summary", "warn"); }
+  });
+  on("[data-gitv-exclude]", b => _gitReviewToggleExclude(b.dataset.gitvExclude));
+  on("[data-gitv-group-view]", b => _gitReviewGroupToggle(b.dataset.gitvGroupView));
+  on("[data-gitv-nav]", b => _gitReviewNav(b.dataset.gitvNav));
+  // The checkbox is a control INSIDE the row: its click must not open the diff.
+  Array.from(p.querySelectorAll("[data-gitv-view]")).forEach(cb => {
+    cb.onclick = ev => ev.stopPropagation();
+    cb.onchange = () => _gitReviewToggleView(cb.dataset.gitvView, cb.checked);
+  });
+  Array.from(p.querySelectorAll("[data-gitv-row]")).forEach(row => {
+    const open = ev => {
+      if (ev && ev.target && ev.target.closest
+          && ev.target.closest("[data-gitv-view], [data-gitv-exclude]")) return;
+      _gitReviewOpen(row.dataset.gitvPath, row.dataset.gitvSha);
+    };
+    row.onclick = open;
+    row.onkeydown = ev => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(ev); }
+    };
+  });
+  // The instructions box survives a re-render; Enter runs Review Diff (the
+  // GitLens instructions box).
+  Array.from(p.querySelectorAll("[data-gitrev-instr]")).forEach(inp => {
+    inp.value = GIT_STATE.revInstr || "";
+    inp.oninput = () => { GIT_STATE.revInstr = inp.value; };
+    inp.onkeydown = ev => {
+      if (ev.key === "Enter") { ev.preventDefault(); gitReviewAI(rv.repo || undefined); }
     };
   });
 }
