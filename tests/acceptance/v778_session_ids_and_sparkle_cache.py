@@ -96,8 +96,13 @@ check("C8 the shared opener resolves an identity-only row",
 # VIEW of `config/subagents.yaml`, which A1 (`webui.configure target='subagents'`), the
 # CLI and the Orbit deck can write without ever touching this tab.
 check("D1 'settings.changed' / 'config.saved' go through the ONE feed table",
-      '"settings.changed": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); },' in UI
-      and '"config.saved": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); },' in UI)
+      # 2026-12-05: both kinds now ALSO re-read the VISIBLE Settings panel
+      # (`settingsSyncFromBackend`) — the general form of the RH-22 rule below.
+      '"settings.changed": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); settingsSyncFromBackend(ev); },' in UI
+      and '"config.saved": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); settingsSyncFromBackend(ev); },' in UI)
+check("D1b a policy write reloads the visible Settings panel through the same feed",
+      '"policy.changed": ev => { settingsSyncFromBackend(ev); },' in UI
+      and "function settingsSyncFromBackend(ev)" in UI)
 check("D2 the sync is guarded: its own file, visible panel, no pending save, nobody typing",
       'if (f && f !== "subagents.yaml") return;' in UI
       and "if (_subSaveTimer) return;" in UI
