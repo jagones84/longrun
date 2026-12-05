@@ -51,7 +51,7 @@ from longrun.util.textkit import (DSML_MARK, REDACTED_DSML, extract_action_json,
                                   is_dsml, is_tool_markup, json_value_end,
                                   mask_quotations, redact_dsml, strip_invisible,
                                   tail_json_spans)
-from longrun.util.tracing import RunTrace, _REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS
+from longrun.util.tracing import RunTrace, real_prompt_tokens, set_real_tokens
 
 
 # ------------------------------------------------------------- agent core ----
@@ -6554,13 +6554,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         _total_completion += int(_ct or 0)
         if pt:
             try:
-                _REAL_PROMPT_TOKENS[sess["id"]] = int(pt)
+                set_real_tokens(sess["id"], prompt=pt)
             except (TypeError, ValueError):
                 pass
         # JAG-273: the provider's prefix (KV) cache hit for this call.
         if _cached is not None:
             try:
-                _REAL_CACHED_TOKENS[sess["id"]] = int(_cached)
+                set_real_tokens(sess["id"], cached=_cached)
             except (TypeError, ValueError):
                 pass
         # JAG-355: price this call from its REAL usage, append it to the live cost
@@ -6984,7 +6984,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the trim; the chars/4 sum stays only as the cold-session
                 # fallback. Sizing a budget with a proxy while the true number
                 # already sits in `_REAL_PROMPT_TOKENS` was a second truth.
-                _real = _REAL_PROMPT_TOKENS.get(sess["id"])
+                _real = real_prompt_tokens(sess["id"])
                 if isinstance(_real, (int, float)) and _real > 0:
                     return int(_real)
                 return sum(_ce.count_tokens(m.get("content")) for m in msgs)
@@ -9186,7 +9186,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # Recorded on the session the reply is about to save, so `list_sessions` reads ONE
     # number — no second estimator, no per-row prompt build.
     try:
-        _ctx_used = int(_REAL_PROMPT_TOKENS.get(sess["id"]) or 0)
+        _ctx_used = int(real_prompt_tokens(sess["id"]) or 0)
         _ctx_budget = int(context_budget(model) or 0)
         if _ctx_used and _ctx_budget:
             sess["ctx"] = {"tokens_used": _ctx_used, "budget_tokens": _ctx_budget,

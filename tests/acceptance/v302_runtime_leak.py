@@ -37,6 +37,7 @@ def read(*parts):
 
 
 from longrun.core import server as srv  # noqa: E402
+from longrun.util import tracing as TR  # noqa: E402
 
 SID = "v302leak"
 
@@ -51,14 +52,14 @@ check("drain on an empty session creates no key", SID not in srv.STEER_INBOX)
 # --- forget_session_runtime drops every per-session entry -------------------
 srv.STEER_INBOX[SID] = ["x"]
 srv.ABORT_INBOX.add(SID)
-srv._REAL_PROMPT_TOKENS[SID] = 111
-srv._REAL_CACHED_TOKENS[SID] = 22
+TR.set_real_tokens(SID, prompt=111)
+TR.set_real_tokens(SID, cached=22)
 srv._TURN_LOCKS[SID] = object()
 srv._forget_session_runtime(SID)
 check("steer entry cleared", SID not in srv.STEER_INBOX)
 check("abort flag cleared when the session is idle", SID not in srv.ABORT_INBOX)
 check("ctx cache cleared",
-      SID not in srv._REAL_PROMPT_TOKENS and SID not in srv._REAL_CACHED_TOKENS)
+      TR.real_prompt_tokens(SID) is None and TR.real_cached_tokens(SID) == 0)
 check("turn lock cleared", SID not in srv._TURN_LOCKS)
 
 # the active-chat registration is dropped too
@@ -83,7 +84,8 @@ st = read("src", "longrun", "util/steering.py")
 check("drain_steer pops its key (no empty re-insert)",
       "return STEER_INBOX.pop(sess_id, [])" in st)
 check("delete path forgets the session runtime", "_forget_session_runtime(sid)" in s)
-check("runtime cleanup pops the ctx cache", "_REAL_PROMPT_TOKENS.pop(sid, None)" in read("src", "longrun", "memory/stores.py"))
+check("runtime cleanup delegates the ctx cache to the tracing owner",
+      "forget_real_tokens(sid)" in read("src", "longrun", "memory/stores.py"))
 check("the runtime cleanup delegates to the registry owner",
       "forget_session_runtime(sid)" in read("src", "longrun", "memory/stores.py"))
 check("the registry owner pops the turn lock under its own guard",

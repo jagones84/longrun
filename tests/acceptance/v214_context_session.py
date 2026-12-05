@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 from longrun.model import context_engine  # noqa: E402
 from longrun.core import server          # noqa: E402
 from longrun.core import httpapi         # noqa: E402
+from longrun.util import tracing as TR   # noqa: E402
 
 context_engine.retrieve = lambda *a, **k: []   # skip the embedder
 results = []
@@ -111,7 +112,7 @@ check("E3 newest message preserved verbatim",
       server.load_session("sE")["messages"][-1]["content"] == "B" * 400, "")
 
 # ---- F: the ctx meter is per-session (raw, not post-compaction) -------------
-server._REAL_PROMPT_TOKENS.clear()
+TR.forget_real_tokens()
 mk("sF1", [("user", "short")])
 mk("sF2", [("user", "Y" * 8000)])
 u1, u2 = server.context_usage("sF1"), server.context_usage("sF2")
@@ -123,7 +124,7 @@ check("F3 pct derives from the raw usage",
       abs(u2["pct"] - u2["tokens_used"] / server.context_budget() * 100) < 0.2, str(u2["pct"]))
 
 # ---- G: auto-compact triggers from the estimate (no router hint) ------------
-server._REAL_PROMPT_TOKENS.pop("sG", None)
+TR.forget_real_tokens("sG")
 mk("sG", [("user", "Z" * 40000)])
 uG = server.context_usage("sG")
 check("G1 a raw-huge session is over_threshold WITHOUT a router hint",

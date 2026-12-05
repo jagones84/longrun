@@ -43,6 +43,42 @@ _REAL_PROMPT_TOKENS = {}
 _REAL_CACHED_TOKENS = {}
 
 
+def set_real_tokens(sid, prompt=None, cached=None):
+    """Record the router's REAL prompt/cached token counts for `sid`.
+
+    The ONE public write path for the per-session real-token registers, so no
+    other module reaches into `_REAL_PROMPT_TOKENS` / `_REAL_CACHED_TOKENS`
+    directly (design decoupling: encapsulation of shared process state). Either
+    argument may be omitted; a blank `sid` is ignored.
+    """
+    if not sid:
+        return
+    if prompt is not None:
+        _REAL_PROMPT_TOKENS[sid] = int(prompt)
+    if cached is not None:
+        _REAL_CACHED_TOKENS[sid] = int(cached)
+
+
+def real_prompt_tokens(sid):
+    """The router's REAL prompt-token count for `sid`, or None when unknown."""
+    return _REAL_PROMPT_TOKENS.get(sid) if sid else None
+
+
+def real_cached_tokens(sid):
+    """How many of `sid`'s prompt tokens were a provider PREFIX-cache hit (0 if none)."""
+    return int(_REAL_CACHED_TOKENS.get(sid) or 0) if sid else 0
+
+
+def forget_real_tokens(sid=None):
+    """Drop the real-token registers: one session's, or every session's (`sid=None`)."""
+    if sid is None:
+        _REAL_PROMPT_TOKENS.clear()
+        _REAL_CACHED_TOKENS.clear()
+        return
+    _REAL_PROMPT_TOKENS.pop(sid, None)
+    _REAL_CACHED_TOKENS.pop(sid, None)
+
+
 # ------------------------------------------------------------- manifest (R1) --
 # A run is only diagnosable if a third party can rebuild the conditions it ran
 # under: the code revision, every config file in force, the live policy overlay
