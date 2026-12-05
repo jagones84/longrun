@@ -47,7 +47,7 @@ def check(name, ok, detail=""):
 
 
 # ── A · the registry contract ───────────────────────────────────────────────
-SCHEMA = registry._LEGACY_SCHEMAS["harness"]
+SCHEMA = registry.LEGACY_SCHEMAS["harness"]
 actions = SCHEMA["properties"]["action"].get("enum") or []
 check("A1 graph is a declared harness action", "graph" in actions, actions)
 check("A2 restart + status survive (no regression)",

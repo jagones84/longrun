@@ -2,7 +2,7 @@
 """v1367 (RED) — the policy report NAMES a guardrail regex that does not compile.
 
 Live 2026-11-29: an unbalanced-paren `.env` DENY regex sat in the policy overlay
-and `registry._match` failed CLOSED on it, so every `shell.exec` command was denied
+and `registry.match_patterns` failed CLOSED on it, so every `shell.exec` command was denied
 for two days (v1366). Nothing in the operator's Permissions view named the broken
 rule, so it was invisible until a tool call failed. `policy_report()` derives
 `never_fired` from the config; it now also derives `invalid_rules` — the

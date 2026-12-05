@@ -2263,7 +2263,7 @@ def _known_tools():
     try:
         from longrun.tools import registry
         names = {t["name"] for t in registry.catalog() if t.get("name")}
-        names |= set(registry._LEGACY_SCHEMAS)
+        names |= set(registry.LEGACY_SCHEMAS)
         return sorted(names)
     except Exception:  # noqa: BLE001
         return []

@@ -218,12 +218,12 @@ def intent_note_for_action(act, action, goal, hist):
     subject = None
     try:
         if action == "tool":
-            subject = registry._subject(act.get("tool"), act.get("args"))
+            subject = registry.tool_subject(act.get("tool"), act.get("args"))
         elif action == "batch":
             calls = (act or {}).get("calls") or []
             first = next((c for c in calls if isinstance(c, dict) and c.get("tool")), None)
             if first is not None:
-                subject = registry._subject(first.get("tool"), first.get("args"))
+                subject = registry.tool_subject(first.get("tool"), first.get("args"))
     except Exception:  # noqa: BLE001 — subject probing must never break the loop
         return None
     texts = [goal]

@@ -142,7 +142,7 @@ check("D1 sessions.compact is a real tool",
       R.tool_spec("sessions.compact") is not None)
 check("D2 sessions.reset is a real tool",
       R.tool_spec("sessions.reset") is not None)
-_spec = json.dumps(R._LEGACY_SCHEMAS.get("sessions") or {})
+_spec = json.dumps(R.LEGACY_SCHEMAS.get("sessions") or {})
 check("D3 the schema advertises both actions and the force flag",
       '"compact"' in _spec and '"reset"' in _spec and '"force"' in _spec)
 check("D4 the schema states the reporting-line rule",

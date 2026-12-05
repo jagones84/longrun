@@ -2,14 +2,14 @@
 """v1366 (RED) — a malformed tool-policy regex must never brick a tool or auto-approve.
 
 Live 2026-11-29: the policy overlay (`data/tools.overlay.yaml`) carried an
-unbalanced-paren `.env` DENY regex. `registry._match` treats a non-compiling
+unbalanced-paren `.env` DENY regex. `registry.match_patterns` treats a non-compiling
 pattern as a match (JAG-431r4b fail-CLOSED), so EVERY `shell.exec` command was
 denied for two days — even under `approvals.mode=full`. The SAME error behavior
 made a malformed `auto_approve` pattern AUTO-APPROVE everything (the safe default
 failing OPEN). One error direction cannot serve both callers.
 
 Contract:
-  A) `_match` answers per caller: a broken pattern RESTRICTS for deny/always_ask
+  A) `match_patterns` answers per caller: a broken pattern RESTRICTS for deny/always_ask
      (returns it) and is IGNORED for auto_approve (returns None);
   B) `classify` never returns "auto" on a broken auto_approve pattern;
   C) `_sanitize_policy_regexes` drops a non-compiling entry, keeps the valid ones,
@@ -41,14 +41,14 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
 
 
-# ---- A: _match answers per caller ------------------------------------------
+# ---- A: match_patterns answers per caller ------------------------------------------
 check("A1 a broken pattern RESTRICTS for deny (returns it)",
-      R._match([BAD], "ls -la") == BAD, repr(R._match([BAD], "ls -la")))
+      R.match_patterns([BAD], "ls -la") == BAD, repr(R.match_patterns([BAD], "ls -la")))
 check("A2 a broken pattern is IGNORED for auto_approve (returns None)",
-      R._match([BAD], "ls -la", on_broken="ignore") is None,
-      repr(R._match([BAD], "ls -la", on_broken="ignore")))
-check("A3 a VALID pattern still matches", R._match([r"\bls\b"], "ls -la") == r"\bls\b",
-      repr(R._match([r"\bls\b"], "ls -la")))
+      R.match_patterns([BAD], "ls -la", on_broken="ignore") is None,
+      repr(R.match_patterns([BAD], "ls -la", on_broken="ignore")))
+check("A3 a VALID pattern still matches", R.match_patterns([r"\bls\b"], "ls -la") == r"\bls\b",
+      repr(R.match_patterns([r"\bls\b"], "ls -la")))
 
 # ---- B: classify never auto-approves on a broken auto_approve pattern -------
 spec = {"name": "shell.exec", "enabled": True, "approval": "required", "deny": [],

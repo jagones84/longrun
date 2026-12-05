@@ -74,14 +74,14 @@ _git_ship = registry.shipped_tool("git.run") or {}
 # and `_deny_parts` became the ONE normalizer on both sides. A raw `in` test compared a
 # string against a list of mappings and read as "missing" — normalize first, like A4.
 check("A2 git.run reads the shipped `git` block",
-      "^push(\\s|$)" in registry._deny_parts(_git_ship.get("always_ask"))[0], _git_ship)
+      "^push(\\s|$)" in registry.deny_parts(_git_ship.get("always_ask"))[0], _git_ship)
 check("A3 an unknown tool has no shipped entry",
       registry.shipped_tool("nope.nope") is None)
 _row = row("shell.exec")
 # Round 102c: a shipped deny entry may be a mapping {pattern, why[, proof]} (round
 # 63), and the catalogue publishes PATTERNS — the ONE normalizer is `_deny_parts`.
 # Comparing the patterns with the raw mappings compared two shapes, not two lists.
-_ship_pats = registry._deny_parts(_ship.get("deny"))[0]
+_ship_pats = registry.deny_parts(_ship.get("deny"))[0]
 check("A4 the catalogue carries the shipped defaults",
       (_row.get("deny_default") or []) == _ship_pats, _row.get("deny_default"))
 # 2026-11-14: this pin hardcoded `["^push(\\s|$)"]`, and the shipped list gained a
@@ -90,7 +90,7 @@ check("A4 the catalogue carries the shipped defaults",
 # so it reads the shipped list instead of a copy that goes stale.
 # 2026-12-01 (v1427): `always_ask` now ships the `{pattern, proof}` mapping shape
 # (like `deny`), so read the SHIPPED list through the ONE normalizer `_deny_parts`.
-_asks = registry._deny_parts(_git_ship.get("always_ask"))[0] or ["^push(\\s|$)"]
+_asks = registry.deny_parts(_git_ship.get("always_ask"))[0] or ["^push(\\s|$)"]
 check("A5 git.run publishes its always-ask default",
       (_row_git := row("git.run")).get("always_ask_default") == _asks, _row_git)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v1368 (RED) — a leading `VAR=` assignment must not hide a command substitution.
 
-`registry._subject` drops a leading `VAR=value` prefix so a policy regex matches
+`registry.tool_subject` drops a leading `VAR=value` prefix so a policy regex matches
 the REAL command (JAG-85: `TZ=Europe/Rome date` is still a `date`). The value was
 `[^\\s;&|]*`, which stops at the FIRST space — including the space INSIDE a
 command substitution. So `A=$(dd if=/dev/zero of=/dev/sda) ls` was stripped down
@@ -51,7 +51,7 @@ def denied(cmd):
 
 
 def subject(cmd):
-    return R._subject("shell", {"command": cmd})
+    return R.tool_subject("shell", {"command": cmd})
 
 
 # ---- A: a substitution hidden in a leading assignment is still DENIED --------
