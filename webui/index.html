@@ -9606,12 +9606,19 @@ async function _sttFallbackStop() {
     }
     const j = await res.json();
     if (j && j.text) {
-      // 2026-12-05: the AWAIT above is the window. If a Send ran meanwhile the box
-      // was emptied and already carried this sentence — restoring `was + j.text`
-      // is exactly the "il messaggio rimane nella message box" report. Drop the
-      // stale prefix; keep only the freshly transcribed words.
-      const _stale = _sendEpoch !== _ep;
-      const base = _stale ? "" : (was ? was.replace(/\s*$/, " ") : "");
+      /* 2026-12-05 (operator, SECONDA segnalazione: *"rimane riempita dal messaggio se
+         sono abbastanza veloce"*). Il mio primo tentativo era SBAGLIATO: azzerava il
+         prefisso `was` ma scriveva comunque `j.text`, e `j.text` E' la frase gia'
+         inviata — il box si riempiva lo stesso. Cambiare la forma non cambia il
+         comportamento: se un Send e' avvenuto durante la trascrizione, questo testo
+         appartiene a un messaggio che e' GIA' nella chat. Non si riscrive: si scarta,
+         e lo si DICE — un testo che sparisce in silenzio e' il difetto gemello di un
+         testo che riappare. */
+      if (_sendEpoch !== _ep) {
+        voiceHelp("transcription discarded — the message was already sent");
+        return;
+      }
+      const base = was ? was.replace(/\s*$/, " ") : "";
       inp.value = base + j.text;
       inp.dispatchEvent(new Event("input"));
     } else if (j && j.error) {
@@ -9651,10 +9658,13 @@ async function micToggle() {
         const r = ev.results[i];
         if (r.isFinal) fin += r[0].transcript; else itr += r[0].transcript;
       }
-      // 2026-12-05: a Send that happened while we were listening means the text we
-      // accumulated is already in the transcript. Re-baseline to empty so only the
-      // speech AFTER the Send lands in the box — never the sentence that went out.
-      if (_recEpoch !== _sendEpoch) { base = ""; _recEpoch = _sendEpoch; }
+      // 2026-12-05 (operator, SECONDA segnalazione). Re-basare `base` a vuoto NON
+      // basta: `base + itr` riscrive comunque nel box, e se il Send e' avvenuto a
+      // meta' dettatura quel testo e' gia' nella chat. La correzione e' NON SCRIVERE:
+      // finche' l'epoca non torna, ogni risultato di questa sessione di ascolto viene
+      // ignorato, perche' la dettatura e' finita insieme al messaggio che il Send ha
+      // chiuso. `return` PRIMA di toccare `inp.value`.
+      if (_recEpoch !== _sendEpoch) { base = ""; _recEpoch = _sendEpoch; return; }
       base += fin;
       inp.value = base + itr;
       inp.dispatchEvent(new Event("input"));
