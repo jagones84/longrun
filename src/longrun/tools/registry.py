@@ -1213,6 +1213,10 @@ _LEGACY_SCHEMAS = {
                      "description": ("target the harness ITSELF (longrun) instead of the active "
                                      "workspace; SELF writes need the operator switch "
                                      "approvals.allow_nucleous_write")},
+            "repo": {"type": "string",
+                     "description": ("the git checkout to evolve for the DEFAULT target: an "
+                                     "explicit path (ANY workspace, even outside the current "
+                                     "one); omit to use the calling session's workspace")},
             "name": {"type": "string",
                      "description": "experiment name (letters, digits, ._-; the branch is evo/<name>)"},
             "base": {"type": "string",
@@ -1413,26 +1417,26 @@ _SUBTOOL_FIELDS = {
         "graph": [],
         "docsguard": [],
     },
-    # 2026-12-05: each subtool advertises exactly the fields its handler reads. `self`
-    # is on EVERY row — the target selector the handler reads for all actions.
+    # 2026-12-05: each subtool advertises exactly the fields its handler reads. `self` +
+    # `repo` are on EVERY row — the target selectors the handler reads for all actions.
     "evolve": {
-        "status": ["self"],
-        "prepare": ["label", "self"],
-        "create": ["name", "base", "self"],
-        "list": ["self"],
-        "diff": ["name", "limit", "self"],
-        "commit": ["name", "summary", "changes", "why", "agent", "self"],
-        "review": ["name", "limit", "self"],
-        "overlaps": ["self"],
-        "plan": ["self"],
-        "rebase": ["name", "resolve", "self"],
-        "continue": ["name", "self"],
-        "abort": ["name", "self"],
-        "merge": ["name", "push", "self"],
-        "abandon": ["name", "self"],
-        "rollback": ["name", "self"],
-        "failure": ["self"],
-        "ack-failure": ["self"],
+        "status": ["self", "repo"],
+        "prepare": ["label", "self", "repo"],
+        "create": ["name", "base", "self", "repo"],
+        "list": ["self", "repo"],
+        "diff": ["name", "limit", "self", "repo"],
+        "commit": ["name", "summary", "changes", "why", "agent", "self", "repo"],
+        "review": ["name", "limit", "self", "repo"],
+        "overlaps": ["self", "repo"],
+        "plan": ["self", "repo"],
+        "rebase": ["name", "resolve", "self", "repo"],
+        "continue": ["name", "self", "repo"],
+        "abort": ["name", "self", "repo"],
+        "merge": ["name", "push", "self", "repo"],
+        "abandon": ["name", "self", "repo"],
+        "rollback": ["name", "self", "repo"],
+        "failure": ["self", "repo"],
+        "ack-failure": ["self", "repo"],
     },
 }
 

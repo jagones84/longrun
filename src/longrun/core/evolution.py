@@ -176,9 +176,20 @@ def _git_toplevel(path):
 
 
 def _workspace_dir(sess=None):
+    """The workspace folder for a call: a session dict OR a session ID, else the default.
+
+    A tool handler receives `run_id` = the CALLING SESSION's id, so `evolve` can target the
+    folder that session actually works in — not only the configured default workspace.
+    """
     try:
         from longrun.memory import rules
-        return rules.resolve_workspace(sess)
+        if isinstance(sess, str) and sess:
+            try:
+                from longrun.memory import stores
+                sess = stores.load_session(sess)
+            except Exception:  # noqa: BLE001 — no store is just "no session workspace"
+                sess = None
+        return rules.resolve_workspace(sess if isinstance(sess, dict) else None)
     except Exception:  # noqa: BLE001 — a broken resolver is not a crash here
         return ""
 
@@ -1359,8 +1370,9 @@ def prompt_section_text(sess=None, ws=None):
     generic = [
         "- ONE tool, `evolve`. Loop: `status` -> `create{name}` -> edit INSIDE the "
         "returned worktree -> run the tests THERE -> `commit{name, summary, changes, why}` "
-        "-> `review{name}` -> `merge{name}` (or `abandon{name}`). Default target = the "
-        "ACTIVE WORKSPACE repo; `evolve{self:true}` = the harness ITSELF.",
+        "-> `review{name}` -> `merge{name}` (or `abandon{name}`). Target = your OWN "
+        "workspace repo, or an explicit `repo:<path>` (ANY checkout); `evolve{self:true}` "
+        "= the harness ITSELF.",
         "- `commit` writes the ONE structured message (`evo(<name>): <summary>` + "
         "`Changes:` + `Why:`); `merge` REFUSES any other tip. `review` is a model-free "
         "GitLens-level read: run it BEFORE you merge.",
@@ -1370,8 +1382,8 @@ def prompt_section_text(sess=None, ws=None):
         "(refuses while markers remain) or `abort{name}`. Escalate instead of forcing a "
         "resolve that changes a contract/migration/permission/product behaviour.",
         "- PARALLEL: several callers run at once — a UNIQUE `name` each. Before merging "
-        "several call `overlaps` (same files?) and `plan` (merge order); rebase a `behind` "
-        "experiment before merging it again.",
+        "several call `overlaps` and `plan` (merge order); rebase a `behind` experiment, "
+        "then merge.",
         "- A DEAD BRANCH IS PRUNED, AN OPEN ONE IS A LOOSE END: after `merge{name}` call "
         "`abandon{name}` (never abandon an UNMERGED one). Merge an open experiment ONLY when "
         "it is VALUABLE, ALIGNED (`rebase` replays with NO conflict) and NOT SUPERSEDED "

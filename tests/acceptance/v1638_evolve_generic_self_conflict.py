@@ -97,6 +97,19 @@ try:
     check("B3 a non-git workspace is refused with a clear reason",
           ev.resolve_target(False, repo=os.path.join(_TMP, "data")).get("error"))
 
+    # the AGENT-FACING path: the handler honours an explicit `repo` (ANY checkout, even
+    # outside the current workspace) and the CALLING SESSION's own workspace.
+    from longrun.tools import tools as _tt           # noqa: E402
+    from longrun.memory import stores as _stores     # noqa: E402
+    h = _tt._evolve({"action": "status", "repo": repo, "self": False}, "sess-x")
+    check("B4 the handler targets an explicit `repo` (any checkout)",
+          h.get("ok") and h.get("repo") == repo, h)
+    ws2 = _mk_repo(os.path.join(_TMP, "ws2"))
+    _stores.save_session({"id": "sess-ws2", "workspace": ws2, "messages": []})
+    h2 = _tt._evolve({"action": "status", "self": False}, "sess-ws2")
+    check("B5 the handler targets the CALLING SESSION's workspace",
+          h2.get("ok") and h2.get("repo") == ws2, h2)
+
     # ── C · a generic cycle end-to-end (create -> commit -> merge) ───────────
     c = ev.create("gen", self_flag=False, repo=repo)
     check("C1 create makes the worktree + base tag on the workspace repo",
