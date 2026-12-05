@@ -3408,7 +3408,7 @@ def _webui_inspect(args):
         from longrun.plan import keepgoing as kg
         out["subagents"] = {
             "config": sub_mod.load_cfg(),
-            "max_depth": int((kg.cfg() or {}).get("subagent_max_depth", 2)),
+            "max_depth": int((kg.cfg() or {}).get("subagent_max_depth", 3)),
             "running": sub_mod.running_count(),
             "context": "isolated",
         }

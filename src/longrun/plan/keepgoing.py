@@ -13,10 +13,10 @@ import json
 import time
 
 DEFAULTS = {
-    "keepgoing_max": 8,       # continuation rounds before the 'budget' stop
+    "keepgoing_max": 16,       # continuation rounds before the 'budget' stop
     "no_progress_rounds": 2,  # rounds without progress before the 'no_progress' stop
-    "max_wall_secs": 3600,    # time cap per run
-    "subagent_max_depth": 2,  # maximum depth of the nesting
+    "max_wall_secs": 7200,    # time cap per run
+    "subagent_max_depth": 3,  # maximum depth of the nesting
     # JAG-171: when True the harness insists on its own (up to keepgoing_max) before
     # stopping; when False, at the first stop attempt with open steps it hands
     # control to the human right away (HUMAN IN THE LOOP).

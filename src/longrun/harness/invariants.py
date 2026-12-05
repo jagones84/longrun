@@ -138,9 +138,9 @@ def check(repo=None, tools_cfg=None, sub_cfg=None):
     # INV-7 — the delegation numbers are coherent: a depth of 0 means no child,
     # a parallel cap below 1 cannot be satisfied.
     try:
-        depth_ok = int(sub.get("max_depth", 2)) >= 0
-        par_ok = int(sub.get("max_parallel", 4)) >= 1
-        per_ok = int(sub.get("max_per_run", 6)) >= 0
+        depth_ok = int(sub.get("max_depth", 3)) >= 0
+        par_ok = int(sub.get("max_parallel", 8)) >= 1
+        per_ok = int(sub.get("max_per_run", 24)) >= 0
         sub_ok = depth_ok and par_ok and per_ok
     except (TypeError, ValueError):
         sub_ok = False

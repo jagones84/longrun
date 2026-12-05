@@ -3,7 +3,7 @@
 
 Deterministic — no model, no server, no network.
 
-  A) config ships the TWO GLOBAL caps, both default 4:
+  A) config ships the TWO GLOBAL caps, both default 8 (raised 2026-12-06):
        runtime.max_parallel_tools (config/tools.yaml) — tool calls at once
        max_parallel               (config/subagents.yaml) — subagents at once
   B) both caps are read HOT from config and clamped to >= 1.
@@ -42,8 +42,8 @@ sub_yaml = _read("config", "subagents.yaml")
 idx = _read("webui", "index.html")
 api = _read("src", "longrun", "core", "api_v02.py")
 
-check("A1 config/tools.yaml ships runtime.max_parallel_tools (default 4)",
-      "max_parallel_tools: 4" in tools_yaml)
+check("A1 config/tools.yaml ships runtime.max_parallel_tools (default 8)",
+      "max_parallel_tools: 8" in tools_yaml)
 check("A2 config/subagents.yaml ships max_parallel for parallel agents",
       "max_parallel:" in sub_yaml)
 
@@ -54,8 +54,8 @@ from longrun.agent import agent as A  # noqa: E402
 from longrun.agent import subagent as SA  # noqa: E402
 from longrun.agent import session_jobs as SJw  # noqa: E402
 
-check("B1 parallel_tool_cap() reads runtime.max_parallel_tools (4)",
-      A.parallel_tool_cap() == 4, A.parallel_tool_cap())
+check("B1 parallel_tool_cap() reads runtime.max_parallel_tools (8)",
+      A.parallel_tool_cap() == 8, A.parallel_tool_cap())
 
 _orig_ri = A._runtime_int
 A._runtime_int = lambda k, d: 0
@@ -64,8 +64,8 @@ A._runtime_int = lambda k, d: -5
 check("B3 a negative tool cap clamps to 1", A.parallel_tool_cap() == 1)
 A._runtime_int = _orig_ri
 
-check("B4 the parallel-subagent cap reads subagents.yaml max_parallel (4)",
-      SJw._worker_cap() == 4, SJw._worker_cap())
+check("B4 the parallel-subagent cap reads subagents.yaml max_parallel (8)",
+      SJw._worker_cap() == 8, SJw._worker_cap())
 _orig_load = SA.load_cfg
 SA.load_cfg = lambda reload=False: {"max_parallel": 0}
 check("B5 a subagent cap of 0 clamps to 1", SJw._worker_cap() == 1)

@@ -57,8 +57,9 @@ work unfinished, and the turn never decomposed the audit.
 ### 3.1 Budget (fix 1)
 
 - `context.chat_tool_steps`: 12 → **32**
-- `context.chat_tool_iters`: 144 → **360** (must stay ≥ steps × `keepgoing_max`,
-  i.e. 32 × 8 = 256, plus bookkeeping)
+- `context.chat_tool_iters`: 144 → **360** (must stay ≥ steps × `keepgoing_max`;
+  2026-12-06 raised `keepgoing_max` 8 → 16, so the row moved 360 → **616**, i.e.
+  32 × 16 = 512, plus bookkeeping)
 - new `context.plan_first_steps`: **3** — the threshold used by 3.4
 - `model/context_limits.py` DEFAULTS + ENV (`LONGRUN_PLAN_FIRST_STEPS`),
   `config/tools.yaml`, and the `BOUND` map in `v827` updated together.
@@ -140,8 +141,9 @@ no real work, so a job or a one-line answer pays nothing extra.
 
 ## 4. Invariants and non-goals
 
-- **No unbounded parallelism**: the plan must exist, `max_parallel` (4) and
-  `max_per_run` (6) still cap the children, and the per-run subagent budget is
+- **No unbounded parallelism**: the plan must exist, `max_parallel` and
+  `max_per_run` still cap the children (`4`/`6` at the time of this design;
+  2026-12-06 raised to `8`/`24`), and the per-run subagent budget is
   unchanged.
 - **A chain stays serial**: `_independent_open_nodes` returns one head for a
   dependency chain; a synthesis step waits for its deps.

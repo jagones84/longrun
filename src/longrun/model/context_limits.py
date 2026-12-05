@@ -53,7 +53,7 @@ DEFAULTS = {
     "acceptance_missing_items": 6,
     "acceptance_missing_chars": 300,
     "chat_tool_steps": 32,
-    "chat_tool_iters": 360,
+    "chat_tool_iters": 616,
     "chat_close_actions": 3,
     "plan_tool_steps": 3,
     # After this many real tool calls in one turn, a turn with NO task list gets
@@ -65,9 +65,9 @@ DEFAULTS = {
     # steps the FAN-OUT directive names, and how many open steps the continuation brief
     # lists. They were literals (`limit=6`, `limit=10`); the operator's rule is that a cap
     # lives in the config and is settable from the WebUI.
-    "fanout_max_steps": 6,
+    "fanout_max_steps": 12,
     "open_todo_brief_limit": 10,
-    "subagent_wait_secs": 600,
+    "subagent_wait_secs": 2400,
 }
 
 #: Env overrides kept for tests / one-off runs. A name absent here has no env

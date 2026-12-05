@@ -53,15 +53,15 @@ CFG_PATH = os.environ.get("LONGRUN_SUBAGENTS_CFG") or os.path.join(
     registry.REPO, "config", "subagents.yaml")
 DEFAULT_CFG = {
     "version": "1",
-    "max_parallel": 4,
+    "max_parallel": 8,
     # M8: per-run spawn budget (DeerFlow `max_total_per_run`, default 6).
     # A parent doing spawn->collect->spawn in a loop could otherwise create
     # unbounded serial subagents (each a paid model run) while staying under
     # the parallel cap and the depth bound. 0 = no cap.
-    "max_per_run": 6,
+    "max_per_run": 24,
     # Step cap for a child run; `config/subagents.yaml` ships the same row and is
     # the source of truth (this dict is only the broken/missing-file fallback).
-    "max_steps": 8,
+    "max_steps": 32,
     "roles": {
         "researcher": ("Investigate a question against primary sources. Return a "
                        "compact, cited summary (max ~400 words). Do NOT modify files."),
@@ -518,7 +518,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     # CONCURRENT children per parent session — not total spawns ever. A
     # looping parent is still caught by the no-progress + frequency guards.
     try:
-        _run_cap = int(load_cfg().get("max_per_run", 6) or 0)
+        _run_cap = int(load_cfg().get("max_per_run", 24) or 0)
     except (TypeError, ValueError):
         _run_cap = 0
     if _run_cap and parent_run_id:
