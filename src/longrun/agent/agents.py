@@ -44,7 +44,7 @@ AGENTS_FILE = os.environ.get("LONGRUN_AGENTS_FILE") or os.path.join(
 PINNED_AGENT_IDS = {"architect": 1, "telegram": "AX"}
 
 
-def _pin_code(pin):
+def pin_code(pin):
     """The id a pinned agent gets: `A<n>` for an int pin, the literal for a str."""
     return ("A%d" % pin) if isinstance(pin, int) else str(pin)
 
@@ -373,7 +373,7 @@ class AgentRegistry:
                 # A string pin (e.g. "AX") yields the literal id and NO `n`: it is
                 # a reserved CODE, not a sequence number, so it never collides with
                 # the `A<n>` free-list (`_free_number` starts at 2 and skips it).
-                a = {"id": _pin_code(pin) if pin is not None else "A%d" % d["seq"],
+                a = {"id": pin_code(pin) if pin is not None else "A%d" % d["seq"],
                      "n": pin if isinstance(pin, int)
                           else (None if pin is not None else d["seq"]),
                      "session": sid, "created": round(time.time(), 3)}
@@ -381,7 +381,7 @@ class AgentRegistry:
                     a.pop("n")
                 d["agents"][sid] = a
             if pin is not None:
-                pid = _pin_code(pin)
+                pid = pin_code(pin)
                 # A registry written BEFORE the reservation existed (or a second
                 # holder) must never keep this label: move those records to the
                 # next free numbers, then take the slot.

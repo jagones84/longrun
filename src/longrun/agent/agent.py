@@ -3000,7 +3000,7 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
             # The digest is capped; the durable child record is the full deliverable.
             return ("Subagent %s finished (goal: %s).\nFull record: %s\nResult "
                     "(digest):\n%s"
-                    % (sid, goal[:120], _sub._rec_path(sid), out[:4000]))
+                    % (sid, goal[:120], _sub.rec_path(sid), out[:4000]))
         # JAG-320: say FAILED plainly (the old text said "finished" even on
         # failure) and forbid closing the delegated step on the back of it.
         return ("Subagent %s FAILED: %s. This delegated step is NOT done — retry "
@@ -5295,7 +5295,7 @@ def _delegated_review_text(state):
         else:
             try:
                 from longrun.agent import subagent as _sub
-                src = _sub._rec_path(sid)
+                src = _sub.rec_path(sid)
             except Exception:  # noqa: BLE001
                 src = os.path.join(DATA_DIR, "subagents", sid + ".json")
             lines.append("  * subagent %s; full record in %s (banner: %d chars)"

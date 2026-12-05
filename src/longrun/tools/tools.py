@@ -2340,13 +2340,13 @@ def _self(args, run_id):
             info["service"]["active"] = "unknown"
     # v718: a capability answer also needs WHO is asking. The dispatch contract is
     # `fn(args, run_id)`, so nothing else reaches a handler — but the identity is
-    # already decided at the gate (`api_v02._session_scope`, ONE resolver). Read it,
+    # already decided at the gate (`api_v02.session_scope`, ONE resolver). Read it,
     # never re-derive it: a second resolver would be a second truth about a role.
     sid = str((args or {}).get("session") or run_id or "")
     ident = {"session_id": sid}
     try:
         from longrun.core import api_v02 as _api
-        _allow, _role = _api._session_scope(sid)
+        _allow, _role = _api.session_scope(sid)
         ident["role"] = _role
         ident["scope"] = sorted(_allow) if _allow is not None else "unrestricted"
     except Exception:  # noqa: BLE001 — identity must never break the report
