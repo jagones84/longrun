@@ -31,31 +31,31 @@ from longrun.model import context_limits as ctx_limits
 # ---------------------------------------------------------------- stores ----
 
 
-def _ensure_dirs():
+def ensure_dirs():
     os.makedirs(SESSIONS_DIR, exist_ok=True)
 
 
-def _store_path(name):
+def store_path(name):
     return os.path.join(DATA_DIR, name)
 
 
 def load_plan():
-    return read_json(_store_path("plan.json"), {"goal": "", "steps": [], "updated": None})
+    return read_json(store_path("plan.json"), {"goal": "", "steps": [], "updated": None})
 
 
 def save_plan(plan):
     plan["updated"] = round(time.time(), 3)
-    write_json(_store_path("plan.json"), plan)
+    write_json(store_path("plan.json"), plan)
     publish("plan.update", goal=plan.get("goal", ""), steps=plan.get("steps", []))
 
 
 def load_tasks():
-    return read_json(_store_path("tasks.json"), {"tasks": [], "updated": None})
+    return read_json(store_path("tasks.json"), {"tasks": [], "updated": None})
 
 
 def save_tasks(store):
     store["updated"] = round(time.time(), 3)
-    write_json(_store_path("tasks.json"), store)
+    write_json(store_path("tasks.json"), store)
     publish("tasks.update", tasks=store.get("tasks", []))
 
 
@@ -68,7 +68,7 @@ _MAYBE_EFFECT_TOOLS = frozenset(("shell", "shell.exec", "python", "python.run",
                                  "git", "git.run"))
 
 
-def _valid_sid(sid):
+def valid_sid(sid):
     """A session id becomes a FILE name, so it must be a plain token (JAG-230).
 
     Ids arrive straight from the client (query string / JSON body). Anything
@@ -80,7 +80,7 @@ def _valid_sid(sid):
 
 
 def load_session(sid):
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return None
     doc = read_json(os.path.join(SESSIONS_DIR, sid + ".json"), None)
     if isinstance(doc, dict):
@@ -98,8 +98,8 @@ def load_session(sid):
 # so `list_sessions` never reads it as a session) and survives a restart; and
 # `get_or_create_session` no longer silently resurrects a deleted id — a chat or
 # attach that still references it gets a FRESH session instead.
-_DELETED_SESSIONS = set()
-_deleted_lock = threading.Lock()
+DELETED_SESSIONS = set()
+deleted_lock = threading.Lock()
 _TOMBSTONE_FILE = os.path.join(SESSIONS_DIR, ".deleted")
 # v1045: `clear_session` ran while a turn was still holding its own transcript
 # snapshot. The turn keeps the messages in memory and saves them at the end (and
@@ -119,16 +119,16 @@ def _load_tombstones():
         with open(_TOMBSTONE_FILE, encoding="utf-8") as f:
             for line in f:
                 sid = line.strip()
-                if sid and _valid_sid(sid):
-                    _DELETED_SESSIONS.add(sid)
+                if sid and valid_sid(sid):
+                    DELETED_SESSIONS.add(sid)
     except (FileNotFoundError, OSError):
         pass
 
 
-def _persist_tombstones():
+def persist_tombstones():
     """Write the deleted-session ids atomically so a restart cannot forget them."""
     try:
-        write_text(_TOMBSTONE_FILE, "".join(sid + "\n" for sid in sorted(_DELETED_SESSIONS)))
+        write_text(_TOMBSTONE_FILE, "".join(sid + "\n" for sid in sorted(DELETED_SESSIONS)))
     except OSError:
         pass
 
@@ -495,10 +495,10 @@ def save_session(sess, truncate=False):
     exactly that). Every other writer keeps the merge.
     """
     sid = sess.get("id")
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return  # JAG-230: never write a transcript to a path from an unsafe id
-    with _deleted_lock:
-        if sid in _DELETED_SESSIONS:
+    with deleted_lock:
+        if sid in DELETED_SESSIONS:
             return  # JAG-222: the session was deleted — never resurrect it
     # v947: read-merge-write under ONE lock per session. A turn and a handoff hold
     # different snapshots of the same session; with the two interleaved, the last
@@ -561,7 +561,7 @@ def save_session(sess, truncate=False):
         pass
 
 
-def _purge_session_artifacts(sid):
+def purge_session_artifacts(sid):
     """JAG-179: delete EVERY per-session artifact, not just the transcript.
 
     A session owns four files, all keyed by the session id: the transcript
@@ -572,7 +572,7 @@ def _purge_session_artifacts(sid):
     exactly this leak). This also sweeps the `.bak-*` / `.reset-*` backups.
     """
     import glob
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return []  # JAG-230: a traversal-shaped id must never drive unlink()
     with _LIVE_LOCK:            # a deleted id must not leave live fields behind
         _LIVE.pop(sid, None)
@@ -692,7 +692,7 @@ def _purge_session_artifacts(sid):
     return removed
 
 
-def _forget_session_runtime(sid):
+def forget_session_state(sid):
     """JAG-302: drop the IN-MEMORY per-session entries on delete.
 
     JAG-179 purged the per-session FILES; the runtime maps keyed by session id
@@ -747,7 +747,7 @@ def clear_session(sid, from_turn=False):
     turn never got its `tool.result`). The tombstone armed below plus the
     per-session save lock keep the write safe without the turn lock.
     """
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return None
     push_abort(sid)
     if from_turn:
@@ -787,7 +787,7 @@ def _clear_now(sid):
         _subagent_mod.purge_parent(sid)
     except Exception:  # noqa: BLE001 — durable children must not outlive the chat
         pass
-    _forget_session_runtime(sid)
+    forget_session_state(sid)
     publish("session.cleared", session=sid)
     return sess
 
@@ -1134,7 +1134,7 @@ def backfill_agents():
     return n
 
 
-def _set_session_model(sid, model):
+def set_session_model(sid, model):
     """JAG-309: the single writer for a session's model AND its agent's model.
 
     An agent IS a session (agents.py: agent["session"] == sid), yet two
@@ -1179,7 +1179,7 @@ def _set_session_model(sid, model):
 # START and writes the WHOLE dict at its end (and again on every tool card), so a
 # stale in-memory copy reverted a live choice — live 2026-11-02: the model picked
 # mid-run came back as the previous one because the tool-card write of the running
-# turn won. `_LIVE` is the tombstone-style defence (see `_DELETED_SESSIONS`): the
+# turn won. `_LIVE` is the tombstone-style defence (see `DELETED_SESSIONS`): the
 # owners record the value here, and `save_session` re-applies it, so no writer can
 # resurrect an older one. Process-local, dropped on restart.
 LIVE_OPERATOR_FIELDS = ("model", "workspace")
@@ -1198,7 +1198,7 @@ _LIVE_LOCK = threading.Lock()
 
 def live_fields_changed(sid, **fields):
     """Record the value an OWNER endpoint just wrote for a live field."""
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return
     with _LIVE_LOCK:
         slot = _LIVE.setdefault(sid, {})
@@ -1214,7 +1214,7 @@ def adopt_live_choices(sess):
     returned untouched.
     """
     sid = (sess or {}).get("id")
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return sess
     with _LIVE_LOCK:
         live = dict(_LIVE.get(sid) or {})
@@ -1238,7 +1238,7 @@ def adopt_live_steers(sess):
     drop them afterwards.
     """
     sid = (sess or {}).get("id")
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return sess
     recs = live_steers(sid)
     if not recs:
@@ -1310,7 +1310,7 @@ def _remember_workspace(path):
         pass
 
 
-def _chat_workspace(sess):
+def chat_workspace(sess):
     """JAG-127: the folder of the chatting session, for the tool approval gate
     (a file op outside it must be confirmed). Never raises."""
     try:
@@ -1477,11 +1477,11 @@ def reject_plan(sid):
 
 
 def get_or_create_session(sid, title=None, workspace=None, trust=None):
-    if sid and not _valid_sid(sid):
+    if sid and not valid_sid(sid):
         sid = None  # JAG-230: refuse a traversal-shaped id, allocate a safe one
     if sid:
-        with _deleted_lock:
-            _gone = sid in _DELETED_SESSIONS
+        with deleted_lock:
+            _gone = sid in DELETED_SESSIONS
         if _gone:
             # JAG-315: a deleted session must never come back. A caller that still
             # holds the old id (a chat / attach from a stale tab) gets a FRESH one
@@ -1672,7 +1672,7 @@ def history_log_path(sid):
     context. It sits BESIDE the transcript JSON, never inside it: the transcript
     is rewritten on every save, the log is only ever appended to.
     """
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return ""
     return os.path.join(SESSIONS_DIR, "%s.log" % sid)
 
@@ -1694,7 +1694,7 @@ def append_history_log(sess, role, text, kind="message"):
         if len(body) > 200000:
             body = body[:200000] + "\n… [log entry truncated at 200000 chars]"
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        _ensure_dirs()
+        ensure_dirs()
         with open(path, "a", encoding="utf-8") as fh:
             fh.write("=== %s|%s|%s|%s ===\n%s\n\n"
                      % (stamp, role, kind, sid, body))
@@ -1710,7 +1710,7 @@ def compaction_audit_path(sid):
     still do, so each boundary's retained/missing anchors are kept beside the
     transcript. Append-only; never rewritten.
     """
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return ""
     return os.path.join(SESSIONS_DIR, "%s.compactions.jsonl" % sid)
 
@@ -1990,7 +1990,7 @@ def append_compaction_audit(sid, record):
             return ""
         row = dict(record)
         row.setdefault("ts", round(time.time(), 3))
-        _ensure_dirs()
+        ensure_dirs()
         return _append_chained(path, row)
     except Exception:  # noqa: BLE001 — the ledger must never break a compaction
         return ""
@@ -2003,7 +2003,7 @@ def report_audit_path(sid):
     from, so the audit of its claims is kept beside the transcript as JSON lines,
     one record per turn that made a checkable claim. Append-only; never rewritten.
     """
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return ""
     return os.path.join(SESSIONS_DIR, "%s.reports.jsonl" % sid)
 
@@ -2017,7 +2017,7 @@ def append_report_audit(sid, record):
         row = dict(record)
         row.setdefault("ts", round(time.time(), 3))
         row.setdefault("turn", os.path.basename(str(sid)))
-        _ensure_dirs()
+        ensure_dirs()
         # `_append_chained` bounds the detail (never slices the line) AND links the
         # row into the ledger's hash chain, so the row stays valid JSON for every
         # later reader and a silent rewrite is detectable.
@@ -2236,7 +2236,7 @@ def _trunc(text, n=None):
     return s[:keep] + "\n… [%d chars truncated]" % (len(s) - keep)
 
 
-def _tool_event(tool, ok, args=None, output="", **extra):
+def tool_event(tool, ok, args=None, output="", **extra):
     """Payload for a live tool card (args + truncated output + meta)."""
     args_s = args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False)
     ev = {"tool": str(tool), "ok": bool(ok), "args": _trunc(args_s),

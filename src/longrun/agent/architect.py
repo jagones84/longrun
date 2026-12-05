@@ -1329,10 +1329,10 @@ def _ensure_resident_record(sid, title, stateless, undeletable):
     (possibly updated) session dict.
     """
     from longrun.memory import stores
-    with stores._deleted_lock:
-        if sid in stores._DELETED_SESSIONS:
-            stores._DELETED_SESSIONS.discard(sid)
-            stores._persist_tombstones()
+    with stores.deleted_lock:
+        if sid in stores.DELETED_SESSIONS:
+            stores.DELETED_SESSIONS.discard(sid)
+            stores.persist_tombstones()
     sess = stores.load_session(sid)
     changed = False
     if not isinstance(sess, dict):
@@ -2170,7 +2170,7 @@ def _agent_create(args):
     if not des.get("ok"):
         return des
     agent_rec = des["agent"]
-    stores._set_session_model(sid, model)
+    stores.set_session_model(sid, model)
 
     prompt = args.get("prompt")
     if prompt is not None and str(prompt).strip():
@@ -2283,7 +2283,7 @@ def _agent_update(args):
         res["agent"] = ws_res["agent"]
     if "model" in kw:
         try:
-            stores._set_session_model(sid, kw["model"])
+            stores.set_session_model(sid, kw["model"])
         except Exception:  # noqa: BLE001
             pass
     rec = res["agent"]
@@ -3312,7 +3312,7 @@ def _session_model_set(args):
     model = str(args.get("model") or "").strip()
     if model.lower() == "auto":
         model = pick_cheap_remote_model()
-    got = stores._set_session_model(sid, model)
+    got = stores.set_session_model(sid, model)
     return {
         "ok": True,
         "session": sid,

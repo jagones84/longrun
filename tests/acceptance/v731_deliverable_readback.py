@@ -258,7 +258,7 @@ check("E1 every floor that accepts a final answer runs the read-back first",
       SRC.count("_drv, _effort = _review_for_effort("))
 _BODY = SRC.split("def _deliverable_review_text")[1].split("\ndef ")[0]
 check("E2 it is resolved on the session's OWN workspace",
-      "_chat_workspace(sess)" in _BODY,
+      "chat_workspace(sess)" in _BODY,
       "workspace resolver")
 check("E3 the audit can never break a turn (guarded import + except)",
       "except Exception:  # noqa: BLE001" in _BODY)

@@ -11,7 +11,7 @@ delete cycle:
   * `_TURN_LOCKS` — one lock per session, never released;
   * `ABORT_INBOX` — a delete of an IDLE session left its abort flag forever.
 
-Locked here: `drain_steer` pops its key; `_forget_session_runtime` drops every
+Locked here: `drain_steer` pops its key; `forget_session_state` drops every
 per-session entry on delete, while KEEPING the abort flag if a turn is still live.
 
 Deterministic, no live model. Run: python3 tests/v302_runtime_leak.py
@@ -56,7 +56,7 @@ steer.ABORT_INBOX.add(SID)
 TR.set_real_tokens(SID, prompt=111)
 TR.set_real_tokens(SID, cached=22)
 srv._TURN_LOCKS[SID] = object()
-srv._forget_session_runtime(SID)
+srv.forget_session_state(SID)
 check("steer entry cleared", SID not in steer.STEER_INBOX)
 check("abort flag cleared when the session is idle", SID not in steer.ABORT_INBOX)
 check("ctx cache cleared",
@@ -66,14 +66,14 @@ check("turn lock cleared", SID not in srv._TURN_LOCKS)
 # the active-chat registration is dropped too
 SID3 = "v302leak3"
 srv._ACTIVE_CHAT[SID3] = {"ev0": 0, "ts": 0, "tok": object()}
-srv._forget_session_runtime(SID3)
+srv.forget_session_state(SID3)
 check("active-chat entry cleared", SID3 not in srv._ACTIVE_CHAT)
 
 # --- a LIVE turn must keep its abort flag -----------------------------------
 SID2 = "v302leak2"
 steer.push_abort(SID2)
 srv._ACTIVE_CHAT[SID2] = {"ev0": 0, "ts": 0, "tok": object()}
-srv._forget_session_runtime(SID2)
+srv.forget_session_state(SID2)
 check("abort flag kept while a turn is still live", steer.is_aborted(SID2) is True)
 check("the live turn's active-chat entry is still dropped",
       SID2 not in srv._ACTIVE_CHAT)
@@ -84,7 +84,7 @@ s = read("src", "longrun", "core/server.py") + read("src", "longrun", "core/http
 st = read("src", "longrun", "util/steering.py")
 check("drain_steer pops its key (no empty re-insert)",
       "return STEER_INBOX.pop(sess_id, [])" in st)
-check("delete path forgets the session runtime", "_forget_session_runtime(sid)" in s)
+check("delete path forgets the session runtime", "forget_session_state(sid)" in s)
 check("runtime cleanup delegates the ctx cache to the tracing owner",
       "forget_real_tokens(sid)" in read("src", "longrun", "memory/stores.py"))
 check("the runtime cleanup delegates to the registry owner",

@@ -114,9 +114,9 @@ class _Fake:
 
 
 _orig_persist = A.persist_tool_card
-_orig_ws = A._chat_workspace
+_orig_ws = A.chat_workspace
 A.persist_tool_card = lambda *a, **k: None
-A._chat_workspace = lambda sess: None
+A.chat_workspace = lambda sess: None
 
 sess = {"id": "v528"}
 ev = []
@@ -183,7 +183,7 @@ check("G3 a mixed batch keeps the non-terminal calls parallel and the order",
       < obs_m.index("obs:z"), "max=%s" % mix.maxinflight)
 
 A.persist_tool_card = _orig_persist
-A._chat_workspace = _orig_ws
+A.chat_workspace = _orig_ws
 
 check("E the Harness panel exposes the parallel-tools field and the API persists it",
       'id="rtParallel"' in idx and "max_parallel_tools" in idx

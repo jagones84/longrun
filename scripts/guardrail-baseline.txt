@@ -7,4 +7,4 @@
 # pass — if it needs to grow, that is a finding, not a fix.
 ruff=329
 mypy=88
-private_imports=56
+private_imports=33

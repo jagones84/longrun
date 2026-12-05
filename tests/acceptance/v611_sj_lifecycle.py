@@ -85,7 +85,7 @@ check("T13 ledgers isolated per session",
       and len(SJ.describe(SID)["jobs"]) == 2, "")
 
 from longrun.memory import stores as ST  # noqa: E402
-removed = ST._purge_session_artifacts(SID)
+removed = ST.purge_session_artifacts(SID)
 sj_file = os.path.basename(SJ.path_for(SID))
 check("T14 delete cascade removes the SJ ledger with the session",
       sj_file in removed and not os.path.isfile(SJ.path_for(SID))

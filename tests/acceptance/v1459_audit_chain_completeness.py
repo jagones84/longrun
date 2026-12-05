@@ -177,7 +177,7 @@ check("G2 a lost tail on ONE ledger flips the aggregate",
 sid_p = "compl-purge"
 pp = stores.compaction_audit_path(sid_p)
 stores.append_compaction_audit(sid_p, {"verdict": "ok"})
-stores._purge_session_artifacts(sid_p)        # sweeps the ledger AND its anchor
+stores.purge_session_artifacts(sid_p)        # sweeps the ledger AND its anchor
 check("G3 the purge removed the anchor too",
       not os.path.isfile(stores._audit_head_path(pp)), stores._audit_head_path(pp))
 stores.append_compaction_audit(sid_p, {"verdict": "ok"})   # a fresh chain

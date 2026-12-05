@@ -199,7 +199,7 @@ sid_k = "chainpurge"
 pk = stores.compaction_audit_path(sid_k)
 stores.append_compaction_audit(sid_k, {"verdict": "ok"})
 v1 = stores.verify_chain(pk)
-stores._purge_session_artifacts(sid_k)          # deletes the ledger + its head memo
+stores.purge_session_artifacts(sid_k)          # deletes the ledger + its head memo
 stores.append_compaction_audit(sid_k, {"verdict": "ok"})   # a fresh chain
 v2 = stores.verify_chain(pk)
 check("K1 a purged-then-recreated ledger starts a fresh chain (no stale head)",

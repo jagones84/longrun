@@ -2902,7 +2902,7 @@ def handle(handler, method, path, qs, body):
             if _sess is not None:
                 model = agent_model_for(goal, model, _sess) or model
                 if model:
-                    _srv()._set_session_model(_sess["id"], model)
+                    _srv().set_session_model(_sess["id"], model)
                     _sess = _srv().load_session(_sess["id"]) or _sess
             # A1: an optional acceptance command in the query string (a string;
             # the object form is POST-only).
@@ -3723,7 +3723,7 @@ def handle(handler, method, path, qs, body):
             # while `qwen…` really ran. A run and its session now share ONE model.
             resolved = agent_model_for(goal, model, visible)
             if visible is not None and resolved:
-                _srv()._set_session_model(visible["id"], resolved)
+                _srv().set_session_model(visible["id"], resolved)
                 visible = _srv().load_session(visible["id"]) or visible
             acc, acc_err = acceptance_spec(body.get("acceptance"))
             if acc_err:

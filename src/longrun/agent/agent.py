@@ -42,7 +42,7 @@ from longrun.model import rllm as _rllm
 from longrun.util.steering import is_aborted, drain_steer, has_steer
 from longrun.util.fswrite import write_json
 from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
-                     _chat_workspace, _store_path, _tool_event,
+                     chat_workspace, store_path, tool_event,
                      append_message, drop_inject, load_plan, load_tasks,
                      persist_inject, persist_tool_card, save_plan, save_session,
                      save_tasks, append_report_audit)
@@ -2772,7 +2772,7 @@ def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None):
                             pass
                         continue
                     _ok, _rep, _obs = plan_verify.closeout_gate(
-                        _nd, workspace=_chat_workspace(sess), run_id=sess["id"])
+                        _nd, workspace=chat_workspace(sess), run_id=sess["id"])
                     if not _ok:
                         errors.append(
                             "step %s: refusing 'done' — closeout verification %s. %s"
@@ -3714,7 +3714,7 @@ def _note_chat_mutation(sess, tool, args=None, state=None):
                 # string, so anything in the workspace could be its output.
                 state["opaque"] = True
             for p in taskgraph.touched_paths(tool, args):
-                ws = _chat_workspace(sess) or ""
+                ws = chat_workspace(sess) or ""
                 full = p if os.path.isabs(p) else os.path.join(ws, p)
                 state.setdefault("paths", set()).add(os.path.abspath(full))
         except Exception:  # noqa: BLE001 — attribution is bookkeeping, never a gate
@@ -3762,7 +3762,7 @@ def _note_chat_verification(tool, args, sess, state):
         rel = (args or {}).get("path")
         if not rel:
             return
-        ws = _chat_workspace(sess) or ""
+        ws = chat_workspace(sess) or ""
         full = os.path.abspath(rel if os.path.isabs(rel) else os.path.join(ws, rel))
         if full in (state.get("paths") or set()):
             state["own_verified"] = True
@@ -3868,7 +3868,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         try:
             res = av02.gated_call(tool, args, run_id=sess["id"],
                                   timeout=CHAT_APPROVAL_WAIT,
-                                  workspace=_chat_workspace(sess),
+                                  workspace=chat_workspace(sess),
                                   obs_max=CHAT_OBS_FULL, hist=hist,
                                   trace=_effect_trace(sess),
                                   announce=False)   # the tool.result below is this call's one event
@@ -5187,7 +5187,7 @@ def _other_session_roots(sess):
     out = []
     try:
         from longrun.memory import stores as _st
-        mine = os.path.abspath(str(_chat_workspace(sess) or "") or "/")
+        mine = os.path.abspath(str(chat_workspace(sess) or "") or "/")
         if mine in ("/", os.sep):
             return []          # no workspace: nothing to subtract from
         rows = _st.list_sessions()
@@ -5241,7 +5241,7 @@ def _stop_floor_text(sess, since, floor_used, reason, open_count, state=None):
         # be answered by a file ANOTHER writer put in this shared workspace (that
         # would silently skip the floor), and a file this turn wrote must not be
         # invisible here either.
-        if _art.inventory(_chat_workspace(sess), since=since,
+        if _art.inventory(chat_workspace(sess), since=since,
                           exclude=_harness_state_roots() + _other_session_roots(sess),
                           own_paths=(state or {}).get("paths"),
                           opaque=bool((state or {}).get("opaque", True))):
@@ -5361,7 +5361,7 @@ def _review_for_effort(sess, request, since, state, effort):
         return _deliverable_review_text(sess, request, since, state), effort
     try:
         from longrun.plan import artifacts as _art
-        found = _art.gaps(_chat_workspace(sess), request=request, since=since,
+        found = _art.gaps(chat_workspace(sess), request=request, since=since,
                           exclude=_harness_state_roots() + _other_session_roots(sess),
                           own_paths=state.get("paths"),
                           opaque=bool(state.get("opaque", True)))
@@ -5410,7 +5410,7 @@ def _deliverable_review_text(sess, request, since, state):
         _claims = []
     try:
         from longrun.plan import artifacts as _art
-        text = _art.review(_chat_workspace(sess), request, since=since,
+        text = _art.review(chat_workspace(sess), request, since=since,
                            exclude=_harness_state_roots() + _other_session_roots(sess),
                            own_paths=_own, opaque=_opaque)
         had_files = bool(text)
@@ -5435,7 +5435,7 @@ def _deliverable_review_text(sess, request, since, state):
             _chk = _chk_text = None
             try:
                 from longrun.harness import workspace_check as _wc
-                _chk = _wc.run(_chat_workspace(sess), session=sess.get("id"))
+                _chk = _wc.run(chat_workspace(sess), session=sess.get("id"))
                 _chk_text = _wc.text(_chk)
             except Exception:  # noqa: BLE001 — a check may slow a turn, never break it
                 _chk, _chk_text = None, ""
@@ -5463,7 +5463,7 @@ def _deliverable_review_text(sess, request, since, state):
         try:
             from longrun.plan import artifacts as _art0
             text = _art0.nothing_written(
-                request, workspace=_chat_workspace(sess), since=since,
+                request, workspace=chat_workspace(sess), since=since,
                 exclude=_harness_state_roots() + _other_session_roots(sess))
         except Exception:  # noqa: BLE001
             text = None
@@ -5499,7 +5499,7 @@ def _deliverable_review_text(sess, request, since, state):
     try:
         from longrun.plan import artifacts as _art2
         if (not state.get("gap_cycle_used")
-                and _art2.gaps(_chat_workspace(sess), request=request, since=since,
+                and _art2.gaps(chat_workspace(sess), request=request, since=since,
                                exclude=_harness_state_roots() + _other_session_roots(sess),
                                own_paths=_own, opaque=_opaque)):
             state["gap_cycle_used"] = True
@@ -5525,7 +5525,7 @@ def _citation_gate_text(sess, since, state):
     try:
         from longrun.plan import artifacts as _art
         found = _art.dangling_citations(
-            _chat_workspace(sess), since=since,
+            chat_workspace(sess), since=since,
             exclude=_harness_state_roots() + _other_session_roots(sess),
             own_paths=state.get("paths"), opaque=bool(state.get("opaque", True)))
     except Exception:  # noqa: BLE001 — an audit may slow a turn, never break it
@@ -8012,10 +8012,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the full 300s and the mobile SSE died = "si blocca".
                 res = api_v02.gated_call(tool, args, run_id=sess["id"],
                                          timeout=CHAT_APPROVAL_WAIT,
-                                         workspace=_chat_workspace(sess),
+                                         workspace=chat_workspace(sess),
                                          obs_max=CHAT_OBS_FULL, hist=msgs,
                                          trace=_effect_trace(sess),
-                                         announce=False)   # `_tool_event` below is the one event
+                                         announce=False)   # `tool_event` below is the one event
                 status = res.get("status")
                 obs = (res.get("observation") or res.get("error") or res.get("reason")
                        or res.get("status") or "")
@@ -8099,7 +8099,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                   node=_cur_node(), think=_think_buf["t"].strip(),
                                   after=_after(), data=sub.get("data"))
                 _think_buf["t"] = ""   # JAG-170: fresh CoT for the next action
-                on_event("tool.result", session=sess["id"], **_tool_event(
+                on_event("tool.result", session=sess["id"], **tool_event(
                     tool, ok, args=args, output=(sub.get("stdout") or obs or ""),
                     exit_code=sub.get("exit_code"),
                     backend=sub.get("backend") or "harness", data=sub.get("data"),
@@ -8120,7 +8120,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                   backend="harness", node=_cur_node(),
                                   think=_think_buf["t"].strip(), after=_after())
                 _think_buf["t"] = ""
-                on_event("tool.result", session=sess["id"], **_tool_event(
+                on_event("tool.result", session=sess["id"], **tool_event(
                     tool, False, args=args, output=str(e)[:200],
                     caused_by=(_call_ev or {}).get("id"),
                     backend="harness", inline=True, summary="error"))
@@ -8928,7 +8928,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _ct_res = api_v02.gated_call(
                         _ct_raw, _ct_args, run_id=sess["id"],
                         timeout=CHAT_APPROVAL_WAIT,
-                        workspace=_chat_workspace(sess),
+                        workspace=chat_workspace(sess),
                         obs_max=CHAT_OBS_FULL, hist=msgs,
                         trace=_effect_trace(sess), announce=False)
                 except Exception as _ce:  # noqa: BLE001 — a tool failure must not kill the close
@@ -9385,7 +9385,7 @@ def generate_plan(goal, model=None):
         steps = [{"id": uuid.uuid4().hex[:6], "title": str(data["title"])[:120],
                   "detail": str(data.get("detail", ""))[:300], "done": False}]
     plan = {"goal": goal, "steps": steps, "updated": round(time.time(), 3)}
-    write_json(_store_path("plan.json"), plan)
+    write_json(store_path("plan.json"), plan)
     publish("plan.update", goal=goal, steps=steps, generated=True)
     trace.finish("done")
     return plan, answer, think, trace.id

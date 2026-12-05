@@ -64,7 +64,7 @@ BUILTINS = [
     # openclaw, sia in WebUI sia su Telegram"): ONE catalogue entry, TWO surfaces.
     # The WebUI opens its existing model picker; the Telegram channel opens a
     # provider ▸ model keyboard. Both set the SAME per-session model
-    # (`stores._set_session_model`) — no second backend.
+    # (`stores.set_session_model`) — no second backend.
     {"id": "models", "aliases": ["model"], "title": "Models", "icon": "\U0001f9e9",
      "kind": "ui", "insert": "",
      "hint": "choose the LLM for this chat — provider ▸ model"},

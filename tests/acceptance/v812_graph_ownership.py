@@ -72,7 +72,7 @@ check("A1 the session's own graph is found",
 check("A2 the RUN graph that records the session is found", r2 in found, found)
 check("A3 an unrelated graph is not", os.path.join(G, "run_f.json") not in found, found)
 
-stores._purge_session_artifacts("s2")
+stores.purge_session_artifacts("s2")
 check("A4 the delete cascade removes the session graph",
       not os.path.exists(os.path.join(G, "s2.json")),
       sorted(os.listdir(G)))
