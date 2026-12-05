@@ -77,6 +77,13 @@ def _schema_paths(file):
 # documented, and still requires the module that reads each leaf to name it — a
 # file listed here without a live reader is a failure, not an exemption.
 SERVER_ONLY = {
+    # v1533: the egress DESTINATION allowlist is documented IN the config file it
+    # ships in (the comment block above `egress:`) and read by the effect-state gate.
+    "tools.yaml": {
+        "doc": "config/tools.yaml",
+        "anchor": "allow_hosts: []           -> OFF",
+        "reader": "src/longrun/harness/effect_state.py",
+    },
     "market.yaml": {
         "doc": "config/market.yaml",
         "anchor": "# How many `featured: true` items",

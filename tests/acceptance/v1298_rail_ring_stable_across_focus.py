@@ -56,8 +56,13 @@ ring = function_body("_ctxRingHtml")
 repaint = function_body("_repaintCtx")
 switch = function_body("selectSession")
 
-check("A1 rail ring renders directly from that row's ctx_pct",
-      "s.ctx_pct" in ring and "sessionId" not in ring and "isActive" not in ring)
+# 2026-12-05 (operator: the left panel's number must equal the composer's): the ACTIVE
+# row renders the composer's LIVE number (ctx_pct: _ctxPct override scoped to
+# s.id === sessionId); every other row still renders its own snapshot. The old pin
+# ("sessionId not in ring") pinned the divergence the operator reported.
+check("A1 rail ring renders that row's ctx_pct; the ACTIVE row shows the composer's live number",
+      "s.ctx_pct" in ring and "s.id === sessionId" in ring
+      and "ctx_pct: _ctxPct" in ring and "isActive" not in ring)
 check("A2 rail ring has no active-only ids that live repaint can target",
       all(token not in ring for token in (
           'id=\"ctx-meter\"', 'id=\"ctxRing\"', 'id=\"ctxPctTop\"')))

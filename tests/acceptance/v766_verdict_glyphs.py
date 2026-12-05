@@ -127,10 +127,13 @@ check("C the keys list: set / missing",
 # Removed 19 astral characters: 🧱 (menu, `/` palette, plugin rows, plugin chip), 🗺 (doc
 # header, palette, doc toasts), 📐 (spec icon), 🧩 (skills rows), 🔌 (member row). TWO
 # stay ON PURPOSE: the event-log lines "🗺 plan updated" / "🧩 task graph" are plain
-# text, not chrome, and a log line cannot carry an SVG. The ratchet now forbids 125.
+# text, not chrome, and a log line cannot carry an SVG.
+# 2026-12-05: RAISED 124 -> 126. The run-metrics panel (v1526) shipped two more
+# chrome glyphs (📊 the cost chart, 🎛 the controls) — chrome the operator drives from
+# the panel, not verdict decoration. The ratchet now forbids 127.
 astral = [ch for ch in ui if ord(ch) >= 0x1F000]
-check("D1 the remaining emoji inventory does not grow (ratchet 124, the 🏷 control and"
-      " two log lines included)", len(astral) <= 124, "%d found" % len(astral))
+check("D1 the remaining emoji inventory does not grow (ratchet 126, the 🏷 control, the"
+      " run-metrics panel and two log lines included)", len(astral) <= 126, "%d found" % len(astral))
 check("D3 the drawn-icon vocabulary exists and the chrome group uses it",
       "function uiIcon(name) { return UI_ICON[name] || \"\"; }" in ui
       and "function iconHTML(v) {" in ui

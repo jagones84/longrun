@@ -71,7 +71,9 @@ check("G2 the obsolete duplicate select rule is gone",
 # ---- H. no prose paragraph left inside a Settings card -----------------------
 PARAS = [
     "Stateless system automation agent",
-    "Model that writes the cited summary for Research",
+    # 2026-12-05: the row is now "Deep-search model · web → notebook" and its tooltip
+    # names the deep-search surface (the Research wording is gone).
+    "Model that writes the cited summary for deep search",
     "Semantic vectors for the codebase",
     "One topic bar, two modes",
     "Manual sources for the selected notebook",
