@@ -222,8 +222,16 @@ check("F5 search without a query fails gracefully",
 # branch fixed rather than its pin weakened, a syntax gate, and "a merged experiment with
 # a dirty worktree is not dead". Measured 48,527 with the switch OFF (these are ALWAYS-on
 # rules); the growth is +1.1k of real capability text. Bound follows the measured value.
-check("G1 composed system prompt stays near its measured baseline (<49.4k chars)",
-      len(sp) < 49400, "chars=%d" % len(sp))
+# 2026-12-05 (later, parity-orchestration, `4a93ee3d`): the fan-out paragraphs added to
+# `CHAT_TOOL_PROMPT` and `TASK_POLICY` are ALWAYS-on text; a controlled A/B of the
+# renderer (same env, `prompt.render_sections()`) measures 50,739 -> 51,579 = **+840**
+# chars. This pin's number is ENVIRONMENT-DEPENDENT: the isolated battery measures BELOW
+# the old bound (it passed at 1251/1260), while the operator's own checkout reads 49,461
+# and a maintenance worktree 49,613 — both over it, so a standalone run reported a FAIL
+# that the gate never saw. Bound now follows the HIGHEST measured value + margin, so it
+# is honest in both environments and still fails a runaway dump.
+check("G1 composed system prompt stays near its measured baseline (<50.6k chars)",
+      len(sp) < 50600, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]
