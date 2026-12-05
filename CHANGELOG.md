@@ -7,6 +7,16 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **A BARE action-marker tag a turn ends on is machine text, never the reply (v1634).** Measured
+  2026-12-05, session `architect`: the turn's last message (msg 854, `stop_reason="goal_reached"`) was
+  EXACTLY `<action_type>tool_use</action_type>` — the model's Anthropic-block marker with its JSON call
+  MISSING. The model leaks that marker before its JSON on 33 turns (32 carried a real call), but the last
+  turn emitted it ALONE: no rule matched, `agent._looks_like_json_action` called the message prose, and the
+  bare marker was shipped as the turn's ANSWER (the operator saw machine text `ha buttato tool call in
+  chat`). The classifier now treats a bare action-marker tag (`<action>NAME</action>`, the model's own
+  syntax, and the drifted `<action_type>tool_use</action_type>`) at the message's conclusion as a CALL
+  ATTEMPT — one constant (`_BARE_ACTION_TAG_RE`) shared with `agent._reply_prose_before_call`, which also
+  STRIPS the marker when it merely precedes a real call so it can never reach the chat. `v1634` 12/12.
 - **A MALFORMED tool call a turn ends on is an ACTION, never the reply (v1632).** Measured 2026-12-05,
   session `5033e643711a` ("Master"): the turn's last message was real prose with its call appended, but the
   model DOUBLED the `:` after the first value — `{"action": "tool": "tool", "tool": "fs.write", …}`.

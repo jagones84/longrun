@@ -1669,6 +1669,20 @@ def _argkv_action(text):
 #: must agree on what "a call" looks like, so the pattern lives in ONE place.
 _TAIL_CALL_RE = re.compile(r"[\{\[]\s*\"(?:action|tool|tool_name|args)\"\s*:")
 
+#: A bare ACTION-MARKER tag a model leaks INSTEAD of (or just before) its JSON call —
+#: machine text, never the model's prose, in two spellings:
+#:   * `<action>NAME</action>` — the model's OWN call syntax (`_tagged_action`): with a
+#:     JSON body it parses; without one it is still a CALL ATTEMPT (2026-12-05, session
+#:     architect: "… <action>batch</action>").
+#:   * `<action_type>tool_use</action_type>` — an Anthropic-block drift the model PREPENDS
+#:     to its JSON (33× in session `architect`): 32 carried the call, but the LAST turn
+#:     emitted the tag ALONE. No rule matched, so the bare marker was shipped as the
+#:     turn's ANSWER (the operator saw machine text in the chat) — the SAME failure as
+#:     `<action>batch</action>`, one alphabet further (2026-12-05, operator screenshot).
+#: Both names are matched, and the JSON keys are read at BOTH ends of the tag.
+_BARE_ACTION_TAG_RE = re.compile(
+    r"<action(?:_type)?>\s*[A-Za-z_.]+\s*</action(?:_type)?\s*>", re.I)
+
 
 def _looks_like_json_action(text):
     """True when `text` is a (possibly malformed/truncated) tool-call JSON OR the
@@ -1691,12 +1705,13 @@ def _looks_like_json_action(text):
     # Mask first — backticks AND well-formed `'…'` spans (`textkit.quotation_ranges`).
     t = mask_quotations(t).strip()
     # 2026-12-05 (session architect): the model wrote its legacy action TAG with NO
-    # JSON body and closed the message with it ("… <action>batch</action>"). No rule
-    # fired, so the bare tag was shipped as the turn's ANSWER — the chat showed machine
-    # text and the user got no reply (the turn looked "stuck"). `<action>NAME</action>`
-    # is the model's OWN call syntax (`_tagged_action`): with a body it parses, without
-    # one it is still a CALL ATTEMPT at the message's conclusion, never prose.
-    if re.search(r"<action>\s*[A-Za-z_.]+\s*</action\s*>\s*$", t, re.I):
+    # JSON body and closed the message with it ("… <action>batch</action>", and now the
+    # drifted `<action_type>tool_use</action_type>`). No rule fired, so the bare tag was
+    # shipped as the turn's ANSWER — the chat showed machine text and the user got no
+    # reply (the turn looked "stuck"). A bare ACTION-MARKER tag at the message's
+    # conclusion is a CALL ATTEMPT (`_BARE_ACTION_TAG_RE`), never prose.
+    _bare = _BARE_ACTION_TAG_RE.search(t)
+    if _bare and not t[_bare.end():].strip():
         return True
     if t.startswith(("{", "[")):
         return ('"action"' in t) or ('"tool"' in t) or ('"args"' in t)
@@ -5592,8 +5607,24 @@ def _reply_prose_before_call(text):
                     break
             _m = _TAIL_CALL_RE.search(t, _m.end())
     if cut is None:
+        # A bare ACTION-MARKER tag that CONCLUDES the message is machine text — the
+        # SAME conclusion the classifier draws (`_BARE_ACTION_TAG_RE`, 2026-12-05,
+        # session `architect`: the turn's last message was the marker ALONE). The prose
+        # (if any) ends where the marker begins; a message that is NOTHING but the
+        # marker has no prose and keeps the synthetic note.
+        _bare = _BARE_ACTION_TAG_RE.search(t)
+        if _bare and not t[_bare.end():].strip():
+            cut = _bare.start()
+    if cut is None:
         return ""
-    return t[:cut].strip()
+    _prose = t[:cut].strip()
+    # The model PREPENDS the marker to its JSON call ("prose…\n\n<action_type>tool_use
+    # </action_type>\n{…}"): the JSON cut above lands AFTER the marker, so drop a marker
+    # that TERMINATES the kept prose — machine text must never reach the chat.
+    _bare = _BARE_ACTION_TAG_RE.search(_prose)
+    if _bare and not _prose[_bare.end():].strip():
+        _prose = _prose[:_bare.start()].strip()
+    return _prose
 
 
 def _answer_from_reply(answer):
