@@ -677,7 +677,7 @@ def _evidence(text, k=3):
 
 def _parse_verdicts(answer):
     """Extract the verdict list from the verifier's reply (JSON array or `{verdicts:[...]}`)."""
-    from longrun.util.textkit import _iter_json_objects as _scan
+    from longrun.util.textkit import iter_json_objects as _scan
     for data in _scan(str(answer or "")):
         if isinstance(data, dict):
             data = data.get("verdicts") or data.get("items") or []

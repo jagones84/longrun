@@ -6,7 +6,7 @@ a serialized payload sliced at a fixed length becomes BROKEN JSON, and the reade
 of that text (`json.loads`, a hook script, the model) sees a truncated object. The
 v1389 fix corrected ONE site (`gen/generate._user_message`); the same root cause
 lived at other machine-facing sites, fixed here by reusing the project helper
-`stores._bounded_json` (it shortens the string LEAVES, never slices the text):
+`stores.bounded_json` (it shortens the string LEAVES, never slices the text):
 
   * `core/api_v02.py`      — the agent run loop's assistant history (`json.dumps(act)[:4000]`),
                              which the model AND the M2a approval gate read;
@@ -15,7 +15,7 @@ lived at other machine-facing sites, fixed here by reusing the project helper
   * `tools/tools.py`       — a card read's `stdout` observation (`[:2000]`);
   * `tools/hooks.py`       — `LONGRUN_ARGS`, an env var whose contract IS JSON (`[:4000]`).
 
-  A  `_bounded_json` keeps a big object VALID and bounded; a small one byte-identical
+  A  `bounded_json` keeps a big object VALID and bounded; a small one byte-identical
   B  a live PreToolUse hook that parses `$LONGRUN_ARGS` receives VALID JSON (behaviour)
   C  the OLD raw slice of the same args WOULD have been broken (the defect is real)
   D  each inline site is wired to the helper (regression pin)
@@ -50,7 +50,7 @@ os.environ["LONGRUN_HOOKS"] = _HOOKS
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
-from longrun.memory.stores import _bounded_json  # noqa: E402
+from longrun.memory.stores import bounded_json  # noqa: E402
 from longrun.tools import hooks  # noqa: E402
 
 FAILED = []
@@ -66,7 +66,7 @@ def check(name, ok, detail=""):
 
 # ── A · the helper keeps a big object VALID and bounded ──────────────────────
 big = {"action": "fs.write", "path": "a.py", "content": "x" * 9000, "keep": 1}
-body = _bounded_json(big, 4000)
+body = bounded_json(big, 4000)
 try:
     parsed = json.loads(body)
     check("A1 a big object is VALID JSON", True)
@@ -79,7 +79,7 @@ check("A3 the shape survives (keys kept)",
 
 small = {"k": "v", "n": 2}
 check("A4 a small object is byte-identical",
-      _bounded_json(small, 4000) == json.dumps(small, ensure_ascii=False))
+      bounded_json(small, 4000) == json.dumps(small, ensure_ascii=False))
 
 # ── C · the OLD raw slice would have been BROKEN ─────────────────────────────
 old = json.dumps(big, ensure_ascii=False, default=str)[:4000]
@@ -119,13 +119,13 @@ def _src(rel):
 
 
 SITES = [
-    ("longrun/core/api_v02.py", "_bounded_json(act or {}, 4000)",
+    ("longrun/core/api_v02.py", "bounded_json(act or {}, 4000)",
      "json.dumps(act, ensure_ascii=False, default=str)[:4000]"),
-    ("longrun/agent/agent.py", "out = summary or _bounded_json(res, 1500)",
+    ("longrun/agent/agent.py", "out = summary or bounded_json(res, 1500)",
      "out = summary or json.dumps(res, ensure_ascii=False, default=str)[:1500]"),
-    ("longrun/agent/architect.py", "ctx_json = _bounded_json(context or {}, 2000)",
+    ("longrun/agent/architect.py", "ctx_json = bounded_json(context or {}, 2000)",
      "ctx_json = json.dumps(context or {}, ensure_ascii=False, default=str)[:2000]"),
-    ("longrun/tools/tools.py", '"stdout": _bounded_json(view, 2000), "stderr": "",',
+    ("longrun/tools/tools.py", '"stdout": bounded_json(view, 2000), "stderr": "",',
      '"stdout": json.dumps(view, ensure_ascii=False)[:2000], "stderr": "",'),
 ]
 for rel, now, before in SITES:
@@ -135,7 +135,7 @@ for rel, now, before in SITES:
 
 _hooks_src = _src("longrun/tools/hooks.py")
 check("D3 hooks passes a bounded-valid LONGRUN_ARGS",
-      '"LONGRUN_ARGS": _bounded_json(args or {}, 4000),' in _hooks_src)
+      '"LONGRUN_ARGS": bounded_json(args or {}, 4000),' in _hooks_src)
 
 print("---")
 ok = len(CHECKS) - len(FAILED)

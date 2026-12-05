@@ -79,7 +79,7 @@ def _candidates(answer):
         data = json.loads(text)
     except ValueError:
         from longrun.util import textkit
-        for obj in textkit._iter_json_objects(text):
+        for obj in textkit.iter_json_objects(text):
             if isinstance(obj, dict) and "candidates" in obj:
                 data = obj
                 break

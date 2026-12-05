@@ -103,7 +103,7 @@ def _extract_json_obj(text):
     """Best-effort: the first balanced {...} object in `text`, or None."""
     if not text:
         return None
-    from longrun.util.textkit import _iter_json_objects as _scan
+    from longrun.util.textkit import iter_json_objects as _scan
     for obj in _scan(text):
         if isinstance(obj, dict):
             return obj

@@ -4100,7 +4100,7 @@ def _sessions(args, run_id):
                     "session": sid, "stdout": "", "stderr": "",
                     "error": "card refused: %s" % _why,
                     "backend": "host", "sandboxed": False}
-        from longrun.memory.stores import card_by_handle, _bounded_json
+        from longrun.memory.stores import card_by_handle, bounded_json
         card = card_by_handle(server.load_session(sid) or {}, handle)
         if not card:
             return {"ok": False, "exit_code": 1, "session": sid, "stdout": "",
@@ -4113,7 +4113,7 @@ def _sessions(args, run_id):
                 "error": str(card.get("error") or "")[:1500],
                 "result": str(card.get("result") or "")[:1500]}
         return {"ok": True, "exit_code": 0, "session": sid, "card": view,
-                "stdout": _bounded_json(view, 2000), "stderr": "",
+                "stdout": bounded_json(view, 2000), "stderr": "",
                 "backend": "host", "sandboxed": False}
     if action in ("counterfactual", "cf"):
         # Round 16: the causal instrument was operator-only (HTTP route + CLI), so

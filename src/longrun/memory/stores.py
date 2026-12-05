@@ -1726,7 +1726,7 @@ def _shrink_json(value, cap):
     return value
 
 
-def _bounded_json(row, limit=8000):
+def bounded_json(row, limit=8000):
     """Serialise ONE valid JSON object no longer than `limit` characters.
 
     Never slices the serialised text: a byte cut can split a string and leave a
@@ -1849,7 +1849,7 @@ def _append_chained(path, row):
         prev, count = _chain_tail(path)
         row = dict(row)
         row["prev"] = prev
-        payload = _bounded_json(row)
+        payload = bounded_json(row)
         h = _row_hash(prev, payload)
         if payload.endswith("}"):
             line = payload[:-1] + ("," if len(payload) > 2 else "") + '"h":"%s"}' % h
@@ -1932,7 +1932,7 @@ def verify_chain(path):
         prev = str(row.get("prev", ""))
         if prev != expected:
             return _broken(records - 1, "link")
-        if _row_hash(prev, _bounded_json(row)) != str(h):
+        if _row_hash(prev, bounded_json(row)) != str(h):
             return _broken(records - 1, "hash")
         chained += 1
         expected = str(h)

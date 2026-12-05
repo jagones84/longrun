@@ -1304,16 +1304,16 @@ def finalize(graph, evidence, only_open=True, status="done"):
 
 # ----------------------------------------------- model-generated first action --
 
-def _iter_json_objects(text):
+def iter_json_objects(text):
     """All balanced top-level `{...}` objects in `text` (order preserved)."""
-    from longrun.util.textkit import _iter_json_objects as _scan
+    from longrun.util.textkit import iter_json_objects as _scan
     return [o for o in _scan(text or "") if isinstance(o, dict)]
 
 
 def parse_todos(text):
     """Parse `write_todos` output from NDJSON lines and/or a nested JSON object."""
     todos, saw_tool = [], False
-    for obj in _iter_json_objects(text or ""):
+    for obj in iter_json_objects(text or ""):
         if not isinstance(obj, dict):
             continue
         if obj.get("tool") == "write_todos" or "todos" in obj:

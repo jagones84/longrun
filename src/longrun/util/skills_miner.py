@@ -3398,9 +3398,9 @@ def abstract(pattern, support=0, draft="", model=None, call=None, timeout=None,
         return {"ok": False, "compact": True, "confidence": 0.0, "name": "",
                 "namespace": "", "goal": "", "why": "", "model": "",
                 "error": "abstraction unavailable: %s" % e, "steps": steps}
-    from longrun.util.textkit import _iter_json_objects
+    from longrun.util.textkit import iter_json_objects
     data = {}
-    for obj in _iter_json_objects(str(answer or "")):
+    for obj in iter_json_objects(str(answer or "")):
         if isinstance(obj, dict) and ("compact" in obj or "name" in obj):
             data = obj
             break
