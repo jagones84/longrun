@@ -2439,6 +2439,28 @@ def _self(args, run_id):
         except Exception:  # noqa: BLE001 — the self report must never fail on policy
             pass
     if full:
+        # v611 (operator): the APPROVALS flags were readable only by opening config
+        # files by hand — a tool cannot and must not read the permission layer
+        # (tools.overlay.yaml is hard-deny). Report them HERE, from the SAME
+        # readers the gates use (matrix_guard.nucleous_write_unlocked +
+        # registry.load_config), so the agent interrogates state instead of
+        # reading files, and the self-report can never drift from the gates.
+        try:
+            from longrun.tools import matrix_guard as _mg
+            _ap = ((_reg.load_config() or {}).get("approvals") or {})
+            info["approvals"] = {
+                "mode": _ap.get("mode"),
+                "allow_nucleous_write": bool(_mg.nucleous_write_unlocked()),
+                "allow_matrix_promote": bool(_ap.get("allow_matrix_promote", False)),
+                "matrix_enabled": bool(_ap.get("matrix_enabled", False)),
+                "kinds": dict(_ap.get("kinds") or {}),
+                "note": ("live values from the SAME readers the gates use "
+                         "(matrix_guard + registry); the overlay wins over "
+                         "config/tools.yaml"),
+            }
+        except Exception:  # noqa: BLE001 — the self report must never fail on approvals
+            pass
+    if full:
         # 2026-11-15: "which model am I?" had no answer in any self surface
         # (`self.diagnose` reports the GLOBAL chat default). ONE derivation
         # (`routing.runtime_facts`), same facts the prompt's runtime line uses.
