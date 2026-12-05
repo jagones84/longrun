@@ -35,7 +35,7 @@ from longrun.util import provenance
 from longrun.tools import registry
 from longrun.tools import sandbox
 from longrun.model import context_limits as ctx_limits
-from longrun.util.fswrite import write_text
+from longrun.util.fswrite import path_under, write_text
 
 REPO = registry.REPO
 
@@ -682,7 +682,7 @@ def _glob(args, run_id):
         # Confinement: a `../` (or otherwise escaping) pattern may expand outside
         # `root`; keep only real paths that stay inside it. The tool is read-only,
         # but the roots are the advertised boundary — same rule as fs.read.
-        if os.path.isfile(m) and registry._under(os.path.realpath(m), root_real):
+        if os.path.isfile(m) and path_under(os.path.realpath(m), root_real):
             if len(hits) >= cap:
                 # v1396: the cap silently hid every match past `cap` (a big repo
                 # matches far more than 200). Say so, and how to see more — the
@@ -1292,7 +1292,7 @@ def _http(args, run_id):
     spec = registry.tool_spec("http")
     url = str(args.get("url", ""))
     max_bytes = int(args.get("max_bytes", 32768))
-    route, host = http_route(url, spec["allow_hosts"], registry._approvals_full())
+    route, host = http_route(url, spec["allow_hosts"], registry.approvals_full())
     if route == "deny":
         return {"ok": False, "backend": "host(http)", "sandboxed": False,
                 "error": ("host %r is not in this tool's allow_hosts %s — either "
@@ -1522,7 +1522,7 @@ def _web_domain_ops(query, opts):
 def _search_tavily(query, n, opts=None):
     """Tavily provider: keyed API search. Raises when the key is absent.
 
-    Raising (instead of returning None) is what lets `_web_search` name the
+    Raising (instead of returning None) is what lets `web_search` name the
     reason a provider produced nothing — `None` used to mean both "no key" and
     "no hits", so a dead key was indistinguishable from an empty result set.
     """
@@ -1633,7 +1633,7 @@ def _search_bing(query, n, opts=None):
     return _parse_bing_rss(xml, n) or None
 
 
-def _web_search(query, n, providers=None, opts=None):
+def web_search(query, n, providers=None, opts=None):
     """One tool, explicit ordered fall-through chain (v605).
 
     Tavily/Brave when a key is present, then the keyless engines. `providers`
@@ -1691,7 +1691,7 @@ def _web_search_many(queries, n, max_total, opts, providers=None):
     groups = {q: {"query": q, "engine": "", "results": []} for q in queries}
     notes, partial, seen = [], False, set()
     ex = ThreadPoolExecutor(max_workers=max(1, min(4, len(queries))))
-    futs = {ex.submit(_web_search, q, n, providers, opts): q for q in queries}
+    futs = {ex.submit(web_search, q, n, providers, opts): q for q in queries}
     try:
         for fut in as_completed(futs, timeout=25):
             q = futs[fut]
@@ -2229,7 +2229,7 @@ def _skills(args, run_id):
             "count": len(skills), "backend": "host", "sandboxed": False}
 
 
-def _self(args, run_id):
+def self_tool(args, run_id):
     """v0.5 self-knowledge: paths, config, docs, systemd state, extension recipe.
 
     JAG-426: `action` (default "info") adds DYNAMIC self-diagnosis with no new
@@ -2340,13 +2340,13 @@ def _self(args, run_id):
             info["service"]["active"] = "unknown"
     # v718: a capability answer also needs WHO is asking. The dispatch contract is
     # `fn(args, run_id)`, so nothing else reaches a handler — but the identity is
-    # already decided at the gate (`api_v02._session_scope`, ONE resolver). Read it,
+    # already decided at the gate (`api_v02.session_scope`, ONE resolver). Read it,
     # never re-derive it: a second resolver would be a second truth about a role.
     sid = str((args or {}).get("session") or run_id or "")
     ident = {"session_id": sid}
     try:
         from longrun.core import api_v02 as _api
-        _allow, _role = _api._session_scope(sid)
+        _allow, _role = _api.session_scope(sid)
         ident["role"] = _role
         ident["scope"] = sorted(_allow) if _allow is not None else "unrestricted"
     except Exception:  # noqa: BLE001 — identity must never break the report
@@ -3410,7 +3410,6 @@ def _improve(args, run_id=None):
         # the harness proposals root — otherwise a hostile path could promote
         # arbitrary directories. Defence in depth: realpath + startswith check.
         proposals_root = os.path.realpath(out)
-        from longrun.util.fswrite import path_under
 
         def _inside_proposals(p):
             return path_under(p, proposals_root)
@@ -3544,7 +3543,6 @@ def _improve(args, run_id=None):
     if scope == "skill":
         want = str(args.get("path", "") or "").strip()
         if want:
-            from longrun.util.fswrite import path_under
             root = os.path.realpath(improve.DRAFT_DIR)
             if not path_under(want, root):
                 return {"ok": False, "error": "draft path must be under %s" % root}
@@ -3907,9 +3905,9 @@ def _sessions(args, run_id):
                             "backend": "host", "sandboxed": False}
             sess = server.load_session(rec["session"]) or {}
             msgs = sess.get("messages") or []
-            with server._ACTIVE_CHAT_LOCK:
-                active = server._ACTIVE_CHAT.get(rec["session"])
-                active_token = (active or {}).get("tok")
+            from longrun.core import events as _events
+            active = _events.active_info(rec["session"])
+            active_token = (active or {}).get("tok")
             if active_token is not None:
                 rec["observed_active"] = True
                 if rec.get("active_token") is None:
@@ -4050,8 +4048,8 @@ def _sessions(args, run_id):
             rec["queue_depth"] = int(res.get("queue_depth") or 0)
         # The token is `sessions.wait`'s completion signal (not the delivery
         # decision), so it is still read here — from the async peer's registry.
-        with server._ACTIVE_CHAT_LOCK:
-            active_info = server._ACTIVE_CHAT.get(target)
+        from longrun.core import events as _events
+        active_info = _events.active_info(target)
         if active_info:
             rec["active_token"] = active_info.get("tok")
             rec["observed_active"] = True
@@ -4100,7 +4098,7 @@ def _sessions(args, run_id):
                     "session": sid, "stdout": "", "stderr": "",
                     "error": "card refused: %s" % _why,
                     "backend": "host", "sandboxed": False}
-        from longrun.memory.stores import card_by_handle, _bounded_json
+        from longrun.memory.stores import card_by_handle, bounded_json
         card = card_by_handle(server.load_session(sid) or {}, handle)
         if not card:
             return {"ok": False, "exit_code": 1, "session": sid, "stdout": "",
@@ -4113,7 +4111,7 @@ def _sessions(args, run_id):
                 "error": str(card.get("error") or "")[:1500],
                 "result": str(card.get("result") or "")[:1500]}
         return {"ok": True, "exit_code": 0, "session": sid, "card": view,
-                "stdout": _bounded_json(view, 2000), "stderr": "",
+                "stdout": bounded_json(view, 2000), "stderr": "",
                 "backend": "host", "sandboxed": False}
     if action in ("counterfactual", "cf"):
         # Round 16: the causal instrument was operator-only (HTTP route + CLI), so
@@ -4307,8 +4305,9 @@ def _sessions(args, run_id):
             limit = 30
         limit = max(1, min(limit, 400))
         text = _render_transcript(sess, limit=limit, tail=bool(args.get("tail")))
+        from longrun.core import events as _events
         return {"ok": True, "exit_code": 0, "stdout": text, "stderr": "",
-                "session": sid, "running": sid in getattr(server, "_ACTIVE_CHAT", {}),
+                "session": sid, "running": _events.session_active(sid),
                 "backend": "host", "sandboxed": False}
     # action=list — every session, annotated with its agent name when it has one
     try:
@@ -4540,7 +4539,8 @@ def _index(args, run_id):
     except Exception:  # noqa: BLE001
         _st = {}
     try:
-        _auto = bool(ci._cfg.auto_index())
+        from longrun.memory import indexcfg as _indexcfg
+        _auto = bool(_indexcfg.auto_index())
     except Exception:  # noqa: BLE001
         _auto = True
     index_stale, stale_reason = False, None
@@ -5332,7 +5332,7 @@ _DISPATCH = {"shell": _shell_hinted, "shell.exec": _shell_hinted,
              "git": _git, "git.run": _git,
              "http": _http, "http.fetch": _http,
              "browser": _browser, "browser.fetch": _browser,
-             "self": _self, "skills": _skills, "memory": _memory, "web": _web,
+             "self": self_tool, "skills": _skills, "memory": _memory, "web": _web,
              "improve": _improve,
              "reconcile": _reconcile, "reconcile.run": _reconcile,
              "sessions": _sessions, "index": _index,
@@ -5878,7 +5878,7 @@ def _dispatch_execute_raw(tool, args, run_id=None):
             from longrun.tools import registry as _reg
             # Round 81: the record keeps the call that carried the undeclared
             # argument — the argument name alone names no call.
-            _subj = _reg._subject(tool, args)
+            _subj = _reg.tool_subject(tool, args)
             for _text in _ignored:
                 _reg.note_rule_hit(tool, "unknown_arg", _text, _subj)
         except Exception:  # noqa: BLE001 — counting must never fail a call
@@ -5953,7 +5953,7 @@ def _dispatch_execute(tool, args, run_id=None):
 _SCRUB_NAME_FRAGS = ("TOKEN", "SECRET", "PASSWORD", "PRIVATE_KEY", "API_KEY")
 
 
-def _secret_values():
+def secret_values():
     """Operator secrets that must never be shown to a model (v616).
 
     Values (never names) of secret-like env vars plus the same names parsed
@@ -6007,7 +6007,7 @@ _URL_USERINFO = re.compile(r"(?i)\b(https?|ftps?|ssh|git)://[^/\s:@]+:[^/\s@]+@"
 
 # v1377: the token-only userinfo the colon rule deliberately left out
 # (`https://<token>@host` — GitHub/Forgejo PAT auth). A credential value Longrun
-# KNOWS (`_secret_values`) is already redacted by value; this catches an UNKNOWN
+# KNOWS (`secret_values`) is already redacted by value; this catches an UNKNOWN
 # one — a pasted clone URL in a log the model reads. Restricted to the web schemes
 # (an `ssh://`/`git://` `user@` is a username) and to a long, colon-free userinfo
 # (>= 20 chars), so an ordinary username stays readable.
@@ -6021,12 +6021,12 @@ def _scrub_result_secrets(res):
     to the model, so one scrub here covers shell, fs, git, python and every
     future tool. Names are kept (`LONGRUN_TOKEN=[redacted]`), values are not.
     Skips short values (avoid nuking ordinary words) and never touches keys.
-    v951: the webhook store's secrets are part of `_secret_values`, and a URL's
+    v951: the webhook store's secrets are part of `secret_values`, and a URL's
     userinfo credential is redacted by pattern (see `_URL_USERINFO`, and
     `_URL_TOKEN_USERINFO` for the token-only form, v1377).
     """
     try:
-        vals = _secret_values()
+        vals = secret_values()
     except Exception:  # noqa: BLE001 — scrub must never break a tool call
         vals = []
     if not isinstance(res, dict):

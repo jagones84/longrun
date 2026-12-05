@@ -139,7 +139,7 @@ def _bulk_apply(sids, action):
             "sessions": sids, "count": len(sids), "results": results}
 
 
-def _no_team_sessions(reg):
+def no_team_sessions(reg):
     """v910: the session ids of the "No team" bucket — the SAME set the Sessions
     rail and the Control deck group under ``__none__``.
 
@@ -233,9 +233,9 @@ def _teams(handler, method, path, qs, body, reg):
         tid = parts[0]
         if tid == "__none__":   # v910: the No-team bucket is a SCOPE, not a team
             if len(parts) >= 2 and parts[1] == "delete-sessions":
-                return _json(handler, 200, _bulk_delete_sessions(_no_team_sessions(reg)))
+                return _json(handler, 200, _bulk_delete_sessions(no_team_sessions(reg)))
             if len(parts) >= 2 and parts[1] in ("reset", "compact", "drop-old-plans"):
-                return _json(handler, 200, _bulk_apply(_no_team_sessions(reg), parts[1]))
+                return _json(handler, 200, _bulk_apply(no_team_sessions(reg), parts[1]))
             return _json(handler, 404, {"ok": False, "error": "unknown no-team action"})
         if len(parts) >= 2 and parts[1] == "members":
             # JAG-2.4: a plain session is designated on the spot (see member_aid).
@@ -378,11 +378,11 @@ def handle(handler, method, path, qs, body):
                 try:
                     from longrun.core import server as srv
                     if "model" in data:
-                        srv._set_session_model(sid, data.get("model") or "")
+                        srv.set_session_model(sid, data.get("model") or "")
                     else:
                         sess = srv.load_session(str(sid or ""))
                         if sess and sess.get("model"):
-                            srv._set_session_model(sid, sess["model"])
+                            srv.set_session_model(sid, sess["model"])
                 except Exception:  # noqa: BLE001 — model sync must never fail the call
                     pass
                 # JAG-339: optional team membership at designate time.

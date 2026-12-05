@@ -60,7 +60,7 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
 
 
-sp = _srv._system_prompt(None)
+sp = _srv.chat_system_prompt(None)
 
 # ---- A: tools are declared ----
 # JAG-513: the prompt no longer DUMPS the registry; it carries the discovery

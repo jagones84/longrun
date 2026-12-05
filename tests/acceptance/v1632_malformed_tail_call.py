@@ -73,7 +73,7 @@ _i = REAL.index('{"action"')
 check("A0 the malformed object STILL has a balanced end (the trap)",
       json_value_end(REAL, _i) is not None, json_value_end(REAL, _i))
 check("A1 the real malformed-tail message IS an action",
-      A._looks_like_json_action(REAL) is True)
+      A.looks_like_json_action(REAL) is True)
 check("A2 `_reply_prose_before_call` returns exactly the prose",
       A._reply_prose_before_call(A._visible_reply(REAL)) == PROSE,
       A._reply_prose_before_call(A._visible_reply(REAL)))
@@ -84,7 +84,7 @@ check("A4 the kept reply never leaks the call envelope",
 
 # ---- C: nothing but the malformed call -> no prose, keep the note ---------------
 check("C1 a message that is NOTHING but the malformed call is still an action",
-      A._looks_like_json_action(MALFORMED) is True)
+      A.looks_like_json_action(MALFORMED) is True)
 check("C2 and it has no prose, so the synthetic note is kept",
       A._reply_prose_before_call(A._visible_reply(MALFORMED)) == ""
       and A._answer_from_reply(MALFORMED).startswith("The turn ended"),
@@ -92,23 +92,23 @@ check("C2 and it has no prose, so the synthetic note is kept",
 
 # ---- D: the VALID cases are unchanged (no regression) ---------------------------
 check("D1 a VALID call-only message still becomes the note",
-      A._looks_like_json_action(VALID_CALL) is True
+      A.looks_like_json_action(VALID_CALL) is True
       and A._answer_from_reply(VALID_CALL).startswith("The turn ended"))
 check("D2 a VALID prose+call still keeps its prose",
-      A._looks_like_json_action(PROSE + "\n\n" + VALID_CALL) is True
+      A.looks_like_json_action(PROSE + "\n\n" + VALID_CALL) is True
       and A._answer_from_reply(PROSE + "\n\n" + VALID_CALL) == PROSE)
 
 # ---- E: an UNCLOSED call is still an action (the model was cut off) -------------
 UNCLOSED = '{"action":"tool","tool":"fs.read","args":{"path":"x'
 check("E1 an UNCLOSED call is still an action",
-      A._looks_like_json_action(UNCLOSED) is True)
+      A.looks_like_json_action(UNCLOSED) is True)
 check("E2 the prose before an unclosed call survives too",
       A._answer_from_reply(PROSE + "\n\n" + UNCLOSED) == PROSE)
 
 # ---- F: a valid JSON artifact with NO action key stays prose (JAG-304) ----------
 ARTIFACT = 'totals: {"count": 3, "ok": true}'
 check("F1 a valid JSON artifact with NO action/tool key stays prose",
-      A._looks_like_json_action(ARTIFACT) is False)
+      A.looks_like_json_action(ARTIFACT) is False)
 
 # ---- G: a call-shaped object mid-sentence stays prose (ghost-dispatch guard) -----
 GHOST_VALID = ('the protocol is dispatch {"action": "tool", "tool": "fs.write", '
@@ -116,9 +116,9 @@ GHOST_VALID = ('the protocol is dispatch {"action": "tool", "tool": "fs.write", 
 GHOST_BAD = ('the protocol is dispatch {"action": "tool": "tool", "tool": "fs.write", '
              '"args": {}} mid-sentence')
 check("G1 a VALID call EMBEDDED mid-sentence stays prose",
-      A._looks_like_json_action(GHOST_VALID) is False)
+      A.looks_like_json_action(GHOST_VALID) is False)
 check("G2 a MALFORMED call EMBEDDED mid-sentence stays prose",
-      A._looks_like_json_action(GHOST_BAD) is False)
+      A.looks_like_json_action(GHOST_BAD) is False)
 check("G3 a malformed call mid-sentence is not cut from the prose",
       A._reply_prose_before_call(GHOST_BAD) == "")
 

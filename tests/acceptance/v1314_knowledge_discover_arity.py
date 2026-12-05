@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v1314 — knowledge.discover must unpack the REAL searcher arity.
 
-`_web_search` has returned `(results, engine, notes)` since 2026-11-16 (v605
+`web_search` has returned `(results, engine, notes)` since 2026-11-16 (v605
 follow-up), but `knowledge.discover` unpacked two values, so **every** discover
 call failed with "too many values to unpack" — reachable via the tool
 (`knowledge action=discover`), the CLI (`forge.py knowledge discover`) and

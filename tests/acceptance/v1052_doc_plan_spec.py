@@ -526,7 +526,7 @@ check("N4 a direct report is a legal target; a stranger is refused",
       _ok.get("ok") is True and _ok.get("session") == _target_sid
       and _no.get("ok") is False and "direct reports" in str(_no.get("error")), (_ok, _no))
 
-_enum = _reg._LEGACY_SCHEMAS["docs"]["properties"]["action"]["enum"]
+_enum = _reg.LEGACY_SCHEMAS["docs"]["properties"]["action"]["enum"]
 _handler_src = TOOLS_SRC.split("def _docs_tool")[1].split("_DISPATCH = {")[0]
 check("N5 approval/rejection/unlock stay with the OPERATOR (not in the tool)",
       _enum == ["plan", "spec", "status"]

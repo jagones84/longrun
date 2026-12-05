@@ -27,6 +27,7 @@ os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 os.makedirs(os.environ["LONGRUN_SESSIONS_DIR"], exist_ok=True)
 os.makedirs(os.environ["LONGRUN_GRAPH_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_apply_chat_todo_updates)
 
 from longrun.core import server          # noqa: E402
 from longrun.plan import taskgraph       # noqa: E402
@@ -53,7 +54,7 @@ OID = taskgraph.add_node(g, "Run baseline checks")["id"]
 taskgraph.record_delegation(taskgraph.load(SID), NID, False, error="subagent failed",
                             subagent_id="sub_x")
 ev.clear()
-cnt, errs = server._apply_chat_todo_updates(
+cnt, errs = _apply_chat_todo_updates(
     sess, {"steps": [{"id": NID, "status": "done", "evidence": "did it myself"}]}, on_event)
 check("A1 a refused close reports 0 changes", cnt == 0, cnt)
 check("A2 the refusal reason is RETURNED to the caller", bool(errs) and "refusing" in errs[0],
@@ -69,7 +70,7 @@ check("B3 _nudge_open_todos still works with no errors arg",
       isinstance(A._nudge_open_todos(sess), str))
 
 # ---- C: a second (corrected) close is accepted and reports no errors ---------
-cnt2, errs2 = server._apply_chat_todo_updates(
+cnt2, errs2 = _apply_chat_todo_updates(
     sess, {"steps": [{"id": NID, "status": "done", "evidence": "did it myself"}]}, on_event)
 check("C1 the one-shot retry is accepted", cnt2 == 1, cnt2)
 check("C2 no errors on the accepted retry", errs2 == [], errs2)

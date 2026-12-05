@@ -124,7 +124,7 @@ finally:
 # --- native DSML markup is understood by THIS loop too (JAG-534) -------------
 # Subagents run here, and this loop used `extract_json` alone: a model answering
 # in its native markup produced a no-op "note" every iteration and the run died.
-_orig_stream = S._router_stream
+_orig_stream = S.router_stream
 _orig_start_graph = S.start_run_graph
 ONE = "<\uff5cDSML\uff5c"
 C1 = "</\uff5cDSML\uff5c"
@@ -141,14 +141,14 @@ def _fake_stream(_msgs, _cand, _on=None, usage=None, cancel=None):
     return '{"action":"finish","summary":"ok"}', ""
 
 
-S._router_stream = _fake_stream
+S.router_stream = _fake_stream
 S.start_run_graph = lambda *a, **k: None
 _calls.clear()
 API.tool_action = _fake_tool_action
 try:
     res = API.agent_run_v2("goal I", max_steps=3, model="fake:model")
 finally:
-    S._router_stream = _orig_stream
+    S.router_stream = _orig_stream
     S.start_run_graph = _orig_start_graph
     API.tool_action = _orig_tool_action
 check("a native-DSML answer runs the tool here too (subagent loop)",

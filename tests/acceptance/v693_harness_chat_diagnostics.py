@@ -87,7 +87,7 @@ class ChatDiagnostics(unittest.TestCase):
                 # overwrite the fixture's `model="fixture"` with the small tier and this
                 # pin would fail on routing.yaml alone. The cascade is pinned OFF here:
                 # this test is about the tool-error card, not about routing.
-                with patch.object(server, "_tool_context", return_value="fs.read"), \
+                with patch.object(server, "chat_tool_context", return_value="fs.read"), \
                         patch("longrun.harness.model_cascade.plan",
                               return_value={"enabled": False, "model": "",
                                             "reason": "fixture: cascade off"}), \

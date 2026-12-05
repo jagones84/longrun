@@ -165,7 +165,7 @@ check("G6 the skill lookup is case-insensitive",
       'wanted = str(name or "").strip().lower()' in SKILLS
       and 'if str(s["name"]).lower() == wanted:' in SKILLS)
 check("G7 the context preview measures the SAME text the turn sends",
-      "_apply_skill_slash(message)" in CTX)
+      "apply_skill_slash(message)" in CTX)
 
 print("\n---\nv775: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

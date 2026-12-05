@@ -156,9 +156,9 @@ check("the bridge exposes a swallowing _orbit_module()",
       "def _orbit_module(" in srv and "except Exception:" in srv
       and "_orbit_cache[\"mod\"] = None" in srv)
 check("the server serves the deck page only behind a guarded hook",
-      "if _orbit_page(self, path):" in server_src)
+      "if orbit_page(self, path):" in server_src)
 check("the server delegates deck API routes on every method",
-      all(("_orbit_handle(self, %r" % m).replace("'", '"') in server_src
+      all(("orbit_handle(self, %r" % m).replace("'", '"') in server_src
           for m in ("GET", "POST", "PATCH", "DELETE")))
 
 # --- 6) the UI is OOP + self-contained ---------------------------------------

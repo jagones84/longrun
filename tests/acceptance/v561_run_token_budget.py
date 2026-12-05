@@ -123,7 +123,7 @@ def _read(*parts):
 
 _SRC = _read("src", "longrun", "core", "api_v02.py")
 check("F1 the loop hands its usage to the router call",
-      "usage=" in _SRC and "_router_stream(" in _SRC)
+      "usage=" in _SRC and "router_stream(" in _SRC)
 check("F2 the loop accounts every model call", "_account_call(" in _SRC)
 check("F3 a spent budget ends the run as budget",
       '"budget"' in _SRC and "budget_capped" in _SRC)

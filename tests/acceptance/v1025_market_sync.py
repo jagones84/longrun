@@ -80,8 +80,8 @@ def fake_fetch_json(url, cfg):
 
 
 _ZIP = b"PK\x03\x04 fake-zip-bytes"
-market._fetch_json = fake_fetch_json
-market._fetch = lambda url, cfg, limit: (_ZIP, "")
+market.fetch_json = fake_fetch_json
+market.fetch = lambda url, cfg, limit: (_ZIP, "")
 
 # ── A: stdio package mapping ───────────────────────────────────────────────
 res = market_sync.sync("mcp-registry", limit=10)

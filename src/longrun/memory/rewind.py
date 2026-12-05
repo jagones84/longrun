@@ -225,7 +225,7 @@ def rewind_to_node(session_id, node_id, by="api"):
             restored = checkpoints.rollback(anch["id"])
         # fallback prune (timestamp-based, legacy sessions): overridden below when
         # the target's position in the live graph is known.
-        graph_info = checkpoints._prune_graph_at(session_id, cut)
+        graph_info = checkpoints.prune_graph_at(session_id, cut)
     except Exception as e:  # noqa: BLE001
         restored = {"error": str(e)}
     if kept and g:  # JAG-523: the steps before the target survive

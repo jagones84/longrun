@@ -7,7 +7,7 @@ model fixed, the system-level *observation* axis spans 56.8 percentage points �
 more than the backbone axis (23.3 pp) — because correctness is bottlenecked by
 whether the agent actually observes what happened in the live environment.
 
-Longrun already refuses to *lose* a big observation (`_offload_observation`
+Longrun already refuses to *lose* a big observation (`offload_observation`
 writes it verbatim and hands the model a head+tail preview). The remaining gap
 is fidelity inside the preview: `ERROR: …`, `exit=1`, `FAILED test_x` usually
 sit in the MIDDLE of a log, so a head+tail preview can show 4 KB and still hide

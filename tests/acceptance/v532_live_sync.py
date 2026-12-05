@@ -52,11 +52,11 @@ def kinds():
 sid = "v532-sess"
 stores.save_session({"id": sid, "title": "v532", "workspace": TMP, "model": "",
                      "messages": []})
-_m = stores._set_session_model(sid, "openrouter:foo")
+_m = stores.set_session_model(sid, "openrouter:foo")
 check("A1 a session model change is announced",
       _m == "openrouter:foo" and "session.updated" in kinds(), kinds()[-4:])
 _before = len(kinds())
-stores._set_session_model(sid, "openrouter:foo")
+stores.set_session_model(sid, "openrouter:foo")
 check("A2 re-writing the SAME model is silent (no feed noise on reconcile)",
       len(kinds()) == _before, len(kinds()) - _before)
 

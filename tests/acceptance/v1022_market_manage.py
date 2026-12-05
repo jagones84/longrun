@@ -32,7 +32,7 @@ from longrun.memory import skills  # noqa: E402
 
 JS = open(os.path.join(REPO, "webui", "assets", "market.js"), encoding="utf-8").read()
 results = []
-_orig_fetch = market._fetch
+_orig_fetch = market.fetch
 
 
 def check(name, ok, detail=""):
@@ -62,12 +62,12 @@ def entry(name, version, data):
 
 v1 = zip_of("tool", "v1")
 catalog([entry("tool", "1.0.0", v1)])
-market._config()["allow_hosts"] = ["h.test"]
-market._fetch = lambda url, cfg, limit: (v1, "")
+market.config()["allow_hosts"] = ["h.test"]
+market.fetch = lambda url, cfg, limit: (v1, "")
 try:
     first = market.install("skill/tool")
 finally:
-    market._fetch = _orig_fetch
+    market.fetch = _orig_fetch
 check("A0 the first install lands", first.get("ok") is True, first)
 check("A1 nothing is an update yet", market.installed()["installed"][0]["update_available"] is False)
 
@@ -78,21 +78,21 @@ row = market.installed()["installed"][0]
 check("A2 a newer version marks the row update_available", row["update_available"] is True, row)
 
 # ── B: update goes through the verified path ───────────────────────────────
-market._fetch = lambda url, cfg, limit: (v2, "")
+market.fetch = lambda url, cfg, limit: (v2, "")
 try:
     upd = market.install("skill/tool", overwrite=True)
 finally:
-    market._fetch = _orig_fetch
+    market.fetch = _orig_fetch
 check("B1 the update installs", upd.get("ok") is True, upd)
 row = market.installed()["installed"][0]
 check("B2 the record now carries the new version and digest",
       row["version"] == "2.0.0" and row["sha256"] == hashlib.sha256(v2).hexdigest(), row)
 check("B3 the row is no longer an update", row["update_available"] is False)
-market._fetch = lambda url, cfg, limit: (b"tampered", "")
+market.fetch = lambda url, cfg, limit: (b"tampered", "")
 try:
     bad = market.install("skill/tool", overwrite=True)
 finally:
-    market._fetch = _orig_fetch
+    market.fetch = _orig_fetch
 check("B4 an update with the wrong bytes is REFUSED and changes nothing",
       bad.get("ok") is False and market.installed()["installed"][0]["sha256"] == hashlib.sha256(v2).hexdigest())
 

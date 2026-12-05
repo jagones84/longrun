@@ -39,37 +39,42 @@ from longrun.tools import sandbox
 from longrun.plan import taskgraph
 from longrun.core import server as _sf_server  # only for the AUTH_TOKEN mirror in main()
 from longrun.model import rllm
+from longrun.model.rllm import local_ref  # design decoupling: read the owner, not server
 from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      CHAT_STREAM_IDLE, CHAT_TOOL_PROMPT, COMPACT_FORCE_RATIO,
                      DATA_DIR, FEED_REPLAY_MAX,
                      HARNESS_MARK, MAX_BODY_BYTES, REPO, ROUTER_BASE, RunTrace,
                      SESSIONS_DIR, SUMMARIZER_MAX_CHARS, ThinkCoalescer, VERSION,
-                     WEBUI_DIR, _ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _DELETED_SESSIONS,
-                     _REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS, _deleted_lock,
-                     _ensure_dirs, _forget_session_runtime, _is_aborted, _local_ref,
-                     _orbit_handle, _orbit_page, _persist_tombstones,
-                     _purge_session_artifacts, _set_session_model, _sse_lock,
-                     _sse_queues,
-                     _start_event_pruning, start_config_watch, _turn_lock, _valid_sid, agent_run,
+                     WEBUI_DIR,
+                     orbit_handle, orbit_page,
+                     agent_run,
                      append_message, backfill_agents, backfill_session_workspaces,
                      card_by_handle, card_index_by_handle,
-                     chat_once, clear_abort, clear_session, context_budget, default_model,
+                     chat_once, clear_session, context_budget, default_model,
                      ensure_agent, ensure_model, ensure_reply_persisted, eval_list_tasks,
                      eval_run, events_since, feed_seq, fork_session, generate_plan,
                      get_or_create_session, get_run_trace, graph_post, heartbeat_frame,
                      keys_status, lineage, list_sessions, load_plan, load_session, load_tasks, model_loaded,
-                     publish, push_abort, push_steer, query_events,
+                     publish, query_events,
                      reconcile_agent_models, reconcile_orphan_turns, router_models,
                      runs_summary, save_session, save_tasks, self_knowledge,
                      selfcheck_payload, session_mark, set_turn_sink, sse_pump,
                      sse_response, sse_tail,
                      start_run_graph, state_block, stream_with_fallback, system_prompt,
                      turn_begin, turn_end, user_turn_context, voice_status, voice_stt, voice_tts)
+from longrun.util.tracing import forget_real_tokens, real_cached_tokens, real_prompt_tokens
+from longrun.core import events  # design decoupling: the runtime registry's public API
+# design decoupling: the persistence owner's public API (tombstones, ids, session
+# state) — imported from `memory.stores` directly, never through the server facade.
+from longrun.memory.stores import (DELETED_SESSIONS, deleted_lock, ensure_dirs,
+                                   forget_session_state, persist_tombstones,
+                                   purge_session_artifacts, set_session_model, valid_sid)
 from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
 # reach the transcript even while the running turn is blocked).
-from longrun.util.steering import new_steer_id as _new_steer_id
+from longrun.util.steering import (clear_abort, is_aborted, new_steer_id as _new_steer_id,
+                                   push_abort, push_steer)
 
 
 # ------------------------------------------------------------------ HTTP ----
@@ -159,8 +164,8 @@ def _open_session(sid, title=None, workspace=None):
     only a request that carries NO id gets a fresh session.
     """
     if sid:
-        with _deleted_lock:
-            gone = sid in _DELETED_SESSIONS
+        with deleted_lock:
+            gone = sid in DELETED_SESSIONS
         if gone:
             return None
     return get_or_create_session(sid, title, workspace)
@@ -307,15 +312,14 @@ def _bad_session_id(sid):
     session (`/graph` answers an empty graph on purpose, `threads`/`context` answer
     defaults — JAG-189: a fresh or just-deleted session must not log 404s on every
     poll). A MALFORMED id is a different thing: a traversal or a type confusion, which
-    the stores refuse to touch anyway (`stores._valid_sid`). Answering "empty" to it
+    the stores refuse to touch anyway (`stores.valid_sid`). Answering "empty" to it
     hides a client bug and pretends the request was understood — measured 2026-11-25:
     `/api/threads?session=..%2F..%2Fetc%2Fpasswd` and `/api/context?session=…` both
     returned 200 with the id echoed back.
     """
     if sid in (None, ""):
         return False
-    from longrun.memory.stores import _valid_sid
-    return not _valid_sid(sid)
+    return not valid_sid(sid)
 
 
 def _int_arg(qs, key, default):
@@ -555,10 +559,9 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
     # SECOND turn's registration, so /api/chat/live reported idle and /api/chat/
     # attach could not resume a turn that was in fact still running.
     _turn_tok = object()
-    with _ACTIVE_CHAT_LOCK:
-        _ACTIVE_CHAT[sess["id"]] = {"ev0": feed_seq(), "ts": time.time(), "tok": _turn_tok}
-        if turn_id:
-            _ACTIVE_CHAT[sess["id"]]["turn_id"] = turn_id
+    events.register_active(sess["id"],
+                           {"ev0": feed_seq(), "ts": time.time(), "tok": _turn_tok},
+                           turn_id=turn_id)
     # 2026-11-10: the streaming path registers here directly (not via turn_begin),
     # so the durable inflight mirror is written here too (core/inflight.py).
     try:
@@ -601,7 +604,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
         # built a NEW, un-acquired lock and `release()` raised inside this worker's
         # `finally` — a traceback from a turn that was already over, and a release
         # that never ran on the object actually held.
-        _lock = _turn_lock(sess["id"])
+        _lock = events.turn_lock(sess["id"])
         _lock.acquire()
         from longrun.core import events as event_log
         event_log.set_turn_event_context(sess["id"], turn_id)
@@ -687,7 +690,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
             try:
                 # JAG-71: only a LOCAL model has a warm-up (/models/load); remote
                 # providers are called directly with no loading step.
-                if target and _local_ref(target):
+                if target and local_ref(target):
                     loaded, _m = model_loaded(target)
                     if not loaded:
                         ensure_model(target, on_event=_emit)
@@ -920,8 +923,7 @@ def chat_attach_gen(sid, since=0):
     `done` the client rebuilds the tree from the durable transcript (clear first),
     so the live-rendered cards are replaced, never duplicated (JAG-431r8).
     """
-    with _ACTIVE_CHAT_LOCK:
-        info = _ACTIVE_CHAT.get(sid)
+    info = events.active_info(sid)
     if not info:
         yield "event: done\ndata: {}\n\n"   # turn already finished: nothing to follow
         return
@@ -941,9 +943,8 @@ def chat_attach_gen(sid, since=0):
     # (CHAT_STREAM_IDLE) so a genuinely silent-but-alive turn is not cut early.
     last_activity = time.time()
     while True:
-        with _ACTIVE_CHAT_LOCK:
-            if sid not in _ACTIVE_CHAT:
-                break
+        if not events.session_active(sid):
+            break
         if time.time() - last_activity > (CHAT_STREAM_IDLE or 900.0):
             break
         time.sleep(0.4)
@@ -970,14 +971,12 @@ def chat_attach_gen(sid, since=0):
 
 def feed_gen(since=0):
     q = queue.Queue()
-    with _sse_lock:
-        _sse_queues.add(q)
+    events.add_sse_queue(q)
     try:
         yield from sse_tail(q, events_since(since, limit=FEED_REPLAY_MAX), ": feed open\n\n",
                             heartbeat=True)
     finally:
-        with _sse_lock:
-            _sse_queues.discard(q)
+        events.discard_sse_queue(q)
 
 
 class _BoundedFeedQueue(queue.Queue):
@@ -997,8 +996,7 @@ class _BoundedFeedQueue(queue.Queue):
 def feed_gen_v2(since=0, queue_size=4096):
     from longrun.core import events as event_log
     q = _BoundedFeedQueue(queue_size)
-    with _sse_lock:
-        _sse_queues.add(q)
+    events.add_sse_queue(q)
     try:
         high = max(since, feed_seq())
         last = since
@@ -1047,8 +1045,7 @@ def feed_gen_v2(since=0, queue_size=4096):
                 last = eid
                 yield frame
     finally:
-        with _sse_lock:
-            _sse_queues.discard(q)
+        events.discard_sse_queue(q)
 
 
 _TELEM_CACHE = {"ts": 0.0, "data": None}
@@ -1130,7 +1127,7 @@ def providers_catalog():
     return cat
 
 
-def _tool_context():
+def chat_tool_context():
     """The tool-registry block for the chat system prompt ("" if unavailable)."""
     try:
         return CHAT_TOOL_PROMPT + "\n" + api_v02.tool_context()
@@ -1138,7 +1135,7 @@ def _tool_context():
         return ""
 
 
-def _system_prompt(sess, tool_ctx=None, sections=None, model=None):
+def chat_system_prompt(sess, tool_ctx=None, sections=None, model=None):
     """Single source of truth for the chat system prompt (JAG-70).
 
     JAG-128A: now delegates to the section registry (prompt.render_sections). It remains
@@ -1543,7 +1540,7 @@ def context_usage(session_id=None, message=None, model=None,
                 "pct": 0.0, "over_threshold": False, "over_budget": False,
                 "display": context_display(available=False,
                                            reason="session not found")}
-    sysp = _system_prompt(sess, sections=sections)
+    sysp = chat_system_prompt(sess, sections=sections)
     # JAG-276 / 2026-11-10: the live task list AND the memory index are injected
     # into the user turn (see agent.assemble_turn / user_turn_context). Mirror that
     # here — ONE owner — so the meter counts what is REALLY sent, including the
@@ -1574,12 +1571,12 @@ def context_usage(session_id=None, message=None, model=None,
     # so the ctx bar looked identical when switching sessions. Prefer the router's
     # REAL prompt_tokens (JAG-86) when it is larger, so we never under-report.
     raw = sysp_tokens + transcript + context_engine.count_tokens(aug_message)
-    real = _REAL_PROMPT_TOKENS.get(session_id) if session_id else None
+    real = real_prompt_tokens(session_id)
     used = max(raw, int(real)) if real else raw
     pct = round(used / budget * 100, 1) if budget else 0.0
     # JAG-273: how much of the last prompt the provider served from its prefix
     # (KV) cache — the evidence that the static-first ordering actually pays off.
-    cached = int(_REAL_CACHED_TOKENS.get(session_id) or 0) if session_id else 0
+    cached = real_cached_tokens(session_id)
     cache_hit_pct = (round(cached / int(real) * 100, 1)
                      if (real and int(real) > 0) else 0.0)
     out = {**base, "available": True,
@@ -2196,9 +2193,9 @@ def autoname_async(session, model=None):
             # used to put TWO generations on the same session (measured live
             # 2026-11-07: compact + label + a queued message, all in flight) — and it
             # honours Stop instead of running its rounds to the end.
-            with _turn_lock(sid):
+            with events.turn_lock(sid):
                 res = autoname_untitled(sess, model=model,
-                                        cancel=lambda: _is_aborted(sid))
+                                        cancel=lambda: is_aborted(sid))
             publish("threads.named", session=sid, titled=res.get("titled", 0),
                     remaining=res.get("remaining", 0), model=res.get("model"))
         except Exception as e:  # noqa: BLE001 — naming must never break the feed
@@ -2209,7 +2206,7 @@ def autoname_async(session, model=None):
             # it consumed must not survive. A leftover flag made the NEXT 🏷 break at
             # round 0 — the click answered "naming…" and labelled nothing.
             try:
-                if _is_aborted(sid):
+                if is_aborted(sid):
                     clear_abort(sid)
             except Exception:  # noqa: BLE001
                 pass
@@ -2260,7 +2257,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
         budget = int(budget_tokens)
         # JAG-99: the system prompt is sent uncompacted and consumes the budget,
         # so the transcript is compacted against what is really LEFT for it.
-        room = max(1024, budget - context_engine.count_tokens(_system_prompt(sess)))
+        room = max(1024, budget - context_engine.count_tokens(chat_system_prompt(sess)))
     else:
         # JAG-102: manual action — target a fraction of the CURRENT transcript.
         # JAG-104: the floor is small (256) so the ratio also applies to short
@@ -2288,7 +2285,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     # the slow summarizer wins either way.
     def _cancelled():
         try:
-            return _is_aborted(session)
+            return is_aborted(session)
         except Exception:  # noqa: BLE001
             return False
 
@@ -2296,8 +2293,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
         # JAG-461: consume the Stop only when no OTHER turn owns it (a concurrent
         # chat turn's abort must not be silently swallowed by a compaction).
         try:
-            from longrun.core import events as _ev0
-            if session not in _ev0._ACTIVE_CHAT:
+            if not events.session_active(session):
                 clear_abort(session)
         except Exception:  # noqa: BLE001
             pass
@@ -2312,7 +2308,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     # If a turn is ALREADY running (user clicked compact mid-turn), do NOT
     # overwrite its token — the session already shows as busy.
     from longrun.core import events as _ev
-    already_active = session in _ev._ACTIVE_CHAT
+    already_active = events.session_active(session)
     tok = None if already_active else _ev.turn_begin(session)
     try:
         # CliffCompaction (arXiv:2609.26779) C-1: the policy offers BOTH modes.
@@ -2380,7 +2376,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     # compaction; keeping it made /api/context report the OLD number, so the ctx
     # meter did not move and the button looked like a no-op even though the
     # transcript had shrunk. Drop it so the meter falls back to the fresh estimate.
-    _REAL_PROMPT_TOKENS.pop(session, None)
+    forget_real_tokens(session)
     stats.update({"session": session, "budget_tokens": budget,
                   "transcript_room": room,
                   "summarizer": meta.get("model"),
@@ -2838,7 +2834,7 @@ class Handler(BaseHTTPRequestHandler):
         path, qs = self._query()
         if path.startswith("/assets/"):
             return self._send_asset(path[len("/assets/"):])
-        if _orbit_page(self, path):   # JAG-285: optional beta shell (public)
+        if orbit_page(self, path):   # JAG-285: optional beta shell (public)
             return
         if path in ("/console", "/console.html", "/deck"):
             # JAG-209: the Command Deck SHELL is public (it holds no secrets); the
@@ -2923,7 +2919,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(*_views_response)
         if api_v02.handle(self, "GET", path, qs, None):
             return
-        if _orbit_handle(self, "GET", path, qs, None):   # JAG-285: optional beta API
+        if orbit_handle(self, "GET", path, qs, None):   # JAG-285: optional beta API
             return
         try:
             from longrun.core import matrix as _mtx_get
@@ -3082,11 +3078,11 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 — the panel must still load
                 pass
             # v662: WHICH memory records count as improvement artifacts is ONE policy
-            # (`improve._memory_artifacts`, shared with the LLM backlog review); the
+            # (`improve.memory_artifacts`, shared with the LLM backlog review); the
             # panel only renames `text` to `content` for its own view. It used to
             # copy the same three rules, so the review could audit a backlog the
             # panel did not show.
-            for _r in improve_mod._memory_artifacts(120):
+            for _r in improve_mod.memory_artifacts(120):
                 records.append({"mid": _r["mid"], "ts": _r["ts"], "kind": _r["kind"],
                                 "origin": _r["origin"], "session": _r["session"],
                                 "content": _r["text"], "path": _r["path"]})
@@ -3247,11 +3243,11 @@ class Handler(BaseHTTPRequestHandler):
             # v1165: `turns` carries the feed id the turn STARTED at, so a client
             # can replay exactly that turn from the shared feed instead of opening
             # a private `/api/chat/attach` socket. `active` keeps its old shape.
-            with _ACTIVE_CHAT_LOCK:
-                turns = {sid: {"ev0": info.get("ev0"), "turn_id": info.get("turn_id")}
-                         for sid, info in _ACTIVE_CHAT.items()}
-                return self._send(200, {"active": list(_ACTIVE_CHAT.keys()),
-                                        "turns": turns})
+            snap = events.active_snapshot()
+            turns = {sid: {"ev0": info.get("ev0"), "turn_id": info.get("turn_id")}
+                     for sid, info in snap.items()}
+            return self._send(200, {"active": list(snap.keys()),
+                                    "turns": turns})
         if path == "/api/chat/attach":
             # JAG-181: resume following a still-running turn for `session`.
             sid = qs.get("session")
@@ -3603,7 +3599,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         if api_v02.handle(self, "POST", path, qs, body):
             return
-        if _orbit_handle(self, "POST", path, qs, body):   # JAG-285: optional beta API
+        if orbit_handle(self, "POST", path, qs, body):   # JAG-285: optional beta API
             return
         try:
             from longrun.core import matrix as _mtx_post
@@ -3644,7 +3640,7 @@ class Handler(BaseHTTPRequestHandler):
                     "max_wall_secs", _keepgoing.DEFAULTS["max_wall_secs"]))
             # JAG-201: one turn at a time per session; RELOAD + prepare INSIDE the
             # lock so a concurrent turn's save is never overwritten (lost update).
-            with _turn_lock(sess["id"]):
+            with events.turn_lock(sess["id"]):
                 _fresh = load_session(sess["id"])
                 if _fresh:
                     sess = _fresh
@@ -3707,7 +3703,7 @@ class Handler(BaseHTTPRequestHandler):
                     # the planner is decoding must kill it, not wait for it to finish.
                     _tm = _planner_model(sess, body.get("model"))
                     start_run_graph(sess["id"], message, sess["id"], _tm,
-                                    cancel=(lambda: _is_aborted(sess["id"]) or (
+                                    cancel=(lambda: is_aborted(sess["id"]) or (
                                         _goal_mode and _goal_started is not None
                                         and time.time() - _goal_started >= _goal_wall_secs)))
                     reply, model = chat_once(sess, message, _tm, trace=trace,
@@ -3775,8 +3771,7 @@ class Handler(BaseHTTPRequestHandler):
             # background run was not in `_ACTIVE_CHAT`, so the button stopped the turn
             # while that run kept decoding — the reported "Stop does nothing".
             if body.get("all") or qs.get("all"):
-                with _ACTIVE_CHAT_LOCK:
-                    sids = list(_ACTIVE_CHAT.keys())
+                sids = list(events.active_sessions())
                 for _s in sids:
                     push_abort(_s)
                     abort_session_processes(_s)
@@ -3962,7 +3957,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(code, err if err else payload)
         if path.startswith("/api/sessions/") and path.endswith("/clear"):
             sid = path[len("/api/sessions/"):-len("/clear")].strip("/")
-            if not _valid_sid(sid) or load_session(sid) is None:
+            if not valid_sid(sid) or load_session(sid) is None:
                 return self._send(404, {"error": "session not found"})
             clear_session(sid)
             return self._send(200, {"ok": True, "cleared": sid})
@@ -3971,7 +3966,7 @@ class Handler(BaseHTTPRequestHandler):
             title = str((body or {}).get("title") or "").strip()[:80]
             if not title:
                 return self._send(400, {"error": "title required"})
-            with _turn_lock(sid):
+            with events.turn_lock(sid):
                 sess = load_session(sid)
                 if not sess:
                     return self._send(404, {"error": "session not found"})
@@ -3991,7 +3986,7 @@ class Handler(BaseHTTPRequestHandler):
             # Fork = a NEW session holding messages[:at] of the source; the source
             # is never touched. `model` lets the same prefix run as an A/B arm.
             sid = path[len("/api/sessions/"):-len("/fork")].strip("/")
-            if not _valid_sid(sid) or load_session(sid) is None:
+            if not valid_sid(sid) or load_session(sid) is None:
                 return self._send(404, {"error": "session not found"})
             b = body or {}
             res = fork_session(sid, at=b.get("at"), title=b.get("title"),
@@ -4025,7 +4020,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, taskgraph.reset(run_id))
         if path == "/api/context/compact":
             sid = body.get("session")
-            with _turn_lock(sid or ""):
+            with events.turn_lock(sid or ""):
                 res = compact_session(sid, body.get("budget_tokens"), origin="manual")
             # JAG-523: a semantic failure (unknown session, nothing to compact) is a
             # BAD REQUEST, not a missing route — 404 hid a logic error behind
@@ -4060,7 +4055,7 @@ class Handler(BaseHTTPRequestHandler):
             sess = load_session(sid)
             if not sess:
                 return self._send(404, {"error": "session not found"})
-            ref = _set_session_model(sid, body.get("model"))
+            ref = set_session_model(sid, body.get("model"))
             return self._send(200, {"ok": True, "session": sid, "model": ref})
         # JAG-431r4: DEAD — api_v02.handle() (POST) already owns POST /api/checkpoints
         # (and accepts idempotency_key); this unreachable copy silently dropped it.
@@ -4140,7 +4135,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(*_order_response)
         if api_v02.handle(self, "PATCH", path, qs, body):
             return
-        if _orbit_handle(self, "PATCH", path, qs, body):   # JAG-285: optional beta API
+        if orbit_handle(self, "PATCH", path, qs, body):   # JAG-285: optional beta API
             return
         if path == "/api/tasks":
             tid, status = body.get("id"), body.get("status")
@@ -4165,7 +4160,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(401, {"error": "unauthorized"})
         if api_v02.handle(self, "DELETE", path, qs, None):
             return
-        if _orbit_handle(self, "DELETE", path, qs, None):   # JAG-285: optional beta API
+        if orbit_handle(self, "DELETE", path, qs, None):   # JAG-285: optional beta API
             return
         if path.startswith("/api/sessions/"):
             # JAG-537: the cascade lives in `delete_session` so the HTTP door and
@@ -4215,7 +4210,7 @@ def delete_session(sid):
     jobs and routines) and JAG-431r6 (drop the hidden per-session knowledge notebook).
     """
     sid = str(sid or "")
-    if not _valid_sid(sid):
+    if not valid_sid(sid):
         return {"ok": False, "status": 404, "error": "session not found"}
     from longrun.agent import architect as _arch_guard
     # One owner for the identity (`architect.ARCHITECT_SESSION_ID`), so a rename
@@ -4230,11 +4225,11 @@ def delete_session(sid):
         return {"ok": False, "status": 404, "error": "session not found"}
     push_abort(sid)
     abort_session_processes(sid)
-    with _deleted_lock:
-        _DELETED_SESSIONS.add(sid)
-        _persist_tombstones()
-    removed = _purge_session_artifacts(sid)
-    _forget_session_runtime(sid)
+    with deleted_lock:
+        DELETED_SESSIONS.add(sid)
+        persist_tombstones()
+    removed = purge_session_artifacts(sid)
+    forget_session_state(sid)
     try:
         # 2026-11-28: deleting the Telegram session clears the channel binding, so
         # the bot goes idle and onboarding must be redone (the operator's contract).
@@ -4372,7 +4367,7 @@ def main():
               "localhost, or pass --insecure-lan to accept the risk."
               % args.host, flush=True)
         raise SystemExit(2)
-    _ensure_dirs()
+    ensure_dirs()
     try:
         from longrun.model import providers
         providers.load_env()
@@ -4380,7 +4375,7 @@ def main():
         pass
     # JAG-123: CLAIM THE PORT FIRST, before any side effect. A second instance
     # (systemd auto-restart after a manual/orphan server already owns :8790) used
-    # to run _ensure_dirs + providers.warm + backfill_session_workspaces and
+    # to run ensure_dirs + providers.warm + backfill_session_workspaces and
     # publish("service.start") — writing to events.db and rewriting every session
     # every RestartSec — and ONLY THEN failed to bind. That crash looped 15k+
     # times, flooding the event feed and contending on SQLite with the live
@@ -4502,13 +4497,13 @@ def main():
     except Exception:  # noqa: BLE001 — job reconcile is best-effort
         pass
     try:
-        _start_event_pruning()  # JAG-300: keep the durable replay log bounded
+        events.start_event_pruning()  # JAG-300: keep the durable replay log bounded
     except Exception:  # noqa: BLE001 — pruning is best-effort
         pass
     try:
         # 2026-12-05: follow config files changed OUTSIDE this API (a hand edit, a
         # checkout, another agent) and announce them, so the WebUI can reload.
-        start_config_watch()
+        events.start_config_watch()
     except Exception:  # noqa: BLE001 — the watcher is best-effort
         pass
     try:

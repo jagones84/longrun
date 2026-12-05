@@ -4,7 +4,7 @@
 Measured on the DGX (2026-11-07, `.agent/trash/prof_items.py`): `context_items` cost
 107 ms warm on a 288-message session. It renders every prompt section for its token
 breakdown (`prompt.section_texts`) and then called `context_usage`, which rendered the
-whole prompt a SECOND time (`_system_prompt` = 42 ms) and walked the transcript again
+whole prompt a SECOND time (`chat_system_prompt` = 42 ms) and walked the transcript again
 — for `used_tokens` / `cached_tokens`, i.e. exactly the numbers it had just computed.
 
 The panel now hands the meter what it already has (`sections=`, `transcript_tokens=`).
@@ -81,7 +81,7 @@ check("A2 the panel answered", ci.get("available") is True, str(ci.get("availabl
 
 # ---- B: the numbers are still the meter's own definition ----
 sess = S.load_session(sid) or {}
-sysp = S._system_prompt(sess)
+sysp = S.chat_system_prompt(sess)
 aug = "\n\n" + S.state_block(session_id=sid)
 want = (CE.count_tokens(sysp)
         + sum(CE.count_tokens(m.get("content", "")) for m in sess.get("messages", []))

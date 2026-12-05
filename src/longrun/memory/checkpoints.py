@@ -161,7 +161,7 @@ def _prune_graph_after(session_id, upto_ts):
     return {"ok": True, "nodes": len(keep), "removed": removed, "legacy": True}
 
 
-def _prune_graph_at(session_id, cut):
+def prune_graph_at(session_id, cut):
     """Drop every node whose `created` is >= `cut` (the target todo and all later
     ones). Used by the node-targeted rewind (JAG-431d). Never raises."""
     try:

@@ -111,7 +111,7 @@ def _publish(kind, **data):
 from longrun.util.fswrite import safe_id as _safe_id
 
 
-def _path(key):
+def path(key):
     return os.path.join(GRAPH_DIR, _safe_id(key) + ".json")
 
 
@@ -139,7 +139,7 @@ def load(key):
     load untouched. Node ids are unchanged, so the transcript keeps
     resolving old cards.
     """
-    g = read_json(_path(key), None)
+    g = read_json(path(key), None)
     if not isinstance(g, dict):
         return g
     _key = str(key or "")
@@ -169,7 +169,7 @@ def load(key):
 
 def save(graph):
     graph["updated"] = round(time.time(), 3)
-    write_json(_path(_address(graph)), graph)
+    write_json(path(_address(graph)), graph)
     return graph
 
 
@@ -288,7 +288,7 @@ def ensure(key, session_id=None, goal=None):
 def reset(key):
     """Archive (soft-clear) the task list for `key`. Only a user / new task may
     call this — never the model, so the list never silently disappears."""
-    p = _path(key)
+    p = path(key)
     if not os.path.exists(p):
         return {"reset": False, "key": key}
     archived = p + ".reset-%d" % int(time.time())
@@ -689,11 +689,11 @@ def goal_complete(graph: dict | None) -> bool:
     nodes = plan_nodes(graph)
     if not nodes:
         return False
-    if not any(n.get("status") == "done" and _has_evidence(n) for n in nodes):
+    if not any(n.get("status") == "done" and has_evidence(n) for n in nodes):
         return False
     for node in nodes:
         status = node.get("status")
-        if status == "done" and _has_evidence(node):
+        if status == "done" and has_evidence(node):
             continue
         if status == "superseded" and str(node.get("reason") or "").strip():
             continue
@@ -777,7 +777,7 @@ def current_evidence(node):
             if (e.get("text") or "").strip() and not e.get("superseded")]
 
 
-def _has_evidence(node):
+def has_evidence(node):
     return bool(current_evidence(node))
 
 
@@ -994,7 +994,7 @@ def update_node(graph, node_id, evidence=None, source=None, sources=None, **fiel
     # A node can only be marked done with evidence on the node (old or new).
     if changes.get("status") == "done":
         probe = {**node, **changes}
-        if not _has_evidence(probe):
+        if not has_evidence(probe):
             raise ValueError("evidence required to mark node %s done" % node_id)
         # JAG-206 (RDD P1): a risky step needs OBSERVED (environment) proof.
         if probe.get("requires_proof") and not _has_observed(probe):
@@ -1304,16 +1304,16 @@ def finalize(graph, evidence, only_open=True, status="done"):
 
 # ----------------------------------------------- model-generated first action --
 
-def _iter_json_objects(text):
+def iter_json_objects(text):
     """All balanced top-level `{...}` objects in `text` (order preserved)."""
-    from longrun.util.textkit import _iter_json_objects as _scan
+    from longrun.util.textkit import iter_json_objects as _scan
     return [o for o in _scan(text or "") if isinstance(o, dict)]
 
 
 def parse_todos(text):
     """Parse `write_todos` output from NDJSON lines and/or a nested JSON object."""
     todos, saw_tool = [], False
-    for obj in _iter_json_objects(text or ""):
+    for obj in iter_json_objects(text or ""):
         if not isinstance(obj, dict):
             continue
         if obj.get("tool") == "write_todos" or "todos" in obj:
@@ -1458,7 +1458,7 @@ def generate_from_model(run_id, goal, session_id=None, model=None, on_event=None
         except Exception:  # noqa: BLE001
             pass
 
-    answer, _think = srv._router_stream(msgs, m, on_delta, cancel=cancel)
+    answer, _think = srv.router_stream(msgs, m, on_delta, cancel=cancel)
     if cancel is not None and cancel():
         # JAG-197: the run was aborted mid-planning — add nothing.
         return graph, []
@@ -1503,7 +1503,7 @@ def replan_from_model(graph, note=None, model=None, on_event=None):
             except Exception:  # noqa: BLE001
                 pass
 
-    answer, _think = srv._router_stream(msgs, m, on_delta)
+    answer, _think = srv.router_stream(msgs, m, on_delta)
     if not stream.got:
         stream.feed(answer)
     stream.flush()

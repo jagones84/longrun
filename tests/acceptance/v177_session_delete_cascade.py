@@ -53,10 +53,10 @@ def paths(sid):
     return [
         os.path.join(tmp, "sessions", sid + ".json"),
         os.path.join(tmp, "sessions", sid + ".json.bak-test"),
-        taskgraph._path(sid),
-        taskgraph._path(sid) + ".reset-1",
-        runmetrics._path(sid),
-        edits._key_file(sid),
+        taskgraph.path(sid),
+        taskgraph.path(sid) + ".reset-1",
+        runmetrics.path(sid),
+        edits.key_file(sid),
         goal_mod.path(sid),      # G-1: a deleted session must not leave its goal behind
     ]
 
@@ -70,7 +70,7 @@ before = [p for p in paths(sid) if os.path.isfile(p)]
 print("artifacts before:", len(before), "of", len(paths(sid)))
 assert len(before) == len(paths(sid)), "setup incomplete: %r" % (paths(sid),)
 
-removed = server._purge_session_artifacts(sid)
+removed = server.purge_session_artifacts(sid)
 print("removed:", len(removed), removed)
 
 left = [os.path.basename(p) for p in paths(sid) if os.path.isfile(p)]
@@ -83,7 +83,7 @@ assert len(survivors) == 7, "delete touched another session: %r" % survivors
 # wiring: the HTTP DELETE handler must call the cascade helper
 src = open(os.path.join(REPO, "src", "longrun", "core/server.py"), encoding="utf-8").read()
 src += open(os.path.join(REPO, "src", "longrun", "core/httpapi.py"), encoding="utf-8").read()
-assert "_purge_session_artifacts(sid)" in src, "DELETE handler is not wired to the cascade"
+assert "purge_session_artifacts(sid)" in src, "DELETE handler is not wired to the cascade"
 
 print("RESULT: ALL OK")
 

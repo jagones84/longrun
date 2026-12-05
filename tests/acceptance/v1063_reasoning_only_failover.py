@@ -54,7 +54,7 @@ def stub(messages, alias, on_delta, timeout, usage, guard, cancel,
     return r if r is not None else ("ok:" + alias, "")
 
 
-S._router_stream = stub
+S.router_stream = stub
 S.routing.model_chain = lambda role: ["m2", "m3"]
 S.routing.order_candidates = lambda c: c
 

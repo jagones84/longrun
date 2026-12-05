@@ -4,8 +4,8 @@ Talks to the local llama.cpp router (127.0.0.1:8080) and, via `providers`, to
 remote OpenAI-compatible endpoints: the model roster (`router_models`,
 `model_context_window`, `default_model`), the warm-up / load path
 (`_router_load`, `ensure_model`), the streaming completion with retry + idle
-bounds (`_router_stream`, `_open_with_retry`, `_set_read_idle`, `_chat_endpoint`,
-`_completion_body`), the repetition guard, the token-budget helpers
+bounds (`router_stream`, `_open_with_retry`, `_set_read_idle`, `chat_endpoint`,
+`completion_body`), the repetition guard, the token-budget helpers
 (`context_budget`) and the `selfcheck_payload` diagnostic. Extracted from
 ``server.py`` (JAG-377); the router config constants live here and are re-exported
 by the server. Stdlib + sibling modules only (the app-level ``VERSION`` /
@@ -265,7 +265,7 @@ def context_budget(alias=None):
 
 
 
-def _local_ref(model):
+def local_ref(model):
     """True when `model` must be warmed on the local router (JAG-71).
 
     Remote providers (OpenRouter, DeepSeek API) have no `/models/load`, so the
@@ -477,7 +477,7 @@ def measure_llm_latency(alias, timeout=60):
     """
     if not alias:
         return None
-    url, headers, mid = _chat_endpoint(alias)
+    url, headers, mid = chat_endpoint(alias)
     body = json.dumps({"model": mid, "max_tokens": 1, "stream": False,
                        "messages": [{"role": "user", "content": "ping"}]}).encode("utf-8")
     req = urllib.request.Request(url, data=body, headers=headers)
@@ -671,7 +671,7 @@ def _set_read_idle(resp, seconds):
     return False
 
 
-def _chat_endpoint(model):
+def chat_endpoint(model):
     """(url, headers, model_id) for a completion, provider-aware (JAG-71).
 
     A `<provider>:<model>` reference (or a known bare model id) routes to that
@@ -746,7 +746,7 @@ class _RepetitionGuard:
         return False
 
 
-def _reasoning_effort():
+def reasoning_effort():
     """JAG-281: the OpenAI-compatible `reasoning_effort` to attach, or None.
 
     OPT-IN via the Thinking-effort setting (data/tools.overlay.yaml): when it is
@@ -835,7 +835,7 @@ def _budget_limits(cfg):
             _num("budget_reserve", _BUDGET_DEFAULTS["reserve"]))
 
 
-def _max_tokens():
+def completion_max_tokens():
     """The completion envelope: `reasoning.max_tokens`, else the env/default cap.
 
     A thinking budget is clamped strictly BELOW this, so a small envelope silently
@@ -965,7 +965,7 @@ def _fit_budget(tokens, max_tokens=None, floor=1024, ceiling=32000, reserve=1024
     return max(floor, t)
 
 
-def _reasoning_fields(model_id, cfg=None, max_tokens=None):
+def reasoning_fields(model_id, cfg=None, max_tokens=None):
     """The reasoning fields to merge into the body for `model_id` (never raises).
 
     `cfg` is the `reasoning` block; when None it is read from the live config, which is
@@ -975,9 +975,9 @@ def _reasoning_fields(model_id, cfg=None, max_tokens=None):
     """
     try:
         if cfg is None:
-            # The request path: `_reasoning_effort()` stays the ONE authority on "is it on
+            # The request path: `reasoning_effort()` stays the ONE authority on "is it on
             # and at what level", so a single toggle keeps deciding for every dialect.
-            eff = _reasoning_effort() or ""
+            eff = reasoning_effort() or ""
             if not eff:
                 return {}
             from longrun.tools import registry as _reg
@@ -1064,11 +1064,11 @@ def _reasoning_fields(model_id, cfg=None, max_tokens=None):
         return {}
 
 
-def _is_reasoning_rejection(err):
+def is_reasoning_rejection(err):
     """True when a provider rejected the request BECAUSE OF a reasoning field.
 
     JAG-422: a non-thinking model may answer 400/404/422 naming the unsupported
-    field. Detect that so `_router_stream` can retry once WITHOUT the field.
+    field. Detect that so `router_stream` can retry once WITHOUT the field.
     """
     code = getattr(err, "code", None)
     if code not in (400, 404, 422):
@@ -1100,7 +1100,7 @@ def _replays_reasoning_content(model_id):
     return str(model_id or "").strip().lower().startswith("deepseek:")
 
 
-def _completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=False,
+def completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=False,
                      temperature=None, seed=None, tools=None):
     """Single place that builds the OpenAI-compatible request body (JAG-111).
     JAG-403: `no_reasoning=True` omits the reasoning fields (retry path for a
@@ -1159,7 +1159,7 @@ def _completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=F
     if max_tokens:
         body["max_tokens"] = int(max_tokens)
     if not no_reasoning:
-        body.update(_reasoning_fields(model_id, max_tokens=max_tokens))
+        body.update(reasoning_fields(model_id, max_tokens=max_tokens))
     return body
 
 
@@ -1219,7 +1219,7 @@ def _native_calls_action(calls):
 
     ONE call -> `{"action":"tool","tool":<name>,"args":{…}}`; two or more ->
     `{"action":"batch","calls":[…]}`. Either shape round-trips through the agent
-    loop's own `_extract_action` / `_normalize_action`, so NO loop change is needed:
+    loop's own `extract_action` / `normalize_action`, so NO loop change is needed:
     the tool lane executes it exactly as if the model had written the JSON itself.
     An empty/malformed call yields "" (nothing is synthesised).
     """
@@ -1265,7 +1265,7 @@ def _flush_native_calls(answer, calls):
         answer.append("\n" + text)
 
 
-def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None,
+def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None,
                    cancel=None, no_reasoning=False, max_tokens=None,
                    temperature=None, seed=None, tools=None):
     """POST /chat/completions with stream=true; feed deltas to on_delta.
@@ -1285,14 +1285,14 @@ def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=Non
     so the summarizer can ask the router for a tight token budget (~200) and the
     chat path can keep the wide 16k budget. None falls back to MAX_TOKENS.
     """
-    url, headers, model_id = _chat_endpoint(model)
+    url, headers, model_id = chat_endpoint(model)
     # JAG-217: fail fast on an UNREACHABLE provider, BEFORE the blocking open, so
     # neither the streaming attempt nor the non-streaming fallback (inside the
     # `except` below) can hang on a blackholed host; the caller moves on at once.
     if not _reachable(url):
         raise urllib.error.URLError("provider unreachable: %s" % url)
-    body = json.dumps(_completion_body(model_id, messages, True,
-                                       max_tokens or _max_tokens() or None,
+    body = json.dumps(completion_body(model_id, messages, True,
+                                       max_tokens or completion_max_tokens() or None,
                                        no_reasoning=no_reasoning,
                                        temperature=temperature,
                                        seed=seed, tools=tools)).encode("utf-8")
@@ -1397,10 +1397,10 @@ def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=Non
     except Exception as e:  # noqa: BLE001
         # JAG-422: a model that does not support `reasoning_effort` may answer 400.
         # Retry ONCE with the field OMITTED so thinking-effort can never break a turn.
-        # This covers the DIRECT _router_stream callers (compaction, planning, lessons)
+        # This covers the DIRECT router_stream callers (compaction, planning, lessons)
         # that do NOT pass through stream_with_fallback's own retry loop.
-        if not no_reasoning and _reasoning_effort() and _is_reasoning_rejection(e):
-            return _router_stream(messages, model, on_delta, timeout, usage, guard,
+        if not no_reasoning and reasoning_effort() and is_reasoning_rejection(e):
+            return router_stream(messages, model, on_delta, timeout, usage, guard,
                                   cancel, no_reasoning=True, temperature=temperature,
                                   seed=seed, tools=tools)
         # JAG-197: an abort must never enter the blocking non-streaming fallback.
@@ -1413,8 +1413,8 @@ def _router_stream(messages, model, on_delta, timeout=300, usage=None, guard=Non
             _flush_native_calls(answer, tool_calls)
             return "".join(answer), "".join(think)
         # non-streaming fallback
-        body = json.dumps(_completion_body(model_id, messages, False,
-                                           _max_tokens() or None,
+        body = json.dumps(completion_body(model_id, messages, False,
+                                           completion_max_tokens() or None,
                                            no_reasoning=no_reasoning,
                                            temperature=temperature,
                                            seed=seed, tools=tools)).encode("utf-8")

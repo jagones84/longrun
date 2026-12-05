@@ -57,13 +57,13 @@ tools._http_fetch = lambda url, allow, max_bytes, method="GET": (
     calls.append(("allow", url)) or ({"status": 200, "body": "LOCAL BODY", "host": "localhost",
                                       "duration_ms": 1}, None))
 
-registry._approvals_full = lambda: True
+registry.approvals_full = lambda: True
 res = tools._http({"url": "https://example.com/data.csv"}, "v746")
 check("B1 FULL + unlisted host succeeds via the public reader",
       res.get("ok") and "PUBLIC BODY" in str(res.get("stdout"))
       and res.get("backend") == "host(http/public)", res.get("backend"))
 
-registry._approvals_full = lambda: False
+registry.approvals_full = lambda: False
 res = tools._http({"url": "https://example.com/data.csv"}, "v746")
 check("B2 without FULL the same call is refused",
       res.get("ok") is False and "allow_hosts" in str(res.get("error")), res.get("error"))

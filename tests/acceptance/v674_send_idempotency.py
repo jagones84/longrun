@@ -29,6 +29,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server  # noqa: E402
+from longrun.core import events  # noqa: E402
 from longrun.orbit import api as orbit_api  # noqa: E402
 from longrun.tools import registry, tools  # noqa: E402
 from longrun.util import steering  # noqa: E402
@@ -94,15 +95,15 @@ check("A8 a corrupt map reads as empty (a bad file never breaks a send)",
 
 # ---- B..F: the live send path ------------------------------------------------
 _orig_load = server.load_session
-_orig_active = server._ACTIVE_CHAT
+_orig_active = events._ACTIVE_CHAT
 _orig_dispatch = orbit_api.dispatch_message
 r1 = r2 = r3 = r4 = r5 = r6 = r7 = r8 = r9 = r_nokey1 = r_nokey2 = None
 try:
     server.load_session = lambda sid: FAKE.get(sid)
     # 2026-11-08: mark "busy" where the owner reads it. Rebinding
-    # `server._ACTIVE_CHAT` left `events.turn_active` (the single owner) looking at
+    # `events._ACTIVE_CHAT` left `events.turn_active` (the single owner) looking at
     # the real dict, so the peer read as idle.
-    server._ACTIVE_CHAT.clear()
+    events._ACTIVE_CHAT.clear()
     orbit_api.dispatch_message = fake_dispatch
     steering.STEER_INBOX.clear()
 
@@ -126,8 +127,8 @@ try:
           _map(ME).get("K1", {}).get("message_id") == r1.get("message_id"), _map(ME))
 
     # C: running peer -> one steer slot, then nothing
-    server._ACTIVE_CHAT.clear()
-    server._ACTIVE_CHAT[PEER] = {"tok": object()}
+    events._ACTIVE_CHAT.clear()
+    events._ACTIVE_CHAT[PEER] = {"tok": object()}
     steering.STEER_INBOX.clear()
     r3 = tools._sessions({"action": "send", "session": PEER, "message": "steer me",
                           "idempotency_key": "K2"}, ME)
@@ -144,7 +145,7 @@ try:
           (r4.get("idempotent"), _inbox2, r4.get("mode")))
 
     # D: different keys are different messages
-    server._ACTIVE_CHAT.clear()
+    events._ACTIVE_CHAT.clear()
     _n0 = len(calls)
     r5 = tools._sessions({"action": "send", "session": PEER, "message": "one",
                           "idempotency_key": "K3"}, ME)
@@ -185,7 +186,7 @@ try:
           (r9.get("idempotent"), r9.get("message_id")))
 finally:
     server.load_session = _orig_load
-    server._ACTIVE_CHAT = _orig_active
+    events._ACTIVE_CHAT = _orig_active
     orbit_api.dispatch_message = _orig_dispatch
     steering.STEER_INBOX.clear()
     with tools._SESSION_SENDS_LOCK:

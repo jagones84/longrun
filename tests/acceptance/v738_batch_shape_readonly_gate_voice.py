@@ -59,24 +59,24 @@ def _read(*parts):
 
 
 # ---------------- A: a calls list IS a batch ----------------------
-_act = A._normalize_action({"calls": [{"tool": "self.info", "args": {}},
+_act = A.normalize_action({"calls": [{"tool": "self.info", "args": {}},
                                       {"tool": "sysprobe.mem", "args": {}}]})
 check("A1 a bare `calls` payload becomes a batch action",
-      _act.get("action") == "batch" and len(A._batch_items(_act)) == 2, _act)
+      _act.get("action") == "batch" and len(A.batch_items(_act)) == 2, _act)
 check("A2 `tool_calls` is the same payload under its other name",
-      A._normalize_action({"tool_calls": [{"tool": "a"}]}).get("action") == "batch")
+      A.normalize_action({"tool_calls": [{"tool": "a"}]}).get("action") == "batch")
 check("A3 an explicit action is never overwritten by the shape rule",
-      A._normalize_action({"action": "todo.write", "calls": [{"tool": "a"}]})["action"]
+      A.normalize_action({"action": "todo.write", "calls": [{"tool": "a"}]})["action"]
       == "todo.write"
-      and A._normalize_action({"action": "batch", "calls": [{"tool": "a"}]})["action"]
+      and A.normalize_action({"action": "batch", "calls": [{"tool": "a"}]})["action"]
       == "batch")
 check("A4 an EMPTY calls list is not a batch (nothing to run)",
-      "action" not in A._normalize_action({"calls": []}))
-_ex = A._extract_action('{"calls": [{"tool": "self.info", "args": {}}]}')
+      "action" not in A.normalize_action({"calls": []}))
+_ex = A.extract_action('{"calls": [{"tool": "self.info", "args": {}}]}')
 check("A5 end to end: the parser routes the payload to the batch lane",
       isinstance(_ex, dict) and _ex.get("action") == "batch"
-      and len(A._batch_items(_ex)) == 1, _ex)
-_ex2 = A._extract_action('<action>batch</action> {"calls": [{"tool": "self.info"}]}')
+      and len(A.batch_items(_ex)) == 1, _ex)
+_ex2 = A.extract_action('<action>batch</action> {"calls": [{"tool": "self.info"}]}')
 check("A6 the tag+JSON spelling still reaches the batch lane",
       isinstance(_ex2, dict) and _ex2.get("action") == "batch", _ex2)
 

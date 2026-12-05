@@ -61,7 +61,7 @@ os.makedirs(out, exist_ok=True)
 # v716: the miner only drafts a pattern the harness can REPLAY, so the flood
 # fixtures must be real tool names (15 distinct three-step shapes, catalogue
 # order, none of them a single-tool loop).
-_known = [n for n in sorted(E._known_tools()) if n != "shell.exec"]
+_known = [n for n in sorted(E.known_tools()) if n != "shell.exec"]
 assert len(_known) >= 30, "the registry must offer at least 30 names"
 seqs = []
 for i in range(15):

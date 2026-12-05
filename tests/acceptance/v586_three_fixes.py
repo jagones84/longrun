@@ -7,7 +7,7 @@ W1 composer chips: the #cmdChips div carries inline `display:flex`, which beats
 W2 stale chips: `loadSkills()` fills _skillsCache async but never re-renders
    the chips — a /skill typed before the cache loads stays grey until the next
    keystroke.
-B3 dropped thought: the OpenAI-envelope branch of `_normalize_action`
+B3 dropped thought: the OpenAI-envelope branch of `normalize_action`
    (`{"name","arguments"}`) returns only action/tool/args — the model's
    `thought` is lost and the CoT attribution breaks for those models.
 
@@ -44,7 +44,7 @@ check("W2 skill cache fill re-renders the composer chips",
 from longrun.core import server as _srv  # noqa: E402,F401 — first: breaks the agent<->server cycle
 from longrun.agent import agent as _ag  # noqa: E402
 
-n = _ag._normalize_action({"name": "fs.read", "arguments": {"path": "a.py"},
+n = _ag.normalize_action({"name": "fs.read", "arguments": {"path": "a.py"},
                            "thought": "read the file"})
 check("B3 OpenAI envelope keeps the thought",
       isinstance(n, dict) and n.get("thought") == "read the file"

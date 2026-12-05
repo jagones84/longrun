@@ -54,7 +54,7 @@ def _decl(catalog, tool):
     return row if isinstance(row, dict) else None
 
 
-def _digest(tool, args):
+def digest(tool, args):
     """A stable identity for one concrete call (tool + normalised args)."""
     try:
         body = json.dumps({"tool": tool, "args": args or {}}, sort_keys=True,
@@ -83,7 +83,7 @@ def escalation(tool, decl, args, trace):
                 "the declared effect is destructive (`delete`); a destructive "
                 "call may not be approved automatically")
     if effect in ("write", "append", "external") and not decl.get("idempotent"):
-        want = _digest(tool, args)
+        want = digest(tool, args)
         for entry in trace or []:
             if not isinstance(entry, dict) or entry.get("action") != "tool":
                 continue
@@ -92,7 +92,7 @@ def escalation(tool, decl, args, trace):
             meta = entry.get("tool_result") or {}
             if isinstance(meta, dict) and meta.get("ok") is False:
                 continue
-            if _digest(tool, entry.get("args") or {}) == want:
+            if digest(tool, entry.get("args") or {}) == want:
                 return ("effect-repeat",
                         "this exact non-idempotent `%s` call already ran in this "
                         "run; repeating it may duplicate the effect" % effect)

@@ -3,7 +3,7 @@
 
 The streaming worker acquires `_turn_lock(sid)` and, in its `finally`, released it
 through a FRESH `_turn_lock(sid)` lookup. `delete_session` pops the per-session lock
-out of the registry (`stores._forget_session_runtime`), so the fresh lookup built a
+out of the registry (`stores.forget_session_state`), so the fresh lookup built a
 NEW, un-acquired lock and `release()` raised `RuntimeError: cannot release un-acquired
 lock` inside the worker's `finally`. The turn was over, so nothing was lost — but the
 thread died with a traceback nobody asked for and the release it promised never ran.

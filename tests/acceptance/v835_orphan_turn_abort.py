@@ -69,10 +69,10 @@ _t = threading.Thread(target=httpapi.watch_client,
 _t.start()
 time.sleep(0.35)
 check("B1 a turn whose client STAYS connected is left alone",
-      steering._is_aborted(SID_LIVE) is False, steering._is_aborted(SID_LIVE))
+      steering.is_aborted(SID_LIVE) is False, steering.is_aborted(SID_LIVE))
 _cli.close()
 check("B2 the turn is aborted once the client disconnects",
-      wait_for(lambda: steering._is_aborted(SID_LIVE)), steering._is_aborted(SID_LIVE))
+      wait_for(lambda: steering.is_aborted(SID_LIVE)), steering.is_aborted(SID_LIVE))
 _stop.set()
 _t.join(timeout=2)
 check("B3 the watcher stops when the turn ends (no thread outlives it)",

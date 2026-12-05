@@ -96,7 +96,7 @@ with open(os.path.join(os.environ["LONGRUN_SESSIONS_DIR"], "architect.json"), "w
           encoding="utf-8") as f:
     json.dump({"id": "architect", "title": "Architect", "messages": [],
                "system": True, "undeletable": True}, f)
-bucket = orchestration._no_team_sessions(agents.REGISTRY)
+bucket = orchestration.no_team_sessions(agents.REGISTRY)
 check("A1 the bucket is exactly the no-team sessions (stray + boss + orphan)",
       set(bucket) == {s3, s4, s5}, str(bucket))
 check("A2 team members are never in the bucket",

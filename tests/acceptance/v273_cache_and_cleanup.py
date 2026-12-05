@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.model import prompt as P  # noqa: E402
 from longrun.core import server as S  # noqa: E402
+from longrun.util import tracing as TR  # noqa: E402
 from longrun.plan import taskgraph as TG  # noqa: E402
 from longrun.tools import registry  # noqa: E402
 
@@ -83,8 +84,8 @@ check("keepgoing injections use the open-only brief",
 # --- 3) cache-hit meter ------------------------------------------------------
 S.save_session({"id": "s1", "title": "s1", "created": 0,
                 "messages": [{"role": "user", "content": "hello world"}]})
-S._REAL_PROMPT_TOKENS["s1"] = 1000
-S._REAL_CACHED_TOKENS["s1"] = 750
+TR.set_real_tokens("s1", prompt=1000)
+TR.set_real_tokens("s1", cached=750)
 u = S.context_usage("s1")
 check("context_usage exposes cached_tokens", u.get("cached_tokens") == 750, str(u.get("cached_tokens")))
 check("context_usage computes cache_hit_pct", abs(float(u.get("cache_hit_pct") or 0) - 75.0) < 0.01,

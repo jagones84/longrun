@@ -139,7 +139,7 @@ def choose_team_symbol(name, description="", explicit_symbol=None, explicit_colo
     official palette and deterministic.
     """
     from longrun.orchestrate import teams as teams_mod
-    palette = teams_mod._PALETTE
+    palette = teams_mod.PALETTE
     sym_default, col_default = teams_mod.symbol_for_name(name)
     text = ("%s %s" % (name or "", description or "")).lower()
     chosen_sym, chosen_col = sym_default, col_default
@@ -1329,10 +1329,10 @@ def _ensure_resident_record(sid, title, stateless, undeletable):
     (possibly updated) session dict.
     """
     from longrun.memory import stores
-    with stores._deleted_lock:
-        if sid in stores._DELETED_SESSIONS:
-            stores._DELETED_SESSIONS.discard(sid)
-            stores._persist_tombstones()
+    with stores.deleted_lock:
+        if sid in stores.DELETED_SESSIONS:
+            stores.DELETED_SESSIONS.discard(sid)
+            stores.persist_tombstones()
     sess = stores.load_session(sid)
     changed = False
     if not isinstance(sess, dict):
@@ -1381,7 +1381,7 @@ def _ensure_pinned_agent(sid):
     """
     try:
         from longrun.agent import agents as agents_mod
-        want = agents_mod._pin_code(agents_mod.PINNED_AGENT_IDS.get(sid))
+        want = agents_mod.pin_code(agents_mod.PINNED_AGENT_IDS.get(sid))
         rec = agents_mod.REGISTRY.get(sid)
         if not rec or rec.get("id") != want:
             agents_mod.REGISTRY.designate(sid, kind="session")
@@ -2170,7 +2170,7 @@ def _agent_create(args):
     if not des.get("ok"):
         return des
     agent_rec = des["agent"]
-    stores._set_session_model(sid, model)
+    stores.set_session_model(sid, model)
 
     prompt = args.get("prompt")
     if prompt is not None and str(prompt).strip():
@@ -2283,7 +2283,7 @@ def _agent_update(args):
         res["agent"] = ws_res["agent"]
     if "model" in kw:
         try:
-            stores._set_session_model(sid, kw["model"])
+            stores.set_session_model(sid, kw["model"])
         except Exception:  # noqa: BLE001
             pass
     rec = res["agent"]
@@ -3121,7 +3121,7 @@ def _session_delete_preview(args):
 
     if scope_arg.lower() in ("__none__", "none", "no-team", "no team", ""):
         from longrun.orchestrate import orchestration
-        ids = list(orchestration._no_team_sessions(agents_mod.REGISTRY))
+        ids = list(orchestration.no_team_sessions(agents_mod.REGISTRY))
         scope = "__none__"
     elif scope_arg.upper() == "ALL":
         ids = sorted(rows)
@@ -3312,7 +3312,7 @@ def _session_model_set(args):
     model = str(args.get("model") or "").strip()
     if model.lower() == "auto":
         model = pick_cheap_remote_model()
-    got = stores._set_session_model(sid, model)
+    got = stores.set_session_model(sid, model)
     return {
         "ok": True,
         "session": sid,
@@ -3409,7 +3409,7 @@ def _webui_inspect(args):
         out["subagents"] = {
             "config": sub_mod.load_cfg(),
             "max_depth": int((kg.cfg() or {}).get("subagent_max_depth", 2)),
-            "running": sub_mod._running_count(),
+            "running": sub_mod.running_count(),
             "context": "isolated",
         }
     if section in ("providers", "all"):
@@ -4093,8 +4093,8 @@ def automate(section, instruction, context=None, session=None, model=None, max_s
                            ensure_ascii=False, default=str)[:AUTOMATE_SNAPSHOT_MAX_CHARS]
     # `ctx_json` is embedded in the model's instruction below, so it must stay VALID
     # JSON: a raw slice would hand the model a broken object (arXiv:2610.36114).
-    from longrun.memory.stores import _bounded_json
-    ctx_json = _bounded_json(context or {}, 2000)
+    from longrun.memory.stores import bounded_json
+    ctx_json = bounded_json(context or {}, 2000)
 
     full_goal = (
         "[ARCHITECT STATELESS AUTOMATION — SECTION: %s]\n"

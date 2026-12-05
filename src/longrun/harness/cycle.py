@@ -331,7 +331,7 @@ def run(session_id=None, domain="general", dry_run=True, model=None, call=None,
             report["refusals"] += row.get("refusals") or []
             chosen = compose_mod.select(row.get("contrast"), [candidate])
             if row.get("status") == "ran" and chosen["adopt"]:
-                target, _ = probe_mod._target(str(candidate.get("kind") or ""),
+                target, _ = probe_mod.resolve_target(str(candidate.get("kind") or ""),
                                               candidate.get("name"))
                 if target in targets:
                     report["refusals"].append(
@@ -533,7 +533,7 @@ def _admit(group, report, kept):
             artifacts, texts = [], []
             for c in skill_rows:
                 content = str(c.get("content") or "")
-                target, why = probe_mod._target("skill", c.get("name"))
+                target, why = probe_mod.resolve_target("skill", c.get("name"))
                 if not target:
                     return {"ok": False, "reason": why}
                 target = target.replace(os.sep, "/")

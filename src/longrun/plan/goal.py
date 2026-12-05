@@ -227,7 +227,7 @@ def progress(session_id):
                                 if n.get("status") in ("cancelled", "superseded"))
             out["unproven"] = sum(1 for n in nodes
                                   if n.get("status") == "done"
-                                  and not taskgraph._has_evidence(n))
+                                  and not taskgraph.has_evidence(n))
             out["steps"] = out["done"] + out["open"]
             out["complete"] = bool(taskgraph.goal_complete(graph))
     except Exception:  # noqa: BLE001 — progress is a read-out, never a blocker
@@ -482,7 +482,7 @@ def _plan_changed_after(session_id, stamp):
     """
     try:
         from longrun.plan import taskgraph
-        p = taskgraph._path(session_id)
+        p = taskgraph.path(session_id)
         return os.path.exists(p) and os.path.getmtime(p) > float(stamp) + 1
     except Exception:  # noqa: BLE001 — staleness is a hint, never a blocker
         return False

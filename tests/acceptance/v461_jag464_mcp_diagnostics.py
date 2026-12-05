@@ -557,15 +557,15 @@ def _upsert_without_write(name, args):
         called.append(True)
         raise AssertionError("invalid filesystem config reached persistence")
 
-    original = mc._load_local_doc
-    mc._load_local_doc = _unexpected_persist
+    original = mc.load_local_doc
+    mc.load_local_doc = _unexpected_persist
     try:
         try:
             result = mc.upsert_client(name, {"command": "npx", "args": args})
         except AssertionError as error:
             result = {"error": str(error)}
     finally:
-        mc._load_local_doc = original
+        mc.load_local_doc = original
     return result, called
 
 

@@ -454,7 +454,7 @@ def _rebuild_index():
             continue
         texts = [r.get("content", "")[:2000] for r in records]
         vocab = _build_vocab(texts)
-        vecs = _embed_batch(texts, vocab)
+        vecs = embed_batch(texts, vocab)
         if vecs is not None and len(vecs) == len(records):
             db[kind] = {"vectors": vecs, "records": records,
                         "dim": len(vecs[0]), "vocab": vocab}
@@ -507,7 +507,7 @@ def _get_embedder():
     return _EMBEDDER
 
 
-def _embed_batch(texts, vocab=None):
+def embed_batch(texts, vocab=None):
     """Return a list of numpy vectors, or None if no embedding backend works.
 
     `vocab` pins the bag-of-words dimensionality: the query vector must use
@@ -585,7 +585,7 @@ def semantic_query(query_text, kind=None, limit=10, min_score=0.15, workspace=No
         # embed the query with this kind's own vocab (bag-of-words dims must
         # match the index exactly); sentence-transformer embeddings are
         # backend-wide so this is a no-op there
-        vec = _embed_batch([query_text], db.get("vocab"))
+        vec = embed_batch([query_text], db.get("vocab"))
         if vec is None or db["vectors"].shape[1] != vec.shape[1]:
             continue
         scores = np.dot(db["vectors"], vec[0])

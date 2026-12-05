@@ -61,16 +61,16 @@ def stub_stream(messages, alias, on_delta, timeout=None, usage=None, guard=None,
     return FINISH, ""
 
 
-_orig_stream = server._router_stream
+_orig_stream = server.router_stream
 _orig_order = routing.order_candidates
-server._router_stream = stub_stream
+server.router_stream = stub_stream
 routing.order_candidates = lambda c: list(c)
 try:
     out = api_v02.agent_run_v2("prove the accounting", max_steps=1, model="m1",
                                fallbacks=["m2"], on_event=lambda *a, **k: None)
     st = api_v02.run_get(out["run_id"])
 finally:
-    server._router_stream = _orig_stream
+    server.router_stream = _orig_stream
     routing.order_candidates = _orig_order
 
 check("A1 the run completed on the second candidate",
@@ -94,7 +94,7 @@ def stub_bare(messages, alias, on_delta, timeout=None, usage=None, guard=None,
     return FINISH, ""
 
 
-server._router_stream = stub_bare
+server.router_stream = stub_bare
 routing.order_candidates = lambda c: list(c)
 try:
     out2 = api_v02.agent_run_v2("no usage on the failed hop", max_steps=1,
@@ -102,7 +102,7 @@ try:
                                 on_event=lambda *a, **k: None)
     st2 = api_v02.run_get(out2["run_id"])
 finally:
-    server._router_stream = _orig_stream
+    server.router_stream = _orig_stream
     routing.order_candidates = _orig_order
 
 check("B1 an empty failed hop adds nothing (no invented tokens)",

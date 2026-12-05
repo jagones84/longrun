@@ -151,7 +151,7 @@ def single_quote_ranges(text):
     2026-11-21 (round 165, session b7329cccf94c): the model's explicit finish summary
     read *"the exact sentence **'**The harness once executed the quotation
     POST /api/tools/call {"tool":"fs.read"} and it was denied.**'** was quoted…"*. The
-    JSON sat inside SINGLE quotes, so `_looks_like_json_action` still called the whole
+    JSON sat inside SINGLE quotes, so `looks_like_json_action` still called the whole
     summary machine text and the harness replaced a real answer with "The turn ended
     before a final answer" — the operator's *"I don't want agents stopping
     unexpectedly"*. Prose quotes a sentence with `'…'`; that is a quotation too.
@@ -212,7 +212,7 @@ def mask_quotations(text):
     return "".join(parts)
 
 
-def _iter_json_objects(text):
+def iter_json_objects(text):
     """Every balanced top-level JSON object/array found in `text`, in order.
 
     Models frequently wrap their action JSON in prose ("Here is the plan. {..} Now
@@ -551,7 +551,7 @@ def extract_json(text):
         return json.loads(text)
     except Exception:
         pass
-    objs = _iter_json_objects(text)
+    objs = iter_json_objects(text)
     return objs[0] if objs else None
 
 
@@ -573,7 +573,7 @@ def markup_text(text):
     t = str(text or "")
     if not t or not is_tool_markup(t):
         return ""
-    for obj in _iter_json_objects(t):
+    for obj in iter_json_objects(t):
         if not isinstance(obj, dict):
             continue
         found = _written_in(obj)

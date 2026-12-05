@@ -77,7 +77,7 @@ def _save(doc):
     # orphan data/threads/<sid>.json reappeared for a deleted session.
     try:
         from longrun.memory import stores as _stores
-        if sid in getattr(_stores, "_DELETED_SESSIONS", ()):
+        if sid in getattr(_stores, "DELETED_SESSIONS", ()):
             return doc
     except Exception:  # noqa: BLE001
         pass

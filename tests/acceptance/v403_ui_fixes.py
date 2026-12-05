@@ -96,20 +96,20 @@ check("C3 the WebUI no longer prints an unexplained fallback chain",
 from longrun.model import rllm  # noqa: E402
 from longrun.core import server  # noqa: E402
 
-_orig_re = rllm._reasoning_effort
-rllm._reasoning_effort = lambda: "high"
+_orig_re = rllm.reasoning_effort
+rllm.reasoning_effort = lambda: "high"
 try:
     check("D1 thinking effort ON adds reasoning_effort (no regression)",
-          rllm._completion_body("m", [], False).get("reasoning_effort") == "high")
+          rllm.completion_body("m", [], False).get("reasoning_effort") == "high")
     check("D2 no_reasoning=True omits the field even when effort is ON",
-          "reasoning_effort" not in rllm._completion_body("m", [], False, no_reasoning=True))
+          "reasoning_effort" not in rllm.completion_body("m", [], False, no_reasoning=True))
 finally:
-    rllm._reasoning_effort = _orig_re
+    rllm.reasoning_effort = _orig_re
 
-# D3: _router_stream accepts no_reasoning
+# D3: router_stream accepts no_reasoning
 import inspect  # noqa: E402
-check("D3 _router_stream accepts a no_reasoning flag",
-      "no_reasoning" in inspect.signature(rllm._router_stream).parameters)
+check("D3 router_stream accepts a no_reasoning flag",
+      "no_reasoning" in inspect.signature(rllm.router_stream).parameters)
 
 # D4/D5: source wiring for the retry + auto-save UI
 srv_src = open(os.path.join(REPO, "src", "longrun", "core", "server.py"), encoding="utf-8").read()
@@ -128,7 +128,7 @@ _calls = []
 def _fake_router(messages, model, on_delta, timeout=300, usage=None, guard=None,
                  cancel=None, no_reasoning=False, max_tokens=None,
                  temperature=None, seed=None, tools=None):
-    # `temperature`/`seed`/`tools` mirror the real `_router_stream` signature (B-5/v817,
+    # `temperature`/`seed`/`tools` mirror the real `router_stream` signature (B-5/v817,
     # native tool calling v1501); without them the stub raised TypeError at CALL time.
     _calls.append(no_reasoning)
     if not no_reasoning:
@@ -136,18 +136,18 @@ def _fake_router(messages, model, on_delta, timeout=300, usage=None, guard=None,
     return "ANSWER", ""
 
 
-_orig_stream = server._router_stream
-_orig_re2 = server._reasoning_effort
-server._router_stream = _fake_router
-server._reasoning_effort = lambda: "high"
+_orig_stream = server.router_stream
+_orig_re2 = server.reasoning_effort
+server.router_stream = _fake_router
+server.reasoning_effort = lambda: "high"
 try:
     answer, think, used = server.stream_with_fallback(
         [{"role": "user", "content": "hi"}], "m1", "chat", lambda ch, t: None)
     check("D6 a non-thinking model is retried without the field (never crashes)",
           answer == "ANSWER" and _calls == [False, True], "calls=%s" % _calls)
 finally:
-    server._router_stream = _orig_stream
-    server._reasoning_effort = _orig_re2
+    server.router_stream = _orig_stream
+    server.reasoning_effort = _orig_re2
 
 # ------------------------------------------------------------------ E) persistence
 # The thinking-effort setting must SURVIVE a restart: it is written to the sparse
@@ -164,7 +164,7 @@ try:
           (REG.load_config().get("reasoning") or {}).get("effort") == "low",
           str(REG.load_config().get("reasoning")))
     check("E2 the persisted effort is used by the request body builder",
-          rllm._completion_body("m", [], False).get("reasoning_effort") == "low")
+          rllm.completion_body("m", [], False).get("reasoning_effort") == "low")
 finally:
     REG.OVERLAY_YAML = _orig_overlay
     REG.load_config(reload=True)

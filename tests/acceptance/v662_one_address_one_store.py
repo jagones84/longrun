@@ -123,9 +123,9 @@ check("C4 a report states the pattern and whether it was green",
 
 # ---- D. one artifact scope ---------------------------------------------------
 check("D1 the scope decision has ONE implementation",
-      "def _memory_artifacts(" in IMPR and "for r in _memory_artifacts(200):" in IMPR)
+      "def memory_artifacts(" in IMPR and "for r in memory_artifacts(200):" in IMPR)
 check("D2 the panel asks that implementation (no copied rules)",
-      "improve_mod._memory_artifacts(120)" in HTTP and 'origin == "user"' not in HTTP)
+      "improve_mod.memory_artifacts(120)" in HTTP and 'origin == "user"' not in HTTP)
 
 _ROWS = [
     {"mid": "m1", "ts": 1.0, "kind": "agent.note", "source": "user",
@@ -139,7 +139,7 @@ _ROWS = [
 _old_query = memory_mod.query
 memory_mod.query = lambda kind, sess, limit=0: [dict(r) for r in _ROWS[:limit or None]]
 try:
-    _arts = improve._memory_artifacts(10)
+    _arts = improve.memory_artifacts(10)
 finally:
     memory_mod.query = _old_query
 check("D3 user-written memory is out of scope, empty text is skipped",

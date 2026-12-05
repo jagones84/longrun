@@ -41,6 +41,7 @@ os.environ["LONGRUN_REQUIRE_HELDOUT"] = "0"   # not the scope of this test
 for d in ("cfg", "data", "sessions", "graphs", "edits", "runs"):
     os.makedirs(os.path.join(TMP, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_improvement_pass, _is_correction, _turn_importance)
 
 from longrun.util import improve                     # noqa: E402
 from longrun.memory import memory, rules             # noqa: E402
@@ -133,20 +134,20 @@ check("G2 the prompt labels SELF-distilled lessons", "self-distilled lessons" in
 check("G3 both buckets are separate sections", blk.count("## Memory") == 2, blk.count("## Memory"))
 
 # ---------------------------------------------------------------- H importance
-check("H1 a correction is detected", server._is_correction("no, non va bene cosi") is True)
+check("H1 a correction is detected", _is_correction("no, non va bene cosi") is True)
 check("H2 a normal message is not a correction",
-      server._is_correction("grazie, procedi pure") is False)
+      _is_correction("grazie, procedi pure") is False)
 check("H3 importance grows with errors + tools + steps",
-      server._turn_importance(["a", "b", "c", "d", "e"], True, False, 3) >= 11)
+      _turn_importance(["a", "b", "c", "d", "e"], True, False, 3) >= 11)
 check("H4 a trivial turn scores below the threshold",
-      server._turn_importance([], False, False, 0) < improve.IMPORTANCE_THRESHOLD)
+      _turn_importance([], False, False, 0) < improve.IMPORTANCE_THRESHOLD)
 
 # ---------------------------------------------------------------- I effective pass
 events = []
 agent_mod.publish = lambda ev, **kw: events.append({"ev": ev, **kw})
 agent_mod.maybe_reflect = lambda *a, **k: "Preferisci il tema Kindle per sessioni lunghe."
 sess = {"id": "imp446", "messages": []}
-server._improvement_pass(sess, "fai X", "fatto", ["t"] * 6, 4, "m", {})
+_improvement_pass(sess, "fai X", "fatto", ["t"] * 6, 4, "m", {})
 nud = [e for e in events if e["ev"] == "improve.nudge"]
 check("I1 the pass emits an enriched improve.nudge", len(nud) == 1, nud)
 check("I2 the nudge carries the harness importance score", nud and nud[0].get("importance", 0) >= 5)
@@ -164,7 +165,7 @@ def _mr(*a, **k):
 
 
 agent_mod.maybe_reflect = _mr
-server._improvement_pass(sess, "ciao", "ciao", [], 0, "m", {})
+_improvement_pass(sess, "ciao", "ciao", [], 0, "m", {})
 check("I5 a trivial turn does NOT reflect (the gate holds)", called["n"] == 0)
 
 # ---------------------------------------------------------------- J wiring

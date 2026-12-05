@@ -200,7 +200,7 @@ SECTIONS = [
                  "of the local llama.cpp router roster and applies to chat/agent only; "
                  "fallbacks are literal refs tried in order. Clear a field to fall back "
                  "to the shipped default."),
-        "fields": [],          # filled per role in _sections()
+        "fields": [],          # filled per role in sections()
     },
     {
         # 2026-11-22 (round 166): the small-first cascade is a MODEL-SPEND policy,
@@ -614,7 +614,7 @@ PANEL_LABELS = {
 
 
 # ---------------------------------------------------------------- helpers ----
-def _get(doc, path):
+def get_path(doc, path):
     """Value at a dotted path (None when absent)."""
     cur = doc
     for key in str(path or "").split("."):
@@ -624,7 +624,7 @@ def _get(doc, path):
     return cur
 
 
-def _set(doc, path, value):
+def set_path(doc, path, value):
     """Set a dotted path, creating intermediate mappings."""
     keys = str(path or "").split(".")
     cur = doc
@@ -637,7 +637,7 @@ def _set(doc, path, value):
     cur[keys[-1]] = value
 
 
-def _coerce(field, raw):
+def coerce(field, raw):
     """Validate/convert one wire value for `field`. Raises ValueError."""
     t = field.get("type")
     label = field.get("label") or field.get("path")
@@ -698,7 +698,7 @@ def _coerce(field, raw):
             row = {}
             for sub in items:
                 key = sub["path"]
-                row[key] = _coerce(sub, r.get(key))
+                row[key] = coerce(sub, r.get(key))
             out.append(row)
         return out
     # text / textarea
@@ -707,7 +707,7 @@ def _coerce(field, raw):
     return s[:limit]
 
 
-def _routing_sections():
+def _routingsections():
     """Expose role routing without duplicating the Subagents model controls."""
     try:
         from longrun.model import routing
@@ -737,14 +737,14 @@ def _routing_sections():
     return [sec]
 
 
-def _sections():
+def sections():
     out = []
     for s in SECTIONS:
-        out.extend(_routing_sections() if s["id"] == "routing" else [s])
+        out.extend(_routingsections() if s["id"] == "routing" else [s])
     return out
 
 
-def _effective(name):
+def effective(name):
     """The REAL values the harness is using for `name` (defaults included)."""
     if name == "index.yaml":
         from longrun.memory import indexcfg
@@ -793,8 +793,8 @@ def _effective(name):
 def view():
     """Everything the Settings ▸ Config forms render: sections + live values."""
     out = []
-    for sec in _sections():
-        doc = _effective(sec["file"])
+    for sec in sections():
+        doc = effective(sec["file"])
         out.append({
             "file": sec["file"], "id": sec["id"], "title": sec["title"],
             "panel": sec.get("panel", ""),   # JAG-499b: the Settings panel that owns it
@@ -805,7 +805,7 @@ def view():
                        else [])),
             "help": sec.get("help", ""),
             "fields": sec["fields"],
-            "values": {f["path"]: _get(doc, f["path"]) for f in sec["fields"]},
+            "values": {f["path"]: get_path(doc, f["path"]) for f in sec["fields"]},
         })
     return {"ok": True, "sections": out, "dedicated": DEDICATED,
             "files": sorted({s["file"] for s in out} | set(DEDICATED))}
@@ -836,7 +836,7 @@ def _save(name, clean):
         from longrun.model import routing
         cur = routing.load_config()
         for path, val in clean.items():
-            _set(cur, path, val)
+            set_path(cur, path, val)
         routing.save_config(cur)
     elif name == "cascade.yaml":
         # The form edits the nested policy (`escalate.failure_streak` -> escalate:),
@@ -844,7 +844,7 @@ def _save(name, clean):
         from longrun.harness import model_cascade
         doc = {}
         for path, val in clean.items():
-            _set(doc, path, val)
+            set_path(doc, path, val)
         model_cascade.save(doc)
     elif name == "hooks.yaml":
         _write_overlay(HOOKS_OVERLAY, {"hooks": clean.get("hooks") or []})
@@ -864,9 +864,9 @@ def _save(name, clean):
         _write_overlay(JOBS_OVERLAY, {"jobs": clean})
     elif name == "mcp_clients.yaml":
         from longrun.interop import mcp_client
-        doc = mcp_client._load_local_doc()
+        doc = mcp_client.load_local_doc()
         doc["env_files"] = clean.get("env_files") or []
-        mcp_client._save_local_doc(doc)
+        mcp_client.save_local_doc(doc)
         try:
             mcp_client.reload()
         except Exception:  # noqa: BLE001 — the file is already written
@@ -890,11 +890,11 @@ def _save(name, clean):
         from longrun.tools import registry
         cfg = _copy.deepcopy(registry.load_config())
         for path, val in clean.items():
-            _set(cfg, path, val)
+            set_path(cfg, path, val)
         registry.save_config(cfg)
     else:
         raise ValueError("no writer for %s" % name)
-    return _effective(name)
+    return effective(name)
 
 
 def update(body):
@@ -904,7 +904,7 @@ def update(body):
     values = body.get("values")
     if not isinstance(values, dict) or not values:
         return {"ok": False, "error": "values must be a non-empty object"}
-    secs = [s for s in _sections() if s["file"] == name]
+    secs = [s for s in sections() if s["file"] == name]
     if not secs:
         return {"ok": False, "error": "no structured form for %r" % name}
     # One FILE may carry more than one form section (tools.yaml: Answer cache +
@@ -917,7 +917,7 @@ def update(body):
     clean = {}
     try:
         for path, raw in values.items():
-            clean[path] = _coerce(fields[path], raw)
+            clean[path] = coerce(fields[path], raw)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
     try:
@@ -931,4 +931,4 @@ def update(body):
             files.append("config/compaction.local.yaml")
     return {"ok": True, "file": name,
             "files": files,
-            "values": {p: _get(doc, p) for p in clean}}
+            "values": {p: get_path(doc, p) for p in clean}}

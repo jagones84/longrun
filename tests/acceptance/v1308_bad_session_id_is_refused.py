@@ -4,7 +4,7 @@
 Measured 2026-11-25 on the live service: `/api/threads?session=..%2F..%2Fetc%2Fpasswd`
 and `/api/context?session=…` answered 200 with the raw id echoed back, and
 `/api/sessions/../../etc/graph` answered 200 with an empty graph. The stores refuse
-those ids anyway (`stores._valid_sid`), so nothing leaked — but a traversal was
+those ids anyway (`stores.valid_sid`), so nothing leaked — but a traversal was
 answered as if it had been understood, and a client bug looked like an empty session.
 
 The contract has two halves and both must hold:
@@ -63,7 +63,7 @@ def check(name, ok, detail=""):
 TOKEN = "v1308-token"
 httpapi.AUTH_TOKEN = TOKEN
 httpapi._sf_server.AUTH_TOKEN = TOKEN
-httpapi._ensure_dirs()
+httpapi.ensure_dirs()
 _srv = ThreadingHTTPServer(("127.0.0.1", 0), httpapi.Handler)
 _host, _port = _srv.server_address
 threading.Thread(target=_srv.serve_forever, daemon=True).start()

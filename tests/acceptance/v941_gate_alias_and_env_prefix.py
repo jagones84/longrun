@@ -88,24 +88,24 @@ with REG.scoped_config(_cfg):
     check("A13 ordinary recall stays automatic", _d == "auto", _r)
 
     # --- B. the assignment prefix ---------------------------------------------
-    _subj = REG._subject("shell", {"command": "X=1;rm -rf /"})
+    _subj = REG.tool_subject("shell", {"command": "X=1;rm -rf /"})
     check("B1 a `;` after the assignment keeps the command in the subject",
           "rm -rf /" in _subj, _subj)
     _d, _r = classify("shell", {"command": "X=1;rm -rf /"})
     check("B2 `X=1;rm -rf /` is DENIED (hard block, not a card)", _d == "denied", _r)
     _d, _r = classify("shell", {"command": "X=1;dd if=/dev/zero of=/dev/sda"})
     check("B3 `X=1;dd if=/dev/zero …` is DENIED", _d == "denied", _r)
-    _subj = REG._subject("shell", {"command": "TZ=Europe/Rome date '+%H'"})
+    _subj = REG.tool_subject("shell", {"command": "TZ=Europe/Rome date '+%H'"})
     check("B4 a plain `VAR=value` prefix is still stripped (JAG-85)",
           _subj.startswith("date"), _subj)
-    _subj = REG._subject("shell", {"command": 'X="a b" ls'})
+    _subj = REG.tool_subject("shell", {"command": 'X="a b" ls'})
     check("B5 a quoted assignment is still stripped", _subj == "ls", _subj)
-    _subj = REG._subject("shell", {"command": "A=1 B=2 ls -la"})
+    _subj = REG.tool_subject("shell", {"command": "A=1 B=2 ls -la"})
     check("B6 multiple assignments are still stripped", _subj == "ls -la", _subj)
-    _subj = REG._subject("shell", {"command": "FOO=x|cat /etc/passwd"})
+    _subj = REG.tool_subject("shell", {"command": "FOO=x|cat /etc/passwd"})
     check("B7 a `|` after the assignment keeps the pipe in the subject",
           "cat /etc/passwd" in _subj, _subj)
-    _subj = REG._subject("shell", {"command": "FOO=x&rm -rf ~"})
+    _subj = REG.tool_subject("shell", {"command": "FOO=x&rm -rf ~"})
     check("B8 an `&` after the assignment keeps the command in the subject",
           "rm -rf ~" in _subj, _subj)
 

@@ -10,8 +10,8 @@ Root causes locked here:
      tool-envelope (`action=tool, tool=dispatch`), a capitalised action, or a
      bare `{agent, goal}` shape falls into the tool lane (rejected as "not a
      valid tool call") or the subagent lane (any `goal` key).
-  R2 `_normalize_action` never unwraps the tool/dispatch envelope
-     (`dispatch` missing from `_HARNESS_ACTION_NAMES`, `agent`/`to` not
+  R2 `normalize_action` never unwraps the tool/dispatch envelope
+     (`dispatch` missing from `HARNESS_ACTION_NAMES`, `agent`/`to` not
      copied) and never shape-coerces dispatch.
   R3 a one-item batch is unwrapped and falls through to the tool path — it
      never re-hits the dispatch branch, so `batch` wrapping a single dispatch
@@ -69,8 +69,8 @@ check("R1e plain subagent still routes to subagents",
 
 # ---- R2: normalisation ---------------------------------------------------------
 check("R2a dispatch is a known harness action name",
-      "dispatch" in _ag._HARNESS_ACTION_NAMES)
-n = _ag._normalize_action({"action": "tool", "tool": "dispatch",
+      "dispatch" in _ag.HARNESS_ACTION_NAMES)
+n = _ag.normalize_action({"action": "tool", "tool": "dispatch",
                            "args": {"agent": "A48", "goal": "read it"}})
 check("R2b tool/dispatch envelope unwraps with agent+goal preserved",
       isinstance(n, dict) and n.get("action") == "dispatch"

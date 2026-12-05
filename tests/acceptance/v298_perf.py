@@ -39,7 +39,7 @@ check("events DB uses synchronous=NORMAL", int(sy) == 1, "got %r" % sy)
 
 check("EVENTS_KEEP is a positive int", isinstance(srv.EVENTS_KEEP, int) and srv.EVENTS_KEEP > 0)
 check("prune_events exists", callable(getattr(srv, "prune_events", None)))
-check("periodic pruner exists", callable(getattr(srv, "_start_event_pruning", None)))
+check("periodic pruner exists", callable(getattr(srv, "start_event_pruning", None)))
 
 # fill then prune
 for i in range(300):
@@ -64,7 +64,7 @@ src = read("src", "longrun", "core/server.py") + read("src", "longrun", "core/ht
 ev = read("src", "longrun", "core/events.py")
 check("WAL pragma is set", "PRAGMA journal_mode=WAL" in ev)
 check("NORMAL pragma is set", "PRAGMA synchronous=NORMAL" in ev)
-check("pruner is started in main()", "_start_event_pruning()" in src)
+check("pruner is started in main()", "start_event_pruning()" in src)
 
 # JAG-300: the attention route must not read the roster twice per poll.
 from longrun.orbit.attention import AttentionFeed  # noqa: E402

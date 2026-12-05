@@ -108,7 +108,7 @@ check("D2 the FIRST scan only primes (starting the service is not a reload storm
 check("D3 it is a daemon thread with a cooperative stopper",
       "daemon=True" in watch and "def stop_config_watch(" in EV)
 check("D4 the server starts it beside the pruner",
-      "start_config_watch()" in API and "_start_event_pruning()" in API)
+      "events.start_config_watch()" in API and "events.start_event_pruning()" in API)
 check("D5 it is registered with the ONE shutdown owner",
       '_shutdown.register("config.watch"' in watch)
 

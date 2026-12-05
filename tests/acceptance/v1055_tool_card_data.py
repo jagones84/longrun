@@ -10,7 +10,7 @@ card render through one function.
   A2 the payload never appears in `messages` (no prompt cost)
   A3 an oversized payload is dropped, the card still persists
   A4 a non-dict payload is ignored
-  A5 `_tool_event` forwards `data` verbatim
+  A5 `tool_event` forwards `data` verbatim
   A6 the second card keeps its own payload (no shared mutable state)
 """
 import json
@@ -62,7 +62,7 @@ check("A3b card still persisted", (S.load_session(SID) or {}).get("tool_cards")[
 card3 = S.persist_tool_card(sess, "web.fetch", True, args={}, result="r", data="not-a-dict")
 check("A4 non-dict ignored", card3 is not None and "data" not in card3)
 
-ev = S._tool_event("web.search", True, args={"query": "q"}, output="1. t", data=small)
+ev = S.tool_event("web.search", True, args={"query": "q"}, output="1. t", data=small)
 check("A5 event forwards data", ev.get("data") == small and ev.get("tool") == "web.search")
 
 third = {"action": "fetch", "pages": [{"url": "https://a", "ok": True}]}

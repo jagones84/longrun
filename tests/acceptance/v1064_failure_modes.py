@@ -43,7 +43,7 @@ check("A1 finish_reason captured",
 check("A2 reasoning tokens captured",
       'usage["reasoning_tokens"] = _details["reasoning_tokens"]' in rllm)
 check("B1 one same-model round keeps the thinking", "_reasoning_retry_used = False" in agent
-      and "if not _reasoning_retry_used and not _is_aborted" in agent)
+      and "if not _reasoning_retry_used and not is_aborted" in agent)
 check("B2 the message names the mode and asks for the ANSWER, never for less thinking",
       "Keep the thinking" in agent and "it was reasoning-only" in agent
       and "Think LESS" not in agent

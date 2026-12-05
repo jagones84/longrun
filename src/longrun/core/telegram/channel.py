@@ -943,7 +943,7 @@ def _show_models(chat_id, message_id, prov_index, page=0):
 
 
 def _pick_model(chat_id, message_id, prov_index, model_index):
-    """Set the per-session model through the ONE writer (`_set_session_model`)."""
+    """Set the per-session model through the ONE writer (`set_session_model`)."""
     provs = _providers()
     prov_index = int(prov_index)
     if prov_index < 0 or prov_index >= len(provs):
@@ -955,7 +955,7 @@ def _pick_model(chat_id, message_id, prov_index, model_index):
     ref = str(models[model_index].get("ref") or "")
     try:
         from longrun.memory import stores
-        stores._set_session_model(binding.SESSION_ID, ref)
+        stores.set_session_model(binding.SESSION_ID, ref)
     except Exception as exc:  # noqa: BLE001
         return _send_or_edit(chat_id, message_id,
                              "⚠️ could not set the model: %s" % html.escape(str(exc)), None)
@@ -1000,7 +1000,7 @@ def _send_or_edit(chat_id, message_id, text, keyboard):
 # type the keyword, and the SAME list is re-rendered filtered. A tap on a skill (or a
 # plugin member) sends a second ForceReply asking for the request, and the reply runs
 # `/<skill> <request>` (or `/plugin:<name> <request>`) as a REAL turn — the skill is
-# ACTIVATED in the chat context by `agent._apply_skill_slash`, never just described.
+# ACTIVATED in the chat context by `agent.apply_skill_slash`, never just described.
 _prompts: dict = {}                       # chat_id -> {"mid", "kind", "skill", "plugin"}
 _prompts_lock = threading.RLock()
 

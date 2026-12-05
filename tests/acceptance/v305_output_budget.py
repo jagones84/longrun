@@ -11,7 +11,7 @@ explicit larger cap (max_tokens=6000 -> 5044 tokens, finish_reason=stop).
 
 Locked here:
   * the default `MAX_TOKENS` is generous (> 4096) and still bounded;
-  * `_completion_body` sends `max_tokens` when set and omits it when None.
+  * `completion_body` sends `max_tokens` when set and omits it when None.
 
 Deterministic, no live model. Run: python3 tests/v305_output_budget.py
 """
@@ -45,10 +45,10 @@ check("the output cap is still bounded (not 0/unlimited)", server.MAX_TOKENS > 0
 check("the cap leaves room for reasoning + a long answer", server.MAX_TOKENS >= 8192)
 
 # --- the body carries the cap; None omits it (old behaviour) ----------------------
-body = server._completion_body("m", [], True, server.MAX_TOKENS or None)
+body = server.completion_body("m", [], True, server.MAX_TOKENS or None)
 check("a set cap is sent as max_tokens", body.get("max_tokens") == server.MAX_TOKENS,
       "max_tokens=%r" % body.get("max_tokens"))
-off = server._completion_body("m", [], True, None)
+off = server.completion_body("m", [], True, None)
 check("a None cap is omitted (router decides)", "max_tokens" not in off)
 
 # ------------------------------------------------------------------ source locks
@@ -60,11 +60,11 @@ s = read("src", "longrun", "model/rllm.py")
 check("the default is 16384 and config-overridable",
       'MAX_TOKENS = ctx_limits.limit("max_tokens")' in s
       and "max_tokens: 16384" in read("config", "tools.yaml"))
-# RH-15: the chat call passes the cap through `_max_tokens()`, which prefers
+# RH-15: the chat call passes the cap through `completion_max_tokens()`, which prefers
 # `reasoning.max_tokens` from config/tools.yaml and falls back to this constant — the
 # cap stopped being a constant that a config could not raise.
-check("the chat call passes the cap", "_max_tokens() or None" in s
-      and "def _max_tokens()" in s and "MAX_TOKENS" in s)
+check("the chat call passes the cap", "completion_max_tokens() or None" in s
+      and "def completion_max_tokens()" in s and "MAX_TOKENS" in s)
 
 print("---")
 passed = sum(results)

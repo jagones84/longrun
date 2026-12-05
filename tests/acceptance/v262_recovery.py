@@ -27,6 +27,7 @@ os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server as s  # noqa: E402
+from longrun.core import events  # noqa: E402
 from longrun.tools import tools as _tools  # noqa: E402
 from longrun.tools import registry as _registry  # noqa: E402
 
@@ -100,16 +101,16 @@ check("reconcile is enabled in config/tools.yaml",
 # touch a session that currently owns a turn (that was the "it breaks the one
 # that IS working" trap).
 write("active1", [{"role": "user", "content": "work in progress"}])
-with s._ACTIVE_CHAT_LOCK:
-    s._ACTIVE_CHAT["active1"] = {"ev0": 0, "ts": time.time()}
+with events._ACTIVE_CHAT_LOCK:
+    events._ACTIVE_CHAT["active1"] = {"ev0": 0, "ts": time.time()}
 try:
     n_live = s.reconcile_orphan_turns()
     check("a live session is skipped by the sweep", n_live == 0, "n=%s" % n_live)
     check("a live session is left untouched",
           s.load_session("active1")["messages"][-1]["role"] == "user")
 finally:
-    with s._ACTIVE_CHAT_LOCK:
-        s._ACTIVE_CHAT.pop("active1", None)
+    with events._ACTIVE_CHAT_LOCK:
+        events._ACTIVE_CHAT.pop("active1", None)
 check("once the turn ends it is recoverable",
       s.reconcile_orphan_turns(session="active1") == 1)
 

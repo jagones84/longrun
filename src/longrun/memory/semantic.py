@@ -43,12 +43,12 @@ def scores(texts, query, namespace="default"):
         sig = hashlib.sha1("\x00".join(texts).encode("utf-8")).hexdigest()
         slot = _CACHE.get(namespace) or {}
         if slot.get("sig") != sig or slot.get("vecs") is None:
-            vecs = _mem._embed_batch(texts)
+            vecs = _mem.embed_batch(texts)
             if vecs is None:
                 return None
             slot = {"sig": sig, "vecs": vecs}
             _CACHE[namespace] = slot
-        qv = _mem._embed_batch([str(query)])
+        qv = _mem.embed_batch([str(query)])
         if qv is None:
             return None
         q = np.asarray(qv)[0]

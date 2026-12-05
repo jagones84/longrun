@@ -29,6 +29,8 @@ for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR"):
     os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_term_action)
+from longrun.agent import agent as _agent  # noqa: E402
 
 from longrun.plan import taskgraph as TG   # noqa: E402
 from longrun.core import server as S       # noqa: E402
@@ -64,7 +66,7 @@ check("a specific abandonment reason is accepted", _no["status"] == "superseded"
 check("the accepted reason is stored", _no.get("reason", "").startswith("obsolete"))
 
 # --- 2) normalisation of unrecognized actions ---------------------------------
-_nm = S._normalize_action
+_nm = _agent.normalize_action
 check("unknown action name + steps payload -> todo.update",
       _nm({"action": "update", "steps": [{"id": "n1", "status": "done"}]})
       == {"action": "todo.update", "steps": [{"id": "n1", "status": "done"}]})
@@ -83,10 +85,10 @@ check("a real tool call is still left unchanged",
 
 # --- 3) a made-up "I am done" envelope ----------------------------------------
 check("_term_action recognises answer/finish/done",
-      S._term_action({"action": "answer"}) and S._term_action({"action": "finish"})
-      and S._term_action({"action": "Done"}))
-check("_term_action rejects a real tool name", not S._term_action({"action": "shell"}))
-check("_term_action rejects a harness action", not S._term_action({"action": "todo.update"}))
+      _term_action({"action": "answer"}) and _term_action({"action": "finish"})
+      and _term_action({"action": "Done"}))
+check("_term_action rejects a real tool name", not _term_action({"action": "shell"}))
+check("_term_action rejects a harness action", not _term_action({"action": "todo.update"}))
 
 # --- 4) the retry NAMES the emitted action + the UI shows the reason ----------
 with open(os.path.join(REPO, "src", "longrun", "core/server.py"), encoding="utf-8") as f:

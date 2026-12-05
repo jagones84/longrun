@@ -115,7 +115,7 @@ try:
     from longrun.core import server as S  # noqa: E402
 
     _attempts = []
-    _orig_stream = S._router_stream
+    _orig_stream = S.router_stream
     _orig_chain = routing.model_chain
     _orig_default = rllm.default_model
 
@@ -127,7 +127,7 @@ try:
         _attempts.append(alias)
         return "ok:" + alias, ""
 
-    S._router_stream = _stub
+    S.router_stream = _stub
     routing.model_chain = lambda role: []
     rllm.default_model = lambda: "deepseek:deepseek-flash"
     # 2026-12-05: server.py binds `default_model` BY NAME at import (line 70), so
@@ -139,7 +139,7 @@ try:
         answer, _think, used = S.stream_with_fallback(
             [{"role": "user", "content": "x"}], "openai:gpt-6-astra", "chat", lambda *a: None)
     finally:
-        S._router_stream = _orig_stream
+        S.router_stream = _orig_stream
         routing.model_chain = _orig_chain
         rllm.default_model = _orig_default
         S.default_model = _orig_sdef

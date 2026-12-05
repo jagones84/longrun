@@ -84,7 +84,7 @@ LRA.set_session_access(SID, False)
 # ---------------- B: secrets never reach the model ----------------------
 PROBE = "v616-super-secret-98765"
 check("B1 probe secret is collected, short values are not",
-      PROBE in TOOLS._secret_values() and "abc" not in TOOLS._secret_values())
+      PROBE in TOOLS.secret_values() and "abc" not in TOOLS.secret_values())
 dirty = {"ok": True, "stdout": "grep found LONGRUN_TOKEN_V616_PROBE=" + PROBE + " here",
          "nested": {"content": "again " + PROBE}, "args": {"x": "clean"}}
 clean = TOOLS._scrub_result_secrets(dirty)

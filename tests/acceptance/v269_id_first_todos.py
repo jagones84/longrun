@@ -20,6 +20,8 @@ TMP = tempfile.mkdtemp(prefix="sf-v269-")
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
     os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_apply_chat_todo_updates, _pivot_sync_text,
+                                 _resolve_graph_node)
 
 from longrun.core import server as S  # noqa: E402
 from longrun.plan import taskgraph as TG  # noqa: E402
@@ -77,11 +79,11 @@ TG.add_node(g2, "one")
 TG.add_node(g2, "two")
 TG.add_node(g2, "three")
 g2 = TG.load("id2")
-check("resolve by id", S._resolve_graph_node(g2, {"id": "n2"})["label"] == "two")
+check("resolve by id", _resolve_graph_node(g2, {"id": "n2"})["label"] == "two")
 check("id wins over index when both are given",
-      S._resolve_graph_node(g2, {"id": "n2", "index": 0})["label"] == "two")
+      _resolve_graph_node(g2, {"id": "n2", "index": 0})["label"] == "two")
 check("resolve by index (fallback)",
-      S._resolve_graph_node(g2, {"index": 0})["label"] == "one")
+      _resolve_graph_node(g2, {"index": 0})["label"] == "one")
 
 # --- a string dep may be an existing node id (id-first) ----------------------
 g3 = TG.ensure("id3", session_id="id3")
@@ -99,7 +101,7 @@ check("CHAT_TOOL_PROMPT keeps index as a fallback",
 check("TASK_POLICY closes 'superseded' by id with a REQUIRED reason",
       "by its id" in S.TASK_POLICY and "REQUIRED" in S.TASK_POLICY
       and '"id":"<node id>"' in S.TASK_POLICY)
-_piv = S._pivot_sync_text(1, "L")
+_piv = _pivot_sync_text(1, "L")
 check("the pivot reminder is id-first + REQUIRED",
       '"id":"<node id>"' in _piv and "REQUIRED" in _piv)
 
@@ -110,7 +112,7 @@ g9 = TG.ensure("id9", session_id="id9")
 TG.add_node(g9, "alpha")
 TG.add_node(g9, "beta")
 TG.update_node(TG.load("id9"), "n1", status="superseded", reason="dropped")
-S._apply_chat_todo_updates(sess, {"steps": [{"id": "n2", "status": "doing"}]},
+_apply_chat_todo_updates(sess, {"steps": [{"id": "n2", "status": "doing"}]},
                            lambda kind, **d: ev.append((kind, d)))
 outs = [d.get("output", "") for k, d in ev if k == "tool.result"]
 o = outs[0] if outs else ""
@@ -122,7 +124,7 @@ ev2 = []
 sess2 = {"id": "id8", "title": "id8", "messages": []}
 g8 = TG.ensure("id8", session_id="id8")
 TG.add_node(g8, "x")
-S._apply_chat_todo_updates(sess2, {"steps": [{"id": "n1", "status": "superseded"}]},
+_apply_chat_todo_updates(sess2, {"steps": [{"id": "n1", "status": "superseded"}]},
                            lambda kind, **d: ev2.append((kind, d)))
 res = [d for k, d in ev2 if k == "tool.result"]
 check("a rejected close returns ok=False",

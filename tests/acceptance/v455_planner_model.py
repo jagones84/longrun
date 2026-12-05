@@ -161,19 +161,19 @@ check("D4 every chat path resolves through _open_session and 404s when it is gon
 check("D5 DELETE still 404s on an already-gone session (idempotent)",
       "if not os.path.isfile(fpath):" in http_src and '"session not found"' in http_src)
 check("D6 the tombstone is still RETAINED on delete (v222/v315 contract kept)",
-      "_DELETED_SESSIONS.add(sid)" in http_src and "_persist_tombstones()" in http_src)
+      "DELETED_SESSIONS.add(sid)" in http_src and "persist_tombstones()" in http_src)
 
 # ---- D functional: a deleted id can never grow a look-alike row -------------
-with stores._deleted_lock:
-    stores._DELETED_SESSIONS.add("deadbeefcafe")
+with stores.deleted_lock:
+    stores.DELETED_SESSIONS.add("deadbeefcafe")
 try:
     check("D7 _open_session REFUSES a tombstoned id (returns None, no new row)",
           httpapi._open_session("deadbeefcafe") is None)
     check("D8 _open_session still opens a session when no id is given",
           bool((httpapi._open_session(None, "t455") or {}).get("id")))
 finally:
-    with stores._deleted_lock:
-        stores._DELETED_SESSIONS.discard("deadbeefcafe")
+    with stores.deleted_lock:
+        stores.DELETED_SESSIONS.discard("deadbeefcafe")
 
 print("---")
 okc = sum(results)

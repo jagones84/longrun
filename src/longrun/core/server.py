@@ -43,55 +43,46 @@ from longrun.plan import taskgraph  # v0.6: per-run LLM task graph (write_todos,
 # bridge / sse / textkit and are re-exported here, so every existing reference
 # (`server.sse_pump`, `server.extract_json`, `server.ThinkCoalescer`, ...) keeps
 # working unchanged.
-from longrun.agent.bridge import _orbit_handle, _orbit_page
+from longrun.agent.bridge import orbit_handle, orbit_page
 from longrun.core.events import (DB_PATH, EVENTS_KEEP, MAX_FEED_EVENTS, PRUNE_BATCH,
-                     PRUNE_INTERVAL_S, _ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _TURN_LOCKS,
-                     _TURN_LOCKS_GUARD, _db_lock, _feed, _sse_lock, _sse_queues, db,
-                     event_by_id, events_since, feed_seq, lineage, prune_events, publish,
-                     query_events, _start_event_pruning, stop_event_pruning, _turn_lock,
-                     start_config_watch, stop_config_watch,
-                     set_turn_sink, turn_begin, turn_end, turn_sink)
+                                 PRUNE_INTERVAL_S, db_lock, db, event_by_id,
+                                 events_since, feed_seq, lineage, prune_events, publish,
+                                 query_events, start_event_pruning, stop_event_pruning,
+                                 set_turn_sink, turn_begin, turn_end, turn_sink)
 from longrun.model.keys import ENV_FILE, KNOWN_ENV_KEYS, keys_status, reveal_key, set_key
 from longrun.core.sse import (CHAT_THINK_FLUSH_S, CHAT_THINK_LIVE_CAP, ThinkCoalescer,
                   heartbeat_frame, sse_response, sse_pump, sse_tail)
-from longrun.util.steering import (ABORT_INBOX, STEER_INBOX, _abort_lock, _is_aborted,
-                       _steer_lock, clear_abort, drain_steer, has_steer, push_abort,
-                       push_steer)
 from longrun.util.textkit import extract_json, strip_think
-from longrun.util.tracing import (MODEL_PRICES, RunTrace, _REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS,
+from longrun.util.tracing import (MODEL_PRICES, RunTrace,
                       count_tokens, get_run_trace, runs_summary)
 from longrun.util.voice import (SHERPA_TTS_MODEL, WHISPER_BIN, WHISPER_MODEL, voice_status,
                     voice_stt, voice_tts)
 
-from longrun.model.rllm import (ROUTER_BASE, ROUTER_RETRIES, ROUTER_BACKOFF,
-                   ROUTER_BACKOFF_MAX, MODEL_LOAD_TIMEOUT, ROUTER_IDLE_TIMEOUT,
-                   router_models, CONTEXT_RESERVE, AUTOCOMPACT_PCT,
-                   AUTOCOMPACT_TARGET_PCT, COMPACT_FORCE_RATIO,
-                   SUMMARIZER_MAX_CHARS,
-                   model_context_window, context_budget, _local_ref, default_model,
-                   model_loaded, router_ping, _router_load, _fire, ensure_model,
-                   measure_llm_latency, selfcheck_payload, _open_with_retry,
-                   _set_read_idle, _chat_endpoint, MAX_TOKENS, REPEAT_GUARD,
-                   _REPEAT_MIN_PERIOD, _REPEAT_MAX_PERIOD, _REPEAT_LIMIT,
-                   _RepetitionGuard, _reasoning_effort, _completion_body,
-                   CONNECT_TIMEOUT, _reachable, _router_stream, classify_retry)
+from longrun.model.rllm import (ROUTER_BASE, ROUTER_RETRIES, ROUTER_BACKOFF, ROUTER_BACKOFF_MAX,
+                                MODEL_LOAD_TIMEOUT, ROUTER_IDLE_TIMEOUT, router_models,
+                                CONTEXT_RESERVE, AUTOCOMPACT_PCT, AUTOCOMPACT_TARGET_PCT,
+                                COMPACT_FORCE_RATIO, SUMMARIZER_MAX_CHARS, model_context_window,
+                                context_budget, default_model, model_loaded,
+                                router_ping, ensure_model, measure_llm_latency,
+                                selfcheck_payload, MAX_TOKENS, REPEAT_GUARD,
+                                reasoning_effort, completion_body, CONNECT_TIMEOUT,
+                                router_stream, classify_retry)
 from longrun.util.evals import (EVAL_DIR, GOLD_PATH, EVAL_RESULTS_DIR, eval_list_tasks,
-                    _is_subsequence, eval_score, eval_run)
+                                eval_score, eval_run)
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, WEBUI_DIR,
                     REPO_ROOT as REPO)
-from longrun.memory.stores import (_ensure_dirs, _store_path, load_plan,
-                     save_plan, load_tasks, save_tasks, _SID_RE, _valid_sid,
-                     load_session, _DELETED_SESSIONS, _deleted_lock, _TOMBSTONE_FILE,
-                     _load_tombstones, _persist_tombstones, save_session,
-                     _purge_session_artifacts, _forget_session_runtime, clear_session,
-                     _rel_time, list_sessions,
-                     ensure_agent, ensure_session_workspace, backfill_session_workspaces,
-                     backfill_agents, _set_session_model, reconcile_agent_models,
-                     _remember_workspace, _chat_workspace, get_or_create_session,
-                     fork_session, card_by_handle, card_index_by_handle,
-                     append_message, persist_tool_card, persist_inject, TOOL_EVENT_MAX,
-                     _trunc, _tool_event, ERROR_PREFIX, session_mark, has_reply_since,
-                     ensure_reply_persisted, reconcile_orphan_turns)
+from longrun.memory.stores import (ensure_dirs, store_path, load_plan, save_plan, load_tasks,
+                                   save_tasks, valid_sid, load_session, DELETED_SESSIONS,
+                                   deleted_lock, persist_tombstones, save_session,
+                                   purge_session_artifacts, forget_session_state,
+                                   clear_session, list_sessions, ensure_agent,
+                                   ensure_session_workspace, backfill_session_workspaces,
+                                   backfill_agents, set_session_model, reconcile_agent_models,
+                                   chat_workspace, get_or_create_session, fork_session,
+                                   card_by_handle, card_index_by_handle, append_message,
+                                   persist_tool_card, persist_inject, TOOL_EVENT_MAX,
+                                   tool_event, ERROR_PREFIX, session_mark, has_reply_since,
+                                   ensure_reply_persisted, reconcile_orphan_turns)
 
 # The optional "Bridge" (former "Orbit") beta hooks moved to `bridge.py` (JAG-370).
 
@@ -188,8 +179,8 @@ def _short_err_text(err, limit=120):
         except Exception:  # noqa: BLE001
             pass
         try:
-            from longrun.tools.tools import _secret_values
-            for _v in _secret_values():
+            from longrun.tools.tools import secret_values
+            for _v in secret_values():
                 if _v and _v in text:
                     text = text.replace(_v, "[redacted-secret]")
         except Exception:  # noqa: BLE001 — the scrubber must survive a broken store
@@ -246,7 +237,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     when it exists in the roster) before giving up. Returns (answer, think,
     model_used).
 
-    JAG-431r: `max_tokens` is plumbed through to `_router_stream` so the
+    JAG-431r: `max_tokens` is plumbed through to `router_stream` so the
     summarizer can cap its own output. Defaults to the global `MAX_TOKENS`
     (16k) for the chat path; the summarizer passes `max(60, max_chars // 4)`
     so a 10x-compressed summary cannot blow past the user's configured ceiling.
@@ -310,7 +301,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     # JAG-403: a non-thinking model may reject `reasoning_effort`. When thinking
     # effort is ON, retry the SAME model once with the field OMITTED before
     # failing over — a model without reasoning must never crash the turn.
-    reasoning_on = bool(_reasoning_effort())
+    reasoning_on = bool(reasoning_effort())
     attempts = (False, True) if reasoning_on else (False,)
     last_err = None
     # 2026-12-03: WHY the PREVIOUS candidate did not answer. Carried into the
@@ -323,7 +314,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
             try:
                 if usage is not None:
                     usage.clear()  # a failed attempt must not leave stale numbers
-                answer, think = _router_stream(messages, alias, on_delta, timeout,
+                answer, think = router_stream(messages, alias, on_delta, timeout,
                                                usage, guard, cancel,
                                                no_reasoning=no_reasoning,
                                                max_tokens=max_tokens,
@@ -382,29 +373,18 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
 # `server.agent_run`, `server.chat_once`, `server.system_prompt`, ... still resolve
 # for `httpapi` (imported just below) and every other caller.
 from longrun.agent.agent import (SYSTEM_PROMPT, PMCP_PROMPT, system_prompt, RULES_POLICY,
-                    rules_context, matrix_context, PLANNER_PROMPT, MEMORY_POLICY, CHAT_APPROVAL_WAIT,
-                    SKILLS_POLICY, self_summary, self_knowledge, context_summary,
-                    state_block, user_turn_context, start_run_graph, finish_run_graph, graph_post,
-                    CHAT_TOOL_MAX_STEPS, CHAT_TOOL_MAX_ITERS, PLAN_ONLY_MAX_STEPS,
-                    PLAN_ONLY_TOOLS, CHAT_TOOL_OBS_LIMIT,
-                    SUBAGENT_WAIT, CHAT_OBS_FULL, CHAT_TOOL_PROMPT, TASK_POLICY,
-                    SECURITY_POLICY, VERIFY_POLICY, HONESTY_POLICY,
-                    HARNESS_MARK, harness_wrap, _pivot_decide, _pivot_sync_text,
-                    _next_stale, _looks_like_json_action, _JSON_ACTION_KEYS,
-                    _JSON_TOOL_ARG_KEYS, _looks_like_action_dict, _PROMISE_RE,
-                    _looks_like_promise, _skill_hints, _stuck_note, _repeat_block_note,
-                    _improvement_pass, _turn_importance, _is_correction,
-                    _plan_only_refusal, _open_plan_steps, _open_todo_brief,
-                    _nudge_open_todos, _OFFLOAD_SEQ, _OFFLOAD_HEAD, _OFFLOAD_TAIL,
-                    _offload_observation, _chat_tool_call, _apply_chat_todos,
-                    _resolve_graph_node, _apply_chat_todo_updates, _apply_chat_replan,
-                    _apply_chat_subagent, _apply_chat_dispatch, _REFLECT_LATEST, _REFLECT_COOLDOWN,
-                    maybe_reflect, _apply_skill_slash, assemble_turn,
-                    _HARNESS_ACTION_NAMES, _TERMINAL_ACTIONS, _term_action,
-                    _normalize_action, _dsml_action, _looks_like_dsml,
-                    _extract_action, chat_once, generate_plan,
-                    AGENT_ACTIONS, AGENT_PROMPT, apply_agent_action, _mirror_graph,
-                    _agent_history, agent_run)
+                                 rules_context, matrix_context, PLANNER_PROMPT, MEMORY_POLICY,
+                                 CHAT_APPROVAL_WAIT, SKILLS_POLICY, self_summary,
+                                 self_knowledge, context_summary, state_block,
+                                 user_turn_context, start_run_graph, finish_run_graph,
+                                 graph_post, CHAT_TOOL_MAX_STEPS, CHAT_TOOL_MAX_ITERS,
+                                 PLAN_ONLY_MAX_STEPS, PLAN_ONLY_TOOLS, CHAT_TOOL_OBS_LIMIT,
+                                 SUBAGENT_WAIT, CHAT_OBS_FULL, CHAT_TOOL_PROMPT, TASK_POLICY,
+                                 SECURITY_POLICY, VERIFY_POLICY, HONESTY_POLICY, HARNESS_MARK,
+                                 harness_wrap, maybe_reflect,
+                                 assemble_turn, chat_once,
+                                 generate_plan, AGENT_ACTIONS, AGENT_PROMPT, apply_agent_action,
+                                 agent_run)
 
 
 # JAG-376: moved to `evals.py` (imported above).
@@ -413,22 +393,36 @@ from longrun.agent.agent import (SYSTEM_PROMPT, PMCP_PROMPT, system_prompt, RULE
 # JAG-373: voice (whisper STT / sherpa-onnx TTS) moved to `voice.py` (imported above).
 
 
-# JAG-379: the HTTP/JSON API, the SSE routes and `main()` moved to `httpapi.py`.
-# Imported at the BOTTOM so `httpapi` can `from .server import (...)` against a
-# fully-populated module (no import cycle). The names are re-exported here, so
-# `server.Handler`, `server.main`, `server._tool_context`, ... still resolve.
-from longrun.core.httpapi import (AUTH_TOKEN, check_auth, _as_int, _int_arg,
-                      chat_stream_gen, _ATTACH_KINDS, _attach_frame, chat_attach_gen,
-                      feed_gen, telemetry_summary, context_status,
-                      resolve_ctx_model, providers_catalog, _tool_context,
-                      _system_prompt, context_display, _RX_URL, _RX_TOOL, _RX_PATH,
-                      context_items, context_usage, prepare_session_for_turn,
-                      _summarize_with_llm, compact_session, status_payload, Handler,
-                      main)
+# JAG-379: the HTTP/JSON API, the SSE routes and `main()` live in `httpapi.py`.
+# The names are re-exported through a LAZY facade below (`__getattr__`), so
+# `server.Handler`, `server.main`, `server.chat_tool_context`, ... still resolve — but
+# the module no longer imports `httpapi` at import time. That eager back-edge was
+# the `httpapi <-> server` import cycle: `import longrun.core.httpapi` used to
+# raise ImportError unless `server` was imported first. With the edge deferred,
+# either module imports standalone in a clean interpreter (design decoupling S2).
+_HTTPAPI_EXPORTS = frozenset((
+    "AUTH_TOKEN", "check_auth", "_as_int", "_int_arg", "chat_stream_gen",
+    "_ATTACH_KINDS", "_attach_frame", "chat_attach_gen", "feed_gen",
+    "telemetry_summary", "context_status", "resolve_ctx_model",
+    "providers_catalog", "chat_tool_context", "chat_system_prompt", "context_display",
+    "_RX_URL", "_RX_TOOL", "_RX_PATH", "context_items", "context_usage",
+    "prepare_session_for_turn", "_summarize_with_llm", "compact_session",
+    "status_payload", "Handler", "main",
+))
+
+
+def __getattr__(name):
+    """Lazy re-export of the `httpapi` names (PEP 562) — breaks the import cycle."""
+    if name in _HTTPAPI_EXPORTS:
+        from longrun.core import httpapi
+        return getattr(httpapi, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 if __name__ == "__main__":
-    main()
+    # Resolve `main` through the lazy facade, so this file has NO module-level
+    # import of `httpapi` — the eager edge that closed the cycle is gone.
+    __getattr__("main")()
 
 
 

@@ -12,7 +12,7 @@ Two live reports (2026-11-07):
   B) the in-flight guard is per SESSION: two different chats name at the same time,
      a second click on the SAME chat is refused;
   C) the composer keeps a leading `/` at position 0 (the attachment block used to
-     be prepended, so the server's `_apply_skill_slash` never fired) and a command
+     be prepended, so the server's `apply_skill_slash` never fired) and a command
      is never STEERED into a running turn (nothing resolves a slash there).
 
 Deterministic: temp dirs, no model, no network.

@@ -147,7 +147,7 @@ except Exception:  # noqa: BLE001 — the point of the check
 check("D3 a large record is still valid JSONL, never a byte slice",
       len(parsed) == len(lines) and parsed[-1].get("truncated") is True,
       "%d lines, %d parsed" % (len(lines), len(parsed)))
-stores._purge_session_artifacts(SID)
+stores.purge_session_artifacts(SID)
 check("D4 the ledger joins the delete cascade", not os.path.exists(p))
 
 # ── E · the forge group ────────────────────────────────────────────────────

@@ -215,8 +215,8 @@ _skills.get_skill = lambda name: ({"name": name, "content": "SKILL BODY",
                                   if str(name).lower() in ("context", "notacommand")
                                   else None)
 try:
-    _same = _agent._apply_skill_slash("/context now") == "/context now"
-    _moved = _agent._apply_skill_slash("/notacommand now") != "/notacommand now"
+    _same = _agent.apply_skill_slash("/context now") == "/context now"
+    _moved = _agent.apply_skill_slash("/notacommand now") != "/notacommand now"
 finally:
     _skills.get_skill = _saved_get
 check("I3 a built-in token stays prose even when a skill has the same name", _same)
