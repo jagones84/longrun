@@ -9637,7 +9637,15 @@ const LIVE_START_FRAMES = 2;     // consecutive speech frames that trigger barge
 const LIVE_FLOOR_RMS = 0.0008;   // never gate below this (digital silence)
 const LIVE_GATE_RATIO = 2.6;     // speech must beat the room noise by this factor
 const LIVE_CALIB_MS = 1200;      // how long to listen to the room before deciding
-const LIVE_END_MS = 900;         // silence that ends the utterance
+const LIVE_END_MS = 550;         // silence that ends the utterance
+/* 2026-12-05 (operator): "dura troppo tempo l'ascolto prima di chiudere ... passa
+troppo tempo da quando finisco di parlare". 900 ms was the sound of a machine thinking.
+Published turn-taking numbers: the average HUMAN gap between turns is ~200 ms, fast
+transactional agents endpoint at 300-400 ms, and conversational/consultative ones at
+500-700 ms to avoid cutting a speaker who is thinking. 550 ms sits at the fast end of
+the conversational band: still long enough for an Italian sentence's natural comma
+pause, short enough not to feel like a wait. Paired with the warm STT worker, the
+whole stop-to-message path drops from ~5.5 s to well under a second. */
 const LIVE_MAX_MS = 20000;       // hard cap on one utterance
 const LIVE_MIN_MS = 350;         // ignore coughs and clicks
 /* 2026-12-05 (operator: "una chat in cui io ti posso interrompere mentre parli").
