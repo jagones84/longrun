@@ -1324,10 +1324,13 @@
   /* v611 (operator, mobile screenshots): the label must WRAP inside the chip —
      nowrap pushed long titles out of the visible width. */
   .fgroup .fglabel { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-  /* v612 (operator): the summary line is GONE from the chip — the title is the
-     ONE visible sentence ("deve essere l'unica frase"); the summary survives
-     only as the hover/long-press tooltip (_freePaint already sets summary.title). */
+  /* v612→v613 (operator): the summary rides UNDER the title, on its own full-width
+     row, and shows ONLY when the group is OPEN — the same rule as a todo group's
+     justification (.tcwhy: full-width line under the row, visible when open).
+     Closed chip = the title is the ONE visible sentence; open chip = title +
+     the more detailed justification below it. */
   .fgroup .fgsum { display: none; }
+  .fgroup[open] .fgsum { display: block; flex: 1 1 100%; min-width: 0; }
   .fgroup .fgsum { flex: 1 1 auto; min-width: 0; text-transform: none; letter-spacing: 0;
     font-weight: 400; color: var(--dim); opacity: .8; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
