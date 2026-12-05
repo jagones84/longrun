@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v442 — Stop really stops: the abort is cleared at TURN START, and Stop is a panic button.
+"""v442 — Stop really stops: the abort is cleared at TURN START, and Stop reaches the right turn.
 
 The reported bug: pressing ■ did not stop the running work. Root cause — `chat_once`
 cleared the abort flag AFTER the planner/graph model calls had already run, so a Stop
@@ -7,7 +7,9 @@ pressed during that window (the UI shows the turn as running from the first mome
 silently wiped and the whole turn ran to completion (measured live: abort at t=8s, turn
 finished at t=87s with the full answer). Second gap: Stop aborted only the session on
 screen, so parallel agents kept the (single-slot) local router busy and "stop" looked
-like a no-op.
+like a no-op — the server therefore keeps the `all` fan-out, which the UI now uses only
+as an ESCALATION when nothing on screen is running (2026-12-05: sending `all` on every
+press killed a turn the operator had not targeted; `v1609` B pins the scoping).
 
 Deterministic, no live server.
 """
@@ -80,24 +82,36 @@ check("2e the planner call is abortable (a Stop kills it, not waits for it)",
       and "_goal_mode and _goal_started is not None" in HTTP
       and "time.time() - _goal_started >= _goal_wall_secs" in HTTP)
 
-# ---- 3. Stop targets the chat it is pressed in (2026-12-05, operator: "the stop
-# acts on all the sessions thats wrong" — the old all:true panic killed every
-# parallel agent's turn; the server keeps the all path for the per-session menu) --
+# ---- 3. Stop: the session on screen first, then the panic fan-out -------------
 check("3a /api/chat/abort supports all=true over the ACTIVE registry",
       'if body.get("all") or qs.get("all"):' in HTTP and "for _s in sids:" in HTTP)
 check("3b it aborts every registered session id",
       "sids = list(_ACTIVE_CHAT.keys())" in HTTP)
-import re   # noqa: E402 — used by the comment-stripping check below
-
-_stop_body = IDX[IDX.index("function stopRun()"):IDX.index("/* JAG-431o")]
-_stop_code = re.sub(r"//[^\n]*|/\*.*?\*/", "", _stop_body, flags=re.S)  # code, not comments
-check("3c the UI Stop aborts ONLY the chat it is pressed in (the scoped path)",
-      'api("POST", "/api/chat/abort", { session: sessionId })' in _stop_code
-      and "all: true" not in _stop_code)
+# 2026-12-05 (operator: "architect si è interrotto bruscamente … non deve fermarsi"):
+# sending `all` on EVERY press made the button a guillotine — a Stop meant for the
+# session on screen killed turns in other sessions too (measured event `chat.abort
+# {session:null, all:2}` at 00:18:32 while the architect turn was still editing files).
+# The UI Stop now aborts the session ON SCREEN and keeps `all` as its escalation for
+# when nothing on screen is running; the server-side panic path stays exactly what 3a/3b
+# pin. `v1609` B pins the scoping and the escalation together.
+check("3c the UI Stop targets the on-screen session, `all` being its escalation",
+      'api("POST", "/api/chat/abort", { session: sessionId })' in IDX
+      and 'api("POST", "/api/chat/abort", { all: true })' in IDX)
 check("3d the composer button routes to Stop while busy (v702: only with an empty draft)",
       "function sendOrStop() { if (composerBusy() && !composerDraft()) stopRun(); else send(); }" in IDX)
-check("3e Stop refuses client-side with no chat focused (never wipes the board)",
-      "if (!sessionId)" in IDX[IDX.index("function stopRun()"):IDX.index("/* JAG-431o")])
+# 2026-12-05: this check pinned the OLD contract — "with no chat focused, refuse and
+# do nothing". That is no longer the behaviour, and the new one is deliberately
+# BETTER: with nothing on screen running, Stop escalates to the server's `all`
+# fan-out so a stuck GPU is still freed. The safety property the old check existed
+# for is unchanged and is what this pins now: Stop never sends `all` as a BLIND
+# default — `all` is reachable only behind the `onScreen` decision, and the
+# on-screen path names the session. (v1609 B1/B2 pin the same pair.)
+_stop_body = IDX[IDX.index("function stopRun()"):IDX.index("/* JAG-431o")]
+check("3e Stop reaches `all` only through the onScreen decision, never blind",
+      "const onScreen = composerBusy();" in _stop_body
+      and "if (onScreen)" in _stop_body
+      and 'session: sessionId' in _stop_body
+      and _stop_body.index("if (onScreen)") < _stop_body.index('{ all: true }'))
 check("3f the Stop icon resets from server turn state, not a lingering EventSource",
       "function composerBusy() { return !!(sessionId && runningSessions[sessionId]); }" in IDX)
 _feed_done = IDX.split('es.addEventListener("chat.done", e => {', 1)[1].split(

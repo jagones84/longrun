@@ -989,6 +989,16 @@ CHAT_TOOL_MAX_STEPS = ctx_limits.get("chat_tool_steps")
 # the real governors are keepgoing.decide + the wall-clock budget; this is only a
 # runaway backstop.
 CHAT_TOOL_MAX_ITERS = ctx_limits.get("chat_tool_iters")
+# 2026-12-05 (operator: "devo continuamente spronarlo a continuare … si è interrotto
+# bruscamente"): how many EXTRA closing rounds a turn gets when the model answers the
+# forced "Answer the user now" with another VALID ACTION instead of prose. Measured on
+# session `architect` (2026-12-04 22:57:31–53Z): the harness asked for the result, the
+# model answered with three successful `fs.edit` calls (still fixing the reported bug),
+# every one of them burned one of the three answer attempts, and the turn closed with
+# "The turn ended before a final answer: the last message was still an action" — the
+# operator had to prod it ("hai risolto?"). An action is WORK, not a failed answer:
+# these rounds RUN it and do NOT consume an answer attempt. 0 = the old behaviour.
+CHAT_CLOSE_ACTIONS = ctx_limits.get("chat_close_actions")
 # JAG-344: a PLAN-ONLY turn (the job coordinator's decomposition turn). The master
 # MAY inspect the workspace and record its own todo plan, but it MUST NOT execute
 # the teammates' work: left with the full budget + the keepgoing continuation loop,
@@ -8428,7 +8438,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # more "give me the RESULT" rounds only added rows to the chat (measured
         # session b7329cccf94c: three `final` injections after every failed turn).
         _final_tries = 1 if _kg_stop_reason == "empty_reply" else 3
-        for _try in range(_final_tries):
+        # 2026-12-05: the closing rounds no longer treat WORK as a failed answer. A
+        # round that carries a VALID ACTION is executed below and handed back its
+        # attempt (up to CHAT_CLOSE_ACTIONS times), so the harness stops a turn only
+        # when the model has really stopped working — not while it is still fixing
+        # the reported bug. Only a round with neither real prose nor an executable
+        # action consumes one of the `_final_tries` attempts.
+        _tries = _final_tries
+        _work_left = CHAT_CLOSE_ACTIONS
+        while _tries > 0:
+            _tries -= 1
             forced = []
 
             def _cap_final(ch, t, _c=forced):
@@ -8514,6 +8533,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     "Observation for tool %s:\n%s\n\nNow report the RESULT in plain "
                     "prose — what you actually did, with that evidence."
                     % (_ct, str(_ct_obs)[:CHAT_OBS_FULL]), "observation")
+                if _work_left > 0:
+                    # the model is still WORKING, not stalling: this round did not
+                    # consume an "answer now" attempt (see CHAT_CLOSE_ACTIONS).
+                    _work_left -= 1
+                    _tries += 1
                 final_answer = None
                 continue
             if ((final_answer or "").strip() and not _looks_like_json_action(final_answer)

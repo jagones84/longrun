@@ -53,7 +53,8 @@ DEFAULTS = {
     "acceptance_missing_items": 6,
     "acceptance_missing_chars": 300,
     "chat_tool_steps": 12,
-    "chat_tool_iters": 96,
+    "chat_tool_iters": 144,
+    "chat_close_actions": 3,
     "plan_tool_steps": 3,
     "subagent_wait_secs": 600,
 }
@@ -70,6 +71,7 @@ ENV = {
     "sandbox_max_output_bytes": "LONGRUN_SANDBOX_MAX_OUTPUT",
     "chat_tool_steps": "LONGRUN_CHAT_TOOL_STEPS",
     "chat_tool_iters": "LONGRUN_CHAT_TOOL_ITERS",
+    "chat_close_actions": "LONGRUN_CHAT_CLOSE_ACTIONS",
     "plan_tool_steps": "LONGRUN_PLAN_TOOL_STEPS",
     "subagent_wait_secs": "LONGRUN_SUBAGENT_WAIT",
 }
@@ -78,7 +80,7 @@ ENV = {
 #: floors at 1 so a typo in the YAML cannot switch a budget off and flood context.
 _ZERO_OK = frozenset({"acceptance_missing_items", "acceptance_missing_chars",
                       "think_live_cap", "job_retries", "team_local_slots",
-                      "max_tokens"})   # 0 = omit the cap and let the router decide
+                      "max_tokens", "chat_close_actions"})   # 0 = omit the cap and let the router decide
 
 #: The persistent-terminal pool (`config/tools.yaml` -> `shell:`). It is NOT a
 #: context budget, but it follows the same contract (config-first, no literal in

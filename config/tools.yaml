@@ -200,10 +200,23 @@ context:
   # budget of a PLAN-ONLY turn; plus how long a delegated subagent is awaited.
   # A dispatched teammate runs a REAL chat turn under these two numbers: 12 real
   # tool calls per keepgoing round (8 used to cut a research/check turn before it
-  # reported), and `chat_tool_iters` must stay >= steps x keepgoing_max (12 x 8)
+  # reported), and `chat_tool_iters` must stay ABOVE steps x keepgoing_max (12 x 8)
   # or the iterations backstop preempts the continuation loop.
+  # 2026-12-05: it must also cover the BOOKKEEPING of those 96 work steps (todo
+  # writes, invalid-JSON retries, verifier bounces, pivot re-injects), which costs
+  # iterations without costing a work step. At 96 exactly, a turn that was still
+  # editing files hit the cap and the harness force-closed it mid-work (session
+  # `architect`: the forced "Answer the user now" was followed by three successful
+  # `fs.edit` calls and then "The turn ended before a final answer"). 144 = 96 work
+  # steps + 48 bookkeeping; the real governors stay keepgoing.decide + the wall clock.
   chat_tool_steps: 12
-  chat_tool_iters: 96
+  chat_tool_iters: 144
+  # How many extra closing rounds a turn gets when the model KEEPS EMITTING VALID
+  # ACTIONS instead of the prose answer the harness just asked for. Each such round
+  # RUNS the action and does NOT consume one of the three "answer now" attempts, so
+  # the harness only stops a turn that has really stopped working (0 = off, the old
+  # behaviour where a productive action burned an answer attempt).
+  chat_close_actions: 3
   plan_tool_steps: 3
   # 180 s was shorter than a legitimately long child (connect -> 5 searches ->
   # compose); the parent reported "subagent timeout" while the child was still
