@@ -9534,6 +9534,14 @@ async function _sttFallback(why) {
   }
 }
 let _sttSilence = 0, _sttTimer = null;
+/* 2026-12-05 (operator: "sono troppo veloce, il messaggio viene inviato correttamente
+   ma rimane nella message box"). Transcription is ASYNC in both paths: the browser
+   recognizer accumulates into `base` captured at start, and the whisper fallback
+   awaits a fetch. Pressing Send in that window empties the box, and then the stale
+   callback wrote its old text back — resurrecting a message that had ALREADY gone
+   out. `_sendEpoch` is bumped by every Send; a callback that sees a different epoch
+   knows the box it was describing no longer exists and must not restore it. */
+let _sendEpoch = 0;
 async function _sttFallbackStop() {
   const r = _sttRec; if (!r) return;
   _sttRec = null;
@@ -9550,6 +9558,7 @@ async function _sttFallbackStop() {
   const blob = _encodeWav(all, rate);
   const inp = $("inp");
   const was = inp.value;
+  const _ep = _sendEpoch;   // 2026-12-05: was a Send pressed while we transcribe?
   inp.placeholder = "transcribing…";
   try {
     const qs = authQS() ? "?" + authQS() : "";
@@ -9569,7 +9578,12 @@ async function _sttFallbackStop() {
     }
     const j = await res.json();
     if (j && j.text) {
-      const base = was ? was.replace(/\s*$/, " ") : "";
+      // 2026-12-05: the AWAIT above is the window. If a Send ran meanwhile the box
+      // was emptied and already carried this sentence — restoring `was + j.text`
+      // is exactly the "il messaggio rimane nella message box" report. Drop the
+      // stale prefix; keep only the freshly transcribed words.
+      const _stale = _sendEpoch !== _ep;
+      const base = _stale ? "" : (was ? was.replace(/\s*$/, " ") : "");
       inp.value = base + j.text;
       inp.dispatchEvent(new Event("input"));
     } else if (j && j.error) {
@@ -9599,6 +9613,7 @@ async function micToggle() {
     _rec.lang = navigator.language || "en-US";
     _rec.continuous = true; _rec.interimResults = true;
     const inp = $("inp"); let base = inp.value ? inp.value.replace(/\s*$/, " ") : "";
+    let _recEpoch = _sendEpoch;   // 2026-12-05: re-baseline if a Send happens mid-recognition
     // JAG-416: reset the silence timer on every result, so a natural pause closes the
     // mic and the transcript stays in the message bar for the user to review + send.
     const _bump = () => { if (_recSilence) clearTimeout(_recSilence); _recSilence = setTimeout(_recSilenceStop, VOICE_SILENCE_MS); };
@@ -9608,6 +9623,10 @@ async function micToggle() {
         const r = ev.results[i];
         if (r.isFinal) fin += r[0].transcript; else itr += r[0].transcript;
       }
+      // 2026-12-05: a Send that happened while we were listening means the text we
+      // accumulated is already in the transcript. Re-baseline to empty so only the
+      // speech AFTER the Send lands in the box — never the sentence that went out.
+      if (_recEpoch !== _sendEpoch) { base = ""; _recEpoch = _sendEpoch; }
       base += fin;
       inp.value = base + itr;
       inp.dispatchEvent(new Event("input"));
@@ -10343,6 +10362,10 @@ async function send(text, display, atts) {
   const inp = $("inp");
   let raw = (text !== undefined ? text : inp.value).trim();
   if (!raw) return;
+  // 2026-12-05: any Send invalidates an in-flight transcription's snapshot of the
+  // box. Bumped here (once the text is known non-empty) so BOTH write-back paths
+  // below — the browser recognizer and the whisper fallback — can tell.
+  _sendEpoch++;
   // 2026-11-24 (operator: *"se eseguo un comando in una chat … me lo fa in un'altra …
   // viene redirezionato ad un altra sessione"*): a slash command belongs to the session
   // that was on screen WHEN IT WAS TYPED. Capture it here — every action below receives
