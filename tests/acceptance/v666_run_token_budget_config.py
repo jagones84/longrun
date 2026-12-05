@@ -97,7 +97,7 @@ check("B2 a budget block in tools.yaml survives the config merge",
 # ---- C. a run stops at the configured ceiling -------------------------------
 from longrun.core import server as srv_mod          # noqa: E402
 
-_orig_router = getattr(srv_mod, "_router_stream", None)
+_orig_router = getattr(srv_mod, "router_stream", None)
 
 
 def _fake_router(msgs, model, on_delta, usage=None, **kw):
@@ -106,7 +106,7 @@ def _fake_router(msgs, model, on_delta, usage=None, **kw):
     return '{"thought":"x","action":"finish","summary":"done"}', ""
 
 
-srv_mod._router_stream = _fake_router
+srv_mod.router_stream = _fake_router
 A._srv = lambda: srv_mod
 _events = []
 
@@ -145,7 +145,7 @@ try:
         _restore(saved)
 finally:
     if _orig_router is not None:
-        srv_mod._router_stream = _orig_router
+        srv_mod.router_stream = _orig_router
 
 print("\n%d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

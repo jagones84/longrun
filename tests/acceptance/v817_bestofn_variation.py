@@ -7,7 +7,7 @@ re-rank one answer (turn-level best-of-N, 2026-11-05: +5-10% at 3-6x cost — th
 gain needs candidates that differ; samples from one model are correlated, so a
 majority vote is worthless and the deterministic ranker stays).
 
-`_completion_body`/`_router_stream`/`stream_with_fallback` accept a per-call
+`completion_body`/`router_stream`/`stream_with_fallback` accept a per-call
 `temperature`/`seed`; the fan-out asks each extra candidate warm, with its own seed.
 
   A) the body carries the override and the default is unchanged;
@@ -42,12 +42,12 @@ def check(name, ok, detail=""):
 msgs = [{"role": "user", "content": "hi"}]
 
 # ------------------------------------------------------------------ A. body ----
-base = rllm._completion_body("m", msgs, True)
+base = rllm.completion_body("m", msgs, True)
 check("A1 the default temperature is unchanged", base.get("temperature") == 0.7,
       base.get("temperature"))
 check("A2 no seed by default", "seed" not in base, sorted(base))
 
-warm = rllm._completion_body("m", msgs, True, temperature=1.0, seed=1001)
+warm = rllm.completion_body("m", msgs, True, temperature=1.0, seed=1001)
 check("A3 the override reaches the body",
       warm.get("temperature") == 1.0 and warm.get("seed") == 1001,
       (warm.get("temperature"), warm.get("seed")))
@@ -64,8 +64,8 @@ sig = inspect.signature(server.stream_with_fallback)
 check("C1 stream_with_fallback accepts temperature/seed",
       "temperature" in sig.parameters and "seed" in sig.parameters,
       sorted(sig.parameters))
-sig2 = inspect.signature(rllm._router_stream)
-check("C2 _router_stream accepts temperature/seed",
+sig2 = inspect.signature(rllm.router_stream)
+check("C2 router_stream accepts temperature/seed",
       "temperature" in sig2.parameters and "seed" in sig2.parameters)
 ag = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
 check("C3 the best-of-N loop asks for a different sample",

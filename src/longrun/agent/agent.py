@@ -33,7 +33,7 @@ from longrun.harness import shellread
 from longrun.core.events import publish
 from longrun.util.paths import DATA_DIR, SESSIONS_DIR
 from longrun.util.paths import REPO_ROOT as REPO
-from longrun.model.rllm import ROUTER_BASE, _router_stream, context_budget, default_model
+from longrun.model.rllm import ROUTER_BASE, router_stream, context_budget, default_model
 from longrun.model.rllm import model_supports_vision
 # JAG-465: read the compaction policy through the MODULE, never `from ... import
 # AUTOCOMPACT_PCT` — it is a PEP-562 lazy attribute backed by config/compaction.yaml,
@@ -4104,10 +4104,10 @@ def maybe_reflect(sess, message, answer, used_tools, model=None, evidence=None):
                  "ONE short reusable lesson (a durable rule, a fix, a gotcha) for "
                  "future sessions. Max 140 characters. No preamble, no quotes, no markdown."},
                 {"role": "user", "content": body}]
-        # JAG-431r4: `_router_stream` returns a 2-tuple (answer, think) — the old
+        # JAG-431r4: `router_stream` returns a 2-tuple (answer, think) — the old
         # 3-value unpack always raised ValueError, which the `except` swallowed, so
         # post-turn reflection (JAG-93) was silently dead. Unpack 2.
-        lesson, _think = _router_stream(
+        lesson, _think = router_stream(
             msgs, model or default_model(), lambda ch, t: None, timeout=60,
             cancel=lambda: is_aborted(sess["id"]))
         lesson = (lesson or "").strip().strip('"').strip()
@@ -9146,7 +9146,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     #
     # 2026-11-29: `internal` HIDES these from the UI, NOT from the model. The model
     # DOES read them back: `assemble_turn` feeds every `sess["messages"]` entry
-    # (internal included) through `context_engine.build`, and `_completion_body`
+    # (internal included) through `context_engine.build`, and `completion_body`
     # copies `{role, content}` verbatim (rllm.py:1061 — no `internal` filter, no
     # marker scrub; the previous claim here was wrong). So a rejected native-markup
     # reply stored RAW re-primes the model every turn: measured on session `telegram`,
@@ -9370,7 +9370,7 @@ def generate_plan(goal, model=None):
     # default, never a separate `planner` role model (that was the LOCAL weights).
     model = routing.turn_model(None, model) or default_model()
     trace = RunTrace("plan", goal=goal, model=model)
-    answer, think = _router_stream(msgs, model, lambda ch, t: publish(
+    answer, think = router_stream(msgs, model, lambda ch, t: publish(
         "plan.think", channel=ch, text=t))
     trace.span("llm.plan", model=model)
     trace.llm_call(msgs, answer + think)
@@ -9495,7 +9495,7 @@ def _doc_completion(system, user, model, kind, phase):
         pass
     msgs = [{"role": "system", "content": system},
             {"role": "user", "content": user}]
-    answer, _think = _router_stream(msgs, model, lambda ch, t: None)
+    answer, _think = router_stream(msgs, model, lambda ch, t: None)
     text = (answer or "").strip()
     if text.startswith("```") and text.rstrip().endswith("```"):
         lines = text.splitlines()
@@ -9710,7 +9710,7 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
             _tc = server.ThinkCoalescer(
                 lambda ch, txt: on_event("agent.think", channel=ch, text=txt))
             try:
-                answer, think = _router_stream(msgs, model, _tc.feed,
+                answer, think = router_stream(msgs, model, _tc.feed,
                                                cancel=api_v02.cancel_of(st))
             finally:
                 try:

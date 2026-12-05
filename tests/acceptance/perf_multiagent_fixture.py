@@ -47,7 +47,7 @@ def main():
         httpapi.AUTH_TOKEN = "isolated-perf-token"
         httpapi._sf_server.AUTH_TOKEN = httpapi.AUTH_TOKEN
         httpapi.prepare_session_for_turn = lambda session, model: session
-        httpapi._local_ref = lambda model: False
+        httpapi.local_ref = lambda model: False
 
         def fake_chat(session, message, model, on_delta, trace=None, on_event=None, **kwargs):
             sid = session["id"]

@@ -90,17 +90,17 @@ check("term_exec requires a command", A.term_exec({"session": "x"}).get("error")
 _orig = REG.load_config
 REG.load_config = lambda reload=False: {"reasoning": {"enabled": True, "effort": "high"}}
 check("enabled reasoning adds reasoning_effort",
-      S._completion_body("m", [{"role": "user", "content": "hi"}], False)
+      S.completion_body("m", [{"role": "user", "content": "hi"}], False)
       .get("reasoning_effort") == "high")
 REG.load_config = lambda reload=False: {"reasoning": {"enabled": False, "effort": "high"}}
 check("disabled reasoning OMITS the field (safe default)",
-      "reasoning_effort" not in S._completion_body("m", [], False))
+      "reasoning_effort" not in S.completion_body("m", [], False))
 REG.load_config = lambda reload=False: {"reasoning": {"enabled": True, "effort": "bogus"}}
 check("an unknown effort is not sent",
-      "reasoning_effort" not in S._completion_body("m", [], False))
+      "reasoning_effort" not in S.completion_body("m", [], False))
 REG.load_config = _orig
 check("the body keeps the OpenAI-compatible shape",
-      S._completion_body("m", [{"role": "user", "content": "x"}], True).get("stream") is True)
+      S.completion_body("m", [{"role": "user", "content": "x"}], True).get("stream") is True)
 
 # --- 4) source wiring --------------------------------------------------------
 with open(os.path.join(REPO, "src", "longrun", "model/rllm.py"), encoding="utf-8") as f:
@@ -116,7 +116,7 @@ check("server has the reasoning helper + field",
       # 2026-11-01: the flat `body["reasoning_effort"] = effort` pin was the bug this
       # feature replaced — one shape for every provider. The body now merges the shape the
       # model's DIALECT needs (`_reasoning_fields`), so the pin follows the new truth.
-      "def _reasoning_effort" in srv and "body.update(_reasoning_fields(" in srv)
+      "def reasoning_effort" in srv and "body.update(_reasoning_fields(" in srv)
 check("update_policy accepts a reasoning section", 'body.get("reasoning")' in av)
 check("GET /api/tools exposes reasoning",
       '"reasoning": registry.load_config().get("reasoning")' in av)

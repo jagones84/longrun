@@ -79,10 +79,10 @@ def stub_stream(messages, alias, on_delta, timeout=None, usage=None, guard=None,
     return "", ""
 
 
-_orig_stream = server._router_stream
+_orig_stream = server.router_stream
 _orig_order = routing.order_candidates
 _orig_ext = registry._external_tools
-server._router_stream = stub_stream
+server.router_stream = stub_stream
 routing.order_candidates = lambda c: list(c)
 # A3 measures the RUN, not the machine: a configured MCP server makes the tool
 # catalogue do real network I/O (seconds) before the generation even starts, so
@@ -96,7 +96,7 @@ try:
     elapsed = time.time() - t0
     st = api_v02.run_get(out["run_id"])
 finally:
-    server._router_stream = _orig_stream
+    server.router_stream = _orig_stream
     routing.order_candidates = _orig_order
     registry._external_tools = _orig_ext
 

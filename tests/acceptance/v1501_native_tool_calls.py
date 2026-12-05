@@ -8,7 +8,7 @@ stray `<`, an extra `}`) broke the parse and the raw call landed in the chat (v1
 and its family). The provider already returns a STRUCTURED `tool_calls` when the
 request carries `tools=`; this test pins the whole additive path:
 
-  A  request    — `_completion_body(..., tools=…)` adds `tools` + `tool_choice`;
+  A  request    — `completion_body(..., tools=…)` adds `tools` + `tool_choice`;
                   WITHOUT `tools` the body carries neither (unchanged).
   B  streamed   — a streamed, FRAGMENTED `delta.tool_calls` is reassembled and
                   synthesised into one `{"action":"tool",…}` — never streamed.
@@ -21,7 +21,7 @@ request carries `tools=`; this test pins the whole additive path:
   H  config     — `stream_with_fallback` plumbs `tools=`; the turn's schema list is
                   config-gated and capped
 
-Deterministic, NO network: the transport is stubbed, so the REAL `_router_stream`
+Deterministic, NO network: the transport is stubbed, so the REAL `router_stream`
 runs end to end.
 Run: python3 tests/acceptance/v1501_native_tool_calls.py
 """
@@ -108,11 +108,11 @@ _SCHEMA = [{"type": "function",
 
 try:
     # ---- A · the request body ----------------------------------------------
-    body = rllm._completion_body("m", [], True, tools=_SCHEMA)
+    body = rllm.completion_body("m", [], True, tools=_SCHEMA)
     check("A1 `tools`+`tool_choice` ride the request only when supplied",
           body.get("tools") == _SCHEMA and body.get("tool_choice") == "auto",
           body.get("tools"))
-    _bare = rllm._completion_body("m", [], True)
+    _bare = rllm.completion_body("m", [], True)
     check("A2 without `tools` the body carries neither key (unchanged path)",
           "tools" not in _bare and "tool_choice" not in _bare, sorted(_bare))
 
@@ -124,7 +124,7 @@ try:
                 _delta({"tool_calls": [{"index": 0,
                                         "function": {"arguments": '"a.txt"}'}}]})))
     seen = []
-    answer, _think = rllm._router_stream([{"role": "user", "content": "hi"}], "m",
+    answer, _think = rllm.router_stream([{"role": "user", "content": "hi"}], "m",
                                          lambda ch, t: seen.append((ch, t)),
                                          guard=False, tools=_SCHEMA)
     check("B1 a streamed tool call is reassembled (name + whole arguments)",
@@ -143,7 +143,7 @@ try:
                                         "function": {"name": "fs.read", "arguments": "{}"}}]}),
                 _delta({"tool_calls": [{"index": 1,
                                         "function": {"name": "glob.list", "arguments": "{}"}}]})))
-    answer, _t = rllm._router_stream([{"role": "user", "content": "hi"}], "m",
+    answer, _t = rllm.router_stream([{"role": "user", "content": "hi"}], "m",
                                      lambda ch, t: None, guard=False, tools=_SCHEMA)
     act2 = AG._extract_action(answer)
     check("C1 two calls become a batch of two, in index order",
@@ -163,7 +163,7 @@ try:
                 "name": "shell.exec", "arguments": '{"command": "ls"}'}}]}}]}).encode()))
 
     rllm._open_with_retry = _open
-    answer, _t = rllm._router_stream([{"role": "user", "content": "hi"}], "m",
+    answer, _t = rllm.router_stream([{"role": "user", "content": "hi"}], "m",
                                      lambda ch, t: None, guard=False, tools=_SCHEMA)
     act3 = AG._extract_action(answer)
     check("D1 the non-streaming fallback captures `message.tool_calls`",
@@ -173,7 +173,7 @@ try:
 
     # ---- E · a text-only reply is UNCHANGED (guard) ------------------------
     _serve(_sse(_delta({"content": "Hello world"})))
-    answer, _t = rllm._router_stream([{"role": "user", "content": "hi"}], "m",
+    answer, _t = rllm.router_stream([{"role": "user", "content": "hi"}], "m",
                                      lambda ch, t: None, guard=False, tools=_SCHEMA)
     check("E1 a plain-text reply is untouched (no synthesised action)",
           answer == "Hello world", repr(answer))
@@ -207,7 +207,7 @@ try:
           and REG.canonical_tool_name("not__offered") == "not__offered")
     _serve(_sse(_delta({"tool_calls": [{"index": 0,
                                         "function": {"name": "fs__read", "arguments": "{}"}}]})))
-    _ans, _t = rllm._router_stream([{"role": "user", "content": "hi"}], "m",
+    _ans, _t = rllm.router_stream([{"role": "user", "content": "hi"}], "m",
                                    lambda ch, t: None, guard=False, tools=_SCHEMA)
     _act = AG._extract_action(_ans)
     check("G3 a wire name is decoded to the canonical dotted tool",

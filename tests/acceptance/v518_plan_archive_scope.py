@@ -103,7 +103,7 @@ replan_graph = taskgraph.ensure("plan-archive-replan",
 taskgraph.add_node(replan_graph, "Archived open action")
 taskgraph.begin_plan(replan_graph)
 captured = {}
-original_router_stream = server._router_stream
+original_router_stream = server.router_stream
 
 
 def fake_router_stream(messages: list[dict[str, object]], model: str,
@@ -114,12 +114,12 @@ def fake_router_stream(messages: list[dict[str, object]], model: str,
     return "", None
 
 
-server._router_stream = fake_router_stream
+server.router_stream = fake_router_stream
 try:
     replanned = taskgraph.replan_from_model(
         replan_graph, note="replan current task", model="test-model")
 finally:
-    server._router_stream = original_router_stream
+    server.router_stream = original_router_stream
 check("replan prompt omits archived labels",
       "Archived open action" not in captured.get("prompt", ""))
 check("replan can reuse a historical label in the current plan",

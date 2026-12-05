@@ -51,11 +51,11 @@ def check(name, ok, detail=""):
 
 
 # ---- A: the shared judge call ----------------------------------------------
-_orig_router = getattr(server, "_router_stream", None)
+_orig_router = getattr(server, "router_stream", None)
 
 
 def _with_router(fn):
-    server._router_stream = fn
+    server.router_stream = fn
 
 
 _with_router(lambda msgs, model, on_delta, **kw: ('noise {"a": 1} tail', ""))
@@ -74,7 +74,7 @@ _with_router(_boom)
 check("A3 no model -> None (a silent judge, never a failure)",
       JUDGE.ask_json("p", "m") is None)
 if _orig_router is not None:
-    server._router_stream = _orig_router
+    server.router_stream = _orig_router
 
 # ---- B: the config section --------------------------------------------------
 cfg = TV.config()

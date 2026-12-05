@@ -48,7 +48,7 @@ CALLS = []
 def stub_stream(messages, alias, on_delta, timeout, usage, guard, cancel,
                 no_reasoning=False, max_tokens=None,
                 temperature=None, seed=None, tools=None):
-    # `temperature`/`seed`/`tools` mirror the real `_router_stream` signature
+    # `temperature`/`seed`/`tools` mirror the real `router_stream` signature
     # (B-5/v817, native tool calling v1501); without them the stub raised TypeError.
     CALLS.append(alias)
     r = REPLIES.get(alias, ("ok:%s" % alias, ""))
@@ -57,7 +57,7 @@ def stub_stream(messages, alias, on_delta, timeout, usage, guard, cancel,
     return r
 
 
-S._router_stream = stub_stream
+S.router_stream = stub_stream
 S.routing.model_chain = lambda role: ["m2", "m3"]      # chain: primary, m2, m3
 S.routing.order_candidates = lambda c: c
 

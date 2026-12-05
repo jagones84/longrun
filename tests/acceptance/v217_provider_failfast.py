@@ -4,7 +4,7 @@
 Regression (JAG-217): a blackholed host (e.g. an offline Tailscale peer such as
 the `win:` provider) made urlopen block for the whole OS connect timeout —
 measured 140s for one chat turn — before the fallback chain moved on, so the turn
-looked hung. Now `_router_stream` probes the endpoint with a short TCP connect and
+looked hung. Now `router_stream` probes the endpoint with a short TCP connect and
 raises immediately when it is unreachable, so failover is near-instant.
 
 Deterministic, no real network (socket.create_connection is stubbed).
@@ -61,17 +61,17 @@ try:
     check("A2 the probe returns immediately (no OS connect wait)", dt < 1.0,
           "%.3fs" % dt)
 
-    # ---- B: _router_stream raises FAST for an unreachable provider ----------
+    # ---- B: router_stream raises FAST for an unreachable provider ----------
     t0 = time.time()
     raised = False
     try:
-        server._router_stream([{"role": "user", "content": "hi"}], "win:x",
+        server.router_stream([{"role": "user", "content": "hi"}], "win:x",
                               lambda ch, t: None)
     except Exception as e:  # noqa: BLE001
         raised = True
         err = str(e)
     dt = time.time() - t0
-    check("B1 _router_stream raises for an unreachable provider", raised, "")
+    check("B1 router_stream raises for an unreachable provider", raised, "")
     check("B2 it fails FAST (<2s), never the ~140s OS timeout", dt < 2.0,
           "%.3fs" % dt)
 finally:

@@ -39,13 +39,13 @@ from longrun.tools import sandbox
 from longrun.plan import taskgraph
 from longrun.core import server as _sf_server  # only for the AUTH_TOKEN mirror in main()
 from longrun.model import rllm
+from longrun.model.rllm import local_ref  # design decoupling: read the owner, not server
 from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      CHAT_STREAM_IDLE, CHAT_TOOL_PROMPT, COMPACT_FORCE_RATIO,
                      DATA_DIR, FEED_REPLAY_MAX,
                      HARNESS_MARK, MAX_BODY_BYTES, REPO, ROUTER_BASE, RunTrace,
                      SESSIONS_DIR, SUMMARIZER_MAX_CHARS, ThinkCoalescer, VERSION,
                      WEBUI_DIR,
-                     _local_ref,
                      orbit_handle, orbit_page,
                      agent_run,
                      append_message, backfill_agents, backfill_session_workspaces,
@@ -690,7 +690,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
             try:
                 # JAG-71: only a LOCAL model has a warm-up (/models/load); remote
                 # providers are called directly with no loading step.
-                if target and _local_ref(target):
+                if target and local_ref(target):
                     loaded, _m = model_loaded(target)
                     if not loaded:
                         ensure_model(target, on_event=_emit)
