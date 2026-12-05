@@ -4972,57 +4972,62 @@ def _evolve(args, run_id):
     """Evolution worktree controller (`evolve.*`): the ONE packaged surface.
 
     2026-12-05: `self` selects the TARGET. Default (`self:false`) = the ACTIVE WORKSPACE
-    repo (any codebase); `self:true` = the harness ITSELF (longrun), gated in CODE by the
-    operator switch `approvals.allow_nucleous_write` (see `core/evolution`). The read
-    verbs (`status`/`list`/`diff`/`review`) and `prepare` are always available; the
-    tree-building verbs (`create`/`commit`/`merge`/`abandon`/`rollback`) refuse while the
-    SELF switch is off — the agent can never enable it. A conflict is HARMONISED in the
-    worktree: `rebase{resolve:true}` leaves it OPEN, `continue` finishes it after the
-    agent reconciles the files, `abort` gives up. Every session/team member/subagent may
-    call it; a UNIQUE `name` is what gives each caller its own worktree.
+    repo — the CALLING SESSION's folder (`run_id` IS the session id), or the explicit `repo`
+    path (any git checkout, even outside the current workspace); `self:true` = the harness
+    ITSELF (longrun), gated in CODE by the operator switch `approvals.allow_nucleous_write`
+    (see `core/evolution`). The read verbs (`status`/`list`/`diff`/`review`) and `prepare`
+    are always available; the tree-building verbs (`create`/`commit`/`merge`/`abandon`/
+    `rollback`) refuse while the SELF switch is off — the agent can never enable it. A
+    conflict is HARMONISED in the worktree: `rebase{resolve:true}` leaves it OPEN,
+    `continue` finishes it after the agent reconciles the files, `abort` gives up. Every
+    session/team member/subagent may call it; a UNIQUE `name` is what gives each caller its
+    own worktree.
     """
     from longrun.core import evolution
     a = args if isinstance(args, dict) else {}
     action = str(a.get("action") or "status").strip().lower()
     sf = bool(a.get("self", False))
     repo = str(a.get("repo") or "")
+    sess = run_id or ""            # run_id IS the calling session id (see `_shell`)
     if action in ("status", "info"):
-        return evolution.status(self_flag=sf, repo=repo)
+        return evolution.status(self_flag=sf, repo=repo, sess=sess)
     if action == "list":
-        return {"ok": True, "experiments": evolution.list_experiments(self_flag=sf, repo=repo)}
+        return {"ok": True, "experiments": evolution.list_experiments(
+            self_flag=sf, repo=repo, sess=sess)}
     if action == "prepare":
-        return evolution.prepare(label=a.get("label") or "", self_flag=sf, repo=repo)
+        return evolution.prepare(label=a.get("label") or "", self_flag=sf, repo=repo, sess=sess)
     if action == "create":
         return evolution.create(a.get("name") or "", base=a.get("base"),
-                                self_flag=sf, repo=repo)
+                                self_flag=sf, repo=repo, sess=sess)
     if action == "diff":
         return evolution.diff(a.get("name") or "", limit=a.get("limit") or 400,
-                              self_flag=sf, repo=repo)
+                              self_flag=sf, repo=repo, sess=sess)
     if action == "commit":
         return evolution.commit(a.get("name") or "", a.get("summary") or "",
                                 changes=a.get("changes"), why=a.get("why") or "",
-                                agent=a.get("agent") or run_id or "", self_flag=sf, repo=repo)
+                                agent=a.get("agent") or run_id or "",
+                                self_flag=sf, repo=repo, sess=sess)
     if action == "review":
         return evolution.review(a.get("name") or "", limit=a.get("limit") or 400,
-                                self_flag=sf, repo=repo)
+                                self_flag=sf, repo=repo, sess=sess)
     if action == "merge":
         return evolution.merge(a.get("name") or "", push=bool(a.get("push", False)),
-                               self_flag=sf, repo=repo)
+                               self_flag=sf, repo=repo, sess=sess)
     if action == "abandon":
-        return evolution.abandon(a.get("name") or "", self_flag=sf, repo=repo)
+        return evolution.abandon(a.get("name") or "", self_flag=sf, repo=repo, sess=sess)
     if action == "rollback":
-        return evolution.rollback(a.get("name") or "", self_flag=sf, repo=repo)
+        return evolution.rollback(a.get("name") or "", self_flag=sf, repo=repo, sess=sess)
     if action in ("overlaps", "collisions"):
-        return evolution.overlaps(self_flag=sf, repo=repo)
+        return evolution.overlaps(self_flag=sf, repo=repo, sess=sess)
     if action in ("plan", "order"):
-        return evolution.plan(self_flag=sf, repo=repo)
+        return evolution.plan(self_flag=sf, repo=repo, sess=sess)
     if action == "rebase":
         return evolution.rebase(a.get("name") or "", resolve=bool(a.get("resolve", False)),
-                                self_flag=sf, repo=repo)
+                                self_flag=sf, repo=repo, sess=sess)
     if action in ("continue", "continue-op"):
-        return evolution.continue_op(a.get("name") or "", self_flag=sf, repo=repo)
+        return evolution.continue_op(a.get("name") or "", self_flag=sf, repo=repo, sess=sess)
     if action in ("abort", "abort-op"):
-        return evolution.abort_op(a.get("name") or "", self_flag=sf, repo=repo)
+        return evolution.abort_op(a.get("name") or "", self_flag=sf, repo=repo, sess=sess)
     if action in ("failure", "boot-failure"):
         return {"ok": True, "failure": evolution.boot_failure()}
     if action in ("ack-failure", "ack_failure"):
