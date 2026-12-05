@@ -26629,9 +26629,9 @@ function _gitCommitFilesHtml(repo) {
   const sha = GIT_STATE.sha;
   if (!sha) return "";
   const files = GIT_STATE.files || [];
-  // 2026-12-05 (operator: "leggo un c*** dov'è la data del commit … come faccio a
-  // sapere quando un commit è stato fatto … cliccandoci sopra al commit deve esserci
-  // scritto la data"): clicking a commit opens THIS block, so this block is where the
+  // 2026-12-05 (operator: "I read 'c***' where is the commit date … how am I supposed
+  // to know when a commit was made … clicking on the commit must show the date"):
+  // clicking a commit opens THIS block, so this block is where the
   // when (and the who) belong — the hover card is a dwell on a mouse and a 220ms hold
   // on a finger, neither of which is a click. `bySha` is the server's own record.
   const rec = (GIT_STATE.bySha || {})[sha] || {};
