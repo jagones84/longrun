@@ -83,8 +83,8 @@ check("C1 self_summary builds the version with a placeholder, never a literal",
 
 # ---- D: the API surface agrees with the prompt -----------------------------
 try:
-    from longrun.tools.tools import _self
-    info = _self({"action": "info"}, None)
+    from longrun.tools.tools import self_tool
+    info = self_tool({"action": "info"}, None)
     reported = str(info.get("version"))
 except Exception as exc:  # noqa: BLE001 — report, never crash the gate
     info, reported = {}, "error: %s" % exc
