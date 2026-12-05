@@ -34,6 +34,33 @@ os.environ["LONGRUN_HOOKS"] = os.path.join(TMP, "hooks.yaml")
 os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string.
+    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
+    the wrapping tags keep the pre-split textual shape for parsers and
+    grep anchors alike."""
+    import io as _io
+    _parts = []
+    for _rel, _wrap in (("webui/index.html", None),
+                        ("webui/assets/app.css", "style"),
+                        ("webui/assets/app.js", "script")):
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 import longrun.core.server  # noqa: E402,F401 — resolve the httpapi<->server cycle first
@@ -145,7 +172,7 @@ check("D5 /goal while paused is still refused with a reason naming resume",
 api_src = src("src", "longrun", "core", "api_v02.py")
 http_src = src("src", "longrun", "core", "httpapi.py")
 agent_src = src("src", "longrun", "agent", "agent.py")
-ui = src("webui", "index.html")
+ui = _read_spa(REPO)
 check("E1 the resume branch is the one that launches the turn",
       'turn_id = _httpapi.start_goal_turn(sid, (body or {}).get("model"))' in api_src
       and 'if action not in ("delete", "resume"):' in api_src

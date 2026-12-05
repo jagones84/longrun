@@ -46,6 +46,33 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string.
+    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
+    the wrapping tags keep the pre-split textual shape for parsers and
+    grep anchors alike."""
+    import io as _io
+    _parts = []
+    for _rel, _wrap in (("webui/index.html", None),
+                        ("webui/assets/app.css", "style"),
+                        ("webui/assets/app.js", "script")):
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
 _tmp = tempfile.mkdtemp(prefix="sf-1320-")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
@@ -196,7 +223,7 @@ _d = _diag.collect()
 check("F8 collect() still runs with the channels check", _d.get("ok") is True, _d.get("summary"))
 # U: the Settings ▸ Channels panel is wired to the real endpoint (static; the live
 # render is proven separately through the served page + REST).
-_ui = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+_ui = _read_spa(REPO)
 check("U1 Settings declares the Channels panel",
       'data-cat="channels"' in _ui and '["channels", "Channels"]' in _ui)
 check("U2 the panel loads the real endpoint via loadChannelsPanel",

@@ -230,9 +230,36 @@ def node_parse(html):
     return ok
 
 
+def check_external(path):
+    """The extracted SPA script (2026-12-06: webui/assets/app.js) gets the SAME
+    balance + syntax guard as the inline blocks it was moved out of."""
+    ok = True
+    src = io.open(path, encoding="utf-8").read()
+    problems, unclosed = scan(src)
+    if problems:
+        ok = False
+        print("FAIL %s: %d problem(s)" % (os.path.basename(path), len(problems)))
+        for ln, cl, why in problems[:5]:
+            print("   line %d col %d: %s" % (ln, cl, why))
+    if unclosed:
+        ok = False
+        print("FAIL %s: %d unclosed opener(s) at EOF: %s"
+              % (os.path.basename(path), len(unclosed), [(c, l) for c, l, _ in unclosed[-5:]]))
+    node = shutil.which("node")
+    if node:
+        p = subprocess.run([node, "--check", path], capture_output=True, text=True)
+        if p.returncode != 0:
+            ok = False
+            print("FAIL %s: %s" % (os.path.basename(path), (p.stderr or "").strip().splitlines()[0:6]))
+    return ok
+
+
 if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "webui", "index.html")
     good = check_file(target)
     good = node_parse(io.open(target, encoding="utf-8").read()) and good
+    app_js = os.path.join(REPO, "webui", "assets", "app.js")
+    if os.path.exists(app_js):
+        good = check_external(app_js) and good
     print("OK balanced" if good else "BROKEN")
     sys.exit(0 if good else 1)
