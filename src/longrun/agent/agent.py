@@ -1556,6 +1556,12 @@ def _argkv_action(text):
     return None
 
 
+#: The opening of a JSON tool call, wherever it sits in a message: the classifier
+#: (`_looks_like_json_action`) and the reply selection (`_reply_prose_before_call`)
+#: must agree on what "a call" looks like, so the pattern lives in ONE place.
+_TAIL_CALL_RE = re.compile(r"[\{\[]\s*\"(?:action|tool|tool_name|args)\"\s*:")
+
+
 def _looks_like_json_action(text):
     """True when `text` is a (possibly malformed/truncated) tool-call JSON OR the
     model's native DSML/Hermes markup — machine text never shown as a chat reply."""
@@ -1628,12 +1634,11 @@ def _looks_like_json_action(text):
         if isinstance(_obj, dict) and any(
                 k in _obj for k in ("action", "tool", "tool_name", "args")):
             return True
-    _call_re = re.compile(r"[\{\[]\s*\"(?:action|tool|tool_name|args)\"\s*:")
-    _m = _call_re.search(t)
+    _m = _TAIL_CALL_RE.search(t)
     while _m:
         if json_value_end(t, _m.start()) is None:
             return True
-        _m = _call_re.search(t, _m.end())
+        _m = _TAIL_CALL_RE.search(t, _m.end())
     return False
 
 
@@ -5387,6 +5392,65 @@ def _visible_reply(text):
         return str(text or "").strip()
 
 
+def _reply_prose_before_call(text):
+    """The visible prose a message carries BEFORE its trailing tool call, else "".
+
+    Measured 2026-12-05 (session `architect`): the turn's last message was a real
+    RESULT with its call appended — "Falso allarme … Nessuna regressione …\\n\\n
+    {\\"action\\":\\"tool\\",\\"tool\\":\\"selfevolve.review\\",…}". The action classifier
+    (`_looks_like_json_action`) calls the WHOLE message "an action", so the reply was
+    replaced by the synthetic "The turn ended before a final answer: the last message
+    was still an action (…)" and the operator lost the result the model had written.
+    The prose IS the answer once the call (which already ran) is cut from the tail; a
+    message that is nothing but a call still has no prose and keeps the synthetic line.
+    """
+    t = str(text or "").strip()
+    if not t:
+        return ""
+    cut = None
+    for s, _e, obj in tail_json_spans(t):
+        if isinstance(obj, dict) and any(
+                k in obj for k in ("action", "tool", "tool_name", "args")):
+            cut = s if cut is None else min(cut, s)
+    if cut is None:
+        # An UNCLOSED call (the model was cut off mid-emission) is still a call
+        # attempt — the same conclusion `_looks_like_json_action` draws for it — so
+        # the prose ends where that call begins.
+        _m = _TAIL_CALL_RE.search(t)
+        while _m:
+            if json_value_end(t, _m.start()) is None:
+                cut = _m.start()
+                break
+            _m = _TAIL_CALL_RE.search(t, _m.end())
+    if cut is None:
+        return ""
+    return t[:cut].strip()
+
+
+def _answer_from_reply(answer):
+    """The text to PERSIST as the turn's reply, derived from the model's last `answer`.
+
+    A message that is prose with its call appended is the model's ANSWER — the call
+    already ran, so keep the prose (2026-12-05, session `architect`: a real result
+    summary was discarded for the synthetic note below). A message that is nothing but
+    a call (or nothing) has no answer to hand over, so say so in prose and never leak
+    the envelope (measured 2026-11-01 on GAIA: samples were graded on raw
+    `{"action":"tool","tool":"web.fetch",…}` envelopes that read as "the harness
+    answered", so the failure was invisible).
+    """
+    content = str(answer or "").strip()
+    _visible = _visible_reply(content)
+    if not content or _looks_like_json_action(content) or not _visible:
+        _prose = _reply_prose_before_call(_visible)
+        if _prose and not _looks_like_json_action(_prose):
+            return _prose
+        return (("The turn ended before a final answer: the last message was still "
+                 "an action (%s)." % (_visible or content)[:200].replace("\n", " "))
+                if (_visible or content) else
+                "The turn ended without producing an answer.")
+    return content
+
+
 def _model_call_timeout():
     """Per-CALL timeout for the chat model — never an undocumented 300 s cap.
 
@@ -8515,23 +8579,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                    "tokens": int(_total_prompt + _total_completion),
                    "stop_reason": _turn_stop or None}
     meta = {"model": model, "node": _cur_node()}
-    content = answer.strip()
-    # A message that is NOTHING BUT a reasoning block is not an answer either: the
-    # reasoning is stripped for display, so what reaches the user (or the scorer) is
-    # what follows it — which can be a bare tool envelope. Measured 2026-11-01 on GAIA
-    # `72e110e7`: the reply was `<think …>{"action":"tool","tool":"web.search",…}` and,
-    # after `strip_think`, the ACTION was handed over as the final answer.
-    _visible = _visible_reply(content)
-    if not content or _looks_like_json_action(content) or not _visible:
-        # A turn that stops ON an action (or on nothing) has no answer to hand over.
-        # Measured 2026-11-01 on GAIA: sample `46719c30` was graded on a raw
-        # `{"action":"tool","tool":"web.fetch",…}` envelope, and `a1e91b78` returned an
-        # empty string after 31 steps — both read as "the harness answered", so the
-        # failure was invisible. Say what happened, in prose, and never leak the envelope.
-        content = (("The turn ended before a final answer: the last message was still "
-                    "an action (%s)." % (_visible or content)[:200].replace("\n", " "))
-                   if (_visible or content) else
-                   "The turn ended without producing an answer.")
+    # The reply to persist: the model's prose when the last message was prose with its
+    # call appended (the call already ran), else the synthetic "still an action" note.
+    # See `_answer_from_reply` — the decision is a pure function so it is pinned by test.
+    content = _answer_from_reply(answer)
     if _hitl:
         # EV-39: the turn asked the operator (human.ask). The visible reply is the
         # QUESTION — the model's own prose was written before the human answered,
