@@ -1,0 +1,62 @@
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HTML = os.path.join(ROOT, "webui", "index.html")
+
+_fails = []
+
+
+def check(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name + ((" - " + detail) if detail else ""))
+    if not ok:
+        _fails.append(name)
+
+
+def main():
+    src = open(HTML, encoding="utf-8").read()
+
+    check("A1 _sendEpoch is declared", re.search(r"^let _sendEpoch = 0;$", src, re.M) is not None)
+
+    m = re.search(r"async function send\(text, display, atts\) \{.*?\n\}", src, re.S)
+    check("A2 send() exists", m is not None)
+    send = m.group(0) if m else ""
+    check("A3 send() bumps the epoch", "_sendEpoch++" in send)
+    check("A4 the bump happens after the empty guard",
+          send.index("if (!raw) return;") < send.index("_sendEpoch++"))
+
+    m2 = re.search(r"async function _sttFallbackStop\(\) \{.*?\n\}", src, re.S)
+    check("B1 the whisper fallback exists", m2 is not None)
+    fb = m2.group(0) if m2 else ""
+    check("B2 the fallback snapshots the epoch before the await",
+          re.search(r"const _ep = _sendEpoch;", fb) is not None)
+    check("B3 the snapshot precedes the fetch",
+          fb.index("const _ep = _sendEpoch;") < fb.index("await res.json()"))
+    check("B4 the fallback drops the stale prefix after a Send",
+          "const _stale = _sendEpoch !== _ep;" in fb)
+    check("B5 the stale path uses an empty base",
+          re.search(r'const base = _stale \? "" :', fb) is not None)
+    check("B6 it still writes the fresh text", "inp.value = base + j.text;" in fb)
+
+    check("C1 the browser recognizer re-baselines",
+          "if (_recEpoch !== _sendEpoch) { base = \"\"; _recEpoch = _sendEpoch; }" in src)
+    check("C2 the recognizer captures the epoch at start",
+          "let _recEpoch = _sendEpoch;" in src)
+
+    m3 = re.search(r"_rec.onresult = \(ev\) => \{.*?\n    \};", src, re.S)
+    check("C3 onresult exists", m3 is not None)
+    onres = m3.group(0) if m3 else ""
+    check("C4 the epoch check runs BEFORE base is appended",
+          onres.index("_recEpoch !== _sendEpoch") < onres.index("base += fin"))
+
+    print()
+    if _fails:
+        print("v1621: %d FAILED - %s" % (len(_fails), ", ".join(_fails)))
+        return 1
+    print("v1621: all checks PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
