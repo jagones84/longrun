@@ -427,6 +427,13 @@ def _shrink(result):
     }
 
 
+def new_id():
+    """A fresh subagent id. The chat path creates it BEFORE the spawn so the parent's
+    `tool.call` card can name the child it is about to start (the WebUI nests the
+    child's activity under that card)."""
+    return "sub_%s" % uuid.uuid4().hex[:10]
+
+
 def depth_of(run_id):
     """Depth of a run: 0 for top-level, +1 for each delegated level."""
     return _DEPTH.get(run_id, 0)
@@ -443,7 +450,7 @@ def depth_allowed(depth, max_depth=None):
 
 def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, depth=0,
           role=None, output_schema=None, acceptance_criteria=None, session=None,
-          parent_allow=_PARENT_ALLOW_UNSET, chain=None):
+          parent_allow=_PARENT_ALLOW_UNSET, chain=None, subagent_id=None):
     """Spawn a subagent run and return its id.
 
     The subagent runs asynchronously in a background thread. Call
@@ -576,7 +583,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     _path = list(chain or [])
     if parent_run_id and parent_run_id not in _path:
         _path.append(parent_run_id)
-    sid = "sub_%s" % uuid.uuid4().hex[:10]
+    sid = str(subagent_id or "").strip() or new_id()
     st = api_v02.new_run("%s (subagent %s)" % (goal[:80], sid), model, max_steps)
     st.parent_run_id = parent_run_id
     # I-1: the role's tool scope rides on the RUN, so every call path (single,
@@ -633,19 +640,35 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         "authority": authority["decision"], "chain": st.delegation["chain"],
     })
 
-    def _run():
+    # 2026-12-06 (operator: *"in chat sessions the agents behave like that … nested
+    # collapsible menus delivering information on what the subagent is doing"*):
+    # EVERY child frame is tagged with the child id (and the parent run), and the
+    # chat path hands `spawn` the PARENT's emitter so the frames also carry
+    # `session`/`turn_id` and reach the live transcript. Without this the child
+    # emitted `tool.call`/`agent.thought` with only `run=<child>` and the WebUI
+    # dropped every one (it only paints frames with a session).
+    def _tagged(kind, **data):
+        data.setdefault("subagent_id", sid)
+        if parent_run_id:
+            data.setdefault("parent_run_id", parent_run_id)
         try:
-            from longrun.core.server import publish as _publish
-            _publish("subagent.start", subagent_id=sid, parent=parent_run_id,
-                     goal=goal, max_steps=max_steps, model=model)
+            if on_event is not None:
+                on_event(kind, **data)
+            else:
+                from longrun.core.server import publish as _publish
+                _publish(kind, **data)
         except Exception:
             pass
+
+    def _run():
+        _tagged("subagent.start", parent=parent_run_id,
+                goal=goal, max_steps=max_steps, model=model)
         # JAG-431r4b: a crash in the child run used to kill this thread SILENTLY —
         # `done` was never set, the parent blocked for the full SUBAGENT_WAIT and
         # reported a bogus "subagent timeout". Always complete the handshake.
         try:
             result = api_v02.agent_run_v2(
-                goal, max_steps, model, on_event=on_event, run_id=st.id,
+                goal, max_steps, model, on_event=_tagged, run_id=st.id,
                 fallbacks=fallbacks, session=session)
             entry["result"] = result
             status_txt = result.get("status")
@@ -687,12 +710,8 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 "authority": authority["decision"], "chain": st.delegation["chain"],
             })
             entry["done"].set()
-        try:
-            from longrun.core.server import publish as _publish
-            _publish("subagent.done", subagent_id=sid, parent=parent_run_id,
-                     goal=goal, status=status_txt, steps=steps_n)
-        except Exception:
-            pass
+        _tagged("subagent.done", parent=parent_run_id, goal=goal,
+                status=status_txt, steps=steps_n)
 
     threading.Thread(target=_run, daemon=True, name="subagent-%s" % sid).start()
     _publish_event(parent_run_id, "subagent.spawned",

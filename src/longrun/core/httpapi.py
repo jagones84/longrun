@@ -898,6 +898,11 @@ def chat_stream_gen(sess, message, model, mark=None, autonomous=False, jid=None,
 _ATTACH_KINDS = (
     "chat.run", "chat.delta", "chat.done", "chat.user", "chat.final",
     "harness.inject", "harness.drop", "tool.call", "tool.result", "tool.output", "approval.request",
+    # 2026-12-06: a subagent's own activity is rendered NESTED under the card that
+    # spawned it (prose + tool calls + done); a reconnect must replay it like any
+    # other render frame instead of showing an empty "working…" card.
+    "agent.thought", "agent.think", "agent.finish",
+    "subagent.start", "subagent.done",
     "graph.node.added", "graph.node.updated",
     "plan.incomplete", "plan.continuing", "plan.stopped", "hitl.request",
     "verify.run", "run.metrics", "bestofn.chosen", "improve.proposal", "cost.usage",

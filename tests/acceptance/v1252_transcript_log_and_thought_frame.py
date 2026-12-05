@@ -74,8 +74,11 @@ check("B1 one builder puts the verb in text and the file name in `.tc-file`",
 check("B2 the file tools return verb + file (the verb is not part of the label)",
       'verb: "Read", file:' in HTML and 'verb: "Wrote", file:' in HTML
       and 'verb: "Edited", file:' in HTML)
-check("B3 BOTH renderers (new card and live update) use the same builder",
-      HTML.count("_toolNameHTML(") == 3, HTML.count("_toolNameHTML("))
+# 2026-12-06: `_subTrace` (a refreshed subagent's activity, rebuilt from its run
+# trace) is a THIRD surface that renders through the SAME builder — one label
+# format, never a second vocabulary for a child row.
+check("B3 every renderer (new card, live update, child trace) uses the same builder",
+      HTML.count("_toolNameHTML(") == 4, HTML.count("_toolNameHTML("))
 check("B4 `.tc-name` is never italic — the italic rule is `.tc-file` only",
       ".toolcard .tc-file { font-style: italic; font-size: 11.5px; }" in HTML
       and ".tc-name { font-style: italic" not in HTML)
