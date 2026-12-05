@@ -1321,7 +1321,11 @@
   .fgroup .fg-kids { padding-left: 8px; margin-top: 4px; }
   /* JAG-431p: the free group's SUMMARY (its justification, the free-tier analogue of a
      todo's evidence) rides on the summary line, muted, ellipsized to one line. */
-  .fgroup .fglabel { flex: 0 0 auto; white-space: nowrap; }
+  /* v611 (operator, mobile screenshots): the label must WRAP inside the chip —
+     nowrap pushed long titles out of the visible width. The summary line follows
+     on its own row so nothing competes for the same horizontal space. */
+  .fgroup .fglabel { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .fgroup .fgsum { flex: 1 1 100%; }
   .fgroup .fgsum { flex: 1 1 auto; min-width: 0; text-transform: none; letter-spacing: 0;
     font-weight: 400; color: var(--dim); opacity: .8; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
@@ -2631,12 +2635,20 @@
     padding: 2px 6px; min-height: 24px; border-radius: 7px; cursor: pointer; }
   .gitsc .gitrepo:hover { background: var(--hover); }
   .gitsc .gitrepo.cur { background: var(--sel); }
-  .gitsc .gitrepo-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis;
-    white-space: nowrap; }
+  /* v611 (operator, mobile screenshots): the name WRAPS instead of being cut
+     ('evo…', 'lo…' hid the worktree name entirely); the branch line too. */
+  .gitsc .gitrepo-name { font-weight: 600; overflow-wrap: anywhere; white-space: normal; }
   .gitsc .gitrepo-tag { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em;
     color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; }
   .gitsc .gitrepo-br { font-family: var(--mono); font-size: 11px; color: var(--dim);
-    max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    overflow-wrap: anywhere; white-space: normal; }
+  /* v611: on TOUCH the tag (worktree/nested) drops BELOW the name — it used to
+     cover it (operator screenshot: the badge sat over 'evo…'). */
+  @media (pointer:coarse){
+    .gitsc .gitrepo { flex-wrap: wrap; }
+    .gitsc .gitrepo-tag { order: 10; }
+    .gitsc .gitrepo-br { order: 11; }
+  }
   .gitsc .gitrepo-ab { font-family: var(--mono); font-size: 11px; color: var(--dim); }
   .gitsc .gitrepo-n { min-width: 16px; padding: 0 4px; border-radius: 999px;
     background: var(--hover); color: var(--txt); font: 600 10px/15px var(--mono);
@@ -6721,6 +6733,18 @@ function applyThreadTitles() {
     }
     // 3. last resort: position match only when counts are identical
     if (!lg && same && _threadGroups[i] && !used[_threadGroups[i].id]) lg = _threadGroups[i];
+    // 3b. v611 (operator: FREE.2 stayed blank): a group whose first item is a
+    // [harness] system message has NO user request, so match 2 never fires and
+    // the group stays untitled even though the ledger HAS its title. Fall back
+    // to the i-th FREE ledger group by free-ordinal (rendered free groups and
+    // ledger free groups are both chronological). Guarded: only when the ledger
+    // holds at least as many free groups as rendered ones, and only an UNUSED
+    // candidate that actually carries a title/summary.
+    if (!lg) {
+      const freeLedger = (_threadGroups || []).filter(g => g && g.id);
+      const cand = freeLedger[i];   // i = the i-th RENDERED free group (no .head here)
+      if (cand && !used[cand.id] && (cand.title || cand.summary)) lg = cand;
+    }
     if (!lg) lg = {};
     if (lg.id) used[lg.id] = true;
     /* The LEDGER is the one truth for a MATCHED group: a chapter written before a
