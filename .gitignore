@@ -53,6 +53,12 @@ src/Matrix/
 # of the repo; official scripts live at the repo root or under scripts/).
 trash/
 
+# One-off experiment patches: the evolution loop writes `.patch_<name>.py` to apply
+# and probe a SINGLE change (a sed-like edit of one test or one file). They are
+# scratch, never source — `8542c960` tracked three of them by accident. Anchored at
+# the root on purpose, so a nested `.patch_*.py` that IS a fixture stays trackable.
+/.patch_*.py
+
 # Agent-produced audit/test deliverables (`reports/…`) are the output of ONE run,
 # exactly like `trash/` — never a shipped artifact. `88f774c` tracked four such
 # files by accident; v787 removed them from the index and they stay on disk only
