@@ -103,11 +103,30 @@ def voice_status():
     return {"stt": stt, "tts": tts}
 
 
-def voice_stt(wav_path):
+def _detect_lang():
+    """The language to hand whisper when the caller does not say.
+
+    2026-12-05: pinned HERE rather than left to whisper's own auto-detect, which on a
+    short utterance defaults to English and returns English-ish text for Italian
+    speech. LONGRUN_STT_LANG is the operator's standing choice; without it we return
+    "" and whisper auto-detects, which is right on long audio.
+    """
+    return os.environ.get("LONGRUN_STT_LANG", "").strip()
+
+
+def voice_stt(wav_path, language=""):
     """Transcribe a wav with the configured whisper CLI (openai-whisper or
-    whisper.cpp style, auto-detected). Returns {text} or {error}."""
+    whisper.cpp style, auto-detected). Returns {text} or {error}.
+
+    2026-12-05 (operator): "se parlo inglese usa l'inglese, se parlo italiano
+    l'italiano". whisper must be TOLD a language on short utterances: with no
+    `--language` it auto-detects and, on a 2-second phrase, usually falls back to
+    English. So the caller may pass an explicit code, and when it does not, the
+    language is detected here and passed explicitly anyway.
+    """
     if not wav_path or not os.path.isfile(wav_path):
         return {"error": "wav path required"}
+    lang = (language or "").strip() or _detect_lang()
     bin_path = resolve_bin()
     model = resolve_model()
     if not model:
@@ -117,10 +136,11 @@ def voice_stt(wav_path):
     try:
         if _whisper_style(bin_path) == "openai":
             with tempfile.TemporaryDirectory() as outdir:
-                out = sp.run([bin_path, "--model", model,
-                              "--output_format", "txt", "--output_dir", outdir,
-                              wav_path],
-                             capture_output=True, text=True, timeout=300)
+                cmd = [bin_path, "--model", model,
+                       "--output_format", "txt", "--output_dir", outdir, wav_path]
+                if lang:
+                    cmd[1:1] = ["--language", lang]
+                out = sp.run(cmd, capture_output=True, text=True, timeout=300)
                 stem = os.path.splitext(os.path.basename(wav_path))[0] + ".txt"
                 txt = os.path.join(outdir, stem)
                 if os.path.isfile(txt):
@@ -129,8 +149,11 @@ def voice_stt(wav_path):
                 else:
                     text = (out.stdout or "").strip()
         else:
-            out = sp.run([WHISPER_BIN, "-m", WHISPER_MODEL, "-nt", "-f", wav_path],
-                         capture_output=True, text=True, timeout=120)
+            cmd = [bin_path, "-m", resolve_model(), "-nt"]
+            if lang:
+                cmd += ["-l", lang]
+            cmd += ["-f", wav_path]
+            out = sp.run(cmd, capture_output=True, text=True, timeout=120)
             text = out.stdout.strip()
         publish("voice.stt", chars=len(text))
         return {"text": text}
