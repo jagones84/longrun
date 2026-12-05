@@ -12,7 +12,7 @@ and agent-to-agent messaging. They must not each invent their own rule:
                    other gate, including `approvals.mode=full`
   * TWO readers    `tool_action` (v2 loop: subagents, session jobs) reads
                    `RunState.tool_allow`; `gated_call` (chat + jobs + REST) reads
-                   `api_v02._session_scope(session)` — the assignee agent's role
+                   `api_v02.session_scope(session)` — the assignee agent's role
   * ONE writer     `subagent.merge_roles` for both settings writers and the
                    Subagents panel, so an edit never deletes a scope it does not
                    render.
@@ -133,10 +133,10 @@ _reg = AGENTS.REGISTRY.designate("sess_v672_researcher", name="V672 Researcher",
 check("D0 the agent registry really carries the role",
       _reg.get("ok") and (AGENTS.REGISTRY.get("sess_v672_researcher") or {}).get("role")
       == "researcher", _reg)
-_allow, _role = API._session_scope("sess_v672_researcher")
+_allow, _role = API.session_scope("sess_v672_researcher")
 check("D1 the session scope resolves to the assignee agent's role",
       _allow == _rs and _role == "researcher", (_allow, _role))
-check("D2 an ordinary session has no scope", API._session_scope("sess_unregistered")
+check("D2 an ordinary session has no scope", API.session_scope("sess_unregistered")
       == (None, None))
 _res = API.gated_call("fs.write", {"path": "v672-gated.txt", "content": "x"},
                       run_id="sess_v672_researcher")

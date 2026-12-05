@@ -75,7 +75,7 @@ def _default_llm(prompt, model, timeout=30):
             url = rllm.ROUTER_BASE.rstrip("/") + "/v1/chat/completions"
             headers = {"Content-Type": "application/json"}
         else:
-            url, headers, mid = rllm._chat_endpoint(ref)
+            url, headers, mid = rllm.chat_endpoint(ref)
 
     body = json.dumps({
         "model": mid,

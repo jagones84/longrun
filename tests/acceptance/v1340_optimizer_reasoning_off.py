@@ -6,7 +6,7 @@ Topic: the integration audit's live finding — recent optimizer runs ended
 content)"`. A reasoning model handed the huge registry prompt spends the whole budget
 thinking and returns empty; raising the budget was measured not to help (round 77:
 1024 then 8192, both empty). The fix asks the provider to disable thinking through the
-harness's ONE reasoning authority (`rllm._reasoning_fields`), and retries once without
+harness's ONE reasoning authority (`rllm.reasoning_fields`), and retries once without
 the hint if the provider refuses it.
 
 What this pins (all against a FAKE provider — no network, no model):

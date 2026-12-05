@@ -63,9 +63,9 @@ IDX = _read("webui/index.html")
 
 # ---- 1. the abort primitive ---------------------------------------------------
 steering.push_abort("s1")
-check("1a push_abort flags the session", steering._is_aborted("s1") is True)
+check("1a push_abort flags the session", steering.is_aborted("s1") is True)
 steering.clear_abort("s1")
-check("1b clear_abort drops the flag", steering._is_aborted("s1") is False)
+check("1b clear_abort drops the flag", steering.is_aborted("s1") is False)
 
 # ---- 2. the clear moved to TURN START (not after the planner) -----------------
 co = _fn(AG, "def chat_once(")
@@ -78,7 +78,7 @@ check("2c the sync /api/chat turn clears it at turn start too",
 check("2d the in-process MCP chat clears it at turn start",
       'clear_abort(sess["id"])' in V02)
 check("2e the planner call is abortable (a Stop kills it, not waits for it)",
-      'cancel=(lambda: _is_aborted(sess["id"]) or (' in HTTP
+      'cancel=(lambda: is_aborted(sess["id"]) or (' in HTTP
       and "_goal_mode and _goal_started is not None" in HTTP
       and "time.time() - _goal_started >= _goal_wall_secs" in HTTP)
 
@@ -86,7 +86,7 @@ check("2e the planner call is abortable (a Stop kills it, not waits for it)",
 check("3a /api/chat/abort supports all=true over the ACTIVE registry",
       'if body.get("all") or qs.get("all"):' in HTTP and "for _s in sids:" in HTTP)
 check("3b it aborts every registered session id",
-      "sids = list(_ACTIVE_CHAT.keys())" in HTTP)
+      "sids = list(events.active_sessions())" in HTTP)
 # 2026-12-05 (operator: "architect si è interrotto bruscamente … non deve fermarsi"):
 # sending `all` on EVERY press made the button a guillotine — a Stop meant for the
 # session on screen killed turns in other sessions too (measured event `chat.abort

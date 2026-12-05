@@ -40,7 +40,7 @@ PAT = ["fs.read", "fs.write", "shell.exec"]
 # test is about the outcome rule, not about which tool names exist, and a
 # hardcoded name an environment does not know silently shrinks the fixture to one
 # pattern (it did, on the first battery run).
-OTHER = sorted(t for t in SE._known_tools() if t not in PAT)[:3]
+OTHER = sorted(t for t in SE.known_tools() if t not in PAT)[:3]
 HIST = os.path.join(TMP, "sequences.json")
 DRAFTS = os.path.join(TMP, "drafts")
 results = []

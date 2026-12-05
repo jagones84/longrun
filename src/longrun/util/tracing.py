@@ -14,7 +14,7 @@ import time
 import uuid
 
 from longrun.model import otel_tracing
-from longrun.core.events import _db_lock, db
+from longrun.core.events import db_lock, db
 from longrun.util import paths as _paths
 
 # Token pricing per 1M tokens (input, output) for known local model families.
@@ -41,6 +41,42 @@ _REAL_PROMPT_TOKENS = {}
 # `timings.cache_n` (llama.cpp native). This is the number that proves the prompt
 # ordering (static-first / dynamic-last) actually pays off: cached/prompt = hit %.
 _REAL_CACHED_TOKENS = {}
+
+
+def set_real_tokens(sid, prompt=None, cached=None):
+    """Record the router's REAL prompt/cached token counts for `sid`.
+
+    The ONE public write path for the per-session real-token registers, so no
+    other module reaches into `_REAL_PROMPT_TOKENS` / `_REAL_CACHED_TOKENS`
+    directly (design decoupling: encapsulation of shared process state). Either
+    argument may be omitted; a blank `sid` is ignored.
+    """
+    if not sid:
+        return
+    if prompt is not None:
+        _REAL_PROMPT_TOKENS[sid] = int(prompt)
+    if cached is not None:
+        _REAL_CACHED_TOKENS[sid] = int(cached)
+
+
+def real_prompt_tokens(sid):
+    """The router's REAL prompt-token count for `sid`, or None when unknown."""
+    return _REAL_PROMPT_TOKENS.get(sid) if sid else None
+
+
+def real_cached_tokens(sid):
+    """How many of `sid`'s prompt tokens were a provider PREFIX-cache hit (0 if none)."""
+    return int(_REAL_CACHED_TOKENS.get(sid) or 0) if sid else 0
+
+
+def forget_real_tokens(sid=None):
+    """Drop the real-token registers: one session's, or every session's (`sid=None`)."""
+    if sid is None:
+        _REAL_PROMPT_TOKENS.clear()
+        _REAL_CACHED_TOKENS.clear()
+        return
+    _REAL_PROMPT_TOKENS.pop(sid, None)
+    _REAL_CACHED_TOKENS.pop(sid, None)
 
 
 # ------------------------------------------------------------- manifest (R1) --
@@ -217,7 +253,7 @@ class RunTrace:
         # R1: the conditions of this run, written before the first call.
         self.manifest = build_manifest(kind, model=model, run_id=self.id)
         write_manifest(self.id, self.manifest)
-        with _db_lock:
+        with db_lock:
             db().execute(
                 "INSERT INTO runs(id, kind, goal, model, ts) VALUES(?,?,?,?,?)",
                 (self.id, kind, self.goal, model, self.ts))
@@ -308,7 +344,7 @@ class RunTrace:
             otel_spans = otel_tracing.take_spans(self.id)
             if otel_spans:
                 spans = otel_spans
-        with _db_lock:
+        with db_lock:
             db().execute(
                 "UPDATE runs SET tokens_in=?, tokens_out=?, cost_usd=?, status=?, model=?, spans=? WHERE id=?",
                 # B-3: an unknown price is NULL — never a crash and never a fake 0.
@@ -328,7 +364,7 @@ class RunTrace:
 
 
 def get_run_trace(run_id):
-    with _db_lock:
+    with db_lock:
         row = db().execute(
             "SELECT id, kind, goal, model, ts, tokens_in, tokens_out, cost_usd, status, spans, error"
             " FROM runs WHERE id=?", (run_id,)).fetchone()
@@ -346,7 +382,7 @@ def get_run_trace(run_id):
 
 
 def runs_summary(limit=50):
-    with _db_lock:
+    with db_lock:
         rows = db().execute(
             "SELECT id, kind, goal, model, ts, tokens_in, tokens_out, cost_usd, status, error"
             " FROM runs ORDER BY ts DESC LIMIT ?", (limit,)).fetchall()
@@ -378,7 +414,7 @@ def reconcile_orphans(before=None, status="interrupted"):
     """
     cut = time.time() if before is None else float(before)
     try:
-        with _db_lock:
+        with db_lock:
             rows = db().execute(
                 "SELECT id FROM runs WHERE status='running' AND ts < ?",
                 (cut,)).fetchall()
@@ -403,7 +439,7 @@ def run_ids_for_session(session, limit=500):
     if not sid:
         return []
     try:
-        with _db_lock:
+        with db_lock:
             rows = db().execute(
                 "SELECT data FROM events WHERE kind='chat.run'"
                 " ORDER BY rowid DESC LIMIT ?", (int(limit),)).fetchall()
@@ -435,7 +471,7 @@ def mark_resumed(sessions, status="resumed", note="continued by the [Harness res
     try:
         for sid in sessions or []:
             for rid in run_ids_for_session(sid):
-                with _db_lock:
+                with db_lock:
                     row = db().execute(
                         "SELECT status, spans FROM runs WHERE id=?", (rid,)).fetchone()
                     if not row or str(row[0]) != "interrupted":

@@ -7,7 +7,7 @@ Two WebUI-freeze fixes, both deterministic to test:
   action inside the tool envelope (`{"action":"tool","tool":"update_todos",...}`)
   or emits the bare payload with no `action`. The harness then looped on
   "not a valid tool call" (~40-72 events/s) and the page LOOKED frozen.
-  `_normalize_action` maps those back to the intended action.
+  `normalize_action` maps those back to the intended action.
 
 * JAG-265: `ThinkCoalescer` coalesces per-token chain-of-thought deltas into one
   bounded, time-throttled flush so a fast reasoning model cannot flood the SSE
@@ -40,7 +40,8 @@ def check(name, ok, detail=""):
 
 
 # --------------------------------------------------------------- JAG-264 ----
-n = s._normalize_action
+from longrun.agent import agent as _agent  # noqa: E402
+n = _agent.normalize_action
 
 check("None passes through", n(None) is None)
 check("a non-dict passes through", n("plain text") == "plain text")

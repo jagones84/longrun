@@ -117,19 +117,19 @@ write_local([
     {"id": "skill/tampered", "kind": "skill", "name": "tampered", "title": "Tampered",
      "sha256": "d" * 64, "source": {"type": "https", "url": "https://h.test/t.zip"}},
 ])
-market._config()["allow_hosts"] = ["h.test"]           # the only concession: the host
-_orig_fetch = market._fetch
-market._fetch = lambda url, cfg, limit: (b"not-the-hashed-bytes", "")
+market.config()["allow_hosts"] = ["h.test"]           # the only concession: the host
+_orig_fetch = market.fetch
+market.fetch = lambda url, cfg, limit: (b"not-the-hashed-bytes", "")
 try:
     res = market.install("skill/tampered")
 finally:
-    market._fetch = _orig_fetch
+    market.fetch = _orig_fetch
 check("F1 a digest mismatch is refused by name",
       res.get("ok") is False and "digest mismatch" in res.get("error", ""), res.get("error"))
 check("F2 the mismatch names expected and actual digests",
       res.get("error", "").count("d" * 64) == 1 and "got" in res.get("error", ""))
 check("F3 nothing was installed and no record was written",
-      not os.path.isdir(os.path.join(skills._local_dir(), "tampered"))
+      not os.path.isdir(os.path.join(skills.local_dir(), "tampered"))
       and market.installed()["count"] == 0)
 
 # ── G: a good install records; audit reports drift ───────────────────────────
@@ -151,12 +151,12 @@ write_local([
      "sha256": hashlib.sha256(good).hexdigest(),
      "source": {"type": "https", "url": "https://h.test/good.zip"}},
 ])
-market._config()["allow_hosts"] = ["h.test"]
-market._fetch = lambda url, cfg, limit: (good, "")
+market.config()["allow_hosts"] = ["h.test"]
+market.fetch = lambda url, cfg, limit: (good, "")
 try:
     res = market.install("skill/good")
 finally:
-    market._fetch = _orig_fetch
+    market.fetch = _orig_fetch
 check("G1 a verified skill installs", res.get("ok") is True, res)
 check("G2 the installed record carries id, digest and source",
       market.installed()["count"] == 1
@@ -165,7 +165,7 @@ rows = market.audit()["rows"]
 check("G3 audit reports the skill's owner", rows and rows[0]["owner"] == "memory.skills", rows)
 check("G4 forgetting the record leaves the files alone",
       market.forget("skill/good")["ok"] is True and market.installed()["count"] == 0
-      and os.path.isdir(os.path.join(skills._local_dir(), "good")))
+      and os.path.isdir(os.path.join(skills.local_dir(), "good")))
 
 print("\n---\nv1018: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

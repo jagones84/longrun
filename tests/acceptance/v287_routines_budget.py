@@ -49,7 +49,7 @@ from longrun.orchestrate import routines  # noqa: E402
 from longrun.orchestrate import orchestration  # noqa: E402
 
 calls = []
-routines._run_agent = lambda sid, goal, model=None: calls.append((sid, goal)) or "ok"
+routines.run_agent = lambda sid, goal, model=None: calls.append((sid, goal)) or "ok"
 
 reg = agents.REGISTRY
 # 2026-11-08: A1 is RESERVED for the harness supervisor; read the minted ids.

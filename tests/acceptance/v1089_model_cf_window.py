@@ -86,11 +86,11 @@ TARGET = len(STORED) - 2      # the last observation, followed by the action
 
 class FakeSrv:
     @staticmethod
-    def _system_prompt(sess, tool_ctx, model=None):
+    def chat_system_prompt(sess, tool_ctx, model=None):
         return "SYS"
 
     @staticmethod
-    def _tool_context():
+    def chat_tool_context():
         return {}
 
 
@@ -104,9 +104,9 @@ def fake_stream(msgs, model, on_delta, **kw):
 
 old = patch(api_v02, _session_ws=lambda sid: ("/tmp", SESS),
             _publish=lambda *a, **k: None)
-old2 = patch(S_MOD, _system_prompt=FakeSrv._system_prompt,
-             _tool_context=FakeSrv._tool_context)
-old3 = patch(A_MOD, _router_stream=fake_stream)
+old2 = patch(S_MOD, chat_system_prompt=FakeSrv.chat_system_prompt,
+             chat_tool_context=FakeSrv.chat_tool_context)
+old3 = patch(A_MOD, router_stream=fake_stream)
 old4 = patch(R, context_budget=lambda alias=None: 2000)  # ~8000 chars
 try:
     out = api_v02.model_counterfactual_run("s1", TARGET, {"content": "other"})

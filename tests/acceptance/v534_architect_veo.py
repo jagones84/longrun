@@ -18,7 +18,7 @@ Locks:
      - granting `allow_architect` on a session unlocks it ONLY when the tool
        is also enabled in the global registry (dual-permission).
   C  Teamorg lifecycle (`agent.*` / `team.*`):
-     - `team.create` picks a semantic icon+colour from `teams._PALETTE` via
+     - `team.create` picks a semantic icon+colour from `teams.PALETTE` via
        `architect.choose_team_symbol` (e.g. Security -> 🚨, AI/ML -> 🧠,
        Finance -> 💰) while explicit symbol still wins;
      - `agent.create` + `agent.update` + `agent.prompt_set` + `team.member_add`

@@ -80,7 +80,7 @@ _jobs = []
 
 
 def _spy_run(session_id, aim, model=None, plan_only=False):
-    """Stand in for `routines._run_agent`: record the call, never spend a turn."""
+    """Stand in for `routines.run_agent`: record the call, never spend a turn."""
     _turns.append({"sid": session_id, "text": aim, "plan_only": plan_only})
     _turn_evt.set()
     return "RECOMMENDATION: no action needed."
@@ -91,7 +91,7 @@ def _spy_create(goal, coordinator=None, agents=None, deps=None, mode="coordinato
     return {"ok": True, "job": {"id": "J-test"}}
 
 
-routines_mod._run_agent = _spy_run
+routines_mod.run_agent = _spy_run
 jobs_mod.JOBS.create = _spy_create
 jobs_mod.JOBS.dispatch = lambda jid: {"ok": True}
 
@@ -168,7 +168,7 @@ check("S1 the mode tuple names triage",
 check("S2 the advisory constraint is in the shipped brief", "ADVISORY mode" in _wt)
 _rt = _src("src", "longrun", "orchestrate", "routines.py")
 check("S3 the adapter forwards plan_only to the one turn path",
-      "def _run_agent(session_id, aim, model=None, plan_only=False)" in _rt
+      "def run_agent(session_id, aim, model=None, plan_only=False)" in _rt
       and "plan_only=plan_only" in _rt)
 
 print("\n%d/%d checks passed" % (sum(RESULTS), len(RESULTS)))

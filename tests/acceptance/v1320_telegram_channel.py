@@ -787,7 +787,7 @@ channel._client = None
 # keyboard has no text box, so 🔎 Search replies ForceReply: the next message that
 # REPLIES to it is the keyword (never an agent turn). A skill's ▶️ Use asks for the
 # request the same way and runs `/<skill> <request>` — a real turn with the skill
-# ACTIVATED by `agent._apply_skill_slash`.
+# ACTIVATED by `agent.apply_skill_slash`.
 channel._all_skills = lambda: list(_FAKE_SKILLS)
 channel._client = FakeClient()
 _doc = binding.load()

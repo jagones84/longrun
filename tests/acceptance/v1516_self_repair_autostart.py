@@ -236,7 +236,7 @@ try:
     with open(os.path.join(STATE, "failed.json"), "w", encoding="utf-8") as fh:
         json.dump(REC, fh)
     sr.save_state({"attempts": 2, "last_ts": time.time(), "tag": REC["tag"]})
-    evo._state_dir = lambda: STATE
+    evo.state_dir = lambda: STATE
     block = evo.boot_failure_block()
     check("D1 the report says the harness will not retry (operator needed)",
           "Automatic self-repair" in block and "will NOT retry" in block, block[-260:])

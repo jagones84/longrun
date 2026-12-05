@@ -182,16 +182,16 @@ class _FakeGate:
 
 
 _orig_persist = A.persist_tool_card
-_orig_ws = A._chat_workspace
+_orig_ws = A.chat_workspace
 A.persist_tool_card = lambda *a, **k: None
-A._chat_workspace = lambda sess: None
+A.chat_workspace = lambda sess: None
 ev_m = []
 A._apply_chat_batch({"id": "v1153m"},
                     {"action": "batch", "calls": [{"tool": "fs.read",
                                                    "args": {"path": "a"}}]},
                     lambda k, **d: ev_m.append((k, d)), _FakeGate())
 A.persist_tool_card = _orig_persist
-A._chat_workspace = _orig_ws
+A.chat_workspace = _orig_ws
 res_m = [d for k, d in ev_m if k == "tool.result"]
 check("M1 the batch lane keeps the approval id on its one result",
       len(res_m) == 1 and res_m[0].get("approval") == "abc123", res_m)

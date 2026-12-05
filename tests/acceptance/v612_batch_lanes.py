@@ -26,12 +26,12 @@ def check(name, ok, detail=""):
 from longrun.core import server as _srv  # noqa: E402,F401 — import first: agent<->server cycle
 from longrun.agent import agent as A  # noqa: E402
 
-check("T1 _batch_items reads every envelope key, drops non-dicts",
-      A._batch_items({"action": "batch", "calls": [{"action": "x"}, 42, "s"]}) == [{"action": "x"}]
-      and A._batch_items({"tool_calls": [{"action": "y"}]}) == [{"action": "y"}]
-      and A._batch_items({"batch": [{"action": "z"}]}) == [{"action": "z"}]
-      and A._batch_items({"parallel": [{"action": "w"}]}) == [{"action": "w"}]
-      and A._batch_items("nope") == [] and A._batch_items({}) == [], "")
+check("T1 batch_items reads every envelope key, drops non-dicts",
+      A.batch_items({"action": "batch", "calls": [{"action": "x"}, 42, "s"]}) == [{"action": "x"}]
+      and A.batch_items({"tool_calls": [{"action": "y"}]}) == [{"action": "y"}]
+      and A.batch_items({"batch": [{"action": "z"}]}) == [{"action": "z"}]
+      and A.batch_items({"parallel": [{"action": "w"}]}) == [{"action": "w"}]
+      and A.batch_items("nope") == [] and A.batch_items({}) == [], "")
 
 check("T2 exact dispatch recognised",
       A._is_dispatch_item({"action": "dispatch", "agent": "A5", "goal": "do it"}), "")

@@ -48,7 +48,7 @@ STATE_NAME = "repair_state.json"
 def _state_path():
     """Beside the watchdog's record — ONE state directory (`LONGRUN_WD_STATE`)."""
     from longrun.core import evolution
-    return os.path.join(evolution._state_dir(), STATE_NAME)
+    return os.path.join(evolution.state_dir(), STATE_NAME)
 
 
 def load_state():
@@ -191,7 +191,7 @@ def _launch(record, text, attempt=1, chat=None):
     from longrun.memory.stores import get_or_create_session
     sess = get_or_create_session(None, "Self-Repair %s a%d"
                                  % (str(record.get("tag"))[-17:], attempt),
-                                 evolution._repo_root())
+                                 evolution.repo_root())
     from longrun.core.events import publish
     publish("evo.self_repair.turn", session=sess["id"], tag=record.get("tag"),
             attempt=attempt)

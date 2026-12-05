@@ -13,7 +13,7 @@ Root cause (two fields, two writers, zero sync):
 Chosen policy (user): ALWAYS UNIFY — one model per entity.
 
 Locked here:
-  * `server._set_session_model` is the single writer: it updates the session AND,
+  * `server.set_session_model` is the single writer: it updates the session AND,
     when the session is an agent, the agent (so both surfaces agree);
   * clearing ("") clears BOTH; a non-agent session is written without creating an
     agent;
@@ -75,19 +75,19 @@ def agent_model(sid):
 mk_session("t1")
 REG.designate("t1", name="T1", role="orchestrator")
 check("a fresh agent carries no model", agent_model("t1") in (None, ""))
-server._set_session_model("t1", "deepseek:deepseek-reasoner")
-check("_set_session_model writes the session model",
+server.set_session_model("t1", "deepseek:deepseek-reasoner")
+check("set_session_model writes the session model",
       sess_model("t1") == "deepseek:deepseek-reasoner")
-check("_set_session_model writes the agent model too",
+check("set_session_model writes the agent model too",
       agent_model("t1") == "deepseek:deepseek-reasoner")
 
-server._set_session_model("t1", "")
+server.set_session_model("t1", "")
 check("clearing clears the session model", sess_model("t1") == "")
 check("clearing clears the agent model too", agent_model("t1") is None)
 
 # --- a non-agent session is written, but no agent is invented -------------------
 mk_session("t2")
-server._set_session_model("t2", "win:nex-n2.5-mini-uncensored-iq4xs")
+server.set_session_model("t2", "win:nex-n2.5-mini-uncensored-iq4xs")
 check("a non-agent session still gets its model",
       sess_model("t2") == "win:nex-n2.5-mini-uncensored-iq4xs")
 check("it does not create an agent", REG.get("t2") is None)
@@ -121,16 +121,16 @@ check("reconcile is idempotent (a second run fixes nothing)",
 
 # ------------------------------------------------------------------ source locks
 s = read("src", "longrun", "core/server.py") + read("src", "longrun", "core/httpapi.py")
-check("the single writer exists", "def _set_session_model(sid, model):" in read("src", "longrun", "memory/stores.py"))
+check("the single writer exists", "def set_session_model(sid, model):" in read("src", "longrun", "memory/stores.py"))
 check("the startup reconcile exists", "def reconcile_agent_models():" in read("src", "longrun", "memory/stores.py"))
 check("the session-model endpoint uses the single writer",
-      'ref = _set_session_model(sid, body.get("model"))' in s)
+      'ref = set_session_model(sid, body.get("model"))' in s)
 check("startup runs the reconcile",
       "# JAG-309: agent model == its session's model" in s)
 
 o = read("src", "longrun", "orchestrate/orchestration.py")
 check("the Orbit designate path syncs the session model",
-      'srv._set_session_model(sid, data.get("model") or "")' in o)
+      'srv.set_session_model(sid, data.get("model") or "")' in o)
 
 a = read("src", "longrun", "agent/agents.py")
 check("designate can store AND clear a model",

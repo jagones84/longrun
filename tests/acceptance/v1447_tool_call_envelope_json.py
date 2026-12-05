@@ -42,7 +42,7 @@ def check(name, ok, detail=""):
 READ = ('\n\n<tool_call>\n'
         '{"action":"tool","tool":"fs.read","args":{"path":"hello.txt"}}\n'
         '</tool_call>')
-act = agent._extract_action(READ)
+act = agent.extract_action(READ)
 check("A1 the envelope resolves to a tool action",
       isinstance(act, dict) and act.get("action") == "tool", act)
 check("A2 the tool name is read", (act or {}).get("tool") == "fs.read", act)
@@ -50,11 +50,11 @@ check("A3 the args are decoded, not left as text",
       isinstance((act or {}).get("args"), dict)
       and (act or {}).get("args", {}).get("path") == "hello.txt", act)
 check("A4 the envelope is machine text, never chat prose",
-      agent._looks_like_json_action(READ) is True)
+      agent.looks_like_json_action(READ) is True)
 
 # A harness action keeps its payload.
 TODO = '<tool_call>{"action":"todo.update","id":"n3","status":"done"}</tool_call>'
-act2 = agent._extract_action(TODO)
+act2 = agent.extract_action(TODO)
 check("A5 a harness action in the envelope keeps its payload",
       isinstance(act2, dict) and act2.get("action") == "todo.update"
       and act2.get("status") == "done", act2)
@@ -62,30 +62,30 @@ check("A5 a harness action in the envelope keeps its payload",
 # Prose then the envelope still yields the call.
 PROSE = 'Let me read the file.\n' + READ.strip()
 check("A6 prose + envelope still parses the call",
-      (agent._extract_action(PROSE) or {}).get("tool") == "fs.read",
-      agent._extract_action(PROSE))
+      (agent.extract_action(PROSE) or {}).get("tool") == "fs.read",
+      agent.extract_action(PROSE))
 
 # An empty envelope is not an action, and ordinary prose never matches.
 check("A7 an empty envelope is not an action",
-      agent._extract_action("<tool_call></tool_call>") is None)
+      agent.extract_action("<tool_call></tool_call>") is None)
 check("A8 ordinary prose does not match",
-      agent._extract_action("Sure, here is the answer.") is None
-      and agent._looks_like_json_action("Sure, here is the answer.") is False)
+      agent.extract_action("Sure, here is the answer.") is None
+      and agent.looks_like_json_action("Sure, here is the answer.") is False)
 
 # No regression: the `<arg_key>/<arg_value>` dialect (v751) still parses.
 ARGKV = ('<tool_call>action</arg_key><arg_value>tool</arg_value>'
          '<arg_key>tool</arg_key><arg_value>fs.read</arg_value>'
          '<arg_key>args</arg_key><arg_value>{"path": "x.py"}</arg_value></tool_call>')
 check("A9 the arg_key dialect still parses (no regression)",
-      (agent._extract_action(ARGKV) or {}).get("tool") == "fs.read",
-      agent._extract_action(ARGKV))
+      (agent.extract_action(ARGKV) or {}).get("tool") == "fs.read",
+      agent.extract_action(ARGKV))
 
 # No regression: the `<function=>` Hermes form still parses.
 HERMES = ('<tool_call><function=fs.read>'
           '<parameter=path>y.py</parameter></function></tool_call>')
 check("A10 the <function=> form still parses (no regression)",
-      (agent._extract_action(HERMES) or {}).get("tool") == "fs.read",
-      agent._extract_action(HERMES))
+      (agent.extract_action(HERMES) or {}).get("tool") == "fs.read",
+      agent.extract_action(HERMES))
 
 print("%d/%d checks" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

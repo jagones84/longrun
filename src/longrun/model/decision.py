@@ -127,8 +127,8 @@ class HeuristicDecision:
                 return Verdict()
             spec = registry.tool_spec(tool) or {}
             # Round 100: the deny judges the raw subject, like `classify`.
-            subject = registry._subject(tool, args)
-            hit = registry._match(spec.get("deny") or [], subject)
+            subject = registry.tool_subject(tool, args)
+            hit = registry.match_patterns(spec.get("deny") or [], subject)
             if hit:
                 return Verdict(ok=False, reason="%s matches the hard-deny pattern %r" % (tool, hit))
         except Exception:  # noqa: BLE001 — fail OPEN

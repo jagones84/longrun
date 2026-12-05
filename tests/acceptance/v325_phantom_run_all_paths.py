@@ -34,6 +34,7 @@ os.makedirs(os.environ["LONGRUN_GRAPH_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server  # noqa: E402
+from longrun.core import events  # noqa: E402
 
 results = []
 
@@ -53,7 +54,7 @@ def _row(sid):
 
 
 def _feed_kinds(sid):
-    return [e.get("kind") for e in list(server._feed) if e.get("session") == sid]
+    return [e.get("kind") for e in list(events._feed) if e.get("session") == sid]
 
 
 SID = "v325run"
@@ -66,8 +67,8 @@ check("A2 turn_begin registers the session as running",
       _row(SID).get("running") is True, str(_row(SID)))
 check("A3 turn_begin returns a token", tok is not None)
 check("A4 the registration carries ev0 + tok",
-      isinstance(server._ACTIVE_CHAT.get(SID), dict)
-      and "ev0" in server._ACTIVE_CHAT[SID] and "tok" in server._ACTIVE_CHAT[SID])
+      isinstance(events._ACTIVE_CHAT.get(SID), dict)
+      and "ev0" in events._ACTIVE_CHAT[SID] and "tok" in events._ACTIVE_CHAT[SID])
 check("A5 turn_begin publishes chat.run on the global feed",
       "chat.run" in _feed_kinds(SID), str(_feed_kinds(SID)))
 
@@ -98,7 +99,8 @@ check("C2 the sync /api/chat path brackets its turn",
 check("C3 the sync path releases in a finally (any outcome)",
       "finally:" in srv and 'turn_end(sess["id"], _turn_tok)' in srv)
 check("C4 the streaming path still registers (JAG-323 regression)",
-      '_ACTIVE_CHAT[sess["id"]] = {"ev0": feed_seq()' in srv)
+      'events.register_active(sess["id"]' in srv
+      and '_ACTIVE_CHAT[sess["id"]] =' not in srv)
 
 api2 = read("src", "longrun", "core/api_v02.py")
 check("C5 the in-process MCP chat bridge brackets its turn",

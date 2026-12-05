@@ -120,7 +120,7 @@ _orig_stream = H.stream_with_fallback
 H.stream_with_fallback = fake_stream
 steering.push_abort("v878-c")
 first = H.autoname_untitled({"id": "v878-c", "messages": []}, model="mock",
-                            cancel=lambda: steering._is_aborted("v878-c"))
+                            cancel=lambda: steering.is_aborted("v878-c"))
 check("C1 a Stop left behind makes the run pay for no model call",
       first.get("rounds") == 0 and calls["n"] == 0, (first, calls))
 H.load_session = lambda sid: {"id": sid, "messages": []}
@@ -130,7 +130,7 @@ H.autoname_untitled = lambda sess, model=None, cancel=None: {
 H.autoname_async({"id": "v878-c", "messages": []})
 time.sleep(0.4)
 check("C2 the run that consumed the Stop clears it (the next click can work)",
-      steering._is_aborted("v878-c") is False)
+      steering.is_aborted("v878-c") is False)
 H.stream_with_fallback = _orig_stream
 H.publish = _orig_pub
 

@@ -130,10 +130,10 @@ check("F3 it says it was removed", red.get("removed") is True, red)
 gate = registry.subtool_gate("improve", {"action": "forge", "path": "x"})
 check("G1 forging is approval-gated", bool(gate), gate)
 check("G2 the schema lists the action",
-      "forge" in ((registry._LEGACY_SCHEMAS["improve"]["properties"]["action"]
+      "forge" in ((registry.LEGACY_SCHEMAS["improve"]["properties"]["action"]
                    .get("enum")) or []))
 check("G3 `name` is a declared argument",
-      "name" in (registry._LEGACY_SCHEMAS["improve"]["properties"] or {}))
+      "name" in (registry.LEGACY_SCHEMAS["improve"]["properties"] or {}))
 
 print("---")
 passed = sum(results)

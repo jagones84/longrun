@@ -62,9 +62,9 @@ def check(name, ok, detail=""):
 # A — the misplaced tool name is REPAIRED (v751's rule applied to a new shape)
 # ============================================================================
 check("A1 the pure form is repaired into a real action",
-      A._extract_action('{"action":"tool","shell.exec","args":{"command":"ls"}}')
+      A.extract_action('{"action":"tool","shell.exec","args":{"command":"ls"}}')
       == {"action": "tool", "tool": "shell.exec", "args": {"command": "ls"}},
-      A._extract_action('{"action":"tool","shell.exec","args":{"command":"ls"}}'))
+      A.extract_action('{"action":"tool","shell.exec","args":{"command":"ls"}}'))
 
 # the EXACT bytes from the transcript (leading newlines, single quotes in the command)
 LIVE1 = ('\n\n{"action":"tool","shell.exec","args":'
@@ -75,7 +75,7 @@ LIVE2 = ('\n\n{"action":"tool","shell.exec","args":'
          'web/index.html"}}')
 LIVE3 = ('\n\n{"action":"tool","tool":"shell.exec","args":'
          '{"command":"cd /x && node s.mjs 2>&1 | tail -6"}}')
-_l1, _l2, _l3 = (A._extract_action(LIVE1), A._extract_action(LIVE2), A._extract_action(LIVE3))
+_l1, _l2, _l3 = (A.extract_action(LIVE1), A.extract_action(LIVE2), A.extract_action(LIVE3))
 check("A2 the live reply (1198) resolves to the call the model meant",
       isinstance(_l1, dict) and _l1.get("tool") == "shell.exec"
       and "sed -n '850,868p'" in (_l1.get("args") or {}).get("command", ""), _l1)
@@ -87,13 +87,13 @@ check("A2c an already-valid envelope is untouched (no false dialect)",
 for _k in ("args", "arguments", "input", "parameters"):
     _t = '{"action":"tool","shell.exec","%s":{"command":"ls"}}' % _k
     check("A3 the repair covers the %r key" % _k,
-          (A._extract_action(_t) or {}).get("tool") == "shell.exec", A._extract_action(_t))
+          (A.extract_action(_t) or {}).get("tool") == "shell.exec", A.extract_action(_t))
 
 check("A4 prose is returned unchanged by the repair (nothing to fix)",
       A._repair_misplaced_tool_name("just an answer") == "just an answer")
 check("A5 the degenerate {\"action\":\"tool\",\"shell\":\"x\"} is NOT guessed into a tool",
-      (A._extract_action('{"action":"tool","shell":"x"}') or {}).get("tool") != "shell",
-      A._extract_action('{"action":"tool","shell":"x"}'))
+      (A.extract_action('{"action":"tool","shell":"x"}') or {}).get("tool") != "shell",
+      A.extract_action('{"action":"tool","shell":"x"}'))
 
 # ============================================================================
 # B — a retry must SHOW the reply it rejected

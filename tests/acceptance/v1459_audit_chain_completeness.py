@@ -64,7 +64,7 @@ def _forge(row, prev):
     row = dict(row)
     row.pop("h", None)          # verify hashes the row WITHOUT `h` — mirror it
     row["prev"] = prev
-    payload = stores._bounded_json(row)
+    payload = stores.bounded_json(row)
     h = stores._row_hash(prev, payload)
     if payload.endswith("}"):
         return payload[:-1] + ("," if len(payload) > 2 else "") + '"h":"%s"}' % h
@@ -177,7 +177,7 @@ check("G2 a lost tail on ONE ledger flips the aggregate",
 sid_p = "compl-purge"
 pp = stores.compaction_audit_path(sid_p)
 stores.append_compaction_audit(sid_p, {"verdict": "ok"})
-stores._purge_session_artifacts(sid_p)        # sweeps the ledger AND its anchor
+stores.purge_session_artifacts(sid_p)        # sweeps the ledger AND its anchor
 check("G3 the purge removed the anchor too",
       not os.path.isfile(stores._audit_head_path(pp)), stores._audit_head_path(pp))
 stores.append_compaction_audit(sid_p, {"verdict": "ok"})   # a fresh chain

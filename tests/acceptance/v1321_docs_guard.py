@@ -114,7 +114,7 @@ for _key, _name in (("LONGRUN_CONFIG_DIR", "cfg"), ("LONGRUN_SESSIONS_DIR", "ses
 from longrun.tools import registry          # noqa: E402
 from longrun.tools import tools as T        # noqa: E402
 
-schema = registry._LEGACY_SCHEMAS["harness"]
+schema = registry.LEGACY_SCHEMAS["harness"]
 actions = schema["properties"]["action"].get("enum") or []
 check("D1 docsguard is a declared `harness` action", "docsguard" in actions, actions)
 check("D2 restart/status/graph survive (no regression)",

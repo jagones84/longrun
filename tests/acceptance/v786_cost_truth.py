@@ -103,7 +103,7 @@ with open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
           encoding="utf-8") as f:
     agent_src = f.read()
 check("D1 the mid-turn trim prefers the router's REAL prompt tokens",
-      "_REAL_PROMPT_TOKENS.get(sess[\"id\"])" in agent_src)
+      "real_prompt_tokens(sess[\"id\"])" in agent_src)
 
 with open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"),
           encoding="utf-8") as f:

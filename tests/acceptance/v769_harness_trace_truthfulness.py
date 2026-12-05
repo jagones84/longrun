@@ -75,7 +75,7 @@ _shared = (_MARK + ' calls>\n' + _MARK + ' invoke name="shell.exec">\n'
 call_a = _shared + " echo AAA</" + _MARK + " parameter>"
 call_b = _shared + " echo BBB</" + _MARK + " parameter>"
 check("A0 the fixture really is the model's machine markup",
-      AG._looks_like_json_action(call_a) and AG._looks_like_json_action(call_b))
+      AG.looks_like_json_action(call_a) and AG.looks_like_json_action(call_b))
 check("A0b the two fixtures share their first 160 characters",
       " ".join(call_a.split())[:160] == " ".join(call_b.split())[:160])
 
@@ -134,8 +134,8 @@ check("B5 the reading no longer calls every injected char harness bookkeeping",
 # C — the predicate reuses the ONE owner of "this is machine text"
 # ============================================================================
 src = open(os.path.join(REPO, "src", "longrun", "tools", "diag.py"), encoding="utf-8").read()
-check("C1 the detector asks agent._looks_like_json_action",
-      "_looks_like_json_action" in src)
+check("C1 the detector asks agent.looks_like_json_action",
+      "looks_like_json_action" in src)
 check("C2 the comparison is the whole normalised body, not a 160-char prefix",
       '" ".join(body.split())' in src)
 

@@ -29,6 +29,7 @@ os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 os.makedirs(os.environ["LONGRUN_SESSIONS_DIR"], exist_ok=True)
 os.makedirs(os.environ["LONGRUN_GRAPH_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_apply_chat_todo_updates)
 
 from longrun.core import server  # noqa: E402
 from longrun.plan import taskgraph  # noqa: E402
@@ -62,7 +63,7 @@ def record_fail(nid, err="subagent timeout"):
 
 
 def done(nid, evidence="A5 produced the schema"):
-    server._apply_chat_todo_updates(
+    _apply_chat_todo_updates(
         sess, {"steps": [{"id": nid, "status": "done", "evidence": evidence}]}, on_event)
 
 

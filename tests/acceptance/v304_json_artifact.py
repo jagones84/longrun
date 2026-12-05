@@ -35,7 +35,7 @@ def read(*parts):
         return f.read()
 
 
-from longrun.core.server import _looks_like_action_dict  # noqa: E402
+from longrun.agent.agent import _looks_like_action_dict  # noqa: E402
 
 # --- artifacts the model means as its ANSWER: must NOT be treated as actions ---
 BOOK_SCHEMA = json.loads(
@@ -79,7 +79,7 @@ check("the chat loop surfaces a keyless dict as the final answer",
 check("the artifact flag exists", "_final_is_artifact = False" in s)
 check("the artifact branch raises the flag", "_final_is_artifact = True" in s)
 check("the tail guard exempts a confirmed artifact",
-      "(_looks_like_json_action(content) and not _final_is_artifact)" in s)
+      "(looks_like_json_action(content) and not _final_is_artifact)" in s)
 
 print("---")
 passed = sum(results)

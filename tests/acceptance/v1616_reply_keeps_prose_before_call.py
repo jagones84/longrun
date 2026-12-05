@@ -10,7 +10,7 @@ result with its call appended —
 
     {"action": "tool", "tool": "evolve.review", "args": {"name": …}}
 
-The whole message is machine text to `_looks_like_json_action` (it carries a call),
+The whole message is machine text to `looks_like_json_action` (it carries a call),
 so the reply selection replaced it with the synthetic "The turn ended before a final
 answer: the last message was still an action (…)" — and the operator LOST the result
 the model had actually written. The model did its job; the HARNESS threw the answer
@@ -74,7 +74,7 @@ CALL_ONLY = '{"action":"tool","tool":"python.run","args":{"code":"print(1)"}}'
 
 # ---- A: prose + a trailing call keeps the prose ------------------------------
 check("A1 the whole message IS an action (the trap the fix must survive)",
-      A._looks_like_json_action(ARCH) is True)
+      A.looks_like_json_action(ARCH) is True)
 check("A2 `_reply_prose_before_call` returns exactly the prose",
       A._reply_prose_before_call(ARCH) == PROSE, A._reply_prose_before_call(ARCH))
 check("A3 `_answer_from_reply` keeps that prose as the turn's reply",
@@ -98,7 +98,7 @@ _PLAIN = "Ho finito: il file è stato scritto e il test passa."
 check("C1 pure prose passes through unchanged",
       A._answer_from_reply(_PLAIN) == _PLAIN, A._answer_from_reply(_PLAIN))
 check("C2 a prose report that merely QUOTES a call stays a reply",
-      A._looks_like_json_action(
+      A.looks_like_json_action(
           "Il report cita `POST /api/tools/call {\"tool\":\"fs.read\"}` e resta "
           "una risposta.") is False)
 
@@ -106,7 +106,7 @@ check("C2 a prose report that merely QUOTES a call stays a reply",
 _UNCLOSED = "Here is what I did.\n\n" + \
     '{"action": "tool", "tool": "fs.read", "args": {"path": "x.txt"'
 check("D1 an unclosed trailing call is still machine text",
-      A._looks_like_json_action(_UNCLOSED) is True)
+      A.looks_like_json_action(_UNCLOSED) is True)
 check("D2 the prose before an unclosed call survives",
       A._answer_from_reply(_UNCLOSED) == "Here is what I did.",
       A._answer_from_reply(_UNCLOSED))

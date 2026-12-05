@@ -169,7 +169,7 @@ def _save(d):
         pass
 
 
-def _run_agent(session_id, aim, model=None, plan_only=False):
+def run_agent(session_id, aim, model=None, plan_only=False):
     """Run the aim as one real turn on the agent's session (jobs shares this path).
 
     2026-12-02: ``plan_only=True`` runs an ADVISORY turn — dispatch, subagents and
@@ -479,7 +479,7 @@ class RoutineRegistry:
             a = agents_mod.REGISTRY.resolve(r["agent"]) or {}
             sid = a.get("session")
             if sid:
-                _run_agent(sid, aim_of(r), model=r.get("model"))
+                run_agent(sid, aim_of(r), model=r.get("model"))
             _report(True)
         except Exception as exc:  # noqa: BLE001 — a routine must not kill the tick
             _report(False, "routine %s: %s" % (r.get("id"), exc))
@@ -536,7 +536,7 @@ class RoutineRegistry:
 REGISTRY = RoutineRegistry()
 # v1455: `stop` is the cooperative stop signal for the heartbeat; the loop waits on
 # it (not `time.sleep`) so a shutdown wakes it immediately instead of after a tick.
-_SCHED = {"thread": None, "stop": None}
+SCHED = {"thread": None, "stop": None}
 
 
 def _report(ok, error=""):
@@ -559,11 +559,11 @@ def _publish_routine(kind, **data):
 
 def start_scheduler(interval=DEFAULT_TICK):
     """Start the single heartbeat thread (idempotent). Called by the server on boot."""
-    if _SCHED["thread"] and _SCHED["thread"].is_alive():
-        return _SCHED["thread"]
+    if SCHED["thread"] and SCHED["thread"].is_alive():
+        return SCHED["thread"]
 
     stop = threading.Event()
-    _SCHED["stop"] = stop
+    SCHED["stop"] = stop
 
     def loop():
         # v1455: wait on the stop event, but still tick on the cadence.
@@ -576,7 +576,7 @@ def start_scheduler(interval=DEFAULT_TICK):
             stop.wait(max(5, int(interval)))
 
     t = threading.Thread(target=loop, daemon=True, name="routines")
-    _SCHED["thread"] = t
+    SCHED["thread"] = t
     t.start()
     try:  # v1455: register the cooperative stopper with the shutdown owner.
         from longrun.core import shutdown as _shutdown
@@ -592,11 +592,11 @@ def stop_scheduler(timeout=5.0):
     Returns True when the thread is gone (or was never started). Called by the
     service shutdown owner (`core/shutdown.run_all`).
     """
-    stop = _SCHED.get("stop")
+    stop = SCHED.get("stop")
     if stop is None:
         return True
     stop.set()
-    t = _SCHED.get("thread")
+    t = SCHED.get("thread")
     if t and t.is_alive():
         t.join(timeout=max(0.1, float(timeout)))
         return not t.is_alive()

@@ -42,7 +42,7 @@ def check(name, cond):
 
 
 # ---- A: the approvals block exists and carries every flag --------------------
-info = T._self({"action": "info"}, None)
+info = T.self_tool({"action": "info"}, None)
 ap = info.get("approvals")
 check("A1 approvals block present in self.info", isinstance(ap, dict))
 if isinstance(ap, dict):
@@ -71,7 +71,7 @@ check("C4 kinds matches load_config", isinstance(ap, dict)
 
 # ---- D: the block never raises -----------------------------------------------
 try:
-    T._self({"action": "info"}, None)
+    T.self_tool({"action": "info"}, None)
     check("D1 self.info completes with the approvals block", True)
 except Exception as e:                                     # noqa: BLE001
     check("D1 self.info completes with the approvals block (%s)" % e, False)

@@ -10,7 +10,7 @@ Root cause, measured against the live endpoint (`.agent/trash/ds_reasoning_probe
 the SAME two-turn history is 200 with no `tools` in the body and 400 as soon as the
 request carries the native `tools` schemas (shipped 2026-12-02). DeepSeek's thinking
 mode then requires EVERY assistant turn in the replayed history to carry
-`reasoning_content`; Longrun's `_completion_body` rebuilt each message as
+`reasoning_content`; Longrun's `completion_body` rebuilt each message as
 {role, content, name} and dropped it, so every tool-capable turn failed and the
 harness paid a provider fallback. Replaying the stored chain of thought (`reasoning`),
 or "" when the turn never kept one, answers 200 again.
@@ -66,7 +66,7 @@ def check(name, ok, detail=""):
 
 
 def body(model, msgs=HIST, tools=TOOLS):
-    return rllm._completion_body(model, msgs, False, tools=tools)
+    return rllm.completion_body(model, msgs, False, tools=tools)
 
 
 # ---- A. the direct provider replays the field --------------------------------
@@ -105,7 +105,7 @@ bad = [m["role"] for m in _b["messages"]
 check("E1 user/system turns never gain the field", not bad, bad)
 
 # ---- F. an unknown model keeps the exact old body ---------------------------
-_unknown = rllm._completion_body("no-such-model", HIST, False, tools=TOOLS)
+_unknown = rllm.completion_body("no-such-model", HIST, False, tools=TOOLS)
 check("F1 an unresolvable model id is untouched",
       json.dumps(_unknown["messages"], sort_keys=True)
       == json.dumps([{"role": m["role"], "content": m.get("content", "")}

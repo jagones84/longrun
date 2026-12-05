@@ -8,7 +8,7 @@ SERVER-SIDE twin of that logic for the channel.
 It holds NO table of its own: it reads the ONE catalogue (`core.slash.BUILTINS` +
 `RESERVED`) and dispatches by each entry's `kind`, so a command can never exist in
 one surface and be a no-op in the other. A token that is not a built-in (a SKILL
-`/<name>` or `/plugin:<n>`) is passed through untouched — `agent._apply_skill_slash`
+`/<name>` or `/plugin:<n>`) is passed through untouched — `agent.apply_skill_slash`
 already resolves it INSIDE the turn, so there is no second implementation.
 
 `interpret(text)` returns a PLAN the channel executes:

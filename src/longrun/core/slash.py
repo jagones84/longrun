@@ -64,7 +64,7 @@ BUILTINS = [
     # openclaw, sia in WebUI sia su Telegram"): ONE catalogue entry, TWO surfaces.
     # The WebUI opens its existing model picker; the Telegram channel opens a
     # provider ▸ model keyboard. Both set the SAME per-session model
-    # (`stores._set_session_model`) — no second backend.
+    # (`stores.set_session_model`) — no second backend.
     {"id": "models", "aliases": ["model"], "title": "Models", "icon": "\U0001f9e9",
      "kind": "ui", "insert": "",
      "hint": "choose the LLM for this chat — provider ▸ model"},
@@ -101,7 +101,7 @@ def _skill_meta(target, name):
     text = _head(path)
     try:
         from longrun.memory import skills as _skills
-        title, desc = _skills._parse_skill_md(text, name)
+        title, desc = _skills.parse_skill_md(text, name)
     except Exception:  # noqa: BLE001 \u2014 a member must not break the menu
         title, desc = name, ""
     return title or name, desc or "", path, False

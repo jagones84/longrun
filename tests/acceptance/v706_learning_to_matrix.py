@@ -40,7 +40,7 @@ from longrun.tools import matrix_guard, registry  # noqa: E402
 from longrun.util import improve  # noqa: E402
 
 matrix_guard.ensure_layout()
-_ROOT, MSRC, MDOT = matrix._roots()
+_ROOT, MSRC, MDOT = matrix.roots()
 
 DIGEST = "a" * 64
 VARIANT = "c" * 64
@@ -113,7 +113,7 @@ check("A5 standalone scripts stay refused (no second code lane)",
       editors._validate(dict(TOOL, kind="script"))[0] is False)
 
 # ------------------------------------------------------- B: target mapping ---
-targets = {k: probe._target(k, n)[0] for k, n in
+targets = {k: probe.resolve_target(k, n)[0] for k, n in
            (("matrix_tool", "learned"), ("matrix_hook", "plan"),
             ("matrix_module", "util/helper"), ("matrix_skill", "s"),
             ("matrix_rule", "r"))}
@@ -124,11 +124,11 @@ check("B1 Matrix targets live under the package's frozen trees",
       and targets["matrix_skill"] == "matrix/skills/s/SKILL.md"
       and targets["matrix_rule"] == "matrix/rules/r.md", targets)
 check("B2 a traversal name is refused, not resolved",
-      probe._target("matrix_tool", "../../escape")[0] == ""
-      and probe._target("matrix_rule", "/etc/passwd")[0] == "")
+      probe.resolve_target("matrix_tool", "../../escape")[0] == ""
+      and probe.resolve_target("matrix_rule", "/etc/passwd")[0] == "")
 check("B3 the Matrix resolver itself refuses traversal",
-      matrix._resolve_target_path("tool", "../../x")[2] == ""
-      and matrix._resolve_target_path("hook", "../agent")[2] == "")
+      matrix.resolve_target_path("tool", "../../x")[2] == ""
+      and matrix.resolve_target_path("hook", "../agent")[2] == "")
 check("B4 the host probe lane refuses Matrix kinds (no live-source staging)",
       probe.stage("matrix_tool", "learned", TOOL["content"], TMP)["ok"] is False)
 check("B5 the matched delta covers the Matrix trees",

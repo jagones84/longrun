@@ -8,10 +8,12 @@ reflection / pivot helpers. Extracted from ``server.py`` (JAG-380).
 
 It reaches back into ``server`` for the five app-level names it does not own —
 ``VERSION``, ``stream_with_fallback`` and the prompt/context helpers
-``_system_prompt`` / ``_tool_context`` / ``context_display`` (the latter three live
-in ``httpapi`` and are re-exported by ``server``). They are read through the module
-object (``server.<name>``) so test monkeypatches on ``server.<name>`` keep taking
-effect. Everything else is stdlib or a sibling module.
+``chat_system_prompt`` / ``chat_tool_context`` / ``context_display`` (the latter three live
+in ``httpapi`` and are re-exported by ``server``). They are read through the live
+module object (``_server().<name>``) so test monkeypatches on ``server.<name>``
+keep taking effect; ``_server()`` resolves the module lazily, so this module holds
+no eager import edge back to ``server``. Everything else is stdlib or a sibling
+module.
 """
 import base64
 import hashlib
@@ -33,16 +35,16 @@ from longrun.harness import shellread
 from longrun.core.events import publish
 from longrun.util.paths import DATA_DIR, SESSIONS_DIR
 from longrun.util.paths import REPO_ROOT as REPO
-from longrun.model.rllm import ROUTER_BASE, _router_stream, context_budget, default_model
+from longrun.model.rllm import ROUTER_BASE, router_stream, context_budget, default_model
 from longrun.model.rllm import model_supports_vision
 # JAG-465: read the compaction policy through the MODULE, never `from ... import
 # AUTOCOMPACT_PCT` — it is a PEP-562 lazy attribute backed by config/compaction.yaml,
 # and binding it at import time would freeze the threshold for the process lifetime.
 from longrun.model import rllm as _rllm
-from longrun.util.steering import _is_aborted, drain_steer, has_steer
+from longrun.util.steering import is_aborted, drain_steer, has_steer
 from longrun.util.fswrite import write_json
 from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
-                     _chat_workspace, _store_path, _tool_event,
+                     chat_workspace, store_path, tool_event,
                      append_message, drop_inject, load_plan, load_tasks,
                      persist_inject, persist_tool_card, save_plan, save_session,
                      save_tasks, append_report_audit)
@@ -51,7 +53,7 @@ from longrun.util.textkit import (DSML_MARK, REDACTED_DSML, extract_action_json,
                                   is_dsml, is_tool_markup, json_value_end,
                                   mask_quotations, redact_dsml, strip_invisible,
                                   tail_json_spans)
-from longrun.util.tracing import RunTrace, _REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS
+from longrun.util.tracing import RunTrace, real_prompt_tokens, set_real_tokens
 
 
 # ------------------------------------------------------------- agent core ----
@@ -386,13 +388,13 @@ def self_summary():
         "native tools are all namespaced `<namespace>.<subtool>` in "
         "registry.TOOL_SCHEMAS + tools.py. Full self report: GET /api/self or "
         "`self.info` (the `self` tool)."
-    ) % (server.VERSION, REPO, DATA_DIR, osutil.service_hint())
+    ) % (_server().VERSION, REPO, DATA_DIR, osutil.service_hint())
 
 
 def self_knowledge():
     """Full self report: paths, config, docs, service state, extension recipe."""
     from longrun.tools import tools as _tmod
-    info = dict(_tmod._self({"action": "info"}, None))
+    info = dict(_tmod.self_tool({"action": "info"}, None))
     for k in ("ok", "backend", "sandboxed", "exit_code", "stdout", "stderr"):
         info.pop(k, None)
     # v1436: the harness's own FRICTION — the failure register (ranked by
@@ -401,11 +403,11 @@ def self_knowledge():
     # operator's daily command) never carried it, so the terminal could not say
     # WHAT the harness keeps failing at. Add a COMPACT `failures` block — the
     # register's corpus size, the top 5 rows and the capped human lines.
-    # ROUTE-ONLY: the agent's `self.info` (`_self`, action=info) is untouched, so
+    # ROUTE-ONLY: the agent's `self.info` (`self_tool`, action=info) is untouched, so
     # the model's context is NOT bloated (the register is a diagnostic, not prompt
     # material).
     try:
-        rep = _tmod._self({"action": "failures"}, None)
+        rep = _tmod.self_tool({"action": "failures"}, None)
         reg = rep.get("failures") or {}
         rows = reg.get("issues") or []
         info["failures"] = {
@@ -898,7 +900,7 @@ def _reference_block(session_id=None, graph_key=None, max_chars=None):
         ws = None
         if session_id:
             try:
-                _sess = server.load_session(session_id) or {}
+                _sess = _server().load_session(session_id) or {}
                 ws = rules_mod.resolve_workspace(_sess)
             except Exception:  # noqa: BLE001
                 ws = None
@@ -1138,7 +1140,7 @@ CHAT_TOOL_OBS_LIMIT = ctx_limits.get("tool_obs_limit")
 # (the child runs its own bounded agent loop; a chat turn must not hang forever).
 SUBAGENT_WAIT = ctx_limits.get("subagent_wait_secs")
 # JAG-181: the chat loop feeds the FULL tool output to the harness budgeter
-# (_offload_observation), which writes it to a file and shows the model a head+tail
+# (offload_observation), which writes it to a file and shows the model a head+tail
 # preview. If the tool layer truncated first (tools.observation default 1600) the
 # tail was lost forever and the model saw a dead "...[truncated N chars]" marker.
 # So the chat path renders observations up to this ceiling, then the harness offload
@@ -1466,7 +1468,7 @@ def _next_stale(prev_stale, prev_hash, cur_hash, worked):
 # <invoke name="X"> holding <parameter name="Y">V</parameter> children. The harness
 # used to ignore the whole thing and loop forever on "no valid action" (observed on
 # the A8 "Master" session: the model re-emitted the same markup every turn). We now
-# recognise and parse it, exactly like the near-miss dialects `_normalize_action`
+# recognise and parse it, exactly like the near-miss dialects `normalize_action`
 # already accepts.
 #
 # JAG-534: the marker DRIFTS between model builds. Live sessions carry TWO bars
@@ -1512,7 +1514,7 @@ def _dsml_coerce(act):
 
     The markup only carries a `string="false"` hint most of the time; without it
     `steps` / `todos` / `calls` arrived as raw JSON text and the harness silently
-    dropped them (`_apply_chat_todos` keeps only a list, `_batch_items` the same),
+    dropped them (`apply_chat_todos` keeps only a list, `batch_items` the same),
     so a perfectly parsed todo.update did nothing.
     """
     for k in ("steps", "todos", "calls", "tool_calls"):
@@ -1708,7 +1710,7 @@ def _argkv_action(text):
         # ONE call only: the pairs of a two-call reply would merge into one arg
         # object, and guessing which call they belong to is worse than a bounce.
         if m and t.count("<tool_call>") == 1 \
-                and (_known_tool_name(m.group(1)) or m.group(1) in _HARNESS_ACTION_NAMES):
+                and (_known_tool_name(m.group(1)) or m.group(1) in HARNESS_ACTION_NAMES):
             raw = data.get("args")
             if isinstance(raw, str):
                 raw = _json_prefix(raw)
@@ -1719,7 +1721,7 @@ def _argkv_action(text):
 
 
 #: The opening of a JSON tool call, wherever it sits in a message: the classifier
-#: (`_looks_like_json_action`) and the reply selection (`_reply_prose_before_call`)
+#: (`looks_like_json_action`) and the reply selection (`_reply_prose_before_call`)
 #: must agree on what "a call" looks like, so the pattern lives in ONE place.
 _TAIL_CALL_RE = re.compile(r"[\{\[]\s*\"(?:action|tool|tool_name|args)\"\s*:")
 
@@ -1738,7 +1740,7 @@ _BARE_ACTION_TAG_RE = re.compile(
     r"<action(?:_type)?>\s*[A-Za-z_.]+\s*</action(?:_type)?\s*>", re.I)
 
 
-def _looks_like_json_action(text):
+def looks_like_json_action(text):
     """True when `text` is a (possibly malformed/truncated) tool-call JSON OR the
     model's native DSML/Hermes markup — machine text never shown as a chat reply."""
     t = (text or "").strip()
@@ -2355,7 +2357,7 @@ def _clean_offload(text):
     return t
 
 
-def _offload_observation(sess, tool, text, tail=None):
+def offload_observation(sess, tool, text, tail=None):
     """JAG-88 (harness layer L2 — context budgeting): keep big tool outputs OUT
     of the model's context but NEVER lose them.
 
@@ -2475,7 +2477,7 @@ def _chat_tool_call(act, av02):
 def _card_tool_name(tool, args=None):
     """The tool name a chat card / SSE event shows: the CANONICAL one.
 
-    JAG-535: `_normalize_action` deliberately preserves the model's own spelling
+    JAG-535: `normalize_action` deliberately preserves the model's own spelling
     (locked by v369/v278), so a legacy `self` + {"action":"info"} reached the chat
     as a bare `self` while the registry advertises `self.info` — one tool under two
     names. The parser keeps the request intact; the CARD and the executor speak the
@@ -2542,7 +2544,7 @@ def _card_args(tool, args):
     return args
 
 
-def _apply_chat_todos(sess, act, on_event, node=None, after=None):
+def apply_chat_todos(sess, act, on_event, node=None, after=None):
     """Harness action `write_todos`: persist the model-authored todo list.
 
     The chat loop is the ONLY writer of the task list (no separate planner
@@ -2785,7 +2787,7 @@ def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None):
                             pass
                         continue
                     _ok, _rep, _obs = plan_verify.closeout_gate(
-                        _nd, workspace=_chat_workspace(sess), run_id=sess["id"])
+                        _nd, workspace=chat_workspace(sess), run_id=sess["id"])
                     if not _ok:
                         errors.append(
                             "step %s: refusing 'done' — closeout verification %s. %s"
@@ -2990,8 +2992,8 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
                                                 error=res.get("error"), subagent_id=sid)
             except Exception:  # noqa: BLE001
                 pass
-        from longrun.memory.stores import _bounded_json
-        out = summary or _bounded_json(res, 1500)
+        from longrun.memory.stores import bounded_json
+        out = summary or bounded_json(res, 1500)
         if ok:
             # The caller only ever receives this length-capped digest. Record the
             # child's durable record so the close-out read-back can name the SOURCE.
@@ -3011,7 +3013,7 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
             # The digest is capped; the durable child record is the full deliverable.
             return ("Subagent %s finished (goal: %s).\nFull record: %s\nResult "
                     "(digest):\n%s"
-                    % (sid, goal[:120], _sub._rec_path(sid), out[:4000]))
+                    % (sid, goal[:120], _sub.rec_path(sid), out[:4000]))
         # JAG-320: say FAILED plainly (the old text said "finished" even on
         # failure) and forbid closing the delegated step on the back of it.
         return ("Subagent %s FAILED: %s. This delegated step is NOT done — retry "
@@ -3481,13 +3483,13 @@ def _runtime_int(key, default):
         return default
 
 
-def _parallel_tool_cap():
+def parallel_tool_cap():
     """How many tool calls of one `batch` action run at once (always >= 1)."""
     n = _runtime_int("max_parallel_tools", 4)
     return n if n > 0 else 1
 
 
-def _batch_items(act):
+def batch_items(act):
     """The full-action dicts carried by a `batch` action (JAG-533)."""
     if not isinstance(act, dict):
         return []
@@ -3514,7 +3516,7 @@ def _human_ask_args(act):
     """
     if not isinstance(act, dict):
         return None
-    items = _batch_items(act) if str(act.get("action")) == "batch" else [act]
+    items = batch_items(act) if str(act.get("action")) == "batch" else [act]
     for it in items:
         tool = str(it.get("tool") or it.get("action") or "").strip()
         if tool not in HUMAN_TOOLS:
@@ -3675,7 +3677,7 @@ def _runs_in_shared_terminal(item):
     return name in _TERMINAL_TOOLS
 
 
-def _map_tools(items, cap, fn):
+def map_tools(items, cap, fn):
     """Run batch TOOL items with `cap` workers, SERIALISING the terminal ones.
 
     Results come back in the ORDER of `items` (the model numbered them that way).
@@ -3727,7 +3729,7 @@ def _note_chat_mutation(sess, tool, args=None, state=None):
                 # string, so anything in the workspace could be its output.
                 state["opaque"] = True
             for p in taskgraph.touched_paths(tool, args):
-                ws = _chat_workspace(sess) or ""
+                ws = chat_workspace(sess) or ""
                 full = p if os.path.isabs(p) else os.path.join(ws, p)
                 state.setdefault("paths", set()).add(os.path.abspath(full))
         except Exception:  # noqa: BLE001 — attribution is bookkeeping, never a gate
@@ -3775,7 +3777,7 @@ def _note_chat_verification(tool, args, sess, state):
         rel = (args or {}).get("path")
         if not rel:
             return
-        ws = _chat_workspace(sess) or ""
+        ws = chat_workspace(sess) or ""
         full = os.path.abspath(rel if os.path.isabs(rel) else os.path.join(ws, rel))
         if full in (state.get("paths") or set()):
             state["own_verified"] = True
@@ -3865,7 +3867,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
             # is TOP-LEVEL, never a batch item. Saying "not a valid tool call" made the
             # model retry the same item (measured 2026-11-01, GAIA 5d0080cb: four
             # identical `todo.update` items), so name the real rule.
-            if _nm in _HARNESS_ACTION_NAMES:
+            if _nm in HARNESS_ACTION_NAMES:
                 _why = ("%r is a TOP-LEVEL harness action, not a tool: emit it as "
                         '{"action":"%s",...} on its own, outside `calls`' % (_nm, _nm))
             else:
@@ -3881,7 +3883,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         try:
             res = av02.gated_call(tool, args, run_id=sess["id"],
                                   timeout=CHAT_APPROVAL_WAIT,
-                                  workspace=_chat_workspace(sess),
+                                  workspace=chat_workspace(sess),
                                   obs_max=CHAT_OBS_FULL, hist=hist,
                                   trace=_effect_trace(sess),
                                   announce=False)   # the tool.result below is this call's one event
@@ -3921,7 +3923,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
             pass
         return {"tool": tool, "ok": ok, "obs": obs}
 
-    tool_items, sub_items, dispatch_items = _split_batch_items(_batch_items(act))
+    tool_items, sub_items, dispatch_items = _split_batch_items(batch_items(act))
     if tool_items:
         # v857: a batch of real tool calls IS work — the step it runs for is `doing`
         # even when the model did not say so, so the plan never shows a flat list
@@ -3929,7 +3931,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         _claim_step(sess, on_event)
     results = []
     if tool_items:
-        results.extend(_map_tools(tool_items, _parallel_tool_cap(), _one_tool))
+        results.extend(map_tools(tool_items, parallel_tool_cap(), _one_tool))
     if sub_items:
         # JAG-533/SJ: the subagent items of a batch become ONE Session Job (SJ) —
         # a persisted, dependency-ordered graph. A subjob STARTS only when the
@@ -4032,7 +4034,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
 
         _dout = []
         with ThreadPoolExecutor(
-                max_workers=max(1, min(len(_groups), _parallel_tool_cap()))) as _pool:
+                max_workers=max(1, min(len(_groups), parallel_tool_cap()))) as _pool:
             for _gres in _pool.map(_run_group, _groups.values()):
                 _dout.extend(_gres)
         for _, _r in sorted(_dout, key=lambda x: x[0]):
@@ -4042,7 +4044,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                 len(tool_items), len(sub_items), len(dispatch_items))]
     for r, obs in _fit_batch_observations(
             results, CHAT_TOOL_OBS_LIMIT,
-            lambda t, o: _offload_observation(sess, t, o)):
+            lambda t, o: offload_observation(sess, t, o)):
         lines.append("\n### %s %s\n%s"
                      % (r.get("tool"), "OK" if r.get("ok") else "FAILED", obs))
     lines.append("\nContinue: call the next tool, delegate, or report the result.")
@@ -4117,12 +4119,12 @@ def maybe_reflect(sess, message, answer, used_tools, model=None, evidence=None):
                  "ONE short reusable lesson (a durable rule, a fix, a gotcha) for "
                  "future sessions. Max 140 characters. No preamble, no quotes, no markdown."},
                 {"role": "user", "content": body}]
-        # JAG-431r4: `_router_stream` returns a 2-tuple (answer, think) — the old
+        # JAG-431r4: `router_stream` returns a 2-tuple (answer, think) — the old
         # 3-value unpack always raised ValueError, which the `except` swallowed, so
         # post-turn reflection (JAG-93) was silently dead. Unpack 2.
-        lesson, _think = _router_stream(
+        lesson, _think = router_stream(
             msgs, model or default_model(), lambda ch, t: None, timeout=60,
-            cancel=lambda: _is_aborted(sess["id"]))
+            cancel=lambda: is_aborted(sess["id"]))
         lesson = (lesson or "").strip().strip('"').strip()
         if len(lesson) < 6 or len(lesson) > 400:
             return None
@@ -4379,7 +4381,7 @@ from longrun.core.slash import RESERVED as _SLASH_RESERVED  # noqa: E402
 _UI_SLASH_TOKENS = set(_SLASH_RESERVED)
 
 
-def _apply_skill_slash(message):
+def apply_skill_slash(message):
     """JAG-109: `/<name>` → injects each REAL skill's SKILL.md into the prompt.
 
     It does not modify the saved history (stays `/name rest`); the injection is
@@ -4665,9 +4667,9 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
     the context engine is unavailable (plain fallback).
     """
     if tool_ctx is None:
-        tool_ctx = server._tool_context()
-    sys = server._system_prompt(sess, tool_ctx, model=model)
-    eff_message = _apply_skill_slash(message)
+        tool_ctx = _server().chat_tool_context()
+    sys = _server().chat_system_prompt(sess, tool_ctx, model=model)
+    eff_message = apply_skill_slash(message)
     if autonomous:
         eff_message = (
             "AUTONOMOUS GOAL MODE — accomplish the goal below end to end without "
@@ -4800,7 +4802,7 @@ def model_fallback_notice(intended, used, state=None, reason=""):
 def _sync_compacted_turn(sess, msgs, turn_base, message, tool_ctx, model,
                          autonomous=False):
     """Adopt a manual compaction before the active turn next saves its history."""
-    latest = server.load_session(sess.get("id"))
+    latest = _server().load_session(sess.get("id"))
     if not latest:
         return msgs, turn_base, None
     in_flight = list(msgs[turn_base:])
@@ -4815,14 +4817,14 @@ def _sync_compacted_turn(sess, msgs, turn_base, message, tool_ctx, model,
 # `todo.update` / `todo.replan` in the SAME card structure and the tools panel
 # groups them under one collapsible `todo` node. The pre-namespace spellings stay
 # ACCEPTED aliases (old transcripts, the v0.6 taskgraph NDJSON path, and weak
-# models that still emit the flat names) — `_normalize_action` canonicalises them.
+# models that still emit the flat names) — `normalize_action` canonicalises them.
 _TODO_ACTION_ALIASES = {
     "write_todos": "todo.write",
     "update_todos": "todo.update",
     "replan_todos": "todo.replan",
 }
 
-_HARNESS_ACTION_NAMES = ("todo.write", "todo.update", "todo.replan", "subagent",
+HARNESS_ACTION_NAMES = ("todo.write", "todo.update", "todo.replan", "subagent",
                          "dispatch", "goal", "batch",
                          "plan_step", "complete_plan_step", "add_task",
                          "complete_task", "note", "finish") + tuple(_TODO_ACTION_ALIASES)
@@ -5200,7 +5202,7 @@ def _other_session_roots(sess):
     out = []
     try:
         from longrun.memory import stores as _st
-        mine = os.path.abspath(str(_chat_workspace(sess) or "") or "/")
+        mine = os.path.abspath(str(chat_workspace(sess) or "") or "/")
         if mine in ("/", os.sep):
             return []          # no workspace: nothing to subtract from
         rows = _st.list_sessions()
@@ -5254,7 +5256,7 @@ def _stop_floor_text(sess, since, floor_used, reason, open_count, state=None):
         # be answered by a file ANOTHER writer put in this shared workspace (that
         # would silently skip the floor), and a file this turn wrote must not be
         # invisible here either.
-        if _art.inventory(_chat_workspace(sess), since=since,
+        if _art.inventory(chat_workspace(sess), since=since,
                           exclude=_harness_state_roots() + _other_session_roots(sess),
                           own_paths=(state or {}).get("paths"),
                           opaque=bool((state or {}).get("opaque", True))):
@@ -5306,7 +5308,7 @@ def _delegated_review_text(state):
         else:
             try:
                 from longrun.agent import subagent as _sub
-                src = _sub._rec_path(sid)
+                src = _sub.rec_path(sid)
             except Exception:  # noqa: BLE001
                 src = os.path.join(DATA_DIR, "subagents", sid + ".json")
             lines.append("  * subagent %s; full record in %s (banner: %d chars)"
@@ -5374,7 +5376,7 @@ def _review_for_effort(sess, request, since, state, effort):
         return _deliverable_review_text(sess, request, since, state), effort
     try:
         from longrun.plan import artifacts as _art
-        found = _art.gaps(_chat_workspace(sess), request=request, since=since,
+        found = _art.gaps(chat_workspace(sess), request=request, since=since,
                           exclude=_harness_state_roots() + _other_session_roots(sess),
                           own_paths=state.get("paths"),
                           opaque=bool(state.get("opaque", True)))
@@ -5423,7 +5425,7 @@ def _deliverable_review_text(sess, request, since, state):
         _claims = []
     try:
         from longrun.plan import artifacts as _art
-        text = _art.review(_chat_workspace(sess), request, since=since,
+        text = _art.review(chat_workspace(sess), request, since=since,
                            exclude=_harness_state_roots() + _other_session_roots(sess),
                            own_paths=_own, opaque=_opaque)
         had_files = bool(text)
@@ -5448,7 +5450,7 @@ def _deliverable_review_text(sess, request, since, state):
             _chk = _chk_text = None
             try:
                 from longrun.harness import workspace_check as _wc
-                _chk = _wc.run(_chat_workspace(sess), session=sess.get("id"))
+                _chk = _wc.run(chat_workspace(sess), session=sess.get("id"))
                 _chk_text = _wc.text(_chk)
             except Exception:  # noqa: BLE001 — a check may slow a turn, never break it
                 _chk, _chk_text = None, ""
@@ -5476,7 +5478,7 @@ def _deliverable_review_text(sess, request, since, state):
         try:
             from longrun.plan import artifacts as _art0
             text = _art0.nothing_written(
-                request, workspace=_chat_workspace(sess), since=since,
+                request, workspace=chat_workspace(sess), since=since,
                 exclude=_harness_state_roots() + _other_session_roots(sess))
         except Exception:  # noqa: BLE001
             text = None
@@ -5512,7 +5514,7 @@ def _deliverable_review_text(sess, request, since, state):
     try:
         from longrun.plan import artifacts as _art2
         if (not state.get("gap_cycle_used")
-                and _art2.gaps(_chat_workspace(sess), request=request, since=since,
+                and _art2.gaps(chat_workspace(sess), request=request, since=since,
                                exclude=_harness_state_roots() + _other_session_roots(sess),
                                own_paths=_own, opaque=_opaque)):
             state["gap_cycle_used"] = True
@@ -5538,7 +5540,7 @@ def _citation_gate_text(sess, since, state):
     try:
         from longrun.plan import artifacts as _art
         found = _art.dangling_citations(
-            _chat_workspace(sess), since=since,
+            chat_workspace(sess), since=since,
             exclude=_harness_state_roots() + _other_session_roots(sess),
             own_paths=state.get("paths"), opaque=bool(state.get("opaque", True)))
     except Exception:  # noqa: BLE001 — an audit may slow a turn, never break it
@@ -5745,7 +5747,7 @@ def _reply_prose_before_call(text):
     Measured 2026-12-05 (session `architect`): the turn's last message was a real
     RESULT with its call appended — "Falso allarme … Nessuna regressione …\\n\\n
     {\\"action\\":\\"tool\\",\\"tool\\":\\"evolve.review\\",…}". The action classifier
-    (`_looks_like_json_action`) calls the WHOLE message "an action", so the reply was
+    (`looks_like_json_action`) calls the WHOLE message "an action", so the reply was
     replaced by the synthetic "The turn ended before a final answer: the last message
     was still an action (…)" and the operator lost the result the model had written.
     The prose IS the answer once the call (which already ran) is cut from the tail; a
@@ -5761,7 +5763,7 @@ def _reply_prose_before_call(text):
             cut = s if cut is None else min(cut, s)
     if cut is None:
         # A call the scanners could NOT parse is still a call attempt — the SAME
-        # conclusion `_looks_like_json_action` draws for it (see there, 2026-12-05,
+        # conclusion `looks_like_json_action` draws for it (see there, 2026-12-05,
         # session `5033e643711a`/"Master"). TWO shapes reach this branch:
         #   * an UNCLOSED value (the model was cut off mid-emission) — `json_value_end`
         #     is None and no balanced span exists;
@@ -5822,9 +5824,9 @@ def _answer_from_reply(answer):
     """
     content = str(answer or "").strip()
     _visible = _visible_reply(content)
-    if not content or _looks_like_json_action(content) or not _visible:
+    if not content or looks_like_json_action(content) or not _visible:
         _prose = _reply_prose_before_call(_visible)
-        if _prose and not _looks_like_json_action(_prose):
+        if _prose and not looks_like_json_action(_prose):
             return _prose
         return (("The turn ended before a final answer: the last message was still "
                  "an action (%s)." % (_visible or content)[:200].replace("\n", " "))
@@ -5863,13 +5865,13 @@ def _reasoning_only_action(answer, think):
     directly" — a sentence, not an answer, and not a call either.
     """
     try:
-        return bool(think and _looks_like_json_action(think)
-                    and not _looks_like_json_action(answer))
+        return bool(think and looks_like_json_action(think)
+                    and not looks_like_json_action(answer))
     except Exception:  # noqa: BLE001
         return False
 
 
-def _normalize_action(act):
+def normalize_action(act):
     """JAG-264: accept the obvious near-misses weak models keep emitting.
 
     Real tools use {"action":"tool","tool":"<name>","args":{...}}; harness/plan
@@ -5888,7 +5890,7 @@ def _normalize_action(act):
     # message it had just read (measured 2026-11-01). Coerce instead of rejecting.
     if a is None:
         _t = act.get("tool") or act.get("tool_name")
-        if isinstance(_t, str) and _t in _HARNESS_ACTION_NAMES:
+        if isinstance(_t, str) and _t in HARNESS_ACTION_NAMES:
             act = dict(act, action="tool", tool=_t)
             a = "tool"
     # JAG-278: an OpenAI-style function call {"name":"x","arguments":{...}}.
@@ -5929,8 +5931,8 @@ def _normalize_action(act):
                 for _k in ("thought", "note"):
                     if isinstance(act.get(_k), str) and _k not in _out:
                         _out[_k] = act[_k]
-                return _normalize_action(_out)
-        if name in _HARNESS_ACTION_NAMES:
+                return normalize_action(_out)
+        if name in HARNESS_ACTION_NAMES:
             inner = dict(act.get("args") or {})
             inner["action"] = _TODO_ACTION_ALIASES.get(name, name)
             for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
@@ -5950,7 +5952,7 @@ def _normalize_action(act):
     # finish gate rejected every final answer (the lead looped instead of delivering its
     # multi-step delegation). Unwrap it the same way — the normaliser accepts the shape
     # the model MEANT, it does not reject it.
-    if a in _HARNESS_ACTION_NAMES and isinstance(act.get("args"), dict):
+    if a in HARNESS_ACTION_NAMES and isinstance(act.get("args"), dict):
         inner = dict(act["args"])
         inner["action"] = _TODO_ACTION_ALIASES.get(a, a)
         for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
@@ -6135,7 +6137,7 @@ def _dsml_one_invoke(attrs, body):
         lead = re.sub(r"</?\s*(?:" + _DSML_MARK + r")?\s*[A-Za-z_][\w-]*\s*>",
                       "", lead).strip()
         inner = str(args.get("action") or "").strip()
-        if inner in _HARNESS_ACTION_NAMES or inner in _TODO_ACTION_ALIASES:
+        if inner in HARNESS_ACTION_NAMES or inner in _TODO_ACTION_ALIASES:
             # `<invoke name="permission"><parameter name="action">todo.update<…`
             rest = {k: v for k, v in args.items() if k != "action"}
             return dict(rest, action=_TODO_ACTION_ALIASES.get(inner, inner))
@@ -6158,7 +6160,7 @@ def _dsml_one_invoke(attrs, body):
             except (TypeError, ValueError):
                 maybe = None
             if isinstance(maybe, dict) and (maybe.get("action") or maybe.get("tool")):
-                return _normalize_action(_dsml_coerce(maybe))
+                return normalize_action(_dsml_coerce(maybe))
     if not name:
         return None
     return {"action": "tool", "tool": name, "args": _dsml_coerce(args) or {}}
@@ -6229,7 +6231,7 @@ def _dsml_action(text):
             _body = _block[:_endm.start()] if _endm else _block
             _one = _dsml_one_invoke(_attrs, _body)
             if isinstance(_one, dict) and (_one.get("action") or _one.get("tool")):
-                acts.append(_normalize_action(_one))
+                acts.append(normalize_action(_one))
         if len(acts) > 1:
             return {"action": "batch", "calls": acts}
         if len(acts) == 1:
@@ -6245,7 +6247,7 @@ def _dsml_action(text):
             parsed if isinstance(parsed, list) else [])
         for cand in candidates:
             if isinstance(cand, dict) and (cand.get("action") or cand.get("tool")):
-                return _normalize_action(_dsml_coerce(cand))
+                return normalize_action(_dsml_coerce(cand))
         if not re.search(_DSML_TAG + r"parameter\b", text, re.I):
             return None
     return _dsml_one_invoke(attrs, body)
@@ -6318,7 +6320,7 @@ def _tagged_action(text):
     return out
 
 
-def _extract_action(answer):
+def extract_action(answer):
     """Turn JSON, DSML, or Hermes-native tool calls into a harness action.
 
     JAG-501: when the answer is DSML, it is parsed AS DSML ONLY. The old fallback
@@ -6331,34 +6333,34 @@ def _extract_action(answer):
     model can correct itself.
     """
     if _looks_like_dsml(answer):
-        return _normalize_action(_dsml_action(answer))
+        return normalize_action(_dsml_action(answer))
     kv = _argkv_action(answer)
     if kv:
-        return _normalize_action(kv)
+        return normalize_action(kv)
     if _looks_like_tool_markup(answer):
-        return _normalize_action(_tool_markup_action(answer))
+        return normalize_action(_tool_markup_action(answer))
     # 2026-12-01: a call wrapped in the bare `<tool_call>…</tool_call>` envelope
     # (no `<function=>`, no `<arg_key>` — DeepSeek's native shape). Unwrap it and
     # re-parse the inner body; otherwise the whole call is dropped (session
     # c712b83b0f68).
     _env = _tool_call_envelope_body(answer)
     if _env:
-        _inner = _extract_action(_env)
+        _inner = extract_action(_env)
         if _inner:
             return _inner
     tagged = _tagged_action(answer)
     if tagged:
-        return _normalize_action(tagged)
-    act = _normalize_action(extract_action_json(answer))
+        return normalize_action(tagged)
+    act = normalize_action(extract_action_json(answer))
     if not act:
         # `{"action":"tool","shell.exec","args":{…}}` — the tool NAME where the KEY
         # belongs. Its intent is exact, so repair it instead of burning a retry (and
         # eventually the whole turn) on a shape the model repeats verbatim.
         _fixed = _repair_misplaced_tool_name(answer)
         if _fixed != answer:
-            act = _normalize_action(extract_action_json(_fixed))
+            act = normalize_action(extract_action_json(_fixed))
     if not act:
-        act = _normalize_action(_dsml_action(answer))
+        act = normalize_action(_dsml_action(answer))
     return act
 
 
@@ -6366,17 +6368,17 @@ def _step_is_action(answer):
     """Will this step EXECUTE something? — the loop's own question.
 
     v843 (measured 2026-11-07): the best-of-N spend gate asked it with
-    `_looks_like_json_action`, which requires the message to START with `{`/`[`.
-    The loop asks it with `_extract_action`, which finds the call anywhere. So
+    `looks_like_json_action`, which requires the message to START with `{`/`[`.
+    The loop asks it with `extract_action`, which finds the call anywhere. So
     "I'll patch it now." followed by an action object was an ACTION to the loop and
     PROSE to the gate, and every such step bought a second full-context sample
     ranked by length: 11 of 22 calls on a SWE-bench instance (50%), against 46%
     before the v838 policy that was supposed to remove them.
     """
     try:
-        return _extract_action(answer) is not None
+        return extract_action(answer) is not None
     except Exception:  # noqa: BLE001 — a classifier must never break the turn
-        return _looks_like_json_action(answer)
+        return looks_like_json_action(answer)
 
 
 def _native_tool_schemas():
@@ -6474,7 +6476,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # if the tool registry is unavailable.
     # JAG-70/JAG-100: one shared assembler builds the EXACT prompt sent here and
     # measured by the context indicator, so the number cannot drift from reality.
-    tool_ctx = server._tool_context()
+    tool_ctx = _server().chat_tool_context()
     # Round 166 (arXiv:2611.24324): a cheap first stage. The prompt is assembled
     # for the model that will actually serve the turn, so the small model's own
     # context budget is the one that applies. Disabled unless config/cascade.yaml
@@ -6497,7 +6499,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # JAG-78: `on_event` (not `publish`), so the chat STREAM carries the live
         # prompt size and the app's ctx meter updates during the turn.
         on_event("context.built", session=sess["id"],
-                 display=server.context_display(ctx_stats.get("final_tokens"),
+                 display=_server().context_display(ctx_stats.get("final_tokens"),
                                                 ctx_stats.get("budget_tokens")),
                  **{
                      k: v for k, v in ctx_stats.items() if k in (
@@ -6567,13 +6569,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         _total_completion += int(_ct or 0)
         if pt:
             try:
-                _REAL_PROMPT_TOKENS[sess["id"]] = int(pt)
+                set_real_tokens(sess["id"], prompt=pt)
             except (TypeError, ValueError):
                 pass
         # JAG-273: the provider's prefix (KV) cache hit for this call.
         if _cached is not None:
             try:
-                _REAL_CACHED_TOKENS[sess["id"]] = int(_cached)
+                set_real_tokens(sess["id"], cached=_cached)
             except (TypeError, ValueError):
                 pass
         # JAG-355: price this call from its REAL usage, append it to the live cost
@@ -6603,7 +6605,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         if real and int(real) > 0:
             payload["final_tokens"] = int(real)
         if payload:
-            payload["display"] = server.context_display(
+            payload["display"] = _server().context_display(
                 payload.get("final_tokens"), payload.get("budget_tokens"))
             on_event("context.built", session=sess["id"], **payload)
 
@@ -6635,7 +6637,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # ledger, so the summary under the answer can never disagree with the ledger.
     _turn_t0 = time.time()
     runmetrics.start(sess["id"], model=model)
-    _abort_now = (lambda: _is_aborted(sess["id"]))  # JAG-129D: Stop kills the generation
+    _abort_now = (lambda: is_aborted(sess["id"]))  # JAG-129D: Stop kills the generation
     _kg_rounds = 0          # every continuation THIS turn (honest count: display + metrics)
     # v999: of those, the ones CHARGED to the continuation budget. A round the
     # harness itself REJECTED (JAG-402: a final answer with open todos) is paid
@@ -6962,7 +6964,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         Returns True when it injected (the caller must `continue`).
         """
         nonlocal _goal_close_used
-        if _goal_close_used or not goal_mode or _is_aborted(sess["id"]):
+        if _goal_close_used or not goal_mode or is_aborted(sess["id"]):
             return False
         try:
             if not taskgraph.goal_complete(taskgraph.load(sess["id"])):
@@ -6997,7 +6999,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the trim; the chars/4 sum stays only as the cold-session
                 # fallback. Sizing a budget with a proxy while the true number
                 # already sits in `_REAL_PROMPT_TOKENS` was a second truth.
-                _real = _REAL_PROMPT_TOKENS.get(sess["id"])
+                _real = real_prompt_tokens(sess["id"])
                 if isinstance(_real, (int, float)) and _real > 0:
                     return int(_real)
                 return sum(_ce.count_tokens(m.get("content")) for m in msgs)
@@ -7161,7 +7163,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 except Exception:  # noqa: BLE001
                     _kg_override = None
             _dec = _kg.decide(open_nodes=len(_open), rounds=_kg_charged, stale=_kg_stale,
-                              started=_kg_started, aborted=_is_aborted(sess["id"]),
+                              started=_kg_started, aborted=is_aborted(sess["id"]),
                               blocked=any(n.get("status") == "blocked" for n in _nodes),
                               steer=has_steer(sess["id"]), override=_kg_override,
                               goal_mode=goal_mode,
@@ -7187,7 +7189,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # visible to the continuation loop.
                 if (not _nodes and not _plan_first_used and not goal_mode
                         and not plan_only and not autonomous and tool_ctx
-                        and not _is_aborted(sess["id"])
+                        and not is_aborted(sess["id"])
                         and _total_work_steps >= PLAN_FIRST_STEPS):
                     _plan_first_used = True
                     _kg_rounds += 1
@@ -7310,7 +7312,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         _requested_model = model
         _advance_from = model if _reasoning_failover else None
         try:
-            answer, think, model = server.stream_with_fallback(
+            answer, think, model = _server().stream_with_fallback(
                 msgs, model, "chat", _capture, timeout=_model_call_timeout(),
                 usage=chat_usage, cancel=_abort_now,
                 reasoning_only_is_blank=_reasoning_failover,
@@ -7322,7 +7324,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _record_usage(latency_ms=int((time.time() - _t_model) * 1000),
                           status="failed",
                           error="%s: %s" % (type(_e).__name__, str(_e)[:160]))
-            if not _timeout_retried and _is_timeout_err(_e) and not _is_aborted(sess["id"]):
+            if not _timeout_retried and _is_timeout_err(_e) and not is_aborted(sess["id"]):
                 # A call that timed out is not a dead turn: measured 2026-11-01, two
                 # GAIA samples were graded "no answer" after the model spent 300 s
                 # reasoning and the loop re-raised. One bounded retry with a SHORT
@@ -7341,14 +7343,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _phase(on_event, sess["id"], "idle")
         _record_usage(latency_ms=int((time.time() - _t_model) * 1000))
         _emit_context()  # JAG-98: live meter now uses the model's real count
-        if _is_aborted(sess["id"]):
+        if is_aborted(sess["id"]):
             # JAG-129D: Stop interrupted the generation. No tool may run
             # after an abort: the turn is closed immediately with an explicit outcome.
             publish("chat.interrupted", session=sess["id"])
             # JAG-175: an abort can cut the model mid tool-call, so the buffered
             # answer may be RAW tool-call JSON. Never stream/persist that as the
             # user's reply — fall back to a neutral stop note.
-            if answer and not _looks_like_json_action(answer):
+            if answer and not looks_like_json_action(answer):
                 for ch, t in collected:
                     on_delta(ch, t)
                 final_answer = answer
@@ -7380,7 +7382,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _budget = None
             try:
                 from longrun.model import rllm as _rllm
-                _budget = _rllm._max_tokens()
+                _budget = _rllm.completion_max_tokens()
             except Exception:  # noqa: BLE001 — the message must never break the turn
                 _budget = None
             _think_chars = len(str(think or ""))
@@ -7415,14 +7417,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _why = ("it was reasoning-only (%d chars of reasoning, no answer%s)"
                             % (_think_chars, "" if _rtok is None
                                else ", %s reasoning tokens" % _rtok))
-                if not _reasoning_retry_used and not _is_aborted(sess["id"]):
+                if not _reasoning_retry_used and not is_aborted(sess["id"]):
                     _reasoning_retry_used = True
                     _inject("Your last message was EMPTY because %s. Keep the thinking "
                             "you already did and now EMIT the next tool call, or write "
                             "the answer as plain text — do not start a new analysis."
                             % _why, "retry")
                     continue
-                if not _reasoning_failover_used and not _is_aborted(sess["id"]):
+                if not _reasoning_failover_used and not is_aborted(sess["id"]):
                     _reasoning_failover_used = True
                     _reasoning_failover = True
                     _inject("The model produced no answer TWICE (%s). This turn "
@@ -7448,7 +7450,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # message forced a plain-text answer … tool calls were off the table").
             # Bounded: ONE CONTINUE round with a fresh tool budget, interactive only.
             if (_empty_parks < 1 and not autonomous and not plan_only
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 _on, _brief = _open_todo_brief(sess)
                 if _on:
                     _empty_parks += 1
@@ -7487,7 +7489,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 pass
             if str(answer or "").strip():
                 _cut_texts.append(str(answer or "").strip())
-            if not _repeat_retry_used and not _is_aborted(sess["id"]):
+            if not _repeat_retry_used and not is_aborted(sess["id"]):
                 _repeat_retry_used = True
                 # Round 102 (A54 r101 item 1): the guard is a PERIODICITY test, so it
                 # also cuts content that repeats a block on purpose (a table, a log
@@ -7567,7 +7569,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _btemp, _bseed = _bn.sample_params(_si)
                 _t2_start = time.time()
                 try:
-                    _a2, _t2, _m2 = server.stream_with_fallback(
+                    _a2, _t2, _m2 = _server().stream_with_fallback(
                         msgs, model, "chat", lambda ch, t: None,
                         timeout=_model_call_timeout(),
                         usage=chat_usage, cancel=_abort_now,
@@ -7599,7 +7601,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 if goal_mode and time.time() - _kg_started >= _kg_wall_secs:
                     _kg_stop_reason = "budget"
                     break
-                if (_a2 or "").strip() and not _looks_like_json_action(_a2):
+                if (_a2 or "").strip() and not looks_like_json_action(_a2):
                     break  # a usable candidate already exists: stop spending compute
             if goal_mode and _kg_stop_reason == "budget":
                 break
@@ -7608,10 +7610,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 on_event("bestofn.chosen", session=sess["id"], n=len(_cands),
                          scores=[round(s, 3) for _, s in _scores])
                 answer = _best
-        act = _extract_action(answer)
+        act = extract_action(answer)
         if isinstance(act, dict) and act.get("action") == "todo.write":
             _user_pivot = False   # JAG-189: the model re-engaged the plan
-            n = _apply_chat_todos(sess, act, on_event, after=_after())
+            n = apply_chat_todos(sess, act, on_event, after=_after())
             _invalid_streak = 0
             msgs.append({"role": "assistant", "content": answer})
             _on, _brief = _open_todo_brief(sess)
@@ -7800,7 +7802,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                      "options": [str(o) for o in (_ask.get("options") or [])][:6]}
             # 2026-11-21 (operator): the human.ask CALL must APPEAR and REMAIN in
             # the chat — it is a real tool call, so it renders as the SAME inline
-            # card as every other tool (the `_apply_chat_todos` convention), and it
+            # card as every other tool (the `apply_chat_todos` convention), and it
             # is PERSISTED (`persist_tool_card`) so a reload rebuilds it. The turn
             # still ENDS on the call: the form below carries the DECISION, this card
             # is the RECORD of the call that asked for it.
@@ -7824,7 +7826,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                      options=_hitl["options"], rounds=_kg_rounds)
             msgs.append({"role": "assistant", "content": answer})
             break
-        _batch = _batch_items(act) if isinstance(act, dict) else []
+        _batch = batch_items(act) if isinstance(act, dict) else []
         if isinstance(act, dict) and act.get("action") == "batch" and _batch:
             # JAG-533: several INDEPENDENT calls in one turn, run concurrently.
             if len(_batch) < 2:
@@ -7832,7 +7834,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the SAME branch a bare action would (BATCH-BUG: a batch
                 # wrapping a single dispatch fell through to the tool path and
                 # the delegation died silently).
-                act = _normalize_action(
+                act = normalize_action(
                     dict(_batch[0], thought=act.get("thought")))
                 _single = (str(act.get("action") or "").strip().lower()
                            if isinstance(act, dict) else "")
@@ -8025,10 +8027,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the full 300s and the mobile SSE died = "si blocca".
                 res = api_v02.gated_call(tool, args, run_id=sess["id"],
                                          timeout=CHAT_APPROVAL_WAIT,
-                                         workspace=_chat_workspace(sess),
+                                         workspace=chat_workspace(sess),
                                          obs_max=CHAT_OBS_FULL, hist=msgs,
                                          trace=_effect_trace(sess),
-                                         announce=False)   # `_tool_event` below is the one event
+                                         announce=False)   # `tool_event` below is the one event
                 status = res.get("status")
                 obs = (res.get("observation") or res.get("error") or res.get("reason")
                        or res.get("status") or "")
@@ -8112,7 +8114,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                   node=_cur_node(), think=_think_buf["t"].strip(),
                                   after=_after(), data=sub.get("data"))
                 _think_buf["t"] = ""   # JAG-170: fresh CoT for the next action
-                on_event("tool.result", session=sess["id"], **_tool_event(
+                on_event("tool.result", session=sess["id"], **tool_event(
                     tool, ok, args=args, output=(sub.get("stdout") or obs or ""),
                     exit_code=sub.get("exit_code"),
                     backend=sub.get("backend") or "harness", data=sub.get("data"),
@@ -8133,7 +8135,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                   backend="harness", node=_cur_node(),
                                   think=_think_buf["t"].strip(), after=_after())
                 _think_buf["t"] = ""
-                on_event("tool.result", session=sess["id"], **_tool_event(
+                on_event("tool.result", session=sess["id"], **tool_event(
                     tool, False, args=args, output=str(e)[:200],
                     caused_by=(_call_ev or {}).get("id"),
                     backend="harness", inline=True, summary="error"))
@@ -8243,7 +8245,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                    max(_tool_repeat, _same_obs_n[_call_h]),
                                    _skill_hints(tool + " " + obs))
             elif len(obs) > CHAT_TOOL_OBS_LIMIT:
-                note = _offload_observation(sess, tool, obs)
+                note = offload_observation(sess, tool, obs)
             elif _tool_failed and not _gate_only and not _benign_exit:
                 # A FAILED call is not a result, so it must not be offered the
                 # same "or report the result" ending as a successful one: a model
@@ -8355,7 +8357,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 continue
             if (_finish_gated(sess, goal_mode) and not _user_pivot
                     and _close_todo_rounds < _close_todo_max
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # 2026-11-15 (operator): "`finish` doesn't enforce the closing
                 # contract — a turn can be closed with unfinished bookkeeping".
                 # It could: once `_selfcheck_left` was spent, the finish branch
@@ -8370,7 +8372,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_close_todos_text(_oc, _ob), "continue")
                 continue
             if (_last_failed_err and not _last_tool_ok and not _failed_checked
-                    and _selfcheck_left > 0 and not _is_aborted(sess["id"])):
+                    and _selfcheck_left > 0 and not is_aborted(sess["id"])):
                 # A finish that follows a FAILED call must face the failure once.
                 _failed_checked = True
                 _selfcheck_left -= 1
@@ -8378,7 +8380,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_failed_call_check_prompt(_last_failed_err), "failed-call")
                 continue
             if (_open_failures and not _fta_used and _claims_action(answer)
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # FTA (2609.35732): a done-claim with an unresolved failure — one
                 # structured round, then the normal close applies.
                 _fta_used = True
@@ -8386,14 +8388,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_failure_contract_text(_open_failures), "failure-contract")
                 continue
             if (not _intent_used and _narrates_intent(answer)
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # A close that ENDS on "I need to…" is a status update, not an answer.
                 _intent_used = True
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_intent_gate_text(), "intent-gate")
                 continue
             if (not _evidence_used and not _total_work_steps
-                    and _needs_evidence(message) and not _is_aborted(sess["id"])):
+                    and _needs_evidence(message) and not is_aborted(sess["id"])):
                 # A finished fact with zero tool calls in the whole turn: nothing
                 # in it was checked. One round, then the normal stop applies.
                 _evidence_used = True
@@ -8401,7 +8403,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_evidence_gate_text(), "evidence-gate")
                 continue
             if (not _action_used and not _total_work_steps
-                    and _claims_action(answer) and not _is_aborted(sess["id"])):
+                    and _claims_action(answer) and not is_aborted(sess["id"])):
                 # A finished reply that CLAIMS a change with zero tool calls in the
                 # turn: the harness holds no record of it (S-2026-11-13-023).
                 _action_used = True
@@ -8420,7 +8422,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_cite, "citation-check")
                 continue
             if (_effort == "full" and _review_action_owed(_deliv_state)
-                    and not _verify_gate_used and not _is_aborted(sess["id"])):
+                    and not _verify_gate_used and not is_aborted(sess["id"])):
                 # The read-back was sent and NOTHING was opened since: the answer
                 # would be a claim. One round, then the normal stop applies.
                 _verify_gate_used = True
@@ -8428,7 +8430,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_verify_gate_text(), "verify-gate")
                 continue
             if (_effort == "full" and not _request_verified and _total_work_steps
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # v859: "I am done" is a CLAIM. Before the turn closes, the harness
                 # asks ONCE for a verdict against the operator's OWN request thread
                 # — even when every step is closed and no artefact was written
@@ -8478,13 +8480,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_cite, "citation-check")
                     continue
                 if (not _intent_used and _narrates_intent(answer)
-                        and not _is_aborted(sess["id"])):
+                        and not is_aborted(sess["id"])):
                     _intent_used = True
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_intent_gate_text(), "intent-gate")
                     continue
                 if (not _evidence_used and not _total_work_steps
-                        and _needs_evidence(message) and not _is_aborted(sess["id"])):
+                        and _needs_evidence(message) and not is_aborted(sess["id"])):
                     # Same rule as the finish path: an "answer" envelope carrying a
                     # world fact, with zero tool calls behind it, is a guess.
                     _evidence_used = True
@@ -8492,7 +8494,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_evidence_gate_text(), "evidence-gate")
                     continue
                 if (not _action_used and not _total_work_steps
-                        and _claims_action(answer) and not _is_aborted(sess["id"])):
+                        and _claims_action(answer) and not is_aborted(sess["id"])):
                     # Same rule as the finish path: a done-claim with zero tool
                     # calls behind it is a change the harness never saw.
                     _action_used = True
@@ -8500,7 +8502,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_action_gate_text(), "action-gate")
                     continue
                 if (not _request_verified and _total_work_steps
-                        and not _is_aborted(sess["id"])):
+                        and not is_aborted(sess["id"])):
                     # v859: the same request-anchored verdict before this close.
                     _request_verified = True
                     msgs.append({"role": "assistant", "content": answer})
@@ -8542,7 +8544,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_cite, "citation-check")
                     continue
                 if (_effort == "full" and not _request_verified and _total_work_steps
-                        and not _is_aborted(sess["id"])):
+                        and not is_aborted(sess["id"])):
                     # v859: the same request-anchored verdict before this close.
                     _request_verified = True
                     msgs.append({"role": "assistant", "content": answer})
@@ -8610,7 +8612,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 '{"action":"tool","tool":"<tool name>","args":{...}} — no native '
                 "markup and no wrapper. Or answer the user in plain prose.", "retry")
             continue
-        if _looks_like_json_action(answer):
+        if looks_like_json_action(answer):
             # JAG-64: malformed/TRUNCATED tool-call JSON (extract_json failed, so
             # `act` is None). Never leak it into the chat — ask for a clean retry that
             # SHOWS what was rejected (a note that names no text gets the same broken
@@ -8675,7 +8677,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 except Exception:  # noqa: BLE001
                     _kg_override = None
             _dec = _kg.decide(open_nodes=len(_open), rounds=_kg_charged, stale=_kg_stale,
-                              started=_kg_started, aborted=_is_aborted(sess["id"]),
+                              started=_kg_started, aborted=is_aborted(sess["id"]),
                               blocked=any(n.get("status") == "blocked" for n in _nodes),
                           steer=has_steer(sess["id"]), override=_kg_override,
                           goal_mode=goal_mode,
@@ -8712,7 +8714,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # "close your todos" there made the master execute/force-close the work it
             # was supposed to hand to the team (the SEVERE JAG-344 regression).
             if (_open and not _user_pivot and not plan_only and not autonomous
-                    and not _is_aborted(sess["id"])
+                    and not is_aborted(sess["id"])
                     and _close_todo_rounds < _close_todo_max):
                 _dec = {"continue": True, "reason": "close_todos"}
             if _dec["continue"]:
@@ -8762,28 +8764,28 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_cite, "citation-check")
                 continue
             if (not _intent_used and _narrates_intent(answer)
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # The reply ends on what it is about to do — say so, once.
                 _intent_used = True
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_intent_gate_text(), "intent-gate")
                 continue
             if (not _evidence_used and not _total_work_steps
-                    and _needs_evidence(message) and not _is_aborted(sess["id"])):
+                    and _needs_evidence(message) and not is_aborted(sess["id"])):
                 # A prose answer to a fact request, with zero tool calls behind it.
                 _evidence_used = True
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_evidence_gate_text(), "evidence-gate")
                 continue
             if (not _action_used and not _total_work_steps
-                    and _claims_action(answer) and not _is_aborted(sess["id"])):
+                    and _claims_action(answer) and not is_aborted(sess["id"])):
                 # A prose done-claim, with zero tool calls behind it.
                 _action_used = True
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_action_gate_text(), "action-gate")
                 continue
             if (_last_failed_err and not _last_tool_ok and not _failed_checked
-                    and _selfcheck_left > 0 and not _is_aborted(sess["id"])):
+                    and _selfcheck_left > 0 and not is_aborted(sess["id"])):
                 # The plan says nothing is open, so this prose answer WOULD be
                 # accepted — but the turn's last real action was a FAILED tool
                 # call. Ask the self-verdict once instead of closing on it.
@@ -8793,7 +8795,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_failed_call_check_prompt(_last_failed_err), "failed-call")
                 continue
             if (_open_failures and not _fta_used and _claims_action(answer)
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # FTA (2609.35732): a prose done-claim while a failure is still
                 # unresolved. Same one structured round as the finish path.
                 _fta_used = True
@@ -8801,7 +8803,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_failure_contract_text(_open_failures), "failure-contract")
                 continue
             if (_effort == "full" and not _request_verified and _total_work_steps
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # v859: the last close path. A prose "done" after real work faces
                 # ONE verdict against the operator's request thread — never only
                 # against the last sentence.
@@ -8848,7 +8850,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             on_delta(ch, t)
         final_answer, think = answer, think
         break
-    if (not final_answer and not _hitl and not _is_aborted(sess["id"])
+    if (not final_answer and not _hitl and not is_aborted(sess["id"])
             and not (goal_mode and _kg_stop_reason)):
         # JAG-78b: the loop ran out of tool steps without a prose answer — force
         # one, but BUFFER it. Streaming it live leaked raw tool-call JSON into
@@ -8862,7 +8864,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # ZERO extra rounds: `_inject` only appends to `msgs`, and the forced call
         # below sends both messages in the same request.
         if (_total_work_steps and not _request_verified
-                and not _is_aborted(sess["id"]) and _request_thread_text):
+                and not is_aborted(sess["id"]) and _request_thread_text):
             _request_verified = True
             _inject(_forced_close_verify_text(_request_thread_text), "forced-close-verify")
         _inject(
@@ -8908,7 +8910,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _phase(on_event, sess["id"], "model", model=model)
             _requested_model = model
             try:
-                final_answer, think, model = server.stream_with_fallback(
+                final_answer, think, model = _server().stream_with_fallback(
                     msgs, model, "chat", _cap_final, usage=chat_usage,
                     timeout=_model_call_timeout(), cancel=_abort_now,
                     on_failover=_on_failover)
@@ -8929,7 +8931,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # where is the restart?"). A VALID tool call in the closing rounds is NOT a
             # stray announcement — run it and let the model report the RESULT next round,
             # so the turn can never end with a still-owed, executable action on the table.
-            _closing = _extract_action(final_answer) if final_answer else None
+            _closing = extract_action(final_answer) if final_answer else None
             _closing_tc = (_chat_tool_call(_closing, api_v02)
                            if (tool_ctx and _closing) else None)
             if _closing_tc:
@@ -8941,7 +8943,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _ct_res = api_v02.gated_call(
                         _ct_raw, _ct_args, run_id=sess["id"],
                         timeout=CHAT_APPROVAL_WAIT,
-                        workspace=_chat_workspace(sess),
+                        workspace=chat_workspace(sess),
                         obs_max=CHAT_OBS_FULL, hist=msgs,
                         trace=_effect_trace(sess), announce=False)
                 except Exception as _ce:  # noqa: BLE001 — a tool failure must not kill the close
@@ -8988,11 +8990,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _tries += 1
                 final_answer = None
                 continue
-            if ((final_answer or "").strip() and not _looks_like_json_action(final_answer)
+            if ((final_answer or "").strip() and not looks_like_json_action(final_answer)
                     and not _looks_like_promise(final_answer)):
                 _vv = None
                 if (_verifier_ok and _turn_verify_used < _tv_max
-                        and not _is_aborted(sess["id"])):
+                        and not is_aborted(sess["id"])):
                     _vv = _turn_verify_verdict(final_answer, _request_thread_text, sess)
                 if _vv is not None and not _vv.get("ok"):
                     # The turn is NOT done, whatever the plan says. Grant a real
@@ -9019,14 +9021,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 "final RESULT in plain prose now.", "final")
         else:
             # last resort: stream whatever prose we have (never leak JSON)
-            if final_answer and not _looks_like_json_action(final_answer):
+            if final_answer and not looks_like_json_action(final_answer):
                 for ch, t in forced:
                     on_delta(ch, t)
     # 2026-12-05: the stop is HONEST. When the independent verifier judged the
     # final message incomplete (and the work rounds are spent), the turn did not
     # reach its goal: `goal_reached` here would be the harness agreeing with an
     # answer that itself says the work is missing.
-    if _final_incomplete and not _is_aborted(sess["id"]) and not goal_mode:
+    if _final_incomplete and not is_aborted(sess["id"]) and not goal_mode:
         _kg_stop_reason = "incomplete"
     answer = final_answer or answer
     if trace:
@@ -9050,7 +9052,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # transient `plan.stopped` bubble that vanished on reload.
     _turn_stop = _kg_stop_reason or ""
     if (not _hitl and not _user_pivot and (not autonomous or goal_mode) and not plan_only
-            and not _is_aborted(sess["id"])):
+            and not is_aborted(sess["id"])):
         try:
             _g2 = taskgraph.load(sess["id"]) or {}
             _all2 = taskgraph.plan_nodes(_g2)
@@ -9120,7 +9122,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             content += ("\nLast rejected reply: " + _last_rejected.replace("\n", " "))
         meta = {"model": model, "goal_incomplete": True, "reason": _reason,
                 "node": _cur_node(), "last_rejected": _last_rejected}
-    if (_looks_like_json_action(content) and not _final_is_artifact) or not content:
+    if (looks_like_json_action(content) and not _final_is_artifact) or not content:
         # JAG-64/78b: last-resort guard — never show/persist raw tool-call JSON
         # (or an empty turn). Summarise the plan state instead of leaking JSON.
         # JAG-304: a confirmed JSON artifact (checked via _looks_like_action_dict)
@@ -9159,7 +9161,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     #
     # 2026-11-29: `internal` HIDES these from the UI, NOT from the model. The model
     # DOES read them back: `assemble_turn` feeds every `sess["messages"]` entry
-    # (internal included) through `context_engine.build`, and `_completion_body`
+    # (internal included) through `context_engine.build`, and `completion_body`
     # copies `{role, content}` verbatim (rllm.py:1061 — no `internal` filter, no
     # marker scrub; the previous claim here was wrong). So a rejected native-markup
     # reply stored RAW re-primes the model every turn: measured on session `telegram`,
@@ -9199,7 +9201,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # Recorded on the session the reply is about to save, so `list_sessions` reads ONE
     # number — no second estimator, no per-row prompt build.
     try:
-        _ctx_used = int(_REAL_PROMPT_TOKENS.get(sess["id"]) or 0)
+        _ctx_used = int(real_prompt_tokens(sess["id"]) or 0)
         _ctx_budget = int(context_budget(model) or 0)
         if _ctx_used and _ctx_budget:
             sess["ctx"] = {"tokens_used": _ctx_used, "budget_tokens": _ctx_budget,
@@ -9273,7 +9275,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _spent = _costs_mod.for_run(sess["id"], getattr(trace, "id", None)) or {}
         except Exception:  # noqa: BLE001 — pricing is optional
             _spent = {}
-        runmetrics.finish(sess["id"], outcome=("user_abort" if _is_aborted(sess["id"]) else "done"),
+        runmetrics.finish(sess["id"], outcome=("user_abort" if is_aborted(sess["id"]) else "done"),
                           # 2026-11-15: the LOOP iterations, not `_kg_rounds`. Every
                           # turn that finished inside its first tool budget reported
                           # `iterations: 0` (114 of 149 measured turns) because
@@ -9383,7 +9385,7 @@ def generate_plan(goal, model=None):
     # default, never a separate `planner` role model (that was the LOCAL weights).
     model = routing.turn_model(None, model) or default_model()
     trace = RunTrace("plan", goal=goal, model=model)
-    answer, think = _router_stream(msgs, model, lambda ch, t: publish(
+    answer, think = router_stream(msgs, model, lambda ch, t: publish(
         "plan.think", channel=ch, text=t))
     trace.span("llm.plan", model=model)
     trace.llm_call(msgs, answer + think)
@@ -9398,7 +9400,7 @@ def generate_plan(goal, model=None):
         steps = [{"id": uuid.uuid4().hex[:6], "title": str(data["title"])[:120],
                   "detail": str(data.get("detail", ""))[:300], "done": False}]
     plan = {"goal": goal, "steps": steps, "updated": round(time.time(), 3)}
-    write_json(_store_path("plan.json"), plan)
+    write_json(store_path("plan.json"), plan)
     publish("plan.update", goal=goal, steps=steps, generated=True)
     trace.finish("done")
     return plan, answer, think, trace.id
@@ -9508,7 +9510,7 @@ def _doc_completion(system, user, model, kind, phase):
         pass
     msgs = [{"role": "system", "content": system},
             {"role": "user", "content": user}]
-    answer, _think = _router_stream(msgs, model, lambda ch, t: None)
+    answer, _think = router_stream(msgs, model, lambda ch, t: None)
     text = (answer or "").strip()
     if text.startswith("```") and text.rstrip().endswith("```"):
         lines = text.splitlines()
@@ -9720,10 +9722,10 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
             on_event("agent.iteration", i=i + 1, of=max_steps)
             # H6: the chat path coalesces per-token reasoning since JAG-265; this
             # loop forwarded every chunk as one event. Same owner, same config.
-            _tc = server.ThinkCoalescer(
+            _tc = _server().ThinkCoalescer(
                 lambda ch, txt: on_event("agent.think", channel=ch, text=txt))
             try:
-                answer, think = _router_stream(msgs, model, _tc.feed,
+                answer, think = router_stream(msgs, model, _tc.feed,
                                                cancel=api_v02.cancel_of(st))
             finally:
                 try:
@@ -9732,7 +9734,7 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
                     pass
             _llm(msgs, answer + think)
             api_v02.checkpoint(st)  # JAG-932: never act on a cancelled half-stream
-            act = _normalize_action(extract_action_json(answer)) or {}
+            act = normalize_action(extract_action_json(answer)) or {}
             if not isinstance(act, dict) or not act.get("action"):
                 act = {"thought": answer[:200], "action": "note", "detail": answer[:400]}
             thought = str(act.get("thought", ""))[:400]
@@ -9796,12 +9798,20 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
             "aborted": aborted}
 
 
-# JAG-380: imported at the BOTTOM on purpose. `server.py` imports the names THIS
-# module defines (also at its bottom), so a top-level import here made the pair
+# JAG-380: this module and `server.py` are mutually dependent — `server` re-exports
+# the agent entry points THIS module defines, and this module reads the server's
+# app-level names. A top-level `from longrun.core import server` made the pair
 # order-dependent: `import longrun.agent.agent` FIRST (a plugin, a test, `forge.py`)
 # raised `ImportError: cannot import name 'SYSTEM_PROMPT' from partially initialized
-# module` — measured 2026-11-25 while probing the rules collector. With both imports
-# at the bottom each module is complete before the other reads it, in either order.
-# The call-time `server.<name>` reads (and the monkeypatches they honour) are unchanged.
-from longrun.core import server  # noqa: E402 — deliberately last: the server cycle
+# module` — measured 2026-11-25 while probing the rules collector.
+#
+# Design decoupling: the edge is now LAZY — the same idiom `server.__getattr__`
+# uses for its `httpapi` re-exports. `_server()` resolves the module on first use,
+# so neither import order reaches a partially initialized module and the eager
+# `agent <-> server` cycle is gone. Reads still go through the LIVE module object,
+# so test monkeypatches on `server.<name>` keep taking effect.
+def _server():
+    """The `longrun.core.server` module, resolved lazily (see the note above)."""
+    from longrun.core import server
+    return server
 

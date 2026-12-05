@@ -6,7 +6,7 @@ tool request with DeepSeek's NATIVE tool-call markup instead of the harness' JSO
 protocol. The markup wraps the marker "DSML" in full-width vertical bars (U+FF5C)
 and carries an <invoke name="X"> with <parameter name="Y"> children.
 
-Before this fix `extract_json` returned None, `_looks_like_json_action` was False
+Before this fix `extract_json` returned None, `looks_like_json_action` was False
 (the text does not start with `{`/`[`), so the call was silently dropped and the
 harness looped forever (the model re-emitted the same markup every turn) — which
 also leaked one raw markup message into the visible chat.
@@ -150,7 +150,7 @@ _real_want = {"action": "tool", "tool": "shell.exec",
 check("E1 extra invoke attributes + tool name as text parse",
       a._dsml_action(REAL) == _real_want, str(a._dsml_action(REAL)))
 check("E2 the full pipeline resolves that markup (no JSON retry)",
-      a._extract_action(REAL) == _real_want, str(a._extract_action(REAL)))
+      a.extract_action(REAL) == _real_want, str(a.extract_action(REAL)))
 check("E3 an empty args object parses",
       a._dsml_action(REAL_EMPTY) == {"action": "tool", "tool": "self.info", "args": {}},
       str(a._dsml_action(REAL_EMPTY)))
@@ -173,45 +173,45 @@ _xml_action = {
     },
 }
 check("Hermes XML wrapper is detected as a tool call",
-      a._looks_like_json_action(HERMES_TOOL_CALL))
+      a.looks_like_json_action(HERMES_TOOL_CALL))
 check("Hermes XML wrapper parses its meta tool and JSON args",
-      a._extract_action(HERMES_TOOL_CALL) == _xml_action,
-      str(a._extract_action(HERMES_TOOL_CALL)))
+      a.extract_action(HERMES_TOOL_CALL) == _xml_action,
+      str(a.extract_action(HERMES_TOOL_CALL)))
 
 # ------------------------------------------------- never leak to the user ----
 check("DSML is never shown as a chat reply",
-      a._looks_like_json_action(SAMPLE))
+      a.looks_like_json_action(SAMPLE))
 check("a normal prose answer still passes the guard",
-      not a._looks_like_json_action("Here is the result you asked for."))
+      not a.looks_like_json_action("Here is the result you asked for."))
 
 # ------------------------------------------ the parsed action is well-formed ----
-# `_normalize_action` must leave the DSML-derived tool call untouched.
-check("the parsed action survives _normalize_action unchanged",
-      a._normalize_action(a._dsml_action(SAMPLE)) == act)
+# `normalize_action` must leave the DSML-derived tool call untouched.
+check("the parsed action survives normalize_action unchanged",
+      a.normalize_action(a._dsml_action(SAMPLE)) == act)
 
 # ------------------------------- FULL pipeline (the trap that slipped) ----
 # `extract_json` returns an EMPTY LIST on failure, NOT None — so chat_once must
 # use a FALSY check to fall back to DSML. This regression is why the fix must be
 # exercised end-to-end, not only `_dsml_action` in isolation.
-check("_extract_action resolves a plain DSML answer (extract_json -> None)",
-      a._extract_action(SAMPLE) == act, str(a._extract_action(SAMPLE)))
+check("extract_action resolves a plain DSML answer (extract_json -> None)",
+      a.extract_action(SAMPLE) == act, str(a.extract_action(SAMPLE)))
 # The REAL-world shape: the command carries `{ }` so extract_json returns a FALSY
 # non-None (an empty list/dict) — the exact case the `is None` check missed.
 _br = a.extract_json(SAMPLE_BRACED)
 check("a brace-carrying DSML answer makes extract_json falsy (not None)",
       (_br is not None) and (not _br), repr(_br))
-check("_extract_action resolves it via the falsy-check fallback",
-      (a._extract_action(SAMPLE_BRACED) or {}).get("tool") == "shell",
-      str(a._extract_action(SAMPLE_BRACED)))
-check("_extract_action still prefers a valid JSON action",
-      a._extract_action('{"action":"tool","tool":"shell","args":{"command":"ls"}}')
+check("extract_action resolves it via the falsy-check fallback",
+      (a.extract_action(SAMPLE_BRACED) or {}).get("tool") == "shell",
+      str(a.extract_action(SAMPLE_BRACED)))
+check("extract_action still prefers a valid JSON action",
+      a.extract_action('{"action":"tool","tool":"shell","args":{"command":"ls"}}')
       == {"action": "tool", "tool": "shell", "args": {"command": "ls"}})
-check("_extract_action returns no action for plain prose",
-      not a._extract_action("just a normal answer"))
+check("extract_action returns no action for plain prose",
+      not a.extract_action("just a normal answer"))
 
 # ---------------------------------------------- the drifting marker (JAG-534) ----
 # Live session 18c103e0d9a1 (2026-10-23): the model switched to ONE bar per side
-# (<｜DSML｜ calls>). The exact-string check missed it, `_extract_action` returned
+# (<｜DSML｜ calls>). The exact-string check missed it, `extract_action` returned
 # the JSON *inside* the markup, the chat showed the raw markup as the answer and
 # the turn ended mid-work ("gli agenti muoiono").
 ONE = "<\uff5cDSML\uff5c"
@@ -221,20 +221,20 @@ SINGLE = (ONE + " calls>\n" + ONE + ' invoke name="todo.update">\n'
           + C1 + " parameter>\n" + C1 + " invoke>\n" + C1 + " calls>")
 check("F1 a ONE-bar marker is detected", a._looks_like_dsml(SINGLE))
 check("F2 one-bar markup is never shown as a chat reply",
-      a._looks_like_json_action(SINGLE))
+      a.looks_like_json_action(SINGLE))
 check("F3 one-bar todo.update becomes the harness action",
-      a._extract_action(SINGLE) == {"action": "todo.update",
+      a.extract_action(SINGLE) == {"action": "todo.update",
                                     "steps": [{"id": "n1", "status": "doing"}]},
-      str(a._extract_action(SINGLE)))
+      str(a.extract_action(SINGLE)))
 
 # The Master session: the inner tags lost the marker entirely.
 BARE = (OPEN + " calls>\n" + OPEN + ' invoke name="python.run">\n'
         + '<parameter name="code">print(1)</parameter>\n'
         + "</invoke>\n" + CLOSE + " calls>")
 check("F4 bare <parameter>/</invoke> inside a marked block still parse",
-      a._extract_action(BARE) == {"action": "tool", "tool": "python.run",
+      a.extract_action(BARE) == {"action": "tool", "tool": "python.run",
                                   "args": {"code": "print(1)"}},
-      str(a._extract_action(BARE)))
+      str(a.extract_action(BARE)))
 
 # The model wrapped a HARNESS action in an invented `permission` envelope.
 PERM = (OPEN + " calls>\n" + OPEN + ' invoke name="permission">bash' + CLOSE + " parameter>\n"
@@ -242,60 +242,60 @@ PERM = (OPEN + " calls>\n" + OPEN + ' invoke name="permission">bash' + CLOSE + "
         + OPEN + ' parameter name="steps">[{"id": "n61", "status": "doing"}]</'
         + D + " parameter>\n" + CLOSE + " invoke>\n" + CLOSE + " calls>")
 check("F5 an invented `permission` envelope unwraps to the harness action",
-      a._extract_action(PERM) == {"action": "todo.update",
+      a.extract_action(PERM) == {"action": "todo.update",
                                   "steps": [{"id": "n61", "status": "doing"}]},
-      str(a._extract_action(PERM)))
+      str(a.extract_action(PERM)))
 
 # Arguments written as ATTRIBUTES of the invoke, no <parameter> children.
 ATTR = (ONE + " calls>\n" + ONE
         + ' invoke name="skills" action="search" query="web sources">'
         + C1 + " invoke>\n" + C1 + " calls>")
 check("F6 arguments written as invoke ATTRIBUTES are captured",
-      a._extract_action(ATTR) == {"action": "tool", "tool": "skills",
+      a.extract_action(ATTR) == {"action": "tool", "tool": "skills",
                                   "args": {"action": "search", "query": "web sources"}},
-      str(a._extract_action(ATTR)))
+      str(a.extract_action(ATTR)))
 
 # Tool name as the element TEXT + a JSON `args` parameter carrying the payload.
 TEXT_ARGS = (ONE + " calls>\n" + ONE + ' invoke name="action" string="true">shell.exec'
              + C1 + " parameter>\n" + ONE + ' parameter name="args" string="false">{"cmd": "ls"}'
              + C1 + " parameter>\n" + C1 + " invoke>\n" + C1 + " calls>")
 check("F7 element-text tool name + JSON args parameter parse",
-      a._extract_action(TEXT_ARGS) == {"action": "tool", "tool": "shell.exec",
+      a.extract_action(TEXT_ARGS) == {"action": "tool", "tool": "shell.exec",
                                        "args": {"cmd": "ls"}},
-      str(a._extract_action(TEXT_ARGS)))
+      str(a.extract_action(TEXT_ARGS)))
 
 # The invocation body IS a full action JSON.
 JSON_BODY = (OPEN + " calls>\n" + OPEN + ' invoke name="tool_call">\n'
              + '{"action": "tool", "tool": "shell.exec", "args": {"command": "ls"}}\n'
              + "</tool_call>")
 check("F8 an invocation whose body is a JSON action is used as-is",
-      a._extract_action(JSON_BODY) == {"action": "tool", "tool": "shell.exec",
+      a.extract_action(JSON_BODY) == {"action": "tool", "tool": "shell.exec",
                                        "args": {"command": "ls"}},
-      str(a._extract_action(JSON_BODY)))
+      str(a.extract_action(JSON_BODY)))
 
 # No <invoke> at all: the action JSON follows the marker, or the parameters hang
 # directly off <calls> (and `command` names the only tool that takes it).
 NO_INVOKE_JSON = (OPEN + ' calls>[{"action": "todo.update", "steps": '
                   '[{"id": "n13", "status": "done", "evidence": "x"}]}]')
 check("F9 a bare action JSON after the marker is used",
-      a._extract_action(NO_INVOKE_JSON) == {"action": "todo.update",
+      a.extract_action(NO_INVOKE_JSON) == {"action": "todo.update",
                                             "steps": [{"id": "n13", "status": "done",
                                                        "evidence": "x"}]},
-      str(a._extract_action(NO_INVOKE_JSON)))
+      str(a.extract_action(NO_INVOKE_JSON)))
 NO_INVOKE_PARAMS = (OPEN + " calls>\n" + OPEN + ' parameter name="args" string="false">'
                     + '{"command": "ls -la"}' + CLOSE + ">\n" + CLOSE + " calls>")
 check("F10 parameters without an <invoke> infer shell.exec from `command`",
-      a._extract_action(NO_INVOKE_PARAMS) == {"action": "tool", "tool": "shell.exec",
+      a.extract_action(NO_INVOKE_PARAMS) == {"action": "tool", "tool": "shell.exec",
                                               "args": {"command": "ls -la"}},
-      str(a._extract_action(NO_INVOKE_PARAMS)))
+      str(a.extract_action(NO_INVOKE_PARAMS)))
 
 # A string="false" value followed by the model's stray `"}}` still decodes.
 JUNK = (OPEN + " calls>\n" + OPEN + ' parameter name="args" string="false">{"command": "ls"}"}}'
         + CLOSE + ">\n" + CLOSE + " calls>")
 check("F11 trailing junk after a string=\"false\" value is ignored",
-      a._extract_action(JUNK) == {"action": "tool", "tool": "shell.exec",
+      a.extract_action(JUNK) == {"action": "tool", "tool": "shell.exec",
                                   "args": {"command": "ls"}},
-      str(a._extract_action(JUNK)))
+      str(a.extract_action(JUNK)))
 
 # ------------------------------------- the bare-marker PARAMETER close (2026-11-01)
 # Session b7329cccf94c, verbatim shape: the invoke's parameter is closed with the
@@ -309,14 +309,14 @@ MALFORMED_CLOSE = (OPEN + " calls>\n"
                      ' "evidence": "6 criteria in trash/sota-criteria.json"}]' + CLOSE + ">\n"
                    + CLOSE + ">\n" + CLOSE + ">")
 check("G1 a parameter closed with the bare marker still carries its value",
-      a._extract_action(MALFORMED_CLOSE) == {
+      a.extract_action(MALFORMED_CLOSE) == {
           "action": "todo.update",
           "steps": [{"id": "n163", "status": "done",
                      "evidence": "6 criteria in trash/sota-criteria.json"}]},
-      str(a._extract_action(MALFORMED_CLOSE)))
+      str(a.extract_action(MALFORMED_CLOSE)))
 check("G2 the decoded steps are a LIST, never a JSON string",
-      isinstance((a._extract_action(MALFORMED_CLOSE) or {}).get("steps"), list),
-      str(type((a._extract_action(MALFORMED_CLOSE) or {}).get("steps"))))
+      isinstance((a.extract_action(MALFORMED_CLOSE) or {}).get("steps"), list),
+      str(type((a.extract_action(MALFORMED_CLOSE) or {}).get("steps"))))
 # Two invokes in one block: the first must not swallow the second's parameters,
 # and the second must not be dropped (v782: multi-invoke is a batch now — the
 # old "first only" expectation was the silent-drop bug of 2026-11-03).
@@ -328,13 +328,13 @@ TWO_INVOKES = (OPEN + " calls>\n"
                + OPEN + ' parameter name="path">/tmp/a</' + D + " parameter>\n"
                + CLOSE + " invoke>\n" + CLOSE + " calls>")
 check("G3 two invokes parse to a batch with no parameter bleed",
-      a._extract_action(TWO_INVOKES) == {
+      a.extract_action(TWO_INVOKES) == {
           "action": "batch",
           "calls": [{"action": "todo.update",
                      "steps": [{"id": "n1", "status": "doing"}]},
                     {"action": "tool", "tool": "fs.read",
                      "args": {"path": "/tmp/a"}}]},
-      str(a._extract_action(TWO_INVOKES)))
+      str(a.extract_action(TWO_INVOKES)))
 
 print("---")
 passed = sum(results)

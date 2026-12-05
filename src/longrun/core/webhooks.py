@@ -481,7 +481,7 @@ def _triage(hook_id: str, hook: dict, event: str, raw: bytes, digest: str,
     Guards mirror the routine fire policy (v1452/v1449): a BUSY session or an
     OVER-BUDGET agent is SKIPPED, never queued — the session turn lock is a
     blocking acquire, and a short-cadence inlet would otherwise stack turns. The
-    turn runs ``plan_only`` (see ``routines._run_agent``), so the agent reads and
+    turn runs ``plan_only`` (see ``routines.run_agent``), so the agent reads and
     reasons but cannot dispatch, spawn subagents or mutate anything. The
     RECOMMENDATION is the turn's reply and lives in the agent's session; the
     delivery row keeps only its id (no second copy of the text).
@@ -529,7 +529,7 @@ def _triage_turn(sid: str, text: str) -> None:
     """Run the advisory turn; the recommendation is its reply, kept in the session."""
     try:
         from longrun.orchestrate import routines as routines_mod
-        routines_mod._run_agent(sid, text, plan_only=True)
+        routines_mod.run_agent(sid, text, plan_only=True)
     except Exception as exc:  # noqa: BLE001 — a failed turn must not kill the thread
         _health(False, "triage turn %s: %s" % (sid, exc))
 

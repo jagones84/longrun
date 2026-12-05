@@ -107,7 +107,7 @@ check("E2 Context has no duplicate auto-compaction policy editor",
           'id="cmpTrigger"', 'id="cmpTarget"', 'id="cmpKeep"',
           "saveCompactionPolicy", "loadCompactionPolicy")))
 from longrun.core import settings as _settings  # noqa: E402
-_compact_form = next((s for s in _settings._sections()
+_compact_form = next((s for s in _settings.sections()
                       if s.get("id") == "compaction"), {})
 _compact_view = next((s for s in _settings.view()["sections"]
                       if s.get("id") == "compaction"), {})

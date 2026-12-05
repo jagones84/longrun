@@ -48,7 +48,7 @@ def check(name, ok, detail=""):
 
 
 # --- A: the parser keeps both shapes -----------------------------------------
-pats, notes, proofs = R._deny_parts(["alpha", {"pattern": "beta", "why": "because b"},
+pats, notes, proofs = R.deny_parts(["alpha", {"pattern": "beta", "why": "because b"},
                                      {"pattern": "gamma"}, {"why": "no pattern"}])
 check("A1 bare and mapped patterns both survive",
       pats == ["alpha", "beta", "gamma"], pats)

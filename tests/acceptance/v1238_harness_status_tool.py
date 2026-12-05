@@ -42,7 +42,7 @@ def check(name, ok, detail=""):
 
 
 # ---- A: the registry contract (schema + field map + guidance) --------------
-SCHEMA = registry._LEGACY_SCHEMAS["harness"]
+SCHEMA = registry.LEGACY_SCHEMAS["harness"]
 check("A1 status is a declared harness action",
       "status" in (SCHEMA["properties"]["action"].get("enum") or []),
       SCHEMA["properties"]["action"].get("enum"))

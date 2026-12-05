@@ -27,7 +27,7 @@ TEAMS_FILE = os.environ.get("LONGRUN_TEAMS_FILE") or os.path.join(
     paths.DATA_DIR, "teams.json")
 
 # A small, deterministic palette so a team always has a usable symbol + colour.
-_PALETTE = [
+PALETTE = [
     ("\U0001f680", "#3B82F6"),   # 🚀 blue
     ("\U0001f4e3", "#F97316"),   # 📣 orange
     ("\U0001f6a8", "#EF4444"),   # 🚨 red
@@ -49,7 +49,7 @@ def symbol_for_name(name):
     import hashlib
     key = str(name or "").strip().lower().encode("utf-8")
     h = hashlib.sha1(key).hexdigest()
-    return _PALETTE[int(h[:8], 16) % len(_PALETTE)]
+    return PALETTE[int(h[:8], 16) % len(PALETTE)]
 
 
 def palette():
@@ -59,11 +59,11 @@ def palette():
     `regenerate_icon` choose from this, so the browser can never offer an icon the
     backend would not accept.
     """
-    return [{"symbol": s, "color": c} for s, c in _PALETTE]
+    return [{"symbol": s, "color": c} for s, c in PALETTE]
 
 
 def choose_icon(name, description="", symbol=None, color=None):
-    """The Architect's semantic pick over `_PALETTE`, with the deterministic fallback.
+    """The Architect's semantic pick over `PALETTE`, with the deterministic fallback.
 
     An explicit symbol/colour always wins; a broken architect import falls back
     to `symbol_for_name(name)` instead of raising.

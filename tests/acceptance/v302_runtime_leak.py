@@ -11,7 +11,7 @@ delete cycle:
   * `_TURN_LOCKS` — one lock per session, never released;
   * `ABORT_INBOX` — a delete of an IDLE session left its abort flag forever.
 
-Locked here: `drain_steer` pops its key; `_forget_session_runtime` drops every
+Locked here: `drain_steer` pops its key; `forget_session_state` drops every
 per-session entry on delete, while KEEPING the abort flag if a turn is still live.
 
 Deterministic, no live model. Run: python3 tests/v302_runtime_leak.py
@@ -37,53 +37,57 @@ def read(*parts):
 
 
 from longrun.core import server as srv  # noqa: E402
+from longrun.core import events  # noqa: E402
+from longrun.util import steering as steer  # noqa: E402
+from longrun.util import tracing as TR  # noqa: E402
 
 SID = "v302leak"
 
 # --- steer inbox does not accumulate empty entries --------------------------
-srv.push_steer(SID, "hello")
-check("steer queued", srv.has_steer(SID) is True)
-check("drain returns the queued text", srv.drain_steer(SID) == ["hello"])
-check("drain leaves NO empty entry behind", SID not in srv.STEER_INBOX)
-check("drain on an empty session returns []", srv.drain_steer(SID) == [])
-check("drain on an empty session creates no key", SID not in srv.STEER_INBOX)
+steer.push_steer(SID, "hello")
+check("steer queued", steer.has_steer(SID) is True)
+check("drain returns the queued text", steer.drain_steer(SID) == ["hello"])
+check("drain leaves NO empty entry behind", SID not in steer.STEER_INBOX)
+check("drain on an empty session returns []", steer.drain_steer(SID) == [])
+check("drain on an empty session creates no key", SID not in steer.STEER_INBOX)
 
 # --- forget_session_runtime drops every per-session entry -------------------
-srv.STEER_INBOX[SID] = ["x"]
-srv.ABORT_INBOX.add(SID)
-srv._REAL_PROMPT_TOKENS[SID] = 111
-srv._REAL_CACHED_TOKENS[SID] = 22
-srv._TURN_LOCKS[SID] = object()
-srv._forget_session_runtime(SID)
-check("steer entry cleared", SID not in srv.STEER_INBOX)
-check("abort flag cleared when the session is idle", SID not in srv.ABORT_INBOX)
+steer.STEER_INBOX[SID] = ["x"]
+steer.ABORT_INBOX.add(SID)
+TR.set_real_tokens(SID, prompt=111)
+TR.set_real_tokens(SID, cached=22)
+events._TURN_LOCKS[SID] = object()
+srv.forget_session_state(SID)
+check("steer entry cleared", SID not in steer.STEER_INBOX)
+check("abort flag cleared when the session is idle", SID not in steer.ABORT_INBOX)
 check("ctx cache cleared",
-      SID not in srv._REAL_PROMPT_TOKENS and SID not in srv._REAL_CACHED_TOKENS)
-check("turn lock cleared", SID not in srv._TURN_LOCKS)
+      TR.real_prompt_tokens(SID) is None and TR.real_cached_tokens(SID) == 0)
+check("turn lock cleared", SID not in events._TURN_LOCKS)
 
 # the active-chat registration is dropped too
 SID3 = "v302leak3"
-srv._ACTIVE_CHAT[SID3] = {"ev0": 0, "ts": 0, "tok": object()}
-srv._forget_session_runtime(SID3)
-check("active-chat entry cleared", SID3 not in srv._ACTIVE_CHAT)
+events._ACTIVE_CHAT[SID3] = {"ev0": 0, "ts": 0, "tok": object()}
+srv.forget_session_state(SID3)
+check("active-chat entry cleared", SID3 not in events._ACTIVE_CHAT)
 
 # --- a LIVE turn must keep its abort flag -----------------------------------
 SID2 = "v302leak2"
-srv.push_abort(SID2)
-srv._ACTIVE_CHAT[SID2] = {"ev0": 0, "ts": 0, "tok": object()}
-srv._forget_session_runtime(SID2)
-check("abort flag kept while a turn is still live", srv._is_aborted(SID2) is True)
+steer.push_abort(SID2)
+events._ACTIVE_CHAT[SID2] = {"ev0": 0, "ts": 0, "tok": object()}
+srv.forget_session_state(SID2)
+check("abort flag kept while a turn is still live", steer.is_aborted(SID2) is True)
 check("the live turn's active-chat entry is still dropped",
-      SID2 not in srv._ACTIVE_CHAT)
-srv.clear_abort(SID2)
+      SID2 not in events._ACTIVE_CHAT)
+steer.clear_abort(SID2)
 
 # ------------------------------------------------------------- source locks
 s = read("src", "longrun", "core/server.py") + read("src", "longrun", "core/httpapi.py")
 st = read("src", "longrun", "util/steering.py")
 check("drain_steer pops its key (no empty re-insert)",
       "return STEER_INBOX.pop(sess_id, [])" in st)
-check("delete path forgets the session runtime", "_forget_session_runtime(sid)" in s)
-check("runtime cleanup pops the ctx cache", "_REAL_PROMPT_TOKENS.pop(sid, None)" in read("src", "longrun", "memory/stores.py"))
+check("delete path forgets the session runtime", "forget_session_state(sid)" in s)
+check("runtime cleanup delegates the ctx cache to the tracing owner",
+      "forget_real_tokens(sid)" in read("src", "longrun", "memory/stores.py"))
 check("the runtime cleanup delegates to the registry owner",
       "forget_session_runtime(sid)" in read("src", "longrun", "memory/stores.py"))
 check("the registry owner pops the turn lock under its own guard",

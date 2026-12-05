@@ -19,6 +19,8 @@ TMP = tempfile.mkdtemp(prefix="sf-v266-")
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
     os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_apply_chat_todo_updates, _next_stale, _pivot_decide,
+                                 _pivot_sync_text)
 
 from longrun.model import prompt as P  # noqa: E402
 from longrun.core import server as S  # noqa: E402
@@ -58,18 +60,18 @@ check("harness_wrap does not echo a user string verbatim",
 
 # --- Task 3: pivot sync (one bounded round, no forced work) ------------------
 st = {"synced": False}
-d1 = S._pivot_decide(True, {"continue": True, "reason": None}, 3, st)
+d1 = _pivot_decide(True, {"continue": True, "reason": None}, 3, st)
 check("pivot grants ONE sync round", d1 == {"continue": True, "reason": "pivot_sync"}, str(d1))
-d2 = S._pivot_decide(True, {"continue": True, "reason": None}, 3, st)
+d2 = _pivot_decide(True, {"continue": True, "reason": None}, 3, st)
 check("after the sync round it stops as user_pivot",
       d2 == {"continue": False, "reason": "user_pivot"}, str(d2))
 check("no pivot leaves the decision unchanged",
-      S._pivot_decide(False, {"continue": True, "reason": None}, 3, {"synced": False})
+      _pivot_decide(False, {"continue": True, "reason": None}, 3, {"synced": False})
       == {"continue": True, "reason": None})
 check("no open todos leaves the decision unchanged",
-      S._pivot_decide(True, {"continue": True, "reason": None}, 0, {"synced": False})
+      _pivot_decide(True, {"continue": True, "reason": None}, 0, {"synced": False})
       == {"continue": True, "reason": None})
-sync = S._pivot_sync_text(2, "TASK LIST ...")
+sync = _pivot_sync_text(2, "TASK LIST ...")
 check("sync text tells the model it may supersede with a reason",
       "superseded" in sync and "reason" in sync and "do NOT have to finish" in sync)
 
@@ -93,10 +95,10 @@ check("all_done counts superseded as closed", TG.all_done(TG.load("s1")) is True
 
 # --- JAG-268: no_progress only on a truly idle round -------------------------
 check("idle round with an unchanged list grows stale",
-      S._next_stale(0, "h", "h", False) == 1 and S._next_stale(1, "h", "h", False) == 2)
-check("a round that ran a tool resets stale", S._next_stale(5, "h", "h", True) == 0)
-check("a changed list resets stale", S._next_stale(5, "h", "h2", False) == 0)
-check("the first round is never stale", S._next_stale(0, None, "h", False) == 0)
+      _next_stale(0, "h", "h", False) == 1 and _next_stale(1, "h", "h", False) == 2)
+check("a round that ran a tool resets stale", _next_stale(5, "h", "h", True) == 0)
+check("a changed list resets stale", _next_stale(5, "h", "h2", False) == 0)
+check("the first round is never stale", _next_stale(0, None, "h", False) == 0)
 
 # --- JAG-268: update_todos card shows the WHOLE list, not just changed lines --
 ev = []
@@ -104,7 +106,7 @@ _sess2 = {"id": "s9", "title": "s9", "messages": []}
 g9 = TG.ensure("s9", session_id="s9")
 TG.add_node(g9, "alpha")
 TG.add_node(g9, "beta")
-S._apply_chat_todo_updates(_sess2, {"steps": [{"index": 0, "status": "doing"}]},
+_apply_chat_todo_updates(_sess2, {"steps": [{"index": 0, "status": "doing"}]},
                            lambda kind, **d: ev.append((kind, d)))
 outs = [d.get("output", "") for k, d in ev if k == "tool.result"]
 check("update_todos output lists every step, not only the changed one",

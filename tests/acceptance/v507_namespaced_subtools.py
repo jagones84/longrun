@@ -142,12 +142,13 @@ check("E Matrix prompt, MANUAL.md, and api_v02.tool_context() expose <namespace>
 # inbox); an idle peer gets a REAL server-side turn through the Orchestrator, so
 # the message is never queued forever. The reply is read back with sessions.read.
 from longrun.core import server  # noqa: E402
+from longrun.core import events  # noqa: E402
 from longrun.orbit import api as orbit_api  # noqa: E402
 from longrun.util import steering  # noqa: E402
 
 _KNOWN = {"peer-run", "peer-idle", "peer-poll"}
 _orig_load = server.load_session
-_orig_active = server._ACTIVE_CHAT
+_orig_active = events._ACTIVE_CHAT
 _orig_dispatch = orbit_api.dispatch_message
 _orig_job_status = getattr(orbit_api, "job_status", None)
 dispatched = []
@@ -180,11 +181,11 @@ r_wait = r_wait_error = r_wait_poll = r_wait_poll_retry = None
 try:
     server.load_session = lambda sid: fake_sessions.get(sid)
     # 2026-11-08: mark the peer busy in the dict the BUSY OWNER reads. Rebinding
-    # `server._ACTIVE_CHAT` replaced the name in this module only, so
+    # `events._ACTIVE_CHAT` replaced the name in this module only, so
     # `events.turn_active` (the single owner of "is a turn running") kept looking
     # at the real dict and saw an idle peer.
-    server._ACTIVE_CHAT.clear()
-    server._ACTIVE_CHAT["peer-run"] = {"ev0": 0, "ts": 0, "tok": object()}
+    events._ACTIVE_CHAT.clear()
+    events._ACTIVE_CHAT["peer-run"] = {"ev0": 0, "ts": 0, "tok": object()}
     orbit_api.dispatch_message = _fake_dispatch
     orbit_api.job_status = _fake_job_status
     steering.STEER_INBOX.clear()
@@ -203,7 +204,7 @@ try:
     steered = steering.drain_steer("peer-run")
     fake_sessions["peer-run"]["messages"].append(
         {"role": "assistant", "content": "pong", "ts": 99})
-    server._ACTIVE_CHAT.clear()
+    events._ACTIVE_CHAT.clear()
     r_wait = tools._sessions(
         {"action": "wait", "message_id": r_send_run.get("message_id"),
          "timeout_secs": 0}, "me-1")
@@ -221,7 +222,7 @@ try:
          "timeout_secs": 0}, "me-1")
 finally:
     server.load_session = _orig_load
-    server._ACTIVE_CHAT = _orig_active
+    events._ACTIVE_CHAT = _orig_active
     orbit_api.dispatch_message = _orig_dispatch
     if _orig_job_status is None:
         delattr(orbit_api, "job_status")

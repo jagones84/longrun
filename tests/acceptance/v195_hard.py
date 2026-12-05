@@ -33,6 +33,7 @@ os.environ["LONGRUN_RUNS_DIR"] = os.path.join(tmp, "runs")
 for d in ("cfg", "sessions", "graphs", "edits", "runs"):
     os.makedirs(os.path.join(tmp, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_resolve_graph_node)
 
 from longrun.tools import registry  # noqa: E402
 
@@ -41,7 +42,7 @@ registry._external_tools = lambda: {}
 from longrun.plan import taskgraph  # noqa: E402
 from longrun.tools import tools  # noqa: E402
 from longrun.core import server as _srv  # noqa: E402
-from longrun.model import rllm as _rllm  # noqa: E402  (owns _router_stream + router cfg)
+from longrun.model import rllm as _rllm  # noqa: E402  (owns router_stream + router cfg)
 
 results = []
 
@@ -186,22 +187,22 @@ taskgraph.begin_plan(gg)
 gg = taskgraph.load("v195-resolve")
 n1 = taskgraph.add_node(gg, "new A", status="todo")
 n2 = taskgraph.add_node(gg, "new B", status="todo")
-r0 = _srv._resolve_graph_node(gg, {"index": 0})
-r1 = _srv._resolve_graph_node(gg, {"index": 1})
+r0 = _resolve_graph_node(gg, {"index": 0})
+r1 = _resolve_graph_node(gg, {"index": 1})
 check("G1 index 0 -> current plan's FIRST node",
       r0 and r0["id"] == n1["id"], str(r0 and r0["id"]))
 check("G2 index 1 -> current plan's node",
       r1 and r1["id"] == n2["id"], str(r1 and r1["id"]))
 check("G3 label lookup stays inside the current plan",
-      _srv._resolve_graph_node(gg, {"label": "old a"}) is None
-      and (_srv._resolve_graph_node(gg, {"label": "new b"}) or {}).get("id") == n2["id"], "")
+      _resolve_graph_node(gg, {"label": "old a"}) is None
+      and (_resolve_graph_node(gg, {"label": "new b"}) or {}).get("id") == n2["id"], "")
 check("G4 _missing still dedupes within the current plan",
       len(taskgraph._missing(gg, [{"label": "new A"}])) == 0, "")
 check("G5 _missing does NOT drop a re-used label from an old plan",
       len(taskgraph._missing(gg, [{"label": "old A"}])) == 1, "")
 
 
-# ---- H: _router_stream honours cancel while the router is SILENT (JAG-197) --
+# ---- H: router_stream honours cancel while the router is SILENT (JAG-197) --
 # A silent upstream used to block the read with no cancel check, so Stop did
 # nothing until ROUTER_IDLE_TIMEOUT elapsed (turn hung, router starved).
 # H1/H2 exercise the stream loop itself, so the JAG-217 reachability pre-flight
@@ -248,7 +249,7 @@ _timer = threading.Timer(1.0, lambda: _cancel.__setitem__("flag", True))
 _t0 = _time.time()
 _timer.start()
 try:
-    _rllm._router_stream([{"role": "user", "content": "x"}], "m",
+    _rllm.router_stream([{"role": "user", "content": "x"}], "m",
                          lambda ch, t: None, timeout=30,
                          cancel=lambda: _cancel["flag"])
     _elapsed = _time.time() - _t0
@@ -275,7 +276,7 @@ def _open_dies(req, timeout, **_kw):
 _rllm._open_with_retry = _open_dies
 _rllm._reachable = lambda *a, **k: True
 try:
-    _rllm._router_stream([{"role": "user", "content": "x"}], "m",
+    _rllm.router_stream([{"role": "user", "content": "x"}], "m",
                          lambda ch, t: None, timeout=5, cancel=lambda: True)
 finally:
     _rllm._open_with_retry = _real_open
@@ -285,7 +286,7 @@ check("H2 abort does NOT enter the blocking non-streaming fallback",
 
 
 # ---- I: the planner model call is abortable (JAG-197) ----------------------
-# Stop during planning used to be ignored: the planner ran _router_stream with no
+# Stop during planning used to be ignored: the planner ran router_stream with no
 # cancel, so the turn hung and pinned the session in _ACTIVE_CHAT.
 _pcalls = {"n": 0, "cancel": None}
 
@@ -297,8 +298,8 @@ def _fake_router(msgs, model, on_delta, timeout=300, usage=None, guard=None,
     return "", ""
 
 
-_real_rs = _srv._router_stream
-_srv._router_stream = _fake_router
+_real_rs = _srv.router_stream
+_srv.router_stream = _fake_router
 try:
     taskgraph.ensure("v195-abort-plan", goal="write an essay")
     _g2, _added = taskgraph.generate_from_model("v195-abort-plan", "write an essay",
@@ -314,7 +315,7 @@ try:
     check("I3 a non-aborted planner call still runs (cancel plumbed)",
           _pcalls["n"] == _n_before + 1, "calls=%d" % _pcalls["n"])
 finally:
-    _srv._router_stream = _real_rs
+    _srv.router_stream = _real_rs
 
 
 print("\n==== %d/%d checks passed ====" % (sum(results), len(results)))

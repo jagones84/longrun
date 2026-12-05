@@ -8,7 +8,7 @@ thought (e.g. the A8 Master's `deepseek/deepseek-v4.1-flash`): the live CoT draw
 stayed empty and the persisted `reasoning` was null, so the WebUI showed "no thoughts".
 
 Deterministic, NO real network: the transport is stubbed, so this exercises the REAL
-`_router_stream` parsing end to end.
+`router_stream` parsing end to end.
 Run: python3 tests/acceptance/v383_reasoning_field.py
 """
 import json
@@ -88,7 +88,7 @@ try:
                 _delta({"reasoning": "step two"}),
                 _delta({"content": "ANSWER"})))
     seen = []
-    answer, think = rllm._router_stream([{"role": "user", "content": "hi"}],
+    answer, think = rllm.router_stream([{"role": "user", "content": "hi"}],
                                         "openrouter:deepseek/deepseek-v4.1-flash",
                                         lambda ch, t: seen.append((ch, t)), guard=False)
     check("A1 OpenRouter `reasoning` deltas are captured (not dropped)",
@@ -100,7 +100,7 @@ try:
     # ---- B: llama.cpp / vLLM `reasoning_content` still works -----------------
     _serve(_sse(_delta({"reasoning_content": "RC-1"}),
                 _delta({"content": "A2"})))
-    answer, think = rllm._router_stream([{"role": "user", "content": "hi"}],
+    answer, think = rllm.router_stream([{"role": "user", "content": "hi"}],
                                         "dgx:nex-n25-mini-uncensored-q8",
                                         lambda ch, t: None, guard=False)
     check("B1 `reasoning_content` still works (no regression for local models)",
@@ -117,7 +117,7 @@ try:
             {"choices": [{"message": {"reasoning": "FB-REASON", "content": "FB-ANSWER"}}]}).encode()))
 
     rllm._open_with_retry = _open
-    answer, think = rllm._router_stream([{"role": "user", "content": "hi"}],
+    answer, think = rllm.router_stream([{"role": "user", "content": "hi"}],
                                         "openrouter:deepseek/deepseek-v4.1-flash",
                                         lambda ch, t: None, guard=False)
     check("C1 the non-streaming fallback reads `reasoning` too",

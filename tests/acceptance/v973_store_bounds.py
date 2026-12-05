@@ -173,7 +173,7 @@ for sub in ("attachments", "sandbox"):
     # a SIBLING whose id shares the prefix must survive (no glob)
     sib = os.path.join(TMP, "data", sub, "sess-AB")
     os.makedirs(sib, exist_ok=True)
-removed = _st._purge_session_artifacts("sess-A")
+removed = _st.purge_session_artifacts("sess-A")
 ok("M1 both folders are gone from the session's own tree",
    not os.path.exists(os.path.join(TMP, "data", "attachments", "sess-A"))
    and not os.path.exists(os.path.join(TMP, "data", "sandbox", "sess-A")), removed)

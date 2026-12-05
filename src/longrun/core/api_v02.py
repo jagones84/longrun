@@ -40,6 +40,7 @@ import uuid
 
 from longrun.util.dataio import as_int as _int
 from longrun.util.fswrite import write_text  # v1439: atomic editor Save
+from longrun.util.steering import clear_abort  # the abort inbox's public clear
 from longrun.tools import approvals
 from longrun.interop import mcp
 from longrun.tools import registry
@@ -77,7 +78,7 @@ class SessionScopeResolutionError(RuntimeError):
     """A registered session's role scope could not be resolved safely."""
 
 
-def _session_scope(sid):
+def session_scope(sid):
     """(allow, role) for a session's ORG role, or (None, None) when unrestricted.
 
     I-1: a delegated turn (a team job's assignment, a cross-session dispatch)
@@ -231,12 +232,12 @@ def _session_stopped(st):
     sid = getattr(st, "session", None)
     if not sid:
         return False
-    from longrun.util.steering import _is_aborted
-    return bool(_is_aborted(sid))
+    from longrun.util.steering import is_aborted
+    return bool(is_aborted(sid))
 
 
 def cancel_of(st):
-    """Hard-cancel predicate for ONE run, for `_router_stream(cancel=...)`.
+    """Hard-cancel predicate for ONE run, for `router_stream(cancel=...)`.
 
     Three doors lead to the same run — its own abort (`/api/agent/control`),
     `abort_all_runs` (the UI Stop) and the session flag (`/api/chat/abort`) — and
@@ -482,7 +483,7 @@ def _recovery_escalation(tool, args, trace):
         # same object" made one timed-out command escalate EVERY later call of
         # that tool for the rest of the trace window.
         from longrun.harness import effect_types as _et
-        identity = target or ("args:" + _et._digest(name, args))
+        identity = target or ("args:" + _et.digest(name, args))
         attempts = []
         for i, entry in enumerate(rows):
             if entry.get("tool") != name:
@@ -490,7 +491,7 @@ def _recovery_escalation(tool, args, trace):
             if target:
                 if _recovery_target(entry.get("args") or {}) != target:
                     continue
-            elif "args:" + _et._digest(name, entry.get("args") or {}) != identity:
+            elif "args:" + _et.digest(name, entry.get("args") or {}) != identity:
                 continue
             if _recovery_evidence(entry) == "timeout":
                 attempts.append(i)
@@ -749,7 +750,7 @@ def tool_action(st, tool, args, on_event, workspace=None, hist=None):
     # Round 119/155: the declaration and objective audits only ESCALATE an
     # automatic approval. `approvals.mode=full` is the operator's explicit
     # "never ask", so it stays the one opt-out; a hard deny above is unaffected.
-    _may_ask = not registry._approvals_full()
+    _may_ask = not registry.approvals_full()
     if decision == "auto" and _may_ask:
         _ef_rule, _ef_reason = _effect_escalation(
             tool, _judged_args, getattr(st, "trace", None) or [])
@@ -926,12 +927,12 @@ def _run_observation(st, tool, res, text=None):
     if len(text) <= limit:
         return text
     try:
-        # `server` re-exports the chat loop's offload (one owner, no second
-        # implementation); importing `longrun.agent.agent` from HERE would be a
-        # circular import when this module loads first.
-        _offload = getattr(_srv(), "_offload_observation")
-        return _offload({"id": getattr(st, "id", None) or "run"}, tool, text,
-                        tail=_RUN_OBS_TAIL)
+        # the chat loop's offload is the ONE implementation; a lazy import keeps
+        # this module loadable first (a module-level import of `agent.agent` here
+        # would be an eager cycle).
+        from longrun.agent.agent import offload_observation
+        return offload_observation({"id": getattr(st, "id", None) or "run"}, tool, text,
+                                   tail=_RUN_OBS_TAIL)
     except Exception:  # noqa: BLE001 — an offload failure must not lose the call
         return text[:limit]
 
@@ -954,7 +955,7 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
     because those mutate harness state (plan.json, the task graph) and must not race.
     Returns ``(observation, results)`` in the model's order.
     """
-    from longrun.agent.agent import _map_tools, _parallel_tool_cap
+    from longrun.agent.agent import map_tools, parallel_tool_cap
 
     def _is_tool(it):
         return str(it.get("action") or "") in ("", "tool") and bool(it.get("tool"))
@@ -973,7 +974,7 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
     other_items = [it for it in items if not _is_tool(it)]
     results = []
     if tool_items:
-        results.extend(_map_tools(tool_items, _parallel_tool_cap(), _one_tool))
+        results.extend(map_tools(tool_items, parallel_tool_cap(), _one_tool))
     for it in other_items:
         if str(it.get("action") or "") == "batch":
             obs = ("nested `batch` is not supported — put its calls in the TOP-LEVEL "
@@ -1064,7 +1065,7 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
     # its role was never granted. Unregistered sessions resolve to (None, None).
     if allow is None:
         try:
-            allow, scope_name = _session_scope(run_id)
+            allow, scope_name = session_scope(run_id)
         except SessionScopeResolutionError as exc:
             reason = "role scope unavailable: %s" % str(exc)
             _publish("tool.blocked", run=run_id, tool=tool, args=args, reason=reason)
@@ -1087,7 +1088,7 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
             decision, reason = "required", _tp_reason
             _publish("agent.trace_policy", run=run_id, tool=tool,
                      rule=_tp_rule, reason=_tp_reason)
-    if decision == "auto" and not registry._approvals_full():
+    if decision == "auto" and not registry.approvals_full():
         # Round 119: a declared destructive effect (or an exact repeat of a
         # non-idempotent call) may not be auto-approved; it takes the existing
         # `required` path. `trace` is the caller's prior calls, when it has them.
@@ -1097,14 +1098,14 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
             decision, reason = "required", _ef_reason
             _publish("agent.effect_policy", run=run_id, tool=tool,
                      rule=_ef_rule, reason=_ef_reason)
-    if decision == "auto" and not registry._approvals_full():
+    if decision == "auto" and not registry.approvals_full():
         # Round 116: the recovery adjudication sees the same trace.
         _rc_rule, _rc_reason = _recovery_escalation(tool, _judged_args, trace or [])
         if _rc_reason:
             decision, reason = "required", _rc_reason
             _publish("agent.effect_recovery", run=run_id, tool=tool,
                      rule=_rc_rule, reason=_rc_reason)
-    if decision == "auto" and not registry._approvals_full():
+    if decision == "auto" and not registry.approvals_full():
         # Round 158: an action carrying content written from an untrusted
         # context takes the existing `required` path.
         _ma_rule, _ma_reason = _memory_gate(tool, args, run_id)
@@ -1454,9 +1455,9 @@ def _action_tool_names(act, action):
     if not isinstance(act, dict):
         return [str(action or "note")]
     if action == "batch":
-        from longrun.agent.agent import _batch_items
+        from longrun.agent.agent import batch_items
         names = []
-        for it in _batch_items(act):
+        for it in batch_items(act):
             t = str(it.get("tool") or it.get("action") or "").strip()
             if not t:
                 continue
@@ -1910,7 +1911,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                             _tc = srv.ThinkCoalescer(
                                 lambda ch, txt: on_event("agent.think", channel=ch, text=txt))
                             try:
-                                answer, think = srv._router_stream(
+                                answer, think = srv.router_stream(
                                     msgs, cand, _tc.feed,
                                     usage=_call_usage, cancel=cancel_of(st))
                             finally:
@@ -1952,7 +1953,8 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 # alone sees no action in the model's native DSML markup, so a
                 # subagent whose model emitted it turned every iteration into a
                 # no-op "note" and the run died at max_steps / on the repeat guard.
-                act = srv._extract_action(answer) or {}
+                from longrun.agent.agent import extract_action
+                act = extract_action(answer) or {}
                 if not isinstance(act, dict) or not act.get("action"):
                     act = {"thought": answer[:200], "action": "note", "detail": answer[:400]}
                 thought = str(act.get("thought", ""))[:400]
@@ -2113,8 +2115,8 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 pass
             items = []
             if action == "batch":
-                from longrun.agent.agent import _batch_items
-                items = _batch_items(act)
+                from longrun.agent.agent import batch_items
+                items = batch_items(act)
                 if len(items) == 1:
                     # A one-item batch is just a normal call: unwrap it so it
                     # keeps the ordinary single-action semantics (and its gate).
@@ -2159,9 +2161,9 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
             # M9: this runs for scripted actions too — the approval gate reads
             # the SAME hist the model would see, so a scripted adversarial
             # model cannot slip past the taint rule through an empty history.
-            from longrun.memory.stores import _bounded_json
+            from longrun.memory.stores import bounded_json
             hist.append({"role": "assistant",
-                         "content": _bounded_json(act or {}, 4000)})
+                         "content": bounded_json(act or {}, 4000)})
             hist.append({"role": "user", "content":
                          "Observation (step %d/%d):\n%s"
                          % (i + 1, max_steps, (obs or "")[:_hist_obs_cap])})
@@ -2456,7 +2458,7 @@ class LocalApi:
         tok = srv.turn_begin(sess["id"])
         # JAG-431q: clear a stale abort at TURN START (never inside chat_once — that ran
         # after the planner, wiping a Stop pressed in between).
-        srv.clear_abort(sess["id"])
+        clear_abort(sess["id"])
         try:
             reply, mdl = srv.chat_once(sess, message, model)
         except Exception as e:  # noqa: BLE001
@@ -2690,7 +2692,7 @@ def handle(handler, method, path, qs, body):
             # `src/Matrix` is relative to the checkout; the runtime dir is under
             # the data home (JAG-533) — it is NOT a `.Matrix` folder in the repo.
             from longrun.tools import matrix_guard as _matrix_guard
-            _mx_root, _mx_src, _mx_dot = _matrix_guard._roots()
+            _mx_root, _mx_src, _mx_dot = _matrix_guard.roots()
             return _r(handler, 200, {"tools": registry.catalog(),
                                      "matrix": {"src": _mx_src, "dot": _mx_dot},
                                      "sandbox": _probe,
@@ -2901,7 +2903,7 @@ def handle(handler, method, path, qs, body):
             if _sess is not None:
                 model = agent_model_for(goal, model, _sess) or model
                 if model:
-                    _srv()._set_session_model(_sess["id"], model)
+                    _srv().set_session_model(_sess["id"], model)
                     _sess = _srv().load_session(_sess["id"]) or _sess
             # A1: an optional acceptance command in the query string (a string;
             # the object form is POST-only).
@@ -2988,7 +2990,7 @@ def handle(handler, method, path, qs, body):
                             # A member skill: the panel must name the plugin it came with.
                             it["market"]["plugin"] = m["plugin"]
             return _r(handler, 200, {"skills": items, "count": len(items),
-                                     "local_dir": skills_mod._local_dir(),
+                                     "local_dir": skills_mod.local_dir(),
                                      "discovery": disc})
         if path.startswith("/api/skills/"):
             from longrun.memory import skills as skills_mod
@@ -3103,7 +3105,7 @@ def handle(handler, method, path, qs, body):
                     # panel/CLI can read it instead of guessing a number.
                     "max_steps": _sub.default_steps(),
                     "roles": _cfg.get("roles") or {},
-                    "running": _sub._running_count(),
+                    "running": _sub.running_count(),
                     "context": "isolated",
                     "config_path": _sub.CFG_PATH,
                 })
@@ -3722,7 +3724,7 @@ def handle(handler, method, path, qs, body):
             # while `qwen…` really ran. A run and its session now share ONE model.
             resolved = agent_model_for(goal, model, visible)
             if visible is not None and resolved:
-                _srv()._set_session_model(visible["id"], resolved)
+                _srv().set_session_model(visible["id"], resolved)
                 visible = _srv().load_session(visible["id"]) or visible
             acc, acc_err = acceptance_spec(body.get("acceptance"))
             if acc_err:
@@ -4214,7 +4216,7 @@ def _apply_tool_fields(entry, body, name=None):
                 # `classify('zzz')` answered `required`. Normalise through the ONE
                 # owner the reader uses (`_deny_parts`), so a mapping written by an
                 # operator means the same thing as one shipped in the YAML.
-                entry[key] = [p[:500] for p in registry._deny_parts(vals)[0]]
+                entry[key] = [p[:500] for p in registry.deny_parts(vals)[0]]
                 continue
             _bad = [x for x in vals if isinstance(x, (dict, list))]
             if _bad:
@@ -4237,7 +4239,7 @@ def _apply_tool_fields(entry, body, name=None):
                 # list is always patterns (see above) — restore what the LIVE field
                 # means, not the file's internal shape.
                 if k in ("deny", "always_ask"):
-                    entry[k] = [p[:500] for p in registry._deny_parts(direct[k])[0]]
+                    entry[k] = [p[:500] for p in registry.deny_parts(direct[k])[0]]
                 else:
                     entry[k] = copy.deepcopy(direct[k])
             else:
@@ -4285,7 +4287,7 @@ def _update_policy(body):
             ap["matrix_enabled"] = bool(body["approvals"]["matrix_enabled"])
             try:
                 from longrun.core import matrix as _mtx_ap
-                _mtx_ap._ENABLED_OVERRIDE = ap["matrix_enabled"]
+                _mtx_ap.set_enabled_override(ap["matrix_enabled"])
             except Exception:  # noqa: BLE001
                 pass
         # 2026-11-17: the SECOND document check — with approvals.mode=full it also
@@ -6356,7 +6358,7 @@ def model_counterfactual_run(sid, index, change, model=None, by="model-counterfa
     if not model:
         model = _rllm.default_model()
     try:
-        sys_prompt = _server._system_prompt(sess, _server._tool_context(), model=model)
+        sys_prompt = _server.chat_system_prompt(sess, _server.chat_tool_context(), model=model)
     except Exception as exc:  # noqa: BLE001 — name the failure, never a fake prompt
         return {"ok": False, "status": 500,
                 "error": "could not rebuild the system prompt: %s" % exc}
@@ -6386,7 +6388,7 @@ def model_counterfactual_run(sid, index, change, model=None, by="model-counterfa
     msgs.append({"role": "user", "content": plan["replacement"]})
     usage = {}
     try:
-        answer, think = _ag._router_stream(msgs, model, lambda ch, t: None,
+        answer, think = _ag.router_stream(msgs, model, lambda ch, t: None,
                                            usage=usage)
     except Exception as exc:  # noqa: BLE001 — a provider failure is a result, not a crash
         return {"ok": False, "status": 502,
@@ -6628,7 +6630,8 @@ def workspace_set(body):
         return {"ok": False, "error": "no such folder: %s" % (asked or "(empty)")}
     sid = body.get("session")
     if sid:
-        with _srv()._turn_lock(sid):
+        from longrun.core import events as _events
+        with _events.turn_lock(sid):
             sess = _srv().load_session(sid)
             if not sess:
                 return {"ok": False, "error": "no such session: %s" % sid}

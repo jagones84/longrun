@@ -33,6 +33,7 @@ for k, v in {
 for d in ("sessions", "graphs", "cfg"):
     os.makedirs(os.path.join(TMP, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_apply_chat_dispatch)
 
 from longrun.core import server as S              # noqa: E402
 from longrun.agent import agents as A             # noqa: E402
@@ -87,7 +88,7 @@ check("A1 the master's team lists its direct report",
 # arrives as a message — v903 covers that). This test pins the INLINE path, which
 # is now the explicit `wait:true` mode.
 ev.clear()
-out = S._apply_chat_dispatch(master_sess,
+out = _apply_chat_dispatch(master_sess,
                              {"action": "dispatch", "agent": C["id"], "goal": "write the parser",
                               "wait": True},
                              on_event)
@@ -108,7 +109,7 @@ check("A5 a dispatch tool.result event is emitted",
 L = A.REGISTRY.designate("sess_leaf", name="leaf", role="worker",
                          reports_to=C["id"])["agent"]
 ev.clear()
-out_cascade = S._apply_chat_dispatch(
+out_cascade = _apply_chat_dispatch(
     {"id": "sess_coder1", "messages": []},
     {"action": "dispatch", "agent": L["id"], "goal": "leaf subtask", "wait": True},
     on_event)
@@ -119,7 +120,7 @@ check("A7 the leaf's OWN session received the cascaded turn",
           for m in _store["sess_leaf"]["messages"]))
 
 # ---- B) guard rails ---------------------------------------------------------
-res_b = S._apply_chat_dispatch(master_sess,
+res_b = _apply_chat_dispatch(master_sess,
                                {"action": "dispatch", "agent": "A99", "goal": "x"}, on_event)
 check("B1 dispatching to a NON-report is refused", "not one of your direct reports" in res_b, res_b)
 # B1b pins the 2026-12-04 fix: the refusal NAMES the caller's real direct reports
@@ -127,12 +128,12 @@ check("B1 dispatching to a NON-report is refused", "not one of your direct repor
 # only learns its mistake one round later).
 check("B1b the refusal names the caller's direct reports",
       "direct reports are" in res_b and C["id"] in res_b, res_b)
-res_c = S._apply_chat_dispatch({"id": "sess_nobody", "messages": []},
+res_c = _apply_chat_dispatch({"id": "sess_nobody", "messages": []},
                                {"action": "dispatch", "agent": C["id"], "goal": "x"}, on_event)
 check("B2 a non-agent session cannot dispatch", "not an org agent" in res_c, res_c)
-res_d = S._apply_chat_dispatch(master_sess, {"action": "dispatch", "agent": C["id"]}, on_event)
+res_d = _apply_chat_dispatch(master_sess, {"action": "dispatch", "agent": C["id"]}, on_event)
 check("B3 an aim is required", "aim required" in res_d, res_d)
-res_e = S._apply_chat_dispatch(master_sess,
+res_e = _apply_chat_dispatch(master_sess,
                                {"action": "dispatch", "agent": C["id"], "goal": "..."},
                                on_event)
 check("B4 a placeholder goal is refused (no teammate turn burned)",
@@ -153,9 +154,11 @@ check("C4 the role prompt lists the team (org chart) for an orchestrator",
       # EV-43: the roster is rebuilt at prompt time and says so, so an orchestrator
       # never trusts a stale copy of its own team.
       and "rebuilt from live state every turn" in prompt_src)
-check("C5 the dispatch handler is re-exported by server",
-      "_apply_chat_dispatch" in open(os.path.join(REPO, "src", "longrun", "core", "server.py"),
-                                     encoding="utf-8").read())
+check("C5 the dispatch handler is owned by agent.agent (no longer re-exported by server)",
+      "_apply_chat_dispatch" in open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
+                                     encoding="utf-8").read()
+      and "_apply_chat_dispatch" not in open(os.path.join(REPO, "src", "longrun", "core", "server.py"),
+                                             encoding="utf-8").read())
 
 # ---- D) improvement panel shows SIGNAL --------------------------------------
 htt = open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"), encoding="utf-8").read()

@@ -19,7 +19,7 @@ duplicating them:
 
 Lifecycle: ``create`` → ``run`` (ready-queue scheduler, capped workers) →
 ``describe`` (model + REST introspection). ``delete(sid)`` is called by the
-session-delete cascade in ``longrun.memory.stores._purge_session_artifacts``, so
+session-delete cascade in ``longrun.memory.stores.purge_session_artifacts``, so
 an SJ never outlives the chat that created it.
 
 **The ledger MUST NOT live in ``data/sessions/``.** The first version wrote

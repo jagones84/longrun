@@ -50,6 +50,7 @@ from longrun.core import server as _srv  # noqa: E402,F401 — import order (age
 from longrun.core import events  # noqa: E402 — owns the live-turn registry
 from longrun.memory import stores  # noqa: E402
 from longrun.tools import tools as T  # noqa: E402
+from longrun.util import tracing as TR  # noqa: E402
 
 
 def _read(*parts):
@@ -108,11 +109,11 @@ check("A2 a session that never ran has NO number (never a fabricated 0)",
 #      otherwise the rail would mix a live count with an older budget forever.
 with events._ACTIVE_CHAT_LOCK:
     events._ACTIVE_CHAT[SID] = {"id": SID}
-stores._REAL_PROMPT_TOKENS[SID] = 800
+TR.set_real_tokens(SID, prompt=800)
 r3 = row(SID)
 check("A3 a running turn's router number overrides the persisted one",
       r3.get("ctx_pct") == 80.0 and r3.get("ctx_tokens") == 800, r3)
-stores._REAL_PROMPT_TOKENS.pop(SID, None)
+TR.forget_real_tokens(SID)
 with events._ACTIVE_CHAT_LOCK:
     events._ACTIVE_CHAT.pop(SID, None)
 
@@ -128,7 +129,7 @@ _i_ctx = AGENT_SRC.find('sess["ctx"] = {"tokens_used"')
 _i_append = AGENT_SRC.find('reply = append_message(sess, "assistant", content')
 check("B1 the turn records sess[\"ctx\"] before the reply is saved",
       0 < _i_ctx < _i_append
-      and "_REAL_PROMPT_TOKENS.get(sess[\"id\"])" in AGENT_SRC
+      and "real_prompt_tokens(sess[\"id\"])" in AGENT_SRC
       and "context_budget(model)" in AGENT_SRC, (_i_ctx, _i_append))
 
 # --- C) every surface -----------------------------------------------------

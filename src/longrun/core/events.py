@@ -14,6 +14,7 @@ import sqlite3
 import threading
 import time
 from collections import deque
+from typing import Any
 
 from longrun.util.paths import REPO_ROOT as REPO, DATA_DIR as _PATH_DATA_DIR
 from longrun.model import context_limits as ctx_limits  # 2026-11-05: config limits
@@ -26,7 +27,7 @@ MAX_FEED_EVENTS = ctx_limits.limit("feed_events_max")
 # --------------------------------------------------------------- sqlite ----
 
 DB_PATH = os.environ.get("LONGRUN_DB", os.path.join(DATA_DIR, "events.db"))
-_db_lock = threading.Lock()
+db_lock = threading.Lock()
 _db = None
 # JAG-300: the durable event log is a REPLAY buffer, not an archive — it must not
 # grow without bound (it had reached 1.12M rows / 159 MB, ~95% streaming deltas).
@@ -125,7 +126,7 @@ def prune_events(keep=None):
     """JAG-300: keep the durable replay log bounded — newest `keep` rows only.
 
     Deletes the OLDEST rows beyond the cap in PRUNE_BATCH-sized statements (each
-    holds _db_lock only briefly) so pruning a 1M-row log never stalls the server.
+    holds db_lock only briefly) so pruning a 1M-row log never stalls the server.
     Returns the number of rows removed.
     """
     keep = EVENTS_KEEP if keep is None else int(keep)
@@ -133,7 +134,7 @@ def prune_events(keep=None):
         return 0
     removed = 0
     while True:
-        with _db_lock:
+        with db_lock:
             mx = db().execute("SELECT MAX(id) FROM events").fetchone()[0]
             if not mx:
                 return removed
@@ -160,7 +161,7 @@ def prune_events(keep=None):
 
 def retention_floor():
     """Highest event ID removed by retention, not by session rewind."""
-    with _db_lock:
+    with db_lock:
         row = db().execute(
             "SELECT value FROM event_replay_metadata WHERE key='retention_floor'").fetchone()
     return int(row[0]) if row else 0
@@ -178,7 +179,7 @@ def truncate(session=None, upto_id=None):
         cut = int(upto_id)
     except (TypeError, ValueError):
         return 0
-    with _db_lock:
+    with db_lock:
         cur = db().execute("DELETE FROM events WHERE id > ? AND data LIKE ?",
                            (cut, '%"session": "' + str(session) + '"%'))
         db().commit()
@@ -188,7 +189,7 @@ def truncate(session=None, upto_id=None):
 _PRUNE = {"thread": None, "stop": None}
 
 
-def _start_event_pruning():
+def start_event_pruning():
     """JAG-300: prune once at start, then every PRUNE_INTERVAL_S (daemon thread)."""
     if _PRUNE["thread"] and _PRUNE["thread"].is_alive():
         return _PRUNE["thread"]
@@ -243,7 +244,7 @@ def stop_event_pruning(timeout=5.0):
 #   * the data home's `*.overlay.yaml` (the sparse overlays the panels write).
 # It publishes the SAME `settings.changed` the API emits, so the WebUI has ONE
 # reloader to follow and no second contract to learn.
-_CFG_WATCH = {"thread": None, "stop": None, "seen": {}}
+_CFG_WATCH: dict[str, Any] = {"thread": None, "stop": None, "seen": {}}
 CFG_WATCH_INTERVAL_S = 2.0
 
 
@@ -362,7 +363,7 @@ def feed_seq():
     the store is momentarily unavailable.
     """
     try:
-        with _db_lock:
+        with db_lock:
             mx = db().execute("SELECT MAX(id) FROM events").fetchone()[0]
         if mx is not None:
             return int(mx)
@@ -466,6 +467,47 @@ def forget_session_runtime(sid):
     return active
 
 
+def register_active(sid, info=None, turn_id=None):
+    """Register `sid` as having a turn in flight — the sessions list "running" flag.
+
+    The public WRITE path for the active-turn registry: the caller passes the
+    attachment info (`ev0` / `ts` / `tok`) and an optional `turn_id`; `events`
+    stores it under its own lock, so no other module reaches into `_ACTIVE_CHAT`.
+    """
+    if not sid:
+        return
+    entry = dict(info) if info else {}
+    if turn_id is not None:
+        entry["turn_id"] = turn_id
+    with _ACTIVE_CHAT_LOCK:
+        _ACTIVE_CHAT[sid] = entry
+
+
+def active_info(sid):
+    """A copy of the in-flight turn's registration for `sid`, or None (not running)."""
+    with _ACTIVE_CHAT_LOCK:
+        info = _ACTIVE_CHAT.get(sid)
+        return dict(info) if info else None
+
+
+def active_snapshot():
+    """A copy of the active-turn registry: ``{sid: info}``."""
+    with _ACTIVE_CHAT_LOCK:
+        return {sid: dict(info) for sid, info in _ACTIVE_CHAT.items()}
+
+
+def add_sse_queue(q):
+    """Register a subscriber queue for the live feed fan-out (under the owner lock)."""
+    with _sse_lock:
+        _sse_queues.add(q)
+
+
+def discard_sse_queue(q):
+    """Deregister a subscriber queue from the live feed fan-out."""
+    with _sse_lock:
+        _sse_queues.discard(q)
+
+
 # JAG-462: event kinds that a helper publishes durably AND whose caller re-emits
 # through `on_event` (which also publishes) — so every graph/tool/approval row
 # landed in `events.db` (and on `/api/feed`) TWICE. Collapse an IMMEDIATELY
@@ -549,7 +591,7 @@ def publish(kind, **data):
                 return _last_pub.get("event")
             _last_pub["sig"] = _sig
         ts = round(time.time(), 3)
-        with _db_lock:
+        with db_lock:
             cur = db().execute("INSERT INTO events(ts, kind, data) VALUES(?,?,?)",
                                (ts, kind, json.dumps(data, ensure_ascii=False)))
             # IR-3 (v1342): a `graph.error` that names a run also lands on the run
@@ -716,7 +758,7 @@ def events_since(last_id, limit=None):
         if _feed and _feed[0]["id"] <= last_id + 1:
             out = [e for e in _feed if e["id"] > last_id]
             return out[-limit:] if limit else out
-    with _db_lock:
+    with db_lock:
         if limit:
             rows = db().execute(
                 "SELECT id, ts, kind, data FROM (SELECT id, ts, kind, data FROM events "
@@ -734,7 +776,7 @@ def events_page(last_id, limit, until):
     limit = int(limit)
     if limit <= 0:
         raise ValueError("limit must be positive")
-    with _db_lock:
+    with db_lock:
         rows = db().execute(
             "SELECT id, ts, kind, data FROM events "
             "WHERE id > ? AND id <= ? ORDER BY id ASC LIMIT ?",
@@ -747,7 +789,7 @@ def replay_page(last_id, limit, until):
     limit = int(limit)
     if limit <= 0:
         raise ValueError("limit must be positive")
-    with _db_lock:
+    with db_lock:
         conn = db()
         floor = conn.execute(
             "SELECT value FROM event_replay_metadata WHERE key='retention_floor'"
@@ -797,7 +839,7 @@ def query_events(session=None, kind=None, since=None, until=None, limit=200):
     except (TypeError, ValueError):
         lim = 200
     args.append(lim)
-    with _db_lock:
+    with db_lock:
         rows = db().execute(sql, args).fetchall()
     return [{"id": r[0], "ts": r[1], "kind": r[2], "data": json.loads(r[3])} for r in rows]
 
@@ -816,7 +858,7 @@ def event_by_id(event_id):
     eid = _as_pos_int(event_id)
     if eid is None:
         return None
-    with _db_lock:
+    with db_lock:
         row = db().execute("SELECT id, ts, kind, data FROM events WHERE id=?",
                            (eid,)).fetchone()
     if not row:

@@ -568,7 +568,7 @@ def _read_doc(path):
     return doc
 
 
-def _servers_to_clients(servers):
+def servers_to_clients(servers):
     """Trae-style `mcpServers` dict -> internal `clients` dict (JAG-158)."""
     out = {}
     for name, s in (servers or {}).items():
@@ -624,7 +624,7 @@ def load_doc():
     base = _read_doc(CONFIG_PATH)
     if not base and os.path.exists(CONFIG_JSON_PATH):
         base = _read_doc(CONFIG_JSON_PATH)
-    local = _load_local_doc()
+    local = load_local_doc()
     env_files = list(base.get("env_files") or [])
     for p in (local.get("env_files") or []):
         if p not in env_files:
@@ -634,7 +634,7 @@ def load_doc():
     return {"env_files": env_files, "clients": clients}
 
 
-def _load_local_doc():
+def load_local_doc():
     """The user document (internal form). Canonical file = local JSON with
     `mcpServers`; entries from a legacy local YAML are merged underneath so an
     existing config is never lost, and the JSON wins on name clashes."""
@@ -648,7 +648,7 @@ def _load_local_doc():
     doc = _read_doc(CONFIG_LOCAL_JSON_PATH)
     if isinstance(doc, dict):
         if isinstance(doc.get("mcpServers"), dict):
-            out["clients"].update(_servers_to_clients(doc["mcpServers"]))
+            out["clients"].update(servers_to_clients(doc["mcpServers"]))
         elif isinstance(doc.get("clients"), dict):
             out["clients"].update(doc["clients"])
         if doc.get("env_files"):
@@ -656,7 +656,7 @@ def _load_local_doc():
     return out
 
 
-def _save_local_doc(doc):
+def save_local_doc(doc):
     """Persist the user document to the gitignored local JSON, mcpServers form.
 
     v1442: written ATOMICALLY (unique temp + ``os.replace``). This is the
@@ -676,7 +676,7 @@ def _save_local_doc(doc):
 def ensure_local_file():
     """Create the local mcp.json (gitignored) if missing; return its path (JAG-158)."""
     if not os.path.isfile(CONFIG_LOCAL_JSON_PATH):
-        _save_local_doc({"clients": {}})
+        save_local_doc({"clients": {}})
     return CONFIG_LOCAL_JSON_PATH
 
 
@@ -1062,7 +1062,7 @@ def missing_credentials(spec):
 
 def _local_doc_with_env_files():
     """The user document, keeping the env-file list the merged one declares."""
-    doc = _load_local_doc()
+    doc = load_local_doc()
     if not doc.get("env_files"):
         doc["env_files"] = list((load_doc() or {}).get("env_files") or [])
     return doc
@@ -1092,7 +1092,7 @@ def activate_clients(specs):
         wanted.append(name)
     if not wanted:
         return {}
-    _save_local_doc(doc)
+    save_local_doc(doc)
     st = reload()
     clients = st.get("clients") or {}
     out = {}
@@ -1122,7 +1122,7 @@ def set_client_enabled(name, enabled):
     doc["clients"][name] = {k: merged[name][k] for k in ALLOWED_CLIENT_KEYS
                             if k in merged[name]}
     doc["clients"][name]["enabled"] = bool(enabled)
-    _save_local_doc(doc)
+    save_local_doc(doc)
     st = reload()
     return {"ok": True, "name": name, **(st.get("clients") or {}).get(name, {})}
 
@@ -1217,7 +1217,14 @@ def _enable_client_tools(name):
         import copy
         from longrun.tools import registry
         prefix = str(name) + "__"
-        names = sorted(t for t in registry._external_tools() if t.startswith(prefix))
+        # Serve the external tool list HERE — this module owns the MCP sessions and
+        # `list_tools()`; `registry._external_tools()` merely wraps it, so reaching
+        # back into registry was a needless cross-module private reach (and a
+        # mutual dependency).
+        mgr = get_manager()
+        if not mgr.sessions:
+            mgr.start_all()
+        names = sorted(t["name"] for t in list_tools() if t["name"].startswith(prefix))
         if not names:
             return []
         cfg = copy.deepcopy(registry.load_config())
@@ -1252,14 +1259,14 @@ def upsert_client(name, spec):
     directory_error = _filesystem_directory_error(spec)
     if directory_error:
         return {"error": directory_error}
-    doc = _load_local_doc()
+    doc = load_local_doc()
     entry = doc["clients"].get(name) or {}
     for k in ALLOWED_CLIENT_KEYS:
         if k in spec and spec[k] is not None:
             entry[k] = spec[k]
     entry.setdefault("enabled", True)
     doc["clients"][name] = entry
-    path = _save_local_doc(doc)
+    path = save_local_doc(doc)
     st = reload()
     return {"ok": True, "name": name, "path": path, "client": entry,
             "enabled_tools": _enable_client_tools(name), **st}
@@ -1270,7 +1277,7 @@ def remove_client(name):
     name = str(name or "").strip()
     if not name:
         return {"error": "name required"}
-    doc = _load_local_doc()
+    doc = load_local_doc()
     removed = False
     deleted = False
     if name in doc["clients"]:
@@ -1282,7 +1289,7 @@ def remove_client(name):
         if name in (base.get("clients") or {}):
             doc["clients"][name] = {"enabled": False}
             removed = True
-    _save_local_doc(doc)
+    save_local_doc(doc)
     st = reload()
     if deleted:
         # The Marketplace RECORD must not outlive the client: without this a delete

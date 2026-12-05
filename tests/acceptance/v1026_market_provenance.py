@@ -87,7 +87,7 @@ market_sync._write_imported({"clawhub": {
                "source": {"type": "https",
                           "url": "https://clawhub.ai/api/v1/download?slug=remote-skill&version=1"}}],
 }})
-market._fetch = lambda url, cfg, limit: (ZIP, "")
+market.fetch = lambda url, cfg, limit: (ZIP, "")
 
 # ── A: one label vocabulary ────────────────────────────────────────────────
 check("A1 bundled is 'Bundled'", market.origin_label("bundled") == "Bundled")
@@ -145,7 +145,7 @@ rows.append({"id": "mcp/vanished", "kind": "mcp", "name": "vanished", "installed
 # an id that no catalogue defines is "Unknown", never a guess.
 _doc = mcp_client.load_doc()
 _doc.setdefault("clients", {})["vanished"] = {"enabled": False}
-mcp_client._save_local_doc(_doc)
+mcp_client.save_local_doc(_doc)
 market._write_installed(rows)
 ghost = {r["id"]: r for r in market.installed()["installed"]}["mcp/vanished"]
 check("C2 an id in no catalogue is 'Unknown', never a guess",

@@ -130,7 +130,7 @@ check("E4 the limit is the documented 6000 unless the operator overrides it",
 
 # E5 — the real offload keeps the WHOLE text on disk -------------------------
 _sess = {"id": "v732"}
-_ref = A._offload_observation(_sess, "fs.read", CSV12)
+_ref = A.offload_observation(_sess, "fs.read", CSV12)
 _written = open(os.path.join(TMP, "data", "offload", "v732", "001_fs.read.txt"),
                 encoding="utf-8").read()
 check("E5 the offloaded file holds every row (INQ-012 included) and the model "

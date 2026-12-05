@@ -40,7 +40,7 @@ fetch_info = _chunk.fetch_url_info
 
 def _default_searcher(query, n):
     from longrun.tools import tools as _tools
-    return _tools._web_search(query, n)
+    return _tools.web_search(query, n)
 
 
 SEARCH = _default_searcher
@@ -1101,7 +1101,7 @@ def discover(query, n=5):
     if not query:
         return {"ok": False, "error": "query required"}
     try:
-        # v1314: `_web_search` returns `(results, engine, notes)` since 2026-11-16
+        # v1314: `web_search` returns `(results, engine, notes)` since 2026-11-16
         # (v605 follow-up); unpacking only two values made every discover() fail with
         # "too many values to unpack" — masked because the acceptance stubs returned
         # a 2-tuple. `notes` (engines that produced nothing and why) is not surfaced here.

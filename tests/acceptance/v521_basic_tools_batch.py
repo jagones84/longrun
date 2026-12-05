@@ -108,13 +108,13 @@ check("skill proposals cannot be falsely accepted by the backend",
       and improve_mod.get_proposal(skill_proposal["id"]).get("status") == "pending",
       skill_decision)
 
-old_load, old_assemble = agent_mod.server.load_session, agent_mod.assemble_turn
+old_load, old_assemble = server.load_session, agent_mod.assemble_turn
 compact_snapshot = {
     "id": "compact-test",
     "messages": [{"role": "system", "content": "persisted compact summary"}],
     "tool_cards": [{"tool": "context.compact"}],
 }
-agent_mod.server.load_session = lambda _sid: compact_snapshot
+server.load_session = lambda _sid: compact_snapshot  # noqa: E731
 agent_mod.assemble_turn = lambda *_args, **_kwargs: (
     [{"role": "system", "content": "rebuilt compacted base"}],
     {"final_tokens": 12},
@@ -128,7 +128,7 @@ try:
     rebased, base, ctx = agent_mod._sync_compacted_turn(
         live_session, live_msgs, 1, "current request", {}, "test-model", False)
 finally:
-    agent_mod.server.load_session = old_load
+    server.load_session = old_load
     agent_mod.assemble_turn = old_assemble
 check("agent rebases compacted storage and keeps only in-flight turn tail",
       live_session.get("messages") == compact_snapshot["messages"]
@@ -178,14 +178,14 @@ check("diff.text returns the changed lines",
       and "+after" in diff.get("stdout", ""))
 
 # Local, deterministic search substitute; no internet request is made.
-old_search = T._web_search
-T._web_search = lambda query, count, providers=None, opts=None: (
+old_search = T.web_search
+T.web_search = lambda query, count, providers=None, opts=None: (
     [{"title": "stub result", "url": "https://example.invalid/",
       "snippet": "local test"}], "test", [])
 try:
     web = run("web.search", {"query": "smoke test"})
 finally:
-    T._web_search = old_search
+    T.web_search = old_search
 check("web.search validates and formats a provider result",
       web.get("ok") is True and "stub result" in web.get("stdout", ""))
 

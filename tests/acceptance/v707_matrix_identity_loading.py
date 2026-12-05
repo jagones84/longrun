@@ -34,7 +34,7 @@ from longrun.tools import matrix_guard, registry, tools  # noqa: E402
 from longrun.util import skills_miner as selfevolve  # noqa: E402
 
 matrix_guard.ensure_layout()
-ROOT, MSRC, MDOT = matrix._roots()
+ROOT, MSRC, MDOT = matrix.roots()
 results = []
 
 
@@ -92,7 +92,7 @@ loaded = tools._matrix({"action": "load_module", "name": "util/helper"}, None)
 check("C1 the matrix tool exposes load_module", loaded.get("ok") is True
       and loaded.get("path"), loaded)
 check("C2 the action is declared in the schema",
-      "load_module" in (registry._LEGACY_SCHEMAS["matrix"]["properties"]["action"]["enum"]))
+      "load_module" in (registry.LEGACY_SCHEMAS["matrix"]["properties"]["action"]["enum"]))
 check("C3 its name argument is required by the gate",
       registry._SUBTOOL_REQUIRED["matrix.load_module"] == ["name"]
       and registry._SUBTOOL_FIELDS["matrix"]["load_module"] == ["name"])

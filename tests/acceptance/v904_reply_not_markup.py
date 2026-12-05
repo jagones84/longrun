@@ -110,11 +110,11 @@ check("A10 corner-bracket DSML is markup (2026-11-15 drift)",
       TK.is_dsml(CORNER) and TK.is_tool_markup(CORNER))
 check("A11 the agent's predicate sees the corner form too",
       A._looks_like_dsml(CORNER))
-ACT_C = A._extract_action(CORNER) or {}
+ACT_C = A.extract_action(CORNER) or {}
 check("A12 a corner-bracket call still PARSES (it is a call, not prose)",
       ACT_C.get("tool") == "shell.exec"
       and (ACT_C.get("args") or {}).get("command") == "pwd", str(ACT_C)[:120])
-ACT_C2 = A._extract_action(CORNER_TWO) or {}
+ACT_C2 = A.extract_action(CORNER_TWO) or {}
 check("A13 two corner invokes become a batch of two tools",
       ACT_C2.get("action") == "batch" and len(ACT_C2.get("calls") or []) == 2
       and [c.get("args", {}).get("command") for c in ACT_C2["calls"]] == ["pwd", "ls"],

@@ -204,10 +204,10 @@ def _package_from_url(url):
     import shutil
     import tempfile
     from longrun.core import market as _market
-    data, why = _market._fetch(str(url), _market._config(), MAX_TOTAL_BYTES)
+    data, why = _market.fetch(str(url), _market.config(), MAX_TOTAL_BYTES)
     if data is None:
         return "", "", why
-    dest = tempfile.mkdtemp(prefix="plugin-", dir=_market._market_dir())
+    dest = tempfile.mkdtemp(prefix="plugin-", dir=_market.market_dir())
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             for info in z.infolist():

@@ -56,7 +56,7 @@ check("A2 routing defaults carry no hardcoded alias/pattern",
       all("pattern" not in r and "model" not in r
           for r in routing.DEFAULT_CONFIG.get("roles", {}).values()))
 
-_orig_mc, _orig_fc, _orig_rs = routing.model_chain, routing.fallback_chain, S._router_stream
+_orig_mc, _orig_fc, _orig_rs = routing.model_chain, routing.fallback_chain, S.router_stream
 _attempts: list = []
 
 
@@ -65,7 +65,7 @@ def _fake_stream(messages, model, on_delta, timeout=300, usage=None, guard=None,
                  temperature=None, seed=None, tools=None):
     """Cloud primary fails; the fake LOCAL alias would 'answer' — it must never be tried.
 
-    The trailing `temperature`/`seed` mirror the real `_router_stream` signature
+    The trailing `temperature`/`seed` mirror the real `router_stream` signature
     (B-5/v817 added them); without them the stub raised TypeError at CALL time,
     before its first statement, so `_attempts` stayed empty and the assertion could
     no longer see which models were tried (found 2026-11-05).
@@ -81,7 +81,7 @@ def _fake_stream(messages, model, on_delta, timeout=300, usage=None, guard=None,
 
 routing.model_chain = lambda role: ["deepseek:deepseek-flash"]
 routing.fallback_chain = lambda role: ["glm-5.3-flash-iq2"]   # the LOCAL roster alias
-S._router_stream = _fake_stream
+S.router_stream = _fake_stream
 try:
     try:
         S.stream_with_fallback([{"role": "user", "content": "hi"}],
@@ -90,7 +90,7 @@ try:
         pass
 finally:
     routing.model_chain, routing.fallback_chain = _orig_mc, _orig_fc
-    S._router_stream = _orig_rs
+    S.router_stream = _orig_rs
 check("A3 a failing cloud model never falls over to a LOCAL roster alias",
       "glm-5.3-flash-iq2" not in _attempts and "deepseek:deepseek-flash" in _attempts,
       str(_attempts))

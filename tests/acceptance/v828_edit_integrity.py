@@ -134,7 +134,7 @@ check("B10 fs.write's overwrite goes through the same helper",
       "write_text(path, content)" in _write_body)
 
 # ---- C: the offloaded-observation hint is followable ------------------------
-_ref = A._offload_observation({"id": "v828"}, "shell.exec", "line\n" * 4000)
+_ref = A.offload_observation({"id": "v828"}, "shell.exec", "line\n" * 4000)
 check("C1 the reference still names the full file and a preview",
       "FULL OUTPUT FILE" in _ref and "Preview — first" in _ref)
 check("C2 it no longer sends the model to grep a path outside the workspace",

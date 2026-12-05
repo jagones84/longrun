@@ -77,7 +77,7 @@ def mine(sequences, c=None, outcomes=None, purposes=None, times=None):
     # v716: a pattern is a skill candidate, and a skill can only replay a real
     # tool. Loop pseudo-actions (`batch`, `subagent`, `dispatch`) are dropped here
     # so neither old history nor a direct caller can mint an unverifiable draft.
-    known = set(_known_tools())
+    known = set(known_tools())
     raw = list(sequences or [])
     ocs = list(outcomes) if outcomes is not None else [""] * len(raw)
     pps = list(purposes) if purposes is not None else [""] * len(raw)
@@ -365,7 +365,7 @@ def prune_junk(out_dir, c=None):
     except OSError:
         return {"removed": removed}
     min_len = max(1, int((c or cfg()).get("min_len") or 3))
-    known = set(_known_tools())      # one registry read for the whole sweep
+    known = set(known_tools())      # one registry read for the whole sweep
     for name in names:
         d = os.path.join(out_dir, name)
         if not os.path.isdir(d):
@@ -419,7 +419,7 @@ def _dispatchable(name, known=None):
     checks many names (one registry read).
     """
     n = str(name or "").strip()
-    return bool(n) and n in (known if known is not None else set(_known_tools()))
+    return bool(n) and n in (known if known is not None else set(known_tools()))
 
 
 def record(key, tools, path=None, outcome="", purpose=""):
@@ -436,7 +436,7 @@ def record(key, tools, path=None, outcome="", purpose=""):
     # v716: only names the harness can replay belong in a sequence — a mined
     # pattern is a skill candidate, and `batch`/`subagent`/`dispatch` are loop
     # actions, not tools (a draft built on them can never verify).
-    known = set(_known_tools())
+    known = set(known_tools())
     seq = [t for t in seq if _dispatchable(t, known)]
     if not seq or not key:
         return False
@@ -547,7 +547,7 @@ def forged_usage(path=None, repo_root=None):
     """
     from longrun.core import matrix as mtx
     try:
-        _root, msrc, _mdot = mtx._roots(repo_root)
+        _root, msrc, _mdot = mtx.roots(repo_root)
     except Exception as e:  # noqa: BLE001 — the report must never raise
         return {"ok": False, "error": "matrix roots unavailable: %s" % e,
                 "tools": [], "count": 0, "unused": 0}
@@ -2250,7 +2250,7 @@ def _read_json(path):
         return None
 
 
-def _known_tools():
+def known_tools():
     """Names the harness ACCEPTS now (for the self-contained check).
 
     v714: `catalog()` lists only the canonical `<namespace>.<subtool>` names, but a
@@ -2263,7 +2263,7 @@ def _known_tools():
     try:
         from longrun.tools import registry
         names = {t["name"] for t in registry.catalog() if t.get("name")}
-        names |= set(registry._LEGACY_SCHEMAS)
+        names |= set(registry.LEGACY_SCHEMAS)
         return sorted(names)
     except Exception:  # noqa: BLE001
         return []
@@ -2359,7 +2359,7 @@ def synth(pattern, out_dir, c=None):
         with open(os.path.join(d, "runner.py"), "w", encoding="utf-8") as f:
             f.write(_runner_src(name, steps))
         with open(os.path.join(d, "check.py"), "w", encoding="utf-8") as f:
-            f.write(_check_src(name, _known_tools()))
+            f.write(_check_src(name, known_tools()))
         return {"dir": d, "skill": os.path.join(d, "skill.json"),
                 "runner": os.path.join(d, "runner.py"),
                 "check": os.path.join(d, "check.py"), "steps": len(steps)}
@@ -3398,9 +3398,9 @@ def abstract(pattern, support=0, draft="", model=None, call=None, timeout=None,
         return {"ok": False, "compact": True, "confidence": 0.0, "name": "",
                 "namespace": "", "goal": "", "why": "", "model": "",
                 "error": "abstraction unavailable: %s" % e, "steps": steps}
-    from longrun.util.textkit import _iter_json_objects
+    from longrun.util.textkit import iter_json_objects
     data = {}
-    for obj in _iter_json_objects(str(answer or "")):
+    for obj in iter_json_objects(str(answer or "")):
         if isinstance(obj, dict) and ("compact" in obj or "name" in obj):
             data = obj
             break
@@ -3612,7 +3612,7 @@ def forge_target(pattern, name="", repo_root=None):
     steps = [str(t).strip() for t in (pattern or []) if str(t).strip()]
     ns = str(name or "").strip() or (MATRIX_FORGE_NS + "_" + _forge_slug(steps))
     ns = re.sub(r"[^a-zA-Z0-9_]", "_", ns).strip("_")
-    _root, msrc, _mdot = mtx._roots(repo_root)
+    _root, msrc, _mdot = mtx.roots(repo_root)
     return os.path.join(msrc, "tools", ns + ".py"), ns
 
 
@@ -3630,7 +3630,7 @@ def forge_bundle(pattern, support=0, draft="", name="", description="",
     if len(steps) < 2:
         return {"ok": False, "error": "a forged tool needs at least 2 steps (got %d)"
                                       " — a single-tool repeat is a loop" % len(steps)}
-    known = set(_known_tools())
+    known = set(known_tools())
     bad = [t for t in steps if not _dispatchable(t, known)]
     if bad:
         return {"ok": False, "error": "not replayable: %s" % ", ".join(bad)}

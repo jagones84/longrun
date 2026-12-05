@@ -32,8 +32,10 @@ os.environ["LONGRUN_RUNS_DIR"] = os.path.join(TMP, "runs")
 for d in ("cfg", "sessions", "graphs", "edits", "runs"):
     os.makedirs(os.path.join(TMP, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.memory.stores import (_TOMBSTONE_FILE, _load_tombstones)
 
 from longrun.core import server  # noqa: E402
+from longrun.util import steering  # noqa: E402
 
 results = []
 
@@ -49,11 +51,11 @@ def spath(sid):
 
 def delete_like_handler(sid):
     """Mirror the DELETE handler body (abort + tombstone + persist + purge)."""
-    server.push_abort(sid)
-    with server._deleted_lock:
-        server._DELETED_SESSIONS.add(sid)
-        server._persist_tombstones()
-    return server._purge_session_artifacts(sid)
+    steering.push_abort(sid)
+    with server.deleted_lock:
+        server.DELETED_SESSIONS.add(sid)
+        server.persist_tombstones()
+    return server.purge_session_artifacts(sid)
 
 
 # ---- A: a deleted id is not resurrected by a chat-style load ---------------
@@ -63,32 +65,32 @@ check("A1 the file exists after creation", os.path.isfile(spath(SID)))
 
 delete_like_handler(SID)
 check("A2 the file is gone after the delete", not os.path.isfile(spath(SID)))
-check("A3 the id is tombstoned", SID in server._DELETED_SESSIONS)
+check("A3 the id is tombstoned", SID in server.DELETED_SESSIONS)
 
 again = server.get_or_create_session(SID)   # what /api/chat and /api/chat/stream do
 check("A4 a deleted id is NOT resurrected", again.get("id") != SID, str(again.get("id")))
-check("A5 the tombstone is retained", SID in server._DELETED_SESSIONS)
+check("A5 the tombstone is retained", SID in server.DELETED_SESSIONS)
 check("A6 the deleted transcript is not rewritten", not os.path.isfile(spath(SID)))
 check("A7 the caller got a usable fresh session", os.path.isfile(spath(again["id"])))
 
 # ---- B: the tombstone is durable (survives a restart) ----------------------
-check("B1 a tombstone file was written", os.path.isfile(server._TOMBSTONE_FILE))
-with open(server._TOMBSTONE_FILE, encoding="utf-8") as f:
+check("B1 a tombstone file was written", os.path.isfile(_TOMBSTONE_FILE))
+with open(_TOMBSTONE_FILE, encoding="utf-8") as f:
     body = f.read()
 check("B2 the tombstone file lists the id", SID in body.split())
 
 # simulate a restart: drop the in-memory set, reload from disk
-with server._deleted_lock:
-    server._DELETED_SESSIONS.clear()
-server._load_tombstones()
-check("B3 the tombstone survives a reload", SID in server._DELETED_SESSIONS)
+with server.deleted_lock:
+    server.DELETED_SESSIONS.clear()
+_load_tombstones()
+check("B3 the tombstone survives a reload", SID in server.DELETED_SESSIONS)
 
 # ---- C: source wiring ------------------------------------------------------
 src = open(os.path.join(REPO, "src", "longrun", "core/server.py"), encoding="utf-8").read()
 src += open(os.path.join(REPO, "src", "longrun", "core/httpapi.py"), encoding="utf-8").read()
-check("C1 the delete handler persists tombstones", "_persist_tombstones()" in src)
+check("C1 the delete handler persists tombstones", "persist_tombstones()" in src)
 check("C2 a deleted id is not silently recreated", "if _gone:" in open(os.path.join(REPO, "src", "longrun", "memory/stores.py"), encoding="utf-8").read())
-check("C3 the old unconditional discard is gone", "_DELETED_SESSIONS.discard(sid)" not in src)
+check("C3 the old unconditional discard is gone", "DELETED_SESSIONS.discard(sid)" not in src)
 
 print("---")
 ok = sum(1 for r in results if r)

@@ -44,7 +44,7 @@ AGENTS_FILE = os.environ.get("LONGRUN_AGENTS_FILE") or os.path.join(
 PINNED_AGENT_IDS = {"architect": 1, "telegram": "AX"}
 
 
-def _pin_code(pin):
+def pin_code(pin):
     """The id a pinned agent gets: `A<n>` for an int pin, the literal for a str."""
     return ("A%d" % pin) if isinstance(pin, int) else str(pin)
 
@@ -373,7 +373,7 @@ class AgentRegistry:
                 # A string pin (e.g. "AX") yields the literal id and NO `n`: it is
                 # a reserved CODE, not a sequence number, so it never collides with
                 # the `A<n>` free-list (`_free_number` starts at 2 and skips it).
-                a = {"id": _pin_code(pin) if pin is not None else "A%d" % d["seq"],
+                a = {"id": pin_code(pin) if pin is not None else "A%d" % d["seq"],
                      "n": pin if isinstance(pin, int)
                           else (None if pin is not None else d["seq"]),
                      "session": sid, "created": round(time.time(), 3)}
@@ -381,7 +381,7 @@ class AgentRegistry:
                     a.pop("n")
                 d["agents"][sid] = a
             if pin is not None:
-                pid = _pin_code(pin)
+                pid = pin_code(pin)
                 # A registry written BEFORE the reservation existed (or a second
                 # holder) must never keep this label: move those records to the
                 # next free numbers, then take the slot.
@@ -424,7 +424,7 @@ class AgentRegistry:
                 # JAG-309: "" clears the choice (back to the router default);
                 # None means "leave this field unchanged". An agent IS a session
                 # and both must share ONE model, so a cleared choice here has to
-                # be able to clear it too (server._set_session_model is the
+                # be able to clear it too (stores.set_session_model is the
                 # single writer that keeps the two in lockstep).
                 a["model"] = (str(model)[:120] or None)
             if workspace:
@@ -504,7 +504,7 @@ class AgentRegistry:
     def set_model(self, session_id, ref):
         """JAG-343: set an agent's model AND its session's — they are ONE identity.
 
-        Kept in lockstep with ``server._set_session_model`` so the Orbit table (the
+        Kept in lockstep with ``stores.set_session_model`` so the Orbit table (the
         agent model, used by jobs) and the composer (the session model, used by chat)
         can never disagree. An empty ref clears the choice (router default).
         """
@@ -517,8 +517,8 @@ class AgentRegistry:
             a["model"] = (str(ref)[:120] or None)
             _save(d)
         try:
-            from longrun.core import server as srv
-            srv._set_session_model(sid, ref or "")
+            from longrun.memory import stores as _stores
+            _stores.set_session_model(sid, ref or "")
         except Exception:  # noqa: BLE001 — the sync must never fail the call
             pass
         return {"ok": True, "agent": a}

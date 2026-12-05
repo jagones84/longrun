@@ -11,7 +11,7 @@ Design rules:
 * The candidate never chooses the destination, the model or the budget. A
   request for another model is refused before any upstream call.
 * Only the wire fields the real chat loop emits are forwarded
-  (`rllm._completion_body`); anything else is dropped, not relayed.
+  (`rllm.completion_body`); anything else is dropped, not relayed.
 * Streaming bytes are relayed unchanged; usage is parsed for accounting without
   rewriting the stream.
 * Quotas are enforced here, in the trusted host process, not in the container.
@@ -36,7 +36,7 @@ DEFAULT_MAX_REQUESTS = 24
 DEFAULT_MAX_TOKENS = 4096
 DEFAULT_MAX_SECONDS = 900
 
-# Exactly the fields `rllm._completion_body` builds. A candidate-supplied field
+# Exactly the fields `rllm.completion_body` builds. A candidate-supplied field
 # outside this set is dropped so the gateway never relays arbitrary provider
 # options (tools parsing, logprobs, n>1, provider routing) by accident.
 ALLOWED_FIELDS = ("model", "messages", "stream", "stream_options", "temperature",

@@ -87,12 +87,12 @@ check("C4 the installed record carries the bundled digest",
 tampered = dict(item)
 tampered["source"] = dict(item["source"])
 tampered["source"]["path"] = "market/skills/pr-review/SKILL.md"   # different bytes
-out = market._install_skill(tampered, market._config(), True)
+out = market._install_skill(tampered, market.config(), True)
 check("D1 a bundled file whose bytes do not match is REFUSED by name",
       out.get("ok") is False and "digest mismatch" in out.get("error", ""), out.get("error"))
 bad = dict(item)
 bad["source"] = {"type": "bundled", "path": "../../etc/passwd"}
-out2 = market._install_skill(bad, market._config(), False)
+out2 = market._install_skill(bad, market.config(), False)
 check("D2 a bundled path outside the repository is refused",
       out2.get("ok") is False and "outside the repository" in out2.get("error", ""), out2.get("error"))
 

@@ -347,7 +347,7 @@ def install(tools=None, force=False):
     if tools is None:
         try:
             from longrun.util import skills_miner
-            tools = sorted(set(skills_miner._known_tools()))
+            tools = sorted(set(skills_miner.known_tools()))
         except Exception:  # noqa: BLE001 — an install must explain itself
             return {"ok": False, "reason": "no tool list (pass tools=[...])"}
     tools = sorted({str(t) for t in (tools or []) if str(t).strip()})

@@ -54,7 +54,7 @@ from longrun.util import skills_miner as SE       # noqa: E402
 
 registry._external_tools = lambda: {}
 
-K = sorted(SE._known_tools())
+K = sorted(SE.known_tools())
 A, B = K[0:3], K[3:6]                            # two genuinely different habits
 P = K[0:4]                                        # a 4-step habit
 S = P[1:4]                                        # its contiguous 3-step subsequence

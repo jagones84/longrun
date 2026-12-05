@@ -392,7 +392,7 @@ def _provider_tools(sess, ws, ctx):
         return ctx
     try:
         from longrun.core import server
-        return server._tool_context()
+        return server.chat_tool_context()
     except Exception:  # noqa: BLE001
         return ""
 

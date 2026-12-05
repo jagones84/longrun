@@ -91,10 +91,10 @@ def readiness(c=None):
         return _reason("gateway upstream must be a loopback HTTP endpoint")
     if not shutil.which("docker"):
         return _reason("docker binary is unavailable")
-    info = sandbox._run(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=8)
+    info = sandbox.run_probe(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=8)
     if info["exit_code"] != 0:
         return _reason("docker daemon is unreachable")
-    inspect = sandbox._run(["docker", "image", "inspect", "--format", "{{.Id}}", image],
+    inspect = sandbox.run_probe(["docker", "image", "inspect", "--format", "{{.Id}}", image],
                            timeout=8)
     if inspect["exit_code"] != 0:
         return _reason("pinned runtime image is not present locally")
@@ -112,7 +112,7 @@ def _run_id(tag):
 def _delta_for(candidate):
     """Container-relative delta path for a supported candidate kind."""
     from longrun.harness.execution import probe as probe_mod
-    target, why = probe_mod._target(str(candidate.get("kind") or ""),
+    target, why = probe_mod.resolve_target(str(candidate.get("kind") or ""),
                                     candidate.get("name"))
     if not target:
         return None, why

@@ -92,8 +92,8 @@ def _fake_stream(msgs, model, on_delta, timeout=60, cancel=None):
     return "prefer the narrow grep before a full read", None
 
 
-_orig = A._router_stream
-A._router_stream = _fake_stream
+_orig = A.router_stream
+A.router_stream = _fake_stream
 try:
     A._REFLECT_LATEST.clear()
     A.maybe_reflect({"id": "S-noev", "tool_cards": []}, "goal text", "answer text", True)
@@ -122,7 +122,7 @@ try:
     check("B7 blank evidence lines add no block", _blankbody == "Goal: g\nOutcome: a",
           repr(_blankbody))
 finally:
-    A._router_stream = _orig
+    A.router_stream = _orig
 
 # ----------------------------------------- C. the call site passes THIS turn ----
 _captured = {}

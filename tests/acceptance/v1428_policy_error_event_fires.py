@@ -100,7 +100,7 @@ check("E4 both bad patterns are named",
 
 # ---- B: a broken DENY pattern is recorded, named "deny" ----------------------
 EV.clear()
-hit = R._match([BAD], "ls -la", field="deny")
+hit = R.match_patterns([BAD], "ls -la", field="deny")
 check("B1 a broken deny pattern still RESTRICTS (returns the pattern)", hit == BAD, repr(hit))
 check("B2 a policy.error IS published for the broken deny pattern",
       len(EV) == 1 and EV[0][0] == "policy.error", EV)
@@ -110,20 +110,20 @@ check("B3 it names field 'deny' and carries the pattern + error",
 
 # ---- C: a broken ALWAYS_ASK pattern names the real field ---------------------
 EV.clear()
-hit = R._match(["^push$", BAD], "ls", field="always_ask")
+hit = R.match_patterns(["^push$", BAD], "ls", field="always_ask")
 check("C1 a broken always_ask pattern restricts and is published naming field 'always_ask'",
       hit == BAD and EV and EV[0][1].get("field") == "always_ask", (hit, EV))
 
 # ---- D: a broken AUTO_APPROVE pattern is ignored and named -------------------
 EV.clear()
-r = R._match([BAD], "ls", on_broken="ignore", field="auto_approve")
+r = R.match_patterns([BAD], "ls", on_broken="ignore", field="auto_approve")
 check("D1 a broken auto_approve pattern is IGNORED (returns None)", r is None, repr(r))
 check("D2 its policy.error names field 'auto_approve'",
       EV and EV[0][1].get("field") == "auto_approve", EV)
 
 # ---- F: a VALID pattern publishes nothing ------------------------------------
 EV.clear()
-r = R._match([r"\bls\b"], "ls -la", field="deny")
+r = R.match_patterns([r"\bls\b"], "ls -la", field="deny")
 check("F1 a valid deny pattern matches with no event", r == r"\bls\b" and not EV, (r, EV))
 
 _K = (sum(results), len(results))

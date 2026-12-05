@@ -82,14 +82,14 @@ def _config_path():
     return CONFIG_PATH
 
 
-def _market_dir():
+def market_dir():
     d = os.path.join(paths.DATA_DIR, "market")
     os.makedirs(d, exist_ok=True)
     return d
 
 
 def _local_catalog_path():
-    return os.path.join(_market_dir(), "catalog.json")
+    return os.path.join(market_dir(), "catalog.json")
 
 
 def _bundled_catalog_path():
@@ -170,18 +170,18 @@ def _bundled_matrix():
 
 
 def _installed_path():
-    return os.path.join(_market_dir(), "installed.json")
+    return os.path.join(market_dir(), "installed.json")
 
 
 def _cache_dir():
-    d = os.path.join(_market_dir(), "cache")
+    d = os.path.join(market_dir(), "cache")
     os.makedirs(d, exist_ok=True)
     return d
 
 
 # ── config ────────────────────────────────────────────────────────────────────
 
-def _config():
+def config():
     """`config/market.yaml` with defaults, memoised on (mtime, size)."""
     path = _config_path()
     try:
@@ -223,7 +223,7 @@ def _config():
 
 def config_view():
     """The catalogue sources in force — names only, never a credential."""
-    cfg = _config()
+    cfg = config()
     return {"catalogs": list(cfg["catalogs"]), "allow_hosts": list(cfg["allow_hosts"]),
             "cache_ttl": cfg["cache_ttl"], "featured_limit": cfg["featured_limit"],
             "stale_days": cfg["stale_days"], "registry_max": cfg.get("registry_max", 0),
@@ -273,7 +273,7 @@ def _host_allowed(url, allow):
     return False, "host %r is not in market.allow_hosts" % host
 
 
-def _fetch(url, cfg, limit):
+def fetch(url, cfg, limit):
     """Bytes from `url`, https and allow-listed, re-checked after a redirect."""
     ok, why = _host_allowed(url, cfg["allow_hosts"])
     if not ok:
@@ -293,7 +293,7 @@ def _fetch(url, cfg, limit):
     return data, ""
 
 
-def _fetch_json(url, cfg):
+def fetch_json(url, cfg):
     """A catalogue document, cached on disk for `cache_ttl` seconds."""
     key = hashlib.sha256(str(url).encode("utf-8")).hexdigest()[:32]
     cache_path = os.path.join(_cache_dir(), key + ".json")
@@ -306,7 +306,7 @@ def _fetch_json(url, cfg):
                     return json.load(f), ""
         except (OSError, ValueError):
             pass
-    data, why = _fetch(url, cfg, MAX_CATALOG_BYTES)
+    data, why = fetch(url, cfg, MAX_CATALOG_BYTES)
     if data is None:
         return None, why
     try:
@@ -452,7 +452,7 @@ def load_sources():
     bundled one (an override needs no code change), and a remote catalogue can only
     add ids the first two do not define.
     """
-    cfg = _config()
+    cfg = config()
     docs, errors = [], []
     local = _read_doc_file(_local_catalog_path())
     if local is not None:
@@ -465,7 +465,7 @@ def load_sources():
     # market_sync imports this module.
     try:
         from longrun.core import market_sync as _sync
-        groups = _sync._read_imported()
+        groups = _sync.read_imported()
     except Exception:  # noqa: BLE001 — a broken sync store must not hide the shelf
         groups = {}
     for src, group in (groups or {}).items():
@@ -473,7 +473,7 @@ def load_sources():
         if isinstance(rows, list):
             docs.append(({"schema": SCHEMA, "items": rows}, "imported:%s" % src))
     for url in cfg["catalogs"]:
-        doc, why = _fetch_json(url, cfg)
+        doc, why = fetch_json(url, cfg)
         if doc is None:
             errors.append("%s: %s" % (url, why))
             continue
@@ -927,7 +927,7 @@ def _install_skill(item, cfg, overwrite):
         url = src.get("url")
         if not url:
             return {"ok": False, "error": "item has no source.url"}
-        data, why = _fetch(url, cfg, MAX_ITEM_BYTES)
+        data, why = fetch(url, cfg, MAX_ITEM_BYTES)
         if data is None:
             return {"ok": False, "error": why}
     got = hashlib.sha256(data).hexdigest()
@@ -963,7 +963,7 @@ def _install_server(item, activate=False):
     if not (server.get("command") or server.get("url")):
         return {"ok": False, "error": "item has no server.command or server.url"}
     from longrun.interop import mcp_client
-    converted = mcp_client._servers_to_clients({item["name"]: server})
+    converted = mcp_client.servers_to_clients({item["name"]: server})
     if not converted:
         return {"ok": False, "error": "server block was rejected by the MCP client schema"}
     spec = next(iter(converted.values()))
@@ -972,7 +972,7 @@ def _install_server(item, activate=False):
         s["enabled"] = bool(activate) and not blocked
     doc = mcp_client.load_doc()
     doc.setdefault("clients", {}).update(converted)
-    path = mcp_client._save_local_doc(doc)
+    path = mcp_client.save_local_doc(doc)
     return {"ok": True, "target": path, "enabled": bool(activate) and not blocked,
             "blocked": blocked}
 
@@ -1125,7 +1125,7 @@ def _install_bundle(item, cfg, overwrite):
     if activate:
         specs = {}
         for name, member in activate:
-            conv = mcp_client._servers_to_clients({name: member.get("server") or {}})
+            conv = mcp_client.servers_to_clients({name: member.get("server") or {}})
             specs[name] = conv.get(name) or {}
         try:
             live = mcp_client.activate_clients(specs)
@@ -1169,7 +1169,7 @@ def _install_one(item, cfg, overwrite):
 
 
 def _run_install(item, overwrite=False):
-    cfg = _config()
+    cfg = config()
     res = _install_one(item, cfg, overwrite)
     if not res.get("ok"):
         return {"ok": False, "error": res.get("error") or "install failed", "id": item["id"]}

@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 from longrun.core import server  # noqa: E402,F401 — import order (agent cycle)
 from longrun.core import events  # noqa: E402 — owns the live-turn registry
 from longrun.memory import stores  # noqa: E402
+from longrun.util import tracing as TR  # noqa: E402
 
 results = []
 SID = "ctxsnap00001"
@@ -90,7 +91,7 @@ check("B2 the row asks for a refresh with the CURRENT stamp",
       (SID, stamp()) in requested, requested)
 
 # C — the live router number belongs to a RUNNING turn only
-stores._REAL_PROMPT_TOKENS[SID] = 500
+TR.set_real_tokens(SID, prompt=500)
 r3 = row()
 check("C1 a finished turn's live number does not rewrite the row",
       r3.get("ctx_pct") == 23.4, r3)
@@ -101,7 +102,7 @@ check("C2 a running turn's live number drives the row",
       r4.get("ctx_pct") == 5.0 and r4.get("ctx_tokens") == 500, r4)
 with events._ACTIVE_CHAT_LOCK:
     events._ACTIVE_CHAT.pop(SID, None)
-stores._REAL_PROMPT_TOKENS.pop(SID, None)
+TR.forget_real_tokens(SID)
 
 # D — focus (the chat meter's read) does not touch the rail row
 before = row()
