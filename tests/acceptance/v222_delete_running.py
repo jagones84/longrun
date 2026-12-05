@@ -30,6 +30,7 @@ for d in ("cfg", "sessions", "graphs", "edits", "runs"):
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server  # noqa: E402
+from longrun.util import steering  # noqa: E402
 
 results = []
 
@@ -45,7 +46,7 @@ def spath(sid):
 
 def delete_like_handler(sid):
     """Mirror the JAG-222 DELETE handler body (abort + tombstone + purge)."""
-    server.push_abort(sid)
+    steering.push_abort(sid)
     with server._deleted_lock:
         server._DELETED_SESSIONS.add(sid)
     return server._purge_session_artifacts(sid)
@@ -56,10 +57,10 @@ SID = "v222a"
 s = server.get_or_create_session(SID, title="t")
 check("A1 the session file exists after creation", os.path.isfile(spath(SID)))
 
-server.clear_abort(SID)
+steering.clear_abort(SID)
 delete_like_handler(SID)
 check("A2 the file is gone after the delete", not os.path.isfile(spath(SID)))
-check("A3 the running turn is abort-signalled", server._is_aborted(SID) is True)
+check("A3 the running turn is abort-signalled", steering.is_aborted(SID) is True)
 
 server.append_message(s, "assistant", "late reply from the worker")
 server.save_session(s)
@@ -69,7 +70,7 @@ check("A4 a late worker write does NOT resurrect the file",
 # ---- C: a concurrent worker saving after deletion also cannot resurrect ----
 SID2 = "v222c"
 s2 = server.get_or_create_session(SID2, title="t2")
-server.clear_abort(SID2)
+steering.clear_abort(SID2)
 
 
 _release = threading.Event()

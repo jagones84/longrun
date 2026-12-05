@@ -40,6 +40,7 @@ import uuid
 
 from longrun.util.dataio import as_int as _int
 from longrun.util.fswrite import write_text  # v1439: atomic editor Save
+from longrun.util.steering import clear_abort  # the abort inbox's public clear
 from longrun.tools import approvals
 from longrun.interop import mcp
 from longrun.tools import registry
@@ -231,8 +232,8 @@ def _session_stopped(st):
     sid = getattr(st, "session", None)
     if not sid:
         return False
-    from longrun.util.steering import _is_aborted
-    return bool(_is_aborted(sid))
+    from longrun.util.steering import is_aborted
+    return bool(is_aborted(sid))
 
 
 def cancel_of(st):
@@ -2456,7 +2457,7 @@ class LocalApi:
         tok = srv.turn_begin(sess["id"])
         # JAG-431q: clear a stale abort at TURN START (never inside chat_once — that ran
         # after the planner, wiping a Stop pressed in between).
-        srv.clear_abort(sess["id"])
+        clear_abort(sess["id"])
         try:
             reply, mdl = srv.chat_once(sess, message, model)
         except Exception as e:  # noqa: BLE001

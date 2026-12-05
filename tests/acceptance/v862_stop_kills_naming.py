@@ -85,7 +85,7 @@ check("C2 it checks Stop again right after the model call",
 
 async_body = src.split("def autoname_async", 1)[1].split("def compact_session", 1)[0]
 check("B1 the background naming run passes a Stop-aware cancel",
-      "cancel=lambda: _is_aborted(sid)" in async_body)
+      "cancel=lambda: is_aborted(sid)" in async_body)
 check("B2 it holds the session's turn lock (no two generations on one session)",
       "events.turn_lock(sid)" in async_body)
 

@@ -21,8 +21,8 @@ from longrun.core.events import (active_sessions, forget_session_runtime,
 from longrun.util.fswrite import read_json, write_json, write_text
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, THREADS_DIR,
                                 GOALS_DIR, ROLES_DIR, REPO_ROOT as REPO, _JOBSEQ_FILE)
-from longrun.util.steering import (STEER_INBOX, _steer_lock, clear_abort,
-                                   forget_steers, live_steers, push_abort)
+from longrun.util.steering import (clear_abort, forget_steers, live_steers,
+                                   push_abort)
 from longrun.util.tracing import (forget_real_tokens, git_revision, git_dirty,
                                   real_prompt_tokens)
 from longrun.model import context_limits as ctx_limits
@@ -706,9 +706,9 @@ def _forget_session_runtime(sid):
     with _CTX_BACKFILL_LOCK:
         _CTX_BACKFILL.pop(sid, None)
         _CTX_BACKFILL_TRIED.pop(sid, None)
-    with _steer_lock:
-        STEER_INBOX.pop(sid, None)
-    forget_steers(sid)   # JAG-796: the durable steer log would otherwise leak too
+    # JAG-796/JAG-302: steering owns both of its stores; one call drops the
+    # in-memory inbox AND the durable log (no cross-module lock held here).
+    forget_steers(sid)
     # JAG-431r4: ALWAYS drop the in-memory registration. The DELETE path pushes an
     # abort FIRST (JAG-222), so a live worker still stops — but leaving the
     # registration behind when it was `active` leaked the entry (the exact JAG-302

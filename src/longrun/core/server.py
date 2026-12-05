@@ -53,8 +53,6 @@ from longrun.core.events import (DB_PATH, EVENTS_KEEP, MAX_FEED_EVENTS, PRUNE_BA
 from longrun.model.keys import ENV_FILE, KNOWN_ENV_KEYS, keys_status, reveal_key, set_key
 from longrun.core.sse import (CHAT_THINK_FLUSH_S, CHAT_THINK_LIVE_CAP, ThinkCoalescer,
                   heartbeat_frame, sse_response, sse_pump, sse_tail)
-from longrun.util.steering import (ABORT_INBOX, STEER_INBOX, _is_aborted, _steer_lock,
-                                   clear_abort, drain_steer, has_steer, push_abort, push_steer)
 from longrun.util.textkit import extract_json, strip_think
 from longrun.util.tracing import (MODEL_PRICES, RunTrace,
                       count_tokens, get_run_trace, runs_summary)
