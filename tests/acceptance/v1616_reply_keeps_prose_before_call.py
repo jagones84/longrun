@@ -134,8 +134,11 @@ check("G2 `_answer_from_reply` and `_reply_prose_before_call` are defined once",
       SRC.count("def _answer_from_reply(") == 1
       and SRC.count("def _reply_prose_before_call(") == 1)
 # ONE owner for the synthetic string: a second copy would drift from this pin.
+# Count CODE only — a COMMENT may QUOTE the note (2026-12-05: the `CHAT_CLOSE_ACTIONS`
+# docstring quotes it verbatim) without being a second SOURCE of it.
+_CODE = "\n".join(ln for ln in SRC.splitlines() if not ln.lstrip().startswith("#"))
 check("G3 the synthetic note has a single source",
-      SRC.count("the last message was still") == 1)
+      _CODE.count("the last message was still") == 1)
 # The classifier and the reply selection must agree on what a call looks like.
 check("G4 the call-opening pattern lives in ONE place",
       SRC.count("_TAIL_CALL_RE = re.compile(") == 1
