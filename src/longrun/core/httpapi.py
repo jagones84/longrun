@@ -50,7 +50,7 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      _orbit_handle, _orbit_page, _persist_tombstones,
                      _purge_session_artifacts, _set_session_model, _sse_lock,
                      _sse_queues,
-                     _start_event_pruning, _turn_lock, _valid_sid, agent_run,
+                     _start_event_pruning, start_config_watch, _turn_lock, _valid_sid, agent_run,
                      append_message, backfill_agents, backfill_session_workspaces,
                      card_by_handle, card_index_by_handle,
                      chat_once, clear_abort, clear_session, context_budget, default_model,
@@ -4504,6 +4504,12 @@ def main():
     try:
         _start_event_pruning()  # JAG-300: keep the durable replay log bounded
     except Exception:  # noqa: BLE001 — pruning is best-effort
+        pass
+    try:
+        # 2026-12-05: follow config files changed OUTSIDE this API (a hand edit, a
+        # checkout, another agent) and announce them, so the WebUI can reload.
+        start_config_watch()
+    except Exception:  # noqa: BLE001 — the watcher is best-effort
         pass
     try:
         from longrun.plan import taskgraph as _tg_boot

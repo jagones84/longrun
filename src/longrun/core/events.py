@@ -232,6 +232,100 @@ def stop_event_pruning(timeout=5.0):
     return True
 
 
+# ------------------------------------------------------ config file watch ----
+# 2026-12-05 (operator: "the config files and the webui shall be real time synced,
+# on change of one shall cause the change of the other"). A write THROUGH the API
+# already publishes `settings.changed` / `config.saved`; this covers the OTHER
+# direction — a file changed by hand, by a checkout, or by another agent that never
+# touches this API. A cheap mtime poll (a handful of `stat` calls every few seconds)
+# over the two stores a Settings panel reads:
+#   * the checkout's `config/*.yaml`   (the documented, hand-edited base), and
+#   * the data home's `*.overlay.yaml` (the sparse overlays the panels write).
+# It publishes the SAME `settings.changed` the API emits, so the WebUI has ONE
+# reloader to follow and no second contract to learn.
+_CFG_WATCH = {"thread": None, "stop": None, "seen": {}}
+CFG_WATCH_INTERVAL_S = 2.0
+
+
+def _cfg_watch_files():
+    """The two stores a Settings panel can be reading: config/ + the overlays."""
+    out = []
+    try:
+        cfg_dir = os.path.join(REPO, "config")
+        for name in os.listdir(cfg_dir):
+            if name.endswith((".yaml", ".yml")):
+                out.append(os.path.join(cfg_dir, name))
+    except OSError:
+        pass
+    try:
+        for name in os.listdir(DATA_DIR):
+            if name.endswith(".overlay.yaml"):
+                out.append(os.path.join(DATA_DIR, name))
+    except OSError:
+        pass
+    return out
+
+
+def start_config_watch():
+    """Emit `settings.changed` when a config file changes OUTSIDE this API.
+
+    The FIRST scan only primes the stamps — it never emits for the whole store —
+    so starting the service is not a storm of reloads.
+    """
+    if _CFG_WATCH["thread"] and _CFG_WATCH["thread"].is_alive():
+        return _CFG_WATCH["thread"]
+    stop = threading.Event()
+    _CFG_WATCH["stop"] = stop
+
+    def loop():
+        seen = _CFG_WATCH["seen"]
+        for p in _cfg_watch_files():
+            try:
+                seen[p] = int(os.stat(p).st_mtime)
+            except OSError:
+                pass
+        while not stop.is_set():
+            stop.wait(CFG_WATCH_INTERVAL_S)
+            if stop.is_set():
+                break
+            for p in _cfg_watch_files():
+                try:
+                    mt = int(os.stat(p).st_mtime)
+                except OSError:
+                    seen.pop(p, None)
+                    continue
+                prev = seen.get(p)
+                seen[p] = mt
+                if prev is not None and mt != prev:
+                    try:
+                        publish("settings.changed", file=os.path.basename(p), by="fs")
+                    except Exception:  # noqa: BLE001 — a watcher never breaks the app
+                        pass
+
+    t = threading.Thread(target=loop, daemon=True, name="config-watch")
+    _CFG_WATCH["thread"] = t
+    t.start()
+    try:  # v1455: register the cooperative stopper with the shutdown owner.
+        from longrun.core import shutdown as _shutdown
+        _shutdown.register("config.watch", stop_config_watch)
+    except Exception:  # noqa: BLE001 — registration is best-effort
+        pass
+    return t
+
+
+def stop_config_watch(timeout=5.0):
+    """Cooperatively stop the config-watch thread (called by the shutdown owner)."""
+    stop = _CFG_WATCH.get("stop")
+    if stop is None:
+        return True
+    stop.set()
+    t = _CFG_WATCH.get("thread")
+    if t and t.is_alive():
+        t.join(timeout=max(0.1, float(timeout)))
+        return not t.is_alive()
+    return True
+
+
 # ---------------------------------------------------------------- events ----
 
 _feed_lock = threading.Lock()

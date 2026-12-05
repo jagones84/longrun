@@ -3871,6 +3871,13 @@
     color: var(--acc); border-color: var(--acc);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 28%, transparent);
   }
+  /* 2026-12-05: an AUTO-SAVE control is a STATUS chip, not a button to hunt for —
+     frameless and dimmed while clean, accent wording only while a change is pending
+     (the click remains a fallback, never the expected act). */
+  button.config-save.autosave { border-color: transparent; background: transparent; box-shadow: none; }
+  button.config-save.autosave.dirty:not(:disabled) {
+    color: var(--acc); border-color: transparent; box-shadow: none;
+  }
   #dotrail button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } /* M7 */
   #settingsWin .sw-nav button:hover { background: var(--hover); }   /* L5 */
   /* JAG-361: the complete Rules panel rows. */
@@ -13397,6 +13404,12 @@ function gateSync(root) {
     btn.dataset.gateTitle = /^no changes/i.test(authored) ? "" : authored;
   }
   btn.title = dirty ? (btn.dataset.gateTitle || "save changes") : btn.dataset.gateIdle;
+  // 2026-12-05 (operator: "one can forget to click save ... you may remove save
+  // buttons?"): an AUTO control shows the SAVE STATE instead of a button to
+  // remember — "✓" when clean, the accent wording while a change is pending, and
+  // "✓ saved" right after it lands (see `_scheduleAutoSave`). A MANUAL control
+  // (the raw-YAML editor, keys, provider, the MCP JSON) keeps its authored wording.
+  if (_autoSaveBtn(btn)) _autoSaveChip(btn, dirty);
 }
 function gateEnroll(root) {
   if (!root || !root.querySelector("button.config-save")) return;
@@ -13411,6 +13424,80 @@ function _gateOwner(el) {
 }
 ["input", "change"].forEach(ev =>
   document.addEventListener(ev, e => { const o = _gateOwner(e.target); if (o) gateSync(o); }, true));
+/* 2026-12-05 (operator): "the config files and the webui shall be real time synced
+   ... wait i enter full text 12 and after exiting ... then save the config synced
+   ... i fear the SAVE buttons one can forget to click after the edits".
+
+   AUTO-SAVE. A settings VALUE control no longer waits for a click: when the field
+   is LEFT (`change` fires on blur for a typed box — so "12" is saved whole, never
+   "1" then "12" — and immediately for a checkbox/select), the SAME handler the
+   button has always run is invoked after a short settle. It reuses the existing
+   save path (the card's `data-call`, or the section's `onclick`) — there is no
+   second save routine and no second truth.
+
+   MANUAL stays for what must not fire on a stray blur: the raw-YAML editor, the
+   secret token, the provider form and the MCP JSON (a whole object replace). */
+const CFG_AUTOSAVE_MS = 550;
+const CFG_MANUAL_SAVES = new Set(["saveConfigFile", "saveToken", "saveProvider", "applyMcpJson"]);
+const _autoSaveTimers = new WeakMap();
+// When OUR OWN save lands, its `policy.changed` must not re-render the panel the
+// operator is still looking at; `settingsSyncFromBackend` ignores a write this fresh.
+let _lastCfgSaveAt = 0;
+function _autoSaveBtn(btn) {
+  if (!btn) return false;
+  const call = (btn.dataset && btn.dataset.call) || "";
+  if (btn.id === "cfgFileSave" || CFG_MANUAL_SAVES.has(call)) return false;
+  return btn.classList.contains("config-save") || btn.hasAttribute("data-save");
+}
+function _autoSaveChip(btn, dirty) {
+  btn.classList.add("autosave");
+  if (btn.dataset.autoLabel === undefined) {
+    btn.dataset.autoLabel = (btn.textContent || "").trim() || "save";
+    btn.setAttribute("aria-label", btn.dataset.autoLabel);
+  }
+  const was = btn._autoDirty === true;
+  btn._autoDirty = dirty;
+  if (dirty) {
+    clearTimeout(btn._autoFlash); btn._autoFlash = null;
+    btn.textContent = "salva ora";
+    btn.title = "a change is pending — leave the field (or click) to save it";
+  } else if (was) {
+    btn.textContent = "\u2713 salvato";
+    btn.title = "saved";
+    clearTimeout(btn._autoFlash);
+    btn._autoFlash = setTimeout(() => {
+      btn._autoFlash = null;
+      if (!btn._autoDirty) { btn.textContent = "\u2713"; btn.title = "all changes saved automatically"; }
+    }, 1600);
+  } else if (!btn._autoFlash) {
+    btn.textContent = "\u2713";
+    btn.title = "all changes saved automatically";
+  }
+}
+function _autoSaveTarget(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    if (!n.querySelector) continue;
+    const b = n.querySelector("button[data-save], button.config-save");
+    if (b) return b;
+  }
+  return null;
+}
+function _scheduleAutoSave(el) {
+  const btn = _autoSaveTarget(el);
+  if (!_autoSaveBtn(btn)) return;
+  clearTimeout(_autoSaveTimers.get(btn));
+  _autoSaveTimers.set(btn, setTimeout(() => {
+    // The gate enabled the control the moment the form went dirty; a click runs
+    // the SAME handler the button always ran. A save that fails leaves the control
+    // live ("salva ora"), so the click is still the fallback.
+    if (btn && !btn.disabled && _autoSaveBtn(btn)) { _lastCfgSaveAt = Date.now(); btn.click(); }
+  }, CFG_AUTOSAVE_MS));
+}
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (!t || !t.matches || !t.matches("input,select,textarea")) return;
+  _scheduleAutoSave(t);
+}, true);
 /* JAG-488: the complete config/ editor. The structured panels (Harness, Tools,
    Models, Subagents, MCP, Knowledge) cover the files they own; this one makes
    EVERY top-level config/*.yaml readable and writable from the WebUI, with a
@@ -13611,6 +13698,9 @@ function _syncSectionDirty(card, sec) {
   if (card._saving) save.disabled = true;
   save.classList.toggle("dirty", isDirty);
   save.title = isDirty ? "save changed settings" : "no changes to save";
+  // 2026-12-05: a structured section auto-saves like every other settings value
+  // (`_scheduleAutoSave`); its control shows the save STATE, not a button to click.
+  if (typeof _autoSaveChip === "function") _autoSaveChip(save, isDirty);
   return isDirty;
 }
 function _settingsFileLinks(files) {
@@ -17738,8 +17828,11 @@ const _FEED_REFRESH = {
   // without the panel (A1's `webui.configure target='subagents'`, the CLI, the Orbit
   // deck). Without a reload here the panel kept a copy the server no longer had —
   // exactly the "the frontend must follow the backend" contract.
-  "settings.changed": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); },
-  "config.saved": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); },
+  "settings.changed": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); settingsSyncFromBackend(ev); },
+  "config.saved": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); settingsSyncFromBackend(ev); },
+  // 2026-12-05: an operator policy write (`POST /api/settings` / `/api/tools`, the
+  // CLI, another agent) names the change here; the VISIBLE Settings panel re-reads it.
+  "policy.changed": ev => { settingsSyncFromBackend(ev); },
   "architect.done": () => { loadSessions(); loadAgents(); loadSettingsForms(); loadRulesPanel(); loadRules(); subagentsSyncFromBackend({}); },
   "home.move": () => loadHome()
 };
@@ -22406,6 +22499,34 @@ function subSaveSoon() {
   // RH-22: clear the id when it FIRES, so "a save is pending" is a real question for
   // the backend-sync guard below (a fired timer keeps its id otherwise).
   _subSaveTimer = setTimeout(() => { _subSaveTimer = 0; saveSubagents(false); }, 700);
+}
+/* 2026-12-05 (operator): "the config files and the webui shall be real time synced".
+   The general counterpart of `subagentsSyncFromBackend`: ONE reloader for the whole
+   Settings window. When a writer that is NOT this panel changes a config file — the
+   API, the CLI, another agent, or a hand edit the server's config-watch announces —
+   the VISIBLE panel re-reads it. It never steals an edit in progress: it waits while
+   a field inside the window has focus or one of our own changes is still pending, and
+   it leaves the Subagents panel to RH-22 below. */
+let _setSyncTimer = 0;
+function settingsSyncFromBackend(ev) {
+  const w = (typeof settingsWin === "function") ? settingsWin() : null;
+  if (!w || w.hidden) return;                               // not looking at Settings
+  if (Date.now() - _lastCfgSaveAt < 1500) return;           // our OWN save just landed
+  const ae = document.activeElement;
+  if (ae && w.contains(ae)) return;                         // the operator is typing in it
+  if (document.querySelector(".config-save.dirty")) return; // one of ours is pending
+  const cur = localStorage.getItem("sf_settings_cat") || "models";
+  if (cur === "subagents") return;                          // RH-22 reloads that one
+  clearTimeout(_setSyncTimer);
+  _setSyncTimer = setTimeout(() => {
+    if (typeof settingsCategory !== "function") return;
+    const w2 = (typeof settingsWin === "function") ? settingsWin() : null;
+    const ae2 = document.activeElement;
+    if (!w2 || w2.hidden) return;
+    if (ae2 && w2.contains(ae2)) return;
+    if (document.querySelector(".config-save.dirty")) return;
+    settingsCategory(cur);
+  }, 400);
 }
 /* RH-22: follow a BACKEND write of the subagent policy. `config/subagents.yaml` has
    writers that never touch this panel (A1's `webui.configure target='subagents'`, the

@@ -49,6 +49,7 @@ from longrun.core.events import (DB_PATH, EVENTS_KEEP, MAX_FEED_EVENTS, PRUNE_BA
                      _TURN_LOCKS_GUARD, _db_lock, _feed, _sse_lock, _sse_queues, db,
                      event_by_id, events_since, feed_seq, lineage, prune_events, publish,
                      query_events, _start_event_pruning, stop_event_pruning, _turn_lock,
+                     start_config_watch, stop_config_watch,
                      set_turn_sink, turn_begin, turn_end, turn_sink)
 from longrun.model.keys import ENV_FILE, KNOWN_ENV_KEYS, keys_status, reveal_key, set_key
 from longrun.core.sse import (CHAT_THINK_FLUSH_S, CHAT_THINK_LIVE_CAP, ThinkCoalescer,
