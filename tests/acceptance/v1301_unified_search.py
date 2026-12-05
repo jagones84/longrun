@@ -138,11 +138,11 @@ check("F1 the skills section states the REAL harness path",
 check("F2 it never claims the skills live in the session workspace",
       "workspace>" not in _sk and "<workspace" not in _sk)
 check("F3 the system prompt still builds end to end",
-      bool(_server._system_prompt(None)))
+      bool(_server.chat_system_prompt(None)))
 check("F4 the skills block names keyword + semantic + hybrid",
       "HYBRID" in _sk and "SEMANTIC" in _sk and "keyword" in _sk, _sk[:200])
 check("F5 the skills POLICY says the library is searched, never enumerated",
-      "Never enumerate" in _server._system_prompt(None))
+      "Never enumerate" in _server.chat_system_prompt(None))
 
 # ------------------------------------------------- G: hybrid TOOL ranking ----
 check("G1 tools_report accepts the semantic switch",

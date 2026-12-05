@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v605 (RED) — search providers are an explicit, ordered, fall-through chain.
 
-`_web_search` today hardcodes tavily → brave → duckduckgo inside one body.
+`web_search` today hardcodes tavily → brave → duckduckgo inside one body.
 DeerFlow ships one tool per provider; Longrun keeps one tool but the chain
 must be explicit (one function per provider), ordered (config-overridable)
 and fall-through (a dead provider never kills the search).
@@ -39,10 +39,10 @@ def _with_clean_cfg(fn):
     finally:
         RC._base.load_config = real
 
-check("T1 one function per provider + order override on _web_search",
+check("T1 one function per provider + order override on web_search",
       all(callable(getattr(T, n, None))
           for n in ("_search_tavily", "_search_brave", "_search_duckduckgo"))
-      and "providers" in getattr(T._web_search, "__code__", None).co_varnames)
+      and "providers" in getattr(T.web_search, "__code__", None).co_varnames)
 
 _calls = []
 
@@ -86,7 +86,7 @@ try:
     _BEHAVIOUR["tavily"] = Exception("boom")
     _BEHAVIOUR["brave"] = {"web": {"results": [
         {"title": "B", "url": "https://b.example", "description": "snip"}]}}
-    res, eng, notes = T._web_search("q", 5)
+    res, eng, notes = T.web_search("q", 5)
     check("T2 a dead provider falls through to the next one",
           eng == "brave" and res and res[0]["url"] == "https://b.example",
           "%s %s" % (eng, res))
@@ -98,16 +98,16 @@ try:
         {"title": "T", "url": "https://t.example", "content": "snip"}]}
     _BEHAVIOUR["brave"] = {"web": {"results": [
         {"title": "B", "url": "https://b.example", "description": "snip"}]}}
-    res, eng, _notes = T._web_search("q", 5, providers=["brave", "tavily"])
+    res, eng, _notes = T.web_search("q", 5, providers=["brave", "tavily"])
     check("T3 a configured order wins over the default",
           eng == "brave" and _calls and "brave" in _calls[0], _calls[:2])
 
-    res, eng, _notes = T._web_search("q", 5, providers=["nope", "tavily"])
+    res, eng, _notes = T.web_search("q", 5, providers=["nope", "tavily"])
     check("T4 unknown provider names are ignored",
           eng == "tavily" and res and res[0]["url"] == "https://t.example",
           "%s %s" % (eng, res))
 
-    res, eng, notes = T._web_search("   ", 5)
+    res, eng, notes = T.web_search("   ", 5)
     check("T5 no regression (empty query short-circuits)",
           res is None and eng == "empty query" and notes == [("query", "empty")],
           "%r %r" % (res, eng))

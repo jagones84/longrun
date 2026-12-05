@@ -595,7 +595,7 @@ REVIEW_SYSTEM = (
 )
 
 
-def _memory_artifacts(limit=200):
+def memory_artifacts(limit=200):
     """The memory records that ARE self-improvement artifacts (ONE policy).
 
     v662: the LLM backlog review and the Improvement panel used to walk
@@ -648,7 +648,7 @@ def _artifact_items(limit=40):
                       "origin": p.get("origin") or "agent", "text": text,
                       "reason": str(p.get("reason") or "")[:400],
                       "target": p.get("target_path") or ""})
-    for r in _memory_artifacts(200):
+    for r in memory_artifacts(200):
         key = ("memory", r["text"])
         if key in seen:
             continue

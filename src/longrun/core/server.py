@@ -395,7 +395,7 @@ from longrun.agent.agent import (SYSTEM_PROMPT, PMCP_PROMPT, system_prompt, RULE
 
 # JAG-379: the HTTP/JSON API, the SSE routes and `main()` live in `httpapi.py`.
 # The names are re-exported through a LAZY facade below (`__getattr__`), so
-# `server.Handler`, `server.main`, `server._tool_context`, ... still resolve — but
+# `server.Handler`, `server.main`, `server.chat_tool_context`, ... still resolve — but
 # the module no longer imports `httpapi` at import time. That eager back-edge was
 # the `httpapi <-> server` import cycle: `import longrun.core.httpapi` used to
 # raise ImportError unless `server` was imported first. With the edge deferred,
@@ -404,7 +404,7 @@ _HTTPAPI_EXPORTS = frozenset((
     "AUTH_TOKEN", "check_auth", "_as_int", "_int_arg", "chat_stream_gen",
     "_ATTACH_KINDS", "_attach_frame", "chat_attach_gen", "feed_gen",
     "telemetry_summary", "context_status", "resolve_ctx_model",
-    "providers_catalog", "_tool_context", "_system_prompt", "context_display",
+    "providers_catalog", "chat_tool_context", "chat_system_prompt", "context_display",
     "_RX_URL", "_RX_TOOL", "_RX_PATH", "context_items", "context_usage",
     "prepare_session_for_turn", "_summarize_with_llm", "compact_session",
     "status_payload", "Handler", "main",

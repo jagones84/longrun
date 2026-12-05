@@ -101,7 +101,7 @@ def _skill_meta(target, name):
     text = _head(path)
     try:
         from longrun.memory import skills as _skills
-        title, desc = _skills._parse_skill_md(text, name)
+        title, desc = _skills.parse_skill_md(text, name)
     except Exception:  # noqa: BLE001 \u2014 a member must not break the menu
         title, desc = name, ""
     return title or name, desc or "", path, False

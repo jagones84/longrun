@@ -131,7 +131,7 @@ check("D1 MCP is optional and has a UI catalog setup path",
 check("D2 skills are optional, installed from ZIP, and stored in skills/local",
       "Settings" in guide and "Skills" in guide and ".zip" in guide
       and "skills/local" in guide
-      and os.path.normcase(skill_store._local_dir())
+      and os.path.normcase(skill_store.local_dir())
       == os.path.normcase(os.path.join(REPO, "skills", "local")))
 check("E1 systemd and interactive setup use the same repo .env token source",
       "EnvironmentFile=-%h/Repositories/MyRepos/longrun/.env" in SERVICE

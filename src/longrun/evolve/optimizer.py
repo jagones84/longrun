@@ -440,7 +440,7 @@ def _call_model(prompt, model=None):
                 "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": 2048, "temperature": 0.3, "stream": False}
         try:
-            off = _rllm._reasoning_fields(resolved,
+            off = _rllm.reasoning_fields(resolved,
                                           cfg={"enabled": True, "effort": "none"},
                                           max_tokens=base["max_tokens"])
         except Exception:  # noqa: BLE001 — the hint must never block the call
@@ -449,7 +449,7 @@ def _call_model(prompt, model=None):
         try:
             data = _post(url, headers, body)
         except _urlerr.HTTPError as e:
-            if off and _rllm._is_reasoning_rejection(e):
+            if off and _rllm.is_reasoning_rejection(e):
                 data = _post(url, headers, base)   # provider refuses the disable hint
             else:
                 raise

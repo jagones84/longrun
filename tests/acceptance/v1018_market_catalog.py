@@ -129,7 +129,7 @@ check("F1 a digest mismatch is refused by name",
 check("F2 the mismatch names expected and actual digests",
       res.get("error", "").count("d" * 64) == 1 and "got" in res.get("error", ""))
 check("F3 nothing was installed and no record was written",
-      not os.path.isdir(os.path.join(skills._local_dir(), "tampered"))
+      not os.path.isdir(os.path.join(skills.local_dir(), "tampered"))
       and market.installed()["count"] == 0)
 
 # ── G: a good install records; audit reports drift ───────────────────────────
@@ -165,7 +165,7 @@ rows = market.audit()["rows"]
 check("G3 audit reports the skill's owner", rows and rows[0]["owner"] == "memory.skills", rows)
 check("G4 forgetting the record leaves the files alone",
       market.forget("skill/good")["ok"] is True and market.installed()["count"] == 0
-      and os.path.isdir(os.path.join(skills._local_dir(), "good")))
+      and os.path.isdir(os.path.join(skills.local_dir(), "good")))
 
 print("\n---\nv1018: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

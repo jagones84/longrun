@@ -103,7 +103,7 @@ n = diag.namespaces()
 check("G1 the namespace report carries the orphans key", "orphans" in n, sorted(n))
 check("G2 the existing keys survive",
       set(("enabled", "disabled", "admitted", "count", "namespaces")) <= set(n), sorted(n))
-r = T._self({"action": "info"}, None)
+r = T.self_tool({"action": "info"}, None)
 check("G3 self.info still answers", bool(r.get("ok")) and "identity" in r, r)
 check("G4 through self.info the report reaches the model",
       isinstance(r.get("namespaces"), dict) and "orphans" in r["namespaces"], sorted(r))

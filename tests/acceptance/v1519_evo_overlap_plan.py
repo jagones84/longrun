@@ -150,7 +150,7 @@ with tempfile.TemporaryDirectory() as d:
           _git(os.path.join(d, "wt", "evo-q"), "status", "--porcelain").stdout == "")
 
     # ── G · nothing leaked outside the fixture repo ─────────────────────────
-    check("G the controller is pinned to the fixture repo", ev._repo_root() == repo)
+    check("G the controller is pinned to the fixture repo", ev.repo_root() == repo)
 
     for k in ("LONGRUN_EVO_REPO", "LONGRUN_EVO_ROOT", "LONGRUN_EVO_BASE",
               "LONGRUN_EVO_MERGE", "LONGRUN_EVO_ENABLED"):

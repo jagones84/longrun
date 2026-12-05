@@ -65,7 +65,7 @@ def _prefix_hit(path, prefixes):
 
 
 def _schema_paths(file):
-    return {f["path"] for s in settings._sections() if s["file"] == file
+    return {f["path"] for s in settings.sections() if s["file"] == file
             for f in s["fields"]}
 
 
@@ -128,11 +128,11 @@ for name in sorted(os.listdir(os.path.join(REPO, "config"))):
 check("A1 every config leaf is a form field or a documented dedicated panel",
       not missing, missing)
 check("A2 the audit actually walked the config store", checked >= 25, checked)
-_ids = {s["id"] for s in settings._sections()}
+_ids = {s["id"] for s in settings.sections()}
 check("A3 the six structured sections exist",
       {"index", "compaction", "routing", "decisions",
        "hooks", "mcp_env"} <= _ids, sorted(_ids))
-_compact_form = next((s for s in settings._sections() if s["id"] == "compaction"), {})
+_compact_form = next((s for s in settings.sections() if s["id"] == "compaction"), {})
 _compact_paths = {f["path"] for f in _compact_form.get("fields", [])}
 check("A5 one Compaction form owns auto policy and summarizer settings",
       _compact_form.get("panel") == "compaction"
@@ -152,7 +152,7 @@ check("A6 the Compaction module exposes clickable editor paths for its files",
       and 'data-config-file="' in _read("webui/index.html")
       and "openInEditor(link.dataset.configFile" in _read("webui/index.html"),
       _compact_view.get("files"))
-_routing_form = next((s for s in settings._sections() if s["id"] == "routing"), {})
+_routing_form = next((s for s in settings.sections() if s["id"] == "routing"), {})
 check("A4 Models routing leaves subagent model and fallbacks to the Subagents panel",
       any(f["path"].startswith("roles.") for f in _routing_form.get("fields", []))
       and not any(f["path"] in ("roles.subagent.model", "roles.subagent.fallbacks")
@@ -170,25 +170,25 @@ def _field(**kw):
 
 
 check("B1 an int respects its bounds",
-      settings._coerce(_field(type="int", min=1, max=10), "7") == 7)
+      settings.coerce(_field(type="int", min=1, max=10), "7") == 7)
 try:
-    settings._coerce(_field(type="int", min=1, max=10), "99")
+    settings.coerce(_field(type="int", min=1, max=10), "99")
     bad = False
 except ValueError:
     bad = True
 check("B2 an out-of-range int is rejected", bad)
-check("B3 a bool is a bool", settings._coerce(_field(type="bool"), True) is True)
+check("B3 a bool is a bool", settings.coerce(_field(type="bool"), True) is True)
 check("B4 an enum accepts only its options",
-      settings._coerce(_field(type="select", options=["a", "b"]), "b") == "b")
+      settings.coerce(_field(type="select", options=["a", "b"]), "b") == "b")
 try:
-    settings._coerce(_field(type="select", options=["a", "b"]), "c")
+    settings.coerce(_field(type="select", options=["a", "b"]), "c")
     bad = False
 except ValueError:
     bad = True
 check("B5 an unknown enum value is rejected", bad)
 check("B6 a string list is trimmed, deduped and split on newlines/commas",
-      settings._coerce(_field(type="strlist"), "*.log\n *.tmp,*.log\n") == ["*.log", "*.tmp"])
-rows = settings._coerce(
+      settings.coerce(_field(type="strlist"), "*.log\n *.tmp,*.log\n") == ["*.log", "*.tmp"])
+rows = settings.coerce(
     _field(type="rows", item=[_field(path="event", label="e", type="select",
                                      options=["Stop"]),
                               _field(path="timeout_secs", label="t", type="int",
@@ -228,8 +228,8 @@ try:
 finally:
     settings._save = _orig_save
 check("C6 dotted get/set create and read nested mappings",
-      settings._get({"a": {"b": {"c": 3}}}, "a.b.c") == 3
-      and (lambda d: (settings._set(d, "a.b.d", 4), settings._get(d, "a.b.d"))[1])({}) == 4)
+      settings.get_path({"a": {"b": {"c": 3}}}, "a.b.c") == 3
+      and (lambda d: (settings.set_path(d, "a.b.d", 4), settings.get_path(d, "a.b.d"))[1])({}) == 4)
 
 # ---- D) API + WebUI wiring --------------------------------------------------
 API = _read("src/longrun/core/api_v02.py")
@@ -252,11 +252,11 @@ check("D6 the dedicated panels are listed, not duplicated",
 _panels = {"harness", "hooks", "tools", "models", "subagents", "mcp", "knowledge"}
 _panels.add("compaction")
 check("E1 every structured section declares a real home panel",
-      all(s.get("panel") in _panels for s in settings._sections()),
-      sorted({s.get("panel") for s in settings._sections()}))
+      all(s.get("panel") in _panels for s in settings.sections()),
+      sorted({s.get("panel") for s in settings.sections()}))
 check("E1a lifecycle hooks belong to the dedicated Hooks panel",
       any(s.get("file") == "hooks.yaml" and s.get("panel") == "hooks"
-          for s in settings._sections()))
+          for s in settings.sections()))
 check("E2 view() exposes the panel for every section",
       all(sec.get("panel") for sec in settings.view()["sections"]))
 check("E3 the WebUI routes each form to its declared panel",

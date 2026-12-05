@@ -178,14 +178,14 @@ check("diff.text returns the changed lines",
       and "+after" in diff.get("stdout", ""))
 
 # Local, deterministic search substitute; no internet request is made.
-old_search = T._web_search
-T._web_search = lambda query, count, providers=None, opts=None: (
+old_search = T.web_search
+T.web_search = lambda query, count, providers=None, opts=None: (
     [{"title": "stub result", "url": "https://example.invalid/",
       "snippet": "local test"}], "test", [])
 try:
     web = run("web.search", {"query": "smoke test"})
 finally:
-    T._web_search = old_search
+    T.web_search = old_search
 check("web.search validates and formats a provider result",
       web.get("ok") is True and "stub result" in web.get("stdout", ""))
 

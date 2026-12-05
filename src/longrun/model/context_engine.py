@@ -694,7 +694,7 @@ def preview(session, message=None, budget_tokens=DEFAULT_BUDGET, keep_recent=DEF
     # not the legacy monolithic constant — otherwise the budget/compaction maths
     # ran against a ~64-token prompt and the preview LIED about what would be sent.
     try:
-        sysp = server._system_prompt(sess)
+        sysp = server.chat_system_prompt(sess)
     except Exception:  # noqa: BLE001 — a dry-run must never raise
         sysp = server.SYSTEM_PROMPT
     # SL-6: the dry-run must measure the SAME text `assemble_turn` sends — a

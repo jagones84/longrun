@@ -127,11 +127,11 @@ check("C7 one_line renders a tool action",
 # ---- R: the ONE implementation ----------------------------------------------
 class FakeSrv:
     @staticmethod
-    def _system_prompt(sess, tool_ctx, model=None):
+    def chat_system_prompt(sess, tool_ctx, model=None):
         return "SYSTEM(%s)" % model
 
     @staticmethod
-    def _tool_context():
+    def chat_tool_context():
         return {"fake": True}
 
 
@@ -145,8 +145,8 @@ def fake_stream(msgs, model, on_delta, **kw):
 
 old = patch(api_v02, _session_ws=lambda sid: ("/tmp", SESS if sid == "s1" else None),
             _publish=lambda kind, **d: published.append((kind, d)))
-old2 = patch(S_MOD, _system_prompt=FakeSrv._system_prompt,
-             _tool_context=FakeSrv._tool_context)
+old2 = patch(S_MOD, chat_system_prompt=FakeSrv.chat_system_prompt,
+             chat_tool_context=FakeSrv.chat_tool_context)
 old3 = patch(A_MOD, router_stream=fake_stream)
 try:
     out = api_v02.model_counterfactual_run("nope", 2, {"content": "x"})

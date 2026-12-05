@@ -46,7 +46,7 @@ def check(name, ok, detail=""):
 
 
 # ------------------------------------- A: plain session --------------------
-r = T._self({"action": "info"}, "sess-plain")
+r = T.self_tool({"action": "info"}, "sess-plain")
 ident = r.get("identity") or {}
 check("A1 the report carries identity", ident.get("session_id") == "sess-plain", ident)
 check("A2 a plain session has no role", ident.get("role") is None, ident)
@@ -70,7 +70,7 @@ with open(os.environ["LONGRUN_AGENTS_FILE"], "w", encoding="utf-8") as f:
                                 "n": 1}}, "seq": 1}, f)
 subagent.load_cfg._cache = {"roles": {"tester": {"brief": "test it",
                                                  "tools": ["fs.read"]}}}
-r2 = T._self({"action": "info"}, sid)
+r2 = T.self_tool({"action": "info"}, sid)
 i2 = r2.get("identity") or {}
 check("B1 an org agent reports its agent id", i2.get("agent_id") == "AX1", i2)
 check("B2 it reports its role", i2.get("role") == "tester", i2)
@@ -97,10 +97,10 @@ check("C2 it exposes zero enabled tools",
       (n3.get("namespaces") or {}).get("memory"))
 
 # ------------------------------------- D: never breaks ---------------------
-r4 = T._self({"action": "info"}, None)
+r4 = T.self_tool({"action": "info"}, None)
 check("D1 no session still answers", bool(r4.get("ok")) and "identity" in r4, r4)
 check("D2 the A53 fields are the documented ones",
-      set(("identity", "namespaces")) <= set(T._self({}, "x").keys()))
+      set(("identity", "namespaces")) <= set(T.self_tool({}, "x").keys()))
 
 # -------------------------------- E: which MODEL am I ----------------------
 # 2026-11-15 (live A61, "ok am i speaking now with local?"): the agent could only
@@ -109,7 +109,7 @@ check("D2 the A53 fields are the documented ones",
 REF = "openrouter:z-ai/glm-5.3-flash"
 server.save_session({"id": "sess-model-1", "title": "model", "created": 0.0,
                      "messages": [], "model": REF})
-r5 = T._self({"action": "info"}, "sess-model-1")
+r5 = T.self_tool({"action": "info"}, "sess-model-1")
 llm = r5.get("llm") or {}
 check("E1 self.info names the session's own model", llm.get("model") == REF, llm)
 check("E2 it names the provider and says local or remote",
@@ -118,7 +118,7 @@ sec = (prompt_mod.section_texts({"id": "sess-model-1", "model": REF})
        .get("runtime-model") or "")
 check("E3 the system prompt carries a runtime-model section with that ref",
       REF in sec and "Runtime (model and provider)" in sec, sec)
-r6 = T._self({"action": "info"}, None)
+r6 = T.self_tool({"action": "info"}, None)
 check("E4 no session answers with the resolved harness default, not a blank",
       bool((r6.get("llm") or {}).get("model")), r6.get("llm"))
 # The model that ANSWERED can differ from the pin (per-call fallback): the run
@@ -126,7 +126,7 @@ check("E4 no session answers with the resolved harness default, not a blank",
 from longrun.model import runmetrics  # noqa: E402
 runmetrics.start("sess-model-1", "openrouter:z-ai/glm-5.3-flash")
 runmetrics.finish("sess-model-1", outcome="done", model="deepseek:fallback-model")
-llm2 = (T._self({"action": "info"}, "sess-model-1").get("llm") or {})
+llm2 = (T.self_tool({"action": "info"}, "sess-model-1").get("llm") or {})
 check("E5 self.info reports the model that actually answered the last run",
       llm2.get("last_run_model") == "deepseek:fallback-model", llm2)
 
