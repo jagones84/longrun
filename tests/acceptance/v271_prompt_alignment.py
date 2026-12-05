@@ -23,6 +23,7 @@ for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR"):
     os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_nudge_open_todos, _open_todo_brief)
 
 from longrun.model import prompt as P  # noqa: E402
 from longrun.core import server as S  # noqa: E402
@@ -45,12 +46,12 @@ c = TG.add_node(g, "gamma todo step")
 TG.update_node(TG.load("p1"), a["id"], status="done", evidence="did it")
 TG.update_node(TG.load("p1"), b["id"], status="doing")
 
-n, brief = S._open_todo_brief(sess)
+n, brief = _open_todo_brief(sess)
 check("brief counts only the OPEN steps", n == 2, "n=%s" % n)
 check("brief names the open ids", b["id"] in brief and c["id"] in brief, brief)
 check("brief excludes the done step", a["id"] not in brief, brief)
 
-nudge = S._nudge_open_todos(sess)
+nudge = _nudge_open_todos(sess)
 check("nudge states the exact open count", "STILL OPEN (2)" in nudge, nudge[:120])
 check("nudge names the exact open steps", b["id"] in nudge and c["id"] in nudge, nudge[:200])
 check("nudge no longer uses the vague wording", "mark the next step" not in nudge)
@@ -59,12 +60,12 @@ check("nudge no longer uses the vague wording", "mark the next step" not in nudg
 TG.update_node(TG.load("p1"), b["id"], status="done", evidence="ok")
 TG.update_node(TG.load("p1"), c["id"], status="done", evidence="ok")
 check("nudge says the list is fully closed",
-      "every step is now closed" in S._nudge_open_todos(sess))
+      "every step is now closed" in _nudge_open_todos(sess))
 
 # empty plan -> (0, "(none …)")
 check("empty plan -> zero + '(none …)'",
-      S._open_todo_brief({"id": "p-empty"})[0] == 0
-      and "none" in S._open_todo_brief({"id": "p-empty"})[1])
+      _open_todo_brief({"id": "p-empty"})[0] == 0
+      and "none" in _open_todo_brief({"id": "p-empty"})[1])
 
 # --- cache-safe prompt ordering (JAG-271/273/276) ----------------------------
 by_id = {s["id"]: s for s in P.SECTIONS}

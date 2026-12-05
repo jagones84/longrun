@@ -28,6 +28,7 @@ os.environ["LONGRUN_RUNS_DIR"] = os.path.join(tmp, "runs")
 for d in ("cfg", "sessions", "graphs", "edits", "runs"):
     os.makedirs(os.path.join(tmp, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_looks_like_promise)
 
 from longrun.core import server  # noqa: E402
 
@@ -41,14 +42,14 @@ def check(name, ok, detail=""):
 
 # --- A: the JAG-74 legacy cases must still hold -------------------------------
 check("A1 a short first-person promise at the START is detected",
-      server._looks_like_promise("Carico un'altra skill per dimostrare che funziona.") is True)
+      _looks_like_promise("Carico un'altra skill per dimostrare che funziona.") is True)
 check("A2 an English promise is detected",
-      server._looks_like_promise("I'll load another skill now.") is True)
+      _looks_like_promise("I'll load another skill now.") is True)
 check("A3 a real RESULT is not a promise",
-      server._looks_like_promise("Ho caricato la skill: ecco l'elenco completo.") is False)
+      _looks_like_promise("Ho caricato la skill: ecco l'elenco completo.") is False)
 check("A4 a long answer is never treated as a promise",
-      server._looks_like_promise("Carico " + "x" * 500) is False)
-check("A5 empty text is not a promise", server._looks_like_promise("") is False)
+      _looks_like_promise("Carico " + "x" * 500) is False)
+check("A5 empty text is not a promise", _looks_like_promise("") is False)
 
 # --- B: the promise is NOT the first sentence (the live miss) -----------------
 _REAL = ("No: **non l'ho ancora provata sulla codebase**. L'avevo solo indicata come "
@@ -56,11 +57,11 @@ _REAL = ("No: **non l'ho ancora provata sulla codebase**. L'avevo solo indicata 
          "analizzo e propongo, senza modificare file, eseguire comandi di scrittura o "
          "applicare cambiamenti.")
 check("B1 a second-paragraph promise IS detected (the exact live reply)",
-      server._looks_like_promise(_REAL) is True)
+      _looks_like_promise(_REAL) is True)
 check("B2 a lead-in promise ('Adesso analizzo …') is detected",
-      server._looks_like_promise("Ok, capito.\n\nAdesso analizzo il file e ti dico.") is True)
+      _looks_like_promise("Ok, capito.\n\nAdesso analizzo il file e ti dico.") is True)
 check("B3 a genuine multi-sentence result is still NOT a promise",
-      server._looks_like_promise(
+      _looks_like_promise(
           "Ho completato l'analisi. Il file X contiene 3 funzioni. Nessuna modifica necessaria."
       ) is False)
 

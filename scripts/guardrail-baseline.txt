@@ -5,6 +5,6 @@
 #
 # Lower a number whenever you pay findings down. Never raise one to make the check
 # pass — if it needs to grow, that is a finding, not a fix.
-ruff=385
+ruff=338
 mypy=88
-private_imports=134
+private_imports=87

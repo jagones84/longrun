@@ -33,6 +33,7 @@ os.environ["LONGRUN_RUNS_DIR"] = os.path.join(tmp, "runs")
 for d in ("cfg", "sessions", "graphs", "edits", "runs"):
     os.makedirs(os.path.join(tmp, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_resolve_graph_node)
 
 from longrun.tools import registry  # noqa: E402
 
@@ -186,15 +187,15 @@ taskgraph.begin_plan(gg)
 gg = taskgraph.load("v195-resolve")
 n1 = taskgraph.add_node(gg, "new A", status="todo")
 n2 = taskgraph.add_node(gg, "new B", status="todo")
-r0 = _srv._resolve_graph_node(gg, {"index": 0})
-r1 = _srv._resolve_graph_node(gg, {"index": 1})
+r0 = _resolve_graph_node(gg, {"index": 0})
+r1 = _resolve_graph_node(gg, {"index": 1})
 check("G1 index 0 -> current plan's FIRST node",
       r0 and r0["id"] == n1["id"], str(r0 and r0["id"]))
 check("G2 index 1 -> current plan's node",
       r1 and r1["id"] == n2["id"], str(r1 and r1["id"]))
 check("G3 label lookup stays inside the current plan",
-      _srv._resolve_graph_node(gg, {"label": "old a"}) is None
-      and (_srv._resolve_graph_node(gg, {"label": "new b"}) or {}).get("id") == n2["id"], "")
+      _resolve_graph_node(gg, {"label": "old a"}) is None
+      and (_resolve_graph_node(gg, {"label": "new b"}) or {}).get("id") == n2["id"], "")
 check("G4 _missing still dedupes within the current plan",
       len(taskgraph._missing(gg, [{"label": "new A"}])) == 0, "")
 check("G5 _missing does NOT drop a re-used label from an old plan",

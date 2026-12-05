@@ -27,6 +27,7 @@ TMP = tempfile.mkdtemp(prefix="sf-v1102-")
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
     os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_apply_chat_todo_updates)
 
 from longrun.core import server as S  # noqa: E402
 from longrun.plan import taskgraph as TG  # noqa: E402
@@ -43,7 +44,7 @@ def check(name, ok, detail=""):
 def run(sid, steps):
     sess = {"id": sid, "title": sid, "messages": []}
     ev = []
-    _n, errs = S._apply_chat_todo_updates(sess, {"steps": steps},
+    _n, errs = _apply_chat_todo_updates(sess, {"steps": steps},
                                           lambda kind, **d: ev.append((kind, d)))
     return errs, ev
 

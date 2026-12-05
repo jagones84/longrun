@@ -34,6 +34,7 @@ for k, v in {
 for d in ("sessions", "graphs", "cfg"):
     os.makedirs(os.path.join(TMP, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_apply_chat_dispatch)
 
 from longrun.core import server as S              # noqa: E402
 from longrun.agent import agents as A             # noqa: E402
@@ -90,7 +91,7 @@ _orig_dispatch = J.JOBS.dispatch
 J.JOBS.dispatch = lambda jid: (started.append(jid) or {"ok": True, "job": jid,
                                                        "status": "running"})
 inline_turns.clear()
-out = S._apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"],
+out = _apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"],
                                       "goal": "write the parser"}, on_event)
 check("A1 a dispatch does NOT run the teammate's turn inline", not inline_turns, inline_turns)
 check("A2 it returns a job handle", " as job J" in out, out[:160])
@@ -114,7 +115,7 @@ _orig_active = events_mod.turn_active
 events_mod.turn_active = lambda sid: bool(busy_state.get("on"))
 started.clear()
 inline_turns.clear()
-out = S._apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"],
+out = _apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"],
                                       "goal": "second task"}, on_event)
 check("B1 a dispatch to a busy teammate is ACCEPTED (queued as a job)",
       " as job J" in out and len(started) == 1 and not inline_turns, out[:160])
@@ -123,13 +124,13 @@ J.JOBS.dispatch = _orig_dispatch
 events_mod.turn_active = lambda sid: False
 busy_state["on"] = False
 inline_turns.clear()
-out = S._apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"],
+out = _apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"],
                                       "goal": "inline please", "wait": True}, on_event)
 check("C1 wait:true runs the teammate's turn inside THIS turn",
       len(inline_turns) == 1 and inline_turns[0][0] == "sess_worker", inline_turns)
 check("C2 wait:true returns the teammate's reply", "ACK inline from sess_worker" in out, out[:160])
 events_mod.turn_active = lambda sid: True
-out = S._apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"],
+out = _apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"],
                                       "goal": "inline busy", "wait": True}, on_event)
 check("C3 wait:true on a busy teammate still fails fast (never parks the caller)",
       out.startswith("dispatch error") and "busy" in out, out[:160])
@@ -137,12 +138,12 @@ events_mod.turn_active = _orig_active
 
 # ---- D) the guard rails are unchanged --------------------------------------
 inline_turns.clear()
-out = S._apply_chat_dispatch(master, {"action": "dispatch", "agent": "A99", "goal": "x"}, on_event)
+out = _apply_chat_dispatch(master, {"action": "dispatch", "agent": "A99", "goal": "x"}, on_event)
 check("D1 a NON-report is still refused", "not one of your direct reports" in out, out)
-out = S._apply_chat_dispatch({"id": "sess_nobody", "messages": []},
+out = _apply_chat_dispatch({"id": "sess_nobody", "messages": []},
                              {"action": "dispatch", "agent": W["id"], "goal": "x"}, on_event)
 check("D2 a non-agent session still cannot dispatch", "not an org agent" in out, out)
-out = S._apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"]}, on_event)
+out = _apply_chat_dispatch(master, {"action": "dispatch", "agent": W["id"]}, on_event)
 check("D3 an aim is still required", "aim required" in out, out)
 
 # ---- E) the brief a run-mode worker receives is never empty ----------------

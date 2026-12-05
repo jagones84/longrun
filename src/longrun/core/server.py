@@ -45,52 +45,47 @@ from longrun.plan import taskgraph  # v0.6: per-run LLM task graph (write_todos,
 # working unchanged.
 from longrun.agent.bridge import _orbit_handle, _orbit_page
 from longrun.core.events import (DB_PATH, EVENTS_KEEP, MAX_FEED_EVENTS, PRUNE_BATCH,
-                     PRUNE_INTERVAL_S, _ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _TURN_LOCKS,
-                     _TURN_LOCKS_GUARD, _db_lock, _feed, _sse_lock, _sse_queues, db,
-                     event_by_id, events_since, feed_seq, lineage, prune_events, publish,
-                     query_events, _start_event_pruning, stop_event_pruning, _turn_lock,
-                     set_turn_sink, turn_begin, turn_end, turn_sink)
+                                 PRUNE_INTERVAL_S, _ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _TURN_LOCKS,
+                                 _db_lock, _feed, _sse_lock, _sse_queues, db, event_by_id,
+                                 events_since, feed_seq, lineage, prune_events, publish,
+                                 query_events, _start_event_pruning, stop_event_pruning,
+                                 _turn_lock, set_turn_sink, turn_begin, turn_end, turn_sink)
 from longrun.model.keys import ENV_FILE, KNOWN_ENV_KEYS, keys_status, reveal_key, set_key
 from longrun.core.sse import (CHAT_THINK_FLUSH_S, CHAT_THINK_LIVE_CAP, ThinkCoalescer,
                   heartbeat_frame, sse_response, sse_pump, sse_tail)
-from longrun.util.steering import (ABORT_INBOX, STEER_INBOX, _abort_lock, _is_aborted,
-                       _steer_lock, clear_abort, drain_steer, has_steer, push_abort,
-                       push_steer)
+from longrun.util.steering import (ABORT_INBOX, STEER_INBOX, _is_aborted, _steer_lock,
+                                   clear_abort, drain_steer, has_steer, push_abort, push_steer)
 from longrun.util.textkit import extract_json, strip_think
 from longrun.util.tracing import (MODEL_PRICES, RunTrace,
                       count_tokens, get_run_trace, runs_summary)
 from longrun.util.voice import (SHERPA_TTS_MODEL, WHISPER_BIN, WHISPER_MODEL, voice_status,
                     voice_stt, voice_tts)
 
-from longrun.model.rllm import (ROUTER_BASE, ROUTER_RETRIES, ROUTER_BACKOFF,
-                   ROUTER_BACKOFF_MAX, MODEL_LOAD_TIMEOUT, ROUTER_IDLE_TIMEOUT,
-                   router_models, CONTEXT_RESERVE, AUTOCOMPACT_PCT,
-                   AUTOCOMPACT_TARGET_PCT, COMPACT_FORCE_RATIO,
-                   SUMMARIZER_MAX_CHARS,
-                   model_context_window, context_budget, _local_ref, default_model,
-                   model_loaded, router_ping, _router_load, _fire, ensure_model,
-                   measure_llm_latency, selfcheck_payload, _open_with_retry,
-                   _set_read_idle, _chat_endpoint, MAX_TOKENS, REPEAT_GUARD,
-                   _REPEAT_MIN_PERIOD, _REPEAT_MAX_PERIOD, _REPEAT_LIMIT,
-                   _RepetitionGuard, _reasoning_effort, _completion_body,
-                   CONNECT_TIMEOUT, _reachable, _router_stream, classify_retry)
+from longrun.model.rllm import (ROUTER_BASE, ROUTER_RETRIES, ROUTER_BACKOFF, ROUTER_BACKOFF_MAX,
+                                MODEL_LOAD_TIMEOUT, ROUTER_IDLE_TIMEOUT, router_models,
+                                CONTEXT_RESERVE, AUTOCOMPACT_PCT, AUTOCOMPACT_TARGET_PCT,
+                                COMPACT_FORCE_RATIO, SUMMARIZER_MAX_CHARS, model_context_window,
+                                context_budget, _local_ref, default_model, model_loaded,
+                                router_ping, _fire, ensure_model, measure_llm_latency,
+                                selfcheck_payload, _chat_endpoint, MAX_TOKENS, REPEAT_GUARD,
+                                _reasoning_effort, _completion_body, CONNECT_TIMEOUT,
+                                _router_stream, classify_retry)
 from longrun.util.evals import (EVAL_DIR, GOLD_PATH, EVAL_RESULTS_DIR, eval_list_tasks,
-                    _is_subsequence, eval_score, eval_run)
+                                eval_score, eval_run)
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, WEBUI_DIR,
                     REPO_ROOT as REPO)
-from longrun.memory.stores import (_ensure_dirs, _store_path, load_plan,
-                     save_plan, load_tasks, save_tasks, _SID_RE, _valid_sid,
-                     load_session, _DELETED_SESSIONS, _deleted_lock, _TOMBSTONE_FILE,
-                     _load_tombstones, _persist_tombstones, save_session,
-                     _purge_session_artifacts, _forget_session_runtime, clear_session,
-                     _rel_time, list_sessions,
-                     ensure_agent, ensure_session_workspace, backfill_session_workspaces,
-                     backfill_agents, _set_session_model, reconcile_agent_models,
-                     _remember_workspace, _chat_workspace, get_or_create_session,
-                     fork_session, card_by_handle, card_index_by_handle,
-                     append_message, persist_tool_card, persist_inject, TOOL_EVENT_MAX,
-                     _trunc, _tool_event, ERROR_PREFIX, session_mark, has_reply_since,
-                     ensure_reply_persisted, reconcile_orphan_turns)
+from longrun.memory.stores import (_ensure_dirs, _store_path, load_plan, save_plan, load_tasks,
+                                   save_tasks, _valid_sid, load_session, _DELETED_SESSIONS,
+                                   _deleted_lock, _persist_tombstones, save_session,
+                                   _purge_session_artifacts, _forget_session_runtime,
+                                   clear_session, list_sessions, ensure_agent,
+                                   ensure_session_workspace, backfill_session_workspaces,
+                                   backfill_agents, _set_session_model, reconcile_agent_models,
+                                   _chat_workspace, get_or_create_session, fork_session,
+                                   card_by_handle, card_index_by_handle, append_message,
+                                   persist_tool_card, persist_inject, TOOL_EVENT_MAX,
+                                   _tool_event, ERROR_PREFIX, session_mark, has_reply_since,
+                                   ensure_reply_persisted, reconcile_orphan_turns)
 
 # The optional "Bridge" (former "Orbit") beta hooks moved to `bridge.py` (JAG-370).
 
@@ -381,29 +376,21 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
 # `server.agent_run`, `server.chat_once`, `server.system_prompt`, ... still resolve
 # for `httpapi` (imported just below) and every other caller.
 from longrun.agent.agent import (SYSTEM_PROMPT, PMCP_PROMPT, system_prompt, RULES_POLICY,
-                    rules_context, matrix_context, PLANNER_PROMPT, MEMORY_POLICY, CHAT_APPROVAL_WAIT,
-                    SKILLS_POLICY, self_summary, self_knowledge, context_summary,
-                    state_block, user_turn_context, start_run_graph, finish_run_graph, graph_post,
-                    CHAT_TOOL_MAX_STEPS, CHAT_TOOL_MAX_ITERS, PLAN_ONLY_MAX_STEPS,
-                    PLAN_ONLY_TOOLS, CHAT_TOOL_OBS_LIMIT,
-                    SUBAGENT_WAIT, CHAT_OBS_FULL, CHAT_TOOL_PROMPT, TASK_POLICY,
-                    SECURITY_POLICY, VERIFY_POLICY, HONESTY_POLICY,
-                    HARNESS_MARK, harness_wrap, _pivot_decide, _pivot_sync_text,
-                    _next_stale, _looks_like_json_action, _JSON_ACTION_KEYS,
-                    _JSON_TOOL_ARG_KEYS, _looks_like_action_dict, _PROMISE_RE,
-                    _looks_like_promise, _skill_hints, _stuck_note, _repeat_block_note,
-                    _improvement_pass, _turn_importance, _is_correction,
-                    _plan_only_refusal, _open_plan_steps, _open_todo_brief,
-                    _nudge_open_todos, _OFFLOAD_SEQ, _OFFLOAD_HEAD, _OFFLOAD_TAIL,
-                    _offload_observation, _chat_tool_call, _apply_chat_todos,
-                    _resolve_graph_node, _apply_chat_todo_updates, _apply_chat_replan,
-                    _apply_chat_subagent, _apply_chat_dispatch, _REFLECT_LATEST, _REFLECT_COOLDOWN,
-                    maybe_reflect, _apply_skill_slash, assemble_turn,
-                    _HARNESS_ACTION_NAMES, _TERMINAL_ACTIONS, _term_action,
-                    _normalize_action, _dsml_action, _looks_like_dsml,
-                    _extract_action, chat_once, generate_plan,
-                    AGENT_ACTIONS, AGENT_PROMPT, apply_agent_action, _mirror_graph,
-                    _agent_history, agent_run)
+                                 rules_context, matrix_context, PLANNER_PROMPT, MEMORY_POLICY,
+                                 CHAT_APPROVAL_WAIT, SKILLS_POLICY, self_summary,
+                                 self_knowledge, context_summary, state_block,
+                                 user_turn_context, start_run_graph, finish_run_graph,
+                                 graph_post, CHAT_TOOL_MAX_STEPS, CHAT_TOOL_MAX_ITERS,
+                                 PLAN_ONLY_MAX_STEPS, PLAN_ONLY_TOOLS, CHAT_TOOL_OBS_LIMIT,
+                                 SUBAGENT_WAIT, CHAT_OBS_FULL, CHAT_TOOL_PROMPT, TASK_POLICY,
+                                 SECURITY_POLICY, VERIFY_POLICY, HONESTY_POLICY, HARNESS_MARK,
+                                 harness_wrap, _looks_like_json_action, _stuck_note,
+                                 _repeat_block_note, _OFFLOAD_SEQ, _offload_observation,
+                                 _apply_chat_todos, _REFLECT_LATEST, maybe_reflect,
+                                 _apply_skill_slash, assemble_turn, _HARNESS_ACTION_NAMES,
+                                 _normalize_action, _dsml_action, _extract_action, chat_once,
+                                 generate_plan, AGENT_ACTIONS, AGENT_PROMPT, apply_agent_action,
+                                 agent_run)
 
 
 # JAG-376: moved to `evals.py` (imported above).
