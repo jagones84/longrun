@@ -1,0 +1,66 @@
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+AGENT = os.path.join(ROOT, "src", "longrun", "agent", "agent.py")
+
+_fails = []
+
+
+def check(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name + ((" - " + detail) if detail else ""))
+    if not ok:
+        _fails.append(name)
+
+
+def main():
+    src = open(AGENT, encoding="utf-8").read()
+    # The policy is a chain of adjacent string literals; join them before matching
+    # prose, or the pin measures Python's line wrapping instead of the rule.
+    flat = re.sub(r'"\s*\n\s*"', "", src)
+
+    # 2026-12-05 (operator): 'devi scriverla come regola... tu di default devi avere la
+    # regola che la codebase si aggiorna solo in inglese'. He is right: the chat is
+    # Italian, the code is English, and the two must not mix.
+    check("A1 the rule exists in the prompt", "The CODEBASE is written in ENGLISH" in flat)
+    check("A2 it says ALWAYS, not 'prefer'", "ENGLISH. Always.**" in flat)
+    check("A3 it covers comments, docstrings and commit messages",
+          "comment, docstring, commit" in flat)
+    check("A4 it is a DEFAULT independent of the chat language",
+          "does not depend on the language the operator speaks" in flat)
+
+    # The operator's own words must be EXEMPT, or the rule destroys evidence.
+    check("B1 a quoted phrase stays verbatim",
+          "The ONE exception is a QUOTED phrase" in flat)
+    check("B2 and the reason is stated (it is evidence)",
+          "a bug report is evidence" in flat)
+
+    # The precedence question the operator raised explicitly.
+    check("C1 a user rule OVERRIDES this default",
+          "OVERRIDES this default" in flat)
+    check("C2 the precedence is justified (project beats global)",
+          "project rules beat global ones" in flat)
+    check("C3 absent such a rule English is not optional",
+          "English is not optional" in flat)
+
+    # Scope limit: no drive-by translation of untouched files.
+    check("D1 existing non-English text is left alone",
+          "Existing non-English text is left alone" in flat)
+    check("D2 no opening a file just to translate it",
+          "do not open a file to translate it" in flat)
+
+    # It sits with the other coding rules, not in a random section.
+    check("E1 it follows the Scope rule",
+          flat.index("- **Scope.**") < flat.index("The CODEBASE is written in ENGLISH"))
+
+    print()
+    if _fails:
+        print("v1630: %d FAILED - %s" % (len(_fails), ", ".join(_fails)))
+        return 1
+    print("v1630: all checks PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
