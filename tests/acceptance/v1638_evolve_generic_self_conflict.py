@@ -182,7 +182,10 @@ try:
     check("E1 the built-in prompt carries the general `## Git workflow` rule",
           "## Git workflow" in rendered and "HARMONISE" in rendered)
     check("E2 the prompt states the isolate/rebase/merge-one-at-a-time rule",
-          "Merge ONE branch at a time" in rendered)
+          "Merge ONE branch at a time" in rendered or "merge ONE branch at a" in rendered)
+    check("E5 the built-in rule states the one-writer / dirty-tree discipline",
+          "ONE writer per checkout" in rendered and "another writer" in rendered
+          and "ISOLATE in a linked worktree" in rendered)
     sec = ev.prompt_section_text()
     check("E3 the evolve section renders the SELF switch (MODE: ON/OFF) + self:true",
           ("MODE: ON" in sec or "MODE: OFF" in sec) and "self:true" in sec, sec[:200])
