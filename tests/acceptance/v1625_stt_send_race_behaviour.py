@@ -1,0 +1,79 @@
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HTML = os.path.join(ROOT, "webui", "index.html")
+
+_fails = []
+
+
+def check(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name + ((" - " + detail) if detail else ""))
+    if not ok:
+        _fails.append(name)
+
+
+def body_of(src, name, kind="async function"):
+    m = re.search(re.escape(kind + " " + name) + r"\([^)]*\) \{.*?\n\}", src, re.S)
+    return m.group(0) if m else ""
+
+
+def main():
+    src = open(HTML, encoding="utf-8").read()
+
+    # The DEFECT, restated so the pin cannot drift: a Send during transcription
+    # empties the box, and the transcription callback wrote the text back. My first
+    # fix only zeroed the PREFIX and still wrote `j.text` -- the box refilled anyway.
+    # 2026-12-05, operator: "rimane riempita dal messaggio se sono abbastanza veloce".
+    ex = body_of(src, "_sttFallbackStop")
+    check("A1 the whisper fallback exists", bool(ex))
+    check("A2 it compares the send epoch", "_sendEpoch !== _ep" in ex)
+
+    # THE behavioural pin: on a stale epoch the write to `inp.value` must be
+    # UNREACHABLE, not merely different. Find the guard and the assignment.
+    m = re.search(r"if \(_sendEpoch !== _ep\) \{(.*?)\n      \}", ex, re.S)
+    check("A3 the stale branch is a block", m is not None)
+    guard = m.group(1) if m else ""
+    check("A4 the stale branch RETURNS", "return;" in guard,
+          "without it the assignment below still runs")
+    check("A5 the stale branch writes nothing", "inp.value" not in guard)
+    check("A6 it TELLS the operator instead of vanishing silently",
+          "discarded" in guard)
+
+    # Everything after the guard is the fresh path.
+    after = ex.split("if (_sendEpoch !== _ep)")[-1]
+    check("A7 the write happens after the guard",
+          after.index("return;") < after.index("inp.value = base + j.text"))
+
+    # The recognizer path: same rule, checked at the TOP of onresult.
+    check("B1 the recognizer compares the epoch",
+          "if (_recEpoch !== _sendEpoch) { base = \"\"; _recEpoch = _sendEpoch; return; }" in src)
+    m2 = re.search(r"_rec.onresult = \(ev\) => \{.*?\n    \};", src, re.S)
+    check("B2 onresult exists", m2 is not None)
+    onres = m2.group(0) if m2 else ""
+    # Strip `//` comments FIRST: the guard's own explanatory comment names
+    # `inp.value` in prose, and a pin that reads comments measures the documentation
+    # instead of the code — it reported the fix as missing while the fix was correct.
+    code = re.sub(r"//[^\n]*", "", onres)
+    check("B3 the stale branch returns BEFORE any write",
+          code.index("_recEpoch !== _sendEpoch") < code.index("inp.value"))
+    check("B4 and before accumulating",
+          onres.index("_recEpoch !== _sendEpoch") < onres.index("base += fin"))
+
+    # `send()` must still bump the epoch, or neither guard can ever fire.
+    snd = body_of(src, "send")
+    check("C1 send() bumps the epoch", "_sendEpoch++" in snd)
+    check("C2 the bump is after the empty guard",
+          snd.index("if (!raw) return;") < snd.index("_sendEpoch++"))
+
+    print()
+    if _fails:
+        print("v1625: %d FAILED - %s" % (len(_fails), ", ".join(_fails)))
+        return 1
+    print("v1625: all checks PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
