@@ -12,8 +12,46 @@ from longrun.util.paths import REPO_ROOT as REPO
 
 DATA_DIR = paths.DATA_DIR
 
-WHISPER_BIN = os.environ.get("LONGRUN_WHISPER_BIN", "whisper-cli")
+WHISPER_BIN = os.environ.get("LONGRUN_WHISPER_BIN") or "whisper-cli"
 WHISPER_MODEL = os.environ.get("LONGRUN_WHISPER_MODEL", "")
+
+
+def resolve_bin():
+    """The whisper CLI actually INSTALLED, not the name we hoped for.
+
+    2026-12-04: the default was the literal `whisper-cli`, so a machine with
+    openai-whisper installed as `whisper` reported STT as UNAVAILABLE and voice input
+    silently did nothing. Try the configured name, then both known spellings.
+    """
+    import shutil
+    for cand in (WHISPER_BIN, "whisper", "whisper-cli", "main"):
+        if not cand:
+            continue
+        found = shutil.which(cand)
+        if found:
+            return found
+        if os.path.isfile(cand):
+            return cand
+    return WHISPER_BIN
+
+
+def resolve_model():
+    """The whisper weights to use, or '' when there is nothing to run.
+
+    2026-12-04: an empty LONGRUN_WHISPER_MODEL made `voice_stt` answer "model not
+    configured" even though the machine had six models on disk. Fall back to the
+    standard openai-whisper cache, smallest useful first, so voice works out of the
+    box and `small` keeps the stop-to-text latency sane.
+    """
+    if WHISPER_MODEL:
+        return _whisper_model_arg()
+    cache = os.path.expanduser(os.environ.get("WHISPER_CACHE", "~/.cache/whisper"))
+    for name in ("small.pt", "base.pt", "medium.pt", "tiny.pt", "large-v3-turbo.pt",
+                 "large-v3.pt"):
+        cand = os.path.join(cache, name)
+        if os.path.isfile(cand):
+            return cand
+    return ""
 SHERPA_TTS_MODEL = os.environ.get("LONGRUN_SHERPA_TTS_MODEL", "")
 
 
@@ -48,11 +86,13 @@ def _whisper_style(bin_path):
 def voice_status():
     """Detect whisper.cpp / openai-whisper and sherpa-onnx availability (evidence-based)."""
     import shutil
-    bin_found = bool(shutil.which(WHISPER_BIN) or os.path.isfile(WHISPER_BIN))
-    stt = {"backend": "whisper", "bin": WHISPER_BIN,
-           "style": _whisper_style(WHISPER_BIN) if bin_found else None,
-           "model": WHISPER_MODEL,
-           "available": bin_found and bool(WHISPER_MODEL)}
+    bin_path = resolve_bin()
+    model = resolve_model()
+    bin_found = bool(shutil.which(bin_path) or os.path.isfile(bin_path))
+    stt = {"backend": "whisper", "bin": bin_path,
+           "style": _whisper_style(bin_path) if bin_found else None,
+           "model": model,
+           "available": bin_found and bool(model)}
     tts = {"backend": "sherpa-onnx", "model": SHERPA_TTS_MODEL, "available": False}
     if SHERPA_TTS_MODEL:
         try:
@@ -68,14 +108,16 @@ def voice_stt(wav_path):
     whisper.cpp style, auto-detected). Returns {text} or {error}."""
     if not wav_path or not os.path.isfile(wav_path):
         return {"error": "wav path required"}
-    if not WHISPER_MODEL:
-        return {"error": "whisper model not configured (LONGRUN_WHISPER_MODEL)"}
+    bin_path = resolve_bin()
+    model = resolve_model()
+    if not model:
+        return {"error": "whisper model not configured (LONGRUN_WHISPER_MODEL) and none found in the cache"}
     import subprocess as sp
     import tempfile
     try:
-        if _whisper_style(WHISPER_BIN) == "openai":
+        if _whisper_style(bin_path) == "openai":
             with tempfile.TemporaryDirectory() as outdir:
-                out = sp.run([WHISPER_BIN, "--model", _whisper_model_arg(),
+                out = sp.run([bin_path, "--model", model,
                               "--output_format", "txt", "--output_dir", outdir,
                               wav_path],
                              capture_output=True, text=True, timeout=300)
