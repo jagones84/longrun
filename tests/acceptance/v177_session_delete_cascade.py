@@ -53,10 +53,10 @@ def paths(sid):
     return [
         os.path.join(tmp, "sessions", sid + ".json"),
         os.path.join(tmp, "sessions", sid + ".json.bak-test"),
-        taskgraph._path(sid),
-        taskgraph._path(sid) + ".reset-1",
-        runmetrics._path(sid),
-        edits._key_file(sid),
+        taskgraph.path(sid),
+        taskgraph.path(sid) + ".reset-1",
+        runmetrics.path(sid),
+        edits.key_file(sid),
         goal_mod.path(sid),      # G-1: a deleted session must not leave its goal behind
     ]
 

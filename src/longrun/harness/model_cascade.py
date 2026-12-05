@@ -52,11 +52,11 @@ DEFAULTS = {
 }
 
 
-def _merge(base, extra):
+def merge(base, extra):
     out = dict(base)
     for key, value in (extra or {}).items():
         if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = _merge(out[key], value)
+            out[key] = merge(out[key], value)
         elif value is not None:
             out[key] = value
     return out
@@ -96,8 +96,8 @@ def load(path=None):
     if not explicit:
         overlay = _read(_overlay_path())
         if overlay:
-            data = _merge(data, overlay)
-    return _merge(DEFAULTS, data)
+            data = merge(data, overlay)
+    return merge(DEFAULTS, data)
 
 
 def save(values):
@@ -105,7 +105,7 @@ def save(values):
     path = _overlay_path()
     if not path:
         raise ValueError("no writable overlay for the cascade config")
-    merged = _merge(_read(path), values or {})
+    merged = merge(_read(path), values or {})
     from longrun.util import dataio
     from longrun.util.fswrite import write_text
     write_text(path, dataio.dump_yaml(merged))
@@ -185,7 +185,7 @@ def decide(state, config):
     """The model for the NEXT call: stay cheap, or escalate once on evidence."""
     top = config if isinstance(config, dict) else {}
     cfg = top.get("config") if isinstance(top.get("config"), dict) else top
-    cfg = _merge(DEFAULTS, cfg or {})
+    cfg = merge(DEFAULTS, cfg or {})
     # `plan()` resolves the tiers; the live caller hands that object back, so the
     # resolved refs live at its TOP level and must win over the raw yaml.
     small = str(top.get("small") or cfg.get("small") or "").strip()

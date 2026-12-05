@@ -166,7 +166,7 @@ ck = open(os.path.join(REPO, "src", "longrun", "memory", "checkpoints.py"), enco
 api = open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"), encoding="utf-8").read()
 idx = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
 check("S1 rewind_to_node exists", "def rewind_to_node(" in rw, "")
-check("S2 checkpoints expose _prune_graph_at", "def _prune_graph_at(" in ck, "")
+check("S2 checkpoints expose prune_graph_at", "def prune_graph_at(" in ck, "")
 check("S3 the API accepts a `node` rewind",
       'body.get("node")' in api and "rewind_to_node" in api, "")
 check("S4 the WebUI exposes rewindToTodo + per-todo ⏮ buttons",

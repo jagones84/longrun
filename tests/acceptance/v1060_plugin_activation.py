@@ -280,9 +280,9 @@ check("F2 its own sentence is in connection_error",
 
 # ── G: uninstall restores a pre-existing client ───────────────────────────
 reset()
-_doc = mcp_client._load_local_doc()
+_doc = mcp_client.load_local_doc()
 _doc["clients"]["pre"] = {"command": "python3", "args": ["-c", "pass"], "enabled": False}
-mcp_client._save_local_doc(_doc)
+mcp_client.save_local_doc(_doc)
 pre = pkg("pre-plugin", {
     ".trae-plugin/plugin.json": json.dumps({
         "name": "pre-plugin", "description": "Reuses a server.",

@@ -125,17 +125,17 @@ try:
     write_records([{"id": "mcp/rm1", "kind": "mcp", "name": "rm1", "target": "cfg"}])
     mcp_client.load_doc = lambda: {"clients": {"rm1": {"url": "http://x"}}}
     saved = {}
-    real_local = mcp_client._load_local_doc
-    real_save = mcp_client._save_local_doc
+    real_local = mcp_client.load_local_doc
+    real_save = mcp_client.save_local_doc
     real_reload = mcp_client.reload
-    mcp_client._load_local_doc = lambda: {"clients": {"rm1": {"url": "http://x"}}}
-    mcp_client._save_local_doc = lambda doc: saved.update(doc=doc) or "gist"
+    mcp_client.load_local_doc = lambda: {"clients": {"rm1": {"url": "http://x"}}}
+    mcp_client.save_local_doc = lambda doc: saved.update(doc=doc) or "gist"
     mcp_client.reload = lambda: {"ok": True}
     try:
         res = mcp_client.remove_client("rm1")
     finally:
-        mcp_client._load_local_doc = real_local
-        mcp_client._save_local_doc = real_save
+        mcp_client.load_local_doc = real_local
+        mcp_client.save_local_doc = real_save
         mcp_client.reload = real_reload
     check("A9 remove_client() forgets the record immediately",
           res.get("ok") is True and "mcp/rm1" not in read_ids()

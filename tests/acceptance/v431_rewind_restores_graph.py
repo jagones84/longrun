@@ -78,7 +78,7 @@ os.makedirs(checkpoints.CKPT_DIR, exist_ok=True)
 
 # ---- case A: no graph at anchor -> rollback archives the appeared graph ------
 try:
-    os.remove(taskgraph._path(SID))
+    os.remove(taskgraph.path(SID))
 except OSError:
     pass
 cpA = checkpoints.create(label="turn before todos", session_id=SID)

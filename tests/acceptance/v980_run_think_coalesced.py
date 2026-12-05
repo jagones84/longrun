@@ -76,7 +76,7 @@ with open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="u
 check("C1 the v2 run loop uses the coalescer",
       "srv.ThinkCoalescer" in _api and "_tc.feed" in _api)
 check("C2 the legacy loop uses the coalescer",
-      "server.ThinkCoalescer" in _agent and "_tc.feed" in _agent)
+      "_server().ThinkCoalescer" in _agent and "_tc.feed" in _agent)
 check("C3 no per-token agent.think lambda is left in a run loop",
       'lambda ch, t: on_event("agent.think"' not in _api
       and 'lambda ch, t: on_event("agent.think"' not in _agent)

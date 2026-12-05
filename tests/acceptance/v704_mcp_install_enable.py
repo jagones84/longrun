@@ -22,6 +22,14 @@ from longrun.interop import mcp_client
 from longrun.tools import registry
 
 
+class _Mgr:
+    """Stand-in for the MCP manager: a non-empty `sessions` skips the spawn."""
+    sessions = {"echo": object()}
+
+    def start_all(self):
+        pass
+
+
 class InstallEnables(unittest.TestCase):
     def setUp(self):
         self.cfg = {"tools": {"fs.read": {"enabled": True, "approval": "auto"},
@@ -34,10 +42,11 @@ class InstallEnables(unittest.TestCase):
             patch.object(registry, "load_config", side_effect=lambda: self.cfg),
             patch.object(registry, "save_config",
                          side_effect=lambda c: self.saved.update(cfg=c) or c),
-            patch.object(registry, "_external_tools", side_effect=lambda: self.ext),
+            patch.object(mcp_client, "list_tools", side_effect=lambda: list(self.ext.values())),
+            patch.object(mcp_client, "get_manager", side_effect=lambda: _Mgr()),
             patch.object(mcp_client, "reload", side_effect=lambda: {"ok": True}),
-            patch.object(mcp_client, "_load_local_doc", side_effect=lambda: {"clients": {}}),
-            patch.object(mcp_client, "_save_local_doc", side_effect=lambda doc: "/tmp/local"),
+            patch.object(mcp_client, "load_local_doc", side_effect=lambda: {"clients": {}}),
+            patch.object(mcp_client, "save_local_doc", side_effect=lambda doc: "/tmp/local"),
         ]
         for p in self.patches:
             p.start()

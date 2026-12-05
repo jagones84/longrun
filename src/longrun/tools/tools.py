@@ -4539,7 +4539,8 @@ def _index(args, run_id):
     except Exception:  # noqa: BLE001
         _st = {}
     try:
-        _auto = bool(ci._cfg.auto_index())
+        from longrun.memory import indexcfg as _indexcfg
+        _auto = bool(_indexcfg.auto_index())
     except Exception:  # noqa: BLE001
         _auto = True
     index_stale, stale_reason = False, None

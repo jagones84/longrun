@@ -145,7 +145,7 @@ rows.append({"id": "mcp/vanished", "kind": "mcp", "name": "vanished", "installed
 # an id that no catalogue defines is "Unknown", never a guess.
 _doc = mcp_client.load_doc()
 _doc.setdefault("clients", {})["vanished"] = {"enabled": False}
-mcp_client._save_local_doc(_doc)
+mcp_client.save_local_doc(_doc)
 market._write_installed(rows)
 ghost = {r["id"]: r for r in market.installed()["installed"]}["mcp/vanished"]
 check("C2 an id in no catalogue is 'Unknown', never a guess",

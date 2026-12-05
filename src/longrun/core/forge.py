@@ -2349,7 +2349,7 @@ def cmd_cascade(args):
     doc = _load_doc(args, "cascade plan|decide|summary FILE.json")
     if args.action == "plan":
         cfg = model_cascade.load(doc.get("path"))
-        cfg = model_cascade._merge(cfg, doc.get("config") or {})
+        cfg = model_cascade.merge(cfg, doc.get("config") or {})
         out = model_cascade.plan(cfg, interactive=bool(doc.get("interactive", True)))
     elif args.action == "decide":
         cfg = model_cascade.plan(doc.get("config") or {})

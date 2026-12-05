@@ -70,7 +70,7 @@ def execute(args, run_id=None, subtool=None):
                     all_entries.append(row)
 
     all_entries.sort(key=lambda r: float(r.get("ts") or 0))
-    agg = costs._summarise(all_entries)
+    agg = costs.summarise(all_entries)
     try:
         emb = costlog.summary()
     except Exception:  # noqa: BLE001

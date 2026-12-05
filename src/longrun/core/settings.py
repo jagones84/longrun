@@ -709,9 +709,9 @@ def _save(name, clean):
         _write_overlay(JOBS_OVERLAY, {"jobs": clean})
     elif name == "mcp_clients.yaml":
         from longrun.interop import mcp_client
-        doc = mcp_client._load_local_doc()
+        doc = mcp_client.load_local_doc()
         doc["env_files"] = clean.get("env_files") or []
-        mcp_client._save_local_doc(doc)
+        mcp_client.save_local_doc(doc)
         try:
             mcp_client.reload()
         except Exception:  # noqa: BLE001 — the file is already written
