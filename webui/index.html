@@ -1322,10 +1322,12 @@
   /* JAG-431p: the free group's SUMMARY (its justification, the free-tier analogue of a
      todo's evidence) rides on the summary line, muted, ellipsized to one line. */
   /* v611 (operator, mobile screenshots): the label must WRAP inside the chip —
-     nowrap pushed long titles out of the visible width. The summary line follows
-     on its own row so nothing competes for the same horizontal space. */
+     nowrap pushed long titles out of the visible width. */
   .fgroup .fglabel { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-  .fgroup .fgsum { flex: 1 1 100%; }
+  /* v612 (operator): the summary line is GONE from the chip — the title is the
+     ONE visible sentence ("deve essere l'unica frase"); the summary survives
+     only as the hover/long-press tooltip (_freePaint already sets summary.title). */
+  .fgroup .fgsum { display: none; }
   .fgroup .fgsum { flex: 1 1 auto; min-width: 0; text-transform: none; letter-spacing: 0;
     font-weight: 400; color: var(--dim); opacity: .8; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
