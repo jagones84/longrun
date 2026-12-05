@@ -9533,7 +9533,11 @@ async function _speakInit() {
   _speakPaint();
 }
 function _speakText(plain) {
-  if (!_speakOn || !plain) return;
+  // 2026-12-05 (operator): in LIVE VOICE MODE every answer must be spoken, whether
+  // or not the operator ever pressed the reply-voice toggle — the whole point of the
+  // mode is a conversation, and an answer that stays silent also means there is
+  // nothing for a barge-in to interrupt. `_liveOn` is therefore a second enable.
+  if (!(_speakOn || _liveOn) || !plain) return;
   if (!_speakInfo || _speakInfo.enabled === false) return;
   const qs = authQS() ? "?" + authQS() : "";
   fetch("/api/voice/replies/say" + qs, {
@@ -9573,7 +9577,7 @@ function _stopSpeaking() {
 /* The text worth reading aloud: the last AI bubble, minus code blocks (a shell
    snippet read out loud is noise) and minus the attribution header. */
 function _speakLastAnswer() {
-  if (!_speakOn) return;
+  if (!_speakOn && !_liveOn) return;
   let nodes = [];
   try { nodes = $("log").querySelectorAll(".msg.ai .bubble"); } catch (e) { return; }
   if (!nodes.length) return;
@@ -9615,6 +9619,19 @@ const LIVE_CALIB_MS = 1200;      // how long to listen to the room before decidi
 const LIVE_END_MS = 900;         // silence that ends the utterance
 const LIVE_MAX_MS = 20000;       // hard cap on one utterance
 const LIVE_MIN_MS = 350;         // ignore coughs and clicks
+/* 2026-12-05 (operator: "una chat in cui io ti posso interrompere mentre parli").
+   FULL DUPLEX with an ECHO GUARD. Our own voice leaves the speaker and re-enters the
+   microphone, so the plain gate fires on OUR OWN TTS and the assistant interrupts
+   itself — the "self barge-in" defect every speaker-based voice agent hits.
+   `echoCancellation` is already on in getUserMedia but never removes the leak
+   completely, so WHILE a reply plays the bar is raised: a real interruption has to
+   beat the leak by this factor, for this many frames, and not inside the first
+   moments after playback started (the attack of our own voice is loudest there).
+   A headset makes LIVE_ECHO_MULT irrelevant; speakers make it the difference
+   between a conversation and a machine that talks over itself. */
+const LIVE_ECHO_MULT = 4.0;      // while speaking, speech must beat the leak by 4x
+const LIVE_ECHO_FRAMES = 3;      // and hold it for 3 frames (a leak is steady)
+const LIVE_ECHO_GRACE_MS = 220;  // our own first syllable is the loudest one
 
 function _liveBtn() { return $("speakBtn"); }
 function _livePaint() {
@@ -9631,6 +9648,33 @@ function _liveRms(buf) {
   let sum = 0;
   for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
   return Math.sqrt(sum / buf.length);
+}
+
+/* Float32 PCM -> a 16-bit mono WAV blob.
+   2026-12-05: `_liveFinishUtterance` has ALWAYS called this and the function was
+   never written — the call threw a TypeError one line before the upload, and the
+   trailing `.catch()` swallowed it. Live mode captured the operator's voice, the
+   ring went red, and nothing was ever transcribed or sent: the exact symptom the
+   operator reported twice ("parlo, lampeggia, e non parte mai niente").
+   44-byte RIFF header, little endian, clamp to [-1,1] before scaling so a hot mic
+   cannot wrap around into a burst of noise. */
+function _encodeWav(samples, rate) {
+  const n = samples.length;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const str = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);   // PCM
+  v.setUint16(22, 1, true);                                             // mono
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);                                      // byte rate
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);                  // align, bits
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([buf], { type: "audio/wav" });
 }
 
 async function _liveStart() {
@@ -9695,16 +9739,45 @@ function _liveFrame(st, e) {
     st.gate = Math.max(LIVE_FLOOR_RMS, Math.min(LIVE_SPEECH_RMS, p90 * LIVE_GATE_RATIO));
     st.noise = null;
   }
-  const gate = st.gate || LIVE_SPEECH_RMS;
+  let gate = st.gate || LIVE_SPEECH_RMS;
+
+  /* ECHO GUARD (full duplex). While OUR voice is in the speaker it leaks back into
+     the microphone; with the plain gate the assistant hears itself and cancels its
+     own answer — "self barge-in", the defect that makes a voice agent unusable on a
+     laptop without a headset. WebRTC echoCancellation is already requested, but it
+     is best-effort and device-dependent, so we measure instead of trusting it.
+     Only the BARGE-IN decision is raised: CAPTURING the operator keeps the normal
+     gate, so a real interruption is still recorded in full even when it barely
+     beats our own leak.
+     The grace window matters because the ATTACK of our own voice is the loudest
+     part of the leak — right after play() the cancel path has not converged, and
+     judging there guarantees a false interruption on every answer. */
+  const nowSpeaking = !!_speaking;
+  if (nowSpeaking) {
+    if (!st.playStartedAt) st.playStartedAt = now;
+    if (now - st.playStartedAt < LIVE_ECHO_GRACE_MS) {
+      gate = Infinity;              // our own attack is not the operator
+      st.speechRun = 0;
+    } else {
+      gate = (st.gate || LIVE_SPEECH_RMS) * LIVE_ECHO_MULT;
+    }
+  } else if (st.playStartedAt) {
+    st.playStartedAt = 0;           // the answer ended: reopen the normal gate
+  }
 
   // The reply is speaking and the operator starts talking: BARGE IN. Stop the audio in
   // this very frame (no round trip), then abort the server turn so it stops thinking.
+  const need = nowSpeaking ? LIVE_ECHO_FRAMES : LIVE_START_FRAMES;
   if (rms > gate) {
     st.speechRun++;
   } else {
     st.speechRun = 0;
   }
-  if (st.speechRun >= LIVE_START_FRAMES && (_speaking || _liveTurnRunning())) {
+  if (st.speechRun >= need && (_speaking || _liveTurnRunning())) {
+    // STOP THE CLIENT FIRST, always: the speaker has to go silent in this frame, not
+    // after a network round trip. Only then ask the server to stop thinking — and the
+    // counter resets AFTER both, so `_stopSpeaking()` stays literally adjacent to the
+    // abort (v1608 D3 pins that ORDER, and the order IS the guarantee).
     _stopSpeaking();
     if (_liveTurnRunning()) {
       api("POST", "/api/chat/abort", { all: false, session: sessionId }).catch(() => {});
@@ -9714,7 +9787,7 @@ function _liveFrame(st, e) {
 
   // Collect only while the operator is actually in an utterance, so the buffer does
   // not grow forever and a 3-second think-pause is not recorded as speech.
-  if (rms > gate || st.speaking) {
+  if (rms > (st.gate || LIVE_SPEECH_RMS) || st.speaking) {
     if (!st.speaking) { st.speaking = true; st.startedAt = now; st.chunks = []; }
     st.chunks.push(new Float32Array(buf));
     st.quiet = 0;
@@ -9744,7 +9817,9 @@ function _liveFinishUtterance(st) {
   if (ms < LIVE_MIN_MS) return;   // a click, not an utterance
   let peak = 0;
   chunks.forEach((c) => { for (let i = 0; i < c.length; i++) peak = Math.max(peak, Math.abs(c[i])); });
-  if (peak < gate) return;
+  // 2026-12-05: `gate` was a `const` local to _liveFrame — out of scope here, so this
+  // line threw. Read the gate the frame loop tuned, off the state object.
+  if (peak < (st.gate || LIVE_SPEECH_RMS)) return;
   const all = new Float32Array(total);
   let o = 0; chunks.forEach((c) => { all.set(c, o); o += c.length; });
   const blob = _encodeWav(all, rate);
