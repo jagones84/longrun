@@ -10,6 +10,10 @@ thread died with a traceback nobody asked for and the release it promised never 
 
 The fix binds the lock object at acquire and releases THAT object.
 
+2026-12-06 (code review): the delete also stops popping a LIVE turn's lock at all —
+an idle session is pruned as before, but a running turn keeps the one registered
+object until it releases it, so a second turn cannot start alongside it.
+
 Deterministic: temp stores, no server, no model, no network (the turn's model call is
 stubbed and parks until the delete has happened).
 Run: python3 tests/acceptance/v952_turn_lock_after_delete.py
@@ -98,8 +102,18 @@ check("A1 the turn reaches its model call", in_once.wait(10))
 res = H.delete_session(SID)
 check("A2 the delete door succeeded while the turn was live",
       res.get("ok") is True and res.get("deleted") == SID, res)
-check("A3 the per-session lock is gone from the registry (the situation)",
-      EV._TURN_LOCKS.get(SID) is None)
+# 2026-12-06 (code review): the delete no longer POPS a LIVE turn's lock. The old
+# worker still holds that very object, so removing it let a later turn mint a fresh
+# lock and run ALONGSIDE the aborted-but-still-running turn (two writers on one
+# transcript). The lock stays registered until the turn ends — that IS the
+# serialisation, pinned here instead of the old "registry is empty" situation.
+_live = EV._TURN_LOCKS.get(SID)
+check("A3 the live turn's lock is still registered after the delete", _live is not None)
+_got = _live.acquire(blocking=False) if _live is not None else True
+if _got and _live is not None:
+    _live.release()
+check("A3b a second turn cannot take that lock while the turn is live",
+      _live is not None and not _got)
 
 finish.set()
 pump.join(10)

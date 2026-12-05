@@ -462,8 +462,17 @@ def forget_session_runtime(sid):
     with _ACTIVE_CHAT_LOCK:
         active = sid in _ACTIVE_CHAT
         _ACTIVE_CHAT.pop(sid, None)
-    with _TURN_LOCKS_GUARD:
-        _TURN_LOCKS.pop(sid, None)
+    # 2026-12-06 (code review): drop the turn lock ONLY when no turn is live. An
+    # ACTIVE turn still HOLDS that very lock object; popping it here let the next
+    # `turn_lock(sid)` mint a fresh lock, so the aborted-but-still-running turn and
+    # a new turn ran CONCURRENTLY on one transcript — the JAG-201 lost-update class
+    # this lock exists to prevent. The abort flag only ASKS the old worker to stop,
+    # it does not serialise. While active the entry stays registered and the old
+    # worker releases it; an idle session is pruned as before, so the registry still
+    # cannot grow across create/chat/delete cycles.
+    if not active:
+        with _TURN_LOCKS_GUARD:
+            _TURN_LOCKS.pop(sid, None)
     return active
 
 
