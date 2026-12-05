@@ -38,7 +38,7 @@ def _table():
 
 
 def lookup(key):
-    with events._db_lock:
+    with events.db_lock:
         _table()
         row = events.db().execute(
             "SELECT fingerprint, session, turn_id, status FROM chat_starts WHERE key=?",
@@ -50,7 +50,7 @@ def lookup(key):
 
 
 def reserve(key, digest, session, turn_id):
-    with events._db_lock:
+    with events.db_lock:
         _table()
         events.db().execute(
             "INSERT INTO chat_starts(key, fingerprint, session, turn_id, status) "
@@ -60,7 +60,7 @@ def reserve(key, digest, session, turn_id):
 
 def set_status(key, status):
     with lock:
-        with events._db_lock:
+        with events.db_lock:
             _table()
             events.db().execute("UPDATE chat_starts SET status=? WHERE key=?", (status, key))
             events.db().commit()

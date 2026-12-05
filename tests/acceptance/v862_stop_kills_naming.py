@@ -87,7 +87,7 @@ async_body = src.split("def autoname_async", 1)[1].split("def compact_session", 
 check("B1 the background naming run passes a Stop-aware cancel",
       "cancel=lambda: _is_aborted(sid)" in async_body)
 check("B2 it holds the session's turn lock (no two generations on one session)",
-      "_turn_lock(sid)" in async_body)
+      "events.turn_lock(sid)" in async_body)
 
 print("---")
 passed = sum(results)

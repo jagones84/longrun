@@ -83,7 +83,7 @@ check("stop_scheduler is idempotent", routines.stop_scheduler(timeout=5.0) is Tr
 
 # --- 3. the event pruner registers + stops ------------------------------------
 shutdown.reset()
-p = events._start_event_pruning()
+p = events.start_event_pruning()
 check("the pruner starts and registers", p.is_alive() and "events.prune" in shutdown.registered())
 p0 = time.monotonic()
 pstopped = events.stop_event_pruning(timeout=5.0)
@@ -104,7 +104,7 @@ check("stop_all JOINS the indexer, well under the budget",
 # --- 5. run_all drives the real workers end-to-end ----------------------------
 shutdown.reset()
 rt = routines.start_scheduler(interval=30)
-ev = events._start_event_pruning()
+ev = events.start_event_pruning()
 au_done = autoidx.start(ws)
 check("all three loops registered before shutdown",
       set(shutdown.registered()) == {"routines.scheduler", "events.prune", "autoidx"})

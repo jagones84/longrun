@@ -86,7 +86,7 @@ check("2e the planner call is abortable (a Stop kills it, not waits for it)",
 check("3a /api/chat/abort supports all=true over the ACTIVE registry",
       'if body.get("all") or qs.get("all"):' in HTTP and "for _s in sids:" in HTTP)
 check("3b it aborts every registered session id",
-      "sids = list(_ACTIVE_CHAT.keys())" in HTTP)
+      "sids = list(events.active_sessions())" in HTTP)
 # 2026-12-05 (operator: "architect si è interrotto bruscamente … non deve fermarsi"):
 # sending `all` on EVERY press made the button a guillotine — a Stop meant for the
 # session on screen killed turns in other sessions too (measured event `chat.abort

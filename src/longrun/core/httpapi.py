@@ -44,13 +44,12 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      DATA_DIR, FEED_REPLAY_MAX,
                      HARNESS_MARK, MAX_BODY_BYTES, REPO, ROUTER_BASE, RunTrace,
                      SESSIONS_DIR, SUMMARIZER_MAX_CHARS, ThinkCoalescer, VERSION,
-                     WEBUI_DIR, _ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _DELETED_SESSIONS,
+                     WEBUI_DIR, _DELETED_SESSIONS,
                      _deleted_lock,
                      _ensure_dirs, _forget_session_runtime, _is_aborted, _local_ref,
                      _orbit_handle, _orbit_page, _persist_tombstones,
-                     _purge_session_artifacts, _set_session_model, _sse_lock,
-                     _sse_queues,
-                     _start_event_pruning, _turn_lock, _valid_sid, agent_run,
+                     _purge_session_artifacts, _set_session_model,
+                     _valid_sid, agent_run,
                      append_message, backfill_agents, backfill_session_workspaces,
                      card_by_handle, card_index_by_handle,
                      chat_once, clear_abort, clear_session, context_budget, default_model,
@@ -66,6 +65,7 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      start_run_graph, state_block, stream_with_fallback, system_prompt,
                      turn_begin, turn_end, user_turn_context, voice_status, voice_stt, voice_tts)
 from longrun.util.tracing import forget_real_tokens, real_cached_tokens, real_prompt_tokens
+from longrun.core import events  # design decoupling: the runtime registry's public API
 from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
@@ -556,10 +556,9 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
     # SECOND turn's registration, so /api/chat/live reported idle and /api/chat/
     # attach could not resume a turn that was in fact still running.
     _turn_tok = object()
-    with _ACTIVE_CHAT_LOCK:
-        _ACTIVE_CHAT[sess["id"]] = {"ev0": feed_seq(), "ts": time.time(), "tok": _turn_tok}
-        if turn_id:
-            _ACTIVE_CHAT[sess["id"]]["turn_id"] = turn_id
+    events.register_active(sess["id"],
+                           {"ev0": feed_seq(), "ts": time.time(), "tok": _turn_tok},
+                           turn_id=turn_id)
     # 2026-11-10: the streaming path registers here directly (not via turn_begin),
     # so the durable inflight mirror is written here too (core/inflight.py).
     try:
@@ -602,7 +601,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
         # built a NEW, un-acquired lock and `release()` raised inside this worker's
         # `finally` — a traceback from a turn that was already over, and a release
         # that never ran on the object actually held.
-        _lock = _turn_lock(sess["id"])
+        _lock = events.turn_lock(sess["id"])
         _lock.acquire()
         from longrun.core import events as event_log
         event_log.set_turn_event_context(sess["id"], turn_id)
@@ -921,8 +920,7 @@ def chat_attach_gen(sid, since=0):
     `done` the client rebuilds the tree from the durable transcript (clear first),
     so the live-rendered cards are replaced, never duplicated (JAG-431r8).
     """
-    with _ACTIVE_CHAT_LOCK:
-        info = _ACTIVE_CHAT.get(sid)
+    info = events.active_info(sid)
     if not info:
         yield "event: done\ndata: {}\n\n"   # turn already finished: nothing to follow
         return
@@ -942,9 +940,8 @@ def chat_attach_gen(sid, since=0):
     # (CHAT_STREAM_IDLE) so a genuinely silent-but-alive turn is not cut early.
     last_activity = time.time()
     while True:
-        with _ACTIVE_CHAT_LOCK:
-            if sid not in _ACTIVE_CHAT:
-                break
+        if not events.session_active(sid):
+            break
         if time.time() - last_activity > (CHAT_STREAM_IDLE or 900.0):
             break
         time.sleep(0.4)
@@ -971,14 +968,12 @@ def chat_attach_gen(sid, since=0):
 
 def feed_gen(since=0):
     q = queue.Queue()
-    with _sse_lock:
-        _sse_queues.add(q)
+    events.add_sse_queue(q)
     try:
         yield from sse_tail(q, events_since(since, limit=FEED_REPLAY_MAX), ": feed open\n\n",
                             heartbeat=True)
     finally:
-        with _sse_lock:
-            _sse_queues.discard(q)
+        events.discard_sse_queue(q)
 
 
 class _BoundedFeedQueue(queue.Queue):
@@ -998,8 +993,7 @@ class _BoundedFeedQueue(queue.Queue):
 def feed_gen_v2(since=0, queue_size=4096):
     from longrun.core import events as event_log
     q = _BoundedFeedQueue(queue_size)
-    with _sse_lock:
-        _sse_queues.add(q)
+    events.add_sse_queue(q)
     try:
         high = max(since, feed_seq())
         last = since
@@ -1048,8 +1042,7 @@ def feed_gen_v2(since=0, queue_size=4096):
                 last = eid
                 yield frame
     finally:
-        with _sse_lock:
-            _sse_queues.discard(q)
+        events.discard_sse_queue(q)
 
 
 _TELEM_CACHE = {"ts": 0.0, "data": None}
@@ -2197,7 +2190,7 @@ def autoname_async(session, model=None):
             # used to put TWO generations on the same session (measured live
             # 2026-11-07: compact + label + a queued message, all in flight) — and it
             # honours Stop instead of running its rounds to the end.
-            with _turn_lock(sid):
+            with events.turn_lock(sid):
                 res = autoname_untitled(sess, model=model,
                                         cancel=lambda: _is_aborted(sid))
             publish("threads.named", session=sid, titled=res.get("titled", 0),
@@ -2297,8 +2290,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
         # JAG-461: consume the Stop only when no OTHER turn owns it (a concurrent
         # chat turn's abort must not be silently swallowed by a compaction).
         try:
-            from longrun.core import events as _ev0
-            if session not in _ev0._ACTIVE_CHAT:
+            if not events.session_active(session):
                 clear_abort(session)
         except Exception:  # noqa: BLE001
             pass
@@ -2313,7 +2305,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     # If a turn is ALREADY running (user clicked compact mid-turn), do NOT
     # overwrite its token — the session already shows as busy.
     from longrun.core import events as _ev
-    already_active = session in _ev._ACTIVE_CHAT
+    already_active = events.session_active(session)
     tok = None if already_active else _ev.turn_begin(session)
     try:
         # CliffCompaction (arXiv:2609.26779) C-1: the policy offers BOTH modes.
@@ -3248,11 +3240,11 @@ class Handler(BaseHTTPRequestHandler):
             # v1165: `turns` carries the feed id the turn STARTED at, so a client
             # can replay exactly that turn from the shared feed instead of opening
             # a private `/api/chat/attach` socket. `active` keeps its old shape.
-            with _ACTIVE_CHAT_LOCK:
-                turns = {sid: {"ev0": info.get("ev0"), "turn_id": info.get("turn_id")}
-                         for sid, info in _ACTIVE_CHAT.items()}
-                return self._send(200, {"active": list(_ACTIVE_CHAT.keys()),
-                                        "turns": turns})
+            snap = events.active_snapshot()
+            turns = {sid: {"ev0": info.get("ev0"), "turn_id": info.get("turn_id")}
+                     for sid, info in snap.items()}
+            return self._send(200, {"active": list(snap.keys()),
+                                    "turns": turns})
         if path == "/api/chat/attach":
             # JAG-181: resume following a still-running turn for `session`.
             sid = qs.get("session")
@@ -3645,7 +3637,7 @@ class Handler(BaseHTTPRequestHandler):
                     "max_wall_secs", _keepgoing.DEFAULTS["max_wall_secs"]))
             # JAG-201: one turn at a time per session; RELOAD + prepare INSIDE the
             # lock so a concurrent turn's save is never overwritten (lost update).
-            with _turn_lock(sess["id"]):
+            with events.turn_lock(sess["id"]):
                 _fresh = load_session(sess["id"])
                 if _fresh:
                     sess = _fresh
@@ -3776,8 +3768,7 @@ class Handler(BaseHTTPRequestHandler):
             # background run was not in `_ACTIVE_CHAT`, so the button stopped the turn
             # while that run kept decoding — the reported "Stop does nothing".
             if body.get("all") or qs.get("all"):
-                with _ACTIVE_CHAT_LOCK:
-                    sids = list(_ACTIVE_CHAT.keys())
+                sids = list(events.active_sessions())
                 for _s in sids:
                     push_abort(_s)
                     abort_session_processes(_s)
@@ -3972,7 +3963,7 @@ class Handler(BaseHTTPRequestHandler):
             title = str((body or {}).get("title") or "").strip()[:80]
             if not title:
                 return self._send(400, {"error": "title required"})
-            with _turn_lock(sid):
+            with events.turn_lock(sid):
                 sess = load_session(sid)
                 if not sess:
                     return self._send(404, {"error": "session not found"})
@@ -4026,7 +4017,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, taskgraph.reset(run_id))
         if path == "/api/context/compact":
             sid = body.get("session")
-            with _turn_lock(sid or ""):
+            with events.turn_lock(sid or ""):
                 res = compact_session(sid, body.get("budget_tokens"), origin="manual")
             # JAG-523: a semantic failure (unknown session, nothing to compact) is a
             # BAD REQUEST, not a missing route — 404 hid a logic error behind
@@ -4503,7 +4494,7 @@ def main():
     except Exception:  # noqa: BLE001 — job reconcile is best-effort
         pass
     try:
-        _start_event_pruning()  # JAG-300: keep the durable replay log bounded
+        events.start_event_pruning()  # JAG-300: keep the durable replay log bounded
     except Exception:  # noqa: BLE001 — pruning is best-effort
         pass
     try:

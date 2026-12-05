@@ -98,7 +98,8 @@ check("C2 the sync /api/chat path brackets its turn",
 check("C3 the sync path releases in a finally (any outcome)",
       "finally:" in srv and 'turn_end(sess["id"], _turn_tok)' in srv)
 check("C4 the streaming path still registers (JAG-323 regression)",
-      '_ACTIVE_CHAT[sess["id"]] = {"ev0": feed_seq()' in srv)
+      'events.register_active(sess["id"]' in srv
+      and '_ACTIVE_CHAT[sess["id"]] =' not in srv)
 
 api2 = read("src", "longrun", "core/api_v02.py")
 check("C5 the in-process MCP chat bridge brackets its turn",

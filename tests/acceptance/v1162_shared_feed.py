@@ -49,7 +49,7 @@ class SharedFeed(unittest.TestCase):
         ids = [events.publish("test.prune-race", value=i)["id"] for i in range(5)]
         gen = httpapi.feed_gen_v2(start)
         self.assertIn("feed open", next(gen))
-        original_lock = events._db_lock
+        original_lock = events.db_lock
 
         class PruneAfterRead:
             triggered = False
@@ -64,7 +64,7 @@ class SharedFeed(unittest.TestCase):
                     events.prune_events(keep=1)
                 return result
 
-        events._db_lock = PruneAfterRead()
+        events.db_lock = PruneAfterRead()
         seen, gap = [], False
         try:
             while True:
@@ -79,7 +79,7 @@ class SharedFeed(unittest.TestCase):
             self.assertTrue(gap or seen == ids, (seen, ids))
         finally:
             gen.close()
-            events._db_lock = original_lock
+            events.db_lock = original_lock
 
     def test_overflow_is_signalled_before_ready(self):
         gen = httpapi.feed_gen_v2(events.feed_seq(), queue_size=1)

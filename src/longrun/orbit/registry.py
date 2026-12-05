@@ -68,9 +68,8 @@ class SessionRegistry:
     @staticmethod
     def _active():
         try:
-            srv = _server()
-            with srv._ACTIVE_CHAT_LOCK:
-                return set(srv._ACTIVE_CHAT.keys())
+            from longrun.core import events as _events
+            return _events.active_sessions()
         except Exception:  # noqa: BLE001
             return set()
 
