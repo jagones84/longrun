@@ -9607,8 +9607,11 @@ function _speakLastAnswer() {
    the normal typed chat keeps working. Nothing here can block the app. */
 let _liveOn = false;
 let _live = null;           // { stream, ctx, src, node, chunks, speaking, quiet, startedAt }
-const LIVE_SPEECH_RMS = 0.012;   // above this a frame counts as speech
+const LIVE_SPEECH_RMS = 0.012;   // FALLBACK only: the floor of the auto-tuned gate
 const LIVE_START_FRAMES = 2;     // consecutive speech frames that trigger barge-in
+const LIVE_FLOOR_RMS = 0.0008;   // never gate below this (digital silence)
+const LIVE_GATE_RATIO = 2.6;     // speech must beat the room noise by this factor
+const LIVE_CALIB_MS = 1200;      // how long to listen to the room before deciding
 const LIVE_END_MS = 900;         // silence that ends the utterance
 const LIVE_MAX_MS = 20000;       // hard cap on one utterance
 const LIVE_MIN_MS = 350;         // ignore coughs and clicks
@@ -9640,7 +9643,12 @@ async function _liveStart() {
     const src = ctx.createMediaStreamSource(stream);
     const node = ctx.createScriptProcessor(4096, 1, 1);
     const st = { stream: stream, ctx: ctx, src: src, node: node, chunks: [],
-                 speaking: false, quiet: 0, startedAt: 0, speechRun: 0 };
+                 speaking: false, quiet: 0, startedAt: 0, speechRun: 0,
+                 // 2026-12-05 (operator: "can you hear me" — no). The gate was a FIXED
+                 // 0.012, but this microphone's speech peaks near 0.002, so NOTHING ever
+                 // crossed it and live mode was deaf. Measure the room for a moment and
+                 // set the gate from the actual noise floor instead of guessing.
+                 noise: [], gate: LIVE_SPEECH_RMS, calibUntil: Date.now() + LIVE_CALIB_MS };
     node.onaudioprocess = (e) => _liveFrame(st, e);
     src.connect(node);
     node.connect(ctx.destination);
@@ -9674,9 +9682,24 @@ function _liveFrame(st, e) {
   const rms = _liveRms(buf);
   const now = Date.now();
 
+  // 2026-12-05: CALIBRATE first. What the mic hears while the operator is silent IS the
+  // noise floor; speech must beat it by a ratio, and the gate is clamped so a very quiet
+  // room cannot make it so low that breathing triggers it.
+  if (now < st.calibUntil) {
+    st.noise.push(rms);
+    return;
+  }
+  if (st.noise && st.noise.length) {
+    const sorted = st.noise.slice().sort((a, b) => a - b);
+    const p90 = sorted[Math.floor(sorted.length * 0.9)] || 0;
+    st.gate = Math.max(LIVE_FLOOR_RMS, Math.min(LIVE_SPEECH_RMS, p90 * LIVE_GATE_RATIO));
+    st.noise = null;
+  }
+  const gate = st.gate || LIVE_SPEECH_RMS;
+
   // The reply is speaking and the operator starts talking: BARGE IN. Stop the audio in
   // this very frame (no round trip), then abort the server turn so it stops thinking.
-  if (rms > LIVE_SPEECH_RMS) {
+  if (rms > gate) {
     st.speechRun++;
   } else {
     st.speechRun = 0;
@@ -9691,7 +9714,7 @@ function _liveFrame(st, e) {
 
   // Collect only while the operator is actually in an utterance, so the buffer does
   // not grow forever and a 3-second think-pause is not recorded as speech.
-  if (rms > LIVE_SPEECH_RMS || st.speaking) {
+  if (rms > gate || st.speaking) {
     if (!st.speaking) { st.speaking = true; st.startedAt = now; st.chunks = []; }
     st.chunks.push(new Float32Array(buf));
     st.quiet = 0;
@@ -9721,7 +9744,7 @@ function _liveFinishUtterance(st) {
   if (ms < LIVE_MIN_MS) return;   // a click, not an utterance
   let peak = 0;
   chunks.forEach((c) => { for (let i = 0; i < c.length; i++) peak = Math.max(peak, Math.abs(c[i])); });
-  if (peak < LIVE_SPEECH_RMS) return;
+  if (peak < gate) return;
   const all = new Float32Array(total);
   let o = 0; chunks.forEach((c) => { all.set(c, o); o += c.length; });
   const blob = _encodeWav(all, rate);
