@@ -6263,6 +6263,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # contains an "action"/"tool"/"args" substring.
     _final_is_artifact = False
     announce_nudged = False
+    # 2026-12-05 (operator, phone screenshot: the turn closed as
+    # *"Ora il delta WebUI: ctx-ring e righe mobile. ✓ work complete · 14 rounds"*).
+    # `announce_nudged` was a ONE-SHOT flag for the WHOLE turn, so after the first
+    # nudge every later announcement passed and the turn closed on prose that only
+    # promised work. The nudge is instead PER-STRETCH: running a tool resets it,
+    # so 'announce → work → announce again' is caught again, while a turn that
+    # answers the nudge with a real result is not nagged twice.
+    _announce_nudges = 0
     _hitl = None   # JAG-171: set when the turn stops with OPEN todos → ask the human
     # JAG-84: only REAL tool calls consume the work budget. Plan/todo bookkeeping
     # (write_todos / update_todos / replan_todos) and invalid-JSON retries used to
@@ -7587,6 +7595,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 continue
         tc = _chat_tool_call(act, api_v02) if tool_ctx else None
         if tc:
+            # 2026-12-05: a REAL tool call resets the announcement counter — the
+            # nudge bound applies to announcements WITHOUT intervening work, so
+            # 'announce → work → announce again' is caught again while a turn that
+            # answered the nudge by working is not nagged twice. (The dispatch and
+            # subagent branches above count as work too, but they return before
+            # reaching here; their resets sit at their own `work_steps += 1`.)
+            _announce_nudges = 0
             # JAG-127b: surface the model's own `thought` for this step as a
             # "think" delta BEFORE the tool card — otherwise, with models that do
             # not emit reasoning_content, the chat showed tool cards back-to-back
@@ -8310,10 +8325,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _inject(_rejected_reply_note(
                 answer, (chat_usage or {}).get("finish_reason")), "retry")
             continue
-        if _looks_like_promise(answer) and not announce_nudged:
+        if _looks_like_promise(answer) and _announce_nudges < 2:
             # JAG-74: the model promised an action ("I'll load another skill…") but
-            # called no tool this turn — nudge it ONCE to actually act or conclude.
-            announce_nudged = True
+            # called no tool this turn — nudge it to actually act or conclude.
+            # 2026-12-05: bounded at TWO per turn (a one-shot flag let the second
+            # announcement close the turn as 'work complete'; an unbounded nudge
+            # would nag a model that is legitimately answering in prose). A tool
+            # call resets the counter (see the work_steps branch below), so the
+            # bound applies to announcements WITHOUT intervening work.
+            _announce_nudges += 1
+            announce_nudged = _announce_nudges >= 2
             msgs.append({"role": "assistant", "content": answer})
             _inject(
                 "You announced an action but did not call any tool. Either "
