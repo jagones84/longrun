@@ -45,7 +45,7 @@ def check(name, ok, detail=""):
 
 
 matrix_guard.ensure_layout(TMP)
-_ROOT, MSRC, MDOT = matrix._roots(TMP)
+_ROOT, MSRC, MDOT = matrix.roots(TMP)
 
 # ---------------------------------------------------------------- create ----
 made = matrix.scaffold("tool", "probe.check", "Read the tracked probe value.",

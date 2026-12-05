@@ -61,7 +61,7 @@ def check(name, ok, detail=""):
 
 
 matrix_guard.ensure_layout(TMP)
-MSRC = matrix._roots(TMP)[1]
+MSRC = matrix.roots(TMP)[1]
 TOOLS = os.path.join(MSRC, "tools")
 os.makedirs(TOOLS, exist_ok=True)
 

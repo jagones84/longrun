@@ -483,7 +483,7 @@ def _recovery_escalation(tool, args, trace):
         # same object" made one timed-out command escalate EVERY later call of
         # that tool for the rest of the trace window.
         from longrun.harness import effect_types as _et
-        identity = target or ("args:" + _et._digest(name, args))
+        identity = target or ("args:" + _et.digest(name, args))
         attempts = []
         for i, entry in enumerate(rows):
             if entry.get("tool") != name:
@@ -491,7 +491,7 @@ def _recovery_escalation(tool, args, trace):
             if target:
                 if _recovery_target(entry.get("args") or {}) != target:
                     continue
-            elif "args:" + _et._digest(name, entry.get("args") or {}) != identity:
+            elif "args:" + _et.digest(name, entry.get("args") or {}) != identity:
                 continue
             if _recovery_evidence(entry) == "timeout":
                 attempts.append(i)
@@ -2692,7 +2692,7 @@ def handle(handler, method, path, qs, body):
             # `src/Matrix` is relative to the checkout; the runtime dir is under
             # the data home (JAG-533) — it is NOT a `.Matrix` folder in the repo.
             from longrun.tools import matrix_guard as _matrix_guard
-            _mx_root, _mx_src, _mx_dot = _matrix_guard._roots()
+            _mx_root, _mx_src, _mx_dot = _matrix_guard.roots()
             return _r(handler, 200, {"tools": registry.catalog(),
                                      "matrix": {"src": _mx_src, "dot": _mx_dot},
                                      "sandbox": _probe,
@@ -4287,7 +4287,7 @@ def _update_policy(body):
             ap["matrix_enabled"] = bool(body["approvals"]["matrix_enabled"])
             try:
                 from longrun.core import matrix as _mtx_ap
-                _mtx_ap._ENABLED_OVERRIDE = ap["matrix_enabled"]
+                _mtx_ap.set_enabled_override(ap["matrix_enabled"])
             except Exception:  # noqa: BLE001
                 pass
         # 2026-11-17: the SECOND document check — with approvals.mode=full it also

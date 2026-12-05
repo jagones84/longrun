@@ -5,7 +5,7 @@ Root bugs fixed here (all found by the session-lifecycle / sandbox audits):
   1. A corrupted `events.db` (bad header after `kill -9` / power loss) crashed the
      whole server on the very first event — `sqlite3.connect()` was happy, the
      first `CREATE TABLE`/`PRAGMA` raised `DatabaseError` with no recovery.
-  2. `sandbox._run`/`_run_tracked` used `communicate()` on PIPEs, reading ALL
+  2. `sandbox.run_probe`/`_run_tracked` used `communicate()` on PIPEs, reading ALL
      stdout/stderr into memory — a command that spews gigabytes exhausted the host.
   3. `docio._run` had the same unbounded capture on `pdftotext`/`soffice`/`tesseract`.
   4. `docio._ocr_pdf` sorted the page images lexicographically (`page-1, page-10,
@@ -65,7 +65,7 @@ r = sandbox._run_tracked([sys.executable, "-c",
 check("2a sandbox output is capped (no memory blow-up)",
       0 < len(r["stdout"]) <= sandbox.MAX_OUTPUT_BYTES + 200, len(r["stdout"]))
 check("2b truncation marker present", "truncated" in r["stdout"])
-r2 = sandbox._run([sys.executable, "-c", "print('ok')"], timeout=10)
+r2 = sandbox.run_probe([sys.executable, "-c", "print('ok')"], timeout=10)
 check("2c normal command output preserved",
       r2["exit_code"] == 0 and r2["stdout"].strip() == "ok", r2)
 
