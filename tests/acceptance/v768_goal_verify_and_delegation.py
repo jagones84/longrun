@@ -22,6 +22,33 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string.
+    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
+    the wrapping tags keep the pre-split textual shape for parsers and
+    grep anchors alike."""
+    import io as _io
+    _parts = []
+    for _rel, _wrap in (("webui/index.html", None),
+                        ("webui/assets/app.css", "style"),
+                        ("webui/assets/app.js", "script")):
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
 TMP = tempfile.mkdtemp(prefix="sf-v768-")
 atexit.register(lambda: shutil.rmtree(TMP, ignore_errors=True))
 for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "ROLES_DIR", "DB",
@@ -227,7 +254,7 @@ check("E4 tool.output is replayed on a chat re-attach", "tool.output" in _attach
 # ============================================================================
 # F — WebUI wiring (static contract on webui/index.html)
 # ============================================================================
-ui = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+ui = _read_spa(REPO)
 check("F1 the tool card shows its INPUT as soon as it starts",
       'toolCard(d.tool, d.args)' in ui)
 check("F2 tool.output streams into the card", "liveToolOutput" in ui

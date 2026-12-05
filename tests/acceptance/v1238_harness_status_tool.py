@@ -15,6 +15,33 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string.
+    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
+    the wrapping tags keep the pre-split textual shape for parsers and
+    grep anchors alike."""
+    import io as _io
+    _parts = []
+    for _rel, _wrap in (("webui/index.html", None),
+                        ("webui/assets/app.css", "style"),
+                        ("webui/assets/app.js", "script")):
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
 TMP = tempfile.mkdtemp(prefix="lr-v1238-")
 for key, path in (
         ("LONGRUN_CONFIG_DIR", os.path.join(TMP, "cfg")),
@@ -107,7 +134,7 @@ check("C2 the built-in token is reserved (a user command cannot shadow it)",
       "status" in slash.RESERVED and "status" in slash.catalog(sid)["reserved"])
 
 # ---- D: the WebUI wires the same tool --------------------------------------
-UI = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+UI = _read_spa(REPO)
 check("D1 the composer runs /status through the tool, not a re-derivation",
       # 2026-11-24: the call targets the session captured at send time (`S`).
       "status: (sid) => openSessionStatus(sid)," in UI

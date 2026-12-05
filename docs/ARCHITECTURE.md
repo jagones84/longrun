@@ -7,7 +7,8 @@ page and is generated from a checked spec, so the two cannot drift apart.*
 
 Longrun is a **Python agent harness using stdlib plus PyYAML**. It drives one LLM with disciplined
 context and a real tool loop, then composes that harness into **meta-agents organised in
-teams**. It serves a single-file WebUI, a mission-control deck (Orbit), a CLI and a
+teams**. It serves a single-page WebUI (the `index.html` shell plus static modules
+under `webui/assets/`), a mission-control deck (Orbit), a CLI and a
 mobile-ready HTTP API — all from one process on `:8790`.
 
 ![Longrun architecture](diagrams/architecture.svg)

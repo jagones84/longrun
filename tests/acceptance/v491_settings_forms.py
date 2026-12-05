@@ -22,6 +22,33 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string.
+    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
+    the wrapping tags keep the pre-split textual shape for parsers and
+    grep anchors alike."""
+    import io as _io
+    _parts = []
+    for _rel, _wrap in (("webui/index.html", None),
+                        ("webui/assets/app.css", "style"),
+                        ("webui/assets/app.js", "script")):
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
 TMP = tempfile.mkdtemp(prefix="sf-v491-")
 os.environ["LONGRUN_DATA_DIR"] = os.path.join(TMP, "data")
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
@@ -136,7 +163,7 @@ check("A2 the audit actually walked the config store", checked >= 25, checked)
 # this pin could not see it because it only checked the DECLARATION. So a panel claim is
 # now a promise with an obligation: the schema carries a field under that prefix, or
 # `settings.PANEL_PROOF` names the control (a literal that MUST exist in the WebUI).
-_UI = _read(os.path.join("webui", "index.html"))
+_UI = _read_spa(REPO)
 _unproven, _stale = [], []
 _claims = [(f, p) for f, d in settings.DEDICATED.items() for p, v in d.items()
            if isinstance(v, str) and v.startswith("Settings ▸") and p != "*"]
@@ -184,9 +211,9 @@ check("A6 the Compaction module exposes clickable editor paths for its files",
       "config/compaction.yaml" in (_compact_view.get("files") or [])
       and (("config/compaction.local.yaml" in (_compact_view.get("files") or []))
            == os.path.isfile(os.path.join(settings.CONFIG_DIR, "compaction.local.yaml")))
-      and "config/compaction.yaml" in _read("webui/index.html")
-      and 'data-config-file="' in _read("webui/index.html")
-      and "openInEditor(link.dataset.configFile" in _read("webui/index.html"),
+      and "config/compaction.yaml" in _read_spa(REPO)
+      and 'data-config-file="' in _read_spa(REPO)
+      and "openInEditor(link.dataset.configFile" in _read_spa(REPO),
       _compact_view.get("files"))
 _routing_form = next((s for s in settings.sections() if s["id"] == "routing"), {})
 check("A4 Models routing leaves subagent model and fallbacks to the Subagents panel",
@@ -269,7 +296,7 @@ check("C6 dotted get/set create and read nested mappings",
 
 # ---- D) API + WebUI wiring --------------------------------------------------
 API = _read("src/longrun/core/api_v02.py")
-UI = _read("webui/index.html")
+UI = _read_spa(REPO)
 check("D1 GET and POST /api/settings exist",
       'path == "/api/settings"' in API and API.count('"/api/settings"') >= 2)
 check("D2 the panel renders schema-driven controls",
