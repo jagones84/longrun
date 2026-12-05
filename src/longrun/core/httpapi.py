@@ -3507,8 +3507,11 @@ class Handler(BaseHTTPRequestHandler):
             with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as f:
                 f.write(raw)
                 tmp = f.name
+            # 2026-12-05: the browser states the operator's language; whisper must be
+            # TOLD it, because on a short phrase its own detection falls back to English.
+            _lang = (self.headers.get("X-STT-Lang") or "").strip()[:8]
             try:
-                return self._send(200, voice_stt(tmp))
+                return self._send(200, voice_stt(tmp, _lang))
             finally:
                 try:
                     os.unlink(tmp)

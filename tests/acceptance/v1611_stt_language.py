@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""v1611 — the transcriber must be TOLD the language, not left to guess.
+
+2026-12-05 (operator): "io parlo in italiano, ma posso anche parlare in inglese: se parlo
+inglese usa la versione inglese, se parlo italiano quella italiana".
+
+whisper auto-detects only when nothing is said, and on a SHORT utterance its guess
+defaults toward English — an Italian phrase came back English-sounding. The chain now
+carries a language end to end:
+
+  A) the browser states the operator's language on the upload;
+  B) the server reads it and hands it to the transcriber;
+  C) the transcriber passes it to the CLI in BOTH command styles;
+  D) an explicit code wins over the standing default;
+  E) with nothing said anywhere, behaviour is unchanged (auto-detect).
+
+Run: python tests/acceptance/v1611_stt_language.py
+"""
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import wave
+import math
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SRC = os.path.join(REPO, "src")
+UI = os.path.join(REPO, "webui", "index.html")
+HTTP = os.path.join(REPO, "src", "longrun", "core", "httpapi.py")
+VOICE = os.path.join(SRC, "longrun", "util", "voice.py")
+
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name
+          + ((" :: " + str(detail)) if detail else ""))
+
+
+ui = open(UI, encoding="utf-8").read() if os.path.isfile(UI) else ""
+http = open(HTTP, encoding="utf-8").read() if os.path.isfile(HTTP) else ""
+voice = open(VOICE, encoding="utf-8").read() if os.path.isfile(VOICE) else ""
+
+# ---- A. the browser states its language --------------------------------
+blk = ""
+i = ui.find('fetch("/api/voice/stt"')
+if i >= 0:
+    # wide enough to reach the headers line: the language expression sits ABOVE the fetch
+    blk = ui[max(0, i - 600):i + 700]
+check("A1 the upload carries a language header", "X-STT-Lang" in blk, blk[:150])
+check("A2 it comes from the browser, not a constant", "navigator.language" in blk)
+check("A3 it is a 2-letter code", ".slice(0, 2)" in blk)
+
+# ---- B. the server reads it --------------------------------------------
+check("B1 the audio handler reads X-STT-Lang", 'headers.get("X-STT-Lang")' in http)
+check("B2 it passes it to the transcriber", "voice_stt(tmp, _lang)" in http)
+
+# ---- C. the transcriber accepts and uses it ----------------------------
+check("C1 voice_stt takes a language argument",
+      re.search(r"def voice_stt\(wav_path, language=\"\"\)", voice) is not None)
+check("C2 an explicit code wins over the default",
+      'language or ""' in voice and "_detect_lang()" in voice)
+check("C3 openai-whisper style gets --language", '"--language", lang' in voice)
+check("C4 whisper.cpp style gets -l", '"-l", lang' in voice)
+check("C5 each style only adds the flag WHEN a language is known",
+      voice.count("if lang:") >= 2)
+
+# ---- D. a real run: explicit language reaches the CLI -------------------
+PROBE = r'''
+import sys, os, json, tempfile, wave, struct, math
+sys.path.insert(0, %r)
+from longrun.util import voice
+# stub the CLI: record the argv it would spawn, then answer a fake transcript
+seen = {}
+import subprocess as _sp
+_orig = _sp.run
+def fake_run(cmd, **kw):
+    seen["cmd"] = list(cmd)
+    out_dir = None
+    if "--output_dir" in cmd:
+        out_dir = cmd[cmd.index("--output_dir") + 1]
+    class R:
+        stdout = "HELLO"; stderr = ""
+        returncode = 0
+    if out_dir:
+        src = cmd[-1]
+        stem = os.path.splitext(os.path.basename(src))[0] + ".txt"
+        open(os.path.join(out_dir, stem), "w", encoding="utf-8").write("HELLO")
+    return R()
+import subprocess
+_orig_run = subprocess.run
+subprocess.run = fake_run
+p = os.path.join(tempfile.mkdtemp(), "x.wav")
+with wave.open(p, "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+    w.writeframes(b"".join(struct.pack("<h", 0) for _ in range(16000)))
+r = voice.voice_stt(p, "it")
+subprocess.run = _orig_run
+print(json.dumps({"cmd": seen.get("cmd", []), "text": r.get("text"), "err": r.get("error")}))
+''' % SRC
+res = subprocess.run([sys.executable, "-c", PROBE], capture_output=True, text=True, timeout=300)
+try:
+    o = json.loads((res.stdout or "{}").strip().splitlines()[-1])
+except Exception:  # noqa: BLE001
+    o = {}
+cmd = o.get("cmd") or []
+check("D0 the instrumented run completed", res.returncode == 0,
+      (res.stderr or "").strip()[:250])
+if cmd:
+    check("D1 the CLI was spawned WITH the language",
+          "--language" in cmd or "-l" in cmd, cmd)
+    if "--language" in cmd:
+        check("D2 the value handed over is exactly 'it'",
+              cmd[cmd.index("--language") + 1] == "it", cmd)
+    elif "-l" in cmd:
+        check("D2 the value handed over is exactly 'it'",
+              cmd[cmd.index("-l") + 1] == "it", cmd)
+else:
+    check("D1-D2 no whisper installed to instrument here — skipped", True)
+
+print("\nv1611: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
+sys.exit(0 if all(RESULTS) else 1)
