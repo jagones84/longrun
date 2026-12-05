@@ -50,7 +50,10 @@ def src(*parts):
 UI = src("webui", "index.html")
 ORBIT = src("src", "longrun", "orbit", "web", "orbit.html")
 DRAG = src("webui", "assets", "dragsort.js")
-RULES = src(".trae", "rules", "project_rules.md")
+# 2026-12-05: `.trae/rules/` is GITIGNORED — empty when absent (worktree/clone).
+RULES = (src(".trae", "rules", "project_rules.md")
+         if os.path.isfile(os.path.join(REPO, ".trae", "rules", "project_rules.md"))
+         else "")
 
 # ---- A. LH rail ---------------------------------------------------------------
 check("A1 the rail is a named block (rail-head / rail-tools / rail-list)",
@@ -99,19 +102,24 @@ check("B6 _whyOf falls back to the loaded graph for slim live nodes",
 # 2026-11-28: the doc wraps prose across lines, so phrase pins are checked on a
 # whitespace-normalised copy — a reflow must never red a CONCEPT pin.
 _RULESN = " ".join(RULES.split())
-check("C1 gap analysis is a MANDATORY rule",
+# 2026-12-05: the rules doc is GITIGNORED — its content pins can only hold in the
+# operator's own checkout; skipped (not failed) where the file is absent.
+if not _RULESN:
+    print("SKIP C1/C2: .trae/rules/project_rules.md is gitignored and absent here")
+else:
+    check("C1 gap analysis is a MANDATORY rule",
       # 2026-11-05: the operator rewrote the rules doc (it is gitignored, so only the
       # live file matters) — the section reads "Golden rule — gap analysis before any
       # implementation (MANDATORY)". The pin asserts the CONCEPT, not the old wording.
       "gap analysis before any implementation" in _RULESN
       and "(MANDATORY)" in _RULESN
       and "ALREADY done / PARTIAL / genuinely MISSING" in _RULESN)
-check("C2 branch policy: Experimental works, master is the backup",
-      # 2026-11-28: the current sentence is "Never merge/FF into it unless the
-      # operator explicitly asks" (the doc reworded the verb).
-      "`Experimental-Refactor` is the working branch" in _RULESN
-      and "`master` is the BACKUP branch" in _RULESN
-      and "Never merge/FF into it" in _RULESN)
+    check("C2 branch policy: Experimental works, master is the backup",
+          # 2026-11-28: the current sentence is "Never merge/FF into it unless the
+          # operator explicitly asks" (the doc reworded the verb).
+          "`Experimental-Refactor` is the working branch" in _RULESN
+          and "`master` is the BACKUP branch" in _RULESN
+          and "Never merge/FF into it" in _RULESN)
 
 # ---- D. interactive descendants own their click -------------------------------
 check("D1 DragSort ignores pointerdown on a button/link inside a drag handle",

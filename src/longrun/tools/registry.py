@@ -1948,6 +1948,12 @@ _SUBTOOL_GUIDANCE = {
                    "cite the ids you used."),
     "web.fetch": ("Fetch `url`, or up to 5 `urls` in ONE call, and return readable "
                   "text; optional `max_bytes` (default 16384)."),
+    "web.deep_search": ("Public-internet research in rounds: `search` runs one query and "
+                        "returns hits with stable [wN] ids; `fetch` downloads pages. "
+                        "`queries` (2–4) run in parallel in ONE call; optional "
+                        "`max_results`, `max_total`, `days`, `include_domains`/" 
+                        "`exclude_domains`, `depth` (shallow/medium/deep) and "
+                        "`max_rounds`. Cite the [wN] ids you used."),
     "diff.files": "Compare two files and return a unified diff; `a` and `b` are paths, optional `context` lines.",
     "diff.text": "Compare two strings and return a unified diff; `text_a` and `text_b` are required, optional `context` lines.",
     "process.list": "List running processes with pid, RSS and cmdline; optional `match` substring and `limit`.",

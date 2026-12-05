@@ -83,9 +83,11 @@ check("C2 the auto mode explains itself on hover",
       # v656 (operator: the Research panel wasted a line): the mode switch rides
       # the topic row and its label shrank to the object it names — the full
       # explanation stays in the title, which is what this check is really about.
+      # 2026-12-05: the tooltip names the deep-search model and the per-depth rounds
+      # (the research LLM wording is gone from the surface).
       "<span>auto</span>" in HTML
       and "search + fetch + summarise + import (uses the research LLM)" not in HTML
-      and "search + fetch + summarise + import, using the research LLM" in HTML)
+      and "search + fetch + summarise + import, using the deep-search model" in HTML)
 check("C3 the bold-text label is a label, the explanation a tooltip",
       "<span>Bolder text</span>" in HTML
       and "heavier weights on messages, labels and headings" not in HTML)

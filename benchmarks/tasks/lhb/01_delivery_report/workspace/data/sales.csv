@@ -1,0 +1,9 @@
+order_id,month,region,product,units,unit_price
+1,2026-01,North,widget,10,2.50
+2,2026-01,South,gizmo,4,5.00
+3,2026-02,North,widget,6,2.50
+4,2026-02,,gizmo,2,5.00
+5,2026-02,South,doohickey,1,9.99
+5,2026-02,South,doohickey,2,9.99
+6,2026-03,North,gadget,3,
+7,2026-03,North,gadget,1,4.00

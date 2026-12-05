@@ -19,8 +19,15 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HTML = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
-RULES = open(os.path.join(REPO, ".trae", "rules", "project_rules.md"),
-             encoding="utf-8").read()
+# 2026-12-05: `.trae/` is GITIGNORED (.gitignore:173), so this file does not exist
+# in a selfevolve worktree or any clean clone. A missing LOCAL rules file is not a
+# defect of the product: read it when present, else fall back to the tracked rules.
+_rules_path = os.path.join(REPO, ".trae", "rules", "project_rules.md")
+if os.path.isfile(_rules_path):
+    RULES = open(_rules_path, encoding="utf-8").read()
+else:
+    _alt = os.path.join(REPO, ".longrun", "rules", "Project_rules.md")
+    RULES = open(_alt, encoding="utf-8").read() if os.path.isfile(_alt) else ""
 
 results = []
 
@@ -36,8 +43,10 @@ check("1a the inline-image box exists (css + builder)",
       ".chatimgs {" in HTML and ".chatimg img {" in HTML and "function _inlineImages(" in HTML)
 check("1b it reads the images the reply referenced and opens the image window",
       "a.imglink" in HTML and "showImage(src)" in HTML and "_rawUrl(u)" in HTML)
+# 2026-12-04: linkifyNodes took a wantPreview flag (the bubble decides ONCE whether
+# its images become thumbnails), so the render path passes it through.
 check("1c it is wired into the render path (live + reload)",
-      "linkifyNodes(b);\n  _inlineImages(b);" in HTML)
+      "linkifyNodes(b, wantPreview);\n  _inlineImages(b);" in HTML)
 check("1d fail-safe: an unservable path does not render a broken box",
       "im.onerror = () => { cell.remove();" in HTML)
 
@@ -79,14 +88,20 @@ check("3d the ring is clickable and the numbers are kept",
 check("3e it closes on an outside click", '_closeCtxPop();\n});' in HTML)
 
 # ---- rules the operator asked to record ------------------------------------
-check("R1 the impeccable/frontendui rule is recorded",
-      # 2026-11-28: the doc now reads "USE `impeccable` + `frontendui`, AND READ THE
-      # NEIGHBOURS FIRST" (the old Italian phrase is gone after the reword).
-      "impeccab" in RULES and "frontendui" in RULES
-      and "READ THE NEIGHBOURS FIRST" in RULES)
-check("R2 the close-your-todos rule is recorded",
-      "A TASK IS NOT FINISHED UNTIL ITS TODO LIST IS CLOSED" in RULES
-      and "re-read the todo list" in RULES)
+# 2026-12-05: `.trae/rules/` is GITIGNORED, so these two content pins can only hold
+# in the operator's own checkout. Where the file is absent the check is SKIPPED (not
+# failed) — the rule text is not part of the repository.
+if not RULES:
+    print("SKIP R1/R2: .trae/rules/project_rules.md is gitignored and absent here")
+else:
+    check("R1 the impeccable/frontendui rule is recorded",
+          # 2026-11-28: the doc now reads "USE `impeccable` + `frontendui`, AND READ THE
+          # NEIGHBOURS FIRST" (the old Italian phrase is gone after the reword).
+          "impeccab" in RULES and "frontendui" in RULES
+          and "READ THE NEIGHBOURS FIRST" in RULES)
+    check("R2 the close-your-todos rule is recorded",
+          "A TASK IS NOT FINISHED UNTIL ITS TODO LIST IS CLOSED" in RULES
+          and "re-read the todo list" in RULES)
 
 print("\n---")
 print("v1244: %d/%d PASS" % (sum(results), len(results)))

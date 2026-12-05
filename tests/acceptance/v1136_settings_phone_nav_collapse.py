@@ -114,10 +114,15 @@ check("C3 the desktop nav keeps its own padding, in the desktop block",
 # --- D: the live twin and the file's braces --------------------------------
 probe_path = os.path.join(REPO, ".agent", "tools", "perf", "permissions_page_probe.mjs")
 probe = open(probe_path, encoding="utf-8").read() if os.path.exists(probe_path) else ""
-check("D1 the live probe measures the same contract at 390px",
-      all(k in probe for k in ("D1 the phone nav is only as tall as its picker",
-                               "D2 #swMain starts right under the picker",
-                               "D3 the phone nav carries no desktop right border")))
+# 2026-12-05: `.agent/` is the maintainer's GITIGNORED working memory — the probe
+# does not exist in a worktree/clean clone, and its absence is not a product defect.
+if probe:
+    check("D1 the live probe measures the same contract at 390px",
+          all(k in probe for k in ("D1 the phone nav is only as tall as its picker",
+                                   "D2 #swMain starts right under the picker",
+                                   "D3 the phone nav carries no desktop right border")))
+else:
+    print("SKIP D1: .agent/tools/perf probe is gitignored and absent here")
 check("D2 every media block this fix added is brace-closed",
       len(re.findall(r"@media \(min-width: 641px\)", page))
       == len(blocks(page, "@media (min-width: 641px)"))
