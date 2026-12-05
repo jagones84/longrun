@@ -1812,11 +1812,32 @@ def _invalid_action_note(act, answer=""):
 # turn ended (goal_reached, 0 open steps) with the model having promised work it
 # never did. Match the verb at ANY sentence/line start too, allowing a short lead-in
 # ("Da ora procedo", "Adesso analizzo", "Then I'll …").
+# 2026-12-05 (operator, screenshots): measured against the announcements that got past
+# this guard, SIX of nine missed. The list carried verbs of EXECUTION (eseguo, lancio,
+# installo) but almost none of READING/CORRECTING — the words a coding turn actually
+# starts with. "La corsa e' questa, ed e' precisa. Guardo il punto esatto e la chiudo."
+# closed as `work complete · 14 rounds` with ZERO tools run: the report the operator
+# filed. Added guardo, leggo, vedo, applico, sistemo, correggo, apro, scrivo, modifico,
+# aggiungo, tolgo, testo, compilo, riavvio, prendo, faccio, vediamo, andiamo, rileggo,
+# riscrivo, esamino, ispeziono, sostituisco, plus reading/checking/fixing/applying.
+#
+# Still a HEURISTIC on purpose: a lexical list cannot hold every verb, and "any
+# first-person word" would fire on legitimate short answers ("Si.", "No: non l'ho
+# provata"). The costs are asymmetric — a FALSE POSITIVE is one extra nudge in a turn
+# that was ending anyway, a FALSE NEGATIVE is the harness declaring done on a promise.
 _PROMISE_VERBS = (
     r"carico|procedo|eseguo|lancio|creo|installo|avvio|aggiorno|"
     r"verifico|controllo|continuo|cerco|consulto|analizzo|recupero|"
     r"preparo|inizio|comincio|elaboro|determino|sintetizzo|organizzo|"
-    r"accedo|scarico|i'?ll|i will|i'?m going to|let me|loading|running")
+    r"accedo|scarico|guardo|leggo|vedo|applico|sistemo|correggo|apro|"
+    r"scrivo|modifico|aggiungo|tolgo|testo|compilo|riavvio|prendo|faccio|"
+    r"vediamo|andiamo|rileggo|riscrivo|esamino|ispeziono|sostituisco|"
+    r"espando|estendo|implemento|inserisco|rimuovo|elimino|pulisco|"
+    r"costruisco|genero|migro|rifattorizzo|integro|committo|mergio|pusho|"
+    r"stabilisco|rendo|riprovo|ritesto|riverifico|indago|traccio|"
+    r"i'?ll|i will|i'?m going to|let me|loading|running|"
+    r"reading|checking|looking|fixing|applying|inspecting"
+)
 _PROMISE_RE = re.compile(
     r"(?:^|\n|[.!?]\s+)\s*(?:\*\*)?"
     r"(?:da ora|adesso|ora|poi|quindi|dopo|subito|allora|"
