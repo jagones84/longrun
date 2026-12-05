@@ -7,6 +7,17 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **A turn that ends on prose plus its call keeps the PROSE, not the harness note (v1616).** The reply
+  selection classifies a message that carries a tool call as machine text (`agent._looks_like_json_action`),
+  so when the model's last message was a real RESULT with its call appended — measured 2026-12-05, session
+  `architect`: "Falso allarme … **Nessuna regressione** …" followed by
+  `{"action":"tool","tool":"selfevolve.review",…}` — the reply was replaced by the synthetic "The turn ended
+  before a final answer: the last message was still an action (…)" and the operator LOST the result the model
+  had actually written. `agent._answer_from_reply` now keeps the prose that precedes a trailing call (closed
+  or unclosed, i.e. the model was cut off mid-emission) as the turn's reply; a message that is NOTHING but a
+  call has no prose to keep and still shows the note. The call-opening pattern the classifier and the reply
+  selection share is ONE module constant (`_TAIL_CALL_RE`), so they can never disagree on what a call looks
+  like. `v1616_reply_keeps_prose_before_call` 19/19.
 - **A restart can no longer guillotine ANOTHER session's turn (v1610).** `harness.restart` and the
   Telegram `/restart` used to `os._exit(0)` at once, killing every running turn in every session — on
   2026-12-04 a parallel `telegram` merge-restart cut the architect's in-flight turn three times
