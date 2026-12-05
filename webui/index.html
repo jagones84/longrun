@@ -16108,7 +16108,10 @@ function planContinuing(d) {
 const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no progress",
                      budget: "⏱ budget exhausted", blocked: "✕ blocked",
                      user_stop: "⏹ stopped by you", step_budget: "⏱ step budget",
-                     open_todos: "⏸ stopped with open steps" };
+                     open_todos: "⏸ stopped with open steps",
+                     /* 2026-12-05: the independent verifier read the final message
+                        and found the work unfinished — never shown as "complete". */
+                     incomplete: "⚠ incomplete (verifier)" };
 function stopLabel(reason) {
   if (reason === "goal_reached" && !goalVisible()) return "✓ work complete";
   return STOP_LABEL[reason] || reason;
