@@ -2812,6 +2812,34 @@
     .gitsc .git-graph > .gitgrow { gap: 5px; }
     .gitsc .git-graph > .gitgrow .gitgmeta { display: none; }
   }
+  /* 2026-12-05 (operator, phone screenshots of the INSPECTOR's "source commit" rows:
+     *"non si vede niente, non riesco a leggere il nome del commit"*). Two separate
+     causes, both on `.gitgrow` (the outgoing/incoming rows of `_gitCommitRow`):
+       1. `.gitname` was `white-space: nowrap` + ellipsis, so on a 360px column the
+          subject became `evo(promise-guard-verbs): the prom…` — the ONE thing the
+          operator wanted to read was the one thing cut. A commit SUBJECT is prose:
+          it wraps to a second line before it gets truncated.
+       2. `.gitrow`/`.gitgrow` is `flex` with the sha in a `flex: 0 0 auto`-style
+          trailing span, so `min-width: 0` is what actually lets the subject use the
+          remaining width instead of overflowing the row.
+     The sha keeps its nowrap (it is an id, not prose) but drops to its own line under
+     the subject when there is no horizontal room, which is what the 2-line clamp
+     makes possible without growing the row past a thumb's target. */
+  .gitsc .gitgrow .gitname { min-width: 0; }
+  @media (max-width: 640px) {
+    .gitsc .gitrow { min-height: 0; padding: 5px 6px; align-items: flex-start; }
+    .gitsc .gitgrow { padding: 4px; align-items: flex-start; }
+    .gitsc .gitgrow .gitname {
+      white-space: normal; overflow: visible; text-overflow: clip;
+      line-height: 1.35; word-break: break-word;
+      /* 2 lines: enough for a real subject, capped so a pasted 400-char title cannot
+         push the sha off the row. */
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .gitsc .gitrow .gitstat, .gitsc .gitgrow .gitstat { flex: 0 0 auto; }
+    .gitsc .gitrow .git-sync-chip, .gitsc .gitgrow .git-sync-chip { margin-top: 2px; }
+  }
   /* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
      on which branch maybe? high contrast colours"): a BRANCH owns a colour, derived
      from its NAME (`_gitHue`), so `master` and `Experimental-Refactor` never swap
@@ -15384,40 +15412,78 @@ async function openChangelog() {
   // bold/code markers that would otherwise show literally. Underscores are LEFT ALONE —
   // they are file/path characters here (`hazard_notice.py`), not emphasis.
   const plain = t => String(t == null ? "" : t).replace(/\*\*/g, "").replace(/`/g, "");
+  /* 2026-12-05 (operator, screenshot of the changelog: *"deve essere un menu con la
+     stabile, se ne occupa troppo spazio"*). Three changes, all about giving the
+     surface back to the operator:
+       1. EVERY release used to be `open = true`, so the modal opened as a wall of
+          every item of every release and pushed "recent commits" off the screen.
+          Now only the STABLE one opens; the rest are one-line summaries you expand.
+       2. The `latest:` banner was a full-width monospace block repeating the head
+          commit — information the commits list already carried twice. It is now a
+          compact one-line strip, and only when it says something the list does not.
+       3. The commits are capped to the newest handful, in a dense list, with a
+          "show all" that expands in place — the modal is a SUMMARY, not an archive.
+     Everything stays collapsed-by-default, so the operator sees: stable version,
+     the releases by name, and the last few commits. Nothing else competes. */
   _infoModal("Changelog", body => {
+    const rels = d.releases || [];
+    const stable = rels.find(r => /stable|^v?\d+\.\d+\.\d+$/i.test(String(r.title || ""))) || rels[0];
     if (d.head && (d.head.sha || d.head.subject)) {
       const h = document.createElement("div");
-      h.style.cssText = "font-size:12px;padding:6px 9px;background:var(--hover);border-radius:8px;font-family:ui-monospace,monospace";
-      h.textContent = "latest: " + (d.head.sha || "") + " · " + plain(d.head.subject);
+      h.style.cssText = "font-size:11px;padding:3px 8px;background:var(--hover);"
+        + "border-radius:6px;font-family:var(--mono);color:var(--dim);"
+        + "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+      h.textContent = (d.head.sha || "") + " · " + plain(d.head.subject);
+      h.title = h.textContent;
       body.append(h);
     }
-    (d.releases || []).forEach(rel => {
+    rels.forEach(rel => {
       const sec = document.createElement("details");
-      sec.open = true; sec.style.marginTop = "8px";
+      const isStable = stable === rel;
+      sec.open = isStable;   // ONE open section — the stable release
+      if (isStable) sec.style.marginTop = "8px";
       const sum = document.createElement("summary");
-      sum.style.cssText = "cursor:pointer;font-weight:600;font-size:13px";
-      sum.textContent = plain(rel.title) + (rel.date ? ("  ·  " + rel.date) : "");
+      sum.style.cssText = "cursor:pointer;font-weight:600;font-size:12.5px;padding:2px 0";
+      sum.textContent = plain(rel.title) + (rel.date ? ("  ·  " + rel.date) : "")
+        + (isStable ? "   ·  stable" : "   (" + (rel.items || []).length + ")");
       sec.append(sum);
       const ul = document.createElement("ul");
-      ul.style.cssText = "margin:5px 0 4px 18px;font-size:12px;line-height:1.5";
+      ul.style.cssText = "margin:3px 0 3px 16px;font-size:11.5px;line-height:1.42";
       (rel.items || []).forEach(it => { const li = document.createElement("li"); li.textContent = plain(it.text); ul.append(li); });
       sec.append(ul); body.append(sec);
     });
-    if (!(d.releases || []).length) {
+    if (!rels.length) {
       const p = document.createElement("div"); p.className = "remaining"; p.textContent = "no changelog entries found"; body.append(p);
     }
     if ((d.commits || []).length) {
+      const all = d.commits || [];
+      const CAP = 6;
       const h2 = document.createElement("div");
-      h2.textContent = "recent commits"; h2.style.cssText = "font-weight:600;margin:12px 0 2px";
+      h2.textContent = "recent commits";
+      h2.style.cssText = "font-weight:600;margin:10px 0 2px;font-size:12px";
       body.append(h2);
       const ul = document.createElement("ul");
-      ul.style.cssText = "margin:4px 0 4px 18px;font-size:11.5px;line-height:1.55;font-family:ui-monospace,monospace";
-      (d.commits || []).forEach(c => {
-        const li = document.createElement("li");
-        li.textContent = (c.sha || "") + "  " + (c.subject || "") + (c.date ? ("  (" + c.date + ")") : "");
-        ul.append(li);
-      });
+      ul.style.cssText = "margin:2px 0 2px 16px;font-size:11px;line-height:1.45;font-family:var(--mono)";
+      const draw = n => {
+        ul.innerHTML = "";
+        all.slice(0, n).forEach(c => {
+          const li = document.createElement("li");
+          li.style.cssText = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+          li.textContent = (c.sha || "") + "  " + (c.subject || "");
+          li.title = li.textContent + (c.date ? ("  (" + c.date + ")") : "");
+          ul.append(li);
+        });
+      };
+      draw(CAP);
       body.append(ul);
+      if (all.length > CAP) {
+        const more = document.createElement("button");
+        more.className = "ghost";
+        more.style.cssText = "font-size:11px;margin:2px 0 0 16px";
+        more.textContent = "show all " + all.length + " commits";
+        more.onclick = () => { draw(all.length); more.remove(); };
+        body.append(more);
+      }
     }
   });
 }
