@@ -2655,6 +2655,10 @@
   .gitsc .gitrepo-tag { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em;
     color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px;
     flex: 0 0 auto; white-space: nowrap; }
+  /* The `*` of a nested repository: one character, no border box, so it costs the
+     name almost nothing (it replaces the `NESTED` chip that ate it). 2026-12-05. */
+  .gitsc .gitrepo-ast { border: 0; padding: 0 1px; font-size: 11px; line-height: 1;
+    color: var(--acc); letter-spacing: 0; }
   .gitsc .gitrepo-br { font-family: var(--mono); font-size: 11px; color: var(--dim);
     overflow-wrap: anywhere; white-space: normal; min-width: 0; }
   .gitsc .gitrepo-n { flex: 0 0 auto; }
@@ -2778,6 +2782,11 @@
     color: var(--dim); }
   .gitsc .gitmsel-ai { color: var(--acc); border-color: var(--acc); }
   .gitsc .gitmsel-ai.busy { opacity: 1; }
+  /* The opened commit's own line: WHEN it was made (absolute + relative) and who made
+     it. It reads as a fact, not as a second list header, so it drops the uppercase.
+     2026-12-05 (operator: "dove sta la data del commit"). */
+  .gitsc .gitcwhen { text-transform: none; letter-spacing: 0; color: var(--txt);
+    font-family: var(--mono); font-size: 10.5px; white-space: normal; }
   .gitsc .gitbusyring { display: inline-block; width: 10px; height: 10px; box-sizing: border-box;
     border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--acc);
     animation: sfspin .7s linear infinite; vertical-align: -1px; }
@@ -2884,6 +2893,12 @@
        same two rules apply or the fix would exist in one of two twin surfaces. */
     .gitsc .git-tag .gitref { flex: 0 1 auto; min-width: 0; max-width: 44vw; }
     .gitsc .git-tag .gitgsub { flex: 1 1 25%; min-width: 30%; }
+    /* 2026-12-05 (operator: "leggo un c*** dove sta la data del commit … cliccandoci
+       sopra al commit deve esserci scritto la data"): the sha·date column hides below
+       640px, so the commit the operator OPENED (`.sel`) may wrap onto a second line and
+       KEEP its date + author — a tap is not a hover. */
+    .gitsc .git-graph > .gitgrow.sel { flex-wrap: wrap; row-gap: 1px; }
+    .gitsc .git-graph > .gitgrow.sel .gitgmeta { display: inline; flex: 0 0 auto; }
   }
   /* 2026-12-05 (operator, phone screenshots of the INSPECTOR's "source commit" rows:
      *"non si vede niente, non riesco a leggere il nome del commit"*). Two separate
@@ -26068,7 +26083,12 @@ function _gitRepoRowHtml(r, child) {
     + '" title="' + _attr(r.path) + ' — click to inspect only this repository">'
     + '<span class="gitrepo-name">' + esc(r.name) + "</span>"
     + (r.worktree ? '<span class="gitrepo-tag" title="a linked git worktree — its branch cannot be checked out in the main tree, so this row shows THAT tree">worktree</span>'
-      : (r.nested ? '<span class="gitrepo-tag">nested</span>' : ""))
+    // 2026-12-05 (operator, phone screenshot: "quel nested … non mi fa leggere il
+    // testo della repository"): the tag sat INLINE and never shrank, so it took the
+    // width the NAME needed — `longrun` rendered as `M…`. The operator's own remedy:
+    // "mettilo altrove piccolino … oppure mettici l'asterisco". NESTED is now one
+    // `*`, with the whole sentence in its `title` (hover / long-press away).
+      : (r.nested ? '<span class="gitrepo-tag gitrepo-ast" title="nested — a git repository inside this workspace, not the workspace root" aria-label="nested repository">*</span>' : ""))
     + '<span class="u-f1"></span>'
     + '<span class="gitrepo-br">' + esc(r.branch || "—") + "</span>"
     + (ab ? '<span class="gitrepo-ab">' + ab + "</span>" : "")
@@ -26536,7 +26556,19 @@ function _gitCommitFilesHtml(repo) {
   const sha = GIT_STATE.sha;
   if (!sha) return "";
   const files = GIT_STATE.files || [];
-  let html = '<div class="gitcfiles"><div class="git-cap">files · ' + files.length + "</div>";
+  // 2026-12-05 (operator: "leggo un c*** dov'è la data del commit … come faccio a
+  // sapere quando un commit è stato fatto … cliccandoci sopra al commit deve esserci
+  // scritto la data"): clicking a commit opens THIS block, so this block is where the
+  // when (and the who) belong — the hover card is a dwell on a mouse and a 220ms hold
+  // on a finger, neither of which is a click. `bySha` is the server's own record.
+  const rec = (GIT_STATE.bySha || {})[sha] || {};
+  const whenAbs = _gitAbs(rec.date) || "";
+  const whenRel = _gitRel(rec.date) || "";
+  const cwhen = '<div class="git-cap gitcwhen">' + esc(String(rec.short || sha).slice(0, 7))
+    + (whenAbs ? ' · committed ' + esc(whenAbs) : ' · the server reported no date for this commit')
+    + (whenRel ? ' (' + esc(whenRel) + ')' : '')
+    + (rec.author ? ' · ' + esc(rec.author) : '') + "</div>";
+  let html = '<div class="gitcfiles">' + cwhen + '<div class="git-cap">files · ' + files.length + "</div>";
   html += files.length ? files.map(f => {
     const p2 = String(f.path || ""), i2 = p2.lastIndexOf("/");
     return '<div class="gitrow" data-repo="' + _attr(repo || _gitRepo()) + '">'
