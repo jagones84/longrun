@@ -212,7 +212,7 @@ def mask_quotations(text):
     return "".join(parts)
 
 
-def _iter_json_objects(text):
+def iter_json_objects(text):
     """Every balanced top-level JSON object/array found in `text`, in order.
 
     Models frequently wrap their action JSON in prose ("Here is the plan. {..} Now
@@ -551,7 +551,7 @@ def extract_json(text):
         return json.loads(text)
     except Exception:
         pass
-    objs = _iter_json_objects(text)
+    objs = iter_json_objects(text)
     return objs[0] if objs else None
 
 
@@ -573,7 +573,7 @@ def markup_text(text):
     t = str(text or "")
     if not t or not is_tool_markup(t):
         return ""
-    for obj in _iter_json_objects(t):
+    for obj in iter_json_objects(t):
         if not isinstance(obj, dict):
             continue
         found = _written_in(obj)

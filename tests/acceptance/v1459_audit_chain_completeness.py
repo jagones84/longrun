@@ -64,7 +64,7 @@ def _forge(row, prev):
     row = dict(row)
     row.pop("h", None)          # verify hashes the row WITHOUT `h` — mirror it
     row["prev"] = prev
-    payload = stores._bounded_json(row)
+    payload = stores.bounded_json(row)
     h = stores._row_hash(prev, payload)
     if payload.endswith("}"):
         return payload[:-1] + ("," if len(payload) > 2 else "") + '"h":"%s"}' % h

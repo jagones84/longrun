@@ -12,8 +12,8 @@ Longrun analogue in the ✨ generate surface: `gen/generate._user_message` built
 model's CONTEXT with `json.dumps(ctx)[:MAX_CONTEXT_CHARS]` — a raw slice. When a
 config grows past 6000 chars (the gatherer already clips leaves, but a wide object
 can exceed it) the model received invalid JSON. It now uses the project's
-`stores._bounded_json`, which keeps ONE valid, bounded JSON object (it shortens
-leaves, never slices the text; `stores.py:_bounded_json`).
+`stores.bounded_json`, which keeps ONE valid, bounded JSON object (it shortens
+leaves, never slices the text; `stores.py:bounded_json`).
 
   A  a big context is VALID JSON the model can read
   B  the OLD raw slice would have been BROKEN (the defect is real)

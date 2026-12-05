@@ -396,12 +396,12 @@ def _user_message(surface, ctx, current, hint):
     # v1389 (arXiv:2610.36114, §S1): a serialized payload sliced at a fixed length
     # is BROKEN JSON the model cannot read — a late field vanishes whole while an
     # early one always survives, and `json.loads` rejects the cut text. `stores.
-    # _bounded_json` is the project's answer to this exact defect: it keeps ONE
+    # bounded_json` is the project's answer to this exact defect: it keeps ONE
     # valid, bounded JSON object (it shortens leaves, never slices the serialized
     # text), so the model always receives parseable context.
-    from longrun.memory.stores import _bounded_json
+    from longrun.memory.stores import bounded_json
     parts = ["CONTEXT (the real state of this surface — do not contradict it):",
-             _bounded_json(ctx, MAX_CONTEXT_CHARS)]
+             bounded_json(ctx, MAX_CONTEXT_CHARS)]
     cur = (current or "").strip()
     parts.append("\nCURRENT CONTENT OF THE FIELD:\n" + (cur[:4000] if cur
                                                         else "(empty)"))

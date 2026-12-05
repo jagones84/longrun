@@ -4093,8 +4093,8 @@ def automate(section, instruction, context=None, session=None, model=None, max_s
                            ensure_ascii=False, default=str)[:AUTOMATE_SNAPSHOT_MAX_CHARS]
     # `ctx_json` is embedded in the model's instruction below, so it must stay VALID
     # JSON: a raw slice would hand the model a broken object (arXiv:2610.36114).
-    from longrun.memory.stores import _bounded_json
-    ctx_json = _bounded_json(context or {}, 2000)
+    from longrun.memory.stores import bounded_json
+    ctx_json = bounded_json(context or {}, 2000)
 
     full_goal = (
         "[ARCHITECT STATELESS AUTOMATION — SECTION: %s]\n"

@@ -2977,8 +2977,8 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
                                                 error=res.get("error"), subagent_id=sid)
             except Exception:  # noqa: BLE001
                 pass
-        from longrun.memory.stores import _bounded_json
-        out = summary or _bounded_json(res, 1500)
+        from longrun.memory.stores import bounded_json
+        out = summary or bounded_json(res, 1500)
         if ok:
             # The caller only ever receives this length-capped digest. Record the
             # child's durable record so the close-out read-back can name the SOURCE.
