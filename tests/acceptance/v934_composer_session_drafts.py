@@ -93,7 +93,7 @@ check("D1 every place that empties the composer clears its draft",
       # sent-from-box path clears the id the message is typed in (`turnSession`) and
       # `/reset` clears the session it resets (`S`). One definition + eight calls;
       # a new path that empties the box without clearing its draft still fails here.
-      # v1604 adds the EIGHTH: `/preview on|off` empties the box and answers locally,
+      # v1655 adds the EIGHTH: `/preview on|off` empties the box and answers locally,
       # so it is another exit that must clear the draft like every other.
       UI.count("_draftClear(") == 9
       and "_draftClear(turnSession)" in UI and "_draftClear(S)" in UI,

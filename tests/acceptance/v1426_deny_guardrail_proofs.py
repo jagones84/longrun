@@ -61,7 +61,7 @@ for want in ("v987_deny_root_delete_and_proc_environ",   # mkfs/dd/fork-bomb/tok
              "v1131_env_denied_by_name",                 # the shell .env rule
              "v1246_fs_door_deny_single_truth",          # fs.read .env
              "v1383_fs_write_deny",                      # fs.write .env
-             "v1070_trace_store_deny",                   # the data/ store (fs verbs)
+             "v1648_trace_store_deny",                   # the data/ store (fs verbs)
              "v1071_trace_store_shell_deny"):            # the sealed-judge reader
     check("B a rule is proven by %s" % want, want in USED, USED)
 

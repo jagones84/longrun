@@ -27,7 +27,7 @@ def main():
         "- _consume_stop(): uno stop deliberato non riprende nulla\n\n"
         "Quindi il messaggio va solo a chi era in RAM durante il run. Non e' rotto.\n\n"
         "## Cosa faccio ora, senza chiedere\n\n"
-        "Aggiungo il test che manca: v1632 pinna che il restart scriva il ticket "
+        "Aggiungo il test che manca: v1664 pinna che il restart scriva il ticket "
         "per UNA sola sessione e che recover rispetti il cap. Il comportamento e' "
         "corretto ma non protetto."
     )
@@ -38,7 +38,7 @@ def main():
     # The tail is what decides: same long body, a REAL closing line.
     real_tail = screenshot_reply.replace(
         "## Cosa faccio ora, senza chiedere\n\n"
-        "Aggiungo il test che manca: v1632 pinna che il restart scriva il ticket "
+        "Aggiungo il test che manca: v1664 pinna che il restart scriva il ticket "
         "per UNA sola sessione e che recover rispetti il cap. Il comportamento e' "
         "corretto ma non protetto.",
         "## Verificato\n\n"

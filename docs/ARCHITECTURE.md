@@ -186,7 +186,7 @@ hierarchy the operator asked for: the operator's OWN message outranks the plan
 silently closed, and a plan can be re-written or `superseded` with a reason), and
 a `[Harness restart]` continuation is **not** a pivot (`inflight.is_resume_text`),
 because it is the same task resuming and must not inherit the stale-plan
-exception. Locked by `v1008`.
+exception. Locked by `v1641`.
 
 **A run survives a restart, and its audit row says so** (2026-11-16). Operator: *"i want runs
 survive restart — it's a tech spec prerequisite"*. The `runs` row belongs to the process that

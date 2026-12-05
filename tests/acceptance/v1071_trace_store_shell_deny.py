@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v1071 — the trace-store deny covers the SHELL spelling too.
 
-v1070 denied the run/transcript/event/held-out store through the `fs.*` verbs; a
+v1648 denied the run/transcript/event/held-out store through the `fs.*` verbs; a
 shell-capable agent could still reach it with `rm`, a redirect, `tee` or a reader —
 and "agents decompose operations across tool calls" to evade a monitor
 (arXiv:2609.30217, stored S-2026-11-18-018), so the store must be denied in the
