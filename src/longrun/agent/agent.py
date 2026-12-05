@@ -2963,21 +2963,31 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
         model = _act.get("model") or _args.get("model") or None
         # JAG-451: an optional named role brief (config/subagents.yaml).
         role = str(_act.get("role") or _args.get("role") or "").strip() or None
+        # 2026-12-06: the id exists BEFORE the call event, so the card the operator
+        # sees already names the child whose activity will nest under it; the same
+        # `on_event` is handed to `spawn`, which tags every child frame with this id
+        # and the parent session/turn — the live transcript can then paint the child.
+        sid = _sub.new_id()
         on_event("tool.call", session=sess["id"], tool="subagent",
                  args={"aim": goal, "max_steps": max_steps, "model": model,
-                       "role": role},
+                       "role": role, "subagent_id": sid},
                  inline=True)
         spawned = _sub.spawn(goal, parent_run_id=sess["id"], max_steps=max_steps,
                              model=model, depth=_sub.depth_of(sess["id"]) + 1,
-                             role=role, session=sess["id"]) or {}
-        sid = spawned.get("subagent_id")
-        if not sid:
+                             role=role, session=sess["id"], subagent_id=sid,
+                             on_event=on_event) or {}
+        if not spawned.get("subagent_id"):
             err = spawned.get("error") or "spawn failed"
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,
-                     backend="harness", exit_code=1, summary="subagent: " + str(err))
+                     backend="harness", exit_code=1,
+                     args={"aim": goal, "max_steps": max_steps, "subagent_id": sid},
+                     summary="subagent: " + str(err))
             persist_tool_card(sess, "subagent", False, error=str(err),
+                              args={"aim": goal, "max_steps": max_steps,
+                                    "subagent_id": sid},
                               backend="harness", node=node, after=after)
             return "subagent error: %s" % err
+        sid = spawned["subagent_id"]
         res = _sub.collect(sid, timeout=SUBAGENT_WAIT) or {}
         summary = str(res.get("summary") or "").strip()
         ok = bool(res.get("ok"))
@@ -2998,15 +3008,18 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
             # The caller only ever receives this length-capped digest. Record the
             # child's durable record so the close-out read-back can name the SOURCE.
             _record_delegated(state, "subagent", goal, sid, out[:4000])
+        rid = spawned.get("run_id")
         on_event("tool.result", session=sess["id"], tool="subagent", ok=ok,
                  exit_code=0 if ok else 1, backend="subagent",
-                 args={"aim": goal, "max_steps": max_steps, "subagent_id": sid},
+                 args={"aim": goal, "max_steps": max_steps, "subagent_id": sid,
+                       "run_id": rid},
                  output=out[:4000],
                  summary="subagent %s: %s" % (sid, "done" if ok else "error"))
-        # JAG-190: persist so the card survives a reload.
+        # JAG-190: persist so the card survives a reload. `run_id` lets the WebUI
+        # fetch the child's trace after a refresh and show its activity again.
         persist_tool_card(sess, "subagent", ok,
                           args={"aim": goal, "max_steps": max_steps,
-                                "subagent_id": sid},
+                                "subagent_id": sid, "run_id": rid},
                           result=out[:4000], exit_code=0 if ok else 1,
                           backend="subagent", node=node, after=after)
         if ok:

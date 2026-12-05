@@ -1153,6 +1153,40 @@
   .toolcard.ok .tc-ic { color: var(--dim); }
   .toolcard.err .tc-ic { color: var(--err); }
   .toolcard.err { border-left-color: var(--err); }
+  /* 2026-12-06 — a subagent card is the ANCHOR of a nested transcript: its child's
+     prose and grouped tool activity live under it, indented on the same dotted rail
+     (TRAE/GitLens anatomy). The card opens itself while the child works. */
+  .toolcard .tc-substat { flex: 0 0 auto; font-size: 9.5px; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--dim); border: 1px solid var(--line);
+    border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+  .toolcard .tc-substat.live { color: var(--acc); border-color: var(--acc); }
+  .toolcard .tc-substat.starting { color: var(--warn); border-color: var(--warn); }
+  .toolcard .tc-substat.done { color: var(--ok); border-color: var(--ok); }
+  .toolcard .tc-substat.err { color: var(--err); border-color: var(--err); }
+  .toolcard.subagent.expanded .toolcard-body { max-height: none; overflow: visible; resize: none; }
+  .subagent-kids { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 2px 6px;
+    padding-left: 10px; border-left: 1px dotted var(--rail-line); min-width: 0; }
+  .subagent-kids:empty { display: none; }
+  .subgroup { margin: 1px 0; }
+  .subgroup > summary { list-style: none; display: flex; align-items: center; gap: 6px;
+    min-height: 24px; cursor: pointer; font-size: 11.5px; color: var(--dim); }
+  .subgroup > summary::-webkit-details-marker, .subtrace > summary::-webkit-details-marker { display: none; }
+  .subgroup-chev { font-size: 9px; width: 9px; flex: 0 0 auto; transition: transform .12s; }
+  .subgroup[open] .subgroup-chev { transform: rotate(90deg); }
+  .subgroup-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .subgroup-b { display: flex; flex-direction: column; }
+  .subagent-kids .toolcard { padding-left: 10px; }
+  .subprose { font-size: 12px; color: var(--muted); line-height: 1.5; padding: 3px 0 3px 8px;
+    white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em; overflow: auto; }
+  .subprose.obs { color: var(--dim); font-size: 11px; }
+  .subprose.done { color: var(--ok); }
+  .subtrace { margin: 2px 0; }
+  .subtrace > summary { list-style: none; cursor: pointer; font-size: 11.5px; color: var(--dim);
+    min-height: 24px; display: flex; align-items: center; }
+  .subtrace-b { display: flex; flex-direction: column; gap: 1px; padding-left: 8px;
+    border-left: 1px dotted var(--rail-line); }
+  .subtrace-row { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 12px; }
+  .subtrace-row .tc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* 2026-11-22 (operator): *"i don't like edit read write … shall have a different
      format colour … adequate to THEME selected … maybe italic"* and, one round later,
      *"non voglio read edit tutto italico, solo il nome file — il Read no"*. The TOOL
@@ -4280,6 +4314,49 @@
   .cs-bgtail[hidden] { display: none; }
   .cs-bgfoot { display: flex; justify-content: flex-end; margin-top: 4px; }
   .cs-empty { color: var(--dim); font-size: 11.5px; }
+  /* 2026-12-06 — the compact TODO strip above the message box (TRAE's
+     "3/8 tasks Completed" row). One line of icons + count; the list is a DROPUP so
+     it never lifts the composer, and a row jumps to the task's chat block. */
+  #todoBar { display: flex; align-items: center; gap: 3px; min-height: 24px;
+    padding: 1px 2px 3px; border-bottom: 1px solid var(--line); position: relative; }
+  #todoBar[hidden] { display: none; }
+  .tb-main { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0;
+    height: 22px; padding: 0 4px; border: 0; background: none; color: var(--dim);
+    font: inherit; font-size: 11.5px; cursor: pointer; border-radius: 6px; text-align: left; }
+  .tb-main:hover { background: var(--hover); color: var(--txt); }
+  .tb-ic { display: inline-flex; flex: 0 0 auto; }
+  .tb-ic svg { width: 13px; height: 13px; fill: none; stroke: currentColor;
+    stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .tb-count { font-weight: 600; color: var(--txt); white-space: nowrap; }
+  .tb-cur { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; color: var(--muted); }
+  .tb-chev { flex: 0 0 auto; font-size: 10px; transition: transform .12s; }
+  #todoBar.open .tb-chev { transform: rotate(180deg); }
+  .tb-x { flex: 0 0 auto; border: 0; background: none; color: var(--dim); cursor: pointer;
+    font-size: 11px; padding: 2px 4px; }
+  .tb-x:hover { color: var(--txt); }
+  .tb-list { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px);
+    max-height: min(46vh, 320px); overflow: auto; padding: 6px; background: var(--menubg);
+    border: 1px solid var(--line-2); border-radius: 10px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .46); z-index: 71; }
+  .tb-list[hidden] { display: none; }
+  .tb-row { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 26px;
+    padding: 3px 6px; border: 0; border-radius: 6px; background: none; color: var(--txt);
+    font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; }
+  .tb-row:hover { background: var(--hover); }
+  .tb-st { flex: 0 0 15px; text-align: center; color: var(--dim); font-size: 12px;
+    font-weight: 700; }
+  .tb-row.done .tb-st { color: var(--ok); }
+  .tb-row.doing .tb-st { color: var(--warn); animation: thpulse 1.1s ease-in-out infinite; }
+  .tb-row.blocked .tb-st { color: var(--err); }
+  .tb-row.done .tb-lbl { color: var(--muted); text-decoration: line-through; }
+  .tb-lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  .tb-step { flex: 0 0 auto; font-family: ui-monospace, monospace; font-size: 9.5px;
+    color: var(--dim); }
+  @media (prefers-reduced-motion: reduce) { .tb-row.doing .tb-st { animation: none; } }
+  @media (max-width: 640px) { .tb-cur { display: none; } }
+  .tctree.tctree-flash > summary { outline: 2px solid var(--acc); outline-offset: 1px; }
   .cs-x { flex: 0 0 auto; border: 0; background: none; color: var(--dim); cursor: pointer;
     font-size: 12px; padding: 2px 4px; }
   .cs-x:hover { color: var(--txt); }
@@ -5260,6 +5337,25 @@
            renderers, same listeners) and puts it back when closed — there is no second copy
            of the Workspace or Plan panel. -->
       <div id="cmpSuper">
+        <!-- 2026-12-06 (operator, TRAE screenshot: *"see also the todo over msg box that
+             contains the checks only icons very useful to save spaces"*): the plan as ONE
+             compact line above the message box — count + current task + icons. The list
+             opens as a dropup, so it never lifts the composer; a row jumps to that task's
+             block in the chat. The full Plan panel keeps its own tasks icon below. -->
+        <div id="todoBar" hidden>
+          <button type="button" class="tb-main" id="todoBarToggle"
+                  aria-expanded="false" aria-controls="todoBarList"
+                  title="tasks — this session's plan and progress">
+            <span class="tb-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/><path d="m15.2 13.2 1.4 1.4 2.2-2.6"/></svg></span>
+            <span class="tb-count" id="todoBarCount"></span>
+            <span class="tb-cur" id="todoBarCur"></span>
+            <span class="tb-chev" aria-hidden="true">⌄</span>
+          </button>
+          <button type="button" class="tb-x" id="todoBarClose"
+                  aria-label="hide the task bar" title="hide the task bar">✕</button>
+          <div id="todoBarList" class="tb-list" role="region"
+               aria-label="this session's tasks" hidden></div>
+        </div>
         <div class="cs-tabs" role="group" aria-label="session status">
           <!-- ROUND 180 (operator, TRAE reference): ONE compact strip above the message box.
                Five icon toggles (tasks · files · queue · background shell · goal), the status
@@ -8189,10 +8285,211 @@ function _fillEditStat(card, path, er) {
     .catch(() => {})
     .finally(() => { delete slot.dataset.pending; });
 }
-function toolCard(tool, args) {
+/* ── nested subagent activity (2026-12-06) ───────────────────────────────────
+   Operator (TRAE screenshots): a subagent call is a nested, collapsible block that
+   shows WHAT the child is doing — prose/thoughts plus grouped activity lines such as
+   "Read 15 files · Searched files 5 times · Ran 1 command". Before this the child
+   published `tool.call`/`agent.thought` with only `run=<child>` and no session, so
+   the transcript dropped every frame and the parent saw one flat "Subagent" row.
+   The backend now tags each child frame with `subagent_id` and sends it through the
+   parent's emitter; this block paints it under the card that spawned the child. */
+const SUB_STATE = Object.create(null);   // subagent_id -> state
+const _SUB_LABEL = {
+  read: n => "Read " + n + " file" + (n === 1 ? "" : "s"),
+  search: n => "Searched files " + n + " time" + (n === 1 ? "" : "s"),
+  web: n => "Searched " + n + " web page" + (n === 1 ? "" : "s"),
+  open: n => "Opened " + n + " page" + (n === 1 ? "" : "s"),
+  cmd: n => "Ran " + n + " command" + (n === 1 ? "" : "s"),
+  edit: n => "Edited " + n + " file" + (n === 1 ? "" : "s"),
+  list: n => "Listed " + n + " folder" + (n === 1 ? "" : "s"),
+  delegate: n => "Delegated " + n + " task" + (n === 1 ? "" : "s"),
+  other: n => "Ran " + n + " step" + (n === 1 ? "" : "s")
+};
+function _subBind(card, sid, expand) {
+  if (!card || !sid) return null;
+  if (expand === undefined) expand = true;
+  const body = card.querySelector(".toolcard-body");
+  if (!body) return null;
+  let kids = body.querySelector(".subagent-kids");
+  if (!kids) {
+    kids = document.createElement("div");
+    kids.className = "subagent-kids";
+    const out = body.querySelector(".tc-out");
+    body.insertBefore(kids, out || null);
+  }
+  card.dataset.sub = sid;
+  card.classList.add("subagent");
+  if (expand) card.classList.add("expanded");
+  const tg = card.querySelector(".tc-toggle");
+  if (tg) tg.setAttribute("aria-expanded", String(expand));
+  let chip = card.querySelector(".tc-substat");
+  if (!chip) {
+    chip = document.createElement("span");
+    chip.className = "tc-substat live";
+    chip.textContent = "working";
+    const head = card.querySelector(".toolcard-head");
+    if (head) head.appendChild(chip);
+  }
+  const st = SUB_STATE[sid] || { sid: sid, seq: 0, done: false };
+  st.card = card; st.kids = kids; st.chip = chip;
+  SUB_STATE[sid] = st;
+  return st;
+}
+function _subEnsure(sid) {
+  sid = String(sid || "");
+  if (!sid) return null;
+  const st = SUB_STATE[sid];
+  if (st && st.card && st.card.isConnected) return st;
+  if (st && st.card && !st.card.isConnected) delete SUB_STATE[sid];
+  let card = null;
+  try { card = document.querySelector('#log .toolcard[data-sub="' + CSS.escape(sid) + '"]'); }
+  catch (e) { card = null; }
+  return card ? _subBind(card, sid) : null;
+}
+function _subGroup(st) {
+  if (st.group) return st.group;
+  const det = document.createElement("details");
+  det.className = "subgroup";
+  det.open = true;
+  det.innerHTML = '<summary class="subgroup-h"><span class="subgroup-chev" aria-hidden="true">▸</span>'
+    + '<span class="subgroup-t">Activity</span></summary><div class="subgroup-b"></div>';
+  if (st.lastGroup) st.lastGroup.open = false;
+  st.kids.appendChild(det);
+  st.lastGroup = det;
+  st.group = { det: det, body: det.querySelector(".subgroup-b"), counts: {} };
+  return st.group;
+}
+function _subBump(st, tool) {
+  const g = _subGroup(st), k = _toolClass(tool);
+  g.counts[k] = (g.counts[k] || 0) + 1;
+  const txt = Object.keys(g.counts)
+    .map(x => (_SUB_LABEL[x] || _SUB_LABEL.other)(g.counts[x])).join(" · ");
+  const t = g.det.querySelector(".subgroup-t");
+  if (t) {
+    t.textContent = txt || "Activity";
+    const s = g.det.querySelector(".subgroup-h");
+    if (s) s.title = txt || "Activity";
+  }
+}
+function _subStatus(st, kind, text) {
+  if (!st || !st.chip) return;
+  st.chip.className = "tc-substat " + (kind || "");
+  st.chip.textContent = text || kind || "";
+}
+function _subDone(st, ok, steps) {
+  if (!st || st.done) return;
+  st.done = true;
+  _subStatus(st, ok ? "done" : "err",
+             ok ? ("done" + (steps ? " · " + steps + " steps" : "")) : "failed");
+  if (st.kids) {
+    Array.from(st.kids.querySelectorAll("details.subgroup")).forEach(d => { d.open = false; });
+  }
+}
+function _subProse(st, text, cls) {
+  const t = String(text || "").trim();
+  if (!st || !t) return;
+  st.group = null;                 // prose ends the current activity run
+  const el = document.createElement("div");
+  el.className = "subprose" + (cls ? " " + cls : "");
+  el.textContent = t.length > 1400 ? t.slice(0, 1400) + "…" : t;
+  st.kids.appendChild(el);
+}
+/* A REFRESH rebuilds the parent card from the durable transcript and the child's
+   live frames are gone. The card kept the child run id, so its activity is one
+   authenticated GET away; load it on first open, never on every render. */
+function _subTrace(card, runId) {
+  if (!card || !runId) return;
+  const kids = card.querySelector(".subagent-kids");
+  if (!kids || kids.querySelector(".subtrace")) return;
+  if (kids.querySelector(".toolcard, .subprose, details.subgroup")) return; // live rows exist
+  const det = document.createElement("details");
+  det.className = "subtrace";
+  det.innerHTML = '<summary class="subtrace-h">Subagent activity</summary>'
+    + '<div class="subtrace-b">open to load what the child did</div>';
+  det.addEventListener("toggle", async () => {
+    if (!det.open || det.dataset.loaded) return;
+    det.dataset.loaded = "1";
+    const box = det.querySelector(".subtrace-b");
+    box.textContent = "loading…";
+    let d = null;
+    try { d = await api("GET", "/api/agent/runs/" + encodeURIComponent(runId)); }
+    catch (e) { d = null; }
+    const trace = (d && d.trace) || [];
+    if (!trace.length) {
+      box.textContent = (d && (d.error || d.summary)) || "no trace recorded for this child";
+      return;
+    }
+    box.innerHTML = "";
+    trace.forEach(step => {
+      if (step.thought) {
+        const p = document.createElement("div");
+        p.className = "subprose";
+        p.textContent = String(step.thought).slice(0, 1400);
+        box.appendChild(p);
+      }
+      if (step.tool) {
+        const ui = _toolUI(step.tool, step.args);
+        const row = document.createElement("div");
+        row.className = "subtrace-row";
+        row.title = _toolArgsText(step.tool, step.args);
+        row.innerHTML = '<span class="tc-ic">' + ui.icon + "</span>"
+          + '<span class="tc-name">' + _toolNameHTML(ui) + "</span>";
+        box.appendChild(row);
+      }
+      if (step.observation) {
+        const p = document.createElement("div");
+        p.className = "subprose obs";
+        p.textContent = String(step.observation).slice(0, 700);
+        box.appendChild(p);
+      }
+    });
+  });
+  kids.appendChild(det);
+}
+function _subCall(d) {
+  const st = _subEnsure(d.subagent_id);
+  if (!st) return false;
+  const g = _subGroup(st);
+  const card = toolCard(d.tool, d.args, { container: g.body, child: true });
+  card.dataset.subcall = String(++st.seq);
+  if (d.tool === "subagent" && d.args && d.args.subagent_id) {
+    const kid = _subBind(card, d.args.subagent_id);
+    if (kid) _subStatus(kid, "starting", "starting");
+  }
+  _subBump(st, d.tool);
+  return true;
+}
+function _subResult(d) {
+  const st = _subEnsure(d.subagent_id);
+  if (!st) return false;
+  updateToolCard(d, st.kids);
+  if (d.tool === "subagent" && d.args && d.args.subagent_id) {
+    const kid = _subEnsure(d.args.subagent_id);
+    if (kid) _subDone(kid, d.ok !== false);
+  }
+  return true;
+}
+function _subOutput(d) {
+  const st = _subEnsure(d.subagent_id);
+  if (!st) return false;
+  liveToolOutput(d, st.kids);
+  return true;
+}
+/* A frame belongs INSIDE a child when it names a child state. The parent's own
+   subagent call/result name the same id at top level and in args — they stay the
+   top-level card that HOLDS the child. */
+function _isChildFrame(d) {
+  const sid = d && d.subagent_id;
+  if (!sid || !SUB_STATE[sid]) return false;
+  const args = (d && d.args) || {};
+  if (d.tool === "subagent" && args.subagent_id === sid) return false;
+  return true;
+}
+function toolCard(tool, args, opts) {
+  opts = opts || {};
   const name = tool || "tool";
   const ui = _toolUI(name, args);
-  _turnBump(name);
+  if (!opts.child) _turnBump(name);
   const id = "tc" + Math.random().toString(36).slice(2, 8);
   const wrap = document.createElement("div");
   wrap.innerHTML = `<div class="toolcard" data-tool="${esc(name)}">` +
@@ -8213,18 +8510,33 @@ function toolCard(tool, args) {
     const a = d.querySelector(".tc-args");
     if (a) a.textContent = _toolArgsText(name, args);
   }
+  d._toolArgs = args;
   d.classList.add("pending");
-  _nowLast = "→ " + name;
-  _logAppend(d);
-  _updateNowBar();
+  if (opts.container) {
+    opts.container.appendChild(d);
+  } else {
+    _nowLast = "→ " + name;
+    _logAppend(d);
+    _updateNowBar();
+  }
   // JAG-163: start a FRESH reasoning block after each tool card, so the model's
   // next `thought` renders BETWEEN this tool call and the next one (previously
   // every think delta piled into the first block, hiding the reasoning).
   // JAG-513: the block just ENDED, so it is CLOSED, never re-opened — a CoT is
-  // collapsed by default and only the user may open one.
-  if (curThink) { const _t = curThink.querySelector("details"); if (_t) { _t.open = false; _t.classList.remove("live"); } }
-  curThink = null;
-  scroll(); return d;
+  // collapsed by default and only the user may open one. A CHILD tool belongs to
+  // the subagent's own block; it must never close the parent's live reasoning.
+  if (!opts.child) {
+    if (curThink) { const _t = curThink.querySelector("details"); if (_t) { _t.open = false; _t.classList.remove("live"); } }
+    curThink = null;
+  }
+  // A subagent card is the ANCHOR of the child's nested transcript. The id is on
+  // the call args (the backend creates it before emitting the call), so the card
+  // exists before the first child frame arrives.
+  if (!opts.child && name === "subagent" && args && args.subagent_id) {
+    _subBind(d, args.subagent_id);
+  }
+  if (!opts.child) scroll();
+  return d;
 }
 function toggleTool(id) {
   const el = document.getElementById(id); if (!el) return;
@@ -8234,10 +8546,19 @@ function toggleTool(id) {
   const head = card.querySelector(".tc-toggle");
   if (head) head.setAttribute("aria-expanded", String(open));
 }
-function updateToolCard(data) {
+function updateToolCard(data, root) {
+  const child = !!root;
+  const scope = root || $("log");
   const tool = data.tool || "tool";
-  const cards = Array.from($("log").querySelectorAll(".toolcard.pending"));
-  const card = cards.reverse().find(c => c.dataset.tool === tool) || toolCard(tool);
+  const cards = Array.from(scope.querySelectorAll(".toolcard.pending"));
+  const card = cards.reverse().find(c => c.dataset.tool === tool)
+    || toolCard(tool, undefined, child ? { container: root, child: true } : undefined);
+  // A child (and gated) `tool.result` carries no args. Without the CALL's args the
+  // label was recomputed with `_toolUI(tool, undefined)` and turned "Read events.py"
+  // into a bare "Read" the moment it finished. Keep the call's args on the card.
+  if (data.args === undefined && card._toolArgs !== undefined) {
+    data = Object.assign({}, data, { args: card._toolArgs });
+  }
   card.classList.remove("pending");
   card.classList.add(data.ok ? "ok" : "err");
   // 2026-11-16: the label follows the ARGS (a live `tool.call` may not have
@@ -8248,7 +8569,21 @@ function updateToolCard(data) {
   _wireToolName(card, tool, data.args);
   if (data.data && typeof data.data === "object") {
     _webBody(card, data.data);
-    _turnAddPayload(data.data);
+    if (!child) _turnAddPayload(data.data);
+  }
+  // A subagent result CLOSES its nested block: the chip says done/failed and the
+  // activity groups fold to their summaries (the parent's digest stays in .tc-out).
+  if (tool === "subagent" && data.args && typeof data.args === "object"
+      && data.args.subagent_id) {
+    // LIVE: the card was bound by `toolCard` on the call (data-sub exists) → open.
+    // RELOAD: this is the first bind, so keep history compact and let the operator
+    // open the card (the activity is behind that click).
+    const st = _subBind(card, data.args.subagent_id,
+                        card.dataset.sub === data.args.subagent_id);
+    if (st) {
+      _subDone(st, data.ok !== false, (data.args.steps || 0) || 0);
+      if (!child) _subTrace(card, data.args.run_id);
+    }
   }
   // 2026-11-01: no text write — `ok`/`err` above already paints the .tc-ic pip.
   // JAG-465: a `dispatch` card remembers the TEAMMATE's session — one click opens
@@ -8306,18 +8641,18 @@ function updateToolCard(data) {
     const _tg = card.querySelector(".tc-toggle");
     if (_tg) _tg.setAttribute("aria-expanded", "true");
   }
-  scroll();
+  if (!child) scroll();
   card.classList.add("tc-rendered");
 }
 /* JAG-1: a running tool streams its output into its own card as it arrives.
    The collapsed header shows the LAST line (so activity and content are visible
    without expanding), and the body accumulates the text; the authoritative final
    payload still replaces it on `tool.result`. */
-function liveToolOutput(data) {
+function liveToolOutput(data, root) {
   const tool = (data && data.tool) || "tool";
   const text = String(data && data.text != null ? data.text : "");
   if (!text) return;
-  const cards = Array.from($("log").querySelectorAll(".toolcard.pending"));
+  const cards = Array.from((root || $("log")).querySelectorAll(".toolcard.pending"));
   const card = cards.reverse().find(c => c.dataset.tool === tool);
   if (!card) return;
   const outEl = card.querySelector(".tc-out");
@@ -8334,7 +8669,7 @@ function liveToolOutput(data) {
   // stays in the row's own body and in the tooltip of the toggle.
   const _tg = card.querySelector(".tc-toggle");
   if (_tg && last) _tg.title = last;
-  scroll();
+  if (!root) scroll();
 }
 function _tidyThink() {
   document.querySelectorAll("#log details.think").forEach(det => {
@@ -11113,9 +11448,30 @@ function _bindRenderStream(es, live, adopt) {
   // JAG-1: the `tool.call` event carries the ARGS — pass them so the card shows
   // WHAT was launched (and with which input) the moment it starts, not only when
   // the result lands. `tool.output` then streams the output live into the same card.
-  es.addEventListener("tool.call", e => { const d = JSON.parse(e.data); if (live()) { _atNode(d.node); toolCard(d.tool, d.args); } });
-  es.addEventListener("tool.result", e => { if (live()) updateToolCard(JSON.parse(e.data)); });
-  es.addEventListener("tool.output", e => { if (live()) liveToolOutput(JSON.parse(e.data)); });
+  // 2026-12-06: a child frame (`subagent_id`) nests under the card that spawned it.
+  // The parent's own subagent call/result are excluded by `_isChildFrame`, so they
+  // still render as the top-level card that HOLDS the child.
+  es.addEventListener("tool.call", e => { const d = JSON.parse(e.data); if (!live()) return;
+    if (_isChildFrame(d)) { _subCall(d); return; }
+    _atNode(d.node); toolCard(d.tool, d.args); });
+  es.addEventListener("tool.result", e => { const d = JSON.parse(e.data); if (!live()) return;
+    if (_isChildFrame(d)) { _subResult(d); return; }
+    updateToolCard(d); });
+  es.addEventListener("tool.output", e => { const d = JSON.parse(e.data); if (!live()) return;
+    if (_isChildFrame(d)) { _subOutput(d); return; }
+    liveToolOutput(d); });
+  // The child's own prose and lifecycle: what the subagent is doing, in its block.
+  es.addEventListener("subagent.start", e => { const d = JSON.parse(e.data); if (!live()) return;
+    const st = _subEnsure(d.subagent_id); if (st) _subStatus(st, "live", "working"); });
+  es.addEventListener("subagent.done", e => { const d = JSON.parse(e.data); if (!live()) return;
+    const st = _subEnsure(d.subagent_id);
+    if (st) _subDone(st, d.status !== "error" && d.status !== "failed", d.steps); });
+  es.addEventListener("agent.thought", e => { const d = JSON.parse(e.data); if (!live()) return;
+    if (!d.subagent_id) return;
+    const st = _subEnsure(d.subagent_id); if (st) _subProse(st, d.thought); });
+  es.addEventListener("agent.finish", e => { const d = JSON.parse(e.data); if (!live()) return;
+    if (!d.subagent_id || !d.summary) return;
+    const st = _subEnsure(d.subagent_id); if (st) _subProse(st, d.summary, "done"); });
   /* v648: approval.request and improve.proposal are NOT bound here. connectFeed
      already subscribes to both on the always-on feed stream, so handling them in
      the per-turn stream too rendered EVERY approval and EVERY proposal twice (the
@@ -14776,7 +15132,89 @@ function planNodes(g) {
   const cur = (g && g.plan != null) ? g.plan : 1;
   return ((g && g.nodes) || []).filter(n => (n.plan == null ? 1 : n.plan) === cur);
 }
+/* ── the compact TODO strip above the message box (2026-12-06) ────────────────
+   The Plan panel is rich but tall; this is its ONE-LINE face: icons, done/total,
+   the current task. The list is a dropup (never lifts the composer) and a row jumps
+   to that task's block in the chat. It follows the SAME `graph` the panel renders. */
+let _todoBarHidden = false, _todoBarSid = "", _todoBarPlan = "";
+function _todoBarPaint() {
+  const bar = $("todoBar");
+  if (!bar) return;
+  const sid = sessionId || "";
+  const planKey = String((graph && graph.plan) || 0) + ":" + String((graph && graph.run_id) || "");
+  if (_todoBarSid !== sid || _todoBarPlan !== planKey) {
+    _todoBarSid = sid; _todoBarPlan = planKey; _todoBarHidden = false;
+  }
+  const nodes = graph ? planNodes(graph) : [];
+  if (!nodes.length) { bar.hidden = true; return; }
+  const c = countNodes(nodes), total = nodes.length;
+  const cur = nodes.find(n => n.status === "doing") || nodes.find(n => n.status === "blocked")
+    || nodes.find(n => n.status === "todo");
+  const cnt = $("todoBarCount");
+  if (cnt) cnt.textContent = (c.done || 0) + "/" + total + " tasks completed";
+  const curEl = $("todoBarCur");
+  if (curEl) curEl.textContent = cur ? String(cur.label || cur.title || "") : "";
+  const tg = $("todoBarToggle");
+  if (tg) tg.setAttribute("aria-label", "tasks: " + (c.done || 0) + " of " + total
+    + " completed" + (cur ? " — now: " + String(cur.label || "") : ""));
+  bar.hidden = !!_todoBarHidden;
+  if (bar.classList.contains("open")) _todoBarList(nodes);
+  if (!bar._wired) {
+    bar._wired = true;
+    if (tg) tg.onclick = () => _todoBarOpenToggle();
+    const x = $("todoBarClose");
+    if (x) x.onclick = () => { _todoBarHidden = true; bar.hidden = true; };
+  }
+}
+function _todoBarOpenToggle() {
+  const bar = $("todoBar"), list = $("todoBarList"), tg = $("todoBarToggle");
+  if (!bar || !list) return;
+  const open = !bar.classList.contains("open");
+  bar.classList.toggle("open", open);
+  list.hidden = !open;
+  if (tg) tg.setAttribute("aria-expanded", String(open));
+  if (open) _todoBarList(graph ? planNodes(graph) : []);
+}
+function _todoBarList(nodes) {
+  const list = $("todoBarList");
+  if (!list) return;
+  list.innerHTML = "";
+  (nodes || []).forEach(n => {
+    const st = n.status || "todo";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tb-row " + st;
+    b.dataset.id = n.id || "";
+    const glyph = st === "done" ? "✓" : st === "doing" ? "●" : st === "blocked" ? "!" : "○";
+    b.innerHTML = '<span class="tb-st" aria-hidden="true">' + glyph + "</span>"
+      + '<span class="tb-lbl">' + esc(String(n.label || n.title || n.id || "task")) + "</span>"
+      + (n.id ? '<span class="tb-step">' + esc(String(n.id)) + "</span>" : "");
+    b.title = String(n.label || n.title || n.id || "") + " · " + st;
+    b.onclick = () => _todoBarGo(n.id);
+    list.appendChild(b);
+  });
+}
+function _todoBarGo(id) {
+  const bar = $("todoBar"), list = $("todoBarList"), tg = $("todoBarToggle");
+  if (list) list.hidden = true;
+  if (bar) bar.classList.remove("open");
+  if (tg) tg.setAttribute("aria-expanded", "false");
+  if (!id) return;
+  let det = null;
+  try { det = document.querySelector('#log details.tctree[data-id="' + CSS.escape(String(id)) + '"]'); }
+  catch (e) { det = null; }
+  if (det) {
+    det.open = true;
+    det.classList.add("tctree-flash");
+    try { det.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { det.scrollIntoView(); }
+    setTimeout(() => det.classList.remove("tctree-flash"), 1400);
+    return;
+  }
+  // Not in the transcript yet: the full Plan panel is the one renderer that has it.
+  if (typeof _csOpen === "function") _csOpen("plan");
+}
 function renderGraph() {
+  _todoBarPaint();
   const box = $("tasks"); box.innerHTML = ""; $("taskDetail").innerHTML = "";
   if (!graph) {
     // 2026-11-01: "run graph: —" above "no run graph yet — send a request" said
@@ -17876,6 +18314,9 @@ const _TURN_FEED_KINDS = ["chat.run", "chat.phase", "chat.delta", "chat.user", "
   "chat.final", "chat.stream.end", "chat.done", "chat.error", "model.loading", "model.load_failed",
   "tool.call", "tool.result", "tool.output", "tool.blocked", "harness.inject",
   "harness.drop", "cost.usage", "plan.incomplete", "plan.continuing", "hitl.request",
+  /* 2026-12-06: a subagent's own frames carry `subagent_id`; they paint NESTED
+     under the card that spawned it, never as another top-level row. */
+  "agent.thought", "agent.think", "agent.finish", "subagent.start", "subagent.done",
   "verify.run", "run.metrics", "bestofn.chosen", "graph.node.added", "graph.node.updated"];
 /* JAG-500: the feed's `chat.done` used to clear #log and re-render the whole
    transcript. loadHistory() blanks #log before it rebuilds, so on a turn THIS tab
@@ -22900,7 +23341,13 @@ function _csLabel() {
     const parts = [];
     if (q) parts.push(q + " waiting to send");
     if (bg !== "nothing running") parts.push(bg);
-    txt = parts.length ? parts.join(" \u00b7 ") : (_goalStatusText() || _taskStatusText(true));
+    // 2026-12-06: the compact TODO strip already states "3/8 tasks completed", so
+    // repeating it here made the message box carry the same number twice. Queue/
+    // background/goal still own the label when they are live.
+    const tb = $("todoBar");
+    const todoOwns = !!(tb && !tb.hidden);
+    txt = parts.length ? parts.join(" \u00b7 ")
+      : (_goalStatusText() || (todoOwns ? "" : _taskStatusText(true)));
   }
   if (el.textContent !== txt) el.textContent = txt;
 }

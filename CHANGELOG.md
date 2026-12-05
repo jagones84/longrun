@@ -7,6 +7,20 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **A subagent's work is visible NESTED in the chat, and the TODO list is one compact strip (v1676).**
+  A child run published `tool.call`/`agent.thought` with only `run=<child>` and no session, so the
+  WebUI dropped every frame and a delegation was one flat row. `subagent.spawn` now accepts the id
+  the parent creates BEFORE its `tool.call` (so the card exists first), tags every child frame with
+  `subagent_id` + `parent_run_id`, and the chat path hands it the parent emitter — the frames also
+  carry `session`/`turn_id`. The parent result carries `subagent_id` + `run_id` (a refresh can fetch
+  the child trace from `/api/agent/runs/<run_id>`). In the transcript the subagent card opens itself,
+  paints the child's prose and groups its tool calls into collapsible "Read N files · Searched …
+  · Ran …" activity lines; a nested subagent recurses. A `tool.result` now keeps the CALL's args, so
+  a finished "Read events.py" never degrades to a bare "Read". Above the message box, a one-line TODO
+  strip shows `N/M tasks completed`, the current task and icons; its dropup list jumps to the task's
+  chat block, and the old status label no longer repeats the same count. `v1676` 35/35; `v183`,
+  `v1322`, `v1512`, `v140`, `v720`, `v1057`, `v1252`, `v1261`, `v1262`, `v1668`, `v1674` green;
+  measured at 390 px and 1200 px with no element painting past the viewport (`over: []`).
 - **The Source Control review is GitLens' "Reviewing Comparison" (v1675).** The review is now a MODE of
   the right panel, not a section at the bottom: a `Reviewing Comparison` header with `base..tip`, progress
   and open findings; the diff reading controls (`Reading N of M`, Previous / Mark Viewed & Next / Next); a

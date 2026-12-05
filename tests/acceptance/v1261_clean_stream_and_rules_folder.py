@@ -52,7 +52,8 @@ def between(text, start, end):
 # ---- A: the stream shows no clock / exit code / right meta ------------------
 check("A1 no timestamp helper survives in the WebUI",
       "_tsSpan" not in UI.replace("`_tsSpan` printed MM-DD HH:MM:SS on every row", ""))
-TOOL = between(UI, "function toolCard(tool, args) {", "function toggleTool(")
+# 2026-12-06: `toolCard` gained an `opts` argument (a child belongs in a container).
+TOOL = between(UI, "function toolCard(", "function toggleTool(")
 check("A2 a tool row has no meta cell, no stamp, and keeps the diff stat",
       "tc-meta" not in TOOL and "_dateSpan" not in TOOL and "tc-stat" in TOOL)
 check("A3 no exit code / backend / summary is painted in the row",
