@@ -479,7 +479,7 @@ G.verify_config = _saved_vc6
 check("I7a a fresh verdict is not stale", not (G.status(_sid7)["verification"] or {}).get("stale"))
 import time as _time                                                 # noqa: E402
 _future = _time.time() + 30
-os.utime(TG._path(_sid7), (_future, _future))
+os.utime(TG.path(_sid7), (_future, _future))
 _st7 = G.status(_sid7)
 check("I7b a verdict older than the plan reports stale (and says to re-verify)",
       _st7["verification"].get("stale") is True

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v1442 — the per-machine MCP client config is written atomically.
 
-`interop/mcp_client._save_local_doc` writes `config/mcp_clients.local.json` — the
+`interop/mcp_client.save_local_doc` writes `config/mcp_clients.local.json` — the
 operator's installed MCP servers (+ `env_files`), the gitignored per-machine
 config reached from the Settings panel, the marketplace install (`core/market.py`)
 and the CLI. It was written with a truncating in-place `open(..., "w")`; a crash
@@ -64,11 +64,11 @@ doc = {"clients": {"my-server": {"command": "npx", "args": ["-y", "x"], "enabled
 
 _seen, _restore = _patch(MC)
 try:
-    ret = MC._save_local_doc(doc)
+    ret = MC.save_local_doc(doc)
 finally:
     _restore()
 
-check("A1 _save_local_doc routes through the atomic writer",
+check("A1 save_local_doc routes through the atomic writer",
       _seen.get("path") == TARGET, _seen.get("path"))
 check("A2 it still returns the config path", ret == TARGET, ret)
 

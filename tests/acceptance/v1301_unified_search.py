@@ -151,7 +151,7 @@ check("G2 search_all forwards it (scope=all is ONE search, not a second path)",
       "semantic" in inspect.signature(diag.search_all).parameters)
 
 _orig_emb = getattr(_memory, "_EMBEDDER", None)
-_orig_batch = _memory._embed_batch
+_orig_batch = _memory.embed_batch
 semantic._CACHE.clear()
 
 
@@ -167,14 +167,14 @@ def _fake_batch(texts, vocab=None):
 
 
 _memory._EMBEDDER = object()
-_memory._embed_batch = _fake_batch
+_memory.embed_batch = _fake_batch
 try:
     lex_only = diag.tools_report(query="photonbeam", semantic=False)
     hybrid = diag.tools_report(query="photonbeam", semantic=True)
     merged = diag.search_all("photonbeam", limit=5, semantic=True)
 finally:
     _memory._EMBEDDER = _orig_emb
-    _memory._embed_batch = _orig_batch
+    _memory.embed_batch = _orig_batch
     semantic._CACHE.clear()
 check("G3 keyword-only finds nothing for a word no tool carries",
       (lex_only.get("native") or []) == [] and "semantic" not in lex_only,

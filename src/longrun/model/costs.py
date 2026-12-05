@@ -432,14 +432,14 @@ def cost_from_rates(rates, prompt, completion, cached, cached_write=None):
     return round(usd, 6)
 
 
-def _path(session):
+def path(session):
     from longrun.util.fswrite import safe_id
     return os.path.join(COSTS_DIR, safe_id(session) + ".json")
 
 
 def _load(session):
     try:
-        with open(_path(session), encoding="utf-8") as f:
+        with open(path(session), encoding="utf-8") as f:
             d = json.load(f)
     except (OSError, ValueError):
         return []
@@ -463,10 +463,10 @@ def _load(session):
 
 
 def _save(session, led):
-    write_json(_path(session), led[-MAX_CALLS:], indent=None)
+    write_json(path(session), led[-MAX_CALLS:], indent=None)
 
 
-def _summarise(led):
+def summarise(led):
     tot = 0.0
     priced = unknown = provider_calls = estimated_calls = 0
     tin = tout = tcached = tcached_w = 0
@@ -597,7 +597,7 @@ def record(session, model, usage, run=None, status="completed", error=None,
         led = _load(session)
         led.append(rec)
         _save(session, led)
-        s = _summarise(led)
+        s = summarise(led)
     rec.update({key: s[key] for key in (
         "total_usd", "calls", "tokens_in", "tokens_out", "priced_calls", "unknown_calls",
         "provider_calls", "estimated_calls", "attempts", "failed", "missing_usage",
@@ -610,7 +610,7 @@ def record(session, model, usage, run=None, status="completed", error=None,
 def summary(session, tail=60):
     """Session totals + the most recent calls (newest first)."""
     led = _load(session)
-    s = _summarise(led)
+    s = summarise(led)
     s["session"] = session
     s["recent"] = list(reversed(led[-max(1, int(tail or 60)):]))
     s["priced"] = bool(_prices_table())
@@ -685,7 +685,7 @@ def reset(session):
     """Drop the ledger for one session (the UI 'clear' action)."""
     with _lock:
         try:
-            os.remove(_path(session))
+            os.remove(path(session))
         except OSError:
             pass
     return {"ok": True}

@@ -18,7 +18,7 @@ _START = {}
 _LOCK = threading.Lock()
 
 
-def _path(key):
+def path(key):
     return os.path.join(RUNS_DIR, safe_id(key) + ".json")
 
 
@@ -145,12 +145,12 @@ def finish(key, outcome="done", stop_reason=None, iterations=0, steps=0, tokens=
 
 
 def _write(key, rec):
-    write_json(_path(key), rec)
+    write_json(path(key), rec)
 
 
 def get(key):
     try:
-        with open(_path(key), encoding="utf-8") as f:
+        with open(path(key), encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return None

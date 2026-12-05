@@ -963,7 +963,7 @@ def _install_server(item, activate=False):
     if not (server.get("command") or server.get("url")):
         return {"ok": False, "error": "item has no server.command or server.url"}
     from longrun.interop import mcp_client
-    converted = mcp_client._servers_to_clients({item["name"]: server})
+    converted = mcp_client.servers_to_clients({item["name"]: server})
     if not converted:
         return {"ok": False, "error": "server block was rejected by the MCP client schema"}
     spec = next(iter(converted.values()))
@@ -972,7 +972,7 @@ def _install_server(item, activate=False):
         s["enabled"] = bool(activate) and not blocked
     doc = mcp_client.load_doc()
     doc.setdefault("clients", {}).update(converted)
-    path = mcp_client._save_local_doc(doc)
+    path = mcp_client.save_local_doc(doc)
     return {"ok": True, "target": path, "enabled": bool(activate) and not blocked,
             "blocked": blocked}
 
@@ -1125,7 +1125,7 @@ def _install_bundle(item, cfg, overwrite):
     if activate:
         specs = {}
         for name, member in activate:
-            conv = mcp_client._servers_to_clients({name: member.get("server") or {}})
+            conv = mcp_client.servers_to_clients({name: member.get("server") or {}})
             specs[name] = conv.get(name) or {}
         try:
             live = mcp_client.activate_clients(specs)

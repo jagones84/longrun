@@ -84,7 +84,7 @@ check("B5 a sourced close retires the earlier claim",
       any(e.get("superseded") for e in node4["evidence"])
       and len(current) == 1 and "real proof" in current[0]["text"],
       [e.get("text") for e in current])
-check("B6 the node still counts as closed", taskgraph._has_evidence(node4) is True)
+check("B6 the node still counts as closed", taskgraph.has_evidence(node4) is True)
 
 g5 = taskgraph.ensure("f3b5", session_id="f3b5")
 n5 = taskgraph.add_node(g5, "already done", status="done", evidence="trust me")

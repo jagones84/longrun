@@ -605,7 +605,7 @@ def purge_session_artifacts(sid):
             if _anch not in bases:
                 bases.append(_anch)
     try:
-        bases.append(taskgraph._path(sid))
+        bases.append(taskgraph.path(sid))
         # v812: a RUN keys its graph by the run id (and records the session inside),
         # so `<sid>.json` is not the only file this session owns. Without this the
         # run graphs outlived their chat: 198 of 248 graph files had no session and
@@ -621,12 +621,12 @@ def purge_session_artifacts(sid):
         pass
     try:
         from longrun.model import runmetrics
-        bases.append(runmetrics._path(sid))
+        bases.append(runmetrics.path(sid))
     except Exception:  # noqa: BLE001
         pass
     try:
         from longrun.tools import edits
-        bases.append(edits._key_file(sid))
+        bases.append(edits.key_file(sid))
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -645,7 +645,7 @@ def purge_session_artifacts(sid):
         pass
     try:
         from longrun.model import costs
-        bases.append(costs._path(sid))          # JAG-462: the per-session cost ledger
+        bases.append(costs.path(sid))          # JAG-462: the per-session cost ledger
     except Exception:  # noqa: BLE001
         pass
     try:

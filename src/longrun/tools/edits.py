@@ -37,14 +37,14 @@ def _dir():
     return os.environ.get("LONGRUN_EDITS_DIR") or os.path.join(paths.DATA_DIR, "edits")
 
 
-def _key_file(key):
+def key_file(key):
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(key or "default"))[:120] or "default"
     return os.path.join(_dir(), safe + ".json")
 
 
 def _load(key):
     try:
-        with open(_key_file(key), "r", encoding="utf-8") as f:
+        with open(key_file(key), "r", encoding="utf-8") as f:
             data = json.load(f)
             return data if isinstance(data, list) else []
     except Exception:  # noqa: BLE001 — a bad journal must not break a write
@@ -52,7 +52,7 @@ def _load(key):
 
 
 def _save(key, entries):
-    write_json(_key_file(key), entries, indent=None)
+    write_json(key_file(key), entries, indent=None)
 
 
 def _counts(before, after):
