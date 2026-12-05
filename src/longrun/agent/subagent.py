@@ -272,7 +272,7 @@ def merge_roles(current, incoming):
     return out
 
 
-def _running_count():
+def running_count():
     with _lock:
         return len(_running)
 
@@ -307,7 +307,7 @@ def _safe(ident):
     return "".join(c for c in str(ident or "") if c.isalnum() or c in "-_.")[:120]
 
 
-def _rec_path(subagent_id):
+def rec_path(subagent_id):
     return os.path.join(SUBAGENT_DIR, _safe(subagent_id) + ".json")
 
 
@@ -316,7 +316,7 @@ def _persist(rec):
     try:
         from longrun.util.fswrite import write_json
         os.makedirs(SUBAGENT_DIR, exist_ok=True)
-        write_json(_rec_path(rec.get("id")), rec)
+        write_json(rec_path(rec.get("id")), rec)
     except Exception:  # noqa: BLE001 — persistence must never break a spawn
         pass
 
@@ -325,7 +325,7 @@ def load_record(subagent_id):
     """The durable record of one subagent, or None (survives a restart)."""
     try:
         from longrun.util.fswrite import read_json
-        return read_json(_rec_path(subagent_id), None)
+        return read_json(rec_path(subagent_id), None)
     except Exception:  # noqa: BLE001
         return None
 
@@ -508,7 +508,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         _cap = int(load_cfg().get("max_parallel") or 0)
     except (TypeError, ValueError):
         _cap = 0
-    if _cap and _running_count() >= _cap:
+    if _cap and running_count() >= _cap:
         return {"subagent_id": None, "run_id": None, "goal": goal,
                 "error": "max parallel subagents reached (%d)" % _cap}
     # M8: enforce the per-run spawn budget (0 = no cap). A None parent is
@@ -551,7 +551,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                                 else _auth)
             else:
                 try:
-                    parent_allow, _parent_scope_name = api_v02._session_scope(
+                    parent_allow, _parent_scope_name = api_v02.session_scope(
                         parent_run_id)
                 except Exception as exc:  # noqa: BLE001 — no scope means no delegation
                     return {"subagent_id": None, "run_id": None, "goal": goal,

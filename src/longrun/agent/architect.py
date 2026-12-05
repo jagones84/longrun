@@ -139,7 +139,7 @@ def choose_team_symbol(name, description="", explicit_symbol=None, explicit_colo
     official palette and deterministic.
     """
     from longrun.orchestrate import teams as teams_mod
-    palette = teams_mod._PALETTE
+    palette = teams_mod.PALETTE
     sym_default, col_default = teams_mod.symbol_for_name(name)
     text = ("%s %s" % (name or "", description or "")).lower()
     chosen_sym, chosen_col = sym_default, col_default
@@ -1381,7 +1381,7 @@ def _ensure_pinned_agent(sid):
     """
     try:
         from longrun.agent import agents as agents_mod
-        want = agents_mod._pin_code(agents_mod.PINNED_AGENT_IDS.get(sid))
+        want = agents_mod.pin_code(agents_mod.PINNED_AGENT_IDS.get(sid))
         rec = agents_mod.REGISTRY.get(sid)
         if not rec or rec.get("id") != want:
             agents_mod.REGISTRY.designate(sid, kind="session")
@@ -3121,7 +3121,7 @@ def _session_delete_preview(args):
 
     if scope_arg.lower() in ("__none__", "none", "no-team", "no team", ""):
         from longrun.orchestrate import orchestration
-        ids = list(orchestration._no_team_sessions(agents_mod.REGISTRY))
+        ids = list(orchestration.no_team_sessions(agents_mod.REGISTRY))
         scope = "__none__"
     elif scope_arg.upper() == "ALL":
         ids = sorted(rows)
@@ -3409,7 +3409,7 @@ def _webui_inspect(args):
         out["subagents"] = {
             "config": sub_mod.load_cfg(),
             "max_depth": int((kg.cfg() or {}).get("subagent_max_depth", 2)),
-            "running": sub_mod._running_count(),
+            "running": sub_mod.running_count(),
             "context": "isolated",
         }
     if section in ("providers", "all"):

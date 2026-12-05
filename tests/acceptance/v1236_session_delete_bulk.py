@@ -13,7 +13,7 @@ a chat useless. This pins the completed surface:
     returns per-session results, never aborts on one failure, and can remove the
     dedicated workspace only when it sits under the workspaces root;
   * `session.delete_preview` is READ-ONLY, reuses the SAME no-team bucket as the
-    WebUI (`orchestration._no_team_sessions`), excludes the system session and
+    WebUI (`orchestration.no_team_sessions`), excludes the system session and
     RUNNING turns, and reports title/agent/teams/messages/age/reports/jobs/routines/
     workspace;
   * `session.model_set`, `team.models_set`, `provider.test` are real exclusive tools

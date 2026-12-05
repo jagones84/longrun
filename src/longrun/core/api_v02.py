@@ -78,7 +78,7 @@ class SessionScopeResolutionError(RuntimeError):
     """A registered session's role scope could not be resolved safely."""
 
 
-def _session_scope(sid):
+def session_scope(sid):
     """(allow, role) for a session's ORG role, or (None, None) when unrestricted.
 
     I-1: a delegated turn (a team job's assignment, a cross-session dispatch)
@@ -1065,7 +1065,7 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
     # its role was never granted. Unregistered sessions resolve to (None, None).
     if allow is None:
         try:
-            allow, scope_name = _session_scope(run_id)
+            allow, scope_name = session_scope(run_id)
         except SessionScopeResolutionError as exc:
             reason = "role scope unavailable: %s" % str(exc)
             _publish("tool.blocked", run=run_id, tool=tool, args=args, reason=reason)
@@ -3105,7 +3105,7 @@ def handle(handler, method, path, qs, body):
                     # panel/CLI can read it instead of guessing a number.
                     "max_steps": _sub.default_steps(),
                     "roles": _cfg.get("roles") or {},
-                    "running": _sub._running_count(),
+                    "running": _sub.running_count(),
                     "context": "isolated",
                     "config_path": _sub.CFG_PATH,
                 })

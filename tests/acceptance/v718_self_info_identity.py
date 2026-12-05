@@ -4,7 +4,7 @@
 Found by the A53 drill: a model asked "which agent am I, which namespaces do I
 have?" and `self.info` answered with paths, config and service state only. The
 dispatch contract is `fn(args, run_id)`, so nothing else reaches a handler; the
-identity is decided at the GATE (`api_v02._session_scope`) and was never exposed.
+identity is decided at the GATE (`api_v02.session_scope`) and was never exposed.
 
   A  an unrestricted session reports its id, no role, trust and every namespace
   B  an ORG agent reports its id/role and the scope actually admits fewer tools
