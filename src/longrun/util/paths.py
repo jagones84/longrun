@@ -194,7 +194,7 @@ TARGET_DATA_DIR = os.path.join(HOME_DIR, "data")
 SESSIONS_DIR = os.environ.get("LONGRUN_SESSIONS_DIR") or os.path.join(DATA_DIR, "sessions")
 # JAG-316: persisted high-water mark for the retired per-session `J<n>` numbering
 # (not a Session Job — SJ ids live in data/session_jobs/).
-_JOBSEQ_FILE = os.path.join(SESSIONS_DIR, ".jobseq")
+JOBSEQ_FILE = os.path.join(SESSIONS_DIR, ".jobseq")
 # JAG-400: two SEPARATE index stores, kept OUTSIDE the user's project in the app
 # data dir (the VS Code/Cursor `workspaceStorage`/`globalStorage` convention).
 #  - CODEBASE index: ONE DB PER WORKSPACE PATH (like project rules) — not global.

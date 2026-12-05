@@ -20,7 +20,7 @@ from longrun.core.events import (active_sessions, forget_session_runtime,
                                  owns_turn, publish, session_active, turn_lock)
 from longrun.util.fswrite import read_json, write_json, write_text
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, THREADS_DIR,
-                                GOALS_DIR, ROLES_DIR, REPO_ROOT as REPO, _JOBSEQ_FILE)
+                                GOALS_DIR, ROLES_DIR, REPO_ROOT as REPO, JOBSEQ_FILE)
 from longrun.util.steering import (clear_abort, forget_steers, live_steers,
                                    push_abort)
 from longrun.util.tracing import (forget_real_tokens, git_revision, git_dirty,
@@ -1127,8 +1127,8 @@ def backfill_agents():
             s.pop("job", None)
             save_session(s)
     try:
-        if os.path.isfile(_JOBSEQ_FILE):
-            os.remove(_JOBSEQ_FILE)   # EV-30: the monotonic session counter is gone
+        if os.path.isfile(JOBSEQ_FILE):
+            os.remove(JOBSEQ_FILE)   # EV-30: the monotonic session counter is gone
     except OSError:
         pass
     return n
