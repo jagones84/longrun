@@ -547,7 +547,7 @@ def forged_usage(path=None, repo_root=None):
     """
     from longrun.core import matrix as mtx
     try:
-        _root, msrc, _mdot = mtx._roots(repo_root)
+        _root, msrc, _mdot = mtx.roots(repo_root)
     except Exception as e:  # noqa: BLE001 — the report must never raise
         return {"ok": False, "error": "matrix roots unavailable: %s" % e,
                 "tools": [], "count": 0, "unused": 0}
@@ -3612,7 +3612,7 @@ def forge_target(pattern, name="", repo_root=None):
     steps = [str(t).strip() for t in (pattern or []) if str(t).strip()]
     ns = str(name or "").strip() or (MATRIX_FORGE_NS + "_" + _forge_slug(steps))
     ns = re.sub(r"[^a-zA-Z0-9_]", "_", ns).strip("_")
-    _root, msrc, _mdot = mtx._roots(repo_root)
+    _root, msrc, _mdot = mtx.roots(repo_root)
     return os.path.join(msrc, "tools", ns + ".py"), ns
 
 

@@ -301,7 +301,7 @@ def _run_tracked(argv, timeout=None, cwd=None, env=None, job_id=None, output_lim
     return res
 
 
-def _run(argv, timeout=None, cwd=None, env=None):
+def run_probe(argv, timeout=None, cwd=None, env=None):
     """Blocking run for probes; output is written to temp files and read back
     capped so a chatty command cannot exhaust memory (JAG-413)."""
     t0 = time.time()
@@ -343,10 +343,10 @@ def _run(argv, timeout=None, cwd=None, env=None):
 def _probe_docker(image):
     if not shutil.which("docker"):
         return False, "docker binary not found"
-    info = _run(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=10)
+    info = run_probe(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=10)
     if info["exit_code"] != 0:
         return False, "docker daemon unreachable: %s" % (info["stderr"] or "").strip()[:120]
-    t = _run(["docker", "run", "--rm", "--network", "none", "--read-only",
+    t = run_probe(["docker", "run", "--rm", "--network", "none", "--read-only",
               "--tmpfs", "/tmp", "--cap-drop", "ALL",
               "--security-opt", "no-new-privileges", image,
               "sh", "-c", "echo sfprobe"], timeout=60)
@@ -363,7 +363,7 @@ def _probe_bwrap():
              "--ro-bind", "/sbin", "/sbin", "--proc", "/proc", "--dev", "/dev",
              "--tmpfs", "/tmp", "--unshare-all", "--die-with-parent",
              "/bin/echo", "sfprobe"]
-    t = _run(argv, timeout=20)
+    t = run_probe(argv, timeout=20)
     if t["exit_code"] == 0 and "sfprobe" in t["stdout"]:
         return True, "bubblewrap (unprivileged userns ok)"
     return False, "bwrap: %s" % (t["stderr"] or "").strip()[:160]
@@ -372,7 +372,7 @@ def _probe_bwrap():
 def _probe_nsjail():
     if not shutil.which("nsjail"):
         return False, "nsjail binary not found"
-    t = _run(["nsjail", "-Mo", "-Q", "--", "/bin/echo", "sfprobe"], timeout=20)
+    t = run_probe(["nsjail", "-Mo", "-Q", "--", "/bin/echo", "sfprobe"], timeout=20)
     if t["exit_code"] == 0 and "sfprobe" in t["stdout"]:
         return True, "nsjail"
     return False, "nsjail: %s" % (t["stderr"] or "").strip()[:160]

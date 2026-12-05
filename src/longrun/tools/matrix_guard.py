@@ -136,7 +136,7 @@ _DEFAULT_MANUAL = (
 )
 
 
-def _roots(repo_root=None):
+def roots(repo_root=None):
     """(repo root, Matrix nucleous dir, Matrix RUNTIME dir).
 
     JAG-533: the runtime dir (a rewritten git checkout) is NOT part of the
@@ -163,7 +163,7 @@ from longrun.util.fswrite import path_under as _under
 
 def ensure_layout(repo_root=None):
     """Create the mirrored `src/Matrix/` and `.Matrix/` directory trees if missing."""
-    root, msrc, mdot = _roots(repo_root)
+    root, msrc, mdot = roots(repo_root)
     try:
         os.makedirs(msrc, exist_ok=True)
         init_py = os.path.join(msrc, "__init__.py")
@@ -201,7 +201,7 @@ def is_matrix_writable(path, repo_root=None):
     """True when `path` resolves inside `src/Matrix/`, the Matrix runtime dir,
     the app data dir, or `skills/created/`."""
     from longrun.util import paths
-    root, msrc, mdot = _roots(repo_root)
+    root, msrc, mdot = roots(repo_root)
     p = os.path.realpath(path if os.path.isabs(path) else os.path.join(root, path))
     if _under(p, msrc) or _under(p, mdot) or _under(p, paths.DATA_DIR):
         return True
@@ -217,7 +217,7 @@ def is_nucleous_path(path, repo_root=None):
     JAG-510/C5: the comparison is case-insensitive so a `SRC/LONGRUN/...` spelling
     cannot slip past on a case-insensitive filesystem. The Matrix zone still wins.
     """
-    root, msrc, mdot = _roots(repo_root)
+    root, msrc, mdot = roots(repo_root)
     p = os.path.realpath(path if os.path.isabs(path) else os.path.join(root, path))
     if _under(p, msrc) or _under(p, mdot):
         return False
@@ -320,7 +320,7 @@ def _contains_nucleous(target, repo_root=None):
     refused. Only removals take this test; a CREATE under such an ancestor
     (`cp x src/`, `touch src/new`) leaves the Nucleous untouched.
     """
-    root, _msrc, _mdot = _roots(repo_root)
+    root, _msrc, _mdot = roots(repo_root)
     if not target:
         return False
     t = os.path.realpath(target)
@@ -372,7 +372,7 @@ def check_write_allowed(path, repo_root=None):
     """
     if not path:
         return False, "empty path"
-    root, msrc, mdot = _roots(repo_root)
+    root, msrc, mdot = roots(repo_root)
     p = os.path.realpath(path if os.path.isabs(path) else os.path.join(root, path))
     # The immutable in-repo watchdog is locked for ANY root — including an evolution
     # worktree, which the checkout-relative gate below would otherwise allow. This is
@@ -649,7 +649,7 @@ def check_python_write(code, workspace=None, repo_root=None):
         tree = ast.parse(src, mode="exec")
     except SyntaxError:
         return True, ""
-    root, _msrc, _mdot = _roots(repo_root)
+    root, _msrc, _mdot = roots(repo_root)
     base = os.path.realpath(workspace) if workspace else os.path.realpath(root)
 
     def _resolve_literal(lit):
@@ -1254,7 +1254,7 @@ def check_shell_command(command, cwd=None, repo_root=None):
     # JAG-510/C11: a nested `sh -c` / `bash -c` wrapper hides a command line of
     # its own. Scan the line AND every nested shell code as a real command line
     # (recursively), so a glued redirect or a `cd` inside it cannot slip past.
-    root, _msrc, _mdot = _roots(repo_root)
+    root, _msrc, _mdot = roots(repo_root)
     whence0 = os.path.realpath(cwd or root)
     pending, seen = [cmd], set()
     while pending:

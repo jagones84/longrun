@@ -84,6 +84,17 @@ def set_enabled(enabled):
     _ledger("matrix.toggle", enabled=val)
     return {"ok": True, "enabled": val}
 
+
+def set_enabled_override(val):
+    """Set the in-memory Matrix enable override WITHOUT persisting.
+
+    The caller owns the config write (the approvals panel builds the document and
+    saves it itself); this only makes `is_enabled()` reflect the new value at once.
+    `None` clears the override so the config value is read again.
+    """
+    global _ENABLED_OVERRIDE
+    _ENABLED_OVERRIDE = None if val is None else bool(val)
+
 MATRIX_SYSTEM_PROMPT = (
     "## Matrix Self-Evolution (Nucleous vs. Matrix)\n"
     "- **NUCLEOUS (Immutable):** `src/longrun/**`, `webui/**`, `config/**`, `tests/**`, "
@@ -114,8 +125,8 @@ MATRIX_SYSTEM_PROMPT = (
 ) % (len(HOOK_SUBPACKAGES), ", ".join("`%s`" % _s for _s in HOOK_SUBPACKAGES))
 
 
-def _roots(repo_root=None):
-    return matrix_guard._roots(repo_root)
+def roots(repo_root=None):
+    return matrix_guard.roots(repo_root)
 
 
 def _drop_bytecode(root):
@@ -226,7 +237,7 @@ def _verified_store_path(repo_root=None):
     Nucleous. An explicit `repo_root` (tests) keeps the record under the fixture.
     """
     if repo_root is not None:
-        _root, _msrc, mdot = _roots(repo_root)
+        _root, _msrc, mdot = roots(repo_root)
         os.makedirs(mdot, exist_ok=True)
         return os.path.join(mdot, "verified_targets.json")
     d = os.path.join(paths.IMPROVEMENT_DIR, "matrix")
@@ -263,8 +274,8 @@ def _rule_file(name, mdot):
     return os.path.join(mdot, "rules", base)
 
 
-def _resolve_target_path(kind, name, repo_root=None):
-    _root, msrc, mdot = _roots(repo_root)
+def resolve_target_path(kind, name, repo_root=None):
+    _root, msrc, mdot = roots(repo_root)
     k = str(kind or "tool").strip().lower()
     nm = str(name or "").strip().replace("\\", "/").strip("/")
     # Traversal/absolute targets are refused for EVERY kind. Promotion and the
@@ -319,7 +330,7 @@ def _promoted_tool_path(name, repo_root=None):
     on a dead end. The callers now name the real state.
     """
     try:
-        root, _msrc, _mdot = _roots(repo_root)
+        root, _msrc, _mdot = roots(repo_root)
         ns = str(name or "").strip().split(".")[0]
         if not ns:
             return ""
@@ -337,20 +348,20 @@ def _already_promoted(kind, name, repo_root=None):
     """
     if str(kind or "").strip().lower() != "tool":
         return ""
-    _k, nm, fpath = _resolve_target_path("tool", name, repo_root)
+    _k, nm, fpath = resolve_target_path("tool", name, repo_root)
     if fpath and os.path.isfile(fpath):
         return ""
     prom = _promoted_tool_path(nm, repo_root)
     if not prom:
         return ""
-    root, _msrc, _mdot = _roots(repo_root)
+    root, _msrc, _mdot = roots(repo_root)
     return ("tool %r is ALREADY promoted into the Nucleous at %s — there is nothing "
             "to test or promote in Matrix. Use the tool directly, or edit the "
             "promoted copy with fs.edit." % (nm, os.path.relpath(prom, root)))
 
 
 def _record_verified(kind, name, script_name="", repo_root=None):
-    k, nm, fpath = _resolve_target_path(kind, name, repo_root)
+    k, nm, fpath = resolve_target_path(kind, name, repo_root)
     if not fpath or not os.path.isfile(fpath):
         return
     sha = _file_sha256(fpath)
@@ -373,7 +384,7 @@ def _record_verified(kind, name, script_name="", repo_root=None):
 # ------------------------------------------------ 3-slot atomic checkpoints ---
 
 def _ckpt_dir(repo_root=None):
-    _root, _msrc, mdot = _roots(repo_root)
+    _root, _msrc, mdot = roots(repo_root)
     d = os.path.join(mdot, "checkpoints")
     os.makedirs(d, exist_ok=True)
     return d
@@ -418,7 +429,7 @@ def checkpoint_save(slot, label="", repo_root=None):
     if slot_num not in SLOT_IDS:
         return {"ok": False, "error": "invalid slot %d: only 3 slots (1, 2, 3) are available" % slot_num}
     matrix_guard.ensure_layout(repo_root)
-    root, msrc, mdot = _roots(repo_root)
+    root, msrc, mdot = roots(repo_root)
     cdir = _ckpt_dir(repo_root)
     slot_key = "slot_%d" % slot_num
     sdir = os.path.join(cdir, slot_key)
@@ -481,7 +492,7 @@ def checkpoint_rollback(slot, repo_root=None):
         return {"ok": False, "error": "slot must be an integer in (1, 2, 3)"}
     if slot_num not in SLOT_IDS:
         return {"ok": False, "error": "invalid slot %d: must be 1, 2, or 3" % slot_num}
-    root, msrc, mdot = _roots(repo_root)
+    root, msrc, mdot = roots(repo_root)
     slot_key = "slot_%d" % slot_num
     sdir = os.path.join(_ckpt_dir(repo_root), slot_key)
     if not os.path.isdir(os.path.join(sdir, "src_Matrix")):
@@ -503,7 +514,7 @@ def checkpoint_rollback(slot, repo_root=None):
 # ----------------------------------------- local Git repo (20-commit cap) -----
 
 def _git_paths(repo_root=None):
-    _root, msrc, mdot = _roots(repo_root)
+    _root, msrc, mdot = roots(repo_root)
     # The Matrix repository is IN-TREE (`src/Matrix/.git`) on purpose: the IDE
     # detects it as its own repository next to the Longrun checkout, and the
     # checkout ignores `src/Matrix/` entirely (see .gitignore), so Matrix history
@@ -664,7 +675,7 @@ def git_push(remote="origin", repo_root=None):
                           % (rem, rem, (err_u or "not found")[:200])),
                 "hint": "matrix.git_commit works without a remote; pushing needs one"}
     url_s = str(url).strip()
-    root, _msrc, _mdot = _roots(repo_root)
+    root, _msrc, _mdot = roots(repo_root)
     real_root = os.path.realpath(root)
     if os.path.isdir(url_s):
         bad = os.path.realpath(url_s) == real_root
@@ -703,7 +714,7 @@ def run_test(script_name="test_matrix.py", code=None, install_deps=None,
     (`_verified_store_path` — the improvement RECORD dir, not the Matrix zone).
     """
     matrix_guard.ensure_layout(repo_root)
-    root, msrc, mdot = _roots(repo_root)
+    root, msrc, mdot = roots(repo_root)
     # 2026-12-03: a tool already promoted into the Nucleous is GONE from Matrix, so a
     # test that imports `Matrix.tools.<name>` can only raise (live:
     # `matrix.test target:"tool:skilltemp"` → ImportError). Name the real state.
@@ -801,7 +812,7 @@ def run_test(script_name="test_matrix.py", code=None, install_deps=None,
 def clean_trash(keep_recent=0, repo_root=None):
     """Remove scratch files inside `.Matrix/trash/` keeping `keep_recent` newest files."""
     matrix_guard.ensure_layout(repo_root)
-    _root, _msrc, mdot = _roots(repo_root)
+    _root, _msrc, mdot = roots(repo_root)
     trash_dir = os.path.join(mdot, "trash")
     entries = []
     for name in os.listdir(trash_dir):
@@ -838,7 +849,7 @@ _HOOK_CHARS = 4000         # Matrix prompt-hook extra
 
 def prompt_section_text(sess=None, ws=None, repo_root=None):
     """Render the Matrix system prompt block: hardcoded instructions + `<matrix dir>/rules/*.md`."""
-    _root, msrc, mdot = _roots(repo_root)
+    _root, msrc, mdot = roots(repo_root)
     parts = [MATRIX_SYSTEM_PROMPT]
     if not is_enabled():
         parts.append("[Matrix runtime is currently DISABLED — only immutable Nucleous is active. Call matrix{action:'enable'} to re-enable.]")
@@ -937,7 +948,7 @@ def discover_hooks(repo_root=None):
     """Return `{subpackage: [callable_names]}` for all `src/Matrix/<subpkg>/hooks.py`, mtime-cached."""
     if not is_enabled():
         return {}
-    _root, msrc, _mdot = _roots(repo_root)
+    _root, msrc, _mdot = roots(repo_root)
     cur_stamps = {}
     for sub in HOOK_SUBPACKAGES:
         hp = os.path.join(msrc, sub, "hooks.py")
@@ -960,7 +971,7 @@ def call_hook(subpkg, fn_name, *args, default=None, repo_root=None, **kwargs):
     Returns `default` when no hook is present, returns `None`, or raises any exception.
     Records any runtime exception with exact line number in `_HOOK_CACHE[msrc]["runtime_errors"]`.
     """
-    root, msrc, _mdot = _roots(repo_root)
+    root, msrc, _mdot = roots(repo_root)
     cur_default = default
     # 1. Promoted Nucleous baseline hook (if previously promoted via promote_to_nucleous)
     prom_hp = os.path.join(root, "src", "longrun", subpkg, "matrix_promoted_hooks.py")
@@ -1180,7 +1191,7 @@ def hotload(repo_root=None):
     the RLock makes that re-entrant and safe.
     """
     matrix_guard.ensure_layout(repo_root)
-    _root, msrc, _mdot = _roots(repo_root)
+    _root, msrc, _mdot = roots(repo_root)
     with _LOCK:
         return _hotload_locked(msrc)
 
@@ -1269,7 +1280,7 @@ def discover_tools(repo_root=None):
     """Return `{name: spec_dict}` for valid Matrix tools, auto-reloading when mtimes change."""
     if not is_enabled():
         return _NamespacedToolMap()
-    _root, msrc, _mdot = _roots(repo_root)
+    _root, msrc, _mdot = roots(repo_root)
     tdir = os.path.join(msrc, "tools")
     cur_stamps = {}
     if os.path.isdir(tdir):
@@ -1335,7 +1346,7 @@ def execute_tool(name, args, run_id=None, repo_root=None):
 def webui_init(repo_root=None):
     """Copy Nucleous `webui/index.html` into `src/Matrix/webui/index.html` (zero LLM tokens)."""
     matrix_guard.ensure_layout(repo_root)
-    root, msrc, _mdot = _roots(repo_root)
+    root, msrc, _mdot = roots(repo_root)
     src_html = os.path.join(root, "webui", "index.html")
     if not os.path.isfile(src_html):
         return {"ok": False, "error": "Nucleous webui/index.html not found"}
@@ -1349,7 +1360,7 @@ def webui_init(repo_root=None):
 
 def webui_reset(repo_root=None):
     """Remove the shadow `src/Matrix/webui/index.html` so HTTP `/` serves Nucleous WebUI."""
-    _root, msrc, _mdot = _roots(repo_root)
+    _root, msrc, _mdot = roots(repo_root)
     dst_html = os.path.join(msrc, "webui", "index.html")
     removed = False
     if os.path.isfile(dst_html):
@@ -1364,7 +1375,7 @@ def webui_reset(repo_root=None):
 
 def webui_index_path(repo_root=None, prefer_nucleous=False):
     """Return the valid `index.html` path to serve on `/` (Matrix shadow if healthy, else Nucleous)."""
-    root, msrc, _mdot = _roots(repo_root)
+    root, msrc, _mdot = roots(repo_root)
     nuc_html = os.path.join(root, "webui", "index.html")
     if prefer_nucleous or not is_enabled():
         return nuc_html
@@ -1382,7 +1393,7 @@ def webui_index_path(repo_root=None, prefer_nucleous=False):
 
 def webui_plugins_js(repo_root=None):
     """Return a fail-open JavaScript wrapper around `src/Matrix/webui/plugins.js` (plus promoted plugins)."""
-    root, msrc, _mdot = _roots(repo_root)
+    root, msrc, _mdot = roots(repo_root)
     chunks = []
     prom_js = os.path.join(root, "webui", "assets", "matrix_promoted_plugins.js")
     if os.path.isfile(prom_js):
@@ -1463,7 +1474,7 @@ def resume_after_restart(repo_root=None, spawn_turn=True):
 def status(repo_root=None):
     """Complete health and inventory report for `src/Matrix` and `.Matrix`."""
     matrix_guard.ensure_layout(repo_root)
-    root, msrc, mdot = _roots(repo_root)
+    root, msrc, mdot = roots(repo_root)
     tools_map = discover_tools(repo_root)
     hooks_map = discover_hooks(repo_root)
     promoted_errors = []
@@ -1515,7 +1526,7 @@ def discover_promoted_tools(repo_root=None, errors=None):
     dead promotion looked like a clean one. Pass a list as `errors` to receive
     every reason instead of only the surviving tools.
     """
-    root, _msrc, _mdot = _roots(repo_root)
+    root, _msrc, _mdot = roots(repo_root)
     pdir = os.path.join(root, "src", "longrun", "tools", "promoted")
     out = _NamespacedToolMap()
     if not os.path.isdir(pdir):
@@ -1588,10 +1599,10 @@ def _learning_target(kind, name, repo_root=None):
     k = _LEARNING_KINDS.get(str(kind or "").strip().lower())
     if not k:
         return None, "unsupported learned kind %r" % (kind,)
-    rk, nm, path = _resolve_target_path(k, name, repo_root)
+    rk, nm, path = resolve_target_path(k, name, repo_root)
     if not nm or not path:
         return None, "unsafe or unknown target %r" % (name,)
-    _root, msrc, mdot = _roots(repo_root)
+    _root, msrc, mdot = roots(repo_root)
     allowed = os.path.realpath(mdot if rk in ("skill", "rule") else msrc)
     real = os.path.realpath(path)
     if not (real == allowed or real.startswith(allowed + os.sep)):
@@ -1739,10 +1750,10 @@ def load_module(name, repo_root=None):
     isolates import failures (including `SystemExit`) in the same way the tool
     loader does.
     """
-    k, nm, path = _resolve_target_path("module", name, repo_root)
+    k, nm, path = resolve_target_path("module", name, repo_root)
     if k != "module" or not nm or not path:
         return {"ok": False, "error": "module name must be '<subpkg>/<mod>' with a known subpackage"}
-    _root, msrc, _mdot = _roots(repo_root)
+    _root, msrc, _mdot = roots(repo_root)
     real = os.path.realpath(path)
     if not real.startswith(os.path.realpath(msrc) + os.sep) or not os.path.isfile(real):
         return {"ok": False, "error": "Matrix module not found: %s" % path}
@@ -1758,7 +1769,7 @@ def load_module(name, repo_root=None):
 
 def verify_target(kind, name, repo_root=None):
     """Deterministically verify that a Matrix artifact is tested, valid, and safe to promote into Nucleous."""
-    k, nm, fpath = _resolve_target_path(kind, name, repo_root)
+    k, nm, fpath = resolve_target_path(kind, name, repo_root)
     if k not in ("tool", "hook", "module", "skill", "rule", "webui") or not nm:
         return {"ok": False, "error": "kind must be 'tool', 'hook', 'module', 'skill', 'rule', or 'webui' and name is required"}
     if not fpath or not os.path.isfile(fpath):
@@ -1941,7 +1952,7 @@ def promote_to_nucleous(kind, name, repo_root=None):
     if not v.get("ok"):
         return v
     k, nm, src_path = v["kind"], v["name"], v["path"]
-    root, msrc, mdot = _roots(repo_root)
+    root, msrc, mdot = roots(repo_root)
 
     # Automatic pre-promotion snapshot in the Matrix repository. The checkout
     # repo is NOT touched here: the source lives under the gitignored
@@ -2108,8 +2119,8 @@ def remove(kind, name, repo_root=None):
     a service restart. A promoted Nucleous copy is reported, never touched.
     """
     matrix_guard.ensure_layout(repo_root)
-    root, msrc, mdot = _roots(repo_root)
-    k, nm, fpath = _resolve_target_path(kind, name, repo_root)
+    root, msrc, mdot = roots(repo_root)
+    k, nm, fpath = resolve_target_path(kind, name, repo_root)
     if k not in ("tool", "hook", "module", "skill", "rule", "webui"):
         return {"ok": False, "error": "kind must be tool, hook, module, skill, rule, or webui"}
     if not nm or not fpath:
@@ -2290,7 +2301,7 @@ def seams_catalog():
 def scaffold(kind, name, description="", repo_root=None):
     """Deterministically scaffold a compliant Matrix artifact (`tool`, `hook`, `module`, `skill`, `rule`, `webui`)."""
     matrix_guard.ensure_layout(repo_root)
-    _root, msrc, mdot = _roots(repo_root)
+    _root, msrc, mdot = roots(repo_root)
     k = str(kind or "tool").strip().lower()
     nm = str(name or "").strip()
     desc = str(description or ("Matrix %s %s" % (k, nm))).strip()
@@ -2347,7 +2358,7 @@ def scaffold(kind, name, description="", repo_root=None):
             fn_blocks.append("%s:\n    return %s\n" % (fn_head, first_arg))
         body = '"""Matrix live hooks for `longrun.%s`."""\n\n' % nm + "\n\n".join(fn_blocks)
     elif k == "module":
-        k2, nm2, fpath = _resolve_target_path("module", nm, repo_root)
+        k2, nm2, fpath = resolve_target_path("module", nm, repo_root)
         if not fpath:
             return {"ok": False, "error": "module name must be '<subpkg>/<mod>' where <subpkg> is one of %s" % (list(HOOK_SUBPACKAGES),)}
         body = '"""Matrix shared module `%s` (%s)."""\n\n\ndef helper(val):\n    return val\n' % (nm2, desc)

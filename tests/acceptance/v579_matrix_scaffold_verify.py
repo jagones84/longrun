@@ -51,8 +51,8 @@ def check(name, ok, detail=""):
 matrix_guard.ensure_layout(TMP)
 
 # ---- F1a: dotted tool name resolves to the namespace file ------------------
-k, nm, fpath = matrix._resolve_target_path("tool", "testing.hello", TMP)
-want = os.path.join(matrix._roots(TMP)[1], "tools", "testing.py")
+k, nm, fpath = matrix.resolve_target_path("tool", "testing.hello", TMP)
+want = os.path.join(matrix.roots(TMP)[1], "tools", "testing.py")
 check("F1a dotted tool name resolves to the namespace file",
       fpath == want, fpath)
 

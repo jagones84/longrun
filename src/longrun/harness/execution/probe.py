@@ -199,21 +199,21 @@ MATRIX_KINDS = {"matrix_tool": "tool", "matrix_hook": "hook",
                 "matrix_rule": "rule"}
 
 
-def _target(kind, name):
+def resolve_target(kind, name):
     """The runtime path a candidate kind occupies -> (target, refusal reason).
 
     Pure: the target is computed BEFORE anything is written, so a duplicate can be
     refused without its content ever touching the stage. The Matrix kinds are
-    resolved by the Matrix owner (`core.matrix._resolve_target_path`) so there is
+    resolved by the Matrix owner (`core.matrix.resolve_target_path`) so there is
     no second path mapping, and they are expressed relative to the frozen
     package ("src/Matrix/...", "matrix/...") that the matched run consumes.
     """
     if kind in MATRIX_KINDS:
         from longrun.core import matrix as matrix_mod
-        _k, nm, path = matrix_mod._resolve_target_path(MATRIX_KINDS[kind], name)
+        _k, nm, path = matrix_mod.resolve_target_path(MATRIX_KINDS[kind], name)
         if not nm or not path:
             return "", "unsafe or unknown Matrix target %r" % (name,)
-        _root, msrc, mdot = matrix_mod._roots()
+        _root, msrc, mdot = matrix_mod.roots()
         if path.startswith(msrc + os.sep):
             # Canonical package path: the snapshot always mounts the Matrix zone
             # at src/Matrix, wherever the host keeps its source tree.
@@ -255,7 +255,7 @@ def stage(kind, name, content, stage_dir):
     if len(text.encode("utf-8")) > MAX_FILE_BYTES:
         return {"ok": False, "target": "", "path": "",
                 "reason": "candidate is larger than %d bytes" % MAX_FILE_BYTES}
-    target, why = _target(kind, name)
+    target, why = resolve_target(kind, name)
     if not target:
         return {"ok": False, "target": "", "path": "", "reason": why}
     path = os.path.join(stage_dir, target)
@@ -341,7 +341,7 @@ def _prepare_plan(base, candidates, c=None, probe_id=None):
             continue
         kind = str(cand.get("kind") or "")
         label = str(cand.get("name") or "?")
-        target, why = _target(kind, cand.get("name"))
+        target, why = resolve_target(kind, cand.get("name"))
         if not target:
             refusals.append({"name": label, "reason": why})
             continue

@@ -204,7 +204,7 @@ def build(base, c=None, model=None, port=None, context_length=32768):
         os.makedirs(os.path.join(path, "matrix"), exist_ok=True)
         try:
             from longrun.tools import matrix_guard
-            _root, _msrc, mdot = matrix_guard._roots()
+            _root, _msrc, mdot = matrix_guard.roots()
         except Exception:  # noqa: BLE001 — a missing runtime is an empty overlay
             mdot = ""
         for leaf in ("rules", "skills"):

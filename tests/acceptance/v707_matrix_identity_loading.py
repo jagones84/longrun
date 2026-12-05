@@ -34,7 +34,7 @@ from longrun.tools import matrix_guard, registry, tools  # noqa: E402
 from longrun.util import skills_miner as selfevolve  # noqa: E402
 
 matrix_guard.ensure_layout()
-ROOT, MSRC, MDOT = matrix._roots()
+ROOT, MSRC, MDOT = matrix.roots()
 results = []
 
 

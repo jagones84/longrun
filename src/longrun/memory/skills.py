@@ -154,7 +154,7 @@ def _matrix_skills_dir():
         if not matrix.is_enabled():
             return ""
         from longrun.tools import matrix_guard
-        _root, _msrc, mdot = matrix_guard._roots()
+        _root, _msrc, mdot = matrix_guard.roots()
         return os.path.join(mdot, "skills")
     except Exception:  # noqa: BLE001
         return os.path.join(paths.MATRIX_DOT_DIR, "skills")
