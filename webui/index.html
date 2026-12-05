@@ -11320,20 +11320,33 @@ function _ctxRingHtml(s) {
     + '<svg class="mring" viewBox="0 0 36 36" aria-hidden="true">' + _ringCircles("", pct) + '</svg>'
     + '<b>' + Math.round(pct) + "%</b></span></span>";
 }
-/* The composer's numberless ring beside the model name. Rebuilt only when the value
-   moves a colour band, so the 5 s poll never thrashes the DOM. */
-let _cmpRing = null;
+/* The composer's numberless ring beside the model name.
+
+   2026-12-05 (operator: "gli indicatori di context non si aggiornano nella webui, devo
+   fare reload"). The guard here used to compare the COLOUR BAND (`_cmpRing === lvl`),
+   so once the ring had painted "lvl-ok" it RETURNED before touching the DOM until the
+   number crossed 50% or 70%. Below half the window the ring was frozen at whatever
+   the last rail render drew, and the tooltip kept the old percentage too, because
+   `el.title` sits after the guard. Measured: at 37% the ring stayed at 31% forever.
+
+   The guard now compares the ROUNDED PERCENTAGE (and the band, which drives the colour
+   class). A 1-point move repaints one SVG; unchanged values still short-circuit, so a
+   poll every few seconds cannot thrash the DOM. */
+let _cmpRing = null;          // the rounded % last painted (null = never painted)
+let _cmpRingLvl = null;       // the colour band last painted
 function _setCmpRing(pct) {
   const el = $("cmpCtx");
   if (!el) return;
   const p = Number(pct);
   if (pct == null || !isFinite(p)) {
-    if (_cmpRing !== null) { el.hidden = true; el.innerHTML = ""; _cmpRing = null; }
+    if (_cmpRing !== null) { el.hidden = true; el.innerHTML = ""; _cmpRing = null; _cmpRingLvl = null; }
     return;
   }
   const lvl = p >= 70 ? "lvl-hot" : (p >= 50 ? "lvl-warn" : "lvl-ok");
-  if (_cmpRing === lvl) return;
-  _cmpRing = lvl;
+  const shown = Math.round(p);
+  if (_cmpRing === shown && _cmpRingLvl === lvl) return;   // nothing visible changed
+  _cmpRing = shown;
+  _cmpRingLvl = lvl;
   el.hidden = false;
   el.className = "cmp-ctx " + lvl;
   el.title = "context details · " + Math.round(p) + "% of this model's window";
@@ -12680,7 +12693,14 @@ async function loadCtx() {
     const pct = (d.pct != null ? d.pct : 0);
     _ctxPct = pct;
     _ctxDisplay = d;   // 2026-11-20: the click-popover reads these same numbers
-    _setCmpRing(pct);   // 2026-11-21: the composer ring follows the same number
+    // 2026-12-05 (operator: "gli indicatori di context non si aggiornano nella webui,
+    // devo fare reload"): this used to repaint ONLY the composer ring. The rail's
+    // active row keeps whatever snapshot `loadSessions()` gave it, and that runs on a
+    // session change — never on a context poll — so the two rings disagreed and the
+    // left one looked frozen. `_repaintCtx()` paints BOTH, in place, without rebuilding
+    // the rail; its guard short-circuits when the number did not move, so an idle poll
+    // costs one string compare.
+    _repaintCtx();
   } catch {
     // JAG-238: a failed /api/context (network, or a session it cannot read) must
     // NOT leave the PREVIOUS session's meter on screen — that made a small chat
@@ -29110,6 +29130,23 @@ _checkBuild();
 _restartArrival();   // 2026-11-25: the durable "/restart did happen" chip (one-shot marker)
 setInterval(_checkBuild, 60000);
 addEventListener("focus", _checkBuild);
+
+/* 2026-12-05 (operator): the context rings are fed by TWO paths — the SSE
+   `context.built` event (fires at the start of a turn and again when the real usage
+   comes back) and this poll. The event is the fast path; the poll is the SAFETY NET
+   for what the feed cannot deliver: a suspended tab receives no events at all until
+   it is visible again, and a torn connection can drop a frame. 15 s is cheap
+   (`/api/context` is a read over in-memory state) and the whole loop is skipped while
+   the tab is hidden, so a background tab costs nothing. `loadCtx` short-circuits
+   through `_repaintCtx`, so an unchanged number does not touch the DOM. */
+let _ctxPoll = null;
+function _ctxPollTick() {
+  if (document.hidden) return;          // a hidden tab does not need to paint
+  if (!sessionId) return;
+  loadCtx();
+}
+if (!_ctxPoll) _ctxPoll = setInterval(_ctxPollTick, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) _ctxPollTick(); });
 document.addEventListener("visibilitychange", function () {
   if (!document.hidden) _checkBuild();
 });
