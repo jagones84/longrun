@@ -42,8 +42,9 @@ check("A1 .fglabel rule exists", bool(fglabel_css))
 check("A2 .fglabel does NOT force nowrap", "white-space: normal" in fglabel_css)
 check("A3 .fglabel can shrink and wrap (min-width + overflow-wrap)",
       "min-width: 0" in fglabel_css and "overflow-wrap" in fglabel_css)
-check("A4 .fgsum is HIDDEN from the chip (title is the ONE visible sentence)",
-      re.search(r"\.fgroup \.fgsum \{ display: none; \}", html) is not None)
+check("A4 .fgsum hidden closed, visible ONLY when the group is open (todo's .tcwhy rule)",
+      re.search(r"\.fgroup \.fgsum \{ display: none; \}", html) is not None
+      and re.search(r"\.fgroup\[open\] \.fgsum \{ display: block", html) is not None)
 
 # ---- B: the worktree repo name wraps ----------------------------------------
 name_css = re.search(r"\.gitsc \.gitrepo-name \{[^}]*}", html)
