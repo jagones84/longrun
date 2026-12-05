@@ -8,8 +8,14 @@
 # It is a RATCHET, not a plain lint. The tree carries a known number of findings
 # (scripts/guardrail-baseline.txt), so a fatal lint would be red on day one and get
 # ignored; the guardrail instead fails only when a count INCREASES. A NEW unused
-# import, undefined name, type slip, or private cross-module import is therefore
-# caught in seconds, while the existing findings are paid down over time.
+# import, undefined name, type slip, eager import cycle, or private cross-module
+# import/attribute reach is therefore caught in seconds, while the existing
+# findings are paid down over time.
+#
+# The three design steps map onto the design principles directly:
+#   [4/6] coupling      - eager import cycles (count_import_cycles.py)
+#   [5/6] encapsulation - private cross-module imports (count_private_imports.py)
+#   [6/6] encapsulation - private cross-module attribute reaches (count_private_attrs.py)
 #
 # This is the ONE definition of the repo's static analysis — tests/mega_test.sh calls
 # it, so the two cannot drift.
@@ -43,9 +49,9 @@ echo "-- Longrun guardrail ------------------------------------------"
 #    (the repo's rule: a stale .pyc has made a test assert on an old function body).
 PYC="$(mktemp -d "${TMPDIR:-/tmp}/lr-guardrail-XXXXXX")"
 if PYTHONPYCACHEPREFIX="$PYC" python3 -m compileall -q "$TARGET" >/dev/null 2>&1; then
-  echo "[1/4] syntax : OK"
+  echo "[1/6] syntax : OK"
 else
-  echo "[1/4] syntax : FAIL"
+  echo "[1/6] syntax : FAIL"
   PYTHONPYCACHEPREFIX="$PYC" python3 -m compileall -q "$TARGET" 2>&1 | head -5
   FAIL=1
 fi
@@ -55,7 +61,7 @@ rm -rf "$PYC"
 if [ "$FAIL" = 0 ]; then
   RUFF="$(tool ruff)"
   if [ -z "$RUFF" ]; then
-    echo "[2/4] lint   : SKIP (ruff not installed - pip install -r requirements-dev.txt)"
+    echo "[2/6] lint   : SKIP (ruff not installed - pip install -r requirements-dev.txt)"
     [ "$REQUIRE_TOOLS" = 1 ] && FAIL=1
   else
     n="$("$RUFF" check "$TARGET" --output-format=json 2>/dev/null \
@@ -63,16 +69,16 @@ if [ "$FAIL" = 0 ]; then
     b="$(base ruff)"
     case "$n" in
       ""|*[!0-9]*)
-        echo "[2/4] lint   : FAIL (ruff output not parseable)"
+        echo "[2/6] lint   : FAIL (ruff output not parseable)"
         "$RUFF" check "$TARGET" 2>&1 | tail -5
         FAIL=1 ;;
       *)
         if [ -n "$b" ] && [ "$n" -gt "$b" ]; then
-          echo "[2/4] lint   : FAIL ($n findings > baseline $b)"
+          echo "[2/6] lint   : FAIL ($n findings > baseline $b)"
           "$RUFF" check "$TARGET" 2>&1 | head -15
           FAIL=1
         else
-          echo "[2/4] lint   : OK ($n findings, baseline ${b:-none})"
+          echo "[2/6] lint   : OK ($n findings, baseline ${b:-none})"
         fi ;;
     esac
   fi
@@ -82,44 +88,53 @@ fi
 if [ "$FAIL" = 0 ] && [ "$FAST" = 0 ]; then
   MYPY="$(tool mypy)"
   if [ -z "$MYPY" ]; then
-    echo "[3/4] types  : SKIP (mypy not installed)"
+    echo "[3/6] types  : SKIP (mypy not installed)"
     [ "$REQUIRE_TOOLS" = 1 ] && FAIL=1
   else
     n="$("$MYPY" "$TARGET" --ignore-missing-imports --follow-imports=silent --no-error-summary 2>&1 \
          | grep -c 'error:')"
     b="$(base mypy)"
     if [ -n "$b" ] && [ "$n" -gt "$b" ]; then
-      echo "[3/4] types  : FAIL ($n errors > baseline $b)"
+      echo "[3/6] types  : FAIL ($n errors > baseline $b)"
       "$MYPY" "$TARGET" --ignore-missing-imports --follow-imports=silent --no-error-summary 2>&1 \
         | grep 'error:' | head -15
       FAIL=1
     else
-      echo "[3/4] types  : OK ($n errors, baseline ${b:-none})"
+      echo "[3/6] types  : OK ($n errors, baseline ${b:-none})"
     fi
   fi
 elif [ "$FAST" = 1 ] && [ "$FAIL" = 0 ]; then
-  echo "[3/4] types  : skipped (--fast)"
+  echo "[3/6] types  : skipped (--fast)"
 fi
 
-# 4) design (private cross-module imports), ratcheted — a module reaching into
-#    another module's internals erodes encapsulation one import at a time; the
-#    counter (scripts/count_private_imports.py) makes the count visible to CI so
-#    it can only go down.
-if [ "$FAIL" = 0 ]; then
-  n="$(python3 scripts/count_private_imports.py "$ROOT" 2>/dev/null)"
-  b="$(base private_imports)"
+# 4-6) design — the three mechanical design metrics, each ratcheted the same way:
+#    coupling        eager import cycles            (count_import_cycles.py)
+#    design          private cross-module imports   (count_private_imports.py)
+#    encaps          private cross-module attrs     (count_private_attrs.py)
+# A new cycle, a new `from mod import _x`, or a new `mod._x` is caught in seconds
+# while the existing findings are paid down over time.
+ratchet() {
+  local prefix="$1" script="$2" key="$3" noun="$4" n b
+  n="$(python3 "$script" "$ROOT" 2>/dev/null)"
+  b="$(base "$key")"
   case "$n" in
     ""|*[!0-9]*)
-      echo "[4/4] design : FAIL (private-import counter not parseable)"
+      echo "$prefix: FAIL ($noun counter not parseable)"
       FAIL=1 ;;
     *)
       if [ -n "$b" ] && [ "$n" -gt "$b" ]; then
-        echo "[4/4] design : FAIL ($n private cross-module imports > baseline $b)"
+        echo "$prefix: FAIL ($n $noun > baseline $b)"
         FAIL=1
       else
-        echo "[4/4] design : OK ($n private cross-module imports, baseline ${b:-none})"
+        echo "$prefix: OK ($n $noun, baseline ${b:-none})"
       fi ;;
   esac
+}
+
+if [ "$FAIL" = 0 ]; then
+  ratchet "[4/6] coupling" scripts/count_import_cycles.py cycles "eager import cycles"
+  ratchet "[5/6] design  " scripts/count_private_imports.py private_imports "private cross-module imports"
+  ratchet "[6/6] encaps  " scripts/count_private_attrs.py private_attrs "private cross-module attribute reaches"
 fi
 
 echo "---------------------------------------------------------------"
