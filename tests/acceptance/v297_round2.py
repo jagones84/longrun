@@ -44,8 +44,12 @@ check("turn registration carries a unique token",
       '"tok": _turn_tok' in s or '"tok": tok' in s)
 check("only the owning turn clears its registration",
       'if tok is None or (cur or {}).get("tok") is tok:' in s)
-check("exactly one _ACTIVE_CHAT pop remains (the guarded one)",
-      s.count("_ACTIVE_CHAT.pop(") == 1)
+ev = read("src", "longrun", "core/events.py")
+st = read("src", "longrun", "memory", "stores.py")
+check("the persistence layer no longer pops the active registry (owner-only)",
+      "_ACTIVE_CHAT.pop(" not in st)
+check("the owner keeps both pops (guarded turn bracket + forget path)",
+      ev.count("_ACTIVE_CHAT.pop(") == 2)
 
 # -------------------------------------------------------------- console.html
 c = read("webui", "console.html")

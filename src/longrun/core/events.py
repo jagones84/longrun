@@ -311,6 +311,67 @@ def turn_active(sid):
         return False
 
 
+def session_active(sid):
+    """True when `sid` has a turn registered in flight (the running flag).
+
+    The public reader for the sessions list and the stale-sweep: it reads the
+    `_ACTIVE_CHAT` registry under the owner's lock, so no other module reaches in.
+    Never raises; an unknown session is idle.
+    """
+    try:
+        sid = str(sid or "")
+        if not sid:
+            return False
+        with _ACTIVE_CHAT_LOCK:
+            return sid in _ACTIVE_CHAT
+    except Exception:  # noqa: BLE001 — a liveness probe must never break a caller
+        return False
+
+
+def active_sessions():
+    """A fresh set of the session ids with a turn registered in flight."""
+    try:
+        with _ACTIVE_CHAT_LOCK:
+            return set(_ACTIVE_CHAT.keys())
+    except Exception:  # noqa: BLE001 — a liveness probe must never break a caller
+        return set()
+
+
+def owns_turn(sid):
+    """True when the CALLING thread is `sid`'s turn worker (holds the turn lock).
+
+    The turn holds `turn_lock(sid)` for its whole life; every other writer (a job
+    handoff, an escalation, a REST call) does not. The answer lives here, beside the
+    lock, so no caller reaches into it.
+    """
+    try:
+        is_owned = getattr(_turn_lock(sid), "_is_owned", None)
+        return bool(is_owned and is_owned())
+    except Exception:  # noqa: BLE001 — no lock knowledge means "side writer"
+        return False
+
+
+def turn_lock(sid):
+    """The re-entrant lock serialising `sid`'s turns (created on demand)."""
+    return _turn_lock(sid)
+
+
+def forget_session_runtime(sid):
+    """Drop `sid`'s per-session runtime registries; return whether it was active.
+
+    The delete/clear path calls this so the mutation runs under the OWNER's locks
+    (`_ACTIVE_CHAT_LOCK`, `_TURN_LOCKS_GUARD`) instead of a second module reaching
+    into the registries. The caller keeps the abort flag while a turn is live: this
+    only releases the registration and the turn lock.
+    """
+    with _ACTIVE_CHAT_LOCK:
+        active = sid in _ACTIVE_CHAT
+        _ACTIVE_CHAT.pop(sid, None)
+    with _TURN_LOCKS_GUARD:
+        _TURN_LOCKS.pop(sid, None)
+    return active
+
+
 # JAG-462: event kinds that a helper publishes durably AND whose caller re-emits
 # through `on_event` (which also publishes) — so every graph/tool/approval row
 # landed in `events.db` (and on `/api/feed`) TWICE. Collapse an IMMEDIATELY

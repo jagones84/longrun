@@ -32,6 +32,7 @@ os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 os.environ["LONGRUN_JOBS_FILE"] = os.path.join(TMP, "jobs.json")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
+from longrun.core import events as EV  # noqa: E402
 from longrun.memory import stores as S  # noqa: E402
 
 results = []
@@ -76,7 +77,7 @@ fresh(SID, [msg("one"), msg("two")])
 turn_view = S.load_session(SID)             # the turn's copy: no inject yet
 writer = S.load_session(SID)
 S.persist_inject(writer, "escalation", "BACK TO YOU")   # a handoff lands in between
-with S._turn_lock(SID):                     # the turn is the lock owner here
+with EV.turn_lock(SID):                     # the turn is the lock owner here
     S.save_session(turn_view)
 disk = S.load_session(SID)
 check("B1 the handoff inject survives the turn's save",
@@ -90,7 +91,7 @@ SID = "v947c"
 fresh(SID, [msg("one"), msg("two"), msg("three")])
 rewrite = S.load_session(SID)
 rewrite["messages"] = [msg("[summary of 3 messages]", "system")]
-with S._turn_lock(SID):
+with EV.turn_lock(SID):
     S.save_session(rewrite)
 disk = S.load_session(SID)
 check("C1 a rewritten transcript stays rewritten (no resurrection)",
@@ -102,7 +103,7 @@ SID = "v947d"
 fresh(SID, [msg("one"), msg("two"), msg("three")])
 shorter = S.load_session(SID)
 shorter["messages"] = shorter["messages"][:1]
-with S._turn_lock(SID):
+with EV.turn_lock(SID):
     S.save_session(shorter)
 disk = S.load_session(SID)
 check("D1 a shorter in-memory list is not 'completed' back to the old one",
@@ -126,7 +127,7 @@ fresh(SID, [msg("one"), msg("two")])
 wiped = S.load_session(SID)
 wiped["messages"] = []
 wiped["tool_cards"] = []
-with S._turn_lock(SID):
+with EV.turn_lock(SID):
     S.save_session(wiped, truncate=True)
 disk = S.load_session(SID)
 check("G1 a truncating save really empties the transcript",

@@ -84,7 +84,10 @@ check("drain_steer pops its key (no empty re-insert)",
       "return STEER_INBOX.pop(sess_id, [])" in st)
 check("delete path forgets the session runtime", "_forget_session_runtime(sid)" in s)
 check("runtime cleanup pops the ctx cache", "_REAL_PROMPT_TOKENS.pop(sid, None)" in read("src", "longrun", "memory/stores.py"))
-check("runtime cleanup pops the turn lock", "_TURN_LOCKS.pop(sid, None)" in read("src", "longrun", "memory/stores.py"))
+check("the runtime cleanup delegates to the registry owner",
+      "forget_session_runtime(sid)" in read("src", "longrun", "memory/stores.py"))
+check("the registry owner pops the turn lock under its own guard",
+      "_TURN_LOCKS.pop(sid, None)" in read("src", "longrun", "core/events.py"))
 
 print("---")
 passed = sum(results)
