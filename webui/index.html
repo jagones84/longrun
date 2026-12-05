@@ -9650,14 +9650,13 @@ async function _sttFallbackStop() {
     }
     const j = await res.json();
     if (j && j.text) {
-      /* 2026-12-05 (operator, SECONDA segnalazione: *"rimane riempita dal messaggio se
-         sono abbastanza veloce"*). Il mio primo tentativo era SBAGLIATO: azzerava il
-         prefisso `was` ma scriveva comunque `j.text`, e `j.text` E' la frase gia'
-         inviata — il box si riempiva lo stesso. Cambiare la forma non cambia il
-         comportamento: se un Send e' avvenuto durante la trascrizione, questo testo
-         appartiene a un messaggio che e' GIA' nella chat. Non si riscrive: si scarta,
-         e lo si DICE — un testo che sparisce in silenzio e' il difetto gemello di un
-         testo che riappare. */
+      /* 2026-12-05 (operator, SECOND report). My first attempt here was WRONG: it
+         zeroed the `was` prefix but still wrote `j.text`, and `j.text` IS the sentence
+         that had already been sent — the box refilled anyway. Changing the value does
+         not change the behaviour: if a Send happened during the transcription, this
+         text belongs to a message that is ALREADY in the transcript. So it is not
+         rewritten, it is DISCARDED, and the operator is TOLD — text that vanishes
+         silently is the twin defect of text that reappears. */
       if (_sendEpoch !== _ep) {
         voiceHelp("transcription discarded — the message was already sent");
         return;
@@ -9702,12 +9701,12 @@ async function micToggle() {
         const r = ev.results[i];
         if (r.isFinal) fin += r[0].transcript; else itr += r[0].transcript;
       }
-      // 2026-12-05 (operator, SECONDA segnalazione). Re-basare `base` a vuoto NON
-      // basta: `base + itr` riscrive comunque nel box, e se il Send e' avvenuto a
-      // meta' dettatura quel testo e' gia' nella chat. La correzione e' NON SCRIVERE:
-      // finche' l'epoca non torna, ogni risultato di questa sessione di ascolto viene
-      // ignorato, perche' la dettatura e' finita insieme al messaggio che il Send ha
-      // chiuso. `return` PRIMA di toccare `inp.value`.
+      // 2026-12-05 (operator, SECOND report). Re-basing `base` to empty is NOT
+      // enough: `base + itr` still writes into the box, and if the Send happened
+      // mid-dictation that text is already in the transcript. The fix is DON'T WRITE:
+      // until the epoch comes back, every result of this listening session is dropped,
+      // because the dictation ended together with the message the Send closed.
+      // `return` BEFORE touching `inp.value`.
       if (_recEpoch !== _sendEpoch) { base = ""; _recEpoch = _sendEpoch; return; }
       base += fin;
       inp.value = base + itr;
