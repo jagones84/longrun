@@ -120,7 +120,7 @@ source = open(os.path.join(SRC, "longrun", "agent", "agent.py"), encoding="utf-8
 assemble = source.find("msgs, ctx_stats = assemble_turn(")
 check("D1 the cascade is planned before the prompt is assembled",
       "_mc.plan(" in source[:assemble][-1200:])
-call = source.find("server.stream_with_fallback(")
+call = source.find("_server().stream_with_fallback(")
 check("D2 the decision runs before the model call",
       "_mc.decide(" in source[:call][-4000:]
       and "_cascade.get(\"enabled\")" in source[:call][-4000:])
