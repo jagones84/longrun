@@ -47,7 +47,7 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      WEBUI_DIR, _DELETED_SESSIONS,
                      _deleted_lock,
                      _ensure_dirs, _forget_session_runtime, _local_ref,
-                     _orbit_handle, _orbit_page, _persist_tombstones,
+                     orbit_handle, orbit_page, _persist_tombstones,
                      _purge_session_artifacts, _set_session_model,
                      _valid_sid, agent_run,
                      append_message, backfill_agents, backfill_session_workspaces,
@@ -2832,7 +2832,7 @@ class Handler(BaseHTTPRequestHandler):
         path, qs = self._query()
         if path.startswith("/assets/"):
             return self._send_asset(path[len("/assets/"):])
-        if _orbit_page(self, path):   # JAG-285: optional beta shell (public)
+        if orbit_page(self, path):   # JAG-285: optional beta shell (public)
             return
         if path in ("/console", "/console.html", "/deck"):
             # JAG-209: the Command Deck SHELL is public (it holds no secrets); the
@@ -2917,7 +2917,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(*_views_response)
         if api_v02.handle(self, "GET", path, qs, None):
             return
-        if _orbit_handle(self, "GET", path, qs, None):   # JAG-285: optional beta API
+        if orbit_handle(self, "GET", path, qs, None):   # JAG-285: optional beta API
             return
         try:
             from longrun.core import matrix as _mtx_get
@@ -3597,7 +3597,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         if api_v02.handle(self, "POST", path, qs, body):
             return
-        if _orbit_handle(self, "POST", path, qs, body):   # JAG-285: optional beta API
+        if orbit_handle(self, "POST", path, qs, body):   # JAG-285: optional beta API
             return
         try:
             from longrun.core import matrix as _mtx_post
@@ -4133,7 +4133,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(*_order_response)
         if api_v02.handle(self, "PATCH", path, qs, body):
             return
-        if _orbit_handle(self, "PATCH", path, qs, body):   # JAG-285: optional beta API
+        if orbit_handle(self, "PATCH", path, qs, body):   # JAG-285: optional beta API
             return
         if path == "/api/tasks":
             tid, status = body.get("id"), body.get("status")
@@ -4158,7 +4158,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(401, {"error": "unauthorized"})
         if api_v02.handle(self, "DELETE", path, qs, None):
             return
-        if _orbit_handle(self, "DELETE", path, qs, None):   # JAG-285: optional beta API
+        if orbit_handle(self, "DELETE", path, qs, None):   # JAG-285: optional beta API
             return
         if path.startswith("/api/sessions/"):
             # JAG-537: the cascade lives in `delete_session` so the HTTP door and
