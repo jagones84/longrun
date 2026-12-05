@@ -23,8 +23,8 @@ from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, THREADS_DIR,
                                 GOALS_DIR, ROLES_DIR, REPO_ROOT as REPO, _JOBSEQ_FILE)
 from longrun.util.steering import (STEER_INBOX, _steer_lock, clear_abort,
                                    forget_steers, live_steers, push_abort)
-from longrun.util.tracing import (_REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS,
-                                  git_revision, git_dirty)
+from longrun.util.tracing import (forget_real_tokens, git_revision, git_dirty,
+                                  real_prompt_tokens)
 from longrun.model import context_limits as ctx_limits
 
 
@@ -700,8 +700,7 @@ def _forget_session_runtime(sid):
     bound across create/chat/delete cycles. The abort flag is only cleared when
     no turn is live — a running turn must still see it to stop.
     """
-    _REAL_PROMPT_TOKENS.pop(sid, None)
-    _REAL_CACHED_TOKENS.pop(sid, None)
+    forget_real_tokens(sid)
     # 2026-11-16: a deleted/cleared session must not keep the saturation computed for
     # the transcript that no longer exists (it can be recomputed on demand).
     with _CTX_BACKFILL_LOCK:
@@ -979,7 +978,7 @@ def list_sessions():
             # the turn ends the persisted snapshot is the truth again: `_REAL_PROMPT_TOKENS`
             # survives the turn, and using it forever mixed the live token count with an
             # older budget (rail % disagreed with the selected chat's meter).
-            _live = _REAL_PROMPT_TOKENS.get(row["id"])
+            _live = real_prompt_tokens(row["id"])
             if _live and row.get("ctx_budget") and row["id"] in _active:
                 try:
                     _lp = round(int(_live) / int(row["ctx_budget"]) * 100, 1)

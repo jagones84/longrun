@@ -45,7 +45,7 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      HARNESS_MARK, MAX_BODY_BYTES, REPO, ROUTER_BASE, RunTrace,
                      SESSIONS_DIR, SUMMARIZER_MAX_CHARS, ThinkCoalescer, VERSION,
                      WEBUI_DIR, _ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _DELETED_SESSIONS,
-                     _REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS, _deleted_lock,
+                     _deleted_lock,
                      _ensure_dirs, _forget_session_runtime, _is_aborted, _local_ref,
                      _orbit_handle, _orbit_page, _persist_tombstones,
                      _purge_session_artifacts, _set_session_model, _sse_lock,
@@ -65,6 +65,7 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      sse_response, sse_tail,
                      start_run_graph, state_block, stream_with_fallback, system_prompt,
                      turn_begin, turn_end, user_turn_context, voice_status, voice_stt, voice_tts)
+from longrun.util.tracing import forget_real_tokens, real_cached_tokens, real_prompt_tokens
 from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
@@ -1574,12 +1575,12 @@ def context_usage(session_id=None, message=None, model=None,
     # so the ctx bar looked identical when switching sessions. Prefer the router's
     # REAL prompt_tokens (JAG-86) when it is larger, so we never under-report.
     raw = sysp_tokens + transcript + context_engine.count_tokens(aug_message)
-    real = _REAL_PROMPT_TOKENS.get(session_id) if session_id else None
+    real = real_prompt_tokens(session_id)
     used = max(raw, int(real)) if real else raw
     pct = round(used / budget * 100, 1) if budget else 0.0
     # JAG-273: how much of the last prompt the provider served from its prefix
     # (KV) cache — the evidence that the static-first ordering actually pays off.
-    cached = int(_REAL_CACHED_TOKENS.get(session_id) or 0) if session_id else 0
+    cached = real_cached_tokens(session_id)
     cache_hit_pct = (round(cached / int(real) * 100, 1)
                      if (real and int(real) > 0) else 0.0)
     out = {**base, "available": True,
@@ -2380,7 +2381,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     # compaction; keeping it made /api/context report the OLD number, so the ctx
     # meter did not move and the button looked like a no-op even though the
     # transcript had shrunk. Drop it so the meter falls back to the fresh estimate.
-    _REAL_PROMPT_TOKENS.pop(session, None)
+    forget_real_tokens(session)
     stats.update({"session": session, "budget_tokens": budget,
                   "transcript_room": room,
                   "summarizer": meta.get("model"),

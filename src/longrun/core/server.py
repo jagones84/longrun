@@ -57,7 +57,7 @@ from longrun.util.steering import (ABORT_INBOX, STEER_INBOX, _abort_lock, _is_ab
                        _steer_lock, clear_abort, drain_steer, has_steer, push_abort,
                        push_steer)
 from longrun.util.textkit import extract_json, strip_think
-from longrun.util.tracing import (MODEL_PRICES, RunTrace, _REAL_CACHED_TOKENS, _REAL_PROMPT_TOKENS,
+from longrun.util.tracing import (MODEL_PRICES, RunTrace,
                       count_tokens, get_run_trace, runs_summary)
 from longrun.util.voice import (SHERPA_TTS_MODEL, WHISPER_BIN, WHISPER_MODEL, voice_status,
                     voice_stt, voice_tts)
