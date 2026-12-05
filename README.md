@@ -619,6 +619,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | runbooks: restarts, the turn gate, troubleshooting |
 | [docs/REPORTING.md](docs/REPORTING.md) | the report format for the operator |
 | [docs/RESEARCH-frontier-harnesses-2026.md](docs/RESEARCH-frontier-harnesses-2026.md) | the research base and where Longrun sits |
+| [docs/ORCHESTRATION-PARITY-2026-12-05.md](docs/ORCHESTRATION-PARITY-2026-12-05.md) | plan-first, parallel fan-out and the honest close (spec + evidence) |
 | [GLOSSARY.md](GLOSSARY.md) | the domain vocabulary — the shared names |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | the judgement-call standards the reviewer enforces |
 | [docs/adr/](docs/adr/) | the decisions that are hard to reverse, with the alternative rejected |
