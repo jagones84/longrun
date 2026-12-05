@@ -100,14 +100,18 @@ const STYLE = `
 #editorDock .ed-resize{position:absolute;left:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:6;touch-action:none}
 /* JAG-511: the header used to be ONE wrapping row (title + path + 6 buttons), so on
    a 320px dock it broke into two ~30px lines of chrome above the code. It is now a
-   compact two-line block: a 9px eyebrow with the window buttons, then the path with
-   the four tree buttons. The title no longer competes with the path for width. */
+   compact three-line block: a 9px eyebrow with the window buttons, then the five tree
+   buttons, then the path on its own full-width row (v611, operator: path UNDER the
+   buttons, mobile included). The title no longer competes with the path for width. */
 #editorDock .ed-head{display:flex;flex-direction:column;gap:1px;padding:5px 8px 6px;border-bottom:1px solid var(--line,#23272f)}
 #editorDock .ed-hrow{display:flex;align-items:center;gap:4px;min-width:0}
 #editorDock .ed-title{font-size:9px;line-height:1.1;letter-spacing:.10em;text-transform:uppercase;color:var(--dim,#9aa1ae);opacity:.9;font-weight:600}
 #editorDock .ed-hrow .ed-win{margin-left:auto}
 #editorDock .ed-head .ghost{padding:1px 5px;font-size:11px;line-height:1.35;min-height:0;border-radius:6px}
 #editorDock .ed-status{flex:1;min-width:0;color:var(--dim,#9aa1ae);font-family:var(--mono,ui-monospace,monospace);font-size:10px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v611: the path lives on its OWN row UNDER the tree buttons — the operator asked
+   for it below the buttons (mobile included); it no longer competes for their width. */
+#editorDock .ed-hrow:last-child .ed-status{flex:1 1 auto}
 #editorDock .ed-tabs{display:flex;gap:4px;overflow-x:auto;padding:4px 6px;border-bottom:1px solid var(--line,#23272f)}
 #editorDock .ed-tab{display:flex;gap:6px;align-items:center;padding:3px 8px;border:1px solid var(--line,#23272f);border-radius:6px;cursor:pointer;white-space:nowrap;font-family:var(--mono,ui-monospace,monospace);font-size:11px}
 #editorDock .ed-tab.active{border-color:var(--acc,#cf8a4a);background:color-mix(in srgb,var(--acc,#cf8a4a) 12%,transparent)}
@@ -235,8 +239,8 @@ function buildDock() {
         <button class="ed-expand ghost" title="expand every loaded folder" aria-label="expand all folders">⊞</button>
         <button class="ed-collapse ghost" title="collapse every folder" aria-label="collapse all folders">⊟</button>
         <button class="ed-refresh ghost" title="reload the tree">↻</button>
-        <span class="ed-status"></span>
       </div>
+      <div class="ed-hrow"><span class="ed-status"></span></div>
     </div>
     <div class="ed-body">
       <div class="ed-tree"><input class="ed-newname" placeholder="folder name ⏎ · Esc" autocomplete="off" aria-label="new folder name" hidden><input class="ed-search" placeholder="🔍 jump to a file…" autocomplete="off" aria-label="search files in the workspace"><div class="ed-hits"></div></div>
