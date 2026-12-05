@@ -9683,11 +9683,30 @@ async function _liveStart() {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    /* 2026-12-05 — THE BUG THE OPERATOR HIT, and it makes live mode look "not working"
+       while every lamp is lit.
+       `getUserMedia` is AWAITED above, and the whole function is entered from inside a
+       `setTimeout` (the 550 ms hold). By the time the promise resolves the user gesture
+       is gone, so a browser is free to create the AudioContext SUSPENDED — and a
+       suspended context never calls `onaudioprocess`: not one frame, no VAD, no error,
+       nothing. The mode is ON, the button is lit, and the microphone is never read.
+       Resume explicitly and PROVE it is running before telling the operator anything. */
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") {
+      try { await ctx.resume(); } catch (e) {}
+    }
+    if (ctx.state !== "running") {
+      // Say it, do not pretend. A silent dead mode is the worst possible outcome.
+      try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+      try { ctx.close(); } catch (e) {}
+      who("ai", "⚠ live voice mode could not start: the audio context is " + ctx.state +
+                " (the browser blocked audio without a fresh click). Click the speaker.");
+      return;
+    }
     const src = ctx.createMediaStreamSource(stream);
     const node = ctx.createScriptProcessor(4096, 1, 1);
     const st = { stream: stream, ctx: ctx, src: src, node: node, chunks: [],
-                 speaking: false, quiet: 0, startedAt: 0, speechRun: 0,
+                 speaking: false, quiet: 0, startedAt: 0, speechRun: 0, frames: 0,
                  // 2026-12-05 (operator: "can you hear me" — no). The gate was a FIXED
                  // 0.012, but this microphone's speech peaks near 0.002, so NOTHING ever
                  // crossed it and live mode was deaf. Measure the room for a moment and
@@ -9695,10 +9714,35 @@ async function _liveStart() {
                  noise: [], gate: LIVE_SPEECH_RMS, calibUntil: Date.now() + LIVE_CALIB_MS };
     node.onaudioprocess = (e) => _liveFrame(st, e);
     src.connect(node);
-    node.connect(ctx.destination);
+    /* 2026-12-05: DO NOT wire the microphone back into the speakers.
+       `node.connect(ctx.destination)` made the operator's own voice come out of the
+       laptop while the microphone was recording it again — a real acoustic loop that
+       feeds the VAD its own output (and, on a phone, howls). A ScriptProcessorNode
+       does need to be part of the graph to be pulled on some browsers, so it stays
+       connected to a zero-gain sink: silence in the speaker, frames still flowing. */
+    try {
+      const sink = ctx.createGain();
+      sink.gain.value = 0;
+      node.connect(sink);
+      sink.connect(ctx.destination);
+    } catch (e) {
+      // No sink available: a ScriptProcessor is still pulled by the graph on the
+      // browsers that matter here, so leaving it connected to the source is enough.
+    }
     _live = st;
     _liveOn = true;
     _livePaint();
+    /* Prove the pipeline is ALIVE before promising a conversation. If no audio frame
+       arrives within a second the mode is dead and the operator must be told, rather
+       than left talking into a machine that shows a red button. */
+    setTimeout(() => {
+      if (_live !== st) return;                        // already left the mode
+      if (st.frames > 0) return;                       // frames flow: all good
+      who("ai", "⚠ live voice mode is ON but the microphone produced NO audio frames " +
+                "for a second — the browser is not reading the device. Try again, or " +
+                "pick another input in the system sound settings.");
+      _livePaint();
+    }, 1000);
     who("ai", "🎙 live voice mode ON — just talk. I stop the moment you start; " +
               "silence ends your turn.");
   } catch (e) {
@@ -9722,6 +9766,7 @@ function _liveStop() {
 /* -- 2. one audio frame: barge-in + end-of-utterance -------------------- */
 function _liveFrame(st, e) {
   if (!_liveOn || _live !== st) return;
+  st.frames = (st.frames || 0) + 1;      // proof of life, checked by the start guard
   const buf = e.inputBuffer.getChannelData(0);
   const rms = _liveRms(buf);
   const now = Date.now();
@@ -9814,12 +9859,25 @@ function _liveFinishUtterance(st) {
   let total = 0; chunks.forEach((c) => { total += c.length; });
   const rate = st.ctx.sampleRate;
   const ms = total / rate * 1000;
-  if (ms < LIVE_MIN_MS) return;   // a click, not an utterance
+  /* 2026-12-05 (operator: "parlo e non succede assolutamente niente"). Every early
+     return in this function was SILENT: the VAD lit the button, the utterance was
+     captured, and then a short clip, a quiet clip or a missed gate ended it with
+     nothing in the chat at all — indistinguishable from a dead feature. Each exit
+     now says WHY. A diagnostic line is worth more than a clean silent return. */
+  if (ms < LIVE_MIN_MS) {
+    who("ai", "🎙 heard " + Math.round(ms) + " ms — too short to transcribe (min " +
+              LIVE_MIN_MS + " ms). Hold the thought a moment longer.");
+    return;
+  }
   let peak = 0;
   chunks.forEach((c) => { for (let i = 0; i < c.length; i++) peak = Math.max(peak, Math.abs(c[i])); });
   // 2026-12-05: `gate` was a `const` local to _liveFrame — out of scope here, so this
   // line threw. Read the gate the frame loop tuned, off the state object.
-  if (peak < (st.gate || LIVE_SPEECH_RMS)) return;
+  if (peak < (st.gate || LIVE_SPEECH_RMS)) {
+    who("ai", "🎙 the clip was too quiet (peak " + peak.toFixed(4) + " vs gate " +
+              (st.gate || LIVE_SPEECH_RMS).toFixed(4) + ") — nothing was sent.");
+    return;
+  }
   const all = new Float32Array(total);
   let o = 0; chunks.forEach((c) => { all.set(c, o); o += c.length; });
   const blob = _encodeWav(all, rate);
