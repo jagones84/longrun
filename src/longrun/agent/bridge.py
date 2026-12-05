@@ -23,7 +23,7 @@ def _orbit_module():
     return _orbit_cache["mod"]
 
 
-def _orbit_page(handler, path):
+def orbit_page(handler, path):
     """Serve the beta shell (public), if present. Return True if it answered."""
     mod = _orbit_module()
     try:
@@ -32,7 +32,7 @@ def _orbit_page(handler, path):
         return False
 
 
-def _orbit_handle(handler, method, path, qs, body):
+def orbit_handle(handler, method, path, qs, body):
     """Let the beta answer an API route, if present. Return True if it did."""
     mod = _orbit_module()
     try:

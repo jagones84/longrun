@@ -43,7 +43,7 @@ from longrun.plan import taskgraph  # v0.6: per-run LLM task graph (write_todos,
 # bridge / sse / textkit and are re-exported here, so every existing reference
 # (`server.sse_pump`, `server.extract_json`, `server.ThinkCoalescer`, ...) keeps
 # working unchanged.
-from longrun.agent.bridge import _orbit_handle, _orbit_page
+from longrun.agent.bridge import orbit_handle, orbit_page
 from longrun.core.events import (DB_PATH, EVENTS_KEEP, MAX_FEED_EVENTS, PRUNE_BATCH,
                                  PRUNE_INTERVAL_S, _ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _TURN_LOCKS,
                                  db_lock, _feed, _sse_lock, _sse_queues, db, event_by_id,
