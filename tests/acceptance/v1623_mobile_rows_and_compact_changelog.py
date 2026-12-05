@@ -1,0 +1,87 @@
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HTML = os.path.join(ROOT, "webui", "index.html")
+AGENT = os.path.join(ROOT, "src", "longrun", "agent", "agent.py")
+
+_fails = []
+
+
+def check(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name + ((" - " + detail) if detail else ""))
+    if not ok:
+        _fails.append(name)
+
+
+def main():
+    src = open(HTML, encoding="utf-8").read()
+
+    # --- A: a commit SUBJECT wraps on a phone instead of being cut --------------
+    # 2026-12-05 (operator, phone screenshot): the Inspector's outgoing rows showed
+    # `evo(promise-guard-verbs): the prom...` -- the one thing to read, cut.
+    check("A1 .gitgrow .gitname can shrink",
+          ".gitsc .gitgrow .gitname { min-width: 0; }" in src)
+    m = re.search(r"@media \(max-width: 640px\) \{(.*?)\n  \}", src, re.S)
+    check("A2 a phone media block exists", m is not None)
+    phone = m.group(1) if m else ""
+    check("A3 the phone rule addresses the sync rows",
+          ".gitsc .gitgrow" in src, "searched whole sheet")
+    check("A4 .gitname wraps to normal white-space",
+          "white-space: normal; overflow: visible; text-overflow: clip;" in src)
+    check("A5 it is clamped to two lines",
+          "-webkit-line-clamp: 2" in src)
+    check("A6 long words do not overflow",
+          "word-break: break-word" in src)
+    check("A7 the row aligns to the top so the wrap looks right",
+          "align-items: flex-start" in src)
+    check("A8 the sha never shrinks",
+          ".gitsc .gitgrow .gitstat { flex: 0 0 auto; }" in src)
+
+    # --- B: the changelog is a COMPACT menu, stable first ----------------------
+    m2 = re.search(r"async function openChangelog\(\) \{.*?\n\}", src, re.S)
+    check("B1 openChangelog exists", m2 is not None)
+    cl = m2.group(0) if m2 else ""
+    check("B2 the stable release is identified",
+          re.search(r"const stable = rels\.find", cl) is not None)
+    check("B3 only the stable one is open by default",
+          "sec.open = isStable;" in cl)
+    check("B4 the old 'every release opens' is GONE",
+          "sec.open = true" not in cl,
+          "that is what pushed recent commits off the screen")
+    check("B5 the stable section is labelled", '"   ·  stable"' in cl)
+    check("B6 the other releases show their item count", "(\" + (rel.items || []).length + \")" in cl)
+    check("B7 commits are capped", re.search(r"const CAP = \d+", cl) is not None)
+    check("B8 there is a show-all expander", "show all" in cl)
+    check("B9 the head strip is one compact line", "text-overflow:ellipsis" in cl)
+
+    # --- C: the standing rule: everything asked gets done ---------------------
+    # The policy block is a chain of adjacent string LITERALS, so a sentence is split
+    # across source lines (`"... 'you can do "` + `"it yourself' ..."`). Read the file
+    # and re-join the literals before matching prose, or the pin fails on Python's
+    # line-wrapping rather than on the text.
+    agent = open(AGENT, encoding="utf-8").read()
+    agent = re.sub(r'"\s*\n\s*"', "", agent)
+    check("C1 the rule is in the prompt",
+          "EVERYTHING the user asked, gets DONE" in agent)
+    check("C2 it says a request is a work order, not a menu",
+          "work order, not a menu" in agent)
+    check("C3 it names the three legitimate exceptions",
+          "genuinely impossible" in agent and "cannot both hold" in agent
+          and "only the operator can grant" in agent)
+    check("C4 it forbids the excuses",
+          "did not have time" in agent and "you can do it yourself" in agent)
+    check("C5 it sits in the same policy block as Finish",
+          agent.index("- **Finish.**") < agent.index("EVERYTHING the user asked"))
+
+    print()
+    if _fails:
+        print("v1623: %d FAILED - %s" % (len(_fails), ", ".join(_fails)))
+        return 1
+    print("v1623: all checks PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
