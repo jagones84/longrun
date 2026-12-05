@@ -91,8 +91,10 @@ check("test_package_readme_states_the_unsupported_capabilities",
       _missing(README, ["asset", "Out of scope"]))
 
 # --- the maintainer runbook is local-only (absent in a bare checkout) -------
-_AGENT = os.path.join(REPO, ".agent")
-if os.path.isdir(_AGENT):
+# 2026-12-05: gate on the RUNBOOK FILE, not the .agent/ directory — a selfevolve
+# worktree creates .agent/ (its own logs) without the operator's runbooks.
+_RUNBOOK_PATH = os.path.join(REPO, ".agent", "docs", "runbooks", "paperclip-adapter.md")
+if os.path.isfile(_RUNBOOK_PATH):
     try:
         RUNBOOK = _read(".agent/docs/runbooks", "paperclip-adapter.md")
     except OSError:

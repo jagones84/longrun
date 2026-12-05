@@ -133,10 +133,15 @@ check("B1 the turn records sess[\"ctx\"] before the reply is saved",
 # --- C) every surface -----------------------------------------------------
 _i_ring = HTML.find("function _ctxRingHtml(")
 _ring = HTML[_i_ring:HTML.find("function _setCmpRing(", _i_ring)]
-check("C1 every rail row paints only its own snapshot, independent of focus",
-      "s.ctx_pct" in _ring and "sessionId" not in _ring
+# 2026-12-05 (operator: "il context del pannello sinistro è diverso da quello della
+# message box"): the ACTIVE row is the SAME chat the composer meters, so it shows the
+# composer's live number (_ctxPct) — one chat, one number, everywhere. Every OTHER row
+# still paints only its own snapshot: the override is an exception scoped to s.id ===
+# sessionId, never a global repaint target (no id= hook the live poll could hit).
+check("C1 every rail row paints its own snapshot; the ACTIVE row shows the composer's live number",
+      "s.ctx_pct" in _ring and "s.id === sessionId" in _ring and "ctx_pct: _ctxPct" in _ring
       and "isActive" not in _ring and 'id="ctxRing"' not in _ring
-      and 'id="ctxPctTop"' not in _ring, _ring[:200])
+      and 'id="ctxPctTop"' not in _ring, _ring[:260])
 
 # 2026-11-16 (operator): "i don't have space neither horizontal neither vertical" — the
 # rail meter is a bare 13px ring + a 10.5px number (the rail's legibility floor, v765),

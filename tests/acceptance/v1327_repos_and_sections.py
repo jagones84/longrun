@@ -299,6 +299,13 @@ const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_COLORS = 6;
 const GIT_STATE = { sha: null };
 function esc(s) { return String(s == null ? "" : s); }
 function _attr(s) { return esc(s); }
+// 2026-12-05: _gitGraphRow now reads the multi-select state (v1524's review
+// selection); the lanes probe stubs it — the probe tests LANES, not selection.
+// GIT_STATE is already declared above (`const GIT_STATE = { sha: null };`).
+GIT_STATE.msel = GIT_STATE.msel || [];
+function _gitMsel() { return GIT_STATE.msel; }
+function _gitMselHas() { return false; }
+function _gitRepo() { return "/r"; }
 eval(grab("_gitHue"));
 eval(grab("_gitRefName"));
 eval(grab("_gitRefBranch"));

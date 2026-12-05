@@ -85,6 +85,15 @@ def audit(text, repo=None, names=None, repo_root=None):
                 # v1364 exclusion of glob / placeholder markers.
                 if any(ch in tok for ch in "<>*") or "..." in tok:
                     continue
+                # 2026-12-05: a path the SAME LINE declares gitignored/local (the
+                # tracked repo-orientation skill names `config/providers.local.yaml`
+                # as an example of a file that is NEVER in a clone) is a documented
+                # absence, not staleness — flagging it made the audit report stale
+                # forever in every clean checkout (measured in the worktree).
+                if re.search(r"gitignored|never in a clone|local override|\.local\.",
+                             line, re.I) and tok.endswith((".local.yaml", ".local.yml",
+                                                           ".local.json")):
+                    continue
                 if not (tok.startswith(_REPO_PREFIX) or os.path.isabs(tok)):
                     continue
                 full = tok if os.path.isabs(tok) else os.path.join(repo, tok)

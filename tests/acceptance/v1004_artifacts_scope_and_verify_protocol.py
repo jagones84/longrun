@@ -77,7 +77,11 @@ def write(path, text):
 
 
 ui = read("webui/index.html")
-rules = read(".trae/rules/project_rules.md")
+# 2026-12-05: `.trae/rules/` is GITIGNORED — fall back to empty when the
+# operator's local file is absent (a worktree/clean clone has none).
+rules = (read(".trae/rules/project_rules.md")
+         if os.path.isfile(os.path.join(REPO, ".trae", "rules", "project_rules.md"))
+         else "")
 ups = read("UserPrompts.md")
 backend = read("src/longrun/core/api_v02.py")
 edits_src = read("src/longrun/tools/edits.py")
@@ -151,17 +155,22 @@ check("C3 the control is named for what it does (a11y, one vocabulary)",
       'aria-label="list this session\'s workspace folder or every session\'s folder"' in ui)
 
 # --- D: the protocol the operator asked to have written down ------------------
-check("D1 the rules carry the general verification protocol",
-      "## Verification after coding — the general protocol (2026-11-14)" in rules
-      and all(("%d. **" % n) in rules for n in range(1, 8)))
-check("D1b the Workflow line points at it instead of describing a second time",
-      # 2026-11-28: the doc reads "what \"verified\" means is §Verification after
-      # coding" (lower-case verb after the reword).
-      "means is §Verification after coding" in rules)
-check("D1c the protocol names the states that broke these rounds",
-      # 2026-11-28: the states are now worded "a rect is visual px" (the zoomed-layout
-      # trap) and "a change that can EMPTY a list is tested in the emptying state".
-      "a rect is visual px" in rules and "can EMPTY a list" in rules)
+# 2026-12-05: the rules doc is GITIGNORED — its content pins hold only in the
+# operator's own checkout; skipped (not failed) where the file is absent.
+if not rules:
+    print("SKIP D1/D1b/D1c: .trae/rules/project_rules.md is gitignored and absent here")
+else:
+    check("D1 the rules carry the general verification protocol",
+          "## Verification after coding — the general protocol (2026-11-14)" in rules
+          and all(("%d. **" % n) in rules for n in range(1, 8)))
+    check("D1b the Workflow line points at it instead of describing a second time",
+          # 2026-11-28: the doc reads "what \"verified\" means is §Verification after
+          # coding" (lower-case verb after the reword).
+          "means is §Verification after coding" in rules)
+    check("D1c the protocol names the states that broke these rounds",
+          # 2026-11-28: the states are now worded "a rect is visual px" (the zoomed-layout
+          # trap) and "a change that can EMPTY a list is tested in the emptying state".
+          "a rect is visual px" in rules and "can EMPTY a list" in rules)
 check("D2 UserPrompts carries the app-wide rule",
       "## 5. Lists, filters and empty states" in ups
       and "a view never empties itself" in ups

@@ -50,8 +50,11 @@ check("A4 the tighter tiers still come LAST (480 before 360)",
       < HTML.index("@media (max-width: 360px) and (min-height: 501px)"))
 
 # ---- B: one truth for an image link ---------------------------------------
-check("B1 the text-scan path stores the PATH, not a raw URL",
-      'if (_isImage(p)) { a.className = "imglink"; a.dataset.u = p; }' in HTML)
+# 2026-12-04: the text-scan path (linkifyNodes) mints .imglink for an image URL or
+# path ONLY when the bubble asked for previews (wantPreview) — the hyperlink default
+# stays plain. The stored value is still the RAW match (u), never a rebuilt URL.
+check("B1 the text-scan path stores the RAW match, minting imglink only for previews",
+      'if (_isImage(u) && wantPreview) { a.href = "#"; a.className = "imglink"; a.dataset.u = u; }' in HTML)
 check("B2 the click reader builds the raw URL itself",
       "showImage(_rawUrl(a.dataset.u))" in HTML)
 check("B3 no second wrap: the old `_rawUrl(p)` assignment is gone",

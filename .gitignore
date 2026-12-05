@@ -1,6 +1,11 @@
 __pycache__/
 .pytest_cache/
 data/
+# The LHB corpus' task workspaces ship their OWN data/ fixtures — they are part
+# of the deterministic benchmark, not runtime output (v831 staged `data/` from
+# them and a worktree/clone without them failed B1/B3/C1).
+!benchmarks/tasks/lhb/**/workspace/data/
+!benchmarks/tasks/lhb/**/workspace/data/**
 *.log
 .venv/
 eval/results/

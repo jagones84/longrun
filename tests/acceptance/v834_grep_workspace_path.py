@@ -22,12 +22,21 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# The fs tools only touch their allow-list (`.`, the checkout's parent), so the
-# fixture lives BESIDE the repository: that is what makes this a real call
-# through the production resolver instead of a bypassed one.
-BASE = os.path.dirname(REPO)
+# The fixture lives INSIDE the checkout: the only allow-list root every clone
+# guarantees is `.` (the repo itself) — `~/Repositories` is an operator-local
+# entry of config/tools.yaml that a worktree or a clean clone cannot rely on
+# (measured 2026-12-05: beside-the-repo fixtures failed there with "outside
+# allowed roots"). The resolver under test is still the production one: the
+# workspace is a real directory the tools did not create.
+BASE = os.path.join(REPO, ".tmp-v834")
+os.makedirs(BASE, exist_ok=True)
 TMP = tempfile.mkdtemp(prefix=".v834-", dir=BASE)
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDIT_DIR", "RUNS_DIR", "GRAPH_DIR", "DATA_DIR"):
+    # 2026-12-05: LONGRUN_DATA_DIR too — the app data dir holds the operator's
+    # tools.overlay.yaml (the permission layer). Without isolating it the test
+    # inherits the operator's fs roots (`~/Repositories`) and only passes in the
+    # operator's own checkout, where the fixture beside the repo happens to sit
+    # inside that root. Hermetic in any clone/worktree now.
     os.environ.setdefault("LONGRUN_" + _k, os.path.join(TMP, _k))
 # The battery points LONGRUN_MATRIX_SRC at an empty temp dir; the grep tool now
 # ships in Nucleous (`src/longrun/tools/promoted/grep.py`), so the dispatch path,
