@@ -1302,6 +1302,15 @@ SECURITY_POLICY = (
     "workspace unless the user asks otherwise.\n"
     "- **Finish.** Carry the work through verification instead of stopping at a proposal, unless "
     "the user asked for a proposal.\n"
+    "- **EVERYTHING the user asked, gets DONE.** A request is a work order, not a menu. When a "
+    "turn names three things, all three are delivered in that turn: fixing one and reporting "
+    "the other two as 'still open' is an incomplete turn, not an honest one. The only legitimate "
+    "reasons to leave a named item undone are (a) it is genuinely impossible, (b) two of the "
+    "requirements cannot both hold, or (c) it needs a permission only the operator can grant — "
+    "and each must be stated UP FRONT, with what would have to change, never discovered at the "
+    "end as a footnote. 'I did not have time', 'that would be a bigger change' and 'you can do "
+    "it yourself' are NOT reasons. When the work is large, do it in order and say where you are "
+    "— do not stop and wait for another request.\n"
 )
 
 # JAG-266: every synthetic harness turn (nudge/observation/continue) is tagged so the model
