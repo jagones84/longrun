@@ -40,6 +40,7 @@ mcp_client.get_manager = lambda: _offline
 
 from longrun.core import server  # noqa: E402,F401  (breaks the agent<->server cycle)
 from longrun.core import httpapi as H  # noqa: E402
+from longrun.core import events as EV  # noqa: E402
 from longrun.memory import stores as S  # noqa: E402
 
 results = []
@@ -98,7 +99,7 @@ res = H.delete_session(SID)
 check("A2 the delete door succeeded while the turn was live",
       res.get("ok") is True and res.get("deleted") == SID, res)
 check("A3 the per-session lock is gone from the registry (the situation)",
-      S._TURN_LOCKS.get(SID) is None)
+      EV._TURN_LOCKS.get(SID) is None)
 
 finish.set()
 pump.join(10)
@@ -116,12 +117,12 @@ check("B2 the turn's release did run (it is not a swallowed error)",
       not any("cannot release" in c.lower() for c in crashes), crashes)
 
 # ---- the reason the release exists ----------------------------------------
-_lk = S._turn_lock(SID)
+_lk = EV.turn_lock(SID)
 check("C1 a later turn on that sid acquires a fresh lock without blocking",
       _lk.acquire(blocking=False) is True)
 _lk.release()
 check("C2 the registry holds exactly one lock for the sid again",
-      S._TURN_LOCKS.get(SID) is _lk)
+      EV._TURN_LOCKS.get(SID) is _lk)
 check("C3 the deleted session was not resurrected by the turn's own exits",
       S.load_session(SID) is None)
 
@@ -174,7 +175,7 @@ H.chat_once = _orig_chat_once
 H.turn_end = _orig_turn_end
 threading.excepthook = _hook_was
 
-_lk2 = S._turn_lock(SID2)
+_lk2 = EV.turn_lock(SID2)
 _free = _lk2.acquire(blocking=False)
 check("D2 a raising turn_end still released the turn lock", _free is True)
 if _free:                      # a red run leaves it held by a DEAD worker: nothing to release

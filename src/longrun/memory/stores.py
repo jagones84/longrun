@@ -16,8 +16,8 @@ import uuid
 
 from longrun.memory import threads as threads_mod
 from longrun.plan import taskgraph
-from longrun.core.events import (_ACTIVE_CHAT, _ACTIVE_CHAT_LOCK, _TURN_LOCKS,
-                     _TURN_LOCKS_GUARD, _turn_lock, publish)
+from longrun.core.events import (active_sessions, forget_session_runtime,
+                                 owns_turn, publish, session_active, turn_lock)
 from longrun.util.fswrite import read_json, write_json, write_text
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, THREADS_DIR,
                                 GOALS_DIR, ROLES_DIR, REPO_ROOT as REPO, _JOBSEQ_FILE)
@@ -452,17 +452,13 @@ def _save_lock(sid):
 def _owns_turn(sid):
     """True when the CALLING thread is this session's turn worker (v947).
 
-    The turn holds `_turn_lock(sid)` for its whole life; every other writer
-    (a job handoff, an escalation, a REST call) does not. The distinction is what
-    makes the merge safe: the turn's list is the authority and may legitimately
+    The turn holds `core.events.turn_lock(sid)` for its whole life; every other
+    writer (a job handoff, an escalation, a REST call) does not. The distinction is
+    what makes the merge safe: the turn's list is the authority and may legitimately
     SHRINK (a rewrite, a trim), while a side writer's list is an older copy that
-    must never rewind it.
+    must never rewind it. The lock's owner answers the question (`events.owns_turn`).
     """
-    try:
-        is_owned = getattr(_turn_lock(sid), "_is_owned", None)
-        return bool(is_owned and is_owned())
-    except Exception:  # noqa: BLE001 — no lock knowledge means "side writer"
-        return False
+    return owns_turn(sid)
 
 
 def _adopt_disk_tail(sess, field):
@@ -715,15 +711,12 @@ def _forget_session_runtime(sid):
         STEER_INBOX.pop(sid, None)
     forget_steers(sid)   # JAG-796: the durable steer log would otherwise leak too
     # JAG-431r4: ALWAYS drop the in-memory registration. The DELETE path pushes an
-    # abort FIRST (JAG-222), so a live worker still stops — but leaving _ACTIVE_CHAT
-    # behind when `active` was true leaked the entry (the exact JAG-302 runtime leak
-    # this function exists to prevent). The abort flag is the ONLY thing kept while
-    # a turn is live.
-    with _ACTIVE_CHAT_LOCK:
-        active = sid in _ACTIVE_CHAT
-        _ACTIVE_CHAT.pop(sid, None)
-    with _TURN_LOCKS_GUARD:
-        _TURN_LOCKS.pop(sid, None)
+    # abort FIRST (JAG-222), so a live worker still stops — but leaving the
+    # registration behind when it was `active` leaked the entry (the exact JAG-302
+    # runtime leak this function exists to prevent). The abort flag is the ONLY thing
+    # kept while a turn is live. `events` owns `_ACTIVE_CHAT` / `_TURN_LOCKS`, so it
+    # performs the mutation under its own locks (S1: no cross-module private write).
+    active = forget_session_runtime(sid)
     if not active:
         clear_abort(sid)
     # JAG-431r4: also prune the agent module's per-session maps (JAG-302 missed them),
@@ -760,7 +753,7 @@ def clear_session(sid, from_turn=False):
     push_abort(sid)
     if from_turn:
         return _clear_now(sid)
-    with _turn_lock(sid):
+    with turn_lock(sid):
         return _clear_now(sid)
 
 
@@ -951,11 +944,7 @@ def list_sessions():
     burned GPU/tokens ("phantom run"). The flag is authoritative: every turn,
     whoever started it, registers in `_ACTIVE_CHAT` for its whole duration.
     """
-    try:
-        with _ACTIVE_CHAT_LOCK:
-            _active = set(_ACTIVE_CHAT.keys())
-    except Exception:  # noqa: BLE001
-        _active = set()
+    _active = active_sessions()
     out = []
     seen_paths = set()
     try:
@@ -2488,7 +2477,7 @@ def reconcile_orphan_turns(session=None):
         # JAG-262b: a session with a LIVE turn has a trailing `user` message too
         # (the reply is persisted only at the end), so a blind sweep would corrupt
         # a working session. NEVER touch a session that currently owns a turn.
-        if sid in _ACTIVE_CHAT:
+        if session_active(sid):
             continue
         try:
             sess = load_session(sid)

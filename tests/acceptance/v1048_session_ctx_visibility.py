@@ -47,6 +47,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 SID, NEVER = "aaaaaaaaaaaa", "bbbbbbbbbbbb"
 
 from longrun.core import server as _srv  # noqa: E402,F401 — import order (agent cycle)
+from longrun.core import events  # noqa: E402 — owns the live-turn registry
 from longrun.memory import stores  # noqa: E402
 from longrun.tools import tools as T  # noqa: E402
 
@@ -105,15 +106,15 @@ check("A2 a session that never ran has NO number (never a fabricated 0)",
 # A3 — the live router number is fresher than the persisted one: a turn in flight.
 #      Only a RUNNING turn may override: after the turn the persisted snapshot wins,
 #      otherwise the rail would mix a live count with an older budget forever.
-with stores._ACTIVE_CHAT_LOCK:
-    stores._ACTIVE_CHAT[SID] = {"id": SID}
+with events._ACTIVE_CHAT_LOCK:
+    events._ACTIVE_CHAT[SID] = {"id": SID}
 stores._REAL_PROMPT_TOKENS[SID] = 800
 r3 = row(SID)
 check("A3 a running turn's router number overrides the persisted one",
       r3.get("ctx_pct") == 80.0 and r3.get("ctx_tokens") == 800, r3)
 stores._REAL_PROMPT_TOKENS.pop(SID, None)
-with stores._ACTIVE_CHAT_LOCK:
-    stores._ACTIVE_CHAT.pop(SID, None)
+with events._ACTIVE_CHAT_LOCK:
+    events._ACTIVE_CHAT.pop(SID, None)
 
 # A4 — an old session (no recorded ctx) is served the background value once computed.
 stores._CTX_BACKFILL[NEVER] = {"pct": 12.5, "tokens_used": 125, "budget_tokens": 1000}

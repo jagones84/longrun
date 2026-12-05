@@ -67,8 +67,8 @@ check("A3 clearing the turn clears the flag",
 srv = read("src", "longrun", "core/server.py") + read("src", "longrun", "core/httpapi.py")
 check("B1 the server publishes chat.run on the global feed",
       'publish("chat.run"' in srv)
-check("B2 the session list reads the live active-turn registry",
-      "_active = set(_ACTIVE_CHAT.keys())" in read("src", "longrun", "memory/stores.py"))
+check("B2 the session list reads the live active-turn registry through its owner",
+      "_active = active_sessions()" in read("src", "longrun", "memory/stores.py"))
 
 ui = read("webui", "index.html")
 check("C1 the feed marks a session busy on chat.run",
