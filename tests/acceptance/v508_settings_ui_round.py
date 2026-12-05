@@ -47,8 +47,10 @@ def _fn(src, head, tail):
 
 
 # --- A: compact editor chrome ------------------------------------------------
-check("A1 the header is built as two explicit rows",
-      'class="ed-hrow"' in EDITOR and EDITOR.count('class="ed-hrow"') == 2, "")
+# 2026-12-05 (editor-path-under-buttons): the file path got its OWN header row
+# under the tree buttons (mobile included), so the header is now THREE explicit rows.
+check("A1 the header is built as three explicit rows (title / path / status)",
+      'class="ed-hrow"' in EDITOR and EDITOR.count('class="ed-hrow"') == 3, "")
 # 2026-11-01: the "Graphite Instrument" pass re-set the editor chrome on the shared
 # spacing/type scale (`letter-spacing:.10em` for the 9px eyebrow, 4px/5px paddings).
 # The pinned VALUES drifted, the pinned INTENT did not: a 9px uppercase eyebrow and a
