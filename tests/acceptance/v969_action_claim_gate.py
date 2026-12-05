@@ -95,8 +95,8 @@ check("D1 the gate injects as its own kind on all three close paths",
 check("D2 the kind is used for nothing else",
       SRC.count('"action-gate"') == 3, SRC.count('"action-gate"'))
 check("D3 every call site is guarded by a zero-tool turn",
-      SRC.count("and _claims_action(answer) and not _is_aborted") == 3,
-      SRC.count("and _claims_action(answer) and not _is_aborted"))
+      SRC.count("and _claims_action(answer) and not is_aborted") == 3,
+      SRC.count("and _claims_action(answer) and not is_aborted"))
 check("D4 it is the same shape as the evidence gate it complements",
       SRC.count("_inject(_evidence_gate_text(), \"evidence-gate\")") == 3)
 

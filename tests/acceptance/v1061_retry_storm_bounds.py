@@ -47,10 +47,10 @@ check("B3 the pivot gate sits before the decision",
 # instruction KEEPS the thinking and asks for the answer — an instruction to think
 # less is what removed the chain-of-thought. Step two is the failover.
 check("C1 a reasoning-only reply first gives the SAME model one round",
-      "if not _reasoning_retry_used and not _is_aborted" in src)
+      "if not _reasoning_retry_used and not is_aborted" in src)
 check("C1b the failover is the SECOND step, not the first",
-      src.index("if not _reasoning_retry_used and not _is_aborted")
-      < src.index("if not _reasoning_failover_used and not _is_aborted"))
+      src.index("if not _reasoning_retry_used and not is_aborted")
+      < src.index("if not _reasoning_failover_used and not is_aborted"))
 check("C2 the failover is requested from the router",
       "reasoning_only_is_blank=_reasoning_failover" in src
       and "advance_from=_advance_from" in src)

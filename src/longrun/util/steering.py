@@ -92,7 +92,14 @@ def live_steers(sess_id):
 
 
 def forget_steers(sess_id):
-    """Drop the durable steer log for a deleted session (JAG-302: no leak)."""
+    """Drop BOTH steer stores for a session: the in-memory inbox and the log.
+
+    JAG-302: the inbox is a per-session map that otherwise never shrinks; the
+    durable log (JAG-796) would leak alongside it. Owning both here means the
+    delete path holds no steering lock of its own — it just calls this.
+    """
+    with _steer_lock:
+        STEER_INBOX.pop(sess_id, None)
     with _steer_log_lock:
         STEER_LOG.pop(sess_id, None)
 
@@ -111,7 +118,12 @@ def push_abort(sess_id):
     return True
 
 
-def _is_aborted(sess_id):
+def is_aborted(sess_id):
+    """True when `sess_id` has a live Stop: the loop's per-iteration abort guard.
+
+    The public predicate on the abort inbox — cross-module callers (the agent
+    loop, the HTTP handlers) read it here rather than touching `ABORT_INBOX`.
+    """
     with _abort_lock:
         return sess_id in ABORT_INBOX
 

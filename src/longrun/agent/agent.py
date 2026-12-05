@@ -39,7 +39,7 @@ from longrun.model.rllm import model_supports_vision
 # AUTOCOMPACT_PCT` — it is a PEP-562 lazy attribute backed by config/compaction.yaml,
 # and binding it at import time would freeze the threshold for the process lifetime.
 from longrun.model import rllm as _rllm
-from longrun.util.steering import _is_aborted, drain_steer, has_steer
+from longrun.util.steering import is_aborted, drain_steer, has_steer
 from longrun.util.fswrite import write_json
 from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
                      _chat_workspace, _store_path, _tool_event,
@@ -4109,7 +4109,7 @@ def maybe_reflect(sess, message, answer, used_tools, model=None, evidence=None):
         # post-turn reflection (JAG-93) was silently dead. Unpack 2.
         lesson, _think = _router_stream(
             msgs, model or default_model(), lambda ch, t: None, timeout=60,
-            cancel=lambda: _is_aborted(sess["id"]))
+            cancel=lambda: is_aborted(sess["id"]))
         lesson = (lesson or "").strip().strip('"').strip()
         if len(lesson) < 6 or len(lesson) > 400:
             return None
@@ -6622,7 +6622,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # ledger, so the summary under the answer can never disagree with the ledger.
     _turn_t0 = time.time()
     runmetrics.start(sess["id"], model=model)
-    _abort_now = (lambda: _is_aborted(sess["id"]))  # JAG-129D: Stop kills the generation
+    _abort_now = (lambda: is_aborted(sess["id"]))  # JAG-129D: Stop kills the generation
     _kg_rounds = 0          # every continuation THIS turn (honest count: display + metrics)
     # v999: of those, the ones CHARGED to the continuation budget. A round the
     # harness itself REJECTED (JAG-402: a final answer with open todos) is paid
@@ -6949,7 +6949,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         Returns True when it injected (the caller must `continue`).
         """
         nonlocal _goal_close_used
-        if _goal_close_used or not goal_mode or _is_aborted(sess["id"]):
+        if _goal_close_used or not goal_mode or is_aborted(sess["id"]):
             return False
         try:
             if not taskgraph.goal_complete(taskgraph.load(sess["id"])):
@@ -7148,7 +7148,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 except Exception:  # noqa: BLE001
                     _kg_override = None
             _dec = _kg.decide(open_nodes=len(_open), rounds=_kg_charged, stale=_kg_stale,
-                              started=_kg_started, aborted=_is_aborted(sess["id"]),
+                              started=_kg_started, aborted=is_aborted(sess["id"]),
                               blocked=any(n.get("status") == "blocked" for n in _nodes),
                               steer=has_steer(sess["id"]), override=_kg_override,
                               goal_mode=goal_mode,
@@ -7174,7 +7174,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # visible to the continuation loop.
                 if (not _nodes and not _plan_first_used and not goal_mode
                         and not plan_only and not autonomous and tool_ctx
-                        and not _is_aborted(sess["id"])
+                        and not is_aborted(sess["id"])
                         and _total_work_steps >= PLAN_FIRST_STEPS):
                     _plan_first_used = True
                     _kg_rounds += 1
@@ -7309,7 +7309,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _record_usage(latency_ms=int((time.time() - _t_model) * 1000),
                           status="failed",
                           error="%s: %s" % (type(_e).__name__, str(_e)[:160]))
-            if not _timeout_retried and _is_timeout_err(_e) and not _is_aborted(sess["id"]):
+            if not _timeout_retried and _is_timeout_err(_e) and not is_aborted(sess["id"]):
                 # A call that timed out is not a dead turn: measured 2026-11-01, two
                 # GAIA samples were graded "no answer" after the model spent 300 s
                 # reasoning and the loop re-raised. One bounded retry with a SHORT
@@ -7328,7 +7328,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _phase(on_event, sess["id"], "idle")
         _record_usage(latency_ms=int((time.time() - _t_model) * 1000))
         _emit_context()  # JAG-98: live meter now uses the model's real count
-        if _is_aborted(sess["id"]):
+        if is_aborted(sess["id"]):
             # JAG-129D: Stop interrupted the generation. No tool may run
             # after an abort: the turn is closed immediately with an explicit outcome.
             publish("chat.interrupted", session=sess["id"])
@@ -7402,14 +7402,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _why = ("it was reasoning-only (%d chars of reasoning, no answer%s)"
                             % (_think_chars, "" if _rtok is None
                                else ", %s reasoning tokens" % _rtok))
-                if not _reasoning_retry_used and not _is_aborted(sess["id"]):
+                if not _reasoning_retry_used and not is_aborted(sess["id"]):
                     _reasoning_retry_used = True
                     _inject("Your last message was EMPTY because %s. Keep the thinking "
                             "you already did and now EMIT the next tool call, or write "
                             "the answer as plain text — do not start a new analysis."
                             % _why, "retry")
                     continue
-                if not _reasoning_failover_used and not _is_aborted(sess["id"]):
+                if not _reasoning_failover_used and not is_aborted(sess["id"]):
                     _reasoning_failover_used = True
                     _reasoning_failover = True
                     _inject("The model produced no answer TWICE (%s). This turn "
@@ -7435,7 +7435,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # message forced a plain-text answer … tool calls were off the table").
             # Bounded: ONE CONTINUE round with a fresh tool budget, interactive only.
             if (_empty_parks < 1 and not autonomous and not plan_only
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 _on, _brief = _open_todo_brief(sess)
                 if _on:
                     _empty_parks += 1
@@ -7474,7 +7474,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 pass
             if str(answer or "").strip():
                 _cut_texts.append(str(answer or "").strip())
-            if not _repeat_retry_used and not _is_aborted(sess["id"]):
+            if not _repeat_retry_used and not is_aborted(sess["id"]):
                 _repeat_retry_used = True
                 # Round 102 (A54 r101 item 1): the guard is a PERIODICITY test, so it
                 # also cuts content that repeats a block on purpose (a table, a log
@@ -8342,7 +8342,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 continue
             if (_finish_gated(sess, goal_mode) and not _user_pivot
                     and _close_todo_rounds < _close_todo_max
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # 2026-11-15 (operator): "`finish` doesn't enforce the closing
                 # contract — a turn can be closed with unfinished bookkeeping".
                 # It could: once `_selfcheck_left` was spent, the finish branch
@@ -8357,7 +8357,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_close_todos_text(_oc, _ob), "continue")
                 continue
             if (_last_failed_err and not _last_tool_ok and not _failed_checked
-                    and _selfcheck_left > 0 and not _is_aborted(sess["id"])):
+                    and _selfcheck_left > 0 and not is_aborted(sess["id"])):
                 # A finish that follows a FAILED call must face the failure once.
                 _failed_checked = True
                 _selfcheck_left -= 1
@@ -8365,7 +8365,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_failed_call_check_prompt(_last_failed_err), "failed-call")
                 continue
             if (_open_failures and not _fta_used and _claims_action(answer)
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # FTA (2609.35732): a done-claim with an unresolved failure — one
                 # structured round, then the normal close applies.
                 _fta_used = True
@@ -8373,14 +8373,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_failure_contract_text(_open_failures), "failure-contract")
                 continue
             if (not _intent_used and _narrates_intent(answer)
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # A close that ENDS on "I need to…" is a status update, not an answer.
                 _intent_used = True
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_intent_gate_text(), "intent-gate")
                 continue
             if (not _evidence_used and not _total_work_steps
-                    and _needs_evidence(message) and not _is_aborted(sess["id"])):
+                    and _needs_evidence(message) and not is_aborted(sess["id"])):
                 # A finished fact with zero tool calls in the whole turn: nothing
                 # in it was checked. One round, then the normal stop applies.
                 _evidence_used = True
@@ -8388,7 +8388,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_evidence_gate_text(), "evidence-gate")
                 continue
             if (not _action_used and not _total_work_steps
-                    and _claims_action(answer) and not _is_aborted(sess["id"])):
+                    and _claims_action(answer) and not is_aborted(sess["id"])):
                 # A finished reply that CLAIMS a change with zero tool calls in the
                 # turn: the harness holds no record of it (S-2026-11-13-023).
                 _action_used = True
@@ -8407,7 +8407,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_cite, "citation-check")
                 continue
             if (_effort == "full" and _review_action_owed(_deliv_state)
-                    and not _verify_gate_used and not _is_aborted(sess["id"])):
+                    and not _verify_gate_used and not is_aborted(sess["id"])):
                 # The read-back was sent and NOTHING was opened since: the answer
                 # would be a claim. One round, then the normal stop applies.
                 _verify_gate_used = True
@@ -8415,7 +8415,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_verify_gate_text(), "verify-gate")
                 continue
             if (_effort == "full" and not _request_verified and _total_work_steps
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # v859: "I am done" is a CLAIM. Before the turn closes, the harness
                 # asks ONCE for a verdict against the operator's OWN request thread
                 # — even when every step is closed and no artefact was written
@@ -8465,13 +8465,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_cite, "citation-check")
                     continue
                 if (not _intent_used and _narrates_intent(answer)
-                        and not _is_aborted(sess["id"])):
+                        and not is_aborted(sess["id"])):
                     _intent_used = True
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_intent_gate_text(), "intent-gate")
                     continue
                 if (not _evidence_used and not _total_work_steps
-                        and _needs_evidence(message) and not _is_aborted(sess["id"])):
+                        and _needs_evidence(message) and not is_aborted(sess["id"])):
                     # Same rule as the finish path: an "answer" envelope carrying a
                     # world fact, with zero tool calls behind it, is a guess.
                     _evidence_used = True
@@ -8479,7 +8479,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_evidence_gate_text(), "evidence-gate")
                     continue
                 if (not _action_used and not _total_work_steps
-                        and _claims_action(answer) and not _is_aborted(sess["id"])):
+                        and _claims_action(answer) and not is_aborted(sess["id"])):
                     # Same rule as the finish path: a done-claim with zero tool
                     # calls behind it is a change the harness never saw.
                     _action_used = True
@@ -8487,7 +8487,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_action_gate_text(), "action-gate")
                     continue
                 if (not _request_verified and _total_work_steps
-                        and not _is_aborted(sess["id"])):
+                        and not is_aborted(sess["id"])):
                     # v859: the same request-anchored verdict before this close.
                     _request_verified = True
                     msgs.append({"role": "assistant", "content": answer})
@@ -8529,7 +8529,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_cite, "citation-check")
                     continue
                 if (_effort == "full" and not _request_verified and _total_work_steps
-                        and not _is_aborted(sess["id"])):
+                        and not is_aborted(sess["id"])):
                     # v859: the same request-anchored verdict before this close.
                     _request_verified = True
                     msgs.append({"role": "assistant", "content": answer})
@@ -8662,7 +8662,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 except Exception:  # noqa: BLE001
                     _kg_override = None
             _dec = _kg.decide(open_nodes=len(_open), rounds=_kg_charged, stale=_kg_stale,
-                              started=_kg_started, aborted=_is_aborted(sess["id"]),
+                              started=_kg_started, aborted=is_aborted(sess["id"]),
                               blocked=any(n.get("status") == "blocked" for n in _nodes),
                           steer=has_steer(sess["id"]), override=_kg_override,
                           goal_mode=goal_mode,
@@ -8699,7 +8699,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # "close your todos" there made the master execute/force-close the work it
             # was supposed to hand to the team (the SEVERE JAG-344 regression).
             if (_open and not _user_pivot and not plan_only and not autonomous
-                    and not _is_aborted(sess["id"])
+                    and not is_aborted(sess["id"])
                     and _close_todo_rounds < _close_todo_max):
                 _dec = {"continue": True, "reason": "close_todos"}
             if _dec["continue"]:
@@ -8749,28 +8749,28 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_cite, "citation-check")
                 continue
             if (not _intent_used and _narrates_intent(answer)
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # The reply ends on what it is about to do — say so, once.
                 _intent_used = True
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_intent_gate_text(), "intent-gate")
                 continue
             if (not _evidence_used and not _total_work_steps
-                    and _needs_evidence(message) and not _is_aborted(sess["id"])):
+                    and _needs_evidence(message) and not is_aborted(sess["id"])):
                 # A prose answer to a fact request, with zero tool calls behind it.
                 _evidence_used = True
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_evidence_gate_text(), "evidence-gate")
                 continue
             if (not _action_used and not _total_work_steps
-                    and _claims_action(answer) and not _is_aborted(sess["id"])):
+                    and _claims_action(answer) and not is_aborted(sess["id"])):
                 # A prose done-claim, with zero tool calls behind it.
                 _action_used = True
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_action_gate_text(), "action-gate")
                 continue
             if (_last_failed_err and not _last_tool_ok and not _failed_checked
-                    and _selfcheck_left > 0 and not _is_aborted(sess["id"])):
+                    and _selfcheck_left > 0 and not is_aborted(sess["id"])):
                 # The plan says nothing is open, so this prose answer WOULD be
                 # accepted — but the turn's last real action was a FAILED tool
                 # call. Ask the self-verdict once instead of closing on it.
@@ -8780,7 +8780,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_failed_call_check_prompt(_last_failed_err), "failed-call")
                 continue
             if (_open_failures and not _fta_used and _claims_action(answer)
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # FTA (2609.35732): a prose done-claim while a failure is still
                 # unresolved. Same one structured round as the finish path.
                 _fta_used = True
@@ -8788,7 +8788,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_failure_contract_text(_open_failures), "failure-contract")
                 continue
             if (_effort == "full" and not _request_verified and _total_work_steps
-                    and not _is_aborted(sess["id"])):
+                    and not is_aborted(sess["id"])):
                 # v859: the last close path. A prose "done" after real work faces
                 # ONE verdict against the operator's request thread — never only
                 # against the last sentence.
@@ -8835,7 +8835,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             on_delta(ch, t)
         final_answer, think = answer, think
         break
-    if (not final_answer and not _hitl and not _is_aborted(sess["id"])
+    if (not final_answer and not _hitl and not is_aborted(sess["id"])
             and not (goal_mode and _kg_stop_reason)):
         # JAG-78b: the loop ran out of tool steps without a prose answer — force
         # one, but BUFFER it. Streaming it live leaked raw tool-call JSON into
@@ -8849,7 +8849,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # ZERO extra rounds: `_inject` only appends to `msgs`, and the forced call
         # below sends both messages in the same request.
         if (_total_work_steps and not _request_verified
-                and not _is_aborted(sess["id"]) and _request_thread_text):
+                and not is_aborted(sess["id"]) and _request_thread_text):
             _request_verified = True
             _inject(_forced_close_verify_text(_request_thread_text), "forced-close-verify")
         _inject(
@@ -8979,7 +8979,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     and not _looks_like_promise(final_answer)):
                 _vv = None
                 if (_verifier_ok and _turn_verify_used < _tv_max
-                        and not _is_aborted(sess["id"])):
+                        and not is_aborted(sess["id"])):
                     _vv = _turn_verify_verdict(final_answer, _request_thread_text, sess)
                 if _vv is not None and not _vv.get("ok"):
                     # The turn is NOT done, whatever the plan says. Grant a real
@@ -9013,7 +9013,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # final message incomplete (and the work rounds are spent), the turn did not
     # reach its goal: `goal_reached` here would be the harness agreeing with an
     # answer that itself says the work is missing.
-    if _final_incomplete and not _is_aborted(sess["id"]) and not goal_mode:
+    if _final_incomplete and not is_aborted(sess["id"]) and not goal_mode:
         _kg_stop_reason = "incomplete"
     answer = final_answer or answer
     if trace:
@@ -9037,7 +9037,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # transient `plan.stopped` bubble that vanished on reload.
     _turn_stop = _kg_stop_reason or ""
     if (not _hitl and not _user_pivot and (not autonomous or goal_mode) and not plan_only
-            and not _is_aborted(sess["id"])):
+            and not is_aborted(sess["id"])):
         try:
             _g2 = taskgraph.load(sess["id"]) or {}
             _all2 = taskgraph.plan_nodes(_g2)
@@ -9260,7 +9260,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _spent = _costs_mod.for_run(sess["id"], getattr(trace, "id", None)) or {}
         except Exception:  # noqa: BLE001 — pricing is optional
             _spent = {}
-        runmetrics.finish(sess["id"], outcome=("user_abort" if _is_aborted(sess["id"]) else "done"),
+        runmetrics.finish(sess["id"], outcome=("user_abort" if is_aborted(sess["id"]) else "done"),
                           # 2026-11-15: the LOOP iterations, not `_kg_rounds`. Every
                           # turn that finished inside its first tool budget reported
                           # `iterations: 0` (114 of 149 measured turns) because

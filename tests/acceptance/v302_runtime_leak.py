@@ -37,27 +37,28 @@ def read(*parts):
 
 
 from longrun.core import server as srv  # noqa: E402
+from longrun.util import steering as steer  # noqa: E402
 from longrun.util import tracing as TR  # noqa: E402
 
 SID = "v302leak"
 
 # --- steer inbox does not accumulate empty entries --------------------------
-srv.push_steer(SID, "hello")
-check("steer queued", srv.has_steer(SID) is True)
-check("drain returns the queued text", srv.drain_steer(SID) == ["hello"])
-check("drain leaves NO empty entry behind", SID not in srv.STEER_INBOX)
-check("drain on an empty session returns []", srv.drain_steer(SID) == [])
-check("drain on an empty session creates no key", SID not in srv.STEER_INBOX)
+steer.push_steer(SID, "hello")
+check("steer queued", steer.has_steer(SID) is True)
+check("drain returns the queued text", steer.drain_steer(SID) == ["hello"])
+check("drain leaves NO empty entry behind", SID not in steer.STEER_INBOX)
+check("drain on an empty session returns []", steer.drain_steer(SID) == [])
+check("drain on an empty session creates no key", SID not in steer.STEER_INBOX)
 
 # --- forget_session_runtime drops every per-session entry -------------------
-srv.STEER_INBOX[SID] = ["x"]
-srv.ABORT_INBOX.add(SID)
+steer.STEER_INBOX[SID] = ["x"]
+steer.ABORT_INBOX.add(SID)
 TR.set_real_tokens(SID, prompt=111)
 TR.set_real_tokens(SID, cached=22)
 srv._TURN_LOCKS[SID] = object()
 srv._forget_session_runtime(SID)
-check("steer entry cleared", SID not in srv.STEER_INBOX)
-check("abort flag cleared when the session is idle", SID not in srv.ABORT_INBOX)
+check("steer entry cleared", SID not in steer.STEER_INBOX)
+check("abort flag cleared when the session is idle", SID not in steer.ABORT_INBOX)
 check("ctx cache cleared",
       TR.real_prompt_tokens(SID) is None and TR.real_cached_tokens(SID) == 0)
 check("turn lock cleared", SID not in srv._TURN_LOCKS)
@@ -70,13 +71,13 @@ check("active-chat entry cleared", SID3 not in srv._ACTIVE_CHAT)
 
 # --- a LIVE turn must keep its abort flag -----------------------------------
 SID2 = "v302leak2"
-srv.push_abort(SID2)
+steer.push_abort(SID2)
 srv._ACTIVE_CHAT[SID2] = {"ev0": 0, "ts": 0, "tok": object()}
 srv._forget_session_runtime(SID2)
-check("abort flag kept while a turn is still live", srv._is_aborted(SID2) is True)
+check("abort flag kept while a turn is still live", steer.is_aborted(SID2) is True)
 check("the live turn's active-chat entry is still dropped",
       SID2 not in srv._ACTIVE_CHAT)
-srv.clear_abort(SID2)
+steer.clear_abort(SID2)
 
 # ------------------------------------------------------------- source locks
 s = read("src", "longrun", "core/server.py") + read("src", "longrun", "core/httpapi.py")

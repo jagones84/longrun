@@ -50,14 +50,14 @@ def check(name, ok, detail=""):
 SESS = stores.get_or_create_session(None, "v985 session")
 SID = SESS["id"]
 steering.push_abort(SID)
-check("A0 the session really carries a stale Stop", steering._is_aborted(SID))
+check("A0 the session really carries a stale Stop", steering.is_aborted(SID))
 
 res = API.agent_run_v2("goal after a stop", max_steps=2,
                        script=[{"action": "finish", "summary": "ran anyway"}],
                        session=SID)
 check("A1 the run reached its own finish",
       res.get("termination") == "completed", res.get("termination"))
-check("B1 the stale flag is cleared by the run", not steering._is_aborted(SID))
+check("B1 the stale flag is cleared by the run", not steering.is_aborted(SID))
 check("C1 the record is the real outcome, not a phantom abort",
       res.get("summary") == "ran anyway", res.get("summary"))
 

@@ -63,9 +63,9 @@ IDX = _read("webui/index.html")
 
 # ---- 1. the abort primitive ---------------------------------------------------
 steering.push_abort("s1")
-check("1a push_abort flags the session", steering._is_aborted("s1") is True)
+check("1a push_abort flags the session", steering.is_aborted("s1") is True)
 steering.clear_abort("s1")
-check("1b clear_abort drops the flag", steering._is_aborted("s1") is False)
+check("1b clear_abort drops the flag", steering.is_aborted("s1") is False)
 
 # ---- 2. the clear moved to TURN START (not after the planner) -----------------
 co = _fn(AG, "def chat_once(")
@@ -78,7 +78,7 @@ check("2c the sync /api/chat turn clears it at turn start too",
 check("2d the in-process MCP chat clears it at turn start",
       'clear_abort(sess["id"])' in V02)
 check("2e the planner call is abortable (a Stop kills it, not waits for it)",
-      'cancel=(lambda: _is_aborted(sess["id"]) or (' in HTTP
+      'cancel=(lambda: is_aborted(sess["id"]) or (' in HTTP
       and "_goal_mode and _goal_started is not None" in HTTP
       and "time.time() - _goal_started >= _goal_wall_secs" in HTTP)
 

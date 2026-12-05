@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 from longrun.memory.stores import (_TOMBSTONE_FILE, _load_tombstones)
 
 from longrun.core import server  # noqa: E402
+from longrun.util import steering  # noqa: E402
 
 results = []
 
@@ -50,7 +51,7 @@ def spath(sid):
 
 def delete_like_handler(sid):
     """Mirror the DELETE handler body (abort + tombstone + persist + purge)."""
-    server.push_abort(sid)
+    steering.push_abort(sid)
     with server._deleted_lock:
         server._DELETED_SESSIONS.add(sid)
         server._persist_tombstones()

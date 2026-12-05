@@ -46,18 +46,18 @@ from longrun.core.server import (ASSET_CTYPES, ASSET_EXTS,
                      SESSIONS_DIR, SUMMARIZER_MAX_CHARS, ThinkCoalescer, VERSION,
                      WEBUI_DIR, _DELETED_SESSIONS,
                      _deleted_lock,
-                     _ensure_dirs, _forget_session_runtime, _is_aborted, _local_ref,
+                     _ensure_dirs, _forget_session_runtime, _local_ref,
                      _orbit_handle, _orbit_page, _persist_tombstones,
                      _purge_session_artifacts, _set_session_model,
                      _valid_sid, agent_run,
                      append_message, backfill_agents, backfill_session_workspaces,
                      card_by_handle, card_index_by_handle,
-                     chat_once, clear_abort, clear_session, context_budget, default_model,
+                     chat_once, clear_session, context_budget, default_model,
                      ensure_agent, ensure_model, ensure_reply_persisted, eval_list_tasks,
                      eval_run, events_since, feed_seq, fork_session, generate_plan,
                      get_or_create_session, get_run_trace, graph_post, heartbeat_frame,
                      keys_status, lineage, list_sessions, load_plan, load_session, load_tasks, model_loaded,
-                     publish, push_abort, push_steer, query_events,
+                     publish, query_events,
                      reconcile_agent_models, reconcile_orphan_turns, router_models,
                      runs_summary, save_session, save_tasks, self_knowledge,
                      selfcheck_payload, session_mark, set_turn_sink, sse_pump,
@@ -70,7 +70,8 @@ from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
 # reach the transcript even while the running turn is blocked).
-from longrun.util.steering import new_steer_id as _new_steer_id
+from longrun.util.steering import (clear_abort, is_aborted, new_steer_id as _new_steer_id,
+                                   push_abort, push_steer)
 
 
 # ------------------------------------------------------------------ HTTP ----
@@ -2192,7 +2193,7 @@ def autoname_async(session, model=None):
             # honours Stop instead of running its rounds to the end.
             with events.turn_lock(sid):
                 res = autoname_untitled(sess, model=model,
-                                        cancel=lambda: _is_aborted(sid))
+                                        cancel=lambda: is_aborted(sid))
             publish("threads.named", session=sid, titled=res.get("titled", 0),
                     remaining=res.get("remaining", 0), model=res.get("model"))
         except Exception as e:  # noqa: BLE001 — naming must never break the feed
@@ -2203,7 +2204,7 @@ def autoname_async(session, model=None):
             # it consumed must not survive. A leftover flag made the NEXT 🏷 break at
             # round 0 — the click answered "naming…" and labelled nothing.
             try:
-                if _is_aborted(sid):
+                if is_aborted(sid):
                     clear_abort(sid)
             except Exception:  # noqa: BLE001
                 pass
@@ -2282,7 +2283,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     # the slow summarizer wins either way.
     def _cancelled():
         try:
-            return _is_aborted(session)
+            return is_aborted(session)
         except Exception:  # noqa: BLE001
             return False
 
@@ -3700,7 +3701,7 @@ class Handler(BaseHTTPRequestHandler):
                     # the planner is decoding must kill it, not wait for it to finish.
                     _tm = _planner_model(sess, body.get("model"))
                     start_run_graph(sess["id"], message, sess["id"], _tm,
-                                    cancel=(lambda: _is_aborted(sess["id"]) or (
+                                    cancel=(lambda: is_aborted(sess["id"]) or (
                                         _goal_mode and _goal_started is not None
                                         and time.time() - _goal_started >= _goal_wall_secs)))
                     reply, model = chat_once(sess, message, _tm, trace=trace,

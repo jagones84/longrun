@@ -41,6 +41,7 @@ def check(name, ok, detail=""):
 
 
 from longrun.core import server  # noqa: E402
+from longrun.util import steering  # noqa: E402
 from longrun.orchestrate import jobs  # noqa: E402
 from longrun.agent import agents  # noqa: E402
 from longrun.orchestrate import roles  # noqa: E402
@@ -113,7 +114,7 @@ check("role file exists before delete", roles.read(s3) == "Role: be brief")
 check("agent exists before delete", agents.REGISTRY.get(s3) is not None)
 
 # mirror the DELETE handler's cascade
-server.push_abort(s3)
+steering.push_abort(s3)
 with server._deleted_lock:
     server._DELETED_SESSIONS.add(s3)
 removed = server._purge_session_artifacts(s3)
