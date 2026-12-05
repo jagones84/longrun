@@ -2784,13 +2784,34 @@
   .gitsc .git-graph > .gitgrow { padding-top: 0; padding-bottom: 0; }
   .gitsc .gitgsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     flex: 1; min-width: 0; }
-  .gitsc .gitgmeta { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .gitsc .gitgmeta { color: var(--muted); font-size: 11px; white-space: nowrap;
+    flex: 0 0 auto; }
+  /* 2026-12-05 (operator, phone screenshot: *"i rami sono tagliati quelli afferenti
+     ai merge in versione mobile"*): the lane SVG is a FLEX ITEM, so without
+     `flex: 0 0 auto` the row squeezed it below its own `width` attribute and the
+     rightmost columns were CLIPPED — the merge curve simply vanished. The lanes are
+     geometry: they never shrink. The subject absorbs the pressure instead (it is
+     already ellipsized and is the least critical label on the row). */
+  .gitsc .gitg { flex: 0 0 auto; }
   /* 2026-11-29: a long ref (e.g. `origin/Experimental-Refactor`) wrapped onto a second
      line and grew its graph row to 32px, so that row's lane no longer lined up with the
      rest (26px). Refs stay on ONE line, elided. */
   .gitsc .gitref, #gitTip .gitref { font-size: 10px; padding: 0 5px; border-radius: 6px;
     border: 1px solid var(--line-2); color: var(--acc); background: var(--chipbg);
-    white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+    white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis;
+    /* 2026-12-05 (phone screenshot): a branch name elided to `Experm…` told the
+       operator nothing. The chip keeps its own width and the SUBJECT gives way — the
+       least critical label on the row — while `max-width` still bounds a pathological
+       ref. */
+    flex: 0 0 auto; }
+  /* 2026-12-05: on a PHONE the row has no room for the sha·date column AND two whole
+     ref chips. The branch name is what the operator reads; the short sha is also the
+     row's own `data-sha` (the tooltip and the commit view keep it). Dropping the meta
+     column at <=640px is what lets `evo/restore-speak-toggle-visible` render whole. */
+  @media (max-width: 640px) {
+    .gitsc .git-graph > .gitgrow { gap: 5px; }
+    .gitsc .git-graph > .gitgrow .gitgmeta { display: none; }
+  }
   /* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
      on which branch maybe? high contrast colours"): a BRANCH owns a colour, derived
      from its NAME (`_gitHue`), so `master` and `Experimental-Refactor` never swap
