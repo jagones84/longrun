@@ -52,7 +52,10 @@ _g = block(".gitsc .gitg")
 check("A1 the lane SVG is a flex item that never shrinks",
       "flex: 0 0 auto" in _g, _g.strip()[:80])
 
-# ---- B. a ref chip never shrinks (the subject gives way) --------------------
+# ---- B. on a WIDE panel a ref chip never shrinks (the subject gives way) -----
+# 2026-12-05 (v1634) refines this ON A PHONE only: with two chips the subject fell
+# to 0–4 px (`merg…`), so at <=640 px a chip MAY shrink and only the first is shown.
+# The base rule below is untouched, so this suite still holds above 640 px.
 _ref = block(".gitsc .gitref, #gitTip .gitref")
 check("B1 a ref chip never shrinks below its own text",
       "flex: 0 0 auto" in _ref, _ref.strip()[:120])
