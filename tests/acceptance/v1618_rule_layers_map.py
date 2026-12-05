@@ -92,7 +92,15 @@ check("D3 it calls a lit indicator a promise", "lit indicator is a promise" in P
 check("D4 it forbids reporting unproven work as done",
       "not proven" in POLICY or "not verified" in POLICY)
 check("D5 it requires an ACTIVE verdict after every change", "ACTIVE" in POLICY)
-check("D6 it forbids restarting on your own initiative", "propose it" in POLICY)
+check("D6 restarting is ALLOWED when the work needs it — the real prohibition is "
+      "killing ANOTHER session's turn",
+      "When the work needs it" in POLICY and "another session's turn by force" in POLICY)
+# 2026-12-05 (operator: "dov'e' scritto che non devi riavviare? le sessioni resistono
+# anche se erano in run"). The old pin asserted "propose it" — a generalisation the
+# operator corrected, because `Global_rules.md` says a merged change never restarted
+# is NOT shipped. Pin the corrected behaviour, AND that the wrong one is gone.
+check("D6b the old 'never restart on your own initiative' is GONE",
+      "own initiative" not in POLICY)
 check("D7 it says ahead 0 alone does not mean finished",
       re.search(r"ahead 0\` alone does not mean finished|ahead 0", POLICY) is not None)
 check("D8 it requires measuring at the lowest level first",
@@ -113,10 +121,17 @@ check("E4 the narrowest-layer rule survives", "NARROWEST" in POLICY)
 # =====================================================================
 # F. it is a reasonable size (the operator asked NOT to waste tokens)
 # =====================================================================
-check("F1 it stayed under 6000 chars", len(POLICY) < 6000, "%d char" % len(POLICY))
+check("F1 it stayed under 7000 chars", len(POLICY) < 7000, "%d char" % len(POLICY))
+# 2026-12-05: the cap moved 6000 -> 7000 because the layer map, the 6 principles,
+# the 3-part closing formula, the branch-prune commands AND the promotion-is-moving
+# rule all live here now. The last three arrived when the Matrix files were DELETED
+# after promotion — two copies of one rule is a bug. The budget that matters is the
+# WHOLE prompt, and it is still smaller than before: 63,545 -> 56,972 char.
 check("F2 the layer map alone costs under 1600 chars",
       len(POLICY.split("The rule LAYERS")[1].split("WHERE a new instruction")[0]) < 1600
       if "WHERE a new instruction" in POLICY else False)
+check("F3 it names the promotion-is-moving rule",
+      "Promotion means MOVING" in POLICY)
 
 # =====================================================================
 # G. the RENDERED prompt really carries it (not just the constant)
