@@ -63,6 +63,17 @@ intent survived — compare contracts and generated artifacts, and run the consu
   commits can still hold UNCOMMITTED edits that no ref shows. `status` gives each
   experiment's `path` and `ahead`/`behind`; `merge` takes ONLY committed work — `commit`
   first.
+- **Integrate only what is VALUABLE, ALIGNED and NOT SUPERSEDED.** Rebase onto the target
+  first (a replay with NO conflict = aligned), then read the DIFF. When the target already
+  does what your hunk does — as well or better — the hunk is SUPERSEDED: DROP it and land
+  only the part that is still unique. A merged duplicate is a second truth, not a merge.
+- **A test takes a FREE id — one `vNNNN` = one file.** If the number is already owned, use
+  the next free one and rename the file, its docstring, its `print` and every reference in
+  the SAME commit.
+- **A branch that reddens the suite is NOT mergeable.** Fix the BRANCH, never weaken a pin;
+  update an expectation only when the new behaviour is intended, and say why. Syntax-gate
+  the merge: `python3 -m py_compile` on the changed Python, `node --check` on the changed
+  WebUI script.
 - **Merge one at a time, rebase before each.** After a merge the running code is OLD until a
   SELF `harness{action:"restart"}`.
 
@@ -76,4 +87,6 @@ intent survived — compare contracts and generated artifacts, and run the consu
   tag: it is the restore record.
 - **Remove the dead experiment.** `merge` does NOT remove the worktree/branch: after a
   successful merge call `evolve{action:"abandon", name}` (its base tag stays as the record).
-  Never abandon an UNMERGED experiment — the work would be lost.
+  Never abandon an UNMERGED experiment — the work would be lost. A MERGED experiment whose
+  worktree is still DIRTY is not dead either: commit the new edits and merge the delta; the
+  branch dies only when the tree is clean AND its tip is an ancestor of the target.

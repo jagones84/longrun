@@ -217,8 +217,13 @@ check("F5 search without a query fails gracefully",
 # `evolve` section (rename selfevolve -> evolve, generic WORKSPACE target + SELF) added
 # real capability text; measured 47,438 in this same (live-data) run. Bound follows the
 # measured value + margin; it still fails a runaway dump.
-check("G1 composed system prompt stays near its measured baseline (<48.3k chars)",
-      len(sp) < 48300, "chars=%d" % len(sp))
+# 2026-12-05 (later, evo/git-discipline-gaps): the operator asked for the LESSONS of the
+# merge session to be codified — SUPERSEDED hunks dropped, one test id per file, a red
+# branch fixed rather than its pin weakened, a syntax gate, and "a merged experiment with
+# a dirty worktree is not dead". Measured 48,527 with the switch OFF (these are ALWAYS-on
+# rules); the growth is +1.1k of real capability text. Bound follows the measured value.
+check("G1 composed system prompt stays near its measured baseline (<49.4k chars)",
+      len(sp) < 49400, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]

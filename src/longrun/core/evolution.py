@@ -1386,9 +1386,12 @@ def prompt_section_text(sess=None, ws=None):
         "then merge.",
         "- PRUNE the dead, INTEGRATE the open: after `merge{name}` call `abandon{name}` "
         "(never abandon an UNMERGED one). Merge an open experiment ONLY when it is VALUABLE, "
-        "ALIGNED (`rebase` replays with NO conflict) and NOT SUPERSEDED (read the DIFF) — "
-        "else say why. STATE = REFS + WORKING TREES: `ahead: 0` can still hold UNCOMMITTED "
-        "edits; `merge` takes ONLY committed work.",
+        "ALIGNED (`rebase` replays with NO conflict) and NOT SUPERSEDED (read the DIFF: when "
+        "the target already does what your hunk does, DROP the hunk and land only the unique "
+        "part) — else say why; a branch that reddens the suite is fixed, never by weakening "
+        "the pin. STATE = REFS + WORKING TREES: `ahead: 0` can still hold UNCOMMITTED "
+        "edits, so a merged experiment with a DIRTY worktree is NOT dead; `merge` takes ONLY "
+        "committed work.",
         "- STRATEGY = the `self-evolve` skill (read it before a parallel cycle).",
     ]
     if flag:

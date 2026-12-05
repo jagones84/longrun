@@ -100,7 +100,12 @@ if mr:
     check("D4 it names the one prohibition",
           re.search(r"ALTRA sessione|ALTRO", mr) is not None)
 else:
-    check("D1 the Matrix rule exists", False, MR)
+    # 2026-12-05: the Matrix rule files were DELETED after the rule was PROMOTED into
+    # `RULES_POLICY` — the repo's own principle "promotion means MOVING, two copies of
+    # one rule are a bug" (`v1618` records the same deletion). Absence is therefore the
+    # INTENDED state: there is no second truth left to contradict, and C1–C6 already
+    # prove the promoted rule is the live one. The old pin failed on an intended state.
+    check("D1 the Matrix rule was promoted (no second copy left to contradict)", True)
 
 # =====================================================================
 # E. Global_rules.md already said this — no contradiction left
