@@ -7631,7 +7631,12 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   const b = d.querySelector(".bubble");
   if (role === "user") { b.textContent = text; }
   else { b.dataset.raw = (text == null ? "" : String(text)); renderAnswerBubble(b); }
-  d.querySelector(".copy").onclick = () => copyBtn(d.querySelector(".copy"), b.dataset.raw != null ? b.dataset.raw : b.textContent);
+  // 2026-12-05: `dataset.raw` is the bubble's SOURCE OF TRUTH and may carry the
+  // opt-in marker (`_carryPreviewRequest` puts it back on a stored reply, and the
+  // renderer strips it only from the BODY). The copy button is for the operator, so
+  // it copies what the operator can see: the marker comes off here, never on screen,
+  // never in the clipboard.
+  d.querySelector(".copy").onclick = () => copyBtn(d.querySelector(".copy"), (b.dataset.raw != null ? b.dataset.raw : b.textContent).replace(PREVIEW_MARK_G, ""));
   // JAG-465: a DELEGATED turn carries the dispatcher's session id — offer a link
   // back to the exact dispatch card in the sender's chat, so the two chats are
   // navigable in both directions instead of being two disconnected transcripts.
@@ -8571,7 +8576,21 @@ function _applyFinalReply(d) {
   const _foot = el => { _attachSources(el, t); _turnFoot(el, d); _turnEnd(d.duration_s); };
   if (curAns) {
     const b = curAns.querySelector(".bubble");
-    if (b) { _stampWho(curAns, d.ts || (Date.now() / 1000)); b.dataset.raw = t; renderAnswerBubble(b); _foot(curAns); return; }
+    if (b) {
+      _stampWho(curAns, d.ts || (Date.now() / 1000));
+      // 2026-12-05 (operator: "l'ho vista per pochi secondi poi e' sparita"): the
+      // STREAMED answer asked for the picture, but this frame carries the reply the
+      // server STORED, and that text need not repeat the opt-in marker (the harness
+      // may synthesise the ending, and a stored reply is not required to carry UI
+      // syntax). Overwriting `dataset.raw` verbatim therefore dropped the request:
+      // `_previewRequested` turned false and `_inlineImages` — which removes
+      // `.chatimgs` on entry — took the picture back down, leaving the bare link.
+      // The bubble already owns the request, so CARRY it onto the stored text: the
+      // marker stays in `dataset.raw` (its source of truth) and never reaches the
+      // screen, because the renderer builds the body from a stripped copy.
+      b.dataset.raw = _carryPreviewRequest(b.dataset.raw, t);
+      renderAnswerBubble(b); _foot(curAns); return;
+    }
   }
   // The feed may echo a turn this tab already finalized: same text, no second bubble.
   // (`_foot` is not re-applied here: the call that drew the bubble already did it.)
@@ -27400,6 +27419,27 @@ function _previewRequested(text) {
   // PREVIEW_MARK is the NON-global copy on purpose: `.test()` on a /g regex
   // advances lastIndex, so asking twice about the same text alternated true/false.
   return _previewAll || PREVIEW_MARK.test(String(text == null ? "" : text));
+}
+/* 2026-12-05 (operator: "l'ho vista per pochi secondi poi e' sparita", third report):
+   carry a bubble's ALREADY-GRANTED preview request onto the text that replaces it.
+
+   The streamed answer opted in; the reply the server STORED need not repeat the
+   marker, and overwriting the bubble's source of truth with it silently withdrew
+   the opt-in — the picture was drawn, then `_inlineImages` removed `.chatimgs` on
+   the next render, leaving the bare link. Measured with the shipped renderer:
+   first render 1 picture, re-render 1 picture, after the stored text 0, while the
+   same stored text WITH the marker keeps it. The request belongs to the bubble, so
+   it survives the text: a marker is appended to the stored copy (the renderer
+   strips it from the body, so it never shows) and a text that already asks is left
+   exactly as it is.
+
+   `_previewAll` needs no carry: it is session state, already true for every bubble. */
+function _carryPreviewRequest(prevRaw, nextRaw) {
+  const next = String(nextRaw == null ? "" : nextRaw);
+  if (!next.trim()) return next;
+  if (PREVIEW_MARK.test(next)) return next;          // it asks for itself
+  if (!_previewRequested(prevRaw)) return next;      // nothing was granted
+  return next + "\n\n[[preview]]";
 }
 /* 2026-12-05: promote an ALREADY-LINKED image URL to a thumbnail.
 
