@@ -7,11 +7,12 @@ origin: longrun
 # Evolve — changing code safely in isolated worktrees
 
 `evolve` changes a codebase through an isolated git worktree, proves the change, then
-merges it back. By DEFAULT it acts on the ACTIVE WORKSPACE repo (any codebase you are
-working in); `evolve{self:true}` targets the HARNESS ITSELF (`src/longrun/**`,
-`webui/**`), which needs the operator switch `approvals.allow_nucleous_write` (read it via
-`evolve{action:"status"}`; you can never enable it). The mechanics are the ONE tool
-`evolve` — never hand-run `git worktree`.
+merges it back. By DEFAULT it acts on the ACTIVE WORKSPACE repo — the folder of the
+SESSION that calls it — and you may point it at ANY OTHER checkout with an explicit `repo`
+path (another workspace, or a repo outside the current one). `evolve{self:true}` targets
+the HARNESS ITSELF (`src/longrun/**`, `webui/**`), which needs the operator switch
+`approvals.allow_nucleous_write` (read it via `evolve{action:"status"}`; you can never
+enable it). The mechanics are the ONE tool `evolve` — never hand-run `git worktree`.
 
 ## The loop (one experiment)
 
