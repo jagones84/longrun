@@ -3907,9 +3907,9 @@ def _sessions(args, run_id):
                             "backend": "host", "sandboxed": False}
             sess = server.load_session(rec["session"]) or {}
             msgs = sess.get("messages") or []
-            with server._ACTIVE_CHAT_LOCK:
-                active = server._ACTIVE_CHAT.get(rec["session"])
-                active_token = (active or {}).get("tok")
+            from longrun.core import events as _events
+            active = _events.active_info(rec["session"])
+            active_token = (active or {}).get("tok")
             if active_token is not None:
                 rec["observed_active"] = True
                 if rec.get("active_token") is None:
@@ -4050,8 +4050,8 @@ def _sessions(args, run_id):
             rec["queue_depth"] = int(res.get("queue_depth") or 0)
         # The token is `sessions.wait`'s completion signal (not the delivery
         # decision), so it is still read here — from the async peer's registry.
-        with server._ACTIVE_CHAT_LOCK:
-            active_info = server._ACTIVE_CHAT.get(target)
+        from longrun.core import events as _events
+        active_info = _events.active_info(target)
         if active_info:
             rec["active_token"] = active_info.get("tok")
             rec["observed_active"] = True
@@ -4307,8 +4307,9 @@ def _sessions(args, run_id):
             limit = 30
         limit = max(1, min(limit, 400))
         text = _render_transcript(sess, limit=limit, tail=bool(args.get("tail")))
+        from longrun.core import events as _events
         return {"ok": True, "exit_code": 0, "stdout": text, "stderr": "",
-                "session": sid, "running": sid in getattr(server, "_ACTIVE_CHAT", {}),
+                "session": sid, "running": _events.session_active(sid),
                 "backend": "host", "sandboxed": False}
     # action=list — every session, annotated with its agent name when it has one
     try:

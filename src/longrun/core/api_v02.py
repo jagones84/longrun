@@ -6628,7 +6628,8 @@ def workspace_set(body):
         return {"ok": False, "error": "no such folder: %s" % (asked or "(empty)")}
     sid = body.get("session")
     if sid:
-        with _srv()._turn_lock(sid):
+        from longrun.core import events as _events
+        with _events.turn_lock(sid):
             sess = _srv().load_session(sid)
             if not sess:
                 return {"ok": False, "error": "no such session: %s" % sid}
