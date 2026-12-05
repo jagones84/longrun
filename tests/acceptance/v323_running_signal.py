@@ -30,6 +30,7 @@ os.makedirs(os.environ["LONGRUN_GRAPH_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server  # noqa: E402
+from longrun.core import events  # noqa: E402
 
 results = []
 
@@ -53,13 +54,13 @@ server.get_or_create_session("v323run", "live probe")
 check("A1 an idle session reports running=False",
       _row("v323run").get("running") is False, str(_row("v323run")))
 
-with server._ACTIVE_CHAT_LOCK:
-    server._ACTIVE_CHAT["v323run"] = {"ev0": 0, "ts": 0.0, "tok": object()}
+with events._ACTIVE_CHAT_LOCK:
+    events._ACTIVE_CHAT["v323run"] = {"ev0": 0, "ts": 0.0, "tok": object()}
 check("A2 a turn in flight makes the session running=True",
       _row("v323run").get("running") is True, str(_row("v323run")))
 
-with server._ACTIVE_CHAT_LOCK:
-    server._ACTIVE_CHAT.pop("v323run", None)
+with events._ACTIVE_CHAT_LOCK:
+    events._ACTIVE_CHAT.pop("v323run", None)
 check("A3 clearing the turn clears the flag",
       _row("v323run").get("running") is False, str(_row("v323run")))
 

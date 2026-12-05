@@ -29,6 +29,7 @@ os.environ.setdefault("LONGRUN_SESSIONS_DIR", os.path.join(TMP, "sessions"))
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server             # noqa: E402
+from longrun.core import events  # noqa: E402
 from longrun.memory import stores           # noqa: E402
 from longrun.tools import tools as T        # noqa: E402
 
@@ -49,7 +50,7 @@ def wait_once(messages):
     sess = {"id": "S-v875", "messages": messages}
     _orig = server.load_session
     server.load_session = lambda sid: sess
-    server._ACTIVE_CHAT.pop("S-v875", None)
+    events._ACTIVE_CHAT.pop("S-v875", None)
     T._SESSION_SENDS["m-v875"] = {
         "message_id": "m-v875", "session": "S-v875", "before_messages": 1,
         "state": "running", "active_token": "tok-v875", "mode": "chat"}
