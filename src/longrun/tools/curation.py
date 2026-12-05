@@ -14,7 +14,7 @@ system and assistant messages are not.
 Deliberate limit: the card is what the compaction manifest
 (`model/context_engine.py:manifest_block`) and the context panel re-read, while the
 in-turn observation is already bounded by `tool_obs_limit` and the offload path
-(`agent/agent.py:_offload_observation`). Curation therefore shrinks what the harness
+(`agent/agent.py:offload_observation`). Curation therefore shrinks what the harness
 re-reads after compaction and keeps the payload exactly recoverable; it does not
 rewrite the live turn's transcript.
 """

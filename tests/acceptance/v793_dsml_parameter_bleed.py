@@ -88,7 +88,7 @@ def check(name, ok, detail=""):
 
 
 # ---- the live failure -------------------------------------------------------
-act = a._extract_action(BLEED)
+act = a.extract_action(BLEED)
 args = (act or {}).get("args") or {}
 check("A1 the merged tag still yields an fs.write action",
       (act or {}).get("tool") == "fs.write" and (act or {}).get("action") == "tool",
@@ -102,12 +102,12 @@ check("B1 NO parsed argument carries the wire marker",
       all(D not in str(v) for v in args.values()), sorted(args))
 
 # ---- the same pathology on another tool ------------------------------------
-act2 = a._extract_action(MERGED_READ)
+act2 = a.extract_action(MERGED_READ)
 args2 = (act2 or {}).get("args") or {}
 check("C1 a merged tag splits into TWO parameters, in order",
       act2.get("tool") == "fs.read" and args2.get("path") == "/tmp/a.py"
       and args2.get("start_line") == "10", str(args2))
-act3 = a._extract_action(WELL_FORMED)
+act3 = a.extract_action(WELL_FORMED)
 args3 = (act3 or {}).get("args") or {}
 check("D1 well-formed parameters are untouched (3/3, JSON decoded)",
       args3.get("path") == "/tmp/b.txt" and args3.get("content") == "hello\nworld"

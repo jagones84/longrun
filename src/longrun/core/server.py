@@ -381,11 +381,8 @@ from longrun.agent.agent import (SYSTEM_PROMPT, PMCP_PROMPT, system_prompt, RULE
                                  PLAN_ONLY_MAX_STEPS, PLAN_ONLY_TOOLS, CHAT_TOOL_OBS_LIMIT,
                                  SUBAGENT_WAIT, CHAT_OBS_FULL, CHAT_TOOL_PROMPT, TASK_POLICY,
                                  SECURITY_POLICY, VERIFY_POLICY, HONESTY_POLICY, HARNESS_MARK,
-                                 harness_wrap, _looks_like_json_action, _stuck_note,
-                                 _repeat_block_note, _OFFLOAD_SEQ, _offload_observation,
-                                 _apply_chat_todos, _REFLECT_LATEST, maybe_reflect,
-                                 _apply_skill_slash, assemble_turn, _HARNESS_ACTION_NAMES,
-                                 _normalize_action, _dsml_action, _extract_action, chat_once,
+                                 harness_wrap, maybe_reflect,
+                                 assemble_turn, chat_once,
                                  generate_plan, AGENT_ACTIONS, AGENT_PROMPT, apply_agent_action,
                                  agent_run)
 

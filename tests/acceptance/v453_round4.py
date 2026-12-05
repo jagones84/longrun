@@ -66,9 +66,9 @@ check("A2 _clean_offload drops the stdout:/content: prefix",
 check("A3 _clean_offload is a no-op for already-clean text",
       A._clean_offload("plain payload\n") == "plain payload\n")
 
-# behavioral: _offload_observation writes the CLEAN text (not the wrapper)
+# behavioral: offload_observation writes the CLEAN text (not the wrapper)
 sess = {"id": "v453-offload"}
-ref = A._offload_observation(sess, "chapters", wrap)
+ref = A.offload_observation(sess, "chapters", wrap)
 offdir = os.path.join(TMP, "data", "offload", "v453-offload")
 files = os.listdir(offdir) if os.path.isdir(offdir) else []
 check("A4 the offload file is created", len(files) == 1, files)

@@ -45,7 +45,7 @@ M = B + B + "DSML" + B + B   # the `<|DSML|>` marker token
 
 
 def act(text):
-    return A._extract_action(text)
+    return A.extract_action(text)
 
 
 # ── A: the EXACT drifted reply (stray `>` after the marker + DOUBLED marker) ──

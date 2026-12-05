@@ -10,7 +10,7 @@ Operator, 2026-11-20 (Master session `5033e643711a`): a turn ended as
      pw=open(os.path.expanduser('~/.openclaw/credentials/termux.pass'))…"}}
 
 The call carried RAW NEWLINES inside its `code` string (technically invalid
-JSON), so `_extract_action` returned None; and because the message did not START
+JSON), so `extract_action` returned None; and because the message did not START
 with `{`, the machine-text guard never fired either — so the raw call was
 persisted as the turn's answer and the turn stopped as `user_pivot`. Two defects:
 
@@ -19,7 +19,7 @@ persisted as the turn's answer and the turn stopped as `user_pivot`. Two defects
      of being silently dropped (`textkit._escape_control_chars`)
   B  a call-shaped JSON ANYWHERE in the message is machine text — prose before it
      no longer makes it a reply, so an unparseable call can never leak
-     (`agent._looks_like_json_action` no longer requires `startswith`)
+     (`agent.looks_like_json_action` no longer requires `startswith`)
   C  `human.ask` — the agent's ONE door to the operator — publishes the SAME inline
      tool card as every other tool and PERSISTS it, so the call appears and remains
      in the chat history (it used to fire only `hitl.request`)
@@ -77,22 +77,22 @@ check("A2 extract_action_json parses the prose+raw-newline call",
       (TK.extract_action_json(LEAK) or {}).get("tool") == "python.run",
       TK.extract_action_json(LEAK))
 check("A3 the agent extracts it as an ACTION (so the call RUNS)",
-      (A._extract_action(LEAK) or {}).get("tool") == "python.run",
-      A._extract_action(LEAK))
+      (A.extract_action(LEAK) or {}).get("tool") == "python.run",
+      A.extract_action(LEAK))
 check("A4 its argument survives the repair",
-      "import subprocess" in str((A._extract_action(LEAK) or {}).get("args", {}).get("code", "")),
-      A._extract_action(LEAK))
+      "import subprocess" in str((A.extract_action(LEAK) or {}).get("args", {}).get("code", "")),
+      A.extract_action(LEAK))
 
 # ---- B: the leak guard (machine text is never a reply) ----------------------
 check("B1 a prose-prefixed call is machine text, not an answer",
-      A._looks_like_json_action(LEAK) is True)
+      A.looks_like_json_action(LEAK) is True)
 check("B2 a call the parser still cannot read is STILL caught by the guard",
-      A._looks_like_json_action('Fatto.\n{"action":"tool","tool":"x","args":{"a":') is True)
+      A.looks_like_json_action('Fatto.\n{"action":"tool","tool":"x","args":{"a":') is True)
 check("B3 plain prose is NOT machine text",
-      A._looks_like_json_action("Ho finito: il file e' stato scritto e il test passa.")
+      A.looks_like_json_action("Ho finito: il file e' stato scritto e il test passa.")
       is False)
 check("B4 native markup is still machine text (unchanged)",
-      A._looks_like_json_action('<|DSML| invoke name="x">') is True)
+      A.looks_like_json_action('<|DSML| invoke name="x">') is True)
 
 # ---- C: human.ask is a real, persisted tool card ---------------------------
 ASK = ('{"action":"tool","tool":"human.ask",'

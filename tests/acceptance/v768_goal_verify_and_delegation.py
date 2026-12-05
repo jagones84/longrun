@@ -571,11 +571,11 @@ _tools, _subs, _disp = _ag._split_batch_items(
     [{"action": "goal", "agent": _rep_id, "op": "get", "goal": "x"}])
 check("J8b a `goal` action is not classified as a subagent job", not _subs and not _disp)
 check("J8c the tool envelope \"goal\" is coerced to the harness action",
-      _ag._normalize_action({"action": "tool", "tool": "goal",
+      _ag.normalize_action({"action": "tool", "tool": "goal",
                              "args": {"agent": _rep_id, "op": "get"}}).get("action")
       == "goal")
 check("J8d `goal` is a recognised harness action name",
-      "goal" in _ag._HARNESS_ACTION_NAMES)
+      "goal" in _ag.HARNESS_ACTION_NAMES)
 
 # J9: the loop routes it, and the delegation contract teaches the distinction.
 _src_ag = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),

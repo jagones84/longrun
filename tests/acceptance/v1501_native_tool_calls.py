@@ -14,7 +14,7 @@ request carries `tools=`; this test pins the whole additive path:
                   synthesised into one `{"action":"tool",…}` — never streamed.
   C  multi      — two calls become `{"action":"batch","calls":[…]}`
   D  fallback   — the NON-streaming reply's `message.tool_calls` is captured too
-  E  round-trip — the synthesised text parses through `agent._extract_action` into
+  E  round-trip — the synthesised text parses through `agent.extract_action` into
                   the exact tool lane call (single + batch)
   F  schemas    — `registry.openai_tools()` emits OpenAI function schemas
   G  guard      — a plain-text reply is UNCHANGED (the fallback path is intact)
@@ -132,8 +132,8 @@ try:
     check("B2 the synthesised call is NOT streamed to the UI (no answer delta)",
           not any(ch == "answer" for ch, _ in seen), seen)
 
-    act = AG._extract_action(answer)
-    check("B3 it round-trips through `_extract_action` to the exact tool action",
+    act = AG.extract_action(answer)
+    check("B3 it round-trips through `extract_action` to the exact tool action",
           isinstance(act, dict) and act.get("action") == "tool"
           and act.get("tool") == "fs.read"
           and (act.get("args") or {}).get("path") == "a.txt", act)
@@ -145,7 +145,7 @@ try:
                                         "function": {"name": "glob.list", "arguments": "{}"}}]})))
     answer, _t = rllm.router_stream([{"role": "user", "content": "hi"}], "m",
                                      lambda ch, t: None, guard=False, tools=_SCHEMA)
-    act2 = AG._extract_action(answer)
+    act2 = AG.extract_action(answer)
     check("C1 two calls become a batch of two, in index order",
           isinstance(act2, dict) and act2.get("action") == "batch"
           and [c.get("tool") for c in (act2.get("calls") or [])] == ["fs.read", "glob.list"],
@@ -165,7 +165,7 @@ try:
     rllm._open_with_retry = _open
     answer, _t = rllm.router_stream([{"role": "user", "content": "hi"}], "m",
                                      lambda ch, t: None, guard=False, tools=_SCHEMA)
-    act3 = AG._extract_action(answer)
+    act3 = AG.extract_action(answer)
     check("D1 the non-streaming fallback captures `message.tool_calls`",
           isinstance(act3, dict) and act3.get("action") == "tool"
           and act3.get("tool") == "shell.exec"
@@ -209,7 +209,7 @@ try:
                                         "function": {"name": "fs__read", "arguments": "{}"}}]})))
     _ans, _t = rllm.router_stream([{"role": "user", "content": "hi"}], "m",
                                    lambda ch, t: None, guard=False, tools=_SCHEMA)
-    _act = AG._extract_action(_ans)
+    _act = AG.extract_action(_ans)
     check("G3 a wire name is decoded to the canonical dotted tool",
           isinstance(_act, dict) and _act.get("tool") == "fs.read", _act)
 

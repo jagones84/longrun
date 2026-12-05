@@ -1219,7 +1219,7 @@ def _native_calls_action(calls):
 
     ONE call -> `{"action":"tool","tool":<name>,"args":{…}}`; two or more ->
     `{"action":"batch","calls":[…]}`. Either shape round-trips through the agent
-    loop's own `_extract_action` / `_normalize_action`, so NO loop change is needed:
+    loop's own `extract_action` / `normalize_action`, so NO loop change is needed:
     the tool lane executes it exactly as if the model had written the JSON itself.
     An empty/malformed call yields "" (nothing is synthesised).
     """

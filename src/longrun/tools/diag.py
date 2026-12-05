@@ -202,15 +202,15 @@ def _is_answer(body):
 
     A turn that carries the model's native tool-call markup (DSML / Hermes /
     `arg_key` template / a JSON action) is MACHINE text, never a chat reply —
-    `agent._looks_like_json_action` is the one owner of that judgement, so the
+    `agent.looks_like_json_action` is the one owner of that judgement, so the
     repeat detector asks it instead of re-deriving the shapes. Measured
     2026-11-02 on session `777378644e9c`: 7 flagged "repeated answers" were really
     6 DISTINCT tool calls whose markup shared the first 160 characters — the
     detector cried wolf on the very loop it exists to catch.
     """
     try:
-        from longrun.agent.agent import _looks_like_json_action
-        return not _looks_like_json_action(body)
+        from longrun.agent.agent import looks_like_json_action
+        return not looks_like_json_action(body)
     except Exception:  # noqa: BLE001 — a missing predicate must not kill the trace
         return True
 
@@ -388,7 +388,7 @@ TOOL_QUERY_STOP = frozenset((
 
 #: The exact payload SHAPE of the plan actions, so a model that DISCOVERS before it
 #: acts is told how to emit them instead of being told they do not exist. The action
-#: names themselves are owned by `agent._HARNESS_ACTION_NAMES` (imported lazily).
+#: names themselves are owned by `agent.HARNESS_ACTION_NAMES` (imported lazily).
 _HARNESS_ACTION_SHAPES = {
     "todo.write": '{"action":"todo.write","todos":[{"label":"<imperative step>","deps":[]}]}',
     "todo.update": ('{"action":"todo.update","steps":[{"id":"<node id, e.g. n3>",'
@@ -407,7 +407,7 @@ def _harness_action_answer(name):
     """
     try:
         from longrun.agent import agent as _agent
-        names = getattr(_agent, "_HARNESS_ACTION_NAMES", ())
+        names = getattr(_agent, "HARNESS_ACTION_NAMES", ())
     except Exception:  # noqa: BLE001 — discovery must never fail on an import
         return None
     if name not in names:
@@ -479,7 +479,7 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
     if tool:
         want = str(tool).strip()
         # 2026-12-04 (operator, session 5033e643711a): the todo/plan actions are HARNESS
-        # ACTIONS applied by the agent loop (`_apply_chat_todos`, `_normalize_action`),
+        # ACTIONS applied by the agent loop (`apply_chat_todos`, `normalize_action`),
         # NOT registry tools — but this surface only read the registry, so
         # `self.tools {tool:"todo.update"}` answered `unknown tool` and the model
         # concluded the todo namespace did not exist and could not close its own task

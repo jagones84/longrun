@@ -6,7 +6,7 @@ task list with
 
     {"action":"todo.update","args":{"steps":[{"id":"n787","status":"done",…}]}}
 
-and the harness DROPPED it. `_normalize_action` unwrapped a nested `args` only for the
+and the harness DROPPED it. `normalize_action` unwrapped a nested `args` only for the
 TOOL spelling (`{"tool":"todo.update","args":…}`); a KNOWN harness action written as
 `action` + nested `args` fell through unchanged, the handler read no top-level `steps`,
 answered "no steps received", the plan never advanced, and the finish gate rejected
@@ -51,7 +51,7 @@ def check(name, ok, detail=""):
 
 
 def _n(act):
-    return A._normalize_action(json.loads(json.dumps(act)))
+    return A.normalize_action(json.loads(json.dumps(act)))
 
 
 # ---- H. a KNOWN harness action nested in `args` is lifted to the top level ----
@@ -123,7 +123,7 @@ _sid = "v1334-nested"
 _nid = _node(_sid)["id"]
 _raw = {"action": "todo.update",
         "args": {"steps": [{"id": _nid, "status": "done", "evidence": "delivered"}]}}
-_norm = A._normalize_action(json.loads(json.dumps(_raw)))
+_norm = A.normalize_action(json.loads(json.dumps(_raw)))
 _changed, _errs = A._apply_chat_todo_updates(_sess(_sid), _norm, lambda *a, **k: None)
 _stored = taskgraph.find(taskgraph.load(_sid), node_id=_nid)
 check("E1 the nested-args update CLOSES the step end to end (the session bug)",

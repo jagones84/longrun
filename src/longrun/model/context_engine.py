@@ -703,8 +703,8 @@ def preview(session, message=None, budget_tokens=DEFAULT_BUDGET, keep_recent=DEF
     eff_message = message
     if message:
         try:
-            from longrun.agent.agent import _apply_skill_slash
-            eff_message = _apply_skill_slash(message)
+            from longrun.agent.agent import apply_skill_slash
+            eff_message = apply_skill_slash(message)
         except Exception:  # noqa: BLE001 — a dry-run must never raise
             eff_message = message
     _hist = [dict(m, content=wire_content(m)) if isinstance(m, dict) else m

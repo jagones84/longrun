@@ -13,7 +13,7 @@ tool call inside SINGLE quotes:
   Item 4 executed: the exact sentence 'The harness once executed the quotation
   POST /api/tools/call {"tool":"fs.read"} and it was denied.' was quoted in my reply …
 
-`_looks_like_json_action` is a CONTAINS test (since the 2026-11-21 A8 fix), so the
+`looks_like_json_action` is a CONTAINS test (since the 2026-11-21 A8 fix), so the
 whole summary was judged machine text and the live persist path replaced it with the
 "ended before a final answer" sentence — even though `stores.turn_reply` (reload) shows
 the finish summary (D5). One turn, two answers.
@@ -70,12 +70,12 @@ KILLED = "The turn ended before a final answer"
 
 # --- A/B: the defect, verbatim ---------------------------------------------
 check("A1 the live finish summary is not machine text any more",
-      A._looks_like_json_action(SUMMARY) is False,
-      A._looks_like_json_action(SUMMARY))
-check("A2 it is not an action either", A._extract_action(SUMMARY) is None,
-      A._extract_action(SUMMARY))
+      A.looks_like_json_action(SUMMARY) is False,
+      A.looks_like_json_action(SUMMARY))
+check("A2 it is not an action either", A.extract_action(SUMMARY) is None,
+      A.extract_action(SUMMARY))
 check("B1 the summary survives the final-answer guard",
-      (not A._looks_like_json_action(SUMMARY)) and bool(A._visible_reply(SUMMARY))
+      (not A.looks_like_json_action(SUMMARY)) and bool(A._visible_reply(SUMMARY))
       and SUMMARY not in ("", None))
 check("B2 the killed sentence is what the fix removes",
       KILLED in open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
@@ -99,24 +99,24 @@ check("C4 the apostrophes in `don't` / `agents'` never open a span",
 # --- D: a real emission is untouched ----------------------------------------
 _RAW = 'Go. {"action":"tool","tool":"python.run","args":{"code":"print(1)"}}'
 check("D1 prose + RAW call still parses",
-      (A._extract_action(_RAW) or {}).get("tool") == "python.run")
+      (A.extract_action(_RAW) or {}).get("tool") == "python.run")
 check("D2 prose + RAW call is still machine text",
-      A._looks_like_json_action(_RAW) is True)
+      A.looks_like_json_action(_RAW) is True)
 _FENCE = 'Here:\n```json\n{"action":"tool","tool":"shell.exec","args":{"command":"ls"}}\n```'
 check("D3 a ```json fence still parses",
-      (A._extract_action(_FENCE) or {}).get("tool") == "shell.exec")
+      (A.extract_action(_FENCE) or {}).get("tool") == "shell.exec")
 _SHELL = ('{"action":"tool","tool":"shell.exec","args":{"command":'
           '"curl -d \'{\\"tool\\":\\"x\\"}\' localhost"}}')
 check("D4 a shell argument in single quotes does not hide the real call",
-      (A._extract_action(_SHELL) or {}).get("tool") == "shell.exec",
-      A._extract_action(_SHELL))
+      (A.extract_action(_SHELL) or {}).get("tool") == "shell.exec",
+      A.extract_action(_SHELL))
 
 # --- E/F: the mention is not executed, and one reader serves both -----------
 _MENTION = ("The probe ran `POST /api/tools/call {\"tool\":\"fs.read\",\"args\":"
             "{\"path\":\"/repo/.env\"}}` and it was denied.")
 check("E1 a quoted mention is never extracted as a call",
-      A._extract_action(_MENTION) is None, A._extract_action(_MENTION))
-check("E2 and is not machine text", A._looks_like_json_action(_MENTION) is False)
+      A.extract_action(_MENTION) is None, A.extract_action(_MENTION))
+check("E2 and is not machine text", A.looks_like_json_action(_MENTION) is False)
 check("F1 quotation_ranges carries both span kinds",
       T.quotation_ranges("a `b` and 'c'") == sorted(T.inline_code_ranges("a `b` and 'c'")
                                                     + T.single_quote_ranges("a `b` and 'c'")),

@@ -3,8 +3,8 @@
 
 v838 stopped sampling ACTION steps, because the ranker (`prm.rank_text`) scores
 text and therefore buys verbosity. It decided "is this an action?" with
-`_looks_like_json_action`, which requires the message to START with `{` or `[`.
-The loop itself decides with `_extract_action`, which finds the action anywhere in
+`looks_like_json_action`, which requires the message to START with `{` or `[`.
+The loop itself decides with `extract_action`, which finds the action anywhere in
 the message. So a step that says *"I'll patch it now.\\n{"action": …}"* is an
 ACTION to the loop and PROSE to the gate — and every such step bought a second
 full-context sample ranked by length.
@@ -13,7 +13,7 @@ Measured live on a SWE-bench instance (2026-11-07, `271dcb827fad`): 11 of 22 cal
 were duplicate samples (50%), i.e. the v838 change bought nothing on this workload
 against the 46% measured before it (session `dbaa607aa31b`, 56 of 121).
 
-2026-11-21: `_looks_like_json_action` no longer requires `startswith` — a
+2026-11-21: `looks_like_json_action` no longer requires `startswith` — a
 prose-prefixed call is machine text ANYWHERE (so an unparseable one cannot leak
 into the chat, session 5033e643711a). B4's pin moves with that; C still holds,
 because a SHAPE check is not the loop's general finder (argkv / tagged / markup
@@ -69,8 +69,8 @@ check("B3 a bare action is still an action",
       getattr(A, "_step_is_action", lambda _t: None)(
           '{"action":"tool","tool":"shell","args":{"command":"ls"}}') is True)
 check("B4 the shape check ALSO catches a prose-prefixed call now (2026-11-21)",
-      A._looks_like_json_action(PREFIXED) is True
-      and A._extract_action(PREFIXED) is not None,
+      A.looks_like_json_action(PREFIXED) is True
+      and A.extract_action(PREFIXED) is not None,
       "was False: the `startswith` gate let an unparseable prose-prefixed call "
       "leak into the chat (session 5033e643711a); it is machine text anywhere")
 

@@ -65,7 +65,7 @@ check("fidelity counts a lost line",
 
 # ---- 2. the offload preview uses it -----------------------------------------
 sess = {"id": "s_test"}
-obs = A._offload_observation(sess, "shell.exec", LOG)
+obs = A.offload_observation(sess, "shell.exec", LOG)
 check("the offloaded observation names the decisive lines", "Decisive lines" in obs)
 check("the offloaded observation still carries the error and the path",
       "ERROR: cannot resolve symbol RTL_42" in obs and "FULL OUTPUT FILE" in obs)

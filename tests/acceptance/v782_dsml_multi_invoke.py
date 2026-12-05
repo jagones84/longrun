@@ -15,7 +15,7 @@ Locked here:
   * none usable -> None (E4 "truthful retry" contract holds);
   * `_split_batch_items` routes the parsed batch: shell.exec to tools,
     dispatch to dispatches, nothing to subagents;
-  * `_normalize_action` leaves the batch untouched.
+  * `normalize_action` leaves the batch untouched.
 
 Deterministic, no live model, no network. Run: python3 tests/acceptance/v782_dsml_multi_invoke.py
 """
@@ -104,8 +104,8 @@ check("the batch keeps shell.exec AND dispatch, in model order",
 check("the dispatch keeps its address and goal",
       act["calls"][1].get("agent") == "A49"
       and "LDD-RETRY-A49" in str(act["calls"][1].get("goal")), str(act["calls"][1]))
-check("the full pipeline agrees (_extract_action)",
-      a._extract_action(TWO) == act, str(a._extract_action(TWO)))
+check("the full pipeline agrees (extract_action)",
+      a.extract_action(TWO) == act, str(a.extract_action(TWO)))
 
 # ---- the batch reaches the right lanes ---------------------------------------
 _batch = act.get("calls") if isinstance(act, dict) else []
@@ -117,8 +117,8 @@ check("dispatch lands in the dispatch lane, not subagents",
       and a._is_dispatch_item(_d[0]), str((_d, _s2)))
 check("the dispatch groups by teammate",
       a._dispatch_key(_d[0]) == "a49", str(a._dispatch_key(_d[0])))
-check("_normalize_action leaves the batch untouched",
-      a._normalize_action(dict(act)) == act, "")
+check("normalize_action leaves the batch untouched",
+      a.normalize_action(dict(act)) == act, "")
 
 # ---- three invokes stay ordered ----------------------------------------------
 act3 = a._dsml_action(THREE)
