@@ -10,8 +10,9 @@ This pins the five fixes:
 
   A  BUDGET      one round fits a research/audit turn, and the iterations
                  backstop still cannot preempt the continuation loop
-  B  ROUTING     the orchestration tier is not the children's cheap tier, and
-                 the cascade can never override the chat model with it
+  B  ROUTING     chat and agent are two DISTINCT tiers (so the cascade is live,
+                 small = the chat role, never the cheap child), and the reviewer
+                 keeps its own tier
   C  FAN-OUT     the standing prompt carries the rule, the independence test is
                  deterministic (a chain is serial, a fan is parallel), and the
                  directive is wired BOTH at plan-write and at round refill
@@ -109,17 +110,27 @@ _roles = _role_models()
 _chat = routing.role_model("chat")
 _agent = routing.role_model("agent")
 _sub = routing.role_model("subagent")
-check("B1 chat and subagent are DIFFERENT models (orchestrator vs child)",
-      bool(_chat) and bool(_sub) and _chat != _sub, (_chat, _sub))
-check("B2 agent is the orchestration tier named in routing.yaml",
-      _agent == _chat, (_agent, _chat))
+# 2026-12-05 (operator's call): B1/B2 used to assert `chat != subagent` and `agent ==
+# chat` — i.e. that chat and agent are BOTH the strong tier. The operator chose the
+# other shape: chat on the CHEAP tier, agent on the strong one, because `small = chat`
+# and `large = agent` are the cascade's two tiers and identical tiers make it inert
+# (`plan()` -> "tiers identical"). Measured: before this change all three roles ran
+# `deepseek-flash`, so the cascade had never escalated once. These pins now assert the
+# INVARIANT (two real, different tiers) instead of one particular price tag.
 _plan = MC.plan(MC.load(), interactive=True)
-check("B3 the cascade never starts a chat on the child tier",
+check("B1 chat and agent are DIFFERENT models (the cascade has two real tiers)",
+      bool(_chat) and bool(_agent) and _chat != _agent, (_chat, _agent))
+check("B2 the cascade is actually ENABLED on this routing (not 'tiers identical')",
+      bool(_plan.get("enabled")) and str(_plan.get("reason") or "") != "tiers identical",
+      (_plan.get("enabled"), _plan.get("reason"), _plan.get("small"), _plan.get("large")))
+check("B3 the cascade starts a chat on the CHAT tier and escalates to the AGENT tier",
       str(_plan.get("small") or "") == str(_chat or "")
       and str(_plan.get("large") or "") == str(_agent or ""), _plan)
 check("B4 routing.yaml keeps the reviewer on its own tier (v796's rule)",
       "reviewer:" in RCFG and routing.role_model("reviewer") != _chat,
       routing.role_model("reviewer"))
+check("B5 the child tier is not the escalation tier",
+      bool(_sub) and _sub != _agent, _sub)
 
 # ── C · the fan-out rule and its deterministic test ──────────────────────────
 check("C1 the standing task policy carries the parallel-steps rule",

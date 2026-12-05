@@ -141,7 +141,7 @@ def plan(config=None, interactive=True, role_refs=None):
     """Whether this turn runs small-first, and with which model.
 
     Resolution order per tier: the yaml alias, then the role routing
-    (`roles.subagent` for small, `roles.agent` for large). `source` says which one
+    (`roles.chat` for small, `roles.agent` for large). `source` says which one
     answered, so a live surface can show why the cascade is on or off.
     """
     cfg = config if isinstance(config, dict) else load()

@@ -126,8 +126,14 @@ check("A5h tools/term.py binds the shell limits",
       and int(T.IDLE_TIMEOUT) == CL.shell("idle_timeout_secs")
       and int(T.BACKLOG) == CL.shell("backlog"),
       (T.MAX_SHELLS, T.IDLE_TIMEOUT, T.BACKLOG))
-check("A5i the shell block is wired into Settings",
-      (S.DEDICATED.get("tools.yaml") or {}).get("shell") == "Settings ▸ Harness")
+check("A5i the shell block is reachable by hand (raw YAML — no panel card renders it)",
+      # 2026-12-05: this asserted `== "Settings ▸ Harness"`, a claim the Harness panel
+      # never kept (measured: only a tooltip on the terminal + button names `max_shells`;
+      # no control reads or writes `shell.*`). The label now says the truth, and v491
+      # A6/A7 make a bare panel claim impossible without a real control — so the value
+      # stays settable by hand (Settings ▸ Config, the whole config/ store) and the
+      # registry no longer points at a panel that renders nothing.
+      str((S.DEDICATED.get("tools.yaml") or {}).get("shell") or "").startswith("config/tools.yaml"))
 
 # -------------------------------------------------------- the `limits:` block
 # Every value that used to be `int(os.environ.get("LONGRUN_…", <literal>))` in
@@ -216,8 +222,10 @@ check("A5p the lazily-read limits agree with the resolver",
       == CL.limit("job_retries")
       and __import__("longrun.orchestrate.teams", fromlist=["x"]).local_slots()
       == CL.limit("team_local_slots"))
-check("A5q the limits block is wired into Settings",
-      (S.DEDICATED.get("tools.yaml") or {}).get("limits") == "Settings ▸ Harness")
+check("A5q the limits block is reachable by hand (raw YAML — no panel card renders it)",
+      # Same correction as A5i (2026-12-05): 45 advanced router/retention knobs had NO
+      # control while the registry claimed the Harness panel owned them.
+      str((S.DEDICATED.get("tools.yaml") or {}).get("limits") or "").startswith("config/tools.yaml"))
 # `limit_set` is how a module asks "did the operator pin this?" without reading
 # the env var itself (`rllm.context_budget` is the one consumer).
 check("A5r an untouched row is not reported as pinned", not CL.limit_set("context_budget"))
