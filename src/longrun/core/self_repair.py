@@ -121,7 +121,7 @@ def operator_note(now=None):
     if pol.get("action") != "escalate":
         return ""
     return ("Automatic self-repair: %s. The harness will NOT retry; fix or ack it "
-            "manually (`selfevolve` action `ack-failure`)." % pol.get("why"))
+            "manually (`evolve` action `ack-failure`)." % pol.get("why"))
 
 
 def brief(record, attempt=1, of=None, previous=False):
@@ -148,15 +148,15 @@ def brief(record, attempt=1, of=None, previous=False):
         "`%s` and preserved the failed commit as tag `%s`. The unit's own error:\n"
         "```\n%s\n```%s"
         "Execute these steps with REAL tool calls (exact shapes):\n"
-        "1. `selfevolve` {\"action\":\"create\",\"name\":\"%s\",\"base\":\"%s\"} → work ONLY\n"
+        "1. `evolve` {\"action\":\"create\",\"name\":\"%s\",\"base\":\"%s\"} → work ONLY\n"
         "   inside the returned worktree.\n"
         "2. Fix the ROOT CAUSE above with the smallest change. Never edit\n"
         "   `watchdog.py`; never touch `master`.\n"
-        "3. `selfevolve` {\"action\":\"commit\",\"name\":\"%s\",\"summary\":\"...\",\"changes\":[\"...\"],\n"
+        "3. `evolve` {\"action\":\"commit\",\"name\":\"%s\",\"summary\":\"...\",\"changes\":[\"...\"],\n"
         "   \"why\":\"...\"} then run the targeted battery INSIDE the worktree.\n"
-        "4. `selfevolve` {\"action\":\"merge\",\"name\":\"%s\"} — only after the battery\n"
+        "4. `evolve` {\"action\":\"merge\",\"name\":\"%s\"} — only after the battery\n"
         "   is green.\n"
-        "5. `selfevolve` {\"action\":\"ack-failure\"} — the record MUST be gone BEFORE the\n"
+        "5. `evolve` {\"action\":\"ack-failure\"} — the record MUST be gone BEFORE the\n"
         "   restart: a restart kills this process, nothing you do after it runs.\n"
         "6. `harness` {\"action\":\"restart\"} only when no other turn is running; after\n"
         "   boot `GET /` must be 200. If the restart fails, the watchdog records a NEW\n"
@@ -174,8 +174,8 @@ def continue_text(record):
         "[Self-repair — the record is STILL OPEN]\n"
         "You have not finished: the failure record still exists (tag `%s`). Steps 4-6\n"
         "are not done. Execute them NOW with real tool calls:\n"
-        "  `selfevolve` {\"action\":\"merge\",\"name\":\"<your experiment name>\"}\n"
-        "  `selfevolve` {\"action\":\"ack-failure\"} — BEFORE any restart: it kills this\n"
+        "  `evolve` {\"action\":\"merge\",\"name\":\"<your experiment name>\"}\n"
+        "  `evolve` {\"action\":\"ack-failure\"} — BEFORE any restart: it kills this\n"
         "  process, so nothing after it runs\n"
         "  `harness` {\"action\":\"restart\"} — only when no other turn is running; after\n"
         "  boot `GET /` must be 200\n"

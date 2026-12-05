@@ -6,12 +6,12 @@ small WebUI tweak. The turn failed twice, and two HARNESS defects are pinned her
 
   A) WIRE tool names. The native `tools=` request tells the model `fs.read` as `fs__read`
      (the API forbids a dot in `function.name`). The model echoed the wire spelling back
-     in its TEXTUAL JSON — `{"action":"tool","tool":"selfevolve__create",…}` — and every
+     in its TEXTUAL JSON — `{"action":"tool","tool":"evolve__create",…}` — and every
      such call bounced as "That was not a valid action", costing a whole model round-trip.
      The textual parser must accept the WIRE spelling the harness itself exposed.
 
   B) A DROPPED close. After the loop ended without a prose answer, the forced "answer in
-     prose, do NOT emit JSON" round received the model's still-OWED `selfevolve.commit`
+     prose, do NOT emit JSON" round received the model's still-OWED `evolve.commit`
      call and DISCARDED it (rejected three times as "an announcement/JSON"). The commit
      never ran, and the turn closed on a bare "Done." (`operator: "where is the commit?
      where is the restart?"`). A VALID tool call in the closing rounds must EXECUTE.
@@ -58,8 +58,8 @@ def check(name, ok, detail=""):
 
 # ---- A. a WIRE tool name decodes to the canonical dotted name -------------------
 check("A1 a wire name decodes to the canonical tool (map + structural)",
-      A._decode_wire_tool("selfevolve__create") == "selfevolve.create",
-      A._decode_wire_tool("selfevolve__create"))
+      A._decode_wire_tool("evolve__create") == "evolve.create",
+      A._decode_wire_tool("evolve__create"))
 check("A2 the namespace wire form decodes too",
       A._decode_wire_tool("fs__read") == "fs.read",
       A._decode_wire_tool("fs__read"))
@@ -71,15 +71,15 @@ check("A4 a real MCP `server__tool` name is NOT rewritten to `server.tool`",
 check("A5 an unknown wire-looking name stays itself (never invented into a tool)",
       A._decode_wire_tool("nope__x") == "nope__x")
 
-_act = A._normalize_action({"action": "tool", "tool": "selfevolve__create",
+_act = A._normalize_action({"action": "tool", "tool": "evolve__create",
                             "args": {"name": "cs"}})
 check("A6 the parser returns the canonical tool name for a wire spelling",
-      isinstance(_act, dict) and _act.get("tool") == "selfevolve.create"
+      isinstance(_act, dict) and _act.get("tool") == "evolve.create"
       and _act.get("args") == {"name": "cs"}, _act)
 
-_openai = A._normalize_action({"name": "selfevolve__create", "arguments": {}})
+_openai = A._normalize_action({"name": "evolve__create", "arguments": {}})
 check("A7 the OpenAI function envelope decodes the name too",
-      isinstance(_openai, dict) and _openai.get("tool") == "selfevolve.create", _openai)
+      isinstance(_openai, dict) and _openai.get("tool") == "evolve.create", _openai)
 
 # Locked behaviour (v369/v278): a genuine dotted call is returned UNCHANGED.
 _keep = {"action": "tool", "tool": "fs.read", "args": {"path": "p"}}

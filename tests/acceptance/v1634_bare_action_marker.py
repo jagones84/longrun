@@ -61,11 +61,11 @@ def check(name, ok, detail=""):
 MARKER = "<action_type>tool_use</action_type>"
 FINAL = MARKER                                              # msg 854, alone
 PREAMBLE = ("\n\n" + MARKER + "\n"                          # msg 851: marker + call
-            '{"action": "tool", "tool": "selfevolve.abandon", '
+            '{"action": "tool", "tool": "evolve.abandon", '
             '"args": {"name": "explain-the-why"}}')
 PROSE = "Ora verifico lo stato finale e pusho."            # msg 651: prose + marker + call
 PROSE_MARKER_JSON = (PROSE + "\n\n" + MARKER + "\n"
-                     '{"action": "tool", "tool": "selfevolve.push", "args": {}}')
+                     '{"action": "tool", "tool": "evolve.push", "args": {}}')
 
 # ---- A: the real final message is an action, and never ships as prose ----------
 check("A1 the bare marker ALONE is an action",
@@ -81,7 +81,7 @@ check("A3 the reply the operator sees is the harness note, not machine text",
 check("B1 a marker PREPENDED to a valid call is still an action",
       A._looks_like_json_action(PREAMBLE) is True)
 check("B2 and the parser still returns the REAL call, not the marker",
-      A._extract_action(PREAMBLE) == {"action": "tool", "tool": "selfevolve.abandon",
+      A._extract_action(PREAMBLE) == {"action": "tool", "tool": "evolve.abandon",
                                       "args": {"name": "explain-the-why"}},
       A._extract_action(PREAMBLE))
 

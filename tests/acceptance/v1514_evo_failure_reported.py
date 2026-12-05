@@ -127,7 +127,7 @@ with tempfile.TemporaryDirectory() as d:
           rec.get("unit", "longrun") in block
           and (not rec.get("ts") or rec["ts"] in block), block[:400])
     check("B6 the block says HOW to read the record (the tool, not a path)",
-          "selfevolve" in block and "action `failure`" in block
+          "evolve" in block and "action `failure`" in block
           and "OUTSIDE your read fence" in block, block[:600])
     check("B7 the block points at the deeper logs (watchdog.log + journalctl)",
           "watchdog.log" in block and "journalctl --user -u" in block, block[-500:])
@@ -148,8 +148,8 @@ with tempfile.TemporaryDirectory() as d:
           evo.boot_failure() is None and evo.boot_failure_block() == "")
 
     from longrun.tools import tools as _tools
-    tsrc = inspect.getsource(_tools._selfevolve)
-    check("E1 the selfevolve tool exposes failure / ack-failure",
+    tsrc = inspect.getsource(_tools._evolve)
+    check("E1 the evolve tool exposes failure / ack-failure",
           "ack-failure" in tsrc and '"failure"' in tsrc)
 
     # --- F: a restart LOOP is one cycle, not N copies of the same traceback ----

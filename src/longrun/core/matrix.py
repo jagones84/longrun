@@ -89,7 +89,7 @@ MATRIX_SYSTEM_PROMPT = (
     "- **NUCLEOUS (Immutable):** `src/longrun/**`, `webui/**`, `config/**`, `tests/**`, "
     "`~/.longrun/config/Global_rules.md`, `<repo>/AGENTS.md`, `<workspace>/.longrun/rules/**`, "
     "are hard-protected (`NUCLEOUS_PROTECTED`). Import them freely; never edit them "
-    "IN PLACE — to CHANGE one, use the `selfevolve` worktree (Self-Evolution block).\n"
+    "IN PLACE — to CHANGE one, use the `evolve` worktree (Self-Evolution block).\n"
     "- **MATRIX:** code in `src/Matrix/`, runtime in `matrix.status.matrix_dot` (default "
     "`~/.longrun/matrix`; `.Matrix/` is its legacy name). The %d hook subpackages (%s) are "
     "live-hooked via `src/Matrix/<subpkg>/hooks.py` (`matrix.call_hook`, fail-open); `tools`, "

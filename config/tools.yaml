@@ -493,7 +493,7 @@ skills_miner:
   # promotion (composition safety). Off by default: it runs every stored case.
   smoke_set: false
   # retire_after_days: a forged Matrix tool never used within this window is
-  # removable (`selfevolve.retire_unused`).
+  # removable (`skills_miner.retire_unused`).
   retire_after_days: 14
 
 # ---- loop detection by tool TYPE frequency (M5, upgrade plan) ---------------
@@ -1154,12 +1154,13 @@ tools:
     enabled: true
     approval: auto
 
-  # 2026-12-03: the self-evolution worktree controller — the ONE packaged surface
-  # (`selfevolve.status/create/commit/review/merge/...`). Enabled; its write
-  # actions are gated in code by `approvals.allow_nucleous_write` (the operator
-  # switch), NOT by the approval mode — a merge is the agent's job once the
-  # switch is on, so this row stays `auto`.
-  selfevolve:
+  # 2026-12-05: the evolution worktree controller — the ONE packaged surface
+  # (`evolve.status/create/commit/review/merge/continue/abort/...`). Default target
+  # = the ACTIVE WORKSPACE repo; `self:true` targets the harness. SELF write actions
+  # are gated in code by `approvals.allow_nucleous_write` (the operator switch), NOT
+  # by the approval mode — a merge is the agent's job once the switch is on, so this
+  # row stays `auto`.
+  evolve:
     enabled: true
     approval: auto
 

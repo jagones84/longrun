@@ -370,7 +370,7 @@ DEDICATED = {
         "bestofn": "Settings ▸ Harness",
         "difficulty": "Settings ▸ Harness",
         # 2026-12-03: the skill MINER's knobs (mine/verify/promote thresholds). Renamed
-        # from `selfevolve` so `selfevolve` names ONLY the worktree controller (the tool).
+        # from `selfevolve` so the miner is distinct from the `evolve` worktree tool.
         "skills_miner": "Settings ▸ Harness",
         # 2026-12-03: the self-evolution worktree block (worktrees root, base/merge
         # branch, remote) — server-side, read by core/evolution.py. The operator's

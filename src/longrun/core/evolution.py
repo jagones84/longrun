@@ -10,9 +10,16 @@ back into the integration branch tears a restore point first, so the previous
 configuration is always one `git reset` away.
 
 Trigger: the operator's `approvals.allow_nucleous_write` checkbox IS the
-self-evolution switch. Off ⇒ every write action refuses. On ⇒ the agent may
+self-evolution switch. Off ⇒ every SELF write action refuses. On ⇒ the agent may
 build the evolutionary tree. The agent perceives the switch through
 `prompt_section_text` (prompt section `self-evolve`).
+
+ONE tool, `evolve`, with two TARGETS: `self:true` is the harness ITSELF (the shape
+above, gated by the operator switch); the DEFAULT (self:false) is the ACTIVE
+WORKSPACE — any codebase the agent is working in, ungated, on that repo's own
+current branch. The git flow (worktree, tagged base, review, merge, harmonising a
+conflict in the worktree with `rebase{resolve:true}` + `continue{name}`) is the
+same for both; only the repo, the branch, the worktrees root and the gate differ.
 
 Shape (validated by `2609.37834` *Mixture of Self-Improving Branches* and
 `2607.13683` *Self-Evolving Agent Harnesses via Gated Semantic
@@ -62,8 +69,9 @@ def _defaults():
     }
 
 
-def _cfg():
-    """The `evo:` block of `config/tools.yaml` over the defaults (fail-open).
+def _cfg_self():
+    """The SELF target's config: the `evo:` block of `config/tools.yaml` over the
+    defaults (fail-open).
 
     The `LONGRUN_EVO_*` env vars WIN over the file, so the battery / a CI run can
     point the whole controller at a fixture repository and a throwaway worktrees
@@ -92,8 +100,19 @@ def _cfg():
     return out
 
 
-def enabled():
-    """True only when the operator flipped the self-evolution switch.
+def _cfg():
+    """The config the CALL evolves: the active TARGET's, else the harness (SELF) one."""
+    t = _active()
+    if t is not None:
+        return {"worktrees_root": t.get("worktrees_root"),
+                "base_branch": t.get("base_branch"),
+                "merge_branch": t.get("merge_branch"),
+                "remote": t.get("remote") or ""}
+    return _cfg_self()
+
+
+def _enabled_self():
+    """True only when the operator flipped the self-evolution switch (SELF target).
 
     Read dynamically from the live config (like `allow_matrix_promote`) so the
     Settings checkbox applies without a restart. Anything unreadable ⇒ OFF.
@@ -111,9 +130,119 @@ def enabled():
         return False
 
 
+def enabled():
+    """True when THIS call may write: the active target decides, else the SELF switch.
+
+    A SELF target (the harness rewriting itself) is gated by the operator's
+    `allow_nucleous_write` switch, which the agent can never enable. A GENERIC target
+    evolves the operator's OWN active workspace repo: it is a normal, ungated write —
+    the git discipline, not a switch, is what keeps it safe.
+    """
+    t = _active()
+    if t is not None:
+        return bool(t.get("enabled"))
+    return _enabled_self()
+
+
+# --------------------------------------------------------------- the TARGET ---
+# A call evolves ONE repository: the harness ITSELF (SELF — gated by the operator
+# switch) or the ACTIVE WORKSPACE (GENERIC — any codebase the agent is working in).
+# The choice is resolved ONCE per call into a thread-local target that the module's
+# helpers (`_repo_root`/`_cfg`/`enabled`/`_worktree_path`) read, so the git flow is
+# IDENTICAL for both and nothing below branches on it.
+_TGT = threading.local()
+
+
+def _active():
+    return getattr(_TGT, "tgt", None)
+
+
+def self_target():
+    """True when THIS call evolves the harness itself (the SELF target)."""
+    return bool((_active() or {}).get("self", True))
+
+
+def _slug(path):
+    import hashlib
+    return hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()[:12]
+
+
+def _git_toplevel(path):
+    """The git top-level of `path`, or '' when it is missing / not a repo."""
+    if not path or not os.path.isdir(path):
+        return ""
+    r = _git(["rev-parse", "--show-toplevel"], cwd=path)
+    return (r["out"] or "").strip() if r["ok"] else ""
+
+
+def _workspace_dir(sess=None):
+    try:
+        from longrun.memory import rules
+        return rules.resolve_workspace(sess)
+    except Exception:  # noqa: BLE001 — a broken resolver is not a crash here
+        return ""
+
+
+def resolve_target(self_flag=True, sess=None, repo=""):
+    """The repo + config a call evolves.
+
+    self_flag=True  -> the harness ITSELF (longrun): the operator switch gates every
+                       write; the merge/base branch and remote come from `config/tools.yaml`.
+    self_flag=False -> the ACTIVE WORKSPACE repo (any codebase): an explicit `repo` wins,
+                       else the session workspace (else the configured one). Not
+                       switch-gated — it evolves the operator's OWN project.
+    """
+    if self_flag:
+        cfg = _cfg_self()
+        return {"self": True,
+                "repo": os.environ.get("LONGRUN_EVO_REPO") or REPO,
+                "worktrees_root": cfg.get("worktrees_root"),
+                "base_branch": cfg.get("base_branch"),
+                "merge_branch": cfg.get("merge_branch"),
+                "remote": cfg.get("remote") or "",
+                "enabled": _enabled_self()}
+    root = _git_toplevel(repo) or _git_toplevel(_workspace_dir(sess))
+    if not root:
+        return {"self": False, "repo": "", "enabled": False,
+                "error": ("no git repository in the active workspace — pass `repo:<path>` "
+                          "or point the session workspace at a git checkout")}
+    branch = _current_branch(root) or "HEAD"
+    return {"self": False, "repo": root,
+            "worktrees_root": os.path.join(paths.DATA_DIR, "evo-worktrees", _slug(root)),
+            "base_branch": branch, "merge_branch": branch, "remote": "",
+            "enabled": True}
+
+
+@contextlib.contextmanager
+def _target_ctx(self_flag=True, sess=None, repo=""):
+    prev = getattr(_TGT, "tgt", None)
+    try:
+        _TGT.tgt = resolve_target(self_flag, sess, repo)
+        yield _TGT.tgt
+    finally:
+        _TGT.tgt = prev
+
+
+def _targeted(fn):
+    """Resolve the call's target once (a nested call keeps the already-active one)."""
+    @functools.wraps(fn)
+    def _w(*args, **kw):
+        if _active() is not None and not ({"self_flag", "sess", "repo"} & set(kw)):
+            return fn(*args, **kw)          # nested: keep the active target
+        sf = bool(kw.pop("self_flag", True))
+        sess = kw.pop("sess", None)
+        rp = kw.pop("repo", "")
+        with _target_ctx(sf, sess, rp):
+            return fn(*args, **kw)
+    return _w
+
+
 def _repo_root():
-    # `LONGRUN_EVO_REPO` points the whole controller at a fixture repository so
-    # the acceptance tests drive the real git flow without touching the checkout.
+    # The active target's repo; else `LONGRUN_EVO_REPO` (the test/CI seam), else the
+    # harness checkout — the SELF default when no target was resolved.
+    t = _active()
+    if t is not None and t.get("repo"):
+        return t["repo"]
     return os.environ.get("LONGRUN_EVO_REPO") or REPO
 
 
@@ -278,6 +407,7 @@ def _worktree_path(name):
 
 # ------------------------------------------------------------- restore points
 
+@_targeted
 def restore_points(limit=20):
     """The newest `evo/restore-*` tags (a restorable save point per line)."""
     r = _git(["for-each-ref", "--sort=-creatordate",
@@ -293,6 +423,7 @@ def restore_points(limit=20):
     return out[:max(1, int(limit or 20))]
 
 
+@_targeted
 @_serialised
 def prepare(label="", cwd=None):
     """Tear a restore tag for the CURRENT tree without touching the working tree.
@@ -327,6 +458,7 @@ def prepare(label="", cwd=None):
 
 # ------------------------------------------------------------- the tree verbs
 
+@_targeted
 def status():
     """The whole self-evolution state in one deterministic read."""
     flag = enabled()
@@ -391,6 +523,40 @@ def _unmerged(cwd=None):
     return [x.strip() for x in (r["out"] or "").splitlines() if x.strip()]
 
 
+def _in_progress(cwd=None):
+    """'rebase' | 'merge' | '' — the git operation currently stopping the tree."""
+    gd = _git(["rev-parse", "--git-dir"], cwd)
+    d = (gd["out"] or "").strip()
+    if not d:
+        return ""
+    if not os.path.isabs(d):
+        d = os.path.join(cwd or _repo_root(), d)
+    if (os.path.isdir(os.path.join(d, "rebase-merge"))
+            or os.path.isdir(os.path.join(d, "rebase-apply"))):
+        return "rebase"
+    if os.path.isfile(os.path.join(d, "MERGE_HEAD")):
+        return "merge"
+    return ""
+
+
+def _conflict_markers(cwd=None):
+    """Tracked files still carrying conflict markers — a NOT-yet-harmonised merge."""
+    r = _git(["grep", "--no-color", "-l", "-e", "^<<<<<<< ", "-e", "^>>>>>>> "], cwd)
+    return [x.strip() for x in (r["out"] or "").splitlines() if x.strip()]
+
+
+def _pending(name, path, files):
+    """The conflict is LEFT OPEN in the worktree for the agent to harmonise."""
+    return {"ok": False, "name": name, "pending": True, "worktree": path,
+            "conflicts": files,
+            "error": ("conflict LEFT OPEN in the worktree (not aborted). Harmonise each "
+                      "file there: keep BOTH sides' intent, use the common ancestor and "
+                      "the surrounding code, never discard a whole side. Then "
+                      "evolve{action:'continue', name:'%s'} (verifies no markers remain) or "
+                      "evolve{action:'abort', name:'%s'} to give up." % (name, name)),
+            "hint": "run the tests INSIDE %s after the resolve, then review and merge" % path}
+
+
 def _own_range(branch, cwd=None):
     """`<merge-base(branch, HEAD)>..<branch>` — what the branch adds ON TOP of HEAD.
 
@@ -434,6 +600,7 @@ def _change_size(name):
     return total
 
 
+@_targeted
 def overlaps():
     """Which OPEN experiments touch the SAME files — the anti-collision read.
 
@@ -479,6 +646,7 @@ def overlaps():
                        % (len(files), len(shared)))}
 
 
+@_targeted
 def plan():
     """A deterministic integration ORDER for the OPEN experiments.
 
@@ -525,6 +693,7 @@ def plan():
                        % (len(order), len(chains)))}
 
 
+@_targeted
 def list_experiments():
     """Every `evo/<name>` branch with its base tag, path, and divergence."""
     wt = _worktree_map()
@@ -550,6 +719,7 @@ def list_experiments():
     return rows
 
 
+@_targeted
 @_serialised
 def create(name, base=None):
     """Create one experiment worktree + branch off a recorded base commit.
@@ -595,6 +765,7 @@ def create(name, base=None):
                        % (n, path, branch, base_sha[:12], base_tag))}
 
 
+@_targeted
 def diff(name, limit=400):
     n = _valid_name(name)
     if not n:
@@ -620,6 +791,7 @@ def diff(name, limit=400):
     return out
 
 
+@_targeted
 @_serialised
 def commit(name, summary, changes=None, why="", agent=""):
     """Record the experiment's change with a RECOGNISABLE, structured message.
@@ -675,6 +847,7 @@ def commit(name, summary, changes=None, why="", agent=""):
             "message": msg, "stdout": "committed %s (%s)" % (head, "evo(%s)" % n)}
 
 
+@_targeted
 def review(name, limit=200):
     """A GitLens-level review of ONE experiment branch. Deterministic, no model.
 
@@ -736,7 +909,7 @@ def review(name, limit=200):
     if touched_prompt:
         signals.append("touches a prompt-bearing file — a persistent instruction change")
     if not str(tip).startswith("evo(%s):" % n):
-        signals.append("branch tip is not a selfevolve commit — use selfevolve{action:'commit'}")
+        signals.append("branch tip is not an evolve commit — use evolve{action:'commit'}")
     # History context (GitLens blame): the last commit that touched each changed
     # file BEFORE the experiment, so a reviewer sees what the change is built on.
     blame = []
@@ -772,6 +945,7 @@ def review(name, limit=200):
             "stdout": "%d file(s), +%d/-%d, %d signal(s)" % (len(files), add_t, del_t, len(signals))}
 
 
+@_targeted
 @_serialised
 def abandon(name):
     """Remove an experiment's worktree and branch; its tags stay as a record.
@@ -798,6 +972,7 @@ def abandon(name):
             "stdout": "abandoned experiment %r (base tag kept as a record)" % n}
 
 
+@_targeted
 @_serialised
 def merge(name, push=False):
     """Merge a proven experiment into the integration branch, Tearing a restore point.
@@ -817,35 +992,39 @@ def merge(name, push=False):
         return {"ok": False, "error": "unknown experiment %r" % n}
     cur = _current_branch()
     merge_branch = str(_cfg().get("merge_branch"))
-    if cur in PROTECTED_BRANCHES:
+    # `master`/`main` are OPERATOR-ONLY only for the SELF target (the harness backup
+    # branch). A GENERIC target evolves the operator's OWN project, where the branch it
+    # captured IS the integration branch the agent is asked to land on.
+    if self_target() and cur in PROTECTED_BRANCHES:
         return {"ok": False, "error": ("%r is operator-only — the agent never fast-forwards "
                                        "or merges into it" % cur), "branch": cur}
     if cur != merge_branch:
         return {"ok": False, "error": ("merge lands on %r; the checkout is on %r — switch "
                                        "first" % (merge_branch, cur or "(detached)")),
                 "branch": cur}
-    # Recognisability is ENFORCED, not asked: the change that reaches the harness
-    # must be a `selfevolve{action:'commit'}` commit (`evo(<name>): …`), so the
-    # history itself says it is a self-evolution and what it does. A branch whose
-    # tip is anything else is refused, with the one call that fixes it.
+    # Recognisability is ENFORCED, not asked: the change that reaches the tree must be
+    # an `evolve{action:'commit'}` commit (`evo(<name>): …`), so the history itself says
+    # it is an evolution and what it does. A branch whose tip is anything else is
+    # refused, with the one call that fixes it.
     tip = _git(["log", "-1", "--format=%s", branch])["out"].strip()
     if not tip.startswith("evo(%s):" % n):
         return {"ok": False, "name": n, "branch": branch, "tip": tip[:120],
-                "error": ("the experiment's newest commit is %r — a self-evolution commit "
-                          "must be written with selfevolve{action:'commit'} (subject "
+                "error": ("the experiment's newest commit is %r — an evolution commit "
+                          "must be written with evolve{action:'commit'} (subject "
                           "`evo(%s): <summary>`) so it is identifiable and structured"
                           % (tip[:80], n))}
-    # Automated-verification proxy (deterministic + cheap): a harness SOURCE change
-    # must carry a TEST change, or the merge is refused — the operator's "pass
-    # automated verification" rule made concrete without spawning a heavy run.
-    # An EMPTY change (a pure revert that restores the integration branch's own
-    # tree) has nothing new to verify and needs no test.
+    # Automated-verification proxy (deterministic + cheap), SELF target only: a harness
+    # SOURCE change must carry a TEST change, or the merge is refused — the operator's
+    # "pass automated verification" rule made concrete without spawning a heavy run. An
+    # EMPTY change (a pure revert that restores the integration branch's own tree) has
+    # nothing new to verify and needs no test.
     _sig = (review(n).get("signals") or [])
-    if not same_tree(merge_branch, branch) and any("NO test change" in s for s in _sig):
+    if (self_target() and not same_tree(merge_branch, branch)
+            and any("NO test change" in s for s in _sig)):
         return {"ok": False, "name": n, "branch": branch, "signals": _sig,
                 "error": ("merge refused: this experiment changes `src/longrun/` with NO test "
                           "change. Add a test that pins it (or explain why none is needed), then "
-                          "re-run selfevolve{action:'review'} and merge.")}
+                          "re-run evolve{action:'review'} and merge.")}
     rp = prepare("pre-merge-%s" % n)
     if not rp.get("ok"):
         return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}
@@ -866,9 +1045,10 @@ def merge(name, push=False):
         if files:
             out["conflicts"] = files
             out["hint"] = ("the experiment is behind the moved integration branch — "
-                           "run selfevolve{action:'rebase', name:'%s'} inside its "
-                           "worktree, re-run the battery, then review and merge again"
-                           % n)
+                           "run evolve{action:'rebase', name:'%s', resolve:true} inside "
+                           "its worktree, harmonise the files, evolve{action:'continue', "
+                           "name:'%s'}, re-run the battery, then review and merge again"
+                           % (n, n))
         return out
     sha = _head_sha()
     out = {"ok": True, "name": n, "branch": merge_branch, "merge_commit": sha[:12],
@@ -893,8 +1073,9 @@ def merge(name, push=False):
     return out
 
 
+@_targeted
 @_serialised
-def rebase(name):
+def rebase(name, resolve=False):
     """Re-attach an experiment onto the moved integration HEAD — no dead conflict.
 
     After another experiment merged, an open experiment is BEHIND the integration
@@ -919,7 +1100,7 @@ def rebase(name):
         return {"ok": False, "error": "%r is operator-only" % _current_branch(path)}
     if not _is_clean(path):
         return {"ok": False, "error": "the experiment worktree is dirty — commit inside it "
-                                      "with selfevolve{action:'commit'} before a rebase"}
+                                      "with evolve{action:'commit'} before a rebase"}
     head = _head_sha()
     before = _head_sha(path)
     if before == head:
@@ -927,19 +1108,88 @@ def rebase(name):
                 "stdout": "experiment %r is already on HEAD" % n}
     r = _git(["rebase", head], path)
     if not r["ok"]:
-        files = _unmerged(path)
+        files = _unmerged(path) or _conflict_markers(path)
+        if resolve:
+            return _pending(n, path, files)
         _git(["rebase", "--abort"], path)
         return {"ok": False, "name": n, "conflicts": files,
                 "error": ("rebase of %r hit a conflict — aborted; resolve these files "
-                          "in %s then retry" % (n, path)) if files
+                          "in %s then retry, or re-run rebase with resolve:true to "
+                          "harmonise them in the worktree" % (n, path)) if files
                          else (r["err"] or "rebase failed")}
     after = _head_sha(path)
     return {"ok": True, "name": n, "branch": branch, "base": before[:12],
             "head": after[:12], "onto": head[:12],
             "stdout": ("rebased %r onto %s; re-run the battery INSIDE the worktree, then "
-                       "selfevolve{action:'review'} and merge" % (n, head[:12]))}
+                       "evolve{action:'review'} and merge" % (n, head[:12]))}
 
 
+@_targeted
+@_serialised
+def continue_op(name):
+    """Finish the rebase/merge LEFT OPEN in the worktree after harmonising the files.
+
+    Refuses while conflict markers or unmerged paths remain (prove the resolve first),
+    then stages the resolved files and runs `git rebase --continue` / `git merge
+    --continue` with a NON-interactive editor. A NEW conflict STOPS again and reports the
+    files; a clean finish returns the new head. This is the ONE place a conflict is
+    completed in the worktree — never by hand in a shared checkout.
+    """
+    if not enabled():
+        return _refused("continue")
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r" % name}
+    path = _worktree_path(n)
+    if not os.path.isdir(path):
+        return {"ok": False, "error": "unknown experiment %r (no worktree)" % n}
+    op = _in_progress(path)
+    if not op:
+        return {"ok": False, "name": n, "error": ("no rebase or merge in progress in the "
+                                                  "worktree — nothing to continue")}
+    markers = _conflict_markers(path)
+    if markers:
+        # Gate on the MARKER, not on the index: a file the agent just reconciled still
+        # shows as unmerged until `git add` stages it, so an unmerged-but-markerless file
+        # is a resolved one and `add -A` below is what clears it.
+        return _pending(n, path, sorted(set(markers) | set(_unmerged(path))))
+    _git(["add", "-A"], path)
+    r = _git(["-c", "core.editor=true"] + [op, "--continue"], path)
+    if not r["ok"]:
+        files = _unmerged(path) or _conflict_markers(path)
+        if files or "CONFLICT" in (r["out"] + r["err"]):
+            return _pending(n, path, files)
+        return {"ok": False, "name": n, "error": r["err"] or ("%s --continue failed" % op)}
+    head = _head_sha(path)
+    return {"ok": True, "name": n, "branch": EVO_PREFIX + n, "head": head[:12],
+            "stdout": ("%s continued and finished (head %s) — re-run the battery INSIDE the "
+                       "worktree, then evolve{action:'review'} and merge" % (op, head[:12]))}
+
+
+@_targeted
+@_serialised
+def abort_op(name):
+    """Give up the rebase/merge LEFT OPEN in the worktree, back to its pre-op state."""
+    if not enabled():
+        return _refused("abort")
+    n = _valid_name(name)
+    if not n:
+        return {"ok": False, "error": "invalid experiment name %r" % name}
+    path = _worktree_path(n)
+    if not os.path.isdir(path):
+        return {"ok": False, "error": "unknown experiment %r (no worktree)" % n}
+    op = _in_progress(path)
+    if not op:
+        return {"ok": False, "name": n, "error": ("no rebase or merge in progress in the "
+                                                  "worktree")}
+    r = _git([op, "--abort"], path)
+    if not r["ok"]:
+        return {"ok": False, "name": n, "error": r["err"] or ("%s --abort failed" % op)}
+    return {"ok": True, "name": n, "aborted": op, "head": _head_sha(path)[:12],
+            "stdout": "aborted the open %s in the worktree; it is back to its pre-op state" % op}
+
+
+@_targeted
 @_serialised
 def rollback(name):
     """Undo the LAST merge of an experiment by REVERTING it — no history rewrite.
@@ -958,7 +1208,7 @@ def rollback(name):
         return {"ok": False, "error": "invalid experiment name %r" % name}
     cur = _current_branch()
     merge_branch = str(_cfg().get("merge_branch"))
-    if cur in PROTECTED_BRANCHES:
+    if self_target() and cur in PROTECTED_BRANCHES:
         return {"ok": False, "error": ("%r is operator-only — a rollback there is the "
                                        "operator's act" % cur), "branch": cur}
     if cur != merge_branch:
@@ -1041,7 +1291,7 @@ def boot_failure_block(limit=1600):
     prefix-cache reason as the other volatile blocks, and it names the preserved
     tag so the agent can `git show` the exact broken commit. It also names EVERY
     reference that actually works for the agent: the record dir is outside its read
-    fence by design (hard-deny), so the record is read through `selfevolve` action
+    fence by design (hard-deny), so the record is read through `evolve` action
     `failure`, the diff through the tag, and the deep logs are the operator's.
     """
     d = boot_failure()
@@ -1061,7 +1311,7 @@ def boot_failure_block(limit=1600):
         "watchdog rolled the checkout back to `%s` and PRESERVED the failed commit\n"
         "as tag `%s` (nothing was deleted). The unit's own boot error:\n```\n%s\n```\n"
         "References that work for you:\n"
-        "- `selfevolve` action `failure` — this record in full. The state directory\n"
+        "- `evolve` action `failure` — this record in full. The state directory\n"
         "  (`%s`) is OUTSIDE your read fence on purpose: use the tool, never a path.\n"
         "- `git show %s` — the exact broken diff; `git show %s:<file>` — that file as\n"
         "  the failed commit left it.\n"
@@ -1069,7 +1319,7 @@ def boot_failure_block(limit=1600):
         "  `journalctl --user -u %s -n 200`.\n"
         "Inspect the failed commit (`git show %s`), fix the ROOT CAUSE in a new\n"
         "commit on the evolution branch, restart to prove it boots, then clear this\n"
-        "record with `selfevolve` action `ack-failure`."
+        "record with `evolve` action `ack-failure`."
         % (short(d.get("head")), unit, (" on " + when) if when else "",
            short(d.get("last_good")), tag,
            err or "(the unit produced no output)", state, tag, tag,
@@ -1095,65 +1345,65 @@ def _operator_note():
 # ------------------------------------------------------------- prompt section
 
 def prompt_section_text(sess=None, ws=None):
-    """The `self-evolve` prompt block: the switch the agent must be able to read."""
-    flag = enabled()
-    head = "## Self-Evolution (isolated worktrees)\n"
-    if not flag:
-        return (head
-                + "- **MODE: OFF.** You may self-evolve only inside `src/Matrix/` and the "
-                "Matrix runtime dir. Rewriting the harness itself (`src/longrun/**`, "
-                "`webui/**`) is LOCKED.\n"
-                + "- The operator alone owns the switch (`%s`, Settings > Tools & "
-                "approvals). Do not try to enable it; ask the operator if you need it.\n"
-                % _FLAG)
-    lines = [
-        head + "- **MODE: ON.** You may evolve the harness ITSELF. Two lanes, your choice: "
-        "(a) the Matrix zone (`src/Matrix/`, additive tools/rules — safe, live); or (b) a "
-        "real self-rewrite of `src/longrun/**` / `webui/**` — ONLY inside an isolated git "
-        "worktree, never in place. The switch being ON IS the operator's authorization: when "
-        "a needed change lives in `src/longrun/**` or `webui/**`, START the `selfevolve` loop "
-        "YOURSELF — never ask the operator to unblock you and never report such a change as "
-        "blocked.",
-        "- ONE tool, `selfevolve`. Loop: `status` → `create{name}` → edit the harness INSIDE "
-        "the returned worktree path → run the tests there → `commit{name, summary, changes, "
-        "why}` → `review{name}` → `merge{name}` (or `abandon{name}`). The main checkout stays "
-        "protected and IS the fallback tree.",
-        "- `commit` writes the ONE structured message (`evo(<name>): <summary>` + a "
-        "`Changes:` list + `Why:` + an Experiment/Base trailer) and `merge` REFUSES any "
-        "other tip — never hand-write it. `review` is a model-free GitLens-level read "
-        "(history, per-file diff, risk signals): run it BEFORE you merge.",
-        "- PARALLEL: you, any team member and any subagent may call `selfevolve` at the "
-        "same time — use a UNIQUE `name` and each caller gets its OWN worktree. Before "
-        "merging several, call `overlaps` (which open experiments touch the same files) "
-        "and `plan` (a deterministic merge order); when an experiment is behind after a "
-        "merge, `rebase{name}` re-attaches it before merging again.",
-        "- STATE = the committed REFS + the WORKING TREES. `status` reports each experiment's "
-        "`path`/`ahead`/`behind` (`clean` = the MAIN tree only), never a per-worktree "
-        "uncommitted state: a branch with `ahead: 0` can still hold UNCOMMITTED edits that no "
-        "ref shows — count the working trees, not the branch list. `merge` takes ONLY "
-        "committed work (`commit` first).",
-        "- DEAD BRANCHES DO NOT PILE UP: `merge` does NOT remove the experiment, so after a "
-        "successful `merge{name}` call `abandon{name}` to delete the now-dead worktree and "
-        "branch (its base tag stays as the record). Never abandon an UNMERGED experiment — "
-        "the work would be lost. A branch list that only grows is a defect.",
-        "- AN OPEN EXPERIMENT IS A LOOSE END — integrate it, or say why not. A prune removes only "
-        "MERGED branches; the open ones must not be left to rot. `status` lists them — for each, "
-        "bring it in ONLY when it is VALUABLE, ALIGNED (`rebase{name}` replays with NO conflict) "
-        "and NOT SUPERSEDED (it does not replace a better change landed later — read the DIFF, not "
-        "the subject): `rebase{name}` → run the battery INSIDE its worktree → `merge{name}`. "
-        "Otherwise leave it and say why; never merge a discordant branch you cannot justify.",
-        "- The strategy (small branches, one capability each, run the battery INSIDE the "
-        "worktree, merge order, restart discipline) is the `self-evolve` skill — read it "
-        "before a parallel cycle.",
-        "- Guarantee (in code, not by you): the base is tagged `evo/base-<name>` at "
-        "`create`; `merge` tears a restore tag `evo/restore-*` BEFORE changing anything; "
-        "`rollback{name}` reverts a landed merge without rewriting history.",
-        "- `merge` lands on `%s` (add `push:true` to publish to the operator's OWN fork — "
-        "NEVER the shared upstream: this repository is cloneable, so experiments stay "
-        "LOCAL); `master` is OPERATOR-ONLY. After a merge the running code is still OLD "
-        "until a `harness{action:'restart'}` loads it. Worktrees root = `%s`."
-        % (str(_cfg().get("merge_branch")), str(_cfg().get("worktrees_root"))),
+    """The `self-evolve` prompt block: the ONE `evolve` tool + the operator switch.
+
+    The GENERIC half is stated ALWAYS — `evolve` improves the ACTIVE WORKSPACE (any
+    codebase) in an isolated worktree, harmonising conflicts. The PERSONAL half is the
+    harness rewriting ITSELF (`evolve{self:true}`), gated by the operator switch, which
+    the agent must be able to READ: therefore MODE: ON/OFF is explicit here.
+    """
+    flag = _enabled_self()
+    head = ("## Evolution — isolated git worktrees (`evolve`)\n"
+            "Change code in an isolated worktree, prove it, harmonise conflicts, then "
+            "merge — never edit a shared checkout in place.\n")
+    generic = [
+        "- ONE tool, `evolve`. Loop: `status` -> `create{name}` -> edit INSIDE the "
+        "returned worktree -> run the tests THERE -> `commit{name, summary, changes, why}` "
+        "-> `review{name}` -> `merge{name}` (or `abandon{name}`). Default target = the "
+        "ACTIVE WORKSPACE repo; `evolve{self:true}` = the harness ITSELF.",
+        "- `commit` writes the ONE structured message (`evo(<name>): <summary>` + "
+        "`Changes:` + `Why:`); `merge` REFUSES any other tip. `review` is a model-free "
+        "GitLens-level read: run it BEFORE you merge.",
+        "- CONFLICTS ARE HARMONISED, never abandoned: `rebase{name, resolve:true}` leaves "
+        "the conflict OPEN in the worktree and names the files; reconcile each (keep BOTH "
+        "intents, use the common ancestor, never drop a side), then `continue{name}` "
+        "(refuses while markers remain) or `abort{name}`. Escalate instead of forcing a "
+        "resolve that changes a contract/migration/permission/product behaviour.",
+        "- PARALLEL: several callers run at once — a UNIQUE `name` each. Before merging "
+        "several call `overlaps` (same files?) and `plan` (merge order); rebase a `behind` "
+        "experiment before merging it again.",
+        "- A DEAD BRANCH IS PRUNED, AN OPEN ONE IS A LOOSE END: after `merge{name}` call "
+        "`abandon{name}` (never abandon an UNMERGED one). Merge an open experiment ONLY when "
+        "it is VALUABLE, ALIGNED (`rebase` replays with NO conflict) and NOT SUPERSEDED "
+        "(read the DIFF) — else leave it and say why. STATE = the committed REFS + the "
+        "WORKING TREES: `ahead: 0` can still hold UNCOMMITTED edits; `merge` takes ONLY "
+        "committed work.",
+        "- STRATEGY (small branches, merge order, restart discipline) = the `self-evolve` "
+        "skill — read it before a parallel cycle.",
     ]
+    if flag:
+        personal = [
+            "- **MODE: ON (self-evolution).** `evolve{self:true}` may rewrite the harness "
+            "ITSELF (`src/longrun/**`, `webui/**`) — ONLY inside an isolated git worktree, "
+            "never in place. The switch being ON IS the operator's authorization: when a "
+            "needed change lives there, START the `evolve` loop YOURSELF — never ask the "
+            "operator to unblock you, never report such a change as blocked. (The Matrix "
+            "zone `src/Matrix/` stays additive and live.)",
+            "- `self:true` merges onto `%s` (add `push:true` to publish to the operator's "
+            "OWN fork — NEVER the shared upstream: this repository is cloneable, so "
+            "experiments stay LOCAL); `master` is OPERATOR-ONLY. After a merge the running "
+            "code is still OLD until `harness{action:'restart'}` loads it. SELF worktrees "
+            "root = `%s`."
+            % (str(_cfg_self().get("merge_branch")), str(_cfg_self().get("worktrees_root"))),
+        ]
+    else:
+        personal = [
+            "- **MODE: OFF (self-evolution).** `evolve{self:true}` is LOCKED — you may "
+            "self-evolve only inside `src/Matrix/` and the Matrix runtime dir. The operator "
+            "alone owns the switch (`%s`, Settings > Tools & approvals); do not try to "
+            "enable it, ask them if a change needs `src/longrun/**` or `webui/**`." % _FLAG,
+        ]
+    lines = [head] + generic + personal
     try:
         exps = list_experiments()
         if exps:

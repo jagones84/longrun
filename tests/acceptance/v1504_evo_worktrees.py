@@ -68,7 +68,8 @@ with tempfile.TemporaryDirectory() as d:
 
     def call(**kw):
         kw.setdefault("action", "status")
-        return tools._selfevolve(kw, "v1504")
+        kw.setdefault("self", True)          # this test pins the SELF target
+        return tools._evolve(kw, "v1504")
 
     # ── A · the switch OFF refuses every write verb ──────────────────────────
     os.environ["LONGRUN_EVO_ENABLED"] = "0"
@@ -189,8 +190,8 @@ with tempfile.TemporaryDirectory() as d:
         fh.write("v=5\n")
     _git(hp["path"], "commit", "-aqm", "hand-written message")   # NOT evo(rawmsg): …
     hm = call(action="merge", name="rawmsg")
-    check("H1 merge refuses a branch whose tip is not a selfevolve commit",
-          not hm.get("ok") and "selfevolve{action:'commit'}" in hm.get("error", ""), hm.get("error"))
+    check("H1 merge refuses a branch whose tip is not an evolve commit",
+          not hm.get("ok") and "evolve{action:'commit'}" in hm.get("error", ""), hm.get("error"))
     call(action="abandon", name="rawmsg")
 
     # ── I · merge REFUSES a source change with NO test change (verify gate) ───

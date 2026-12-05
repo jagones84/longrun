@@ -454,7 +454,7 @@ _LEGACY_SCHEMAS = {
                                         "lists only)")},
             "days": {"type": "integer",
                      "description": ("action=retire: age threshold in days (default: "
-                                     "selfevolve.retire_days, 14)")},
+                                     "skills_miner.retire_after_days, 14)")},
         },
     },
     "index": {
@@ -1172,28 +1172,33 @@ _LEGACY_SCHEMAS = {
         "required": [],
         "subject": "action",
     },
-    # 2026-12-03: self-evolution via isolated git worktrees. The agent rewrites
-    # the harness ITSELF without touching the main checkout: `create` makes a
-    # worktree on branch `evo/<name>` off a TAGGED base commit, the agent edits
-    # the harness INSIDE that tree, then `merge` lands it on the integration
-    # branch (or `abandon`). Every write action is gated in CODE by the operator
-    # switch `approvals.allow_nucleous_write` (never by the approval mode): off
-    # => `ok:false` with the exact next step. `master` is operator-only.
-    "selfevolve": {
-        "description": ("Self-evolution via isolated git worktrees — the ONE packaged surface "
-                        "for rewriting the harness itself. `create` builds a worktree on "
-                        "branch `evo/<name>` off a tagged base commit; you edit the harness "
-                        "INSIDE that tree; `commit` records the change with a RECOGNISABLE, "
-                        "structured message (`evo(<name>): …`); `review` reports the branch "
-                        "like GitLens (history, per-file diff, risk signals); `merge` lands it "
-                        "on the integration branch after those checks (or `abandon`). The main "
-                        "checkout is the fallback tree and is never written in place. Every "
-                        "agent — a session, a team member, a subagent — may run it: each gets "
-                        "its OWN worktree by using a unique `name`. Gated in code by the "
-                        "operator switch `approvals.allow_nucleous_write`; `master` is "
-                        "operator-only; push is LOCAL unless the operator set their own fork. "
-                        "Actions: status | prepare | create | list | diff | commit | review | "
-                        "overlaps | plan | rebase | merge | abandon | rollback | failure | "
+    # 2026-12-05: ONE evolution controller via isolated git worktrees. `evolve` acts on
+    # the ACTIVE WORKSPACE repo by DEFAULT (any codebase the agent is working in);
+    # `self:true` targets the harness ITSELF (longrun), gated in CODE by the operator
+    # switch `approvals.allow_nucleous_write`. The agent edits INSIDE the returned
+    # worktree, `commit`s a recognisable message, `review`s, then `merge`s onto the
+    # target repo's own branch. A conflict is HARMONISED in the worktree — `rebase` with
+    # `resolve:true` leaves it OPEN, `continue` finishes it once the agent reconciles the
+    # files, `abort` gives up. `master`/`main` are operator-only.
+    "evolve": {
+        "description": ("Evolve a codebase in ISOLATED git worktrees — the ONE packaged "
+                        "surface for changing code and merging it back safely. By default it "
+                        "acts on the ACTIVE WORKSPACE repo; `self:true` targets the harness "
+                        "ITSELF (longrun), gated in code by the operator switch "
+                        "`approvals.allow_nucleous_write`. `create` builds a worktree on "
+                        "branch `evo/<name>` off a tagged base commit; you edit INSIDE that "
+                        "tree; `commit` records the change with a RECOGNISABLE, structured "
+                        "message (`evo(<name>): …`); `review` reports the branch like GitLens "
+                        "(history, per-file diff, risk signals); `merge` lands it on the "
+                        "target branch after those checks (or `abandon`). A conflict is never "
+                        "abandoned: `rebase` with `resolve:true` leaves it OPEN in the worktree "
+                        "with the conflicting files named, `continue` verifies no markers "
+                        "remain and finishes the operation, `abort` gives up. Every agent — a "
+                        "session, a team member, a subagent — may run it: each gets its OWN "
+                        "worktree by using a unique `name`. `master`/`main` are operator-only; "
+                        "push is LOCAL unless the operator set their own fork. Actions: status "
+                        "| prepare | create | list | diff | commit | review | overlaps | plan "
+                        "| rebase | continue | abort | merge | abandon | rollback | failure | "
                         "ack-failure. For many parallel experiments, `overlaps` shows which "
                         "open branches touch the same files and `plan` gives a merge order; "
                         "`rebase` re-attaches a branch left behind after another merge."),
@@ -1201,15 +1206,22 @@ _LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["status", "prepare", "create", "list", "diff", "commit",
-                                "review", "overlaps", "plan", "rebase", "merge", "abandon",
-                                "rollback", "failure", "ack-failure"],
+                                "review", "overlaps", "plan", "rebase", "continue", "abort",
+                                "merge", "abandon", "rollback", "failure", "ack-failure"],
                        "default": "status"},
+            "self": {"type": "boolean", "default": False,
+                     "description": ("target the harness ITSELF (longrun) instead of the active "
+                                     "workspace; SELF writes need the operator switch "
+                                     "approvals.allow_nucleous_write")},
             "name": {"type": "string",
                      "description": "experiment name (letters, digits, ._-; the branch is evo/<name>)"},
             "base": {"type": "string",
-                     "description": "create: base ref (default: the evo.base_branch tip)"},
+                     "description": "create: base ref (default: the target's base branch tip)"},
             "push": {"type": "boolean", "default": False,
-                     "description": "merge: also push the integration branch (to YOUR fork only)"},
+                     "description": "merge: also push the target branch (to YOUR fork only)"},
+            "resolve": {"type": "boolean", "default": False,
+                        "description": ("rebase: on conflict, LEAVE it OPEN in the worktree for "
+                                        "you to harmonise (then `continue`) instead of aborting")},
             "summary": {"type": "string",
                         "description": "commit: ONE line summarising the change (required)"},
             "changes": {"type": "array", "items": {"type": "string"},
@@ -1263,7 +1275,7 @@ LEGACY_DEFAULT_SUBTOOL = {
     "process": "process.list",
     "matrix": "matrix.status",
     "harness": "harness.restart",
-    "selfevolve": "selfevolve.status",
+    "evolve": "evolve.status",
     "human": "human.ask",
 }
 
@@ -1401,34 +1413,38 @@ _SUBTOOL_FIELDS = {
         "graph": [],
         "docsguard": [],
     },
-    # 2026-12-03: each subtool advertises exactly the fields its handler reads.
-    "selfevolve": {
-        "status": [],
-        "prepare": ["label"],
-        "create": ["name", "base"],
-        "list": [],
-        "diff": ["name", "limit"],
-        "commit": ["name", "summary", "changes", "why", "agent"],
-        "review": ["name", "limit"],
-        "overlaps": [],
-        "plan": [],
-        "rebase": ["name"],
-        "merge": ["name", "push"],
-        "abandon": ["name"],
-        "rollback": ["name"],
-        "failure": [],
-        "ack-failure": [],
+    # 2026-12-05: each subtool advertises exactly the fields its handler reads. `self`
+    # is on EVERY row — the target selector the handler reads for all actions.
+    "evolve": {
+        "status": ["self"],
+        "prepare": ["label", "self"],
+        "create": ["name", "base", "self"],
+        "list": ["self"],
+        "diff": ["name", "limit", "self"],
+        "commit": ["name", "summary", "changes", "why", "agent", "self"],
+        "review": ["name", "limit", "self"],
+        "overlaps": ["self"],
+        "plan": ["self"],
+        "rebase": ["name", "resolve", "self"],
+        "continue": ["name", "self"],
+        "abort": ["name", "self"],
+        "merge": ["name", "push", "self"],
+        "abandon": ["name", "self"],
+        "rollback": ["name", "self"],
+        "failure": ["self"],
+        "ack-failure": ["self"],
     },
 }
 
 _SUBTOOL_REQUIRED = {
-    # The selfevolve write verbs act on ONE named experiment / restore point.
-    "selfevolve.create": ["name"], "selfevolve.merge": ["name"],
-    "selfevolve.diff": ["name"], "selfevolve.abandon": ["name"],
-    "selfevolve.rollback": ["name"], "selfevolve.rebase": ["name"],
+    # The evolve write verbs act on ONE named experiment / restore point.
+    "evolve.create": ["name"], "evolve.merge": ["name"],
+    "evolve.diff": ["name"], "evolve.abandon": ["name"],
+    "evolve.rollback": ["name"], "evolve.rebase": ["name"],
+    "evolve.continue": ["name"], "evolve.abort": ["name"],
     # `commit` builds the recognisable message, so a summary is mandatory; `review`
     # reads one named branch.
-    "selfevolve.commit": ["name", "summary"], "selfevolve.review": ["name"],
+    "evolve.commit": ["name", "summary"], "evolve.review": ["name"],
     "skills.search": ["query"], "skills.read": ["name"],
     "index.search": ["query"],
     "knowledge.search": ["query"], "knowledge.read_source": ["ref"],
@@ -1549,70 +1565,79 @@ _SUBTOOL_GUIDANCE = {
         "Discover enabled tools. Set `query` to filter names/descriptions, or "
         "`tool` to return one exact tool schema; provide one of those fields."
     ),
-    # 2026-12-03: the self-evolution worktree controller — one actionable line per
-    # action (v1008 D1). The Nucleous is rewritten ONLY inside an experiment worktree.
-    "selfevolve.status": (
-        "Show the self-evolution state: whether the operator's switch is ON, the "
-        "current branch/HEAD, and every experiment with its divergence."
+    # 2026-12-05: the ONE evolution controller — one actionable line per action
+    # (v1008 D1). Default target = the active workspace; `self:true` = the harness.
+    "evolve.status": (
+        "Show the evolution state: the target repo/branch/HEAD, whether the SELF switch is "
+        "ON, and every experiment with its divergence."
     ),
-    "selfevolve.prepare": (
+    "evolve.prepare": (
         "Tear a restore tag `evo/restore-*` for the CURRENT tree WITHOUT touching it "
         "(a `git stash create` when dirty, else HEAD). Use it before a risky manual step."
     ),
-    "selfevolve.create": (
-        "Start a self-evolution experiment: a git worktree on branch `evo/<name>` off "
-        "the base commit (tagged `evo/base-<name>` first). Edit the harness ONLY inside "
-        "that tree; a UNIQUE `name` lets parallel sessions and subagents never collide."
+    "evolve.create": (
+        "Start an experiment: a git worktree on branch `evo/<name>` off the base commit "
+        "(tagged `evo/base-<name>` first). Edit ONLY inside that tree; a UNIQUE `name` lets "
+        "parallel sessions and subagents never collide."
     ),
-    "selfevolve.list": (
+    "evolve.list": (
         "List every `evo/<name>` experiment with its base tag, path and how far ahead it is."
     ),
-    "selfevolve.diff": "Show an experiment's change versus its base tag (`name`, optional `limit`).",
-    "selfevolve.commit": (
-        "Write the ONE legal self-evolution commit inside the worktree: subject "
-        "`evo(<name>): <summary>`, then a `Changes:` list, a `Why:` line and an `Agent:` "
-        "line. A merge REFUSES a branch whose tip is not such a commit."
+    "evolve.diff": "Show an experiment's change versus its base tag (`name`, optional `limit`).",
+    "evolve.commit": (
+        "Write the ONE legal commit inside the worktree: subject `evo(<name>): <summary>`, "
+        "then a `Changes:` list, a `Why:` line and an `Agent:` line. A merge REFUSES a "
+        "branch whose tip is not such a commit."
     ),
-    "selfevolve.review": (
+    "evolve.review": (
         "Model-free GitLens-level review of an experiment BEFORE merging: per-file diff, "
         "risk signals, history blame, a bounded impact grep and a regression note."
     ),
-    "selfevolve.overlaps": (
+    "evolve.overlaps": (
         "Model-free read of which OPEN experiments touch the SAME files (and how far each "
         "is behind HEAD). `disjoint: true` means they can merge in any order; a non-empty "
         "`shared` means order matters. Run it before merging several parallel branches."
     ),
-    "selfevolve.plan": (
-        "A deterministic integration ORDER for the open experiments: disjoint ones first "
-        "(any order), overlapping ones grouped in chains where only the smallest-diff "
-        "branch merges first and the rest are `needs-rebase`. Run it, then merge, rebasing "
-        "what the plan marks `needs-rebase`."
+    "evolve.plan": (
+        "A deterministic merge ORDER for the open experiments: disjoint ones first (any "
+        "order), overlapping ones grouped in chains where only the smallest-diff branch "
+        "merges first and the rest are `needs-rebase`. Run it, then merge, rebasing what it "
+        "marks `needs-rebase`."
     ),
-    "selfevolve.rebase": (
-        "Re-attach a `name`d experiment onto the current integration HEAD so a branch left "
-        "behind by another merge is mergeable again. Aborts on conflict and names the "
-        "conflicting files; re-run the battery INSIDE the worktree before merging."
+    "evolve.rebase": (
+        "Re-attach a `name`d experiment onto the current HEAD. On conflict it ABORTS and "
+        "names the files by default; with `resolve:true` it LEAVES the conflict OPEN in the "
+        "worktree for you to harmonise (then `continue`). Re-run the battery INSIDE the "
+        "worktree before merging."
     ),
-    "selfevolve.merge": (
-        "Merge a proven experiment into the integration branch, tearing a restore tag "
-        "FIRST. Refuses a tip not written by `selfevolve.commit` and a `src/longrun/` "
-        "change with no test change. `master` is operator-only."
+    "evolve.continue": (
+        "Finish the rebase/merge LEFT OPEN in the worktree after you harmonised the files. "
+        "Refuses while conflict markers or unmerged paths remain; stages the resolved files "
+        "and completes the operation. A new conflict STOPS again and names the files."
     ),
-    "selfevolve.rollback": (
+    "evolve.abort": (
+        "Give up the rebase/merge LEFT OPEN in the worktree, back to its pre-operation state."
+    ),
+    "evolve.merge": (
+        "Merge a proven experiment into the target branch, tearing a restore tag FIRST. "
+        "Refuses a tip not written by `evolve.commit`; for the SELF target it also refuses a "
+        "`src/longrun/` change with no test change. `master`/`main` are operator-only."
+    ),
+    "evolve.rollback": (
         "Undo the newest landed merge of an experiment by REVERTING it (`git revert -m 1`) "
         "— the previous configuration returns without rewriting history."
     ),
-    "selfevolve.abandon": (
+    "evolve.abandon": (
         "Remove an experiment's worktree and branch; its tags stay as a record. A tree "
-        "mutation, gated by the same operator switch."
+        "mutation, gated by the same operator switch for the SELF target."
     ),
-    "selfevolve.failure": (
-        "Read the last self-evolution boot FAILURE the watchdog rolled back: the failed "
-        "commit, the preserved `evo/watchdog-failed-<ts>` tag and the unit's own error "
-        "text. Empty when the last boot was healthy."
+    "evolve.failure": (
+        "Read the last SELF boot FAILURE the watchdog rolled back: the failed commit, the "
+        "preserved `evo/watchdog-failed-<ts>` tag and the unit's own error text. Empty when "
+        "the last boot was healthy."
     ),
-    "selfevolve.ack-failure": (
-        "Clear the boot-failure record once the root cause is fixed and the fix booted. "
+    "evolve.ack-failure": (
+        "Clear the SELF boot-failure record once the root cause is fixed and the fix booted. "
         "Until then every turn carries the failure block."
     ),
     "skills.search": (
