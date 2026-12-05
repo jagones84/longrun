@@ -51,7 +51,8 @@ def main():
           "sec.open = true" not in cl,
           "that is what pushed recent commits off the screen")
     check("B5 the stable section is labelled", '"   ·  stable"' in cl)
-    check("B6 the other releases show their item count", "(\" + (rel.items || []).length + \")" in cl)
+    check("B6 a collapsed release shows its item count or 'empty'",
+          '(_n ? "   (" + _n + ")" : "   ·  empty")' in cl)
     check("B7 commits are capped", re.search(r"const CAP = \d+", cl) is not None)
     check("B8 there is a show-all expander", "show all" in cl)
     check("B9 the head strip is one compact line", "text-overflow:ellipsis" in cl)
