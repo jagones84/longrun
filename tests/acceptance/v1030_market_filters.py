@@ -71,8 +71,8 @@ def fake_fetch_json(url, cfg):
     return None, "unexpected url"
 
 
-market._fetch_json = fake_fetch_json
-market._fetch = lambda url, cfg, limit: (b"PK\x03\x04 fake-zip-bytes", "")
+market.fetch_json = fake_fetch_json
+market.fetch = lambda url, cfg, limit: (b"PK\x03\x04 fake-zip-bytes", "")
 market_sync.sync("mcp-registry", limit=50)
 market_sync.sync("clawhub", limit=5)
 

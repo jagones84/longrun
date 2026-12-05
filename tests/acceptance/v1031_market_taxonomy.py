@@ -76,7 +76,7 @@ check("B8 matching is on word boundaries, not substrings",
       market_taxonomy.classify("transportation logistics"))
 
 # ── C: applied at sync, upstream kept aside ────────────────────────────────
-market._fetch = lambda url, cfg, limit: (b"PK\x03\x04 fake-zip-bytes", "")
+market.fetch = lambda url, cfg, limit: (b"PK\x03\x04 fake-zip-bytes", "")
 row = {"server": {"name": "io.example/postgres-tools", "title": "Postgres Database Tools",
                   "description": "Query a SQL database.", "version": "1.0.0",
                   "packages": [{"registryType": "npm", "identifier": "pg", "version": "1.0.0",
@@ -90,7 +90,7 @@ check("C2 the registry publishes no category, so upstream stays empty",
 claw, _why = market_sync._claw_item(
     {"slug": "web-scraper", "displayName": "Web Scraper",
      "summary": "Crawl pages with a headless browser.", "topics": ["Browser"],
-     "latestVersion": {"version": "1.0.0", "license": "MIT"}}, market._config())
+     "latestVersion": {"version": "1.0.0", "license": "MIT"}}, market.config())
 check("C3 a ClawHub row is classified too",
       claw and claw["category"] == "Browser & Web", claw and claw["category"])
 check("C4 the publisher's own topic is kept BESIDE the curated area",

@@ -63,7 +63,7 @@ def paged(url, cfg):
             "metadata": {"nextCursor": str(cur + 1) if cur + 1 < PAGES else None}}, ""
 
 
-market._fetch_json = paged
+market.fetch_json = paged
 seen = []
 all_items, _errs = market_sync.sync_mcp_registry(
     limit=0, cfg={"registry_max": 0, "max_sync_pages": 600},
@@ -94,8 +94,8 @@ def fetch_bytes(url, cfg, limit):
     return b"PK\x03\x04 fake-zip-bytes", ""
 
 
-market._fetch_json = claw
-market._fetch = fetch_bytes
+market.fetch_json = claw
+market.fetch = fetch_bytes
 
 
 def wait(timeout=15.0):
@@ -129,7 +129,7 @@ check("B4 job_status() returns a copy, so a caller cannot rewrite the job",
 check("B5 the group was written with the imported item",
       "clawhub" in json.load(open(market_sync._imported_path(), encoding="utf-8"))["sources"])
 check("B6 a skill pass is not a truncated mirror", job.get("capped") is False, job.get("capped"))
-market._fetch_json = paged
+market.fetch_json = paged
 market_sync.start("mcp-registry", limit=4)
 cap = wait()
 check("B7 a pass that stops at the item budget says so",
@@ -137,7 +137,7 @@ check("B7 a pass that stops at the item budget says so",
 
 # ── C: a failed pass keeps the previous copy ───────────────────────────────
 good = open(market_sync._imported_path(), encoding="utf-8").read()
-market._fetch_json = lambda url, cfg: (None, "boom")
+market.fetch_json = lambda url, cfg: (None, "boom")
 market_sync.start("clawhub", limit=1)
 bad = wait()
 check("C1 the failure is reported on the job",
@@ -157,8 +157,8 @@ many = {"schema": market.SCHEMA, "generated": "2026-11-15T00:00:00Z", "sources":
         for i in range(8000)]}}}
 with open(market_sync._imported_path(), "w", encoding="utf-8") as f:
     json.dump(many, f)
-first = market_sync._read_imported()
-second = market_sync._read_imported()
+first = market_sync.read_imported()
+second = market_sync.read_imported()
 check("D1 the 8k file is parsed once and reused",
       first is second and len(first["mcp-registry"]["items"]) == 8000)
 t0 = time.time()

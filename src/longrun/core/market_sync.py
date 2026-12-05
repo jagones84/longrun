@@ -107,10 +107,10 @@ def _env_name(slug):
 
 
 def _imported_path():
-    return os.path.join(market._market_dir(), "imported.json")
+    return os.path.join(market.market_dir(), "imported.json")
 
 
-def _read_imported():
+def read_imported():
     """The imported groups, memoised on (path, mtime, size).
 
     A full registry mirror is thousands of items (~tens of MB); re-parsing it on
@@ -281,7 +281,7 @@ def sync_mcp_registry(limit=200, query="", cfg=None, on_page=None):
     size: the old `limit // PAGE + 2` bound silently stopped at ~264 servers while
     the registry kept paginating (measured 2026-11-15).
     """
-    cfg = cfg or market._config()
+    cfg = cfg or market.config()
     try:
         budget = int(limit or 0)
     except (TypeError, ValueError):
@@ -302,7 +302,7 @@ def sync_mcp_registry(limit=200, query="", cfg=None, on_page=None):
         if cursor:
             params["cursor"] = cursor
         url = MCP_REGISTRY + "?" + "&".join("%s=%s" % (k, v) for k, v in params.items())
-        doc, why = market._fetch_json(url, cfg)
+        doc, why = market.fetch_json(url, cfg)
         if doc is None:
             errors.append(why)
             break
@@ -374,7 +374,7 @@ def _claw_item(row, cfg):
     if not row.get("slug") or not version:
         return None, "skipped (no slug/version)"
     dl = "%s/download?slug=%s&version=%s" % (CLAWHUB, row["slug"], version)
-    data, why = market._fetch(dl, cfg, market.MAX_ITEM_BYTES)
+    data, why = market.fetch(dl, cfg, market.MAX_ITEM_BYTES)
     if data is None:
         return None, "%s: %s" % (row["slug"], why)
     title = str(row.get("displayName") or row.get("slug"))
@@ -430,13 +430,13 @@ def _claw_preview(row):
 
 def sync_clawhub(limit=25, query="", cfg=None):
     """Read ClawHub and PIN each skill's digest by downloading it once."""
-    cfg = cfg or market._config()
+    cfg = cfg or market.config()
     limit = max(1, min(int(limit or 25), 100))
     params = {"limit": limit}
     if query:
         params["search"] = str(query)
     url = CLAWHUB + "/skills?" + "&".join("%s=%s" % (k, v) for k, v in params.items())
-    doc, why = market._fetch_json(url, cfg)
+    doc, why = market.fetch_json(url, cfg)
     if doc is None:
         return [], [why]
     rows = doc.get("items") or []
@@ -464,8 +464,8 @@ def status(cfg=None):
     A sync is a point-in-time copy, so the page must be able to say how old it
     is: `stale_days` in `config/market.yaml` (0 = never stale).
     """
-    cfg = cfg or market._config()
-    groups = _read_imported()
+    cfg = cfg or market.config()
+    groups = read_imported()
     stale_days = int(cfg.get("stale_days") or 0)
     now = time.time()
     out = []
@@ -499,7 +499,7 @@ def sync(source, limit=None, query="", cfg=None):
         # Same rule as the background job: a total failure keeps the last good copy.
         return {"ok": False, "error": "import failed: %s" % errors[0], "source": source,
                 "items": 0, "errors": errors[:8], "error_count": len(errors)}
-    groups = dict(_read_imported())
+    groups = dict(read_imported())
     groups[source] = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                       "items": items}
     path = _write_imported(groups)
@@ -554,13 +554,13 @@ def start(source, limit=None, query="", cfg=None):
                                 error="import failed: %s" % errors[0],
                                 finished=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
                 return
-            groups = dict(_read_imported())
+            groups = dict(read_imported())
             groups[src] = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                            "items": items}
             path = _write_imported(groups)
             # A pass that stopped at the item budget is PARTIAL: say so, never let
             # the page present a truncated mirror as the whole registry.
-            eff = lim if lim else int((cfg or market._config()).get("registry_max") or 0) or MAX_LIMIT
+            eff = lim if lim else int((cfg or market.config()).get("registry_max") or 0) or MAX_LIMIT
             capped = bool(src == "mcp-registry" and len(items) >= min(int(eff), MAX_LIMIT))
             with _JOB_LOCK:
                 _JOB.update(running=False, items=len(items), skipped=len(errors),
@@ -579,7 +579,7 @@ def start(source, limit=None, query="", cfg=None):
 
 def search_remote(source, query="", limit=50, cfg=None):
     """Search a source ONLINE. Rows are previews: no digest is pinned yet."""
-    cfg = cfg or market._config()
+    cfg = cfg or market.config()
     src = str(source or "")
     q = str(query or "").strip()
     if src not in SOURCES:
@@ -589,14 +589,14 @@ def search_remote(source, query="", limit=50, cfg=None):
     lim = max(1, min(int(limit or 50), 100))
     if src == "clawhub":
         url = "%s/skills?limit=%d&search=%s" % (CLAWHUB, lim, urllib.parse.quote(q))
-        doc, why = market._fetch_json(url, cfg)
+        doc, why = market.fetch_json(url, cfg)
         if doc is None:
             return {"ok": False, "error": why, "items": []}
         rows = [r for r in (doc.get("items") or []) if isinstance(r, dict)][:lim]
         items = [i for i in (_claw_preview(r) for r in rows) if i]
         return {"ok": True, "source": src, "query": q, "items": items, "errors": []}
     url = "%s?limit=%d&search=%s" % (MCP_REGISTRY, lim, urllib.parse.quote(q))
-    doc, why = market._fetch_json(url, cfg)
+    doc, why = market.fetch_json(url, cfg)
     if doc is None:
         return {"ok": False, "error": why, "items": []}
     items, errors = [], []
@@ -612,7 +612,7 @@ def search_remote(source, query="", limit=50, cfg=None):
 
 def _upsert(source, item, cfg):
     """Write ONE item into that source's group (used by import-one)."""
-    groups = dict(_read_imported())
+    groups = dict(read_imported())
     group = groups.get(source) if isinstance(groups.get(source), dict) else {}
     rows = [r for r in (group.get("items") or [])
             if isinstance(r, dict) and r.get("id") != item["id"]]
@@ -624,7 +624,7 @@ def _upsert(source, item, cfg):
 
 def import_one(source, slug, cfg=None):
     """Pin ONE remote row and install it — the same path as any other install."""
-    cfg = cfg or market._config()
+    cfg = cfg or market.config()
     src = str(source or "")
     slug = str(slug or "").strip()
     if src not in SOURCES or not slug:
@@ -632,7 +632,7 @@ def import_one(source, slug, cfg=None):
     item = None
     if src == "clawhub":
         url = "%s/skills?limit=20&search=%s" % (CLAWHUB, urllib.parse.quote(slug))
-        doc, why = market._fetch_json(url, cfg)
+        doc, why = market.fetch_json(url, cfg)
         if doc is None:
             return {"ok": False, "error": why}
         row = next((r for r in (doc.get("items") or [])
@@ -644,7 +644,7 @@ def import_one(source, slug, cfg=None):
             return {"ok": False, "error": why}
     else:
         url = "%s?limit=20&search=%s" % (MCP_REGISTRY, urllib.parse.quote(slug))
-        doc, why = market._fetch_json(url, cfg)
+        doc, why = market.fetch_json(url, cfg)
         if doc is None:
             return {"ok": False, "error": why}
         for row in (doc.get("servers") or []):
