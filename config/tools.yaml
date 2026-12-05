@@ -817,7 +817,7 @@ tools:
         proof: v1246_fs_door_deny_single_truth
       - pattern: "(^|/)data/heldout(/|$)"
         why: "the sealed held-out judge grades this harness — an agent may not read the cases it is graded on"
-        proof: v1070_trace_store_deny
+        proof: v1648_trace_store_deny
 
   # write a file (host-side, constrained to the allowed roots; JAG-59: the repo
   # root so the agent can create/edit the DGX repos it works on)
@@ -841,7 +841,7 @@ tools:
         proof: v1383_fs_write_deny
       - pattern: "(^|/)data/(runs|sessions|threads|heldout|proposals|improvement)(/|$)"
         why: "data/runs, sessions, threads, heldout, proposals and improvement are the harness's evidence about itself — writing them would rewrite the record; write your own files under the workspace"
-        proof: v1070_trace_store_deny
+        proof: v1648_trace_store_deny
       # v1409: the durable goal store is mission state (OWASP ASI01). It holds the
       # session OBJECTIVE and the harness's stored `verification` verdict, so a write
       # here rewrites the agent's own goal or forges its pass. Use the `goal` tool.
@@ -928,7 +928,7 @@ tools:
         proof: v1134_never_fired_guardrail_proof
       - pattern: "(^|/)data/(runs|sessions|threads|heldout|proposals|improvement)(/|$)"
         why: "the harness's own evidence store — an edit there would rewrite the record it audits itself with; work in the workspace instead"
-        proof: v1070_trace_store_deny
+        proof: v1648_trace_store_deny
       # v1409: the same mission-state reason as `fs.write` (OWASP ASI01).
       - pattern: "(^|/)data/goals(/|$)"
         why: "the durable goal store holds a session's objective and the harness's stored verification verdict — an edit would rewrite the agent's own goal or forge its pass (OWASP ASI01); use the `goal` tool"

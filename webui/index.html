@@ -1663,7 +1663,7 @@
   #composerBar #sendBtn.hasqueue::after { content: ""; position: absolute; top: -2px; right: -2px;
     width: 9px; height: 9px; border-radius: 50%; background: var(--ok);
     border: 1px solid var(--panel); box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
-  /* JAG-416 / v1013: keep one row, but do not pre-truncate the model name with
+  /* JAG-416 / v1643: keep one row, but do not pre-truncate the model name with
      viewport-specific caps. Its own flex item yields only when fixed controls need room. */
   @media (max-width: 1200px) {
     #composerBar { gap: 5px 6px; }
@@ -10201,7 +10201,7 @@ function _liveFrame(st, e) {
     // STOP THE CLIENT FIRST, always: the speaker has to go silent in this frame, not
     // after a network round trip. Only then ask the server to stop thinking — and the
     // counter resets AFTER both, so `_stopSpeaking()` stays literally adjacent to the
-    // abort (v1608 D3 pins that ORDER, and the order IS the guarantee).
+    // abort (v1659 D3 pins that ORDER, and the order IS the guarantee).
     _stopSpeaking();
     if (_liveTurnRunning()) {
       api("POST", "/api/chat/abort", { all: false, session: sessionId }).catch(() => {});
@@ -23973,7 +23973,7 @@ function _artSessPaint() {
   const mine = _art.titles[sessionId] || _art.wsName || "this session";
   const n = Number(_art.folders || 0);
   /* 2026-11-18 (operator: "webui arts [must be] synced each to the other"): the two
-     answers are FOLDERS (v1005), while the RH Workspace panel lists what the session
+     answers are FOLDERS (v1640), while the RH Workspace panel lists what the session
      WROTE (its journal) — the same words over different sets read as a desync. The
      options now name the object they list. */
   const opts = [["session", "This session's folder · " + mine],
