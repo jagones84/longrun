@@ -298,14 +298,53 @@ LEGACY_SCHEMAS = {
         "subject": "path",
     },
     "git": {
-        "description": ("Run a git subcommand in a repository (read-only ones are auto-approved; "
-                        "push follows the tool's approval policy). The subcommand is the ONE "
-                        "required field `args`, a plain string: "
-                        '{"tool":"git.run","args":{"args":"status --short"}}.'),
+        "description": ("Git, TWO shapes. `run` (default) is the raw CLI — "
+                        '{"tool":"git.run","args":{"args":"status --short"}} — read-only forms are '
+                        "auto-approved, push follows the tool's approval policy. The STRUCTURED "
+                        "actions are the Source panel's GitLens-level reads over the SAME backend "
+                        "(core/repogit.py), no shell string needed: `status` (branch, ahead/behind, "
+                        "change rows), `log` (the history window; `skip` walks older), `diff` (one "
+                        "file: working tree, `staged`, one `sha`, or between checkouts `a`/`b`), "
+                        "`compare` (two checkouts or branches tip to tip), `branches`, `tags`, "
+                        "`worktrees`, and `review` (a SELECTION of commits by `shas` from `log`: "
+                        "default = deterministic findings, `mode`='ai' adds a reviewer overview, "
+                        "'orient' returns an ordered reading plan). `repo` names the checkout "
+                        "(default: the session workspace) and is fenced to the tool's roots or a "
+                        "linked worktree of one."),
         "type": "object",
-        "properties": {"args": {"type": "string", "description": "e.g. 'status --short'"},
-                       "cwd": {"type": "string", "description": "optional repo path (default: longrun repo)"}},
-        "required": ["args"],
+        "properties": {
+            "action": {"type": "string",
+                       "enum": ["run", "status", "log", "diff", "compare",
+                                "branches", "tags", "worktrees", "review"],
+                       "default": "run"},
+            "args": {"type": "string", "description": "run: the git subcommand, e.g. 'status --short'"},
+            "cwd": {"type": "string", "description": "run: optional repo path (default: longrun repo)"},
+            "repo": {"type": "string",
+                     "description": "structured actions: the checkout (default: the session workspace)"},
+            "path": {"type": "string", "description": "diff: one file, repo-relative"},
+            "staged": {"type": "boolean", "default": False,
+                       "description": "diff: the index instead of the working tree"},
+            "sha": {"type": "string", "description": "diff: what ONE commit changed"},
+            "a": {"type": "string", "description": "diff/compare: first checkout (or base path)"},
+            "b": {"type": "string", "description": "diff/compare: second checkout"},
+            "aref": {"type": "string", "description": "compare: branch/ref of side a (default HEAD)"},
+            "bref": {"type": "string", "description": "compare: branch/ref of side b"},
+            "shas": {"type": "array", "items": {"type": "string"},
+                     "description": "review: the SELECTION — commit shas from `log` "
+                                    "(the range they span is reviewed)"},
+            "mode": {"type": "string", "enum": ["review", "ai", "orient"], "default": "review",
+                     "description": "review: deterministic findings (default), 'ai' adds a model "
+                                    "overview, 'orient' returns an ordered reading plan"},
+            "instructions": {"type": "string",
+                             "description": "review (ai/orient): what to focus on"},
+            "model": {"type": "string",
+                      "description": "review (ai/orient): model override (default: the reviewer model)"},
+            "limit": {"type": "integer", "default": 0,
+                      "description": "log/tags: window size (default: the tool's cap)"},
+            "skip": {"type": "integer", "default": 0,
+                     "description": "log: walk OLDER commits"},
+        },
+        "required": [],
         "subject": "args",
     },
     "http": {
@@ -1256,7 +1295,6 @@ LEGACY_SCHEMAS = {
 # Single-action plain tools mapped to their canonical `<namespace>.<subtool>` name.
 _SINGLE_SUBTOOL_MAP = {
     "shell": "shell.exec",
-    "git": "git.run",
     "http": "http.fetch",
     "browser": "browser.fetch",
     "reconcile": "reconcile.run",
@@ -1309,6 +1347,19 @@ _SUBTOOL_FIELDS = {
     "skills": {
         "list": [], "search": ["query", "limit", "semantic"], "read": ["name"],
         "audit": [], "retire": ["days", "confirm"],
+    },
+    # 2026-12-06: the structured `git.<verb>` reads — the Source panel's surface
+    # over the SAME repogit backend. `run` keeps the raw shell string.
+    "git": {
+        "run": ["args", "cwd"],
+        "status": ["repo"],
+        "log": ["repo", "limit", "skip"],
+        "diff": ["repo", "path", "staged", "sha", "a", "b"],
+        "compare": ["a", "b", "aref", "bref"],
+        "branches": ["repo"],
+        "tags": ["repo", "limit"],
+        "worktrees": ["repo"],
+        "review": ["repo", "shas", "mode", "instructions", "model"],
     },
     "index": {
         "search": ["query", "k", "kind"], "reindex": ["workspace", "force"],
@@ -1450,6 +1501,11 @@ _SUBTOOL_FIELDS = {
 }
 
 _SUBTOOL_REQUIRED = {
+    # 2026-12-06: `git.run` keeps the legacy `args` contract; the structured reads
+    # take no shell string, and `review` must name its SELECTION.
+    "git.run": ["args"], "git.review": ["shas"],
+    "git.status": [], "git.log": [], "git.diff": [], "git.compare": [],
+    "git.branches": [], "git.tags": [], "git.worktrees": [],
     # The evolve write verbs act on ONE named experiment / restore point.
     "evolve.create": ["name"], "evolve.merge": ["name"],
     "evolve.diff": ["name"], "evolve.abandon": ["name"],
@@ -1577,6 +1633,41 @@ _SUBTOOL_GUIDANCE = {
     "self.tools": (
         "Discover enabled tools. Set `query` to filter names/descriptions, or "
         "`tool` to return one exact tool schema; provide one of those fields."
+    ),
+    # 2026-12-06: the Source panel's GitLens-level reads as agent tools (the SAME
+    # repogit backend — never a second implementation). Reads only: the write
+    # verbs stay with `git.run` and its approval policy.
+    "git.run": (
+        "Run a raw git subcommand (`args` is one plain string). Read-only forms "
+        "(status/log/diff/show/branch/tag/remote list) are auto-approved; writes "
+        "follow the tool's approval policy. Prefer the structured `git.<verb>` "
+        "actions for reading — they return parsed rows, not raw text."
+    ),
+    "git.status": (
+        "The panel's status read: branch, upstream ahead/behind and every change "
+        "row of one checkout (`repo`, default: the session workspace)."
+    ),
+    "git.log": (
+        "The history window the Source graph draws (`limit`, `skip` walks older; "
+        "the answer carries `more`). The commit `shas` here are the SELECTION "
+        "`git.review` and `git.diff` read."
+    ),
+    "git.diff": (
+        "One file's diff (`path`): the working tree, the index (`staged`), one "
+        "commit (`sha`), or between two checkouts of one repository (`a`/`b`)."
+    ),
+    "git.compare": (
+        "Two checkouts of ONE repository tip to tip (`a`, `b`; `aref`/`bref` name "
+        "a branch instead of HEAD): ahead/behind and the changed files."
+    ),
+    "git.branches": "Every branch of one checkout with its tip and upstream.",
+    "git.tags": "Every tag of one checkout (`limit`).",
+    "git.worktrees": "Every linked worktree of one checkout (path, branch, HEAD).",
+    "git.review": (
+        "GitLens' review of a SELECTION (`shas` from `git.log`): deterministic "
+        "findings by default; `mode`='ai' adds ONE reviewer overview with focus "
+        "areas, `mode`='orient' returns an ordered READING PLAN of the changed "
+        "files instead. `instructions` steer the model modes."
     ),
     # 2026-12-05: the ONE evolution controller — one actionable line per action
     # (v1008 D1). Default target = the active workspace; `self:true` = the harness.
@@ -2130,6 +2221,15 @@ TOOL_EFFECTS = {
     "shell.exec": {"effect": "external", "idempotent": False, "writes": ["host"]},
     "python.run": {"effect": "external", "idempotent": False, "writes": ["host"]},
     "git.run": {"effect": "external", "idempotent": False, "writes": ["repo"]},
+    # 2026-12-06: the structured Source-panel reads never write the checkout.
+    "git.status": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.log": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.diff": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.compare": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.branches": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.tags": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.worktrees": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.review": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "web.search": {"effect": "read", "idempotent": True, "reads": ["network"]},
     "web.fetch": {"effect": "read", "idempotent": True, "reads": ["network"]},
     # Deep search reads the web AND appends the pages it read to a knowledge
@@ -3744,6 +3844,10 @@ def tool_subject(tool, args):
     args = args or {}
     if tool in ("git", "git.run"):
         return str(args.get("args", ""))
+    if tool.startswith("git."):
+        # 2026-12-06: the structured reads carry no shell string — the subject of
+        # record is the checkout they read (the roots fence lives in the handler).
+        return str(args.get("repo", "") or args.get("a", "") or "")
     if tool in ("shell", "shell.exec"):
         # JAG-85: `TZ=Europe/Rome date '…'` is still a read-only `date`. Drop the
         # leading `VAR=value` assignments so the auto-approve patterns (and the

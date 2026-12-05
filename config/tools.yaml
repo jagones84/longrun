@@ -1030,6 +1030,22 @@ tools:
     # Keys panel: git reads `~/.git-credentials` via `credential.helper=store`.
     deny: []
 
+  # 2026-12-06: the STRUCTURED `git.<verb>` reads — the Source panel's GitLens-level
+  # surface (status/log/diff/compare/branches/tags/worktrees/review) served to the
+  # agent over the SAME `core/repogit.py` backend, so nothing the panel shows is
+  # out of the agent's reach. They take no shell string (the checkout is fenced to
+  # the namespace roots above), so the read-only set is automatic — like the
+  # read-only `git.run` patterns; `review` (mode ai/orient) spends ONE reviewer
+  # call, the same spend the panel's buttons make. Writes stay with `git.run`.
+  git.status: {approval: auto}
+  git.log: {approval: auto}
+  git.diff: {approval: auto}
+  git.compare: {approval: auto}
+  git.branches: {approval: auto}
+  git.tags: {approval: auto}
+  git.worktrees: {approval: auto}
+  git.review: {approval: auto}
+
   # HTTP fetch from the harness process (needs net, so not inside the sandbox)
   http:
     enabled: true
