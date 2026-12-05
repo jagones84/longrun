@@ -1936,10 +1936,41 @@ def _looks_like_promise(text):
     """True when the reply only announces an action (and is not a result).
 
     JAG-74: "act, don't announce" — a reply that only promises work, in a turn
-    where no tool ran, is nudged once to actually do it (or conclude).
+    where no tool ran, is nudged to actually do it (or conclude).
+
+    2026-12-05 (operator, phone screenshot: "✓ work complete · 9 rounds" stamped on
+    a reply whose last paragraph was *"Cosa faccio ora, senza chiedere: Aggiungo il
+    test che manca"*). The guard had a 400-CHARACTER cap on the WHOLE message, so
+    every reply with a real explanation AND a closing promise went through: the
+    total was long, the announcement was still the thing the turn ended on.
+
+    What makes a reply an announcement is not its total size — it is HOW IT ENDS.
+    A result ends with numbers, a file, a verdict. An announcement ends with what
+    the agent is about to do. So the cap moved from the whole text to the TAIL: the
+    last ~400 characters must be checked, and a promise found there counts even in a
+    3000-character answer.
+
+    A real DELIVERY is still protected: the tail of a real report carries figures
+    and identifiers, and `_PROMISE_RE` only matches a verb in the first-person at a
+    sentence start, so "Ho corretto il file e i test passano: 14/14" in the tail is
+    not a promise.
     """
+    # Keep the RAW whitespace: `_PROMISE_RE` anchors a verb at start-of-string, a
+    # NEWLINE or a sentence end. Collapsing whitespace (`" ".join(split())`) erases the
+    # `\n` before a promise on its own line and misses it (2026-12-05: the operator's
+    # reply is 573 raw chars; collapsed, its `\n\nAggiungo` loses the anchor).
     t = (text or "").strip()
-    return bool(t) and len(t) <= 400 and bool(_PROMISE_RE.search(t))
+    if not t:
+        return False
+    if len(t) <= 400:
+        return bool(_PROMISE_RE.search(t))
+    tail = t[-400:]
+    # Start the tail at a sentence boundary when one is close, so a verb cut in half
+    # by the slice cannot be read as an announcement.
+    m = re.search(r"[.!?]\s+", tail[:80])
+    if m:
+        tail = tail[m.end():]
+    return bool(_PROMISE_RE.search(tail))
 
 
 def _advance_tool_failure_streak(previous_tool, previous_streak, tool,
