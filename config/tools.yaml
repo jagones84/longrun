@@ -210,19 +210,23 @@ context:
   acceptance_missing_chars: 300
   # A chat turn's real tool calls, its total model iterations, and the narrower
   # budget of a PLAN-ONLY turn; plus how long a delegated subagent is awaited.
-  # A dispatched teammate runs a REAL chat turn under these two numbers: 12 real
-  # tool calls per keepgoing round (8 used to cut a research/check turn before it
-  # reported), and `chat_tool_iters` must stay ABOVE steps x keepgoing_max (12 x 8)
-  # or the iterations backstop preempts the continuation loop.
-  # 2026-12-05: it must also cover the BOOKKEEPING of those 96 work steps (todo
-  # writes, invalid-JSON retries, verifier bounces, pivot re-injects), which costs
-  # iterations without costing a work step. At 96 exactly, a turn that was still
-  # editing files hit the cap and the harness force-closed it mid-work (session
-  # `architect`: the forced "Answer the user now" was followed by three successful
-  # `fs.edit` calls and then "The turn ended before a final answer"). 144 = 96 work
-  # steps + 48 bookkeeping; the real governors stay keepgoing.decide + the wall clock.
-  chat_tool_steps: 12
-  chat_tool_iters: 144
+  # A dispatched teammate runs a REAL chat turn under these two numbers.
+  # 2026-12-05 (operator: a 3-phase audit turn stopped at 12 steps with half the
+  # answer): a research/audit turn needs transcribe -> measure -> read -> research ->
+  # compose, so 12 real tool calls per keepgoing round is too few — it closed
+  # `goal_reached` on an answer that itself said "not yet proven". 32 gives one
+  # round room for the work AND its read-back.
+  # `chat_tool_iters` must stay ABOVE steps x keepgoing_max (32 x 8 = 256) or the
+  # iterations backstop preempts the continuation loop; the rest is BOOKKEEPING
+  # (todo writes, invalid-JSON retries, verifier bounces, pivot re-injects), which
+  # costs iterations without costing a work step. 360 = 256 + 104 bookkeeping; the
+  # real governors stay keepgoing.decide + the wall clock.
+  chat_tool_steps: 32
+  chat_tool_iters: 360
+  # 2026-12-05: after this many real tool calls in one turn with NO task list, the
+  # harness grants ONE extra round asking for the plan instead of closing
+  # `goal_reached` (the plan is what keepgoing reads to decide whether work remains).
+  plan_first_steps: 3
   # How many extra closing rounds a turn gets when the model KEEPS EMITTING VALID
   # ACTIONS instead of the prose answer the harness just asked for. Each such round
   # RUNS the action and does NOT consume one of the three "answer now" attempts, so

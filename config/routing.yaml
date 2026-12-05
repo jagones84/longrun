@@ -17,14 +17,22 @@
 allowed_models: []
 
 roles:
+  # 2026-12-05 (operator): the ORCHESTRATION tier is not the cheapest tier. A live
+  # audit turn on `deepseek-flash` spent its whole budget in a flat tool loop, wrote
+  # no plan and delegated nothing. `chat`/`agent` now start on the stronger tier
+  # (`glm-5.3-flashx`, the orchestration model this file already uses for team_lead
+  # and reviewer) with the cheap tier as the failover; `subagent` stays on the
+  # cheap tier because the children are narrow, bounded tasks. Keeping `chat` and
+  # `agent` DIFFERENT from `subagent` also makes the model cascade resolvable
+  # (small = subagent, large = agent) instead of "tiers identical".
   chat:
-    model: deepseek:deepseek-flash
+    model: openrouter:z-ai/glm-5.3-flashx
     fallbacks:
-    - openrouter:z-ai/glm-5.3-flash
+    - deepseek:deepseek-flash
   agent:
-    model: deepseek:deepseek-flash
+    model: openrouter:z-ai/glm-5.3-flashx
     fallbacks:
-    - openrouter:z-ai/glm-5.3-flash
+    - deepseek:deepseek-flash
   subagent:
     model: deepseek:deepseek-flash
     fallbacks:
