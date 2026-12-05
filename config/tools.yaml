@@ -91,6 +91,18 @@ evo:
   # who wants to publish merges into THEIR OWN fork and sets this to that fork.
   remote: ""
 
+# ---- output language (2026-12-05) -------------------------------------------
+# The language the harness asks a model to WRITE IN for text it GENERATES on the
+# operator's behalf — the Free.* group titles/justifications named by the 🏷 button
+# and the `chapters` tool. DEFAULT `auto`: follow the language of the user's own
+# request, switching per label (operator: "switcha in automatico ... non voglio
+# hardcodare lingue"). Set a language name ("English", "Italian", …) to PIN every
+# label to it. A project rule that names a language wins on the AGENT path (the
+# agent reads the rules). Editable in Settings ▸ Harness; read via
+# `tools.registry.output_language()`.
+language:
+  output: auto
+
 # ---- runtime / long-horizon (JAG-129) ---------------------------------------
 # Controlla il loop di completamento: l'harness non lascia chiudere il turno
 # finche' la TASK LIST ha passi aperti. Editabile anche dalla WebUI (Config).

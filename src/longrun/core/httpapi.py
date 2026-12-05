@@ -1873,24 +1873,59 @@ def _summarize_with_llm(messages, model=None, session=None, meta=None, cancel=No
 # The 🏷 autoname subroutine: one direct model call names EVERY untitled Free.*
 # group (see `autoname_untitled`). Kept next to the summarizer because both are
 # "harness calls the model outside the tool loop" jobs.
-_NAME_INSTRUCTION = (
-    "You are labelling the CHAPTERS of a coding-assistant chat. Each item below is a "
-    "FREE group: a user request and the answer that followed. For EVERY item, produce a "
-    "short TITLE and a one-line SUMMARY.\n"
-    "TITLE: a PARAPHRASE, 3-7 words, of what the user wanted DONE — written in the SAME "
-    "language as that item's request. Never reuse the request's own wording or a slice "
-    "of it: a reprinted prompt tells the operator nothing they cannot read above. No "
-    "lead-in (\"request to\", \"the user asks\", \"please\") and no trailing "
-    "confirmation (\"ok?\", \"or is that fine?\").\n"
-    "  e.g. request \"so should we change something or is it fine as it is?\" -> "
-    "title \"Decide: change it or keep it\"\n"
-    "SUMMARY: one line — what was asked and what the answer delivered. Never a copy of "
-    "the request.\n"
-    "An item with no captured request: title what that harness output was about.\n"
-    "Use ONLY the item's own request/context; never invent facts you were not given.\n"
-    "Reply with ONLY a JSON array (no prose, no code fence), one object per id:\n"
-    '[{"id":"g51","title":"Decide: change it or keep it","summary":"…"}]\n\n'
-    "ITEMS:\n")
+def _output_language():
+    """The configured language for generated labels — `auto` (follow the request).
+
+    One reader for the value: `registry.output_language()` (Settings ▸ Harness ▸
+    Output language, `config/tools.yaml` `language.output`).
+    """
+    try:
+        from longrun.tools import registry
+        return registry.output_language()
+    except Exception:  # noqa: BLE001 — a config read must never break the button
+        return "auto"
+
+
+def _name_instruction(language):
+    """The naming prompt, in the configured OUTPUT LANGUAGE.
+
+    2026-12-05 (operator): the title/justification follows ONE configured value
+    (`registry.output_language`, Settings ▸ Harness). It is FLEXIBLE, not hardcoded:
+    `auto` (the default) keeps the ORIGINAL rule — each label in the language of ITS
+    OWN request, so an Italian chat gets Italian labels and an English one English,
+    switching per item. A pinned name ("English", "Italian", …) forces EVERY label to
+    that language instead. No language is baked in.
+    """
+    try:
+        from longrun.tools import registry
+        auto = registry.is_auto_language(language)
+    except Exception:  # noqa: BLE001
+        auto = True
+    if auto:
+        lang_clause = ("BOTH written in the SAME language as that item's OWN request — "
+                       "switch language per item, because the operator may write in more "
+                       "than one; never translate a request into another language")
+    else:
+        lang_clause = ("BOTH written in %s — the SAME language for every item, whatever "
+                       "language the request itself is in" % str(language))
+    return (
+        "You are labelling the CHAPTERS of a coding-assistant chat. Each item below is a "
+        "FREE group: a user request and the answer that followed. For EVERY item, produce a "
+        "short TITLE and a one-line SUMMARY, " + lang_clause + ".\n"
+        "TITLE: a PARAPHRASE, 3-7 words, of what the user wanted DONE. Never reuse the "
+        "request's own wording or a slice "
+        "of it: a reprinted prompt tells the operator nothing they cannot read above. No "
+        "lead-in (\"request to\", \"the user asks\", \"please\") and no trailing "
+        "confirmation (\"ok?\", \"or is that fine?\").\n"
+        "  e.g. request \"so should we change something or is it fine as it is?\" -> "
+        "title \"Decide: change it or keep it\"\n"
+        "SUMMARY: one line — what was asked and what the answer delivered. Never a copy of "
+        "the request.\n"
+        "An item with no captured request: title what that harness output was about.\n"
+        "Use ONLY the item's own request/context; never invent facts you were not given.\n"
+        "Reply with ONLY a JSON array (no prose, no code fence), one object per id:\n"
+        '[{"id":"g51","title":"Decide: change it or keep it","summary":"…"}]\n\n'
+        "ITEMS:\n")
 
 # Appended to a RETRY when the model only reprinted the requests: `set_title` refuses
 # a copy, so the round applied nothing and one stricter attempt is worth spending.
@@ -2042,7 +2077,8 @@ def autoname_untitled(session, model=None, cancel=None, rounds_max=40):
             req = str(g.get("req") or "").replace("\n", " ")[:160] or "(not captured)"
             ctx = str(g.get("digest") or "").replace("\n", " ")[:160] or "(not captured)"
             items.append('id=%s request="%s" context="%s"' % (g.get("id"), req, ctx))
-        prompt = _NAME_INSTRUCTION + (_NAME_STRICT if retried else "") + "\n".join(items)
+        prompt = (_name_instruction(_output_language())
+                  + (_NAME_STRICT if retried else "") + "\n".join(items))
         # Room for the JSON answer AND for a reasoning model's thinking: measured on
         # dgx:nex-n25 (~9k chars of think + 2k of JSON for 12 groups), 80+60/g was
         # 800 tokens — the whole budget went to the think block and the answer was "".

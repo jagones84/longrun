@@ -268,6 +268,28 @@ SECTIONS = [
         ],
     },
     {
+        # 2026-12-05 (operator: "switcha in automatico ... non voglio hardcodare
+        # lingue"): one knob for the language the harness asks a model to WRITE IN
+        # for text it generates on the operator's behalf — the Free.* group
+        # titles/justifications (the 🏷 button, the `chapters` tool). DEFAULT `auto`
+        # = follow each request's own language; set a name (English/Italian/…) to
+        # PIN every label. Read by `registry.output_language`.
+        "file": "tools.yaml", "id": "language", "panel": "harness",
+        "title": "Output language",
+        "help": ("The language generated labels are written in — the Free.* group "
+                 "titles and one-line justifications named by the 🏷 button and the "
+                 "`chapters` tool. `auto` (default) follows each request's own "
+                 "language; a language name such as English or Italian pins EVERY "
+                 "label to it. On the agent path a project rule that names a language "
+                 "wins, because the agent reads the rules."),
+        "fields": [
+            _f("language.output", "language", "text", wide=True,
+               placeholder="auto",
+               help="`auto` (default) = match each request's own language. Or a "
+                    "language name to pin every label: English, Italian, German, …"),
+        ],
+    },
+    {
         "file": "jobs.yaml", "id": "jobs", "panel": "harness",
         "title": "Team jobs \u00b7 org depth",
         "help": ("A team job is goal + who you give it to. The assignee's ORG SUBTREE "
@@ -727,10 +749,13 @@ def update(body):
     values = body.get("values")
     if not isinstance(values, dict) or not values:
         return {"ok": False, "error": "values must be a non-empty object"}
-    sec = next((s for s in _sections() if s["file"] == name), None)
-    if sec is None:
+    secs = [s for s in _sections() if s["file"] == name]
+    if not secs:
         return {"ok": False, "error": "no structured form for %r" % name}
-    fields = {f["path"]: f for f in sec["fields"]}
+    # One FILE may carry more than one form section (tools.yaml: Answer cache +
+    # Output language). The values are validated against the UNION of that file's
+    # field paths — `_save` keys on the file, so a section boundary is UI-only.
+    fields = {f["path"]: f for s in secs for f in s["fields"]}
     unknown = sorted(set(values) - set(fields))
     if unknown:
         return {"ok": False, "error": "unknown setting(s): %s" % ", ".join(unknown)}
