@@ -1384,14 +1384,12 @@ def prompt_section_text(sess=None, ws=None):
         "- PARALLEL: several callers run at once — a UNIQUE `name` each. Before merging "
         "several call `overlaps` and `plan` (merge order); rebase a `behind` experiment, "
         "then merge.",
-        "- A DEAD BRANCH IS PRUNED, AN OPEN ONE IS A LOOSE END: after `merge{name}` call "
-        "`abandon{name}` (never abandon an UNMERGED one). Merge an open experiment ONLY when "
-        "it is VALUABLE, ALIGNED (`rebase` replays with NO conflict) and NOT SUPERSEDED "
-        "(read the DIFF) — else leave it and say why. STATE = the committed REFS + the "
-        "WORKING TREES: `ahead: 0` can still hold UNCOMMITTED edits; `merge` takes ONLY "
-        "committed work.",
-        "- STRATEGY (small branches, merge order, restart discipline) = the `self-evolve` "
-        "skill — read it before a parallel cycle.",
+        "- PRUNE the dead, INTEGRATE the open: after `merge{name}` call `abandon{name}` "
+        "(never abandon an UNMERGED one). Merge an open experiment ONLY when it is VALUABLE, "
+        "ALIGNED (`rebase` replays with NO conflict) and NOT SUPERSEDED (read the DIFF) — "
+        "else say why. STATE = REFS + WORKING TREES: `ahead: 0` can still hold UNCOMMITTED "
+        "edits; `merge` takes ONLY committed work.",
+        "- STRATEGY = the `self-evolve` skill (read it before a parallel cycle).",
     ]
     if flag:
         personal = [
