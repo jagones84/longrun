@@ -1209,6 +1209,12 @@ def _fs_edit(args, run_id):
 # ------------------------------------------------------------------ git ------
 
 def _git(args, run_id):
+    # 2026-12-06: the structured `git.<verb>` reads route here through the
+    # namespace fallback (`git.status` injects action="status"); the raw runner
+    # stays the default.
+    act = str(args.get("action") or "run").strip().lower()
+    if act != "run":
+        return _git_structured(act, args, run_id)
     raw = str(args.get("args", "")).strip()
     try:
         argv = shlex.split(raw)
@@ -1243,6 +1249,108 @@ def _git(args, run_id):
                 "backend": "host(git)", "sandboxed": False}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": "git failed: %s" % e, "exit_code": 1}
+
+
+def _git_structured(verb, args, run_id):
+    """The structured `git.<verb>` reads — the Source panel over the SAME backend.
+
+    2026-12-06: ONE implementation with the WebUI (`core/repogit.py`) — the agent
+    reads what the panel draws, and the checkout passes the SAME kind of fence the
+    panel's `_git_target` applies: the session workspace, a root of the tool's
+    `roots`, or a linked worktree of one. These verbs are READS; writes stay with
+    `git.run` and its approval policy (stage/commit/push are never duplicated
+    here — a second write door would be a second policy surface).
+    """
+    from longrun.core import repogit
+    spec = registry.tool_spec("git." + verb) or {}
+    bases = []
+    for b in (spec.get("roots") or ["."]):
+        b = os.path.expanduser(str(b))
+        b = b if os.path.isabs(b) else os.path.join(REPO, b)
+        b = os.path.realpath(b)
+        if b not in bases:
+            bases.append(b)
+    ws = os.path.realpath(str(args.get("workspace") or REPO))
+    if ws not in bases:
+        bases.insert(0, ws)
+
+    def _fence(raw):
+        raw = str(raw or "").strip() or ws
+        path = raw if os.path.isabs(raw) else os.path.join(REPO, raw)
+        root = repogit.toplevel(path)
+        real = os.path.realpath(root) if root else ""
+        if not real:
+            return None, {"ok": False, "is_repo": False,
+                          "error": "not a git repository: %s" % raw}
+        for b in bases:
+            if real == b or real.startswith(b + os.sep) or b.startswith(real + os.sep):
+                return real, None
+        # A LINKED worktree of a fenced repository is a valid target (the same
+        # admission `_git_target` makes for the panel).
+        for b in bases:
+            if real in repogit.worktree_paths(b):
+                return real, None
+        return None, {"ok": False, "is_repo": False,
+                      "error": "repository outside the session workspace/roots: %s" % raw}
+
+    def _i(key, default):
+        try:
+            return int(args.get(key) or default)
+        except (TypeError, ValueError):
+            return default
+
+    if verb == "compare":
+        ra, err = _fence(args.get("a"))
+        if err:
+            return err
+        rb, err = _fence(args.get("b"))
+        if err:
+            return err
+        return repogit.compare(ra, rb, ref_a=args.get("aref"), ref_b=args.get("bref"))
+
+    root, err = _fence(args.get("repo"))
+    if err:
+        return err
+    if verb == "status":
+        return repogit.status(root)
+    if verb == "log":
+        return repogit.log(root, limit=_i("limit", repogit.MAX_LOG), skip=_i("skip", 0))
+    if verb == "diff":
+        da, db = args.get("a"), args.get("b")
+        if da or db:
+            fa, err = _fence(da)
+            if err:
+                return err
+            fb, err = _fence(db)
+            if err:
+                return err
+            da, db = fa, fb
+        return repogit.diff(root, path=args.get("path") or None,
+                            staged=str(args.get("staged") or "").lower() in ("1", "true", "yes"),
+                            sha=str(args.get("sha") or "").strip() or None,
+                            a=da or None, b=db or None)
+    if verb == "branches":
+        return repogit.branches(root)
+    if verb == "tags":
+        return repogit.tags(root, limit=_i("limit", repogit.MAX_LOG))
+    if verb == "worktrees":
+        return {"ok": True, "root": root, "worktrees": repogit.worktrees(root)}
+    if verb == "review":
+        raw = args.get("shas")
+        shas = raw if isinstance(raw, list) else str(raw or "").split(",")
+        shas = [str(s).strip() for s in shas if str(s).strip()]
+        if not shas:
+            return {"ok": False,
+                    "error": "review needs `shas` — the selection of commits from `git.log`"}
+        mode = str(args.get("mode") or "review").strip().lower()
+        if mode == "orient":
+            return repogit.review_orient(root, shas, instructions=args.get("instructions"),
+                                         model=args.get("model"))
+        if mode == "ai":
+            return repogit.review_ai(root, shas, instructions=args.get("instructions"),
+                                     model=args.get("model"))
+        return repogit.review(root, shas)
+    return {"ok": False, "error": "unknown git action %r" % verb}
 
 
 # ----------------------------------------------------------------- http ------
