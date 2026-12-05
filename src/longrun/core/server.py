@@ -412,22 +412,36 @@ from longrun.agent.agent import (SYSTEM_PROMPT, PMCP_PROMPT, system_prompt, RULE
 # JAG-373: voice (whisper STT / sherpa-onnx TTS) moved to `voice.py` (imported above).
 
 
-# JAG-379: the HTTP/JSON API, the SSE routes and `main()` moved to `httpapi.py`.
-# Imported at the BOTTOM so `httpapi` can `from .server import (...)` against a
-# fully-populated module (no import cycle). The names are re-exported here, so
-# `server.Handler`, `server.main`, `server._tool_context`, ... still resolve.
-from longrun.core.httpapi import (AUTH_TOKEN, check_auth, _as_int, _int_arg,
-                      chat_stream_gen, _ATTACH_KINDS, _attach_frame, chat_attach_gen,
-                      feed_gen, telemetry_summary, context_status,
-                      resolve_ctx_model, providers_catalog, _tool_context,
-                      _system_prompt, context_display, _RX_URL, _RX_TOOL, _RX_PATH,
-                      context_items, context_usage, prepare_session_for_turn,
-                      _summarize_with_llm, compact_session, status_payload, Handler,
-                      main)
+# JAG-379: the HTTP/JSON API, the SSE routes and `main()` live in `httpapi.py`.
+# The names are re-exported through a LAZY facade below (`__getattr__`), so
+# `server.Handler`, `server.main`, `server._tool_context`, ... still resolve — but
+# the module no longer imports `httpapi` at import time. That eager back-edge was
+# the `httpapi <-> server` import cycle: `import longrun.core.httpapi` used to
+# raise ImportError unless `server` was imported first. With the edge deferred,
+# either module imports standalone in a clean interpreter (design decoupling S2).
+_HTTPAPI_EXPORTS = frozenset((
+    "AUTH_TOKEN", "check_auth", "_as_int", "_int_arg", "chat_stream_gen",
+    "_ATTACH_KINDS", "_attach_frame", "chat_attach_gen", "feed_gen",
+    "telemetry_summary", "context_status", "resolve_ctx_model",
+    "providers_catalog", "_tool_context", "_system_prompt", "context_display",
+    "_RX_URL", "_RX_TOOL", "_RX_PATH", "context_items", "context_usage",
+    "prepare_session_for_turn", "_summarize_with_llm", "compact_session",
+    "status_payload", "Handler", "main",
+))
+
+
+def __getattr__(name):
+    """Lazy re-export of the `httpapi` names (PEP 562) — breaks the import cycle."""
+    if name in _HTTPAPI_EXPORTS:
+        from longrun.core import httpapi
+        return getattr(httpapi, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 if __name__ == "__main__":
-    main()
+    # Resolve `main` through the lazy facade, so this file has NO module-level
+    # import of `httpapi` — the eager edge that closed the cycle is gone.
+    __getattr__("main")()
 
 
 

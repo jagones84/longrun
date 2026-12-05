@@ -13,8 +13,10 @@ Contract:
      its own (agent core, the server aggregate, tools, memory, plan, orchestrate);
   B  the mechanism: `agent.py` binds `server` at its BOTTOM (both halves complete
      before either reads the other), and the comment says why;
-  C  the documented exception stays documented: `httpapi` is imported THROUGH
-     `server` (it reads `server` at module level and `server` re-exports its names).
+  C  the former exception is CLOSED: `httpapi` no longer needs `server` first —
+     `server` re-exports the httpapi names LAZILY (PEP 562 `__getattr__`), so
+     `import longrun.core.httpapi` succeeds in a fresh interpreter too (design
+     decoupling S2: the eager `httpapi <-> server` edge is gone).
 
 Deterministic: subprocesses with isolated temp dirs, no model, no network, no server.
 Run: python3 tests/acceptance/v1307_import_each_core_module.py
@@ -71,6 +73,7 @@ def imports_alone(mod):
 DIRECT = ["longrun",
           "longrun.agent.agent",          # the one that was broken
           "longrun.core.server",          # the aggregate (the app's own entry)
+          "longrun.core.httpapi",         # was the order-dependent exception; now alone
           "longrun.agent.agents",
           "longrun.agent.architect",
           "longrun.tools.tools",
@@ -96,12 +99,14 @@ check("B2 the reason is written where the next maintainer will read it",
 check("B3 no module-level `server.<name>` use can run before the bottom import",
       "server.VERSION" not in AGENT[:AGENT.find("\ndef ")])
 
-# ---- C: the documented exception is still declared as one ------------------
+# ---- C: the former order-dependent exception is now closed -----------------
 SRV = read("src", "longrun", "core", "server.py")
-check("C1 server.py re-exports the httpapi names at its bottom (one documented order)",
-      "from longrun.core.httpapi import" in SRV
-      and SRV.find("from longrun.core.httpapi import") > len(SRV) // 2,
-      "at %d of %d" % (SRV.find("from longrun.core.httpapi import"), len(SRV)))
+check("C1 server.py re-exports the httpapi names LAZILY (PEP 562), not at import time",
+      "def __getattr__(name)" in SRV
+      and "from longrun.core.httpapi import" not in SRV,
+      "no module-level httpapi import; lazy facade present")
+check("C2 the reason is written where the next maintainer will read it",
+      "cycle" in SRV[SRV.find("_HTTPAPI_EXPORTS") - 500:SRV.find("_HTTPAPI_EXPORTS")].lower())
 
 print("")
 print("v1307: %d/%d PASS" % (sum(results), len(results)))
