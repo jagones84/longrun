@@ -32,6 +32,7 @@ os.environ["LONGRUN_RUNS_DIR"] = os.path.join(TMP, "runs")
 for d in ("cfg", "sessions", "graphs", "edits", "runs"):
     os.makedirs(os.path.join(TMP, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.memory.stores import (_TOMBSTONE_FILE, _load_tombstones)
 
 from longrun.core import server  # noqa: E402
 
@@ -72,15 +73,15 @@ check("A6 the deleted transcript is not rewritten", not os.path.isfile(spath(SID
 check("A7 the caller got a usable fresh session", os.path.isfile(spath(again["id"])))
 
 # ---- B: the tombstone is durable (survives a restart) ----------------------
-check("B1 a tombstone file was written", os.path.isfile(server._TOMBSTONE_FILE))
-with open(server._TOMBSTONE_FILE, encoding="utf-8") as f:
+check("B1 a tombstone file was written", os.path.isfile(_TOMBSTONE_FILE))
+with open(_TOMBSTONE_FILE, encoding="utf-8") as f:
     body = f.read()
 check("B2 the tombstone file lists the id", SID in body.split())
 
 # simulate a restart: drop the in-memory set, reload from disk
 with server._deleted_lock:
     server._DELETED_SESSIONS.clear()
-server._load_tombstones()
+_load_tombstones()
 check("B3 the tombstone survives a reload", SID in server._DELETED_SESSIONS)
 
 # ---- C: source wiring ------------------------------------------------------

@@ -27,6 +27,7 @@ os.environ["LONGRUN_RUNS_DIR"] = os.path.join(tmp, "runs")
 for d in ("cfg", "sessions", "graphs", "edits", "runs"):
     os.makedirs(os.path.join(tmp, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.model.rllm import (_reachable)
 
 from longrun.core import server  # noqa: E402
 
@@ -54,7 +55,7 @@ def _unreachable(*a, **k):
 socket.create_connection = _unreachable
 try:
     t0 = time.time()
-    r = server._reachable("http://192.0.2.1:9/v1/chat/completions")
+    r = _reachable("http://192.0.2.1:9/v1/chat/completions")
     dt = time.time() - t0
     check("A1 _reachable(host offline) is False", r is False, "r=%s" % r)
     check("A2 the probe returns immediately (no OS connect wait)", dt < 1.0,
@@ -80,13 +81,13 @@ finally:
 socket.create_connection = lambda *a, **k: _FakeSock()
 try:
     check("C1 _reachable(host up) is True",
-          server._reachable("http://127.0.0.1:9/x") is True, "")
+          _reachable("http://127.0.0.1:9/x") is True, "")
 finally:
     socket.create_connection = _orig
 
 # ---- D: a URL with no host passes (never blocks) ---------------------------
 check("D1 no-host URL is treated as reachable (no false block)",
-      server._reachable("unix:///tmp/sock") is True, "")
+      _reachable("unix:///tmp/sock") is True, "")
 
 # ---- E: CONNECT_TIMEOUT is bounded -----------------------------------------
 check("E1 CONNECT_TIMEOUT is small and configurable",

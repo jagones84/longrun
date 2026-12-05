@@ -15,6 +15,7 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_agent_history)
 
 from longrun.core import server  # noqa: E402
 
@@ -27,7 +28,7 @@ def check(name, ok, detail=""):
 
 
 # --- A: the history renders action -> observation, newest kept ---------------
-h = server._agent_history([
+h = _agent_history([
     {"i": 1, "action": "note", "observation": "noted"},
     {"i": 2, "action": "subagent", "observation": "subagent spawned: A3 (goal: probe)"},
     {"i": 3, "action": "complete_task", "observation": "task not found"},
@@ -39,15 +40,15 @@ check("A4 it is framed as the model's own previous steps",
       "previous steps" in h and "do NOT repeat" in h, "")
 
 # --- B: empty history is empty (no stray block) ------------------------------
-check("B1 no actions -> empty string", server._agent_history([]) == "", "")
-check("B2 None is tolerated", server._agent_history(None) == "", "")
+check("B1 no actions -> empty string", _agent_history([]) == "", "")
+check("B2 None is tolerated", _agent_history(None) == "", "")
 
 # --- C: bounded (never floods the context) -----------------------------------
 big = [{"i": i, "action": "note", "observation": "x" * 500} for i in range(50)]
-_rows = [ln for ln in server._agent_history(big, limit=8).splitlines() if ln.startswith("  ")]
+_rows = [ln for ln in _agent_history(big, limit=8).splitlines() if ln.startswith("  ")]
 check("C1 the history keeps only the most recent steps (8)", len(_rows) == 8, str(len(_rows)))
 check("C2 a huge observation is truncated per row",
-      max(len(ln) for ln in server._agent_history(big, limit=8).splitlines()) < 400, "")
+      max(len(ln) for ln in _agent_history(big, limit=8).splitlines()) < 400, "")
 
 # --- D: the LIVE loop actually uses it (source wiring) -----------------------
 src = open(os.path.join(REPO, "src", "longrun", "core/server.py"), encoding="utf-8").read()

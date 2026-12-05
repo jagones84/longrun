@@ -30,6 +30,7 @@ os.makedirs(os.environ["LONGRUN_SESSIONS_DIR"], exist_ok=True)
 os.makedirs(os.environ["LONGRUN_GRAPH_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.agent.agent import (_plan_only_refusal)
 
 from longrun.orchestrate import jobs  # noqa: E402
 from longrun.core import server  # noqa: E402
@@ -103,8 +104,8 @@ check("C2 no MUTATING tool is in the plan-only allowlist",
       and "shell" not in server.PLAN_ONLY_TOOLS
       and "subagent" not in server.PLAN_ONLY_TOOLS)
 check("C3 the refusal directive exists and names the tools",
-      callable(getattr(server, "_plan_only_refusal", None))
-      and "PLAN-ONLY turn" in server._plan_only_refusal("fs.write"))
+      callable(_plan_only_refusal)
+      and "PLAN-ONLY turn" in _plan_only_refusal("fs.write"))
 check("C4 a mutating tool call is refused in a plan-only turn",
       "plan_only and tool not in PLAN_ONLY_TOOLS" in srv_src
       and "_plan_only_refusal(tool)" in srv_src)
