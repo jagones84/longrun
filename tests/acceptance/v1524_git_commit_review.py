@@ -192,7 +192,7 @@ check("ui: the selection toolbar carries the Review action",
 check("ui: the review row is ALWAYS visible — empty it teaches the gesture",
       # 2026-12-04 (operator: "non vedo nessuna interfaccia … per fare review"): the
       # surface used to exist only AFTER a hidden gesture, so it looked absent.
-      # 2026-12-05 (v1634): the sentence is now ONE PER DEVICE — a phone was being
+      # 2026-12-05 (v1635): the sentence is now ONE PER DEVICE — a phone was being
       # taught `ctrl-click`, a gesture it cannot perform. Both texts must exist, and
       # the pointer one must keep the exact desktop keys.
       "gitmsel-hint" in UI and ".gitmsel-hint" in UI

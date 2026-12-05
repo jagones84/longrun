@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1634 — the Source Control panel at phone width: readable names, no chip painted
+"""v1635 — the Source Control panel at phone width: readable names, no chip painted
 past the edge, a subject that is never squeezed to `merg…`, and a hint that teaches
 the gesture the DEVICE can perform.
 
@@ -15,7 +15,7 @@ Measured on the real CSS at 390 px (Chromium, device metrics override):
           subject 0–4 px on two rows
   AFTER   repo names 242/274/274/246 px · nothing past the edge · subject 125+ px
 
-Run: python3 tests/acceptance/v1634_mobile_source_control_readable.py
+Run: python3 tests/acceptance/v1635_mobile_source_control_readable.py
 """
 import os
 import re
@@ -131,5 +131,5 @@ check("E2 a graph row still keeps no vertical padding (lane continuity)",
 check("E3 the lane SVG still never shrinks", "flex: 0 0 auto" in block(".gitsc .gitg"))
 
 failed = [i for i, ok in enumerate(results) if not ok]
-print("\nv1634: %d/%d PASS" % (len(results) - len(failed), len(results)))
+print("\nv1635: %d/%d PASS" % (len(results) - len(failed), len(results)))
 sys.exit(1 if failed else 0)
