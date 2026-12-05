@@ -1312,7 +1312,12 @@
   /* JAG-431g: a "free" chat thread group (turns not tied to a task) — collapsible
      with the same ⊞/⊟ controls as the task groups. */
   .fgroup { margin: 6px 0; position: relative; }
-  .fgroup > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
+  /* 2026-12-05 (operator: "la justification viene messa a destra invece va messa
+     sotto come nei todos groups"): `flex-wrap: wrap` is what makes the open
+     justification (.fgsum, flex-basis 100% below) drop onto its OWN full-width
+     line UNDER the title — without it a flex row never wraps, so the summary was
+     squeezed to the RIGHT of the label instead of under it like a todo's .tcwhy. */
+  .fgroup > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
     font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dim);
     padding: 2px 8px; border: 1px dashed var(--line); border-radius: 8px; }
   .fgroup > summary::-webkit-details-marker { display: none; }
@@ -6821,7 +6826,15 @@ function applyThreadTitles() {
     // holds at least as many free groups as rendered ones, and only an UNUSED
     // candidate that actually carries a title/summary.
     if (!lg) {
-      const freeLedger = (_threadGroups || []).filter(g => g && g.id);
+      // 2026-12-05 (operator: "free.14 … non viene etichettato"): index the ledger
+      // by the free groups the UI ACTUALLY RENDERS. A `[harness]` turn with no
+      // user request is stored as its own free group with an EMPTY req, but the
+      // renderer SKIPS `internal` messages — so it never paints that group. Using
+      // the RAW ledger list drifted one slot per harness-only group (this session:
+      // 18 ledger vs 16 rendered), so the i-th rendered group pointed at an
+      // ALREADY-USED ledger entry and stayed "Free.N". Align on the groups that
+      // carry a request: the i-th rendered group IS the i-th such ledger group.
+      const freeLedger = (_threadGroups || []).filter(g => g && g.id && _normTxt(g.req));
       const cand = freeLedger[i];   // i = the i-th RENDERED free group (no .head here)
       if (cand && !used[cand.id] && (cand.title || cand.summary)) lg = cand;
     }
@@ -11797,6 +11810,9 @@ async function _loadSessionsOnce() {
   // read BEFORE the request: a list that left the server before a just-arrived
   // start must not erase the marker the event just painted.
   const _namingReqEpoch = _namingEpoch;
+  // 2026-12-05: the SAME rule for `running` (the marker a foreign turn's
+  // `chat.run` just painted must survive this list's older `running:false`).
+  const _runningReqEpoch = _runningEpoch;
   try {
     [out] = await Promise.all([
       api("GET", "/api/sessions"),
@@ -11843,9 +11859,14 @@ async function _loadSessionsOnce() {
     _sessPath[s.id] = s.path || "";     // JAG-933: its transcript file on THIS host
     // JAG-323: seed the busy marker from the authoritative server flag, so a page
     // load / refresh shows a HEADLESS run (job/routine turn) that no in-page event
-    // announced. Never clobber a turn this browser is itself streaming.
-    if (s.running) runningSessions[s.id] = true;
-    else if (!turnSSE[s.id]) delete runningSessions[s.id];
+    // announced. Never clobber a turn this browser is itself streaming — nor a
+    // marker a running EVENT painted AFTER this list was requested (2026-12-05:
+    // the stale-list race that left a foreign turn — telegram, a job — looking
+    // idle for its whole duration).
+    if ((_runningSeen[s.id] || 0) <= _runningReqEpoch) {
+      if (s.running) runningSessions[s.id] = true;
+      else if (!turnSSE[s.id]) delete runningSessions[s.id];
+    }
     // v878: the 🏷 marker follows the SERVER flag (`/api/sessions` → `naming`),
     // exactly like `running` — reconciled only when no naming event arrived
     // after this list was requested. Before, the marker existed only as an
@@ -11859,6 +11880,7 @@ async function _loadSessionsOnce() {
   // v878: a deleted session must not keep a naming marker (or its epoch) forever.
   Object.keys(namingSessions).forEach(id => { if (!_IDs.has(id)) delete namingSessions[id]; });
   Object.keys(_namingSeen).forEach(id => { if (!_IDs.has(id)) delete _namingSeen[id]; });
+  Object.keys(_runningSeen).forEach(id => { if (!_IDs.has(id)) delete _runningSeen[id]; });
   // JAG-479: a session that no longer EXISTS must not leave a ghost "unread" row —
   // nor a permanent "(1) bell" in the tab title.
   if (Object.keys(doneSessions).some(id => !_IDs.has(id))) {
@@ -16980,6 +17002,16 @@ async function loadImprovement() {
 let turnSSE = {};                // sessionId -> EventSource of a running chat turn
 let _streamedDone = {};          // JAG-500: sessionId -> true once THIS tab streamed its turn to the end
 let runningSessions = {};        // sessionId -> true while its chat turn streams
+/* 2026-12-05: the epoch of the last RUNNING event per session — the same guard
+   v878 gave the `naming` marker. `loadSessions` reconciles `running` from the
+   server list, and a list REQUESTED before a `chat.run` can resolve AFTERSIDE it:
+   its `running:false` then erased the marker the event had just painted. A turn
+   THIS tab streams survived (turnSSE guards it), but a FOREIGN turn (telegram, a
+   job, a teammate) has no such guard — so its row stayed idle for the WHOLE turn
+   (operator: "session running … no animation and not identified as running").
+   The epoch tells a stale list from a real "no longer running". */
+let _runningEpoch = 0;
+let _runningSeen = Object.create(null);
 /* v863: sessionId -> true while a BACKGROUND model job (the label naming) runs for
    it.
    The rail used to show nothing until `threads.named`, so a chat that was naming
@@ -17027,6 +17059,9 @@ function setRunning(sid, on) {
   if (!sid) return;
   if (on) { runningSessions[sid] = true; clearDone(sid); }
   else { delete runningSessions[sid]; compactBarClear(sid); }
+  // 2026-12-05: a LIVE signal always beats a session list that may have left the
+  // server BEFORE it (see `_runningSeen`); `loadSessions` reads this epoch.
+  _runningSeen[sid] = ++_runningEpoch;
   // JAG-414: update every row of this session (v652 draws it once, but the
   // selector stays so a future grouping change cannot leave a stale copy).
   document.querySelectorAll('.sess[data-sid="' + sid + '"]').forEach(
@@ -17036,6 +17071,25 @@ function setRunning(sid, on) {
   if (sid === sessionId) { try { renderGraph(); } catch (e) {} }
   renderRuns();       // JAG-479: the rail's running COUNT follows the real signal
   refreshSendBtn();   // JAG-424: the send button becomes STOP while the ACTIVE turn runs
+}
+/* 2026-12-05 (operator): *"the webui … not identified as running [while a foreign
+   session runs]"*. The rail must not depend on ONE broadcast: `chat.run`/`chat.done`
+   can be missed (a feed gap, a backgrounded tab, a PWA resume, a restart) and then
+   the row showed idle for the whole turn. `/api/chat/live` is the server's own
+   in-memory registry (`_ACTIVE_CHAT`) — the same truth `/api/sessions` reports — so
+   reconcile against it while the tab is VISIBLE (a hidden tab is throttled anyway,
+   and re-reads on becoming visible). One cheap request; never invents a run and
+   never clears a turn this tab is itself streaming. */
+async function reconcileRunning() {
+  if (document.hidden) return;
+  let active;
+  try { active = ((await api("GET", "/api/chat/live")) || {}).active || []; }
+  catch (e) { return; }
+  const live = new Set(active);
+  live.forEach(sid => { if (!runningSessions[sid]) setRunning(sid, true); });
+  Object.keys(runningSessions).forEach(sid => {
+    if (!live.has(sid) && !turnSSE[sid]) setRunning(sid, false);
+  });
 }
 /* JAG-424 / v702 / EV-42: ONE composer button. Normally ↑ = send. While the ACTIVE
    session runs a turn it still SENDS when the box holds text (the queue/steer picker
@@ -29381,6 +29435,15 @@ ensureToken().then(() => {
     },
     () => {
       loadSessions(); loadPlan(); loadGraph(); loadStatus(); loadModels(); loadApprovals(); loadImprovement(); loadCtx(); loadRole(); loadHistory(); connectFeed(); loadSkills(); loadCompactionRef(); loadCosts(); loadRules(); cbStatus(); loadIndexCfg(); loadDiagnostics(); _syncAttachmentBusyUI(); refreshSendBtn(); _draftRestore(sessionId); loadSlashCatalog(); loadDocBar();
+    },
+    // 2026-12-05: the "running" marker must not depend on ONE broadcast — a missed
+    // `chat.run`/`chat.done` (feed gap, backgrounded tab, PWA resume, restart) left a
+    // foreign turn (telegram, a job, a teammate) looking idle for its whole duration.
+    // Reconcile against the server's own registry while the tab is visible.
+    () => {
+      reconcileRunning();
+      setInterval(reconcileRunning, 4000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) reconcileRunning(); });
     },
   ];
   for (const step of _boot) {
