@@ -7,6 +7,18 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **A MALFORMED tool call a turn ends on is an ACTION, never the reply (v1632).** Measured 2026-12-05,
+  session `5033e643711a` ("Master"): the turn's last message was real prose with its call appended, but the
+  model DOUBLED the `:` after the first value — `{"action": "tool": "tool", "tool": "fs.write", …}`.
+  `json_value_end` still found the object's balanced end, so the classifier's unclosed-call test never fired,
+  and `tail_json_spans` (which cannot parse the doubled colon) found no span either: the whole message was
+  called PROSE, the raw envelope was shipped as the turn's ANSWER (machine text in the chat), the intended
+  `fs.write` never ran, and the turn closed `stop_reason="goal_reached"`, `error:false`.
+  `agent._looks_like_json_action` now treats a call-shaped object that CONCLUDES the message as a call attempt
+  whether or not it parses (a valid object with NO action/tool key stays the model's own JSON artifact,
+  JAG-304); `agent._reply_prose_before_call` mirrors it, so the prose the model actually wrote is what gets
+  persisted. `v1632_malformed_tail_call` 17/17; `v1616` now counts the synthetic note in CODE only (a
+  docstring may quote it) 19/19.
 - **A turn that ends on prose plus its call keeps the PROSE, not the harness note (v1616).** The reply
   selection classifies a message that carries a tool call as machine text (`agent._looks_like_json_action`),
   so when the model's last message was a real RESULT with its call appended — measured 2026-12-05, session

@@ -1731,8 +1731,29 @@ def _looks_like_json_action(text):
             return True
     _m = _TAIL_CALL_RE.search(t)
     while _m:
-        if json_value_end(t, _m.start()) is None:
+        _end = json_value_end(t, _m.start())
+        if _end is None:
+            # An UNCLOSED value (the model was cut off) is a call attempt.
             return True
+        if not t[_end:].strip():
+            # 2026-12-05 (session 5033e643711a, "Master"): the object CLOSES but its
+            # JSON is malformed — the model wrote `{"action": "tool": "tool", "tool":
+            # "fs.write", "args": {…}}`, DOUBLING the `:` after the first value.
+            # `tail_json_spans` cannot parse it, `json_value_end` DOES find the
+            # balanced end, so NO rule fired: the raw envelope was shipped as the
+            # turn's ANSWER (the chat showed machine text, the intended `fs.write`
+            # never ran, and the turn closed `stop_reason="goal_reached"`,
+            # `error:false`). A call-shaped object that CONCLUDES the message is a call
+            # attempt whether or not it parses; only a valid object WITHOUT an
+            # action/tool key is the model's own JSON artifact (`_JSON_ACTION_KEYS`,
+            # JAG-304) and stays prose.
+            try:
+                _obj = json.loads(t[_m.start():_end])
+            except (ValueError, TypeError):
+                return True
+            if isinstance(_obj, dict) and any(
+                    k in _obj for k in ("action", "tool", "tool_name", "args")):
+                return True
         _m = _TAIL_CALL_RE.search(t, _m.end())
     return False
 
@@ -5529,14 +5550,33 @@ def _reply_prose_before_call(text):
                 k in obj for k in ("action", "tool", "tool_name", "args")):
             cut = s if cut is None else min(cut, s)
     if cut is None:
-        # An UNCLOSED call (the model was cut off mid-emission) is still a call
-        # attempt — the same conclusion `_looks_like_json_action` draws for it — so
-        # the prose ends where that call begins.
+        # A call the scanners could NOT parse is still a call attempt — the SAME
+        # conclusion `_looks_like_json_action` draws for it (see there, 2026-12-05,
+        # session `5033e643711a`/"Master"). TWO shapes reach this branch:
+        #   * an UNCLOSED value (the model was cut off mid-emission) — `json_value_end`
+        #     is None and no balanced span exists;
+        #   * a CLOSED but MALFORMED object — the model wrote `{"action": "tool":
+        #     "tool", "tool": "fs.write", …}`, DOUBLING the `:` after the first value;
+        #     `tail_json_spans` cannot parse it, so the loop above found no `cut`.
+        # Either way the prose ends where the call begins, so the model's OWN words are
+        # the reply instead of the synthetic note (and a message that is NOTHING but
+        # such a call still yields "" — its empty prose keeps the note, as intended).
         _m = _TAIL_CALL_RE.search(t)
         while _m:
-            if json_value_end(t, _m.start()) is None:
+            _end = json_value_end(t, _m.start())
+            if _end is None:
                 cut = _m.start()
                 break
+            if not t[_end:].strip():
+                try:
+                    _obj = json.loads(t[_m.start():_end])
+                except (ValueError, TypeError):
+                    cut = _m.start()
+                    break
+                if isinstance(_obj, dict) and any(
+                        k in _obj for k in ("action", "tool", "tool_name", "args")):
+                    cut = _m.start()
+                    break
             _m = _TAIL_CALL_RE.search(t, _m.end())
     if cut is None:
         return ""
