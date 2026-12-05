@@ -9481,6 +9481,106 @@ function _recSilenceStop() {
   if (_recSilence) { clearTimeout(_recSilence); _recSilence = null; }
   if (_recOn && _rec) { try { _rec.stop(); } catch (e) {} }
 }
+/* 2026-12-04: LOCAL speech-to-text. Records mono PCM with getUserMedia, wraps it in a
+   WAV container in the browser, and POSTs it to /api/voice/stt, which runs the whisper
+   binary ON THIS MACHINE. No Google service, no network STT, works on Chrome/Linux where
+   the Web Speech API answers `network`. Used only as a fallback: the browser recognizer
+   still wins when it works, because it streams interim words while you speak. */
+let _sttRec = null;
+/* 2026-12-05: this block used to carry its OWN copy of `_encodeWav`, written before the
+   live-voice work existed. Merging it beside the live one gave the page TWO functions
+   with the same name — the second silently wins, so which behaviour you got depended
+   on declaration order. There is now exactly ONE encoder (the live-mode one, further
+   down), and this fallback uses it. A duplicate definition is not a merge artefact to
+   live with: it is a coin flip.
+   The upload also had NO Authorization header — the same 401 that killed live mode:
+   `/api/voice/stt` is token-gated, so the request was refused and the refusal read as
+   a transcription error. Send the bearer. */
+async function _sttFallback(why) {
+  const mic = $("micBtn");
+  if (_sttRec) { _sttFallbackStop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    node.onaudioprocess = (e) => {
+      chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      let peak = 0;
+      const d = e.inputBuffer.getChannelData(0);
+      for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+      if (peak > 0.002) { _sttSilence = 0; } else { _sttSilence = (_sttSilence || 0) + 1; }
+    };
+    src.connect(node);
+    /* 2026-12-05: this is the SAME defect the live mode had — `node.connect(ctx.destination)`
+       plays the microphone back through the speakers while it is being recorded, a real
+       acoustic loop (and on a phone, a howl). The node still has to be part of the graph
+       for the browser to pull it, so it feeds a zero-gain sink: silence out, frames in. */
+    try {
+      const fbSink = ctx.createGain();
+      fbSink.gain.value = 0;
+      node.connect(fbSink);
+      fbSink.connect(ctx.destination);
+    } catch (e) {}
+    _sttRec = { stream, ctx, node, src, chunks };
+    _sttSilence = 0;
+    if (mic) mic.classList.add("rec");
+    _sttTimer = setInterval(() => {
+      if (_sttSilence > 24) _sttFallbackStop();
+    }, 100);
+  } catch (e) {
+    voiceHelp("Could not open the microphone: " + (e && e.message ? e.message : e));
+  }
+}
+let _sttSilence = 0, _sttTimer = null;
+async function _sttFallbackStop() {
+  const r = _sttRec; if (!r) return;
+  _sttRec = null;
+  if (_sttTimer) { clearInterval(_sttTimer); _sttTimer = null; }
+  const mic = $("micBtn"); if (mic) mic.classList.remove("rec");
+  try { r.node.disconnect(); r.src.disconnect(); } catch (e) {}
+  try { r.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+  const rate = r.ctx.sampleRate;
+  try { r.ctx.close(); } catch (e) {}
+  let total = 0; r.chunks.forEach((c) => { total += c.length; });
+  const all = new Float32Array(total);
+  let o = 0; r.chunks.forEach((c) => { all.set(c, o); o += c.length; });
+  if (total < rate * 0.2) return;
+  const blob = _encodeWav(all, rate);
+  const inp = $("inp");
+  const was = inp.value;
+  inp.placeholder = "transcribing…";
+  try {
+    const qs = authQS() ? "?" + authQS() : "";
+    const _fbLang = (navigator.language || "it").slice(0, 2).toLowerCase();
+    const res = await fetch("/api/voice/stt" + qs, {
+      method: "POST",
+      // 2026-12-05: WITHOUT the bearer this answered 401 and the error body was read as
+      // a transcription. Same defect live mode had. The language tag goes too, so an
+      // Italian phrase is not transcribed as English-sounding text.
+      headers: Object.assign({ "Content-Type": "audio/wav", "X-STT-Lang": _fbLang },
+                            authHeaders()),
+      body: blob,
+    });
+    if (!res.ok) {
+      voiceHelp("Local transcription refused (HTTP " + res.status + ")");
+      return;
+    }
+    const j = await res.json();
+    if (j && j.text) {
+      const base = was ? was.replace(/\s*$/, " ") : "";
+      inp.value = base + j.text;
+      inp.dispatchEvent(new Event("input"));
+    } else if (j && j.error) {
+      voiceHelp("Local transcription failed: " + j.error);
+    }
+  } catch (e) {
+    voiceHelp("Local transcription could not be reached.");
+  } finally {
+    inp.placeholder = "message…";
+  }
+}
 async function micToggle() {
   const mic = $("micBtn");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -9516,8 +9616,22 @@ async function micToggle() {
     _rec.onerror = (ev) => {
       _recOn = false; if (mic) mic.classList.remove("rec");
       if (_recSilence) { clearTimeout(_recSilence); _recSilence = null; }
-      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") voiceHelp("Microphone permission was denied.");
-      else if (ev.error === "audio-capture") voiceHelp("No microphone was found on this device.");
+      /* 2026-12-04 (operator: "risolvi sto problema devo usare il microfono"): the
+         browser recognizer is Google's STT reached over the network. On Chrome/Linux
+         it fails with `network`, `language-not-supported` or `service-not-allowed`
+         and this handler used to IGNORE every code except the two permission ones —
+         so the mic did nothing and said nothing. Any failure that is NOT a denied
+         permission now falls back to recording the audio and transcribing it with
+         the whisper binary on this machine, which needs no Google service at all. */
+      if (ev.error === "not-allowed") {
+        voiceHelp("Microphone permission was denied.");
+        return;
+      }
+      if (ev.error === "audio-capture") {
+        voiceHelp("No microphone was found on this device.");
+        return;
+      }
+      _sttFallback(ev.error);
     };
     _rec.onend = () => { _recOn = false; if (mic) mic.classList.remove("rec"); if (_recSilence) { clearTimeout(_recSilence); _recSilence = null; } };
     _rec.start(); _recOn = true; if (mic) mic.classList.add("rec"); _bump();

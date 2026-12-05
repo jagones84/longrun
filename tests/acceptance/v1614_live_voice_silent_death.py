@@ -79,8 +79,25 @@ check("A6 resume happens BEFORE the ON announcement", 0 <= i_resume < i_on,
 # =====================================================================
 # Strip comments first: the FIX explains the old defect by quoting it, so a naive
 # substring search matches the explanation and fails on correct code (this test did).
-code_only = re.sub(r"/\*.*?\*/", "", ui, flags=re.S)   # block comments, incl. continuations
-code_only = re.sub(r"//[^\n]*", "", code_only)          # line comments
+# A regex cannot strip block comments safely: the note below quotes the DEFECT by name
+# inside `/* ... */`, and an inner `);` ends the match early, so the quoted text leaked
+# into "code" and failed on correct code. Decide per LINE: a line is code only when it
+# is not inside a block comment and does not itself start a comment.
+code_lines, _in_block = [], False
+for _ln in ui.splitlines():
+    _s = _ln.strip()
+    if _in_block:
+        if "*/" in _s:
+            _in_block = False
+        continue
+    if _s.startswith("/*"):
+        if "*/" not in _s:
+            _in_block = True
+        continue
+    if _s.startswith("//") or _s.startswith("*"):
+        continue
+    code_lines.append(_ln)
+code_only = "\n".join(code_lines)
 check("B1 the mic is NOT wired straight to ctx.destination",
       "node.connect(ctx.destination)" not in code_only,
       "in comments only: %s" % ("node.connect(ctx.destination)" in ui))

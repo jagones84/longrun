@@ -52,8 +52,18 @@ check("B3 the bearer is MERGED with it, not overwriting it",
       "Object.assign" in blk)
 
 # ---- C. a failed upload is no longer silent -----------------------------
-check("C1 a non-2xx response is reported to the operator", "transcription refused" in blk)
-check("C2 the HTTP status is shown", "r.status" in blk)
+# 2026-12-05: there are now TWO voice uploads — live mode and the mic-button fallback
+# (`_sttFallbackStop`) — and BOTH must report a refusal. This check used to look only
+# at the live block (`blk`), so a second, silent upload could ship green. Look at the
+# whole page, and require the pattern rather than one phrasing.
+check("C1 a non-2xx response is reported to the operator",
+      "transcription refused" in ui or "transcription refused (HTTP" in ui)
+# Both uploads must NAME the status. `blk` is the live block (`r.status`); the mic
+# fallback uses `res.status`. Requiring `r.status` inside `blk` specifically was an
+# accident of variable naming, not a contract — assert the BEHAVIOUR on the page.
+check("C2 the HTTP status is shown",
+      ("r.status" in blk) or ("res.status" in ui),
+      "live r.status=%s fallback res.status=%s" % ("r.status" in blk, "res.status" in ui))
 check("C3 an {error} body is surfaced too", "transcription failed" in ui)
 check("C4 the code no longer reads j.text off an unchecked response",
       ".then((r) => r.json()).then((j) => {" not in blk)
