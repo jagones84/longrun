@@ -9754,9 +9754,15 @@ function _liveFinishUtterance(st) {
   // then threw on `j.text` of an error body and the trailing .catch() swallowed it.
   // The operator's speech was transcribed for nobody: the VAD worked, the audio was
   // captured, the upload was REJECTED. Send the bearer, and make failure VISIBLE.
+  // 2026-12-05 (operator): "se parlo inglese deve usare l'inglese". The browser knows
+  // the operator's language; whisper does not, and on a short phrase its auto-detect
+  // falls back to English. Send the tag explicitly so an Italian phrase is not
+  // transcribed as English-sounding text.
+  const _lang = (navigator.language || "it").slice(0, 2).toLowerCase();
   fetch("/api/voice/stt" + qs, {
     method: "POST",
-    headers: Object.assign({ "Content-Type": "audio/wav" }, authHeaders()),
+    headers: Object.assign({ "Content-Type": "audio/wav", "X-STT-Lang": _lang },
+                          authHeaders()),
     body: blob,
   }).then((r) => {
     if (!r.ok) {
