@@ -180,8 +180,8 @@ def _short_err_text(err, limit=120):
         except Exception:  # noqa: BLE001
             pass
         try:
-            from longrun.tools.tools import _secret_values
-            for _v in _secret_values():
+            from longrun.tools.tools import secret_values
+            for _v in secret_values():
                 if _v and _v in text:
                     text = text.replace(_v, "[redacted-secret]")
         except Exception:  # noqa: BLE001 — the scrubber must survive a broken store

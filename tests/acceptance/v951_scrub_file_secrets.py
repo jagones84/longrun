@@ -49,7 +49,7 @@ def check(name, ok, detail=""):
 # ---- A. the store's own secrets reach the scrubber -------------------------
 check("A1 webhooks.secret_values() returns the stored secret",
       SECRET in WH.secret_values(), WH.secret_values())
-check("A2 _secret_values() includes it", SECRET in T._secret_values())
+check("A2 secret_values() includes it", SECRET in T.secret_values())
 out = T._scrub_result_secrets({"ok": True, "stdout": "file: " + SECRET + " end"})
 check("A3 a read of the store cannot hand the secret to the model",
       "[redacted-secret]" in out["stdout"] and SECRET not in out["stdout"], out["stdout"])

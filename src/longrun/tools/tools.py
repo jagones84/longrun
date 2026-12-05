@@ -5954,7 +5954,7 @@ def _dispatch_execute(tool, args, run_id=None):
 _SCRUB_NAME_FRAGS = ("TOKEN", "SECRET", "PASSWORD", "PRIVATE_KEY", "API_KEY")
 
 
-def _secret_values():
+def secret_values():
     """Operator secrets that must never be shown to a model (v616).
 
     Values (never names) of secret-like env vars plus the same names parsed
@@ -6008,7 +6008,7 @@ _URL_USERINFO = re.compile(r"(?i)\b(https?|ftps?|ssh|git)://[^/\s:@]+:[^/\s@]+@"
 
 # v1377: the token-only userinfo the colon rule deliberately left out
 # (`https://<token>@host` — GitHub/Forgejo PAT auth). A credential value Longrun
-# KNOWS (`_secret_values`) is already redacted by value; this catches an UNKNOWN
+# KNOWS (`secret_values`) is already redacted by value; this catches an UNKNOWN
 # one — a pasted clone URL in a log the model reads. Restricted to the web schemes
 # (an `ssh://`/`git://` `user@` is a username) and to a long, colon-free userinfo
 # (>= 20 chars), so an ordinary username stays readable.
@@ -6022,12 +6022,12 @@ def _scrub_result_secrets(res):
     to the model, so one scrub here covers shell, fs, git, python and every
     future tool. Names are kept (`LONGRUN_TOKEN=[redacted]`), values are not.
     Skips short values (avoid nuking ordinary words) and never touches keys.
-    v951: the webhook store's secrets are part of `_secret_values`, and a URL's
+    v951: the webhook store's secrets are part of `secret_values`, and a URL's
     userinfo credential is redacted by pattern (see `_URL_USERINFO`, and
     `_URL_TOKEN_USERINFO` for the token-only form, v1377).
     """
     try:
-        vals = _secret_values()
+        vals = secret_values()
     except Exception:  # noqa: BLE001 — scrub must never break a tool call
         vals = []
     if not isinstance(res, dict):
