@@ -373,12 +373,16 @@ _RULE_LABELS = {
 
 
 def _commit_meta(repo, sha):
-    r = _run(repo, ["show", "-s", "--format=%H%x1f%h%x1f%ct%x1f%an%x1f%s", sha])
+    # 2026-12-06 (GitLens parity: its review groups the checklist under each commit
+    # with the commit's own description). `%b` is the message body; it is carried as
+    # prose so the panel can print it under the subject, bounded so a huge message
+    # cannot bloat the answer.
+    r = _run(repo, ["show", "-s", "--format=%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%b", sha])
     if not r["ok"] or not (r["out"] or "").strip():
         return None
-    parts = (r["out"].strip().split("\x1f") + [""] * 5)[:5]
+    parts = (r["out"].strip().split("\x1f") + [""] * 6)[:6]
     return {"sha": parts[0], "short": parts[1], "ct": _int(parts[2], 0),
-            "author": parts[3], "subject": parts[4]}
+            "author": parts[3], "subject": parts[4], "body": parts[5].strip()[:600]}
 
 
 def _parents(repo, sha):
@@ -446,6 +450,50 @@ def _range_files(repo, base, tip):
     return files
 
 
+def _files_by_commit(repo, base, tip):
+    """`{sha: [{path, status, add, del, binary}]}` for a LINEAR range.
+
+    GitLens' review groups the checklist under each commit, each with its own file
+    list and counts. Native per-commit `diff` calls would cost two subprocesses per
+    commit (140 for a 70-commit range); `git log --numstat` and `--name-status`
+    answer every commit in ONE call each, so the grouping stays cheap.
+    A merge commit carries no entries (git shows no diff for a merge without `-m`);
+    its changes belong to the commits it brought in, which is what the reader wants.
+    """
+    def log(kind):
+        r = _run(repo, ["-c", "core.quotepath=false", "log", "--no-renames",
+                        "--format=%x1e%H", kind, base + ".." + tip])
+        return (r["out"] or "") if r["ok"] else ""
+
+    # `split("\n")`, never `splitlines()`: Python's `splitlines()` ALSO splits on
+    # `\x1e` (it is a Unicode line boundary), which would eat the record separator
+    # and leave every commit with no files.
+    counts, cur = {}, None
+    for line in log("--numstat").split("\n"):
+        if line.startswith("\x1e"):
+            cur = line[1:].strip()
+            counts[cur] = {}
+            continue
+        bits = line.split("\t")
+        if cur and len(bits) >= 3:
+            add, dele, path = bits[0], bits[1], bits[2]
+            counts[cur][path] = {"add": _int(add, 0), "del": _int(dele, 0),
+                                 "binary": add == "-" or dele == "-"}
+    letters, cur = {}, None
+    for line in log("--name-status").split("\n"):
+        if line.startswith("\x1e"):
+            cur = line[1:].strip()
+            continue
+        bits = line.split("\t")
+        if cur and len(bits) >= 2:
+            letters.setdefault(cur, {})[bits[-1]] = (bits[0] or "M")[:1]
+    out = {}
+    for sha, paths in counts.items():
+        out[sha] = [dict(path=p, status=letters.get(sha, {}).get(p, "M"), **v)
+                    for p, v in sorted(paths.items())]
+    return out
+
+
 def review(repo, shas):
     """Review a commit SELECTION and answer findings (deterministic).
 
@@ -488,18 +536,25 @@ def review(repo, shas):
         linear = bool(rg["ok"]) and sel.issubset(set((rg["out"] or "").split()))
         if not linear:
             base = None
+    per_commit = {}
     if linear:
-        r = _run(real, ["-c", "core.quotepath=false", "log", "--no-color",
-                        "--format=%H%x1f%h%x1f%ct%x1f%an%x1f%s", base + ".." + tip])
+        # `-z` separates commits with NUL: the message BODY is prose and may hold
+        # newlines, so a line-oriented parse would invent empty commits.
+        r = _run(real, ["-c", "core.quotepath=false", "log", "--no-color", "-z",
+                        "--format=%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%b", base + ".." + tip])
         commits = []
-        for line in (r["out"] or "").splitlines():
-            parts = (line.split("\x1f") + [""] * 5)[:5]
+        for block in (r["out"] or "").split("\x00"):
+            block = block.strip("\n")
+            if not block:
+                continue
+            parts = (block.split("\x1f") + [""] * 6)[:6]
             commits.append({"sha": parts[0], "short": parts[1],
                             "ct": _int(parts[2], 0), "author": parts[3],
-                            "subject": parts[4]})
+                            "subject": parts[4], "body": parts[5].strip()[:600]})
         commits = commits or list(metas)
         added = _added_lines(real, base, tip)
         files = _range_files(real, base, tip)
+        per_commit = _files_by_commit(real, base, tip)
     else:
         commits = list(metas)
         added, files, by_path = [], [], {}
@@ -507,7 +562,9 @@ def review(repo, shas):
             ps = _parents(real, m["sha"])
             b0 = ps[0] if ps else None
             added.extend(_added_lines(real, b0, m["sha"]))
-            for f in _range_files(real, b0, m["sha"]):
+            cfiles = _range_files(real, b0, m["sha"])
+            per_commit[m["sha"]] = cfiles
+            for f in cfiles:
                 cur = by_path.get(f["path"])
                 if cur:
                     cur["add"] += f["add"]
@@ -549,6 +606,28 @@ def review(repo, shas):
                          "snippet": "%d files, +%d/−%d" % (len(files), total_add, total_del)})
     rank = {"critical": 0, "warning": 1, "suggestion": 2}
     findings.sort(key=lambda x: (rank.get(x["severity"], 9), x["path"], x["line"]))
+    # ── the GitLens checklist: a finding belongs to a FILE and each commit carries
+    # its own file list, so the panel groups by commit and prints a count per file.
+    # A path changed by several commits belongs to the NEWEST one (the review reads
+    # newest → oldest); the range-level list still keeps every finding.
+    by_finding_path = {}
+    for f in findings:
+        p = f.get("path") or ""
+        if p:
+            by_finding_path[p] = by_finding_path.get(p, 0) + 1
+    owners = {}
+    for c in commits:
+        for f in per_commit.get(c.get("sha")) or []:
+            owners.setdefault(f["path"], c.get("sha"))
+    for c in commits:
+        cfiles = per_commit.get(c.get("sha")) or []
+        for f in cfiles:
+            f["findings"] = (by_finding_path.get(f["path"], 0)
+                             if owners.get(f["path"]) == c.get("sha") else 0)
+        c["files"] = cfiles
+        c["findings"] = sum(f.get("findings", 0) for f in cfiles)
+    for f in files:
+        f["findings"] = by_finding_path.get(f["path"], 0)
     # The checklist the panel prints: every check that RAN, with how many findings it
     # produced (0 = it looked and found nothing). A clean review is therefore stated
     # as a result, never as an empty pane.
@@ -760,6 +839,148 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180):
                         "commits": len(base.get("commits") or []),
                         "add": (base.get("summary") or {}).get("add", 0),
                         "del": (base.get("summary") or {}).get("del", 0)}}
+
+
+# ── GitLens' "Orient": a READING PLAN for the review (2026-12-06) ─────────────
+# The operator's screenshot shows an Orient button beside Review Diff and asked for
+# it. It is NOT a layout toggle: GitLens asks the reviewer model for an order to
+# read the files in — groups by concern, each with a summary and a one-line note
+# per file — and the checklist follows that order until "Dismiss Plan". The plan
+# only reorders the SAME files; viewed marks, exclusions and findings are untouched.
+ORIENT_MAX_FILES = 300
+
+_ORIENT_SYSTEM = (
+    "You plan the READING ORDER of a code review. You are given the commits and "
+    "the files of a change; you do not see the code.\n"
+    "Answer ONLY with a JSON object, no prose and no code fences:\n"
+    '{"overview": "<2-3 sentences: what the change does and how to approach it>",'
+    ' "groups": [{"name": "<short concern>", "summary": "<one line: what this group '
+    'changes and why it is read here>", "files": [{"path": "<exact path>", '
+    '"note": "<one line: what to look for in this file>"}]}]}\n'
+    "Rules: use ONLY the paths given. Put every file in exactly ONE group — no "
+    "duplicates and no invented paths. Order the groups in reading order "
+    "(foundations and dependencies first; tests next to the code they cover). "
+    "2-6 groups. A file that does not fit may be left out; it is reported as not "
+    "in the plan. Never invent a file."
+)
+
+
+def _orient_prompt(base, instructions):
+    """The user message: scope, commits, files with their counts, instructions."""
+    s = base.get("scope") or {}
+    lines = ["Plan a reading order for this change.", "",
+             "Range: " + (s.get("range") or ""), "", "Commits:"]
+    for c in (base.get("commits") or [])[:60]:
+        lines.append("- %s %s" % (c.get("short", "")[:8], c.get("subject", "")))
+    lines += ["", "Files (path [status] +add/-del):"]
+    for f in (base.get("files") or [])[:ORIENT_MAX_FILES]:
+        lines.append("- [%s] %s (+%d/-%d)" % (f.get("status", "M"), f.get("path", ""),
+                                              f.get("add", 0), f.get("del", 0)))
+    if instructions:
+        lines += ["", "Extra instructions from the operator: " + str(instructions)[:1000]]
+    return "\n".join(lines)
+
+
+def _parse_ai_orient(text, paths):
+    """`(overview, groups, unplaced)` from a model answer, or `(None, None, None)`.
+
+    Tolerant like `_parse_ai_review`: a code fence or prose around the JSON is
+    ignored, and every file must name a REAL path from the review. A duplicate or
+    invented path is dropped; every path the plan did not place lands in
+    `unplaced`, so the panel can show it under "Not in the plan" instead of
+    silently losing a file.
+    """
+    if not text:
+        return None, None, None
+    t = str(text).strip()
+    if t.startswith("```"):
+        t = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", t)
+        t = re.sub(r"\s*```$", "", t)
+    i, j = t.find("{"), t.rfind("}")
+    if i < 0 or j <= i:
+        return None, None, None
+    try:
+        obj = json.loads(t[i:j + 1])
+    except Exception:
+        return None, None, None
+    if not isinstance(obj, dict):
+        return None, None, None
+    overview = obj.get("overview")
+    overview = overview.strip() if isinstance(overview, str) else ""
+    allowed, seen, groups = list(paths or []), set(), []
+    aset = set(allowed)
+    for g in (obj.get("groups") or []):
+        if not isinstance(g, dict):
+            continue
+        name = (str(g.get("name") or "").strip() or "Reading group")[:80]
+        summary = str(g.get("summary") or "").strip()[:300]
+        files = []
+        for x in (g.get("files") or []):
+            if not isinstance(x, dict):
+                continue
+            p = str(x.get("path") or "").strip()
+            if p not in aset or p in seen:
+                continue
+            seen.add(p)
+            files.append({"path": p, "note": str(x.get("note") or "").strip()[:240]})
+        if files:
+            groups.append({"name": name, "summary": summary, "files": files})
+    return overview, groups, [p for p in allowed if p not in seen]
+
+
+def review_orient(repo, shas, instructions=None, model=None, timeout=180):
+    """GitLens' "Orient": ONE model call that turns the file list into a reading plan.
+
+    Runs `review()` first (so the plan is built from the SAME commits, files and
+    rule findings the checklist shows), then asks the `reviewer` role for an
+    overview and 2-6 ordered groups. The plan is DATA: a model miss sets
+    `ai_error` and leaves `groups` empty, while the review itself stays valid.
+    """
+    base = review(repo, shas)
+    if not base.get("ok"):
+        return base
+    files = base.get("files") or []
+    if not files:
+        return {"ok": True, "mode": "orient", "model": "", "overview": "",
+                "groups": [], "unplaced": [],
+                "ai_error": "this change touches no files to plan",
+                "repo": base["repo"], "linear": base["linear"],
+                "scope": base.get("scope"), "commits": base.get("commits"),
+                "files": files, "findings": base.get("findings") or [],
+                "checks": base.get("checks") or [], "summary": base.get("summary")}
+    paths = [f["path"] for f in files]
+    from longrun.util import improve  # lazy: the plan is the only model dependency
+    messages = [{"role": "system", "content": _ORIENT_SYSTEM},
+                {"role": "user", "content": _orient_prompt(base, instructions)}]
+    _nudge = {"role": "user", "content":
+              "Your previous reply was not valid JSON. Reply with ONLY the JSON "
+              "object described in the system message — no prose, no code fences."}
+    overview, groups, unplaced, used, ai_error = "", [], paths, "", ""
+    for attempt in (0, 1):
+        try:
+            msgs = messages + ([_nudge] if attempt else [])
+            answer, used = improve.single_shot(msgs, model=model, role="reviewer",
+                                               timeout=timeout, max_tokens=16000)
+        except Exception as exc:  # noqa: BLE001 — a model miss must not kill the plan surface
+            ai_error = "%s: %s" % (type(exc).__name__, str(exc)[:200])
+            overview, groups, unplaced = "", [], paths
+            break
+        overview, groups, unplaced = _parse_ai_orient(answer, paths)
+        if groups is not None:
+            if not groups:
+                ai_error = "the planner did not place any file"
+                groups, unplaced = [], paths
+            else:
+                ai_error = ""
+            break
+        overview, groups, unplaced = "", [], paths
+        ai_error = "the planner did not return a usable reading plan"
+    return {"ok": True, "mode": "orient", "model": used, "overview": overview or "",
+            "groups": groups, "unplaced": unplaced, "ai_error": ai_error,
+            "repo": base["repo"], "linear": base["linear"],
+            "scope": base.get("scope"), "commits": base.get("commits"),
+            "files": files, "findings": base.get("findings") or [],
+            "checks": base.get("checks") or [], "summary": base.get("summary")}
 
 
 def branch_worktrees(repo):

@@ -5954,14 +5954,15 @@ def git_review(qs=None) -> dict:
 
 
 def git_review_ai(body) -> dict:
-    """POST /api/git/review {session, repo, shas, instructions?, model?} — Review Diff.
+    """POST /api/git/review {session, repo, shas, instructions?, model?, mode?}.
 
-    The LLM reader over the SAME selection the GET route reviews with rules: the
-    deterministic findings are computed first (free, instant), then ONE `reviewer`
-    call adds an overview and focus-area findings. `repo` passes the SAME fence and
-    SHAs are filtered to hex before git runs, so a browser string never becomes a
-    git argument. A model miss is DATA (`ai_error`), never a 500 — the rule findings
-    still answer.
+    `mode` picks the reader over the SAME selection: absent/`review` is GitLens'
+    "Review Diff" (rule checks, then ONE `reviewer` call that adds an overview and
+    focus-area findings); `orient` is GitLens' "Orient" (ONE `reviewer` call that
+    turns the file list into an ordered reading plan, no findings). `repo` passes
+    the SAME fence and SHAs are filtered to hex before git runs, so a browser
+    string never becomes a git argument. A model miss is DATA (`ai_error`), never
+    a 500 — the review itself still answers.
     """
     from longrun.core import repogit
     b = body or {}
@@ -5971,6 +5972,10 @@ def git_review_ai(body) -> dict:
     raw = b.get("shas")
     shas = raw if isinstance(raw, list) else str(raw or "").split(",")
     shas = [str(s).strip() for s in shas if str(s).strip()]
+    if str(b.get("mode") or "").strip().lower() == "orient":
+        return repogit.review_orient(target["root"], shas,
+                                     instructions=b.get("instructions"),
+                                     model=b.get("model"))
     return repogit.review_ai(target["root"], shas,
                              instructions=b.get("instructions"), model=b.get("model"))
 

@@ -7,6 +7,19 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **The Source Control review is GitLens' "Reviewing Comparison" (v1675).** The review is now a MODE of
+  the right panel, not a section at the bottom: a `Reviewing Comparison` header with `base..tip`, progress
+  and open findings; the diff reading controls (`Reading N of M`, Previous / Mark Viewed & Next / Next); a
+  checklist grouped by COMMIT (subject, message body, per-file status and counts, a finding badge); viewed
+  and excluded marks persisted per repo+range; a `Review complete` card with Copy Summary / Address
+  Remaining with Agent; the Findings pane; and the instructions row (Review Diff / Orient / Review in
+  Repo). Backend: `review()` now carries each commit's own `files[]` and finding count, computed from two
+  `git log` calls on a linear range, and attributes a finding to the NEWEST commit that touched its file.
+  `review_orient()` is GitLens' Orient — ONE `reviewer` call that returns a 2-6 group reading plan with a
+  note per file, validated against the real paths, with unplaced files reported and model misses kept as
+  `ai_error` data; `POST /api/git/review {mode:"orient"}` dispatches it under the same workspace fence.
+  Measured at 390 px and 760 px: no element paints past the panel (`over: []`), rows wrap instead of
+  clipping. `v1675` 40/40; `v1524`/`v1525`/`v1635` green.
 - **ONE `evolve` tool, two targets; a merge conflict is HARMONISED in the worktree, never abandoned
   (v1638).** The worktree controller was `selfevolve` and only ever rewrote the harness; it is now the
   generic `evolve`: by DEFAULT it evolves the ACTIVE WORKSPACE repo (any codebase the agent is working in,
