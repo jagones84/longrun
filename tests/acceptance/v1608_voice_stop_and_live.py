@@ -96,7 +96,13 @@ check("F1 a denied microphone is REPORTED, not thrown",
       # past it, so this pin failed on a HEAD that was perfectly correct (verified on
       # a clean tree). Anchor on the FUNCTION and give the window room for comments —
       # the behaviour pinned is unchanged: a failed getUserMedia speaks, it does not throw.
-      re.search(r"async function _liveStart\(\)[\s\S]{0,3000}catch \(e\)[\s\S]{0,300}voiceHelp", ui) is not None)
+      # 2026-12-05: the handler now contains NESTED try/catch blocks (the audio
+      # context resume, the zero-gain sink), so "the first catch after _liveStart" is
+      # no longer the microphone catch. Anchor on the OUTER handler's own comment and
+      # require voiceHelp in its body — the pinned behaviour is unchanged: a failed
+      # getUserMedia SPEAKS to the operator, it does not throw.
+      re.search(r"catch \(e\) \{\s*//[^\n]*\n[\s\S]{0,400}voiceHelp\(",
+                ui[ui.find("async function _liveStart()"):ui.find("function _liveStop()")]) is not None)
 check("F2 live mode can be left from the same button",
       "_liveStop" in ui)
 
