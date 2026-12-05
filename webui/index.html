@@ -17045,16 +17045,16 @@ setInterval(reconcileAllTurns, 8000);
 function stopRun() {
   // JAG-168/271: a chat turn is stopped SERVER-side; the live EventSource stays open so
   // the interruption is rendered, never lost.
-  // JAG-431q: Stop is a PANIC button — abort EVERY running turn, not only the one on
-  // screen. With agents running in parallel, aborting one session left the others
-  // decoding, and on a single-slot local router the GPU stayed busy: "Stop" looked like
-  // a no-op. The server fans `all` out over its ACTIVE-turn registry.
-  const ids = Object.keys(runningSessions || {});
-  if (sessionId && ids.indexOf(sessionId) < 0) ids.push(sessionId);
-  api("POST", "/api/chat/abort", { all: true }).catch(() => {});
-  who("ai", ids.length > 1 ? ("⏹ stop requested — " + ids.length + " running turn(s)")
-                           : "⏹ stop requested…");
-  if (sessionId && !turnSSE[sessionId]) attachIfRunning(sessionId);
+  // 2026-12-05 (operator: "the stop acts on all the sessions thats wrong"): Stop
+  // targets THE CHAT IT IS PRESSED IN — the server's per-session path (`session=`),
+  // which aborts this session's turn, its processes and its runs, and nothing else.
+  // The old `all: true` panic (JAG-431q) killed every parallel agent too; the other
+  // sessions keep their own ⋮ menu → Stop for that. No session focused: nothing to
+  // target, so the request is refused client-side instead of wiping the board.
+  if (!sessionId) { toast("no chat focused — open one before stopping", "warn"); return; }
+  api("POST", "/api/chat/abort", { session: sessionId }).catch(() => {});
+  who("ai", "⏹ stop requested…");
+  if (!turnSSE[sessionId]) attachIfRunning(sessionId);
 }
 /* JAG-431o: the ⚡ "run agent" UI is REMOVED. It drove the legacy /api/agent/run loop
    (a separate, older agent loop with NO todo enforcement and a graph keyed by the RUN
