@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1609 — a requested preview must survive the turn's FINAL reply.
+"""v1639 — a requested preview must survive the turn's FINAL reply.
 
 The operator reported the defect three times: "l'ho vista per pochi secondi poi
 sparita". Two earlier fixes made the answer RENDER a picture (query-carrying CDN
@@ -25,7 +25,7 @@ Asserted here:
   E) a stored reply that already asks is left unchanged (no double marker);
   F) an empty stored reply is returned untouched.
 
-Run: python3 tests/acceptance/v1609_preview_survives_final_reply.py
+Run: python3 tests/acceptance/v1639_preview_survives_final_reply.py
 """
 import json
 import os
