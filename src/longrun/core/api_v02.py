@@ -3098,9 +3098,9 @@ def handle(handler, method, path, qs, body):
                 return _r(handler, 200, {
                     "model": _ROUTING.role_model("subagent"),
                     "fallbacks": _ROUTING.model_chain("subagent")[1:],
-                    "max_depth": int((_kg.cfg() or {}).get("subagent_max_depth", 2)),
+                    "max_depth": int((_kg.cfg() or {}).get("subagent_max_depth", 3)),
                     "max_parallel": int(_cfg.get("max_parallel") or 0),
-                    "max_per_run": int(_cfg.get("max_per_run", 6) or 0),
+                    "max_per_run": int(_cfg.get("max_per_run", 24) or 0),
                     # The step cap every spawn path defaults to (v900) — shown so the
                     # panel/CLI can read it instead of guessing a number.
                     "max_steps": _sub.default_steps(),

@@ -3485,7 +3485,7 @@ def _runtime_int(key, default):
 
 def parallel_tool_cap():
     """How many tool calls of one `batch` action run at once (always >= 1)."""
-    n = _runtime_int("max_parallel_tools", 4)
+    n = _runtime_int("max_parallel_tools", 8)
     return n if n > 0 else 1
 
 
