@@ -9749,9 +9749,24 @@ function _liveFinishUtterance(st) {
   let o = 0; chunks.forEach((c) => { all.set(c, o); o += c.length; });
   const blob = _encodeWav(all, rate);
   const qs = authQS() ? "?" + authQS() : "";
+  // 2026-12-05 (operator: "parlo, lampeggia rosso, e non parte mai niente"): this fetch
+  // sent ONLY Content-Type. The route is token-gated, so it answered 401; the .then()
+  // then threw on `j.text` of an error body and the trailing .catch() swallowed it.
+  // The operator's speech was transcribed for nobody: the VAD worked, the audio was
+  // captured, the upload was REJECTED. Send the bearer, and make failure VISIBLE.
   fetch("/api/voice/stt" + qs, {
-    method: "POST", headers: { "Content-Type": "audio/wav" }, body: blob,
-  }).then((r) => r.json()).then((j) => {
+    method: "POST",
+    headers: Object.assign({ "Content-Type": "audio/wav" }, authHeaders()),
+    body: blob,
+  }).then((r) => {
+    if (!r.ok) {
+      who("ai", "⚠ transcription refused (HTTP " + r.status + ") — open the page with its token so voice can be sent");
+      return null;
+    }
+    return r.json();
+  }).then((j) => {
+    if (!j) return;
+    if (j.error) { who("ai", "⚠ transcription failed: " + j.error); return; }
     const text = (j && j.text || "").trim();
     if (!text) return;
     if (_liveTurnRunning()) {
