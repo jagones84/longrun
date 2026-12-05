@@ -19,12 +19,19 @@ allowed_models: []
 roles:
   # 2026-12-05 (operator): the ORCHESTRATION tier is not the cheapest tier. A live
   # audit turn on `deepseek-flash` spent its whole budget in a flat tool loop, wrote
-  # no plan and delegated nothing. `chat`/`agent` now start on the stronger tier
-  # (`glm-5.3-flashx`, the orchestration model this file already uses for team_lead
-  # and reviewer) with the cheap tier as the failover; `subagent` stays on the
-  # cheap tier because the children are narrow, bounded tasks. Keeping `chat` and
-  # `agent` DIFFERENT from `subagent` also makes the model cascade resolvable
-  # (small = subagent, large = agent) instead of "tiers identical".
+  # no plan and delegated nothing. `chat`/`agent` were moved to `glm-5.3-flashx`
+  # with the cheap tier as the failover; `subagent` stays on the cheap tier because
+  # the children are narrow, bounded tasks.
+  #
+  # Read this before changing the rows (2026-12-05, corrected): `glm-5.3-flashx` is
+  # NOT a model this file already used — `team_lead`, `reviewer`, `summarizer`,
+  # `generate` and `optimizer` run `z-ai/glm-5.3-flash` (no `x`), and `flashx`
+  # appears in `providers.yaml`'s list but had no recorded turn before this change.
+  # And with `chat` == `agent` the model cascade (`harness/model_cascade.py`,
+  # `small = roles.chat`, `large = roles.agent`) reports "tiers identical", so the
+  # cheap-first/escalate path is INERT for chat turns: the FIRST call already runs
+  # on the strong tier. Splitting `chat` from `agent` is what makes the cascade
+  # engage again — it is a cost decision, so it is the operator's, not the code's.
   chat:
     model: openrouter:z-ai/glm-5.3-flashx
     fallbacks:
