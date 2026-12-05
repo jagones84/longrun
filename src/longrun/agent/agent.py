@@ -267,6 +267,13 @@ RULES_POLICY = (
     "promoted into this prompt (or into `AGENTS.md`), the original file is DELETED in the "
     "same change. Two copies of one rule are a bug: they drift, and the agent then obeys "
     "whichever it read last. Leave behind at most a pointer, never the text."
+    "\n\n## Git workflow — merging and conflicts\n"
+    "- Merge ONE branch at a time: isolate in a linked worktree, rebase onto the target, "
+    "then merge (smallest blast first) — `evolve` packages this (`self:true` = the harness). "
+    "A branch is delivered when MERGED and the tree RUNS.\n"
+    "- HARMONISE any conflict, never abandon a side: read BOTH intents + the common "
+    "ancestor, never leave a marker or drop a side to \"make it build\"; prove it with the "
+    "tests. Escalate a resolve that changes a contract or a behaviour.\n"
 )
 
 
@@ -1579,9 +1586,9 @@ def _decode_wire_tool(name):
     `function.name` (`^[a-zA-Z0-9_-]+$`), so `openai_tools()` sends `fs.read` as
     `fs__read` (`registry._wire_tool_name`). A model that has SEEN that list sometimes
     echoes the wire spelling back in its TEXTUAL JSON — `{"action":"tool","tool":
-    "selfevolve__create",…}` — but the textual parsers only knew the dotted form, so
+    "evolve__create",…}` — but the textual parsers only knew the dotted form, so
     every such call bounced as "That was not a valid action" and cost a whole model
-    round-trip (the Master burned two on `selfevolve__create`). Decode the wire form
+    round-trip (the Master burned two on `evolve__create`). Decode the wire form
     the same way the native path does, so both dialects name ONE tool.
 
     Decoding is CONSERVATIVE: the map first (only names `openai_tools` actually
@@ -4186,7 +4193,7 @@ def _improvement_pass(sess, message, answer, used_tools, work_steps, model, meta
          model call and no importance gate: a small turn that edited one file is
          exactly what the next session needs;
       3. on a HIGH-SIGNAL turn (an error or a user correction with real tool
-         use) mines repeated tool sequences into skill PROPOSALS (selfevolve);
+         use) mines repeated tool sequences into skill PROPOSALS (the skills miner);
       4. records everything in the audit LEDGER (what changed, and who did it);
       5. emits an ENRICHED ``improve.nudge`` carrying what was actually written.
     """
@@ -5604,7 +5611,7 @@ def _reply_prose_before_call(text):
 
     Measured 2026-12-05 (session `architect`): the turn's last message was a real
     RESULT with its call appended — "Falso allarme … Nessuna regressione …\\n\\n
-    {\\"action\\":\\"tool\\",\\"tool\\":\\"selfevolve.review\\",…}". The action classifier
+    {\\"action\\":\\"tool\\",\\"tool\\":\\"evolve.review\\",…}". The action classifier
     (`_looks_like_json_action`) calls the WHOLE message "an action", so the reply was
     replaced by the synthetic "The turn ended before a final answer: the last message
     was still an action (…)" and the operator lost the result the model had written.
@@ -5767,7 +5774,7 @@ def _normalize_action(act):
     if a == "tool":
         name = act.get("tool") or act.get("tool_name") or act.get("name")
         # 2026-12-03 (session 5033e643711a, "Master"): the native `tools=` request tells
-        # the model the WIRE spelling (`selfevolve__create`); a model that echoes it in
+        # the model the WIRE spelling (`evolve__create`); a model that echoes it in
         # TEXTUAL JSON must still reach the same tool. Decode before the harness-action
         # and catalogue checks below, so one spelling rule covers both dialects.
         if isinstance(name, str):
@@ -8727,7 +8734,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _phase(on_event, sess["id"], "idle")
             _record_usage(latency_ms=int((time.time() - _t_model) * 1000))
             # 2026-12-03 (session 5033e643711a, "Master"): the loop can end while the
-            # model still OWES a mandatory action — here `selfevolve.commit` — and this
+            # model still OWES a mandatory action — here `evolve.commit` — and this
             # forced "answer in prose, do NOT emit JSON" round then DROPPED it: the call
             # was rejected three times as "an announcement/JSON", the commit never ran,
             # and the turn closed on a false "Done." (the operator: "where is the commit?

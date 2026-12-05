@@ -702,12 +702,14 @@ Whether a draft already IS a live Matrix tool is not a stored flag: the row asks
 `skills_miner.forge_target()` and checks the module, so `matrix.remove` stops the
 claim at once and the panel hides the forge action for a live one.
 
-### Self-evolution via isolated git worktrees (2026-12-03)
+### Evolve via isolated git worktrees (2026-12-03; generic target 2026-12-05)
 
-Real recursive self-improvement, safe by construction. The operator's
-`approvals.allow_nucleous_write` checkbox is repurposed as the SELF-EVOLUTION
-switch (it no longer lifts the Nucleous write gate): OFF ⇒ every write verb of
-the `selfevolve` tool refuses; ON ⇒ the agent builds an evolutionary tree. An
+Real recursive self-improvement, safe by construction. ONE tool, `evolve`, with two
+TARGETS: by DEFAULT it evolves the ACTIVE WORKSPACE repo (any codebase the agent is
+working in, ungated, on that repo's own current branch); `evolve{self:true}` evolves the
+harness ITSELF, gated by the operator's `approvals.allow_nucleous_write` switch
+(repurposed as the SELF-EVOLUTION switch — it no longer lifts the Nucleous write gate):
+OFF ⇒ every SELF write verb refuses; ON ⇒ the agent builds an evolutionary tree. An
 experiment is a real git worktree on branch `evo/<name>` created OFF the base
 commit, which is tagged `evo/base-<name>` before the tree is used; the agent
 edits the harness only INSIDE that tree, runs the battery there, `commit`s it
@@ -716,9 +718,9 @@ edits the harness only INSIDE that tree, runs the battery there, `commit`s it
 trailer), `review`s it (a GitLens-level read: history, per-file diff, risk
 signals — run BEFORE the merge), then `merge` lands it on the integration branch
 (`Experimental-Refactor`, `--no-ff`, optional push) or `abandon` removes it.
-`merge` REFUSES a branch whose tip is not such a `selfevolve{action:'commit'}`
+`merge` REFUSES a branch whose tip is not such a `evolve{action:'commit'}`
 commit, so recognisability is enforced in code, not asked. Every session, team
-member and subagent may call `selfevolve`; a UNIQUE `name` gives each caller its
+member and subagent may call `evolve`; a UNIQUE `name` gives each caller its
 OWN worktree, so experiments are parallel by construction. `master` is operator-only — a merge onto it is
 refused. Every `merge` tears a restore tag `evo/restore-*` FIRST (a `git stash
 create` commit when the tree is dirty, else HEAD), so the previous configuration
@@ -732,19 +734,21 @@ created, edited, tested, merged (`482a5ec0`, restore tag `evo/restore-*`), and
 `abandon`ed — the merged change (`v1505`) then ran from the integration branch.
 
 **Parallel branches without a mess.** A UNIQUE `name` isolates each experiment, but
-nothing told a caller which OPEN branches COLLIDE before merging. `selfevolve{action:
+nothing told a caller which OPEN branches COLLIDE before merging. `evolve{action:
 'overlaps'}` (model-free, like `review`) reports the file set each open experiment
 would MERGE — its own change since it left HEAD (`merge-base(branch,HEAD)..branch`, so
 a `rebase` never counts a peer's already-merged work) — the intersecting PAIRS with
 the shared files, and `behind_head`. `plan` turns that into a deterministic integration
 ORDER: disjoint experiments first, overlapping ones grouped in chains where only the
 smallest-diff branch merges as-is. When an experiment is left behind by another merge,
-`rebase{name}` re-attaches it to the moved HEAD (abort + the conflicting files on
-conflict), and `merge` now NAMES the files it conflicts on with a rebase hint instead
-of a blind failure. A branch with nothing pending leaves the plan. The strategy itself
-(one capability per branch, small blast radius, check overlaps/plan before merging,
-restart discipline, never `master`) is the `self-evolve` skill
-(`skills/core/self-evolve/`).
+`rebase{name}` re-attaches it to the moved HEAD. A conflict is HARMONISED, not
+abandoned: `rebase{name, resolve:true}` leaves it OPEN in the worktree and names the
+files for the agent to reconcile (both intents + the common ancestor), then
+`evolve{action:'continue'}` refuses while a marker remains and finishes the operation,
+and `evolve{action:'abort'}` gives up; a plain `rebase`/`merge` still aborts and NAMES
+the files. A branch with nothing pending leaves the plan. The strategy itself (one
+capability per branch, small blast radius, check overlaps/plan before merging, restart
+discipline, never `master`) is the `self-evolve` skill (`skills/core/self-evolve/`).
 
 Because a self-evolution can poison the very process that would fix it, an IMMUTABLE
 in-repo watchdog (`src/longrun/watchdog.py`, stdlib-only, systemd user timer,
@@ -768,15 +772,18 @@ facts both paths read.
 
 Owners: `core/evolution.py` (the git worktree controller + restore points +
 structured commit + review + the parallel-branch reads `overlaps`/`plan`/`rebase` +
-prompt text), the `selfevolve` tool
+the target resolver `resolve_target` + the conflict actions `continue`/`abort` +
+prompt text), the `evolve` tool
 (`status`/`prepare`/`create`/`list`/`diff`/`commit`/`review`/`overlaps`/`plan`/
-`rebase`/`merge`/`abandon`/`rollback`; `config/tools.yaml` `tools.selfevolve` row;
-the STRATEGY is the `self-evolve` skill under `skills/core/`), the `evo:`
+`rebase`/`continue`/`abort`/`merge`/`abandon`/`rollback`; `config/tools.yaml`
+`tools.evolve` row; the STRATEGY is the `self-evolve` skill under `skills/core/`), the `evo:`
 config block (worktrees root, branches, remote — a LISTED section: `registry`
 `DEFAULT_CONFIG` + `_merge_into`, or the block is silently dropped), the
 `self-evolve` prompt section
-(`model/prompt.py`) that renders `MODE: ON/OFF` so the agent can READ the switch,
-and the guard (`tools/matrix_guard.py`): the checkout's Nucleous is ALWAYS
+(`model/prompt.py`) that renders `MODE: ON/OFF` so the agent can READ the switch, the
+GENERAL `## Git workflow` rule in the built-in `RULES_POLICY` (`agent/agent.py`) — the
+merge + conflict-harmonisation procedure for EVERY repo, not only self-evolution — and
+the guard (`tools/matrix_guard.py`): the checkout's Nucleous is ALWAYS
 protected and is never written in place — the worktree (outside the checkout) is
 the only self-evolution write zone, so "raw Nucleous writes happen only inside
 isolated worktrees". Shape validated by `2609.37834` *Mixture of Self-Improving

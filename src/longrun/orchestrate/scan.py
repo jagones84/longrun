@@ -1,7 +1,7 @@
 """Session scan — propose (never enable) automations from the operator's own work.
 
 E-5 (2026-11-04). Nothing in the harness read the operator's own sessions to find
-repeated work: `selfevolve` mines sequences of tool NAMES (`skills_miner.py:22-29`),
+repeated work: the skills miner mines sequences of tool NAMES (`skills_miner.py:22-29`),
 which says which tools were called and never WHAT keeps being asked for, so every
 routine had to be invented by hand.
 

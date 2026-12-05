@@ -390,7 +390,7 @@ def check_write_allowed(path, repo_root=None):
             rel = str(path)
         return False, (
             "NUCLEOUS_PROTECTED: '%s' is the immutable Nucleous — read-only IN PLACE. "
-            "To CHANGE it, run the `selfevolve` worktree loop (Self-Evolution MODE: ON); "
+            "To CHANGE it, run the `evolve` worktree loop (Self-Evolution MODE: ON); "
             "`src/Matrix/` and the Matrix runtime dir "
             "(`matrix.status.matrix_dot`, default ~/.longrun/matrix) are the live additive lanes." % rel
         )
@@ -671,7 +671,7 @@ def check_python_write(code, workspace=None, repo_root=None):
             rel = what
         return (False,
                 "NUCLEOUS_PROTECTED: python snippet %s inside the immutable "
-                "Nucleous (%s). Change it through the `selfevolve` worktree loop "
+                "Nucleous (%s). Change it through the `evolve` worktree loop "
                 "(Self-Evolution MODE: ON); `src/Matrix/` and the Matrix runtime dir "
                 "(`matrix.status.matrix_dot`) are the live additive lanes." % (what, rel))
 
@@ -1205,7 +1205,7 @@ def _scan_line(cmd, whence0, root):
                     rel = target
                 return False, (
                     "NUCLEOUS_PROTECTED: shell command targets immutable Nucleous path (%s). "
-                    "Change it through the `selfevolve` worktree loop "
+                    "Change it through the `evolve` worktree loop "
                     "(Self-Evolution MODE: ON); `src/Matrix/` and the Matrix runtime dir "
                     "(`matrix.status.matrix_dot`) are the live additive lanes." % rel
                 )
@@ -1228,7 +1228,7 @@ def _scan_line(cmd, whence0, root):
                 return False, (
                     "NUCLEOUS_PROTECTED: a removal or move targets the immutable Nucleous "
                     "or a directory that CONTAINS it (%s) — deleting or moving that "
-                    "container destroys the framework. Use the `selfevolve` worktree loop "
+                    "container destroys the framework. Use the `evolve` worktree loop "
                     "to change the harness (Self-Evolution MODE: ON)." % rel
                 )
     return True, ""

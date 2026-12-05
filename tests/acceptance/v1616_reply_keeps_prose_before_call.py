@@ -8,7 +8,7 @@ result with its call appended —
     whisper non è strumentabile** e 13 quando lo è. … **Nessuna regressione**:
     i check sono condizionali per costruzione.
 
-    {"action": "tool", "tool": "selfevolve.review", "args": {"name": …}}
+    {"action": "tool", "tool": "evolve.review", "args": {"name": …}}
 
 The whole message is machine text to `_looks_like_json_action` (it carries a call),
 so the reply selection replaced it with the synthetic "The turn ended before a final
@@ -67,7 +67,7 @@ PROSE = ("Falso allarme, e lo dico perché è importante: `v1611` ha **12 check 
          "girava nel checkout principale dove il binario è raggiungibile; qui il "
          "worktree non lo vede e il check D1-D2 si auto-salta dichiarandolo. "
          "**Nessuna regressione**: i check sono condizionali per costruzione.")
-CALL = ('{"action": "tool", "tool": "selfevolve.review", '
+CALL = ('{"action": "tool", "tool": "evolve.review", '
         '"args": {"name": "stt-worker-pythonpath", "limit": 40}}')
 ARCH = PROSE + "\n\n" + CALL
 CALL_ONLY = '{"action":"tool","tool":"python.run","args":{"code":"print(1)"}}'
@@ -81,7 +81,7 @@ check("A3 `_answer_from_reply` keeps that prose as the turn's reply",
       A._answer_from_reply(ARCH) == PROSE, A._answer_from_reply(ARCH))
 check("A4 the kept reply never leaks the call envelope",
       '{"action"' not in A._answer_from_reply(ARCH)
-      and '"selfevolve.review"' not in A._answer_from_reply(ARCH))
+      and '"evolve.review"' not in A._answer_from_reply(ARCH))
 
 # ---- B: a message that is NOTHING but a call -> the synthetic note -----------
 _B = A._answer_from_reply(CALL_ONLY)

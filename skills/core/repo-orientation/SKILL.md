@@ -37,7 +37,7 @@ Read in this order; the first four are tracked in every clone:
 
 | File | What it controls |
 | --- | --- |
-| `tools.yaml` | allowlist + approval policy (`auto/required/denied/disabled`), sandbox backend, `deny` patterns, runtime/verifier/bestofn/difficulty/selfevolve knobs. |
+| `tools.yaml` | allowlist + approval policy (`auto/required/denied/disabled`), sandbox backend, `deny` patterns, runtime/verifier/bestofn/difficulty/skills_miner knobs. |
 | `providers.yaml` | every LLM provider + models (local llama.cpp/vLLM on the DGX/PC, then cloud). Keys are referenced by ENV VAR name only — never in the file. |
 | `routing.yaml` | role→model mapping (`chat/planner/agent/subagent/summarizer`) + fallbacks. |
 | `hooks.yaml` | lifecycle scripts (PreToolUse/PostToolUse/Stop); ships empty, exit code decides. |

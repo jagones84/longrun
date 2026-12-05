@@ -4413,8 +4413,8 @@ def _update_policy(body):
         _publish("tools.update", difficulty=dict(d))
         return {"ok": True, "tools": registry.catalog(), "difficulty": dict(d)}
     # JAG-133/135: self-evolving (miner di sequenze + stadio 2). The section was
-    # renamed `selfevolve` -> `skills_miner` so `selfevolve` names ONLY the worktree
-    # controller (the tool); the WebUI card reads/writes this key.
+    # renamed `selfevolve` -> `skills_miner`, so the miner and the `evolve` worktree
+    # controller (the tool) are distinct; the WebUI card reads/writes this key.
     if isinstance(body.get("skills_miner"), dict):
         s = cfg.setdefault("skills_miner", {})
         src = body["skills_miner"]

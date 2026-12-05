@@ -82,11 +82,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check("F tools.execute(fs.write/fs.edit) deterministically blocks Nucleous paths",
           not res_fw.get("ok") and "NUCLEOUS_PROTECTED" in str(res_fw.get("error"))
           and not res_fe.get("ok") and "NUCLEOUS_PROTECTED" in str(res_fe.get("error")))
-    # F2 pins the 2026-12-04 fix: the refusal must point at the `selfevolve` worktree
+    # F2 pins the 2026-12-04 fix: the refusal must point at the `evolve` worktree
     # route, not only at `src/Matrix/` — otherwise the agent reads it as "blocked" and
     # asks the operator instead of starting the loop.
-    check("F2 the refusal names the selfevolve worktree route",
-          "selfevolve" in str(res_fw.get("error")), res_fw.get("error"))
+    check("F2 the refusal names the evolve worktree route",
+          "evolve" in str(res_fw.get("error")), res_fw.get("error"))
 
     # ---- write passed the gate is NEVER undone by some later sweep -----------
     with open(srv_file, "w", encoding="utf-8") as f:

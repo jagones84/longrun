@@ -6,6 +6,23 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **ONE `evolve` tool, two targets; a merge conflict is HARMONISED in the worktree, never abandoned
+  (v1638).** The worktree controller was `selfevolve` and only ever rewrote the harness; it is now the
+  generic `evolve`: by DEFAULT it evolves the ACTIVE WORKSPACE repo (any codebase the agent is working in,
+  ungated, on that repo's own branch), and `evolve{self:true}` evolves the harness ITSELF — switch-gated
+  by `approvals.allow_nucleous_write` (`master`/`main` are operator-only ONLY for SELF). A conflict is no
+  longer a dead end (`rebase`/`merge` aborted and hoped): `evolve{action:'rebase', name, resolve:true}`
+  leaves the conflict OPEN in the worktree and NAMES the files, the agent reconciles them (both intents +
+  the common ancestor), then `evolve{action:'continue', name}` refuses while a marker remains and stages +
+  finishes the operation, and `evolve{action:'abort', name}` gives up. The controller gains a
+  `resolve_target` resolver (thread-local, so the git flow is identical for both targets), `continue_op`,
+  `abort_op` and the conflict helpers (`_conflict_markers`/`_in_progress`). The general merge +
+  conflict-harmonisation procedure is stated ONCE in the built-in `## Git workflow` rule
+  (`agent/agent.py` `RULES_POLICY`, any repo — the operator's point 1) and the `self-evolve` skill; the
+  retired `selfevolve` name is gone from the tool, the config row (`tools.evolve`), the prompt section and
+  every caller. `v1638` 18/18; `v1504` 24/24.
+
 ### Fixed
 - **A BARE action-marker tag a turn ends on is machine text, never the reply (v1634).** Measured
   2026-12-05, session `architect`: the turn's last message (msg 854, `stop_reason="goal_reached"`) was

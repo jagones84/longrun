@@ -212,8 +212,13 @@ check("F5 search without a query fails gracefully",
 # 2026-12-05 (worktree measure): 45,287 — the PROJECT-rules section is longer in a
 # selfevolve worktree (the worktree rules file carries the loop's own discipline).
 # Same distributed-growth profile as above; bound follows the measured value + margin.
-check("G1 composed system prompt stays near its measured baseline (<45.7k chars)",
-      len(sp) < 45700, "chars=%d" % len(sp))
+# 2026-12-05 (later, evolve/git-workflow): the built-in `## Git workflow` rule (the
+# operator asked for EXPLICIT merge + conflict-harmonisation text in the prompt) and the
+# `evolve` section (rename selfevolve -> evolve, generic WORKSPACE target + SELF) added
+# real capability text; measured 47,438 in this same (live-data) run. Bound follows the
+# measured value + margin; it still fails a runaway dump.
+check("G1 composed system prompt stays near its measured baseline (<48.3k chars)",
+      len(sp) < 48300, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]
