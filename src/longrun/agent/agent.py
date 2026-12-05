@@ -222,7 +222,20 @@ RULES_POLICY = (
     "edits — `ahead 0` alone does not mean finished.\n"
     "- **Measure at the lowest level before correcting.** Which layer can be broken, "
     "and which command returns a NUMBER that proves it? A fix without that measurement "
-    "is a dice roll."
+    "is a dice roll.\n"
+    "- **A closing answer has three parts**: what was actually done; HOW it was verified "
+    "(the command and its result, or `file:line`); what is still open. One bare word is "
+    "allowed only when the operator literally asked for a yes/no.\n"
+    "- **Closing a dead branch**: `git merge-base --is-ancestor <b> HEAD` must be true, "
+    "the branch's worktree (if any) must be CLEAN, and it must not be the current branch "
+    "of a worktree nor `master`. Print one row per branch (AHEAD / BEHIND / MERGED / "
+    "dirty worktree) BEFORE pruning: a prune is decided by that table, never by memory. "
+    "`ahead 0` alone proves nothing — uncommitted edits show in no ref, only in the "
+    "working tree.\n"
+    "- **Promotion means MOVING, not copying.** When a rule from a narrower layer is "
+    "promoted into this prompt (or into `AGENTS.md`), the original file is DELETED in the "
+    "same change. Two copies of one rule are a bug: they drift, and the agent then obeys "
+    "whichever it read last. Leave behind at most a pointer, never the text."
 )
 
 
