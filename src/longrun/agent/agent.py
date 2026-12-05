@@ -275,6 +275,17 @@ RULES_POLICY = (
     "- HARMONISE any conflict, never abandon a side: read BOTH intents + the common "
     "ancestor, never leave a marker or drop a side to \"make it build\"; prove it with the "
     "tests. Escalate a resolve that changes a contract or a behaviour.\n"
+    "- SUPERSEDED is not an integration: when the target already does what your hunk does "
+    "(as well or better), DROP your hunk and land only the part that is still unique — a "
+    "merged duplicate is a second truth. A new test takes a FREE `vNNNN` (one number = one "
+    "file): if it is taken, use the next free one and rename file, docstring, print and "
+    "references in the SAME commit. A branch that reddens the suite is fixed ON THE BRANCH, "
+    "never by weakening a pin; update an expectation only when the new behaviour is "
+    "intended, and say why. Syntax-gate before merging: `python3 -m py_compile` on changed "
+    "Python, `node --check` on the changed WebUI script.\n"
+    "- A merged experiment is NOT dead while its worktree is DIRTY: new edits there are "
+    "uncommitted work, so commit them and merge the delta. The branch dies only when the "
+    "tree is clean AND its tip is an ancestor of the target.\n"
 )
 
 
