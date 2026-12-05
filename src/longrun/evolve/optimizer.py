@@ -605,8 +605,15 @@ def _inverted_delta(delta):
     the rationale wants to ALLOW. A `deny` field TIGHTENS; when the reason recommends
     allowing (auto-approve / allow / read-only / side-effect-free) and names no abuse,
     the two halves contradict and the delta is refused.
+
+    2026-12-06: the check judges PURE adds only. A remove+add mix is a REPLACEMENT —
+    the removal is what unblocks, and the removal gates (`_proven_removal`,
+    `_unchanged_friction`, `_uncovered_removal`) already judge it; refusing the pair
+    here would outlaw the one legitimate friction-repair shape.
     """
     if not isinstance(delta, dict) or str(delta.get("field") or "") != "deny":
+        return None
+    if [str(x) for x in (delta.get("remove") or []) if str(x).strip()]:
         return None
     if not ([str(x) for x in (delta.get("add") or []) if str(x).strip()]
             or delta.get("value")):
@@ -614,8 +621,14 @@ def _inverted_delta(delta):
     reason = str(delta.get("reason") or "").lower()
     if not reason:
         return None
+    # 2026-12-06 (measured live, improvement imp:1796498151312-registry): the model
+    # escaped the allow-vocabulary by phrasing the SAME inversion as a friction
+    # repair — `glob.list.deny: add […]` whose reason quoted "false-positive",
+    # "benign" and "friction". A pure `deny` ADD cannot repair a false positive —
+    # it can only block MORE — so friction vocabulary is inversion language here.
     allow = re.search(r"auto[_\s-]?approv|\ballow\b|\bpermit\b|whitelist|read-?only|"
-                      r"side-?effect-?free|\bunblock\b", reason)
+                      r"side-?effect-?free|\bunblock\b|false[-\s]?positive|\bbenign\b|"
+                      r"\blegitimate\b|\bfriction\b", reason)
     abuse = re.search(r"abuse|malicious|danger|exfiltrat|destructiv|\binject|\bleak\b|"
                       r"credential|bypass|attack|exploit", reason)
     if allow and not abuse:
