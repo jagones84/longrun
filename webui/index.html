@@ -15442,10 +15442,20 @@ async function openChangelog() {
       const isStable = stable === rel;
       sec.open = isStable;   // ONE open section — the stable release
       if (isStable) sec.style.marginTop = "8px";
+      /* 2026-12-05 (operator, screenshot): the title read
+         `[1.2.0] — 2026-11-18 · 2026-11-18 (0)` — the date appears TWICE because the
+         CHANGELOG heading already ends with it and `rel.date` appended it again. Print
+         the date only when the title does not already carry it. And `(0)` on [1.2.0]
+         was an EMPTY release printed as a count, which reads like a defect: an empty
+         release says so in words. */
+      const _title = plain(rel.title);
+      const _hasDate = rel.date && _title.indexOf(rel.date) >= 0;
+      const _n = (rel.items || []).length;
       const sum = document.createElement("summary");
       sum.style.cssText = "cursor:pointer;font-weight:600;font-size:12.5px;padding:2px 0";
-      sum.textContent = plain(rel.title) + (rel.date ? ("  ·  " + rel.date) : "")
-        + (isStable ? "   ·  stable" : "   (" + (rel.items || []).length + ")");
+      sum.textContent = _title
+        + ((rel.date && !_hasDate) ? ("  ·  " + rel.date) : "")
+        + (isStable ? "   ·  stable" : (_n ? "   (" + _n + ")" : "   ·  empty"));
       sec.append(sum);
       const ul = document.createElement("ul");
       ul.style.cssText = "margin:3px 0 3px 16px;font-size:11.5px;line-height:1.42";
@@ -15462,15 +15472,29 @@ async function openChangelog() {
       h2.textContent = "recent commits";
       h2.style.cssText = "font-weight:600;margin:10px 0 2px;font-size:12px";
       body.append(h2);
+      /* 2026-12-05 (operator, second phone screenshot: *"non riesco a leggere il testo
+         dei commit, vedi che non e' wrappato"*). My own first pass set
+         `white-space:nowrap` + `text-overflow:ellipsis` on every commit line, so on a
+         phone EVERY subject ended in `…` — the operator could read `merge(evo):
+         integrate mobile…` and nothing else. A commit subject is PROSE: it wraps. Only
+         the sha keeps its nowrap (it is an id, never split). */
       const ul = document.createElement("ul");
-      ul.style.cssText = "margin:2px 0 2px 16px;font-size:11px;line-height:1.45;font-family:var(--mono)";
+      ul.style.cssText = "margin:2px 0 2px 16px;font-size:11px;line-height:1.45;"
+        + "font-family:var(--mono);list-style:none;padding:0";
       const draw = n => {
         ul.innerHTML = "";
         all.slice(0, n).forEach(c => {
           const li = document.createElement("li");
-          li.style.cssText = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-          li.textContent = (c.sha || "") + "  " + (c.subject || "");
-          li.title = li.textContent + (c.date ? ("  (" + c.date + ")") : "");
+          li.style.cssText = "display:flex;gap:6px;align-items:baseline;padding:1px 0";
+          const sha = document.createElement("span");
+          sha.style.cssText = "flex:0 0 auto;color:var(--muted);white-space:nowrap";
+          sha.textContent = c.sha || "";
+          const subj = document.createElement("span");
+          subj.style.cssText = "flex:1 1 auto;min-width:0;white-space:normal;"
+            + "word-break:break-word;overflow-wrap:anywhere";
+          subj.textContent = c.subject || "";
+          li.append(sha, subj);
+          if (c.date) li.title = (c.sha || "") + "  " + (c.subject || "") + "  (" + c.date + ")";
           ul.append(li);
         });
       };
