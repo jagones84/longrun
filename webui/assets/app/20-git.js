@@ -897,6 +897,36 @@ function _gitReviewCounts(rv) {
   return { total: total, done: done, open: vis.length,
            dismissed: ((rv && rv.findings) || []).length - vis.length };
 }
+/* 2026-12-08 (operator: *"anche gli WIP changes devono essere reviewabili … tutte le
+   funzioni che hanno i commit veri"*): review the UNCOMMITTED working changes exactly
+   like a commit selection. Same review view (checklist, viewed marks, findings, Orient,
+   Review Diff), one synthetic "WIP" commit — no commit required. */
+async function gitReviewWorking(repo) {
+  repo = repo || _gitRepo();
+  if (GIT_STATE.revBusy) return;
+  GIT_STATE.revBusy = true;
+  GIT_STATE.open["review"] = true;
+  _gitRender();
+  let d = null;
+  try {
+    d = await api("GET", "/api/git/review?session=" + encodeURIComponent(_gitSession())
+      + "&repo=" + encodeURIComponent(repo) + "&scope=working");
+  } catch (e) { d = { ok: false, error: "the review request failed" }; }
+  GIT_STATE.revBusy = false;
+  if (!d || d.ok === false) {
+    toast((d && d.error) || "cannot review the working changes"); _gitRender(); return;
+  }
+  GIT_STATE.review = d;
+  GIT_STATE.rfHidden = {};
+  GIT_STATE.reviewView = true;
+  GIT_STATE.plan = null;
+  GIT_STATE.readPath = "";
+  _gitReviewRestore(d);
+  GIT_STATE.open["review"] = true;
+  _gitRender();
+  const n = _gitReviewCounts(d);
+  toast("Reviewing working changes · " + n.total + " file(s)");
+}
 async function gitReviewSelection(repo) {
   repo = repo || _gitRepo();
   const shas = _gitMsel();
@@ -1069,7 +1099,10 @@ function _gitReviewMsgs() {
 async function gitReviewAI(repo) {
   repo = repo || _gitRepo();
   const shas = _gitMsel();
-  if (!shas.length) { toast("select commits first — ctrl-click or shift-click in the graph"); return; }
+  // A working-changes review (opened from the Changes head) has no commit selection:
+  // it POSTs `scope:"working"` instead of `shas` (same review view, same model call).
+  const working = !!(GIT_STATE.review && GIT_STATE.review.working);
+  if (!working && !shas.length) { toast("select commits first — ctrl-click or shift-click in the graph"); return; }
   if (GIT_STATE.revBusy) return;
   const msgs = _gitReviewMsgs();
   GIT_STATE.revBusy = true;
@@ -1077,8 +1110,9 @@ async function gitReviewAI(repo) {
   _gitRender();
   let d = null;
   try {
-    d = await api("POST", "/api/git/review",
-                  _gitBody({ shas: shas, messages: msgs, instructions: msgs.join("\n") }, repo));
+    const body = { messages: msgs, instructions: msgs.join("\n") };
+    if (working) body.scope = "working"; else body.shas = shas;
+    d = await api("POST", "/api/git/review", _gitBody(body, repo));
   } catch (e) { d = { ok: false, error: "the AI review request failed" }; }
   GIT_STATE.revBusy = false;
   if (!d || d.ok === false) { toast((d && d.error) || "cannot run the AI review"); _gitRender(); return; }
@@ -1904,6 +1938,13 @@ function _gitGroupHtml(g, multi) {
     + '<button class="ghost gita git-ic" data-git-openall="1" data-repo="' + _attr(repo)
     + '" aria-label="open all changes" title="Open all changes — every changed file in one collapsible diff">'
     + _gitIcon("openall") + "</button>"
+    // 2026-12-08 (operator: *"anche gli WIP changes devono essere reviewabili e
+    // avere tutte le funzioni che hanno i commit veri"*): review the UNCOMMITTED
+    // working changes exactly like a commit selection (viewed checklist, findings,
+    // Orient, Review Diff) — no commit required.
+    + '<button class="ghost gita git-ic" data-git-review-wip="1" data-repo="' + _attr(repo)
+    + '" aria-label="review the working changes" title="Review changes — read and check the '
+    + 'uncommitted changes like a commit (viewed checklist, findings, Orient, Review Diff)">✨</button>'
     + '<button class="ghost gita git-ic" data-git-fetch="1" data-repo="' + _attr(repo)
     + '" aria-label="fetch from the remote" title="fetch — refresh the remote-tracking refs, change nothing local">'
     + _gitIcon("fetch") + "</button>"
@@ -2808,6 +2849,7 @@ function _gitWire(p) {
   wire("[data-git-amend]", repo => gitAmend(repo));
   // GitLens' "Open All Changes" — every changed file in one collapsible diff panel.
   wire("[data-git-openall]", repo => gitOpenAllChanges(repo));
+  wire("[data-git-review-wip]", repo => gitReviewWorking(repo));
   wire("[data-git-menu]", (repo, b) => gitRepoMenu(b, repo));
   wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo));
   // Commit selection + review (GitLens' Review Changes).

@@ -57,7 +57,7 @@ _VERBS = {
     "git.branches": ["repo"],
     "git.tags": ["repo", "limit"],
     "git.worktrees": ["repo"],
-    "git.review": ["repo", "shas", "mode", "instructions", "messages", "model"],
+    "git.review": ["repo", "shas", "scope", "mode", "instructions", "messages", "model"],
 }
 for name, fields in _VERBS.items():
     sch = REG.TOOL_SCHEMAS.get(name)
@@ -65,8 +65,8 @@ for name, fields in _VERBS.items():
     check("A2 %s carries exactly its contract" % name,
           sch is not None and sorted((sch.get("properties") or {}).keys()) == sorted(fields),
           sorted((sch or {}).get("properties") or {}))
-check("A3 git.review requires the selection (`shas`)",
-      (REG.TOOL_SCHEMAS.get("git.review") or {}).get("required") == ["shas"])
+check("A3 git.review requires nothing at schema level (shas OR scope:working, enforced by the handler)",
+      (REG.TOOL_SCHEMAS.get("git.review") or {}).get("required") == [])
 check("A4 a bare `git` + action canonicalises",
       REG.canonical_name("git", {"action": "review"}) == "git.review")
 check("A5 a bare `git` with no action stays the raw runner",

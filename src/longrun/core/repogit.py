@@ -621,6 +621,172 @@ def _files_by_commit(repo, base, tip):
     return out
 
 
+def _rule_engine(added, files):
+    """The deterministic findings for a change (added lines + file list).
+
+    Shared by the commit review (`review`) and the WORKING-TREE review
+    (`review_working`): one rule set, one anatomy — a rule finding is plain data
+    (severity/path/line/message/snippet) the panel and an agent both read.
+    """
+    findings, seen = [], set()
+    for path, line, text in added:
+        for rid, sev, pat, msg in _RULES:
+            if not pat.search(text) or (rid, path, line) in seen:
+                continue
+            seen.add((rid, path, line))
+            findings.append({"id": "%s:%s:%d" % (rid, path, line), "rule": rid,
+                             "severity": sev, "path": path, "line": line,
+                             "message": msg, "snippet": text.strip()[:200]})
+    for f in files:
+        if f.get("status") != "D" and _SECRET_PATHS.search(f["path"]):
+            findings.append({"id": "secret-file:" + f["path"], "rule": "secret-file",
+                             "severity": "critical", "path": f["path"], "line": 0,
+                             "message": "a file that usually holds secrets was added "
+                                        "or changed", "snippet": f["path"]})
+    src = [f for f in files if not f.get("is_test") and not f["path"].startswith(".")]
+    if src and not any(f.get("is_test") for f in files):
+        findings.append({"id": "no-test-touch", "rule": "no-test-touch",
+                         "severity": "suggestion", "path": "", "line": 0,
+                         "message": "source changed but no test file was touched",
+                         "snippet": "%d source file(s)" % len(src)})
+    total_add = sum(f.get("add", 0) for f in files)
+    total_del = sum(f.get("del", 0) for f in files)
+    if len(files) > 40 or (total_add + total_del) > 1500:
+        findings.append({"id": "large-change", "rule": "large-change",
+                         "severity": "suggestion", "path": "", "line": 0,
+                         "message": "this is a large change — review it in focused "
+                                    "batches",
+                         "snippet": "%d files, +%d/−%d" % (len(files), total_add, total_del)})
+    rank = {"critical": 0, "warning": 1, "suggestion": 2}
+    findings.sort(key=lambda x: (rank.get(x["severity"], 9), x["path"], x["line"]))
+    return findings
+
+
+def _working_added(repo):
+    """`[(path, line, text)]` the UNCOMMITTED working tree ADDS (tracked + untracked)."""
+    out = []
+    r = _run(repo, ["-c", "core.quotepath=false", "diff", "HEAD", "--no-color", "-U0",
+                    "--no-renames"])
+    path, newno = "", 0
+    if r["ok"]:
+        for line in (r["out"] or "").splitlines():
+            if line.startswith("+++ "):
+                p = line[4:].strip()
+                path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
+                continue
+            if line.startswith("--- "):
+                continue
+            if line.startswith("@@"):
+                m = re.search(r"\+(\d+)", line)
+                newno = _int(m.group(1), 0) if m else 0
+                continue
+            if path and line.startswith("+") and not line.startswith("+++"):
+                out.append((path, newno, line[1:]))
+                newno += 1
+                if len(out) >= MAX_REVIEW_LINES:
+                    break
+    # Untracked files never appear in `diff HEAD`: every line is "added".
+    st = status(repo)
+    for row in (st.get("untracked") if st.get("ok") else None) or []:
+        p = row.get("path") or ""
+        if not p:
+            continue
+        try:
+            with open(os.path.join(repo, p), "r", encoding="utf-8", errors="replace") as fh:
+                for i, ln in enumerate(fh, 1):
+                    out.append((p, i, ln.rstrip("\n")))
+                    if len(out) >= MAX_REVIEW_LINES:
+                        return out
+        except OSError:
+            continue
+    return out
+
+
+def _working_files(repo):
+    """The uncommitted files (staged+unstaged+untracked+conflicted), deduped."""
+    st = status(repo)
+    if not st.get("ok"):
+        return []
+    files, by_path = [], {}
+    for key in ("staged", "unstaged", "untracked", "conflicted"):
+        for row in st.get(key) or []:
+            p = row.get("path") or ""
+            if not p:
+                continue
+            cur = by_path.get(p)
+            if cur:
+                cur["add"] = max(cur.get("add", 0), row.get("add", 0) or 0)
+                cur["del"] = max(cur.get("del", 0), row.get("del", 0) or 0)
+                continue
+            cur = {"path": p, "status": row.get("status") or "M",
+                   "add": row.get("add", 0) or 0, "del": row.get("del", 0) or 0}
+            by_path[p] = cur
+            files.append(cur)
+    # Untracked: count the lines as additions (never 0) so the summary is honest.
+    for row in st.get("untracked") or []:
+        p = row.get("path") or ""
+        f = by_path.get(p)
+        if f is not None and not f["add"]:
+            try:
+                with open(os.path.join(repo, p), "r", encoding="utf-8",
+                          errors="replace") as fh:
+                    f["add"] = sum(1 for _ in fh)
+            except OSError:
+                pass
+    for f in files:
+        f["is_test"] = bool(_TEST_HINT.search(f["path"]))
+    files.sort(key=lambda f: f["path"])
+    return files
+
+
+def review_working(repo):
+    """Review the UNCOMMITTED working changes exactly like a commit selection.
+
+    GitLens makes the working changes reviewable with the same checklist, findings
+    and Orient the commits get. This returns the SAME shape as `review()` with one
+    synthetic commit ("WIP" / "Uncommitted working changes") so the whole panel —
+    viewed marks, filter, review bar, Orient, Review Diff — works unchanged.
+    """
+    real = os.path.realpath(str(repo or ""))
+    if not real or not os.path.isdir(real) or not toplevel(real):
+        return {"ok": False, "error": "not a git repository"}
+    files = _working_files(real)
+    if not files:
+        return {"ok": True, "repo": real, "working": True, "linear": True,
+                "scope": {"base": "", "tip": "WORKING", "range": "working tree"},
+                "commits": [], "files": [], "findings": [], "checks": [],
+                "summary": {"critical": 0, "warning": 0, "suggestion": 0,
+                            "files": 0, "commits": 0, "add": 0, "del": 0}}
+    added = _working_added(real)
+    findings = _rule_engine(added, files)
+    by_finding_path = {}
+    for f in findings:
+        p = f.get("path") or ""
+        if p:
+            by_finding_path[p] = by_finding_path.get(p, 0) + 1
+    for f in files:
+        f["findings"] = by_finding_path.get(f["path"], 0)
+    hits = {}
+    for f in findings:
+        rid = f.get("rule") or ""
+        hits[rid] = hits.get(rid, 0) + 1
+    checks = [{"id": rid, "label": _RULE_LABELS.get(rid, rid), "hits": hits.get(rid, 0)}
+              for rid in _RULE_LABELS]
+    total_add = sum(f.get("add", 0) for f in files)
+    total_del = sum(f.get("del", 0) for f in files)
+    wip = {"sha": "", "short": "WIP", "ct": 0, "author": "",
+           "subject": "Uncommitted working changes", "body": "",
+           "files": files, "findings": sum(f.get("findings", 0) for f in files)}
+    return {"ok": True, "repo": real, "working": True, "linear": True,
+            "scope": {"base": "", "tip": "WORKING", "range": "working tree"},
+            "commits": [wip], "files": files, "findings": findings, "checks": checks,
+            "summary": {"critical": sum(1 for f in findings if f["severity"] == "critical"),
+                        "warning": sum(1 for f in findings if f["severity"] == "warning"),
+                        "suggestion": sum(1 for f in findings if f["severity"] == "suggestion"),
+                        "files": len(files), "commits": 1,
+                        "add": total_add, "del": total_del}}
+
+
 def review(repo, shas):
     """Review a commit SELECTION and answer findings (deterministic).
 
@@ -702,37 +868,7 @@ def review(repo, shas):
                     files.append(f)
     for f in files:
         f["is_test"] = bool(_TEST_HINT.search(f["path"]))
-    findings, seen = [], set()
-    for path, line, text in added:
-        for rid, sev, pat, msg in _RULES:
-            if not pat.search(text) or (rid, path, line) in seen:
-                continue
-            seen.add((rid, path, line))
-            findings.append({"id": "%s:%s:%d" % (rid, path, line), "rule": rid,
-                             "severity": sev, "path": path, "line": line,
-                             "message": msg, "snippet": text.strip()[:200]})
-    for f in files:
-        if f.get("status") != "D" and _SECRET_PATHS.search(f["path"]):
-            findings.append({"id": "secret-file:" + f["path"], "rule": "secret-file",
-                             "severity": "critical", "path": f["path"], "line": 0,
-                             "message": "a file that usually holds secrets was added "
-                                        "or changed", "snippet": f["path"]})
-    src = [f for f in files if not f["is_test"] and not f["path"].startswith(".")]
-    if src and not any(f["is_test"] for f in files):
-        findings.append({"id": "no-test-touch", "rule": "no-test-touch",
-                         "severity": "suggestion", "path": "", "line": 0,
-                         "message": "source changed but no test file was touched",
-                         "snippet": "%d source file(s)" % len(src)})
-    total_add = sum(f.get("add", 0) for f in files)
-    total_del = sum(f.get("del", 0) for f in files)
-    if len(files) > 40 or (total_add + total_del) > 1500:
-        findings.append({"id": "large-change", "rule": "large-change",
-                         "severity": "suggestion", "path": "", "line": 0,
-                         "message": "this is a large change — review it in focused "
-                                    "batches",
-                         "snippet": "%d files, +%d/−%d" % (len(files), total_add, total_del)})
-    rank = {"critical": 0, "warning": 1, "suggestion": 2}
-    findings.sort(key=lambda x: (rank.get(x["severity"], 9), x["path"], x["line"]))
+    findings = _rule_engine(added, files)
     # ── the GitLens checklist: a finding belongs to a FILE and each commit carries
     # its own file list, so the panel groups by commit and prints a count per file.
     # A path changed by several commits belongs to the NEWEST one (the review reads
@@ -924,7 +1060,7 @@ def _parse_ai_review(text):
     return overview, areas
 
 
-def review_ai(repo, shas, instructions=None, model=None, timeout=180):
+def review_ai(repo, shas, instructions=None, model=None, timeout=180, working=False):
     """Review a selection with the LLM reviewer, ON TOP of the rule engine.
 
     Runs `review()` first (free, instant, deterministic) and then one
@@ -938,14 +1074,16 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180):
     unparseable answer is retried ONCE with a stricter nudge — so neither an
     empty nor a transient formatting miss reads as "no AI findings".
     """
-    base = review(repo, shas)
+    base = review_working(repo) if working else review(repo, shas)
     if not base.get("ok"):
         return base
     real = base["repo"]
     scope = base.get("scope") or {}
     linear = bool(base.get("linear"))
     base_sha = (scope.get("base") or None) or None
-    if linear:
+    if working:
+        added = _working_added(real)
+    elif linear:
         added = _added_lines(real, base_sha, scope.get("tip"))
     else:
         added = _review_diff_union(real, base.get("commits"))
@@ -990,6 +1128,7 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180):
                                  x.get("line") or 0))
     return {"ok": True, "mode": "ai", "model": used, "overview": overview,
             "focus_areas": areas, "ai_error": ai_error, "repo": real, "linear": linear,
+            "working": bool(working),
             "scope": base.get("scope"), "commits": base.get("commits"),
             "files": base.get("files"), "findings": findings,
             # The rule checklist travels with the AI answer too: it ran first, so the
@@ -1092,15 +1231,16 @@ def _parse_ai_orient(text, paths):
     return overview, groups, [p for p in allowed if p not in seen]
 
 
-def review_orient(repo, shas, instructions=None, model=None, timeout=180):
+def review_orient(repo, shas, instructions=None, model=None, timeout=180, working=False):
     """GitLens' "Orient": ONE model call that turns the file list into a reading plan.
 
     Runs `review()` first (so the plan is built from the SAME commits, files and
     rule findings the checklist shows), then asks the `reviewer` role for an
     overview and 2-6 ordered groups. The plan is DATA: a model miss sets
     `ai_error` and leaves `groups` empty, while the review itself stays valid.
+    `working=True` plans the UNCOMMITTED working changes instead of a commit range.
     """
-    base = review(repo, shas)
+    base = review_working(repo) if working else review(repo, shas)
     if not base.get("ok"):
         return base
     files = base.get("files") or []

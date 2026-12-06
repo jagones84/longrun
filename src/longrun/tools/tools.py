@@ -1348,19 +1348,25 @@ def _git_structured(verb, args, run_id):
         raw = args.get("shas")
         shas = raw if isinstance(raw, list) else str(raw or "").split(",")
         shas = [str(s).strip() for s in shas if str(s).strip()]
-        if not shas:
+        # 2026-12-08: `scope="working"` reviews the UNCOMMITTED working changes (no
+        # shas needed); default "commits" reviews the selection range.
+        working = str(args.get("scope") or "").strip().lower() == "working"
+        if not working and not shas:
             return {"ok": False,
-                    "error": "review needs `shas` — the selection of commits from `git.log`"}
+                    "error": "review needs `shas` (commits) or `scope:\"working\"` "
+                             "(uncommitted changes)"}
         # `messages` = the operator's one-or-more review instructions (list); it is
         # kept alongside `instructions` so an agent can specialize the review too.
         instr = args.get("messages") if args.get("messages") is not None else args.get("instructions")
         mode = str(args.get("mode") or "review").strip().lower()
         if mode == "orient":
             return repogit.review_orient(root, shas, instructions=instr,
-                                         model=args.get("model"))
+                                         model=args.get("model"), working=working)
         if mode == "ai":
             return repogit.review_ai(root, shas, instructions=instr,
-                                     model=args.get("model"))
+                                     model=args.get("model"), working=working)
+        if working:
+            return repogit.review_working(root)
         return repogit.review(root, shas)
     return {"ok": False, "error": "unknown git action %r" % verb}
 

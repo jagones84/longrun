@@ -333,6 +333,9 @@ LEGACY_SCHEMAS = {
             "shas": {"type": "array", "items": {"type": "string"},
                      "description": "review: the SELECTION — commit shas from `log` "
                                     "(the range they span is reviewed)"},
+            "scope": {"type": "string", "enum": ["commits", "working"], "default": "commits",
+                      "description": "review: `commits` (default, uses `shas`) or `working` "
+                                     "(the UNCOMMITTED working changes — no shas needed)"},
             "mode": {"type": "string", "enum": ["review", "ai", "orient"], "default": "review",
                      "description": "review: deterministic findings (default), 'ai' adds a model "
                                     "overview, 'orient' returns an ordered reading plan"},
@@ -1507,7 +1510,7 @@ _SUBTOOL_FIELDS = {
 _SUBTOOL_REQUIRED = {
     # 2026-12-06: `git.run` keeps the legacy `args` contract; the structured reads
     # take no shell string, and `review` must name its SELECTION.
-    "git.run": ["args"], "git.review": ["shas"],
+    "git.run": ["args"], "git.review": [],
     "git.status": [], "git.log": [], "git.diff": [], "git.compare": [],
     "git.branches": [], "git.tags": [], "git.worktrees": [],
     # The evolve write verbs act on ONE named experiment / restore point.
