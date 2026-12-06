@@ -48,6 +48,23 @@ Every rule below is a judgement call, so each one says *what it is* and *why it 
   (*"measured 2026-11-10: the first call of each turn was 100% uncached"*), never an
   adjective.
 
+## One home — duplication is a defect
+
+- **Never a second copy — extend the one that exists.** Before writing a function, a class,
+  a route, a helper, a config default, a rule, a README section or a whole file, grep for what
+  already does it and **EXTEND it in place**, naming its `file:line` in the change. A second
+  copy is not a fallback: the two drift, and the next reader obeys whichever they met last.
+  This holds on EVERY surface — code (function, class), prose (a **section** of a file, a whole
+  **file**), rules and config (a default, an endpoint, a model list).
+- **Integrate, don't append.** When new material belongs beside an existing one, fold it INTO
+  that section/file instead of adding a parallel one. A new section that repeats the previous
+  one is exactly the defect this rule exists to stop.
+- **A pointer, never a copy.** One place carries the text; every other place leaves at most a
+  pointer to it. Promoting a rule into a broader layer MOVES it — the original is deleted in the
+  same change — it never clones it. Two copies of one rule are a bug.
+- **Why:** two truths mean every later change must be made twice, and the copy that is missed is
+  the bug. This is the single largest navigability tax the project pays.
+
 ## Behaviour at the boundary
 
 - **Fail open at the harness boundary; fail loud in the core.** An extension point
