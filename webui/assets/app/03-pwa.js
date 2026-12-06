@@ -1,0 +1,417 @@
+/* JAG-499: an installed PWA bakes the manifest's `start_url` token into its minted
+ * icon (JAG-390). Once the server token rotates, that icon writes its DEAD token back
+ * into localStorage on EVERY launch, so every /api call 401s and the panels render
+ * empty ("the app looks like an old version"). Never let a URL token destroy a working
+ * stored token: adopt it only when it authenticates, else fall back to the stored one,
+ * and drop both only when the server actually REJECTED them (an unreachable server
+ * decides nothing). */
+async function tokenState(t) {
+  if (!t) return "none";
+  // 2026-11-14: bounded — a phone that opened the installed PWA before its network
+  // (Tailscale/LAN) is up must not sit on a hanging probe before the app boots.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await fetch("/api/status", { headers: {"Authorization": "Bearer " + t}, signal: ctl.signal });
+    if (r.ok) return "ok";
+    return (r.status === 401 || r.status === 403) ? "rejected" : "unknown";
+  } catch (e) { return "unreachable"; }
+  finally { clearTimeout(timer); }
+}
+function stripTokenParam() {
+  try {
+    const u = new URL(location.href);
+    if (!u.searchParams.has("token")) return;
+    u.searchParams.delete("token");
+    history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
+  } catch (e) {}
+}
+async function ensureToken() {
+  let qt = null;
+  try {
+    const u = new URL(location.href);
+    qt = u.searchParams.get("token");
+    // JAG-296: deep-link from Orbit — `?session=<sid>&node=<nid>` opens the exact
+    // agent session and jumps to the exact task section (same tab). Stash the node;
+    // `loadHistory` applies it once the transcript is rebuilt.
+    const sq = u.searchParams.get("session");
+    if (sq) { sessionId = sq; localStorage.setItem("sf_session", sessionId); _forceExpandActive = true; }
+    window._deepNode = u.searchParams.get("node") || null;
+  } catch (e) {}
+  const stored = localStorage.getItem("sf_token") || TOKEN || "";
+  if (qt) {
+    const qstate = await tokenState(qt);
+    if (qstate === "ok") {
+      TOKEN = qt; localStorage.setItem("sf_token", qt); stripTokenParam(); return TOKEN;
+    }
+    const storedState = stored && stored !== qt ? await tokenState(stored) : qstate;
+    if (stored && stored !== qt && storedState === "ok") {
+      TOKEN = stored; stripTokenParam(); return TOKEN;
+    }
+    if (qstate === "rejected" && storedState === "rejected") {
+      TOKEN = ""; localStorage.removeItem("sf_token"); stripTokenParam();
+    } else {
+      if (qstate === "rejected") stripTokenParam();
+      TOKEN = stored && storedState !== "rejected" ? stored : qt;
+      return TOKEN;
+    }
+  }
+  if (TOKEN) {
+    // 2026-11-14 (operator, from mobile): a STORED token used to be trusted blindly.
+    // Once the server token rotated (or the PWA was installed with an old one) every
+    // /api call 401ed while the auth card sat in the sessions drawer — closed by
+    // default on a phone — so the app asked NOTHING and looked empty. Ask again —
+    // but never DESTROY the saved credential: a 401 can also come from the proxy in
+    // front of Longrun, and a cleared token turns a transient error into a lockout.
+    if (await tokenState(TOKEN) !== "rejected") return TOKEN;
+    const t = await askServerToken(TOKEN);
+    if (t) { TOKEN = t; localStorage.setItem("sf_token", TOKEN); }
+    return TOKEN;   // cancelled: keep the saved one; the auth card explains the state
+  }
+  const ok = await fetch("/api/status", { headers: authHeaders() }).then(r => r.ok).catch(() => false);
+  if (ok) { await firstRunSetup(); return TOKEN; }
+  TOKEN = (await askServerToken("")) || "";
+  if (TOKEN) localStorage.setItem("sf_token", TOKEN);
+  else localStorage.removeItem("sf_token");
+  return TOKEN;
+}
+/* The token ask on a browser with no working credential. It is the app's OWN modal
+ * (the 2026-11-07 rule: no native prompt()/confirm() — the operator reported those
+ * boxes, and on an installed mobile PWA they are easy to miss entirely). The typed
+ * token is probed before it is stored; a rejected one keeps the dialog open with the
+ * reason, an unreachable server keeps the token (the server state decides nothing).
+ * Cancelling returns null: the caller decides whether to keep what it already had. */
+async function askServerToken(previous) {
+  let value = String(previous || "");
+  let hint = "";
+  for (;;) {
+    const entered = await uiAsk({
+      title: "Connect to Longrun",
+      hint: hint || (value
+        ? "The saved token was rejected. Paste the active server token — LONGRUN_TOKEN in the server's .env."
+        : "Paste the Longrun server token — LONGRUN_TOKEN in the server's .env."),
+      placeholder: "server token", okLabel: "connect", secret: true, value
+    });
+    if (entered == null) return null;
+    const t = String(entered).trim();
+    if (!t) { hint = "The token cannot be empty. Paste the server token."; continue; }
+    const st = await tokenState(t);
+    if (st === "ok") return t;
+    if (st !== "rejected") return t;
+    value = t;
+    hint = "The server rejected that token. Paste the active server token.";
+  }
+}
+function _firstRunClose() {
+  const b = $("firstRunBackdrop"), d = $("firstRunSetup");
+  if (b) b.hidden = true;
+  if (d) d.hidden = true;
+}
+function _firstRunSkip() {
+  localStorage.setItem("sf_setup_skipped", "1");
+  _firstRunClose();
+}
+function _firstRunOpen() {
+  return new Promise(resolve => {
+    const b = $("firstRunBackdrop"), d = $("firstRunSetup");
+    const input = $("firstRunToken"), save = $("firstRunSave"), skip = $("firstRunSkip");
+    if (!b || !d || !input || !save || !skip) return resolve();
+    if (localStorage.getItem("sf_setup_skipped") === "1") return resolve();
+    b.hidden = false; d.hidden = false; input.focus();
+    const finish = () => { _firstRunClose(); resolve(); };
+    skip.onclick = () => { _firstRunSkip(); finish(); };
+    save.onclick = async () => {
+      const token = input.value.trim();
+      const msg = $("firstRunMsg");
+      if (!token) { if (msg) msg.textContent = "Choose a non-empty token."; return; }
+      save.disabled = true;
+      try {
+        const r = await fetch("/api/setup/token", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({token})
+        });
+        const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || "cannot save token");
+        TOKEN = token;
+        localStorage.setItem("sf_token", token);
+        localStorage.removeItem("sf_setup_skipped");
+        finish();
+      } catch (e) {
+        if (msg) msg.textContent = String(e.message || e);
+        save.disabled = false;
+      }
+    };
+    input.onkeydown = e => {
+      if (e.key === "Enter") { e.preventDefault(); save.click(); }
+    };
+  });
+}
+async function firstRunSetup() {
+  if (TOKEN || localStorage.getItem("sf_setup_skipped") === "1") return;
+  try {
+    const r = await fetch("/api/setup/status");
+    const d = await r.json();
+    if (r.ok && d.first_run) await _firstRunOpen();
+  } catch (e) {}
+}
+function authQS() { return TOKEN ? "token=" + encodeURIComponent(TOKEN) : ""; }
+function authHeaders() { return TOKEN ? {"Authorization": "Bearer " + TOKEN} : {}; }
+
+/* JAG-390: make the WebUI installable as an app. The manifest is injected (not a
+ * static <link>) so its `start_url` can carry the SAME token this tab was opened
+ * with — the installed icon then opens an AUTHENTICATED shell, and the HTML route
+ * stays token-gated (no security change). The service worker is public. */
+/* 2026-11-24: the worker's cache NAME is injected by the server from the served
+ * build, so a shell change retires an installed app's "/" copy with no hand-bump.
+ * The page adds the two halves a worker cannot do alone:
+ *   1. adopt a new worker on resume instead of waiting for the browser's next
+ *      navigation/24 h check, and reload ONCE when it takes over;
+ *   2. recover from a launch that raced the tailnet and painted the CACHED shell:
+ *      probe a tiny public URL until the server answers, then reload once.
+ *      Measured on the phone: the old shell stayed on screen after the network
+ *      was already back, which is the "not working PWA" the operator kept seeing. */
+function _shellAlive() {
+  return fetch("/sw.js", { cache: "no-store" }).then((r) => !!r && r.ok, () => false);
+}
+function _shellRecover(n) {
+  let last = 0;
+  try { last = +sessionStorage.getItem("lr_shell_reload_ts") || 0; } catch (_) {}
+  if (Date.now() - last < 30000 || n > 60) return;   // bounded, at most one reload / 30 s
+  setTimeout(function () {
+    _shellAlive().then(function (ok) {
+      if (!ok) return _shellRecover(n + 1);
+      try { sessionStorage.setItem("lr_shell_reload_ts", String(Date.now())); } catch (_) {}
+      location.reload();
+    });
+  }, 5000);
+}
+function setupPWA() {
+  try {
+    let l = document.querySelector('link[rel="manifest"]');
+    if (!l) { l = document.createElement("link"); l.rel = "manifest"; document.head.appendChild(l); }
+    l.href = "/manifest.webmanifest" + (TOKEN ? ("?token=" + encodeURIComponent(TOKEN)) : "");
+  } catch (e) {}
+  try {
+    if ("serviceWorker" in navigator) {
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(function (reg) {
+        let last = 0;
+        const update = function () {
+          if (Date.now() - last < 30000) return;
+          last = Date.now();
+          reg.update().catch(function () {});
+        };
+        addEventListener("online", update);
+        document.addEventListener("visibilitychange", function () { if (!document.hidden) update(); });
+        update();
+      }).catch(function () {});
+      let adopted = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        // A FIRST install has nothing stale to replace; a takeover does.
+        if (!hadController || adopted) return;
+        adopted = true;
+        location.reload();
+      });
+    }
+  } catch (e) {}
+  // A cached launch is a launch whose network fetch failed: keep probing.
+  _shellAlive().then(function (ok) { if (!ok) _shellRecover(1); });
+}
+
+/* JAG-116: never yank the reader to the bottom mid-stream — auto-scroll only when
+   already at the bottom; a floating arrow returns there on demand. */
+let _stick = true;
+function _nearBottom() { const l = $("log"); return !l || (l.scrollHeight - l.scrollTop - l.clientHeight) < 48; }
+function updateJump() {
+  const b = $("jumpBtn"), l = $("log"); if (!b || !l) return;
+  // 2026-11-01: anchor the control ABOVE the conversation, not at a constant `bottom`.
+  // `bottom:96px` on a phone landed inside the composer and on top of send/stop
+  // (measured 390x844: button y 714..748 inside composer y 655..761, send 287..321) —
+  // exactly what the operator saw. The log's own bottom edge is the only reference that
+  // follows the composer as it grows (attachments, queue, slash menu).
+  const chat = $("chat");
+  if (chat) {
+    const gap = chat.getBoundingClientRect().bottom - l.getBoundingClientRect().bottom;
+    b.style.bottom = Math.round((gap > 0 ? gap : 0) + 14) + "px";
+  }
+  b.hidden = !(l.scrollHeight - l.clientHeight > 80 && !_nearBottom());
+  _dotRailCur();
+}
+function scroll() {
+  const l = $("log");
+  if (l && _stick && _historyReplaySession !== sessionId) l.scrollTop = l.scrollHeight;
+  updateJump();
+}
+function _jumpLogToBottom() {
+  const log = $("log"); if (!log) return;
+  const behavior = log.style.scrollBehavior;
+  log.style.scrollBehavior = "auto";
+  log.scrollTop = log.scrollHeight;
+  requestAnimationFrame(() => { log.style.scrollBehavior = behavior; updateJump(); });
+}
+/* JAG-267/JAG-459: only operator-authored prompts get dots. Messages assigned by
+ * another agent are displayed as delegated user turns, but are not user prompts. */
+function _userMsgs() {
+  const log = $("log");
+  return log ? [...log.querySelectorAll(".msg.user:not(.deleg)")] : [];
+}
+function buildDotRail() {
+  const rail = $("dotrail"); if (!rail) return;
+  const msgs = _userMsgs();
+  rail.innerHTML = "";
+  rail.hidden = msgs.length < 2;
+  updateJump();   // v880: a re-render is also a reason to re-measure the arrow
+  _scheduleJump();   // v883: the DOM changed — re-measure once this frame paints
+  msgs.forEach((m, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const el = m.querySelector(".bubble");
+    const txt = ((el && el.textContent) || "").replace(/\s+/g, " ").trim();
+    b.title = "you: " + txt.slice(0, 70) + (txt.length > 70 ? "…" : "");
+    b.setAttribute("aria-label", "jump to your message " + (i + 1) + " of " + msgs.length);
+    b.onclick = () => {
+      _stick = false;
+      const log = $("log");
+      // JAG-463: a bookmark can live INSIDE a collapsed Free.* / todo section. Open
+      // every ancestor <details> first, then align — otherwise the alignment measures
+      // a hidden box and the chat does not reach the user message at all.
+      let _p = m.parentElement, _opened = false;
+      while (_p && _p !== log) {
+        if (_p.tagName === "DETAILS" && !_p.open) { _p.open = true; _opened = true; }
+        _p = _p.parentElement;
+      }
+      if (log) {
+        if (_opened) requestAnimationFrame(() => _alignChatNodeTop(log, m));
+        else _alignChatNodeTop(log, m);
+      }
+      m.classList.add("dotflash");
+      setTimeout(() => m.classList.remove("dotflash"), 900);
+    };
+    rail.appendChild(b);
+  });
+  _dotRailCur();
+}
+function _dotRailCur() {
+  const rail = $("dotrail"); if (!rail || rail.hidden) return;
+  const msgs = _userMsgs(), l = $("log");
+  if (!msgs.length || !l) return;
+  const top = l.getBoundingClientRect().top + 40;
+  let idx = 0;
+  msgs.forEach((m, i) => { if (m.getBoundingClientRect().top <= top) idx = i; });
+  [...rail.children].forEach((b, i) => b.classList.toggle("cur", i === idx));
+}
+/* JAG-295-fix: this per-button copy is `copyBtn`, NOT `copyText`. A second
+   `function copyText(text)` is declared later in this same script scope; due to
+   hoisting it shadowed this one, so every `copyText(btn, text)` call copied the
+   button element itself ("[object HTMLButtonElement]"). Distinct names. */
+function copyBtn(btn, text) {
+  const done = () => { btn.textContent = "✓"; setTimeout(() => btn.textContent = "⧉", 1200); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else { fallbackCopy(text, done); }
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement("textarea"); ta.value = text;
+  ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); } catch {}
+  document.body.removeChild(ta); done && done();
+}
+/* A folder path in the Rules panel: COPY it. The editor tree is rooted at the
+   session workspace, so a folder outside it (e.g. `~/.longrun/config`) could never
+   be revealed — the click did nothing. The text stays visible, the toast confirms. */
+function copyRulesPath(path) {
+  if (!path) return;
+  const done = () => toast("folder path copied");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(path).then(done).catch(() => fallbackCopy(path, done));
+  } else { fallbackCopy(path, done); }
+}
+/* ROUND 177 (operator): *"gli orari … elimina tutto. la data va messa sulla sinistra e
+   solo degli user messages e risposte dell'agente, non delle fasi intermedie"*. ONE
+   date-only stamp, from the server ts, at the LEFT of a message header; the tool and
+   thought rows carry no time at all (`_tsSpan` printed MM-DD HH:MM:SS on every row). */
+function _dateSpan(ts) {
+  if (typeof ts !== "number" || !isFinite(ts)) return "";
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2, "0");
+  const day = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  return '<span class="mts" title="' + esc(d.toString()) + '">' + day + "</span>";
+}
+/* A live answer is created BEFORE its ts exists (`ensureAnswer`), so the stamp is
+   applied when the server finalizes the turn. No-op when it is already there. */
+function _stampWho(el, ts) {
+  const h = el && el.querySelector && el.querySelector(":scope > .who");
+  if (!h || h.querySelector(".mts")) return;
+  const s = _dateSpan(ts); if (s) h.insertAdjacentHTML("afterbegin", s);
+}
+/* 2026-11-22 (operator): *"perché devi continuamente scrivere A54 · LONGRUN? a cosa serve?
+   rimuovi quella cosa"* — TRAE stamps nothing above an answer. The assistant header is
+   GONE: an answer is just its text. A user turn keeps its "YOU" label (it is how the prompt
+   is told apart), and a DELEGATED turn keeps its sender + subjob attribution (a worker must
+   never look like the operator asked it directly). The per-message copy button survives,
+   revealed on hover, so the new line costs no vertical space when nobody is looking. */
+function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
+  const d = document.createElement("div");
+  d.className = "msg " + (role === "user" ? "user" : "ai") + (sender ? " deleg" : "");
+  // v1.6.3 (JAG-55): per-message copy button — the transcript is selectable too,
+  // but this one-tap copy is what works reliably from a phone.
+  // JAG-322: a DELEGATED turn is attributed to the sending agent + subjob id
+  // ("A8 (Master) · J6.1") instead of "YOU" — a worker must never look like the
+  // operator asked it directly.
+  const _label = sender ? (sender + (subjob ? " · " + subjob : ""))
+                        : (role === "user" ? "YOU" : "");
+  d.innerHTML = `<div class="who${_label ? "" : " who-bare"}">` +
+    _dateSpan(ts) +
+    (_label ? '<span class="who-lbl">' + esc(_label) + "</span>" : "") +
+    `<button class="copy" title="copy message">⧉</button></div><div class="bubble"></div>`;
+  // 2026-11-16: ↻ re-runs THIS request. It sends the model-facing text (the stored
+  // raw, attachments included) and keeps the clean text as the bubble, so a retry
+  // never dumps the attachment preamble into the chat. Only a REAL request gets
+  // the button: a UI notice ("copy failed") is not re-runnable.
+  if (role === "user" && rawText != null) {
+    const rb = document.createElement("button");
+    rb.type = "button"; rb.className = "retry"; rb.textContent = "\u21bb";
+    rb.title = "re-run this request";
+    rb.onclick = (ev) => { ev.stopPropagation(); _retryTurn(rawText, text); };
+    const _wh = d.querySelector(".who");
+    if (_wh) _wh.insertBefore(rb, _wh.querySelector(".copy"));
+  }
+  const b = d.querySelector(".bubble");
+  if (role === "user") { b.textContent = text; }
+  else { b.dataset.raw = (text == null ? "" : String(text)); renderAnswerBubble(b); }
+  // 2026-12-05: `dataset.raw` is the bubble's SOURCE OF TRUTH and may carry the
+  // opt-in marker (`_carryPreviewRequest` puts it back on a stored reply, and the
+  // renderer strips it only from the BODY). The copy button is for the operator, so
+  // it copies what the operator can see: the marker comes off here, never on screen,
+  // never in the clipboard.
+  d.querySelector(".copy").onclick = () => copyBtn(d.querySelector(".copy"), (b.dataset.raw != null ? b.dataset.raw : b.textContent).replace(PREVIEW_MARK_G, ""));
+  // JAG-465: a DELEGATED turn carries the dispatcher's session id — offer a link
+  // back to the exact dispatch card in the sender's chat, so the two chats are
+  // navigable in both directions instead of being two disconnected transcripts.
+  if (sender && senderSession) _whoLink(d, senderSession);
+  // JAG-166/JAG-431g: user turns start a NEW free thread group (top-level when a
+  // task group is active); harness/agent output nests under the active todo node.
+  // 2026-11-11: a user turn is a BOUNDARY — it closes the task scope too, so the
+  // next event of the previous step cannot move that section BELOW the operator's
+  // own message (which buried it mid-transcript: "my message is not in the chat").
+  if (role === "user") {
+    _activeNodeId = null; _activeScope = null;
+    _freeClose(); _freeAppend(d, chapter);
+    // 2026-11-16: a new turn header starts at a real request, not at a UI notice
+    // (`rawText` is only set by the send path and by the history replay).
+    if (rawText != null) _turnStart(d);
+    buildDotRail();
+  } else { _logAppend(d, chapter); }
+  _chatSearchScheduleRefresh();
+  scroll(); return d;
+}
+function _retryTurn(raw, display) {
+  const txt = String(raw == null ? "" : raw).trim();
+  if (!txt) return;
+  if (sessionId && runningSessions[sessionId]) {
+    toast("this turn is still running — stop it before retrying", "warn");
+    return;
+  }
+  send(txt, String(display == null ? txt : display));
+}

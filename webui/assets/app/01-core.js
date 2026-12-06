@@ -1,0 +1,104 @@
+const $ = id => document.getElementById(id);
+/* 2026-12-02: ONE drawn-icon vocabulary — the fix v766 named ("an icon is not an
+   emoji", craft-floor). Every icon inherits currentColor and matches the tabbar's
+   24x24 / 1.8-stroke set, so the palette, the composer menus, the doc cards and the
+   chips stop painting colour emoji that ignore the theme. The `/` catalogue icons
+   arrive from the SERVER (src/longrun/core/slash.py) as legacy emoji, so `iconHTML()`
+   normalises BOTH a name and a known emoji to the SAME svg — one control point, no
+   second truth. Any other value is escaped as text, so a text glyph still works. */
+const UI_ICON = {
+  map: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.1 5.55a2 2 0 0 0 1.8 0l3.6-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.55 2.27a2 2 0 0 1-1.8 0l-4.2-2.1a2 2 0 0 0-1.8 0l-3.66 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9l4.56-2.27a2 2 0 0 1 1.79 0z"/><path d="M15 5.76v15"/><path d="M9 3.24v15"/></svg>',
+  ruler: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>',
+  box: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+  puzzle: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.44 7.85c-.05.32.06.65.29.88l1.57 1.57c.47.47.7 1.08.7 1.7s-.23 1.23-.7 1.7l-1.61 1.61a.98.98 0 0 1-.84.28c-.47-.07-.8-.48-.97-.93a2.5 2.5 0 1 0-3.21 3.21c.45.17.86.5.93.97a.98.98 0 0 1-.28.84l-1.61 1.61a2.4 2.4 0 0 1-1.7.71 2.4 2.4 0 0 1-1.7-.71l-1.57-1.57a1.03 1.03 0 0 0-.88-.29c-.49.07-.84.5-1.02.97a2.5 2.5 0 1 1-3.24-3.24c.46-.18.9-.53.97-1.02a1.03 1.03 0 0 0-.29-.88l-1.57-1.57A2.4 2.4 0 0 1 2 12c0-.62.24-1.23.71-1.7L4.23 8.77c.24-.24.58-.35.92-.3.51.08.88.53 1.07 1.01a2.5 2.5 0 1 0 3.26-3.26c-.48-.2-.93-.56-1.01-1.07-.05-.34.06-.68.3-.92l1.53-1.53A2.4 2.4 0 0 1 12 2c.62 0 1.23.24 1.7.71l1.57 1.57c.23.23.56.34.88.29.49-.07.84-.5 1.02-.97a2.5 2.5 0 1 1 3.24 3.24c-.46.18-.9.53-.97 1.02Z"/></svg>',
+  plug: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.1l2 2h7.9A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5Z"/></svg>',
+  file: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg>',
+  up: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
+};
+/* the legacy chrome emoji -> name (written as \u escapes so the file itself stays
+   free of astral characters — the v766 ratchet counts them in this file). */
+const _ICON_EMOJI = {
+  "\uD83D\uDDFA": "map", "\uD83D\uDCD0": "ruler",
+  "\uD83E\uDDF1": "box", "\uD83E\uDDE9": "puzzle", "\uD83D\uDD0C": "plug",
+  "\uD83D\uDCC1": "folder", "\uD83D\uDCC4": "file",
+};
+function uiIcon(name) { return UI_ICON[name] || ""; }
+/* v1481: the static markup cannot call uiIcon at parse time, so the two trigger
+   buttons that used to paint a colour emoji are redrawn with the same folder
+   glyph the browsers' rows use. */
+if ($("nsBrowse")) $("nsBrowse").innerHTML = uiIcon("folder");
+/* 2026-12-02 (operator: "why slash commands in the chat cause this horrible noise …
+   it's skill loading all the text noise or what else?"): a caller may hand over the
+   DRAWN icon itself (`uiIcon("map")`) instead of its name — the `/` table does. The
+   old `esc()` painted the whole `<svg …>` source into the menu, so typing `/` filled
+   the popover with markup. Only OUR OWN literals pass through: an unknown `<svg …>`
+   (a plugin manifest) is still escaped as text. */
+const _ICON_SVG = Object.keys(UI_ICON).map(k => UI_ICON[k]);
+function iconHTML(v) {
+  v = (v == null ? "" : String(v));
+  if (_ICON_SVG.indexOf(v) >= 0) return v;
+  const name = UI_ICON[v] ? v : _ICON_EMOJI[v];
+  return name ? UI_ICON[name] : esc(v);
+}
+/* JAG-229: numeric settings inputs must never silently become 0/NaN when the
+   user clears a field or types junk. `+""` is 0 and `+"abc"` is NaN, which the
+   backend stores verbatim (NaN -> JSON null). Always coerce with a fallback. */
+function numField(id, fallback) {
+  const el = $(id);
+  if (!el) return fallback;
+  const v = parseFloat(el.value);
+  return Number.isFinite(v) ? v : fallback;
+}
+let sessionId = localStorage.getItem("sf_session") || null;
+let TOKEN = localStorage.getItem("sf_token");
+let curThink = null, curAns = null, feedSince = 0;
+/* JAG-287: human ids. AX = the AGENT — every session is a full-harness agent —
+   and AX.nY is its todo Y (Y = the numeric part of the node id). The letter J is
+   reserved for JOBS and T for TEAMS; todos use `n` so neither collides. */
+let curJob = null;
+function _todoid(node) {
+  const y = String((node && node.id) || "").replace(/\D+/g, "");
+  // v604/EV-30: the label owner resolves against the roster (single source of
+  // truth). Every session IS an agent, so the prefix is always its A<n> id; the
+  // old plain-session fallback (J180.n87) is gone with the session sequence.
+  const own = (_agents && sessionId && _agents[sessionId] && _agents[sessionId].id) || null;
+  return (own || (curJob ? "A" + curJob : "A?")) + (y ? ".n" + y : "");
+}
+/* JAG-299: the JOB (JN) a step was created for, when a job scoped it. Lets the
+   coordinator's list tell J2's steps apart from J3's instead of one blend. */
+function _nodeJob(n) { return (n && n.jid) ? ("J" + String(n.jid).replace(/^J/i, "")) : ""; }
+function _nodeSub(n) { return (n && n.subjob) ? String(n.subjob) : ""; }
+/* v610: full store id for a job or subjob chip (J17 / J17.4) — the registry is
+   keyed with the J, so a stripped id looks up nothing. */
+function _fullJ(id) {
+  const s = String(id == null ? "" : id).trim();
+  if (/^\d+(\.\d+)*$/.test(s)) return "J" + s;
+  const m = s.match(/^[jJ](\d+(\.\d+)*)$/);
+  return m ? "J" + m[1] : s;
+}
+/* v906 (operator: "in chat session anche no vedo collegamenti e indicazioni di
+   jobs/subjobs, li vedo invece nel RH panel"): the ids a step belongs to are the
+   SAME object in every list that shows it — the Sessions rail and the chat card.
+   ONE builder, so `A88.n2 · J30 · J30.3` can never appear in one and be missing
+   in the other. Job and subjob are different entities: the job chip opens the
+   job, the subjob chip opens the parent focused on that subjob's row. */
+function _nodeIds(n) {
+  const chip = (id, colour, what) =>
+    `<span class="jt jt-job" data-job="${_attr(_fullJ(id))}" style="color:${colour};font-size:10px;cursor:pointer;text-decoration:underline dotted" title="${_attr(what)}">${esc(id)}</span>`;
+  return `<span class="tcid" title="node id ${_attr(n.id)}">${esc(_todoid(n))}</span>`
+    + (n.jid ? chip(_nodeJob(n), "var(--acc2)",
+                    "job " + _nodeJob(n) + " — click for job text + open in Control Jobs") : "")
+    + (n.subjob ? chip(_nodeSub(n), "var(--info)",
+                       "subjob " + _nodeSub(n) + " (embodies this todo) — click for its row + open in Control Jobs") : "");
+}
+/* ONE click wiring for the chips, whatever list they were rendered into: the row
+   click still shows the todo, the chip click shows the job (stopPropagation so the
+   two never fight — inside a <summary> the chip click must not toggle the group). */
+function _wireJobChips(box, n) {
+  if (!box) return;
+  box.querySelectorAll(".jt-job").forEach(j => {
+    j.onclick = (e) => { e.stopPropagation(); if (j.dataset.job) _showJobDetail(j.dataset.job, n); };
+  });
+}

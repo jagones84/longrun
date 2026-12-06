@@ -1,0 +1,1243 @@
+/* JAG-168: a chat turn belongs to ONE session. `turnSSE` maps each session to
+   its live EventSource and `runningSessions` marks the busy ones, so switching
+   to another session never aborts a turn nor paints its output into the wrong
+   log — every session runs independently in parallel. */
+let turnSSE = {};                // sessionId -> EventSource of a running chat turn
+let _streamedDone = {};          // JAG-500: sessionId -> true once THIS tab streamed its turn to the end
+let runningSessions = {};        // sessionId -> true while its chat turn streams
+/* 2026-12-05: the epoch of the last RUNNING event per session — the same guard
+   v878 gave the `naming` marker. `loadSessions` reconciles `running` from the
+   server list, and a list REQUESTED before a `chat.run` can resolve AFTERSIDE it:
+   its `running:false` then erased the marker the event had just painted. A turn
+   THIS tab streams survived (turnSSE guards it), but a FOREIGN turn (telegram, a
+   job, a teammate) has no such guard — so its row stayed idle for the WHOLE turn
+   (operator: "session running … no animation and not identified as running").
+   The epoch tells a stale list from a real "no longer running". */
+let _runningEpoch = 0;
+let _runningSeen = Object.create(null);
+/* v863: sessionId -> true while a BACKGROUND model job (the label naming) runs for
+   it.
+   The rail used to show nothing until `threads.named`, so a chat that was naming
+   looked idle and two of them could not be told apart. Per SESSION on purpose: the
+   status of a chat must follow that chat, never "something is running somewhere". */
+let namingSessions = Object.create(null);
+/* v878: the epoch of the last naming EVENT per session, so `loadSessions` can
+   tell a stale list (requested before the event) from a real "no longer naming".
+   Without it a render would erase the marker a start event had just painted. */
+let _namingEpoch = 0;
+let _namingSeen = Object.create(null);
+function setNaming(sid, on) {
+  if (!sid) return;
+  if (on) namingSessions[sid] = true; else delete namingSessions[sid];
+  _namingSeen[sid] = ++_namingEpoch;   // the epoch decides which render wins
+  document.querySelectorAll('.sess[data-sid="' + sid + '"]').forEach(
+    row => row.classList.toggle("naming", !!on));
+  _namingBtn(sid, !!on);
+}
+/* v878: the 🏷 control's in-flight look. It is a class on the SAME button — the
+   SVG keeps its place and spins — so a finished run leaves the rail exactly as it
+   was. Only the OPEN chat owns the control (another chat's run is its row's
+   business, like every other per-session marker). */
+function _namingBtn(sid, on) {
+  const b = document.querySelector('[data-call="nameThreads"]');
+  if (!b) return;
+  if (sid && sessionId && sid !== sessionId) return;
+  b.classList.toggle("is-busy", !!on);
+  if (on) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy");
+}
+/* JAG-479: reading state is genuinely the CLIENT's (the server cannot know which
+   browser looked at a chat), so it lives in localStorage and is pruned against the
+   real session list on every refresh — a deleted session never leaves a ghost row. */
+const UNREAD_KEY = "sf_unread";
+function _loadUnread() {
+  try { const v = JSON.parse(localStorage.getItem(UNREAD_KEY) || "{}");
+    return (v && typeof v === "object" && !Array.isArray(v)) ? v : {}; }
+  catch (e) { return {}; }
+}
+function _saveUnread() { try { localStorage.setItem(UNREAD_KEY, JSON.stringify(doneSessions)); } catch (e) {} }
+let doneSessions = _loadUnread();  // JAG-218/479: finished while you were on another
+                                  // session — PERSISTED, so the bell + the runs
+                                  // panel survive a reload until the session is opened
+function setRunning(sid, on) {
+  if (!sid) return;
+  if (on) { runningSessions[sid] = true; clearDone(sid); }
+  else { delete runningSessions[sid]; compactBarClear(sid); }
+  // 2026-12-05: a LIVE signal always beats a session list that may have left the
+  // server BEFORE it (see `_runningSeen`); `loadSessions` reads this epoch.
+  _runningSeen[sid] = ++_runningEpoch;
+  // JAG-414: update every row of this session (v652 draws it once, but the
+  // selector stays so a future grouping change cannot leave a stale copy).
+  document.querySelectorAll('.sess[data-sid="' + sid + '"]').forEach(
+    row => row.classList.toggle("running", !!on));
+  // JAG-465: the Plan panel marks the step of a LIVE turn (animated); re-render so
+  // the marker appears/disappears the moment the turn starts or ends.
+  if (sid === sessionId) { try { renderGraph(); } catch (e) {} }
+  renderRuns();       // JAG-479: the rail's running COUNT follows the real signal
+  refreshSendBtn();   // JAG-424: the send button becomes STOP while the ACTIVE turn runs
+}
+/* 2026-12-05 (operator): *"the webui … not identified as running [while a foreign
+   session runs]"*. The rail must not depend on ONE broadcast: `chat.run`/`chat.done`
+   can be missed (a feed gap, a backgrounded tab, a PWA resume, a restart) and then
+   the row showed idle for the whole turn. `/api/chat/live` is the server's own
+   in-memory registry (`_ACTIVE_CHAT`) — the same truth `/api/sessions` reports — so
+   reconcile against it while the tab is VISIBLE (a hidden tab is throttled anyway,
+   and re-reads on becoming visible). One cheap request; never invents a run and
+   never clears a turn this tab is itself streaming. */
+async function reconcileRunning() {
+  if (document.hidden) return;
+  let active;
+  try { active = ((await api("GET", "/api/chat/live")) || {}).active || []; }
+  catch (e) { return; }
+  const live = new Set(active);
+  live.forEach(sid => { if (!runningSessions[sid]) setRunning(sid, true); });
+  Object.keys(runningSessions).forEach(sid => {
+    if (!live.has(sid) && !turnSSE[sid]) setRunning(sid, false);
+  });
+}
+/* JAG-424 / v702 / EV-42: ONE composer button. Normally ↑ = send. While the ACTIVE
+   session runs a turn it still SENDS when the box holds text (the queue/steer picker
+   decides what happens to it) and becomes the red ■ when the box is empty. There is
+   no second stop control: with a draft typed, Esc (caret in the composer) stops the
+   turn — the operator saw the old left chip as a duplicate button. */
+/* 2026-11-08 (operator): "during compactions the webui chat session shall show that
+   the compaction is in progress running. sync with real compaction running".
+   ONE wait is drawn, and only while the server really is compacting: a manual
+   /api/context/compact request in flight, or a turn that starts OVER the auto-compact
+   threshold — `over_threshold` from /api/context is the same condition
+   `prepare_session_for_turn` uses. The provider call starting (`chat.phase`) and the
+   first token (`chat.delta`), plus the compaction events, all close it. */
+let _cbSince = 0, _cbTimer = null, _ctxOver = false;
+function _cbPaint() {
+  const el = $("compactBar"); if (!el || el.hidden) return;
+  const s = Math.max(0, Math.round((Date.now() - _cbSince) / 1000));
+  const txt = s < 60 ? (s + "s") : (Math.floor(s / 60) + "m" + (s % 60) + "s");
+  const e = el.querySelector(".cb-el"); if (e) e.textContent = txt;
+}
+/* v1457 (IR-9): the SAME status bar (`#compactBar`, role=status + aria-live) carries
+   every transient turn state, not only compaction — a cold-model LOAD is a bounded
+   wait with the same anatomy (animated dot + label + elapsed). One bar, one painter,
+   so the two states can never drift into two different lookalikes. */
+function _statusBarShow(why) {
+  const el = $("compactBar"); if (!el) return;
+  _cbSince = Date.now();
+  el.hidden = false;
+  el.innerHTML = '<span class="cb-dot"></span><span>' + esc(why || "")
+    + '</span><span class="cb-el"></span>';
+  _cbPaint();
+  if (!_cbTimer) _cbTimer = setInterval(_cbPaint, 1000);
+}
+function compactBarShow(sid, why) {
+  if (sid && sid !== sessionId) return;   // another session's status is not on screen
+  _statusBarShow(why || "compacting context");
+}
+function compactBarClear(sid) {
+  if (sid && sid !== sessionId) return;
+  const el = $("compactBar"); if (el) { el.hidden = true; el.innerHTML = ""; }
+  if (_cbTimer) { clearInterval(_cbTimer); _cbTimer = null; }
+  _cbSince = 0;
+}
+function composerBusy() { return !!(sessionId && runningSessions[sessionId]); }
+function composerDraft() {
+  const el = $("inp");
+  return el ? String(el.value || "").trim() : "";
+}
+function sendOrStop() { if (composerBusy() && !composerDraft()) stopRun(); else send(); }
+function refreshSendBtn() {
+  const b = $("sendBtn"); if (!b) return;
+  const busy = composerBusy();
+  const draftText = composerDraft();
+  const draft = !!draftText;
+  b.disabled = _attachmentPending(sessionId) && !busy;
+  // JAG-463: while a turn runs a green dot shows when the composer queue is
+  // non-empty (something waits to be sent).
+  const qn = sessionId ? _q(sessionId).length : 0;
+  b.classList.toggle("stop", busy && !draft);
+  b.classList.toggle("hasqueue", qn > 0);
+  b.textContent = (busy && !draft) ? "■" : "↑";
+  const mode = (localStorage.getItem("sf_qmode") || "queue");
+  // 2026-11-21 (operator asked): what does a COMMAND do while a turn runs? A `/…`
+  // is never STEERED (a running turn resolves no leading `/` — the send path always
+  // queues it for the next turn), so the steer wording would lie. A pure UI command
+  // (`/status`) has already RUN by now and is not in the box.
+  const isCmd = draftText.startsWith("/");
+  b.title = busy
+    ? (draft
+        ? (isCmd
+            ? "this command waits for the next turn — a /command is never steered into a running turn (Enter) · Esc stops the turn"
+            : (mode === "steer"
+                ? "steer this prompt into the running turn (Enter) · Esc stops the turn"
+                : "queue this prompt — sent when the turn ends (Enter) · Esc stops the turn"))
+        : ("stop agent / chat (■) · "
+           + (qn ? qn + " queued — Enter adds another" : "type to queue or steer")))
+    : "send (Enter — Shift+Enter for a newline)";
+  b.setAttribute("aria-label", (busy && !draft) ? "stop" : "send");
+}
+/* JAG-218: a turn that finished while you were NOT looking at that session gets
+   a bell marker on its rail row + a toast, so a background job that completes is
+   never missed. Cleared as soon as you open that session. */
+function markDone(sid) {
+  if (!sid) return;
+  doneSessions[sid] = true;
+  document.querySelectorAll('.sess[data-sid="' + sid + '"]').forEach(
+    row => row.classList.add("done"));
+  _saveUnread();   // JAG-479: the "unread" set outlives this page load
+  renderRuns();
+  showDoneToast(sid);
+}
+function clearDone(sid) {
+  if (!sid) return;
+  delete doneSessions[sid];
+  document.querySelectorAll('.sess[data-sid="' + sid + '"]').forEach(
+    row => row.classList.remove("done"));
+  _saveUnread();   // JAG-479
+  updateDoneTitle();
+  renderRuns();
+}
+function updateDoneTitle() {
+  const n = Object.keys(doneSessions).length;
+  const base = "Longrun";
+  document.title = n ? "(" + n + ") 🔔 " + base : base;
+}
+function showDoneToast(sid) {
+  const row = document.querySelector('.sess[data-sid="' + sid + '"] .t');
+  const name = row ? row.textContent : sid;
+  let t = document.getElementById("doneToast");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "doneToast";
+    t.className = "done-toast";
+    t.setAttribute("role", "status");
+    document.body.appendChild(t);
+  }
+  t.innerHTML = '<span class="rb-pip" aria-hidden="true"></span> <b>' + esc(name || "session") +
+    "</b> finished — click to open";
+  t.hidden = false;
+  t.onclick = () => { selectSession({ id: sid }); t.hidden = true; };
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.hidden = true; }, 8000);
+  updateDoneTitle();
+}
+/* JAG-479: the Sessions rail makes the two REAL signals countable and navigable.
+   `runningSessions` and `doneSessions` are the live maps the rail already keeps —
+   the bar mirrors their SIZE, the panel LISTS them (one hyperlink per session, so a
+   click jumps straight to that chat and clears its bell). Nothing here is invented:
+   the running set comes from the server flag / `chat.run`, the unread set from
+   `chat.done` on a session this browser was not showing. */
+function _runsData() {
+  const list = _sessList || [];
+  const byId = {}; list.forEach(s => { byId[s.id] = s; });
+  const running = list.filter(s => runningSessions[s.id]);
+  const unread = Object.keys(doneSessions)
+    .filter(id => id !== sessionId && !runningSessions[id])
+    .map(id => byId[id] || { id: id, title: _sessTitle[id] || id });
+  return { running: running, unread: unread };
+}
+function renderRuns() {
+  const bar = $("runsBar"); if (!bar) return;
+  const d = _runsData();
+  bar.classList.toggle("has-run", d.running.length > 0);
+  bar.classList.toggle("has-done", d.unread.length > 0);
+  $("runsBarRun").textContent = d.running.length;
+  $("runsBarDone").textContent = d.unread.length;
+  // axe (2026-11-07): the accessible name must CONTAIN the visible text, or a
+  // speech-input user saying what they read ("0 run") cannot reach the control.
+  bar.setAttribute("aria-label", d.running.length + " run · " + d.unread.length
+                   + " done — agents in flight, sessions that finished while you were elsewhere");
+  _renderRunsBody(d.running, d.unread);
+}
+function _runsRow(s, kind) {
+  const a = document.createElement("a");
+  a.className = "rp-row " + kind;
+  a.href = "#session-" + s.id;          // a real hyperlink to the chat
+  a.dataset.sid = s.id;
+  a.title = (s.title || s.id) + " — open this chat";
+  // 2026-11-16 (operator): the row names the AGENT, not the model it runs on.
+  // "A54 · Head of Longrun Testing" is the same identity the rail's chip shows;
+  // the model stays on the tooltip, where it does not compete with the name.
+  const ag = (_agents && _agents[s.id]) || {};
+  const _axid = ag.id || (_agentNum(s) ? ("A" + _agentNum(s)) : "");
+  const _axnm = (ag.name && ag.name !== s.title) ? (" · " + ag.name) : "";
+  const ax = _axid + _axnm;
+  const meta = [ax, s.age,
+                (s.messages ? s.messages + " msg" : "")].filter(Boolean).join(" · ");
+  if (ax) a.title = (s.title || ag.name || s.id) + " — " + ax + " — open this chat";
+  if (_sessModel[s.id]) a.title += " (model: " + _sessModel[s.id] + ")";
+  a.innerHTML = `<span class="rp-ic" aria-hidden="true"></span>`
+    + `<span class="rp-t">${esc(s.title || s.id)}</span>`
+    + `<span class="rp-m">${esc(meta)}</span>`;
+  a.onclick = e => {
+    e.preventDefault();
+    selectSession({ id: s.id });
+    closeRunsPanel();
+    // 2026-11-16 (operator): a row here must do the SAME work as the rail's 🎯 —
+    // reveal that chat in the sessions panel, expand its group and centre it.
+    // One gesture, so it calls the existing door instead of copying it.
+    revealActiveSession();
+  };
+  // 2026-11-16: right-click is the same session ⋮ the rail row has, at the pointer.
+  a.oncontextmenu = e => {
+    e.preventDefault();
+    openSessMenu(a, s, ag, e);
+  };
+  return a;
+}
+function _renderRunsBody(running, unread) {
+  const body = $("runsPanelBody"); if (!body || $("runsPanel").hidden) return;
+  body.innerHTML = "";
+  const section = (label, items, kind, empty) => {
+    const h = document.createElement("div"); h.className = "rp-sec"; h.textContent = label;
+    body.appendChild(h);
+    if (!items.length) {
+      const e = document.createElement("div"); e.className = "rp-empty"; e.textContent = empty;
+      body.appendChild(e); return;
+    }
+    items.forEach(s => body.appendChild(_runsRow(s, kind)));
+  };
+  // 2026-11-01: text labels only. The two section headers carried ⚡ and a bell emoji,
+  // and the row carried the same bell again — three colour glyphs for two words.
+  section("running (" + running.length + ")", running, "run", "no agent running");
+  section("finished — unread (" + unread.length + ")", unread, "done", "nothing unread");
+  if (unread.length) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "rp-mark"; b.textContent = "mark all read";
+    b.onclick = () => { Object.keys(doneSessions).forEach(clearDone); };
+    body.appendChild(b);
+  }
+}
+function _placeRunsPanel() {
+  const p = $("runsPanel"), bar = $("runsBar");
+  if (!p || !bar || p.hidden) return;
+  // 2026-11-22: the panel is movable now. A place the operator dragged it to wins
+  // over the bar anchor; only a panel that was never moved follows `runsBar`.
+  let g = null;
+  try { g = JSON.parse(localStorage.getItem("sf_win_runs") || "null"); } catch (_) {}
+  if (g && isFinite(g.x) && isFinite(g.y)) {
+    if (isFinite(g.w) && g.w > 120) p.style.width = Math.round(g.w) + "px";
+    _winRestore(p, "sf_win_runs");
+    return;
+  }
+  const r = bar.getBoundingClientRect();
+  p.style.left = Math.max(8, r.left) + "px";
+  p.style.top = (r.bottom + 6) + "px";
+  p.style.width = Math.max(250, Math.min(420, r.width)) + "px";
+}
+function openRunsPanel() {
+  const p = $("runsPanel"), bar = $("runsBar");
+  if (!p) return;
+  p.hidden = false;
+  if (bar) bar.setAttribute("aria-expanded", "true");
+  renderRuns();
+  _placeRunsPanel();
+  try { p.focus(); } catch (e) {}
+}
+function closeRunsPanel() {
+  const p = $("runsPanel"), bar = $("runsBar");
+  if (!p) return;
+  p.hidden = true;
+  if (bar) bar.setAttribute("aria-expanded", "false");
+}
+function toggleRunsPanel() {
+  const p = $("runsPanel");
+  if (p && !p.hidden) closeRunsPanel(); else openRunsPanel();
+}
+/* JAG-479: the panel is a popover — it must never outlive the state it shows. It
+   closes on Escape, on any click outside it, and it re-anchors when the rail is
+   resized or the window scrolls behind it. */
+function _wireRunsPanel() {
+  const bar = $("runsBar"), p = $("runsPanel");
+  if (!bar || !p) return;
+  bar.onclick = e => { e.stopPropagation(); toggleRunsPanel(); };
+  const x = $("runsPanelClose"); if (x) x.onclick = e => { e.stopPropagation(); closeRunsPanel(); };
+  p.addEventListener("click", e => e.stopPropagation());
+  // Capture phase, so a click ANYWHERE else closes the popover — but the bar and the
+  // panel itself are "inside": opening the panel must not close it again.
+  document.addEventListener("click", e => {
+    if (p.hidden || p.contains(e.target) || bar.contains(e.target)) return;
+    closeRunsPanel();
+  }, true);
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !p.hidden) { closeRunsPanel(); bar.focus(); }
+  });
+  window.addEventListener("resize", _placeRunsPanel);
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(_placeRunsPanel).observe(bar); } catch (e) {}
+  }
+  renderRuns();
+}
+/* JAG-181: after a page refresh or a session switch the browser loses the SSE
+   channel of a chat turn that is STILL running server-side (the worker is not
+   tied to the request). This re-attaches to it: the stream replays the turn's
+   chat.delta text and then resumes live until `done`, so a reload no longer looks
+   like an interrupted run. It renders ONLY the streaming text — tool cards / todo
+   tree / injects are rebuilt by loadHistory, so replaying them would duplicate. */
+/* RH-10 (2026-11-03): a re-attach with NO resume id replays the WHOLE turn
+   (`chat_attach_gen`: `last = since or info.ev0`), and when the log already shows
+   that turn the operator sees it twice — two identical chain-of-thought blocks,
+   a doubled `🎲 best-of-N` notice. The id of the last frame the LOG already
+   rendered is kept per session, and it is used only while the log was not rebuilt
+   since (`_historySeq`): a rebuild paints the durable transcript, so a full replay
+   is then the correct thing and the remembered id must be ignored. */
+const _lastFrame = {};
+function _resumeIdFor(sid) {
+  const r = _lastFrame[sid];
+  return (r && r.gen === _historySeq) ? r.id : "";
+}
+function attachTurn(sid, since) {
+  if (!sid || turnSSE[sid]) return;
+  // v1165: a re-followed turn is a CHANNEL on the page's feed, not a socket. The
+  // turn's own past is replayed from the durable log (below), then followed live.
+  let es = _turnChannel(sid, "");
+  es._lrSid = sid;   // RH-10: the frame-id memory is keyed by the session
+  turnSSE[sid] = es; setRunning(sid, true);
+  const live = () => sessionId === sid;
+  let _ended = false;
+  const end = (reload) => {
+    if (_ended) return;
+    _ended = true;
+    try { es.close(); } catch (e) {}
+    if (turnSSE[sid] === es) { delete turnSSE[sid]; _streamedDone[sid] = true; }
+    setRunning(sid, false);
+    if (live() && reload) {
+      endStream();
+      $("log").innerHTML = ""; _resetChatTree();
+      loadHistory(); loadPlan(); loadGraph(); loadCtx(); refreshEdits(); linkifyAll(); loadDocBar();
+      // JAG-431r4b: drain the queue when an ATTACHED (re-followed) turn finishes.
+      // Without this, a message queued while following a re-attached turn sat in the
+      // bar forever (flushQueue only ran in send()'s own end()).
+      flushQueue();
+    }
+  };
+  // JAG-431r8: the re-attached stream now renders the SAME event set as a turn
+  // started in this tab (tools, harness injects, todo nodes) — not just chat.delta.
+  // On `done` the tree is rebuilt from the durable transcript (clear first), so the
+  // live-rendered cards are replaced, never duplicated.
+  _bindRenderStream(es, live);
+  es.addEventListener("done", () => end(true));
+  _resumeTurnFromFeed(sid, since).catch(() => {
+    if (_ended) return;
+    try { es.close(); } catch (e) {}
+    if (turnSSE[sid] === es) delete turnSSE[sid];
+    // a server that predates the shared-feed resume: keep the historical endpoint
+    es = new EventSource("/api/chat/attach?session=" + encodeURIComponent(sid) +
+      (since ? "&since=" + encodeURIComponent(since) : "") +
+      (authQS() ? "&" + authQS() : ""));
+    es._lrSid = sid; turnSSE[sid] = es; setRunning(sid, true);
+    _bindRenderStream(es, live);
+    es.addEventListener("done", () => end(true));
+    es.addEventListener("error", () => { end(false); setTimeout(() => attachIfRunning(sid), 1500); });
+  });
+}
+/* v1165: paint the turn's ALREADY-PRODUCED events from `/api/feed/replay` (bounded
+   pages, filtered to this session), buffering anything that arrives live meanwhile
+   so the transcript stays in id order. Throws when the server cannot name the turn's
+   start — the caller then falls back to the historical attach endpoint. */
+async function _resumeTurnFromFeed(sid, since) {
+  const out = await api("GET", "/api/chat/live");
+  const info = ((out && out.turns) || {})[sid] || {};
+  const after = Number(since || 0) || Number(info.ev0 || 0) || 0;
+  if (!after) throw new Error("no resume point");
+  const ch = _turnChannels.get(sid);
+  if (!ch || ch._lrClosed) return;
+  ch._lrTurn = info.turn_id || ch._lrTurn || "";
+  ch._lrReplaying = true;
+  let cursor = after, guard = 0;
+  try {
+    while (!ch._lrClosed && guard++ < 50) {
+      const page = await api("GET", "/api/feed/replay?after=" + cursor + "&limit=200");
+      if (page && page.error) throw new Error(page.error);
+      if (!page || !Array.isArray(page.events)) break;
+      page.events.forEach(ev => {
+        if (!ev || ev.session !== sid) return;
+        _dispatchTurnEvent(ev.kind, ev, ev.id);
+      });
+      cursor = page.next || cursor;
+      if (!page.has_more) break;
+    }
+  } finally {
+    ch._flushReplay();
+  }
+}
+async function attachIfRunning(sid, since) {
+  if (!sid || turnSSE[sid]) return;
+  try {
+    const out = await api("GET", "/api/chat/live");
+    // RH-10: resume where the log stopped instead of replaying the whole turn.
+    if ((out.active || []).includes(sid)) attachTurn(sid, since || _resumeIdFor(sid));
+    // 2026-11-21: the server says IDLE — a message queued while this page believed a
+    // turn was live (a stale handle) must not sit here for ever: flush it now.
+    else flushQueue(sid);
+  } catch (e) {}
+}
+/* A tab can believe a turn is still running long after the server stopped: a
+   service restart (or a proxy that keeps the socket half-open) closes the SSE
+   WITHOUT firing `error`, so the composer sits in Stop mode forever and the
+   operator reads it as "the LLM is stuck". The server is the owner of that fact,
+   so the tab reconciles against `GET /api/chat/live`:
+     - the server still runs the turn -> re-attach the stream;
+     - it does not                  -> clear the busy state and SAY so.
+   Returns true when it re-attached, false when there was nothing to do. */
+async function reconcileTurn(sid, force) {
+  if (!sid) return false;
+  // 2026-11-01: a handle is NOT liveness. This used to be
+  // `if (!sid || turnSSE[sid]) return false;` — a stream whose peer vanished
+  // silently (no FIN → no `error`) then satisfied "a live stream is authoritative"
+  // forever: the turn kept running server-side, the chat painted nothing, and only
+  // a manual rebuild showed the result. A handle that is CLOSED, or that has seen
+  // no `heartbeat` for SILENT_MS, is dropped here and the normal ask-the-server
+  // path below takes over (it re-attaches and replays, so nothing is lost).
+  const SILENT_MS = 20000;
+  const es0 = turnSSE[sid];
+  let resumeId = "";
+  if (es0) {
+    const silent = typeof es0._lrSeen === "number" && (Date.now() - es0._lrSeen) > SILENT_MS;
+    if (es0.readyState !== 2 && !silent) return false;   // healthy -> authoritative
+    resumeId = es0._lrId || "";                          // resume from the last frame
+    try { es0.close(); } catch (e) {}
+    delete turnSSE[sid];
+  }
+  if (!force && !runningSessions[sid]) return false;
+  let active = null;
+  try {
+    const out = await api("GET", "/api/chat/live");
+    active = out.active || [];
+  } catch (e) { return false; }                // offline: never guess, keep waiting
+  if (active.indexOf(sid) >= 0) { attachTurn(sid, resumeId); return true; }
+  setRunning(sid, false);
+  if (sid === sessionId) {
+    endStream();
+    who("ai", "⚠ this turn is no longer running on the server — the connection was lost. Send again when ready.");
+  }
+  return false;
+}
+/* A stream that closed WITHOUT a terminal frame: drop the dead handle first (a
+   live handle makes the reconciliation trust a socket nobody is writing to),
+   then let the server say whether the turn survived. */
+function settleLostStream(sid, es) {
+  try { es.close(); } catch (e) {}
+  if (sid && turnSSE[sid] === es) delete turnSSE[sid];
+  reconcileTurn(sid, true).catch(() => {});
+}
+/* The watchdog: only while the tab actually believes something is busy. */
+function reconcileAllTurns() {
+  const ids = Object.keys(runningSessions || {});
+  ids.forEach(id => { reconcileTurn(id).catch(() => {}); });
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) reconcileAllTurns(); });
+window.addEventListener("focus", reconcileAllTurns);
+setInterval(reconcileAllTurns, 8000);
+function stopRun() {
+  // JAG-168/271: a chat turn is stopped SERVER-side; the live EventSource stays open so
+  // the interruption is rendered, never lost.
+  // JAG-431q: with agents running in parallel, aborting one session left the others
+  // decoding, and on a single-slot local router the GPU stayed busy: "Stop" looked like
+  // a no-op. The server can fan `all` out over its ACTIVE-turn registry.
+  // 2026-12-05 (operator: "architect si è interrotto bruscamente … non deve fermarsi"):
+  // sending `all` on EVERY press made this button a guillotine — a Stop meant for the
+  // session on screen ALSO killed turns in other sessions (measured: `chat.abort
+  // {session:null, all:2}` at 00:18:32 ended the architect turn while it was still
+  // editing files, and the operator had to prod it to continue). Stop now targets the
+  // session on screen; it escalates to `all` ONLY when that session is not running
+  // (nothing on screen to stop), so the GPU is still freed and no turn the operator did
+  // not point at can die.
+  const ids = Object.keys(runningSessions || {});
+  const onScreen = composerBusy();
+  if (onScreen) api("POST", "/api/chat/abort", { session: sessionId }).catch(() => {});
+  else api("POST", "/api/chat/abort", { all: true }).catch(() => {});
+  who("ai", (onScreen || ids.length < 2)
+            ? "⏹ stop requested…"
+            : ("⏹ stop requested — " + ids.length + " running turn(s)"));
+  if (sessionId && !turnSSE[sessionId]) attachIfRunning(sessionId);
+}
+/* JAG-431o: the ⚡ "run agent" UI is REMOVED. It drove the legacy /api/agent/run loop
+   (a separate, older agent loop with NO todo enforcement and a graph keyed by the RUN
+   id, so its todos never showed in the session Plan panel). The normal chat turn
+   already does everything it did, better: inline tools + model-authored todos + the
+   keepgoing/JAG-402 close-todo enforcement. The /api/agent/run ENDPOINT stays (it is a
+   documented headless entry point for the CLI, the MCP bridge and the benchmarks), it
+   is simply no longer a chat-menu action. */
+
+/* ---- feed ---- */
+let _feedN = 0;   // JAG-403g: feed events seen (drives the Feed tab summary)
+/* v1165: ONE EventSource per page. A turn is a CHANNEL on the shared feed, not a
+   connection: the browser keeps one SSE socket per origin, so N parallel agents can
+   no longer exhaust Chrome's six-per-origin HTTP/1 budget — which is what froze the
+   WebUI (status requests queued behind idle chat streams) with many sessions running.
+   The channel speaks the small slice of the EventSource API the renderers use
+   (`addEventListener` + `close`), so `_bindRenderStream` is untouched. */
+const _turnChannels = new Map();        // session id -> channel
+const _pendingTurnChannels = new Set(); // a turn whose session the server has not named yet
+function _turnChannel(sid, turnId) {
+  if (sid && _turnChannels.has(sid)) {
+    const old = _turnChannels.get(sid);
+    if (turnId) old._lrTurn = turnId;
+    return old;
+  }
+  const handlers = Object.create(null);
+  const chan = {
+    _lrSid: sid || "", _lrTurn: turnId || "", _lrSeen: Date.now(),
+    _lrClosed: false, _lrDone: false, _lrDoneT: 0, _lrReplaying: false, _lrBuf: [],
+    addEventListener(kind, fn) { (handlers[kind] = handlers[kind] || []).push(fn); },
+    close() {
+      chan._lrClosed = true;
+      if (chan._lrDoneT) { clearTimeout(chan._lrDoneT); chan._lrDoneT = 0; }
+      if (sid && _turnChannels.get(sid) === chan) _turnChannels.delete(sid);
+      _pendingTurnChannels.delete(chan);
+    },
+    _emit(kind, data, id) {
+      if (chan._lrClosed) return;
+      const ev = { data: JSON.stringify(data || {}), lastEventId: id ? String(id) : "" };
+      if (chan._lrReplaying) { chan._lrBuf.push({ kind, data, id: Number(id) || 0 }); return; }
+      chan._lrSeen = Date.now();
+      (handlers[kind] || []).forEach(fn => { try { fn(ev); } catch (e) {} });
+    },
+    /* a resume renders the turn's PAST from the durable log; events that arrived
+       while those pages were being read are replayed in id order, never twice. */
+    _flushReplay() {
+      chan._lrReplaying = false;
+      const buf = chan._lrBuf.slice().sort((a, b) => a.id - b.id);
+      chan._lrBuf = [];
+      buf.forEach(x => chan._emit(x.kind, x.data, x.id));
+    }
+  };
+  if (sid) _turnChannels.set(sid, chan); else _pendingTurnChannels.add(chan);
+  return chan;
+}
+function _adoptTurnChannel(chan, sid) {
+  if (!chan || !sid) return;
+  _pendingTurnChannels.delete(chan);
+  chan._lrSid = sid;
+  _turnChannels.set(sid, chan);
+  // frames that arrived BEFORE the start request named the session: deliver only
+  // the ones that belong to it, in arrival (= durable id) order.
+  const held = chan._lrPending || [];
+  chan._lrPending = [];
+  held.forEach(x => { if (x.data && x.data.session === sid) chan._emit(x.kind, x.data, x.id); });
+}
+function _dispatchTurnEvent(kind, d, id) {
+  const sid = d && d.session;
+  if (!sid) return;
+  const chan = _turnChannels.get(sid);
+  if (!chan || chan._lrClosed) {
+    // a brand-new chat has no id until POST /api/chat/start answers: HOLD its
+    // frames instead of guessing which pending turn they belong to.
+    if (_pendingTurnChannels.size === 1) {
+      const pending = _pendingTurnChannels.values().next().value;
+      (pending._lrPending = pending._lrPending || []).push({ kind, data: d, id });
+      if (pending._lrPending.length > 500) pending._lrPending.shift();
+    }
+    return;
+  }
+  // a second turn on the same session may be queued server-side: its frames must
+  // never paint into the transcript of the turn this tab is rendering.
+  if (chan._lrTurn && d.turn_id && d.turn_id !== chan._lrTurn) return;
+  chan._emit(kind, d, id);
+  if (kind === "chat.stream.end") {
+    // the explicit terminal: it is published AFTER the reply is persisted, so the
+    // rebuild on `done` always finds the final answer.
+    if (!chan._lrDone) { chan._lrDone = true; chan._emit("done", d, id); }
+  } else if (kind === "chat.done" && !chan._lrDone && !chan._lrDoneT) {
+    // `chat.done` can reach the feed before the reply is flushed to disk. Keep it
+    // as a safety net for turns with no `chat.stream.end`, never as the fast path.
+    chan._lrDoneT = setTimeout(() => {
+      chan._lrDoneT = 0;
+      if (!chan._lrDone && !chan._lrClosed) { chan._lrDone = true; chan._emit("done", d, id); }
+    }, 1200);
+  }
+}
+const _TURN_FEED_KINDS = ["chat.run", "chat.phase", "chat.delta", "chat.user", "chat.steer",
+  "chat.final", "chat.stream.end", "chat.done", "chat.error", "model.loading", "model.load_failed",
+  "tool.call", "tool.result", "tool.output", "tool.blocked", "harness.inject",
+  "harness.drop", "cost.usage", "plan.incomplete", "plan.continuing", "hitl.request",
+  /* 2026-12-06: a subagent's own frames carry `subagent_id`; they paint NESTED
+     under the card that spawned it, never as another top-level row. */
+  "agent.thought", "agent.think", "agent.finish", "subagent.start", "subagent.done",
+  "verify.run", "run.metrics", "bestofn.chosen", "graph.node.added", "graph.node.updated"];
+/* JAG-500: the feed's `chat.done` used to clear #log and re-render the whole
+   transcript. loadHistory() blanks #log before it rebuilds, so on a turn THIS tab
+   streamed the chat visibly "switched off" for a moment at the very end of the
+   reply — a rebuild racing its own live render. The rebuild is only needed for a
+   turn this tab did NOT render (a job / another tab), so it is deferred briefly
+   and skipped when this tab already streamed that turn to `done`. The delay makes
+   the decision independent of which of the two channels (turn SSE vs feed) wins
+   the race, since both are published by the same server event. */
+function _rebuildOnFeedDone(sid) {
+  if (!sid || sid !== sessionId) return;
+  setTimeout(() => {
+    if (_streamedDone[sid] || turnSSE[sid] || sid !== sessionId) return;
+    $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadPlan();
+  }, 500);
+}
+/* JAG-465: ONE place that applies a feed event to the UI. The same handler serves a
+   LIVE event and a REPLAYED backlog event after a reconnect, so a disconnect no
+   longer silently drops graph/todo updates — the reason the Plan panel and chat rows
+   kept a stale `doing`/status and only corrected themselves after a manual reload. */
+/* JAG-532: every MUTATING event re-reads the panel it invalidates. The WebUI, a CLI
+   batch and an agent all write through the SAME layer-2 routes, so a panel must
+   follow the EVENT — not the click that happened to cause it — or the other writers
+   leave it stale until F5. One table, used by BOTH the replay dispatcher and the
+   live EventSource subscriptions, so a kind can never be half-wired. */
+const _FEED_REFRESH = {
+  "mcp.clients": () => loadMcpClients(),
+  "skills.install": () => loadSkills(),
+  "skills.remove": () => loadSkills(),
+  "memory.forget": () => loadMemories(),
+  "memory.purge": () => loadMemories(),
+  "tools.update": () => { loadRuntime(); loadVerifier(); loadBestofn(); loadGoalVerify(); loadDifficulty(); },
+  "edits.recorded": () => { loadEdits(); _artIfOpen(); },
+  "edits.undone": () => loadEdits(),
+  "edits.approved": () => loadEdits(),
+  "knowledge.docs": () => loadIndexCfg(),
+  "workspace.update": () => loadIndexCfg(),
+  "graph.reset": () => { loadPlan(); loadGraph(); },
+  "graph.plan_dropped": () => loadPlan(),
+  "docs.created": () => loadDocBar(),
+  "docs.approved": () => loadDocBar(),
+  "docs.rejected": () => loadDocBar(),
+  "docs.unlocked": () => loadDocBar(),
+  "subagent.start": () => loadPlan(),
+  "subagent.done": () => loadPlan(),
+  "sj.created": () => loadPlan(),
+  "sj.running": () => loadPlan(),
+  "sj.subjob.start": () => loadPlan(),
+  "sj.subjob.done": () => loadPlan(),
+  "sj.done": () => loadPlan(),
+  "session.updated": () => { loadSessions(); loadAgents(); loadSettingsForms(); },
+  "session.cleared": () => { loadSessions(); if (sessionId) loadHistory(); },
+  // v624: every rename/re-designate/release must repaint BOTH lists at once —
+  // a team renamed in Control left the Sessions rail stale (teams.updated only
+  // reloaded agents), and an agent renamed in Control never reached Sessions
+  // at all (agent.updated / session.renamed were not wired).
+  "agent.updated": () => { loadSessions(); loadAgents(); },
+  "agent.released": () => { loadSessions(); loadAgents(); },
+  "session.renamed": () => { loadSessions(); loadAgents(); },
+  "session.created": () => { loadSessions(); loadAgents(); },
+  "session.deleted": () => { loadSessions(); loadAgents(); },
+  "teams.updated": () => { loadSessions(); loadAgents(); },
+  "sidebar.order.updated": ev => {
+    if (Number(ev && ev.revision || 0) > _sidebarOrder.revision) loadSessions();
+  },
+  "roles.update": () => { loadRulesPanel(); loadSessions(); },
+  // RH-22: these two used to schedule ONLY the diagnostics refresh. The Subagents
+  // panel is a view of `config/subagents.yaml`, and the backend can write that file
+  // without the panel (A1's `webui.configure target='subagents'`, the CLI, the Orbit
+  // deck). Without a reload here the panel kept a copy the server no longer had —
+  // exactly the "the frontend must follow the backend" contract.
+  "settings.changed": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); settingsSyncFromBackend(ev); },
+  "config.saved": ev => { scheduleDiagnosticsRefresh(); subagentsSyncFromBackend(ev); settingsSyncFromBackend(ev); },
+  // 2026-12-05: an operator policy write (`POST /api/settings` / `/api/tools`, the
+  // CLI, another agent) names the change here; the VISIBLE Settings panel re-reads it.
+  "policy.changed": ev => { settingsSyncFromBackend(ev); },
+  "architect.done": () => { loadSessions(); loadAgents(); loadSettingsForms(); loadRulesPanel(); loadRules(); subagentsSyncFromBackend({}); },
+  "home.move": () => loadHome()
+};
+function _feedReplay(ev) {
+  const kind = ev && ev.kind, d = ev || {};
+  if (!kind) return;
+  if (["providers.update", "rules.update", "settings.diagnostic"].includes(kind)) {
+    scheduleDiagnosticsRefresh();
+    return;
+  }
+  if (kind === "index.progress" || kind === "index.done" || kind === "index.error") {
+    _applyCodebaseEvent(ev);
+    return;
+  }
+  if (kind === "graph.node.added" || kind === "graph.node.updated") { applyGraphEvent(d); return; }
+  if (kind === "chat.run") { if (d.session) { _streamedDone[d.session] = false; setRunning(d.session, true); } return; }
+  if (kind === "chat.done") {
+    if (d.session) setRunning(d.session, false);
+    _rebuildOnFeedDone(d.session);
+    return;
+  }
+  if (kind === "context.auto_compact" || kind === "context.compact") {
+    if (!d.session || d.session === sessionId) loadCtx();
+    return;
+  }
+  if (kind === "threads.updated") {
+    if (!d.session || d.session === sessionId) loadThreadTitles(d.session || sessionId).then(applyThreadTitles);
+    return;
+  }
+  if (kind === "session.created" || kind === "session.deleted" || kind === "session.renamed") loadSessions();
+  // JAG-2.8: agent metadata changes (reports_to, role, etc.) must re-sort the rail
+  if (kind === "agent.updated" || kind === "agent.released") loadSessions();
+  // JAG-532: every other MUTATING event re-reads the panel it invalidates (see the
+  // table above). Addressed through ONE table so live and replayed events agree.
+  const _hit = _FEED_REFRESH[kind];
+  if (_hit) { try { _hit(ev); } catch (e) {} }
+}
+/* JAG-465: after a feed gap the DURABLE stores are the truth — re-read them so the
+   UI cannot stay stale until the operator hits reload. */
+function _resyncDurable() {
+  try { loadPlan(); } catch (e) {}
+  try { loadCtx(); } catch (e) {}
+  try { loadSessions(); } catch (e) {}
+}
+/* JAG-536: what is RUNNING right now. Two real registries, one surface:
+   `/api/tools/running` (sandbox jobs, cancellable) and `/api/agent/runs`
+   (background agent runs, pausable/resumable/abortable). Both routes existed with
+   NO UI door. Polls only while the Feed rail is actually visible. */
+async function loadRunning() {
+  const box = $("runningNowList"), cnt = $("runningNowCount");
+  if (!box || box.offsetParent === null) return;   // panel collapsed — do not poll
+  let tools = [], runs = [];
+  try { tools = ((await api("GET", "/api/tools/running")) || {}).running || []; } catch (e) {}
+  try { runs = ((await api("GET", "/api/agent/runs")) || {}).runs || []; } catch (e) {}
+  // v651: "N active" counted EVERY run in the store, finished ones included, so
+  // the rail claimed activity from old `done`/`aborted` turns and could never be
+  // cleared (operator: "non si annulla mai"). Active is active; the finished ones
+  // live in a collapsed group with their own delete.
+  const _isDone = r => ["done", "aborted", "error"].includes(String(r.status));
+  const activeRuns = runs.filter(r => !_isDone(r));
+  const doneRuns = runs.filter(_isDone);
+  if (cnt) cnt.textContent = (tools.length + activeRuns.length) + " active";
+  box.innerHTML = "";
+  if (!tools.length && !runs.length) { box.textContent = "nothing running"; return; }
+  const mkRow = (label, title, actions) => {
+    const row = document.createElement("div");
+    row.className = "u-df u-g6 u-aic u-mt6";
+    const s = document.createElement("span");
+    s.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+    s.textContent = label; s.title = title || label;
+    row.append(s);
+    (actions || []).forEach(a => {
+      const b = document.createElement("button");
+      b.className = "ghost"; b.textContent = a.t; b.title = a.title || "";
+      b.onclick = a.fn;
+      row.append(b);
+    });
+    return row;
+  };
+  tools.forEach(t => box.appendChild(mkRow(
+    "▶ " + t.job + " · pid " + t.pid + " · " + t.seconds + "s · " + t.command, t.command,
+    [{ t: "cancel", title: "terminate this tool job and its children (POST /api/tools/cancel)",
+       fn: async () => {
+         if (!(await confirmDelete("cancel the tool job " + t.job + "?"))) return;
+         await api("POST", "/api/tools/cancel", { job: t.job });
+         toast("cancel requested: " + t.job); loadRunning();
+       } }])));
+  activeRuns.forEach(r => {
+    const id = r.id || r.run_id;
+    const acts = [{
+      t: r.status === "paused" ? "resume" : "pause",
+      title: "POST /api/agent/control",
+      fn: async () => {
+        await api("POST", "/api/agent/control",
+                  { runId: id, action: r.status === "paused" ? "resume" : "pause" });
+        loadRunning();
+      } }, {
+      t: "abort", title: "stop this background run (POST /api/agent/control)",
+      fn: async () => {
+        if (!(await confirmDelete("abort the background run " + id + "?"))) return;
+        await api("POST", "/api/agent/control", { runId: id, action: "abort" });
+        loadRunning();
+      } }];
+    box.appendChild(mkRow(
+      "⚙ " + id + " · " + (r.status || "?") + " · " + String(r.goal || "").slice(0, 60),
+      r.goal, acts));
+  });
+  if (doneRuns.length) {
+    // v651: the exit sits ABOVE the collapsed list (same rule as `clear decided`),
+    // so a finished run is droppable without expanding anything first.
+    const hd = document.createElement("div");
+    hd.className = "hdrow"; hd.style.marginTop = "8px";
+    hd.innerHTML = '<span class="remaining">finished (' + doneRuns.length + ')</span>';
+    const clr = document.createElement("button");
+    clr.className = "ghost"; clr.textContent = "clear finished";
+    clr.title = "drop the finished runs from the list (DELETE /api/agent/runs) — active ones are never touched";
+    clr.onclick = async () => {
+      if (!(await confirmDelete("clear the " + doneRuns.length + " finished run(s)?"))) return;
+      await api("DELETE", "/api/agent/runs");
+      loadRunning();
+    };
+    hd.appendChild(clr); box.appendChild(hd);
+    const det = document.createElement("details");
+    det.innerHTML = '<summary class="remaining" style="cursor:pointer">show the finished runs</summary>';
+    doneRuns.forEach(r => det.appendChild(mkRow(
+      "· " + (r.id || "") + " · " + (r.status || "?") + " · " +
+      String(r.goal || "").slice(0, 60), r.goal, [])));
+    box.appendChild(det);
+  }
+  if (!tools.length && !activeRuns.length && !doneRuns.length) box.textContent = "nothing running";
+}
+
+let _feedWatch = 0;   // 2026-11-01: the feed liveness timer (one at a time)
+let _buildWatchStarted = false;
+const _orbitFeedSubscribers = new Set();
+let _orbitFeedConnected = false;
+function _isOrbitFrame(source) {
+  return ["controlFrame", "panelFrame"].some(id => {
+    const frame = document.getElementById(id);
+    return frame && frame.contentWindow === source;
+  });
+}
+function _orbitFeedBroadcast(message) {
+  for (const target of _orbitFeedSubscribers) {
+    if (!_isOrbitFrame(target)) { _orbitFeedSubscribers.delete(target); continue; }
+    try { target.postMessage(message, location.origin); } catch (_) {}
+  }
+}
+window.addEventListener("message", e => {
+  if (e.origin !== location.origin || !_isOrbitFrame(e.source) ||
+      !e.data || e.data.type !== "longrun-feed-subscribe") return;
+  _orbitFeedSubscribers.add(e.source);
+  e.source.postMessage({type: "longrun-feed-ack", connected: _orbitFeedConnected}, location.origin);
+});
+function _bridgeOrbitFeed(es) {
+  const kinds = ["backlog", "chat.run", "chat.user", "tool.call", "tool.result",
+    "graph.node.added", "graph.node.updated", "graph.plan_dropped", "plan.update",
+    "chat.done", "error", "agent.updated", "agent.released", "teams.updated",
+    "roles.update", "session.updated", "session.renamed", "session.created",
+    "session.deleted", "architect.done"];
+  kinds.forEach(kind => es.addEventListener(kind, e => {
+    if (typeof e.data !== "string") return;
+    _orbitFeedBroadcast({type: "longrun-feed-event", kind, data: e.data});
+  }));
+  es.addEventListener("open", () => {
+    _orbitFeedConnected = true;
+    _orbitFeedBroadcast({type: "longrun-feed-ack", connected: true});
+  });
+  es.addEventListener("error", e => {
+    if (typeof e.data !== "string") {
+      _orbitFeedConnected = false;
+      _orbitFeedBroadcast({type: "longrun-feed-disconnected"});
+    }
+  });
+}
+function _startBuildWatch() {
+  if (_buildWatchStarted) return;
+  // v624: the /api/build fingerprint covers index.html AND orbit.html, but no
+  // client polled it — a pinned tab or phone PWA silently ran yesterday's UI.
+  // Poll it here too (the deck watches it itself); a chip beats an auto
+  // reload, which could eat an in-progress edit.
+  try {
+    const _bc = $("buildChip");
+    if (_bc) _bc.onclick = () => location.reload();
+    let _seen = null;
+    const _check = async () => {
+      try {
+        const d = await api("GET", "/api/build");
+        const b = d && d.build;
+        if (!b) return;
+        if (_seen === null) _seen = b;
+        else if (_seen !== b && _bc) _bc.hidden = false;
+      } catch (_) {}
+    };
+    _check();
+    setInterval(_check, 60000);
+    _buildWatchStarted = true;
+  } catch (_) {}
+}
+function connectFeed() {
+  _startBuildWatch();
+  const _qs = (authQS() ? "?" + authQS() + "&" : "?") + "since=" + feedSince;
+  const es = new EventSource("/api/feed" + _qs);
+  _bridgeOrbitFeed(es);
+  // 2026-11-01: the feed is the page's only source of "a turn ended / a session
+  // changed". It used to react to `error` ONLY — a half-open socket never fires
+  // one, so the rail, the plan panel and `chat.done` (which reconciles the
+  // transcript) all went silent together until F5/↻. The server's named
+  // `heartbeat` is the proof of life; when it stops, re-open the feed.
+  es._lrSeen = Date.now();
+  es.addEventListener("heartbeat", () => {
+    es._lrSeen = Date.now();
+    // a turn is silent while the model thinks: the feed's own heartbeat is the
+    // proof its channel is alive, so the stuck-turn watchdog cannot re-attach it.
+    _turnChannels.forEach(ch => { ch._lrSeen = Date.now(); });
+  });
+  // v1165: this ONE feed also carries every turn's frames. Each open turn channel
+  // receives its own session's events, and the resume cursor advances on them so a
+  // reconnect continues from the last frame actually seen.
+  _TURN_FEED_KINDS.forEach(kind => es.addEventListener(kind, e => {
+    const n = Number(e.lastEventId);
+    if (n > feedSince) feedSince = n;
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    _dispatchTurnEvent(kind, d, e.lastEventId);
+  }));
+  if (_feedWatch) clearInterval(_feedWatch);
+  _feedWatch = setInterval(() => {
+    if (Date.now() - (es._lrSeen || 0) < 20000) return;
+    clearInterval(_feedWatch); _feedWatch = 0;
+    _orbitFeedConnected = false;
+    _orbitFeedBroadcast({type: "longrun-feed-disconnected"});
+    try { es.close(); } catch (e) {}
+    connectFeed();
+  }, 10000);
+  es.addEventListener("error", () => {
+    if (_feedWatch) { clearInterval(_feedWatch); _feedWatch = 0; }
+    es.close(); setTimeout(connectFeed, 5000);
+  });
+  ["providers.update", "rules.update",
+   "settings.diagnostic"].forEach(kind =>
+    es.addEventListener(kind, scheduleDiagnosticsRefresh));
+  // JAG-532: subscribe to EVERY kind in the refresh table. The feed sends named SSE
+  // events, so an unregistered kind is silently dropped no matter what
+  // _feedReplay knows how to do with it.
+  Object.keys(_FEED_REFRESH).forEach(kind =>
+    es.addEventListener(kind, e => {
+      let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+      d.kind = kind;
+      _feedReplay(d);
+    }));
+  const push = line => {
+    const f = $("feed"); const d = document.createElement("div");
+    d.textContent = line; f.appendChild(d); f.scrollTop = f.scrollHeight;
+    while (f.children.length > 60) f.removeChild(f.firstChild);
+    _feedN++; _isum("sFeed", _feedN + " events", "");   // JAG-403g: live feed counter
+  };
+  ["index.progress", "index.done", "index.error"].forEach(kind =>
+    es.addEventListener(kind, e => {
+      let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+      d.kind = kind;
+      _feedReplay(d);
+      if (kind === "index.done")
+        push("codebase build complete · " + (d.files || 0) + " files · " + (d.chunks || 0) + " chunks");
+      else if (kind === "index.error") push("codebase build failed · " + (d.error || "unknown error"));
+    }));
+  es.addEventListener("backlog", e => {
+    let arr = []; try { arr = JSON.parse(e.data) || []; } catch (_) {}
+    // v0.8.2: iterate instead of Math.max(...arr) — the spread overflows the
+    // stack when the feed backlog is large ("Maximum call stack size exceeded").
+    arr.forEach(x => { if (x && typeof x.id === "number" && x.id > feedSince) feedSince = x.id; });
+    arr.slice(-15).forEach(x => push(`${x.kind}`));
+    // JAG-465: APPLY the events we missed while disconnected, then re-sync from the
+    // durable stores so a missed (or out-of-window) update is repaired without F5.
+    try { arr.forEach(_feedReplay); } catch (_) {}
+    _resyncDurable();
+  });
+  // JAG-323: a turn STARTING on ANY session (including a headless job/routine turn
+  // this browser did not begin) must mark that session busy in the left panel.
+  // Before, such a run showed NO graphical signal while it burned GPU/tokens — a
+  // "phantom run". `chat.done` already reached this feed; `chat.run` did not.
+  es.addEventListener("chat.run", e => {
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (d.session) { _streamedDone[d.session] = false; setRunning(d.session, true); }
+  });
+  // JAG-310: a turn can START on the open session WITHOUT this browser beginning
+  // it — a headless JOB turn (the coordinator's "Team results" synthesis) or a
+  // routine. Before, the transcript never followed it: the feed printed only a
+  // one-line "user" note, ignored the answer deltas, and nothing re-attached, so
+  // the user was stuck on the injected prompt with NO reply until a manual reload
+  // ("the coordinator received a report but never replied"). Follow it like a turn
+  // we started: attachIfRunning replays the turn from the durable feed and tails it.
+  // 2026-11-11 (operator: "il messaggio non appare nella sessione, l'agente lo
+  // vede"): `chat.user` is the DURABLE announcement of every user turn — the one
+  // event the turn's OWN stream never carries (the generator publishes it to the
+  // feed only). It used to do nothing but re-attach a running stream, so a message
+  // that reached the agent and not this transcript stayed invisible until a manual
+  // reload. Render it here, deduped: a bubble that already CONTAINS the text (the
+  // local echo, a steer with its "🎯" label) is not drawn twice.
+  es.addEventListener("chat.user", e => {
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    push("💬 user: " + (d.text || "").slice(0, 60));
+    if (!d.session || d.session !== sessionId) return;
+    if (!d.steer) {
+      const clean = (_splitAttBlock(String(d.text || "")).rest || "").trim();
+      if (!_userBubblePresent(clean || d.text))
+        who("user", clean || d.text, null, d.sender, d.subjob, null, d.sender_session);
+    }
+    attachIfRunning(sessionId);
+  });
+  // The steer half of the same rule: its own event carries the "delivered into the
+  // running turn" label, so `chat.user` (steer=True, sent right after) skips it.
+  es.addEventListener("chat.steer", e => {
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (!d.session || d.session !== sessionId) return;
+    const t = String(d.text || "").trim();
+    if (!t || _userBubblePresent(t)) return;
+    who("user", "🎯 steer: " + t);
+  });
+  // 2026-11-11: the canonical reply of a turn this tab does not stream itself (a job,
+  // a routine, another tab). When this tab owns the turn stream, that stream's
+  // `chat.final` handler applies it — the same text once, never twice.
+  es.addEventListener("chat.final", e => {
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (!d.session || d.session !== sessionId) return;
+    if (turnSSE[sessionId]) return;   // the turn's own stream owns its bubble
+    _applyFinalReply(d);
+  });
+  es.addEventListener("chat.done", e => {
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (d.session && d.session === sessionId) _turnEnd(d.duration_s);
+    setRunning(d.session, false);   // JAG-323: any session's turn ended -> clear its busy marker
+    // G-1: a goal turn may have completed (the plan decides) — re-read the bar.
+    if (d.session && d.session === sessionId) { loadGoal(); _loadBgJobs(); }
+    // JAG-415: a turn that ended while the user was on ANOTHER session gets the
+    // "finished" bell + toast (same mechanism as in-tab turns), so a background
+    // agent/team turn is never silently missed.
+    if (d.session && d.session !== sessionId) markDone(d.session);
+    push("💬 chat done");
+    // JAG-465: only re-measure THIS session. Re-rendering the Context panel because
+    // some OTHER agent's turn ended rebuilt the inspector under the operator's cursor
+    // (the "it jumps back to the top" report) for no reason.
+    // Q2: when THIS tab's session finished, rebuild the chat automatically — the
+    // same reloadChat() the ↻ button runs — so the transcript is chronological
+    // without a manual refresh. Other sessions only re-measure context.
+    // 2026-11-01: a turn THIS tab streamed to `done` is already the transcript on
+    // screen. Rebuilding it re-parsed the whole (700 KB-) log for nothing and
+    // blanked the chat at the end of EVERY turn. Only a turn whose live render
+    // this tab missed (a job / another tab / a dead stream) needs the rebuild.
+    if (d.session && d.session === sessionId) {
+      if (_streamedDone[d.session] || turnSSE[d.session]) { loadPlan(); loadCtx(); }
+      else reloadChat();
+    }
+    else if (!d.session) loadCtx();
+    // JAG-500: pull the persisted reply ONLY for a turn this tab did not render
+    // (see _rebuildOnFeedDone — a deferred, race-proof check).
+    _rebuildOnFeedDone(d.session);
+  });
+  es.addEventListener("graph.node.added", e => applyGraphEvent(JSON.parse(e.data)));
+  es.addEventListener("graph.node.updated", e => applyGraphEvent(JSON.parse(e.data)));
+  es.addEventListener("graph.generated", e => { const d = JSON.parse(e.data);
+    push("🧩 task graph: " + (d.nodes || 0) + " nodes (" + (d.model || "") + ")"); loadGraph(); });
+  es.addEventListener("graph.finalized", e => { const d = JSON.parse(e.data);
+    push("🏁 graph finalized: " + (d.closed || 0) + " node(s) closed with evidence"); loadGraph(); });
+  // JAG-274: a re-plan (sidebar or external) refreshes the Plan panel + feed. The
+  // sidebar path draws the new steps into the chat itself (replanGraph); here we
+  // only keep the panel in sync so it never needs a manual refresh.
+  es.addEventListener("graph.replanned", e => { const d = JSON.parse(e.data);
+    if (d.session && sessionId && d.session !== sessionId) return;
+    push("↻ re-plan: +" + ((d.added || []).length) + " step(s)"); loadGraph(); });
+  // G-1: the durable goal changed (started / paused / resumed / completed).
+  es.addEventListener("goal.updated", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (!d.session || d.session === sessionId) loadGoal(); });
+  // G-1: a `/goal` turn was refused (a paused goal) — say why, and re-read the bar.
+  es.addEventListener("goal.refused", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    toast("goal: " + (d.reason || "refused"), "warn"); loadGoal(); });
+  es.addEventListener("model.runaway", e => { const d = JSON.parse(e.data);
+    push(`⚠ runaway: model repetition stopped (${d.model || "?"})`); });
+  es.addEventListener("agent.control", e => { const d = JSON.parse(e.data);
+    if (d.action) push(`🎛 run ${d.run || ""} → ${d.action} (${d.status || ""})`); });
+  es.addEventListener("context.compact", e => { const d = JSON.parse(e.data);
+    if (d.session && sessionId && d.session !== sessionId) return;
+    compactBarClear(d.session);
+    const kind = d.summary === "llm" ? ("llm:" + (d.summarizer || "?")) : (d.summary || "—");
+    const org = d.origin ? (" · " + d.origin) : "";
+    const _sz = (typeof d.tokens_before === "number")
+      ? (" · " + _shortTok(d.tokens_before) + " \u2192 " + _shortTok(d.tokens_after) + " tok")
+      : (" · " + d.tokens_after + " tok");
+    push(`🗜 compact (${d.origin || "auto"}): ${d.compacted} msgs · ${kind}${_sz}${org}`);
+    // JAG-431q: loadHistory APPENDS to #log — clear first or the whole chat doubles.
+    $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadCtx(); });
+  es.addEventListener("context.auto_compact", e => { const d = JSON.parse(e.data);
+    if (d.session && sessionId && d.session !== sessionId) return;
+    compactBarClear(d.session);
+    const _sz = (typeof d.before === "number")
+      ? (" · " + _shortTok(d.before) + " \u2192 " + _shortTok(d.after) + " tok") : "";
+    push(`🗜 auto-compact: trigger ${d.pct}% (target ${d.target_pct}%) · ${d.compacted} msgs${_sz}`);
+    // JAG-431q: same — an AUTO-compaction used to duplicate the rendered chat.
+    $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadCtx(); });
+  es.addEventListener("session.cleared", e => { const d = JSON.parse(e.data);
+    if (d.session) _forgetTodoOpenState(d.session);
+    if (d.session) _forgetChatScrollState(d.session);
+    push("🧹 session cleared"); if (!d.session || d.session === sessionId) { $("log").innerHTML = ""; loadHistory(); loadPlan(); } loadSessions(); });
+  es.addEventListener("session.renamed", e => { loadSessions(); });
+  // JAG-431r8: a Free.N title/summary written by the agent (the `chapters` tool)
+  // now repaints the group labels/summaries LIVE — it used to need a reload.
+  es.addEventListener("threads.updated", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (d.session && sessionId && d.session !== sessionId) return;
+    loadThreadTitles(d.session || sessionId).then(applyThreadTitles); });
+  // The background 🏷 run closes here: totals (or the honest "the model summarised
+  // nothing" — a copy of the prompt is never stored).
+  es.addEventListener("threads.naming", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    setNaming(d.session || sessionId, true); });
+  es.addEventListener("threads.named", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    setNaming(d.session || sessionId, false);
+    if (d.session && sessionId && d.session !== sessionId) return;
+    loadThreadTitles(d.session || sessionId).then(applyThreadTitles);
+    if (d.error) { toast("🏷 naming failed: " + d.error, "err"); return; }
+    if (d.remaining > 0) {
+      toast("🏷 named " + (d.titled || 0) + " · " + d.remaining
+            + " still untitled (the model returned no summary)", "warn"); return;
+    }
+    toast("🏷 named " + (d.titled || 0) + " Free.* group(s)"
+          + (d.model ? " · " + String(d.model).split("/").pop() : ""), "ok"); });
+  es.addEventListener("context.built", e => { const d = JSON.parse(e.data);
+    push(`📊 context: ${d.final_tokens}/${d.budget_tokens} tok`); loadCtxSoon(); });
+  es.addEventListener("session.created", e => { const d = JSON.parse(e.data); push("🗂 session created"); loadSessions(); });
+  es.addEventListener("session.deleted", e => { const d = JSON.parse(e.data);
+    if (d.session) _forgetTodoOpenState(d.session);
+    if (d.session) _forgetChatScrollState(d.session);
+    push("🗂 session deleted"); loadSessions(); });
+  // JAG-2.8: agent metadata changes (reports_to, role, model, etc.) hot-reload the rail
+  es.addEventListener("agent.updated", e => { loadSessions(); });
+  es.addEventListener("agent.released", e => { const d = JSON.parse(e.data); push("🔓 agent released"); loadSessions(); });
+  // Q1: a scaffolded/promoted/removed Matrix tool changes the tool catalogue —
+  // re-render Settings > Tools live instead of waiting for a manual reopen.
+  // configPanel shows the tools panel iff renderTools ran on it (marker flag).
+  es.addEventListener("tools.changed", () => { const p = $("configPanel"); if (p && p._approvalMode !== undefined) api("GET", "/api/tools").then(d => renderTools(p, d)).catch(() => {}); });
+  // JAG-465: a suspended/backgrounded tab receives no feed events at all. Re-read the
+  // durable state when it becomes visible again, so returning to the tab shows the
+  // real state without a manual reload.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) _resyncDurable(); });
+  es.addEventListener("plan.update", () => { push("🗺 plan updated"); loadPlan(); });
+  es.addEventListener("tasks.update", () => push("✓ legacy tasks board updated"));
+  es.addEventListener("agent.start", e => { const d = JSON.parse(e.data || "{}"); push("⚡ agent: " + (d.goal || "").slice(0, 60)); });
+  es.addEventListener("agent.finish", () => push("🏁 agent finished"));
+  es.addEventListener("prm.feedback", e => { const d = JSON.parse(e.data || "{}"); push("📉 verify: score " + d.score + " — " + (d.feedback || "").slice(0, 90)); });
+  es.addEventListener("approval.request", e => { const d = JSON.parse(e.data); loadApprovals(); const _s = d.session || d.run; if (!_s || _s === sessionId) approvalCard(d); });
+  es.addEventListener("approval.auto", e => { const d = JSON.parse(e.data); push("✓ auto-approved: " + (d.summary || "").slice(0, 50)); });
+  es.addEventListener("chat.steer", e => { const d = JSON.parse(e.data); push("🎯 steer: " + (d.text || "").slice(0, 60)); });
+  es.addEventListener("tool.result", e => { const d = JSON.parse(e.data);
+    const bits = [d.tool, (d.exit_code != null ? "exit=" + d.exit_code : ""), (d.backend ? "backend=" + d.backend : ""), (d.ok === false ? "FAILED" : "")].filter(Boolean);
+    push("🛠 " + bits.join(" ")); });
+  es.addEventListener("tool.blocked", e => { const d = JSON.parse(e.data); push("✕ blocked " + d.tool + ": " + (d.reason || "").slice(0, 50)); });
+  // JAG-128B finalfix: the `improve` tool's publish carries NO `session`, so the
+  // fan-out reaches ONLY /api/feed subscribers. The card must be wired HERE, or it
+  // stays unreachable (the chat listener never sees it).
+  es.addEventListener("improve.proposal", e => { const d = JSON.parse(e.data); loadApprovals(); if (!d.session || d.session === sessionId) improveCard(d); loadImprovement(); });
+  // JAG-449: the nudge no longer prints a chat bubble — the operator could not ACT
+  // on it there ("I can't do anything with that"). It is a global artifact view,
+  // so it now refreshes the Settings ▸ Improvement panel and shows a short toast
+  // that points there instead of cluttering the transcript.
+  es.addEventListener("improve.nudge", e => {
+    const d = JSON.parse(e.data); if (d.session && d.session !== sessionId) return;
+    loadImprovement();
+    const n = (d.wrote || []).length;
+    if (n) toast("self-improvement: " + n + " artifact(s) written — see Settings ▸ Improvement");
+  });
+  es.addEventListener("agent.paused", () => push("⏸ run paused"));
+  es.addEventListener("agent.aborted", () => push("✕ run aborted"));
+  // JAG-431r4b: the duplicate agent.control listener removed — connectFeed already
+  // registered one at the top; every event printed TWO feed rows (and this copy
+  // printed "🎛 undefined → undefined" when action/status were absent).
+}
+let _ctxT;
+function loadCtxSoon() { clearTimeout(_ctxT); _ctxT = setTimeout(loadCtx, 300); }
+
+/* ---- mobile tabs / drawer ----
+   JAG-381: the bottom tab bar must drive the SAME mechanism the desktop panel
+   toggles use (`body.show-left` / `body.show-right`) — NOT the legacy `#aside.open`.
+   Before this, tapping "sessions" only added `#aside.open` + `#backdrop.show`: the
+   backdrop dimmed the screen, but `[data-col="sessions"]{display:none}` (mobile base)
+   still won because only `body.show-left #aside` re-shows the drawer — so the drawer
+   never appeared and the resize grip (also gated on `body.show-left`) never existed.
+   `sessions` -> left drawer; `tasks`/`context`/`feed` -> right inspector drawer with
+   the matching section focused; a second tap on the active tab (or `chat`) closes. */
+const _MOBILE_TABS = {
+  sessions: { side: "left" },
+  tasks:    { side: "right", insp: "plan" },
+  context:  { side: "right", insp: "context" },
+  feed:     { side: "right", insp: "feed" },
+};
+function _setTabbarActive(name) {
+  document.querySelectorAll("#tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+}
+function _closeDrawers() {
+  document.body.classList.remove("show-left", "show-right");
+  const bd = $("backdrop"); if (bd) bd.classList.remove("show");
+}
+function openTab(name) {
+  const btn = document.querySelector('#tabbar button[data-tab="' + name + '"]');
+  const wasActive = !!btn && btn.classList.contains("active");
+  _closeDrawers();
+  if (name === "chat" || wasActive) { _setTabbarActive("chat"); _settleHandles(); return; }
+  _setTabbarActive(name);
+  const t = _MOBILE_TABS[name];
+  if (t) {
+    document.body.classList.add(t.side === "left" ? "show-left" : "show-right");
+    const bd = $("backdrop"); if (bd) bd.classList.add("show");
+    if (t.insp) focusInsp(t.insp);
+  }
+  _settleHandles();
+}
+function closeAside() { _closeDrawers(); _setTabbarActive("chat"); }
+

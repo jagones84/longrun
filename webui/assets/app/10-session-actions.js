@@ -1,0 +1,600 @@
+/* JAG-117: creating a session asks which local folder to open it in. */
+async function newSession() {
+  $("nsTitle").value = "session " + new Date().toLocaleTimeString();
+  $("nsResult").textContent = "";
+  /* JAG-126: default the new session to the folder you are working in (else the
+   * global default / last used). Never a hardcoded repo path. */
+  let ws = "";
+  if (sessionId) {
+    try { const w = await api("GET", "/api/workspace?session=" + encodeURIComponent(sessionId)); ws = w.workspace || ""; }
+    catch (e) {}
+  }
+  if (!ws) { try { const w = await api("GET", "/api/workspace"); ws = w.default || w.workspace || ""; } catch (e) {} }
+  $("nsWs").value = ws;
+  $("newSessDlg").hidden = false; $("nsBackdrop").hidden = false; $("nsTitle").focus();
+}
+function closeNewSess() { $("newSessDlg").hidden = true; $("nsBackdrop").hidden = true; }
+/* JAG-426: rewind surface — pick one of the session's user-message anchors and
+   restore the plan/tasks/transcript + the files the HARNESS wrote back to just
+   BEFORE that message. The user's own hand-edits are never touched. */
+async function openRewindDlg(sid) {
+  const list = $("rwList"), res = $("rwResult");
+  list.innerHTML = "<div class=\"remaining\">loading…</div>"; res.textContent = "";
+  $("rwBackdrop").hidden = false; $("rwDlg").hidden = false;
+  loadCheckpoints(sid);
+  let data = {};
+  try { data = await api("GET", "/api/checkpoints?session=" + encodeURIComponent(sid)); } catch (e) {}
+  const marks = (data && data.marks) || [];
+  if (!marks.length) { list.innerHTML = "<div class=\"remaining\">no turn anchors yet — send a message first.</div>"; return; }
+  list.innerHTML = "";
+  marks.slice().reverse().forEach(mk => {
+    const idx = mk.msg_index;
+    const ts = mk.ts ? new Date(mk.ts * 1000).toLocaleString() : "";
+    const b = document.createElement("button");
+    b.innerHTML = `msg #${idx} &nbsp;·&nbsp; ${esc(mk.label || "turn")} <span class="remaining">${ts}</span>`;
+    b.onclick = () => doRewind(sid, idx);
+    list.appendChild(b);
+  });
+}
+function closeRewindDlg() { $("rwDlg").hidden = true; $("rwBackdrop").hidden = true; }
+/* JAG-536 W5: the MANIFEST checkpoints. `POST /api/checkpoints`,
+   `/<id>/rollback`, `DELETE /<id>` and `DELETE ?keep=N` all existed while the UI
+   exposed ONLY the msg-index rewind — a different mechanism (turn anchors vs a
+   named snapshot of plan + tasks + graph + transcript). Read from the registry. */
+let _rwSid = "";
+async function loadCheckpoints(sid) {
+  _rwSid = sid || _rwSid || sessionId;
+  const box = $("cpList");
+  if (!box || !_rwSid) return;
+  let d = {};
+  try { d = await api("GET", "/api/checkpoints?session=" + encodeURIComponent(_rwSid)); } catch (e) {}
+  const cps = (d && d.checkpoints) || [];
+  box.textContent = "";
+  if (!cps.length) {
+    const e = document.createElement("div");
+    e.className = "remaining"; e.textContent = "no checkpoints for this session yet";
+    box.append(e);
+    return;
+  }
+  cps.forEach(c => {
+    const row = document.createElement("div");
+    row.className = "u-df u-g6 u-aic u-mt6"; row.style.fontSize = "11px";
+    const s = document.createElement("span");
+    s.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+    const sz = c.sizes || {};
+    s.textContent = (c.label || c.id) + " · " + (c.ts ? new Date(c.ts * 1000).toLocaleString() : "")
+      + " · " + (sz.messages != null ? sz.messages + " msgs · " : "")
+      + (sz.graph_nodes != null ? sz.graph_nodes + " todo nodes · " : "")
+      + (sz.tasks != null ? sz.tasks + " tasks" : "")
+      + (c.rolled_back ? " · already rolled back" : "");
+    s.title = c.id + " · by " + (c.created_by || "?");
+    const rb = document.createElement("button");
+    rb.className = "ghost"; rb.textContent = "↺ rollback";
+    rb.title = "POST /api/checkpoints/" + c.id + "/rollback";
+    rb.onclick = () => cpRollback(c.id);
+    const del = document.createElement("button");
+    del.className = "ghost"; del.textContent = "✕";
+    del.title = "DELETE /api/checkpoints/" + c.id;
+    del.onclick = () => cpDelete(c.id);
+    row.append(s, rb, del);
+    box.append(row);
+  });
+}
+async function cpCreate() {
+  const res = $("rwResult"), label = (($("cpLabel") || {}).value || "").trim();
+  res.textContent = "creating…";
+  let r = {};
+  try { r = await api("POST", "/api/checkpoints", { label: label || undefined, session: _rwSid || sessionId, by: "webui" }); }
+  catch (e) { r = { error: String(e) }; }
+  if (r.error) { res.textContent = "error: " + r.error; return; }
+  if ($("cpLabel")) $("cpLabel").value = "";
+  res.textContent = "created " + (r.id || "?") + (r.idempotent ? " (already existed)" : "");
+  loadCheckpoints();
+}
+async function cpRollback(cpId) {
+  if (!(await confirmDelete("roll back to checkpoint " + cpId + "?\nThe plan, the task list, the todo graph and the transcript are restored to the snapshot."))) return;
+  const res = $("rwResult"); res.textContent = "rolling back…";
+  let r = {};
+  try { r = await api("POST", "/api/checkpoints/" + encodeURIComponent(cpId) + "/rollback", { by: "webui" }); }
+  catch (e) { r = { error: String(e) }; }
+  if (r.error || r.ok === false) { res.textContent = "error: " + (r.error || "rollback failed"); return; }
+  res.textContent = "rolled back to " + cpId;
+  loadCheckpoints(); loadPlan(); loadCtx();
+}
+async function cpDelete(cpId) {
+  if (!(await confirmDelete("delete checkpoint " + cpId + "? Its snapshot is removed for good."))) return;
+  const res = $("rwResult");
+  let r = {};
+  try { r = await api("DELETE", "/api/checkpoints/" + encodeURIComponent(cpId), {}); }
+  catch (e) { r = { error: String(e) }; }
+  if (r.error || r.ok === false) { res.textContent = "error: " + (r.error || "delete failed"); return; }
+  res.textContent = "deleted " + cpId;
+  loadCheckpoints();
+}
+async function cpPrune() {
+  if (!(await confirmDelete("drop every checkpoint older than the newest 100?"))) return;
+  const res = $("rwResult"); res.textContent = "pruning…";
+  let r = {};
+  try { r = await api("DELETE", "/api/checkpoints?keep=100", {}); } catch (e) { r = { error: String(e) }; }
+  if (r.error) { res.textContent = "error: " + r.error; return; }
+  res.textContent = "removed " + (r.removed != null ? r.removed : "?") + " old checkpoint(s)";
+  loadCheckpoints();
+}
+async function doRewind(sid, idx) {
+  if (!(await confirmDelete("rewind session to just BEFORE message #" + idx + "?\nplan, todo list, transcript and the harness's file writes after it will be rolled back."))) return;
+  const res = $("rwResult"); res.textContent = "rewinding…";
+  let r = {};
+  try { r = await api("POST", "/api/rewind", { session: sid, msg_index: idx }); } catch (e) { r = { error: String(e) }; }
+  if (r.error || r.ok === false) { res.textContent = "error: " + (r.error || "rewind failed"); return; }
+  const ws = r.workspace || {}, ev = r.events || {};
+  const g = r.graph || {};
+  const todoTxt = (g.nodes != null) ? ` · todo list → ${g.nodes} node(s)&nbsp;` : "";
+  res.textContent = `done — restored to before #${idx} · ${(ws.restored || []).length} file(s) reverted · ${ev.removed || 0} event(s) dropped${todoTxt}`;
+  if (sid === sessionId) { $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree(); loadHistory(); loadPlan(); }
+  loadSessions();
+}
+/* JAG-431d: rewind to just BEFORE a specific todo node — undo THAT step and every
+   later one (the task graph is pruned at the node, the transcript goes back to the
+   nearest turn anchor, and the harness's file writes after it are reverted). The
+   per-todo ⏮ buttons (chat tree + Plan panel) call this. */
+async function rewindToTodo(nodeId) {
+  if (!sessionId || !nodeId) return;
+  const go = await confirmDelete("rewind to just BEFORE todo " + nodeId +
+    "?\nThat step and everything done after it will be rolled back — todos, transcript, " +
+    "and the files the harness wrote.");
+  if (!go) return;
+  toast("rewinding to before " + nodeId + "…");
+  let r = {};
+  try { r = await api("POST", "/api/rewind", { session: sessionId, node: nodeId }); }
+  catch (e) { r = { error: String(e) }; }
+  if (r.error || r.ok === false) { toast("rewind failed: " + (r.error || "?")); return; }
+  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+  loadHistory(); loadPlan(); loadSessions();
+  const g = r.graph || {};
+  toast("rewound to before " + nodeId + " · todo list → " + (g.nodes != null ? g.nodes : "?") + " node(s)");
+}
+/* ONE session-creation path: the New-session dialog AND `/reset` call it, so a
+   reset can never drift from a manual new chat (same workspace default, same
+   draft/attachment bookkeeping, same reload set). `title`/`ws` are explicit
+   inputs, never read from the dialog here. */
+async function createSession(title, ws) {
+  const p = new URLSearchParams();
+  p.set("title", String(title || "").trim() || ("session " + new Date().toLocaleTimeString()));
+  const w = String(ws || "").trim();
+  if (w) p.set("workspace", w);
+  if (TOKEN) p.set("token", TOKEN);
+  const s = await api("GET", "/api/sessions/new?" + p.toString());
+  if (!s || s.error || !s.id) return { error: (s && s.error) || "could not create the session" };
+  const _prevSid = sessionId;   // 2026-11-10: a new chat starts with an EMPTY box, never the old draft
+  sessionId = s.id; localStorage.setItem("sf_session", sessionId);
+  _draftSwap(_prevSid, s.id);
+  _syncAttachmentBusyUI();
+  _sessModel[s.id] = "";
+  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+  renderQueue();   // JAG-174: the NEW session's queue, never the one we left
+  if (window.SparkEditor && SparkEditor.onSessionChange) SparkEditor.onSessionChange();
+  loadSessions(); loadHistory(); loadRules(); loadCtx(); loadRole(); loadPlan(); loadCosts(); modelLabel(); closeAside();
+  _docBarForget();   // v1051c: a fresh chat has no document, so no bar
+  loadDocBar();
+  scheduleDiagnosticsRefresh();
+  return s;
+}
+async function createNewSession() {
+  const r = await createSession($("nsTitle").value, $("nsWs").value);
+  if (r.error) { $("nsResult").textContent = "error: " + r.error; return; }
+  closeNewSess();
+}
+/* `/new`: a fresh chat in the SAME workspace, without the dialog. The old
+   session is NOT deleted — it stays in the rail with its transcript. Uses the
+   one creation path above; a distinct function would be a second truth. */
+async function newChat(sid) {
+  const S = _commandTarget(sid, "new");
+  if (!S) return;
+  let ws = "";
+  try { const w = await api("GET", "/api/workspace?session=" + encodeURIComponent(S)); ws = w.workspace || ""; }
+  catch (_) {}
+  // The workspace read is async: re-check the target before creating anything.
+  if (S !== sessionId) { toast("/new cancelled — the active session changed", "warn"); return; }
+  const r = await createSession("", ws);
+  if (r.error) { toast("new chat: " + r.error, "err"); return; }
+  // A fresh chat starts with an empty box: an attachment ingested into the OLD
+  // session's knowledge must not ride into the new one.
+  _attachments = []; _renderAttach(); _renderPendingCtxItems();
+  toast("new chat in " + (ws || "the default workspace") + " — " + S + " was not touched", "ok");
+}
+/* `/reset`: reset the chat it is typed in — the SAME session id, so the command
+   can never land on (or create) another session. This is the harness's own
+   meaning of "reset a session" (`sessions.reset` → `stores.clear_session`: the
+   transcript, tool cards, harness injections, plan and threads are wiped; the
+   id, workspace and model stay). The old "start a fresh chat" behaviour is
+   `/new` — one verb, one meaning, the defect the operator reported twice. */
+async function resetChat(sid) {
+  const S = _commandTarget(sid, "reset");
+  if (!S) return;
+  const _row = (_sessList || []).find(x => x && x.id === S) || {};
+  const _title = _row.title || _sessTitle[S] || S;
+  let r = {};
+  try { r = await api("POST", "/api/sessions/" + encodeURIComponent(S) + "/clear", {}); }
+  catch (e) { toast("reset failed: " + e, "err"); return; }
+  if (r && (r.error || r.ok === false)) {
+    toast("reset: " + ((r && r.error) || "refused"), "err"); return;
+  }
+  // The wipe is async: a switch during it owns a DIFFERENT transcript.
+  if (S !== sessionId) {
+    toast("/reset cleared " + _title + " (" + S + ") — the chat you left", "ok"); return;
+  }
+  _attachments = []; _renderAttach(); _renderPendingCtxItems();
+  _draftClear(S);
+  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+  renderQueue();
+  loadHistory(); loadPlan(); loadGraph(); loadCtx(); loadDocBar(); cbStatus();
+  toast("reset " + _title + " (" + S + ") — same chat, transcript and plan cleared", "ok");
+}
+/* JAG-121: folder picker (file-browser) for the session workspace.
+   JAG-496: the picker serves whoever opened it. `_dirTarget` is the input id it
+   starts from AND writes back to (New-session dialog → `nsWs`, Workspace card →
+   `wsPath`). The folder list comes from the SERVER (`GET /api/fs/dirs`), so
+   browsing works identically whatever the host is (Windows, Linux, ARM64), and
+   the pick is committed straight away when the target is the Workspace card:
+   choosing a folder there IS the save, no second click. */
+let _dirState = { path: "", parent: null, roots: [] };
+let _dirTarget = "nsWs";
+/* JAG-501: the folder browser is keyboard-first — type a fragment anywhere under
+   the browse root, ↑/↓ to move, Enter to jump. One shared controller (fsfind.js)
+   with the file picker and the editor tree: no second implementation. */
+let _dirOpts = { kind: "dir", empty: "no folder matches" };
+let _dirCtl = null;
+function _bindDirSearch() {
+  if (_dirCtl || !$("dirSearch")) return;
+  const F = window.FsFind;
+  if (!F || !F.bindSearch) return;
+  _dirOpts.onPick = (hit) => loadDirs(hit.path);
+  _dirOpts.onEmpty = () => loadDirs(_dirState.path || "");
+  // v1481: a search hit is the SAME row anatomy as the listing below.
+  _dirOpts.render = (hit, i, active) =>
+    _browserRow("folder", hit.rel || hit.name, "", hit.path, active);
+  _dirCtl = F.bindSearch($("dirSearch"), $("dirList"), _dirOpts);
+}
+/* v1481: the ONE browser row (folder picker, file picker, their search hits):
+   drawn icon + one-line name + optional right-hand note. */
+function _browserRow(icon, label, sub, title, active) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "pick-row" + (active ? " hl" : "");
+  b.setAttribute("role", "option");
+  const ic = document.createElement("span"); ic.className = "ic"; ic.innerHTML = uiIcon(icon);
+  const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = label;
+  b.appendChild(ic); b.appendChild(nm);
+  if (sub) {
+    const s = document.createElement("span"); s.className = "sub"; s.textContent = sub;
+    b.appendChild(s);
+  }
+  if (title) b.title = title;
+  return b;
+}
+async function openDirPicker(target) {
+  _dirTarget = target || "nsWs";
+  $("dirPicker").hidden = false; $("dirBackdrop").hidden = false; $("dirResult").textContent = "";
+  _bindDirSearch();
+  const src = $(_dirTarget);
+  await loadDirs((src && src.value.trim()) || "");
+}
+function closeDirPicker() { $("dirPicker").hidden = true; $("dirBackdrop").hidden = true; $("dirResult").textContent = ""; $("dirNewForm").hidden = true; $("dirNewName").value = ""; if (_dirCtl) _dirCtl.clear(); }
+async function loadDirs(path) {
+  const qs = path ? ("?path=" + encodeURIComponent(path)) : "";
+  // JAG-2.8: name the SESSION so the server also allows that session's own workspace
+  // as a root — the same rule the file tree uses. Without it, opening the picker from
+  // a session whose folder lies outside the browse roots returned "path outside browse
+  // roots" with an EMPTY list: browsing was impossible, with no way forward.
+  const sid = (typeof sessionId !== "undefined" && sessionId) ? sessionId : "";
+  const d = await api("GET", "/api/fs/dirs" + qs + (qs ? "&" : "?") + "session=" + encodeURIComponent(sid));
+  if (d.error) {
+    const roots = d.roots || [];
+    // Never dead-end: fall back to the first allowed root and SAY why.
+    if (roots.length && _dirState.path !== roots[0]) {
+      await loadDirs(roots[0]);
+      $("dirResult").textContent = "“" + path + "” is outside the browsable roots — showing " +
+        roots[0] + " (roots: " + roots.join(" : ") + ")";
+      return;
+    }
+    $("dirResult").textContent = "error: " + d.error + (roots.length ? (" (roots: " + roots.join(" : ") + ")") : "");
+    return;
+  }
+  _dirState = d; $("dirPath").textContent = d.path; $("dirPath").title = d.path;
+  $("dirUp").disabled = !d.parent;
+  _dirOpts.root = (d.roots || [])[0] || "";
+  if (_dirCtl) _dirCtl.clear();
+  const box = $("dirList"); box.innerHTML = "";
+  if (!(d.dirs || []).length) box.innerHTML = '<div class="pick-empty">no subfolders — ＋ creates one here</div>';
+  (d.dirs || []).forEach(x => {
+    const b = _browserRow("folder", x.name, "", x.path, false);
+    b.onclick = () => loadDirs(x.path); box.appendChild(b);
+  });
+}
+function dirUp() { if (_dirState.parent) loadDirs(_dirState.parent); }
+/* v1481: create a folder from the browser. ＋ reveals the ONE naming field;
+   Enter creates, Esc (or ＋ again) cancels — there is no second "create" button.
+   A successful create OPENS the new folder, so the path line shows it and the
+   existing `save` picks it: create and select are one flow for every target. */
+function dirNewToggle() {
+  const form = $("dirNewForm"), inp = $("dirNewName");
+  if (form.hidden) { form.hidden = false; inp.value = ""; inp.focus(); }
+  else { form.hidden = true; inp.value = ""; }
+}
+async function createDir() {
+  const inp = $("dirNewName"), name = (inp.value || "").trim();
+  if (!name) { $("dirResult").textContent = "type a folder name"; inp.focus(); return; }
+  const sid = (typeof sessionId !== "undefined" && sessionId) ? sessionId : "";
+  const d = await api("POST", "/api/fs/mkdir", { path: _dirState.path || "", name: name, session: sid });
+  if (!d || d.error) { $("dirResult").textContent = "error: " + ((d && d.error) || "create failed"); return; }
+  $("dirNewForm").hidden = true; inp.value = "";
+  await loadDirs(d.path);
+  $("dirResult").textContent = "created " + d.path;
+}
+$("dirNewName").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.stopPropagation(); dirNewToggle(); }
+});
+function pickCurrentDir() {
+  const target = _dirTarget, path = _dirState.path || "";
+  const el = $(target);
+  if (el) el.value = path;
+  closeDirPicker();
+  if (target === "wsPath") setWorkspace();   // JAG-496: browse → save, automatically
+}
+/* JAG-516: one-click "re-read this chat" (the ↻ button in the vertical chat tools bar).
+   It takes the SAME path a page reload takes: loadHistory() blanks #log and
+   rebuilds the transcript in chronological order, nesting every card inside the
+   todo node it belongs to, then reopens the sections that already hold content.
+   loadPlan()/loadCtx() refresh the todo list and the context strip. So a chat
+   whose live feed dropped or reordered an event comes back consistent. */
+function reloadChat() {
+  if (!sessionId) return;
+  loadHistory(); loadPlan(); loadCtx();
+}
+/* 2026-11-01: the ONE place a transcript rebuild empties the log. It runs as late
+   as possible — every payload in hand, the very first node about to be created —
+   so the previous transcript stays readable while the new one is fetched and
+   ordered, instead of leaving an empty chat for the whole round-trip. */
+function _paintHistoryStart() {
+  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+}
+async function loadHistory() {
+  if (!sessionId) return;
+  const _historySid = sessionId;
+  // JAG-485: ONE load owns the log. Two loads ran CONCURRENTLY on a normal boot
+  // (the init one here plus the `chat.done` feed-backlog replay in _feedReplay):
+  // each replayed the WHOLE transcript into the same #log, so every todo section
+  // and every card was painted twice — four times when a compaction reload raced
+  // them too ("why this todos replication"). The newest call bumps the generation;
+  // every older in-flight call bails at its next await and the winner starts from
+  // an EMPTY log, so exactly one transcript is on screen.
+  const _gen = ++_historySeq;
+  const _stale = () => _gen !== _historySeq || sessionId !== _historySid;
+  _historyGraphPending.clear();
+  // 2026-11-01: the clear used to happen HERE — before the history + graph +
+  // thread-title round-trips — so the operator stared at an EMPTY chat for the
+  // whole rebuild of a 700 KB log ("per qualche secondo non si vede la chat").
+  // The queue flag must still be set first (live node events are queued from this
+  // instant), but the old transcript stays readable until the new one is built:
+  // the clear now runs in `_paintHistoryStart()` right before the first paint.
+  _historyReplaySession = _historySid;
+  _stick = false;  // replay silently; jump once after rebuilding instead of scrolling per item
+  const s = await api("GET", "/api/history?session=" + encodeURIComponent(_historySid));
+  if (_stale()) return;
+  if (s && s.error) {
+    // JAG-189: the active session no longer exists (deleted elsewhere): drop it
+    // instead of re-polling a dead id every cycle (spurious 404s in the console).
+    sessionId = null; localStorage.removeItem("sf_session");
+    $("log").innerHTML = ""; _resetChatTree(); graph = null;
+    _historyGraphPending.clear();
+    if (_historyReplaySession === _historySid) _historyReplaySession = null;
+    _stick = true;
+    return;
+  }
+  curJob = _agentNum(s) || null;   // JAG-290: the todo prefix uses the agent id
+  // JAG-170: rebuild the transcript in CHRONOLOGICAL order. Todo nodes are NOT
+  // dumped up front: each is created the FIRST time something references it and
+  // the item is nested inside it, so a reload looks like the live turn and
+  // nothing written in chat can ever be lost.
+  let g = null;
+  try { g = await api("GET", "/api/sessions/" + encodeURIComponent(_historySid) + "/graph"); } catch (e) { g = null; }
+  if (_stale()) return;
+  const nodes = (g && g.nodes) || [];
+  if (nodes.length) graph = g;
+  // JAG-431j: load the free-group titles BEFORE the rebuild so each Free.N group is
+  // labelled correctly as it is created.
+  await loadThreadTitles(_historySid);
+  if (_stale()) return;
+  // JAG-194: include every plan's nodes in byId so the transcript still resolves
+  // cards that referenced an older plan's ids; the ACTIVE node is current-plan only.
+  const _pnodes = planNodes(g);
+  const byId = {}; nodes.forEach(n => { byId[n.id] = n; });
+  const _nid = (nid) => (nid && byId[nid]) ? nid : null;
+  // JAG-274: build ONE chronological stream — the rendered messages + the persisted
+  // cards/injects — and order it by TIMESTAMP. The stored `after` is unreliable after
+  // a compaction (the message count resets, so two turns' items interleave); ts does
+  // not lie. Items without a ts fall back to the ts of the message at their `after`.
+  const nMsgs = (s.messages || []).length;
+  const _mts = (s.messages || []).map(m => (typeof m.ts === "number" ? m.ts : null));
+  const _tsAt = (a) => {
+    for (let k = Math.max(0, a | 0); k < _mts.length; k++) if (_mts[k] != null) return _mts[k];
+    return null;
+  };
+  const evs = [];
+  // JAG-461: a `compact` inject carries the same text as the LLM-facing head marker,
+  // so collect them to avoid rendering the SAME compaction twice.
+  const _compactTexts = new Set(((s.injects || []).filter(r => (r.kind || "") === "compact"))
+    .map(r => String(r.text || "")));
+  (s.messages || []).forEach((m, i) => {
+    if (m.internal) return;
+    if (m.role === "system") {
+      // A harness/summary system message is a CONTROL artifact, never an AI answer.
+      // It is replayed ONCE as a labelled, collapsed card (not a chat bubble), and
+      // sorted to the TOP (it represents the oldest retained turns). It used to be
+      // rendered as a normal assistant reply at the tail — the junk the operator saw.
+      const txt = String(m.content || "");
+      if (txt && !_compactTexts.has(txt)) {
+        evs.push({ key: (typeof m.ts === "number" ? m.ts : -1), i, t: "s", v: m });
+      }
+      return;
+    }
+    evs.push({ key: _mts[i], i, t: "m", v: m });
+  });
+  (s.tool_cards || []).forEach(c => evs.push({
+    key: (typeof c.ts === "number" ? c.ts : _tsAt(c.after == null ? nMsgs : c.after)),
+    i: (c.after == null ? nMsgs : c.after), t: "c", v: c }));
+  (s.injects || []).forEach(r => evs.push({
+    key: (typeof r.ts === "number" ? r.ts : _tsAt(r.after == null ? nMsgs : r.after)),
+    i: (r.after == null ? nMsgs : r.after), t: "i", v: r }));
+  evs.sort((A, B) => {
+    const ak = (A.key == null ? Infinity : A.key), bk = (B.key == null ? Infinity : B.key);
+    return (ak !== bk) ? (ak - bk) : (A.i - B.i);
+  });
+  // Setting `_activeNodeId` and letting `_logAppend` -> `_openSection` place each item
+  // means a step's work is reopened at the BOTTOM whenever its last section is no
+  // longer the last element — so the newest work is never buried "up" in an old card.
+  _paintHistoryStart();   // 2026-11-01: empty the log only NOW (see its docstring)
+  evs.forEach(e => {
+    if (e.t === "m") {
+      const m = e.v;
+      if (m.role === "user") {
+        // JAG-431r4b/431r11: the stored content carries the model-facing attachment
+        // block ("The user attached the following — …"). A reload must show the CLEAN
+        // text the live send rendered AND rebuild the CLICKABLE attachment chips, so an
+        // old attachment can still be opened (image in the viewer, other files in the
+        // editor). It used to just strip the preamble, leaving the attachment dead.
+        const _sp = _splitAttBlock(m.content);
+        // JAG-796: a mid-run steer is a REAL message the operator typed. It used
+        // to be stored `internal` — which this renderer SKIPS — so the operator's
+        // own words vanished from the chat. It is now a normal user message and
+        // is labelled so it is clear it was delivered INTO the running turn.
+        const _txt = m.steer ? "🎯 steer: " + _sp.rest : _sp.rest;
+        const _un = who("user", _txt, m.ts, m.sender, m.subjob, m.chapter, m.sender_session, m.content);
+        if (_sp.atts.length) {
+          const _ub = _un && _un.querySelector(".bubble");
+          if (_ub) { _ub.insertAdjacentHTML("beforeend", _attachmentChips(_sp.atts)); _bindAttachmentChips(_ub); }
+        }
+        return;
+      }
+      if (m.role === "user") { who("user", m.content, m.ts, m.sender, m.subjob, m.chapter, m.sender_session, m.content); return; }
+      // v1.6.3 (JAG-55): some models inline their chain-of-thought in `content` as a
+      // trailing "think: …" tail. The reply must stay the primary text.
+      _activeNodeId = _nid(m.node); _activeScope = null;
+      const [reply, tail] = splitThinkTail(m.content);
+      // JAG-295 + 2026-11-11: a HITL stop is a FORM, not prose. The card carries the
+      // question, the proposed options and the open steps; the canned "⏸ Your decision
+      // is needed: …" text is the SAME decision in prose, so drawing both would say it
+      // twice (and it used to be the only copy the operator could read in the live chat).
+      let d = null;
+      if (m.hitl) {
+        hitlCard({reason: m.reason, open: m.hitl_open || [],
+                  question: m.question || "", options: m.options || []});
+      } else {
+        d = who("ai", reply, m.ts, null, null, m.chapter);
+        // 2026-11-16: the Sources block sits between the answer and the turn
+        // summary, and the header freezes on the PERSISTED duration so a reload
+        // shows the same number the live turn showed.
+        _attachSources(d, m.content);
+        _turnEnd(m.duration_s, false);
+        // 2026-11-15: the persisted turn summary (same shape chat.final paints live)
+        _turnFoot(d, m);
+      }
+      const cot = m.reasoning || tail;
+      if (cot) {
+        // JAG-240: the CoT belongs ABOVE its answer, exactly like the live stream.
+        const t = document.createElement("div"); t.className = "msg ai think";
+        t.innerHTML = `<details class="think"><summary><span class="tc-ic" aria-hidden="true">${TOOL_SVG.thought}</span>Thought</summary><div class="t"></div></details>`;
+        t.querySelector(".t").textContent = cot;
+        if (d && d.parentNode) d.parentNode.insertBefore(t, d); else _logAppend(t);
+      }
+      _activeNodeId = null; _activeScope = null;
+      return;
+    }
+    if (e.t === "s") {
+      // JAG-461: a control/system message renders as the SAME collapsed harness card
+      // as a persisted inject, so a compaction summary is visible (once) without ever
+      // masquerading as an assistant answer.
+      // JAG-485: this one is the SUMMARY of the compacted-away turns — the head of the
+      // retained window, not a live injection. Label it as such and show NO timestamp:
+      // a missing ts used to fall back to "now", so an October summary was stamped with
+      // the page-load time and read like a brand-new harness event.
+      // JAG-486: it also OPENS the "compacted history" group, so the summary, the
+      // retained answer and the `compact` marker that follow it are all INSIDE a group
+      // instead of floating above Free.1.
+      _activeNodeId = null; _activeScope = null;
+      if (!_freeKids()) { _freeGroup = null; _headGroup(_cmpStr(s.compaction)); }
+      harnessInject({ inject_kind: "compacted history", text: e.v.content,
+                      ts: (typeof e.v.ts === "number" ? e.v.ts : null) });
+      return;
+    }
+    const v = e.v;
+    _activeNodeId = _nid(v.node); _activeScope = null;
+    if (e.t === "c") {
+      if (v.think) renderThink(v.think);   // JAG-170: the CoT that led here
+      toolCard(v.tool, undefined);
+      updateToolCard({ tool: v.tool, ok: v.ok, exit_code: v.exit_code,
+                       backend: v.backend, result: v.result, error: v.error,
+                       args: v.args, data: v.data, summary: v.error ? "error" : "" });
+    } else {
+      harnessInject({ inject_kind: v.kind || "inject", text: v.text, ts: v.ts });
+    }
+    _activeNodeId = null; _activeScope = null;
+  });
+  // JAG-176: the chat shows what HAPPENED. Only the nodes the transcript already
+  // referenced (drawn by _openSection above) plus the currently ACTIVE step are
+  // kept; dumping every unreferenced node turned the chat into a wall of empty bars.
+  const _src = _pnodes.length ? _pnodes : nodes;
+  const _activeNode = _src.find(n => n.status === "doing" || n.status === "blocked");
+  if (_activeNode && !_chatNodes[_activeNode.id]) chatNodeAdd(_activeNode);
+  // JAG-190: a refresh must never HIDE the turn inside a collapsed step. A node can
+  // be created by a REPLAYED feed event carrying a stale 'todo' status and then never
+  // re-opened, so loadHistory reopens every section that already holds content, plus
+  // the active ('doing'/'blocked') one. Nothing written to the chat may disappear.
+  Object.values(_chatSections).forEach(secs => secs.forEach(det => {
+    const kids = det.querySelector(".tc-kids");
+    if (kids && kids.children.length) det.open = true;
+  }));
+  _restoreTodoOpenState(_historySid);
+  const _doing = _src.find(n => n.status === "doing");
+  if (_doing && _chatNodes[_doing.id]) {
+    _activeNodeId = _doing.id;
+    _activeScope = _chatNodes[_doing.id].querySelector(".tc-kids");
+  } else { _activeNodeId = null; _activeScope = null; }
+  _updateNowBar();
+  _repaintChatNodes();   // JAG-465: fill labels/status of every row from the graph
+  linkifyAll();
+  buildDotRail();   // JAG-267: rebuild the user-message dot rail for this session
+  // JAG-296: a deep-link from Orbit (`?node=<nid>`) jumps to that exact task section
+  // once the transcript is replayed. Applied ONCE, then cleared.
+  // JAG-431r10: it also opens the RH Plan panel and reveals/flashes that task row
+  // (expanding an "older plan" group when the node lives in one).
+  if (window._deepNode) {
+    const _dn = window._deepNode; window._deepNode = null;
+    setTimeout(() => { try { _focusPlanNode(_dn); } catch (e) {} }, 60);
+  }
+  // JAG-127: baseline the edit journal so the next turn reports only its own diff.
+  try { _editsBase = await api("GET", "/api/edits?session=" + encodeURIComponent(_historySid)); } catch (e) { _editsBase = null; }
+  // 2026-11-03: the same answer feeds the rail chip — the baseline fetch is the ONE
+  // moment the session's change count is already in hand, so the chip cannot say
+  // "nothing changed" on a session that has pending files.
+  _setRailBadge("editsBtn", ((_editsBase && _editsBase.files) || []).length);
+  if (_stale()) return;
+  // JAG-431p: apply the ledger titles to any rendered group whose start message carries
+  // no chapter (mixed/old data). Guarded internally: skipped when the rendered and
+  // ledger free-group counts differ (a compaction), so it can never mislabel.
+  applyThreadTitles();
+  // 2026-11-11: the snapshot just painted may predate a message this tab sent (the
+  // server appends it inside the turn's own worker). Put those back, so the operator
+  // never reads an answer to words the chat does not show.
+  if (sessionId === _historySid) _reconcilePendingUser(_historySid);
+  if (_historyReplaySession === _historySid) _historyReplaySession = null;
+  if (_historyReplaySession !== _historySid && sessionId === _historySid)
+    _flushHistoryGraphEvents(_historySid);
+  else if (sessionId !== _historySid) _historyGraphPending.clear();
+  if (sessionId === _historySid) {
+    if (!_restoreChatScrollState(_historySid)) _jumpLogToBottom();
+    _stick = _nearBottom();
+    if (!$("chatSearchBar").hidden) _chatSearchApply(true);
+  }
+}
+
