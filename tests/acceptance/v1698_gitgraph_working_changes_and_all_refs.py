@@ -171,6 +171,12 @@ check("ui: the row names the changes and their branch chip, and counts the files
 check("ui: `_gitGraphHtml` anchors each row ABOVE its tip commit",
       "wcByHead[String(row.c.short || row.c.sha || \"\").slice(0, 7)]" in UI
       and "_gitGraphWcRow(wc, row, lanes.width)" in UI)
+# 2026-12-07 (operator: *"the WIP is not visible"*): GitLens draws the WIP node
+# ABOVE the first commit, before the day grouping — the uncommitted tip precedes
+# everything. Deep tips (paging) keep their node right above their own commit.
+check("ui: the WIP node renders ABOVE the first commit (before the day header)",
+      "if (ri === 0) wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });" in UI
+      and "if (ri !== 0) wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });" in UI)
 check("ui: clicking the row selects that checkout and opens its Changes",
       'on("[data-git-wc]", b => {' in UI
       and 'GIT_STATE.open["changes"] = true;' in UI
@@ -191,8 +197,11 @@ check("ui: a merge commit is a HOLLOW ring, indented, and marked as a merge row"
 check("ui: the checkout's own commit carries a HEAD chip (never only the branch)",
       "const isHead = (c.refs || []).some(r => /^HEAD( ->|$)/.test(String(r)));" in _row
       and 'class="githead"' in _row)
+check("ui: the HEAD row carries its own tint class (GitLens marks the branch you are on)",
+      '(isHead ? " githeadrow" : "")' in _row
+      and ".gitsc .gitgrow.githeadrow { background: var(--chipbg); }" in UI)
 check("css: the merge ring, the indent and the HEAD chip are styled",
-      ".gitsc .gitg .gdm { fill: none; stroke-width: 2; }" in UI
+      ".gitsc .gitg .gdm { fill: none; stroke-width: 2.4; }" in UI
       and ".gitsc .gitgrow.gitgmerge .gitgb { padding-left: 10px; }" in UI
       and ".gitsc .githead {" in UI)
 # 2026-12-07 (operator: *"deve essere identico"*): GitLens' two-line row and its
@@ -223,7 +232,7 @@ function grab(name) {
     else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
   }
 }
-const _GIT_ROW_H = 44, _GIT_LANE_W = 12, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 18, _GIT_COLORS = 6;
 const esc = s => String(s), _attr = s => String(s);
 eval(grab("_gitGraphWcRow"));
 const tip = { lane: 2, up: [0, 1] };

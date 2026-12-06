@@ -571,7 +571,7 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
                     })() };
-const _GIT_ROW_H = 44, _GIT_LANE_W = 12, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 18, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
 /* One page of history. The server clamps a page to `repogit.MAX_LOG` (60) and
    answers `more`; the panel draws this many rows, then offers the next page. */
 const _GIT_PAGE = 40;
@@ -2212,7 +2212,7 @@ function _gitGraphRow(row, width, repo) {
       + " " + x2 + " " + c1 + " " + x2 + " " + mid + '"/>';
   });
   svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
-    + '" r="4"/></svg>';
+    + '" r="4.5"/></svg>';
   const c = row.c;
   // 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens
   // draws a MERGE as a hollow RING and indents its message, a plain commit as a
@@ -2249,7 +2249,7 @@ function _gitGraphRow(row, width, repo) {
       + '">' + refList.join("") + "</span>"
     : "";
   return '<div class="gitgrow gitg2' + (sel ? " sel" : "") + (msel ? " msel" : "")
-    + (isMerge ? " gitgmerge" : "") + '" data-sha="'
+    + (isMerge ? " gitgmerge" : "") + (isHead ? " githeadrow" : "") + '" data-sha="'
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" aria-selected="' + (msel ? "true" : "false")
     + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "") + (msel ? " · selected for review" : "")) + '">'
@@ -2352,7 +2352,7 @@ function _gitGraphWcRow(wc, tip, width) {
       + '" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   svg += '<circle class="gl gwc gl-' + col(tip.lane) + '" cx="' + cx(tip.lane)
-    + '" cy="' + mid + '" r="4"/></svg>';
+    + '" cy="' + mid + '" r="4.5"/></svg>';
   const label = wc.branch || "detached";
   const n = wc.files || 0;
   return '<div class="gitgrow gitwc" data-git-wc="' + _attr(wc.path || "") + '"'
@@ -2418,12 +2418,15 @@ function _gitGraphHtml(g) {
     + "</span></div>";
   let html = bar + '<div class="git-graph">';
   let day = "";
-  lanes.rows.forEach(row => {
+  lanes.rows.forEach((row, ri) => {
+    const wcs = wcByHead[String(row.c.short || row.c.sha || "").slice(0, 7)] || [];
+    // GitLens puts the Working Changes node ABOVE the first commit — it is the
+    // uncommitted tip of the tree, so it precedes even the day grouping. A deeper
+    // tip (revealed by paging) keeps its node directly above its own commit.
+    if (ri === 0) wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });
     const d = _gitDayLabel(row.c.date);
     if (d && d !== day) { day = d; html += _gitGraphDayRow(d, row, lanes.width); }
-    (wcByHead[String(row.c.short || row.c.sha || "").slice(0, 7)] || []).forEach(wc => {
-      html += _gitGraphWcRow(wc, row, lanes.width);
-    });
+    if (ri !== 0) wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });
     const h = _gitGraphRow(row, lanes.width, repo);
     html += row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
   });

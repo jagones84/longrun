@@ -3011,6 +3011,9 @@
     border-radius: 6px; cursor: pointer; }
   .gitsc .gitgrow:hover { background: var(--hover); }
   .gitsc .gitgrow.sel { background: var(--sel); }
+  /* 2026-12-07 (GitLens parity): the checked-out commit's row carries a faint
+     accent tint, the way GitLens marks the branch you are on. */
+  .gitsc .gitgrow.githeadrow { background: var(--chipbg); }
   /* 2026-11-29 (operator: "non c'è continuità nelle linee degli antenati, commit e
      merge"): a graph row's lane SVG must reach BOTH row edges. The shared 1px vertical
      padding left a 2px break between two consecutive rows of the same lane, so a lane
@@ -3026,9 +3029,9 @@
   .gitsc .gitgb { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
   .gitsc .gitgl1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .gitsc .gitgl2 { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .gitsc .gitgav { flex: 0 0 auto; width: 16px; height: 16px; border-radius: 50%;
+  .gitsc .gitgav { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%;
     display: inline-flex; align-items: center; justify-content: center;
-    font: 700 8px/1 var(--mono); color: var(--muted); background: var(--hover);
+    font: 700 9px/1 var(--mono); color: var(--muted); background: var(--hover);
     border: 1px solid var(--line-2); }
   .gitsc .gitgavm { background: none; border-color: transparent; }
   .gitsc .gitgau { color: var(--muted); font-family: inherit; }
@@ -3053,7 +3056,7 @@
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
      lighter), its message is indented, and the checkout's own commit carries a grey
      `HEAD` chip. A plain commit keeps the solid dot. */
-  .gitsc .gitg .gdm { fill: none; stroke-width: 2; }
+  .gitsc .gitg .gdm { fill: none; stroke-width: 2.4; }
   .gitsc .gitgrow.gitgmerge .gitgb { padding-left: 10px; }
   .gitsc .githead { flex: 0 0 auto; font-size: 9px; font-weight: 700; letter-spacing: .04em;
     padding: 0 5px; border-radius: 4px; color: var(--muted); border: 1px solid var(--line-2); }
@@ -3161,14 +3164,14 @@
      its own column's colour and a background ring so crossing lines stay legible.
      2px + the dedicated `--brN` hues (2026-12-04): the old 1.7px on muted semantic
      tokens read as a dull dashed line; a lane must be findable at a glance. */
-  .gitsc .gitg .gl { stroke-width: 2; fill: none; }
+  .gitsc .gitg .gl { stroke-width: 2.2; fill: none; }
   .gitsc .gitg .gl-0 { stroke: var(--br0); }
   .gitsc .gitg .gl-1 { stroke: var(--br1); }
   .gitsc .gitg .gl-2 { stroke: var(--br2); }
   .gitsc .gitg .gl-3 { stroke: var(--br3); }
   .gitsc .gitg .gl-4 { stroke: var(--br4); }
   .gitsc .gitg .gl-5 { stroke: var(--br5); }
-  .gitsc .gitg .gd { stroke: var(--bg); stroke-width: 1.6; }
+  .gitsc .gitg .gd { stroke: var(--bg); stroke-width: 2; }
   .gitsc .gitg .gd-0 { fill: var(--br0); }
   .gitsc .gitg .gd-1 { fill: var(--br1); }
   .gitsc .gitg .gd-2 { fill: var(--br2); }

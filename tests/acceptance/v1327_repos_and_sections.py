@@ -328,7 +328,7 @@ function grab(name) {
     else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
   }
 }
-const _GIT_ROW_H = 44, _GIT_LANE_W = 12, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 18, _GIT_COLORS = 6;
 const GIT_STATE = { sha: null };
 function esc(s) { return String(s == null ? "" : s); }
 function _attr(s) { return esc(s); }
