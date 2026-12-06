@@ -3055,9 +3055,17 @@ function _gitWire(p) {
       ev.preventDefault();
       if (!_gitMselHas(sha)) { GIT_STATE.msel = [sha]; GIT_STATE.mAnchor = sha; _gitRender(); }
       const n = _gitMsel().length;
-      _openCtx(ev.clientX, ev.clientY, "commit " + String(sha).slice(0, 7), [
+      const short = String(sha).slice(0, 7);
+      // GitLens' commit actions (2026-12-07, operator: *"tutti i comandi … e chissa che
+      // altre cose"*): besides the SELECTION verbs, act on THIS commit — tag it, start a
+      // branch at it, fork it into a worktree. Every one reuses an existing backend
+      // (`/api/git/tag`, `/api/git/branch`, `/api/git/fork`), never a second path.
+      _openCtx(ev.clientX, ev.clientY, "commit " + short, [
         { ic: "☑", label: "Review " + n + " commit" + (n > 1 ? "s" : ""), act: () => gitReviewSelection(repo) },
         { ic: "⧉", label: "Copy commit id" + (n > 1 ? "s" : ""), act: () => gitCopySelection() },
+        { ic: "⊗", label: "Create a tag at " + short + "…", act: () => gitCreateTag(repo, sha) },
+        { ic: "＋", label: "Create a branch at " + short + "…", act: () => gitCreateBranchAt(repo, sha) },
+        { ic: "⑂", label: "Fork from " + short + "…", act: () => gitForkBranch(repo, sha) },
         { ic: "✕", label: "Clear selection", act: () => _gitMselClear() },
       ]);
     });
@@ -3406,6 +3414,21 @@ async function gitRenameBranch(repo) {
     _gitBody({ action: "rename", name: cur, new_name: n }, repo));
   if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not rename the branch", "err"); return; }
   toast("renamed " + cur + " → " + n);
+  await loadGit();
+}
+/* GitLens' "Create Branch…" on a commit: a new branch POINTING at `sha`, created
+   WITHOUT switching to it (the ref is written, HEAD does not move), so a commit in
+   the history can seed a branch you then open in a worktree. */
+async function gitCreateBranchAt(repo, sha) {
+  repo = repo || _gitRepo();
+  const short = String(sha || "").slice(0, 7);
+  const name = await uiAsk({ title: "New branch at " + short, placeholder: "feature/from-" + short,
+    hint: "A new branch pointing at commit " + short + " — created without switching to it." });
+  const n = (name || "").trim();
+  if (!n) return;
+  const r = await api("POST", "/api/git/branch", _gitBody({ action: "create", name: n, base: sha }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not create the branch", "err"); return; }
+  toast("created the branch " + n + " at " + short);
   await loadGit();
 }
 /* Fork: a NEW branch off `base` (default the current branch) in a NEW worktree. */
