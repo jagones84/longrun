@@ -230,8 +230,15 @@ check("F5 search without a query fails gracefully",
 # and a maintenance worktree 49,613 — both over it, so a standalone run reported a FAIL
 # that the gate never saw. Bound now follows the HIGHEST measured value + margin, so it
 # is honest in both environments and still fails a runaway dump.
-check("G1 composed system prompt stays near its measured baseline (<50.6k chars)",
-      len(sp) < 50600, "chars=%d" % len(sp))
+# 2026-12-06: the `engineering-policy` section (CHANGE DISCIPLINE — the operator asked
+# Longrun to mirror the coding-agent discipline: "siccome è tuo figlio longrun, fallo
+# simile a te") adds ~+1.1k of ALWAYS-on capability text: extend-not-duplicate,
+# edit-not-add, do-only-what-was-asked, no speculative abstraction, no dead
+# defensiveness. Measured 50,800 in THIS isolated battery run (switch OFF). Bound
+# follows the measured value + margin; it still fails a runaway dump. (v1354's
+# 48,000-char ceiling independently bounds the SECTIONS half of the prompt.)
+check("G1 composed system prompt stays near its measured baseline (<52k chars)",
+      len(sp) < 52000, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]

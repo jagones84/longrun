@@ -43,6 +43,10 @@ SECTIONS = [
     {"id": "task-policy",   "order": 45, "kind": "static"},
     {"id": "honesty-policy", "order": 46, "kind": "static"},
     {"id": "verify-policy", "order": 47, "kind": "static"},
+    # 2026-12-06: CHANGE DISCIPLINE — the coding-agent rule "do less, not more":
+    # extend instead of duplicate, edit instead of add, no speculative abstraction.
+    # Static and before the dynamic half, so it stays in the cached prefix.
+    {"id": "engineering-policy", "order": 48, "kind": "static"},
     {"id": "self-summary",  "order": 50, "kind": "dynamic"},
     # 2026-11-15: the session's OWN model was nowhere in the prompt, so an agent
     # asked "am I speaking with the local model?" could only describe the router
@@ -68,6 +72,7 @@ _STATIC_ATTRS = {
     "task-policy": "TASK_POLICY",
     "honesty-policy": "HONESTY_POLICY",
     "verify-policy": "VERIFY_POLICY",
+    "engineering-policy": "ENGINEERING_POLICY",
 }
 
 
