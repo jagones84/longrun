@@ -600,6 +600,71 @@ def cmd_status(_):
     print(json.dumps(req(*_route("status")), indent=2))
 
 
+def cmd_worktrees(_):
+    """Every worktree of this repo with owner, liveness, dirty state and drift.
+
+    The multi-agent ownership check (git-workflows rule "one worktree = one owner",
+    2026-12-07): before touching a worktree it did not create, an agent must know
+    WHO owns it and whether that owner is still alive. Ownership is parsed from the
+    path (harness: `.longrun/data/evo-worktrees/<session>/…`; agents:
+    `~/.config/superpowers/worktrees/…`); liveness = an in-flight turn for that
+    session (`GET /api/tools/running`) or a session file touched in the last
+    15 minutes. `dirty` counts uncommitted files, `ahead/behind` the drift against
+    the working branch. Read-only; never fails because the service is down.
+    """
+    import subprocess
+    import time
+    from longrun.core import repogit
+    from longrun.util.paths import REPO_ROOT, SESSIONS_DIR
+    target = "Experimental-Refactor"
+    running = set()
+    try:
+        d = req(*_route("api_tools_running"), timeout=10) or {}
+        for t in (d.get("tools") or d.get("running") or []):
+            sid = t.get("session") or t.get("session_id") or ""
+            if sid:
+                running.add(sid)
+    except Exception:  # noqa: BLE001 — the service may be down; liveness falls back to mtime
+        pass
+    rows = []
+    now = time.time()
+    for w in repogit.worktrees(str(REPO_ROOT)):
+        path = w.get("path") or ""
+        branch = w.get("branch") or "(detached)"
+        m = re.search(r"evo-worktrees/([^/]+)/", path)
+        owner = ("session:" + m.group(1)) if m else ("agent" if "/superpowers/worktrees/" in path else "main")
+        dirty = ahead = behind = ""
+        try:
+            st = subprocess.run(["git", "-C", path, "status", "--porcelain"],
+                                capture_output=True, text=True, timeout=30)
+            dirty = sum(1 for ln in st.stdout.splitlines() if ln.strip())
+            ab = subprocess.run(["git", "-C", path, "rev-list", "--left-right", "--count",
+                                 "%s...%s" % (target, branch if branch != "(detached)" else "HEAD")],
+                                capture_output=True, text=True, timeout=30)
+            if ab.returncode == 0:
+                left, _, right = ab.stdout.strip().partition("\t")
+                behind, ahead = int(left or 0), int(right or 0)
+        except Exception:  # noqa: BLE001 — a half-removed worktree still gets its row
+            pass
+        alive = None
+        if owner.startswith("session:"):
+            sid = owner.split(":", 1)[1]
+            alive = sid in running
+            if not alive:
+                sp = os.path.join(SESSIONS_DIR, sid + ".json")
+                alive = os.path.exists(sp) and (now - os.path.getmtime(sp)) < 900
+        age = ""
+        lc = subprocess.run(["git", "-C", path, "log", "-1", "--format=%ct"],
+                            capture_output=True, text=True, timeout=30)
+        if lc.returncode == 0 and lc.stdout.strip().isdigit():
+            age = "%dm" % ((now - int(lc.stdout.strip())) // 60)
+        rows.append({"path": path, "branch": branch, "owner": owner, "alive": alive,
+                     "dirty": dirty, "ahead": ahead, "behind": behind, "last_commit": age,
+                     "main": bool(w.get("main"))})
+    print(json.dumps({"ok": True, "target": target, "worktrees": rows}, indent=2,
+                     ensure_ascii=False))
+
+
 def cmd_health(_):
     """The full health report (probes, parts, llm, host, settings) — `GET /api/health`.
 
@@ -6381,6 +6446,7 @@ def _build_parser():
         p.add_argument("--files", action="store_true"); p.set_defaults(fn=cmd_market)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     sub.add_parser("health").set_defaults(fn=cmd_health)
+    sub.add_parser("worktrees").set_defaults(fn=cmd_worktrees)
     p = sub.add_parser("threads"); p.add_argument("--session", default=None); \
         p.set_defaults(fn=cmd_threads)
     p = sub.add_parser("architect"); \

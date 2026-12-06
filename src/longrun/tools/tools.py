@@ -5089,7 +5089,9 @@ def _evolve(args, run_id):
     conflict is HARMONISED in the worktree: `rebase{resolve:true}` leaves it OPEN,
     `continue` finishes it after the agent reconciles the files, `abort` gives up. Every
     session/team member/subagent may call it; a UNIQUE `name` is what gives each caller its
-    own worktree.
+    own worktree. 2026-12-07: before touching ANOTHER session's worktree, check
+    `forge.py worktrees` — owner + alive + dirty + drift in one answer; a live owner
+    means hands off, a silent owner's dirty tree is adopted (commit the delta, integrate).
     """
     from longrun.core import evolution
     a = args if isinstance(args, dict) else {}
