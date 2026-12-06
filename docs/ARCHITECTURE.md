@@ -1267,7 +1267,10 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
 
 ## Interfaces
 
-- **WebUI** `webui/index.html` — one file, no build step; chat + CoT, task graph, feed.
+- **WebUI** `webui/index.html` — the ES-module SHELL (1 916 lines): it holds the pane markup
+  and loads `webui/assets/app.css` plus 23 ordered domain modules under `webui/assets/app/*`
+  (`<script type="module">`, relative imports, no import map). No build step, no bundler.
+  It renders chat + CoT, task graph, feed.
   The composer's top row is the **session status strip** (`#cmpSuper`): five icon toggles
   (tasks · files · queued messages · background shell commands · goal), a live status label
   and one dropup panel that BORROWS the real node (the inspector body, `#queueBar` or
