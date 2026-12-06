@@ -6293,9 +6293,9 @@ def observation(res, max_chars=1600):
             bits.append("warning: " + _truncate(str(res["warning"]).strip(), max_chars))
         if res.get("hint"):
             bits.append("hint: " + _truncate(str(res["hint"]).strip(), max_chars))
-        if res.get("stdout"):
+        if str(res.get("stdout") or "").strip():
             bits.append("stdout: " + _truncate(str(res["stdout"]).strip(), max_chars))
-        if res.get("stderr"):
+        if str(res.get("stderr") or "").strip():
             bits.append("stderr: " + _truncate(str(res["stderr"]).strip(), max_chars))
         if res.get("content") is not None and not res.get("stdout"):
             bits.append("content: " + _truncate(str(res["content"]).strip(), max_chars))
@@ -6329,10 +6329,10 @@ def observation(res, max_chars=1600):
         bits.append("warning: " + _truncate(str(res["warning"]).strip(), max_chars))
     if res.get("hint"):
         bits.append("hint: " + _truncate(str(res["hint"]).strip(), max_chars))
-    if res.get("stdout"):
+    if str(res.get("stdout") or "").strip():
         bits.append("stdout: " + _truncate(str(res["stdout"]).strip(), max_chars))
         has_body = True
-    if res.get("stderr"):
+    if str(res.get("stderr") or "").strip():
         bits.append("stderr: " + _truncate(str(res["stderr"]).strip(), max_chars))
         has_body = True
     if res.get("content") is not None and not res.get("stdout"):
