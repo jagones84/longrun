@@ -83,7 +83,7 @@ check("nowbar is a function that prefers the ACTIVE node",
       "function _updateNowBar() {" in html and "_activeNodeId && _nodeById(_activeNodeId)" in html)
 check("nowbar hides itself when no step is active", "if (!n) { bar.hidden = true; return; }" in html)
 check("nowbar click jumps to the step", 'bar.onclick = () => _scrollToNode(n.id);' in html)
-check("the latest activity is stamped on the bar", '_nowLast = "→ " + name;' in html)
+check("the latest activity is stamped on the bar", '_setNowLast("→ " + name);' in html)
 
 # --- open-at-bottom sections ---------------------------------------------------
 check("_openSection exists", "function _openSection(nid) {" in html)
@@ -99,7 +99,7 @@ check("a section opens fresh only when the node has none yet",
 check("_logAppend routes through _openSection",
       "function _logAppend(el, chapter) {" in html and "_openSection(_activeNodeId)" in html)
 check("_resetChatTree clears the section map (no session leak)",
-      "function _resetChatTree() { _chatNodes = {}; _chatSections = {};" in html)
+      "function _resetChatTree() { _setChatNodes({}); _setChatSections({});" in html)
 check("done/cancelled/superseded close the section",
       'node.status === "done" || node.status === "cancelled" || node.status === "superseded"' in html)
 
@@ -128,7 +128,7 @@ check("user turns stay top-level (chronology anchor)",
 # --- re-plan announcement BEFORE the new steps ---------------------------------
 _rg = between(html, "async function replanGraph() {", "async function resetPlan()")
 check("replanGraph forces a top-level announcement",
-      "_activeNodeId = null; _activeScope = null;" in _rg)
+      "_setActiveNodeId(null); _setActiveScope(null);" in _rg)
 check("the announcement comes BEFORE the drawn steps",
       _rg.find('who("ai", "↻ re-plan') >= 0
       and _rg.find('who("ai", "↻ re-plan') < _rg.find("chatNodeAdd(n)"))

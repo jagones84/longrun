@@ -1,6 +1,24 @@
 /* JAG-487: the auto-compaction policy is live config (config/compaction.yaml, plus
    the WebUI overlay config/compaction.local.yaml). Show it in the Context panel and
    let the operator tune it there — the next turn picks it up, no restart. */
+
+// M3: cross-module imports
+import { $, sessionId } from './01-core.js';
+import { _shortTok } from './02-chat-todos.js';
+import { _resetChatTree } from './05-transcript.js';
+import { toast } from './06-composer.js';
+import { api } from './08-slash-send.js';
+import { loadHistory } from './10-session-actions.js';
+import { loadCtx } from './11-context-costs.js';
+import { _commandTarget } from './13-plan-goal.js';
+import { compactBarClear, compactBarShow } from './15-feed.js';
+import { applyMcpJson, saveProvider, uiConfirm } from './16-tools-panels.js';
+import { SETTINGS_GEN, mountSparkle, settingsSyncFromBackend } from './17-settings-window.js';
+import { esc } from './19-knowledge-docs.js';
+import { _attr } from './20-git.js';
+import { openInEditor } from './21-diff-markdown.js';
+import { saveToken } from './23-layout-boot.js';
+
 /* JAG-496: ONE dirty-gate for every save/apply button of the settings class.
    A button carrying the `.config-save` class stays DIMMED and DISABLED until the
    form around it differs from the values it was loaded/saved with; as soon as it
@@ -684,3 +702,9 @@ async function compactNow(sid) {
 }
 
 /* ---- plan / tasks ---- */
+
+// M3: module exports
+export { _gateValue, gateSync, gateEnroll, _gateOwner, CFG_AUTOSAVE_MS, CFG_MANUAL_SAVES, _autoSaveTimers, _lastCfgSaveAt, _autoSaveBtn, _autoSaveChip, _autoSaveTarget, _scheduleAutoSave, _cfgFilesAt, _cfgFileLoadedName, _cfgFileBaseline, _cfgFileSaving, _cfgFileHasDraft, _cfgFileDirty, _syncConfigFileSaveState, loadConfigFiles, loadConfigFile, reloadConfigFile, saveConfigFile, _settingsSectionHost, loadSettingsForms, _setSectionValues, _syncSectionDirty, _settingsFileLinks, _setSectionEl, RT_PICKER_OWNED, _setRoutingFields, _setFieldEl, _setRowEl, _setReadField, saveSettingsSection, compactNow };
+
+// M3: globals for inline handlers / classic assets
+window.loadConfigFile = loadConfigFile;

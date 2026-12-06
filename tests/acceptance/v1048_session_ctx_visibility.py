@@ -232,7 +232,7 @@ _team = _fn(HTML, "function openTeamMenu(")
 check("D1 the ⋮ menus close from ONE persistent listener (they re-open after a close)",
       "closeSessMenu, { once: true }" not in HTML
       and "function _wireSessMenuClose(" in HTML
-      and "_wireSessMenuClose();" in HTML
+      and 'document.addEventListener("DOMContentLoaded", _wireSessMenuClose);' in HTML
       and "{ once: true }" not in _open and "{ once: true }" not in _team,
       _open[-120:])
 check("D2 both rail menus are the same body-level popover, placed from their trigger",

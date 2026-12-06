@@ -1,6 +1,19 @@
 /* JAG-415 + JAG-2.9: automatic indexing — a background pass keeps the workspace
    index warm (memory/autoidx.py), and a quick incremental refresh still runs right
    before an agent searches so it never reads a stale or half-built index. */
+
+// M3: cross-module imports
+import { $, sessionId, R } from './01-core.js';
+import { authQS, scroll } from './03-pwa.js';
+import { copyText, toast } from './06-composer.js';
+import { _rawUrl, api, send } from './08-slash-send.js';
+import { _modelShort } from './14-models-approvals.js';
+import { _probeVerdict, confirmDelete } from './16-tools-panels.js';
+import { openSettings, settingsWin } from './17-settings-window.js';
+import { _ago } from './18-inspector.js';
+import { _artObserveThumbs, _attr, _short } from './20-git.js';
+import { _isImage, mdToHtml, openInEditor, showImage } from './21-diff-markdown.js';
+
 async function loadIndexCfg() {
   try { const c = await api("GET", "/api/index/config"); const cfg = (c && c.config) || c || {}; const el = $("cbAutoIndex"); if (el) el.checked = cfg.auto_index !== false; } catch (e) {}
 }
@@ -1695,3 +1708,17 @@ function openFileCtx(x, y, row) {
   _openCtx(x, y, path, items);
 }
 
+// M3: module exports
+export { loadIndexCfg, emCatalogue, emRefresh, emSetActive, emTest, loadRerankModel, saveRerankModel, rerankTest, emCosts, emCostsClear, emExportCsv, kbState, _kbNb, kbStatus, kbLoadNotebooks, kbSelect, kbLoadSessions, _kbSyncCurrent, openSessionNotebook, kbCreateNotebook, kbRenameNotebook, kbRenameInline, kbDeleteNotebook, _plural, nextApprovalKind, approvalColor, _chunkSpan, _kbSourceRow, _kbOpenRef, _kbWireSources, kbLoadSources, kbAddSource, kbRemoveSource, kbReembed, kbFiles, kbRefresh, kbResearchMode, kbResearchGo, kbDiscover, kbImport, kbSearch, kbClear, researchModelLs, researchSetActive, kbStartResearch, emAddModel, emRemoveModel, emRenderList, _openFile, esc, _fmtSize, openFile, saveFile, ART_ICONS, ART_KIND_ORDER, ART_KIND_LABEL, _art, _artIcon, _artPickWorkspace, _artFolderName, loadArtifacts, _artMatches, _artSessPaint, _artWireScopeLinks, renderArtifacts, PV_TEXT_EXT, PV_VIEW_LABEL, PV_STRUCT_EXT, PV_XML_EXT, LS_PV_FULL, _pv, _pvExt, _pvIsPdf, _pvIsHtml, _pvIsMd, _pvIsStruct, _pvIsXmlTree, _pvIsText, PV_MEDIA, _pvMediaKind, _pvHasPoster, _pvRel, _pvCopy, _pvKind, _pvViewsFor, _pvPaintViews, _pvSizePaint, _pvToggleSize, openPreview, closePreview, renderPreview, _pvRead, _pvCut, _pvRenderHtml, _pvRenderMd, _pvRenderText, _pvTreeHead, _pvTreeInto, _pvRenderStruct, _pvXmlNode, _pvXmlInto, _pvRenderXmlTree, _pvCsvRows, _pvColName, _pvSheetTable, _pvRenderCsv, _pvRenderSheet, _pvSlideCache, _pvSlideFit, _pvSlidePaint, _pvLoadSlides, _pvRenderSlides, _pvRenderOutline, _uiZoom, _placeMenu, _pvMenuItems, closePvMenu, openPvMenu, _openCtx, openFileCtx, _setOpenFile};
+
+// M3: globals for inline handlers / classic assets
+window._placeMenu = _placeMenu;
+window._uiZoom = _uiZoom;
+window.esc = esc;
+
+// M3: registry for 01-core (leaf module)
+Object.defineProperty(R, "esc", { get: () => esc });
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setOpenFile(v) { _openFile = v; return v; }

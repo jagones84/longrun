@@ -454,8 +454,8 @@ check("6d the WebUI renders session notebooks from the API `sessions` field",
 # `_logAppend`, i.e. chronologically inside the turn, never at the root log.
 check("7 the harness system-echo renders chronologically (not appended to the root log)",
       '_logAppend(det);' in HTML
-      and 'if (kind === "system") _sysInjectEl = det;' in HTML
-      and '$("log").appendChild(det); _sysInjectEl = det;' not in HTML)
+      and 'if (kind === "system") _setSysInjectEl(det);' in HTML
+      and '$("log").appendChild(det); _setSysInjectEl(det);' not in HTML)
 
 print("---")
 ok = sum(results)

@@ -75,9 +75,9 @@ check("replay queue coalesces feed and chat events by session and node ID",
       and "d.node.id" in queue
       and ".set(" in queue)
 check("queued node events flush only after replay releases ownership",
-      "_historyReplaySession = null" in history
+      "_setHistoryReplaySession(null)" in history
       and "_flushHistoryGraphEvents(_historySid)" in history
-      and history.index("_historyReplaySession = null")
+      and history.index("_setHistoryReplaySession(null)")
       < history.index("_flushHistoryGraphEvents(_historySid)"))
 check("flush reuses the normal session-filtered, ID-upsert event path",
       "applyGraphEvent(event)" in flush

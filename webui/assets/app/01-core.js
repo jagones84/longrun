@@ -1,4 +1,14 @@
-const $ = id => document.getElementById(id);
+// M3: LEAF module — no imports, so this body evaluates FIRST in the graph and its
+// let/const exports can never be in a TDZ for cyclic importers. The four names it
+// needs from downstream modules arrive through the registry R (populated by their
+// home modules) via the delegations below; call sites are unchanged.
+const R = {};
+function _attr(...a) { return R._attr(...a); }
+function esc(...a) { return R.esc(...a); }
+function _showJobDetail(...a) { return R._showJobDetail(...a); }
+
+// M3: function declaration (not const) — hoisted across the module graph, so cyclic importers never hit a TDZ on $.
+function $(id) { return document.getElementById(id); }
 /* 2026-12-02: ONE drawn-icon vocabulary — the fix v766 named ("an icon is not an
    emoji", craft-floor). Every icon inherits currentColor and matches the tabbar's
    24x24 / 1.8-stroke set, so the palette, the composer menus, the doc cards and the
@@ -63,7 +73,7 @@ function _todoid(node) {
   // v604/EV-30: the label owner resolves against the roster (single source of
   // truth). Every session IS an agent, so the prefix is always its A<n> id; the
   // old plain-session fallback (J180.n87) is gone with the session sequence.
-  const own = (_agents && sessionId && _agents[sessionId] && _agents[sessionId].id) || null;
+  const own = (R._agents && sessionId && R._agents[sessionId] && R._agents[sessionId].id) || null;
   return (own || (curJob ? "A" + curJob : "A?")) + (y ? ".n" + y : "");
 }
 /* JAG-299: the JOB (JN) a step was created for, when a job scoped it. Lets the
@@ -102,3 +112,20 @@ function _wireJobChips(box, n) {
     j.onclick = (e) => { e.stopPropagation(); if (j.dataset.job) _showJobDetail(j.dataset.job, n); };
   });
 }
+
+// M3: module exports
+export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId};
+
+// M3: globals for inline handlers / classic assets
+window.$ = $;
+window.TOKEN = TOKEN;
+window.uiIcon = uiIcon;
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function setTOKEN(v) { TOKEN = v; return v; }
+function setCurAns(v) { curAns = v; return v; }
+function setCurJob(v) { curJob = v; return v; }
+function setCurThink(v) { curThink = v; return v; }
+function setFeedSince(v) { feedSince = v; return v; }
+function setSessionId(v) { sessionId = v; return v; }

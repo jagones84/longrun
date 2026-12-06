@@ -112,7 +112,7 @@ check("C3 the panel's compact link routes to the same door (`compactNow`)",
 # --- D/E: one data source, no new endpoint -----------------------------------
 check("D1 the popover reads `_ctxDisplay` (the /api/context display, same as the panel)",
       "const d = _ctxDisplay || {};" in _POP
-      and "_ctxDisplay = d;" in HTML)
+      and "_setCtxDisplay(d);" in HTML)
 check("D2 every field it shows is one the panel already shows",
       all(f in HTML.split("const { d = c.display")[1][:400] if False else f in HTML
           for f in ("d.pct", "d.tokens", "d.budget", "d.messages", "d.state")))

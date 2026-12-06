@@ -96,9 +96,9 @@ def main():
 
     # `send()` must still bump the epoch, or neither guard can ever fire.
     snd = body_of(src, "send")
-    check("C1 send() bumps the epoch", "_sendEpoch++" in snd)
+    check("C1 send() bumps the epoch", "_bumpSendEpoch()" in snd)
     check("C2 the bump is after the empty guard",
-          snd.index("if (!raw) return;") < snd.index("_sendEpoch++"))
+          snd.index("if (!raw) return;") < snd.index("_bumpSendEpoch()"))
 
     print()
     if _fails:

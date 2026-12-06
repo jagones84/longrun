@@ -117,7 +117,7 @@ check("3d the ring is clickable and the numbers are kept",
       # composer can never leave `#cmpCtx` without a handler), so `_cc.onclick` is gone.
       # Assert the delegated form; the `#cmpCtx` surface and `_ctxDisplay` are unchanged.
       '$("cmpCtx")' in HTML and 'e.target.closest && e.target.closest("#cmpCtx")' in HTML
-      and "_ctxPopover(onRing)" in HTML and "_ctxDisplay = d;" in HTML)
+      and "_ctxPopover(onRing)" in HTML and "_setCtxDisplay(d);" in HTML)
 check("3e it closes on an outside click", '_closeCtxPop();\n});' in HTML)
 
 # ---- rules the operator asked to record ------------------------------------

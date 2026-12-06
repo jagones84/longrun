@@ -1,5 +1,26 @@
 /* JAG-91: the plan is the PERSISTENT per-session task graph (the same list the
  * model owns and re-receives every turn), not the orphaned global plan.json. */
+
+// M3: cross-module imports
+import { $, _fullJ, _nodeJob, _todoid, _wireJobChips, curJob, sessionId, uiIcon, R, setCurJob} from './01-core.js';
+import { _activeNodeId, _activeScope, _chatNodes, _logAppend, _nodeById, _queueHistoryGraphEvent, _scrollToNode, _updateNowBar, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
+import { scroll, who } from './03-pwa.js';
+import { _historyReplaySession } from './04-toolcards.js';
+import { _repaintChatNodes, _resetChatTree, chatNodeAdd, chatNodeUpdate } from './05-transcript.js';
+import { toast } from './06-composer.js';
+import { api, send } from './08-slash-send.js';
+import { _agents, selectSession } from './09-sessions.js';
+import { loadHistory, rewindToTodo } from './10-session-actions.js';
+import { _isum } from './11-context-costs.js';
+import { _sessList, _sessTitle, loadApprovals, taskTree } from './14-models-approvals.js';
+import { openTab, runningSessions, turnSSE } from './15-feed.js';
+import { confirmDelete, uiAsk, uiConfirm } from './16-tools-panels.js';
+import { _csIsOpen, _csLabel, _csOpen, _csPaint, _csReturn } from './18-inspector.js';
+import { _placeMenu, _uiZoom, esc } from './19-knowledge-docs.js';
+import { _attr, _sessOfAgentLabel } from './20-git.js';
+import { openInEditor } from './21-diff-markdown.js';
+import { _ensureDeckPanel, _growGoalEdit, _growPlan, _renderCmdChips } from './23-layout-boot.js';
+
 async function loadPlan() {
   // JAG-167: the todo list is PER SESSION. Always REPLACE the graph with this
   // session's graph — even when empty — otherwise switching sessions kept the
@@ -8,8 +29,8 @@ async function loadPlan() {
   let g = null;
   try { g = await api("GET", "/api/sessions/" + encodeURIComponent(sessionId) + "/graph"); } catch (e) { g = null; }
   graph = (g && g.nodes && g.nodes.length) ? g : null;
-  curJob = (_agents[sessionId] && (_agents[sessionId].n ||
-    String(_agents[sessionId].id || "").replace(/\D+/g, ""))) || curJob;  // EV-30
+  setCurJob((_agents[sessionId] && (_agents[sessionId].n ||
+    String(_agents[sessionId].id || "").replace(/\D+/g, ""))) || curJob);  // EV-30
   renderGraph();
   _repaintChatNodes();   // JAG-465: labels/status of already-drawn chat rows
 }
@@ -1187,11 +1208,11 @@ async function replanGraph() {
   const add = r.added || [], labels = r.added_labels || [];
   // JAG-274: the announcement comes FIRST (chronological, forced top-level), then the
   // new steps are drawn BELOW it — never the replan buried under the list it produced.
-  _activeNodeId = null; _activeScope = null;
+  _setActiveNodeId(null); _setActiveScope(null);
   who("ai", "↻ re-plan: +" + add.length + " node" + (add.length === 1 ? "" : "s") +
       (labels.length ? " — " + labels.join("; ") : ""));
   await loadGraph();
-  _activeNodeId = null; _activeScope = null;
+  _setActiveNodeId(null); _setActiveScope(null);
   add.forEach(id => { const n = _nodeById(id); if (n) chatNodeAdd(n); });
   _updateNowBar(); scroll();
 }
@@ -1227,3 +1248,15 @@ async function resetPlan() {
 /* v651: `reset graph` and `reset list` both ended in taskgraph.reset() on the SAME
    key — a chat run id IS its session id — so the panel offered two destructive
    buttons for one store. One control: resetPlan(). */
+
+// M3: module exports
+export { loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, _todoBarHidden, _todoBarSid, _todoBarPlan, _todoBarPaint, _todoBarOpenToggle, _todoBarList, _todoBarGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
+
+// M3: registry for 01-core (leaf module)
+Object.defineProperty(R, "_showJobDetail", { get: () => _showJobDetail });
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setGoalVerdictOpen(v) { _goalVerdictOpen = v; return v; }
+function setCurRunId(v) { curRunId = v; return v; }
+function setGraph(v) { graph = v; return v; }

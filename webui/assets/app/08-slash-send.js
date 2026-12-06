@@ -1,6 +1,27 @@
 /* JAG-283: attachments must be CLICKABLE in the chat — a file opens in the editor,
    an image in the image window, a skill/text is a note. The chips keep the real
    path, and the path also stays in the transcript so a reload re-linkifies it. */
+
+// M3: cross-module imports
+import { $, curAns, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId} from './01-core.js';
+import { _activeNodeId, _activeScope, _atNode, _nowLast, _sysInjectEl, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveScope, _setActiveNodeId, _setNowLast, _setSysInjectEl} from './02-chat-todos.js';
+import { authHeaders, authQS, scroll, who } from './03-pwa.js';
+import { _draftClear, _historySeq, _isChildFrame, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
+import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, _setAttachments} from './05-transcript.js';
+import { openPluginMenu, openSkillMenu, toast } from './06-composer.js';
+import { _abortDictation, _sendEpoch, _speakLastAnswer, _bumpSendEpoch} from './07-voice.js';
+import { loadHistory, newChat, resetChat } from './10-session-actions.js';
+import { _renderPendingCtxItems, costLive, loadCosts, loadCtx, loadRole } from './11-context-costs.js';
+import { compactNow } from './12-settings.js';
+import { _commandTarget, _runDocCommand, applyGraphEvent, docUnlock, goalRec, goalVisible, graph, loadDocBar, loadGraph, loadPlan, setRun } from './13-plan-goal.js';
+import { currentModel, loadApprovals, openContextDetails, openModelMenu, openSessionStatus, planContinuing, planIncomplete, restartService } from './14-models-approvals.js';
+import { _adoptTurnChannel, _ctxOver, _lastFrame, _resumeIdFor, _statusBarShow, _streamedDone, _turnChannel, attachTurn, compactBarClear, compactBarShow, connectFeed, markDone, reconcileTurn, setRunning, settleLostStream, turnSSE } from './15-feed.js';
+import { _skillsCache } from './16-tools-panels.js';
+import { _kbSyncCurrent, _pv, esc, openPreview } from './19-knowledge-docs.js';
+import { _attr, refreshEdits } from './20-git.js';
+import { _isImage, _previewAll, appendAnswer, linkifyAll, showImage, _setPreviewAll} from './21-diff-markdown.js';
+import { _renderCmdChips } from './23-layout-boot.js';
+
 function _rawUrl(path) {
   return "/api/fs/raw?path=" + encodeURIComponent(path) + (authQS() ? "&" + authQS() : "") + (sessionId ? "&session=" + encodeURIComponent(sessionId) : "");
 }
@@ -201,7 +222,8 @@ async function loadSlashCatalog() {
   } catch (_) { r = {}; }
   _applySlashCatalog(r);
 }
-loadSlashCatalog();
+// M3: deferred — loadSlashCatalog reads sessionId (let in 01-core), which may evaluate after us in the import cycle.
+document.addEventListener("DOMContentLoaded", loadSlashCatalog);
 /* SL-2: the commands a query matches, in declared order. An EMPTY query matches them
    all — that is the "submenu opener" the operator asked for: a bare "/" opens the
    COMMAND menu (the frontier pattern: Claude Code's /agents, /config open their own
@@ -222,7 +244,7 @@ async function send(text, display, atts) {
   // 2026-12-05: any Send invalidates an in-flight transcription's snapshot of the
   // box. Bumped here (once the text is known non-empty) so BOTH write-back paths
   // below — the browser recognizer and the whisper fallback — can tell.
-  _sendEpoch++;
+  _bumpSendEpoch();
   // 2026-12-05 (operator, THIRD report: *"il Send deve annullare la trascrizione in
   // atto e immediatamente in tempo zero cancellare"*). The epoch alone was not enough:
   // it made a late transcript get DISCARDED, but the recording kept running, so the
@@ -341,7 +363,7 @@ async function send(text, display, atts) {
   const _isCmd = raw.startsWith("/");
   const _rawMsg = _attBlock ? (_isCmd ? raw + "\n\n" + _attBlock
                                       : _attBlock + "\n\n" + raw) : raw;
-  _attachments = []; _renderAttach(); _renderPendingCtxItems();
+  _setAttachments([]); _renderAttach(); _renderPendingCtxItems();
   // JAG-127b: a turn is already streaming → never open a second SSE (that is
   // what silently fought the running one). Queue it (flushed on `done`), or the
   // user can press ⇢ on the chip to steer the live turn.
@@ -369,7 +391,7 @@ async function send(text, display, atts) {
   // the CLIENT, so it costs no model turn and works offline.
   const _pv = raw.match(/^\/preview(?:\s+(on|off))?\s*$/i);
   if (_pv) {
-    _previewAll = String(_pv[1] || "on").toLowerCase() !== "off";
+    _setPreviewAll(String(_pv[1] || "on").toLowerCase() !== "off");
     who("system", _previewAll
       ? "image preview ON for this session — images now render inline"
       : "image preview OFF — images are plain links (use [[img]] on one answer)");
@@ -418,7 +440,7 @@ async function send(text, display, atts) {
     const _bub = _uNode && _uNode.querySelector(".bubble");
     if (_bub) { _bub.insertAdjacentHTML("beforeend", _attachmentChips(_attSnap)); _bindAttachmentChips(_bub); }
   }
-  curThink = curAns = null;
+  setCurThink(setCurAns(null));
   // JAG-168: bind this turn to ITS session. It keeps streaming in the background
   // if the user switches away; output is painted ONLY while that session is on
   // screen (`live()`), so nothing is mixed into another log and nothing is lost.
@@ -437,7 +459,7 @@ async function send(text, display, atts) {
     if (turnSession || !s) return;
     turnSession = s; es._lrSid = s; turnSSE[s] = es; setRunning(s, true);
     _adoptTurnChannel(es, s);   // v1165: the shared feed can now address this turn
-    sessionId = s; localStorage.setItem("sf_session", sessionId);
+    setSessionId(s); localStorage.setItem("sf_session", sessionId);
     _pendingUser.forEach(p => { if (!p.sid) p.sid = s; });   // 2026-11-11: it is THIS chat
     _kbSyncCurrent();   // JAG-526: a brand-new chat has its own (future) notebook
   };
@@ -569,7 +591,7 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("heartbeat", () => { es._lrSeen = Date.now(); });
   es.addEventListener("chat.run", e => { const d = JSON.parse(e.data); adopt(d.session);
     setRunning(d.session, true); if (!live()) return; setRun(d.run_id);
-    _activeScope = null; _activeNodeId = null; _nowLast = ""; _sysInjectEl = null; _updateNowBar(); });
+    _setActiveScope(null); _setActiveNodeId(null); _setNowLast(""); _setSysInjectEl(null); _updateNowBar(); });
   // 2026-11-08 (operator): the "waiting for the model — the harness is between you and
   // the provider" sentence is GONE. The event still carries a real fact: once the
   // provider call starts, any compaction that ran before it is over.
@@ -706,3 +728,10 @@ async function api(method, path, body, opts) {
 }
 
 /* ---- sessions ---- */
+
+// M3: module exports
+export { _rawUrl, _openAttachment, _attachmentChips, _splitAttBlock, _bindAttachmentChips, SLASH_COMMANDS, SLASH_BY_ID, _indexSlash, _SLASH_PLUGINS, _DOCS, USER_COMMANDS, _USER_BY_ID, _applyUserCommands, loadUserCommands, _slashEntry, _expandUserCommand, _SLASH_RUN, _echoUiCommand, _applySlashCatalog, loadSlashCatalog, _slashCmdHits, send, _bindRenderStream, api };
+
+// M3: globals for inline handlers / classic assets
+window.api = api;
+window.send = send;

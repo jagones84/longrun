@@ -2,6 +2,15 @@
    and no whisper install. It needs a SECURE CONTEXT (https or localhost) and a
    microphone + permission; over a plain-HTTP LAN origin the browser blocks it,
    so instead of failing silently we explain exactly how to enable it. */
+
+// M3: cross-module imports
+import { $, TOKEN, sessionId } from './01-core.js';
+import { authHeaders, authQS, who } from './03-pwa.js';
+import { api, send } from './08-slash-send.js';
+import { graph } from './13-plan-goal.js';
+import { runningSessions } from './15-feed.js';
+import { esc } from './19-knowledge-docs.js';
+
 let _rec = null, _recOn = false;
 // JAG-416: after this much silence with no new speech, the mic closes by itself.
 const VOICE_SILENCE_MS = 3000;
@@ -818,3 +827,9 @@ if ($("speakBtn")) {
   _speakInit();
 }
 
+// M3: module exports
+export { _rec, _recOn, VOICE_SILENCE_MS, voiceTlsOrigin, voiceSecureUrl, voiceHttpsReachable, voiceUpgrade, voiceHelp, closeVoiceHelp, _recSilence, _recSilenceStop, _abortDictation, _sttRec, _sttFallback, _sttSilence, _sttTimer, _sendEpoch, _sttFallbackStopCapture, _sttFallbackStop, micToggle, _speakOn, _speakInfo, _speakPaint, _speakInit, _speakText, _speaking, _stopSpeaking, _speakLastAnswer, _liveOn, _live, LIVE_SPEECH_RMS, LIVE_START_FRAMES, LIVE_FLOOR_RMS, LIVE_GATE_RATIO, LIVE_CALIB_MS, LIVE_END_MS, LIVE_MAX_MS, LIVE_MIN_MS, LIVE_ECHO_MULT, LIVE_ECHO_FRAMES, LIVE_ECHO_GRACE_MS, _liveBtn, _livePaint, _liveRms, _encodeWav, _liveStart, _liveStop, _liveFrame, _liveTurnRunning, _liveFinishUtterance, _bumpSendEpoch};
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _bumpSendEpoch() { return _sendEpoch++; }

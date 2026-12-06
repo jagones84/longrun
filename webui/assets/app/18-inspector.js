@@ -2,6 +2,25 @@
    Inspector is a long, user-ordered list; these are its jumps. Order and presence come
    from the DOM (`#inspector section[data-insp]`), never from a second list; the open
    section is painted from the real `.insp-open` class, so the rail cannot lie. */
+
+// M3: cross-module imports
+import { $, sessionId } from './01-core.js';
+import { _railOpenInsp, toggleGroups } from './02-chat-todos.js';
+import { scroll } from './03-pwa.js';
+import { _q, flushQueue, renderQueue } from './05-transcript.js';
+import { toast } from './06-composer.js';
+import { api, send } from './08-slash-send.js';
+import { _isum, loadCosts, loadCtx, loadRulesPanel } from './11-context-costs.js';
+import { goalEditCancel, goalMenuClose, goalRec, goalVisible, graph, loadGraph, loadPlan, renderGoal } from './13-plan-goal.js';
+import { loadApprovals } from './14-models-approvals.js';
+import { loadRunning, setRunning, turnSSE } from './15-feed.js';
+import { confirmDelete, loadRules } from './16-tools-panels.js';
+import { _fmtSize, esc, loadIndexCfg } from './19-knowledge-docs.js';
+import { _attr, _short, loadEdits, loadGit } from './20-git.js';
+import { openInEditor } from './21-diff-markdown.js';
+import { termTabs } from './22-terminal-memory.js';
+import { _paintInspToggle, _toggleMobileDrawer, _vw } from './23-layout-boot.js';
+
 const INSP_JUMP_SKIP = ["approvals", "files"];   // already own a badged object button
 /* v890: the runtime panels are a group of their own, not Inspector sections of the
    session (operator: "feed and terminal shall not be put there, they shall be put in
@@ -362,9 +381,14 @@ function _renderBgPanel() {
 }
 /* ROUND 174 removed the copied plan summary; ROUND 180 brings a DIFFERENT line — the
    live status of the selected item (or the most urgent state), owned by `_csLabel`. */
-_csPaint();
-_bgPollStart();   // ROUND 180: the background-command count every 5 s (visible tab only)
-_loadBgJobs();
+// M3: deferred — _csPaint reaches goalRec (let in 13-plan-goal) and _loadBgJobs reads
+// sessionId (let in 01-core); in the import cycle those modules may evaluate AFTER
+// this one, so run on DOMContentLoaded (whole graph evaluated, DOM ready).
+document.addEventListener("DOMContentLoaded", () => {
+  _csPaint();
+  _bgPollStart();   // ROUND 180: the background-command count every 5 s (visible tab only)
+  _loadBgJobs();
+});
 function _setAllInspector(open) {
   document.querySelectorAll("#inspector section[data-insp]").forEach(section => {
     const body = section.querySelector(".insp-body");
@@ -759,3 +783,6 @@ async function cbUseDefaultWorkspace() {
     if (typeof toast === "function") toast("error: " + e, "err");
   }
 }
+
+// M3: module exports
+export { INSP_JUMP_SKIP, INSP_JUMP_RUNTIME, INSP_JUMP_ICONS, _inspSecOf, _inspLabel, _inspJumpBoxes, _buildInspJump, _inspJumpToggle, _paintInspJump, RAIL_OBJECT_PANELS, _paintRailObjects, toggleInsp, _cs, _CS_NODES, _csIsOpen, _csSec, _csPaint, _goalStatusText, _taskStatusText, _filesStatusText, _bgStatusText, _csLabel, _csReturn, _csOpen, _bgJobs, _bgTimer, _loadBgJobs, _bgPollStart, _queueReconcile, _bgPollStop, _renderBgPanel, _setAllInspector, _loadInspector, focusInsp, restoreInspector, INSP_ORDER_KEY, _inspList, _inspSections, _applyInspOrder, _initInspectorChrome, openPanel, _cbQS, _cbWorkspace, _cbBuildBusy, _cbProgressTimer, _cbDefault, _cbFilesOpen, _setCbBuildBusy, _applyCodebaseEvent, _ago, cbStatus, cbFiles, cbBuild, cbSearch, cbClear, cbUseDefaultWorkspace };

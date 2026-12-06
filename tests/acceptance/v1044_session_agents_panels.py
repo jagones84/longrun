@@ -135,7 +135,7 @@ check("C6 right-click opens the SAME menus on sessions and teams",
       and "head.oncontextmenu" in UI and "openTeamMenu(head, g, e)" in UI
       and ".sess-menu { position: fixed;" in UI and "max-height: calc(100dvh" in UI)
 check("C7 every other object has a right-click too (one dispatcher, no per-widget copies)",
-      "function _wireObjectContextMenu()" in UI and "_wireObjectContextMenu();" in UI
+      "function _wireObjectContextMenu()" in UI and 'document.addEventListener("DOMContentLoaded", _wireObjectContextMenu);' in UI
       and "if (e.defaultPrevented) return;" in UI and "function _openCtx(" in UI
       and "Copy this text" in UI)
 

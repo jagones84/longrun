@@ -1,23 +1,44 @@
 /* JAG-157: switch the active session and adapt ALL session-scoped state
    (workspace/editor, todo/plan, model). Used by the rail and the palette. */
+
+// M3: cross-module imports
+import { $, curAns, curJob, curThink, sessionId, R, setSessionId, setCurJob, setCurAns, setCurThink} from './01-core.js';
+import { scroll } from './03-pwa.js';
+import { _draftSwap, _forgetChatScrollState, _pruneChatScrollState, _pruneDraftState, _pruneTodoOpenState, _saveChatScrollState } from './04-toolcards.js';
+import { _resetChatTree, _syncAttachmentBusyUI, flushQueue, renderQueue } from './05-transcript.js';
+import { toast } from './06-composer.js';
+import { api, loadSlashCatalog } from './08-slash-send.js';
+import { loadHistory, openRewindDlg } from './10-session-actions.js';
+import { ctxNa, loadCosts, loadCtx, loadRole } from './11-context-costs.js';
+import { compactNow } from './12-settings.js';
+import { _docBarForget, _goalVerdictOpen, _showAgentInOrganigram, curRunId, graph, loadDocBar, loadGoal, loadPlan, setCurRunId, setGraph, _setGoalVerdictOpen} from './13-plan-goal.js';
+import { _ensureAvailableModel, _sessList, _sessModel, _sessPath, _sessTitle, modelLabel, _setSessList} from './14-models-approvals.js';
+import { _namingBtn, _namingEpoch, _namingSeen, _runningEpoch, _runningSeen, _saveUnread, attachIfRunning, clearDone, closeAside, compactBarClear, doneSessions, namingSessions, refreshSendBtn, renderRuns, runningSessions, setRunning, turnSSE, updateDoneTitle } from './15-feed.js';
+import { confirmDelete, loadRules, uiAsk, uiConfirm } from './16-tools-panels.js';
+import { SPARK_SVG, openSettings, scheduleDiagnosticsRefresh } from './17-settings-window.js';
+import { _loadBgJobs, cbStatus } from './18-inspector.js';
+import { _kbSyncCurrent, _placeMenu, _pv, _pvCopy, _uiZoom, esc } from './19-knowledge-docs.js';
+import { _gitForget, _gitOpen, loadEdits, loadGit } from './20-git.js';
+import { _DP, _activeTitle, _dpPaint, _dpPostAgent, _dpPostAgentsAction, _dpPostTeam, _dpSend, _ensureDeckPanel, _paintRailToggle, _sessFs, renderChatHead, updateSessBadge, _setActiveTitle} from './23-layout-boot.js';
+
 function selectSession(s) {
   if (!s || !s.id) return;
   _saveChatScrollState(sessionId, $("log").scrollTop);
   const _fromSid = sessionId;   // 2026-11-10: the unsent text moves with its session
   const _changedSession = sessionId !== s.id;
-  sessionId = s.id; localStorage.setItem("sf_session", sessionId);
+  setSessionId(s.id); localStorage.setItem("sf_session", sessionId);
   if (_changedSession) ctxNa("loading");
   _syncAttachmentBusyUI();
   _forceExpandActive = true;   // JAG-415: reveal this session's team group in the rail
   clearDone(s.id);   // JAG-218: opening a session clears its "finished" bell
   compactBarClear();  // 2026-11-08: another session's compaction row must not carry over
-  curJob = _agentNum(s) || null;   // EV-30: the agent id IS the session's number
+  setCurJob(_agentNum(s) || null);   // EV-30: the agent id IS the session's number
   _sessModel[s.id] = s.model || _sessModel[s.id] || "";
-  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+  $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
   renderQueue();   // JAG-174: show THIS session's queued messages, not the last one's
   _draftSwap(_fromSid, s.id);   // 2026-11-10: each session keeps its own unsent text
   // JAG-167: never carry another session's run graph into this one.
-  curRunId = null; localStorage.removeItem("sf_run"); graph = null;
+  setCurRunId(null); localStorage.removeItem("sf_run"); setGraph(null);
   if (window.SparkEditor && SparkEditor.onSessionChange) SparkEditor.onSessionChange();
   loadSessions(); loadHistory(); loadCtx(); loadRole(); loadRules(); loadPlan(); loadCosts(); cbStatus();
   // 2026-11-28: the panel reads THIS session's repo. 2026-11-29: the in-memory reading is
@@ -33,7 +54,7 @@ function selectSession(s) {
   const filesSec = document.querySelector('#inspector section[data-insp="files"]');
   if (filesSec && filesSec.classList.contains("insp-open")) { loadEdits(); }
   refreshSendBtn();   // JAG-424: the button mirrors THIS session's running state
-  _goalVerdictOpen = false;   // JAG-2: another session's open detail must not carry over
+  _setGoalVerdictOpen(false);   // JAG-2: another session's open detail must not carry over
   loadGoal();         // G-1: the Active-goal bar follows the session, from the backend
   _loadBgJobs();      // ROUND 180: the strip's background-command count follows it too
   loadSlashCatalog(); // v1051: plugins/docs are session-scoped
@@ -305,7 +326,7 @@ async function openSessMenu(row, s, ag, ev) {
       // permanent "bell (1)" in the title.
       delete _sessModel[s.id];
       clearDone(s.id);
-      if (sessionId === s.id) { sessionId = null; $("log").innerHTML = ""; }
+      if (sessionId === s.id) { setSessionId(null); $("log").innerHTML = ""; }
       loadSessions();
     }
     closeSessMenu();
@@ -818,9 +839,9 @@ async function _loadSessionsOnce() {
     : {sort: "updated", dir: "desc", team: "ALL", hideEmpty: false, running: false};
   const q = ($("session-search") ? $("session-search").value : "").toLowerCase();
   const hideEmpty = $("hide-empty") ? $("hide-empty").checked : false;
-  (out.sessions || []).forEach(s => { if (s.id === sessionId) _activeTitle = s.title || s.id; });
+  (out.sessions || []).forEach(s => { if (s.id === sessionId) _setActiveTitle(s.title || s.id); });
   const _all = out.sessions || [];
-  _sessList = _all;   // JAG-479: the runs panel reads titles/ages from the REAL payload
+  _setSessList(_all);   // JAG-479: the runs panel reads titles/ages from the REAL payload
   let pinnedIds = [];
   try { pinnedIds = _pinned(_all); } catch (e) {}   // JAG-535: passes the live list so
                                                     // the permanent system pin is included
@@ -1065,3 +1086,15 @@ async function _loadSessionsOnce() {
   renderRuns();   // JAG-479: the rail's count + panel rows follow the REAL payload
   _namingBtn(sessionId, !!namingSessions[sessionId]);   // v878: the icon follows the backend
 }
+
+// M3: module exports
+export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive};
+
+// M3: registry for 01-core (leaf module) — getter keeps the binding live.
+Object.defineProperty(R, "_agents", { get: () => _agents });
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setCtxDisplay(v) { _ctxDisplay = v; return v; }
+function _setCtxPct(v) { _ctxPct = v; return v; }
+function _setForceExpandActive(v) { _forceExpandActive = v; return v; }
