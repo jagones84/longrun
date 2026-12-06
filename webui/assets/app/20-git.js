@@ -2144,6 +2144,35 @@ function _gitMergeGlyph() {
     + '<circle cx="12" cy="4" r="2.3" fill="none" stroke="currentColor" stroke-width="1.4"/>'
     + '<path d="M5.7 10.3 10.3 5.7" stroke="currentColor" stroke-width="1.4" fill="none"/></svg></span>';
 }
+/* 2026-12-07 (operator: *"icona git author identica"* — GitLens shows a colourful
+   identicon per author, Longrun a flat grey monogram): a deterministic 5×5
+   identicon, the same fallback GitLens itself draws when no avatar is available.
+   The colour and the symmetric grid come from the author string, so one author is
+   always one icon — offline, no Gravatar round-trip, no email leaked to a CDN. */
+function _gitHash(s) {
+  let h = 2166136261;
+  const t = String(s || "");
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function _gitIdenticon(name) {
+  const h = _gitHash(String(name || "").trim() || "?");
+  const hue = h % 360, sat = 45 + (h >> 3) % 20, cell = 3, size = 5;
+  let cells = "";
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < 3; x++) {
+      if ((h >> ((y * 3 + x) % 30)) & 1) {
+        [x, size - 1 - x].forEach(cx => {
+          cells += '<rect x="' + (cx * cell) + '" y="' + (y * cell) + '" width="' + cell + '" height="' + cell + '"/>';
+        });
+      }
+    }
+  }
+  return '<span class="gitgav gitidicon" title="' + _attr(name || "") + '">'
+    + '<svg viewBox="0 0 15 15" width="18" height="18">'
+    + '<rect width="15" height="15" fill="hsl(' + hue + ',' + sat + '%,30%)"/>'
+    + '<g fill="hsl(' + hue + ',' + (sat + 20) + '%,72%)">' + cells + "</g></svg></span>";
+}
 /* GitLens groups the graph by DAY with a sticky label ("Today", "Yesterday", the
    date). The header is its own row and must not cut the rails: it repaints the
    columns the NEXT row carries, top to bottom. */
@@ -2161,7 +2190,13 @@ function _gitGraphDayRow(label, row, width) {
   const h = 22, col = j => Math.min(j, _GIT_COLORS - 1);
   const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
-  const seen = {}, lanes2 = (row.up || []).concat([row.lane]).filter(j => seen[j] ? false : (seen[j] = 1));
+  // The header must repaint EVERY column the next commit row touches — up, its own
+  // lane AND the lanes it opens/closes (down/curves/incoming). Repainting only the
+  // columns ABOVE left a visible gap in the lanes the merge opens: the "linee
+  // spezzate" the operator saw at a day boundary.
+  const seen = {};
+  const lanes2 = (row.up || []).concat([row.lane], row.down || [], row.curves || [],
+    row.incoming || []).filter(j => seen[j] ? false : (seen[j] = 1));
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
   lanes2.forEach(j => {
     svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
@@ -2257,8 +2292,7 @@ function _gitGraphRow(row, width, repo) {
     // GitLens' anatomy, two lines: [avatar | merge glyph] subject / chips · sha author time.
     + '<span class="gitgb">'
     + '<span class="gitgl1">'
-    + (isMerge ? _gitMergeGlyph() : '<span class="gitgav" title="' + _attr(c.author || "") + '">'
-        + esc(_gitInitials(c.author)) + "</span>")
+    + (isMerge ? _gitMergeGlyph() : _gitIdenticon(c.author))
     + '<span class="gitgsub">' + esc(c.subject || "") + "</span></span>"
     + '<span class="gitgl2">' + refs
     + (isHead ? '<span class="githead" title="HEAD — the commit this checkout is on">HEAD</span>' : "")

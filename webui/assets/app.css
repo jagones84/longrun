@@ -3019,6 +3019,10 @@
      padding left a 2px break between two consecutive rows of the same lane, so a lane
      read as a dashed line. Graph rows keep horizontal padding only. */
   .gitsc .git-graph > .gitgrow { padding-top: 0; padding-bottom: 0; }
+  /* 2026-12-07 (operator: *"linee continue no spezzate"*): a graph row is EXACTLY the
+     lane SVG's height. If the row grew past 44px the line drawn to the SVG's bottom
+     edge stopped short of the next row's top edge, leaving a seam in the lane. */
+  .gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }
   .gitsc .gitgsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     flex: 1; min-width: 0; }
   .gitsc .gitgmeta { color: var(--muted); font-size: 10px; white-space: nowrap;
@@ -3033,6 +3037,11 @@
     display: inline-flex; align-items: center; justify-content: center;
     font: 700 9px/1 var(--mono); color: var(--muted); background: var(--hover);
     border: 1px solid var(--line-2); }
+  /* 2026-12-07 (operator: *"icona git author identica"*): the colourful identicon
+     is a CIRCLE like GitLens' avatar — the square SVG is clipped to the round box. */
+  .gitsc .gitgav.gitidicon { background: none; border: 0; padding: 0; overflow: hidden;
+    border-radius: 50%; }
+  .gitsc .gitgav.gitidicon svg { display: block; width: 18px; height: 18px; }
   .gitsc .gitgavm { background: none; border-color: transparent; }
   .gitsc .gitgau { color: var(--muted); font-family: inherit; }
   .gitsc .gitgtime { color: var(--dim); }
@@ -3052,6 +3061,10 @@
      GitLens' uncommitted node. */
   .gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }
   .gitsc .gitgrow.gitwc .gitwc-label { font-style: italic; font-weight: 600; }
+  /* 2026-12-07 (GitLens parity): the Working Changes node is a CARD at the top of the
+     graph — a dashed frame around the row, the dotted node riding the tip's lane. */
+  .gitsc .git-graph > .gitgrow.gitwc { border: 1px dashed var(--line-2);
+    border-radius: 8px; }
   /* 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
      lighter), its message is indented, and the checkout's own commit carries a grey

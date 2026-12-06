@@ -209,8 +209,19 @@ check("css: the merge ring, the indent and the HEAD chip are styled",
 # relative time below; a "Today"/"Yesterday"/date header that does not cut the rails.
 check("ui: the row is TWO lines (avatar/merge glyph + subject / chips + sha + author + time)",
       '<span class="gitgb">' in _row and '<span class="gitgl1">' in _row
-      and '<span class="gitgl2">' in _row and "gitgav" in _row
+      and '<span class="gitgl2">' in _row and "_gitIdenticon(c.author)" in _row
       and '_gitMergeGlyph()' in _row and "_gitAgo(c.date)" in _row)
+# 2026-12-07 (operator: *"icona git author identica"* … *"linee continue no spezzate"*):
+# GitLens draws a colourful per-author identicon; a graph row is EXACTLY the lane
+# height so a lane never breaks into segments at a row seam.
+check("ui: the author avatar is a colourful deterministic identicon (GitLens parity)",
+      "function _gitIdenticon(name)" in UI and "function _gitHash(s)" in UI
+      and "_gitIdenticon(c.author)" in _row)
+check("css: the identicon is a round avatar and a graph row is exactly the lane height",
+      ".gitsc .gitgav.gitidicon" in UI
+      and ".gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }" in UI)
+check("ui: the day header repaints every lane the next row touches (no broken lines)",
+      "row.down || [], row.curves || []," in UI and "row.incoming || []).filter" in UI)
 check("ui: the graph is grouped by DAY, the header repainting the rails",
       "function _gitDayLabel(iso)" in UI and "function _gitGraphDayRow(label, row, width)" in UI
       and "if (d && d !== day) { day = d; html += _gitGraphDayRow(d, row, lanes.width); }" in UI)

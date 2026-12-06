@@ -344,6 +344,7 @@ function _gitRepo() { return "/r"; }
 // decoration, so the helpers are stubbed — without them eval throws a
 // ReferenceError and all six lane checks go red.
 function _gitInitials(n) { return "AA"; }
+function _gitIdenticon(n) { return '<span class="gitgav gitidicon"></span>'; }
 function _gitMergeGlyph() { return ""; }
 function _gitAgo() { return ""; }
 function _gitAbs() { return ""; }
