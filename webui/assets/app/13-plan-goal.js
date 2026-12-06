@@ -15,7 +15,7 @@ import { _isum } from './11-context-costs.js';
 import { _sessList, _sessTitle, loadApprovals, taskTree } from './14-models-approvals.js';
 import { openTab, runningSessions, turnSSE } from './15-feed.js';
 import { confirmDelete, uiAsk, uiConfirm } from './16-tools-panels.js';
-import { _csIsOpen, _csLabel, _csOpen, _csPaint, _csReturn } from './18-inspector.js';
+import { _csIsOpen, _csLabel, _csOpen, _csPaint, _csReturn, focusInsp } from './18-inspector.js';
 import { _placeMenu, _uiZoom, esc } from './19-knowledge-docs.js';
 import { _attr, _sessOfAgentLabel } from './20-git.js';
 import { openInEditor } from './21-diff-markdown.js';
@@ -621,54 +621,34 @@ function planNodes(g) {
   const cur = (g && g.plan != null) ? g.plan : 1;
   return ((g && g.nodes) || []).filter(n => (n.plan == null ? 1 : n.plan) === cur);
 }
-/* ── the compact TODO strip above the message box (2026-12-06) ────────────────
-   The Plan panel is rich but tall; this is its ONE-LINE face: icons, done/total,
-   the current task. The list is a dropup (never lifts the composer) and a row jumps
-   to that task's block in the chat. It follows the SAME `graph` the panel renders. */
-let _todoBarHidden = false, _todoBarSid = "", _todoBarPlan = "";
-function _todoBarPaint() {
-  const bar = $("todoBar");
-  if (!bar) return;
-  const sid = sessionId || "";
-  const planKey = String((graph && graph.plan) || 0) + ":" + String((graph && graph.run_id) || "");
-  if (_todoBarSid !== sid || _todoBarPlan !== planKey) {
-    _todoBarSid = sid; _todoBarPlan = planKey; _todoBarHidden = false;
-  }
+/* ── the compact task list (2026-12-06) ──────────────────────────────────────
+   Operator: *"se clicchi quei quattro trattini lì deve apparire la nuova modalità
+   compatta dei Task … deve essere aperta da quel tasto in alto a sinistra della
+   message box"*. ONE trigger, ONE list: the strip's tasks icon (data-cs="plan")
+   opens this pane in #csBody — the separate #todoBar row (own icon, own chevron,
+   own ✕, own dropup) duplicated the same plan and is gone. It renders the SAME
+   `graph` the RH Plan panel renders; that panel is untouched. */
+function renderTaskList(host) {
+  const box = host || $("csBody");
+  if (!box) return;
   const nodes = graph ? planNodes(graph) : [];
-  if (!nodes.length) { bar.hidden = true; return; }
-  const c = countNodes(nodes), total = nodes.length;
+  box.innerHTML = "";
+  if (!nodes.length) {
+    const e = document.createElement("div");
+    e.className = "cs-empty";
+    e.textContent = "no tasks in this session yet";
+    box.appendChild(e);
+    return;
+  }
+  // The done/total COUNT lives in the strip's status label next to this icon (one
+  // number, one place); the pane names the task in progress instead of repeating it.
   const cur = nodes.find(n => n.status === "doing") || nodes.find(n => n.status === "blocked")
     || nodes.find(n => n.status === "todo");
-  const cnt = $("todoBarCount");
-  if (cnt) cnt.textContent = (c.done || 0) + "/" + total + " tasks completed";
-  const curEl = $("todoBarCur");
-  if (curEl) curEl.textContent = cur ? String(cur.label || cur.title || "") : "";
-  const tg = $("todoBarToggle");
-  if (tg) tg.setAttribute("aria-label", "tasks: " + (c.done || 0) + " of " + total
-    + " completed" + (cur ? " — now: " + String(cur.label || "") : ""));
-  bar.hidden = !!_todoBarHidden;
-  if (bar.classList.contains("open")) _todoBarList(nodes);
-  if (!bar._wired) {
-    bar._wired = true;
-    if (tg) tg.onclick = () => _todoBarOpenToggle();
-    const x = $("todoBarClose");
-    if (x) x.onclick = () => { _todoBarHidden = true; bar.hidden = true; };
-  }
-}
-function _todoBarOpenToggle() {
-  const bar = $("todoBar"), list = $("todoBarList"), tg = $("todoBarToggle");
-  if (!bar || !list) return;
-  const open = !bar.classList.contains("open");
-  bar.classList.toggle("open", open);
-  list.hidden = !open;
-  if (tg) tg.setAttribute("aria-expanded", String(open));
-  if (open) _todoBarList(graph ? planNodes(graph) : []);
-}
-function _todoBarList(nodes) {
-  const list = $("todoBarList");
-  if (!list) return;
-  list.innerHTML = "";
-  (nodes || []).forEach(n => {
+  const head = document.createElement("div");
+  head.className = "tb-head";
+  head.textContent = cur ? "now: " + String(cur.label || cur.title || "") : "all tasks done";
+  box.appendChild(head);
+  nodes.forEach(n => {
     const st = n.status || "todo";
     const b = document.createElement("button");
     b.type = "button";
@@ -679,15 +659,11 @@ function _todoBarList(nodes) {
       + '<span class="tb-lbl">' + esc(String(n.label || n.title || n.id || "task")) + "</span>"
       + (n.id ? '<span class="tb-step">' + esc(String(n.id)) + "</span>" : "");
     b.title = String(n.label || n.title || n.id || "") + " · " + st;
-    b.onclick = () => _todoBarGo(n.id);
-    list.appendChild(b);
+    b.onclick = () => _taskGo(n.id);
+    box.appendChild(b);
   });
 }
-function _todoBarGo(id) {
-  const bar = $("todoBar"), list = $("todoBarList"), tg = $("todoBarToggle");
-  if (list) list.hidden = true;
-  if (bar) bar.classList.remove("open");
-  if (tg) tg.setAttribute("aria-expanded", "false");
+function _taskGo(id) {
   if (!id) return;
   let det = null;
   try { det = document.querySelector('#log details.tctree[data-id="' + CSS.escape(String(id)) + '"]'); }
@@ -699,11 +675,13 @@ function _todoBarGo(id) {
     setTimeout(() => det.classList.remove("tctree-flash"), 1400);
     return;
   }
-  // Not in the transcript yet: the full Plan panel is the one renderer that has it.
-  if (typeof _csOpen === "function") _csOpen("plan");
+  // Not in the transcript yet: the RH inspector's Plan section is the detailed view.
+  focusInsp("plan");
 }
 function renderGraph() {
-  _todoBarPaint();
+  // ONE renderer for the compact list: while its pane is open in #csBody it follows
+  // the same `graph` this function just repainted.
+  if (_csIsOpen("plan")) renderTaskList($("csBody"));
   const box = $("tasks"); box.innerHTML = ""; $("taskDetail").innerHTML = "";
   if (!graph) {
     // 2026-11-01: "run graph: —" above "no run graph yet — send a request" said
@@ -1250,7 +1228,7 @@ async function resetPlan() {
    buttons for one store. One control: resetPlan(). */
 
 // M3: module exports
-export { loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, _todoBarHidden, _todoBarSid, _todoBarPlan, _todoBarPaint, _todoBarOpenToggle, _todoBarList, _todoBarGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
+export { loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_showJobDetail", { get: () => _showJobDetail });
