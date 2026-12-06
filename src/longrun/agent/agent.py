@@ -6539,9 +6539,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # names two aliases; an escalation happens later, on evidence.
     try:
         from longrun.harness import model_cascade as _mc
+        # 2026-12-06 (operator: "sei già settato su qwen4 però vai in fallback"):
+        # an EXPLICIT model choice — the WebUI composer's `&model=` (or a session
+        # pin passed here by the chat route) — is the operator's own selection and
+        # must NOT be silently replaced by the cascade's cheap tier. The cascade
+        # still governs turns that start on the routing default (no explicit
+        # model), which is the case the escalation paper (arXiv:2611.24324)
+        # optimises; it only no longer OVERRIDES a pick the operator made.
         _cascade = _mc.plan(_mc.load(), interactive=True)
         _cascade_started = time.time()
-        if _cascade.get("enabled"):
+        if _cascade.get("enabled") and not model:
             model = _cascade["model"]
     except Exception:  # noqa: BLE001 — a cascade must never block a turn
         _mc, _cascade, _cascade_started = None, {}, time.time()
