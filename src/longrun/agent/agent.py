@@ -3856,7 +3856,7 @@ def _claim_step(sess, on_event=None):
 
 
 def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=None,
-                      state=None):
+                      state=None, autonomous=False):
     """Run the calls of a `batch` action (JAG-533).
 
     TOOL items share a thread pool sized by `runtime.max_parallel_tools`.
@@ -3899,6 +3899,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                   workspace=chat_workspace(sess),
                                   obs_max=CHAT_OBS_FULL, hist=hist,
                                   trace=_effect_trace(sess),
+                                  autonomous=autonomous,
                                   announce=False)   # the tool.result below is this call's one event
         except Exception as e:  # noqa: BLE001
             return {"tool": tool, "ok": False,
@@ -7772,7 +7773,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 try:
                     _obs_rest = _apply_chat_batch(sess, _rest, on_event, api_v02,
                                                   node=_cur_node(), after=_after(),
-                                                  hist=msgs, state=_deliv_state)
+                                                  hist=msgs, state=_deliv_state,
+                                                  autonomous=autonomous)
                     if _obs_rest:
                         _inject(_obs_rest, "observation")
                 except Exception:  # noqa: BLE001 — the card must never be lost
@@ -7910,7 +7912,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     on_delta("think", _th + "\n")
                 obs = _apply_chat_batch(sess, act, on_event, api_v02,
                                         node=_cur_node(), after=_after(), hist=msgs,
-                                        state=_deliv_state)
+                                        state=_deliv_state, autonomous=autonomous)
                 msgs.append({"role": "assistant", "content": answer})
                 # 2026-11-05: the batch builder ALREADY ends the text with its own
                 # Continue line ("… delegate, or report the result"). Appending the
@@ -8038,11 +8040,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # inline Approve card still executes the tool; if nobody decides,
                 # the model gets an observation and continues. The old code waited
                 # the full 300s and the mobile SSE died = "si blocca".
+                # 2026-12-06: a job/routine worker turn is autonomous (no operator);
+                # pass the flag so the taint rule cannot suspend a read-only tool
+                # nobody can approve.
                 res = api_v02.gated_call(tool, args, run_id=sess["id"],
                                          timeout=CHAT_APPROVAL_WAIT,
                                          workspace=chat_workspace(sess),
                                          obs_max=CHAT_OBS_FULL, hist=msgs,
                                          trace=_effect_trace(sess),
+                                         autonomous=autonomous,
                                          announce=False)   # `tool_event` below is the one event
                 status = res.get("status")
                 obs = (res.get("observation") or res.get("error") or res.get("reason")

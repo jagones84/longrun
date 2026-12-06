@@ -143,10 +143,12 @@ chat = src.count(_needle)
 # The pin is PER CALL SITE: `announce=False` also belongs to unrelated calls (an
 # effects/commit trace has its own event) and counting the whole file broke the
 # invariant it meant to protect. Every chat `gated_call` must suppress the
-# duplicate within its own argument list.
+# duplicate within its own argument list. 2026-12-06: the window is 600 (was 400)
+# because both sites gained `autonomous=autonomous` — the SAME invariant, a wider
+# argument list; the intent (announce=False inside THIS call) is unchanged.
 quiet, _i = 0, src.find(_needle)
 while _i >= 0:
-    if "announce=False" in src[_i:_i + 400]:
+    if "announce=False" in src[_i:_i + 600]:
         quiet += 1
     _i = src.find(_needle, _i + 1)
 check("F1 both chat call sites exist", chat == 2, chat)

@@ -157,7 +157,10 @@ check("F4 the read-back passes own_paths/opaque to review AND gaps",
       and SRC.count("own_paths=_own, opaque=_opaque)") == 2,
       SRC.count("own_paths=_own, opaque=_opaque)"))
 check("F5 the batch ingest thread is wired from the loop",
-      "state=None):" in SRC.split("def _apply_chat_batch")[1][:200])
+      # 2026-12-06: `_apply_chat_batch` gained `autonomous` (the unattended-turn
+      # flag) AFTER `state`, so the signature no longer ends with `state=None):`.
+      # The pin's intent — the batch runner takes `state` from the loop — is kept.
+      "state=None" in SRC.split("def _apply_chat_batch")[1][:200])
 
 print("---")
 ok = sum(results)
