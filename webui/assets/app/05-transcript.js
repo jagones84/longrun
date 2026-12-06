@@ -1,0 +1,660 @@
+/* 2026-11-11 (operator: "i messaggi non appaiono nella sessione, l'agente li vede
+   ma io no"): the bubble for a message THIS tab sent was painted by `send()`
+   alone, and the turn's OWN stream never carries `chat.user` (the server
+   generator publishes it to the feed only). So a transcript repaint that fetched
+   its snapshot BEFORE the server appended the message wiped the bubble and left
+   the operator's own words missing from a chat the agent was answering. These
+   entries are the messages this tab sent and whose bubble must survive any
+   repaint; `loadHistory` re-appends the ones the snapshot does not contain. */
+let _pendingUser = [];   // [{sid, text, ts}] newest last
+function _pendingUserAdd(sid, text, ts) {
+  text = String(text || "").trim();
+  if (!text) return;
+  _pendingUser.push({ sid: sid || null, text: text, ts: ts || (Date.now() / 1000) });
+  if (_pendingUser.length > 8) _pendingUser.shift();   // bounded: the last turns only
+}
+function _userBubblesText() {
+  return [...document.querySelectorAll("#log .msg.user .bubble")]
+    .map(b => (b.textContent || ""));
+}
+/* True when the transcript on screen already shows this text (a user bubble
+   CONTAINS it — a steer renders "🎯 steer: <text>", never the bare text). */
+function _userBubblePresent(text) {
+  const t = String(text || "").trim();
+  if (!t) return true;
+  const bubs = _userBubblesText();
+  return bubs.some(b => b.indexOf(t) >= 0);
+}
+function _reconcilePendingUser(sid) {
+  if (!sid) return;
+  const _now = Date.now() / 1000;
+  for (let i = _pendingUser.length - 1; i >= 0; i--) {
+    const p = _pendingUser[i];
+    // A brand-new chat the server never named (a send that was refused) must not
+    // leak its bubble into ANOTHER session's transcript.
+    if (!p.sid && (_now - (p.ts || 0)) > 120) { _pendingUser.splice(i, 1); continue; }
+    if (p.sid && p.sid !== sid) continue;
+    if (_userBubblePresent(p.text)) { _pendingUser.splice(i, 1); continue; }
+    p.sid = sid;
+    who("user", p.text, p.ts);   // the painted snapshot predates the send: keep it
+  }
+}
+/* 2026-11-15 (operator: "after a work of the session i need to know how much time
+   that turn took … i don't like things that appear and disappear from the chat
+   history"): the summary is a line UNDER the assistant answer, rebuilt from the
+   message's own meta (`duration_s`/`iterations`/`steps`/`tokens`, written by
+   `append_message`) — the same fields `chat.final` carries live. One shape for the
+   live turn and the reloaded transcript, so it can never vanish. */
+function _turnDurLabel(s) {
+  const n = Number(s);
+  if (!isFinite(n) || n < 0) return "";
+  if (n < 60) return n.toFixed(1) + "s";
+  const m = Math.floor(n / 60), r = Math.round(n - m * 60);
+  return m + "m " + (r < 10 ? "0" : "") + r + "s";
+}
+function _turnTokLabel(n) {
+  const v = Number(n);
+  if (!isFinite(v) || v <= 0) return "";
+  if (v >= 1000000) return (v / 1000000).toFixed(2) + "M";
+  if (v >= 1000) return (v / 1000).toFixed(v >= 10000 ? 0 : 1) + "k";
+  return String(Math.round(v));
+}
+function _turnFoot(el, m) {
+  if (!el || !el.appendChild) return;
+  m = m || {};
+  if (m.duration_s == null) return;
+  const bits = [];
+  // The stop line ("✓ work complete", "⏸ stopped with open steps", …) used to be a
+  // `plan.stopped` bubble that vanished on reload; it is part of this summary now.
+  if (m.stop_reason) bits.push(stopLabel(m.stop_reason));
+  bits.push("turn took " + _turnDurLabel(m.duration_s));
+  if (m.iterations != null) bits.push(Number(m.iterations) + (Number(m.iterations) === 1 ? " round" : " rounds"));
+  if (m.steps != null) bits.push(Number(m.steps) + (Number(m.steps) === 1 ? " step" : " steps"));
+  const tok = _turnTokLabel(m.tokens);
+  if (tok) bits.push(tok + " tok");
+  let f = el.querySelector(":scope > .turnfoot");
+  if (!f) { f = document.createElement("div"); f.className = "turnfoot"; el.appendChild(f); }
+  f.textContent = bits.join(" · ");
+  f.title = "this turn: " + bits.join(" · ");
+}
+/* 2026-11-11 (operator: "in sessione devo vedere tutto quello che succede"): the
+   answer deltas carry the MODEL's words; `chat.final` carries the reply the server
+   STORED — the same text a reload shows. They differ when the harness synthesises
+   the ending (goal incomplete, no answer, a JSON action replaced by a summary):
+   the live chat used to keep the model's draft while the session held the verdict.
+   One owner: replace the open answer's text in place; append a bubble only when
+   this turn produced no answer at all; a HITL stop is skipped because its card
+   (hitl.request) already carries the decision. */
+function _applyFinalReply(d) {
+  d = d || {};
+  if (!d.session || d.session !== sessionId) return;
+  if (d.hitl) return;
+  const t = String(d.text || "");
+  if (!t.trim()) return;
+  // 2026-11-15: the frame also carries the turn summary — pin it to the answer.
+  const _foot = el => { _attachSources(el, t); _turnFoot(el, d); _turnEnd(d.duration_s); };
+  if (curAns) {
+    const b = curAns.querySelector(".bubble");
+    if (b) {
+      _stampWho(curAns, d.ts || (Date.now() / 1000));
+      // 2026-12-05 (operator: "l'ho vista per pochi secondi poi e' sparita"): the
+      // STREAMED answer asked for the picture, but this frame carries the reply the
+      // server STORED, and that text need not repeat the opt-in marker (the harness
+      // may synthesise the ending, and a stored reply is not required to carry UI
+      // syntax). Overwriting `dataset.raw` verbatim therefore dropped the request:
+      // `_previewRequested` turned false and `_inlineImages` — which removes
+      // `.chatimgs` on entry — took the picture back down, leaving the bare link.
+      // The bubble already owns the request, so CARRY it onto the stored text: the
+      // marker stays in `dataset.raw` (its source of truth) and never reaches the
+      // screen, because the renderer builds the body from a stripped copy.
+      b.dataset.raw = _carryPreviewRequest(b.dataset.raw, t);
+      renderAnswerBubble(b); _foot(curAns); return;
+    }
+  }
+  // The feed may echo a turn this tab already finalized: same text, no second bubble.
+  // (`_foot` is not re-applied here: the call that drew the bubble already did it.)
+  const last = [...document.querySelectorAll("#log .msg.ai .bubble")].pop();
+  if (last && String(last.dataset.raw || "").trim() === t.trim()) return;
+  _foot(who("ai", t, d.ts || null));
+}
+function _resetChatTree() { _chatNodes = {}; _chatSections = {}; _activeScope = null; _activeNodeId = null; _sysInjectEl = null; _freeGroup = null; _freeN = 0; _nowLast = ""; _turnHeadEl = null; _turnT0 = 0; _turnElapsed = 0; _turnCounts = {}; _turnCards = []; _citeIndex = {}; if (_turnTimer) { clearInterval(_turnTimer); _turnTimer = null; } _updateNowBar(); buildDotRail(); }
+function _nodeDepth(id, d) {
+  // JAG-170: depth from the GRAPH hierarchy, independent of draw order, so the
+  // indentation stays aligned even when the parent has not been rendered yet.
+  d = d || 0;
+  if (d > 12) return d;
+  const n = ((graph && graph.nodes) || []).find(x => x.id === id);
+  if (n && n.parent && n.parent !== id) return _nodeDepth(n.parent, d + 1);
+  return d;
+}
+/* v629: a todo's justification, for EVERY status (not only superseded/cancelled).
+   Same rule as threads._why(): the node's latest evidence text, else its close
+   reason. Live events may carry a slim node, so fall back to the loaded graph. */
+function _whyOf(node) {
+  if (!node) return "";
+  let n = node;
+  const hasEv = (n.evidence || []).some(e => e && String(e.text || "").trim());
+  if (!hasEv && graph) {
+    const g = (graph.nodes || []).find(x => x.id === node.id);
+    if (g) n = g;
+  }
+  const ev = (n.evidence || []).filter(e => e && String(e.text || "").trim());
+  if (ev.length) return String(ev[ev.length - 1].text || "").trim();
+  return String(n.reason || "").trim();
+}
+function _paintNode(node, det) {
+  det = det || _chatNodes[node.id]; if (!det) return;
+  det.dataset.st = node.status || "todo";
+  const st = det.querySelector(".st");
+  if (st) { st.textContent = node.status || "todo"; st.className = "st " + (node.status || "todo"); }
+  const idEl = det.querySelector(".tids");
+  if (idEl) { idEl.innerHTML = _nodeIds(node); _wireJobChips(idEl, node); }
+  const lb = det.querySelector(".tclabel"); if (lb) lb.textContent = node.label || "";
+  // v629: the justification is a full-width line UNDER the row for EVERY group,
+  // done included — the old inline `.tcreason` showed it only for
+  // superseded/cancelled and squeezed it beside the label.
+  const why = _whyOf(node);
+  let wy = det.querySelector(":scope > .tcwhy");
+  if (why) {
+    if (!wy) {
+      wy = document.createElement("div"); wy.className = "tcwhy";
+      det.insertBefore(wy, det.querySelector(":scope > .tc-kids"));
+    }
+    if (wy.textContent !== why) wy.textContent = why;
+    wy.title = why;
+  } else if (wy) { wy.remove(); }
+}
+function _mkSection(node) {
+  const det = document.createElement("details");
+  det.className = "tctree"; det.dataset.id = node.id;
+  det.style.marginLeft = (_nodeDepth(node.id) * 14) + "px";
+  det.innerHTML = '<summary><span class="tcmeta"><span class="st"></span><span class="tids"></span></span><span class="tclabel"></span></summary><button class="tc-rw" data-rw="' + _attr(node.id) + '" title="rewind to just before this todo — undo it and everything done after" aria-label="rewind to before this todo">⏮</button><div class="tc-kids"></div>';
+  $("log").appendChild(det);
+  (_chatSections[node.id] = _chatSections[node.id] || []).push(det);
+  _chatNodes[node.id] = det;
+  _paintNode(node, det);
+  return det;
+}
+function chatNodeAdd(node) {
+  if (!node || !node.id) return;
+  if (_chatNodes[node.id]) { chatNodeUpdate(node); return; }
+  const det = _mkSection(node);
+  if (node.status === "doing") {
+    det.open = true; _activeNodeId = node.id; _activeScope = det.querySelector(".tc-kids");
+    _freeClose();                    // JAG-431g: work now nests in the task group
+    _updateNowBar();
+  }
+  scroll();
+}
+function chatNodeUpdate(node) {
+  if (!node || !node.id) return;
+  if (!_chatNodes[node.id]) { chatNodeAdd(node); return; }
+  const secs = _chatSections[node.id] || [];
+  secs.forEach(det => _paintNode(node, det));
+  if (node.status === "doing") {
+    secs.forEach(d => { d.open = true; });
+    const det = _chatNodes[node.id];
+    _activeNodeId = node.id; _activeScope = det.querySelector(".tc-kids");
+    _freeClose();                    // JAG-431g: work now nests in the task group
+  } else if (node.status === "done" || node.status === "cancelled" || node.status === "superseded") {
+    // 2026-11-15: a reload REOPENS every step that already holds work (loadHistory),
+    // so collapsing a COMPLETED step live hid its workflow behind the card until a
+    // manual refresh ("i don't see the chat workflow under the todo/justifications").
+    // Close only an EMPTY step — never one that holds cards.
+    secs.forEach(d => {
+      const kids = d.querySelector(".tc-kids");
+      if (!kids || !kids.children.length) d.open = false;
+    });
+    if (secs.some(d => d.querySelector(".tc-kids") === _activeScope)) { _activeScope = null; _activeNodeId = null; }
+  }
+  _updateNowBar();
+  scroll();
+}
+/* JAG-465: repaint every already-rendered chat todo section from the LOADED graph.
+   A section created before the graph arrived (or from a replayed feed event) used
+   to keep an empty label/status forever — the "doing with no description" rows —
+   and only a full page reload repaired it. This is a PAINT-ONLY pass: no
+   open/close, no scrolling, so it can run after any graph load. */
+function _repaintChatNodes() {
+  if (!graph) return;
+  const seen = new Set();
+  (graph.nodes || []).forEach(n => {
+    if (!n || !n.id || seen.has(n.id)) return;
+    seen.add(n.id);
+    (_chatSections[n.id] || []).forEach(det => _paintNode(n, det));
+  });
+}
+/* 2026-11-05 (operator: "what i see in UI in the chat under harness label shall be
+   EXACTLY what the LLM receives not else"): ONE chip == ONE message the provider
+   got. `d.text` is the wire `content` verbatim (`[harness] …`) and `d.role` the
+   wire role — the chip never summarises, never merges and never invents.
+   `d.repeat` is NOT a message: the same bytes were already sent, so it becomes a
+   counter on the message it repeats instead of a block of its own. */
+const _HARNESS_SCOPE = {
+  observation: "Observation", nudge: "Nudge", continue: "Continue",
+  system: "System", inject: "Inject", "compacted history": "Compacted history"
+};
+function _harnessScope(k) {
+  const s = String(k || "");
+  return _HARNESS_SCOPE[s] || (s ? s.charAt(0).toUpperCase() + s.slice(1) : "Inject");
+}
+function harnessInject(d) {
+  if (!d) return;
+  const kind = d.inject_kind || "inject";
+  const text = d.text || "";
+  // 2026-11-10: a MODEL FALLBACK is not a message the model received — it says WHICH
+  // model answered. Render it as a visible notice line, never as the `harness → LLM`
+  // chip (that label promises the exact wire bytes). Same renderer for the live
+  // event and the reloaded record, so the two can never disagree.
+  if (kind === "model-fallback") {
+    const n = document.createElement("div");
+    n.className = "hnote";
+    n.setAttribute("role", "status");
+    n.textContent = "⚠ " + text;
+    _logAppend(n);
+    scroll();
+    return;
+  }
+  if (d.repeat) {
+    const prev = $("log") ? $("log").querySelectorAll(".hinj") : [];
+    const last = prev.length ? prev[prev.length - 1] : null;
+    const c = last && last.querySelector("summary .hsupp");
+    if (c) {
+      last.dataset.supp = String((+last.dataset.supp || 0) + 1);
+      c.textContent = "· " + last.dataset.supp + " identical not re-sent";
+    }
+    return;
+  }
+  const det = document.createElement("details");
+  det.className = "hinj";
+  det.dataset.k = kind + "\u0000" + text;
+  det.innerHTML = '<summary><span class="tc-ic" aria-hidden="true">' + TOOL_SVG.inbox + '</span>' +
+    'harness<span class="hrole"></span><span class="hsupp"></span></summary><pre class="hbody"></pre>';
+  det.querySelector(".hrole").textContent =
+    _harnessScope(kind) + " · " + (d.role || (kind === "system" || kind === "compacted history" ? "system" : "user"));
+  det.querySelector(".hbody").textContent = text;   // verbatim wire content
+  // JAG-431r7: render EVERY harness injection CHRONOLOGICALLY via _logAppend, so it
+  // lands inside the current turn's group (Free.N / task section) in stream order.
+  _logAppend(det);
+  if (kind === "system") _sysInjectEl = det;
+  scroll();
+}
+/* 2026-11-05: the harness DROPPED this message before the model call (mid-turn
+   trim) — it was never received, so its chip is removed live. The persisted
+   record is withdrawn server-side, so a reload agrees with the wire too. */
+function harnessDrop(d) {
+  if (!d || !d.text || !$("log")) return;
+  const blocks = [...$("log").querySelectorAll(".hinj")];
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i].querySelector(".hbody");
+    if (b && b.textContent === d.text) { blocks[i].remove(); scroll(); return; }
+  }
+}
+/* JAG-170: a persisted chain-of-thought block (the reasoning that preceded a
+   tool call) so the COTs BETWEEN tools survive a reload, exactly like live. */
+function renderThink(text) {
+  if (!text) return;
+  const d = document.createElement("div"); d.className = "msg ai think";
+  d.innerHTML = `<details class="think"><summary><span class="tc-ic" aria-hidden="true">${TOOL_SVG.thought}</span>Thought</summary><div class="t"></div></details>`;
+  d.querySelector(".t").textContent = text;
+  _logAppend(d); scroll();
+}
+/* JAG-171: HUMAN IN THE LOOP — when the turn stops with open todos the harness
+   does not end on prose: it asks the operator how to proceed (options + Other +
+   an "additional info" field). The choice is sent as a NEW message that resumes
+   the turn; the open task list is still there, so the loop continues. */
+function hitlCard(d) {
+  d = d || {};
+  const card = document.createElement("div"); card.className = "msg ai";
+  const open = (d.open || []).filter(Boolean).map(t => "• " + (t.label || t.id || "") + (t.id ? "  (" + t.id + ")" : "")).join("\n");
+  // JAG-425 (#2): the two free-text fields carry a `name` (Chrome flagged the missing
+  // one) and an aria-label — a placeholder alone is not an accessible name.
+  card.innerHTML =
+    '<div class="who">HUMAN IN THE LOOP</div><div class="bubble"><div class="hitl">' +
+    '<div class="hitl-title">⏸ Stopped with ' + ((d.open || []).length) + ' open steps (' + esc(d.reason || "stop") + '). How should I proceed?</div>' +
+    '<div class="hitl-q" hidden></div>' +
+    '<div class="hitl-opts" hidden></div>' +
+    '<pre class="hitl-open"></pre>' +
+    '<div class="hitl-row">' +
+      '<button class="ghost" data-a="continue">▶ Continue</button>' +
+      '<button class="ghost" data-a="close">✓ Close one step</button>' +
+      '<button class="ghost" data-a="replan">♻ Re-plan</button>' +
+      '<button class="ghost" data-a="stop">⏹ Stop</button>' +
+    '</div>' +
+    '<input class="hitl-other" name="hitl-other" aria-label="Other: what should I do? (optional)" placeholder="Other: what should I do? (optional)">' +
+    '<input class="hitl-note" name="hitl-note" aria-label="Additional info for the agent (optional)" placeholder="additional info for the agent (optional)">' +
+    '<button class="hitl-send">send choice</button></div></div>';
+  card.querySelector(".hitl-open").textContent = open;
+  // 2026-11-11 (operator: "quando esce la finestra human in the loop la domanda fatta
+  // scompare dalla chat history"): the QUESTION and the OPTIONS the agent proposed ARE
+  // the decision. The card showed neither — and the synthesized "⏸ Your decision is
+  // needed: …" reply is persisted, never streamed, so the live chat showed a generic
+  // form over a decision the operator could not read (it appeared only after a reload).
+  const _q = String(d.question || "").trim();
+  if (_q) {
+    const qe = card.querySelector(".hitl-q");
+    qe.textContent = _q; qe.hidden = false;
+  }
+  // 2026-11-21 (operator): "additional info of human in the loop doesn't merge, [it]
+  // queues another different message — make that choice panel correct". The panel used
+  // to fire a SEPARATE message per click: an option button SENT, then "send choice"
+  // SENT again, so a choice plus its extra info became TWO queued messages. Now it is
+  // ONE decision — a proposed option and a quick action SELECT (one at a time),
+  // "send choice" merges the choice + Other + additional info into a SINGLE message,
+  // and the card LOCKS so it can never queue a second one.
+  const ACT = {
+    continue: "Continue: execute and close the open steps with concrete evidence.",
+    close: "Close the next step as 'done' ONLY if you have the evidence (command run + output); otherwise tell me what is missing.",
+    replan: "Re-plan the task list based on what is really needed and then continue.",
+    stop: "Stop: that is enough for now. Summarize the state and what is still open in one line.",
+  };
+  const _otherEl = card.querySelector(".hitl-other");
+  const _noteEl = card.querySelector(".hitl-note");
+  let _choice = "";   // the SELECTED choice's text (a proposed option OR a quick action)
+  const _paint = () => card.querySelectorAll(".hitl-opt, .hitl-act").forEach(x => {
+    const on = x.dataset.val === _choice;
+    x.classList.toggle("sel", on);
+    x.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  const _select = (val) => { _choice = (_choice === val ? "" : val); _paint(); };
+  // ONE message = the chosen option/action (an override typed in "Other" wins) + the note
+  const _build = () => {
+    const other = (_otherEl.value || "").trim();
+    const note = (_noteEl.value || "").trim();
+    let s = other || _choice;
+    if (note) s += (s ? " — " : "") + "additional info: " + note;
+    return s.trim();
+  };
+  const _opts = (d.options || []).map(o => String(o || "").trim()).filter(Boolean);
+  if (_opts.length) {
+    const ow = card.querySelector(".hitl-opts"); ow.hidden = false;
+    _opts.forEach(o => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "ghost hitl-opt"; b.textContent = o;
+      b.dataset.val = o;
+      b.setAttribute("aria-label", "answer: " + o);
+      b.setAttribute("aria-pressed", "false");
+      b.onclick = () => _select(o);
+      ow.appendChild(b);
+    });
+  }
+  card.querySelectorAll(".hitl-row [data-a]").forEach(b => {
+    const a = String(b.dataset.a || "");
+    if (!ACT[a]) return;
+    b.classList.add("hitl-act"); b.dataset.val = ACT[a];
+    b.setAttribute("aria-pressed", "false");
+    b.onclick = () => _select(ACT[a]);
+  });
+  card.querySelector(".hitl-send").onclick = () => {
+    const t = _build();
+    if (!t) { toast("pick an option, or type your own answer", "warn"); return; }
+    send(t);
+    // ONE decision per card — a second click can never queue another message.
+    card.querySelectorAll("button, input").forEach(el => { el.disabled = true; });
+    card.querySelector(".hitl").classList.add("answered");
+    const ttl = card.querySelector(".hitl-title");
+    if (ttl) ttl.textContent = "✔ answered — your choice was sent";
+  };
+  _logAppend(card); scroll();
+}
+// JAG-265: coalesce chain-of-thought deltas into ONE DOM write per animation
+// frame. A fast reasoning model emits dozens of `chat.delta`/`agent.think` chunks
+// per second; `textContent +=` on each forced a layout per chunk and the page
+// LOOKED frozen while the server was healthy. Buffer the text and flush on rAF.
+// RH-26 (2026-11-03): the live block keeps the WHOLE thought. It used to trim to
+// the last 40000 chars, so a long monologue showed "…" and a body that started
+// mid-sentence (the head was silently gone) while the persisted block was complete
+// — one turn spelled two ways, and the operator could not read all of it.
+let _thinkPending = "", _thinkRAF = 0;
+function _writeThink() {
+  if (!_thinkPending) return;
+  const chunk = _thinkPending; _thinkPending = "";
+  const el = ensureThink();
+  el.textContent += chunk;
+}
+function flushThink() {
+  if (_thinkRAF) { cancelAnimationFrame(_thinkRAF); _thinkRAF = 0; }
+  _writeThink();
+}
+function pushThink(text) {
+  _thinkPending += text;
+  if (!_thinkRAF) _thinkRAF = requestAnimationFrame(() => { _thinkRAF = 0; _writeThink(); });
+}
+
+/* JAG-127b: queue / steer — messages typed while a turn is still running.
+ * Default: they wait in a visible queue and are flushed one-by-one when the
+ * turn ends. The "⇢" chip steers them into the RUNNING turn instead (injected
+ * server-side at the next loop boundary — no second turn). */
+let msgQueue = {};   // JAG-174: sessionId -> [{raw,text,atts}] waiting for THAT session
+/* 2026-11-11 (operator: "i messaggi in queue devono essere accumulabili"): the
+   queue used to live in this JS object only, so a reload, a tab switch or the
+   phone lost every message still waiting — the operator had typed them and they
+   were neither sent nor shown anywhere. The waiting list now belongs to the
+   SESSION (one localStorage slot per session, the same mechanism the composer
+   drafts already use), so it survives a reload and keeps accumulating. */
+function _qKey(sid) { return "sf_queue:" + (sid || ""); }
+function _q(sid) {
+  const k = (sid === undefined ? sessionId : sid) || "";
+  if (!msgQueue[k]) {
+    let v = [];
+    try { v = JSON.parse(localStorage.getItem(_qKey(k)) || "[]") || []; } catch (e) { v = []; }
+    msgQueue[k] = Array.isArray(v) ? v : [];
+  }
+  return msgQueue[k];
+}
+function _qSave(sid) {
+  const k = (sid === undefined ? sessionId : sid) || "";
+  try {
+    const v = msgQueue[k] || [];
+    if (v.length) localStorage.setItem(_qKey(k), JSON.stringify(v));
+    else localStorage.removeItem(_qKey(k));
+  } catch (e) { /* quota / private mode: the in-memory queue still works */ }
+}
+function enqueueMsg(m) { _q().push(m); _qSave(); renderQueue(); }
+/* JAG-364: a queued message is now {raw,text,atts} — `raw` is what the model gets
+   (the attachment block + the text), `text` is what the user typed, `atts` the
+   attachment snapshot. A bare string (older code paths) is tolerated. */
+function _qNorm(m) {
+  if (m && typeof m === "object") return m;
+  const s = String(m == null ? "" : m);
+  return { raw: s, text: s, atts: [] };
+}
+/* JAG-364: a short marker for the attachments carried by a message, e.g.
+   "🖼 1 image · 📄 2 files" — the queue chip must show WHAT is attached, not just
+   the text (the user asked for parity with the composer). */
+function _attMark(atts) {
+  if (!atts || !atts.length) return null;
+  let img = 0, file = 0, txt = 0;
+  atts.forEach(a => {
+    const v = (a && a.value) ? String(a.value) : "";
+    const p = v.indexOf("file: ") === 0 ? v.slice(6).trim() : "";
+    if (!p) txt++; else if (_isImage(p)) img++; else file++;
+  });
+  const parts = [];
+  if (img) parts.push("🖼 " + img + (img > 1 ? " images" : " image"));
+  if (file) parts.push("📄 " + file + (file > 1 ? " files" : " file"));
+  if (txt) parts.push("📝 " + txt + (txt > 1 ? " texts" : " text"));
+  if (!parts.length) return null;
+  return { text: parts.join(" · "), title: atts.map(a => (a && a.label) || "").filter(Boolean).join("\n") };
+}
+function renderQueue() {
+  const bar = $("queueBar"); if (!bar) return;
+  const q = _q();
+  // ROUND 180: the chips are the strip's queue panel, never a row of their own.
+  if (!q.length && _csIsOpen("queue")) _csReturn();
+  bar.innerHTML = "";
+  bar.hidden = !(q.length && _csIsOpen("queue"));
+  if (q.length && _csIsOpen("queue")) {
+    const e = $("csBody") && $("csBody").querySelector(".cs-empty");
+    if (e) e.remove();   // the borrowed chips replace the empty hint
+  }
+  refreshSendBtn();   // JAG-463: keep the queue dot on the composer button in sync
+  q.forEach((m, i) => {
+    const it = _qNorm(m);
+    const chip = document.createElement("span"); chip.className = "qchip";
+    const t = document.createElement("span"); t.textContent = (i + 1) + ". " + it.text; t.title = it.text;
+    chip.appendChild(t);
+    const mk = _attMark(it.atts);
+    if (mk) {
+      const a = document.createElement("span"); a.className = "qatt";
+      a.textContent = mk.text; a.title = mk.title; chip.appendChild(a);
+    }
+    const ed = document.createElement("button"); ed.className = "ghost"; ed.textContent = "✎";
+    ed.title = "edit this queued message — it returns to the message box (with its attachments), no second editor";
+    ed.onclick = () => editQueued(i);
+    const st = document.createElement("button"); st.className = "ghost"; st.textContent = "⇢";
+    st.title = "steer into the running turn now";
+    st.onclick = () => steerQueued(i);
+    const x = document.createElement("button"); x.className = "ghost"; x.textContent = "×";
+    x.title = "remove from queue";
+    x.onclick = () => { q.splice(i, 1); _qSave(); renderQueue(); };
+    chip.appendChild(ed); chip.appendChild(st); chip.appendChild(x); bar.appendChild(chip);
+  });
+  _csPaint();   // ROUND 180/181: the strip follows the queue (label + the count badge)
+}
+/* The ✎ of a queue chip: the message goes BACK into the composer instead of
+   opening a second editor (that is what "editable like the goal" means here), and
+   its attachment snapshot returns with it so the re-sent message still carries
+   them. The item leaves the queue: it is now the message being written again. */
+function editQueued(i) {
+  const q = _q();
+  if (i < 0 || i >= q.length) return renderQueue();
+  const it = _qNorm(q.splice(i, 1)[0]);
+  _qSave();
+  renderQueue();
+  const inp = $("inp");
+  if (inp) {
+    inp.value = it.text || "";
+    if (inp.style) inp.style.height = "";
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.focus();
+  }
+  if (it.atts && it.atts.length) {
+    const have = new Set(_attachments.map(a => (a && a.value) || ""));
+    it.atts.forEach(a => { if (a && !have.has(a.value || "")) { _attachments.push(a); have.add(a.value || ""); } });
+    _renderAttach(); _renderPendingCtxItems();
+  }
+}
+function steerQueued(i) {
+  const q = _q(); const it = _qNorm(q.splice(i, 1)[0]);
+  _qSave();
+  if (!it.raw) return renderQueue();
+  // JAG-431r4b: the chip was spliced out but the bar never re-rendered — the stale
+  // chips kept their render-time indexes and the NEXT click spliced/sent the WRONG
+  // message. Always re-render after the splice.
+  renderQueue();
+  const mk = _attMark(it.atts);
+  who("user", "🎯 steer: " + it.text + (mk ? "  " + mk.text : ""));
+  api("POST", "/api/chat/steer", { session: sessionId, message: it.raw }).catch(() => {});
+}
+function flushQueue(sid) {
+  // JAG-174: never flush a message queued in session A into session B — only the
+  // session the message belongs to, and only when it is idle and on screen.
+  const s = sid || sessionId;
+  if (sessionId !== s || turnSSE[s]) return;
+  const q = _q(s);
+  if (!q.length) return;
+  const it = _qNorm(q.shift()); _qSave(s); renderQueue();
+  if (it.raw) {
+    // JAG-431r4b: `send(it.raw, it.text)` keeps the visible bubble and the
+    // model-facing payload separate; `it.atts` carries the queue's attachment
+    // snapshot so a flushed item still shows 📎 chips/note.
+    send(it.raw, it.text, it.atts);
+  }
+}
+
+/* ---- JAG-278/279: composer extras — attachments, "+" menu, pickers, voice ---- */
+let _attachments = [];   // [{kind, label, value}]
+const _attachmentBusyBySession = Object.create(null);
+
+function _attachmentPending(sid) { return !!(sid && _attachmentBusyBySession[sid]); }
+function _syncAttachmentBusyUI() {
+  const busy = _attachmentPending(sessionId);
+  const inp = $("inp");
+  if (inp) {
+    if (!inp.dataset.readyPlaceholder)
+      inp.dataset.readyPlaceholder = inp.getAttribute("placeholder") || "";
+    inp.disabled = busy;
+    inp.setAttribute("aria-busy", String(busy));
+    inp.placeholder = busy ? "Indexing attachments into this session's Knowledge…"
+                           : inp.dataset.readyPlaceholder;
+  }
+  ["plusBtn", "attachInput", "micBtn", "qmodeBtn"].forEach(id => {
+    const el = $(id); if (el) el.disabled = busy;
+  });
+  refreshSendBtn();
+}
+function _setAttachmentBusy(sid, delta) {
+  if (!sid) return;
+  const next = Math.max(0, (_attachmentBusyBySession[sid] || 0) + delta);
+  if (next) _attachmentBusyBySession[sid] = next;
+  else delete _attachmentBusyBySession[sid];
+  if (sid === sessionId) _syncAttachmentBusyUI();
+}
+
+function _attPath(a) {
+  return (a && a.value && a.value.indexOf("file: ") === 0) ? a.value.slice(6).trim() : "";
+}
+function _renderAttach() {
+  const row = $("attachRow"); if (!row) return;
+  row.hidden = !_attachments.length;
+  row.innerHTML = _attachments.map((a, i) => {
+    const p = _attPath(a);
+    const isImg = !!p && (a.visual || _isImage(p));
+    const ic = a.ingestError ? "⚠ " : (!p ? "📝" : (isImg ? "🖼" : "📎"));
+    // v1051c: a chip with a REAL path opens like its transcript twin (image →
+    // preview window, file → editor). The composer chips had no handler at all,
+    // so clicking an attached image did nothing ("no si apre più", 2026-11-16).
+    // The chip is a CONTAINER of two sibling buttons — `role="button"` around the
+    // ✕ would be a nested interactive control (axe), the defect fixed in v851.
+    const title = a.ingestError || (p ? ("open " + p) : String(a.value || ""));
+    const body = ic + " " + esc(a.label);
+    const main = p
+      ? '<button type="button" class="attopen" data-i="' + i + '" title="' + _attr(title) + '">' + body + '</button>'
+      : '<span class="attlabel" title="' + _attr(title) + '">' + body + '</span>';
+    return '<span class="attchip" data-i="' + i + '">' + main +
+      ' <button type="button" class="x" data-i="' + i + '" aria-label="remove attachment">✕</button></span>';
+  }).join("");
+  row.querySelectorAll(".attopen").forEach(b => {
+    const a = _attachments[+b.dataset.i];
+    const p = _attPath(a);
+    b.onclick = () => _openAttachment((a.visual || _isImage(p)) ? "img" : "file", p);
+  });
+  row.querySelectorAll(".x").forEach(x => x.onclick =
+    () => { _attachments.splice(+x.dataset.i, 1); _renderAttach(); _renderPendingCtxItems(); });
+}
+function addAttachment(a) {
+  _attachments.push(a); _renderAttach(); _renderPendingCtxItems(); $("inp").focus();
+}
+function _attachBlock() {
+  if (!_attachments.length) return "";
+  const lines = _attachments.map(a => "- " + a.value);
+  // JAG-565: an image is delivered as PIXELS to a vision model on this turn; it
+  // is no longer auto-indexed into the knowledge base. Sending the model to
+  // `knowledge.search` for an image was what made an agent invent an OCR story
+  // and then fail on read_source.
+  const img = _attachments.filter(a => a.visual || /\.(png|jpe?g|gif|bmp|webp|tiff?)\b/i.test(a.label || a.value));
+  const docs = _attachments.filter(a => !img.includes(a));
+  let hint = "";
+  if (img.length) {
+    hint += "\n\n" + img.map(a => a.label).join(", ") + (img.length > 1 ? " are IMAGE attachments." : " is an IMAGE attachment.")
+      + " The harness delivers the pixels to this turn when the session model can see them;"
+      + " if it tells you that you cannot see them, say so plainly and never invent a description."
+      + " Do NOT search the knowledge base for these images and do NOT run OCR on the raw path.";
+  }
+  const idx = docs.filter(a => a.ingested);
+  if (idx.length) {
+    hint += "\n\nThese attached document(s) are ALREADY indexed into THIS session's knowledge "
+      + "base: " + idx.map(a => a.label).join(", ")
+      + ". Read them with the `knowledge` tool (action=search) — do NOT shell out to "
+      + "pdftotext/OCR/tr on the raw file first. Example: "
+      + '{"tool":"knowledge","args":{"action":"search","query":"<topic>"}}.';
+  } else {
+    const bin = docs.filter(a => /\.(pdf|docx?|odt|rtf|pptx|xlsx|epub)\b/i.test(a.label || a.value));
+    if (bin.length) hint += "\n\n" + bin.map(a => a.label).join(", ")
+      + " is a binary document. If it is large, prefer the `knowledge` tool (action=search) "
+      + "over raw shell text extraction.";
+  }
+  return "The user attached the following — read/consider them FIRST:\n" + lines.join("\n") + hint;
+}
+

@@ -1,0 +1,1052 @@
+/* 2026-11-16: tool labels/icons — the Trae-shaped rows. Keys are the CANONICAL
+   names the dispatcher hands the UI (`web.search`, not `web`), plus the legacy
+   namespace spellings so an old card still renders. An unknown tool falls back
+   to its raw name and a dot, so a new Matrix tool never breaks the row. */
+const TOOL_SVG = {
+  read: '<svg viewBox="0 0 20 20"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75"/></svg>',
+  edit: '<svg viewBox="0 0 20 20"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75M9 14.5l4.5-4.5 1.75 1.75-4.5 4.5L8.5 17z"/></svg>',
+  folder: '<svg viewBox="0 0 20 20"><path d="M2.75 5.75h5l1.5 2h7.5v7.5a1 1 0 0 1-1 1h-12a1 1 0 0 1-1-1z"/></svg>',
+  search: '<svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.25"/><path d="M12.75 12.75L17 17"/></svg>',
+  globe: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.2 2.2 2.2 11.8 0 14M10 3c-2.2 2.2-2.2 11.8 0 14"/></svg>',
+  page: '<svg viewBox="0 0 20 20"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75M7.5 10.5h5M7.5 13.5h5"/></svg>',
+  term: '<svg viewBox="0 0 20 20"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5"/><path d="M6 8l2.25 2L6 12M10 12.5h4"/></svg>',
+  branch: '<svg viewBox="0 0 20 20"><circle cx="5.5" cy="4.5" r="1.75"/><circle cx="5.5" cy="15.5" r="1.75"/><circle cx="14.5" cy="7.5" r="1.75"/><path d="M5.5 6.25v7.5M14.5 9.25c0 3-3 2.5-6 4"/></svg>',
+  grid: '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1"/></svg>',
+  task: '<svg viewBox="0 0 20 20"><path d="M4 10.5l3 3 9-8"/></svg>',
+  alert: '<svg viewBox="0 0 20 20"><path d="M10 3l7 13H3z"/><path d="M10 8v3.5M10 13.5v.5"/></svg>',
+  dot: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.25"/></svg>',
+  // 2026-11-22 round 169: the two row glyphs TRAE gives every line a transcript needs.
+  thought: '<svg viewBox="0 0 20 20"><path d="M4 4.75h12v7.5H9.5L6.25 15.5v-3.25H4z"/><path d="M7.25 8.5h.5M9.75 8.5h.5M12.25 8.5h.5"/></svg>',
+  inbox: '<svg viewBox="0 0 20 20"><path d="M3.25 11.5h3l1.5 2h4.5l1.5-2h3v4a1 1 0 0 1-1 1h-11.5a1 1 0 0 1-1-1z"/><path d="M4.25 11.5 6.5 3.75h7l2.25 7.75"/></svg>'
+};
+function _baseName(p) {
+  p = String(p || "").replace(/\\/g, "/");
+  return p.split("/").filter(Boolean).pop() || p;
+}
+function _hostOf(u) {
+  try { return new URL(String(u || "")).hostname.replace(/^www\./, ""); }
+  catch (e) { return String(u || "").replace(/^https?:\/\//, "").split("/")[0].replace(/^www\./, ""); }
+}
+function _argsObj(args) {
+  if (typeof args === "string") { try { return JSON.parse(args) || {}; } catch (e) { return {}; } }
+  return (args && typeof args === "object") ? args : {};
+}
+/* 2026-12-03: the card body is READ, not parsed. A delegation used to print as one
+   escaped JSON line; the writer, the job and the brief are what a human checks, so they
+   are shown as text — the full brief VERBATIM (nothing dropped, only moved behind the
+   click that opens the card). Every other tool keeps the plain input line. */
+function _toolArgsText(tool, args) {
+  const t = String(tool || "");
+  const a = _argsObj(args);
+  if (t === "dispatch" || t === "subagent") {
+    const rows = [];
+    const to = String(a.agent || a.name || "").trim();
+    if (to) rows.push("to: " + to + (a.job ? "  \u00b7  job " + a.job : ""));
+    const brief = String(a.aim || a.goal || "");
+    if (brief) rows.push("brief:\n" + brief);
+    return rows.length ? rows.join("\n\n") : "input: " + JSON.stringify(args);
+  }
+  return "input: " + (typeof args === "string" ? args : JSON.stringify(args));
+}
+function _toolUI(tool, args) {
+  const t = String(tool || "tool");
+  const a = _argsObj(args);
+  if (t === "web" || t.startsWith("web.")) {
+    const isOpen = t === "web.fetch" || a.action === "fetch" || a.url || a.urls;
+    if (isOpen) {
+      const u = a.url || (Array.isArray(a.urls) ? a.urls[0] : "");
+      return { icon: TOOL_SVG.page, label: "Opened " + (_hostOf(u) || "page") };
+    }
+    const q = a.query || (Array.isArray(a.queries) ? a.queries[0] : "");
+    const n = Array.isArray(a.queries) ? a.queries.length : 0;
+    return { icon: TOOL_SVG.globe,
+             label: "Searched Web" + (q ? ' "' + q + '"' : "") + (n > 1 ? " (+" + (n - 1) + ")" : "") };
+  }
+  // 2026-11-22 (operator): only the FILE NAME is italic — the verb stays normal text.
+  if (t === "fs.read") return { icon: TOOL_SVG.read, verb: "Read", file: _baseName(a.path) };
+  if (t === "fs.write") return { icon: TOOL_SVG.edit, verb: "Wrote", file: _baseName(a.path) };
+  if (t === "fs.edit") return { icon: TOOL_SVG.edit, verb: "Edited", file: _baseName(a.path) };
+  if (t === "glob" || t === "glob.list") return { icon: TOOL_SVG.folder, label: "Listed " + (_baseName(a.path || a.pattern) || ".") };
+  if (/^(grep|search)/.test(t)) return { icon: TOOL_SVG.search, label: "Searched files" + (a.query || a.pattern ? ' "' + (a.query || a.pattern) + '"' : "") };
+  if (t === "shell" || t === "shell.exec") return { icon: TOOL_SVG.term, label: "Command executed" };
+  // v1322: a subagent carries its brief as `aim` (a dispatch carries the target
+  // `agent`), so the delegated step names WHO or WHAT it handed off.
+  // 2026-12-03 (operator, screenshot: "the dispatch tool shall not show all of that …
+  // only clicking on it as other tools will show"): the WHOLE aim used to be the row
+  // label, so one delegation wrapped into a wall of text in the transcript. A row is ONE
+  // line in every harness: name the target + the brief's first line (≤ 64 chars); the
+  // complete brief stays in the card body, behind the same click as any other tool.
+  if (t === "dispatch" || t === "subagent") {
+    const _who = String(a.agent || a.name || "").trim();
+    const _b = String(a.aim || a.goal || "").split("\n")[0].trim();
+    const _brief = _b.length > 64 ? _b.slice(0, 63).trimEnd() + "\u2026" : _b;
+    return { icon: TOOL_SVG.branch,
+      label: (t === "dispatch" ? "Delegated" : "Subagent")
+        + (_who ? " to " + _who : "")
+        + (_brief ? " \u00b7 " + _brief : "") };
+  }
+  if (t === "model.attempt") return { icon: TOOL_SVG.alert,
+    label: "Model attempt · " + (a.mode || "no answer")
+      + (a.model ? " · " + String(a.model).split("/").pop() : "") };
+  if (t.startsWith("matrix")) return { icon: TOOL_SVG.grid, label: "Matrix · " + t.split(".").pop() };
+  if (t.startsWith("todo.")) return { icon: TOOL_SVG.task, label: t };
+  return { icon: TOOL_SVG.dot, label: t };
+}
+/* The row label: a file operation puts its verb in normal text and ONLY the file name
+   in the tool tint + italic; every other tool keeps its plain label. */
+function _toolNameHTML(ui) {
+  if (ui && ui.file !== undefined) {
+    const file = String(ui.file || "");
+    // A live card can exist for one frame before its args arrive (no path yet): show the
+    // verb alone rather than a dangling italic gap.
+    return esc(ui.verb || "") + (file ? ' <i class="tc-file">' + esc(file) + "</i>" : "");
+  }
+  return esc((ui && ui.label) || "tool");
+}
+/* --- turn header, tally, sources, citations (2026-11-16) -------------------- */
+let _turnT0 = 0, _turnElapsed = 0, _turnTimer = null, _turnHeadEl = null;
+let _turnCounts = {}, _turnCards = [], _citeIndex = {};
+const _TALLY_LABEL = {
+  read: ["file read", "files read"], edit: ["file edited", "files edited"],
+  list: ["folder listed", "folders listed"], search: ["search", "searches"],
+  cmd: ["command", "commands"], web: ["web search", "web searches"],
+  open: ["page opened", "pages opened"], delegate: ["delegation", "delegations"],
+  other: ["step", "steps"]
+};
+function _toolClass(t) {
+  t = String(t || "");
+  if (t === "fs.read") return "read";
+  if (t === "fs.write" || t === "fs.edit") return "edit";
+  if (t === "glob" || t === "glob.list") return "list";
+  if (/^(grep|search)/.test(t)) return "search";
+  if (t === "shell" || t === "shell.exec") return "cmd";
+  if (t === "web" || t === "web.search") return "web";
+  if (t.startsWith("web.")) return "open";
+  if (t === "dispatch" || t === "subagent") return "delegate";
+  return "other";
+}
+function _turnStart(anchor) {
+  _turnT0 = Date.now(); _turnElapsed = 0; _turnCounts = {}; _turnCards = [];
+  // Citations are resolved per TURN: a turn's cards are rendered before its
+  // answer, and reusing one session-wide index would let an old answer resolve
+  // `[w1]` to a newer hit after a process restart (the tool counter restarts too).
+  _citeIndex = {};
+  _turnHeadEl = null; _turnAnchor = anchor || null;
+  if (_turnTimer) { clearInterval(_turnTimer); _turnTimer = null; }
+}
+let _turnAnchor = null;
+function _turnHeadPing() {
+  if (_turnHeadEl || !_turnT0 || !_turnAnchor) return;
+  const head = document.createElement("div");
+  head.className = "turnhead";
+  head.innerHTML = '<span class="tdot"></span><span class="twork"></span><span class="tally"></span>';
+  if (_turnAnchor.parentNode) _turnAnchor.after(head);
+  else $("log").appendChild(head);
+  _turnHeadEl = head;
+  if (_turnTimer) clearInterval(_turnTimer);
+  _turnTimer = setInterval(_turnPaint, 1000);
+  _turnPaint();
+}
+function _turnTallyText() {
+  return Object.keys(_turnCounts).map(k => {
+    const n = _turnCounts[k], L = _TALLY_LABEL[k] || _TALLY_LABEL.other;
+    return n + " " + (n === 1 ? L[0] : L[1]);
+  }).join(" · ");
+}
+function _turnPaint() {
+  if (!_turnHeadEl) return;
+  const secs = _turnT0 ? ((_turnElapsed || (Date.now() - _turnT0) / 1000)) : _turnElapsed;
+  const tw = _turnHeadEl.querySelector(".twork");
+  if (tw) tw.textContent = "Worked for " + (_turnDurLabel(secs) || "0s");
+  const tl = _turnHeadEl.querySelector(".tally");
+  const txt = _turnTallyText();
+  if (tl) tl.textContent = txt ? "· " + txt : "";
+}
+function _turnBump(tool) {
+  if (!tool) return;
+  const t = String(tool);
+  if (t.startsWith("todo.") || t === "model.attempt") return;   // plan bookkeeping / a record, not work
+  const k = _toolClass(t);
+  _turnCounts[k] = (_turnCounts[k] || 0) + 1;
+  if (_turnHeadEl) _turnPaint();
+}
+function _turnEnd(seconds, fromClock) {
+  if (_turnTimer) { clearInterval(_turnTimer); _turnTimer = null; }
+  const n = Number(seconds);
+  if (isFinite(n) && n > 0) _turnElapsed = n;
+  else if (fromClock !== false && _turnT0) _turnElapsed = (Date.now() - _turnT0) / 1000;
+  // A turn we cannot time AND that ran no counted tool is not a "worked for" —
+  // hide it instead of printing "Worked for 0s" on an old replay.
+  if (_turnHeadEl && !(_turnElapsed > 0) && !_turnTallyText()) {
+    _turnHeadEl.remove(); _turnHeadEl = null;
+  } else {
+    _turnPaint();
+    if (_turnHeadEl) _turnHeadEl.classList.add("frozen");
+  }
+  _turnT0 = 0;
+}
+function _turnAddPayload(payload) {
+  if (!payload || typeof payload !== "object") return;
+  if (_turnCards.indexOf(payload) < 0) _turnCards.push(payload);
+}
+function _fav(host) {
+  const h = String(host || "").replace(/^www\./, "");
+  const ch = (h[0] || "?").toUpperCase();
+  let hue = 7;
+  for (const c of h) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+  const style = "background:hsl(" + hue + ",35%,22%);color:hsl(" + hue + ",70%,78%)";
+  return '<span class="fav" style="' + style + '">' + esc(ch) +
+    (h ? '<img loading="lazy" referrerpolicy="no-referrer" alt="" src="https://icons.duckduckgo.com/ip3/' +
+         encodeURIComponent(h) + '.ico" onerror="this.remove()">' : "") + '</span>';
+}
+function _webBody(card, payload) {
+  const box = card && card.querySelector(".webhits");
+  if (!box || !payload) return;
+  const rows = [];
+  (payload.groups || []).forEach(g => (g.results || []).forEach(r => rows.push(r)));
+  (payload.pages || []).forEach(pg => { if (pg && pg.ok) rows.push(pg); });
+  if (!rows.length) return;
+  box.innerHTML = "";
+  rows.forEach((r, i) => {
+    const host = r.host || _hostOf(r.url);
+    if (r.id) _citeIndex[r.id] = { title: r.title || r.url, url: r.url, host: host };
+    const a = document.createElement("a");
+    a.className = "webhit"; a.href = String(r.url || ""); a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.title = String(r.snippet || r.url || "");
+    a.innerHTML = _fav(host) + "<span>" +
+      '<span class="wtitle">' + esc(r.title || r.url || "") + "</span>" +
+      '<span class="whost">' + esc(host) + (r.id ? ' <span class="wid">' + esc(r.id) + "</span>" : "") +
+        (r.via ? " · " + esc(r.via) : "") + "</span>" +
+      (r.snippet ? '<span class="wsnip">' + esc(r.snippet) + "</span>" : "") + "</span>";
+    if (i >= 5) a.hidden = true;
+    box.appendChild(a);
+  });
+  if (rows.length > 5) {
+    const more = document.createElement("button");
+    more.type = "button"; more.className = "webmore";
+    more.textContent = "show all " + rows.length + " results";
+    more.onclick = (e) => {
+      e.stopPropagation();
+      const hid = [...box.querySelectorAll(".webhit")].some(x => x.hidden);
+      box.querySelectorAll(".webhit").forEach(x => { x.hidden = !hid; });
+      more.textContent = hid ? "show fewer" : "show all " + rows.length + " results";
+    };
+    box.appendChild(more);
+  }
+}
+function _sourcesRows(payloads) {
+  const seen = {}, rows = [];
+  (payloads || []).forEach(p => {
+    if (!p) return;
+    (p.pages || []).forEach(pg => {
+      if (!pg || !pg.ok || !pg.url || seen[pg.url]) return;
+      seen[pg.url] = 1;
+      rows.push({ id: "", title: pg.url, url: pg.url,
+                  host: pg.host || _hostOf(pg.url), weight: 2 });
+    });
+    (p.groups || []).forEach(g => (g.results || []).forEach(r => {
+      if (!r || !r.url || seen[r.url]) return;
+      seen[r.url] = 1;
+      rows.push({ id: r.id || "", title: r.title || r.url, url: r.url,
+                  host: r.host || _hostOf(r.url), weight: 1 });
+    }));
+  });
+  return rows;
+}
+function _sourcesEl(rows, answerText) {
+  if (!rows || !rows.length) return null;
+  const cited = {};
+  String(answerText || "").replace(/\[(w\d+)\]/g, (_, id) => { cited[id] = 1; return ""; });
+  rows.forEach(r => { r.cited = !!(r.id && cited[r.id]); });
+  rows.sort((a, b) => (b.cited - a.cited) || (b.weight - a.weight));
+  const det = document.createElement("details");
+  det.className = "sources";
+  det.innerHTML = "<summary>Sources · " + rows.length + "</summary><div class=\"srclist\"></div>";
+  const list = det.querySelector(".srclist");
+  rows.slice(0, 8).forEach(r => {
+    const row = document.createElement("div");
+    row.className = "srcrow" + (r.cited ? " cited" : "");
+    row.innerHTML = '<span class="sid">' + esc(r.id || "\u00b7") + "</span>" +
+      '<a href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' +
+      esc(r.title || r.url) + "</a>" +
+      '<span class="shost">' + esc(r.host || "") + "</span>";
+    list.appendChild(row);
+  });
+  if (rows.length > 8) {
+    const m = document.createElement("div");
+    m.className = "webmore"; m.textContent = "+" + (rows.length - 8) + " more";
+    list.appendChild(m);
+  }
+  return det;
+}
+function _attachSources(msgEl, answerText) {
+  if (!msgEl || msgEl.querySelector(":scope > .sources")) return;
+  // Only the turn this tab actually watched owns `_turnCards`; a feed echo of a
+  // turn streamed elsewhere must not borrow the previous turn's hits (its own
+  // reload rebuilds the block from the persisted cards).
+  if (!_turnT0 && !_turnHeadEl) return;
+  const el = _sourcesEl(_sourcesRows(_turnCards), answerText);
+  if (!el) return;
+  const foot = msgEl.querySelector(":scope > .turnfoot");
+  if (foot) msgEl.insertBefore(el, foot); else msgEl.appendChild(el);
+}
+function _resolveCitations(root) {
+  if (!root || !Object.keys(_citeIndex).length) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(n) {
+      const p = n.parentElement;
+      if (p && p.closest("a, pre, code")) return NodeFilter.FILTER_REJECT;
+      return /\[w\d+\]/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    }
+  });
+  const nodes = []; let n;
+  while ((n = walker.nextNode())) nodes.push(n);
+  nodes.forEach(node => {
+    const txt = node.nodeValue, frag = document.createDocumentFragment();
+    const re = /\[(w\d+)\]/g; let m, last = 0;
+    while ((m = re.exec(txt))) {
+      const hit = _citeIndex[m[1]];
+      if (!hit) continue;
+      frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
+      const a = document.createElement("a");
+      a.className = "cite"; a.href = hit.url; a.target = "_blank";
+      a.rel = "noopener noreferrer"; a.textContent = m[1];
+      a.title = hit.title || hit.url;
+      frag.appendChild(a);
+      last = m.index + m[0].length;
+    }
+    if (!last) return;
+    frag.appendChild(document.createTextNode(txt.slice(last)));
+    node.parentNode.replaceChild(frag, node);
+  });
+}
+/* v1.6.3 (JAG-55): inline tool-call mini-card, coherent with the run graph nodes */
+/* v0.8: expandable card (head + args/output body) */
+/* 2026-11-22 ROUND 169 (operator: *"basta cliccare sul nome del file nel thread per aprire"*):
+   the FILE NAME is the control that opens the thing — the file itself for a read, the diff
+   window for an edit/write — while the rest of the row expands the tool's args/output. The
+   name is a span inside the disclosure button, so it is a pointer shortcut, never a second
+   interactive control (the sibling icon buttons stay the keyboard/AT path — axe rule). */
+function _wireToolName(card, tool, args) {
+  const nm = card.querySelector(".tc-name");
+  const p = _argsObj(args).path || "";
+  if (!nm || !p) return;
+  nm.dataset.path = p;
+  nm.classList.add("tc-link");
+  // ROUND 174 (operator: *"se clicco sul file si apre file normale nell'editor. Se clicco sui
+  // numeri di linee modificati a destra si apre il pannello diff ok?"*): the NAME is the plain
+  // reading of the file — the editor dock, for every tool (read, write, edit) and for a path
+  // outside the workspace too. The diff is the STAT's affordance (`+A −D`, right); the two
+  // readings no longer share one gesture.
+  nm.title = "open " + p;
+  if (nm.dataset.wired) return;
+  nm.dataset.wired = "1";
+  nm.addEventListener("click", e => {
+    const path = nm.dataset.path; if (!path) return;
+    e.preventDefault(); e.stopPropagation();
+    openInEditor(path);
+  });
+  // 2026-11-22 (operator): *"se clicco proprio dove dice +48 −5 deve aprirsi il diff, non
+  // vale più l'espansione"*. The stat is the diff's own affordance, so it opens the SAME
+  // window and never toggles the row.
+  const st = card.querySelector(".tc-stat");
+  if (st && !st.dataset.wired) {
+    st.dataset.wired = "1";
+    st.classList.add("tc-link");
+    st.title = "show the diff for " + p;
+    st.addEventListener("click", e => {
+      const path = nm.dataset.path; if (!path) return;
+      e.preventDefault(); e.stopPropagation();
+      // `data.ts` is the journal ts of THIS call's entry (set when the result
+      // arrives): the card opens its own edit, never the file's whole change.
+      showDiff(path, st.dataset.ts || undefined);
+    });
+  }
+}
+const _editStatSeen = new Map();
+/* The journal ref the tool result carries (`data.edit`): the ts of THAT write's
+   entry, so the card's diff and its +A −D describe one call, not the file. */
+function _editRef(data) {
+  const e = data && data.data && data.data.edit;
+  return (e && typeof e === "object" && e.ts != null) ? e : null;
+}
+/* One diff read per session+path feeds the row's +A −D (TRAE's edit row), and the SAME
+   numbers the diff window shows. A call that reported its own entry paints from it
+   and never guesses. Silent on failure: a stat is a bonus, not a gate. */
+function _fillEditStat(card, path, er) {
+  const slot = card.querySelector(".tc-stat"); if (!slot || !path) return;
+  if (er) {
+    slot.dataset.ts = er.ts;
+    slot.innerHTML = '<span class="add">+' + (er.add || 0)
+      + '</span> <span class="del">−' + (er.del || 0) + "</span>";
+    return;
+  }
+  const key = (sessionId || "") + "\u0000" + path;
+  const paint = d => {
+    if (!d || d.error) return;
+    slot.innerHTML = '<span class="add">+' + (d.add || 0) + '</span> <span class="del">−' + (d.del || 0) + "</span>";
+  };
+  if (_editStatSeen.has(key)) return paint(_editStatSeen.get(key));
+  if (slot.dataset.pending) return;
+  slot.dataset.pending = "1";
+  api("GET", "/api/edits/diff?session=" + encodeURIComponent(sessionId || "") + "&path=" + encodeURIComponent(path))
+    .then(d => { _editStatSeen.set(key, d); paint(d); })
+    .catch(() => {})
+    .finally(() => { delete slot.dataset.pending; });
+}
+/* ── nested subagent activity (2026-12-06) ───────────────────────────────────
+   Operator (TRAE screenshots): a subagent call is a nested, collapsible block that
+   shows WHAT the child is doing — prose/thoughts plus grouped activity lines such as
+   "Read 15 files · Searched files 5 times · Ran 1 command". Before this the child
+   published `tool.call`/`agent.thought` with only `run=<child>` and no session, so
+   the transcript dropped every frame and the parent saw one flat "Subagent" row.
+   The backend now tags each child frame with `subagent_id` and sends it through the
+   parent's emitter; this block paints it under the card that spawned the child. */
+const SUB_STATE = Object.create(null);   // subagent_id -> state
+const _SUB_LABEL = {
+  read: n => "Read " + n + " file" + (n === 1 ? "" : "s"),
+  search: n => "Searched files " + n + " time" + (n === 1 ? "" : "s"),
+  web: n => "Searched " + n + " web page" + (n === 1 ? "" : "s"),
+  open: n => "Opened " + n + " page" + (n === 1 ? "" : "s"),
+  cmd: n => "Ran " + n + " command" + (n === 1 ? "" : "s"),
+  edit: n => "Edited " + n + " file" + (n === 1 ? "" : "s"),
+  list: n => "Listed " + n + " folder" + (n === 1 ? "" : "s"),
+  delegate: n => "Delegated " + n + " task" + (n === 1 ? "" : "s"),
+  other: n => "Ran " + n + " step" + (n === 1 ? "" : "s")
+};
+function _subBind(card, sid, expand) {
+  if (!card || !sid) return null;
+  if (expand === undefined) expand = true;
+  const body = card.querySelector(".toolcard-body");
+  if (!body) return null;
+  let kids = body.querySelector(".subagent-kids");
+  if (!kids) {
+    kids = document.createElement("div");
+    kids.className = "subagent-kids";
+    const out = body.querySelector(".tc-out");
+    body.insertBefore(kids, out || null);
+  }
+  card.dataset.sub = sid;
+  card.classList.add("subagent");
+  if (expand) card.classList.add("expanded");
+  const tg = card.querySelector(".tc-toggle");
+  if (tg) tg.setAttribute("aria-expanded", String(expand));
+  let chip = card.querySelector(".tc-substat");
+  if (!chip) {
+    chip = document.createElement("span");
+    chip.className = "tc-substat live";
+    chip.textContent = "working";
+    const head = card.querySelector(".toolcard-head");
+    if (head) head.appendChild(chip);
+  }
+  const st = SUB_STATE[sid] || { sid: sid, seq: 0, done: false };
+  st.card = card; st.kids = kids; st.chip = chip;
+  SUB_STATE[sid] = st;
+  return st;
+}
+function _subEnsure(sid) {
+  sid = String(sid || "");
+  if (!sid) return null;
+  const st = SUB_STATE[sid];
+  if (st && st.card && st.card.isConnected) return st;
+  if (st && st.card && !st.card.isConnected) delete SUB_STATE[sid];
+  let card = null;
+  try { card = document.querySelector('#log .toolcard[data-sub="' + CSS.escape(sid) + '"]'); }
+  catch (e) { card = null; }
+  return card ? _subBind(card, sid) : null;
+}
+function _subGroup(st) {
+  if (st.group) return st.group;
+  const det = document.createElement("details");
+  det.className = "subgroup";
+  det.open = true;
+  det.innerHTML = '<summary class="subgroup-h"><span class="subgroup-chev" aria-hidden="true">▸</span>'
+    + '<span class="subgroup-t">Activity</span></summary><div class="subgroup-b"></div>';
+  if (st.lastGroup) st.lastGroup.open = false;
+  st.kids.appendChild(det);
+  st.lastGroup = det;
+  st.group = { det: det, body: det.querySelector(".subgroup-b"), counts: {} };
+  return st.group;
+}
+function _subBump(st, tool) {
+  const g = _subGroup(st), k = _toolClass(tool);
+  g.counts[k] = (g.counts[k] || 0) + 1;
+  const txt = Object.keys(g.counts)
+    .map(x => (_SUB_LABEL[x] || _SUB_LABEL.other)(g.counts[x])).join(" · ");
+  const t = g.det.querySelector(".subgroup-t");
+  if (t) {
+    t.textContent = txt || "Activity";
+    const s = g.det.querySelector(".subgroup-h");
+    if (s) s.title = txt || "Activity";
+  }
+}
+function _subStatus(st, kind, text) {
+  if (!st || !st.chip) return;
+  st.chip.className = "tc-substat " + (kind || "");
+  st.chip.textContent = text || kind || "";
+}
+function _subDone(st, ok, steps) {
+  if (!st || st.done) return;
+  st.done = true;
+  _subStatus(st, ok ? "done" : "err",
+             ok ? ("done" + (steps ? " · " + steps + " steps" : "")) : "failed");
+  if (st.kids) {
+    Array.from(st.kids.querySelectorAll("details.subgroup")).forEach(d => { d.open = false; });
+  }
+}
+function _subProse(st, text, cls) {
+  const t = String(text || "").trim();
+  if (!st || !t) return;
+  st.group = null;                 // prose ends the current activity run
+  const el = document.createElement("div");
+  el.className = "subprose" + (cls ? " " + cls : "");
+  el.textContent = t.length > 1400 ? t.slice(0, 1400) + "…" : t;
+  st.kids.appendChild(el);
+}
+/* A REFRESH rebuilds the parent card from the durable transcript and the child's
+   live frames are gone. The card kept the child run id, so its activity is one
+   authenticated GET away; load it on first open, never on every render. */
+function _subTrace(card, runId) {
+  if (!card || !runId) return;
+  const kids = card.querySelector(".subagent-kids");
+  if (!kids || kids.querySelector(".subtrace")) return;
+  if (kids.querySelector(".toolcard, .subprose, details.subgroup")) return; // live rows exist
+  const det = document.createElement("details");
+  det.className = "subtrace";
+  det.innerHTML = '<summary class="subtrace-h">Subagent activity</summary>'
+    + '<div class="subtrace-b">open to load what the child did</div>';
+  det.addEventListener("toggle", async () => {
+    if (!det.open || det.dataset.loaded) return;
+    det.dataset.loaded = "1";
+    const box = det.querySelector(".subtrace-b");
+    box.textContent = "loading…";
+    let d = null;
+    try { d = await api("GET", "/api/agent/runs/" + encodeURIComponent(runId)); }
+    catch (e) { d = null; }
+    const trace = (d && d.trace) || [];
+    if (!trace.length) {
+      box.textContent = (d && (d.error || d.summary)) || "no trace recorded for this child";
+      return;
+    }
+    box.innerHTML = "";
+    trace.forEach(step => {
+      if (step.thought) {
+        const p = document.createElement("div");
+        p.className = "subprose";
+        p.textContent = String(step.thought).slice(0, 1400);
+        box.appendChild(p);
+      }
+      if (step.tool) {
+        const ui = _toolUI(step.tool, step.args);
+        const row = document.createElement("div");
+        row.className = "subtrace-row";
+        row.title = _toolArgsText(step.tool, step.args);
+        row.innerHTML = '<span class="tc-ic">' + ui.icon + "</span>"
+          + '<span class="tc-name">' + _toolNameHTML(ui) + "</span>";
+        box.appendChild(row);
+      }
+      if (step.observation) {
+        const p = document.createElement("div");
+        p.className = "subprose obs";
+        p.textContent = String(step.observation).slice(0, 700);
+        box.appendChild(p);
+      }
+    });
+  });
+  kids.appendChild(det);
+}
+function _subCall(d) {
+  const st = _subEnsure(d.subagent_id);
+  if (!st) return false;
+  const g = _subGroup(st);
+  const card = toolCard(d.tool, d.args, { container: g.body, child: true });
+  card.dataset.subcall = String(++st.seq);
+  if (d.tool === "subagent" && d.args && d.args.subagent_id) {
+    const kid = _subBind(card, d.args.subagent_id);
+    if (kid) _subStatus(kid, "starting", "starting");
+  }
+  _subBump(st, d.tool);
+  return true;
+}
+function _subResult(d) {
+  const st = _subEnsure(d.subagent_id);
+  if (!st) return false;
+  updateToolCard(d, st.kids);
+  if (d.tool === "subagent" && d.args && d.args.subagent_id) {
+    const kid = _subEnsure(d.args.subagent_id);
+    if (kid) _subDone(kid, d.ok !== false);
+  }
+  return true;
+}
+function _subOutput(d) {
+  const st = _subEnsure(d.subagent_id);
+  if (!st) return false;
+  liveToolOutput(d, st.kids);
+  return true;
+}
+/* A frame belongs INSIDE a child when it names a child state. The parent's own
+   subagent call/result name the same id at top level and in args — they stay the
+   top-level card that HOLDS the child. */
+function _isChildFrame(d) {
+  const sid = d && d.subagent_id;
+  if (!sid || !SUB_STATE[sid]) return false;
+  const args = (d && d.args) || {};
+  if (d.tool === "subagent" && args.subagent_id === sid) return false;
+  return true;
+}
+function toolCard(tool, args, opts) {
+  opts = opts || {};
+  const name = tool || "tool";
+  const ui = _toolUI(name, args);
+  if (!opts.child) _turnBump(name);
+  const id = "tc" + Math.random().toString(36).slice(2, 8);
+  const wrap = document.createElement("div");
+  wrap.innerHTML = `<div class="toolcard" data-tool="${esc(name)}">` +
+    `<div class="toolcard-head"><button type="button" class="tc-toggle" aria-expanded="false" aria-controls="${id}">` +
+    `<span class="tc-ic" aria-hidden="true">${ui.icon}</span>` +
+    `<span class="tc-name">${_toolNameHTML(ui)}</span><span class="tc-stat"></span></button></div>` +
+    `<div class="toolcard-body" id="${id}"><div class="webhits"></div><pre class="tc-args"></pre><pre class="tc-out"></pre></div></div>`;
+  const d = wrap.firstElementChild;
+  _wireToolName(d, name, args);
+  // JAG-425 (#1): the header toggles the card — make it a real keyboard-accessible
+  // disclosure (Enter/Space) instead of a click-only <div>.
+  // axe (2026-11-07): `role="button"` on the head made it a button CONTAINING the
+  // diff/open buttons (nested-interactive). The disclosure is now a native <button>
+  // that flexes over the row, so the action buttons are its SIBLINGS, not children.
+  const _toggle = d.querySelector(".tc-toggle");
+  _toggle.addEventListener("click", () => toggleTool(id));
+  if (args) {
+    const a = d.querySelector(".tc-args");
+    if (a) a.textContent = _toolArgsText(name, args);
+  }
+  d._toolArgs = args;
+  d.classList.add("pending");
+  if (opts.container) {
+    opts.container.appendChild(d);
+  } else {
+    _nowLast = "→ " + name;
+    _logAppend(d);
+    _updateNowBar();
+  }
+  // JAG-163: start a FRESH reasoning block after each tool card, so the model's
+  // next `thought` renders BETWEEN this tool call and the next one (previously
+  // every think delta piled into the first block, hiding the reasoning).
+  // JAG-513: the block just ENDED, so it is CLOSED, never re-opened — a CoT is
+  // collapsed by default and only the user may open one. A CHILD tool belongs to
+  // the subagent's own block; it must never close the parent's live reasoning.
+  if (!opts.child) {
+    if (curThink) { const _t = curThink.querySelector("details"); if (_t) { _t.open = false; _t.classList.remove("live"); } }
+    curThink = null;
+  }
+  // A subagent card is the ANCHOR of the child's nested transcript. The id is on
+  // the call args (the backend creates it before emitting the call), so the card
+  // exists before the first child frame arrives.
+  if (!opts.child && name === "subagent" && args && args.subagent_id) {
+    _subBind(d, args.subagent_id);
+  }
+  if (!opts.child) scroll();
+  return d;
+}
+function toggleTool(id) {
+  const el = document.getElementById(id); if (!el) return;
+  const card = el.parentElement;
+  const open = card.classList.toggle("expanded");
+  // JAG-425 (#1): keep the disclosure state in sync for assistive tech.
+  const head = card.querySelector(".tc-toggle");
+  if (head) head.setAttribute("aria-expanded", String(open));
+}
+function updateToolCard(data, root) {
+  const child = !!root;
+  const scope = root || $("log");
+  const tool = data.tool || "tool";
+  const cards = Array.from(scope.querySelectorAll(".toolcard.pending"));
+  const card = cards.reverse().find(c => c.dataset.tool === tool)
+    || toolCard(tool, undefined, child ? { container: root, child: true } : undefined);
+  // A child (and gated) `tool.result` carries no args. Without the CALL's args the
+  // label was recomputed with `_toolUI(tool, undefined)` and turned "Read events.py"
+  // into a bare "Read" the moment it finished. Keep the call's args on the card.
+  if (data.args === undefined && card._toolArgs !== undefined) {
+    data = Object.assign({}, data, { args: card._toolArgs });
+  }
+  card.classList.remove("pending");
+  card.classList.add(data.ok ? "ok" : "err");
+  // 2026-11-16: the label follows the ARGS (a live `tool.call` may not have
+  // carried them), and a web card renders its structured hits.
+  const _ui = _toolUI(tool, data.args);
+  const _nm = card.querySelector(".tc-name"); if (_nm) _nm.innerHTML = _toolNameHTML(_ui);
+  const _ic = card.querySelector(".tc-ic"); if (_ic) _ic.innerHTML = _ui.icon;
+  _wireToolName(card, tool, data.args);
+  if (data.data && typeof data.data === "object") {
+    _webBody(card, data.data);
+    if (!child) _turnAddPayload(data.data);
+  }
+  // A subagent result CLOSES its nested block: the chip says done/failed and the
+  // activity groups fold to their summaries (the parent's digest stays in .tc-out).
+  if (tool === "subagent" && data.args && typeof data.args === "object"
+      && data.args.subagent_id) {
+    // LIVE: the card was bound by `toolCard` on the call (data-sub exists) → open.
+    // RELOAD: this is the first bind, so keep history compact and let the operator
+    // open the card (the activity is behind that click).
+    const st = _subBind(card, data.args.subagent_id,
+                        card.dataset.sub === data.args.subagent_id);
+    if (st) {
+      _subDone(st, data.ok !== false, (data.args.steps || 0) || 0);
+      if (!child) _subTrace(card, data.args.run_id);
+    }
+  }
+  // 2026-11-01: no text write — `ok`/`err` above already paints the .tc-ic pip.
+  // JAG-465: a `dispatch` card remembers the TEAMMATE's session — one click opens
+  // their chat at the delegated message (the other half of the cross-chat link).
+  {
+    const _da = data.args;
+    if (tool === "dispatch" && _da && typeof _da === "object" && _da.session &&
+        !card.querySelector(".xlink")) {
+      const _g = String(_da.aim || _da.goal || "").slice(0, 40);
+      const _head = card.querySelector(".toolcard-head");
+      if (_head) _head.appendChild(_xlinkBtn(
+        "↗ open", "open this teammate's chat at the delegated message",
+        () => _openSessionAt(_da.session, { text: _g })));
+    }
+  }
+  // JAG-127: a file write/edit card exposes a one-click diff of what it changed.
+  const _fp = _toolFilePath(data);
+  const _er = _editRef(data);
+  if (_fp && (tool === "fs.edit" || tool === "fs.write")) _fillEditStat(card, _fp, _er);
+  if (_fp && !card.querySelector(".tcdiff")) {
+    const _b = document.createElement("button");
+    _b.type = "button";
+    _b.className = "ghost tc-action tcdiff";
+    _b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75M8 10h5M10.5 8.5v3M8 14h5"/></svg>';
+    _b.setAttribute("aria-label", "Show diff for " + _fp);
+    _b.title = "show this edit's diff (" + _fp + ")";
+    _b.onclick = e => { e.stopPropagation(); showDiff(_fp, _er && _er.ts); };
+    card.querySelector(".toolcard-head").appendChild(_b);
+  }
+  // JAG-127: a readable (non-code) file gets a one-click "open in editor".
+  if (_fp && _readable(_fp) && !card.querySelector(".tcopen")) {
+    const _o = document.createElement("button");
+    _o.type = "button";
+    _o.className = "ghost tc-action tcopen";
+    _o.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75M9 14.5l4.5-4.5 1.75 1.75-4.5 4.5L8.5 17z"/></svg>';
+    _o.setAttribute("aria-label", "Open " + _fp + " in the editor");
+    _o.title = "open " + _fp + " in the editor";
+    _o.onclick = e => { e.stopPropagation(); openInEditor(_fp); };
+    card.querySelector(".toolcard-head").appendChild(_o);
+  }
+  const argsEl = card.querySelector(".tc-args");
+  if (argsEl && data.args) argsEl.textContent = _toolArgsText(tool, data.args);
+  const outEl = card.querySelector(".tc-out");
+  const body = data.output || data.stdout || data.result || "";
+  const _hasWeb = !!card.querySelector(".webhits .webhit");
+  if (outEl) {
+    // A web card already shows the hits as rows; the raw text stays available
+    // behind the ✕/args toggle but must not duplicate the list.
+    outEl.hidden = _hasWeb;
+    outEl.textContent = (body && !_hasWeb) ? ("output: " + String(body)) : "";
+  }
+  // A failed web call is exactly the card the operator must SEE, so it opens.
+  if (_hasWeb && data.ok === false) {
+    card.classList.add("expanded");
+    const _tg = card.querySelector(".tc-toggle");
+    if (_tg) _tg.setAttribute("aria-expanded", "true");
+  }
+  if (!child) scroll();
+  card.classList.add("tc-rendered");
+}
+/* JAG-1: a running tool streams its output into its own card as it arrives.
+   The collapsed header shows the LAST line (so activity and content are visible
+   without expanding), and the body accumulates the text; the authoritative final
+   payload still replaces it on `tool.result`. */
+function liveToolOutput(data, root) {
+  const tool = (data && data.tool) || "tool";
+  const text = String(data && data.text != null ? data.text : "");
+  if (!text) return;
+  const cards = Array.from((root || $("log")).querySelectorAll(".toolcard.pending"));
+  const card = cards.reverse().find(c => c.dataset.tool === tool);
+  if (!card) return;
+  const outEl = card.querySelector(".tc-out");
+  if (outEl) {
+    if (!card.dataset.streaming) { card.dataset.streaming = "1"; outEl.textContent = "output: "; }
+    outEl.textContent += text;
+    if (outEl.textContent.length > 24000) {
+      outEl.textContent = "output: " + outEl.textContent.slice(-24000);
+    }
+  }
+  const last = text.replace(/\s+$/, "").split("\n").filter(Boolean).pop() || "";
+  // ROUND 177: the streaming line used to be written into the row's right meta; the row
+  // now shows ONLY the glyph (pulsing while pending) and the diff stat, so the last line
+  // stays in the row's own body and in the tooltip of the toggle.
+  const _tg = card.querySelector(".tc-toggle");
+  if (_tg && last) _tg.title = last;
+  if (!root) scroll();
+}
+function _tidyThink() {
+  document.querySelectorAll("#log details.think").forEach(det => {
+    const t = (det.querySelector(".t") || {}).textContent || "";
+    const m = det.closest(".msg");
+    if (!t.trim()) { if (m) m.remove(); return; }
+    // 2026-11-22: the word NEVER changes — only the live dot goes away when the block
+    // is closed (rule 3: an in-flight state animates in place).
+    det.classList.remove("live");
+  });
+}
+function ensureThink() {
+  if (!curThink) {
+    _tidyThink();
+    const d = document.createElement("div"); d.className = "msg ai think";
+    // JAG-513: a live chain-of-thought is COLLAPSED like a persisted one. It used
+    // to open itself, so a reasoning model buried the actual answer under a wall
+    // of text that kept growing. Only the user opens it (click on the summary).
+    // 2026-11-22 (operator): the reasoning block is the ONE framed surface in the chat
+    // (TRAE's "Thought"): a card with a header whose dot PULSES while it streams — the
+    // state animates in place, the word never changes.
+    d.innerHTML = `<details class="think live"><summary><span class="tc-ic" aria-hidden="true">${TOOL_SVG.thought}</span>Thought<span class="tdot"></span></summary><div class="t"></div></details>`;
+    // JAG-219b: keep the chain-of-thought ABOVE its answer regardless of which
+    // channel streams first. A reasoning-first model put it above the answer, but
+    // when the answer arrived first the CoT was appended BELOW — the position
+    // looked random. Anchor it before the answer when one already exists.
+    if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);
+    else _logAppend(d);
+    curThink = d; scroll();
+  }
+  return curThink.querySelector(".t");
+}
+function ensureAnswer() {
+  if (!curAns) {
+    const d = who("ai", "");
+    if (curThink) { const _t = curThink.querySelector("details"); _t.open = false; _t.classList.remove("live"); }
+    curAns = d; curThink = null;
+    cursorEl = document.createElement("span"); cursorEl.className = "cursor";
+    d.querySelector(".bubble").appendChild(cursorEl);
+  }
+  return curAns.querySelector(".bubble");
+}
+function endStream() {
+  flushThink();  // JAG-265: emit any buffered chain-of-thought before teardown
+  // 2026-11-01: the answer render is throttled (appendAnswer). The turn's LAST
+  // deltas can still be pending here — paint them once, unconditionally, before
+  // the bubble handle is dropped. Without this the tail of a reply would only show
+  // up on the next rebuild.
+  if (_mdRaf) {
+    try { clearTimeout(_mdRaf); cancelAnimationFrame(_mdRaf); } catch (e) {}
+    _mdRaf = null;
+  }
+  if (curAns) {
+    const _b = curAns.querySelector(".bubble");
+    if (_b && _b.dataset.raw != null) renderAnswerBubble(_b);
+  }
+  if (cursorEl) { cursorEl.remove(); cursorEl = null; }
+  _tidyThink();
+  curAns = curThink = null;
+  _activeScope = null;
+}
+/* JAG-166: the todo graph rendered IN the chat as a collapsible tree. Each node
+ * is a <details>; while it is 'doing' it becomes the active scope, so thoughts,
+ * tool cards and harness→LLM injections nest (indented) underneath it; on 'done'
+ * it collapses and the next node takes over. */
+const _todoOpenStorageKey = "sf_tctree_open";
+const _chatScrollStorageKey = "sf_chat_scroll";
+function _chatScrollMap() {
+  try {
+    const map = JSON.parse(localStorage.getItem(_chatScrollStorageKey) || "{}");
+    return map && typeof map === "object" && !Array.isArray(map) ? map : {};
+  } catch (e) { return {}; }
+}
+function _saveChatScrollState(sid, scrollTop) {
+  if (!sid) return;
+  const map = _chatScrollMap();
+  map[sid] = Math.max(0, Number(scrollTop) || 0);
+  try { localStorage.setItem(_chatScrollStorageKey, JSON.stringify(map)); } catch (e) {}
+}
+function _chatScrollState(sid) {
+  const map = _chatScrollMap();
+  if (!Object.prototype.hasOwnProperty.call(map, sid)) return null;
+  const top = Number(map[sid]);
+  return Number.isFinite(top) ? Math.max(0, top) : null;
+}
+function _restoreChatScrollState(sid) {
+  const top = _chatScrollState(sid), log = $("log");
+  if (top === null || !log) return false;
+  const behavior = log.style.scrollBehavior;
+  log.style.scrollBehavior = "auto";
+  log.scrollTop = Math.min(top, Math.max(0, log.scrollHeight - log.clientHeight));
+  requestAnimationFrame(() => {
+    log.style.scrollBehavior = behavior;
+    if (sessionId === sid) _saveChatScrollState(sid, log.scrollTop);
+    updateJump();
+  });
+  return true;
+}
+function _forgetChatScrollState(sid) {
+  if (!sid) return;
+  const map = _chatScrollMap();
+  if (!Object.prototype.hasOwnProperty.call(map, sid)) return;
+  delete map[sid];
+  try { localStorage.setItem(_chatScrollStorageKey, JSON.stringify(map)); } catch (e) {}
+}
+function _pruneChatScrollState(sessions) {
+  const map = _chatScrollMap();
+  const live = new Set(sessions.map(s => s && s.id).filter(Boolean).map(String));
+  let changed = false;
+  Object.keys(map).forEach(sid => {
+    if (!live.has(sid)) { delete map[sid]; changed = true; }
+  });
+  if (changed) {
+    try { localStorage.setItem(_chatScrollStorageKey, JSON.stringify(map)); } catch (e) {}
+  }
+}
+/* ---- composer drafts: the UNSENT text belongs to the SESSION ----------------
+   2026-11-10 (operator): "se scrivo un draft e non lo invio, poi cambio sessione
+   devo ritrovare il draft che c'era nell'altra sessione". A draft is not part of
+   the transcript (the agent never sees it), so it is VIEW state, exactly like the
+   reading position above — keyed by the session id, pruned against the live
+   sessions, never a field of the backend session record. The session still owns
+   it: created with it, gone when it is deleted.
+   - saved while typing (debounced) + on blur + on page hide, so a fast switch
+     right after a keystroke cannot lose the last word;
+   - restored only into an EMPTY box: text just typed is never overwritten;
+   - cleared when the text leaves the box (send / queue), so a sent message
+     never comes back;
+   - a paste over _DRAFT_MAX chars is not stored (the box keeps it; nothing is
+     silently truncated, which would restore a partial message). */
+const _draftStorageKey = "sf_drafts";
+const _DRAFT_MAX = 100000;
+let _draftTimer = null;
+let _draftPending = null;   // {sid, text} captured at type time (sessionId may move)
+function _draftMap() {
+  try {
+    const map = JSON.parse(localStorage.getItem(_draftStorageKey) || "{}");
+    return map && typeof map === "object" && !Array.isArray(map) ? map : {};
+  } catch (e) { return {}; }
+}
+function _draftSave(sid, text) {
+  if (!sid) return;
+  const map = _draftMap();
+  const v = String(text == null ? "" : text);
+  if (v.trim() && v.length <= _DRAFT_MAX) map[sid] = v;
+  else delete map[sid];
+  try { localStorage.setItem(_draftStorageKey, JSON.stringify(map)); } catch (e) {}
+}
+function _draftSaveSoon(sid) {
+  const inp = $("inp");
+  _draftPending = { sid: sid || sessionId, text: inp ? String(inp.value || "") : "" };
+  if (_draftTimer) return;
+  _draftTimer = setTimeout(() => { _draftTimer = null; _draftFlush(); }, 250);
+}
+function _draftFlush() {
+  const p = _draftPending;
+  _draftPending = null;
+  if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = null; }
+  if (p) _draftSave(p.sid, p.text);
+}
+function _draftClear(sid) {
+  if (!sid) return;
+  if (_draftPending && _draftPending.sid === sid) _draftPending = null;
+  _draftSave(sid, "");
+}
+function _draftRestore(sid) {
+  const inp = $("inp");
+  if (!inp || !sid) return false;
+  if (String(inp.value || "").trim()) return false;   // never overwrite what is being typed
+  const map = _draftMap();
+  if (!Object.prototype.hasOwnProperty.call(map, sid)) return false;
+  const text = String(map[sid] == null ? "" : map[sid]);
+  if (!text) return false;
+  inp.value = text;
+  if (inp.style) inp.style.height = "";
+  try { _growInp(); _renderCmdChips(); refreshSendBtn(); } catch (e) {}
+  return true;
+}
+function _draftSwap(fromSid, toSid) {
+  /* A session switch: the OUTGOING text was typed for the outgoing session, so it
+     is flushed there and the box is then set to the INCOMING session's draft —
+     empty when that session has none. Without the clear, the next keystroke in the
+     new session would be appended to the old session's paragraph and saved under
+     the new id. */
+  const inp = $("inp");
+  if (fromSid) { _draftSaveSoon(fromSid); _draftFlush(); }
+  if (!inp) return;
+  inp.value = "";
+  if (inp.style) inp.style.height = "";
+  if (toSid) {
+    const map = _draftMap();
+    if (Object.prototype.hasOwnProperty.call(map, toSid)) inp.value = String(map[toSid] || "");
+  }
+  try { _growInp(); _renderCmdChips(); refreshSendBtn(); } catch (e) {}
+}
+function _pruneDraftState(sessions) {
+  const map = _draftMap();
+  const live = new Set(sessions.map(s => s && s.id).filter(Boolean).map(String));
+  let changed = false;
+  Object.keys(map).forEach(sid => {
+    if (!live.has(sid)) { delete map[sid]; changed = true; }
+  });
+  if (changed) {
+    try { localStorage.setItem(_draftStorageKey, JSON.stringify(map)); } catch (e) {}
+  }
+}
+/* A tab that is closed, backgrounded or reloaded flushes the pending keystrokes. */
+window.addEventListener("pagehide", () => { _draftSaveSoon(sessionId); _draftFlush(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { _draftSaveSoon(sessionId); _draftFlush(); }
+});
+/* ---- end composer drafts ---- */
+function _todoOpenMap() {
+  try {
+    const map = JSON.parse(localStorage.getItem(_todoOpenStorageKey) || "{}");
+    return map && typeof map === "object" && !Array.isArray(map) ? map : {};
+  } catch (e) { return {}; }
+}
+function _todoOpenState(sid) {
+  const map = _todoOpenMap();
+  return Object.prototype.hasOwnProperty.call(map, sid) && Array.isArray(map[sid])
+    ? new Set(map[sid].map(String)) : null;
+}
+function _saveTodoOpenState(sid, ids) {
+  if (!sid) return;
+  const map = _todoOpenMap();
+  map[sid] = [...new Set(ids.map(String))];
+  try { localStorage.setItem(_todoOpenStorageKey, JSON.stringify(map)); } catch (e) {}
+}
+function _forgetTodoOpenState(sid) {
+  if (!sid) return;
+  const map = _todoOpenMap();
+  if (!Object.prototype.hasOwnProperty.call(map, sid)) return;
+  delete map[sid];
+  try { localStorage.setItem(_todoOpenStorageKey, JSON.stringify(map)); } catch (e) {}
+}
+function _pruneTodoOpenState(sessions) {
+  const map = _todoOpenMap();
+  const live = new Set(sessions.map(s => s && s.id).filter(Boolean).map(String));
+  let changed = false;
+  Object.keys(map).forEach(sid => {
+    if (!live.has(sid)) { delete map[sid]; changed = true; }
+  });
+  if (changed) {
+    try { localStorage.setItem(_todoOpenStorageKey, JSON.stringify(map)); } catch (e) {}
+  }
+}
+function _restoreTodoOpenState(sid) {
+  const open = _todoOpenState(sid);
+  if (open === null) return false;
+  $("log").querySelectorAll("details.tctree").forEach(det => {
+    det.open = open.has(String(det.dataset.id || ""));
+  });
+  $("log").querySelectorAll("details.fgroup").forEach(det => {
+    det.open = open.has(String(det.dataset.chapter || ""));
+  });
+  return true;
+}
+document.addEventListener("toggle", e => {
+  if (_historyReplaySession === sessionId || !sessionId || !e.target.matches
+      || !e.target.matches("details.tctree, details.fgroup")) return;
+  const open = [
+    ...[...$("log").querySelectorAll("details.tctree[open]")].map(det => det.dataset.id),
+    ...[...$("log").querySelectorAll("details.fgroup[open]")].map(det => det.dataset.chapter)
+  ].filter(Boolean);
+  _saveTodoOpenState(sessionId, open);
+}, true);
+let _historyReplaySession = null;
+let _historySeq = 0;   // JAG-485: generation of the newest loadHistory() run
+let _historyGraphPending = new Map();

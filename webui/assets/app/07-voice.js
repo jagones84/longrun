@@ -1,0 +1,820 @@
+/* JAG-279: voice input. Web Speech API — browser-native, NO server dependency
+   and no whisper install. It needs a SECURE CONTEXT (https or localhost) and a
+   microphone + permission; over a plain-HTTP LAN origin the browser blocks it,
+   so instead of failing silently we explain exactly how to enable it. */
+let _rec = null, _recOn = false;
+// JAG-416: after this much silence with no new speech, the mic closes by itself.
+const VOICE_SILENCE_MS = 3000;
+/* JAG-417: voice must START, not be explained. The Web Speech API exists only in
+   a SECURE CONTEXT and this UI is normally opened over plain HTTP on the LAN, so
+   the 🎙 was dead unless the operator read a wall of instructions. The server
+   already speaks TLS on port+1 (httpapi._start_tls), so derive that origin here
+   and carry the API token + the open session with it:
+     - the HTTPS page writes `lr_voice_https=1` — i.e. only AFTER the browser has
+       ACCEPTED the self-signed certificate. With that flag an http visit upgrades
+       by itself on boot, so voice really is the default;
+     - without the flag nothing navigates on its own: an unaccepted certificate
+       would show the browser interstitial, and THAT is the blocked page this must
+       never cause. The mic click probes TLS first and falls back to the help.
+   The microphone belongs to the machine running the browser (Windows desktop,
+   phone) — the DGX serves bytes and needs none — so one code path serves both. */
+function voiceTlsOrigin() {
+  if (window.isSecureContext) return null;
+  try {
+    const u = new URL(location.href);
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(u.hostname)) return null;
+    const p = u.port ? (Number(u.port) + 1) : 443;
+    return "https://" + u.hostname + ":" + p;
+  } catch (e) { return null; }
+}
+function voiceSecureUrl(extra) {
+  const base = voiceTlsOrigin();
+  if (!base) return null;
+  const qs = [];
+  if (typeof TOKEN !== "undefined" && TOKEN) qs.push("token=" + encodeURIComponent(TOKEN));
+  if (typeof sessionId !== "undefined" && sessionId) qs.push("session=" + encodeURIComponent(sessionId));
+  if (extra) qs.push(extra);
+  return base + "/" + (qs.length ? "?" + qs.join("&") : "");
+}
+/* True when this origin already TRUSTS the TLS certificate: a no-cors fetch
+   resolves on any HTTP status but rejects on the handshake, which is the only
+   question asked here. */
+function voiceHttpsReachable() {
+  const base = voiceTlsOrigin();
+  if (!base) return Promise.resolve(false);
+  return fetch(base + "/api/status", {mode: "no-cors", cache: "no-store"})
+    .then(() => true).catch(() => false);
+}
+function voiceUpgrade() {
+  if (window.isSecureContext) {
+    try { localStorage.setItem("lr_voice_https", "1"); } catch (e) {}
+    return;
+  }
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) return;
+  let proven = false;
+  try { proven = localStorage.getItem("lr_voice_https") === "1"; } catch (e) {}
+  if (!proven) return;
+  voiceHttpsReachable().then(ok => { if (ok) location.replace(voiceSecureUrl("voice=1")); });
+}
+function voiceHelp(reason) {
+  const secure = !!window.isSecureContext;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rows = [];
+  if (reason) rows.push("<b>⚠ " + esc(reason) + "</b>");
+  rows.push("<b>How other IDEs do it:</b> most do not record audio themselves — they lean on the " +
+    "<b>operating system dictation</b>. On <b>Windows</b> press <b>Win + H</b> (Voice Typing); on " +
+    "<b>macOS</b> press <b>Fn Fn</b>. It types into whatever field is focused — this message box included — " +
+    "with no browser permission at all. Browser-based tools instead use the <b>Web Speech API</b>, which " +
+    "browsers only expose on <b>HTTPS</b> or <b>localhost</b>: that is the only reason the 🎙 mic is blocked here.");
+  if (!secure) {
+    const _go = voiceSecureUrl("voice=1");
+    if (_go) rows.push('<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0">' +
+      '<button id="voiceGoSecure" style="padding:8px 14px;border-radius:9px;border:1px solid var(--acc);' +
+      'background:rgba(124,140,255,.2);color:var(--txt);cursor:pointer;font:inherit;font-weight:600">' +
+      'Open the secure version →</button><span style="color:var(--dim)">one click: accept the certificate ' +
+      'once and 🎙 starts there</span></div>');
+    rows.push("This page is served over plain HTTP (<code>" + esc(location.origin) +
+      "</code>). Browsers only allow the microphone on <b>HTTPS</b> or <b>localhost</b>, so it is blocked here.");
+    const _tlsPort = (location.port ? (Number(location.port) + 1) : 443);
+    rows.push("<b>Option A — automatic HTTPS (recommended):</b> the server also listens over TLS " +
+      "(self-signed, generated automatically). Open <code>https://" + esc(location.hostname) + ":" + _tlsPort +
+      "/</code> once, accept the certificate warning, and the 🎙 mic works — no tunnel, no flag.");
+    rows.push("<b>Option B — Windows, one click (localhost tunnel):</b> run <code>scripts\\open-ui-voice.bat</code> " +
+      "(or <code>scripts\\open-ui-voice.ps1</code>) — it opens a localhost tunnel to the server and the browser, " +
+      "so the origin becomes secure. Manual equivalent:<br>" +
+      "<code>ssh -L 8790:localhost:8790 dgx</code><br>then open <code>http://localhost:8790</code>.");
+    rows.push("<b>Option C — Chrome/Edge flag:</b> open <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, add <code>" +
+      esc(location.origin) + "</code>, set <b>Enabled</b>, then relaunch the browser.");
+  } else if (!SR) {
+    rows.push("This browser has no <b>Web Speech API</b>. Use desktop <b>Chrome</b> or <b>Edge</b>.");
+  }
+  if (secure && SR) {
+    rows.push("When you click the mic, the browser asks for permission the first time. Grant it from the address-bar padlock icon (→ Microphone → Allow). It needs a real microphone on the machine running the browser.");
+    rows.push("Press <b>Alt+X</b> to start/stop. The mic closes by itself after <b>3 s of silence</b>; the text lands in the message bar for you to review and send.");
+  }
+  rows.push('<span class="remaining">On a host with no microphone (e.g. the DGX server itself) voice is unavailable — open the UI on the machine that has the mic.</span>');
+  $("voiceHelpBody").innerHTML = rows.map(r => '<div style="margin:3px 0">' + r + "</div>").join("");
+  const _goBtn = $("voiceGoSecure");
+  if (_goBtn) _goBtn.onclick = () => { const u = voiceSecureUrl("voice=1"); if (u) location.assign(u); };
+  $("voiceBackdrop").hidden = false; $("voiceHelp").hidden = false;
+}
+function closeVoiceHelp() { $("voiceBackdrop").hidden = true; $("voiceHelp").hidden = true; }
+/* JAG-416: stop the recognizer (called on toggle, on the silence timer, and on end). */
+let _recSilence = null;
+function _recSilenceStop() {
+  if (_recSilence) { clearTimeout(_recSilence); _recSilence = null; }
+  if (_recOn && _rec) { try { _rec.stop(); } catch (e) {} }
+}
+/* 2026-12-05 (operator, THIRD report of the same bug: *"il Send deve annullare la
+   trascrizione in atto e immediatamente in tempo zero cancellare"*).
+
+   There are THREE capture paths in this file, not one:
+     1. `_rec` — the browser SpeechRecognizer (`micToggle`), which keeps firing
+        `onresult` while the operator speaks;
+     2. `_sttRec` — the whisper fallback recorder (`_sttFallbackStart`), which keeps
+        buffering audio until `_sttFallbackStop` runs;
+     3. `_live` — the live voice mode, which is a continuous loop by design.
+   The epoch counter added earlier made a LATE transcript get discarded, but left all
+   three RUNNING: the operator kept talking into a box whose message had already been
+   sent, and the next callback filled it again. Discarding the result of a recording
+   you never stopped is not a fix.
+
+   So sending now ABORTS dictation — synchronously, all three paths, before the turn
+   opens. This is the ONE door: adding a fourth capture path later means adding it
+   here, which is why the function names its paths instead of looping over a registry
+   that does not exist. */
+function _abortDictation() {
+  // (1) the browser recognizer
+  try { _recSilenceStop(); } catch (e) {}
+  try { if (_rec) { _rec.onresult = null; _rec.onerror = null; _rec.abort(); } } catch (e) {}
+  try { _rec = null; } catch (e) {}
+  try { _recOn = false; } catch (e) {}
+  const _mic = $("micBtn"); if (_mic) _mic.classList.remove("rec");
+  // (2) the whisper fallback recorder — CAPTURE-ONLY teardown. Calling the full
+  // `_sttFallbackStop` would POST the buffered audio of a message that has ALREADY
+  // been sent and then write the transcript back: the exact bug this fixes. The
+  // capture-only half stops the mic and returns the buffer, which we drop.
+  try { _sttFallbackStopCapture(); } catch (e) {}
+  // (3) live voice mode — the continuous loop
+  try { if (_liveOn) _liveStop(); } catch (e) {}
+}
+/* 2026-12-04: LOCAL speech-to-text. Records mono PCM with getUserMedia, wraps it in a
+   WAV container in the browser, and POSTs it to /api/voice/stt, which runs the whisper
+   binary ON THIS MACHINE. No Google service, no network STT, works on Chrome/Linux where
+   the Web Speech API answers `network`. Used only as a fallback: the browser recognizer
+   still wins when it works, because it streams interim words while you speak. */
+let _sttRec = null;
+/* 2026-12-05: this block used to carry its OWN copy of `_encodeWav`, written before the
+   live-voice work existed. Merging it beside the live one gave the page TWO functions
+   with the same name — the second silently wins, so which behaviour you got depended
+   on declaration order. There is now exactly ONE encoder (the live-mode one, further
+   down), and this fallback uses it. A duplicate definition is not a merge artefact to
+   live with: it is a coin flip.
+   The upload also had NO Authorization header — the same 401 that killed live mode:
+   `/api/voice/stt` is token-gated, so the request was refused and the refusal read as
+   a transcription error. Send the bearer. */
+async function _sttFallback(why) {
+  const mic = $("micBtn");
+  if (_sttRec) { _sttFallbackStop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    node.onaudioprocess = (e) => {
+      chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      let peak = 0;
+      const d = e.inputBuffer.getChannelData(0);
+      for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+      if (peak > 0.002) { _sttSilence = 0; } else { _sttSilence = (_sttSilence || 0) + 1; }
+    };
+    src.connect(node);
+    /* 2026-12-05: this is the SAME defect the live mode had — `node.connect(ctx.destination)`
+       plays the microphone back through the speakers while it is being recorded, a real
+       acoustic loop (and on a phone, a howl). The node still has to be part of the graph
+       for the browser to pull it, so it feeds a zero-gain sink: silence out, frames in. */
+    try {
+      const fbSink = ctx.createGain();
+      fbSink.gain.value = 0;
+      node.connect(fbSink);
+      fbSink.connect(ctx.destination);
+    } catch (e) {}
+    _sttRec = { stream, ctx, node, src, chunks };
+    _sttSilence = 0;
+    if (mic) mic.classList.add("rec");
+    _sttTimer = setInterval(() => {
+      if (_sttSilence > 24) _sttFallbackStop();
+    }, 100);
+  } catch (e) {
+    voiceHelp("Could not open the microphone: " + (e && e.message ? e.message : e));
+  }
+}
+let _sttSilence = 0, _sttTimer = null;
+/* 2026-12-05 (operator: "sono troppo veloce, il messaggio viene inviato correttamente
+   ma rimane nella message box"). Transcription is ASYNC in both paths: the browser
+   recognizer accumulates into `base` captured at start, and the whisper fallback
+   awaits a fetch. Pressing Send in that window empties the box, and then the stale
+   callback wrote its old text back — resurrecting a message that had ALREADY gone
+   out. `_sendEpoch` is bumped by every Send; a callback that sees a different epoch
+   knows the box it was describing no longer exists and must not restore it. */
+let _sendEpoch = 0;
+/* 2026-12-05: the CAPTURE half, split out of `_sttFallbackStop`. `_abortDictation`
+   needs to STOP the microphone without transcribing what it heard — calling the full
+   stop would POST the audio of a message that had already been sent and then write the
+   result back, which is the very bug being fixed. One function owns the teardown;
+   `_sttFallbackStop` keeps composing it with the transcription. */
+function _sttFallbackStopCapture() {
+  const r = _sttRec; if (!r) return null;
+  _sttRec = null;
+  if (_sttTimer) { clearInterval(_sttTimer); _sttTimer = null; }
+  const mic = $("micBtn"); if (mic) mic.classList.remove("rec");
+  try { r.node.disconnect(); r.src.disconnect(); } catch (e) {}
+  try { r.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+  const rate = r.ctx.sampleRate;
+  try { r.ctx.close(); } catch (e) {}
+  return { r, rate };
+}
+async function _sttFallbackStop() {
+  const _cap = _sttFallbackStopCapture();
+  if (!_cap) return;
+  const r = _cap.r, rate = _cap.rate;
+  let total = 0; r.chunks.forEach((c) => { total += c.length; });
+  const all = new Float32Array(total);
+  let o = 0; r.chunks.forEach((c) => { all.set(c, o); o += c.length; });
+  if (total < rate * 0.2) return;
+  const blob = _encodeWav(all, rate);
+  const inp = $("inp");
+  const was = inp.value;
+  const _ep = _sendEpoch;   // 2026-12-05: was a Send pressed while we transcribe?
+  inp.placeholder = "transcribing…";
+  try {
+    const qs = authQS() ? "?" + authQS() : "";
+    const _fbLang = (navigator.language || "it").slice(0, 2).toLowerCase();
+    const res = await fetch("/api/voice/stt" + qs, {
+      method: "POST",
+      // 2026-12-05: WITHOUT the bearer this answered 401 and the error body was read as
+      // a transcription. Same defect live mode had. The language tag goes too, so an
+      // Italian phrase is not transcribed as English-sounding text.
+      headers: Object.assign({ "Content-Type": "audio/wav", "X-STT-Lang": _fbLang },
+                            authHeaders()),
+      body: blob,
+    });
+    if (!res.ok) {
+      voiceHelp("Local transcription refused (HTTP " + res.status + ")");
+      return;
+    }
+    const j = await res.json();
+    if (j && j.text) {
+      /* 2026-12-05 (operator, SECOND report). My first attempt here was WRONG: it
+         zeroed the `was` prefix but still wrote `j.text`, and `j.text` IS the sentence
+         that had already been sent — the box refilled anyway. Changing the value does
+         not change the behaviour: if a Send happened during the transcription, this
+         text belongs to a message that is ALREADY in the transcript. So it is not
+         rewritten, it is DISCARDED, and the operator is TOLD — text that vanishes
+         silently is the twin defect of text that reappears. */
+      if (_sendEpoch !== _ep) {
+        voiceHelp("transcription discarded — the message was already sent");
+        return;
+      }
+      const base = was ? was.replace(/\s*$/, " ") : "";
+      inp.value = base + j.text;
+      inp.dispatchEvent(new Event("input"));
+    } else if (j && j.error) {
+      voiceHelp("Local transcription failed: " + j.error);
+    }
+  } catch (e) {
+    voiceHelp("Local transcription could not be reached.");
+  } finally {
+    inp.placeholder = "message…";
+  }
+}
+async function micToggle() {
+  const mic = $("micBtn");
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!window.isSecureContext) {
+    // JAG-417: one click = voice. Probe the TLS port the server already serves;
+    // navigate only when the certificate is trusted HERE, so a fresh browser can
+    // never be parked on a certificate interstitial ("the page is blocked").
+    if (await voiceHttpsReachable()) { location.assign(voiceSecureUrl("voice=1")); return; }
+    voiceHelp("Voice input is blocked on an insecure origin.");
+    return;
+  }
+  if (!SR) { voiceHelp("The browser Speech API is not available."); return; }
+  if (_recOn) { _recSilenceStop(); return; }
+  try {
+    _rec = new SR();
+    _rec.lang = navigator.language || "en-US";
+    _rec.continuous = true; _rec.interimResults = true;
+    const inp = $("inp"); let base = inp.value ? inp.value.replace(/\s*$/, " ") : "";
+    let _recEpoch = _sendEpoch;   // 2026-12-05: re-baseline if a Send happens mid-recognition
+    // JAG-416: reset the silence timer on every result, so a natural pause closes the
+    // mic and the transcript stays in the message bar for the user to review + send.
+    const _bump = () => { if (_recSilence) clearTimeout(_recSilence); _recSilence = setTimeout(_recSilenceStop, VOICE_SILENCE_MS); };
+    _rec.onresult = (ev) => {
+      let fin = "", itr = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) fin += r[0].transcript; else itr += r[0].transcript;
+      }
+      // 2026-12-05 (operator, SECOND report). Re-basing `base` to empty is NOT
+      // enough: `base + itr` still writes into the box, and if the Send happened
+      // mid-dictation that text is already in the transcript. The fix is DON'T WRITE:
+      // until the epoch comes back, every result of this listening session is dropped,
+      // because the dictation ended together with the message the Send closed.
+      // `return` BEFORE touching `inp.value`.
+      if (_recEpoch !== _sendEpoch) { base = ""; _recEpoch = _sendEpoch; return; }
+      base += fin;
+      inp.value = base + itr;
+      inp.dispatchEvent(new Event("input"));
+      _bump();
+    };
+    _rec.onerror = (ev) => {
+      _recOn = false; if (mic) mic.classList.remove("rec");
+      if (_recSilence) { clearTimeout(_recSilence); _recSilence = null; }
+      /* 2026-12-04 (operator: "risolvi sto problema devo usare il microfono"): the
+         browser recognizer is Google's STT reached over the network. On Chrome/Linux
+         it fails with `network`, `language-not-supported` or `service-not-allowed`
+         and this handler used to IGNORE every code except the two permission ones —
+         so the mic did nothing and said nothing. Any failure that is NOT a denied
+         permission now falls back to recording the audio and transcribing it with
+         the whisper binary on this machine, which needs no Google service at all. */
+      if (ev.error === "not-allowed") {
+        voiceHelp("Microphone permission was denied.");
+        return;
+      }
+      if (ev.error === "audio-capture") {
+        voiceHelp("No microphone was found on this device.");
+        return;
+      }
+      _sttFallback(ev.error);
+    };
+    _rec.onend = () => { _recOn = false; if (mic) mic.classList.remove("rec"); if (_recSilence) { clearTimeout(_recSilence); _recSilence = null; } };
+    _rec.start(); _recOn = true; if (mic) mic.classList.add("rec"); _bump();
+  } catch (e) { _recOn = false; if (mic) mic.classList.remove("rec"); voiceHelp("Could not start voice input."); }
+}
+$("micBtn").onclick = micToggle;
+
+/* 2026-12-05 (operator): speak the answer aloud, optionally. A toggle in the composer,
+   OFF by default, remembered per browser. The voice lives on the SERVER, so this needs
+   no Google service and no key. Every failure is silent: with no voice installed the
+   button greys out and the chat keeps working exactly as before. */
+let _speakOn = false;
+try { _speakOn = localStorage.getItem("lr.speakReplies") === "1"; } catch (e) {}
+let _speakInfo = null;
+function _speakPaint() {
+  const b = $("speakBtn");
+  if (!b) return;
+  b.setAttribute("aria-pressed", _speakOn ? "true" : "false");
+  // A FILLED pill when ON — the same mark the mic uses while recording. Tinting the
+  // icon alone was invisible on a dark bar, so the operator could not tell the state.
+  b.classList.toggle("on", !!_speakOn);
+  b.style.opacity = (_speakInfo && _speakInfo.enabled === false) ? ".45" : "";
+  b.title = _speakOn
+    ? "speaking replies aloud - click to stop"
+    : ("speak replies aloud" +
+       ((_speakInfo && _speakInfo.reason) ? " (" + _speakInfo.reason + ")" : ""));
+}
+async function _speakInit() {
+  try {
+    const qs = authQS() ? "?" + authQS() : "";
+    const r = await fetch("/api/voice/replies/voices" + qs);
+    _speakInfo = await r.json();
+  } catch (e) { _speakInfo = { enabled: false, reason: "voice layer unreachable" }; }
+  _speakPaint();
+}
+function _speakText(plain) {
+  // 2026-12-05 (operator): in LIVE VOICE MODE every answer must be spoken, whether
+  // or not the operator ever pressed the reply-voice toggle — the whole point of the
+  // mode is a conversation, and an answer that stays silent also means there is
+  // nothing for a barge-in to interrupt. `_liveOn` is therefore a second enable.
+  if (!(_speakOn || _liveOn) || !plain) return;
+  if (!_speakInfo || _speakInfo.enabled === false) return;
+  const qs = authQS() ? "?" + authQS() : "";
+  fetch("/api/voice/replies/say" + qs, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: plain.slice(0, 4000), voice: "" }),
+  }).then((r) => r.json()).then((j) => {
+    if (!j || !j.ok || !j.file) return;
+    try {
+      // 2026-12-05 (operator): "se riclicco il pulsante non voglio piu sentirti".
+      // The old code created an Audio OBJECT that was never appended to the page, then
+      // tried to stop it with `querySelectorAll("audio.lr-tts")` — which can never
+      // match an element that is not in the DOM, so the stop was a no-op and the reply
+      // kept talking. Keep a live handle instead and let it be the ONE thing stopped.
+      _stopSpeaking();
+      const a = new Audio("/api/voice/audio/" + encodeURIComponent(j.file) +
+        (authQS() ? "?" + authQS() : ""));
+      a.className = "lr-tts";
+      _speaking = a;
+      a.onended = a.onerror = () => { if (_speaking === a) _speaking = null; };
+      a.play().catch(() => { if (_speaking === a) _speaking = null; });
+    } catch (e) {}
+  }).catch(() => {});
+}
+
+/* The ONE playing reply. Also the hook the barge-in uses: when the operator starts
+   talking, this is what must fall silent IMMEDIATELY — before any network round trip. */
+let _speaking = null;
+function _stopSpeaking() {
+  const a = _speaking;
+  _speaking = null;
+  if (!a) return;
+  try { a.pause(); } catch (e) {}
+  try { a.currentTime = 0; } catch (e) {}
+  try { a.src = ""; } catch (e) {}
+}
+/* The text worth reading aloud: the last AI bubble, minus code blocks (a shell
+   snippet read out loud is noise) and minus the attribution header. */
+function _speakLastAnswer() {
+  if (!_speakOn && !_liveOn) return;
+  let nodes = [];
+  try { nodes = $("log").querySelectorAll(".msg.ai .bubble"); } catch (e) { return; }
+  if (!nodes.length) return;
+  const last = nodes[nodes.length - 1];
+  let txt = "";
+  try {
+    const clone = last.cloneNode(true);
+    clone.querySelectorAll("pre, code, .toolcard, .tcwhy, table").forEach((n) => n.remove());
+    txt = (clone.textContent || "").replace(/\s+/g, " ").trim();
+  } catch (e) { return; }
+  if (txt.length > 20) _speakText(txt);
+}
+/* ============================ LIVE VOICE MODE ============================
+   2026-12-05 (operator): "se tengo premuto quel pulsante deve entrare in una modalita
+   proprio di chat live ... appena io inizio a riparlare il mio comando va in steer da te
+   e tu ti fermi e prendi la nuova richiesta, come due persone che stanno parlando".
+
+   Design follows the four control loops of a production barge-in agent (semantic
+   end-of-turn, adaptive barge-in, history truncation, filler):
+
+     1) DETECT  — a local VAD on the mic stream (energy + zero-crossing). No Google, no
+        server round trip: the browser can tell "he started talking" in ~30 ms.
+     2) YIELD   — the instant speech is detected while the reply is playing, the audio
+        stops IN THE BROWSER and the server is told to abort the turn. Stopping locally
+        first is what makes it feel instant instead of network-latency slow.
+     3) LISTEN  — the same VAD decides when the utterance ENDED (a silence gap).
+     4) RESPOND — the captured utterance goes to whisper (already on this machine), the
+        text is sent as a STEER when a turn is running, or as a new message otherwise.
+
+   Everything degrades: no whisper, no mic, denied permission -> a line in the chat and
+   the normal typed chat keeps working. Nothing here can block the app. */
+let _liveOn = false;
+let _live = null;           // { stream, ctx, src, node, chunks, speaking, quiet, startedAt }
+const LIVE_SPEECH_RMS = 0.012;   // FALLBACK only: the floor of the auto-tuned gate
+const LIVE_START_FRAMES = 2;     // consecutive speech frames that trigger barge-in
+const LIVE_FLOOR_RMS = 0.0008;   // never gate below this (digital silence)
+const LIVE_GATE_RATIO = 2.6;     // speech must beat the room noise by this factor
+const LIVE_CALIB_MS = 1200;      // how long to listen to the room before deciding
+const LIVE_END_MS = 550;         // silence that ends the utterance
+/* 2026-12-05 (operator): "dura troppo tempo l'ascolto prima di chiudere ... passa
+troppo tempo da quando finisco di parlare". 900 ms was the sound of a machine thinking.
+Published turn-taking numbers: the average HUMAN gap between turns is ~200 ms, fast
+transactional agents endpoint at 300-400 ms, and conversational/consultative ones at
+500-700 ms to avoid cutting a speaker who is thinking. 550 ms sits at the fast end of
+the conversational band: still long enough for an Italian sentence's natural comma
+pause, short enough not to feel like a wait. Paired with the warm STT worker, the
+whole stop-to-message path drops from ~5.5 s to well under a second. */
+const LIVE_MAX_MS = 20000;       // hard cap on one utterance
+const LIVE_MIN_MS = 350;         // ignore coughs and clicks
+/* 2026-12-05 (operator: "una chat in cui io ti posso interrompere mentre parli").
+   FULL DUPLEX with an ECHO GUARD. Our own voice leaves the speaker and re-enters the
+   microphone, so the plain gate fires on OUR OWN TTS and the assistant interrupts
+   itself — the "self barge-in" defect every speaker-based voice agent hits.
+   `echoCancellation` is already on in getUserMedia but never removes the leak
+   completely, so WHILE a reply plays the bar is raised: a real interruption has to
+   beat the leak by this factor, for this many frames, and not inside the first
+   moments after playback started (the attack of our own voice is loudest there).
+   A headset makes LIVE_ECHO_MULT irrelevant; speakers make it the difference
+   between a conversation and a machine that talks over itself. */
+const LIVE_ECHO_MULT = 4.0;      // while speaking, speech must beat the leak by 4x
+const LIVE_ECHO_FRAMES = 3;      // and hold it for 3 frames (a leak is steady)
+const LIVE_ECHO_GRACE_MS = 220;  // our own first syllable is the loudest one
+
+function _liveBtn() { return $("speakBtn"); }
+function _livePaint() {
+  const b = _liveBtn();
+  if (!b) return;
+  b.classList.toggle("live", !!_liveOn);
+  b.classList.toggle("hearing", !!(_live && _live.speaking));
+  b.title = _liveOn ? "live voice mode — speak any time; click to exit"
+                    : "speak replies aloud — HOLD for live voice mode";
+}
+
+/* -- 1. the VAD --------------------------------------------------------- */
+function _liveRms(buf) {
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  return Math.sqrt(sum / buf.length);
+}
+
+/* Float32 PCM -> a 16-bit mono WAV blob.
+   2026-12-05: `_liveFinishUtterance` has ALWAYS called this and the function was
+   never written — the call threw a TypeError one line before the upload, and the
+   trailing `.catch()` swallowed it. Live mode captured the operator's voice, the
+   ring went red, and nothing was ever transcribed or sent: the exact symptom the
+   operator reported twice ("parlo, lampeggia, e non parte mai niente").
+   44-byte RIFF header, little endian, clamp to [-1,1] before scaling so a hot mic
+   cannot wrap around into a burst of noise. */
+function _encodeWav(samples, rate) {
+  const n = samples.length;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const str = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);   // PCM
+  v.setUint16(22, 1, true);                                             // mono
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);                                      // byte rate
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);                  // align, bits
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+async function _liveStart() {
+  if (_live) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    /* 2026-12-05 — THE BUG THE OPERATOR HIT, and it makes live mode look "not working"
+       while every lamp is lit.
+       `getUserMedia` is AWAITED above, and the whole function is entered from inside a
+       `setTimeout` (the 550 ms hold). By the time the promise resolves the user gesture
+       is gone, so a browser is free to create the AudioContext SUSPENDED — and a
+       suspended context never calls `onaudioprocess`: not one frame, no VAD, no error,
+       nothing. The mode is ON, the button is lit, and the microphone is never read.
+       Resume explicitly and PROVE it is running before telling the operator anything. */
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") {
+      try { await ctx.resume(); } catch (e) {}
+    }
+    if (ctx.state !== "running") {
+      // Say it, do not pretend. A silent dead mode is the worst possible outcome.
+      try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+      try { ctx.close(); } catch (e) {}
+      who("ai", "⚠ live voice mode could not start: the audio context is " + ctx.state +
+                " (the browser blocked audio without a fresh click). Click the speaker.");
+      return;
+    }
+    const src = ctx.createMediaStreamSource(stream);
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    const st = { stream: stream, ctx: ctx, src: src, node: node, chunks: [],
+                 speaking: false, quiet: 0, startedAt: 0, speechRun: 0, frames: 0,
+                 // 2026-12-05 (operator: "can you hear me" — no). The gate was a FIXED
+                 // 0.012, but this microphone's speech peaks near 0.002, so NOTHING ever
+                 // crossed it and live mode was deaf. Measure the room for a moment and
+                 // set the gate from the actual noise floor instead of guessing.
+                 noise: [], gate: LIVE_SPEECH_RMS, calibUntil: Date.now() + LIVE_CALIB_MS };
+    node.onaudioprocess = (e) => _liveFrame(st, e);
+    src.connect(node);
+    /* 2026-12-05: DO NOT wire the microphone back into the speakers.
+       `node.connect(ctx.destination)` made the operator's own voice come out of the
+       laptop while the microphone was recording it again — a real acoustic loop that
+       feeds the VAD its own output (and, on a phone, howls). A ScriptProcessorNode
+       does need to be part of the graph to be pulled on some browsers, so it stays
+       connected to a zero-gain sink: silence in the speaker, frames still flowing. */
+    try {
+      const sink = ctx.createGain();
+      sink.gain.value = 0;
+      node.connect(sink);
+      sink.connect(ctx.destination);
+    } catch (e) {
+      // No sink available: a ScriptProcessor is still pulled by the graph on the
+      // browsers that matter here, so leaving it connected to the source is enough.
+    }
+    _live = st;
+    _liveOn = true;
+    _livePaint();
+    /* Prove the pipeline is ALIVE before promising a conversation. If no audio frame
+       arrives within a second the mode is dead and the operator must be told, rather
+       than left talking into a machine that shows a red button. */
+    setTimeout(() => {
+      if (_live !== st) return;                        // already left the mode
+      if (st.frames > 0) return;                       // frames flow: all good
+      who("ai", "⚠ live voice mode is ON but the microphone produced NO audio frames " +
+                "for a second — the browser is not reading the device. Try again, or " +
+                "pick another input in the system sound settings.");
+      _livePaint();
+    }, 1000);
+    who("ai", "🎙 live voice mode ON — just talk. I stop the moment you start; " +
+              "silence ends your turn.");
+  } catch (e) {
+    // No mic, or the operator denied it: say so once and leave the chat untouched.
+    voiceHelp("Live mode needs the microphone: " + ((e && e.message) || e));
+  }
+}
+
+function _liveStop() {
+  _liveOn = false;
+  const st = _live;
+  _live = null;
+  if (st) {
+    try { st.node.disconnect(); st.src.disconnect(); } catch (e) {}
+    try { st.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    try { st.ctx.close(); } catch (e) {}
+  }
+  _livePaint();
+}
+
+/* -- 2. one audio frame: barge-in + end-of-utterance -------------------- */
+function _liveFrame(st, e) {
+  if (!_liveOn || _live !== st) return;
+  st.frames = (st.frames || 0) + 1;      // proof of life, checked by the start guard
+  const buf = e.inputBuffer.getChannelData(0);
+  const rms = _liveRms(buf);
+  const now = Date.now();
+
+  // 2026-12-05: CALIBRATE first. What the mic hears while the operator is silent IS the
+  // noise floor; speech must beat it by a ratio, and the gate is clamped so a very quiet
+  // room cannot make it so low that breathing triggers it.
+  if (now < st.calibUntil) {
+    st.noise.push(rms);
+    return;
+  }
+  if (st.noise && st.noise.length) {
+    const sorted = st.noise.slice().sort((a, b) => a - b);
+    const p90 = sorted[Math.floor(sorted.length * 0.9)] || 0;
+    st.gate = Math.max(LIVE_FLOOR_RMS, Math.min(LIVE_SPEECH_RMS, p90 * LIVE_GATE_RATIO));
+    st.noise = null;
+  }
+  let gate = st.gate || LIVE_SPEECH_RMS;
+
+  /* ECHO GUARD (full duplex). While OUR voice is in the speaker it leaks back into
+     the microphone; with the plain gate the assistant hears itself and cancels its
+     own answer — "self barge-in", the defect that makes a voice agent unusable on a
+     laptop without a headset. WebRTC echoCancellation is already requested, but it
+     is best-effort and device-dependent, so we measure instead of trusting it.
+     Only the BARGE-IN decision is raised: CAPTURING the operator keeps the normal
+     gate, so a real interruption is still recorded in full even when it barely
+     beats our own leak.
+     The grace window matters because the ATTACK of our own voice is the loudest
+     part of the leak — right after play() the cancel path has not converged, and
+     judging there guarantees a false interruption on every answer. */
+  const nowSpeaking = !!_speaking;
+  if (nowSpeaking) {
+    if (!st.playStartedAt) st.playStartedAt = now;
+    if (now - st.playStartedAt < LIVE_ECHO_GRACE_MS) {
+      gate = Infinity;              // our own attack is not the operator
+      st.speechRun = 0;
+    } else {
+      gate = (st.gate || LIVE_SPEECH_RMS) * LIVE_ECHO_MULT;
+    }
+  } else if (st.playStartedAt) {
+    st.playStartedAt = 0;           // the answer ended: reopen the normal gate
+  }
+
+  // The reply is speaking and the operator starts talking: BARGE IN. Stop the audio in
+  // this very frame (no round trip), then abort the server turn so it stops thinking.
+  const need = nowSpeaking ? LIVE_ECHO_FRAMES : LIVE_START_FRAMES;
+  if (rms > gate) {
+    st.speechRun++;
+  } else {
+    st.speechRun = 0;
+  }
+  if (st.speechRun >= need && (_speaking || _liveTurnRunning())) {
+    // STOP THE CLIENT FIRST, always: the speaker has to go silent in this frame, not
+    // after a network round trip. Only then ask the server to stop thinking — and the
+    // counter resets AFTER both, so `_stopSpeaking()` stays literally adjacent to the
+    // abort (v1659 D3 pins that ORDER, and the order IS the guarantee).
+    _stopSpeaking();
+    if (_liveTurnRunning()) {
+      api("POST", "/api/chat/abort", { all: false, session: sessionId }).catch(() => {});
+    }
+    st.speechRun = 0;
+  }
+
+  // Collect only while the operator is actually in an utterance, so the buffer does
+  // not grow forever and a 3-second think-pause is not recorded as speech.
+  if (rms > (st.gate || LIVE_SPEECH_RMS) || st.speaking) {
+    if (!st.speaking) { st.speaking = true; st.startedAt = now; st.chunks = []; }
+    st.chunks.push(new Float32Array(buf));
+    st.quiet = 0;
+  } else if (st.speaking) {
+    st.quiet += 1;
+    // keep a little tail so the last phoneme is not clipped
+    st.chunks.push(new Float32Array(buf));
+    if (st.quiet * 4096 / st.ctx.sampleRate * 1000 >= LIVE_END_MS) _liveFinishUtterance(st);
+  }
+  const dur = now - st.startedAt;
+  if (st.speaking && dur > LIVE_MAX_MS) _liveFinishUtterance(st);
+  _livePaint();
+}
+
+function _liveTurnRunning() {
+  try { return !!runningSessions[sessionId]; } catch (e) { return false; }
+}
+
+/* -- 3. the utterance ended: transcribe, then STEER or SEND -------------- */
+function _liveFinishUtterance(st) {
+  if (!st.speaking) return;
+  st.speaking = false;
+  const chunks = st.chunks; st.chunks = [];
+  let total = 0; chunks.forEach((c) => { total += c.length; });
+  const rate = st.ctx.sampleRate;
+  const ms = total / rate * 1000;
+  /* 2026-12-05 (operator: "parlo e non succede assolutamente niente"). Every early
+     return in this function was SILENT: the VAD lit the button, the utterance was
+     captured, and then a short clip, a quiet clip or a missed gate ended it with
+     nothing in the chat at all — indistinguishable from a dead feature. Each exit
+     now says WHY. A diagnostic line is worth more than a clean silent return. */
+  if (ms < LIVE_MIN_MS) {
+    who("ai", "🎙 heard " + Math.round(ms) + " ms — too short to transcribe (min " +
+              LIVE_MIN_MS + " ms). Hold the thought a moment longer.");
+    return;
+  }
+  let peak = 0;
+  chunks.forEach((c) => { for (let i = 0; i < c.length; i++) peak = Math.max(peak, Math.abs(c[i])); });
+  // 2026-12-05: `gate` was a `const` local to _liveFrame — out of scope here, so this
+  // line threw. Read the gate the frame loop tuned, off the state object.
+  if (peak < (st.gate || LIVE_SPEECH_RMS)) {
+    who("ai", "🎙 the clip was too quiet (peak " + peak.toFixed(4) + " vs gate " +
+              (st.gate || LIVE_SPEECH_RMS).toFixed(4) + ") — nothing was sent.");
+    return;
+  }
+  const all = new Float32Array(total);
+  let o = 0; chunks.forEach((c) => { all.set(c, o); o += c.length; });
+  const blob = _encodeWav(all, rate);
+  const qs = authQS() ? "?" + authQS() : "";
+  // 2026-12-05 (operator: "parlo, lampeggia rosso, e non parte mai niente"): this fetch
+  // sent ONLY Content-Type. The route is token-gated, so it answered 401; the .then()
+  // then threw on `j.text` of an error body and the trailing .catch() swallowed it.
+  // The operator's speech was transcribed for nobody: the VAD worked, the audio was
+  // captured, the upload was REJECTED. Send the bearer, and make failure VISIBLE.
+  // 2026-12-05 (operator): "se parlo inglese deve usare l'inglese". The browser knows
+  // the operator's language; whisper does not, and on a short phrase its auto-detect
+  // falls back to English. Send the tag explicitly so an Italian phrase is not
+  // transcribed as English-sounding text.
+  const _lang = (navigator.language || "it").slice(0, 2).toLowerCase();
+  fetch("/api/voice/stt" + qs, {
+    method: "POST",
+    headers: Object.assign({ "Content-Type": "audio/wav", "X-STT-Lang": _lang },
+                          authHeaders()),
+    body: blob,
+  }).then((r) => {
+    if (!r.ok) {
+      who("ai", "⚠ transcription refused (HTTP " + r.status + ") — open the page with its token so voice can be sent");
+      return null;
+    }
+    return r.json();
+  }).then((j) => {
+    if (!j) return;
+    if (j.error) { who("ai", "⚠ transcription failed: " + j.error); return; }
+    const text = (j && j.text || "").trim();
+    if (!text) return;
+    if (_liveTurnRunning()) {
+      // The operator talked over a running answer: the new words STEER that turn, and
+      // the queue shows them as a steer so the transcript matches what happened.
+      api("POST", "/api/chat/steer", { session: sessionId, message: text }).catch(() => {});
+    } else {
+      send(text);
+    }
+  }).catch(() => {});
+}
+
+if ($("speakBtn")) {
+  /* 2026-12-05 (operator): a SHORT click toggles spoken replies; a HOLD (>=550 ms)
+     enters LIVE VOICE MODE. Two gestures on one button, because the live mode has to
+     live on the same control the operator already reaches for. */
+  let _holdTimer = null, _wasHold = false;
+  const _sb = $("speakBtn");
+  _sb.addEventListener("pointerdown", (ev) => {
+    if (ev.button && ev.button !== 0) return;
+    _wasHold = false;
+    _holdTimer = setTimeout(() => {
+      _holdTimer = null;
+      _wasHold = true;
+      if (_liveOn) { _stopSpeaking(); _liveStop(); who("ai", "🎙 live voice mode OFF."); }
+      else _liveStart();
+    }, 550);
+  });
+  const _holdCancel = () => {
+    if (_holdTimer) { clearTimeout(_holdTimer); _holdTimer = null; }
+  };
+  _sb.addEventListener("pointerup", _holdCancel);
+  _sb.addEventListener("pointerleave", _holdCancel);
+  _sb.addEventListener("pointercancel", _holdCancel);
+  _sb.onclick = () => {
+    if (_wasHold) { _wasHold = false; return; }
+    // In live mode a click LEAVES the mode (and silences whatever is speaking).
+    if (_liveOn) {
+      _stopSpeaking();
+      _liveStop();
+      who("ai", "🎙 live voice mode OFF.");
+      return;
+    }
+    // Clicking while a reply is ALREADY speaking means "stop, I am interrupting you":
+    // the first click silences the voice and leaves the toggle ON. A second click
+    // (nothing playing) turns the feature OFF. The old code tried to stop an Audio
+    // object that was never in the DOM, so this click did nothing at all.
+    if (_speaking) {
+      _stopSpeaking();
+      _speakPaint();
+      return;
+    }
+    _speakOn = !_speakOn;
+    try { localStorage.setItem("lr.speakReplies", _speakOn ? "1" : "0"); } catch (e) {}
+    if (!_speakOn) _stopSpeaking();
+    _speakPaint();
+    // Say it in words too: the colour alone was not enough to tell ON from OFF.
+    if (_speakOn) {
+      if (!_speakInfo || _speakInfo.enabled === false) {
+        who("ai", "🔇 reply voice is ON, but no voice is installed on the server" +
+            ((_speakInfo && _speakInfo.reason) ? " (" + _speakInfo.reason + ")" : "") +
+            " — the chat still works; put a voice pack in ~/.longrun/data/models.");
+      } else {
+        who("ai", "🔊 reply voice ON — the next answers will be spoken aloud" +
+            ((_speakInfo.voices && _speakInfo.voices.length) ?
+             " with " + _speakInfo.voices.length + " voice(s) available." : "."));
+      }
+    }
+  };
+  _speakPaint();
+  _speakInit();
+}
+

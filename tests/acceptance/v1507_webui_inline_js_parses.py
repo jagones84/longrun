@@ -62,14 +62,17 @@ for i, body in enumerate(blocks):
         bad += 1
         check("B inline script #%d parses" % i, False, (p.stderr or "").strip())
 
-# 2026-12-06: the main SPA script lives in webui/assets/app.js (extraction);
-# it must parse under the same guard as the inline blocks it was moved out of.
-app_js = os.path.join(REPO, "webui", "assets", "app.js")
-if os.path.exists(app_js):
-    p = subprocess.run([node, "--check", app_js], capture_output=True, text=True)
-    if p.returncode != 0:
-        bad += 1
-    check("B external assets/app.js parses", p.returncode == 0, (p.stderr or "").strip())
+# 2026-12-06 (M2): the SPA script is split into ordered modules under
+# webui/assets/app/ — each must parse under the same guard as the inline blocks.
+app_dir = os.path.join(REPO, "webui", "assets", "app")
+if os.path.isdir(app_dir):
+    for fn in sorted(os.listdir(app_dir)):
+        if fn.endswith(".js"):
+            p = subprocess.run([node, "--check", os.path.join(app_dir, fn)],
+                               capture_output=True, text=True)
+            if p.returncode != 0:
+                bad += 1
+            check("B external app/%s parses" % fn, p.returncode == 0, (p.stderr or "").strip())
 
 check("B every inline script parses", bad == 0, "%d broken block(s)" % bad)
 

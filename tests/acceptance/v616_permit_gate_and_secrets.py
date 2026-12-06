@@ -35,20 +35,26 @@ os.environ["LONGRUN_TOKEN_V616_SHORT"] = "abc"
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 def _read_spa(_root):
-    """index.html plus the extracted assets as one source string.
-    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
-    the wrapping tags keep the pre-split textual shape for parsers and
-    grep anchors alike."""
+    """index.html plus the extracted assets as one source string...
+
+    The asset list is parsed from index.html itself (the <link> stylesheet and
+    the ordered /assets/app/*.js module tags), wrapped in <style>/<script> tags
+    so the text mirrors the pre-split inline layout."""
     import io as _io
-    _parts = []
-    for _rel, _wrap in (("webui/index.html", None),
-                        ("webui/assets/app.css", "style"),
-                        ("webui/assets/app.js", "script")):
-        _p = os.path.join(_root, _rel)
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
         if os.path.exists(_p):
             with _io.open(_p, encoding="utf-8") as _f:
                 _c = _f.read()
-            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
     return "\n".join(_parts)
 
 

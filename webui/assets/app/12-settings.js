@@ -1,0 +1,686 @@
+/* JAG-487: the auto-compaction policy is live config (config/compaction.yaml, plus
+   the WebUI overlay config/compaction.local.yaml). Show it in the Context panel and
+   let the operator tune it there — the next turn picks it up, no restart. */
+/* JAG-496: ONE dirty-gate for every save/apply button of the settings class.
+   A button carrying the `.config-save` class stays DIMMED and DISABLED until the
+   form around it differs from the values it was loaded/saved with; as soon as it
+   differs the button lights up (.dirty, accent token). A panel calls
+   `gateEnroll(root)` ONCE after it has populated its form — that snapshot is the
+   baseline — and `gateEnroll(root)` again after a successful save to re-base. The
+   two delegated listeners re-evaluate on any input/change, so nothing is wired
+   per field and this logic is never copied per panel. */
+function _gateValue(root) {
+  const parts = [];
+  root.querySelectorAll("input,select,textarea").forEach(el => {
+    parts.push((el.type === "checkbox" || el.type === "radio")
+      ? (el.checked ? "1" : "0") : String(el.value));
+  });
+  return parts.join("\u0001");
+}
+function gateSync(root) {
+  if (!root || root._gate === undefined) return;
+  const btn = root.querySelector("button.config-save");
+  if (!btn) return;
+  const dirty = _gateValue(root) !== root._gate;
+  btn.disabled = !dirty;
+  btn.classList.toggle("dirty", dirty);
+  if (btn.dataset.gateTitle === undefined) {
+    // The authored title is the IDLE wording ("no changes to save"/"\u2026apply").
+    // Keep it for the resting state, but never parrot it while the button is live.
+    const authored = (btn.getAttribute("title") || "").trim();
+    const idle = /^no changes/i.test(authored) || !authored ? (authored || "no changes to save") : "no changes to save";
+    btn.dataset.gateIdle = idle;
+    btn.dataset.gateTitle = /^no changes/i.test(authored) ? "" : authored;
+  }
+  btn.title = dirty ? (btn.dataset.gateTitle || "save changes") : btn.dataset.gateIdle;
+  // 2026-12-05 (operator: "one can forget to click save ... you may remove save
+  // buttons?"): an AUTO control shows the SAVE STATE instead of a button to
+  // remember — "✓" when clean, the accent wording while a change is pending, and
+  // "✓ saved" right after it lands (see `_scheduleAutoSave`). A MANUAL control
+  // (the raw-YAML editor, keys, provider, the MCP JSON) keeps its authored wording.
+  if (_autoSaveBtn(btn)) _autoSaveChip(btn, dirty);
+}
+function gateEnroll(root) {
+  if (!root || !root.querySelector("button.config-save")) return;
+  root._gate = _gateValue(root);
+  gateSync(root);
+}
+function _gateOwner(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    if (n._gate !== undefined) return n;
+  }
+  return null;
+}
+["input", "change"].forEach(ev =>
+  document.addEventListener(ev, e => { const o = _gateOwner(e.target); if (o) gateSync(o); }, true));
+/* 2026-12-05 (operator): "the config files and the webui shall be real time synced
+   ... wait i enter full text 12 and after exiting ... then save the config synced
+   ... i fear the SAVE buttons one can forget to click after the edits".
+
+   AUTO-SAVE. A settings VALUE control no longer waits for a click: when the field
+   is LEFT (`change` fires on blur for a typed box — so "12" is saved whole, never
+   "1" then "12" — and immediately for a checkbox/select), the SAME handler the
+   button has always run is invoked after a short settle. It reuses the existing
+   save path (the card's `data-call`, or the section's `onclick`) — there is no
+   second save routine and no second truth.
+
+   MANUAL stays for what must not fire on a stray blur: the raw-YAML editor, the
+   secret token, the provider form and the MCP JSON (a whole object replace). */
+const CFG_AUTOSAVE_MS = 550;
+const CFG_MANUAL_SAVES = new Set(["saveConfigFile", "saveToken", "saveProvider", "applyMcpJson"]);
+const _autoSaveTimers = new WeakMap();
+// When OUR OWN save lands, its `policy.changed` must not re-render the panel the
+// operator is still looking at; `settingsSyncFromBackend` ignores a write this fresh.
+let _lastCfgSaveAt = 0;
+function _autoSaveBtn(btn) {
+  if (!btn) return false;
+  const call = (btn.dataset && btn.dataset.call) || "";
+  if (btn.id === "cfgFileSave" || CFG_MANUAL_SAVES.has(call)) return false;
+  return btn.classList.contains("config-save") || btn.hasAttribute("data-save");
+}
+function _autoSaveChip(btn, dirty) {
+  btn.classList.add("autosave");
+  if (btn.dataset.autoLabel === undefined) {
+    btn.dataset.autoLabel = (btn.textContent || "").trim() || "save";
+    btn.setAttribute("aria-label", btn.dataset.autoLabel);
+  }
+  const was = btn._autoDirty === true;
+  btn._autoDirty = dirty;
+  if (dirty) {
+    clearTimeout(btn._autoFlash); btn._autoFlash = null;
+    btn.textContent = "salva ora";
+    btn.title = "a change is pending — leave the field (or click) to save it";
+  } else if (was) {
+    btn.textContent = "\u2713 salvato";
+    btn.title = "saved";
+    clearTimeout(btn._autoFlash);
+    btn._autoFlash = setTimeout(() => {
+      btn._autoFlash = null;
+      if (!btn._autoDirty) { btn.textContent = "\u2713"; btn.title = "all changes saved automatically"; }
+    }, 1600);
+  } else if (!btn._autoFlash) {
+    btn.textContent = "\u2713";
+    btn.title = "all changes saved automatically";
+  }
+}
+function _autoSaveTarget(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    if (!n.querySelector) continue;
+    const b = n.querySelector("button[data-save], button.config-save");
+    if (b) return b;
+  }
+  return null;
+}
+function _scheduleAutoSave(el) {
+  const btn = _autoSaveTarget(el);
+  if (!_autoSaveBtn(btn)) return;
+  clearTimeout(_autoSaveTimers.get(btn));
+  _autoSaveTimers.set(btn, setTimeout(() => {
+    // The gate enabled the control the moment the form went dirty; a click runs
+    // the SAME handler the button always ran. A save that fails leaves the control
+    // live ("salva ora"), so the click is still the fallback.
+    if (btn && !btn.disabled && _autoSaveBtn(btn)) { _lastCfgSaveAt = Date.now(); btn.click(); }
+  }, CFG_AUTOSAVE_MS));
+}
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (!t || !t.matches || !t.matches("input,select,textarea")) return;
+  _scheduleAutoSave(t);
+}, true);
+/* JAG-488: the complete config/ editor. The structured panels (Harness, Tools,
+   Models, Subagents, MCP, Knowledge) cover the files they own; this one makes
+   EVERY top-level config/*.yaml readable and writable from the WebUI, with a
+   server-side YAML validation before the atomic write. */
+let _cfgFilesAt = 0;
+let _cfgFileLoadedName = "", _cfgFileBaseline = "", _cfgFileSaving = false;
+function _cfgFileHasDraft() {
+  const ta = $("cfgFileText");
+  return !!(_cfgFileLoadedName && ta && ta.value !== _cfgFileBaseline);
+}
+function _cfgFileDirty() {
+  const sel = $("cfgFileName");
+  return !!(sel && sel.value === _cfgFileLoadedName && _cfgFileHasDraft());
+}
+function _syncConfigFileSaveState() {
+  const save = $("cfgFileSave");
+  if (!save) return;
+  const dirty = _cfgFileDirty();
+  save.disabled = !dirty || _cfgFileSaving;
+  save.classList.toggle("dirty", dirty);
+  save.title = dirty ? "save changed YAML after validation and backup" : "no changes to save";
+}
+async function loadConfigFiles() {
+  try {
+    const r = await api("GET", "/api/config/files");
+    if (!r || !r.ok) return;
+    const sel = $("cfgFileName"); if (!sel) return;
+    const cur = sel.value;
+    const files = r.files || [];
+    sel.innerHTML = files.map(f => '<option value="' + esc(f.name) + '">' +
+      esc(f.name) + "  ·  " + f.bytes + " B</option>").join("");
+    if (cur && files.some(f => f.name === cur)) sel.value = cur;
+    else if (files.length) sel.value = files[0].name;
+    _cfgFilesAt = Date.now();
+    loadConfigFile();
+  } catch (e) { /* the panel is informational — never break the app */ }
+}
+async function loadConfigFile(forceDiscard) {
+  const sel = $("cfgFileName"), ta = $("cfgFileText"), info = $("cfgFileInfo"), msg = $("cfgFileMsg");
+  if (!sel || !ta) return;
+  if (!forceDiscard && _cfgFileHasDraft()) {
+    if (sel.value !== _cfgFileLoadedName) sel.value = _cfgFileLoadedName;
+    if (msg) msg.textContent = "unsaved changes — save before switching or reloading";
+    _syncConfigFileSaveState();
+    return;
+  }
+  const name = sel.value;
+  if (!name) return;
+  if (msg) msg.textContent = "";
+  try {
+    const r = await api("GET", "/api/config/file?name=" + encodeURIComponent(name));
+    if (!r || !r.ok) { if (msg) msg.textContent = (r && r.error) || "cannot read"; return; }
+    ta.value = r.text;
+    _cfgFileLoadedName = name;
+    _cfgFileBaseline = ta.value;
+    _syncConfigFileSaveState();
+    if (info) info.textContent = name + " · " + r.text.length + " chars · modified " +
+      new Date((r.mtime || 0) * 1000).toLocaleString();
+  } catch (e) { if (msg) msg.textContent = String(e); }
+}
+async function reloadConfigFile() {
+  if (_cfgFileHasDraft() && !(await uiConfirm("Discard unsaved changes?",
+      "Reloading drops the draft of " + _cfgFileLoadedName + ".", { okLabel: "discard", danger: true }))) return;
+  await loadConfigFile(true);
+}
+async function saveConfigFile() {
+  const sel = $("cfgFileName"), ta = $("cfgFileText"), msg = $("cfgFileMsg");
+  const info = $("cfgFileInfo"), save = $("cfgFileSave");
+  if (!sel || !ta || !_cfgFileDirty()) { _syncConfigFileSaveState(); return; }
+  const savedName = sel.value, savedText = ta.value;
+  _cfgFileSaving = true; _syncConfigFileSaveState();
+  if (msg) msg.textContent = "saving…";
+  try {
+    const r = await api("POST", "/api/config/file", { name: savedName, text: savedText });
+    if (!r || !r.ok) { if (msg) msg.textContent = "not saved — " + ((r && r.error) || "?"); return; }
+    _cfgFileLoadedName = savedName;
+    _cfgFileBaseline = savedText;
+    if (msg) msg.textContent = "saved " + r.name + " (" + r.bytes + " B) — reloaded: " +
+      ((r.reloaded || []).join(", ") || "no owning module (read per call)");
+    if (info && ta.value === savedText) {
+      info.textContent = savedName + " · " + r.bytes + " B · saved " + new Date().toLocaleString();
+    }
+    toast("config saved: " + r.name, "ok");
+  } catch (e) { if (msg) msg.textContent = String(e); }
+  finally {
+    _cfgFileSaving = false;
+    _syncConfigFileSaveState();
+  }
+}
+/* JAG-491: structured settings — one schema-driven renderer for every config
+   file that has no bespoke panel. The backend declares the fields (type, bounds,
+   options, rows); this code only paints controls and posts typed values. */
+/* JAG-499b: a structured form's home is its OWN Settings panel. The backend tags
+   every section with `panel` (harness / hooks / tools / models / subagents / mcp /
+   knowledge); this resolves the container inside that panel, creating it on
+   first use. A section with no declared panel — or an unknown one — falls back
+   to the Config backup. */
+function _settingsSectionHost(panel, id) {
+  const box = $("setForms");
+  if (!panel) return box;
+  const cat = document.querySelector('#swMain .sw-cat[data-cat="' + panel + '"]');
+  if (!cat) return box;
+  // 2026-11-05: a panel may declare MORE than one home. An explicit
+  // `.setFormsHost[data-for="<section id>"]` owns that section; every other
+  // section of the panel falls back to the un-tagged host. This is how the
+  // re-ranker form renders right under its live picker while Routing stays at
+  // the end of the panel — same renderer, two places, no duplicated schema.
+  let host = (id && cat.querySelector('.setFormsHost[data-for="' + id + '"]')) ||
+             cat.querySelector(".setFormsHost:not([data-for])");
+  if (!host) {
+    host = document.createElement("div");
+    host.className = "setFormsHost";
+    // v641: the panel heading that said "the config knobs for this area" repeated
+    // what the panel title already says (operator: "frasi ridondanti").
+    // Only the ONE note that is not obvious — where a value is a default vs an
+    // override — survives, and it is a single line above the cards.
+    const NOTE = {
+      models: "Defaults for every session (config/routing.yaml ▸ roles). " +
+        "The composer's model dropdown overrides the chat role for ONE session; " +
+        "the subagent model lives in Settings ▸ Subagents.",
+      subagents: "Model + fallback for subagents are set above; the cards below are the " +
+        "rest of config/subagents.yaml.",
+      compaction: "Automatic and manual compaction share this one global policy and overlay.",
+    };
+    if (panel === "models" && id === "routing") {
+      // 2026-12-04: the operator could not tell WHY the panel had two halves. The
+      // first half is one model per STAGE (each writes the moment you pick); this
+      // half is one row per ROLE in config/routing.yaml. Same config, two views -
+      // so each half now names which one it is.
+      const t = document.createElement("div");
+      t.className = "mx-sec";
+      t.title = "every role in config/routing.yaml \u2014 model, pattern and the "
+        + "fallback chain it falls back to; ONE save for the whole table";
+      t.textContent = "every role \u00b7 route + fallbacks";
+      // Append t BEFORE host is attached: `host` is a fresh node (created above),
+      // so `insertBefore(t, host)` throws NotFoundError — `host` is not a child of
+      // `cat` yet (2026-12-04: opening Settings ▸ Models rejected with that error).
+      cat.appendChild(t);
+    }
+    cat.appendChild(host);
+    if (NOTE[panel]) {
+      const n = document.createElement("div");
+      n.className = "remaining";
+      n.style.cssText = "margin:14px 0 6px";
+      n.textContent = NOTE[panel];
+      cat.insertBefore(n, host);
+    }
+  }
+  return host;
+}
+async function loadSettingsForms() {
+  const box = $("setForms"), ded = $("setDedicated");
+  if (!box) return;
+  box.innerHTML = '<div class="remaining">loading…</div>';
+  let d;
+  try { d = await api("GET", "/api/settings"); }
+  catch (e) { box.innerHTML = '<div class="remaining" style="color:var(--err)">' + esc(String(e)) + '</div>'; return; }
+  if (!d || !d.ok) { box.innerHTML = '<div class="remaining">' + esc((d && d.error) || "unavailable") + '</div>'; return; }
+  box.innerHTML = "";
+  document.querySelectorAll("#swMain .setFormsHost").forEach(h => { h.innerHTML = ""; });
+  let here = 0;
+  (d.sections || []).forEach(sec => {
+    const host = _settingsSectionHost(sec.panel, sec.id) || box;
+    host.appendChild(_setSectionEl(sec, host.hasAttribute("data-merged")));
+    if (host === box) here += 1;
+  });
+  if (!here) {
+    box.innerHTML = '<div class="remaining">Every structured form is rendered inside its own ' +
+      'Settings panel (Hooks · Harness · Tools · Models · Subagents · MCP · Knowledge). ' +
+      'This Config panel is the backup surface.</div>';
+  }
+  if (ded) {
+    const rows = [];
+    Object.keys(d.dedicated || {}).forEach(f => Object.keys(d.dedicated[f]).forEach(p =>
+      rows.push("<code>" + esc(f) + "</code>" + (p === "*" ? "" : " ▸ " + esc(p)) +
+                " → " + esc(d.dedicated[f][p]))));
+    ded.innerHTML = '<div class="remaining">Already owned by a dedicated panel — deliberately not duplicated here:</div>' +
+      '<div class="remaining" style="margin-top:6px;line-height:1.7">' + rows.join("<br>") + '</div>';
+  }
+}
+function _setSectionValues(card, sec) {
+  const values = {};
+  (sec.fields || []).forEach(f => {
+    // 2026-11-05: a field flagged `owned` is written by ANOTHER control of the same
+    // panel (the live re-ranker picker). It is deliberately left OUT of this form's
+    // payload: a save here can then never revert the value the picker wrote.
+    const el = card.querySelector('[data-path="' + f.path + '"]');
+    if (el && el.hasAttribute("data-owned")) return;
+    values[f.path] = _setReadField(card, f);
+  });
+  return values;
+}
+function _syncSectionDirty(card, sec) {
+  const save = card.querySelector("[data-save]");
+  if (!save) return false;
+  const isDirty = JSON.stringify(_setSectionValues(card, sec)) !== card._savedValues;
+  save.disabled = !isDirty;
+  if (card._saving) save.disabled = true;
+  save.classList.toggle("dirty", isDirty);
+  save.title = isDirty ? "save changed settings" : "no changes to save";
+  // 2026-12-05: a structured section auto-saves like every other settings value
+  // (`_scheduleAutoSave`); its control shows the save STATE, not a button to click.
+  if (typeof _autoSaveChip === "function") _autoSaveChip(save, isDirty);
+  return isDirty;
+}
+function _settingsFileLinks(files) {
+  return (files || []).map(path =>
+    '<a href="#" class="filelink" data-config-file="' + esc(path) +
+    '" title="open ' + esc(path) + ' in the editor">' + esc(path) + "</a>").join(" · ");
+}
+function _setSectionEl(sec, merged) {
+  const card = document.createElement("div");
+  // 2026-11-05: MERGED — the section shares the card of a live picker that already
+  // names it (`data-merged` on its host). A card inside a card was the defect this
+  // panel kept showing; a merged form is a SHEET, so it gets the plain class.
+  card.className = merged ? "set-merged" : "card";
+  if (!merged) card.style.marginBottom = "10px";
+  card.dataset.file = sec.file; card.dataset.sid = sec.id;
+  const files = (sec.files && sec.files.length) ? sec.files : ["config/" + sec.file];
+  // v643: the actions sit in the header row (right-aligned), not on a second row.
+  if (!merged) {
+    card.innerHTML = '<div class="set-hd">' +
+      '<div class="set-t"' + (sec.help ? ' title="' + _attr(sec.help) + '"' : "") + '>' +
+      esc(sec.title) +
+      ' <span class="remaining" data-config-files>· ' + _settingsFileLinks(files) + '</span></div>' +
+      '<div class="set-acts">' +
+      '<button class="ghost config-save" data-save disabled>save ' + esc(sec.id) + "</button>" +
+      '<span data-msg class="remaining" role="status" aria-live="polite"></span>' +
+      "</div></div>" +
+      '<div class="hrow" data-fields></div>';
+  } else {
+    // MERGED (2026-11-05): the card above is the header — it already names the stage,
+    // links no file and carries no second save chip — so this adds the fields and ONE
+    // save, in a footer row.
+    card.innerHTML = '<div class="hrow" data-fields></div>' +
+      '<div class="set-acts set-foot">' +
+      '<button class="ghost config-save" data-save disabled>save ' + esc(sec.id) + "</button>" +
+      '<span data-msg class="remaining" role="status" aria-live="polite"></span>' +
+      "</div>";
+  }
+  const box = card.querySelector("[data-fields]");
+  if (sec.id === "routing") _setRoutingFields(box, sec);
+  else (sec.fields || []).forEach(f => box.appendChild(_setFieldEl(f, (sec.values || {})[f.path])));
+  card._savedValues = JSON.stringify(_setSectionValues(card, sec));
+  card._saving = false;
+  card.addEventListener("click", e => {
+    const link = e.target instanceof Element ? e.target.closest("[data-config-file]") : null;
+    if (!link) return;
+    e.preventDefault();
+    openInEditor(link.dataset.configFile, { mode: "code" });
+  });
+  card.addEventListener("input", () => _syncSectionDirty(card, sec));
+  card.addEventListener("change", () => _syncSectionDirty(card, sec));
+  card.addEventListener("click", e => {
+    const target = e.target instanceof Element ? e.target : e.target.parentElement;
+    const button = target && target.closest("button");
+    if (button && !button.hasAttribute("data-save")) {
+      setTimeout(() => _syncSectionDirty(card, sec), 0);
+    }
+  });
+  _syncSectionDirty(card, sec);
+  card.querySelector("[data-save]").onclick = () => saveSettingsSection(card, sec);
+  // v641: the ✨ control belongs on the SAME row as save (it used to be a second
+  // full-width button under it). K-5: the registry decides whether this section gets
+  // one at all — a section with no generate surface simply has none.
+  const _sid = SETTINGS_GEN[sec.id];
+  if (_sid) {
+    const _ta = card.querySelector("textarea");
+    if (_ta) {
+      mountSparkle(card.querySelector(".set-acts") || card, _sid,
+                   { field: _ta, context: () => ({ file: sec.file, section_id: sec.id }) });
+    }
+  }
+  return card;
+}
+/* v654: Routing is a TABLE — role · model · pattern · fallbacks — one row per
+   role. It used to render as `chat · model`, `chat · pattern`, `chat ·
+   fallbacks`, `agent · model` … in one wrapping soup, each fallback list a
+   3-row textarea (operator: "routing è disordinatissima e non si capisce
+   niente"). `subagent` keeps only `pattern`: its model + fallbacks are owned by
+   Settings ▸ Subagents, so the row points there instead of duplicating them.
+   v655: the model of `summarizer` / `architect` is ALSO owned elsewhere —
+   by the live pickers at the top of this panel (one writer each) — so that cell
+   is a read-only pointer, and the table stays the ONE place for pattern +
+   fallbacks. */
+const RT_PICKER_OWNED = {
+  summarizer: "set with the Compaction model picker above — live, one writer",
+  architect: "set with the Architect picker above — live, one writer",
+};
+function _setRoutingFields(box, sec) {
+  const vals = sec.values || {};
+  const roles = [], seen = {};
+  (sec.fields || []).forEach(f => {
+    const m = String(f.path).match(/^roles\.([^.]+)\.([^.]+)$/);
+    if (!m) return;
+    if (!seen[m[1]]) { seen[m[1]] = { name: m[1], fields: {} }; roles.push(seen[m[1]]); }
+    seen[m[1]].fields[m[2]] = f;
+  });
+  const grid = document.createElement("div");
+  grid.className = "rt-grid";
+  grid.style.flex = "1 1 100%";
+  grid.innerHTML = '<span class="rt-hd">role</span><span class="rt-hd">model</span>' +
+    '<span class="rt-hd">pattern</span><span class="rt-hd">fallbacks</span>';
+  const CELLS = [["model", "openrouter:vendor/model"], ["pattern", "local roster substring"],
+                 ["fallbacks", "ref, ref, …"]];
+  roles.forEach(r => {
+    const name = document.createElement("span");
+    name.className = "rt-role";
+    name.textContent = r.name;
+    name.title = "roles." + r.name + " in config/routing.yaml";
+    grid.appendChild(name);
+    CELLS.forEach(cell => {
+      const key = cell[0];
+      const f = r.fields[key];
+      if (!f) {
+        const na = document.createElement("span");
+        na.className = "remaining";
+        na.textContent = key === "pattern" ? "—" : "Settings ▸ Subagents";
+        na.title = key === "pattern" ? "this role has no pattern"
+          : "this value is owned by Settings ▸ Subagents — one value, one place";
+        grid.appendChild(na);
+        return;
+      }
+      if (key === "model" && RT_PICKER_OWNED[r.name]) {
+        const inp = document.createElement("input");
+        inp.className = "inp u-p610 u-fs12";
+        inp.id = "rt-" + f.path.replace(/\./g, "-");
+        inp.dataset.path = f.path;
+        inp.dataset.type = f.type;
+        inp.setAttribute("aria-label", r.name + " " + key);
+        inp.disabled = true;
+        inp.value = String(vals[f.path] == null ? "" : vals[f.path]);
+        // disabled but still carrying data-path: the save round-trips the value
+        // UNCHANGED (a missing element would wipe it to empty), while the only
+        // writer stays the live picker above.
+        inp.title = "read-only: " + RT_PICKER_OWNED[r.name] +
+          " — edit it there; this row keeps pattern + fallbacks";
+        grid.appendChild(inp);
+        return;
+      }
+      const inp = document.createElement("input");
+      inp.className = "inp u-p610 u-fs12";
+      inp.id = "rt-" + f.path.replace(/\./g, "-");
+      inp.dataset.path = f.path;
+      inp.dataset.type = f.type;
+      inp.setAttribute("aria-label", r.name + " " + key);
+      if (f.type === "strlist") inp.dataset.sep = ",";
+      inp.placeholder = f.placeholder || cell[1];
+      inp.title = f.help || (r.name + " · " + key);
+      inp.value = f.type === "strlist"
+        ? (Array.isArray(vals[f.path]) ? vals[f.path].join(", ") : "")
+        : String(vals[f.path] == null ? "" : vals[f.path]);
+      grid.appendChild(inp);
+    });
+  });
+  box.appendChild(grid);
+  const g = (sec.fields || []).find(f => f.path === "default_fallbacks");
+  if (g) {
+    const wrap = document.createElement("label");
+    wrap.className = "remaining u-mt8";
+    wrap.style.flex = "1 1 100%";
+    wrap.title = "fallback chain tried when a role has no route left";
+    wrap.textContent = "global fallbacks ";
+    const inp = document.createElement("input");
+    inp.className = "inp u-p610 u-fs12";
+    inp.id = "rt-default-fallbacks";
+    inp.style.marginLeft = "6px";
+    inp.dataset.path = g.path;
+    inp.dataset.type = "strlist";
+    inp.dataset.sep = ",";
+    inp.placeholder = "ref, ref, …";
+    inp.value = Array.isArray(vals[g.path]) ? vals[g.path].join(", ") : "";
+    wrap.appendChild(inp);
+    box.appendChild(wrap);
+  }
+}
+function _setFieldEl(f, val) {
+  const wrap = document.createElement("div");
+  wrap.className = "set-f";
+  // v656: a field can declare itself full-width (`wide`) so it does not leave a
+  // half-empty row next to a textarea-sized neighbour.
+  if (f.wide) wrap.classList.add("wide");
+  const tip = f.help ? ' title="' + esc(f.help) + '"' : "";
+  const dp = ' data-path="' + esc(f.path) + '"';
+  if (f.owned) {
+    // 2026-11-05: a value written by ANOTHER control of the panel — the live
+    // re-ranker picker writes `rerank.yaml model` — renders as a pointer, never
+    // as a second input, and stays out of this form's save payload (see
+    // _setSectionValues). ONE writer per value.
+    wrap.className = "set-owned wide";
+    wrap.setAttribute("data-path", f.path);
+    wrap.setAttribute("data-owned", "1");
+    wrap.title = f.help || "written by another control on this panel";
+    wrap.innerHTML = esc(f.label) + ' · <code>' +
+      esc(val == null || val === "" ? "(none)" : String(val)) + "</code>";
+    return wrap;
+  }
+  if (f.type === "rows") {
+    wrap.classList.add("wide");
+    const head = document.createElement("div");
+    head.className = "remaining"; head.style.marginBottom = "4px";
+    head.textContent = f.label + (f.help ? " — " + f.help : "");
+    wrap.appendChild(head);
+    const list = document.createElement("div");
+    list.dataset.rowlist = f.path;
+    (Array.isArray(val) ? val : []).forEach(r => list.appendChild(_setRowEl(f, r)));
+    wrap.appendChild(list);
+    const add = document.createElement("button");
+    add.className = "ghost"; add.textContent = "+ add " + (f.item_label || "row");
+    add.onclick = () => list.appendChild(_setRowEl(f, {}));
+    wrap.appendChild(add);
+    return wrap;
+  }
+  if (f.type === "bool") {
+    wrap.innerHTML = '<label class="remaining u-df u-g6 u-aic u-ptr"' + tip + '>' +
+      '<input type="checkbox"' + dp + ' data-type="bool"' + (val ? " checked" : "") + "> " +
+      esc(f.label) + "</label>";
+    return wrap;
+  }
+  if (f.type === "int" || f.type === "float") {
+    wrap.innerHTML = "<label" + tip + ">" + esc(f.label) +
+      ' <input type="number"' + dp + ' data-type="' + f.type + '" step="' +
+      (f.type === "float" ? "0.01" : "1") + '"' +
+      (f.min != null ? ' min="' + f.min + '"' : "") +
+      (f.max != null ? ' max="' + f.max + '"' : "") +
+      ' value="' + esc(val == null ? "" : val) + '"></label>';
+    return wrap;
+  }
+  if (f.type === "select") {
+    const opts = (f.options || []).map(o =>
+      '<option value="' + esc(o) + '"' + (String(val) === String(o) ? " selected" : "") +
+      ">" + esc(o) + "</option>").join("");
+    wrap.innerHTML = "<label" + tip + ">" + esc(f.label) +
+      ' <select' + dp + ' data-type="select">' + opts + "</select></label>";
+    return wrap;
+  }
+  if (f.type === "strlist") {
+    wrap.style.flex = "1 1 100%";
+    wrap.innerHTML = "<label" + tip + ">" + esc(f.label) +
+      ' <textarea' + dp + ' data-type="strlist" rows="3" spellcheck="false" ' +
+      'style="width:100%;font-family:ui-monospace,monospace;font-size:12px">' +
+      esc((Array.isArray(val) ? val : []).join("\n")) + "</textarea></label>";
+    return wrap;
+  }
+  if (f.type === "textarea") {
+    wrap.style.flex = "1 1 100%";
+    wrap.innerHTML = "<label" + tip + ">" + esc(f.label) +
+      ' <textarea' + dp + ' data-type="textarea" rows="' + (f.rows || 6) + '" ' +
+      'style="width:100%;font-family:ui-monospace,monospace;font-size:12px">' +
+      esc(val == null ? "" : val) + "</textarea></label>";
+    return wrap;
+  }
+  wrap.innerHTML = "<label" + tip + ">" + esc(f.label) +
+    ' <input type="text"' + dp + ' data-type="text" value="' + esc(val == null ? "" : val) +
+    '"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : "") + "></label>";
+  return wrap;
+}
+function _setRowEl(f, row) {
+  const card = document.createElement("div");
+  card.dataset.row = "1";
+  card.style.cssText = "border:1px solid var(--line);border-radius:8px;padding:6px;margin:6px 0";
+  const head = document.createElement("div");
+  head.className = "u-df u-g6 u-aic";
+  head.innerHTML = '<span class="remaining" style="flex:1">' + esc(f.item_label || "row") + '</span>';
+  const del = document.createElement("button");
+  del.className = "ghost"; del.textContent = "remove";
+  del.onclick = () => card.remove();
+  head.appendChild(del);
+  card.appendChild(head);
+  const grid = document.createElement("div");
+  grid.className = "hrow";
+  (f.item || []).forEach(sub => grid.appendChild(_setFieldEl(sub, row ? row[sub.path] : null)));
+  card.appendChild(grid);
+  return card;
+}
+function _setReadField(root, f) {
+  if (f.type === "rows") {
+    const list = root.querySelector('[data-rowlist="' + f.path + '"]');
+    const out = [];
+    (list ? list.querySelectorAll("[data-row]") : []).forEach(rowEl => {
+      const row = {};
+      (f.item || []).forEach(sub => { row[sub.path] = _setReadField(rowEl, sub); });
+      out.push(row);
+    });
+    return out;
+  }
+  const el = root.querySelector('[data-path="' + f.path + '"]');
+  if (!el) return f.type === "bool" ? false : (f.type === "strlist" || f.type === "rows" ? [] : "");
+  if (f.type === "bool") return !!el.checked;
+  if (f.type === "int" || f.type === "float") return el.value === "" ? 0 : Number(el.value);
+  if (f.type === "strlist") {
+    // v654: a one-line list (the Routing table) separates with a comma; the
+    // textarea keeps one item per line.
+    const sep = (el.dataset && el.dataset.sep) || "\n";
+    return String(el.value || "").split(sep).map(s => s.trim()).filter(Boolean);
+  }
+  return el.value;
+}
+async function saveSettingsSection(card, sec) {
+  const values = _setSectionValues(card, sec);
+  const isDirty = JSON.stringify(values) !== card._savedValues;
+  if (!isDirty) { _syncSectionDirty(card, sec); return; }
+  card._saving = true;
+  _syncSectionDirty(card, sec);
+  const msg = card.querySelector("[data-msg]");
+  if (msg) msg.textContent = "saving…";
+  try {
+    const r = await api("POST", "/api/settings", { file: sec.file, values });
+    if (!r || !r.ok) { if (msg) msg.textContent = "not saved — " + ((r && r.error) || "?"); return; }
+    card._savedValues = JSON.stringify(r.values || values);
+    if (Array.isArray(r.files)) {
+      const fileList = card.querySelector("[data-config-files]");
+      if (fileList) fileList.innerHTML = "· " + _settingsFileLinks(r.files);
+    }
+    if (msg) msg.textContent = "saved — live now";
+    if (typeof toast === "function") toast(sec.file + ": saved", "ok");
+  } catch (e) { if (msg) msg.textContent = String(e); }
+  finally {
+    card._saving = false;
+    _syncSectionDirty(card, sec);
+  }
+}
+async function compactNow(sid) {
+  const S = _commandTarget(sid, "compact");
+  if (!S) return;
+  const btn = $("compactBtn");
+  if (btn) { btn.textContent = "compacting…"; btn.classList.add("busy"); }
+  // 2026-11-08: the chat row is shown for the WHOLE request — the POST returns only
+  // when the server has finished compacting, so the row is the real run, not a timer.
+  compactBarShow(S, "compacting context");
+  let r = {};
+  try { r = await api("POST", "/api/context/compact", { session: S }); }
+  finally {
+    compactBarClear(S);
+    if (btn) { btn.textContent = "compact"; btn.classList.remove("busy"); }
+  }
+  // JAG-461: Stop aborts a running compaction server-side -> the transcript is
+  // UNCHANGED. Say so instead of pretending a compaction happened.
+  if (r && r.aborted) { toast("compaction aborted — context unchanged", "warn"); return; }
+  if (r && r.error) { toast(r.error, "err"); return; }
+  if (!r || !r.compacted) { toast("nothing to compact in this session", "warn"); return; }
+  const kind = r.summary === "llm" ? ("llm:" + (r.summarizer || "?"))
+    : (r.summary === "extractive" ? "local fallback (summarizer model unavailable)"
+       : (r.summary || "—"));
+  // 2026-11-29 (operator): the outcome shows the ENTITY of the compaction, not only the
+  // message count — "10k → 2k tokens" from the SAME numbers the marker/header use.
+  const _sz = (typeof r.tokens_before === "number")
+    ? (" · " + _shortTok(r.tokens_before) + " \u2192 " + _shortTok(r.tokens_after) + " tokens") : "";
+  toast("🗜 compacted " + r.compacted + " message(s)" + _sz + " · " + kind,
+        r.summary === "extractive" ? "warn" : "ok");
+  // The visible proof is the persisted `compact` card replayed from the transcript.
+  // A switch during the request owns a DIFFERENT view: never wipe it.
+  if (S !== sessionId) return;
+  $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadCtx();
+}
+
+/* ---- plan / tasks ---- */
