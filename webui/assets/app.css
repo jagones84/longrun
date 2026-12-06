@@ -3033,6 +3033,14 @@
      GitLens' uncommitted node. */
   .gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }
   .gitsc .gitgrow.gitwc .gitwc-label { font-style: italic; font-weight: 600; }
+  /* 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
+     anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
+     lighter), its message is indented, and the checkout's own commit carries a grey
+     `HEAD` chip. A plain commit keeps the solid dot. */
+  .gitsc .gitg .gdm { fill: none; stroke-width: 2; }
+  .gitsc .gitgrow.gitgmerge .gitgsub { padding-left: 10px; }
+  .gitsc .githead { flex: 0 0 auto; font-size: 9px; font-weight: 700; letter-spacing: .04em;
+    padding: 0 5px; border-radius: 4px; color: var(--muted); border: 1px solid var(--line-2); }
   /* 2026-11-29: a long ref (e.g. `origin/Experimental-Refactor`) wrapped onto a second
      line and grew its graph row to 32px, so that row's lane no longer lined up with the
      rest (26px). Refs stay on ONE line, elided. */

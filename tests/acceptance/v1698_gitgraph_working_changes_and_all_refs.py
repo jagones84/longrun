@@ -180,6 +180,21 @@ check("ui: the commit-row wiring ignores sha-less rows (no commit to expand)",
 check("css: the dotted node and the italic label are styled",
       ".gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }" in UI
       and ".gitsc .gitgrow.gitwc .gitwc-label { font-style: italic; font-weight: 600; }" in UI)
+# 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
+# anatomy — a MERGE is a hollow ring, its message indented; the checkout's own commit
+# carries a grey HEAD chip. Same data, only the row's shape changes.
+_row = UI[UI.index("function _gitGraphRow"):UI.index("function _gitGraphHtml")]
+check("ui: a merge commit is a HOLLOW ring, indented, and marked as a merge row",
+      "const isMerge = (c.parents || []).length > 1;" in _row
+      and "'<circle class=\"gdm gl-' + dotCol + ' gd-' + dotCol + '\"'" in _row
+      and '(isMerge ? " gitgmerge" : "")' in _row)
+check("ui: the checkout's own commit carries a HEAD chip (never only the branch)",
+      "const isHead = (c.refs || []).some(r => /^HEAD( ->|$)/.test(String(r)));" in _row
+      and 'class="githead"' in _row)
+check("css: the merge ring, the indent and the HEAD chip are styled",
+      ".gitsc .gitg .gdm { fill: none; stroke-width: 2; }" in UI
+      and ".gitsc .gitgrow.gitgmerge .gitgsub { padding-left: 10px; }" in UI
+      and ".gitsc .githead {" in UI)
 
 # --- 4. the row builder, EXECUTED (geometry + labels) -------------------------
 if shutil.which("node"):

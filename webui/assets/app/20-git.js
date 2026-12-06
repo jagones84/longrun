@@ -2167,6 +2167,19 @@ function _gitGraphRow(row, width, repo) {
   svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
     + '" r="4"/></svg>';
   const c = row.c;
+  // 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens
+  // draws a MERGE as a hollow RING and indents its message, a plain commit as a
+  // solid dot. Same data, same dot slot — only the anatomy changes, so the lane
+  // geometry above is untouched. A merge is `parents.length > 1`.
+  const isMerge = (c.parents || []).length > 1;
+  if (isMerge) {
+    svg = svg.replace('<circle class="gd gd-' + dotCol + '"',
+                      '<circle class="gdm gl-' + dotCol + ' gd-' + dotCol + '"');
+  }
+  // GitLens' HEAD badge: the commit the checkout is ON carries a grey `HEAD` chip
+  // beside its refs (`%D` names it `HEAD -> branch`). Without it the row only said
+  // the branch, never that this is where you are.
+  const isHead = (c.refs || []).some(r => /^HEAD( ->|$)/.test(String(r)));
   const sel = GIT_STATE.sha === c.sha;
   const msel = _gitMselHas(c.sha);
   const refList = (c.refs || []).slice(0, 2)
@@ -2188,12 +2201,15 @@ function _gitGraphRow(row, width, repo) {
     ? '<span class="gitgrefs" title="' + _attr(refList.map(r => String(r).replace(/^HEAD -> /, "")).join(" · "))
       + '">' + refList.join("") + "</span>"
     : "";
-  return '<div class="gitgrow' + (sel ? " sel" : "") + (msel ? " msel" : "") + '" data-sha="'
+  return '<div class="gitgrow' + (sel ? " sel" : "") + (msel ? " msel" : "")
+    + (isMerge ? " gitgmerge" : "") + '" data-sha="'
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" aria-selected="' + (msel ? "true" : "false")
     + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "") + (msel ? " · selected for review" : "")) + '">'
     + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + svg
-    + '<span class="gitgsub">' + esc(c.subject || "") + "</span>" + refs
+    + '<span class="gitgsub">' + esc(c.subject || "") + "</span>"
+    + (isHead ? '<span class="githead" title="HEAD — the commit this checkout is on">HEAD</span>' : "")
+    + refs
     + (msel ? '<span class="gitgselmark" aria-hidden="true">✓</span>' : "")
     + '<span class="gitgmeta">' + esc(c.short || "") + " · " + esc(String(c.date || "").slice(5, 10))
     + "</span></div>";
