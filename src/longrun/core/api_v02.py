@@ -3350,6 +3350,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_branch(body))
         if path == "/api/git/fork":  # Source Control: fork a point into a new worktree
             return _r(handler, 200, git_fork(body))
+        if path == "/api/git/tag":  # Source Control: tag lifecycle (create/delete/push)
+            return _r(handler, 200, git_tag(body))
         if path == "/api/git/fetch":  # Source Control: refresh remote-tracking refs
             return _r(handler, 200, git_fetch(body))
         if path == "/api/git/pull":  # Source Control: fast-forward only
@@ -6125,6 +6127,15 @@ def git_worktree(body) -> dict:
                      root=target.get("root"))
             res["repos"] = repogit.repos(target.get("workspace") or target["root"]).get("repos", [])
         return res
+    if act in ("lock", "unlock"):
+        res = (repogit.worktree_lock(target["root"], b.get("path"), reason=b.get("reason"))
+               if act == "lock"
+               else repogit.worktree_unlock(target["root"], b.get("path")))
+        if res.get("ok"):
+            _publish("git.worktree." + act, session=b.get("session"),
+                     worktree=res.get("worktree"), root=target.get("root"))
+            res["repos"] = repogit.repos(target.get("workspace") or target["root"]).get("repos", [])
+        return res
     # `branch` is the panel's field, `name` the CLI/tool field — accept both so ONE
     # door serves every caller (the create-worktree contract predates the tool verb).
     res = repogit.worktree_add(target["root"], b.get("branch") or b.get("name"),
@@ -6184,6 +6195,32 @@ def git_fork(body) -> dict:
         _publish("git.fork", session=b.get("session"), worktree=res.get("worktree"),
                  branch=res.get("branch"), root=target.get("root"))
         res["repos"] = repogit.repos(target.get("workspace") or target["root"]).get("repos", [])
+    return res
+
+
+def git_tag(body) -> dict:
+    """POST /api/git/tag {session, repo, action, name?, ref?, message?, force?, remote?}.
+
+    The tag LIFECYCLE (GitLens' Tags view): `create` (`name` at `ref`, default HEAD;
+    `message` = annotated), `delete` (`name`), `push` (`name` or every tag). A move of
+    an existing tag is refused unless `force` (the answer says `exists`).
+    """
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    act = str(b.get("action") or "create").strip().lower()
+    if act == "delete":
+        res = repogit.tag_delete(target["root"], b.get("name"))
+    elif act == "push":
+        res = repogit.tag_push(target["root"], b.get("name"), remote=b.get("remote") or "origin")
+    else:
+        res = repogit.tag_create(target["root"], b.get("name"), ref=b.get("ref"),
+                                 message=b.get("message"), force=b.get("force") is True)
+    if res.get("ok"):
+        _publish("git.tag." + act, session=b.get("session"), tag=res.get("tag"),
+                 root=target.get("root"))
     return res
 
 

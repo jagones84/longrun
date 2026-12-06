@@ -72,7 +72,10 @@ Usage:
                   | git branch-create --name B [--base REF] | git branch-delete --name B [--force]
                   | git branch-rename --name B --new-name C
                   | git worktree-add --name B [--path P] [--base REF] | git worktree-remove --path P [--force]
-                  | git worktree-prune | git fork [--base REF] [--name B] [--path P]
+                  | git worktree-prune | git worktree-lock --path P [--reason R] | git worktree-unlock --path P
+                  | git fork [--base REF] [--name B] [--path P]
+                  | git tag-create --name T [--ref R] [--message M] [--force] | git tag-delete --name T
+                  | git tag-push [--name T] [--remote R]
   python3 forge.py worktrees                                   # every worktree's owner/liveness/drift table
   python3 forge.py workspace show [--session SID] | workspace set PATH [--session SID]
   python3 forge.py fs ls|read|dirs [PATH] [--session SID] | fs find TERM [--kind K] [--limit N]
@@ -499,6 +502,7 @@ ROUTES = {
     "api_git_stage":                ("POST", "/api/git/stage"),
     "api_git_switch":               ("POST", "/api/git/switch"),
     "api_git_sync":                 ("POST", "/api/git/sync"),
+    "api_git_tag":                  ("POST", "/api/git/tag"),
     "api_git_worktree":             ("POST", "/api/git/worktree"),
     "api_goal_post":                ("POST", "/api/goal"),
     "api_health":                   ("GET", "/api/health"),
@@ -5795,7 +5799,12 @@ _GIT_WRITE = {"stage": "api_git_stage", "discard": "api_git_discard",
               "branch-create": "api_git_branch", "branch-delete": "api_git_branch",
               "branch-rename": "api_git_branch",
               "worktree-add": "api_git_worktree", "worktree-remove": "api_git_worktree",
-              "worktree-prune": "api_git_worktree", "fork": "api_git_fork"}
+              "worktree-prune": "api_git_worktree", "fork": "api_git_fork",
+              # 2026-12-07: the worktree LOCK/UNLOCK and the tag LIFECYCLE — same two
+              # doors (`/api/git/worktree`, `/api/git/tag`), each carrying its `action`.
+              "worktree-lock": "api_git_worktree", "worktree-unlock": "api_git_worktree",
+              "tag-create": "api_git_tag", "tag-delete": "api_git_tag",
+              "tag-push": "api_git_tag"}
 
 
 def cmd_git(args):
@@ -5902,6 +5911,44 @@ def cmd_git(args):
             body["force"] = True
     elif act == "worktree-prune":
         body["action"] = "prune"
+    elif act == "worktree-lock":
+        if not getattr(args, "path", None):
+            print(json.dumps({"ok": False, "error": "git worktree-lock needs --path"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["action"], body["path"] = "lock", args.path
+        if getattr(args, "reason", None):
+            body["reason"] = args.reason
+    elif act == "worktree-unlock":
+        if not getattr(args, "path", None):
+            print(json.dumps({"ok": False, "error": "git worktree-unlock needs --path"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["action"], body["path"] = "unlock", args.path
+    elif act == "tag-create":
+        if not getattr(args, "name", None):
+            print(json.dumps({"ok": False, "error": "git tag-create needs --name"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["action"], body["name"] = "create", args.name
+        if getattr(args, "ref", None):
+            body["ref"] = args.ref
+        if getattr(args, "message", None):
+            body["message"] = args.message
+        if getattr(args, "force", False):
+            body["force"] = True
+    elif act == "tag-delete":
+        if not getattr(args, "name", None):
+            print(json.dumps({"ok": False, "error": "git tag-delete needs --name"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["action"], body["name"] = "delete", args.name
+    elif act == "tag-push":
+        body["action"] = "push"
+        if getattr(args, "name", None):
+            body["name"] = args.name
+        if getattr(args, "remote", None):
+            body["remote"] = args.remote
     elif act == "fork":
         if getattr(args, "base", None):
             body["base"] = args.base
@@ -7254,16 +7301,19 @@ def _build_parser():
         p.add_argument("--scope", choices=["journal", "workspace", "sessions"]); \
         p.add_argument("--workspace"); p.add_argument("--limit", type=int); \
         p.set_defaults(fn=cmd_artifacts)
-    p = sub.add_parser("git"); p.add_argument("action", choices=["repos", "status", "diff", "log", "branches", "tags", "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync", "branch-create", "branch-delete", "branch-rename", "worktree-add", "worktree-remove", "worktree-prune", "fork"]); \
+    p = sub.add_parser("git"); p.add_argument("action", choices=["repos", "status", "diff", "log", "branches", "tags", "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync", "branch-create", "branch-delete", "branch-rename", "worktree-add", "worktree-remove", "worktree-prune", "worktree-lock", "worktree-unlock", "tag-create", "tag-delete", "tag-push", "fork"]); \
         p.add_argument("paths", nargs="*", help="paths to stage/discard"); \
         p.add_argument("--session", help="session id or agent id (AX)"); \
         p.add_argument("--repo", help="the repository root (from `git repos`)"); \
-        p.add_argument("--path", help="one file (diff) or the worktree folder (worktree-remove/fork)"); p.add_argument("--staged", action="store_true"); \
+        p.add_argument("--path", help="one file (diff) or the worktree folder (worktree-remove/lock/unlock/fork)"); p.add_argument("--staged", action="store_true"); \
         p.add_argument("--sha", help="one commit (diff)"); p.add_argument("--limit", type=int, help="log/tags window"); \
-        p.add_argument("--message", help="commit/amend message"); p.add_argument("--name", help="branch name (switch/create/delete/rename/worktree-add/fork)"); \
+        p.add_argument("--message", help="commit/amend message, or a tag's annotation (tag-create)"); p.add_argument("--name", help="branch name (switch/create/delete/rename/worktree-add/fork) or tag name (tag-create/delete/push)"); \
         p.add_argument("--new-name", help="the new branch name (branch-rename)"); \
         p.add_argument("--base", help="the ref to start from (branch-create/worktree-add/fork)"); \
-        p.add_argument("--force", action="store_true", help="branch-delete/worktree-remove: drop unmerged commits / uncommitted files"); \
+        p.add_argument("--ref", help="the commit to tag (tag-create; default HEAD)"); \
+        p.add_argument("--reason", help="why this worktree is locked (worktree-lock)"); \
+        p.add_argument("--remote", help="the remote to push the tag to (tag-push; default origin)"); \
+        p.add_argument("--force", action="store_true", help="branch-delete/worktree-remove: drop unmerged commits / uncommitted files; tag-create: move an existing tag"); \
         p.add_argument("--create", action="store_true", help="create the branch (switch)"); \
         p.add_argument("--unstage", action="store_true", help="take paths back out (stage)"); \
         p.add_argument("--set-upstream", action="store_true", help="publish a new branch (push)"); \

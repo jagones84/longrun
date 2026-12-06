@@ -264,8 +264,13 @@ check("ui: one nested Graph block per repository",
 # (`evo/base-*`, `evo/restore-*`, `evo/watchdog-failed-*`) and the open list buried
 # the history. The count stays on the header, the open state is remembered per repo.
 check("ui: the tag list is a folded nested disclosure (never a loose list)",
+      # 2026-12-07: the Tags section became a CONTROL surface — a create/push bar
+      # plus per-tag actions — so its disclosure body is now `tagBar + (rows | the
+      # empty state)` instead of a bare `tags.map(...).join("")`. The INTENT is
+      # unchanged (one folded `_gitDisclosure` keyed `tags|<repo>`, closed by
+      # default), so the pin is re-pointed at the new body, not weakened.
       '_gitDisclosure("tags|" + repo, "Tags", tags.length' in ui
-      and 'join(""), true);' in ui
+      and "no tags yet</div>'), true);" in ui
       and "const open = key in GIT_STATE.open ? GIT_STATE.open[key] : !closed;" in ui)
 check("ui: each repository fetches ITS OWN history",
       '_gitQFor(sid, g.path) + "&limit=" + _GIT_PAGE' in ui

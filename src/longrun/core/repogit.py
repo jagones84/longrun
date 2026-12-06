@@ -1390,6 +1390,24 @@ def worktree_add(repo, branch, path=None, create=None, base=None):
     return {"ok": True, "worktree": real, "branch": n, "created": made, "root": real}
 
 
+def _linked_worktree(repo, path):
+    """The realpath of a LINKED worktree of `repo` matching `path`, else "".
+
+    The ONE resolver behind remove/lock/unlock: the main checkout is never an answer
+    (it is not a worktree), and a path is admitted only when git's OWN `worktree list`
+    names it — never a folder the browser supplied.
+    """
+    if not str(path or "").strip():
+        return ""
+    real = os.path.realpath(os.path.expanduser(str(path).strip()))
+    if real == os.path.realpath(repo):
+        return ""
+    for w in worktrees(repo):
+        if os.path.realpath(w.get("path") or "") == real:
+            return real
+    return ""
+
+
 def worktree_remove(repo, path, force=False):
     """Remove a LINKED worktree folder — TRAE's Repositories → Worktrees → Remove.
 
@@ -1397,19 +1415,9 @@ def worktree_remove(repo, path, force=False):
     work is refused too unless `force=True`, and the answer says `dirty` so the
     panel asks BEFORE losing anything — git's own `remove` guard is the source.
     """
-    if not str(path or "").strip():
-        return {"ok": False, "error": "worktree path required"}
-    real = os.path.realpath(os.path.expanduser(str(path).strip()))
-    main = os.path.realpath(repo)
-    if real == main:
-        return {"ok": False, "error": "that is the main checkout, not a linked worktree"}
-    found = None
-    for w in worktrees(repo):
-        if os.path.realpath(w.get("path") or "") == real:
-            found = w
-            break
-    if not found:
-        return {"ok": False, "error": "not a worktree of this repository: %s" % path}
+    real = _linked_worktree(repo, path)
+    if not real:
+        return {"ok": False, "error": "not a worktree of this repository: %s" % (path,)}
     r = _run(repo, ["worktree", "remove", "--force", real] if force
              else ["worktree", "remove", real])
     if not r["ok"]:
@@ -1420,9 +1428,42 @@ def worktree_remove(repo, path, force=False):
             return {"ok": False, "dirty": True,
                     "error": "the worktree %s has uncommitted changes — removing it "
                              "loses them (confirm to force)" % real}
+        if "locked" in low:
+            return {"ok": False, "locked": True,
+                    "error": "the worktree %s is LOCKED — unlock it before removing" % real}
         return {"ok": False, "error": err or "git worktree remove failed"}
-    return _result(repo, {"ok": True, "worktree": real, "branch": found.get("branch"),
-                          "forced": bool(force)})
+    return _result(repo, {"ok": True, "worktree": real, "forced": bool(force)})
+
+
+def worktree_lock(repo, path, reason=None):
+    """Lock a LINKED worktree (GitLens' "Lock Worktree").
+
+    A locked worktree is protected: `git worktree prune` and `remove` refuse it, so a
+    tree another tool or a long-running agent drives survives a stray cleanup.
+    """
+    real = _linked_worktree(repo, path)
+    if not real:
+        return {"ok": False, "error": "not a worktree of this repository: %s" % (path,)}
+    argv = ["worktree", "lock"]
+    if reason:
+        argv += ["--reason", str(reason)]
+    argv.append(real)
+    r = _run(repo, argv)
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git worktree lock failed"}
+    return _result(repo, {"ok": True, "worktree": real, "locked": True,
+                          "reason": str(reason or "")})
+
+
+def worktree_unlock(repo, path):
+    """Unlock a LINKED worktree (GitLens' "Unlock Worktree")."""
+    real = _linked_worktree(repo, path)
+    if not real:
+        return {"ok": False, "error": "not a worktree of this repository: %s" % (path,)}
+    r = _run(repo, ["worktree", "unlock", real])
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git worktree unlock failed"}
+    return _result(repo, {"ok": True, "worktree": real, "locked": False})
 
 
 def worktree_prune(repo):
@@ -1520,7 +1561,8 @@ def repos(workspace, max_depth=_REPO_SCAN_MAX_DEPTH, limit=_REPO_LIMIT):
             # `root` is the repo already in the list, so the row is never a path the
             # browser invented — the allow-set stays git's own `worktree list`.
             wt_rows.append({"path": real, "branch": w.get("branch") or "",
-                            "head": w.get("head") or "", "parent": root})
+                            "head": w.get("head") or "", "parent": root,
+                            "locked": bool(w.get("locked"))})
     rows = []
     for root in found[:limit]:
         info = outline(root)
@@ -1537,6 +1579,7 @@ def repos(workspace, max_depth=_REPO_SCAN_MAX_DEPTH, limit=_REPO_LIMIT):
         rows.append({"path": w["path"],
                      "name": os.path.basename(w["path"].rstrip(os.sep)) or w["path"],
                      "nested": True, "worktree": True, "parent": w["parent"],
+                     "locked": bool(w.get("locked")),
                      "branch": info.get("branch") or w["branch"],
                      "upstream": info.get("upstream", ""),
                      "ahead": info.get("ahead", 0), "behind": info.get("behind", 0),
@@ -2407,3 +2450,80 @@ def tags(repo, limit=MAX_LOG):
         if len(out) >= n:
             break
     return {"ok": True, "tags": out}
+
+
+def _safe_tag(name):
+    """A tag name git accepts — no leading dash, no `..`/`@{`/`//`, no `.lock`."""
+    n = str(name or "").strip()
+    if not n or n.startswith("-") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", n):
+        return None
+    if ".." in n or "@{" in n or "//" in n or n.endswith((".", "/", ".lock")):
+        return None
+    return n
+
+
+def _tag_exists(repo, name):
+    return _run(repo, ["rev-parse", "--verify", "--quiet", "refs/tags/" + name])["ok"]
+
+
+def tag_create(repo, name, ref=None, message=None, force=False):
+    """Create a tag `name` at `ref` (default HEAD) — GitLens' "Create Tag".
+
+    `message` makes it an ANNOTATED tag; without one it is lightweight. `force` moves
+    an existing tag (`-f`), refused otherwise so a released tag is never silently
+    retargeted — the answer says `exists` so the panel can ask first.
+    """
+    n = _safe_tag(name)
+    if not n:
+        return {"ok": False, "error": "invalid tag name: %s" % (name,)}
+    target = str(ref or "").strip() or "HEAD"
+    if target != "HEAD" and not _run(repo, ["rev-parse", "--verify", "--quiet",
+                                            target + "^{commit}"])["ok"]:
+        return {"ok": False, "error": "no such commit to tag: %s" % target}
+    argv = ["tag"]
+    if force:
+        argv.append("-f")
+    if message:
+        argv += ["-a", n, "-m", str(message), target]
+    else:
+        argv += [n, target]
+    r = _run(repo, argv)
+    if not r["ok"]:
+        err = (r["err"] or "").strip()
+        if not force and "already exists" in err.lower():
+            return {"ok": False, "exists": True,
+                    "error": "tag %s already exists — moving it retargets a released "
+                             "tag (confirm to force)" % n}
+        return {"ok": False, "error": err or "git tag failed"}
+    return _result(repo, {"ok": True, "tag": n, "ref": target,
+                          "annotated": bool(message), "forced": bool(force)})
+
+
+def tag_delete(repo, name):
+    """Delete a local tag `name` (never a remote one — that is `tag_push`'s opposite)."""
+    n = _safe_tag(name)
+    if not n:
+        return {"ok": False, "error": "invalid tag name: %s" % (name,)}
+    if not _tag_exists(repo, n):
+        return {"ok": False, "error": "tag %s does not exist" % n}
+    r = _run(repo, ["tag", "-d", n])
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git tag delete failed"}
+    return _result(repo, {"ok": True, "tag": n})
+
+
+def tag_push(repo, name=None, remote="origin"):
+    """Push tag(s) to `remote` — ONE tag by `name`, or every tag when omitted."""
+    argv = ["push", remote]
+    if name:
+        n = _safe_tag(name)
+        if not n:
+            return {"ok": False, "error": "invalid tag name: %s" % (name,)}
+        argv.append("refs/tags/" + n)
+    else:
+        argv.append("--tags")
+    r = _run(repo, argv, timeout=_NET_TIMEOUT)
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git push tag failed"}
+    return _result(repo, {"ok": True, "verb": "tag-push", "tag": name or "",
+                          "out": ((r["err"] or "") + "\n" + (r["out"] or "")).strip()})

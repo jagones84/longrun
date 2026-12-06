@@ -2620,6 +2620,15 @@
     /* 2026-12-05: the tags list is the graph row's twin — it is a CLOSED box too,
        so a `tag: evo/restore-…` chip can never be painted past the panel's edge. */
     min-width: 0; max-width: 100%; overflow: hidden; box-sizing: border-box; }
+  /* 2026-12-07 (GitLens' Tags view): the list is a CONTROL surface. The bar holds
+     "Create tag…" (always) and "push all" (when tags exist); each row carries its
+     own push/delete. The row is a closed box, so the actions stay inside its edge. */
+  .gitsc .git-tags-bar { display: flex; align-items: center; gap: 6px; padding: 2px 2px 5px; }
+  .gitsc .git-tags-bar button { display: inline-flex; align-items: center; gap: 6px; }
+  .gitsc .git-tags-bar svg { width: 13px; height: 13px; flex: 0 0 auto; }
+  .gitsc .git-tag-acts { display: inline-flex; align-items: center; gap: 3px;
+    flex: 0 0 auto; }
+  .gitsc .git-tag-acts button { padding: 0 4px; line-height: 1.4; }
   .gitsc .git-cbox { display: flex; flex-direction: column; gap: 6px; }
   .gitsc .git-cbox textarea { width: 100%; min-height: 44px; resize: vertical; font: inherit;
     font-size: 12px; padding: 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--line);
@@ -2705,6 +2714,11 @@
   .gitsc .gitrepo-tag { font-size: 9px; text-transform: uppercase; letter-spacing: .05em;
     color: var(--dim); border: 0; padding: 0; flex: 0 0 auto; white-space: nowrap;
     order: 2; }
+  /* 2026-12-07 (GitLens' locked-worktree badge): a DRAWN padlock in front of the
+     "worktree" tag, inheriting currentColor — never the astral U+1F512 emoji. */
+  .gitsc .gitrepo-lock { display: inline-flex; align-items: center; vertical-align: -2px;
+    margin-right: 3px; color: var(--warn, var(--dim)); }
+  .gitsc .gitrepo-lock svg { width: 11px; height: 11px; }
   /* The `*` of a nested repository: one character, no border box, so it costs the
      name almost nothing (it replaces the `NESTED` chip that ate it). 2026-12-05. */
   .gitsc .gitrepo-ast { border: 0; padding: 0 1px; font-size: 11px; line-height: 1;

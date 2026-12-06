@@ -179,7 +179,11 @@ check("api_v02: an unrelated repository outside the fence is still refused",
 
 # --- 5. the WebUI wiring ------------------------------------------------------
 check("ui: a worktree row is tagged `worktree`",
-      "r.worktree ?" in UI and '>worktree</span>' in UI)
+      # 2026-12-07: the tag now carries an optional drawn LOCK badge in front of it
+      # (GitLens' locked-worktree marker), so the old contiguous `>worktree</span>`
+      # is now `..."> [+ lock badge] worktree</span>`. The INTENT is unchanged: a
+      # worktree row is tagged `worktree`; only the literal moved.
+      "r.worktree ?" in UI and '"worktree</span>"' in UI)
 check("ui: `_gitSwitch` follows `code:'worktree'` by selecting that repository",
       # v1515 moved the follow into `_gitShowWorktree` (refresh the row list first,
       # then select) — the invariant is unchanged: the answer's path becomes the

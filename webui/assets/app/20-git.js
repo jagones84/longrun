@@ -1702,6 +1702,11 @@ function _gitIcon(name) {
     /* 2026-12-07 (operator, GitLens' "Open All Changes"): two panes — open every
        changed file as one collapsible diff instead of one file at a time. */
     openall: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
+    /* 2026-12-07 (GitLens' worktree/tag lifecycle): a DRAWN padlock for a locked
+       worktree (the U+1F512 colour emoji is astral — banned by the v766 ratchet)
+       and a tag for the Tags section, same stroke set as every other verb. */
+    lock: '<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
+    tag: '<path d="M12.6 3H20a1 1 0 0 1 1 1v7.4a1 1 0 0 1-.3.7l-8.6 8.6a1 1 0 0 1-1.4 0l-7.1-7.1a1 1 0 0 1 0-1.4l8.6-8.6a1 1 0 0 1 .7-.3z"/><circle cx="16.5" cy="7.5" r="1.2"/>',
   };
   return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"'
     + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
@@ -1749,8 +1754,9 @@ function _gitRepoAddHtml(r) {
 function _gitWorktreeMenuHtml(r) {
   return '<button class="ghost gita gitrepo-wt" data-git-worktree-menu="' + _attr(r.path)
     + '" data-repo="' + _attr(r.parent || r.path)
+    + '" data-git-worktree-locked="' + (r.locked ? "1" : "0")
     + '" aria-label="' + _attr("worktree actions for " + r.name)
-    + '" title="' + _attr("fork this worktree's branch, or remove the worktree") + '">⋯</button>';
+    + '" title="' + _attr("lock or unlock this worktree, fork its branch, or remove the tree") + '">⋯</button>';
 }
 /* 2026-12-04 (operator: "perché non c'è la possibilità di fare compare tra diversi
    worktree? vedi GitLens"): GitLens' two-step compare, rendered like the worktree
@@ -1850,7 +1856,11 @@ function _gitRepoRowHtml(r, child) {
     // now part of the row's RIGHT-HAND group, in front of the branch: tag, branch,
     // ahead/behind, count — one column anatomy at every width.
     + '<span class="u-f1"></span>'
-    + (r.worktree ? '<span class="gitrepo-tag" title="a linked git worktree — its branch cannot be checked out in the main tree, so this row shows THAT tree">worktree</span>'
+    + (r.worktree ? '<span class="gitrepo-tag" title="' + _attr(r.locked
+        ? "a linked git worktree — LOCKED, so prune and remove refuse it"
+        : "a linked git worktree — its branch cannot be checked out in the main tree, so this row shows THAT tree") + '">'
+      + (r.locked ? '<span class="gitrepo-lock" aria-hidden="true">' + _gitIcon("lock") + "</span>" : "")
+      + "worktree</span>"
     // 2026-12-05 (operator, phone screenshot: "quel nested … non mi fa leggere il
     // testo della repository"): the tag sat INLINE and never shrank, so it took the
     // width the NAME needed — `longrun` rendered as `M…`. The operator's own remedy:
@@ -2659,13 +2669,34 @@ function _gitGraphHtml(g) {
   // (`evo/base-*`, `evo/restore-*`, `evo/watchdog-failed-*`, made by core/evolution.py
   // — not releases), and the open list buried the history. Folding the list hides
   // noise; the count stays on the header, the state is remembered per repository.
+  // 2026-12-07 (operator: *"tutti i comandi … e chissa che altre cose"*): the list is
+  // now a CONTROL surface — create a tag (lightweight, or annotated with a message),
+  // push one tag or every tag, delete a local tag (GitLens' Tags view). The section
+  // always renders, even with no tags, so "Create tag…" is always reachable.
   const tags = (((g.tags || GIT_STATE.tags) || {}).tags) || [];
-  if (tags.length) {
-    html += _gitDisclosure("tags|" + repo, "Tags", tags.length,
-      tags.map(t => '<div class="git-tag"><span class="gitref" title="' + _attr(t.name) + '">' + esc(t.name) + "</span>"
-        + '<span class="gitgsub">' + esc(t.subject || "") + "</span>"
-        + '<span class="gitgmeta">' + esc(t.sha || "") + "</span></div>").join(""), true);
-  }
+  const tagRows = tags.map(t => '<div class="git-tag">'
+    + '<span class="gitref" title="' + _attr(t.name) + '">' + esc(t.name) + "</span>"
+    + '<span class="gitgsub">' + esc(t.subject || "") + "</span>"
+    + '<span class="gitgmeta">' + esc(t.sha || "") + "</span>"
+    + '<span class="git-tag-acts">'
+    + '<button class="ghost gita" data-git-tag-push="' + _attr(t.name) + '" data-repo="' + _attr(repo)
+    + '" aria-label="' + _attr("push the tag " + t.name + " to the remote")
+    + '" title="push this tag to origin">⇧</button>'
+    + '<button class="ghost gita" data-git-tag-del="' + _attr(t.name) + '" data-repo="' + _attr(repo)
+    + '" aria-label="' + _attr("delete the local tag " + t.name)
+    + '" title="delete this local tag (never the remote one)">⊘</button>'
+    + "</span></div>").join("");
+  const tagBar = '<div class="git-tags-bar">'
+    + '<button class="ghost gita" data-git-tag-new="1" data-repo="' + _attr(repo)
+    + '" aria-label="create a tag" title="create a tag at HEAD — lightweight, or annotated with a message">'
+    + _gitIcon("tag") + " Create tag…</button>"
+    + (tags.length ? '<span class="u-f1"></span>'
+      + '<button class="ghost gita" data-git-tag-pushall="1" data-repo="' + _attr(repo)
+      + '" aria-label="push every tag to the remote" title="push every local tag to origin">⇧ push all</button>'
+      : "")
+    + "</div>";
+  html += _gitDisclosure("tags|" + repo, "Tags", tags.length,
+    tagBar + (tagRows || '<div class="remaining">no tags yet</div>'), true);
   // 2026-12-02 (operator: "why the history is limited to a maximum? … if the user
   // wants to load more"): a page is bounded, the HISTORY is not. `more` is the
   // server's exact answer, so the button appears only when older commits exist.
@@ -2863,6 +2894,11 @@ function _gitWire(p) {
   wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo));
   // The "⋯" on a linked worktree row: fork its branch or remove the tree.
   wire("[data-git-worktree-menu]", (repo, b) => gitWorktreeMenu(b, repo, b.dataset.gitWorktreeMenu));
+  // The Tags section's lifecycle: create / push one / push all / delete a tag.
+  wire("[data-git-tag-new]", repo => gitCreateTag(repo));
+  wire("[data-git-tag-pushall]", repo => gitPushTags(repo));
+  wire("[data-git-tag-push]", (repo, b) => gitPushTags(repo, b.dataset.gitTagPush));
+  wire("[data-git-tag-del]", (repo, b) => gitDeleteTag(repo, b.dataset.gitTagDel));
   // Commit selection + review (GitLens' Review Changes).
   wire("[data-git-review]", repo => gitReviewSelection(repo));
   // GitLens' "Review Diff" — the SAME selection, read by the LLM reviewer.
@@ -3396,6 +3432,10 @@ async function gitRemoveWorktree(repo, path) {
     { okLabel: "remove" });
   if (!ok) return;
   let r = await api("POST", "/api/git/worktree", _gitBody({ action: "remove", path: path }, repo));
+  if (r && r.locked) {
+    toast("this worktree is LOCKED — unlock it before removing", "warn");
+    return;
+  }
   if (r && r.dirty) {
     const f = await uiConfirm("The worktree has uncommitted changes",
       "Removing it LOSES them.", { okLabel: "remove anyway" });
@@ -3416,18 +3456,94 @@ async function gitPruneWorktrees(repo) {
           : "no stale worktree record");
   await loadGit();
 }
-/* The "⋯" beside a LINKED worktree: fork its branch or remove the tree. `repo` is
-   the worktree's MAIN checkout (the server needs it to run `worktree remove`), and
-   the tree itself rides in `wt`. */
+/* GitLens' "Lock Worktree" / "Unlock Worktree". A locked worktree is PROTECTED:
+   `prune` and `remove` refuse it, so a stray cleanup cannot delete a tree the
+   operator (or a long-running agent) is driving. The optional reason is stored by
+   git and shown by `git worktree list`. */
+async function gitLockWorktree(repo, path) {
+  repo = repo || _gitRepo();
+  const reason = await uiAsk({ title: "Lock this worktree", placeholder: "a reason (optional)",
+    hint: "A locked worktree is protected — prune and remove refuse it, so a stray cleanup "
+      + "cannot delete a tree you are driving. The reason is stored by git." });
+  if (reason == null) return;
+  const r = await api("POST", "/api/git/worktree",
+    _gitBody({ action: "lock", path: path, reason: (reason || "").trim() }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not lock the worktree", "err"); return; }
+  toast("locked " + _short(path));
+  await loadGit();
+}
+async function gitUnlockWorktree(repo, path) {
+  repo = repo || _gitRepo();
+  const r = await api("POST", "/api/git/worktree", _gitBody({ action: "unlock", path: path }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not unlock the worktree", "err"); return; }
+  toast("unlocked " + _short(path));
+  await loadGit();
+}
+/* ── tag LIFECYCLE (GitLens' Tags view): create, push, delete. ONE door,
+   `/api/git/tag`, and every write reloads the panel so the folded list is fresh.
+   Creating a tag at HEAD asks a name, then an optional message (a message makes it
+   ANNOTATED); a move of an existing tag is a SECOND confirm, never a dead end. ── */
+async function gitCreateTag(repo, ref) {
+  repo = repo || _gitRepo();
+  const name = await uiAsk({ title: "New tag", placeholder: "v1.0.0",
+    hint: "A tag marks " + (ref || "HEAD") + " — lightweight, or annotated if you add a message." });
+  const n = (name || "").trim();
+  if (!n) return;
+  const msg = await uiAsk({ title: "Tag message", placeholder: "optional — makes it an annotated tag",
+    hint: "Leave empty for a lightweight tag; a message makes an ANNOTATED tag (git tag -a)." });
+  if (msg == null) return;   // the second step was cancelled
+  const m = (msg || "").trim();
+  const body = { action: "create", name: n, ref: ref || undefined, message: m || undefined };
+  let r = await api("POST", "/api/git/tag", _gitBody(body, repo));
+  if (r && r.exists) {
+    const ok = await uiConfirm("Move the existing tag " + n + "?",
+      "It already points at a released commit — moving it retargets the tag.",
+      { okLabel: "move it", danger: true });
+    if (!ok) return;
+    r = await api("POST", "/api/git/tag", _gitBody(Object.assign({}, body, { force: true }), repo));
+  }
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not create the tag", "err"); return; }
+  toast("created " + (r.annotated ? "annotated " : "") + "tag " + n);
+  await loadGit();
+}
+async function gitDeleteTag(repo, name) {
+  repo = repo || _gitRepo();
+  const ok = await uiConfirm("Delete the tag " + name + "?",
+    "The LOCAL tag is removed; a pushed remote tag is untouched.",
+    { okLabel: "delete", danger: true });
+  if (!ok) return;
+  const r = await api("POST", "/api/git/tag", _gitBody({ action: "delete", name: name }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not delete the tag", "err"); return; }
+  toast("deleted the tag " + name);
+  await loadGit();
+}
+async function gitPushTags(repo, name) {
+  repo = repo || _gitRepo();
+  const r = await api("POST", "/api/git/tag", _gitBody({ action: "push", name: name || undefined }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not push the tag(s)", "err"); return; }
+  toast(name ? ("pushed the tag " + name) : "pushed every tag");
+  await loadGit();
+}
+/* The "⋯" beside a LINKED worktree: lock/unlock, fork its branch or remove the tree.
+   `repo` is the worktree's MAIN checkout (the server needs it to run `worktree …`),
+   the tree itself rides in `wt`, and `locked` rides on the button (the server's own
+   `worktree list` flag) so the menu offers Unlock exactly when the tree IS locked. */
 function gitWorktreeMenu(anchor, repo, wt) {
   const r = anchor.getBoundingClientRect();
-  _openCtx(r.left, r.bottom + 4, "worktree: " + _short(wt || repo), [
+  const locked = !!(anchor.dataset && anchor.dataset.gitWorktreeLocked === "1");
+  const items = [
     { ic: "⑂", label: "Fork this worktree's branch…", act: () => {
       const g = _gitGroup(repo);
       gitForkBranch(repo, (g && g.st && g.st.branch) || undefined);
     } },
-    { ic: "⊘", label: "Remove this worktree…", act: () => gitRemoveWorktree(repo, wt || repo) },
-  ]);
+  ];
+  if (locked) {
+    items.push({ ic: "⊙", label: "Unlock this worktree", act: () => gitUnlockWorktree(repo, wt || repo) });
+  } else {
+    items.push({ ic: "⊗", label: "Lock this worktree…", act: () => gitLockWorktree(repo, wt || repo) });
+  }
+  items.push({ ic: "⊘", label: "Remove this worktree…", act: () => gitRemoveWorktree(repo, wt || repo) });
+  _openCtx(r.left, r.bottom + 4, "worktree: " + _short(wt || repo), items);
 }
 /* The SAME diff window, fed by /api/git/diff (a whole file's git change — the
    Source Control panel's reading). The journal's approve/reject pair is hidden:

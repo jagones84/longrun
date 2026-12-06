@@ -603,7 +603,12 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `git worktree-add --name B [--path P] [--base REF]` | `POST /api/git/worktree {action:add}` |
 | `git worktree-remove --path P [--force]` | `POST /api/git/worktree {action:remove}` |
 | `git worktree-prune` | `POST /api/git/worktree {action:prune}` |
+| `git worktree-lock --path P [--reason R]` | `POST /api/git/worktree {action:lock}` |
+| `git worktree-unlock --path P` | `POST /api/git/worktree {action:unlock}` |
 | `git fork [--base REF] [--name B] [--path P]` | `POST /api/git/fork` |
+| `git tag-create --name T [--ref R] [--message M] [--force]` | `POST /api/git/tag {action:create}` |
+| `git tag-delete --name T` | `POST /api/git/tag {action:delete}` |
+| `git tag-push [--name T] [--remote R]` | `POST /api/git/tag {action:push}` |
 | `worktrees` | `git.worktrees` / `repogit.worktrees_report` — the ownership table (owner/liveness/dirty/drift), no server needed |
 | `workspace show [--session SID]` | `GET /api/workspace` (the resolved folder + the global default) |
 | `workspace set PATH [--session SID]` | `POST /api/workspace {path}` (with `--session`: link to it; without: the global default) |
@@ -916,8 +921,9 @@ are aliases of the same verbs.
 | POST | `/api/git/push` | `git push` |
 | POST | `/api/git/sync` | `git sync` |
 | POST | `/api/git/branch` | `git branch-create` / `branch-delete` / `branch-rename` |
-| POST | `/api/git/worktree` | `git worktree-add` / `worktree-remove` / `worktree-prune` |
+| POST | `/api/git/worktree` | `git worktree-add` / `worktree-remove` / `worktree-prune` / `worktree-lock` / `worktree-unlock` |
 | POST | `/api/git/fork` | `git fork` |
+| POST | `/api/git/tag` | `git tag-create` / `tag-delete` / `tag-push` |
 | GET | `/api/workspace?session=` | `workspace show` |
 | POST | `/api/workspace` | `workspace set` |
 | GET | `/api/fs/list` | `fs ls` |

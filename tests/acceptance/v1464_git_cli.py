@@ -170,6 +170,45 @@ b = one(calls).get("body") or {}
 check("A16 `push` without --set-upstream sends no flag",
       "set_upstream" not in b, b)
 
+# ------------------------------- A17-A21: the lifecycle verbs (2026-12-07) ----
+o, code, calls = run(Args(action="worktree-lock", session="s1", repo="/r",
+                          path="/wt/x", reason="driving it"))
+b = one(calls).get("body") or {}
+check("A17 `worktree-lock --path --reason` POSTs {action:lock, path, reason}",
+      one(calls).get("path") == "/api/git/worktree"
+      and b == {"session": "s1", "repo": "/r", "action": "lock", "path": "/wt/x",
+                "reason": "driving it"}, b)
+
+o, code, calls = run(Args(action="worktree-unlock", session="s1", repo=None, path="/wt/x"))
+b = one(calls).get("body") or {}
+check("A18 `worktree-unlock --path` POSTs {action:unlock, path}",
+      one(calls).get("path") == "/api/git/worktree"
+      and b == {"session": "s1", "action": "unlock", "path": "/wt/x"}, b)
+
+o, code, calls = run(Args(action="tag-create", session="s1", repo=None,
+                          name="v1.0", ref="abc123", message="release", force=True))
+b = one(calls).get("body") or {}
+check("A19 `tag-create --name --ref --message --force` POSTs {action:create,…}",
+      one(calls).get("path") == "/api/git/tag"
+      and b == {"session": "s1", "action": "create", "name": "v1.0", "ref": "abc123",
+                "message": "release", "force": True}, b)
+
+o, code, calls = run(Args(action="tag-delete", session="s1", repo=None, name="v0.9"))
+b = one(calls).get("body") or {}
+check("A20 `tag-delete --name` POSTs {action:delete, name}",
+      one(calls).get("path") == "/api/git/tag"
+      and b == {"session": "s1", "action": "delete", "name": "v0.9"}, b)
+
+o, code, calls = run(Args(action="tag-push", session="s1", repo=None, name="v1.0", remote="up"))
+b = one(calls).get("body") or {}
+check("A21 `tag-push --name --remote` POSTs {action:push, name, remote}",
+      one(calls).get("path") == "/api/git/tag"
+      and b == {"session": "s1", "action": "push", "name": "v1.0", "remote": "up"}, b)
+o, code, calls = run(Args(action="tag-push", session="s1", repo=None, name=None, remote=None))
+b = one(calls).get("body") or {}
+check("A21b `tag-push` with no name pushes every tag (no name/remote keys)",
+      one(calls).get("path") == "/api/git/tag" and b == {"session": "s1", "action": "push"}, b)
+
 # ------------------------------------------------- B: the guard family ----
 for act in ("stage", "discard"):
     o, code, calls = run(Args(action=act, session="s1", repo=None, paths=[]))
@@ -194,7 +233,11 @@ WRITE_ACTS = {"stage", "discard", "commit", "amend", "switch", "fetch", "pull", 
               # 2026-12-07: the branch/worktree LIFECYCLE (the operator's "tutti i comandi
               # dai branch e worktree … eliminarli, fare fork").
               "branch-create", "branch-delete", "branch-rename",
-              "worktree-add", "worktree-remove", "worktree-prune", "fork"}
+              "worktree-add", "worktree-remove", "worktree-prune", "fork",
+              # 2026-12-07 (this round): the worktree LOCK/UNLOCK and the tag LIFECYCLE
+              # — same two doors (`/api/git/worktree`, `/api/git/tag`). Intended surface.
+              "worktree-lock", "worktree-unlock",
+              "tag-create", "tag-delete", "tag-push"}
 READ_ACTS = {"repos", "status", "diff", "log", "branches", "tags"}
 
 if "git" in choices:
@@ -209,7 +252,9 @@ if "git" in choices:
     check("C3 the flag set is complete",
           {"--session", "--repo", "--path", "--staged", "--sha", "--limit", "--message",
            "--name", "--create", "--unstage", "--set-upstream",
-           "--new-name", "--base", "--force"} <= opts, opts)
+           "--new-name", "--base", "--force",
+           # 2026-12-07 (this round): tag/worktree flags — intended surface.
+           "--ref", "--reason", "--remote"} <= opts, opts)
 
 ns = parser.parse_args(["git", "stage", "a.py", "b.py", "--session", "s1"])
 check("C4 the parser routes `git stage PATHS... [opts]` to cmd_git",
@@ -241,8 +286,10 @@ _DECLARED = {
     "api_git_branch": ("POST", "/api/git/branch"),
     "api_git_worktree": ("POST", "/api/git/worktree"),
     "api_git_fork": ("POST", "/api/git/fork"),
+    # 2026-12-07 (this round): the tag LIFECYCLE route.
+    "api_git_tag": ("POST", "/api/git/tag"),
 }
-check("D1 the twelve write routes are declared once (ADR-0006)",
+check("D1 the thirteen write routes are declared once (ADR-0006)",
       all(forge.ROUTES.get(k) == v for k, v in _DECLARED.items()),
       [k for k, v in _DECLARED.items() if forge.ROUTES.get(k) != v])
 
@@ -252,7 +299,8 @@ _served = re.findall(r'path == "(/api/git/[a-z]+)"', api_src)
 check("D2 api_v02 serves the git GET + POST routes",
       all(("/api/git/" + v) in _served for v in
           ("repos", "status", "diff", "log", "branches", "tags",
-           "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync")),
+           "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync",
+           "branch", "worktree", "fork", "tag")),
       sorted(set(_served)))
 
 # ------------------------------------------------- E: documented --------

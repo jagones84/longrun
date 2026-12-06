@@ -1382,6 +1382,17 @@ def _git_structured(verb, args, run_id):
     if verb == "fork":
         return repogit.fork(root, base=args.get("base"), branch=args.get("name"),
                             path=args.get("path"))
+    if verb == "worktree_lock":
+        return repogit.worktree_lock(root, args.get("path"), reason=args.get("reason"))
+    if verb == "worktree_unlock":
+        return repogit.worktree_unlock(root, args.get("path"))
+    if verb == "tag_create":
+        return repogit.tag_create(root, args.get("name"), ref=args.get("ref"),
+                                  message=args.get("message"), force=_b("force"))
+    if verb == "tag_delete":
+        return repogit.tag_delete(root, args.get("name"))
+    if verb == "tag_push":
+        return repogit.tag_push(root, args.get("name"))
     if verb == "review":
         raw = args.get("shas")
         shas = raw if isinstance(raw, list) else str(raw or "").split(",")

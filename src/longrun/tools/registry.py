@@ -311,11 +311,12 @@ LEGACY_SCHEMAS = {
                         "`shas` from `log`: default = deterministic findings, `mode`='ai' adds a "
                         "reviewer overview, 'orient' returns an ordered reading plan), and the "
                         "LIFECYCLE writes: `branch_create`/`branch_delete`/`branch_rename`/"
-                        "`branch_switch` and `worktree_add`/`worktree_remove`/`worktree_prune`/"
-                        "`fork` (a new branch off `base` in a new linked worktree). `repo` names "
-                        "the checkout (default: the session workspace) and is fenced to the "
+                        "`branch_switch`, `worktree_add`/`worktree_remove`/`worktree_prune`/"
+                        "`worktree_lock`/`worktree_unlock`, `tag_create`/`tag_delete`/`tag_push`, "
+                        "and `fork` (a new branch off `base` in a new linked worktree). `repo` "
+                        "names the checkout (default: the session workspace) and is fenced to the "
                         "tool's roots or a linked worktree of one. The lifecycle writes ASK for "
-                        "approval — they change refs or the working tree."),
+                        "approval — they change refs, tags or the working tree."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
@@ -323,7 +324,8 @@ LEGACY_SCHEMAS = {
                                 "branches", "tags", "worktrees", "review",
                                 "branch_create", "branch_delete", "branch_rename",
                                 "branch_switch", "worktree_add", "worktree_remove",
-                                "worktree_prune", "fork"],
+                                "worktree_prune", "worktree_lock", "worktree_unlock",
+                                "tag_create", "tag_delete", "tag_push", "fork"],
                        "default": "run"},
             "args": {"type": "string", "description": "run: the git subcommand, e.g. 'status --short'"},
             "cwd": {"type": "string", "description": "run: optional repo path (default: longrun repo)"},
@@ -345,6 +347,12 @@ LEGACY_SCHEMAS = {
             "create": {"type": "boolean",
                        "description": "branch_switch/worktree_add: create the branch when it does "
                                       "not exist (worktree_add default: create when missing)"},
+            "ref": {"type": "string",
+                    "description": "tag_create: the commit/branch/tag to tag (default HEAD)"},
+            "message": {"type": "string",
+                        "description": "tag_create: the annotation — makes it an ANNOTATED tag"},
+            "reason": {"type": "string",
+                       "description": "worktree_lock: why the tree is locked (shown by git)"},
             "staged": {"type": "boolean", "default": False,
                        "description": "diff: the index instead of the working tree"},
             "sha": {"type": "string", "description": "diff: what ONE commit changed"},
@@ -1398,6 +1406,11 @@ _SUBTOOL_FIELDS = {
         "worktree_add": ["repo", "name", "path", "create", "base"],
         "worktree_remove": ["repo", "path", "force"],
         "worktree_prune": ["repo"],
+        "worktree_lock": ["repo", "path", "reason"],
+        "worktree_unlock": ["repo", "path"],
+        "tag_create": ["repo", "name", "ref", "message", "force"],
+        "tag_delete": ["repo", "name"],
+        "tag_push": ["repo", "name"],
         "fork": ["repo", "base", "name", "path"],
     },
     "index": {
@@ -1551,6 +1564,9 @@ _SUBTOOL_REQUIRED = {
     "git.branch_rename": ["name", "new_name"], "git.branch_switch": ["name"],
     "git.worktree_add": ["name"], "git.worktree_remove": ["path"],
     "git.worktree_prune": [], "git.fork": [],
+    # 2026-12-07: the tag lifecycle + worktree lock/unlock.
+    "git.tag_create": ["name"], "git.tag_delete": ["name"], "git.tag_push": [],
+    "git.worktree_lock": ["path"], "git.worktree_unlock": ["path"],
     # The evolve write verbs act on ONE named experiment / restore point.
     "evolve.create": ["name"], "evolve.merge": ["name"],
     "evolve.diff": ["name"], "evolve.abandon": ["name"],
@@ -1744,6 +1760,17 @@ _SUBTOOL_GUIDANCE = {
         "Fork a point: a NEW branch off `base` (default HEAD) checked out in a NEW "
         "linked worktree (`name`/`path` optional) — an isolated copy, ready to edit."
     ),
+    "git.worktree_lock": (
+        "Lock a LINKED worktree (`path`): git then refuses to prune or remove it, so a "
+        "tree another tool drives survives a cleanup (`reason` is shown by git)."
+    ),
+    "git.worktree_unlock": "Unlock a LINKED worktree (`path`).",
+    "git.tag_create": (
+        "Create a tag `name` at `ref` (default HEAD); `message` makes it ANNOTATED. "
+        "Moving an existing tag is refused unless `force` (the answer says `exists`)."
+    ),
+    "git.tag_delete": "Delete a LOCAL tag `name`.",
+    "git.tag_push": "Push ONE tag (`name`) or every tag (omit `name`) to the remote.",
     # 2026-12-05: the ONE evolution controller — one actionable line per action
     # (v1008 D1). Default target = the active workspace; `self:true` = the harness.
     "evolve.status": (
@@ -2315,6 +2342,11 @@ TOOL_EFFECTS = {
     "git.worktree_add": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.worktree_remove": {"effect": "delete", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.worktree_prune": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.worktree_lock": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.worktree_unlock": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.tag_create": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.tag_delete": {"effect": "delete", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.tag_push": {"effect": "external", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.fork": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "web.search": {"effect": "read", "idempotent": True, "reads": ["network"]},
     "web.fetch": {"effect": "read", "idempotent": True, "reads": ["network"]},
@@ -2513,6 +2545,11 @@ _SUBTOOL_GATES = {
     "git.worktree_add": "creates a linked git worktree on disk",
     "git.worktree_remove": "removes a linked git worktree folder",
     "git.worktree_prune": "prunes stale worktree records",
+    "git.worktree_lock": "locks a linked git worktree (git then refuses prune/remove)",
+    "git.worktree_unlock": "unlocks a linked git worktree",
+    "git.tag_create": "creates a git tag",
+    "git.tag_delete": "deletes a git tag",
+    "git.tag_push": "pushes tag(s) to the remote",
     "git.fork": "forks a point into a new worktree",
 }
 

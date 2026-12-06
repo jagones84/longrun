@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1702 — the editor's code text is SMALLER than the UI body, and the two hosts agree.
+"""v1707 — the editor's code text is SMALLER than the UI body, and the two hosts agree.
 
 Operator, 2026-12-06: *"il Font del editor è troppo piccolo è troppo grande … rispetto
 ai font degli altri"* — the dock's CodeMirror had NO font-size of its own, so it
@@ -16,7 +16,12 @@ Locked here (all STATIC — deterministic, no browser, no network):
   D. the file tree keeps a size at or below the code's, so the tree never reads
      bigger than the text it navigates.
 
-Run: python3 tests/acceptance/v1702_editor_code_type_scale.py
+Run: python3 tests/acceptance/v1707_editor_code_type_scale.py
+
+2026-12-07: renumbered v1702 -> v1707. This pin was landed by `evo/editor-type-scale`
+(ce403d84) onto a tree that ALREADY owned `v1702`
+(`v1702_harness_text_no_second_truth.py`, 0017e54e); two files shared one number, which
+rule #11a forbids. The EARLIER owner keeps it, the intruder moves to the next free id.
 """
 import os
 import re
