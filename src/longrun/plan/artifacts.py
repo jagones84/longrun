@@ -782,6 +782,28 @@ def _artifact_negated(text):
     return False
 
 
+def _negation_override(text):
+    """True when a plain negation is FOLLOWED by an explicit output to produce.
+
+    2026-12-06 (measured, session e29b47815bf3): "do not write the deliverable"
+    used to lose to any path in the request — two SOURCE files to read were read
+    as the deliverable, so the READ-BACK demanded a file the request forbade.
+    Only a target named AFTER the negation, in the same clause and next to a
+    produce verb, keeps the deliverable ("do not write elsewhere; produce
+    out/report.md" stays True; "do not write the deliverable" stays False).
+    """
+    for phrase in _NO_ARTIFACT:
+        i = text.find(phrase)
+        while i >= 0:
+            tail = text[i + len(phrase): i + len(phrase) + 80]
+            if (not _NEGATION_DEST.search(tail)
+                    and _TARGET_PATH.search(tail)
+                    and any(v in tail for v in _PRODUCE_VERBS)):
+                return True
+            i = text.find(phrase, i + 1)
+    return False
+
+
 def names_artifact(request):
     """True when the request asks to PRODUCE a file (so writing nothing is a failure)."""
     text = " ".join(str(request or "").lower().split())
@@ -798,8 +820,12 @@ def names_artifact(request):
     if not produce and ("?" in text or any(v in text for v in _READ_VERBS)):
         return False
     # An explicit target still wins over a negation ("do not write elsewhere;
-    # produce out/report.md"), as it did before the read-question guard existed.
+    # produce out/report.md"), as it did before the read-question guard existed —
+    # but only when that target really is an OUTPUT. A path the request names to
+    # READ must not resurrect a deliverable the request itself forbade.
     if _TARGET_PATH.search(text):
+        if _artifact_negated(text) and not _negation_override(text):
+            return False
         return True
     if _artifact_negated(text):
         return False

@@ -2282,6 +2282,21 @@ def _next_open_todo(sess):
     return None
 
 
+def _next_open_line(sess):
+    """One line naming the FIRST open step, or "" when nothing is open.
+
+    2026-12-06 (measured in session e29b47815bf3): the todo.write acknowledgement
+    and both CONTINUE texts pasted `OPEN (N): …` while the same prompt already
+    carried the list in the Harness state block — a second truth, five times in
+    one turn. They now name the one step the model must act on next.
+    """
+    n = _next_open_todo(sess)
+    if not n:
+        return ""
+    return "Do this one NEXT: %s [%s] %s\n" % (
+        n.get("id"), n.get("status"), str(n.get("label") or "")[:120])
+
+
 def _independent_open_nodes(nodes):
     """Open plan steps that can run TOGETHER: no `deps`/`parent` among open steps.
 
@@ -2403,12 +2418,15 @@ def _nudge_open_todos(sess, errors=None, changed=None):
             "give the final plain-text answer now; otherwise say what still needs doing.")
 
 
-def _close_todos_text(open_n, brief):
+def _close_todos_text(open_n, next_line):
     """JAG-402's forcing text — ONE owner for both stop paths (2026-11-15).
 
     A prose answer and an explicit `finish` are the same claim ("the work is
     done"), so they must face the same rejection wording; two copies would drift
     and the model would be told two different things by the same harness.
+
+    2026-12-06: `next_line` names the FIRST open step; the FULL list already sits
+    in the Harness state block, so re-pasting it here was a second truth.
     """
     return ("STOP — your final answer was REJECTED because your TASK LIST "
             "still has %d open step(s). You MUST close every step BEFORE "
@@ -2420,7 +2438,8 @@ def _close_todos_text(open_n, brief):
             "When the list is fully closed (0 open), your next message will "
             "be accepted as the final answer. If a step genuinely needs the "
             "OPERATOR's decision, call human.ask instead of closing it on a "
-            "guess. Open now:\n%s" % (open_n, brief))
+            "guess. The full list is in your Harness state. %s"
+            % (open_n, next_line))
 
 
 def _goal_recovery_nudge(sess: dict, stale: bool = False) -> str:
@@ -7447,8 +7466,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                          "'Harness state' at the end of your message). Work ONE step at a time: "
                          "mark the current step 'doing', do the work with a tool call, then mark "
                          "it 'done' with the concrete evidence via todo.update. Never redo a step "
-                         "already marked [x]. Open now:\n%s"
-                         % (len(_open), _open_todo_brief(sess)[1]))
+                         "already marked [x]. %s"
+                         % (len(_open), _next_open_line(sess)))
                 # 2026-12-05: independent steps are the ONE case where "one at a
                 # time" is the wrong shape — push the batch-of-subagents form once.
                 _indep = _independent_open_nodes(_open)
@@ -7651,14 +7670,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # Bounded: ONE CONTINUE round with a fresh tool budget, interactive only.
             if (_empty_parks < 1 and not autonomous and not plan_only
                     and not is_aborted(sess["id"])):
-                _on, _brief = _open_todo_brief(sess)
+                _on = _open_todo_brief(sess)[0]
                 if _on:
                     _empty_parks += 1
                     _empty_streak = 0
                     work_steps = 0
-                    _inject("CONTINUE — %d task(s) are still OPEN: %s. Your last "
-                            "replies were empty, so make the NEXT tool call now."
-                            % (_on, _brief), "continue")
+                    _inject("CONTINUE — %d task(s) are still OPEN (the full list is "
+                            "in 'Harness state'). %sYour last replies were empty, so "
+                            "make the NEXT tool call now."
+                            % (_on, _next_open_line(sess)), "continue")
                     continue
             _kg_stop_reason = "empty_reply"
             on_event("chat.error", session=sess["id"],
@@ -7816,14 +7836,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             n = apply_chat_todos(sess, act, on_event, after=_after())
             _invalid_streak = 0
             msgs.append({"role": "assistant", "content": answer})
-            _on, _brief = _open_todo_brief(sess)
+            _on = _open_todo_brief(sess)[0]
             _saved = ("Task list saved (%d new step(s)) — it is YOURS to keep current. "
-                      "OPEN (%d):\n%s\nA step must describe work STILL TO DO: if you already "
+                      "%d step(s) open — the full list is in your Harness state. %s"
+                      "A step must describe work STILL TO DO: if you already "
                       "did that work in this turn, mark it 'done' NOW with the concrete evidence "
                       "— never leave finished work as an open step. Otherwise start with the "
                       "FIRST open step: mark it 'doing' before you start it, do the work, then "
                       "'done' with concrete evidence."
-                      % (n, _on, _brief))
+                      % (n, _on, _next_open_line(sess)))
             # 2026-12-05: the moment a plan is written is the moment to choose the
             # SHAPE of the work. Independent steps (no deps/parent between them) run
             # as ONE batch of subagents — the same parallel cards TRAE showed —
@@ -8571,10 +8592,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # two paths now share that budget and that one wording; a pivot
                 # turn still escapes (the operator's request outranks the plan),
                 # and the carried record below keeps the steps visible.
-                _oc, _ob = _open_todo_brief(sess)
+                _oc = _open_todo_brief(sess)[0]
                 _close_todo_rounds += 1
                 msgs.append({"role": "assistant", "content": answer})
-                _inject(_close_todos_text(_oc, _ob), "continue")
+                _inject(_close_todos_text(_oc, _next_open_line(sess)), "continue")
                 continue
             if (_last_failed_err and not _last_tool_ok and not _failed_checked
                     and _selfcheck_left > 0 and not is_aborted(sess["id"])):
@@ -8945,7 +8966,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_goal_recovery_nudge(sess, stale=bool(_kg_stale)), "continue")
                 elif _dec.get("reason") == "close_todos":
                     _inject(
-                        _close_todos_text(len(_open), _open_todo_brief(sess)[1]),
+                        _close_todos_text(len(_open), _next_open_line(sess)),
                         "continue")
                 else:
                     # v1692: the branch above fires only when steps are OPEN; this
@@ -8968,8 +8989,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                             "you are working on 'doing', and when it is REALLY finished mark it "
                             "'done' with the concrete evidence (the command you ran and its "
                             "result) via todo.update. One step at a time. NEVER redo a step "
-                            "already marked [x]. Open now:\n%s"
-                            % (len(_open), _open_todo_brief(sess)[1]), "continue")
+                            "already marked [x]. %s"
+                            % (len(_open), _next_open_line(sess)), "continue")
                 continue
             _drv, _effort = _review_for_effort(sess, message, _deliv_since, _deliv_state,
                                                _effort)
