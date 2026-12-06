@@ -105,10 +105,12 @@ check("E1 relations are MANDATORY, not optional",
       "RELATIONS ARE PART OF THE CREATION" in PROMPT
       and "INCOMPLETE result" in PROMPT
       and "You MAY set an agent's `reports_to`" not in PROMPT)
-check("E2 the five fields are named, in ONE call",
-      "ALL FIVE" in PROMPT and "`name`" in PROMPT and "`role`" in PROMPT
+# 2026-12-06 (v1688): "ALL FIVE" became "ALL SIX" — `trigger` (the when-to-call
+# line) is now a REQUIRED agent.create field. Pin updated for the new behaviour.
+check("E2 the six fields are named, in ONE call",
+      "ALL SIX" in PROMPT and "`name`" in PROMPT and "`role`" in PROMPT
       and "`prompt`" in PROMPT and "`team`" in PROMPT and "`reports_to`" in PROMPT
-      and "ONE call" in PROMPT)
+      and "`trigger`" in PROMPT and "ONE call" in PROMPT)
 check("E3 the root rule: the lead is the only agent without a manager",
       "the LEAD is the only agent without a manager" in PROMPT)
 check("E4 the old guards survive (models / cycles / scope / empty-only)",

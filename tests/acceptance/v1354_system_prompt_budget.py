@@ -48,7 +48,10 @@ def check(name, ok, detail=""):
 # the ceiling leaves headroom for growth but catches a ~1.5x bloat. Raised from
 # 45000 on 2026-12-06: the Source panel's structured `git.<verb>` tools (a86e5193)
 # add their schemas to the `tools` section. A plain session now renders ~46.3k.
-BUDGET = 48000
+# 50000 on 2026-12-06 (v1688): the `subagents` section lists every configured role
+# with its WHEN-TO-CALL line (the delegation router) — an intended, bounded (~1.2k
+# chars) addition; a plain session with the shipped roles now renders ~47.5k.
+BUDGET = 50000
 
 
 def render(sec, sess, ws):

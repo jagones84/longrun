@@ -157,6 +157,20 @@ def role_brief(role):
     return str(spec or "").strip()
 
 
+def role_trigger(role):
+    """The WHEN-TO-CALL line of a role ("" when none).
+
+    One sentence naming the scenarios a caller should delegate to this role
+    (Claude Code's `description` is the delegation router — same job here).
+    The `subagents` prompt section lists it to every potential caller; a role
+    without one falls back to the head of its brief.
+    """
+    spec = _role_spec(role)
+    if isinstance(spec, dict):
+        return str(spec.get("trigger") or "").strip()
+    return ""
+
+
 def role_tools(role):
     """The tools a role may call, or None when the role is unrestricted (I-1).
 
