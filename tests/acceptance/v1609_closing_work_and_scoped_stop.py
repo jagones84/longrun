@@ -159,8 +159,13 @@ check("A3 the answer is not empty (a turn never hands back nothing)",
       bool(_on.strip()), _on)
 
 _off, _ran_off, _rounds_off = run_turn("v1609-off", 0)
-check("A4 A/B — with the allowance OFF the tombstone comes back (the old rule)",
-      TOMBSTONE in _off, _off[:300])
+# 2026-12-06: with the allowance OFF the turn is still cut before the prose RESULT
+# (the A/B premise, pinned by A5), but the close is no longer the tombstone: a turn
+# cut right after an EXECUTED action now says what ran and offers to continue
+# (`_mid_work_close_text`, pinned by v1692) instead of quoting an action as a
+# missing answer. Only the text changed; the cost of the allowance stays visible.
+check("A4 A/B — with the allowance OFF the turn still stops before the RESULT",
+      PROSE[:20] not in _off and "still working" in _off, _off[:300])
 check("A5 A/B — and it cost fewer rounds than the rescued turn",
       _rounds_off < _rounds_on, (_rounds_off, _rounds_on))
 A.CHAT_CLOSE_ACTIONS = 3

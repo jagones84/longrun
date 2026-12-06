@@ -5137,6 +5137,29 @@ def _turn_verify_text(missing):
             "result." % miss)
 
 
+def _mid_work_close_text(tool, open_steps):
+    """The honest close of a turn the harness stopped WHILE it was working.
+
+    Measured 2026-12-06 (session `architect`): the closing rounds ran out right
+    after an executed `fs.edit`, and the chat showed "The turn ended before a
+    final answer: … sed -n '1,60p' …" — a tombstone quoting an action from several
+    rounds EARLIER, while the model was in fact mid-fix. The operator read it as
+    "it stopped abruptly and did not understand". An action that RAN is progress:
+    say what ran, what is still open, and how to resume — never quote an action as
+    if it were a missing answer.
+    """
+    what = ("the last action (%s) ran" % tool) if tool else "the last action ran"
+    try:
+        n = int(open_steps or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if n:
+        return ("⏸ Stopped while still working — %s, and %d step(s) are still open. "
+                "Ask me to continue and I will pick up from there." % (what, n))
+    return ("⏸ Stopped while still working — %s. Ask me to continue and I will "
+            "finish the job." % what)
+
+
 def _turn_verify_verdict(answer, request_text, sess):
     """The verifier's raw verdict `{"ok", "missing"}` or None (never raises).
 
@@ -8953,6 +8976,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             on_delta(ch, t)
         final_answer, think = answer, think
         break
+    # 2026-12-06: initialised OUTSIDE the closing block: the honest stop below reads
+    # it even when the block never ran (a normal prose answer).
+    _mid_work = False
+    _last_work_tool = ""
     if (not final_answer and not _hitl and not is_aborted(sess["id"])
             and not (goal_mode and _kg_stop_reason)):
         # JAG-78b: the loop ran out of tool steps without a prose answer — force
@@ -9081,6 +9108,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                       data=_ct_sub.get("data"))
                 except Exception:  # noqa: BLE001 — the card is best-effort
                     pass
+                _mid_work = True
+                _last_work_tool = _ct
                 msgs.append({"role": "assistant", "content": final_answer or ""})
                 _inject(
                     "Observation for tool %s:\n%s\n\nNow report the RESULT in plain "
@@ -9095,6 +9124,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 continue
             if ((final_answer or "").strip() and not looks_like_json_action(final_answer)
                     and not _looks_like_promise(final_answer)):
+                _mid_work = False
                 _vv = None
                 if (_verifier_ok and _turn_verify_used < _tv_max
                         and not is_aborted(sess["id"])):
@@ -9107,6 +9137,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     # is recorded as `incomplete`, never `goal_reached`.
                     _turn_verify_used += 1
                     _final_incomplete = _vv
+                    # 2026-12-06: the verifier just said the work is NOT done, so
+                    # RE-ARM the closing work allowance. Measured session
+                    # `architect`: the verifier bounced a prose answer, the model
+                    # spent its last actions on the fix, and the turn was cut in
+                    # the middle of it — the pool had been spent BEFORE the bounce.
+                    _work_left = max(_work_left, CHAT_CLOSE_ACTIONS)
                     msgs.append({"role": "assistant", "content": final_answer})
                     _inject(_turn_verify_text(_vv.get("missing")), "verifier")
                     final_answer = None
@@ -9119,6 +9155,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     on_delta(ch, t)
                 break
             msgs.append({"role": "assistant", "content": final_answer or ""})
+            _mid_work = False
             _inject(
                 "That was still an announcement/JSON, not a result. Give the "
                 "final RESULT in plain prose now.", "final")
@@ -9133,6 +9170,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # answer that itself says the work is missing.
     if _final_incomplete and not is_aborted(sess["id"]) and not goal_mode:
         _kg_stop_reason = "incomplete"
+    elif _mid_work and not is_aborted(sess["id"]) and not goal_mode and not _kg_stop_reason:
+        # The closing rounds ended right after an EXECUTED action: the turn was
+        # still working. That is a budget stop, never `goal_reached`.
+        _kg_stop_reason = "budget"
     answer = final_answer or answer
     if trace:
         # B-6: `ctx_stats["memories"]` carries the injected memory BODIES (used by
@@ -9194,6 +9235,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # call appended (the call already ran), else the synthetic "still an action" note.
     # See `_answer_from_reply` — the decision is a pure function so it is pinned by test.
     content = _answer_from_reply(answer)
+    if _mid_work and not _hitl and not is_aborted(sess["id"]):
+        # The closing rounds ended right after an executed action: the model was
+        # mid-work, not out of answers. Say what ran and how to resume.
+        try:
+            _g_open = taskgraph.load(sess["id"]) or {}
+            _n_open = len([n for n in taskgraph.plan_nodes(_g_open)
+                           if n.get("status") in taskgraph.OPEN_STATUSES])
+        except Exception:  # noqa: BLE001 — the count must never break a close
+            _n_open = 0
+        content = _mid_work_close_text(_last_work_tool, _n_open)
     if _hitl:
         # EV-39: the turn asked the operator (human.ask). The visible reply is the
         # QUESTION — the model's own prose was written before the human answered,
