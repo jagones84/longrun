@@ -99,14 +99,50 @@ RULES = (
 
 MAX_EVIDENCE = 160
 
+#: Tools whose `result` is INPUT ECHO, not an effect: the file content a read
+#: returned, the document a grep matched, the very arguments a write echoes back.
+#: Their hazard lives in the ARGUMENTS (which path, which bytes reach where),
+#: never in the payload: a call that merely SPELLS `DROP TABLE`, `.env` or
+#: `production` is reading or writing ABOUT a hazard, not performing one.
+#:
+#: Measured 2026-12-06 on this repo: 24 of 200 `src/longrun/**` files fired a
+#: hazard notice on a PLAIN READ of them (a read of `harness/hazard_notice.py`
+#: fired FIVE at once, and a `fs.write` that spelled a rule's own text fired one
+#: too). An alarm that fires on what you read teaches the model to ignore the
+#: alarm — the exact opposite of the effect the note is for. The path itself
+#: still fires (a read of `.env` is `credentials-in-reach`), and the taint
+#: tracking in `harness/effect_state.py` is what stops that secret from LEAVING.
+ECHO_OUTPUT_TOOLS = frozenset({
+    "fs.read", "fs.write", "fs.edit", "grep.search", "glob.list",
+    "sessions.read", "sessions.list", "skills.read", "skills.search",
+    "self.tools", "memory.recall", "memory.core",
+})
+
+#: Arguments that carry PAYLOAD rather than INTENT: the bytes being written. A
+#: write's danger is WHERE it writes, not the words inside the document — and
+#: judging those words made a `fs.write` of a note ABOUT `DROP TABLE` read as a
+#: destructive act. The path stays in the surface, so a write to a protected
+#: target still fires, and a COMMAND's own text is never filtered.
+PAYLOAD_ARGS = frozenset({"content", "replace", "search", "replacement",
+                          "text", "message", "code", "body", "patch"})
+
 
 def _text(tool, args, result):
-    """The searchable surface: the tool name, the arguments, the output."""
+    """The searchable surface: the tool name, the arguments, and the EFFECT.
+
+    The output is scanned only when the call PRODUCED it (a command's stdout, an
+    error). An echo tool's output is the document it read or wrote, so it is left
+    out — see `ECHO_OUTPUT_TOOLS`.
+    """
+    echo = str(tool or "") in ECHO_OUTPUT_TOOLS
     if isinstance(args, dict):
-        arg_text = " ".join("%s=%s" % (k, v) for k, v in list(args.items())[:20])
+        arg_text = " ".join(
+            "%s=%s" % (k, v) for k, v in list(args.items())[:20]
+            if not (echo and k in PAYLOAD_ARGS))
     else:
         arg_text = str(args or "")
-    return "%s\n%s\n%s" % (tool or "", arg_text, str(result or "")[:20000])
+    effect = "" if echo else str(result or "")[:20000]
+    return "%s\n%s\n%s" % (tool or "", arg_text, effect)
 
 
 def _excerpt(text, match, pad=40):
