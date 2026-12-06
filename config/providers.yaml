@@ -73,6 +73,75 @@ providers:
       #   cohere/rerank-4-fast      $0.00200000  (per search unit)
       #   cohere/rerank-4-pro       $0.00250000  (per search unit)
       # The one in use is chosen in config/rerank.yaml (Settings ▸ Models).
+      # ---- PROMO CATALOGUE (2026-12-06) --------------------------------------
+      # Models OpenRouter serves BELOW list price on at least one upstream. The
+      # list came from a live sweep of all 464 catalogue entries against
+      # `/api/v1/models/<slug>/endpoints`, reading `pricing.discount` together
+      # with the discounted `pricing.prompt`/`pricing.completion` — so the
+      # comment says the discount and the upstream, and the numbers beside it
+      # are the price actually charged. Excluded: `:batch` variants (no
+      # interactive turn) and `scaledown/*` (extractors, not chat).
+      #
+      # A promo EXPIRES: re-run the sweep instead of trusting this block, and
+      # drop a row whose discount reached 0. The ids already declared above
+      # (glm-5.3-flashx, glm-5.3-flash, deepseek-v4.1-flash,
+      # deepseek-v4-flash-0731, deepseek-v4-pro-0813) are NOT repeated.
+      # --- discount 90-65% ---
+      # 90% Upstage       $0.010 in / $0.040 out per M
+      - {id: "upstage/solar-mini-4-5", context_length: 524288}
+      # 86% Baidu         $0.189 in / $0.594 out
+      - {id: "z-ai/glm-5.2", context_length: 1048576}
+      # 85% Baidu         $0.250 in / $0.500 out
+      - {id: "deepseek/deepseek-v4-pro", context_length: 1048576}
+      # 80% Baidu         $0.028 in / $0.056 out
+      - {id: "deepseek/deepseek-v4-flash", context_length: 1048576}
+      # 75% StreamLake    $0.075 in / $0.300 out
+      - {id: "deepseek/deepseek-v4.1-flash-1017", context_length: 1048576}
+      # 70% Upstage       $0.090 in / $0.360 out
+      - {id: "upstage/solar-pro-4-contributor", context_length: 524288}
+      # 65% Ant Digital   $0.021 in / $0.063 out — cheapest chat model listed
+      - {id: "inclusionai/ling-3.0-flash", context_length: 262144}
+      # --- discount 51-25% ---
+      # 51% DeepInfra     $0.173 in / $0.517 out
+      - {id: "deepseek/deepseek-v4-flash-vision-exp", context_length: 1048576}
+      # 50% Featherless   $0.250 in / $0.500 out
+      - {id: "xiaomi/mimo-v2.6-flash-mopd", context_length: 1048576}
+      # 50% Upstage       $0.150 in / $0.600 out
+      - {id: "upstage/solar-pro4", context_length: 524288}
+      # 50% Tencent       $0.417 in / $1.251 out
+      - {id: "tencent/hy4", context_length: 1048576}
+      # 50% SambaNova     $0.150 in / $0.600 out
+      - {id: "minimax/minimax-m3.1-flash", context_length: 1048576}
+      # 50% Google AI Studio $0.375 in / $1.875 out
+      - {id: "google/gemini-3.8-flash", context_length: 1048576}
+      # 50% Google        $0.375 in / $1.875 out
+      - {id: "google/gemini-3.7-flash", context_length: 1048576}
+      # 40% StreamLake    $0.600 in / $1.920 out
+      - {id: "z-ai/glm-5", context_length: 204800}
+      # 40% Chutes        $0.072 in / $0.222 out
+      - {id: "google/gemma-4-31b-it", context_length: 262144}
+      # 36% Baidu         $0.899 in / $2.825 out
+      - {id: "z-ai/glm-5.1", context_length: 204800}
+      # 30% Chutes        $0.595 in / $1.855 out
+      - {id: "amazon/ergo-1.0", context_length: 1048576}
+      # 25% DeepInfra     $0.150 in / $1.875 out
+      - {id: "radixark/daisyrose-27b", context_length: 262144}
+      # 25% NextBit       $0.068 in / $0.225 out
+      - {id: "google/gemma-4-26b-a4b-it", context_length: 262144}
+      # --- discount 24-5% ---
+      # 24% Io Net        $0.018 in / $0.023 out
+      - {id: "mistralai/mistral-nemo", context_length: 131072}
+      # 10% DeepInfra     $0.387 in / $0.783 out
+      - {id: "xiaomi/mimo-v2.6-pro", context_length: 1048576}
+      # 10% Nex AGI       $1.800 in / $9.000 out
+      - {id: "moonshotai/kimi-k3.1-pro", context_length: 1048576}
+      # 10% StreamLake    $0.257 in / $1.029 out
+      - {id: "deepseek/deepseek-chat", context_length: 163840}
+      # 5% DeepInfra      $0.285 in / $0.950 out
+      - {id: "thinkingmachines/inkling-2-small", context_length: 1048576}
+      # 5% Alibaba        $1.425 in / $4.275 out
+      - {id: "qwen/qwen4-max", context_length: 1000000}
+      # ---- RERANKERS (retrieval second stage — NOT chat models) --------------
       - {id: "voyageai/rerank-2.5-lite", rerank: true}
       - {id: "cohere/rerank-5-fast", rerank: true}
       - {id: "voyageai/rerank-2.5", rerank: true}
