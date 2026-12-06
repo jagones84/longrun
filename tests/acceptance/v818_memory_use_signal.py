@@ -20,6 +20,33 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string.
+    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
+    the wrapping tags keep the pre-split textual shape for parsers and
+    grep anchors alike."""
+    import io as _io
+    _parts = []
+    for _rel, _wrap in (("webui/index.html", None),
+                        ("webui/assets/app.css", "style"),
+                        ("webui/assets/app.js", "script")):
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
 TMP = tempfile.mkdtemp(prefix="sf-v818-")
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(TMP, "cfg")
 os.environ["LONGRUN_DATA_DIR"] = os.path.join(TMP, "data")
@@ -75,7 +102,7 @@ http = open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"), encoding
 check("D1 the panel data carries memory_use", '"memory_use": mem_use' in http)
 ag = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
 check("D2 the turn publishes memory.use", 'publish("memory.use"' in ag)
-ui = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+ui = _read_spa(REPO)
 check("D3 the Context panel shows the used/injected chip", "_ctxMemUse" in ui)
 
 print("---")

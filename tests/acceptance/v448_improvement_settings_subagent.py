@@ -22,6 +22,33 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string.
+    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
+    the wrapping tags keep the pre-split textual shape for parsers and
+    grep anchors alike."""
+    import io as _io
+    _parts = []
+    for _rel, _wrap in (("webui/index.html", None),
+                        ("webui/assets/app.css", "style"),
+                        ("webui/assets/app.js", "script")):
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
 TMP = tempfile.mkdtemp(prefix="sf-v448-")
 for k, v in {
     "LONGRUN_CONFIG_DIR": os.path.join(TMP, "cfg"),
@@ -96,7 +123,7 @@ check("C4 agent_run_v2 walks the candidate chain on failure",
 # ---- D) WebUI: subagent model is settable in Settings > Subagents ----------
 # v505: the picker was duplicated in Models and Subagents. Subagents is now the
 # single owner (one source of truth for roles.subagent).
-idx = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+idx = _read_spa(REPO)
 check("D1 Settings > Subagents has a subagent model picker",
       'id="subModel"' in idx and 'data-cat="subagents"' in idx)
 check("D2 the subagent picker is listed in the settings nav",
