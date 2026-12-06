@@ -548,7 +548,13 @@ loop_detection:
 # request body (the pre-2026-12-02 text-only path).
 llm:
   native_tools: true
-  native_tools_max: 40
+  # 2026-12-06 (operator: "c'è il discovery dei Tools... gli butti i tools dentro
+  # meno che non siano proprio i supereroi principali"): the request carries the
+  # 23 CORE schemas (_NATIVE_PRIORITY in tools/registry.py) — fs/shell/python/
+  # search/web/memory/skills/sessions/job/agent/human.ask. Everything else stays
+  # ENABLED and reachable on the discovery path (`self.tools {query}` names it,
+  # the JSON envelope calls it); only the per-request schema bulk is capped.
+  native_tools_max: 23
 
 # ---- tool registry -----------------------------------------------------------
 tools:
