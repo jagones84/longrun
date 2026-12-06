@@ -571,7 +571,7 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
                     })() };
-const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 12, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
 /* One page of history. The server clamps a page to `repogit.MAX_LOG` (60) and
    answers `more`; the panel draws this many rows, then offers the next page. */
 const _GIT_PAGE = 40;
@@ -2123,6 +2123,53 @@ function _gitLanes(commits, maxLanes) {
   const width = Math.max(1, Math.min(maxLanes, seen + 1));
   return { rows: rows, width: width };
 }
+/* 2026-12-07 (operator: *"deve essere identico"* — his Longrun panel next to GitLens'
+   Commit Graph): GitLens' row is TWO lines — an avatar (or, for a merge, a merge
+   glyph) beside the subject, then chips · short sha · author · relative time. These
+   three helpers are the missing pieces; the geometry stays the constant's job. */
+function _gitAgo(iso) {
+  const t = Date.parse(iso || "");
+  if (!isFinite(t)) return "";
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return "now";
+  if (s < 3600) return Math.round(s / 60) + "m";
+  if (s < 86400) return Math.round(s / 3600) + "h";
+  if (s < 2592000) return Math.round(s / 86400) + "d";
+  return Math.round(s / 2592000) + "mo";
+}
+function _gitMergeGlyph() {
+  return '<span class="gitgav gitgavm" title="merge commit" aria-hidden="true">'
+    + '<svg viewBox="0 0 16 16" width="12" height="12">'
+    + '<circle cx="4" cy="12" r="2.3" fill="none" stroke="currentColor" stroke-width="1.4"/>'
+    + '<circle cx="12" cy="4" r="2.3" fill="none" stroke="currentColor" stroke-width="1.4"/>'
+    + '<path d="M5.7 10.3 10.3 5.7" stroke="currentColor" stroke-width="1.4" fill="none"/></svg></span>';
+}
+/* GitLens groups the graph by DAY with a sticky label ("Today", "Yesterday", the
+   date). The header is its own row and must not cut the rails: it repaints the
+   columns the NEXT row carries, top to bottom. */
+function _gitDayLabel(iso) {
+  const t = Date.parse(iso || "");
+  if (!isFinite(t)) return "";
+  const d = new Date(t), n = new Date();
+  const same = (a, b) => a.getFullYear() === b.getFullYear()
+    && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (same(d, n)) return "Today";
+  if (same(d, new Date(n.getTime() - 86400000))) return "Yesterday";
+  try { return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); } catch (e) { return String(iso).slice(0, 10); }
+}
+function _gitGraphDayRow(label, row, width) {
+  const h = 22, col = j => Math.min(j, _GIT_COLORS - 1);
+  const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+  const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
+  const seen = {}, lanes2 = (row.up || []).concat([row.lane]).filter(j => seen[j] ? false : (seen[j] = 1));
+  let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
+  lanes2.forEach(j => {
+    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
+  });
+  svg += "</svg>";
+  return '<div class="gitgday" aria-hidden="true"><span class="gitgchev"></span>' + svg
+    + '<span class="gitgdayt">' + esc(label) + "</span></div>";
+}
 function _gitGraphRow(row, width, repo) {
   const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const col = j => Math.min(j, _GIT_COLORS - 1);
@@ -2201,18 +2248,27 @@ function _gitGraphRow(row, width, repo) {
     ? '<span class="gitgrefs" title="' + _attr(refList.map(r => String(r).replace(/^HEAD -> /, "")).join(" · "))
       + '">' + refList.join("") + "</span>"
     : "";
-  return '<div class="gitgrow' + (sel ? " sel" : "") + (msel ? " msel" : "")
+  return '<div class="gitgrow gitg2' + (sel ? " sel" : "") + (msel ? " msel" : "")
     + (isMerge ? " gitgmerge" : "") + '" data-sha="'
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" aria-selected="' + (msel ? "true" : "false")
     + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "") + (msel ? " · selected for review" : "")) + '">'
     + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + svg
-    + '<span class="gitgsub">' + esc(c.subject || "") + "</span>"
+    // GitLens' anatomy, two lines: [avatar | merge glyph] subject / chips · sha author time.
+    + '<span class="gitgb">'
+    + '<span class="gitgl1">'
+    + (isMerge ? _gitMergeGlyph() : '<span class="gitgav" title="' + _attr(c.author || "") + '">'
+        + esc(_gitInitials(c.author)) + "</span>")
+    + '<span class="gitgsub">' + esc(c.subject || "") + "</span></span>"
+    + '<span class="gitgl2">' + refs
     + (isHead ? '<span class="githead" title="HEAD — the commit this checkout is on">HEAD</span>' : "")
-    + refs
+    + '<span class="u-f1"></span>'
+    + '<span class="gitgmeta">' + esc(String(c.short || "").slice(0, 8))
+    + '<span class="gitgau">' + esc(c.author || "") + "</span>"
+    + '<span class="gitgtime" title="' + _attr(_gitAbs(c.date) || "") + '">' + esc(_gitAgo(c.date)) + "</span>"
+    + "</span></span></span>"
     + (msel ? '<span class="gitgselmark" aria-hidden="true">✓</span>' : "")
-    + '<span class="gitgmeta">' + esc(c.short || "") + " · " + esc(String(c.date || "").slice(5, 10))
-    + "</span></div>";
+    + "</div>";
 }
 /* The commits the remote does not have and the ones it has that we do not — the
    VS Code "incoming / outgoing" section. The count alone told the operator
@@ -2361,7 +2417,10 @@ function _gitGraphHtml(g) {
     + '<span class="hint-touch">tap a commit to review it — tap several for a range</span>'
     + "</span></div>";
   let html = bar + '<div class="git-graph">';
+  let day = "";
   lanes.rows.forEach(row => {
+    const d = _gitDayLabel(row.c.date);
+    if (d && d !== day) { day = d; html += _gitGraphDayRow(d, row, lanes.width); }
     (wcByHead[String(row.c.short || row.c.sha || "").slice(0, 7)] || []).forEach(wc => {
       html += _gitGraphWcRow(wc, row, lanes.width);
     });

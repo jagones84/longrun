@@ -111,8 +111,11 @@ check("C3 the meta column never shrinks on a wide panel either",
 # ---- D. the row geometry is untouched --------------------------------------
 check("D1 a graph row still keeps no vertical padding (the lane reaches both edges)",
       ".gitsc .git-graph > .gitgrow { padding-top: 0; padding-bottom: 0; }" in UI)
-check("D2 the row height constant is still 26 (lane continuity depends on it)",
-      "const _GIT_ROW_H = 26" in UI)
+# 2026-12-07: the row is now TWO lines (GitLens anatomy: avatar+subject /
+# chips·sha·author·time), so the constant is 44 by INTENT. Lane continuity still
+# holds because every row and its SVG draw from this ONE constant.
+check("D2 the row height constant is the ONE geometry authority (two-line row)",
+      "const _GIT_ROW_H = 44" in UI)
 _row = block(".gitsc .gitgrow")
 check("D3 no fix raised the row height",
       "height:" not in _row and "min-height:" not in _row, _row.strip()[:80])
@@ -122,9 +125,10 @@ _sub = block(".gitsc .gitgsub")
 check("E1 the subject stays elastic and ellipsized (it is the least critical label)",
       "flex: 1" in _sub and "min-width: 0" in _sub and "text-overflow: ellipsis" in _sub,
       _sub.strip()[:100])
-check("E2 the markup still emits the chips AFTER the subject (the flex order the fix "
-      "relies on)",
-      bool(re.search(r'class="gitgsub".*?\+\s*refs', UI, re.S)))
+# 2026-12-07: the chips moved to the SECOND line (GitLens), so they follow the
+# two-line block instead of the subject; they are still emitted by the same row.
+check("E2 the markup still emits the chips in the row (now on the meta line)",
+      bool(re.search(r'class="gitgsub".*?class="gitgl2">\' \+ refs', UI, re.S)))
 
 failed = [i for i, ok in enumerate(results) if not ok]
 print("\nv1534: %d/%d PASS" % (len(results) - len(failed), len(results)))

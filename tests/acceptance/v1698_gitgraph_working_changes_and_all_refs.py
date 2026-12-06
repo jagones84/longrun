@@ -193,8 +193,21 @@ check("ui: the checkout's own commit carries a HEAD chip (never only the branch)
       and 'class="githead"' in _row)
 check("css: the merge ring, the indent and the HEAD chip are styled",
       ".gitsc .gitg .gdm { fill: none; stroke-width: 2; }" in UI
-      and ".gitsc .gitgrow.gitgmerge .gitgsub { padding-left: 10px; }" in UI
+      and ".gitsc .gitgrow.gitgmerge .gitgb { padding-left: 10px; }" in UI
       and ".gitsc .githead {" in UI)
+# 2026-12-07 (operator: *"deve essere identico"*): GitLens' two-line row and its
+# day grouping — avatar (or merge glyph) beside the subject; chips · sha · author ·
+# relative time below; a "Today"/"Yesterday"/date header that does not cut the rails.
+check("ui: the row is TWO lines (avatar/merge glyph + subject / chips + sha + author + time)",
+      '<span class="gitgb">' in _row and '<span class="gitgl1">' in _row
+      and '<span class="gitgl2">' in _row and "gitgav" in _row
+      and '_gitMergeGlyph()' in _row and "_gitAgo(c.date)" in _row)
+check("ui: the graph is grouped by DAY, the header repainting the rails",
+      "function _gitDayLabel(iso)" in UI and "function _gitGraphDayRow(label, row, width)" in UI
+      and "if (d && d !== day) { day = d; html += _gitGraphDayRow(d, row, lanes.width); }" in UI)
+check("css: the two-line anatomy is laid out (block, lines, avatar, day header)",
+      ".gitsc .gitgb { display: flex; flex-direction: column;" in UI
+      and ".gitsc .gitgav {" in UI and ".gitsc .gitgday {" in UI)
 
 # --- 4. the row builder, EXECUTED (geometry + labels) -------------------------
 if shutil.which("node"):
@@ -210,7 +223,7 @@ function grab(name) {
     else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
   }
 }
-const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 12, _GIT_COLORS = 6;
 const esc = s => String(s), _attr = s => String(s);
 eval(grab("_gitGraphWcRow"));
 const tip = { lane: 2, up: [0, 1] };

@@ -328,7 +328,7 @@ function grab(name) {
     else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
   }
 }
-const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 12, _GIT_COLORS = 6;
 const GIT_STATE = { sha: null };
 function esc(s) { return String(s == null ? "" : s); }
 function _attr(s) { return esc(s); }
@@ -339,6 +339,14 @@ GIT_STATE.msel = GIT_STATE.msel || [];
 function _gitMsel() { return GIT_STATE.msel; }
 function _gitMselHas() { return false; }
 function _gitRepo() { return "/r"; }
+// 2026-12-07 (GitLens parity): _gitGraphRow now paints a two-line row with an
+// avatar / merge glyph and a relative time. The probe tests LANES, not that
+// decoration, so the helpers are stubbed — without them eval throws a
+// ReferenceError and all six lane checks go red.
+function _gitInitials(n) { return "AA"; }
+function _gitMergeGlyph() { return ""; }
+function _gitAgo() { return ""; }
+function _gitAbs() { return ""; }
 eval(grab("_gitHue"));
 eval(grab("_gitRefName"));
 eval(grab("_gitRefBranch"));
@@ -389,9 +397,9 @@ console.log(JSON.stringify(out));
           str(L.get("nested", {}).get("rows", [])[-1:]))
     _svg = L.get("svg", "")
     check("lanes: the row paints the first parent down and the merge curve to its column",
-          'class="gl gl-0" x1="8" y1="13" x2="8" y2="26"' in _svg
-          and 'class="gl gl-1" d="M8 13' in _svg
-          and 'class="gd gd-0"' in _svg, _svg[:220])
+          'class="gl gl-0" x1="8" y1="22" x2="8" y2="44"' in _svg
+          and 'class="gl gl-1" d="M8 22' in _svg
+          and 'class="gdm gl-0 gd-0"' in _svg, _svg[:220])
 else:
     print("SKIP lanes: node is not installed (the JS check cannot run here)")
 

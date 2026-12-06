@@ -164,7 +164,8 @@ check("D3 the elision rule exists and keeps the id on one line",
       "text-overflow: ellipsis" in block("#inspector #graphHead .gh-run"))
 
 # ---- E. Nothing here changed the geometry the graph depends on ----------
-check("E1 the row height constant is still 26", "const _GIT_ROW_H = 26" in UI)
+# 2026-12-07: two-line GitLens row -> 44 by intent; geometry still centralised.
+check("E1 the row height constant is the ONE geometry authority", "const _GIT_ROW_H = 44" in UI)
 check("E2 a graph row still keeps no vertical padding (lane continuity)",
       ".gitsc .git-graph > .gitgrow { padding-top: 0; padding-bottom: 0; }" in UI)
 check("E3 the lane SVG still never shrinks", "flex: 0 0 auto" in block(".gitsc .gitg"))

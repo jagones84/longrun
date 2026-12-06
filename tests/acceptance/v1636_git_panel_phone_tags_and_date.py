@@ -136,7 +136,7 @@ check("C8 the when line reads as a fact, not as an uppercase list header",
       "text-transform: none" in _cw and "white-space: normal" in _cw, _cw.strip()[:100])
 
 # ---- D. nothing here changed the geometry v1331/v1534 depend on -----------
-check("D1 the row height constant is still 26", "const _GIT_ROW_H = 26" in UI)
+check("D1 the row height constant is the ONE geometry authority", "const _GIT_ROW_H = 44" in UI)
 check("D2 a graph row still keeps no vertical padding",
       ".gitsc .git-graph > .gitgrow { padding-top: 0; padding-bottom: 0; }" in UI)
 check("D3 the lane SVG still never shrinks", "flex: 0 0 auto" in block(".gitsc .gitg"))

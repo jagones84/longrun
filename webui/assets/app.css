@@ -3018,8 +3018,24 @@
   .gitsc .git-graph > .gitgrow { padding-top: 0; padding-bottom: 0; }
   .gitsc .gitgsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     flex: 1; min-width: 0; }
-  .gitsc .gitgmeta { color: var(--muted); font-size: 11px; white-space: nowrap;
-    flex: 0 0 auto; }
+  .gitsc .gitgmeta { color: var(--muted); font-size: 10px; white-space: nowrap;
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--mono); }
+  /* 2026-12-07 (operator: *"deve essere identico"*): GitLens' two-line row —
+     [avatar | merge glyph] subject, then chips · sha · author · relative time. */
+  .gitsc .gitgb { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+  .gitsc .gitgl1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .gitsc .gitgl2 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .gitsc .gitgav { flex: 0 0 auto; width: 16px; height: 16px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 700 8px/1 var(--mono); color: var(--muted); background: var(--hover);
+    border: 1px solid var(--line-2); }
+  .gitsc .gitgavm { background: none; border-color: transparent; }
+  .gitsc .gitgau { color: var(--muted); font-family: inherit; }
+  .gitsc .gitgtime { color: var(--dim); }
+  .gitsc .gitgday { display: flex; align-items: center; gap: 8px; height: 22px;
+    padding: 0 4px; color: var(--muted); font-size: 10px; font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase; }
   /* 2026-12-05 (operator, phone screenshot: *"i rami sono tagliati quelli afferenti
      ai merge in versione mobile"*): the lane SVG is a FLEX ITEM, so without
      `flex: 0 0 auto` the row squeezed it below its own `width` attribute and the
@@ -3038,7 +3054,7 @@
      lighter), its message is indented, and the checkout's own commit carries a grey
      `HEAD` chip. A plain commit keeps the solid dot. */
   .gitsc .gitg .gdm { fill: none; stroke-width: 2; }
-  .gitsc .gitgrow.gitgmerge .gitgsub { padding-left: 10px; }
+  .gitsc .gitgrow.gitgmerge .gitgb { padding-left: 10px; }
   .gitsc .githead { flex: 0 0 auto; font-size: 9px; font-weight: 700; letter-spacing: .04em;
     padding: 0 5px; border-radius: 4px; color: var(--muted); border: 1px solid var(--line-2); }
   /* 2026-11-29: a long ref (e.g. `origin/Experimental-Refactor`) wrapped onto a second
