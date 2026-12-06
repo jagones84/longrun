@@ -222,6 +222,10 @@ check("css: the identicon is a round avatar and a graph row is exactly the lane 
       and ".gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }" in UI)
 check("ui: the day header repaints every lane the next row touches (no broken lines)",
       "row.down || [], row.curves || []," in UI and "row.incoming || []).filter" in UI)
+# 2026-12-07 (operator: *"ce un alieno staccato che non si vede che cosa"* — the refs
+# container tooltip joined the CHIP HTML, so hovering printed `<span class=…>` as text).
+check("ui: the refs tooltip names the refs, never the chip markup",
+      "_attr(refNames.join(\" · \"))" in _row and "refList.map" not in _row)
 check("ui: the graph is grouped by DAY, the header repainting the rails",
       "function _gitDayLabel(iso)" in UI and "function _gitGraphDayRow(label, row, width)" in UI
       and "if (d && d !== day) { day = d; html += _gitGraphDayRow(d, row, lanes.width); }" in UI)

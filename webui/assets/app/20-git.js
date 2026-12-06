@@ -2264,24 +2264,25 @@ function _gitGraphRow(row, width, repo) {
   const isHead = (c.refs || []).some(r => /^HEAD( ->|$)/.test(String(r)));
   const sel = GIT_STATE.sha === c.sha;
   const msel = _gitMselHas(c.sha);
-  const refList = (c.refs || []).slice(0, 2)
-    .map(r => {
-      const name = String(r).replace(/^HEAD -> /, "");
-      const tag = /^tag: /.test(name);
-      // A branch label sits on ITS commit, so it takes the colour of that row's lane —
-      // the same rule as the dot. A label in another hue next to its own line was the
-      // second half of the "uniform" complaint (2026-12-02 and 2026-12-04).
-      // 2026-12-05: a chip may now shrink on a phone, so the FULL ref must stay
-      // reachable — the long-press tooltip is where the rest of the name lives.
-      return '<span class="gitref' + (tag ? "" : " brc br-" + col(row.lane))
-        + '" title="' + _attr(name) + '">' + esc(name) + "</span>";
-    });
+  // 2026-12-07: the plain ref NAMES, computed once. The container tooltip must show
+  // NAMES — before it joined the chip HTML, so hovering printed `<span class=…>` as
+  // text (the operator's *"non si vede che cosa"*).
+  const refNames = (c.refs || []).slice(0, 2).map(r => String(r).replace(/^HEAD -> /, ""));
+  const refList = refNames.map(name => {
+    const tag = /^tag: /.test(name);
+    // A branch label sits on ITS commit, so it takes the colour of that row's lane —
+    // the same rule as the dot. A label in another hue next to its own line was the
+    // second half of the "uniform" complaint (2026-12-02 and 2026-12-04).
+    // 2026-12-05: a chip may now shrink on a phone, so the FULL ref must stay
+    // reachable — the long-press tooltip is where the rest of the name lives.
+    return '<span class="gitref' + (tag ? "" : " brc br-" + col(row.lane))
+      + '" title="' + _attr(name) + '">' + esc(name) + "</span>";
+  });
   // 2026-12-05 (operator, phone screenshot): two chips + a subject do not fit on
   // 390 px. The refs get ONE container so the phone can keep a single chip (the
   // subject stays readable) while the whole list stays in the container's tooltip.
   const refs = refList.length
-    ? '<span class="gitgrefs" title="' + _attr(refList.map(r => String(r).replace(/^HEAD -> /, "")).join(" · "))
-      + '">' + refList.join("") + "</span>"
+    ? '<span class="gitgrefs" title="' + _attr(refNames.join(" · ")) + '">' + refList.join("") + "</span>"
     : "";
   return '<div class="gitgrow gitg2' + (sel ? " sel" : "") + (msel ? " msel" : "")
     + (isMerge ? " gitgmerge" : "") + (isHead ? " githeadrow" : "") + '" data-sha="'
