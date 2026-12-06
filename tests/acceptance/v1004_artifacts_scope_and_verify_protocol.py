@@ -157,8 +157,13 @@ check("A7 a kind filter applies inside the union",
 # --- B: the page's one question, two answers ---------------------------------
 load = ui[ui.find("async function loadArtifacts()"):][:3200]
 check("B1 the page asks two folder questions and no third",
-      'new URLSearchParams({ limit: "500", scope: "sessions" })' in load
-      and 'new URLSearchParams({ limit: "500", scope: "workspace", workspace: _art.ws })' in load
+      # 2026-12-07: the hardcoded `limit: "500"` was removed (operator: "niente
+      # hardcoding, settabile dalla webui"). The cap is `limits.artifacts_list_limit`,
+      # enforced server-side in `tools/edits.py::_artifact_limit`, so the page sends
+      # only the scope and names the cap it gets back.
+      'new URLSearchParams({ scope: "sessions" })' in load
+      and 'new URLSearchParams({ scope: "workspace", workspace: _art.ws })' in load
+      and 'limit: "500"' not in load
       and 'qs.set("session"' not in load and "scope: \"journal\"" not in load)
 check("B2 the control's options come from the sessions panel, never from the rows",
       # 2026-11-18: the labels now name FOLDERS ("This session's folder" / "All

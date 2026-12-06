@@ -6184,6 +6184,10 @@ def artifacts_list(qs=None) -> dict:
         come from the session store — never from the client — and each one must
         still pass the same allowed-roots check as the file tree.
     The workspace is sandboxed by the same allowed roots as the file tree.
+
+    `limit` is the CONFIG cap (`limits.artifacts_list_limit`) read inside
+    `tools/edits.py` — the endpoint passes the client's request through and the
+    module bounds it, so the page no longer carries a hardcoded 500.
     """
     from longrun.tools import edits as edits_mod
     q = qs or {}
@@ -6196,7 +6200,7 @@ def artifacts_list(qs=None) -> dict:
         if not p:
             return {"error": "workspace outside allowed roots", "scope": "workspace"}
         return edits_mod.workspace_artifacts(
-            p, limit=_int(q.get("limit", 500), 500),
+            p, limit=q.get("limit"),
             kind=q.get("kind") or None, query=q.get("q") or None)
     if scope == "sessions":
         from longrun.memory import stores as stores_mod
@@ -6211,9 +6215,9 @@ def artifacts_list(qs=None) -> dict:
         except Exception:  # noqa: BLE001 — an unreadable session store lists nothing
             roots = []
         return edits_mod.workspaces_artifacts(
-            roots, limit=_int(q.get("limit", 500), 500),
+            roots, limit=q.get("limit"),
             kind=q.get("kind") or None, query=q.get("q") or None)
-    return edits_mod.artifacts(limit=_int(q.get("limit", 500), 500),
+    return edits_mod.artifacts(limit=q.get("limit"),
                                session=q.get("session") or None,
                                kind=q.get("kind") or None,
                                query=q.get("q") or None)

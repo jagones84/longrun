@@ -702,7 +702,7 @@ const ART_KIND_LABEL = { html: "HTML", slides: "PPT", document: "Document",
                          sheet: "Sheet", video: "Video", image: "Image",
                          audio: "Audio", code: "Code", data: "Data", other: "Other" };
 const _art = { all: [], kinds: {}, kind: "all", q: "", titles: {}, spaces: {},
-               scope: "session", ws: "", wsName: "", total: 0, folders: 0 };
+               scope: "session", ws: "", wsName: "", total: 0, folders: 0, limit: 0 };
 
 function _artIcon(kind) {
   return '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"'
@@ -752,9 +752,13 @@ async function loadArtifacts() {
     _artWireScopeLinks(grid);
     return;
   }
+  // The row cap is `limits.artifacts_list_limit` (config/tools.yaml, settable in
+  // Settings ▸ Harness): the SERVER bounds every request, so this page carries no
+  // number of its own — it only NAMES the cap it was given when a folder is too
+  // big to list in full.
   const qs = _art.scope === "all"
-    ? new URLSearchParams({ limit: "500", scope: "sessions" })
-    : new URLSearchParams({ limit: "500", scope: "workspace", workspace: _art.ws });
+    ? new URLSearchParams({ scope: "sessions" })
+    : new URLSearchParams({ scope: "workspace", workspace: _art.ws });
   let out;
   try { out = await api("GET", "/api/artifacts?" + qs.toString()); }
   catch (e) {
@@ -768,6 +772,7 @@ async function loadArtifacts() {
   _art.all = out.artifacts || [];
   _art.kinds = out.kinds || {};
   _art.total = Number(out.count || (_art.all.length)) || _art.all.length;
+  _art.limit = Number(out.limit || 0) || _art.all.length;
   // The backend resolved the folders; it is the only place that knows which of
   // them the sandbox admits, so its number replaces the pre-load guess.
   if (_art.scope === "all" && Array.isArray(out.workspaces)) _art.folders = out.workspaces.length;
@@ -813,11 +818,15 @@ function renderArtifacts() {
   _art.all.forEach(a => { kinds[a.kind] = (kinds[a.kind] || 0) + 1; });
   const cnt = $("artCount");
   if (cnt) {
-    // The list is capped (500). Say so instead of pretending the folder holds 500
-    // files: "500 of 1862 files", "12 of 1862 files" once a filter narrows it.
+    // The list may be capped by `limits.artifacts_list_limit` (Settings ▸ Harness).
+    // Say so instead of pretending the folder holds only that many files: "5000 of
+    // 1862 files" once a filter narrows it, or "5000 of 9000" when the cap bites —
+    // and NAME the cap so the operator knows which knob to raise.
     const total = Math.max(Number(_art.total || 0), _art.all.length);
+    const capped = _art.all.length < total;
     cnt.textContent = (shown.length === total ? String(total) : shown.length + " of " + total) + " files"
-      + (_art.scope === "all" ? " · all sessions" : " · " + (_art.wsName || "this folder"));
+      + (_art.scope === "all" ? " · all sessions" : " · " + (_art.wsName || "this folder"))
+      + (capped ? " · cap " + (_art.limit || _art.all.length) + " (Settings ▸ Harness)" : "");
   }
   _artSessPaint();
   const chips = $("artKinds");

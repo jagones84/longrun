@@ -197,6 +197,10 @@ LIMITS_DEFAULTS = {
     # --- editing (`tools/tools.py`) ---
     "fs_edit_max_edits": 50,
     "fs_edit_stale_guard": True,
+    # --- My Artifacts page (`tools/edits.py` + the WebUI) ---
+    # Rows one artifacts view may list. Was a 500 literal in the WebUI and a 2000
+    # clamp in `edits.py`; one config value now bounds every request.
+    "artifacts_list_limit": 5000,
     # --- skills / graph / jobs / teams / held-out gate ---
     "skill_max_zip_bytes": 20 * 1024 * 1024,
     "skill_max_unzip_bytes": 60 * 1024 * 1024,
@@ -292,6 +296,7 @@ LIMITS_ENV = {
     "tls_enabled": "LONGRUN_TLS",
     "fs_edit_max_edits": "LONGRUN_FS_EDIT_MAX_EDITS",
     "fs_edit_stale_guard": "LONGRUN_FS_EDIT_STALE",
+    "artifacts_list_limit": "LONGRUN_ARTIFACTS_LIST_LIMIT",
 }
 
 

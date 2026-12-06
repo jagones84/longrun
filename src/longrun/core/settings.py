@@ -435,6 +435,26 @@ SECTIONS = [
         ],
     },
     {
+        # 2026-12-07 (operator: "perche la pagina mostra solo 500 … niente
+        # hardcoding, settabile dalla webui"). The My Artifacts list cap was a 500
+        # literal in the WebUI and a `min(2000, …)` clamp in `tools/edits.py`. It is
+        # now ONE config value (`tools.yaml ▸ limits.artifacts_list_limit`) — this
+        # card edits it, and `edits._artifact_limit` bounds every request with it, so
+        # a save applies to the NEXT view with no restart.
+        "file": "tools.yaml", "id": "artifacts_list", "panel": "harness",
+        "title": "My Artifacts · list cap",
+        "help": ("How many file rows the My Artifacts page lists in ONE view (this "
+                 "session's folder, or every session's folders). When a folder holds "
+                 "more, the page says “N of TOTAL files” and names this cap. Read when "
+                 "the view is loaded, so a change applies to the next view."),
+        "fields": [
+            _f("limits.artifacts_list_limit", "files listed per view", "int",
+               min=1, max=200000,
+               help="Raise it to list a whole large workspace. The folder SCAN has "
+                    "its own bound; this decides only how many ROWS the page shows."),
+        ],
+    },
+    {
         "file": "hooks.yaml", "id": "hooks", "panel": "hooks",
         "title": "Lifecycle hooks",
         "help": ("Deterministic shell commands around every tool call. Exit 2 on "
@@ -507,6 +527,9 @@ DEDICATED = {
         # `int(os.environ.get(..., <literal>))` in Python.
         # 2026-12-05: NO control renders this block (measured: none of its keys appears
         # in `webui/index.html`) — labelled honestly.
+        # 2026-12-07: ONE key now does — `artifacts_list_limit` is edited by the
+        # "My Artifacts · list cap" card (panel "harness"), so the block is still
+        # mostly raw-YAML-only and keeps this honest label.
         "limits": "config/tools.yaml (advanced · raw YAML)",
         "verifier": "Settings ▸ Harness",
         "budget": "Settings ▸ Harness",

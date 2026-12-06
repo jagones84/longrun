@@ -302,6 +302,15 @@ limits:
   # --- editing ----------------------------------------------------------------
   fs_edit_max_edits: 50           # rows one fs.edit batch may carry
   fs_edit_stale_guard: true       # refuse an edit on a file changed since fs.read
+  # --- My Artifacts page ------------------------------------------------------
+  # How many file rows the My Artifacts page may list in ONE view (this session's
+  # folder, or every session's folders). It was a hardcoded 500 in the WebUI and a
+  # 2000 clamp in `tools/edits.py` (operator, 2026-12-07: "perche la pagina mostra
+  # solo 500 ... niente hardcoding, settabile dalla webui"). The page says
+  # "N of TOTAL files" when a folder holds more, and this ONE value is the cap the
+  # server enforces on every request. Bound on read, so a change applies to the
+  # next view without a restart. Settable in Settings ▸ Harness ("My Artifacts").
+  artifacts_list_limit: 5000
   # --- skills / graph / jobs / teams / held-out gate --------------------------
   skill_max_zip_bytes: 20971520
   skill_max_unzip_bytes: 62914560
