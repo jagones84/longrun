@@ -1,0 +1,185 @@
+  /* 2026-10-31 WEBUI refactor — legacy deck re-skinned in the same
+     "Graphite Instrument" language as Sessions and Control: neutral graphite,
+     one copper signal, hairline depth, no scanlines / starfield / glow. */
+  :root{
+    --bg:#0b0d11; --bg2:#101318; --panel:#12151b; --panel-solid:#12151b;
+    --ink:#e7e9ee; --muted:#9aa1ae; --faint:#6d7480;
+    --line:#23272f; --line2:#2d323b;
+    --cyan:#cf8a4a; --ice:#e7e9ee; --amber:#d9a441; --green:#5fbf8a; --red:#dd6f63;
+    --mono:ui-monospace,"JetBrains Mono","Cascadia Code",SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:Inter,ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --gap:14px; --r:12px; --r-sm:8px;
+    --shadow1:0 1px 2px rgba(0,0,0,.30),0 10px 26px rgba(0,0,0,.26);
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:linear-gradient(180deg,#0e1116 0%,var(--bg) 240px);
+    color:var(--ink); font-family:var(--sans); font-size:13px; overflow-x:hidden;
+    -webkit-font-smoothing:antialiased; font-variant-numeric:tabular-nums;
+  }
+  ::selection{background:color-mix(in srgb,var(--cyan) 40%,transparent);color:var(--ink)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#3b414c;border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+  ::-webkit-scrollbar-thumb:hover{background:var(--cyan);background-clip:padding-box}
+  /* The starfield, scanline overlay and vignette are retired: the deck is a
+     surface, not a video-game HUD. Elements stay in the DOM (harmless). */
+  #stars,.scan,.vignette{display:none !important}
+
+  .wrap{position:relative; z-index:2; max-width:1600px; margin:0 auto; padding:16px clamp(12px,2.4vw,28px) 28px}
+
+  /* ---------- header ---------- */
+  .hud{display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+    padding:12px 16px; margin-bottom:var(--gap);
+    background:var(--panel); border:1px solid var(--line); border-radius:var(--r)}
+  .brand{display:flex; align-items:center; gap:12px; min-width:0}
+  .sigil{width:30px;height:30px;flex:none}
+  .brand h1{margin:0; font-family:var(--sans); font-size:16px; letter-spacing:-.01em;
+    text-transform:none; color:var(--ink); font-weight:700; white-space:nowrap}
+  .brand .sub{display:block; font-size:11px; letter-spacing:.02em; color:var(--muted); margin-top:1px}
+  .spacer{flex:1 1 auto}
+  .stat{display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:11px;
+    letter-spacing:.02em; color:var(--muted); white-space:nowrap}
+  .led{width:8px;height:8px;border-radius:50%; background:var(--faint)}
+  .led.on{background:var(--green); box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 16%,transparent); animation:pulse 2.4s infinite}
+  .led.warn{background:var(--amber); box-shadow:0 0 0 3px color-mix(in srgb,var(--amber) 16%,transparent)}
+  .led.off{background:var(--red)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+  .clock{font-family:var(--mono); font-size:12px; color:var(--ink); letter-spacing:.02em}
+
+  .btn{font-family:var(--sans); font-size:12px; font-weight:600; letter-spacing:0; text-transform:none;
+    color:var(--ink); background:var(--panel2); border:1px solid var(--line2);
+    border-radius:var(--r-sm); padding:7px 12px; cursor:pointer;
+    transition:background .12s,border-color .12s,color .12s}
+  .btn:hover{background:color-mix(in srgb,var(--panel2) 80%,#ffffff); border-color:var(--line2)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn:focus-visible,.inp:focus-visible,a:focus-visible{outline:2px solid color-mix(in srgb,var(--cyan) 70%,transparent); outline-offset:2px}
+  .inp{font-family:var(--mono); font-size:12px; color:var(--ink);
+    background:var(--bg2); border:1px solid var(--line2); border-radius:var(--r-sm); padding:7px 10px; outline:none}
+  .inp:focus{border-color:var(--cyan); box-shadow:0 0 0 3px color-mix(in srgb,var(--cyan) 16%,transparent)}
+
+  /* ---------- deck grid ---------- */
+  .deck{display:grid; gap:var(--gap); grid-template-columns:repeat(12,1fr)}
+  .panel{position:relative; background:var(--panel); border:1px solid var(--line);
+    border-radius:var(--r); padding:12px 14px 14px}
+  .p-head{display:flex; align-items:center; gap:8px; margin:0 0 10px; font-family:var(--sans);
+    font-size:12px; font-weight:600; letter-spacing:0; text-transform:none; color:var(--ink)}
+  .p-head::after{content:""; flex:1; height:1px; background:var(--line)}
+  .p-head .dot{width:6px;height:6px;border-radius:50%;background:var(--cyan)}
+  .p-head .tag{font-family:var(--mono); font-size:10px; color:var(--faint); letter-spacing:.02em; text-transform:none}
+
+  .vitals{grid-column:span 7} .core{grid-column:span 5}
+  .graph{grid-column:span 5} .feed{grid-column:span 4} .sessions{grid-column:span 3}
+  .models{grid-column:span 12}
+  @media (max-width:1180px){
+    .vitals,.core,.graph,.feed,.sessions,.models{grid-column:span 12}
+  }
+
+  /* ---------- vitals gauges ---------- */
+  .gauges{display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:12px}
+  .gauge{display:flex; flex-direction:column; align-items:center; gap:4px}
+  .gauge svg{width:100%; max-width:132px; height:auto}
+  .gauge .gv{font-family:var(--mono); font-size:17px; color:var(--ink); letter-spacing:0; margin-top:-30px}
+  .gauge .gl{font-family:var(--sans); font-size:10px; letter-spacing:.06em; color:var(--muted); text-transform:uppercase}
+  .chiprow{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px}
+  .chip{font-family:var(--mono); font-size:10.5px; letter-spacing:.02em; color:var(--muted);
+    border:1px solid var(--line); border-radius:6px; padding:4px 9px; background:var(--bg2)}
+  .chip b{color:var(--ink); font-weight:600}
+
+  /* ---------- reactor core ---------- */
+  .core-body{display:grid; place-items:center; min-height:230px}
+  .reactor{width:min(240px,60vw); height:auto}
+  .spin{transform-origin:50% 50%; animation:spin 24s linear infinite}
+  .spin.rev{animation:spin 36s linear infinite reverse}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .core-sub{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:6px}
+
+  /* ---------- graph ---------- */
+  .graph-wrap{position:relative; height:240px}
+  .graph-svg{width:100%; height:100%; display:block}
+  .graph-empty{position:absolute; inset:0; display:grid; place-items:center; color:var(--faint);
+    font-family:var(--sans); font-size:11px; letter-spacing:.02em; text-transform:none}
+  .graph-empty[hidden]{display:none}
+  .gnode{cursor:pointer}
+  .gnode circle{transition:.2s}
+  .gnode text{font-family:var(--mono); font-size:3.2px; fill:var(--muted); pointer-events:none}
+  .glink{stroke:var(--line2); stroke-width:.4; fill:none}
+  .gempty{fill:var(--faint); font-family:var(--sans)}
+  .graph-detail{margin-top:8px; font-family:var(--mono); font-size:11px; color:var(--muted); min-height:16px}
+
+  /* ---------- feed ---------- */
+  .feed-body{font-family:var(--mono); font-size:11px; line-height:1.6; height:238px; overflow:auto;
+    background:var(--bg2); border:1px solid var(--line); border-radius:var(--r-sm); padding:8px 10px}
+  .ev{display:flex; gap:8px; align-items:baseline; padding:1px 0; animation:evIn .2s ease}
+  @keyframes evIn{from{opacity:0; transform:translateY(2px)}to{opacity:1;transform:none}}
+  .ev .t{color:var(--faint); flex:none}
+  .ev .k{flex:none; padding:0 6px; border-radius:4px; font-size:9.5px; letter-spacing:.03em;
+    border:1px solid var(--line2); color:var(--ink); background:var(--panel2)}
+  .ev .m{color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .ev.k-tool .k{color:var(--cyan); border-color:color-mix(in srgb,var(--cyan) 50%,transparent)}
+  .ev.k-err .k,.ev.k-error .k{color:var(--red); border-color:color-mix(in srgb,var(--red) 50%,transparent)}
+  .ev.k-done .k,.ev.k-task .k{color:var(--green); border-color:color-mix(in srgb,var(--green) 50%,transparent)}
+  .ev.k-plan .k,.ev.k-run .k{color:var(--amber); border-color:color-mix(in srgb,var(--amber) 50%,transparent)}
+
+  /* ---------- sessions ---------- */
+  .sess-list{display:flex; flex-direction:column; gap:4px; max-height:238px; overflow:auto}
+  .sess{display:flex; align-items:center; gap:8px; padding:8px 9px; border:1px solid var(--line);
+    border-radius:var(--r-sm); background:transparent; cursor:pointer; font-family:var(--mono);
+    font-size:11px; color:var(--muted); transition:background .12s,border-color .12s}
+  .sess:hover{border-color:var(--line2); background:var(--hover,rgba(255,255,255,.045))}
+  .sess[aria-selected="true"]{border-color:var(--cyan); background:color-mix(in srgb,var(--cyan) 10%,transparent)}
+  .sess .id{color:var(--ink)} .sess .meta{margin-left:auto; color:var(--faint); font-size:10px}
+
+  /* ---------- models ---------- */
+  .models-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px}
+  .model{border:1px solid var(--line); border-radius:var(--r-sm); padding:9px 10px; background:var(--bg2);
+    font-family:var(--mono); font-size:11px}
+  .model .mn{display:flex; align-items:center; gap:8px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .model .bar{height:4px; background:var(--line); border-radius:2px; margin-top:8px; overflow:hidden}
+  .model .bar i{display:block; height:100%; background:var(--cyan)}
+  .model .mm{display:flex; justify-content:space-between; margin-top:6px; color:var(--faint); font-size:10px}
+
+  /* ---------- command console ---------- */
+  .cmd{grid-column:span 12}
+  .cmd-bar{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .cmd-bar .inp{flex:1 1 340px; min-width:200px}
+  .cmd-bar .btn.primary{background:var(--cyan); border-color:var(--cyan); color:#1b1206}
+  .cmd-bar .btn.danger{border-color:color-mix(in srgb,var(--red) 50%,transparent); color:var(--red)}
+  .cmd-bar .hint{font-family:var(--sans); font-size:10.5px; letter-spacing:.02em; color:var(--faint); text-transform:none}
+  .cmd-out{margin-top:10px; font-family:var(--mono); font-size:12px; line-height:1.6;
+    height:220px; overflow:auto; background:var(--bg2); border:1px solid var(--line);
+    border-radius:var(--r-sm); padding:10px 12px; white-space:pre-wrap; word-break:break-word}
+  .cmd-out .you{color:var(--ink)}
+  .cmd-out .you::before{content:"\00bb "; color:var(--cyan)}
+  .cmd-out .ai{color:var(--ink)}
+  .cmd-out .think{color:var(--faint); font-style:italic}
+  .cmd-out .sys{color:var(--muted); font-size:11px; letter-spacing:0}
+  .cmd-out .err{color:var(--red)}
+  .cmd-out .tc{display:inline-block; margin:2px 6px 2px 0; padding:1px 8px; border-radius:4px;
+    font-size:10.5px; letter-spacing:.02em; border:1px solid color-mix(in srgb,var(--cyan) 50%,transparent); color:var(--cyan);
+    background:var(--panel2)}
+  .cmd-out .tc.ok{border-color:color-mix(in srgb,var(--green) 50%,transparent); color:var(--green)}
+  .cmd-out .tc.bad{border-color:color-mix(in srgb,var(--red) 50%,transparent); color:var(--red)}
+  .cmd-cursor{display:inline-block; width:7px; height:12px; background:var(--cyan);
+    vertical-align:-1px; animation:pulse 1s steps(1) infinite}
+  @media (prefers-reduced-motion: reduce){ .cmd-cursor{animation:none} }
+
+  footer{margin-top:var(--gap); font-family:var(--sans); font-size:10.5px; letter-spacing:.02em;
+    color:var(--faint); display:flex; gap:14px; flex-wrap:wrap; text-transform:none}
+
+  .linkbar{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .offline{position:fixed; top:0; left:0; right:0; z-index:5; text-align:center;
+    font-family:var(--sans); font-size:11px; letter-spacing:.02em; text-transform:none;
+    color:#1b1206; background:var(--amber); padding:5px}
+  .sr{position:absolute; width:1px;height:1px; overflow:hidden; clip:rect(0 0 0 0)}
+  @media (prefers-reduced-motion: reduce){
+    .spin,.led.on{animation:none !important}
+  }
+  /* JAG-425 (#7): the standalone deck is LEGACY — say so, and point at the
+     maintained in-app Control view. */
+  .legacy-note{position:relative; z-index:3; margin:10px auto 0; max-width:1600px;
+    padding:9px 14px; border:1px solid var(--line2); border-left:2px solid var(--amber);
+    border-radius:var(--r-sm); background:color-mix(in srgb,var(--amber) 8%,transparent); color:var(--muted);
+    font-family:var(--sans); font-size:11.5px; letter-spacing:0}
+  .legacy-note a{color:var(--ink)}

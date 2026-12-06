@@ -38,6 +38,31 @@ from html.parser import HTMLParser
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+
+def _read_deck(_root):
+    """orbit.html plus the extracted assets as one source string...
+
+    Same contract as _read_spa() for index.html (M4): the asset list is parsed
+    from orbit.html itself (the /assets/orbit/ <link> stylesheet and the
+    ordered module tags), wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/orbit/"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
+
 def _read_spa(_root):
     """index.html plus the extracted assets as one source string...
 
@@ -293,8 +318,7 @@ check("F4 a rail group that names itself declares role=group",
 # Measured 2026-11-07: 12 of its 13 static controls were named by `title` or a
 # placeholder only (a title is not a name); its JS-built table inputs were already
 # named. Placeholders are a hint, never an accessible name.
-DECK = open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"),
-            encoding="utf-8").read()
+DECK = _read_deck(REPO)
 deck_audit = Audit()
 deck_audit.feed(DECK)
 deck_static = [c for c in deck_audit.controls if c[2].get("type") != "hidden"]

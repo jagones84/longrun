@@ -75,7 +75,16 @@ const SHELL = ["/", "/orbit", "/assets/app.css",
                "/assets/app/19-knowledge-docs.js", "/assets/app/20-git.js",
                "/assets/app/21-diff-markdown.js", "/assets/app/22-terminal-memory.js",
                "/assets/app/23-layout-boot.js",
-               "/assets/dragsort.js", "/assets/icon-192.png",
+               "/assets/dragsort.js",
+               // M4: the orbit deck is modular now — cache its assets so the
+               // installed app keeps the same offline parity "/orbit" had when
+               // the page was a single inline file.
+               "/assets/orbit/orbit.css", "/assets/orbit/01-api.js",
+               "/assets/orbit/02-popovers.js", "/assets/orbit/03-agents.js",
+               "/assets/orbit/04-org.js", "/assets/orbit/05-constellation.js",
+               "/assets/orbit/06-jobs.js", "/assets/orbit/07-routines.js",
+               "/assets/orbit/08-feed.js", "/assets/orbit/09-app.js",
+               "/assets/icon-192.png",
                "/assets/icon-512.png", "/assets/apple-touch-icon.png",
                "/assets/icon-maskable-512.png"];
 
