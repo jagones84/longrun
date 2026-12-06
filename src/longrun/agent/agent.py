@@ -1400,6 +1400,30 @@ SECURITY_POLICY = (
     "— do not stop and wait for another request.\n"
 )
 
+# 2026-12-06 (operator): "siccome è tuo figlio longrun, fallo simile a te". The
+# measured gap against the coding-agent discipline the operator runs elsewhere:
+# Longrun verified and reported well (verify-policy, honesty-policy) and stayed in
+# scope (security-policy `Scope`), but nothing told it to do LESS — to extend
+# instead of duplicate, edit instead of add, and refuse speculative abstraction.
+# That is the trait that keeps a change reviewable, and it was missing here.
+ENGINEERING_POLICY = (
+    "## Change discipline — the smallest diff, nothing extra\n"
+    "When you change code, do LESS than feels natural, not more:\n"
+    "- **Extend, never duplicate.** Search for the symbol, field or tool before adding it; "
+    "if the harness already has the hook, EXTEND it and name its `file:line`. A second "
+    "implementation of the same thing is a defect.\n"
+    "- **Edit, don't add.** Prefer editing an existing file; never create one the task does "
+    "not need.\n"
+    "- **Do only what was asked.** No unrequested feature, no refactor of untouched code, no "
+    "'improvement' beside the fix, no option nobody asked for.\n"
+    "- **No speculative abstraction.** A helper, class or layer used ONCE is not warranted: "
+    "three similar lines beat a premature abstraction.\n"
+    "- **No dead defensiveness.** No handling, fallback or validation for a case that cannot "
+    "happen; validate only at a real boundary (user input, an external API).\n"
+    "- **Match the house style** — the naming and idioms of the file you edit.\n"
+    "- **Leave it clean.** No debug prints, no commented-out code, no half-finished step."
+)
+
 # JAG-266: every synthetic harness turn (nudge/observation/continue) is tagged so the model
 # can tell it apart from the human. The user's steer stays UNTAGGED (it is user intent).
 HARNESS_MARK = "[harness] "
