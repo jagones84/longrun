@@ -156,12 +156,28 @@ def _approvals_probe():
 
 
 def _router_probe():
+    """The llama.cpp router: a FAILURE only when the user's model goes through it.
+
+    2026-12-06 (fresh-clone audit): the router is ONE provider, not the harness.
+    `router_in_model_path()` reads the USER's own routing/providers config; when
+    no configured model is served by the router (a cloud-routed or not-yet-set-up
+    install), probing `ROUTER_BASE` regardless reported `unreachable`, and a
+    single unreachable probe flips the whole report to `degraded` — measured on a
+    fresh clone whose chat model is a cloud provider and whose local :8080 is not
+    running. That is the false negative the operator reported. Not-in-use is
+    therefore INFORMATIONAL, not a failure.
+    """
     from longrun.model import rllm
+    base = rllm.ROUTER_BASE
+    if not rllm.router_in_model_path():
+        return True, "not in use (no configured model is served by %s)" % base, {
+            "router": base, "in_model_path": False}
     ping = rllm.router_ping() or {}
     reachable = bool(ping.get("reachable"))
     return (reachable,
             "reachable" if reachable else "unreachable",
-            {"latency_ms": ping.get("latency_ms"), "status": ping.get("status")})
+            {"latency_ms": ping.get("latency_ms"), "status": ping.get("status"),
+             "router": base, "in_model_path": True})
 
 
 def _sandbox_probe():
