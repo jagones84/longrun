@@ -265,7 +265,7 @@ def worktrees_report(repo, target=None, alive_sids=None):
         own = _owner_of(path)
         row = {"path": path, "branch": w.get("branch") or "", "head": str(w.get("head") or "")[:7],
                "main": bool(w.get("main")), "owner": own["kind"], "session": own["session"],
-               "alive": None, "dirty": 0, "ahead": 0, "behind": 0, "age_min": None}
+               "alive": None, "orphan": None, "dirty": 0, "ahead": 0, "behind": 0, "age_min": None}
         if own["kind"] == "session":
             sid = own["session"]
             if sid in alive_sids:
@@ -287,6 +287,13 @@ def worktrees_report(repo, target=None, alive_sids=None):
         ct = _run(path, ["log", "-1", "--format=%ct"])
         if ct["ok"] and (ct["out"] or "").strip().isdigit():
             row["age_min"] = int((now - int(ct["out"].strip())) // 60)
+        # ORPHAN: work nobody will finish on its own. A session owner that is NOT
+        # alive and left something (uncommitted files or unmerged commits) cannot
+        # complete itself — the next agent must decide to adopt or escalate. A live
+        # owner is never orphan (the work is in progress); an untracked tree (agent
+        # outside the harness) is `None` — undeterminable, judged case by case.
+        if own["kind"] == "session":
+            row["orphan"] = bool((row["dirty"] or row["ahead"]) and row["alive"] is not True)
         rows.append(row)
     return {"ok": True, "target": tg, "worktrees": rows}
 

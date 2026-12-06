@@ -105,6 +105,11 @@ rep2 = G.worktrees_report(root, alive_sids={sid})
 rows2 = {r["branch"]: r for r in rep2.get("worktrees") or []}
 check("report: the same session id present makes `alive` True",
       rows2.get("evo/x", {}).get("alive") is True)
+check("report: `orphan` is True for a DEAD owner with work left, False while alive",
+      rows.get("evo/x", {}).get("orphan") is True
+      and rows2.get("evo/x", {}).get("orphan") is False)
+check("report: the main checkout is never an orphan row (owner=main)",
+      rows.get("main", {}).get("orphan") is None)
 check("report: `target` defaults to the main worktree's branch",
       rep.get("target") == "main")
 

@@ -1667,10 +1667,13 @@ _SUBTOOL_GUIDANCE = {
     "git.worktrees": (
         "Every linked worktree of one checkout with its OWNERSHIP row: `owner` "
         "(session/agent/main), `alive` (an in-flight turn or a session touched <15 min; "
-        "`null` = unknown, e.g. a detached agent tree), `dirty` file count, `ahead`/"
-        "`behind` vs the target branch and the tip's `age_min`. Read this BEFORE "
-        "touching a worktree you did not create: a live owner means hands off, a silent "
-        "owner (alive=false, or null + stale) is adoptable — commit its delta, integrate."),
+        "`null` = unknown, e.g. a detached agent tree), `orphan` (`true` = a dead owner "
+        "left work nobody will finish — uncommitted files or unmerged commits), `dirty` "
+        "file count, `ahead`/`behind` vs the target and the tip's `age_min`. Read this "
+        "BEFORE touching a worktree you did not create: `alive:true` = hands off (work "
+        "in progress); `orphan:true` = the owner died — open the diff, and ADOPT "
+        "(commit + integrate) only if the change is COMPLETE, else escalate; `alive:null` "
+        "= untracked tree, judge case by case."),
     "git.review": (
         "GitLens' review of a SELECTION (`shas` from `git.log`): deterministic "
         "findings by default; `mode`='ai' adds ONE reviewer overview with focus "
