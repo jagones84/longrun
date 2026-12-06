@@ -576,9 +576,15 @@ def classify_retry(err):
     # or fewer max_tokens. You requested up to 32768 tokens, but can only afford
     # 26472." Retrying unchanged can never succeed -> `budget`: no retry and no
     # cooldown (the model itself is fine, the envelope is not; a 1h quarantine
-    # would sideline a model that answers at a smaller `max_tokens`).
+    # would sideline a model that answers at a smaller `max_tokens`). The affine
+    # number the provider offers is published as `affordable_max_tokens`, so the
+    # caller can shrink the envelope to it instead of guessing (evo/402 delta).
     if code == 402:
-        return {"disposition": "budget", "retries": 0, "backoff": 0.0}
+        import re as _re
+        m = _re.search(r"(?:can only afford|afford)[^0-9]{0,18}(\d+)", text)
+        afford = int(m.group(1)) if m else None
+        return {"disposition": "budget", "retries": 0, "backoff": 0.0,
+                "affordable_max_tokens": afford}
     if code == 429 or "rate limit" in text or "rate_limit" in text \
             or "quota" in text or "too many requests" in text:
         return {"disposition": "quota", "retries": 0, "backoff": 3600.0}
