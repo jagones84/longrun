@@ -122,19 +122,28 @@ function _firstRunClose() {
   if (b) b.hidden = true;
   if (d) d.hidden = true;
 }
-function _firstRunSkip() {
-  localStorage.setItem("sf_setup_skipped", "1");
-  _firstRunClose();
-}
 function _firstRunOpen() {
   return new Promise(resolve => {
     const b = $("firstRunBackdrop"), d = $("firstRunSetup");
     const input = $("firstRunToken"), save = $("firstRunSave"), skip = $("firstRunSkip");
+    const step1 = $("firstRunStep1"), step2 = $("firstRunStep2"), title = $("firstRunTitle");
+    const later = $("firstRunLater"), keys = $("firstRunKeys");
     if (!b || !d || !input || !save || !skip) return resolve();
     if (localStorage.getItem("sf_setup_skipped") === "1") return resolve();
     b.hidden = false; d.hidden = false; input.focus();
     const finish = () => { _firstRunClose(); resolve(); };
-    skip.onclick = () => { _firstRunSkip(); finish(); };
+    // 2026-12-06: a fresh install has a token but NO model, so step 1 alone leaves
+    // the user on an empty screen. Step 2 names the ONE remaining act (add a
+    // provider key) and jumps straight to the panel that WRITES it for them.
+    const showStep2 = () => {
+      if (title) title.textContent = "🚀 One more step: a model to chat with";
+      if (step1) step1.hidden = true;
+      if (step2) step2.hidden = false;
+      if (later) later.focus();
+    };
+    skip.onclick = () => { localStorage.setItem("sf_setup_skipped", "1"); showStep2(); };
+    if (later) later.onclick = () => finish();
+    if (keys) keys.onclick = () => finish();   // data-call opens Keys ▸ itself
     save.onclick = async () => {
       const token = input.value.trim();
       const msg = $("firstRunMsg");
@@ -150,7 +159,7 @@ function _firstRunOpen() {
         setTOKEN(token);
         localStorage.setItem("sf_token", token);
         localStorage.removeItem("sf_setup_skipped");
-        finish();
+        showStep2();
       } catch (e) {
         if (msg) msg.textContent = String(e.message || e);
         save.disabled = false;
@@ -432,7 +441,7 @@ function _retryTurn(raw, display) {
 }
 
 // M3: module exports
-export { tokenState, stripTokenParam, ensureToken, askServerToken, _firstRunClose, _firstRunSkip, _firstRunOpen, firstRunSetup, authQS, authHeaders, _shellAlive, _shellRecover, setupPWA, _stick, _nearBottom, updateJump, scroll, _jumpLogToBottom, _userMsgs, buildDotRail, _dotRailCur, copyBtn, fallbackCopy, copyRulesPath, _dateSpan, _stampWho, who, _retryTurn, _setStick};
+export { tokenState, stripTokenParam, ensureToken, askServerToken, _firstRunClose, _firstRunOpen, firstRunSetup, authQS, authHeaders, _shellAlive, _shellRecover, setupPWA, _stick, _nearBottom, updateJump, scroll, _jumpLogToBottom, _userMsgs, buildDotRail, _dotRailCur, copyBtn, fallbackCopy, copyRulesPath, _dateSpan, _stampWho, who, _retryTurn, _setStick};
 
 // M3: globals for inline handlers / classic assets
 window.authHeaders = authHeaders;

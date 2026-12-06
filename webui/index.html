@@ -31,18 +31,44 @@
   <div class="pick-hd">
     <b id="firstRunTitle">🔐 First-run security setup</b>
   </div>
-  <p class="remaining" style="line-height:1.5">
-    Choose a token for this Longrun server. It will be saved in the server's
-    gitignored <code>.env</code> as <code>LONGRUN_TOKEN</code> and used automatically
-    on future starts.
-  </p>
-  <label class="remaining" for="firstRunToken">Server token</label>
-  <input id="firstRunToken" class="inp u-mt6" type="password"
-         placeholder="choose a token" autocomplete="new-password">
-  <div id="firstRunMsg" class="remaining u-mt6"></div>
-  <div class="u-df u-jcfe u-g8 u-mt10">
-    <button class="ghost" id="firstRunSkip">continue without token</button>
-    <button class="ghost" id="firstRunSave">save token</button>
+  <div id="firstRunStep1">
+    <p class="remaining" style="line-height:1.5">
+      Choose a token for this Longrun server. It will be saved in the server's
+      gitignored <code>.env</code> as <code>LONGRUN_TOKEN</code> and used automatically
+      on future starts.
+    </p>
+    <label class="remaining" for="firstRunToken">Server token</label>
+    <input id="firstRunToken" class="inp u-mt6" type="password"
+           placeholder="choose a token" autocomplete="new-password">
+    <div id="firstRunMsg" class="remaining u-mt6"></div>
+    <div class="u-df u-jcfe u-g8 u-mt10">
+      <button class="ghost" id="firstRunSkip">continue without token</button>
+      <button class="ghost" id="firstRunSave">save token</button>
+    </div>
+  </div>
+  <!-- 2026-12-06: the SECOND step. A fresh install has a token but NO model, so
+       step 1 alone leaves the user on an empty screen. Only two acts remain —
+       one provider key and one model choice — and BOTH are written BY the WebUI
+       (never hand-edited), which is the whole point of "nothing to compile". -->
+  <div id="firstRunStep2" hidden>
+    <p class="remaining" style="line-height:1.5">
+      Now add <b>one model provider</b> and you can chat. Nothing is edited by hand:
+      the WebUI writes the gitignored <code>.env</code> and
+      <code>config/providers.local.yaml</code> for you.
+    </p>
+    <ol class="remaining" style="line-height:1.6;padding-left:18px;margin:8px 0 0">
+      <li>paste <b>one</b> provider key in <b>Keys</b> — e.g. <code>OPENROUTER_API_KEY</code>;</li>
+      <li>pick a model in the chat picker; the ★ makes it the default.</li>
+    </ol>
+    <p class="remaining u-mt6">
+      Running a local server instead (Ollama, llama.cpp)? Add it in
+      <b>Settings ▸ Models</b> — a local server needs no key.
+    </p>
+    <div class="u-df u-jcfe u-g8 u-mt10">
+      <button class="ghost" id="firstRunLater">I'll do it later</button>
+      <button class="ghost" id="firstRunKeys" data-call="openSettings"
+              data-args='["keys"]'>open Keys →</button>
+    </div>
   </div>
 </div>
 <header id="topbar">

@@ -9,7 +9,7 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
-[![tests](https://img.shields.io/badge/battery-1276%2F1276%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-1277%2F1277%20tests-blue.svg)](#tests)
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
 agents, real tools, and verification, on your own machine.** One Python process
@@ -30,8 +30,32 @@ plus PyYAML: no framework to learn, no lock-in to any provider.
 
 ---
 
+## Set up in two minutes
+
+**You never edit a config file by hand — the WebUI writes everything it needs.**
+A fresh clone already runs on sensible defaults; you add only what is yours.
+
+| | Where | Who writes it | Do you touch it? |
+|---|---|---|---|
+| **Default settings** | `config/*.yaml` | shipped in git — the same for everyone | No. The WebUI can change them, but you don't have to. |
+| **Your settings** | `.env`, `config/*.local.yaml` | **the WebUI, on your first save** (they hold your secrets, so they are never committed) | No. They are **created for you** when you save. |
+
+**The three things you set — all from the WebUI, nothing to type into a file:**
+
+1. a **token** (`LONGRUN_TOKEN`) — the first-run panel offers to set it;
+2. **one** provider key — e.g. `OPENROUTER_API_KEY`, in **Settings ▸ Keys**;
+3. a **model** — pick one in the chat picker; **★** makes it the default.
+
+Running a local server instead (Ollama, llama.cpp, vLLM)? Add it in
+**Settings ▸ Models** — a local server needs no key. Nothing else is required: the
+core needs only **Python 3.10+ and PyYAML**. Full file-by-file map:
+[`config/README.md`](config/README.md).
+
+---
+
 ## Table of Contents
 
+- [Set up in two minutes](#set-up-in-two-minutes)
 - [Why Longrun](#why-longrun)
 - [Quick start: Windows](#quick-start-windows)
 - [What Longrun does](#what-longrun-does)
@@ -618,7 +642,7 @@ launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The full suite runs on
 request. The fast run skips six heavy indexing and document-ingestion tests:
 
-The suite is 1276/1276 tests — every acceptance file under `tests/acceptance/` is
+The suite is 1277/1277 tests — every acceptance file under `tests/acceptance/` is
 counted, and the badge above is the same number (one truth, pinned by `v1680`).
 
 ```bash
