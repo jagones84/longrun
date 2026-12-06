@@ -708,3 +708,8 @@ export { _gateValue, gateSync, gateEnroll, _gateOwner, CFG_AUTOSAVE_MS, CFG_MANU
 
 // M3: globals for inline handlers / classic assets
 window.loadConfigFile = loadConfigFile;
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { compactNow, loadConfigFile, reloadConfigFile, saveConfigFile });

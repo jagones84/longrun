@@ -239,6 +239,29 @@ check("F7 the notebook files list is clickable + bounded",
       'class="kb-main kbopen" href="#" data-ref="\' + _attr(f.path)' in HTML
       and "const LIMIT = 200" in HTML)
 
+# ------------------------------------------------------------------ G) M3 modules
+# G1: the delegated dispatcher resolves window[name]; ES modules have NO globals,
+# so every data-call/data-change/data-key-fn target (and every inline on* handler
+# name) must be re-exposed via Object.assign(window, {...}) / window.X = ...
+# — otherwise every bar/panel button is dead at click time (the M3 regression).
+import re as _re  # noqa: E402
+import glob as _glob  # noqa: E402
+_spa_all = HTML + "\n" + "\n".join(
+    open(p, encoding="utf-8").read()
+    for p in _glob.glob(os.path.join(REPO, "webui", "assets", "*.js")))
+_targets = set(_re.findall(r'data-(?:call|change|key-fn)="([A-Za-z_$][\w$]*)"', _spa_all))
+_targets |= set(_re.findall(r'data\.(?:call|change|keyFn)\s*=\s*["\']([A-Za-z_$][\w$]*)["\']', _spa_all))
+for _m in _re.finditer(r'on(?:click|change|input|submit|keydown|keyup|focus|blur)="([^"]+)"', _spa_all):
+    _targets |= {i for i in _re.findall(r"([A-Za-z_$][\w$]*)\s*\(", _m.group(1))
+                 if i not in ("event", "return", "if", "for", "while", "this")}
+_declared = set(_re.findall(r"(?:^|\n)\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(", _spa_all))
+_exposed = set(_re.findall(r"window\.([A-Za-z_$][\w$]*)\s*=[^=]", _spa_all))
+for _m in _re.finditer(r"Object\.assign\(window,\s*\{([^}]*)\}", _spa_all):
+    _exposed |= {t.strip() for t in _m.group(1).split(",") if t.strip()}
+_missing = sorted(n for n in _targets & _declared if n not in _exposed)
+check("G1 every delegated/inline target is exposed on window (M3: no implicit globals)",
+      not _missing, _missing[:8])
+
 print("---")
 ok = sum(results)
 print("%d/%d checks passed" % (ok, len(results)))

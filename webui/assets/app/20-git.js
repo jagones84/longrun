@@ -2959,3 +2959,8 @@ Object.defineProperty(R, "_attr", { get: () => _attr });
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setDiffPath(v) { _diffPath = v; return v; }
 function _setEditsBase(v) { _editsBase = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { closeDiff, gitExpand, loadEdits, loadGit });

@@ -1098,3 +1098,8 @@ Object.defineProperty(R, "_agents", { get: () => _agents });
 function _setCtxDisplay(v) { _ctxDisplay = v; return v; }
 function _setCtxPct(v) { _ctxPct = v; return v; }
 function _setForceExpandActive(v) { _forceExpandActive = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { loadSessions });

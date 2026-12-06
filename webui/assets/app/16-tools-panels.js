@@ -2568,3 +2568,8 @@ window.uiConfirm = uiConfirm;
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setSlashHi(v) { _slashHi = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { addCustomKey, applyMcpJson, closeMcpJson, copyMcpJson, installSkillZip, loadHooksLive, openMcpFile, openMcpJson, openRule, reloadMcp, reloadProviders, saveBestofn, saveBudget, saveDifficulty, saveGoalVerify, saveProvider, saveReasoning, saveRules, saveRuntime, saveSelfevolve, saveTurnVerify, saveVerifier, setWorkspace, showNewKey });
