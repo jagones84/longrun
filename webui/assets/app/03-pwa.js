@@ -136,7 +136,7 @@ function _firstRunOpen() {
     // the user on an empty screen. Step 2 names the ONE remaining act (add a
     // provider key) and jumps straight to the panel that WRITES it for them.
     const showStep2 = () => {
-      if (title) title.textContent = "🚀 One more step: a model to chat with";
+      if (title) title.textContent = "One more step: a model to chat with";
       if (step1) step1.hidden = true;
       if (step2) step2.hidden = false;
       if (later) later.focus();
