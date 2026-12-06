@@ -2839,6 +2839,59 @@ def effective_list(target, field):
         return []
 
 
+# 2026-12-06 (measured live, improvement imp:1796498151312-registry): a pure
+# `deny` ADD whose rationale argues to LOOSEN an existing rule. A `deny` field
+# TIGHTENS, and a "repair" (a false positive, friction, a rule that is too broad)
+# frames an EXISTING rule as over-broad — which a pure ADD can never fix, since it
+# can only block MORE. The two halves contradict, so the delta is refused.
+#
+# The check used to live in the optimizer and paired its allow-vocabulary with an
+# `abuse` escape hatch (`allow and not abuse`). The live reason defeated it: while
+# arguing to narrow the shell.exec `.env` rule it named the asset that rule
+# protects ("stop credential disclosure"), so the word "credential" counted as
+# abuse and silenced the refusal — the card reached the operator's inbox and
+# stayed approvable. The REPAIR vocabulary is therefore decisive on its own: an
+# abuse word inside a repair rationale names the EXISTING rule's asset, never the
+# new add's purpose. The check now lives in the SHARED validator (`delta_error`),
+# so a stored card is refused at apply time (`apply_delta`), marked stale
+# (`improve._stale_reason`) and shown blocked in the inbox (`approvals`), instead
+# of only being skipped at the moment it was first generated.
+_INVERT_REPAIR = re.compile(
+    r"false[-\s]?positive|\bfriction\b|\bbenign\b|over-?broad|\btoo (?:broad|wide)\b")
+_INVERT_ALLOW = re.compile(
+    r"auto[_\s-]?approv|\ballow\b|\bpermit\b|whitelist|read-?only|"
+    r"side-?effect-?free|\bunblock\b|\blegitimate\b")
+_INVERT_ABUSE = re.compile(
+    r"abuse|malicious|danger|exfiltrat|destructiv|\binject|\bleak\b|"
+    r"credential|bypass|attack|exploit")
+
+
+def deny_add_inversion(delta):
+    """A pure `deny` ADD whose rationale argues to LOOSEN a rule (None = coherent).
+
+    Pure (no I/O), so the optimizer's skip, `delta_error`, the inbox `blocked`
+    note and `apply_delta` all read ONE predicate (2026-12-06).
+    """
+    if not isinstance(delta, dict) or str(delta.get("field") or "") != "deny":
+        return None
+    if [str(x) for x in (delta.get("remove") or []) if str(x).strip()]:
+        return None                      # a remove+add REPLACEMENT is judged elsewhere
+    if not ([str(x) for x in (delta.get("add") or []) if str(x).strip()]
+            or delta.get("value")):
+        return None
+    reason = str(delta.get("reason") or "").lower()
+    if not reason:
+        return None
+    repair = _INVERT_REPAIR.search(reason)
+    allow = _INVERT_ALLOW.search(reason)
+    if not (repair or (allow and not _INVERT_ABUSE.search(reason))):
+        return None
+    hit = repair or allow
+    return ("the rationale argues to LOOSEN the call (%r) while the delta ADDS a "
+            "`deny` rule — the direction is inverted, so approving it would refuse "
+            "what the reason wants to permit" % hit.group(0))
+
+
 def delta_error(delta):
     """Why `delta` cannot be applied as a registry-row change ('' = valid).
 
@@ -2891,6 +2944,13 @@ def delta_error(delta):
         if missing:
             return ("`remove` names %d rule(s) that are not in the live `%s`: %s"
                     % (len(missing), field, ", ".join(missing[:3])))
+    # 2026-12-06: a pure `deny` ADD argued as a LOOSENING is incoherent (see
+    # `deny_add_inversion`). Judged here — the shared validator — so the same
+    # refusal reaches the optimizer's skip, the inbox `blocked` note and
+    # `apply_delta`, never only the moment of first generation.
+    inv = deny_add_inversion(delta)
+    if inv:
+        return inv
     return ""
 
 
