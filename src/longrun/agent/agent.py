@@ -8832,14 +8832,28 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         _close_todos_text(len(_open), _open_todo_brief(sess)[1]),
                         "continue")
                 else:
-                    _inject(
-                        "CONTINUE — your TASK LIST still has %d open step(s), and it is "
-                        "YOURS (the full list is in 'Harness state' at the end of your message): mark the step "
-                        "you are working on 'doing', and when it is REALLY finished mark it "
-                        "'done' with the concrete evidence (the command you ran and its "
-                        "result) via todo.update. One step at a time. NEVER redo a step "
-                        "already marked [x]. Open now:\n%s"
-                        % (len(_open), _open_todo_brief(sess)[1]), "continue")
+                    # v1692: the branch above fires only when steps are OPEN; this
+                    # one can be reached with 0 open steps (the keepgoing decision
+                    # for another reason — budget, no_progress). The old text said
+                    # "still has 0 open step(s)… Open now: (none)" and ordered the
+                    # model to manage steps that do not exist — measured live in
+                    # session architect, inject 16:16:07Z, right after the nudge
+                    # that had correctly invited the final prose answer.
+                    if not _open:
+                        _inject(
+                            "CONTINUE — your task list is fully closed; nothing to "
+                            "mark. If the user's request is answered, deliver the "
+                            "final plain-text result now; otherwise keep working on "
+                            "what is still missing.", "continue")
+                    else:
+                        _inject(
+                            "CONTINUE — your TASK LIST still has %d open step(s), and it is "
+                            "YOURS (the full list is in 'Harness state' at the end of your message): mark the step "
+                            "you are working on 'doing', and when it is REALLY finished mark it "
+                            "'done' with the concrete evidence (the command you ran and its "
+                            "result) via todo.update. One step at a time. NEVER redo a step "
+                            "already marked [x]. Open now:\n%s"
+                            % (len(_open), _open_todo_brief(sess)[1]), "continue")
                 continue
             _drv, _effort = _review_for_effort(sess, message, _deliv_since, _deliv_state,
                                                _effort)
