@@ -1,0 +1,1067 @@
+/* JAG-157: switch the active session and adapt ALL session-scoped state
+   (workspace/editor, todo/plan, model). Used by the rail and the palette. */
+function selectSession(s) {
+  if (!s || !s.id) return;
+  _saveChatScrollState(sessionId, $("log").scrollTop);
+  const _fromSid = sessionId;   // 2026-11-10: the unsent text moves with its session
+  const _changedSession = sessionId !== s.id;
+  sessionId = s.id; localStorage.setItem("sf_session", sessionId);
+  if (_changedSession) ctxNa("loading");
+  _syncAttachmentBusyUI();
+  _forceExpandActive = true;   // JAG-415: reveal this session's team group in the rail
+  clearDone(s.id);   // JAG-218: opening a session clears its "finished" bell
+  compactBarClear();  // 2026-11-08: another session's compaction row must not carry over
+  curJob = _agentNum(s) || null;   // EV-30: the agent id IS the session's number
+  _sessModel[s.id] = s.model || _sessModel[s.id] || "";
+  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+  renderQueue();   // JAG-174: show THIS session's queued messages, not the last one's
+  _draftSwap(_fromSid, s.id);   // 2026-11-10: each session keeps its own unsent text
+  // JAG-167: never carry another session's run graph into this one.
+  curRunId = null; localStorage.removeItem("sf_run"); graph = null;
+  if (window.SparkEditor && SparkEditor.onSessionChange) SparkEditor.onSessionChange();
+  loadSessions(); loadHistory(); loadCtx(); loadRole(); loadRules(); loadPlan(); loadCosts(); cbStatus();
+  // 2026-11-28: the panel reads THIS session's repo. 2026-11-29: the in-memory reading is
+  // forgotten first — another session's workspace must never keep the panel on its repo.
+  _gitForget();
+  if (_gitOpen()) loadGit();
+  _kbSyncCurrent();   // JAG-526: move the `* current` mark to this session's notebook
+  scheduleDiagnosticsRefresh();
+  modelLabel(); closeAside();
+  attachIfRunning(sessionId);   // JAG-181: resume following a still-running turn
+  // JAG-127: the open panel must follow the session switch — its folder
+  // changed, so a stale workspace/tree would be shown otherwise.
+  const filesSec = document.querySelector('#inspector section[data-insp="files"]');
+  if (filesSec && filesSec.classList.contains("insp-open")) { loadEdits(); }
+  refreshSendBtn();   // JAG-424: the button mirrors THIS session's running state
+  _goalVerdictOpen = false;   // JAG-2: another session's open detail must not carry over
+  loadGoal();         // G-1: the Active-goal bar follows the session, from the backend
+  _loadBgJobs();      // ROUND 180: the strip's background-command count follows it too
+  loadSlashCatalog(); // v1051: plugins/docs are session-scoped
+  _docBarForget();    // v1051c: never carry the previous session's bar, not even for a frame
+  loadDocBar();       // v1051: the plan/spec bar follows the session, from the backend
+  // 2026-11-11: a message left in this session's queue while it was busy is
+  // delivered as soon as the operator is back on an IDLE session — it used to
+  // wait for some future turn to end, which looked like the queue had swallowed
+  // it. `flushQueue` is the one door: it re-checks the session + the live stream.
+  if (!turnSSE[s.id]) flushQueue(s.id);
+  // 2026-11-16: the reusable panel window is session-scoped — follow the switch.
+  // 2026-12-04 (operator: *"selecting sessions doesn't select automatically the agent
+  // box in organigram"*): a session CHANGE also moves the deck's SELECTION. It goes
+  // SILENT — the box and the AGENTS row light up, the camera never moves (v615) — and
+  // it is the one path allowed to override a selection the deck already held.
+  const _pv = $("panelView");
+  if (_pv && !_pv.hidden && _DP.panel) {
+    _DP.sid = sessionId; _dpPaint(_DP.panel); _dpSend(_DP.panel, { silent: true });
+  }
+}
+let _agents = {};   // JAG-287: session id -> org-agent record (empty if none)
+let _sessMeta = {};  // 2026-11-16: /api/orbit/sessions row truth (prompt_chars/model/running)
+let _teamsById = {};   // JAG-339: team id -> team record (symbol/name/colour)
+let _sidebarOrder = { revision: 0, teams: [], sessions: {} };
+let _teamOrderBase = [];
+let _sessionOrderBase = {};
+let _sidebarOrderSaving = false;
+async function loadSidebarOrder() {
+  try {
+    const d = await api("GET", "/api/sidebar/order");
+    if (d && !d.error && Number.isInteger(d.revision)
+        && Array.isArray(d.teams) && d.sessions && typeof d.sessions === "object"
+        && d.revision >= _sidebarOrder.revision) {
+      _sidebarOrder = { revision: d.revision, teams: d.teams, sessions: d.sessions };
+    }
+  } catch (e) {}
+  return _sidebarOrder;
+}
+function _sidebarOrdered(items, ids, getId, fallback, systemFirst) {
+  // the rank-then-fallback rule lives in the shared drag engine (identical in
+  // Control); the system-session pin is this page's own rule on top of it.
+  return DragSort.orderByIds(items, ids, getId, fallback,
+    systemFirst ? _isSystemSess : null);
+}
+function _announceSidebarOrder(text) {
+  let live = $("sidebarOrderLive");
+  if (!live) {
+    live = document.createElement("div");
+    live.id = "sidebarOrderLive";
+    live.className = "sr";
+    live.setAttribute("aria-live", "polite");
+    document.body.appendChild(live);
+  }
+  live.textContent = text;
+}
+async function _persistSidebarOrder(kind, group, ids) {
+  if (_sidebarOrderSaving) return false;
+  _sidebarOrderSaving = true;
+  const body = { kind, ids, revision: _sidebarOrder.revision };
+  if (kind === "session") body.group = group;
+  try {
+    const d = await api("PATCH", "/api/sidebar/order", body);
+    if (d && d.order) {
+      _sidebarOrder = d.order;
+      await loadSessions();
+      _announceSidebarOrder("Sidebar order changed on another device; latest order restored.");
+      return false;
+    }
+    if (!d || d.error) {
+      _announceSidebarOrder("Could not save sidebar order.");
+      toast("Could not save sidebar order: " + ((d && d.error) || "unknown error"), "error");
+      return false;
+    }
+    _sidebarOrder = { revision: d.revision, teams: d.teams, sessions: d.sessions };
+    await loadSessions();
+    _announceSidebarOrder("Sidebar order saved and synchronized.");
+    return true;
+  } catch (e) {
+    await loadSidebarOrder();
+    await loadSessions();
+    _announceSidebarOrder("Sidebar order could not be saved; showing server order.");
+    toast("Could not save sidebar order.", "error");
+    return false;
+  } finally {
+    _sidebarOrderSaving = false;
+  }
+}
+/* Sidebar drag-and-drop runs on the shared DragSort engine
+ * (webui/assets/dragsort.js — the same engine drives the Control agents
+ * table). The drop-shape adapters below are this page's own: team headers
+ * measure on .sgroup-h, sessions group by data-group-key. */
+function _bindSidebarDrag(label, kind, id, group, container) {
+  const source = kind === "team"
+    ? label.closest(".sgroup[data-team-order-id]")
+    : label.closest(".sess[data-session-order-id]");
+  if (!source) return;
+  DragSort.bind(label, {
+    container, source, id, group,
+    itemSel: kind === "team"
+      ? ".sgroup[data-team-order-id]" : ".sess[data-session-order-id]",
+    idKey: kind === "team" ? "teamOrderId" : "sessionOrderId",
+    // team sections carry no group; sessions group by data-group-key,
+    // with flat (ungrouped) lists under the container's flat group.
+    grpKey: kind === "team" ? undefined : "groupKey",
+    regionSel: kind === "team" ? ".sgroup" : ".sgroup-b",
+    regionKey: kind === "team" ? undefined : "groupKey",
+    flatKey: kind === "team" ? undefined : "flatOrderGroup",
+    measureSel: kind === "team" ? ".sgroup-h" : undefined,
+    scrollEl: $("sessions"),
+    isSaving: () => _sidebarOrderSaving,
+    onCommit: ({ id: cid, targetId, after }) => {
+      const base = kind === "team"
+        ? _teamOrderBase : (_sessionOrderBase[group] || []);
+      const next = DragSort.moveItem(base, cid, targetId, after);
+      if (next.some((x, i) => x !== base[i])) {
+        // v752: dropping a row IS an order choice — switch the shared sort to
+        // "manual (drag order)" first, or the active sort would re-place the row on
+        // the next render and the drag would look ignored.
+        if (_sessFs && _sessFs.get().sort !== "manual") _sessFs.setSilent({ sort: "manual" });
+        _persistSidebarOrder(kind, group, next);
+      }
+    }
+  });
+}
+/* v606/EV-30: the badge and the todo prefix show the AGENT id (e.g. A3).
+   Every session IS an agent now, so the id always comes from the registry —
+   there is no session sequence number any more (it was the old J<n>). */
+function _agentNum(s) {
+  const a = _agents[s && s.id];
+  return a ? (a.n || String(a.id || "").replace(/\D+/g, "")) : null;
+}
+async function loadAgents() {
+  try {
+    // JAG-339: agents carry their `teams`; fetch the team records for the symbols.
+    // 2026-11-16: the same roster the AGENTS table reads carries the row truth the
+    // rail lacked — EMPTY ROLE.md (`prompt_chars`) and the effective model.
+    const [d, t, m] = await Promise.all([
+      api("GET", "/api/agents"),
+      api("GET", "/api/teams").catch(() => ({ teams: [] })),
+      api("GET", "/api/orbit/sessions").catch(() => ({ sessions: [] }))
+    ]);
+    _agents = {};
+    (d.agents || []).forEach(a => { _agents[a.session] = a; });
+    _teamsById = {};
+    (t.teams || []).forEach(x => { _teamsById[x.id] = x; });
+    _sessMeta = {};
+    (m.sessions || []).forEach(x => { _sessMeta[x.id] = x; });
+  } catch (e) { _agents = {}; _sessMeta = {}; }
+}
+function _isSystemSess(s) { return !!(s && (s.system || s.undeletable || s.id === "architect")); }
+function _systemPinnedIds(list) {
+  return ((list || _sessList || []).filter(_isSystemSess)).map(s => s.id);
+}
+function _pinned(list) {
+  let stored = [];
+  try { const p = JSON.parse(localStorage.getItem("sf_pinned") || "[]"); stored = Array.isArray(p) ? p : []; } catch (e) { stored = []; }
+  // JAG-535: the permanent system session (architect) is ALWAYS pinned ABOVE
+  // everything and can never be unpinned. The pin is derived from the SERVER flag
+  // (`system`/`undeletable`), not from localStorage, so clearing browser storage or
+  // hand-editing `sf_pinned` can neither depin it nor duplicate it.
+  const sys = _systemPinnedIds(list);
+  return sys.concat(stored.filter(id => !sys.includes(id)));
+}
+function _togglePin(sid) {
+  if (_systemPinnedIds().includes(sid)) {
+    if (typeof toast === "function") toast("Architect is a permanent system session — it stays pinned", "warn");
+    return;
+  }
+  let p = _pinned(); p = p.includes(sid) ? p.filter(x => x !== sid) : [sid].concat(p);
+  // Never let a user pin/unpin shuffle the permanent system pins.
+  const sys = _systemPinnedIds();
+  localStorage.setItem("sf_pinned", JSON.stringify(p.filter(x => !sys.includes(x))));
+  loadSessions();
+}
+let _sessMenuFor = null;   // the row/header that owns the open menu (toggle + outside-close)
+function closeSessMenu() { document.querySelectorAll(".sess-menu").forEach(m => m.remove()); document.querySelectorAll(".sess.menu-open").forEach(d => d.classList.remove("menu-open")); _sessMenuFor = null; }
+/* 2026-11-16 (operator): "click the ⋮ menu, close it, click again — it does not start
+   anymore". Each open armed a ONE-SHOT document listener; it was still pending when
+   the ⋮ was clicked again, so it closed the menu that click had just opened. ONE
+   persistent listener owns the outside-click close (the pattern the runs popover
+   already uses): a click inside the menu closes it after its action ran, and the ⋮
+   that opens it is never treated as "outside". */
+function _wireSessMenuClose() {
+  document.addEventListener("click", e => {
+    if (!document.querySelector(".sess-menu")) return;
+    const t = e.target;
+    if (t && t.closest && (t.closest(".menu-btn") || t.closest(".gkebab"))) return;
+    closeSessMenu();
+  });
+}
+async function openSessMenu(row, s, ag, ev) {
+  // 2026-11-16 (operator): the ⋮ is a TOGGLE — a second click on the row that owns the
+  // open menu closes it (rebuilding the same menu read as "it does not close").
+  if (_sessMenuFor === row && document.querySelector(".sess-menu")) { closeSessMenu(); return; }
+  closeSessMenu();
+  row.classList.add("menu-open");
+  _sessMenuFor = row;
+  const m = document.createElement("div");
+  m.className = "sess-menu";
+  const pinned = _pinned().includes(s.id);
+  const isSys = _isSystemSess(s);
+  const hasLra = !!(s.allow_architect || isSys);
+  const lraBtn = isSys ? "" : `<button data-a="lra">${hasLra ? "✓ Revoke Teamorg / Architect" : "⚡ Grant Teamorg / Architect"}</button>`;
+  const delBtn = isSys ? "" : `<button data-a="del" class="danger">Delete session</button>`;
+  // JAG-535: a system session cannot be unpinned — show the state, not a toggle.
+  const pinBtn = isSys
+    ? `<button data-a="pin-sys" disabled title="permanent system session — always pinned above the list">📌 Pinned (permanent)</button>`
+    : `<button data-a="pin">${pinned ? "Unpin session" : "Pin session"}</button>`;
+  // The AGENTS panel's row actions, pointed at the deck's own editors (no second
+  // Teams/Model/Reports-to form in this file).
+  const relBtn = (ag && ag.kind !== "session")
+    ? '<button data-a="release">Release agent</button>' : "";
+  m.innerHTML = `${pinBtn}<button data-a="rename">Rename</button>`
+    + '<button data-a="prompt">Edit prompt (ROLE.md)</button>'
+    + '<button data-a="teams">Teams…</button>'
+    + '<button data-a="reports_to">Reports to…</button>'
+    + '<button data-a="model">Model…</button>'
+    + '<button data-a="org">⬢ Show in organigram</button>'
+    + `${relBtn}${lraBtn}<button data-a="rewind">⏪ Rewind…</button>`
+    + '<button data-a="clear">Clear chat + tasks</button>' + delBtn;
+  // 2026-11-16 (operator): a body-level fixed popover, placed from the ⋮ — the same
+  // door the preview menu uses. Inside the row it was clipped by the scrolling rail
+  // and painted under the rows below it, so most of it never showed.
+  document.body.appendChild(m);
+  const _mb = row.querySelector(".menu-btn");
+  const _mr = (_mb || row).getBoundingClientRect();
+  // 2026-11-16 (operator): right-click is the same menu as the ⋮, opened at the
+  // pointer. Left-click still anchors to the kebab so it never jumps around.
+  if (ev && typeof ev.clientX === "number") _placeMenu(m, ev.clientX, ev.clientY, false);
+  else _placeMenu(m, _mr.right, _mr.bottom + 4, true);
+  m.onclick = async (e) => {
+    const a = e.target.dataset && e.target.dataset.a;
+    if (!a) return;
+    if (a === "pin") { _togglePin(s.id); }
+    if (a === "org") { closeSessMenu(); _showAgentInOrganigram(s.id); return; }
+    if (a === "prompt") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "prompt"); return; }
+    if (a === "teams") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "teams"); return; }
+    if (a === "reports_to") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "reports_to"); return; }
+    if (a === "model") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "model"); return; }
+    if (a === "release") {
+      closeSessMenu();
+      const rep = (ag && ag.reports && ag.reports.length) ? (" It manages " + ag.reports.join(", ") + ".") : "";
+      if (!(await uiConfirm("Release " + ((ag && (ag.name || ag.id)) || s.id) + "?",
+          "The session stays but loses the agent badge." + rep, { okLabel: "release" }))) return;
+      const rel = await api("DELETE", "/api/agents/" + encodeURIComponent(s.id));
+      if (!rel || rel.ok === false) { toast("Cannot release this agent: " + ((rel && rel.error) || "blocked") + " — reassign its reports first.", "err"); return; }
+      loadSessions();
+      return;
+    }
+    if (a === "lra") {
+      closeSessMenu();
+      await api("POST", "/api/architect/access", { session: s.id, allow_architect: !hasLra });
+      toast((!hasLra ? "granted" : "revoked") + " Teamorg / Architect access for " + (s.title || s.id));
+      loadSessions();
+      return;
+    }
+    if (a === "rename") { const v = await uiAsk({ title: "Rename session", value: s.title || s.id, okLabel: "rename" }); if (v && String(v).trim()) { await api("POST", "/api/sessions/" + s.id + "/rename", { title: String(v).trim() }); loadSessions(); } }
+    if (a === "rewind") { closeSessMenu(); openRewindDlg(s.id); return; }
+    if (a === "clear") { if (await confirmDelete("clear this session?")) { await api("POST", "/api/sessions/" + s.id + "/clear", {}); _forgetChatScrollState(s.id); if (s.id === sessionId) { $("log").innerHTML = ""; loadHistory(); loadPlan(); } loadSessions(); } }
+    if (a === "del") {
+      // EV-30: every session has an agent record, but only a TEAM agent (one with
+      // reports / a role, kind != "session") is guarded — a plain chat deletes as before.
+      if (ag && ag.kind !== "session") { const rep = (ag.reports && ag.reports.length) ? (" It manages " + ag.reports.join(", ") + ".") : ""; if (!(await confirmDelete("\u26A0 " + (ag.name || ag.id) + " is an ORG AGENT." + rep + " Delete it for real?"))) return; const rel = await api("DELETE", "/api/agents/" + s.id); if (rel && rel.ok === false) { toast("Cannot remove this agent: " + (rel.error || "blocked") + " \u2014 reassign its reports first.", "err"); return; } }
+      else if (!(await confirmDelete("delete session " + (s.title || s.id) + "?"))) return;
+      await api("DELETE", "/api/sessions/" + s.id);
+      // JAG-462: drop EVERY browser-side per-session cache for the deleted id. Only
+      // the todo/scroll maps were pruned; `_sessModel`/`doneSessions` kept the key
+      // forever — unbounded growth, and a stale `doneSessions` key leaves a
+      // permanent "bell (1)" in the title.
+      delete _sessModel[s.id];
+      clearDone(s.id);
+      if (sessionId === s.id) { sessionId = null; $("log").innerHTML = ""; }
+      loadSessions();
+    }
+    closeSessMenu();
+  };
+}
+/* The ONE rail team menu: the No-team bucket and every real team (v910 + the
+   AGENTS-panel parity). Real teams add edit/policy/delete; the four bulk actions
+   and their copy are the SAME strings the Control deck uses, and the server walks
+   the cascade — no per-session loop here. */
+function openTeamMenu(head, g, ev) {
+  // 2026-11-16: the kebab is a TOGGLE too (same gesture as the session ⋮).
+  if (_sessMenuFor === head && document.querySelector(".sess-menu")) { closeSessMenu(); return; }
+  closeSessMenu();
+  _sessMenuFor = head;
+  const none = g.key === "__none__" || !g.id;
+  const tid = none ? "__none__" : g.id;
+  const n = (g.sessions || []).length;
+  const name = none ? "the No-team bucket" : (g.name || tid);
+  const m = document.createElement("div");
+  m.className = "sess-menu";
+  // The team kebab is the ONE team control. Assign agents and new-agent live here
+  // (operator: no separate ⊕ icon), with the + at the left like every create item.
+  m.innerHTML = (none ? "" : '<button data-a="assign">＋ Assign agents…</button>'
+                      + '<button data-a="newagent">＋ New agent…</button>')
+    + '<button data-a="newjob">＋ New job…</button>'
+    + (none ? "" : '<button data-a="architect">' + SPARK_SVG + ' Automate with Architect…</button>')
+    + (none ? "" : '<button data-a="edit">✎ Edit team…</button>')
+    + '<button data-a="reset">↺ Reset all sessions…</button>'
+    + '<button data-a="compact">≡ Compact all sessions…</button>'
+    + '<button data-a="dropold">✕ Drop OLD plans…</button>'
+    // The Control AGENTS team kebab also owns the model policy and the team itself.
+    + (none ? "" : '<button data-a="policy">⚙ Apply model policy</button>')
+    + (none ? "" : '<button data-a="copy">⧉ Copy team id</button>')
+    + (none ? "" : '<button data-a="del" class="danger">✖ Delete team…</button>')
+    + '<button data-a="delall" class="danger">✖ Delete ALL sessions…</button>';
+  // 2026-11-16: a BODY-level fixed popover, like the session ⋮ — the rail scrolls
+  // and clips, so an in-header menu hid behind the rows below it. Placed from the
+  // kebab with the one zoom-aware helper the other menus use.
+  document.body.appendChild(m);
+  const _kb = head.querySelector(".gkebab") || head;
+  const _kr = _kb.getBoundingClientRect();
+  if (ev && typeof ev.clientX === "number") _placeMenu(m, ev.clientX, ev.clientY, false);
+  else _placeMenu(m, _kr.right, _kr.bottom + 4, true);
+  m.onclick = async (e) => {
+    const a = e.target.dataset && e.target.dataset.a;
+    if (!a) return;
+    closeSessMenu();
+    // The deck owns the two AGENTS-panel forms: open its Agents panel and hand it
+    // the team action. No second team editor/picker in this file.
+    if (a === "assign") { _ensureDeckPanel("agents"); _dpPostTeam(tid, "assign"); return; }
+    if (a === "newagent") { _ensureDeckPanel("agents"); _dpPostAgentsAction("new-agent"); return; }
+    if (a === "newjob") { _ensureDeckPanel("jobs"); _dpPostAgentsAction("new-job"); return; }
+    if (a === "architect") { _ensureDeckPanel("agents"); _dpPostAgentsAction("architect"); return; }
+    if (a === "edit") { _ensureDeckPanel("agents"); _dpPostTeam(tid, "edit"); return; }
+    if (a === "copy") { _pvCopy(tid); return; }
+    if (a === "policy") {
+      const r = await api("POST", "/api/teams/" + encodeURIComponent(tid) + "/models", {});
+      if (!r || r.ok === false) { toast((r && r.error) || "model policy failed", "err"); return; }
+      toast("model policy · " + (r.assigned || 0) + " set · lead " + (r.lead_model || "?")
+        + " · member " + (r.member_model || "?"), "ok");
+      loadSessions();
+      return;
+    }
+    // v772 I6: every dialog in the app is the app's OWN (`uiConfirm`), never the
+    // browser's — the v910 bucket menu shipped with `confirm`/`alert` and the a11y
+    // gate caught it. Same copy, same four items, same one engine.
+    if (a === "reset") {
+      if (await uiConfirm(none ? ("Reset all " + n + " no-team session(s)?")
+            : ("Reset all " + n + " session(s) of " + name + "?"),
+          "Their chat history and task list are wiped — the agents, their names and their ROLE.md stay. Nothing is deleted."))
+        await (none ? _noTeamBulk("reset") : _teamBulk(tid, "reset"));
+    }
+    if (a === "compact") {
+      if (await uiConfirm(none ? ("Compact all " + n + " no-team session(s)?")
+            : ("Compact all " + n + " session(s) of " + name + "?"),
+          "The older half of each transcript is summarised so the context shrinks."))
+        await (none ? _noTeamBulk("compact") : _teamBulk(tid, "compact"));
+    }
+    if (a === "dropold") {
+      if (await uiConfirm(none ? ("Drop ALL old plans in every session of the No-team bucket (" + n + " session(s))?")
+            : ("Drop ALL old plans in every session of " + name + " (" + n + " session(s))?"),
+          "Only plans below each session's current one are deleted — current work, chats and agents stay."))
+        await (none ? _noTeamBulk("drop-old-plans") : _teamBulk(tid, "drop-old-plans"));
+    }
+    if (a === "del") {
+      if (!(await uiConfirm('Delete team "' + name + '"?',
+          (n ? n + " agent(s) stay — only the team link disappears.\n" : "")
+          + "This cannot be undone.", { okLabel: "delete", danger: true }))) return;
+      const r = await api("DELETE", "/api/teams/" + encodeURIComponent(tid));
+      if (!r || r.ok === false) { toast((r && r.error) || "delete failed", "err"); return; }
+      loadSessions();
+      return;
+    }
+    if (a === "delall") {
+      if (!(await confirmDelete("⚠ Delete ALL " + n + " " + (none ? "no-team session(s)" : ("session(s) of " + name))
+          + " and their agents?\n\nThe REAL delete: every chat, task list and agent record in scope goes. Jobs and routines that name them are scrubbed; an agent with reports re-points them to nobody. This cannot be undone."))) return;
+      await (none ? _noTeamBulk("delete-sessions") : _teamBulk(tid, "delete-sessions"));
+    }
+  };
+}
+async function _teamBulk(tid, action) {
+  const r = await api("POST", "/api/teams/" + encodeURIComponent(tid) + "/" + action, {});
+  return _bulkResult(r, action);
+}
+async function _bulkResult(r, action) {
+  if (!r || r.ok === false) { toast((r && r.error) || (action + " failed"), "err"); return; }
+  const bad = (r.results || []).filter(x => x.error || (x.result && x.result.error));
+  if (bad.length)
+    await uiConfirm(bad.length + " of " + r.count + " session(s) failed",
+      bad.slice(0, 12).map(x => x.session + " — " + (x.error || (x.result && x.result.error))).join("\n")
+      + (bad.length > 12 ? "\n… and " + (bad.length - 12) + " more" : ""));
+  toast((action === "delete-sessions" ? "deleted " + (r.deleted || 0) : action.replace(/-/g, " "))
+    + " · " + (r.count || 0) + " session(s)");
+  loadSessions();
+}
+/* v910 contract: the No-team bucket keeps its own literal route (the same engine). */
+async function _noTeamBulk(action) {
+  const r = await api("POST", "/api/teams/__none__/" + action, {});
+  return _bulkResult(r, action);
+}
+/* JAG-414: the session rail groups rows by TEAM (collapsible). v652: a session
+   belongs to ONE row — the first group that claims it (Pinned → No team → team),
+   because the same object listed twice reads as duplicate data. A session in
+   several teams is still the same single object; only its group cell names one. */
+/* JAG-424e: the rail's group state is an EXPLICIT "open" list — any group NOT in it is
+   collapsed. So the first run (and any brand-new team) opens COLLAPSED, and only the
+   active session's own group is auto-opened. */
+function _openGroups() {
+  try { const v = localStorage.getItem("sf_open_groups");
+    return v === null ? null : (JSON.parse(v) || []); }
+  catch (e) { return null; }
+}
+function _setOpenGroups(list) {
+  try { localStorage.setItem("sf_open_groups", JSON.stringify(list)); } catch (e) {}
+}
+function _toggleGroup(key) {
+  const open = _openGroups() || [];
+  _setOpenGroups(open.includes(key) ? open.filter(x => x !== key) : open.concat(key));
+  loadSessions();
+}
+let _lastGroupKeys = [];   // JAG-2.1: the group keys the current rail render produced
+// 2026-11-22: the team scope of the previous render, so a SCOPE CHANGE opens its one
+// group without re-expanding it on every later render (a collapse must survive).
+let _lastTeamScope = null;
+/* JAG-2.1: collapse / expand EVERY group at once (all group keys). */
+function _setAllGroups(collapse) {
+  _setOpenGroups(collapse ? [] : (_lastGroupKeys || []).slice());
+  loadSessions();
+}
+/* JAG-415: rank every org agent by a DEPTH-FIRST walk of the reports_to tree, so
+   the rail lists orchestrators first, in ORG order — never "last used". Agents not
+   wired into the tree fall back to their id order; non-agents keep server order.
+   EV-30: every session carries an agent record, but only a TEAM agent takes part in
+   the org order — a plain chat must keep the server's last-used order. */
+function _orgRankMap() {
+  const agents = Object.values(_agents).filter(a => a && a.session && a.kind !== "session");
+  const byId = {}; agents.forEach(a => { byId[a.id] = a; });
+  const by = {};   // reports_to id ("" = root) -> [agent]
+  agents.forEach(a => { const p = a.reports_to || ""; (by[p] = by[p] || []).push(a); });
+  // JAG-2.8: orchestrators (agents with reports) rank before leaves among siblings
+  for (const p of Object.keys(by)) {
+    by[p].sort((a, b) => {
+      const ha = by[a.id] ? 1 : 0, hb = by[b.id] ? 1 : 0;
+      if (ha !== hb) return hb - ha;  // has reports = first
+      return (a.n || 0) - (b.n || 0);
+    });
+  }
+  const rank = {}; const seen = {}; let i = 0;
+  const walk = a => { if (!a || seen[a.id]) return; seen[a.id] = 1; rank[a.session] = i++; (by[a.id] || []).forEach(walk); };
+  (by[""] || []).slice().forEach(walk);
+  agents.forEach(a => { if (a.reports_to && !byId[a.reports_to] && !seen[a.id]) walk(a); });
+  agents.forEach(a => { if (!seen[a.id]) walk(a); });
+  return rank;
+}
+/* Every rail row uses its own `/api/sessions` snapshot. The selected chat has a
+   separate live meter in the composer; mixing that value into the active rail row
+   made the same row jump between the live estimate and its last-turn snapshot as
+   focus changed. Rows without a measurement render nothing, never a fake 0%.
+   2026-12-05 (operator: *"nell'estpanel il context è diverso da quello che vedo
+   nella barra circolare del context saturation della message box"*): the ACTIVE row
+   is the exception — it is the SAME chat the composer meters, so it carries the
+   composer's LIVE number (`_ctxPct` from /api/context) instead of the row's
+   snapshot. One chat, one number, everywhere. */
+let _ctxPct = null;
+/* ONE ring geometry for every saturation circle in the app (the rail row's pill and the
+   composer's `#cmpCtx`): a track + a fill whose dash offset is the UNUSED fraction.
+   `attr` is the optional id attribute of the fill, so a live repaint can address it. */
+function _ringCircles(attr, pct) {
+  const off = 100 - Math.max(0, Math.min(100, pct == null ? 0 : pct));
+  return '<circle class="mtrk" cx="18" cy="18" r="15.9155"></circle>'
+    + '<circle class="mfill"' + (attr || "") + ' cx="18" cy="18" r="15.9155" style="stroke-dashoffset:' + off + '"></circle>';
+}
+function _ctxRingHtml(s) {
+  // 2026-12-05: the ACTIVE row is the chat the composer meters — it shows the SAME
+  // live number (`_ctxPct`, /api/context) the composer ring shows, so the left panel
+  // and the message box can never disagree about the selected chat. Every OTHER row
+  // keeps its own /api/sessions snapshot (a stale live value from a row the operator
+  // merely hovered was the JAG-431 defect this comment replaced).
+  if (s.id === sessionId && _ctxPct != null && isFinite(Number(_ctxPct))) {
+    s = { ...s, ctx_pct: _ctxPct };
+  }
+  const _n = Number(s.ctx_pct);
+  const pct = (s.ctx_pct == null || !isFinite(_n)) ? null : _n;
+  if (pct == null) return "";
+  const tip = "context: " + pct + "% of the budget (" + (s.ctx_tokens || "?") + " / "
+    + (s.ctx_budget || "?") + " tokens)";
+  // 2026-11-29 (operator, round 2 on the rail density): the class attribute was never
+  // CLOSED before ` title=` — `<span class="pill meter title="context: …">` — so the
+  // browser parsed every word of the tooltip as an attribute, the row grew to 32px and
+  // the ring had no tooltip at all. Measured with CDP: `.sess` 32px, `.sess-ctx` 28px.
+  return '<span class="sess-ctx"><span class="pill meter' + (pct >= 70 ? " hot" : "")
+    + '" title="' + esc(tip) + '">'
+    + '<svg class="mring" viewBox="0 0 36 36" aria-hidden="true">' + _ringCircles("", pct) + '</svg>'
+    + '<b>' + Math.round(pct) + "%</b></span></span>";
+}
+/* The composer's numberless ring beside the model name.
+
+   2026-12-05 (operator: "gli indicatori di context non si aggiornano nella webui, devo
+   fare reload"). The guard here used to compare the COLOUR BAND (`_cmpRing === lvl`),
+   so once the ring had painted "lvl-ok" it RETURNED before touching the DOM until the
+   number crossed 50% or 70%. Below half the window the ring was frozen at whatever
+   the last rail render drew, and the tooltip kept the old percentage too, because
+   `el.title` sits after the guard. Measured: at 37% the ring stayed at 31% forever.
+
+   The guard now compares the ROUNDED PERCENTAGE (and the band, which drives the colour
+   class). A 1-point move repaints one SVG; unchanged values still short-circuit, so a
+   poll every few seconds cannot thrash the DOM. */
+let _cmpRing = null;          // the rounded % last painted (null = never painted)
+let _cmpRingLvl = null;       // the colour band last painted
+function _setCmpRing(pct) {
+  const el = $("cmpCtx");
+  if (!el) return;
+  const p = Number(pct);
+  if (pct == null || !isFinite(p)) {
+    if (_cmpRing !== null) { el.hidden = true; el.innerHTML = ""; _cmpRing = null; _cmpRingLvl = null; }
+    return;
+  }
+  const lvl = p >= 70 ? "lvl-hot" : (p >= 50 ? "lvl-warn" : "lvl-ok");
+  const shown = Math.round(p);
+  if (_cmpRing === shown && _cmpRingLvl === lvl) return;   // nothing visible changed
+  _cmpRing = shown;
+  _cmpRingLvl = lvl;
+  el.hidden = false;
+  el.className = "cmp-ctx " + lvl;
+  el.title = "context details · " + Math.round(p) + "% of this model's window";
+  el.setAttribute("aria-label", "context details: " + Math.round(p) + "% of this model's window");
+  el.innerHTML = '<svg class="mring" viewBox="0 0 36 36" aria-hidden="true">'
+    + _ringCircles(' id="cmpCtxRing"', p) + '</svg>';
+}
+function _repaintCtx() {
+  // The LH rail is a per-session snapshot; only the composer's ring follows this
+  // focused chat's live `/api/context` value.
+  // 2026-12-05: EXCEPT the active row — it is the same chat, so it shows the same
+  // live number. `_ctxRingHtml` paints the row ONCE per rail render; the live poll
+  // runs every ~5 s, so the active row's ring is repainted here, in place, without
+  // rebuilding the whole rail (a full loadSessions() per poll would thrash it).
+  _setCmpRing(_ctxPct);
+  const _row = document.querySelector('.sess[data-sid="' + CSS.escape(sessionId || "") + '"]');
+  if (_row && _ctxPct != null && isFinite(Number(_ctxPct))) {
+    const _pill = _row.querySelector(".sess-ctx");
+    const _d = _ctxDisplay || {};
+    if (_pill) _pill.outerHTML = _ctxRingHtml({ id: sessionId, ctx_pct: _ctxPct,
+                                                 ctx_tokens: _d.tokens,
+                                                 ctx_budget: _d.budget });
+  }
+}
+/* 2026-11-20 (operator): click the composer context ring → a MINIMAL popover (the numbers
+   the meter already carries) + the `compact` action. Reuses `compactNow()` (the ONE
+   compaction door) — no second mechanism.
+   2026-11-21 (operator): *"clicking on compact in msg box doesn't open the wanted menu
+   with more context details … similar to the RH panel"* — the popover is now the SAME card
+   the inspector's Context section renders (percentage + meter + state, then messages /
+   tokens / budget, then `compact` + `settings`), fed by the SAME `/api/context` read
+   (`_ctxDisplay`): one anatomy, one vocabulary, no second endpoint. */
+let _ctxDisplay = null, _ctxPopEl = null;
+function _closeCtxPop() { if (_ctxPopEl) { _ctxPopEl.remove(); _ctxPopEl = null; } }
+/* 2026-11-22 (operator): *"the context command … don't duplicate code"*. ONE builder for
+   the context CARD — ring + state, messages/tokens/budget, the two actions — rendered by
+   the composer popover AND by the `/context` window. The inspector keeps its id-driven
+   copy of the SAME anatomy (its nodes are populated by the loaders), so the vocabulary
+   and the copy live once, not per surface. */
+function _ctxCardHTML(d) {
+  d = d || {};
+  const state = d.state || "na";
+  const label = state === "over" ? "above threshold"
+    : (state === "near" ? "near threshold" : (state === "na" ? "n/d" : "normal"));
+  const pct = (d.pct != null ? d.pct : null);
+  const bar = Math.max(0, Math.min(100, (d.bar_pct != null ? d.bar_pct : (pct || 0))));
+  return '<div class="ctxhead">' +
+      '<span class="ctxpct">' + (pct != null ? pct : "–") + '%</span>' +
+      '<div class="meter"><i class="' + (d.bar_hot ? "hot" : (state === "near" ? "near" : "")) +
+        '" style="width:' + bar + '%;min-width:' + (bar > 0 ? 6 : 0) + 'px"></i></div>' +
+      '<span class="ctxstate ' + esc(state) + '">' + esc(label) + '</span>' +
+    '</div>' +
+    '<div class="ctxrow"><span>' + esc(d.messages || "n/d") + '</span>' +
+      '<span>' + esc(d.tokens || "n/d") + '</span>' +
+      '<span>' + esc(d.budget || "n/d") + '</span></div>' +
+    '<div class="ctxacts">' +
+      '<button class="cp-compact lnk" type="button" ' +
+        'title="summarize this session\'s transcript now to free up context">compact</button>' +
+      '<button class="cp-settings lnk" type="button" ' +
+        'title="open the shared automatic and manual compaction policy">settings</button>' +
+    '</div>';
+}
+function _ctxPopover(anchor) {
+  // 2026-11-22: a stale element reference made the toggle a no-op (it thought the popover
+  // was open and "closed" a node no longer in the document). Trust the DOM, not the flag.
+  if (_ctxPopEl && !document.body.contains(_ctxPopEl)) _ctxPopEl = null;
+  if (_ctxPopEl) { _closeCtxPop(); return; }
+  const d = _ctxDisplay || {};
+  const pop = document.createElement("div");
+  pop.className = "ctxpop";
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", "context details");
+  pop.innerHTML = _ctxCardHTML(d);
+  document.body.appendChild(pop);
+  // 2026-11-22 ROUND 172: anchor to the ring that was CLICKED (never to "the first node
+  // with this id", which a transcript could own) — the menu opens where the operator's
+  // finger is, or it does not open at all.
+  // 2026-11-22 ROUND 176 (operator: *"the context circle down in msg doesn't open the UI"*):
+  // the card was placed with the ring's VISUAL rect inside the app's CSS root zoom
+  // (`_uiZoom`, JAG-359). At 125% it landed at visual y=1364 on a 1279px window — below
+  // the viewport, so the click really looked dead (measured with the zoom persisted in
+  // `sf_zoom`). Divide the rect by the zoom and clamp in LAYOUT px, like `_placeMenu`.
+  const z = _uiZoom();
+  const vw = window.innerWidth / z, vh = window.innerHeight / z;
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  const r = (anchor || $("cmpCtx") || pop).getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(r.left / z, vw - pw - 8)) + "px";
+  pop.style.top = Math.max(8, Math.min(r.top / z - ph - 8, vh - ph - 8)) + "px";
+  pop.querySelector(".cp-compact").onclick = () => { _closeCtxPop(); compactNow(); };
+  pop.querySelector(".cp-settings").onclick = () => { _closeCtxPop(); openSettings("compaction"); };
+  _ctxPopEl = pop;
+}
+document.addEventListener("click", e => {
+  if (_ctxPopEl && !_ctxPopEl.contains(e.target)
+      && !(e.target.closest && e.target.closest("#cmpCtx"))) _closeCtxPop();
+});
+/* 2026-11-22 (operator): the ring opens the card on a DELEGATED click, so a re-rendered
+   composer can never leave the control without a handler. */
+document.addEventListener("click", e => {
+  const onRing = e.target && e.target.closest && e.target.closest("#cmpCtx");
+  if (!onRing) return;
+  e.preventDefault();
+  _ctxPopover(onRing);
+});
+/* 2026-11-16 (operator): the message COUNT is gone from the rail — it cost the width
+   the ctx ring needs beside the A-id. Only the compact last-use age remains ("46m",
+   "4h", "2d"); the full sentence ("215 messages · last used 46 min") stays in the
+   row's tooltip, so nothing is lost. */
+function _sessAgeText(s) {
+  return String(s.age || "").trim().toLowerCase()
+    .replace(/\s+/g, "").replace(/min$/, "m");
+}
+/* One rail row for a session. Called once PER GROUP the session belongs to. */
+function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
+  const d = document.createElement("div");
+  d.className = "sess" + (pinnedIds.includes(s.id) ? " pinned" : "") + (s.id === sessionId ? " active" : "") + (runningSessions[s.id] ? " running" : "") + (namingSessions[s.id] ? " naming" : "") + (doneSessions[s.id] && s.id !== sessionId ? " done" : "");
+  d.dataset.sid = s.id;   // JAG-168: lets setRunning() toggle the busy marker (ALL copies)
+  d.dataset.sessionOrderId = s.id;
+  d.dataset.groupKey = groupKey || "__none__";
+  const fol = s.workspace ? `<span class="ws" title="workspace: ${esc(s.workspace)}">📁</span>` : "";
+  const _anum = _agentNum(s);
+  const _meta = _sessMeta[s.id] || {};
+  const _model = _meta.model || s.model || "";
+  // EV-30: every session IS an agent, so the chip is always its A<n>. Before the
+  // roster arrives there is no id to show — never fabricate one (UP-1).
+  const jid = (ag && _anum)
+    ? `<span class="jid" role="button" tabindex="0" title="agent id ${esc(ag.id)} — click to see it in the org chart">A${_anum}</span>` : "";
+  // 2026-11-16 (operator): the ⬢ org mark and the per-row team symbols are GONE — the
+  // A-id already says "agent" and the sticky group header says which team. Team names
+  // and the role stay in the row tooltip (one name per row: the title).
+  const teamTip = ag ? (ag.teams || []).map(id => (_teamsById[id] || {}).name || id).join(", ") : "";
+  const roleTip = (ag && ag.role) ? ("role: " + ag.role) : "";
+  // The AGENTS table's VOID prompt mark: this agent runs on the bare system prompt.
+  const voidMark = (_meta.prompt_chars === 0)
+    ? '<span class="req" title="EMPTY ROLE.md - this agent runs on the bare system prompt">*</span>' : "";
+  const pin = pinnedIds.includes(s.id) ? '<span class="pin" title="pinned session">📌</span>' : "";
+  d.title = [(s.messages != null ? (s.messages + " messages") : ""),
+             // ROUND 175: the A-id chip is revealed only on hover, so the tooltip carries
+             // it too — a hidden control must not hide its own value.
+             (ag && _anum ? ("agent A" + _anum) : ""),
+             (s.age ? ("last used " + s.age) : ""), roleTip,
+             (teamTip ? ("team: " + teamTip) : ""),
+             _model ? ("model: " + _model) : "",
+             (_meta.prompt_chars != null ? ("ROLE.md: " + _meta.prompt_chars + " chars") : ""),
+             (ag && ag.reports && ag.reports.length ? ("manages " + ag.reports.join(", ")) : "")]
+            .filter(Boolean).join(" · ");
+  // 2026-11-16 (operator): the NAME is line 1 and the code/icons line 2 — squeezing the
+  // rail shrinks the name (ellipsis) and keeps the A-id below, never the opposite. The
+  // ctx ring sits IMMEDIATELY after the A-id (no count between them); the age is pushed
+  // right, so line 2 is one row: A-id · ring · age · ⋮.
+  d.innerHTML = `<span class="t">${pin}${voidMark}${esc(s.title || s.id)}</span>${jid}${_ctxRingHtml(s)}<span class="n">${_sessAgeText(s)}</span><span class="menu-btn" title="session actions">⋮</span>`;
+  if (!_isSystemSess(s)) {
+    _bindSidebarDrag(d.querySelector(".t"), "session", s.id,
+      d.dataset.groupKey, orderContainer || d.parentElement);
+  }
+  d.onclick = e => {
+    if (DragSort.consumeClick(e)) return;
+    if (e.target.classList.contains("menu-btn")) { openSessMenu(d, s, ag); return; }
+    if (e.target.closest && e.target.closest(".jid")) { e.stopPropagation(); _showAgentInOrganigram(s.id); return; }
+    if (e.target.closest && e.target.closest(".sess-menu")) return;
+    selectSession(s);
+  };
+  // JAG-395 + 2026-11-16 (operator): right-click on an agent/session opens THIS
+  // row's ⋮ menu, at the pointer. It used to be assigned twice (the second handler
+  // silently replaced the pointer placement) — one handler owns the gesture.
+  d.oncontextmenu = e => {
+    if (e.target.closest && e.target.closest("input, textarea, [contenteditable], a, .sess-menu")) return;
+    e.preventDefault(); e.stopPropagation();
+    openSessMenu(d, s, ag, e);
+  };
+  const jidEl = d.querySelector(".jid");
+  if (jidEl) jidEl.onkeydown = (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); _showAgentInOrganigram(s.id); }
+  };
+  return d;
+}
+let _forceExpandActive = false;   // JAG-415: set on a redirect/selection, consumed once
+/* JAG-499: API failures are not an empty session list. Keep server text out of
+ * innerHTML so an error response cannot inject markup into the sidebar. */
+function sessionErrorCard(error) {
+  const box = $("sessions");
+  if (!box) return;
+  const unauthorized = /unauthorized|401|forbidden/i.test(String(error || ""));
+  const card = document.createElement("div");
+  card.className = "card";
+  const heading = document.createElement("div");
+  heading.className = "remaining";
+  const strong = document.createElement("strong");
+  strong.textContent = unauthorized ? "Browser is not authenticated" : "Sessions unavailable";
+  heading.appendChild(strong);
+  const detail = document.createElement("div");
+  detail.className = "remaining u-mt6";
+  detail.textContent = unauthorized
+    ? "Longrun rejected this browser token, so no sessions can be listed. Update the token in Settings → Keys."
+    : "Could not load sessions: " + String(error || "unknown error");
+  const button = document.createElement("button");
+  button.className = "ghost u-mt8";
+  button.type = "button";
+  if (unauthorized) {
+    button.dataset.call = "openSettings";
+    button.dataset.args = '["keys"]';
+    button.textContent = "open Settings → Keys";
+  } else {
+    button.dataset.call = "loadSessions";
+    button.textContent = "retry";
+  }
+  card.append(heading, detail, button);
+  box.replaceChildren(card);
+}
+let _sessionsRefreshInFlight = null;
+let _sessionsRefreshAgain = false;
+function loadSessions() {
+  if (_sessionsRefreshInFlight) {
+    _sessionsRefreshAgain = true;
+    return _sessionsRefreshInFlight;
+  }
+  _sessionsRefreshInFlight = Promise.resolve().then(async () => {
+    try {
+      do {
+        _sessionsRefreshAgain = false;
+        await _loadSessionsOnce();
+      } while (_sessionsRefreshAgain);
+    } finally {
+      _sessionsRefreshInFlight = null;
+    }
+  });
+  return _sessionsRefreshInFlight;
+}
+async function _loadSessionsOnce() {
+  let out;
+  // v878: naming IS backend state, so a render reconciles it. The epoch is
+  // read BEFORE the request: a list that left the server before a just-arrived
+  // start must not erase the marker the event just painted.
+  const _namingReqEpoch = _namingEpoch;
+  // 2026-12-05: the SAME rule for `running` (the marker a foreign turn's
+  // `chat.run` just painted must survive this list's older `running:false`).
+  const _runningReqEpoch = _runningEpoch;
+  try {
+    [out] = await Promise.all([
+      api("GET", "/api/sessions"),
+      loadAgents().catch(() => {}),
+      loadSidebarOrder()
+    ]);
+  } catch (e) {
+    sessionErrorCard(e);
+    return;
+  }
+  // JAG-499: API errors and malformed payloads are not valid empty lists.
+  if (out && out.error) {
+    sessionErrorCard(out.error);
+    return;
+  }
+  if (!out || !Array.isArray(out.sessions)) {
+    sessionErrorCard("Longrun returned an invalid sessions response.");
+    return;
+  }
+  if (out && Array.isArray(out.sessions)) {
+    _pruneTodoOpenState(out.sessions);
+    _pruneChatScrollState(out.sessions);
+    _pruneDraftState(out.sessions);
+  }
+  const box = $("sessions"); box.innerHTML = "";
+  // v752: ONE filter+sort state for the rail, the same spec the Control AGENTS
+  // table mounts (webui/assets/filtersort.js). refreshTeams() clamps a stored
+  // team id that no longer exists against the team list this render just loaded.
+  if (_sessFs) _sessFs.refreshTeams();
+  const fs = window.FilterSort ? FilterSort.get("sessions")
+    : {sort: "updated", dir: "desc", team: "ALL", hideEmpty: false, running: false};
+  const q = ($("session-search") ? $("session-search").value : "").toLowerCase();
+  const hideEmpty = $("hide-empty") ? $("hide-empty").checked : false;
+  (out.sessions || []).forEach(s => { if (s.id === sessionId) _activeTitle = s.title || s.id; });
+  const _all = out.sessions || [];
+  _sessList = _all;   // JAG-479: the runs panel reads titles/ages from the REAL payload
+  let pinnedIds = [];
+  try { pinnedIds = _pinned(_all); } catch (e) {}   // JAG-535: passes the live list so
+                                                    // the permanent system pin is included
+  const _IDs = new Set(_all.map(s => s.id));
+  _all.forEach(s => {
+    _sessModel[s.id] = s.model || "";   // JAG-157: cache each session's model
+    _sessTitle[s.id] = s.title || s.id; // JAG-479: so the panel names every row
+    _sessPath[s.id] = s.path || "";     // JAG-933: its transcript file on THIS host
+    // JAG-323: seed the busy marker from the authoritative server flag, so a page
+    // load / refresh shows a HEADLESS run (job/routine turn) that no in-page event
+    // announced. Never clobber a turn this browser is itself streaming — nor a
+    // marker a running EVENT painted AFTER this list was requested (2026-12-05:
+    // the stale-list race that left a foreign turn — telegram, a job — looking
+    // idle for its whole duration).
+    if ((_runningSeen[s.id] || 0) <= _runningReqEpoch) {
+      if (s.running) runningSessions[s.id] = true;
+      else if (!turnSSE[s.id]) delete runningSessions[s.id];
+    }
+    // v878: the 🏷 marker follows the SERVER flag (`/api/sessions` → `naming`),
+    // exactly like `running` — reconciled only when no naming event arrived
+    // after this list was requested. Before, the marker existed only as an
+    // event pair, so a lost `threads.named` (hidden tab, SSE gap, a restart
+    // that killed the job) left the row busy until a reload, and every
+    // re-render dropped it while the run was still going.
+    if ((_namingSeen[s.id] || 0) <= _namingReqEpoch) {
+      if (s.naming) namingSessions[s.id] = true; else delete namingSessions[s.id];
+    }
+  });
+  // v878: a deleted session must not keep a naming marker (or its epoch) forever.
+  Object.keys(namingSessions).forEach(id => { if (!_IDs.has(id)) delete namingSessions[id]; });
+  Object.keys(_namingSeen).forEach(id => { if (!_IDs.has(id)) delete _namingSeen[id]; });
+  Object.keys(_runningSeen).forEach(id => { if (!_IDs.has(id)) delete _runningSeen[id]; });
+  // JAG-479: a session that no longer EXISTS must not leave a ghost "unread" row —
+  // nor a permanent "(1) bell" in the tab title.
+  if (Object.keys(doneSessions).some(id => !_IDs.has(id))) {
+    Object.keys(doneSessions).forEach(id => { if (!_IDs.has(id)) delete doneSessions[id]; });
+    _saveUnread();
+    updateDoneTitle();
+  }
+  const teamsOf = s => { const ag = _agents[s.id]; return ag ? (ag.teams || []).filter(t => _teamsById[t]) : []; };
+  // v752: team scope and running-only are the SHARED filters, applied here only.
+  const teamScope = fs.team || "ALL";
+  const inScope = s => teamScope === "ALL"
+    || (teamScope === "__none__" ? !teamsOf(s).length : teamsOf(s).includes(teamScope));
+  const visible = (out.sessions || []).filter(s =>
+    // JAG-535: the permanent system session is stateless, so it is ALWAYS empty —
+    // "hide empty" must never make the VEO vanish from the rail.
+    (_isSystemSess(s) || !hideEmpty || (s.messages || 0) > 0)
+    && (!fs.running || !!runningSessions[s.id])
+    && inScope(s)
+    && ((s.title || s.id || "").toLowerCase().includes(q)));
+  const isPinned = id => pinnedIds.includes(id);
+  visible.sort((a, b) => (pinnedIds.includes(b.id) ? 1 : 0) - (pinnedIds.includes(a.id) ? 1 : 0));
+  const visibleIds = new Set(visible.map(s => s.id));
+  const onlyVisible = list => list.filter(s => visibleIds.has(s.id));
+  // JAG-415: within a group, orchestrators (org agents) come FIRST, in ORG-tree
+  // order — a depth-first walk of reports_to, never "last used".
+  const orgRank = _orgRankMap();
+  const _ord = (a, b) => {
+    const ra = orgRank[a.id], rb = orgRank[b.id];
+    const ha = ra === undefined ? 1 : 0, hb = rb === undefined ? 1 : 0;
+    if (ha !== hb) return ha - hb;
+    if (!ha && ra !== rb) return ra - rb;
+    return 0;   // stable: keep the server's order for ties
+  };
+  // JAG-535: the permanent system session sorts ABOVE everything — before any other
+  // pinned row, and in the flat (no-team) list too.
+  const _sysFirst = (a, b) => (_isSystemSess(a) ? 0 : 1) - (_isSystemSess(b) ? 0 : 1) || _ord(a, b);
+  // v752: the rail's sort IS the shared spec (webui/assets/filtersort.js), the same
+  // keys the Control AGENTS table offers. It is the FALLBACK order: a row the
+  // operator dragged keeps its place (DragSort + /api/sidebar/order) and the sort
+  // only decides where the remaining rows land — never a second order truth.
+  const _mul = fs.dir === "asc" ? 1 : -1;
+  const _cmpTxt = (x, y) => String(x || "").localeCompare(String(y || ""));
+  const _agOf = s => _agents[s.id] || {};
+  const _firstTeam = s => { const t = teamsOf(s)[0]; return t && _teamsById[t] ? (_teamsById[t].name || "") : ""; };
+  const _SESS_SORT = {
+    updated: (a, b) => ((a.updated || 0) - (b.updated || 0)) * _mul || _sysFirst(a, b),
+    name: (a, b) => _cmpTxt(a.title || a.id, b.title || b.id) * _mul,
+    role: (a, b) => _cmpTxt(_agOf(a).role, _agOf(b).role) * _mul,
+    model: (a, b) => _cmpTxt(a.model, b.model) * _mul,
+    team: (a, b) => _cmpTxt(_firstTeam(a), _firstTeam(b)) * _mul || _sysFirst(a, b),
+    id: (a, b) => ((_agOf(a).n || 1e9) - (_agOf(b).n || 1e9)) * _mul,
+    // ascending = running rows first (the natural direction of "running first")
+    running: (a, b) => ((runningSessions[a.id] ? 0 : 1) - (runningSessions[b.id] ? 0 : 1)) * _mul || _sysFirst(a, b),
+    leader: _sysFirst,
+    manual: _sysFirst
+  };
+  const _keySort = _SESS_SORT[fs.sort] || _sysFirst;
+  // JAG-535 survives every sort mode: the permanent system session stays first.
+  const _sessSort = (a, b) => ((_isSystemSess(a) ? 0 : 1) - (_isSystemSess(b) ? 0 : 1)) || _keySort(a, b);
+  // v752: the stored drag order IS a sort mode, never a silent override. Under any
+  // other key the rank list is empty, so the chosen sort reaches EVERY row — the bug
+  // was a group dragged once kept that old order and looked untouched by the sort.
+  const _manual = fs.sort === "manual";
+  const _stored = (g) => (_manual ? (_sidebarOrder.sessions[g] || []) : []);
+  const teams = _sidebarOrdered(
+    Object.values(_teamsById).sort((a, b) => (a.n || 0) - (b.n || 0)),
+    _sidebarOrder.teams, t => t.id);
+  _teamOrderBase = teams.map(t => t.id);
+  _sessionOrderBase = {};
+
+  // No teams configured -> keep the flat, header-less list (backward compatible).
+  if (!teams.length) {
+    _lastGroupKeys = [];
+    box.dataset.flatOrderGroup = "__none__";
+    const defaultFlat = _all.slice().sort((a, b) =>
+      (isPinned(b.id) ? 1 : 0) - (isPinned(a.id) ? 1 : 0) || _sessSort(a, b));
+    const flatAll = _sidebarOrdered(defaultFlat, _stored("__none__"),
+      s => s.id, _sessSort, true);
+    _sessionOrderBase.__none__ = flatAll.map(s => s.id);
+    const flat = _sidebarOrdered(visible.slice().sort(_sessSort),
+      _stored("__none__"),
+      s => s.id, _sessSort, true);
+    onlyVisible(flat).forEach(s =>
+      box.appendChild(_sessRowEl(s, pinnedIds, _agents[s.id], "__none__", box)));
+  } else {
+    delete box.dataset.flatOrderGroup;
+    // JAG-415: expand the active session's own team group ONLY on a redirect or a
+    // selection (never on a plain re-render — else the user could not collapse the
+    // group of their own active session).
+    let open = _openGroups();
+    if (open === null) {   // first run: everything collapsed except the active session's group
+      const at = sessionId ? teamsOf({ id: sessionId }) : [];   // team IDS this session is in
+      open = sessionId ? (at.length ? at : ["__none__"]) : [];
+      _setOpenGroups(open);
+    }
+    // 2026-11-22 (operator): *"if I filter a team I want only that team"*. A member can
+    // belong to SEVERAL teams (that membership is maintained), and a session is drawn
+    // once under the FIRST group that claims it — so scoping to T3 still showed the T1
+    // header and its multi-team rows. A scope now renders exactly ONE group, and the
+    // scope change opens it once (a collapse by the operator is not fought afterwards).
+    const scoped = teamScope !== "ALL";
+    if (teamScope !== _lastTeamScope) {
+      _lastTeamScope = teamScope;
+      if (scoped && open.indexOf(teamScope) < 0) { open = open.concat([teamScope]); _setOpenGroups(open); }
+    }
+    if (_forceExpandActive && sessionId) {
+      const actTeams = teamsOf({ id: sessionId });   // team IDS this session belongs to
+      const actGroups = actTeams.length ? actTeams : ["__none__"];
+      const missing = actGroups.filter(k => open.indexOf(k) < 0);
+      if (missing.length) { open = open.concat(missing); _setOpenGroups(open); }
+      _forceExpandActive = false;
+    }
+    const groups = [];
+    _sessionOrderBase.__pinned__ = _sidebarOrdered(
+      _all.filter(s => isPinned(s.id)).sort(_sessSort),
+      _stored("__pinned__"), s => s.id, _sessSort, true).map(s => s.id);
+    // v652: one session id may be claimed by several groups (pinned + team, or
+    // two teams). `_drawn` makes the first claim the only one, so the rail never
+    // lists the same object twice.
+    const _drawn = new Set();
+    const pinGroup = _sidebarOrdered(visible.filter(s => isPinned(s.id)).sort(_sessSort),
+      _stored("__pinned__"), s => s.id, _sessSort, true);
+    pinGroup.forEach(s => _drawn.add(s.id));
+    // A scoped team owns its rows, pinned or not: the cross-team Pinned bucket is not a
+    // team and would show rows the operator asked to exclude (2026-11-22).
+    if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: "📌", name: "Pinned", col: "var(--warn)", sessions: pinGroup });
+    // JAG-415: "No team" sits right BELOW Pinned, before the teams.
+    const adhocAll = _sidebarOrdered(_all.filter(s => teamsOf(s).length === 0 && !_drawn.has(s.id)).sort(_sessSort),
+      _stored("__none__"), s => s.id, _sessSort);
+    _sessionOrderBase.__none__ = adhocAll.map(s => s.id);
+    const adhoc = onlyVisible(adhocAll);
+    adhoc.forEach(s => _drawn.add(s.id));
+    if ((!scoped || teamScope === "__none__") && adhoc.length) groups.push({ key: "__none__", symbol: "◇", name: "No team", col: "var(--dim)", sessions: adhoc });
+    teams.forEach(t => {
+      const allMembers = _sidebarOrdered(_all.filter(s => teamsOf(s).includes(t.id) && !_drawn.has(s.id)).sort(_sessSort),
+        _stored(t.id), s => s.id, _sessSort);
+      _sessionOrderBase[t.id] = allMembers.map(s => s.id);
+      if (scoped && t.id !== teamScope) return;   // one scope = one group (2026-11-22)
+      const ss = onlyVisible(allMembers);
+      ss.forEach(s => _drawn.add(s.id));
+      // v752: a scoped team stays visible even when the filters emptied it, so the
+      // operator can see "this team has nothing that matches" instead of silence.
+      if (ss.length || t.id === teamScope) groups.push({ key: t.id, symbol: t.symbol || "•", name: t.name || t.id, id: t.id, col: t.color || "var(--acc)", sessions: ss });
+    });
+    _lastGroupKeys = groups.map(g => g.key);
+    groups.forEach(g => {
+      const isCol = open.indexOf(g.key) < 0;
+      const sec = document.createElement("div");
+      sec.className = "sgroup" + (isCol ? " collapsed" : "");
+      sec.dataset.groupKey = g.key;
+      if (g.id) sec.dataset.teamOrderId = g.id;
+      if (g.col) sec.style.setProperty("--tcol", g.col);
+      const head = document.createElement("div");
+      head.className = "sgroup-h";
+      head.title = (isCol ? "Expand " : "Collapse ") + g.name;
+      head.innerHTML = `<span class="chev">${isCol ? "▸" : "▾"}</span>`
+        + `<span class="gsym">${esc(g.symbol)}</span>`
+        + `<span class="gname">${esc(g.name)}${g.id ? ` <span class="gid">${esc(g.id)}</span>` : ""}</span>`
+        + `<span class="gcount">${g.sessions.length}</span>`
+        // v910: the No-team bucket carries the SAME bulk menu as the Control
+        // deck's team headers — one route (/api/teams/__none__/…), no second engine.
+        // The team ⋮ is the ONE team control: assign and new-agent live inside it.
+        + (g.key === "__none__" ? '<button class="gkebab" aria-label="no-team actions" aria-haspopup="menu" title="no-team actions — every session without a team">⋮</button>'
+          : (g.id ? `<button class="gkebab" aria-label="team actions" aria-haspopup="menu" title="team actions — assign, new agent, edit, bulk, delete">⋮</button>` : ""));
+      head.onclick = e => {
+        if (DragSort.consumeClick(e)) return;
+        // The header kebab owns its click — it must not toggle the group.
+        if (e.target.closest && e.target.closest(".gkebab")) { openTeamMenu(head, g); return; }
+        _toggleGroup(g.key);
+      };
+      // 2026-11-16 (operator): right-click on the team header opens the SAME ⋮ menu.
+      head.oncontextmenu = e => {
+        if (e.target.closest && e.target.closest("input, textarea, [contenteditable], a")) return;
+        e.preventDefault();
+        openTeamMenu(head, g, e);
+        return false;
+      };
+      sec.appendChild(head);
+      // Bind AFTER the header is attached: `_bindSidebarDrag` resolves its source
+      // with closest(.sgroup[data-team-order-id]), which is null on a detached head.
+      if (g.id) {
+        _bindSidebarDrag(head.querySelector(".gname"), "team", g.id, null, box);
+      }
+      const bodyEl = document.createElement("div");
+      bodyEl.className = "sgroup-b";
+      bodyEl.dataset.groupKey = g.key;
+      g.sessions.forEach(s =>
+        bodyEl.appendChild(_sessRowEl(s, pinnedIds, _agents[s.id], g.key, bodyEl)));
+      sec.appendChild(bodyEl);
+      box.appendChild(sec);
+    });
+  }
+  if (!visible.length) {
+    // v752: distinguish "nothing exists" from "the filter hides everything".
+    const filtered = teamScope !== "ALL" || hideEmpty || fs.running || !!q;
+    // 2026-11-22: a team scope names itself in the empty state, so "nothing here" is
+    // never mistaken for "the rail is broken".
+    const _scopeName = (teamScope === "__none__") ? "No team"
+      : ((_teamsById[teamScope] && (_teamsById[teamScope].name || _teamsById[teamScope].id)) || teamScope);
+    box.innerHTML = '<div class="remaining">' +
+      (filtered ? ("no sessions match this filter" + (teamScope !== "ALL" ? " in " + esc(_scopeName) : ""))
+                : "no sessions yet") + '</div>';
+  }
+  updateSessBadge();   // JAG-357: keep the topbar badge in sync with the active session
+  renderChatHead();   // JAG-480: the chat header names the session you are reading
+  _repaintCtx();   // JAG-424g: re-apply the context ring on the freshly rendered active row
+  modelLabel();   // JAG-157: reflect the active session's model once the cache is filled
+  _paintRailToggle();   // v879: the rail's one fold control follows the real groups
+  _ensureAvailableModel();   // a retired/removed model must not strand this chat
+  renderRuns();   // JAG-479: the rail's count + panel rows follow the REAL payload
+  _namingBtn(sessionId, !!namingSessions[sessionId]);   // v878: the icon follows the backend
+}

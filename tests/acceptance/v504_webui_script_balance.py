@@ -231,7 +231,7 @@ def node_parse(html):
 
 
 def check_external(path):
-    """The extracted SPA script (2026-12-06: webui/assets/app.js) gets the SAME
+    """An extracted SPA module (2026-12-06: webui/assets/app/*.js) gets the SAME
     balance + syntax guard as the inline blocks it was moved out of."""
     ok = True
     src = io.open(path, encoding="utf-8").read()
@@ -258,8 +258,12 @@ if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "webui", "index.html")
     good = check_file(target)
     good = node_parse(io.open(target, encoding="utf-8").read()) and good
-    app_js = os.path.join(REPO, "webui", "assets", "app.js")
-    if os.path.exists(app_js):
-        good = check_external(app_js) and good
+    # 2026-12-06 (M2): the SPA script is split into ordered modules under
+    # webui/assets/app/ — every module gets the SAME balance + syntax guard.
+    app_dir = os.path.join(REPO, "webui", "assets", "app")
+    if os.path.isdir(app_dir):
+        for fn in sorted(os.listdir(app_dir)):
+            if fn.endswith(".js"):
+                good = check_external(os.path.join(app_dir, fn)) and good
     print("OK balanced" if good else "BROKEN")
     sys.exit(0 if good else 1)

@@ -62,7 +62,19 @@ const SHELL_VERSION = "__SHELL_VERSION__";
 // Served: the hex the server injected. Raw file (a plain static server): a
 // constant, which is exactly the old behaviour — never a crash.
 const CACHE = "longrun-shell-" + (/^[0-9a-f]{8,}$/.test(SHELL_VERSION) ? SHELL_VERSION : "static");
-const SHELL = ["/", "/orbit", "/assets/app.css", "/assets/app.js",
+const SHELL = ["/", "/orbit", "/assets/app.css",
+               "/assets/app/01-core.js", "/assets/app/02-chat-todos.js",
+               "/assets/app/03-pwa.js", "/assets/app/04-toolcards.js",
+               "/assets/app/05-transcript.js", "/assets/app/06-composer.js",
+               "/assets/app/07-voice.js", "/assets/app/08-slash-send.js",
+               "/assets/app/09-sessions.js", "/assets/app/10-session-actions.js",
+               "/assets/app/11-context-costs.js", "/assets/app/12-settings.js",
+               "/assets/app/13-plan-goal.js", "/assets/app/14-models-approvals.js",
+               "/assets/app/15-feed.js", "/assets/app/16-tools-panels.js",
+               "/assets/app/17-settings-window.js", "/assets/app/18-inspector.js",
+               "/assets/app/19-knowledge-docs.js", "/assets/app/20-git.js",
+               "/assets/app/21-diff-markdown.js", "/assets/app/22-terminal-memory.js",
+               "/assets/app/23-layout-boot.js",
                "/assets/dragsort.js", "/assets/icon-192.png",
                "/assets/icon-512.png", "/assets/apple-touch-icon.png",
                "/assets/icon-maskable-512.png"];
