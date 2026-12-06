@@ -34,7 +34,10 @@ import os
 
 #: Fallback only. Every key here MUST also exist in `config/tools.yaml` `context:`.
 DEFAULTS = {
-    "tool_obs_limit": 6000,
+    # 2026-12-06 (operator: "almeno 16k"): the shipped default matches
+    # `config/tools.yaml` `context.tool_obs_limit` (one truth; a broken config
+    # must not silently fall back to a tighter budget than the product ships).
+    "tool_obs_limit": 16000,
     "render_max": 200000,
     "offload_head": 1500,
     "offload_tail": 600,

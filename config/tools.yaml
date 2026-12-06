@@ -170,7 +170,11 @@ context:
   # One tool observation is pasted VERBATIM up to this many chars; above it the
   # full text goes to data/offload/<session>/ and the model receives a reference
   # (size, path, head+tail preview) it can fs.read in full.
-  tool_obs_limit: 6000
+  # 2026-12-06 (operator: "almeno 16k"): 6000 forced a mid-size tool output (a
+  # diff, a grep over a tree, a log) into the offload path, so the model had to
+  # read it back in windows instead of seeing it inline. 16000 keeps the common
+  # outputs whole while staying far below `render_max` (200000).
+  tool_obs_limit: 16000
   # Ceiling the chat path renders at all before the offload/reference decision.
   render_max: 200000
   # The head+tail preview shown for an offloaded observation.
