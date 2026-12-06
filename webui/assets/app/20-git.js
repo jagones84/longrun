@@ -1,0 +1,2934 @@
+/* 2026-11-16 (operator): "right mouse click shall do something when pressed on
+   different objects … in all webui objects". The objects that own a real menu
+   (agent row, team header, plan step, artifact/file card) answer first and stop the
+   event; this ONE listener fills every other object with the actions that are always
+   true there — copy its identity, copy its text, and jump to the object it names.
+   Text fields, editors and code blocks keep the browser's own menu (copy/paste). */
+function _sessOfAgentLabel(label) {
+  const want = String(label || "").toUpperCase();
+  for (const sid in _agents) {
+    const a = _agents[sid];
+    if (!a) continue;
+    if (("A" + (a.n || String(a.id || "").replace(/\D+/g, ""))).toUpperCase() === want) return sid;
+  }
+  return null;
+}
+function _wireObjectContextMenu() {
+  document.addEventListener("contextmenu", e => {
+    if (e.defaultPrevented) return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest("input, textarea, select, [contenteditable='true'], pre, code, .cm-editor, .monaco-editor, #artCtx, #pvMenu, .sess-menu, .pv-menu")) return;
+    const host = t.closest("[data-path],[data-sid],[data-id],[data-job]")
+              || t.closest(".card, .msg, .ev, .art-item, .edrow, .tool-card, .insp-row");
+    const ds = (host && host.dataset) || {};
+    const id = ds.sid || ds.id || ds.job || "";
+    const sel = String((window.getSelection && window.getSelection()) || "").trim();
+    const text = host ? String(host.innerText || host.textContent || "").replace(/\s+/g, " ").trim() : "";
+    const items = [];
+    if (sel) items.push({ ic: "⧉", label: "Copy the selection", act: () => _pvCopy(sel) });
+    if (id) items.push({ ic: "⧉", label: "Copy the id " + id, act: () => _pvCopy(id) });
+    if (ds.path) items.push({ ic: "⧉", label: "Copy the path", act: () => _pvCopy(ds.path) });
+    if (text && text !== sel) items.push({ ic: "⧉", label: "Copy this text", act: () => _pvCopy(text) });
+    const aid = (id + " " + text).match(/\bA\d+\b/);
+    const asid = aid ? _sessOfAgentLabel(aid[0]) : null;
+    if (asid) items.push({ ic: "⬢", label: "Show " + aid[0] + " in the organigram",
+                           act: () => _showAgentInOrganigram(asid) });
+    const jid = (id + " " + text).match(/\bJ\d+\b/);
+    if (jid) items.push({ ic: "▦", label: "Show " + jid[0] + " in the Control deck",
+                          act: () => _showJobInControl(jid[0]) });
+    if (!items.length) return;   // nothing to offer: leave the native menu alone
+    e.preventDefault();
+    _openCtx(e.clientX, e.clientY, id || ds.path || "", items);
+  });
+}
+
+/* ---- posters on the cards -----------------------------------------------
+   A poster is created only while its card is on screen and dropped when it
+   leaves, so 500 cards never mean 500 live frames. An HTML/PDF poster is a whole
+   document, so those are capped at ART_THUMB_LIVE; images and videos are cheap. */
+const ART_THUMB_LIVE = 12;
+let _artObs = null, _artThumbLive = 0;
+
+function _artObserveThumbs(grid) {
+  if (_artObs) _artObs.disconnect();
+  _artThumbLive = 0;
+  const thumbs = grid.querySelectorAll(".art-thumb");
+  if (!thumbs.length) return;
+  _artObs = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (en.isIntersecting) _artThumbFill(en.target);
+      else _artThumbDrop(en.target);
+    });
+  }, { rootMargin: "160px 0px" });
+  thumbs.forEach(t => _artObs.observe(t));
+}
+
+function _artThumbFill(box) {
+  if (!box || box.dataset.on) return;
+  const path = box.dataset.path, kind = box.dataset.kind;
+  const pdf = _pvIsPdf(path);
+  const heavy = kind === "html" || pdf;
+  if (heavy && _artThumbLive >= ART_THUMB_LIVE) return;
+  box.dataset.on = "1";
+  if (heavy) { box.dataset.live = "1"; _artThumbLive += 1; }
+  if (kind === "image") {
+    const img = new Image();
+    img.alt = ""; img.decoding = "async";
+    img.onerror = () => _artThumbDrop(box);
+    img.src = _rawUrl(path);
+    box.appendChild(img);
+  } else if (kind === "video") {
+    const v = document.createElement("video");
+    v.preload = "metadata"; v.muted = true; v.playsInline = true;
+    v.src = _rawUrl(path) + "#t=0.1";
+    box.appendChild(v);
+  } else if (pdf) {
+    const f = document.createElement("iframe");
+    f.setAttribute("title", ""); f.setAttribute("tabindex", "-1");
+    f.setAttribute("aria-hidden", "true");
+    f.src = _rawUrl(path);
+    box.appendChild(f);
+  } else {
+    _artThumbHtml(box, path);
+  }
+}
+
+async function _artThumbHtml(box, path) {
+  let r = null;
+  try { r = await api("GET", "/api/fs/read?path=" + encodeURIComponent(path)); } catch (e) { r = null; }
+  if (!box.dataset.on) return;
+  if (!r || r.error || r.binary) { _artThumbDrop(box); return; }
+  const f = document.createElement("iframe");
+  f.setAttribute("sandbox", "");   // inert poster: no script, no same-origin, no popup
+  f.setAttribute("title", ""); f.setAttribute("tabindex", "-1");
+  f.setAttribute("aria-hidden", "true");
+  f.srcdoc = r.text || "";
+  box.innerHTML = "";
+  box.appendChild(f);
+}
+
+function _artThumbDrop(box) {
+  if (!box || !box.dataset.on) return;
+  delete box.dataset.on;
+  if (box.dataset.live) { delete box.dataset.live; _artThumbLive = Math.max(0, _artThumbLive - 1); }
+  box.innerHTML = "";
+}
+
+/* A write (agent or editor) while the page is up must repaint it — the same
+   event that refreshes the Workspace list. Nothing polls. */
+function _artIfOpen() {
+  if (document.body.classList.contains("artifacts-on")) loadArtifacts();
+}
+
+(function _wireArtifacts() {
+  const s = $("artSearch");
+  if (s) s.addEventListener("input", () => { _art.q = s.value.trim().toLowerCase(); renderArtifacts(); });
+  const r = $("artReload");
+  if (r) r.onclick = () => loadArtifacts();
+  // The control picks WHICH folders to list, so it re-queries (a different folder
+  // is a different answer, not a filter over the old one) — and both answers come
+  // from folders on disk, so neither can come back empty because a journal is.
+  const ss = $("artSess");
+  if (ss) ss.onchange = () => { _art.scope = ss.value; loadArtifacts(); };
+  const more = $("pvMore");
+  if (more) more.onclick = () => {
+    const m = $("pvMenu");
+    if (m && !m.hidden) { closePvMenu(); return; }
+    openPvMenu();
+  };
+  const pp = $("pvPath");
+  if (pp) pp.onclick = () => { if (_pv.path) _pvCopy(_pv.path); };
+  const pz = $("pvSize");
+  if (pz) pz.onclick = () => _pvToggleSize();
+  // Esc closes the topmost thing this page opened: a menu first, then the window.
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    const m = $("artCtx"), pm = $("pvMenu");
+    if (m && !m.hidden) { m.hidden = true; return; }
+    if (pm && !pm.hidden) { closePvMenu(); return; }
+    if ($("pvWin") && !$("pvWin").hidden) closePreview();
+  });
+  // A click anywhere outside an open menu closes it (capture, so the click still
+  // reaches whatever the operator aimed at).
+  document.addEventListener("pointerdown", e => {
+    const m = $("artCtx"), pm = $("pvMenu"), more = $("pvMore");
+    if (m && !m.hidden && !m.contains(e.target)) m.hidden = true;
+    if (pm && !pm.hidden && !pm.contains(e.target) && !(more && more.contains(e.target))) closePvMenu();
+  }, true);
+})();
+
+/* ---- JAG-127: file-diff journal — change summary, side-by-side diff, undo ----
+   The harness journals every fs.write/fs.edit under the session id (chat) or run
+   id (agent). We surface it as: a per-turn change chip in the transcript, a
+   "Changes" list in the Files panel, and a left→right (before/after) diff modal
+   with per-file undo. Green = added, red = removed. */
+let _editsBase = null;   // summary snapshot taken before the current turn → per-turn delta
+let _diffPath = null;    // file shown in the diff modal
+
+function _short(p) { const i = String(p).lastIndexOf("/"); return i >= 0 ? p.slice(i + 1) : String(p); }
+function _attr(s) { return esc(s).replace(/"/g, "&quot;"); }
+/* The workspace path a file write/edit tool acted on (for the card "diff" button). */
+function _toolFilePath(data) {
+  const t = data && data.tool;
+  if (t !== "fs.write" && t !== "fs.edit") return null;
+  try {
+    const a = typeof data.args === "string" ? JSON.parse(data.args) : (data.args || {});
+    return (a && a.path) ? a.path : null;
+  } catch (e) { return null; }
+}
+
+function _editLine(files) {
+  const cr = files.filter(f => f && f.action === "created");
+  const md = files.filter(f => f && f.action === "modified");
+  const S = a => a.reduce((n, f) => n + (f.add || 0), 0);
+  const D = a => a.reduce((n, f) => n + (f.del || 0), 0);
+  const parts = [];
+  if (cr.length) parts.push(cr.length + " created <span class=\"add\">+" + S(cr) + "</span>");
+  if (md.length) parts.push(md.length + " edited <span class=\"add\">+" + S(md) + "</span> <span class=\"del\">−" + D(md) + "</span>");
+  return parts.join(" · ");
+}
+
+/* Per-turn chip: the files touched since the baseline, with their NET +N/−M
+   (the same numbers the diff modal and the Changes list show). */
+function _editsDelta(base, cur) {
+  const b = {};
+  ((base && base.files) || []).forEach(f => { b[f.path] = f; });
+  const files = [];
+  (cur.files || []).forEach(f => {
+    const o = b[f.path];
+    const de = (f.edits || 0) - ((o && o.edits) || 0);
+    if (de <= 0) return;  // not touched this turn
+    const action = (!o && f.action === "created") ? "created" : "modified";
+    files.push({ path: f.path, action, add: f.add, del: f.del, edits: de });
+  });
+  return files;
+}
+
+function editsChip(files) {
+  if (!files || !files.length) return;
+  const wrap = document.createElement("div");
+  wrap.className = "msg ai";
+  const d = document.createElement("div");
+  d.className = "card editchip";
+  d.innerHTML =
+    '<div class="ehead"><span>✎ <b>' + files.length + "</b> file" + (files.length > 1 ? "s" : "") + " changed</span>" +
+    '<span class="remaining" style="flex:1">' + _editLine(files) + "</span>" +
+    '<button class="ghost eap" style="font-size:10px" title="keep every changed file as written, clear the pending list">✓ approve all</button>' +
+    '<button class="ghost erj" style="font-size:10px" title="restore every changed file to its pre-image">↩ reject all</button></div>' +
+    files.filter(Boolean).map(f => '<div class="efile" data-p="' + _attr(f.path) + '" title="' + _attr(f.path) + '">' +
+        '<span class="efopen" title="open ' + _attr(f.path) + ' in the editor">' +
+        '<span class="edkind' + (f.action === "created" ? " new" : "") + '">' +
+        (f.action === "created" ? "new" : "edit") + "</span>" +
+        '<span class="en">' + esc(_short(f.path)) + "</span></span>" +
+        '<span class="efstat" title="show the diff for this file"><span class="add">+' + f.add + '</span><span class="del">−' + f.del + "</span></span></div>").join("");
+  wrap.appendChild(d); $("log").appendChild(wrap); scroll();
+  // JAG-452: the filename opens the file in the editor (no diff); the +/-N badge
+  // opens the side-by-side diff modal.
+  d.querySelectorAll(".efile").forEach(r => {
+    const p = r.dataset.p;
+    const op = r.querySelector(".efopen"); if (op) op.onclick = () => openFile(p);
+    const st = r.querySelector(".efstat"); if (st) st.onclick = () => showDiff(p);
+  });
+  d.querySelector(".eap").onclick = () => _settleEditChip(d, "approved");
+  d.querySelector(".erj").onclick = () => _settleEditChip(d, "rejected");
+}
+
+async function _settleEditChip(card, decision) {
+  const buttons = Array.from(card.querySelectorAll(".eap, .erj"));
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    const ok = decision === "approved"
+      ? await approveEdits(null) : await rejectEdits(null);
+    if (!ok) {
+      buttons.forEach(button => { button.disabled = false; });
+      return;
+    }
+    const decided = card.querySelector(decision === "approved" ? ".eap" : ".erj");
+    const other = card.querySelector(decision === "approved" ? ".erj" : ".eap");
+    if (decided) {
+      decided.textContent = decision === "approved" ? "✓ approved" : "↩ rejected";
+      decided.title = decision === "approved" ? "changes approved" : "changes rejected";
+      decided.disabled = true;
+    }
+    if (other) other.remove();
+  } catch (error) {
+    const details = card.querySelector(".ehead .remaining");
+    if (details) details.textContent = "review failed: " + String(error);
+    buttons.forEach(button => { button.disabled = false; });
+  }
+}
+
+/* After each chat turn: diff against the baseline and emit a change chip. */
+async function refreshEdits() {
+  if (!sessionId) return;
+  let cur;
+  try { cur = await api("GET", "/api/edits?session=" + encodeURIComponent(sessionId)); } catch (e) { return; }
+  if (!cur || cur.error) return;
+  // JAG-431r4b: an invalid/missing baseline (loadHistory catch -> null, or a failed
+  // first fetch) made _editsDelta treat EVERY current file as newly created this
+  // turn -> a false "N files changed" chip. Re-baseline silently instead.
+  const delta = (_editsBase && !_editsBase.error) ? _editsDelta(_editsBase, cur) : [];
+  _editsBase = cur;
+  if (delta.length) editsChip(delta);
+  if ($("editsList")) _renderEditsList(cur);
+}
+
+/* Files panel: full change list for the current session. */
+async function loadEdits() {
+  const box = $("editsList");
+  if (!box) return;
+  if (!sessionId) { box.innerHTML = '<div class="remaining">open a session</div>'; $("editsStat").textContent = "—"; return; }
+  let cur;
+  try { cur = await api("GET", "/api/edits?session=" + encodeURIComponent(sessionId)); }
+  catch (e) { box.innerHTML = '<div class="remaining">' + esc(e) + "</div>"; return; }
+  _editsBase = cur;
+  _renderEditsList(cur);
+}
+
+function _renderEditsList(cur) {
+  const box = $("editsList"); if (!box) return;
+  const files = (cur && cur.files) || [];
+  _setRailBadge("editsBtn", files.length);
+  _csLabel();   // ROUND 180: the strip's "N files changed" follows the list
+  $("editsStat").innerHTML = files.length ? (files.length + " file" + (files.length > 1 ? "s" : "") + " · " + _editLine(files)) : "no changes";
+  if (!files.length) { box.innerHTML = '<div class="remaining">no changes recorded in this session</div>'; return; }
+  box.innerHTML = "";
+  files.forEach(f => {
+    const row = document.createElement("div");
+    row.className = "ftrow";
+    // The disk, not the journal, has the last word: a file another process
+    // changed (or deleted) carries a glyph INSIDE the kind chip. The hover text
+    // says the rest, and the row stays one name + one meta line.
+    const kindChip = (function () {
+      const kind = f.action === "created" ? "new" : "edit";
+      const d = (f.disk === "changed" || f.disk === "missing") ? f.disk : "";
+      if (!d) return '<span class="edkind' + (kind === "new" ? " new" : "") + '">' + kind + "</span>";
+      return '<span class="edkind' + (kind === "new" ? " new" : "") + '">' + kind +
+        '<span class="eddisk' + (d === "missing" ? " missing" : "") + '" role="img" aria-label="'
+        + (d === "missing" ? "missing on disk" : "changed on disk") + '" title="'
+        + (d === "missing"
+            ? "deleted on disk — reject restores the journal's pre-image"
+            : "changed on disk after it was recorded — the counts and the diff show the file as it is now")
+        + '">' + (d === "missing" ? "⊘" : "●") + "</span></span>";
+    })();
+    row.innerHTML =
+      // 2026-12-01 (operator): ONE line per change. The basename flexes and
+      // truncates; the kind chip, the +/-N badge and the two buttons stay fixed
+      // on the right, so a 20-file session costs 20 lines, not 40. The full path
+      // stays in the tooltip and in the diff header.
+      '<span class="edname" title="' + _attr(f.path) + ' — open in the editor" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-bottom:1px dotted transparent">' +
+      esc(_short(f.path)) + "</span>" +
+      '<div class="edmeta">' + kindChip +
+      // JAG-452: the +/-N badge is its own control (opens the diff); the name opens the file.
+      '<span class="edstat" title="show the diff for this file" style="cursor:pointer;border-radius:5px;padding:0 2px;border-bottom:1px dotted var(--line)">' +
+      '<span class="add">+' + f.add + '</span><span class="del">−' + f.del + "</span></span>" +
+      '<button class="ghost ed-ok" title="approve: keep this file as written, clear it from the list">✓</button>' +
+      '<button class="ghost ed-no" title="reject: restore this file to its pre-image">↩</button></div>';
+    row.title = f.path;
+    row.querySelector(".edname").onclick = () => openFile(f.path);
+    row.querySelector(".edstat").onclick = () => showDiff(f.path);
+    row.querySelector(".ed-ok").onclick = () => approveEdits(f.path);
+    row.querySelector(".ed-no").onclick = () => rejectEdits(f.path);
+    // v1002: the same right-click menu as an artifact card — the absolute path is
+    // the first line, so the rail can answer "where is this file" without a click.
+    row.oncontextmenu = e => {
+      e.preventDefault();
+      openFileCtx(e.clientX, e.clientY,
+                  { path: f.path, name: _short(f.path), exists: f.disk !== "missing" });
+    };
+    box.appendChild(row);
+  });
+}
+
+/* THE diff window's ONE renderer. The edit journal (a turn's edit) and the
+   Source Control panel (a file's git change) both land here — one author for the
+   rows, line numbers, header and rail, never a second copy (`skip` rows included). */
+function _diffRowsHtml(rows) {
+  let oldLine = 1, newLine = 1;
+  const html = (rows || []).map(r => {
+    if (r.t === "skip") {
+      const n = Math.max(0, parseInt(r.n, 10) || 0);
+      oldLine += n; newLine += n;
+      return '<div class="diffrow r-skip"><span class="dskip">⋯ ' + n
+        + " unchanged lines</span></div>";
+    }
+    const hasOld = r.t === "ctx" || r.t === "del"
+      || (r.t === "chg" && r.has_l === true);
+    const hasNew = r.t === "ctx" || r.t === "add"
+      || (r.t === "chg" && r.has_r === true);
+    const oldNumber = hasOld ? oldLine++ : "";
+    const newNumber = hasNew ? newLine++ : "";
+    return '<div class="diffrow r-' + esc(r.t) + '"><span class="dl"><span class="dnum">'
+      + oldNumber + '</span><span class="dtext">' + esc(r.l) + '</span></span>'
+      + '<span class="dr"><span class="dnum">' + newNumber
+      + '</span><span class="dtext">' + esc(r.r) + "</span></span></div>";
+  }).join("");
+  return '<div class="diffhead"><span><span></span><span>before</span></span>'
+    + '<span><span></span><span>after</span></span></div>' + html;
+}
+function _openDiffView(o) {
+  const journal = o.mode === "journal";
+  $("diffTitle").textContent = o.title || "diff";
+  $("diffSub").textContent = o.sub || "";
+  $("diffStat").innerHTML = o.error ? "" : '<span class="add">+' + (o.add || 0)
+    + '</span> <span class="del">−' + (o.del || 0) + "</span>";
+  $("diffApprove").hidden = !journal;
+  $("diffApprove").disabled = !!o.error;
+  $("diffUndo").hidden = !journal;
+  $("diffUndo").disabled = !!o.error || o.canUndo === false;
+  $("diffBody").innerHTML = o.error ? "" : _diffRowsHtml(o.rows);
+  $("diffBackdrop").hidden = false;
+  $("diffView").hidden = false;
+  // 2026-11-29 (operator): re-clamp NOW that the box is measurable. `_winRestore` at boot
+  // ran on a still-`hidden` diff (`offsetWidth` 0 → its 120px fallback), so a place saved
+  // on a wider screen opened PAST the viewport edge — taking the rail with it. The runs
+  // panel and the settings window already re-place on every open for exactly this reason.
+  _winRestore($("diffView"), "sf_win_diff");
+  // An error has no rows to map: an empty rail would read as "the file has no
+  // changes" (v1244 2d pins the reset).
+  if (o.error) { $("diffMap").hidden = true; return; }
+  _buildDiffMap();
+}
+/* A transcript card opens ONLY the change its own tool call made (`at` = the
+   journal ts the tool result carries). The whole-file reading belongs to the
+   Source Control panel — the GitLens rule the operator named. */
+async function showDiff(path, at) {
+  _diffPath = path;
+  let d;
+  try {
+    d = await api("GET", "/api/edits/diff?session=" + encodeURIComponent(sessionId || "")
+      + "&path=" + encodeURIComponent(path)
+      + (at != null && at !== "" ? "&ts=" + encodeURIComponent(at) : ""));
+  } catch (e) { d = { error: String(e) }; }
+  if (!d || d.error) {
+    _openDiffView({ title: _short(path), sub: (d && d.error) || "error",
+                    rows: [], mode: "journal", error: true });
+    return;
+  }
+  const scope = d.scope === "edit"
+    ? "this edit" + (d.ts ? " · " + new Date(d.ts * 1000).toLocaleTimeString() : "")
+    : (d.edits || 1) + " edit(s)";
+  _openDiffView({
+    title: _short(path), mode: "journal", add: d.add, del: d.del, rows: d.rows || [],
+    canUndo: !!(d.add || d.del || (d.rows || []).length),
+    sub: path + "  ·  " + scope + "  ·  " + (d.action === "created" ? "created" : "modified")
+      + (d.disk === "changed" ? "  ·  file changed on disk" :
+        d.disk === "missing" ? "  ·  missing on disk" : "")
+      + (d.truncated ? "  ·  truncated" : ""),
+  });
+}
+/* The right-edge rail IS the diff's scrollbar (VS Code / GitLens overview): ticks
+   mark every change, the translucent window is the thumb, a click jumps and a drag
+   scrubs. The body's native bar is hidden, so there is ONE bar — a 7px strip over
+   an undraggable scrollbar was the defect ("theres no pointer and clicking in rg
+   side will not jump").
+
+   2026-11-29 (operator: *"i marker sull RH sidebar … l'ultima non è proporzionale al
+   file in diff"*). The rail used to paint the RENDERED rows over the rendered pixels.
+   A diff COLLAPSES unchanged runs (`r-skip`, "830 unchanged lines"), so a change that
+   sits in the first fifth of a 25k-line file landed at the bottom of the rail whenever
+   the two hunks happened to fill the window. The rail is now the FILE's map: every row
+   is placed on an AFTER-side line grid (`skip` advances by its `n`, a delete advances
+   by 0), so bands sit where the change really is. The thumb position follows the
+   visible file line, while its stable height reflects the rendered viewport. A
+   click/drag maps the percentage back to the nearest row. */
+function _buildDiffMap() {
+  const body = $("diffBody"), map = $("diffMap");
+  if (!body || !map) return;
+  const bt = body.getBoundingClientRect().top;
+  const rows = Array.from(body.querySelectorAll(".diffrow"));
+  const kindOf = row => {
+    const m = /(?:^|\s)r-(add|del|chg|skip|ctx)(?:\s|$)/.exec(row.className);
+    return m ? m[1] : "ctx";
+  };
+  // AFTER-side line grid: each rendered row owns [start, end).
+  const geo = [];
+  let after = 0;
+  rows.forEach(row => {
+    const r = row.getBoundingClientRect();
+    const kind = kindOf(row);
+    const start = after;
+    if (kind === "skip") after += parseInt(String(row.textContent || "").replace(/\D+/g, ""), 10) || 0;
+    else if (kind !== "del") after += 1;
+    geo.push({ row: row, kind: kind, px: r.top - bt + body.scrollTop, h: r.height,
+               start: start, end: after });
+  });
+  const total = Math.max(1, after);
+  // A changed REGION is ONE band, not one tick per line: a contiguous run of
+  // add/del/chg rows paints a single bar (green add, red delete, amber change).
+  const marks = [];
+  let band = null;
+  const flush = () => {
+    if (!band) return;
+    const top = 100 * band.start / total;
+    const hgt = Math.max(0.4, 100 * (band.end - band.start) / total);
+    marks.push('<i class="dm-band b-' + band.kind + '" style="top:' + top.toFixed(3)
+      + "%;height:" + Math.min(hgt, 100 - top).toFixed(3) + '%"></i>');
+    band = null;
+  };
+  geo.forEach(g => {
+    if (g.kind !== "add" && g.kind !== "del" && g.kind !== "chg") { flush(); return; }
+    const kind = g.kind;
+    if (band && Math.abs(band.bottom - g.px) < 1.5) {
+      band.bottom = g.px + g.h;
+      band.end = g.end;
+      if (kind !== "add") band.kind = kind;      // a delete/change inside the run wins
+    } else {
+      flush();
+      band = { start: g.start, end: g.end, kind: kind, bottom: g.px + g.h };
+    }
+  });
+  flush();
+  // The thumb is painted FIRST so the change bands stay legible on top of it.
+  map.innerHTML = '<b class="dm-thumb"></b>' + marks.join("");
+  map.hidden = false;
+  const thumb = map.querySelector(".dm-thumb");
+  const stableThumbHeight = () => Math.max(3, Math.min(100,
+    100 * body.clientHeight / Math.max(1, body.scrollHeight)));
+  const sync = () => {
+    const h = body.clientHeight || 1;
+    const thumbHeight = stableThumbHeight();
+    thumb.style.height = thumbHeight + "%";
+    const view = geo.filter(g => g.px + g.h > body.scrollTop + 1
+                             && g.px < body.scrollTop + h - 1);
+    if (!view.length) { thumb.style.top = "0%"; return; }
+    const top = 100 * view[0].start / total;
+    thumb.style.top = Math.max(0, Math.min(100 - thumbHeight, top)) + "%";
+  };
+  // A percentage of the rail is a FILE line, not a rendered pixel: land the scroll on
+  // the row that owns that line (a collapsed run jumps the whole skipped block).
+  const jump = ev => {
+    const r = map.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (ev.clientY - r.top) / (r.height || 1)));
+    const line = pct * total;
+    const hit = geo.find(g => g.end >= line) || geo[geo.length - 1];
+    if (hit) body.scrollTop = Math.max(0, hit.px - body.clientHeight * 0.35);
+    sync();
+  };
+  let dragging = false;
+  map.onpointerdown = ev => {
+    ev.preventDefault();
+    dragging = true;
+    try { map.setPointerCapture(ev.pointerId); } catch (e) {}
+    jump(ev);
+  };
+  map.onpointermove = ev => { if (dragging) jump(ev); };
+  map.onpointerup = () => { dragging = false; };
+  map.onpointercancel = () => { dragging = false; };
+  map.onwheel = ev => { ev.preventDefault(); body.scrollTop += ev.deltaY; sync(); };
+  body.onscroll = sync;
+  sync();
+  const first = body.querySelector(".diffrow.r-add, .diffrow.r-del, .diffrow.r-chg");
+  if (first) {
+    const br = body.getBoundingClientRect(), fr = first.getBoundingClientRect();
+    body.scrollTop = Math.max(0, body.scrollTop + (fr.top - br.top) - 16);
+    sync();
+  }
+}
+function closeDiff() {
+  $("diffBackdrop").hidden = true; $("diffView").hidden = true;
+  // 2026-11-28: a GIT diff hides the journal's approve/reject pair (they do not
+  // apply); closing always restores the journal's own anatomy.
+  $("diffApprove").hidden = false; $("diffUndo").hidden = false;
+}
+
+/* ── Source Control (git) ──────────────────────────────────────────────────
+   2026-11-28. ONE panel node, TWO mounts: `#gitInspSlot` in the inspector and
+   `#gitWinBody` in the expanded window. `gitExpand()` re-parents it, so the
+   commit box, its draft and the list exist ONCE — never a mirrored second
+   surface. Data comes from `/api/git/*`; the diff reuses the window the edit
+   journal already renders (same `{t,l,r}` rows, one renderer). */
+const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log: null,
+                    sha: null, shaRepo: null, files: null, tags: null, bySha: {},
+                    cmp: "", compare: null,
+                    msel: [], mAnchor: "", review: null, rfHidden: {},
+                    revBusy: false, revInstr: "",
+                    // 2026-12-06 (GitLens' "Reviewing Comparison"): the review is a
+                    // MODE of the panel, with a checklist grouped by commit, viewed /
+                    // excluded marks and an Orient reading plan. `viewed` and
+                    // `excluded` are keyed by path and persisted per repo+range.
+                    reviewView: false, viewed: {}, excluded: {}, plan: null,
+                    orientBusy: false, readPath: "",
+                    at: 0, open: (() => {
+                      try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
+                      catch (e) { return {}; }
+                    })() };
+const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
+/* One page of history. The server clamps a page to `repogit.MAX_LOG` (60) and
+   answers `more`; the panel draws this many rows, then offers the next page. */
+const _GIT_PAGE = 40;
+
+function _gitSession() { return sessionId || ""; }
+function _gitMsgKey(repo) {
+  const g = _gitGroup(repo);
+  const root = (g && g.st && g.st.root) || repo || "default";
+  return "sf_git_msg:" + root;
+}
+function _gitDraft(repo) {
+  try { return localStorage.getItem(_gitMsgKey(repo)) || ""; } catch (e) { return ""; }
+}
+/* Visible = the expanded window is open OR the inspector section is expanded. */
+function _gitOpen() {
+  const sec = _inspSecOf("git");
+  const body = sec && sec.querySelector(".insp-body");
+  return !!($("gitView") && !$("gitView").hidden) || !!(body && !body.hidden);
+}
+function _gitPanel() {
+  let p = $("gitPanel");
+  if (p) return p;
+  p = document.createElement("div");
+  p.id = "gitPanel";
+  p.className = "gitsc";
+  const slot = $("gitInspSlot");
+  if (slot) slot.appendChild(p);
+  return p;
+}
+function _gitMount(where) {
+  const p = _gitPanel();
+  const host = where === "win" ? $("gitWinBody") : $("gitInspSlot");
+  if (host && p.parentNode !== host) host.appendChild(p);
+  p.classList.toggle("wide", where === "win");
+  $("gitBackdrop").hidden = where !== "win";
+  $("gitView").hidden = where !== "win";
+}
+/* data-call of the inspector's "expand" link, the window's ✕ and its backdrop. */
+function gitExpand() {
+  const toWin = $("gitView").hidden;
+  _gitMount(toWin ? "win" : "insp");
+  if (toWin) loadGit();
+}
+
+/* ── data ─────────────────────────────────────────────────────────────────── */
+/* The Repositories section exists because ONE workspace can hold several
+   checkouts (the harness + the nested `src/Matrix`). Trae's rule: tick more than
+   one and their changes render TOGETHER, each group naming its own repository.
+   The PRIMARY (first ticked) feeds the Graph and the rail badge. */
+function _gitRepo() {
+  if (GIT_STATE.repo) return GIT_STATE.repo;
+  try { return localStorage.getItem(_gitRepoKey()) || ""; } catch (e) { return ""; }
+}
+function _gitRepoKey() { return "sf_git_repo:" + (sessionId || "default"); }
+function _gitSelKey() { return "sf_git_sel:" + (sessionId || "default"); }
+/* 2026-11-29 (operator: *"se cambio workspace o sessione il Source Control non si sposta
+   su quel workspace"*). `GIT_STATE` lives for the whole page, so a selection made in
+   workspace A still passed the `known` filter after switching to workspace B and the panel
+   stayed there. Forgetting the in-memory reading makes the per-session keys the only
+   memory. */
+function _gitForget() {
+  GIT_STATE.repos = []; GIT_STATE.sel = []; GIT_STATE.repo = "";
+  GIT_STATE.groups = []; GIT_STATE.status = null; GIT_STATE.sha = null;
+  GIT_STATE.shaRepo = null; GIT_STATE.files = null; GIT_STATE.log = null;
+  GIT_STATE.tags = null; GIT_STATE.bySha = {}; GIT_STATE.at = 0;
+  GIT_STATE.cmp = ""; GIT_STATE.compare = null;
+  GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; GIT_STATE.review = null;
+  GIT_STATE.rfHidden = {}; GIT_STATE.revBusy = false; GIT_STATE.revInstr = "";
+  GIT_STATE.reviewView = false; GIT_STATE.viewed = {}; GIT_STATE.excluded = {};
+  GIT_STATE.plan = null; GIT_STATE.orientBusy = false; GIT_STATE.readPath = "";
+}
+/* A WORKSPACE change invalidates the session's own choice too: those paths belong to the
+   old folder. The next load starts from the workspace's own repository (repos[0]). */
+function _gitForgetSession() {
+  try { localStorage.removeItem(_gitSelKey()); } catch (e) {}
+  try { localStorage.removeItem(_gitRepoKey()); } catch (e) {}
+  _gitForget();
+}
+/* Is this checkout inside the workspace the panel just resolved? A stale selection from
+   another workspace is not, and it is what this guards against (the backend no longer
+   lists the harness checkout as a row, 2026-12-04). */
+function _gitInWs(path, ws) {
+  if (!ws) return true;
+  const w = String(ws).replace(/\/+$/, "");
+  if (path === w || String(path).indexOf(w + "/") === 0) return true;
+  // 2026-12-03 (operator, TRAE as the reference): a LINKED WORKTREE of a repository in
+  // this workspace is a legitimate target even though it lives OUTSIDE the folder (the
+  // evolution root). It is accepted only when the server's own repo list returned it
+  // as a worktree row — the allow-set stays the server's answer, never a path the
+  // browser invented — so the workspace fence still holds for anything else.
+  return (GIT_STATE.repos || []).some(r => r && r.worktree && r.path === path);
+}
+function _gitSel() {
+  if (GIT_STATE.sel && GIT_STATE.sel.length) return GIT_STATE.sel;
+  const one = _gitRepo();
+  return one ? [one] : [];
+}
+function _gitGroup(path) {
+  return (GIT_STATE.groups || []).find(g => g.path === path) || null;
+}
+function _gitSetSel(list) {
+  const paths = (list || []).filter(Boolean).slice(0, _GIT_SEL_MAX);
+  if (!paths.length) return;
+  GIT_STATE.sel = paths; GIT_STATE.repo = paths[0];
+  GIT_STATE.sha = null; GIT_STATE.files = null;
+  try { localStorage.setItem(_gitSelKey(), JSON.stringify(paths)); } catch (e) {}
+  try { localStorage.setItem(_gitRepoKey(), paths[0]); } catch (e) {}
+  loadGit();
+}
+/* A repository row (not its checkbox) selects that checkout alone. */
+function _gitSetRepo(path) { if (path) _gitSetSel([path]); }
+function _gitToggleRepo(path, on) {
+  const cur = _gitSel().slice(), at = cur.indexOf(path);
+  if (on && at < 0) cur.push(path);
+  else if (!on && at >= 0) cur.splice(at, 1);
+  else return;
+  // The panel always reads at least one repository: a refused untick re-paints the
+  // checkbox from the state, so the control never shows a value the data does not.
+  // 2026-12-04 (operator: "la checkbox … non funziona su longrun"): the checkbox is
+  // never silently `disabled` — a refused untick says WHY, so the click always acts.
+  if (!cur.length) { toast("at least one repository stays selected — tick another first"); _gitRender(); return; }
+  _gitSetSel(cur);
+}
+function _gitQFor(sid, repo) {
+  return "session=" + sid + (repo ? "&repo=" + encodeURIComponent(repo) : "");
+}
+/* GitLens' two-step compare ("Select for Compare" → "Compare with Selected"),
+   applied to everything this panel lists. A TARGET is a checkout (`ref` empty —
+   its HEAD) or a BRANCH of one (`ref` = the branch name), ONE shape for both
+   (2026-12-04, operator: *"tutto deve poter confrontare"*). The first click picks,
+   the second compares the two TIPS; the answer becomes the Compare section. */
+function _gitCmpTarget(root, ref) { return { root: String(root || ""), ref: String(ref || "") }; }
+function _gitCmpSame(t, root, ref) {
+  return !!t && t.root === root && String(t.ref || "") === String(ref || "");
+}
+function _gitCmpLabel(t) { return t.ref ? t.ref : _short(t.root); }
+async function gitPickCompare(root, ref) {
+  const t = _gitCmpTarget(root, ref);
+  if (!t.root) return;
+  if (!GIT_STATE.cmp) {
+    GIT_STATE.cmp = t;
+    _gitRender();
+    toast("selected " + _gitCmpLabel(t) + " for compare — now pick the second side");
+    return;
+  }
+  if (_gitCmpSame(GIT_STATE.cmp, t.root, t.ref)) { GIT_STATE.cmp = ""; _gitRender(); return; }
+  const first = GIT_STATE.cmp;
+  GIT_STATE.cmp = "";
+  const d = await api("GET", "/api/git/compare?session=" + encodeURIComponent(_gitSession())
+    + "&a=" + encodeURIComponent(first.root) + "&b=" + encodeURIComponent(t.root)
+    + (first.ref ? "&aref=" + encodeURIComponent(first.ref) : "")
+    + (t.ref ? "&bref=" + encodeURIComponent(t.ref) : ""));
+  if (!d || d.ok === false) {
+    toast((d && d.error) || "cannot compare these checkouts");
+    _gitRender();
+    return;
+  }
+  GIT_STATE.compare = d;
+  GIT_STATE.open["compare"] = true;
+  _gitRender();
+}
+/* Pick a BRANCH of `root` as a compare side (2026-12-04, operator: *"tutto deve
+   poter confrontare"*): the branch list opens in COMPARE mode — each row sets the
+   compare target instead of switching branch — so a branch compares against the
+   working tree, or two branches against each other. Same two-step as ⇄. */
+async function gitPickBranchCompare(anchor, repo) {
+  repo = repo || _gitRepo();
+  let d = null;
+  try { d = await api("GET", "/api/git/branches?"
+    + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
+  catch (e) { d = null; }
+  if (!d || d.error || d.ok === false) { toast((d && d.error) || "could not read branches"); return; }
+  const items = ((d.branches) || []).map(b => ({
+    ic: (_gitCmpSame(GIT_STATE.cmp, repo, b.name) ? "●" : "○"),
+    label: b.name + (b.current ? "   (current)" : "") + (b.worktree ? "   ↗ worktree" : ""),
+    act: () => gitPickCompare(repo, b.name),
+  }));
+  if (!items.length) { toast("no branch to compare in " + _short(repo)); return; }
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "compare: " + _short(repo), items);
+}
+function _gitQ(sid) { return _gitQFor(sid, _gitRepo()); }
+
+/* ── commit SELECTION + REVIEW (GitLens' Review Changes) ──────────────────────
+   2026-12-04 (operator: *"con ctrl+click … selezioni più commit uno per uno … e
+   poi tra due selezioni come classico … ci sarà un tasto REVIEW che fa la review
+   dei commit contenuti dentro la selezione, trovando i FINDINGS"*). The selection
+   is sticky: ctrl/cmd-click toggles one commit, shift-click selects the range from
+   the anchor to the clicked row (the classic file-manager rule), Esc clears. */
+function _gitMsel() { return GIT_STATE.msel || []; }
+function _gitMselHas(sha) { return !!sha && _gitMsel().indexOf(sha) >= 0; }
+function _gitMselClear() { GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; _gitRender(); }
+// Esc clears the commit selection while the Source Control panel is on screen —
+// bound ONCE for the page (a per-render binding would stack listeners).
+if (!window._gitEscBound) {
+  window._gitEscBound = true;
+  document.addEventListener("keydown", ev => {
+    if (ev.key !== "Escape" || !(GIT_STATE.msel || []).length) return;
+    const panel = _gitPanel();
+    if (panel && panel.offsetParent !== null) _gitMselClear();
+  });
+}
+/* Every commit row of one repository, in graph order — the range a shift-click spans. */
+function _gitRowsOf(repo) {
+  const p = _gitPanel();
+  if (!p) return [];
+  return Array.from(p.querySelectorAll(".gitgrow[data-sha]"))
+    .filter(r => (r.dataset.repo || _gitRepo()) === repo)
+    .map(r => r.dataset.sha);
+}
+function _gitSelClick(sha, repo, ev) {
+  if (ev.shiftKey && (GIT_STATE.mAnchor || _gitMsel().length)) {
+    const order = _gitRowsOf(repo);
+    let a = order.indexOf(GIT_STATE.mAnchor || _gitMsel()[0]);
+    const b = order.indexOf(sha);
+    if (a < 0) a = b;
+    if (b < 0) return;
+    const [lo, hi] = a <= b ? [a, b] : [b, a];
+    GIT_STATE.msel = order.slice(lo, hi + 1);
+    _gitRender();
+    return;
+  }
+  if (ev.ctrlKey || ev.metaKey) {
+    const cur = _gitMsel().slice(), at = cur.indexOf(sha);
+    if (at >= 0) cur.splice(at, 1); else cur.push(sha);
+    GIT_STATE.msel = cur;
+    GIT_STATE.mAnchor = sha;
+    _gitRender();
+    return;
+  }
+  // A plain click keeps the old behaviour (open the commit's files) and sets the
+  // anchor, so a following shift-click ranges from here.
+  GIT_STATE.mAnchor = sha;
+}
+/* ── the review session (GitLens' "Reviewing Comparison") ─────────────────────
+   2026-12-06 (operator, GitLens screenshot: *"has also orientation button in
+   review … can you implement in longrun?"*). The review is no longer a section
+   at the bottom of the panel: it is a MODE that takes the panel over, with the
+   header (`base..tip`, progress, findings), the diff reading controls, a
+   checklist grouped by COMMIT, viewed/excluded marks, the findings pane and the
+   instructions row (Review Diff / Orient / Review in Repo). */
+function _gitReviewKey(rv) {
+  const s = (rv && rv.scope) || {};
+  return "sf_git_rev:" + ((rv && rv.repo) || _gitRepo()) + ":" + (s.range || s.tip || "");
+}
+function _gitReviewRestore(rv) {
+  GIT_STATE.viewed = {}; GIT_STATE.excluded = {};
+  try {
+    const o = JSON.parse(localStorage.getItem(_gitReviewKey(rv)) || "{}") || {};
+    if (o && typeof o.viewed === "object" && o.viewed) GIT_STATE.viewed = o.viewed;
+    if (o && typeof o.excluded === "object" && o.excluded) GIT_STATE.excluded = o.excluded;
+  } catch (e) {}
+}
+function _gitReviewPersist(rv) {
+  if (!rv) return;
+  try {
+    localStorage.setItem(_gitReviewKey(rv), JSON.stringify(
+      { viewed: GIT_STATE.viewed || {}, excluded: GIT_STATE.excluded || {} }));
+  } catch (e) {}
+}
+/* Every (commit, file) pair, newest commit first — the checklist's own order. A
+   path CAN repeat here (two commits touched it); `viewed` is per PATH, so reading
+   the file once checks it everywhere, like GitLens. */
+function _gitReviewItems(rv) {
+  const out = [];
+  ((rv && rv.commits) || []).forEach(c => {
+    ((c && c.files) || []).forEach(f => {
+      out.push(Object.assign({}, f, { commit: c.sha || "", short: c.short || "",
+                                       subject: c.subject || "" }));
+    });
+  });
+  return out;
+}
+/* The reading order: the Orient plan when one is loaded, else commit order. ONE
+   row per path — the diff is the unit a reader opens. */
+function _gitReviewOrder(rv) {
+  const items = _gitReviewItems(rv), byPath = {}, order = [], seen = {};
+  items.forEach(f => { if (!byPath[f.path]) byPath[f.path] = f; });
+  const plan = GIT_STATE.plan;
+  if (plan && (plan.groups || []).length) {
+    plan.groups.forEach(g => (g.files || []).forEach(x => {
+      const f = byPath[x.path];
+      if (f && !seen[x.path]) {
+        seen[x.path] = 1;
+        order.push(Object.assign({}, f, { note: x.note || "", planGroup: g.name || "" }));
+      }
+    }));
+    (plan.unplaced || []).forEach(p => {
+      const f = byPath[p];
+      if (f && !seen[p]) { seen[p] = 1; order.push(f); }
+    });
+  }
+  items.forEach(f => { if (!seen[f.path]) { seen[f.path] = 1; order.push(f); } });
+  return order;
+}
+function _gitReviewCounts(rv) {
+  const excluded = GIT_STATE.excluded || {}, viewed = GIT_STATE.viewed || {};
+  const seen = {};
+  let total = 0, done = 0;
+  _gitReviewOrder(rv).forEach(f => {
+    if (seen[f.path] || excluded[f.path]) return;
+    seen[f.path] = 1; total += 1;
+    if (viewed[f.path]) done += 1;
+  });
+  const vis = _gitVisibleFindings(rv || {});
+  return { total: total, done: done, open: vis.length,
+           dismissed: ((rv && rv.findings) || []).length - vis.length };
+}
+async function gitReviewSelection(repo) {
+  repo = repo || _gitRepo();
+  const shas = _gitMsel();
+  if (!shas.length) { toast("select commits first — ctrl-click or shift-click in the graph"); return; }
+  const d = await api("GET", "/api/git/review?session="
+    + encodeURIComponent(_gitSession()) + "&repo=" + encodeURIComponent(repo)
+    + "&shas=" + encodeURIComponent(shas.join(",")));
+  if (!d || d.ok === false) { toast((d && d.error) || "cannot review this selection"); return; }
+  GIT_STATE.review = d;
+  GIT_STATE.rfHidden = {};
+  GIT_STATE.reviewView = true;
+  GIT_STATE.plan = null;
+  GIT_STATE.readPath = "";
+  _gitReviewRestore(d);
+  GIT_STATE.open["review"] = true;
+  _gitRender();
+  const n = _gitReviewCounts(d);
+  toast((d.findings || []).length + " finding(s) in " + (d.scope || {}).range
+        + " · " + n.total + " file(s) to read");
+}
+/* GitLens' "Orient": ONE model call that plans the READING ORDER (groups by
+   concern + a note per file). It is not a layout toggle — it reorders the SAME
+   checklist and leaves viewed marks, exclusions and findings alone. */
+async function gitReviewOrient(repo) {
+  const rv = GIT_STATE.review;
+  if (!rv) { toast("start a review first"); return; }
+  if (GIT_STATE.orientBusy) return;
+  const shas = (rv.commits || []).map(c => c.sha).filter(Boolean);
+  if (!shas.length) { toast("start a review first"); return; }
+  GIT_STATE.orientBusy = true;
+  _gitRender();
+  let d = null;
+  try {
+    d = await api("POST", "/api/git/review", _gitBody(
+      { shas: shas, mode: "orient", instructions: GIT_STATE.revInstr || "" },
+      rv.repo || repo));
+  } catch (e) { d = { ok: false, error: "the Orient request failed" }; }
+  GIT_STATE.orientBusy = false;
+  if (!d || d.ok === false) {
+    toast((d && d.error) || "cannot plan the reading order"); _gitRender(); return;
+  }
+  if (d.ai_error || !(d.groups || []).length) {
+    GIT_STATE.plan = null;
+    toast("Orient: " + (d.ai_error || "no reading plan"), "warn");
+  } else {
+    GIT_STATE.plan = d;
+    const placed = (d.groups || []).reduce((n, g) => n + ((g.files || []).length), 0);
+    toast("reading plan: " + d.groups.length + " group(s) · " + placed + " file(s) placed");
+  }
+  _gitRender();
+}
+/* GitLens' "Review in Repo": hand the CHANGE to the coding agent. Longrun's
+   channel is the composer (never an auto-send), so the brief lands there and the
+   operator presses Enter. */
+function gitReviewInRepo() {
+  const rv = GIT_STATE.review;
+  if (!rv) return;
+  const inp = $("inp");
+  if (!inp) { toast("open a chat, then hand the review to the agent", "warn"); return; }
+  const s = rv.scope || {}, sm = rv.summary || {};
+  const all = _gitReviewOrder(rv);
+  const brief = "Review this change in the repository, as a code reviewer.\n\n"
+    + "Repo: " + _short(rv.repo) + "\nRange: " + (s.range || "") + " ("
+    + (sm.commits || 0) + " commits, " + (sm.files || 0) + " files)\n"
+    + "Read the code, its callers and its tests, then report findings as CRITICAL / "
+    + "WARNING / SUGGESTION with file:line and a suggested fix. Do not change files yet.\n\n"
+    + "Files:\n"
+    + all.map(f => "- " + f.path + " ([" + (f.status || "M") + "] +" + (f.add || 0)
+      + "/-" + (f.del || 0) + ")").join("\n");
+  inp.value = (inp.value ? inp.value.replace(/\s+$/, "") + "\n\n" : "") + brief;
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+  inp.focus();
+  toast("the review brief is in the message box — press Enter to send it to the agent");
+}
+function _gitReviewExit() {
+  GIT_STATE.reviewView = false;
+  GIT_STATE.review = null;
+  GIT_STATE.plan = null;
+  GIT_STATE.readPath = "";
+  _gitRender();
+}
+function _gitReviewToggleView(path, on) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const seen = GIT_STATE.viewed || (GIT_STATE.viewed = {});
+  if (on) seen[path] = true; else delete seen[path];
+  _gitReviewPersist(rv);
+  _gitRender();
+}
+function _gitReviewToggleExclude(path) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const ex = GIT_STATE.excluded || (GIT_STATE.excluded = {});
+  if (ex[path]) delete ex[path]; else ex[path] = true;
+  _gitReviewPersist(rv);
+  _gitRender();
+}
+function _gitReviewGroupToggle(sha) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const c = (rv.commits || []).find(x => x.sha === sha);
+  const files = (c && c.files) || [];
+  if (!files.length) return;
+  const seen = GIT_STATE.viewed || (GIT_STATE.viewed = {});
+  const all = files.every(f => seen[f.path]);
+  files.forEach(f => { if (all) delete seen[f.path]; else seen[f.path] = true; });
+  _gitReviewPersist(rv);
+  _gitRender();
+}
+function _gitReviewMarkAll(on) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const seen = GIT_STATE.viewed || (GIT_STATE.viewed = {});
+  _gitReviewOrder(rv).forEach(f => {
+    if ((GIT_STATE.excluded || {})[f.path]) return;
+    if (on) seen[f.path] = true; else delete seen[f.path];
+  });
+  _gitReviewPersist(rv);
+  _gitRender();
+}
+function _gitReviewOpen(path, sha) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  GIT_STATE.readPath = path;
+  _gitRender();
+  const s = rv.scope || {};
+  if (rv.linear && s.base) {
+    gitShowDiff(path, false, undefined, rv.repo || _gitRepo(), s.base, s.tip);
+  } else {
+    gitShowDiff(path, false, sha || undefined, rv.repo || _gitRepo());
+  }
+}
+/* Previous / Next / "Mark Viewed & Next" — Next lands on the nearest file not
+   viewed yet, then continues in list order (GitLens' own rule). */
+function _gitReviewNav(step) {
+  const rv = GIT_STATE.review; if (!rv) return;
+  const order = _gitReviewOrder(rv).filter(f => !(GIT_STATE.excluded || {})[f.path]);
+  if (!order.length) return;
+  let i = order.findIndex(f => f.path === GIT_STATE.readPath);
+  if (i < 0) i = 0;
+  if (step === "viewnext") {
+    GIT_STATE.viewed = GIT_STATE.viewed || {};
+    GIT_STATE.viewed[order[i].path] = true;
+    _gitReviewPersist(rv);
+    let n = -1;
+    for (let k = 1; k <= order.length; k++) {
+      const j = (i + k) % order.length;
+      if (!(GIT_STATE.viewed || {})[order[j].path]) { n = j; break; }
+    }
+    i = n >= 0 ? n : (i + 1) % order.length;
+  } else {
+    i = (i + Number(step) + order.length) % order.length;
+  }
+  _gitReviewOpen(order[i].path, order[i].commit);
+}
+function _gitReviewSummary(rv) {
+  const c = _gitReviewCounts(rv), s = rv.scope || {};
+  return "Review " + (s.range || "") + " — " + c.done + "/" + c.total
+    + " files viewed · " + c.open + " finding(s) open"
+    + (c.dismissed ? " · " + c.dismissed + " dismissed" : "") + "\n"
+    + _gitReviewBrief(rv, _gitVisibleFindings(rv), false);
+}
+/* The LLM-guided review — GitLens' "Review Diff" over the SAME selection. It POSTs
+   to /api/git/review, which runs the rule engine first (free, instant) and then ONE
+   `reviewer`-role call that adds an overview and focus-area findings. `revBusy` holds
+   the button's spinner in place while the model reads. A miss is DATA (`ai_error`):
+   the rule findings still land, so the panel never comes back empty on a model hiccup. */
+async function gitReviewAI(repo) {
+  repo = repo || _gitRepo();
+  const shas = _gitMsel();
+  if (!shas.length) { toast("select commits first — ctrl-click or shift-click in the graph"); return; }
+  if (GIT_STATE.revBusy) return;
+  GIT_STATE.revBusy = true;
+  GIT_STATE.open["review"] = true;
+  _gitRender();
+  let d = null;
+  try {
+    d = await api("POST", "/api/git/review",
+                  _gitBody({ shas: shas, instructions: GIT_STATE.revInstr || "" }, repo));
+  } catch (e) { d = { ok: false, error: "the AI review request failed" }; }
+  GIT_STATE.revBusy = false;
+  if (!d || d.ok === false) { toast((d && d.error) || "cannot run the AI review"); _gitRender(); return; }
+  GIT_STATE.review = d;
+  GIT_STATE.rfHidden = {};
+  GIT_STATE.reviewView = true;
+  _gitReviewRestore(d);
+  GIT_STATE.open["review"] = true;
+  _gitRender();
+  if (d.ai_error) toast("AI review: " + d.ai_error, "warn");
+  else toast("AI review: " + (d.findings || []).length + " finding(s)"
+             + (d.model ? " · " + d.model : ""));
+}
+function gitCopySelection() {
+  const shas = _gitMsel();
+  if (!shas.length) return;
+  try { navigator.clipboard.writeText(shas.join("\n")); toast("copied " + shas.length + " commit id(s)"); }
+  catch (e) { toast("could not copy", "warn"); }
+}
+/* The findings as a plain-text brief for the AGENT channel — one block per severity,
+   each finding on its file:line with its snippet. Nothing is sent: it lands in the
+   composer so the operator reads it and presses Enter. */
+function _gitReviewBrief(rv, findings, withAsk) {
+  const s = rv.scope || {};
+  let out = "Code review findings — " + _short(rv.repo) + " " + (s.range || "")
+    + " (" + ((rv.summary || {}).commits || 0) + " commits, "
+    + ((rv.summary || {}).files || 0) + " files)"
+    + (rv.mode === "ai" && rv.model ? " [AI reviewer: " + rv.model + "]" : "") + "\n";
+  if (rv.overview) out += "\n" + rv.overview + "\n";
+  out += "\n";
+  ["critical", "warning", "suggestion"].forEach(sev => {
+    const list = findings.filter(f => f.severity === sev);
+    if (!list.length) return;
+    out += sev.toUpperCase() + "\n";
+    list.forEach(f => {
+      out += "- " + (f.path ? f.path + (f.line ? ":" + f.line : "") : "whole range")
+        + " — " + f.message + "\n";
+      if (f.snippet) out += "    " + f.snippet + "\n";
+      if (f.suggestion) out += "    fix: " + f.suggestion + "\n";
+    });
+    out += "\n";
+  });
+  // The trailing request belongs to the COMPOSER brief (copy / address); a SAVED
+  // report is a record of the review, so the save path passes `withAsk:false`.
+  if (withAsk !== false) {
+    out += "Please fix these findings. For each: state what you will change, apply it, "
+      + "and run the relevant tests.";
+  }
+  return out;
+}
+/* Save the review as a Markdown file (the operator's *"salvare i findings"*): ONE
+   download of the SAME brief, so the report and the composer text never diverge. */
+function _gitReviewSave() {
+  const rv = GIT_STATE.review;
+  if (!rv) return;
+  const text = _gitReviewBrief(rv, _gitVisibleFindings(rv), false);
+  const stem = String((rv.scope || {}).range || "selection").replace(/[^0-9a-zA-Z._-]+/g, "_");
+  const name = "code-review-" + stem + ".md";
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("findings saved to " + name);
+  } catch (e) { toast("could not save the findings", "err"); }
+}
+function _gitAddressFindings(rv, findings) {
+  if (!rv || !findings || !findings.length) return;
+  const inp = $("inp");
+  if (!inp) { toast("open a chat, then address the findings", "warn"); return; }
+  const brief = _gitReviewBrief(rv, findings);
+  inp.value = (inp.value ? inp.value.replace(/\s+$/, "") + "\n\n" : "") + brief;
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+  inp.focus();
+  toast("findings added to the message box — press Enter to send to the agent");
+}
+function _gitVisibleFindings(rv) {
+  const hid = GIT_STATE.rfHidden || {};
+  return (rv.findings || []).filter(f => !hid[f.id]);
+}
+/* One finding row — rule and AI findings share ONE anatomy: severity chip, message,
+   its file:line, a small source badge (`rule`|`ai`), the AI's suggested fix when
+   present, the offending line, and the three actions (address / copy / dismiss). */
+function _gitFindingHtml(f) {
+  const where = f.path ? (f.path + (f.line ? ":" + f.line : "")) : "whole range";
+  const src = f.source === "ai"
+    ? '<span class="gitfind-src ai" title="found by the AI reviewer">AI</span>'
+    : '<span class="gitfind-src rule" title="found by the built-in rule checks">rule</span>';
+  return '<div class="gitfind" data-fid="' + _attr(f.id) + '">'
+    + '<span class="gitsev sev-' + _attr(f.severity) + '">' + esc(f.severity) + "</span>"
+    + '<div class="gitfind-main"><div class="gitfind-msg">' + esc(f.message) + "</div>"
+    + '<div class="gitfind-where">' + esc(where) + src + "</div>"
+    + (f.suggestion ? '<div class="gitfind-sug"><span>Suggestion</span> ' + esc(f.suggestion) + "</div>" : "")
+    + (f.snippet ? '<code class="gitfind-snip">' + esc(f.snippet) + "</code>" : "")
+    + "</div>"
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita" data-git-rf-address="' + _attr(f.id) + '" aria-label="address this finding with the agent" title="address this finding with the agent">⇢</button>'
+    + '<button class="ghost gita" data-git-rf-copy="' + _attr(f.id) + '" aria-label="copy this finding" title="copy this finding">⧉</button>'
+    + '<button class="ghost gita" data-git-rf-dismiss="' + _attr(f.id) + '" aria-label="dismiss this finding" title="dismiss this finding">✕</button>'
+    + "</div>";
+}
+/* Group the visible findings of an AI review by FOCUS AREA (GitLens' "focus areas"),
+   keeping the model's own order; the rule findings collect under one last "Rule checks"
+   group. A rule-only review stays a flat severity-ordered list (one group, no header). */
+function _gitReviewGroups(rv, vis) {
+  const order = [];
+  (rv.focus_areas || []).forEach(a => { if (a && a.name && order.indexOf(a.name) < 0) order.push(a.name); });
+  const byName = {}, groups = [];
+  vis.forEach(f => {
+    const name = f.focus || (f.source === "ai" ? "AI review" : "Rule checks");
+    if (!byName[name]) { byName[name] = { name: name, findings: [] }; groups.push(byName[name]); }
+    byName[name].findings.push(f);
+  });
+  groups.sort((a, b) => {
+    const ia = order.indexOf(a.name), ib = order.indexOf(b.name);
+    return (ia < 0 ? 9999 : ia) - (ib < 0 ? 9999 : ib);
+  });
+  return groups;
+}
+/* 2026-12-04 (operator: *"perché c'è review? a che serve? solo AI review fa davvero
+   qualcosa"*): the deterministic pass must PROVE it ran. This line names every check
+   with its hit count, so a clean review reads "10 of 10 checks clean" instead of an
+   empty pane that looks like a dead button. Folded by default; the summary is the
+   evidence. */
+function _gitReviewChecksHtml(rv) {
+  const checks = rv.checks || [];
+  if (!checks.length) return "";
+  const hit = checks.filter(c => (c.hits || 0) > 0).length;
+  const clean = checks.length - hit;
+  const line = hit
+    ? clean + " of " + checks.length + " rule checks clean · " + hit + " flagged"
+    : checks.length + " rule checks ran · all clean";
+  const rows = checks.map(c => '<div class="gitchk' + (c.hits ? " hit" : "") + '">'
+    + '<span class="gitchk-m">' + (c.hits ? "⚑" : "✓") + "</span>"
+    + '<span class="gitchk-l">' + esc(c.label) + "</span>"
+    + '<span class="u-f1"></span>'
+    + '<span class="gitchk-n">' + (c.hits ? c.hits : "clean") + "</span></div>").join("");
+  return '<details class="gitrev-chk"><summary>' + esc(line) + "</summary>" + rows + "</details>";
+}
+function _gitReviewHtml(rv) {
+  const s = rv.scope || {}, sm = rv.summary || {};
+  const vis = _gitVisibleFindings(rv);
+  const hidden = (rv.findings || []).length - vis.length;
+  const ai = rv.mode === "ai";
+  let html = '<div class="gitrev"><div class="gitrev-top">'
+    + '<span class="gitrev-range" title="the reviewed range">' + esc(s.range || "") + "</span>"
+    + (ai ? '<span class="gitrev-ai" title="findings reasoned by the AI reviewer">AI</span>' : "")
+    + '<span class="u-f1"></span>'
+    + '<span class="remaining">' + (sm.commits || 0) + " commits · " + (sm.files || 0)
+    + " files · <span class='a'>+" + (sm.add || 0) + "</span> <span class='d'>−" + (sm.del || 0) + "</span></span>"
+    + '<button class="ghost gita" data-git-review-address="1" aria-label="address all findings with the agent"'
+    + ' title="put every finding in the message box, for the agent">Address all</button>'
+    + '<button class="ghost gita" data-git-review-copy="1" aria-label="copy all findings" title="copy all findings">⧉</button>'
+    + '<button class="ghost gita" data-git-review-save="1" aria-label="save the findings to a file" title="save the findings to a Markdown file">⤓</button>'
+    + '<button class="ghost gita" data-git-review-clear="1" aria-label="close the review" title="close the review">✕</button>'
+    + "</div>";
+  html += '<div class="gitrev-cnt">'
+    + '<span class="gitsev sev-critical">' + (sm.critical || 0) + " critical</span>"
+    + '<span class="gitsev sev-warning">' + (sm.warning || 0) + " warning</span>"
+    + '<span class="gitsev sev-suggestion">' + (sm.suggestion || 0) + " suggestion</span>"
+    + "</div>";
+  // The rule checklist: what ran, and what each check found. A clean answer is a
+  // RESULT, not an empty pane (the operator's "does this button do anything?").
+  html += _gitReviewChecksHtml(rv);
+  // The AI header: the reviewer's OVERVIEW and the instructions box (GitLens' "Review
+  // Diff") — a free-text note plus the model chip, with ✨ to run again over the SAME
+  // selection. The box appears only once an AI pass has run, so it never duplicates
+  // the toolbar's trigger.
+  if (ai) {
+    if (rv.overview) html += '<div class="gitrev-ov">' + esc(rv.overview) + "</div>";
+    html += '<div class="gitrev-run">'
+      + '<input class="gitrev-instr" data-gitrev-instr="1" type="text" spellcheck="false"'
+      + ' placeholder="instructions for the reviewer (optional)" aria-label="AI review instructions">'
+      + '<span class="u-f1"></span>'
+      + (rv.model ? '<span class="gitrev-model" title="the model that ran this review">' + esc(rv.model) + "</span>" : "")
+      + '<button class="ghost gita" data-gitrev-run="1" aria-label="run the AI review again with these instructions"'
+      + ' title="run the AI review again with these instructions">✨</button>'
+      + "</div>";
+    if (rv.ai_error) html += '<div class="gitrev-err">AI pass: ' + esc(rv.ai_error) + "</div>";
+  }
+  if (!vis.length) {
+    html += '<div class="remaining">' + (hidden ? "every finding is dismissed" : "no findings — the reviewed range looks clean") + "</div>";
+    // 2026-12-04: a clean RULE review is the moment to offer the deeper reader — the
+    // next step is one click, on the SAME selection, instead of a hidden second button.
+    if (!ai) {
+      html += '<div class="gitrev-next">'
+        + '<span class="remaining">the rules only catch mechanical slips — the reviewer '
+        + "reads the diff and reasons about it</span>"
+        + '<button class="ghost gita gitmsel-ai" data-git-review-ai="1" data-repo="'
+        + _attr(rv.repo || _gitRepo()) + '" aria-label="run the AI review over the same selection"'
+        + ' title="AI review — the reviewer reads the diff and reasons about it">✨ AI Review</button>'
+        + "</div>";
+    }
+  } else {
+    const groups = ai ? _gitReviewGroups(rv, vis) : [{ name: "", findings: vis }];
+    html += groups.map(g => {
+      const head = (ai && g.name) ? '<div class="gitfoc">' + esc(g.name) + "</div>" : "";
+      return head + g.findings.map(f => _gitFindingHtml(f)).join("");
+    }).join("");
+  }
+  if (hidden) {
+    html += '<button class="ghost gita gitrev-reopen" data-git-review-reopen="1"'
+      + ' aria-label="reopen dismissed findings" title="reopen dismissed findings">'
+      + hidden + " dismissed · reopen</button>";
+  }
+  return html + "</div>";
+}
+/* ── the GitLens-shaped review view (right panel) ──────────────────────────────
+   2026-12-06. The checklist is grouped by COMMIT (subject + description + its
+   files); each file has a viewed checkbox, an exclusion, its change counts and a
+   finding badge. The Orient plan, when present, REPLACES the commit groups with
+   ordered reading groups and per-file notes. */
+function _gitReviewFileRow(rv, f) {
+  const p = String(f.path || ""), i = p.lastIndexOf("/");
+  const base = i >= 0 ? p.slice(i + 1) : p, dir = i >= 0 ? p.slice(0, i) : "";
+  const viewed = !!(GIT_STATE.viewed || {})[p];
+  const excluded = !!(GIT_STATE.excluded || {})[p];
+  const n = f.findings || 0;
+  const row = '<div class="gitrv-f' + (viewed ? " viewed" : "") + (excluded ? " excluded" : "")
+    + '" data-gitv-row="1" data-gitv-path="' + _attr(p) + '" data-gitv-sha="' + _attr(f.commit || "")
+    + '" role="button" tabindex="0" aria-label="' + _attr("open the diff of " + p) + '">'
+    + '<input type="checkbox" class="gitrv-cb" data-gitv-view="' + _attr(p) + '"'
+    + (viewed ? " checked" : "")
+    + ' aria-label="' + _attr("mark " + p + " viewed") + '">'
+    + _gitChip(f.status || "M")
+    + '<span class="gitrv-name" title="' + _attr(p) + '">' + esc(base) + "</span>"
+    + (dir ? '<span class="gitrv-dir">' + esc(dir) + "</span>" : "")
+    + (n ? '<span class="gitrv-fn" title="' + _attr(n + " finding(s) in this file") + '">⚑ '
+      + n + "</span>" : "")
+    + (f.binary ? '<span class="gitstat">binary</span>'
+      : '<span class="gitstat"><span class="a">+' + (f.add || 0) + '</span> <span class="d">−'
+        + (f.del || 0) + "</span></span>")
+    + '<button class="ghost gita gitrv-ex" data-gitv-exclude="' + _attr(p) + '"'
+    + ' aria-label="' + _attr((excluded ? "include " : "exclude from review ") + p) + '"'
+    + ' title="' + _attr(excluded ? "include in the review" : "exclude from the review") + '">'
+    + (excluded ? "↺" : "⊘") + "</button>"
+    + "</div>";
+  return f.note ? '<div class="gitrv-fw">' + row
+    + '<div class="gitrv-note">' + esc(f.note) + "</div></div>" : row;
+}
+function _gitReviewCommitHtml(rv, c) {
+  const files = c.files || [];
+  if (!files.length) return "";
+  const seen = GIT_STATE.viewed || {};
+  const all = files.every(f => seen[f.path]);
+  const when = c.ct ? _gitAbs(new Date(c.ct * 1000).toISOString()) : "";
+  const body = String(c.body || "").trim();
+  return '<details class="gitrv-commit" open>'
+    + '<summary class="gitrv-ch">'
+    + '<span class="gitrv-chev" aria-hidden="true">▾</span>'
+    + '<span class="gitrv-subj" title="' + _attr(c.subject || "") + '">'
+    + esc(c.subject || c.short || "") + "</span>"
+    + '<span class="u-f1"></span>'
+    + '<span class="gitrv-meta">' + esc(String(c.short || "").slice(0, 7))
+    + (when ? " · " + esc(when) : "") + " · " + files.length + " file"
+    + (files.length === 1 ? "" : "s") + "</span>"
+    + '<button class="ghost gita gitrv-gbtn" data-gitv-group-view="' + _attr(c.sha || "") + '"'
+    + ' aria-label="' + _attr(all ? "mark all as not viewed" : "mark all as viewed") + '"'
+    + ' title="' + _attr(all ? "mark every file in this commit as not viewed"
+      : "mark every file in this commit as viewed") + '">'
+    + (all ? "☑" : "☐") + "</button>"
+    + "</summary>"
+    + (body ? '<div class="gitrv-body">' + esc(body) + "</div>" : "")
+    + '<div class="gitrv-files">'
+    + files.map(f => _gitReviewFileRow(rv, Object.assign({ commit: c.sha }, f))).join("")
+    + "</div></details>";
+}
+function _gitReviewPlanHtml(rv) {
+  const plan = GIT_STATE.plan;
+  if (!plan) return "";
+  const byPath = {};
+  _gitReviewItems(rv).forEach(f => { if (!byPath[f.path]) byPath[f.path] = f; });
+  let html = '<div class="gitrv-plan">'
+    + '<div class="gitrv-plan-h"><span class="gitrv-plan-t">Reading plan</span>'
+    + (plan.model ? '<span class="gitrev-model" title="the model that planned this order">'
+      + esc(plan.model) + "</span>" : "")
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita" data-gitv-plan-dismiss="1"'
+    + ' aria-label="dismiss the reading plan" title="go back to the commit checklist">'
+    + "Dismiss Plan</button></div>";
+  if (plan.overview) html += '<div class="gitrev-ov">' + esc(plan.overview) + "</div>";
+  (plan.groups || []).forEach((g, gi) => {
+    const rows = (g.files || []).map(x => {
+      const f = byPath[x.path];
+      return f ? _gitReviewFileRow(rv, Object.assign({ note: x.note || "" }, f)) : "";
+    }).join("");
+    const nf = (g.files || []).length;
+    html += '<div class="gitrv-pgroup"><div class="gitrv-pg-h">'
+      + '<span class="gitrv-pg-n">' + (gi + 1) + "</span>"
+      + '<span class="gitrv-pg-t">' + esc(g.name || "Reading group") + "</span>"
+      + '<span class="u-f1"></span><span class="gitrv-pg-c">' + nf + " file"
+      + (nf === 1 ? "" : "s") + "</span></div>"
+      + (g.summary ? '<div class="gitrv-pg-s">' + esc(g.summary) + "</div>" : "")
+      + '<div class="gitrv-files">' + rows + "</div></div>";
+  });
+  const un = plan.unplaced || [];
+  if (un.length) {
+    html += '<div class="gitrv-pgroup"><div class="gitrv-pg-h">'
+      + '<span class="gitrv-pg-t">Not in the plan</span><span class="u-f1"></span>'
+      + '<span class="gitrv-pg-c">' + un.length + "</span></div>"
+      + '<div class="gitrv-files">'
+      + un.map(p => (byPath[p] ? _gitReviewFileRow(rv, byPath[p]) : "")).join("")
+      + "</div></div>";
+  }
+  return html + "</div>";
+}
+function _gitReviewViewHtml(rv) {
+  const s = rv.scope || {}, sm = rv.summary || {};
+  const counts = _gitReviewCounts(rv);
+  const order = _gitReviewOrder(rv);
+  const idx = order.findIndex(f => f.path === GIT_STATE.readPath);
+  const reading = idx >= 0 ? order[idx] : null;
+  const baseSh = s.base ? String(s.base).slice(0, 7) : "(root)";
+  const tipSh = s.tip ? String(s.tip).slice(0, 7) : "?";
+  let html = '<div class="gitrv"><div class="gitrv-head">'
+    + '<button class="ghost gita gitrv-back" data-git-review-exit="1"'
+    + ' aria-label="close the review and return to Source Control" title="close the review">←</button>'
+    + '<div class="gitrv-titles"><div class="gitrv-title">Reviewing Comparison</div>'
+    + '<div class="gitrv-scope" title="' + _attr((s.range || "") + " · "
+      + (sm.commits || 0) + " commits") + '">'
+    + '<span class="gitrv-sha">' + esc(baseSh) + '</span>'
+    + '<span class="gitrv-dots" aria-hidden="true">..</span>'
+    + '<span class="gitrv-sha">' + esc(tipSh) + "</span></div></div>"
+    + '<span class="u-f1"></span>'
+    + '<span class="gitrv-prog" id="gitvProg">' + counts.done + "/" + counts.total
+    + " viewed</span>"
+    + '<span class="gitrv-open" id="gitvOpen">' + counts.open + " finding"
+    + (counts.open === 1 ? "" : "s") + " open</span></div>";
+  if (reading) {
+    html += '<div class="gitrv-read" id="gitvRead">'
+      + '<span class="gitrv-read-n">Reading ' + (idx + 1) + " of " + order.length + "</span>"
+      + '<span class="gitrv-read-p" title="' + _attr(reading.path) + '">'
+      + esc(reading.path) + "</span><span class=\"u-f1\"></span>"
+      + '<button class="ghost gita" data-gitv-nav="-1" aria-label="previous file in the review"'
+      + ' title="previous file">←</button>'
+      + '<button class="ghost gita gitrv-next" data-gitv-nav="viewnext"'
+      + ' aria-label="mark this file viewed and go to the next" title="mark viewed &amp; next">'
+      + "✓ Mark Viewed &amp; Next</button>"
+      + '<button class="ghost gita" data-gitv-nav="1" aria-label="next file in the review"'
+      + ' title="next file">→</button></div>';
+  }
+  if (counts.total && counts.done === counts.total) {
+    html += '<div class="gitrv-done"><div class="gitrv-done-h">✓ Review complete</div>'
+      + '<div class="gitrv-done-s">' + counts.total + " files viewed"
+      + (counts.open ? " · " + counts.open + " finding" + (counts.open === 1 ? "" : "s")
+        + " open" : "")
+      + (counts.dismissed ? " · " + counts.dismissed + " dismissed" : "") + "</div>"
+      + '<div class="gitrv-done-a">'
+      + '<button class="ghost gita" data-gitv-copy-summary="1"'
+      + ' aria-label="copy the review summary" title="copy the review summary">'
+      + "⧉ Copy Summary</button>"
+      + (counts.open ? '<button class="ghost gita" data-git-review-address="1"'
+        + ' aria-label="address the remaining findings with the agent"'
+        + ' title="put the findings in the message box, for the agent">'
+        + "Address Remaining with Agent</button>" : "")
+      + "</div></div>";
+  }
+  html += '<div class="gitrv-sec"><div class="gitrv-sec-h">'
+    + '<span class="gitrv-sec-t">' + (GIT_STATE.plan ? "Reading plan" : "Checklist") + "</span>"
+    + '<span class="u-f1"></span>'
+    + '<span class="gitrv-sec-n" id="gitvCheck">' + counts.done + " of " + counts.total
+    + " viewed</span>"
+    + '<button class="ghost gita" data-gitv-all="1"'
+    + ' aria-label="mark every included file viewed or not viewed"'
+    + ' title="mark every included file viewed / not viewed">'
+    + (counts.total && counts.done === counts.total ? "Mark all as not viewed" : "Mark all as viewed")
+    + "</button></div>";
+  if (GIT_STATE.plan) html += _gitReviewPlanHtml(rv);
+  else {
+    const groups = (rv.commits || []).map(c => _gitReviewCommitHtml(rv, c)).join("");
+    html += groups || '<div class="remaining">no files to check in this range</div>';
+  }
+  html += "</div>";
+  const vis = _gitVisibleFindings(rv);
+  html += '<details class="gitrv-findings"' + (vis.length || counts.dismissed ? " open" : "") + ">"
+    + '<summary class="gitrv-fh"><span class="gitrv-fh-t">Findings</span>'
+    + '<span class="gitrv-fh-n">' + counts.open + " open"
+    + (counts.dismissed ? " · " + counts.dismissed + " dismissed" : "") + "</span>"
+    + "</summary>"
+    + '<div class="gitrv-facts">'
+    + (vis.length ? '<button class="ghost gita gitrv-addr" data-git-review-address="1"'
+      + ' aria-label="address all findings with the agent"'
+      + ' title="put every finding in the message box, for the agent">'
+      + "Address Findings with Agent</button>" : "")
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita" data-git-review-copy="1" aria-label="copy all findings"'
+    + ' title="copy all findings">⧉</button>'
+    + '<button class="ghost gita" data-git-review-save="1"'
+    + ' aria-label="save the findings to a file" title="save the findings to a Markdown file">'
+    + "⤓</button></div>";
+  if (rv.ai_error) html += '<div class="gitrev-err">AI pass: ' + esc(rv.ai_error) + "</div>";
+  if (!vis.length) {
+    html += '<div class="remaining">' + (counts.dismissed
+      ? "every finding is dismissed" : "no findings — the reviewed range looks clean") + "</div>";
+  } else {
+    const fg = rv.mode === "ai" ? _gitReviewGroups(rv, vis) : [{ name: "", findings: vis }];
+    html += fg.map(g => (g.name ? '<div class="gitfoc">' + esc(g.name) + "</div>" : "")
+      + g.findings.map(f => _gitFindingHtml(f)).join("")).join("");
+  }
+  if (counts.dismissed) {
+    html += '<button class="ghost gita gitrev-reopen" data-git-review-reopen="1"'
+      + ' aria-label="reopen dismissed findings" title="reopen dismissed findings">'
+      + counts.dismissed + " dismissed · reopen</button>";
+  }
+  html += "</details>";
+  html += '<div class="gitrv-run">'
+    + '<input class="gitrev-instr" data-gitrev-instr="1" type="text" spellcheck="false"'
+    + ' placeholder="Instructions — e.g. focus on security and error handling"'
+    + ' aria-label="review instructions">'
+    + (rv.model ? '<span class="gitrev-model" title="the model that ran this review">'
+      + esc(rv.model) + "</span>" : "")
+    + '<button class="ghost gita gitmsel-ai' + (GIT_STATE.revBusy ? " busy" : "") + '"'
+    + ' data-git-review-ai="1" data-repo="' + _attr(rv.repo || _gitRepo()) + '"'
+    + ' aria-label="run Review Diff on this selection"'
+    + ' title="Review Diff — one model call that reads the diff and reports findings">'
+    + (GIT_STATE.revBusy ? '<span class="gitbusyring"></span>' : "✨") + " Review Diff</button>"
+    + '<button class="ghost gita' + (GIT_STATE.orientBusy ? " busy" : "") + '"'
+    + ' data-git-review-orient="1" data-repo="' + _attr(rv.repo || _gitRepo()) + '"'
+    + ' aria-label="orientation: plan a reading order for this review"'
+    + ' title="Orient — one model call that plans the order to read these files">'
+    + (GIT_STATE.orientBusy ? '<span class="gitbusyring"></span>' : "") + " Orient</button>"
+    + '<button class="ghost gita" data-git-review-repo="1"'
+    + ' aria-label="review the change in the repository with the agent"'
+    + ' title="Review in Repo — hand the change to the coding agent (lands in the '
+    + 'message box, never auto-sends)">Review in Repo</button>'
+    + "</div>";
+  return html + "</div>";
+}
+
+/* Every POST body names the same pair — one place, never a forgotten repo. */
+function _gitBody(extra, repo) {
+  return Object.assign({ session: _gitSession(), repo: repo || _gitRepo() }, extra || {});
+}
+async function loadGit() {
+  const sid = encodeURIComponent(_gitSession());
+  const r = await api("GET", "/api/git/repos?session=" + sid);
+  GIT_STATE.repos = (r && r.repos) || [];
+  const known = GIT_STATE.repos.map(x => x.path);
+  const ws = String((r && r.workspace) || "");
+  // The selection survives a reload; a vanished repo — or one from ANOTHER workspace —
+  // drops out, and the panel falls back to the workspace's OWN checkout (repos[0],
+  // `nested: false`). An EMPTY list stays empty: the backend lists nothing but this
+  // workspace's checkouts (2026-12-04), so the panel says the folder has no repository
+  // instead of showing another tree's branch.
+  // `known` already contains the worktree rows the server listed, and `_gitInWs`
+  // admits a worktree only when it IS one of those rows — so a worktree selection
+  // survives the reload that used to snap the panel back to the workspace repo.
+  let sel = _gitSel().filter(p => known.indexOf(p) >= 0 && _gitInWs(p, ws));
+  if (!sel.length) {
+    const own = GIT_STATE.repos.find(x => !x.nested) || GIT_STATE.repos[0];
+    if (own) sel = [own.path];
+  }
+  GIT_STATE.sel = sel; GIT_STATE.repo = sel[0] || "";
+  try { localStorage.setItem(_gitSelKey(), JSON.stringify(sel)); } catch (e) {}
+  try { localStorage.setItem(_gitRepoKey(), GIT_STATE.repo); } catch (e) {}
+  GIT_STATE.groups = await Promise.all(sel.map(async p => {
+    const row = GIT_STATE.repos.find(x => x.path === p) || {};
+    const d = await api("GET", "/api/git/status?" + _gitQFor(sid, p));
+    return { path: p, name: row.name || p.split("/").pop() || p, st: d || {} };
+  }));
+  GIT_STATE.status = (GIT_STATE.groups[0] || {}).st || {};
+  GIT_STATE.at = Date.now();
+  const primary = GIT_STATE.status;
+  // History + tags PER TICKED repository: Trae shows one graph per checkout, so
+  // every group carries its own (bounded by `_GIT_SEL_MAX`).
+  await Promise.all(GIT_STATE.groups.map(async g => {
+    if (!(g.st || {}).is_repo) { g.log = null; g.tags = null; return; }
+    g.log = (await api("GET", "/api/git/log?" + _gitQFor(sid, g.path) + "&limit=" + _GIT_PAGE))
+      || { commits: [], more: false };
+    g.tags = (await api("GET", "/api/git/tags?" + _gitQFor(sid, g.path))) || { tags: [] };
+  }));
+  // The primary's reading stays on the top-level fields (the rail badge and the
+  // single-repo fallback): the SAME object, never a second copy.
+  GIT_STATE.log = (GIT_STATE.groups[0] || {}).log || null;
+  GIT_STATE.tags = (GIT_STATE.groups[0] || {}).tags || null;
+  // One lookup for the hover card: a row carries only its sha.
+  GIT_STATE.bySha = {};
+  GIT_STATE.groups.forEach(g => ((g.log || {}).commits || []).forEach(c => {
+    if (c && c.sha) GIT_STATE.bySha[c.sha] = c;
+  }));
+  _gitRender();
+  let n = 0, ahead = 0, behind = 0;
+  GIT_STATE.groups.forEach(g => {
+    const c = (g.st || {}).counts || {};
+    n += (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) + (c.conflicted || 0);
+    ahead += (g.st || {}).ahead || 0;
+    behind += (g.st || {}).behind || 0;
+  });
+  // Outgoing commits are a change to sync too: the rail says "clean" while five
+  // commits waited to be pushed, so the badge counted nothing the operator saw.
+  const syncTag = (ahead ? " · ↑" + ahead : "") + (behind ? " · ↓" + behind : "");
+  _isum("sGit", primary.is_repo
+        ? ((primary.branch || "HEAD") + (n ? " · " + n : "") + syncTag) : "no repo",
+        primary.is_repo ? ((n || ahead || behind) ? "warn" : "ok") : "warn");
+  const stat = $("gitStat");
+  if (stat) stat.textContent = primary.is_repo
+    ? "updated " + new Date(GIT_STATE.at).toLocaleTimeString() : (primary.error || "");
+  return GIT_STATE.status;
+}
+
+/* The next page of a repository's history. `skip` is the number already drawn, so
+   the pages tile exactly; `more` is re-read from the server, never assumed. */
+async function gitLoadMore(repo) {
+  const g = (GIT_STATE.groups || []).find(x => x.path === (repo || _gitRepo()));
+  if (!g || !g.log || g._moreBusy) return;
+  const drawn = ((g.log.commits) || []).length;
+  g._moreBusy = true;
+  try {
+    const d = await api("GET", "/api/git/log?" + _gitQFor(_gitSession(), g.path)
+      + "&limit=" + _GIT_PAGE + "&skip=" + drawn);
+    const page = ((d || {}).commits) || [];
+    g.log.commits = (g.log.commits || []).concat(page);
+    g.log.more = !!(d && d.more);
+    if (!GIT_STATE.bySha) GIT_STATE.bySha = {};
+    page.forEach(c => { if (c && c.sha) GIT_STATE.bySha[c.sha] = c; });
+    if ((GIT_STATE.groups || [])[0] === g) GIT_STATE.log = g.log;
+    _gitRender();
+  } catch (e) {
+    toast("could not load older commits");
+  } finally {
+    g._moreBusy = false;
+  }
+}
+
+/* ── render ───────────────────────────────────────────────────────────────── */
+/* Three collapsible sections, the Trae/GitLens anatomy: Changes → Repositories →
+   Graph. `<details>` is the disclosure (native keyboard support); the chevron is
+   NOT drawn here — the inspector already paints one `::before` for every summary,
+   and a second span was the double arrow the operator kept seeing. The expanded
+   window is outside `#inspector`, so it draws that same chevron itself. */
+function _gitSecHtml(key, title, count, body) {
+  const open = GIT_STATE.open[key] !== false;
+  return '<details class="gsec" data-git-sec="' + key + '"' + (open ? " open" : "") + ">"
+    + '<summary class="gsec-h">'
+    + '<span class="gsec-t">' + esc(title) + "</span>"
+    + (count != null && count !== "" ? '<span class="gsec-n">' + esc(String(count)) + "</span>" : "")
+    + "</summary><div class='gsec-b'>" + body + "</div></details>";
+}
+function _gitChip(st) {
+  const s = String(st || "M");
+  return '<span class="gitchip g-' + (/^[A-Z]$/.test(s) ? s : "X") + '" title="' + _attr(s) + '">'
+    + esc(s) + "</span>";
+}
+/* The panel's verb icons: stroke SVGs on `currentColor`, one vocabulary with the
+   rail (a bare emoji is not a control — every one carries aria-label + title). */
+function _gitIcon(name) {
+  const P = {
+    fetch: '<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/>',
+    pull: '<path d="M12 4v11"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4 20h16"/>',
+    push: '<path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 20h16"/>',
+    amend: '<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m13.5 6.5 3 3"/>',
+    reload: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>',
+    more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/>'
+      + '<circle cx="19" cy="12" r="1.2"/>',
+  };
+  return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"'
+    + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
+    + ' focusable="false">' + (P[name] || "") + "</svg>";
+}
+function _gitRow(r, kind, repo) {
+  const path = String(r.path || "");
+  const i = path.lastIndexOf("/");
+  const base = i >= 0 ? path.slice(i + 1) : path;
+  const dir = i >= 0 ? path.slice(0, i) : "";
+  const stat = (r.add || r.del)
+    ? '<span class="a">+' + (r.add || 0) + '</span> <span class="d">−' + (r.del || 0) + "</span>" : "";
+  const btn = kind === "staged"
+    ? '<button class="ghost gita" data-git-unstage="1" aria-label="unstage ' + _attr(path)
+      + '" title="take this change out of the index">−</button>'
+    : '<button class="ghost gita" data-git-stage="1" aria-label="stage ' + _attr(path)
+      + '" title="stage this change">＋</button>';
+  return '<div class="gitrow" data-path="' + _attr(path) + '" data-kind="' + kind
+    + '" data-repo="' + _attr(repo || "") + '">'
+    + _gitChip(r.status)
+    + '<span class="gitname" title="' + _attr(path) + '">' + esc(base) + "</span>"
+    + (dir ? '<span class="gitdir">' + esc(dir) + "</span>" : "")
+    + '<span class="u-f1"></span>'
+    + '<span class="gitstat" title="show the diff for this file">' + stat + "</span>"
+    + btn
+    + '<button class="ghost gita" data-git-discard="1" aria-label="discard ' + _attr(path)
+    + '" title="discard this change">↩</button>'
+    + "</div>";
+}
+/* The ONE control that ADDS a checkout — TRAE's Repositories → Worktrees → Create
+   Worktree. Its own builder: the repository row stays a disclosure holding spans
+   only, and this NAMED icon button is its SIBLING (a disclosure never contains a
+   control). `data-repo` is the repository it acts on. */
+function _gitRepoAddHtml(r) {
+  return '<button class="ghost gita gitrepo-add" data-git-worktree-add="1" data-repo="'
+    + _attr(r.path) + '" aria-label="' + _attr("create a worktree from " + r.name)
+    + '" title="' + _attr("create a worktree from " + r.name
+      + " — a separate folder on its own branch, shown as another repository")
+    + '">＋</button>';
+}
+/* 2026-12-04 (operator: "perché non c'è la possibilità di fare compare tra diversi
+   worktree? vedi GitLens"): GitLens' two-step compare, rendered like the worktree
+   "+". The first click PICKS this checkout; the second click compares the two tips.
+   A picked row keeps the glyph lit (`on`) so the pending choice is visible. */
+function _gitRepoCmpHtml(r) {
+  const on = _gitCmpSame(GIT_STATE.cmp, r.path, "");
+  return '<button class="ghost gita gitrepo-cmp' + (on ? " on" : "") + '" data-git-cmp="'
+    + _attr(r.path) + '" aria-pressed="' + (on ? "true" : "false") + '" aria-label="'
+    + _attr((on ? "compare with " : "select ") + r.name + " for compare") + '" title="'
+    + _attr(on ? "selected — click another side to compare the two tips"
+      : "select this checkout for compare, then pick the second side") + '">⇄</button>';
+}
+/* Compare against a BRANCH of this checkout (2026-12-04, operator: *"tutto deve
+   poter confrontare"*): the SAME two-step pick as ⇄, but the side is a REF chosen
+   from the branch menu — so a branch compares against the working tree, or two
+   branches against each other. Same anatomy as the ⇄ and the worktree "+"; lit
+   while ANY side of this repository is picked. */
+function _gitRepoCmpBranchHtml(r) {
+  const any = !!GIT_STATE.cmp && GIT_STATE.cmp.root === r.path;
+  return '<button class="ghost gita gitrepo-cmpbr' + (any ? " on" : "") + '" data-git-cmpbranch="1"'
+    + ' data-repo="' + _attr(r.path) + '" aria-pressed="' + (any ? "true" : "false")
+    + '" aria-label="' + _attr("compare " + r.name + " with a branch") + '" title="'
+    + _attr("compare " + r.name + " with one of its branches") + '">⎇</button>';
+}
+/* The comparison's own body: the two tips and one row per differing file. A row
+   opens the file's diff between the two commits through `/api/git/diff?a=&b=`. */
+function _gitCompareHtml(cmp) {
+  const a = cmp.a || {}, b = cmp.b || {};
+  const label = x => (x.branch || x.name || "?") + (x.sha ? " · " + String(x.sha).slice(0, 7) : "");
+  let html = '<div class="gitcmp"><div class="git-cap">'
+    + "<span>" + esc(label(a)) + "</span><span class='gitcmp-arrow' aria-hidden='true'>↔</span>"
+    + "<span>" + esc(label(b)) + "</span><span class='u-f1'></span>"
+    + '<button type="button" class="ghost gita" data-git-cmp-clear="1"'
+    + ' aria-label="close the comparison" title="close the comparison">✕</button></div>';
+  const files = cmp.files || [];
+  if (!files.length) {
+    html += '<div class="remaining">the two checkouts point at the same commit — nothing to compare</div>';
+  } else {
+    html += files.map(f => {
+      const p = String(f.path || ""), i = p.lastIndexOf("/");
+      return '<div class="gitrow" data-git-cdiff="' + _attr(p) + '" role="button" tabindex="0"'
+        + ' aria-label="' + _attr(p + " — show the diff between the two checkouts") + '">'
+        + _gitChip(f.status || "M")
+        + '<span class="gitname">' + esc(i >= 0 ? p.slice(i + 1) : p) + "</span>"
+        + (i >= 0 ? '<span class="gitdir">' + esc(p.slice(0, i)) + "</span>" : "")
+        + '<span class="u-f1"></span>'
+        + (f.binary ? '<span class="gitstat">binary</span>'
+          : '<span class="gitstat"><span class="a">+' + (f.add || 0) + '</span> <span class="d">−'
+            + (f.del || 0) + "</span></span>")
+        + "</div>";
+    }).join("");
+  }
+  if (cmp.truncated) {
+    html += '<div class="remaining">the list is capped at ' + files.length + " files</div>";
+  }
+  return html + "</div>";
+}
+/* ONE row of the Repositories list: a CHECKBOX per checkout (several at once, see
+   their changes together) and the row itself selects that one alone. The checkbox
+   is a native input OUTSIDE the `role="button"` row — a disclosure never contains
+   a control (no nested interactive). `child` marks a worktree row, drawn indented
+   under the repository it belongs to (see `_gitReposHtml`). */
+function _gitRepoRowHtml(r, child) {
+  const sel = _gitSel();
+  const on = sel.indexOf(r.path) >= 0;
+  const only = sel.length === 1;
+  const ab = (r.ahead ? "↑" + r.ahead : "") + (r.behind ? " ↓" + r.behind : "");
+  return '<div class="gitrepo-row' + (child ? " wt" : "") + '">'
+    + '<input type="checkbox" class="gitrepo-cb" data-git-pick="' + _attr(r.path) + '"'
+    + (on ? " checked" : "")
+    + ' aria-label="' + _attr("show the changes of " + r.name) + '" title="'
+    + _attr(only ? "at least one repository stays selected — tick another before unticking this"
+      : "show this repository together with the others")
+    + '" />'
+    + '<div class="gitrepo' + (on ? " cur" : "") + '" data-git-repo="' + _attr(r.path)
+    + '" role="button" tabindex="0" aria-pressed="' + (on ? "true" : "false")
+    + '" title="' + _attr(r.path) + ' — click to inspect only this repository">'
+    + '<span class="gitrepo-name">' + esc(r.name) + "</span>"
+    + (r.worktree ? '<span class="gitrepo-tag" title="a linked git worktree — its branch cannot be checked out in the main tree, so this row shows THAT tree">worktree</span>'
+    // 2026-12-05 (operator, phone screenshot: "quel nested … non mi fa leggere il
+    // testo della repository"): the tag sat INLINE and never shrank, so it took the
+    // width the NAME needed — `longrun` rendered as `M…`. The operator's own remedy:
+    // "mettilo altrove piccolino … oppure mettici l'asterisco". NESTED is now one
+    // `*`, with the whole sentence in its `title` (hover / long-press away).
+      : (r.nested ? '<span class="gitrepo-tag gitrepo-ast" title="nested — a git repository inside this workspace, not the workspace root" aria-label="nested repository">*</span>' : ""))
+    + '<span class="u-f1"></span>'
+    + '<span class="gitrepo-br">' + esc(r.branch || "—") + "</span>"
+    + (ab ? '<span class="gitrepo-ab">' + ab + "</span>" : "")
+    + (r.changes ? '<span class="gitrepo-n">' + r.changes + "</span>" : "")
+    + "</div>"
+    // 2026-12-04 (operator: "doppia checkbox … no ne basta una?"): the row no
+    // longer paints a second ▣/▢ state glyph — the checkbox already shows it.
+    // GitLens' two-step compare lives beside the row, like the worktree "+".
+    + _gitRepoCmpHtml(r)
+    + _gitRepoCmpBranchHtml(r)
+    // TRAE's Repositories → Worktrees → Create Worktree. It is built by its OWN
+    // function so the row builder stays "spans only" (the a11y invariant: a
+    // `role="button"` row never CONTAINS a control); absent on a worktree row —
+    // a worktree already holds the branch.
+    + (r.worktree ? "" : _gitRepoAddHtml(r))
+    + "</div>";
+}
+/* Repositories, ONE LEVEL DEEP: a main checkout, then the LINKED worktrees that
+   belong to it, nested under it. 2026-12-04 (operator: *"longrun repos dovrebbe
+   avere al disotto di lui i worktree afferenti a quella REPO"*): a worktree is a
+   child of the repository it was created from, never a flat sibling with no home.
+   The parent link is data the server named (`parent`, git's own `worktree list`),
+   so the tree is never a path the browser guessed. A worktree whose main checkout
+   this workspace did not list still renders — at the top level, so nothing hides. */
+function _gitReposHtml() {
+  const rows = GIT_STATE.repos || [];
+  if (!rows.length) return '<div class="remaining">no repository found in this workspace</div>';
+  const mains = rows.filter(r => !r.worktree);
+  const wt = rows.filter(r => r.worktree);
+  const shown = new Set();
+  let html = mains.map(m => {
+    const kids = wt.filter(r => (r.parent || "") === m.path);
+    kids.forEach(k => shown.add(k.path));
+    return _gitRepoRowHtml(m, false)
+      + (kids.length
+        ? '<div class="gitrepo-kids">' + kids.map(k => _gitRepoRowHtml(k, true)).join("") + "</div>"
+        : "");
+  }).join("");
+  // A worktree the list could not attach to a listed repository is still shown.
+  html += wt.filter(r => !shown.has(r.path)).map(r => _gitRepoRowHtml(r, true)).join("");
+  return html;
+}
+/* One repository's commit area + its lists. Trae's Changes section holds the
+   commit box on top and the files below; with SEVERAL repositories ticked the same
+   block repeats once per checkout, each naming its own repository (Trae's
+   multi-repo view). Every control carries `data-repo`, so one handler serves all. */
+function _gitGroupHtml(g, multi) {
+  const st = g.st || {};
+  const repo = g.path || "";
+  if (!st.is_repo) {
+    return '<div class="gitgrp" data-grp="' + _attr(repo) + '">'
+      + '<div class="git-top"><span class="gitgrp-nm" title="' + _attr(repo) + '">'
+      + esc(g.name) + '</span><span class="u-f1"></span><span class="remaining">'
+      + esc(st.error || "not a git repository") + "</span></div></div>";
+  }
+  const staged = st.staged || [];
+  const conflicts = st.conflicted || [];
+  const changes = [].concat(st.unstaged || [], st.untracked || []);
+  const branch = st.branch || "HEAD";
+  const n = staged.length + changes.length + conflicts.length;
+  const aheadN = st.ahead || 0, behindN = st.behind || 0;
+  const publish = !st.upstream;
+  const syncHint = publish
+    ? "publish — push this branch and set its upstream"
+    : "sync — fetch, fast-forward when behind, push what is ahead; a diverged branch is refused, never merged";
+  const syncCount = (aheadN || behindN)
+    ? '<span class="git-sync-n">' + (aheadN ? "↑" + aheadN : "")
+      + (behindN ? " ↓" + behindN : "") + "</span>" : "";
+  const syncBtn = ((aheadN + behindN) || st.unpublished)
+    ? '<button class="git-sync" data-git-sync="1" data-repo="' + _attr(repo)
+      + '" aria-label="' + _attr(syncHint) + '" title="' + _attr(syncHint) + '">'
+      + (publish ? "Publish" : "Sync") + syncCount + "</button>"
+    : "";
+  const pushLabel = st.upstream ? "Push" : "Publish";
+  // The verbs are ICONS in the group's head row, like the rest of the panel's
+  // controls (Trae / GitLens): one vocabulary, every icon named by its title.
+  let html = '<div class="gitgrp" data-grp="' + _attr(repo) + '">'
+    + '<div class="git-top">'
+    + (multi ? '<span class="gitgrp-nm" title="' + _attr(repo) + '">' + esc(g.name) + "</span>" : "")
+    + '<button class="git-branch brc br-' + _gitHue(_gitRefName(branch))
+    + '" data-git-branch="1" data-repo="' + _attr(repo)
+    + '" aria-label="switch branch" title="' + _attr(st.root || "")
+    + ' — ' + esc(branch) + ' · click to switch or create a branch">'
+    + esc(branch) + '<span aria-hidden="true">▾</span></button>'
+    + syncBtn + '<span class="u-f1"></span>'
+    + '<button class="ghost gita git-ic" data-git-fetch="1" data-repo="' + _attr(repo)
+    + '" aria-label="fetch from the remote" title="fetch — refresh the remote-tracking refs, change nothing local">'
+    + _gitIcon("fetch") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-pull="1" data-repo="' + _attr(repo)
+    + '" aria-label="pull fast-forward from the upstream" title="pull — fast-forward this branch from its upstream (never a merge)">'
+    + _gitIcon("pull") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-push="1" data-repo="' + _attr(repo)
+    + '" aria-label="' + _attr(pushLabel.toLowerCase() + " this branch") + '" title="'
+    + _attr(st.upstream ? "push — send this branch to " + st.upstream
+                        : "publish — push this branch and set its upstream") + '">'
+    + _gitIcon("push") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-amend="1" data-repo="' + _attr(repo)
+    + '" aria-label="amend the last commit" title="amend — fold the staged changes into the last commit (a typed message replaces it; empty keeps it)">'
+    + _gitIcon("amend") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-reload="1" data-repo="' + _attr(repo)
+    + '" aria-label="re-read git status" title="re-read git status">' + _gitIcon("reload") + "</button>"
+    + '<button class="ghost gita git-ic" data-git-menu="1" data-repo="' + _attr(repo)
+    + '" aria-label="more repository actions" title="more — stage all, discard all, copy this path, open the folder">'
+    + _gitIcon("more") + "</button>"
+    + "</div>"
+    + '<div class="git-cbox">'
+    + '<div class="git-msghd"><span class="git-cap">commit message</span>'
+    + '<span class="u-f1"></span><span class="gitspark"></span></div>'
+    + '<textarea data-git-msg="' + _attr(repo) + '" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
+    + _attr(branch) + '&quot;)"></textarea>'
+    + '<div class="git-commitrow">'
+    + '<button class="git-commitbtn" data-git-commit="1" data-repo="' + _attr(repo) + '"'
+    + (n ? "" : " disabled") + '><span class="git-commitic" aria-hidden="true">✓</span> Commit'
+    + '<span class="git-kbd" aria-hidden="true">Ctrl+Enter</span></button>'
+    + '<button class="ghost git-commitmore" data-git-commitmenu="1" data-repo="' + _attr(repo)
+    + '" aria-label="more commit actions" title="commit · amend · push · sync">▾</button>'
+    + "</div></div>"
+    + _gitToSyncHtml(st, repo);
+  // The files: ONE list needs no caption (the section header already counts it);
+  // several lists are separated by their own caption — never two headers for one.
+  const lists = [];
+  if (conflicts.length) lists.push(["conflicts", conflicts, "changes"]);
+  if (staged.length) lists.push(["staged", staged, "staged"]);
+  if (changes.length) lists.push(["changes", changes, "changes"]);
+  // Trae nests ONE collapsible "Changes" under each repository: its files live
+  // there — never loose at the bottom of the group.
+  html += _gitFilesHtml(repo, lists, n);
+  html += '<div class="remaining git-scope" title="which repository this group reads">'
+    + esc(st.root || repo) + (st.target === "fallback" ? " · harness checkout" : "") + "</div>";
+  return html + "</div>";
+}
+/* ONE nested disclosure inside a section — the per-repository "Changes" and the
+   per-repository "Graph" of Trae's multi-repo view. Same open-state mechanism as
+   the sections (`sf_git_sec`, keyed `files|<repo>` / `graph|<repo>`). `closed` makes
+   a block start FOLDED (the tag list): an explicit stored state still wins. */
+function _gitDisclosure(key, title, count, body, closed) {
+  const open = key in GIT_STATE.open ? GIT_STATE.open[key] : !closed;
+  return '<details class="gfld" data-git-sec="' + _attr(key) + '"' + (open ? " open" : "") + ">"
+    + '<summary class="gfld-h"><span class="gfld-t">' + esc(title) + "</span>"
+    + (count != null && count !== "" ? '<span class="gsec-n">' + count + "</span>" : "")
+    + "</summary>"
+    + '<div class="gfld-b">' + body + "</div></details>";
+}
+/* The files of one repository under its OWN collapsible "Changes" (Trae's nested
+   disclosure): open by default, state persisted with the panel's other sections. */
+function _gitFilesHtml(repo, lists, n) {
+  let body;
+  if (!lists.length) body = '<div class="remaining">working tree clean</div>';
+  else if (lists.length === 1) body = lists[0][1].map(r => _gitRow(r, lists[0][2], repo)).join("");
+  else body = lists.map(it => '<div class="git-cap">' + it[0] + " · " + it[1].length + "</div>"
+    + it[1].map(r => _gitRow(r, it[2], repo)).join("")).join("");
+  return _gitDisclosure("files|" + repo, "Changes", n, body);
+}
+function _gitRender() {
+  _gitTipHide();
+  const p = _gitPanel();
+  const st = GIT_STATE.status || {};
+  const groups = GIT_STATE.groups || [];
+  const repos = GIT_STATE.repos || [];
+  // 2026-12-06 (GitLens' details panel SWITCHES to "Reviewing Comparison"): while
+  // a review is open the panel draws the review view INSTEAD of Changes /
+  // Repositories / Graph. The back arrow returns to the panel; the selection and
+  // the review's viewed marks stay in GIT_STATE.
+  const rv0 = GIT_STATE.review;
+  if (GIT_STATE.reviewView && rv0 && rv0.ok) {
+    p.innerHTML = _gitReviewViewHtml(rv0);
+    _gitWire(p);
+    _gitWireReview(p);
+    const wscope = $("gitWinScope");
+    if (wscope) wscope.textContent = ((rv0.scope || {}).range || "");
+    return;
+  }
+  if (!groups.length && !repos.length && !st.is_repo) {
+    p.innerHTML = '<div class="remaining">'
+      + esc(st.error || "no git repository in this workspace") + "</div>";
+    return;
+  }
+  const multi = groups.length > 1;
+  let nChanges = 0;
+  groups.forEach(g => {
+    const c = (g.st || {}).counts || {};
+    nChanges += (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) + (c.conflicted || 0);
+  });
+  const graphGroups = groups.filter(g => (g.st || {}).is_repo);
+  const nCommits = graphGroups.reduce((n, g) => n + (((g.log || {}).commits || []).length), 0);
+  // Trae's order: Changes on top (the act), then Repositories, then Graph. One
+  // `Changes` header — the lists inside carry no second "changes · N". With several
+  // repositories the COUNT lives in each group's nested "Changes"; the outer header
+  // would print the same number twice.
+  let html = _gitSecHtml("changes", multi ? "Changes · " + groups.length + " repos" : "Changes",
+                         multi ? "" : (groups.length ? nChanges : ""),
+                         groups.length ? groups.map(g => _gitGroupHtml(g, multi)).join("")
+                           : '<div class="remaining">' + esc(st.error || "not a git repository") + "</div>");
+  html += _gitSecHtml("repos", "Repositories", repos.length ? repos.length : "", _gitReposHtml());
+  // The Compare section exists only while a comparison is loaded: its header names
+  // the two tips, ESC/✕ clears it, a row opens that file's diff. Folding follows the
+  // panel's one `sf_git_sec` state (open by default).
+  const cmp = GIT_STATE.compare;
+  if (cmp && cmp.ok) {
+    html += _gitSecHtml("compare",
+      "Compare · " + (cmp.a.branch || cmp.a.name) + " ↔ " + (cmp.b.branch || cmp.b.name),
+      (cmp.files || []).length, _gitCompareHtml(cmp));
+  }
+  // The Review section exists only while a review is loaded (GitLens' "Reviewing
+  // Changes" panel): its header names the range and the finding count, the body holds
+  // the severity tally and one row per finding — each addressable to the agent.
+  const rv = GIT_STATE.review;
+  if (rv && rv.ok) {
+    const vis = _gitVisibleFindings(rv);
+    html += _gitSecHtml("review", "Review · " + vis.length + " finding" + (vis.length === 1 ? "" : "s"),
+                        vis.length ? vis.length : "", _gitReviewHtml(rv));
+  }
+  // ONE graph per TICKED repository, each its own collapsible block (Trae's
+  // multi-repo view). A single checkout keeps the plain list — no needless level.
+  const graphBody = !graphGroups.length
+    ? '<div class="remaining">no repository selected</div>'
+    : multi
+      ? graphGroups.map(g => _gitDisclosure("graph|" + g.path, g.name,
+          ((g.log || {}).commits || []).length, _gitGraphHtml(g))).join("")
+      : _gitGraphHtml(graphGroups[0]);
+  html += _gitSecHtml("graph", "Graph", multi ? "" : (graphGroups.length ? nCommits : ""), graphBody);
+  p.innerHTML = html;
+  // The AI review's instructions box lives across re-renders: restore its text and keep
+  // `GIT_STATE.revInstr` in sync, so a background render never drops what was typed.
+  // Enter re-runs the AI pass over the SAME repository the review belongs to.
+  Array.from(p.querySelectorAll("[data-gitrev-instr]")).forEach(inp => {
+    inp.value = GIT_STATE.revInstr || "";
+    inp.oninput = () => { GIT_STATE.revInstr = inp.value; };
+    inp.onkeydown = ev => {
+      if (ev.key === "Enter") { ev.preventDefault(); gitReviewAI(((GIT_STATE.review || {}).repo) || undefined); }
+    };
+  });
+  const scope = $("gitWinScope");
+  if (scope) scope.textContent = st.root || "";
+  // ONE textarea + ONE ✨ per repository; the draft is keyed by that checkout.
+  Array.from(p.querySelectorAll("[data-git-msg]")).forEach(ta => {
+    const repo = ta.dataset.gitMsg;
+    ta.value = _gitDraft(repo);
+    ta.oninput = () => { try { localStorage.setItem(_gitMsgKey(repo), ta.value); } catch (e) {} };
+    ta.onkeydown = ev => {
+      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); gitCommit(repo); }
+    };
+  });
+  // K-2: the ✨ on the commit message — the AI reads what that commit will contain
+  // (surface `git.commit_message`) and drafts the message. Mounted on the FRESH
+  // host each render, so a re-render never stacks two ✨s.
+  Array.from(p.querySelectorAll(".gitspark")).forEach(host => {
+    const grp = host.closest("[data-grp]");
+    const repo = grp ? grp.dataset.grp : _gitRepo();
+    mountSparkle(host, "git.commit_message", {
+      field: () => Array.from(p.querySelectorAll("[data-git-msg]"))
+        .find(t => t.dataset.gitMsg === repo) || null,
+      context: () => ({ session: _gitSession(), repo: repo }),
+      filledTitle: "optimize this commit message — same change, clearer and complete",
+      title: "write the commit message from what this commit will contain",
+    });
+  });
+  _gitWire(p);
+}
+/* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
+   on which branch maybe? high contrast colours"): a branch owns a colour, like
+   GitLens' ref labels. The hue comes from the branch NAME, never from the graph
+   column, so it is stable across renders and two branches never trade colours. The
+   palette is the six dedicated `--br0..5` hues (2026-12-04: vivid, Trae-like) that
+   every theme defines, so contrast holds in all nine themes. */
+function _gitHue(name) {
+  const s = String(name || "");
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h % _GIT_COLORS;
+}
+/* The name a ref points at: `HEAD -> main` loses the decoration, and a remote twin
+   (`origin/main`) hashes like its local branch, so the two chips share one colour. */
+function _gitRefName(r) {
+  return String(r || "").replace(/^HEAD -> /, "").replace(/^(?:origin|upstream)\//, "");
+}
+/* The branch a `%D` ref list names — a tag (`tag: v1.0`) is not a branch. */
+function _gitRefBranch(refs) {
+  const names = (refs || []).map(_gitRefName).filter(n => n && !/^tag: /.test(n));
+  return names[0] || "";
+}
+/* Lane layout for the history — the GitLens reading the operator asked for: one
+   column per LIVE branch, the first parent keeps its column, an extra parent (a
+   merge) opens a NEW column and the row draws the curve down to it. Every key is
+   the SHORT sha on BOTH sides (`repogit.log` sends parents as 7 chars), so a linear
+   history stays on ONE column and a merge opens exactly the columns it needs.
+   `up`/`down` are the vertical segments that pass through the row (above / below
+   the dot), `curves` the columns this row opens. */
+function _gitLanes(commits, maxLanes) {
+  const sk = p => String(p || "").slice(0, 7);
+  // 2026-12-02 (operator: "also the color of the LINES shall be colored … fix that
+  // panel"): a LANE is coloured by the branch it carries, not by its grid position.
+  // The branch of every commit is known up front (`refOf`), so a column is born with
+  // its colour instead of changing hue when its tip row is reached.
+  const refOf = {};
+  commits.forEach(c => {
+    const b = _gitRefBranch(c.refs);
+    if (b) refOf[sk(c.sha) || sk(c.short)] = b;
+  });
+  const lanes = [], names = [], rows = [];
+  let seen = 0;
+  commits.forEach(c => {
+    const k = sk(c.sha) || sk(c.short);
+    let lane = lanes.indexOf(k);
+    // `above`: the column ALREADY held this sha, so a line arrives from the row above
+    // INTO this dot. It must be drawn or the commit's own lane has only the
+    // mid→bottom segment and every ancestor line is cut in half above each dot
+    // (operator 2026-11-29: "non c'è continuità nelle linee degli antenati, commit e
+    // merge"). A brand-new column (a branch tip, row 0) has nothing above it.
+    const above = lane >= 0;
+    if (lane < 0) {
+      lane = lanes.indexOf(null);
+      if (lane < 0) lane = lanes.length;
+    }
+    // A brand-new column takes its OWN branch (if the commit names one); a live
+    // column keeps the branch it already carries, so one line never changes colour.
+    // 2026-12-02 (operator, live graph: *"i colori dei rami non sono uniformi, sul ramo
+    // non partono dal pallino dello stesso colore"*): a commit that CARRIES a branch
+    // retitles its column to that branch — not only when it opens a new one. Before
+    // this, a branch whose tip landed in a column already named by another branch kept
+    // the OLD name, so the line above the dot was drawn in the other branch's hue while
+    // the dot itself took its own branch hue (`_gitGraphRow`'s `dotOwn`): the line and
+    // its dot disagreed. One column, one name, one colour.
+    if (refOf[k]) names[lane] = refOf[k];
+    else if (!above) names[lane] = null;
+    // A branch that MERGED BACK here: its column still holds this sha. The line ends
+    // at THIS dot (an incoming curve), and the column is freed below — otherwise the
+    // line would continue under a commit it already reached (the old renderer did).
+    // The NAME is kept: that curve is still the merged branch's line.
+    const incoming = [];
+    lanes.forEach((v, j) => {
+      if (v === k && j !== lane) { incoming.push(j); lanes[j] = null; }
+    });
+    const up = [];
+    lanes.forEach((v, j) => { if (v && j !== lane) up.push(j); });
+    // The commit's OWN lane also enters its dot from the row above (see `above`) —
+    // the dot is drawn on top of it. Without it the lane was two disconnected halves.
+    if (above) up.push(lane);
+    const parents = (c.parents || []).map(sk);
+    lanes[lane] = parents[0] || null;
+    // A lane that ENDS keeps its name for this row: the segment above the last dot is
+    // still that branch's line. The name is replaced only when the slot is reused.
+    // TRAE anatomy (2026-12-02): a column is born with ONE branch and keeps that
+    // colour down its whole length; an ancestor's ref must not rename a live line.
+    if (parents[0] && !names[lane]) names[lane] = refOf[parents[0]] || null;
+    const curves = [];
+    parents.slice(1).forEach(par => {
+      let j = lanes.indexOf(par);
+      if (j < 0) {
+        j = lanes.indexOf(null);
+        if (j < 0) { j = lanes.length; lanes.push(par); names.push(refOf[par] || null); }
+        else { lanes[j] = par; names[j] = refOf[par] || null; }
+      }
+      curves.push(j);
+    });
+    // Snapshot BEFORE the trailing empty columns are trimmed: this row's own lane may
+    // be one of them, and its colour still has to be drawn.
+    const snap = names.slice();
+    while (lanes.length && lanes[lanes.length - 1] === null) { lanes.pop(); names.pop(); }
+    const down = [];
+    lanes.forEach((v, j) => { if (v && curves.indexOf(j) < 0) down.push(j); });
+    seen = Math.max(seen, lane, ...up, ...down, ...curves, ...incoming);
+    rows.push({ c: c, lane: lane, up: up, down: down,
+                curves: curves, incoming: incoming, names: snap });
+  });
+  const width = Math.max(1, Math.min(maxLanes, seen + 1));
+  return { rows: rows, width: width };
+}
+function _gitGraphRow(row, width, repo) {
+  const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+  const col = j => Math.min(j, _GIT_COLORS - 1);
+  // 2026-12-04 (operator, live graph: "sono colori troppo simili! se non uguali
+  // proprio"): a lane is coloured by its COLUMN — the Git Graph / Trae reading. The
+  // six slots are handed out in column order (`col(j)` = j), so two lanes on screen
+  // can never share a hue. The previous rule coloured a lane by its BRANCH NAME: it
+  // painted the whole main history one colour (most commits live on ONE branch) and
+  // anonymous merge lanes fell back to a slot that repeated it — exactly the wall of
+  // identical amber the operator saw. Max lanes == palette size, so the columns are
+  // always distinct.
+  const laneCls = j => "gl-" + col(j);
+  // TRAE anatomy (2026-12-02, operator: "the branch colours are not uniform, on the
+  // branch they do not start from a dot of the same colour"): the DOT always takes
+  // the colour of the line it sits on. A dot coloured by its own ref while the lane
+  // above it carried another branch's hue was exactly the mismatch reported. With a
+  // column-coloured lane this is simply the column's slot.
+  const dotCol = col(row.lane);
+  const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
+  let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
+  row.up.forEach(j => {
+    svg += '<line class="gl ' + laneCls(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + mid + '"/>';
+  });
+  row.down.forEach(j => {
+    svg += '<line class="gl ' + laneCls(j) + '" x1="' + cx(j) + '" y1="' + mid + '" x2="' + cx(j) + '" y2="' + h + '"/>';
+  });
+  // A merge's extra parent: the branch leaves THIS dot and lands on its new column
+  // at the bottom of the row, never a straight line from the top (that was the
+  // backwards curve the old renderer drew).
+  row.curves.forEach(j => {
+    const x1 = cx(row.lane), x2 = cx(j), c1 = mid + (h - mid) / 2;
+    svg += '<path class="gl ' + laneCls(j) + '" d="M' + x1 + " " + mid + " C" + x1 + " " + c1
+      + " " + x2 + " " + c1 + " " + x2 + " " + h + '"/>';
+  });
+  // A branch converging INTO this commit (the other side of a merge): its line comes
+  // from the top of the row and ends on the dot.
+  row.incoming.forEach(j => {
+    const x1 = cx(j), x2 = cx(row.lane), c1 = mid / 2;
+    svg += '<path class="gl ' + laneCls(j) + '" d="M' + x1 + " 0 C" + x1 + " " + c1
+      + " " + x2 + " " + c1 + " " + x2 + " " + mid + '"/>';
+  });
+  svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
+    + '" r="4"/></svg>';
+  const c = row.c;
+  const sel = GIT_STATE.sha === c.sha;
+  const msel = _gitMselHas(c.sha);
+  const refList = (c.refs || []).slice(0, 2)
+    .map(r => {
+      const name = String(r).replace(/^HEAD -> /, "");
+      const tag = /^tag: /.test(name);
+      // A branch label sits on ITS commit, so it takes the colour of that row's lane —
+      // the same rule as the dot. A label in another hue next to its own line was the
+      // second half of the "uniform" complaint (2026-12-02 and 2026-12-04).
+      // 2026-12-05: a chip may now shrink on a phone, so the FULL ref must stay
+      // reachable — the long-press tooltip is where the rest of the name lives.
+      return '<span class="gitref' + (tag ? "" : " brc br-" + col(row.lane))
+        + '" title="' + _attr(name) + '">' + esc(name) + "</span>";
+    });
+  // 2026-12-05 (operator, phone screenshot): two chips + a subject do not fit on
+  // 390 px. The refs get ONE container so the phone can keep a single chip (the
+  // subject stays readable) while the whole list stays in the container's tooltip.
+  const refs = refList.length
+    ? '<span class="gitgrefs" title="' + _attr(refList.map(r => String(r).replace(/^HEAD -> /, "")).join(" · "))
+      + '">' + refList.join("") + "</span>"
+    : "";
+  return '<div class="gitgrow' + (sel ? " sel" : "") + (msel ? " msel" : "") + '" data-sha="'
+    + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
+    + '" aria-selected="' + (msel ? "true" : "false")
+    + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "") + (msel ? " · selected for review" : "")) + '">'
+    + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + svg
+    + '<span class="gitgsub">' + esc(c.subject || "") + "</span>" + refs
+    + (msel ? '<span class="gitgselmark" aria-hidden="true">✓</span>' : "")
+    + '<span class="gitgmeta">' + esc(c.short || "") + " · " + esc(String(c.date || "").slice(5, 10))
+    + "</span></div>";
+}
+/* The commits the remote does not have and the ones it has that we do not — the
+   VS Code "incoming / outgoing" section. The count alone told the operator
+   "5 to sync" and named none of them. Rows are `.gitgrow`, so the ONE commit
+   handler opens the files of a commit from this list or from the graph. */
+function _gitCommitRow(c, glyph, repo) {
+  const subj = c.subject || "(no subject)";
+  return '<div class="gitrow gitgrow" data-sha="' + _attr(c.sha || c.short || "")
+    + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-label="'
+    + _attr(subj + " — " + (c.author || "") + (c.date ? " · " + c.date : "")) + '">'
+    + '<span class="gitchip git-sync-chip" aria-hidden="true">' + glyph + "</span>"
+    + '<span class="gitname">' + esc(subj) + "</span>"
+    + '<span class="u-f1"></span><span class="gitstat">' + esc(c.short || "") + "</span></div>";
+}
+function _gitToSyncHtml(st, repo) {
+  const outg = st.outgoing || [], inc = st.incoming || [];
+  const unpublished = !!(st.unpublished && !st.upstream);
+  if (!outg.length && !inc.length && !unpublished) return "";
+  const bits = [];
+  if (outg.length) bits.push(outg.length + " outgoing");
+  if (inc.length) bits.push(inc.length + " incoming");
+  if (!bits.length) bits.push("not published");
+  let html = '<div class="git-cap">to sync · ' + bits.join(" · ") + "</div>";
+  html += outg.map(c => _gitCommitRow(c, "↑", repo)).join("");
+  html += inc.map(c => _gitCommitRow(c, "↓", repo)).join("");
+  if (!outg.length && !inc.length) {
+    html += '<div class="remaining">this branch is not on the remote — Publish sends it '
+      + "and sets its upstream</div>";
+  }
+  return html;
+}
+/* The files of the clicked commit, nested UNDER its graph row (Trae's rule: the
+   commit opens its files, a file opens the diff panel). ONE block — the graph is
+   its only mount. */
+function _gitCommitFilesHtml(repo) {
+  const sha = GIT_STATE.sha;
+  if (!sha) return "";
+  const files = GIT_STATE.files || [];
+  // 2026-12-05 (operator: "I read 'c***' where is the commit date … how am I supposed
+  // to know when a commit was made … clicking on the commit must show the date"):
+  // clicking a commit opens THIS block, so this block is where the
+  // when (and the who) belong — the hover card is a dwell on a mouse and a 220ms hold
+  // on a finger, neither of which is a click. `bySha` is the server's own record.
+  const rec = (GIT_STATE.bySha || {})[sha] || {};
+  const whenAbs = _gitAbs(rec.date) || "";
+  const whenRel = _gitRel(rec.date) || "";
+  const cwhen = '<div class="git-cap gitcwhen">' + esc(String(rec.short || sha).slice(0, 7))
+    + (whenAbs ? ' · committed ' + esc(whenAbs) : ' · the server reported no date for this commit')
+    + (whenRel ? ' (' + esc(whenRel) + ')' : '')
+    + (rec.author ? ' · ' + esc(rec.author) : '') + "</div>";
+  let html = '<div class="gitcfiles">' + cwhen + '<div class="git-cap">files · ' + files.length + "</div>";
+  html += files.length ? files.map(f => {
+    const p2 = String(f.path || ""), i2 = p2.lastIndexOf("/");
+    return '<div class="gitrow" data-repo="' + _attr(repo || _gitRepo()) + '">'
+      + '<span class="gitname" data-git-cfile="' + _attr(p2)
+      + '" data-sha="' + _attr(sha) + '" title="' + _attr(p2) + ' — show the diff in this commit">'
+      + esc(i2 >= 0 ? p2.slice(i2 + 1) : p2) + "</span>"
+      + (i2 >= 0 ? '<span class="gitdir">' + esc(p2.slice(0, i2)) + "</span>" : "")
+      + '<span class="u-f1"></span><span class="gitstat"><span class="a">+' + (f.add || 0)
+      + '</span> <span class="d">−' + (f.del || 0) + "</span></span></div>";
+  }).join("") : '<div class="remaining">no file metadata for this commit</div>';
+  return html + "</div>";
+}
+function _gitGraphHtml(g) {
+  g = g || {};
+  const commits = ((g.log || GIT_STATE.log || {}).commits) || [];
+  const repo = g.path || _gitRepo();
+  if (!commits.length) return '<div class="remaining">no commits yet</div>';
+  const lanes = _gitLanes(commits, 6);
+  // The selection toolbar (GitLens' Review Changes trigger): a sticky count, the
+  // REVIEW action for the whole selection, copy, and clear. It rides above the graph
+  // of the repository whose commits are selected, so it names what it acts on.
+  // 2026-12-04 (operator: *"non vedo nessuna interfaccia … per fare review"*): with no
+  // selection the whole review surface used to be INVISIBLE — a gesture nobody can see
+  // is not a control. The same row is now always present: empty it TEACHES the gesture,
+  // with a selection it is the toolbar.
+  const nsel = _gitMsel().length;
+  const revAi = '<button class="ghost gita gitmsel-ai' + (GIT_STATE.revBusy ? " busy" : "")
+    + '" data-git-review-ai="1" data-repo="' + _attr(repo) + '"'
+    + ' aria-label="review the selected commits with the AI reviewer"'
+    + ' title="AI Review — the cheap reviewer model reads the diff and reasons about '
+    + 'logic bugs (one model call; the rule checks run first, free)">'
+    + (GIT_STATE.revBusy ? '<span class="gitbusyring"></span>' : "✨") + " AI Review</button>";
+  const bar = nsel ? '<div class="gitmsel">'
+    + '<span class="gitmsel-n">' + nsel + " commit" + (nsel > 1 ? "s" : "") + " selected</span>"
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita gitmsel-rev" data-git-review="1" data-repo="' + _attr(repo)
+    + '" aria-label="run the free rule checks on the selected commits"'
+    + ' title="Review — free, offline rule checks: conflict markers, keys, credentials, '
+    + 'debug code, TODOs, secret files, missing tests">Review</button>'
+    + revAi
+    + '<button class="ghost gita" data-git-msel-copy="1" aria-label="copy the selected commit ids" title="copy the selected commit ids">⧉</button>'
+    + '<button class="ghost gita" data-git-msel-clear="1" aria-label="clear the selection" title="clear the selection (Esc)">✕</button>'
+    + "</div>" : '<div class="gitmsel gitmsel-hint">'
+    // 2026-12-05 (operator, phone screenshot: the hint was TWO lines of DESKTOP
+    // vocabulary — `ctrl-click`, `shift-click` — in the prime vertical space of a
+    // phone panel, teaching a gesture the device cannot perform). One sentence per
+    // device, chosen by CSS: the pointer keeps the exact desktop keys, a finger gets
+    // the tap it can actually do.
+    + '<span class="remaining"><span class="hint-pointer">select commits to review — '
+    + "ctrl-click one by one, shift-click for a range, then Review</span>"
+    + '<span class="hint-touch">tap a commit to review it — tap several for a range</span>'
+    + "</span></div>";
+  let html = bar + '<div class="git-graph">' + lanes.rows.map(row => {
+    const h = _gitGraphRow(row, lanes.width, repo);
+    return row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
+  }).join("");
+  // A commit clicked in the to-sync list (an outgoing/incoming row) is not in the
+  // returned window: its files still open, at the end of the list — never nowhere.
+  if (GIT_STATE.sha && GIT_STATE.shaRepo === repo
+      && !commits.some(c => c.sha === GIT_STATE.sha)) {
+    html += _gitCommitFilesHtml(repo);
+  }
+  // 2026-12-04 (operator: "what is this? … can it be collapsed?"): the tag list is
+  // its own FOLDED disclosure. This checkout carries 48 self-evolution checkpoints
+  // (`evo/base-*`, `evo/restore-*`, `evo/watchdog-failed-*`, made by core/evolution.py
+  // — not releases), and the open list buried the history. Folding the list hides
+  // noise; the count stays on the header, the state is remembered per repository.
+  const tags = (((g.tags || GIT_STATE.tags) || {}).tags) || [];
+  if (tags.length) {
+    html += _gitDisclosure("tags|" + repo, "Tags", tags.length,
+      tags.map(t => '<div class="git-tag"><span class="gitref" title="' + _attr(t.name) + '">' + esc(t.name) + "</span>"
+        + '<span class="gitgsub">' + esc(t.subject || "") + "</span>"
+        + '<span class="gitgmeta">' + esc(t.sha || "") + "</span></div>").join(""), true);
+  }
+  // 2026-12-02 (operator: "why the history is limited to a maximum? … if the user
+  // wants to load more"): a page is bounded, the HISTORY is not. `more` is the
+  // server's exact answer, so the button appears only when older commits exist.
+  const lg = (g.log || GIT_STATE.log) || {};
+  if (lg.more) {
+    html += '<button type="button" class="git-more" data-git-more="' + _attr(repo) + '"'
+      + ' aria-label="load the next page of this repository\'s history"'
+      + ' title="load the next page of this repository\'s history">load '
+      + _GIT_PAGE + " more commits</button>";
+  }
+  return html + "</div>";
+}
+/* The commit HOVER CARD: the whole message (subject + body), its author, date,
+   short sha and refs, in the panel's own tokens. A native `title` shows one plain
+   line — the operator asked for the full text, "with nice graphics". ONE node,
+   pointer-events:none, flipped when it would leave the viewport. */
+let _gitTipTimer = null;       // dwell before showing on hover
+let _gitTipHideTimer = null;   // grace before hiding once the pointer leaves
+let _gitTipRow = null;         // the row the open card is anchored to
+function _gitTipEl() {
+  let t = $("gitTip");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "gitTip"; t.className = "gittip"; t.hidden = true;
+    t.setAttribute("role", "tooltip");
+    // 2026-11-29 (operator): the card is INTERACTIVE. It stays open while the pointer or
+    // the finger is on it, and its scroller never closes it (a long message used to be
+    // clipped, and the card vanished the moment the pointer/finger moved onto it).
+    t.addEventListener("mouseenter", () => clearTimeout(_gitTipHideTimer));
+    t.addEventListener("mouseleave", _gitTipHideSoon);
+    t.addEventListener("wheel", ev => ev.stopPropagation(), { passive: true });
+    document.body.appendChild(t);
+  }
+  return t;
+}
+function _gitTipHide() {
+  if (_gitTipTimer) { clearTimeout(_gitTipTimer); _gitTipTimer = null; }
+  if (_gitTipHideTimer) { clearTimeout(_gitTipHideTimer); _gitTipHideTimer = null; }
+  _gitTipRow = null;
+  const t = $("gitTip"); if (t) t.hidden = true;
+}
+/* The pointer leaving a ROW starts a short grace, so moving onto the card keeps it open. */
+function _gitTipHideSoon() {
+  if (_gitTipHideTimer) clearTimeout(_gitTipHideTimer);
+  _gitTipHideTimer = setTimeout(_gitTipHide, 180);
+}
+/* Relative age ("5 minutes ago") from a git ISO date — Trae reads the commit card
+   that way; the absolute date rides in parentheses beside it. */
+function _gitRel(iso) {
+  const t = Date.parse(iso || "");
+  if (!isFinite(t)) return "";
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 45) return "just now";
+  if (s < 3600) { const m = Math.round(s / 60); return m + (m === 1 ? " minute ago" : " minutes ago"); }
+  if (s < 86400) { const h = Math.round(s / 3600); return h + (h === 1 ? " hour ago" : " hours ago"); }
+  if (s < 2592000) { const d = Math.round(s / 86400); return d + (d === 1 ? " day ago" : " days ago"); }
+  const mo = Math.round(s / 2592000); return mo + (mo === 1 ? " month ago" : " months ago");
+}
+/* The absolute stamp in Trae's shape: "November 28, 2026 at 8:27 PM". */
+function _gitAbs(iso) {
+  const t = Date.parse(iso || "");
+  if (!isFinite(t)) return "";
+  try {
+    return new Date(t).toLocaleString(undefined,
+      { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  } catch (e) { return String(iso).slice(0, 16).replace("T", " "); }
+}
+function _gitInitials(name) {
+  const n = String(name || "").trim();
+  if (!n) return "?";
+  const parts = n.split(/[\s._-]+/).filter(Boolean);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : n.slice(0, 2)).toUpperCase();
+}
+function _gitTipShow(ev, row) {
+  const t = _gitTipEl();
+  if (_gitTipHideTimer) { clearTimeout(_gitTipHideTimer); _gitTipHideTimer = null; }
+  _gitTipRow = row || null;
+  const sha = row.dataset.sha || "";
+  const c = (GIT_STATE.bySha || {})[sha] || null;
+  const subjEl = row.querySelector(".gitgsub");
+  const subject = (c && c.subject) || (subjEl && subjEl.textContent) || sha;
+  const body = (c && c.body) || "";
+  const author = (c && c.author) || "";
+  const iso = (c && c.date) || "";
+  const short = (c && c.short) || (sha ? sha.slice(0, 7) : "");
+  const rel = _gitRel(iso), abs = _gitAbs(iso);
+  const refs = ((c && c.refs) || [])
+    .map(r => {
+      const name = String(r).replace(/^HEAD -> /, "");
+      // The card floats over ONE graph row: its branch label uses that row's lane hue
+      // (the dot's `gd-N`), so card, label, dot and line stay one colour. Rows outside
+      // the graph (incoming/outgoing) have no dot and fall back to the branch hue.
+      const dot = row.querySelector && row.querySelector(".gd");
+      const m = dot && /gd-(\d+)/.exec(dot.getAttribute("class") || "");
+      const hue = m ? m[1] : _gitHue(_gitRefName(name));
+      return '<span class="gitref' + (/^tag: /.test(name) ? ""
+        : " brc br-" + hue) + '">' + esc(name) + "</span>";
+    }).join("");
+  const when = rel
+    ? rel + (abs ? ' <span class="gittip-abs">(' + esc(abs) + ")</span>" : "")
+    : esc(abs);
+  const head = (author
+      ? '<span class="gittip-av" aria-hidden="true">' + esc(_gitInitials(author)) + "</span>"
+        + '<span class="gittip-author">' + esc(author) + "</span>"
+      : "")
+    + (when ? '<span class="gittip-when">' + when + "</span>" : "");
+  t.innerHTML =
+      '<div class="gittip-head">' + head + "</div>"
+    + '<div class="gittip-sub">' + esc(subject) + "</div>"
+    + (body ? '<div class="gittip-body">' + esc(body) + "</div>" : "")
+    + (refs ? '<div class="gittip-refs">' + refs + "</div>" : "")
+    + (short ? '<div class="gittip-foot"><code>' + esc(short) + "</code></div>" : "");
+  t.hidden = false;
+  // Fit ALWAYS inside the viewport. The app runs its root in a CSS `zoom` (JAG-359):
+  // `style.left/top` are LAYOUT px while clientX/Y + innerWidth/Height are VISUAL px,
+  // so divide the viewport and the anchor by the zoom and clamp in layout px — the same
+  // contract as `_placeMenu`. The old code mixed the two spaces, so at any zoom ≠ 1 the
+  // card landed off-screen ("va sotto il fuori bordo della pagina e non si vede").
+  const z = _uiZoom();
+  const vw = window.innerWidth / z, vh = window.innerHeight / z;
+  t.style.maxWidth = Math.min(520, vw - 24) + "px";
+  const bodyEl = t.querySelector(".gittip-body");
+  let w = t.offsetWidth, h = t.offsetHeight;   // layout px, unaffected by CSS zoom
+  if (h > vh - 16 && bodyEl) {                  // a long body shrinks to what fits
+    const cur = bodyEl.offsetHeight || 0;
+    bodyEl.style.maxHeight = Math.max(48, cur - (h - (vh - 16))) + "px";
+    w = t.offsetWidth; h = t.offsetHeight;
+  }
+  const cx = (ev.clientX || 0) / z, cy = (ev.clientY || 0) / z;
+  let left = cx + 16, top = cy + 18;
+  if (left + w > vw - 8) left = cx - w - 16;    // flip to the cursor's left
+  if (top + h > vh - 8) top = cy - h - 18;      // flip above the cursor
+  left = Math.max(8, Math.min(left, vw - w - 8));
+  top = Math.max(8, Math.min(top, vh - h - 8));
+  t.style.left = Math.round(left) + "px";
+  t.style.top = Math.round(top) + "px";
+}
+function _gitWire(p) {
+  // The hover card must not survive a re-render or a scroll of its list. Its OWN scroller
+  // is the exception: scrolling a long message must never close the card (2026-11-29).
+  if (!p._gitTipBound) {
+    p._gitTipBound = true;
+    p.addEventListener("scroll", _gitTipHide, true);
+    window.addEventListener("scroll", ev => {
+      const t = ev.target;
+      if (t && t.closest && t.closest("#gitTip")) return;
+      _gitTipHide();
+    }, true);
+    // A tap anywhere outside the card (or its row) closes it — the touch counterpart of
+    // `mouseleave`, and the way back from the long-press card on a phone.
+    document.addEventListener("pointerdown", ev => {
+      const tip = $("gitTip");
+      if (!_gitTipRow || !tip || tip.hidden) return;
+      const t = ev.target;
+      if (t && t.closest && (t.closest("#gitTip") || t.closest(".gitgrow"))) return;
+      _gitTipHide();
+    }, true);
+  }
+  // The section's open/closed state survives a re-render and a reload (one key).
+  Array.from(p.querySelectorAll("details[data-git-sec]")).forEach(d => {
+    d.addEventListener("toggle", () => {
+      GIT_STATE.open[d.dataset.gitSec] = d.open;
+      try { localStorage.setItem("sf_git_sec", JSON.stringify(GIT_STATE.open)); } catch (e) {}
+    });
+  });
+  // Repository CHECKBOXES: tick several → their Changes groups render together.
+  Array.from(p.querySelectorAll("[data-git-pick]")).forEach(cb => {
+    cb.onchange = () => _gitToggleRepo(cb.dataset.gitPick, cb.checked);
+  });
+  // A repository row selects that checkout alone (and reloads every section).
+  Array.from(p.querySelectorAll("[data-git-repo]")).forEach(row => {
+    const go = () => _gitSetRepo(row.dataset.gitRepo);
+    row.onclick = go;
+    row.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } };
+  });
+  // Every control acts on the repository it names (`data-repo`) — one handler
+  // serves the single-repo panel and the multi-repository Changes groups.
+  const wire = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
+    b.onclick = ev => { ev.stopPropagation(); fn(b.dataset.repo, b); };
+  });
+  wire("[data-git-reload]", () => loadGit());
+  wire("[data-git-more]", repo => gitLoadMore(repo));
+  wire("[data-git-sync]", repo => gitSyncChanges(repo));
+  wire("[data-git-commit]", repo => gitCommit(repo));
+  wire("[data-git-commitmenu]", (repo, b) => gitCommitMenu(b, repo));
+  wire("[data-git-branch]", (repo, b) => gitBranchMenu(b, repo));
+  wire("[data-git-fetch]", repo => gitSync("fetch", repo));
+  wire("[data-git-pull]", repo => gitSync("pull", repo));
+  wire("[data-git-push]", repo => gitSync("push", repo));
+  wire("[data-git-amend]", repo => gitAmend(repo));
+  wire("[data-git-menu]", (repo, b) => gitRepoMenu(b, repo));
+  wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo));
+  // Commit selection + review (GitLens' Review Changes).
+  wire("[data-git-review]", repo => gitReviewSelection(repo));
+  // GitLens' "Review Diff" — the SAME selection, read by the LLM reviewer.
+  wire("[data-git-review-ai]", repo => gitReviewAI(repo));
+  const on = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
+    b.onclick = ev => { ev.stopPropagation(); fn(b); };
+  });
+  on("[data-git-msel-copy]", () => gitCopySelection());
+  on("[data-git-msel-clear]", () => _gitMselClear());
+  on("[data-git-review-clear]", () => { GIT_STATE.review = null; _gitRender(); });
+  // Re-run the AI review with the instructions box's text (GitLens' instructions box).
+  on("[data-gitrev-run]", () => gitReviewAI(((GIT_STATE.review || {}).repo) || undefined));
+  on("[data-git-review-reopen]", () => { GIT_STATE.rfHidden = {}; _gitRender(); });
+  on("[data-git-review-copy]", () => {
+    const rv = GIT_STATE.review;
+    if (rv) { try { navigator.clipboard.writeText(_gitReviewBrief(rv, _gitVisibleFindings(rv))); toast("copied findings"); } catch (e) {} }
+  });
+  on("[data-git-review-save]", () => _gitReviewSave());
+  on("[data-git-review-address]", () => {
+    const rv = GIT_STATE.review;
+    if (rv) _gitAddressFindings(rv, _gitVisibleFindings(rv));
+  });
+  const findOf = b => {
+    const rv = GIT_STATE.review;
+    const id = b.dataset.gitRfCopy || b.dataset.gitRfAddress || b.dataset.gitRfDismiss || "";
+    return { rv: rv, f: rv && (rv.findings || []).find(x => x.id === id) };
+  };
+  on("[data-git-rf-copy]", b => {
+    const { rv, f } = findOf(b);
+    if (rv && f) { try { navigator.clipboard.writeText(_gitReviewBrief(rv, [f])); toast("copied finding"); } catch (e) {} }
+  });
+  on("[data-git-rf-address]", b => {
+    const { rv, f } = findOf(b);
+    if (rv && f) _gitAddressFindings(rv, [f]);
+  });
+  on("[data-git-rf-dismiss]", b => {
+    GIT_STATE.rfHidden = GIT_STATE.rfHidden || {};
+    GIT_STATE.rfHidden[b.dataset.gitRfDismiss] = true;
+    _gitRender();
+  });
+  // GitLens' compare pair: one click picks a checkout, the next compares the two
+  // tips. The Compare rows then open ONE file's diff between the two commits.
+  Array.from(p.querySelectorAll("[data-git-cmp]")).forEach(b => {
+    b.onclick = ev => { ev.stopPropagation(); gitPickCompare(b.dataset.gitCmp); };
+  });
+  // Compare with a BRANCH: the same two-step pick, the side chosen from the list.
+  wire("[data-git-cmpbranch]", (repo, b) => gitPickBranchCompare(b, repo));
+  Array.from(p.querySelectorAll("[data-git-cmp-clear]")).forEach(b => {
+    b.onclick = ev => { ev.stopPropagation(); GIT_STATE.compare = null; _gitRender(); };
+  });
+  Array.from(p.querySelectorAll("[data-git-cdiff]")).forEach(row => {
+    const cmp = GIT_STATE.compare || {};
+    const open = () => {
+      if (!cmp.ok) return;
+      gitShowDiff(row.dataset.gitCdiff, false, undefined,
+                  cmp.a.root, cmp.a.sha, cmp.b.sha);
+    };
+    row.onclick = open;
+    row.onkeydown = ev => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+    };
+  });
+  Array.from(p.querySelectorAll(".gitrow[data-path]")).forEach(row => {
+    const path = row.dataset.path, kind = row.dataset.kind, repo = row.dataset.repo;
+    const open = () => gitShowDiff(path, kind === "staged", undefined, repo);
+    const name = row.querySelector(".gitname"), stat = row.querySelector(".gitstat");
+    if (name) name.onclick = open;
+    if (stat) stat.onclick = open;
+    const stg = row.querySelector("[data-git-stage]");
+    if (stg) stg.onclick = () => gitStage([path], false, repo);
+    const uns = row.querySelector("[data-git-unstage]");
+    if (uns) uns.onclick = () => gitStage([path], true, repo);
+    const dis = row.querySelector("[data-git-discard]");
+    if (dis) dis.onclick = () => gitDiscard([path], repo);
+  });
+  // A commit row opens ITS files; a file row opens the diff of that commit.
+  Array.from(p.querySelectorAll(".gitgrow")).forEach(row => {
+    const sha = row.dataset.sha, repo = row.dataset.repo || _gitRepo();
+    // Hover: the full commit message after a short dwell (the native title is one
+    // plain line). The pointer may move ONTO the card to scroll it — leaving the row
+    // only schedules the hide (2026-11-29).
+    row.addEventListener("mouseenter", ev => {
+      if (_gitTipHideTimer) { clearTimeout(_gitTipHideTimer); _gitTipHideTimer = null; }
+      if (_gitTipRow === row) return;
+      clearTimeout(_gitTipTimer);
+      _gitTipTimer = setTimeout(() => _gitTipShow(ev, row), 220);
+    });
+    row.addEventListener("mouseleave", () => { clearTimeout(_gitTipTimer); _gitTipHideSoon(); });
+    // 2026-11-29 (operator: *"da mobile appena cerco di scrollare con le dita scompare"*).
+    // A phone has no hover: a LONG PRESS opens the card, the finger can then move onto
+    // it and scroll its body; a tap elsewhere closes it. The long press must not also
+    // toggle the commit, hence the one-shot `tiplock`.
+    let _touch = null;
+    row.addEventListener("touchstart", ev => {
+      const t0 = (ev.touches && ev.touches[0]) || null;
+      if (!t0) return;
+      _touch = { x: t0.clientX, y: t0.clientY };
+      clearTimeout(_gitTipTimer);
+      _gitTipTimer = setTimeout(() => {
+        row.dataset.tiplock = "1";
+        _gitTipShow({ clientX: _touch.x, clientY: _touch.y }, row);
+      }, 420);
+    }, { passive: true });
+    row.addEventListener("touchmove", ev => {
+      const t0 = (ev.touches && ev.touches[0]) || null;
+      if (!_touch || !t0) return;
+      if (Math.abs(t0.clientX - _touch.x) > 8 || Math.abs(t0.clientY - _touch.y) > 8) {
+        clearTimeout(_gitTipTimer);
+      }
+    }, { passive: true });
+    row.addEventListener("touchend", () => clearTimeout(_gitTipTimer), { passive: true });
+    row.addEventListener("contextmenu", ev => { if (_gitTipRow === row) ev.preventDefault(); });
+    const toggle = async () => {
+      if (row.dataset.tiplock) { delete row.dataset.tiplock; return; }
+      if (GIT_STATE.sha === sha) {
+        GIT_STATE.sha = null; GIT_STATE.shaRepo = null; GIT_STATE.files = null; _gitRender(); return;
+      }
+      GIT_STATE.sha = sha;
+      GIT_STATE.shaRepo = repo;
+      GIT_STATE.files = [];
+      const d = await api("GET", "/api/git/diff?"
+        + _gitQFor(encodeURIComponent(_gitSession()), repo)
+        + "&sha=" + encodeURIComponent(sha));
+      GIT_STATE.files = (d && d.files) || [];
+      _gitRender();
+    };
+    // 2026-12-04 (operator): ctrl/cmd-click toggles ONE commit in the selection,
+    // shift-click selects the RANGE from the anchor to this row (the classic rule);
+    // both leave the commit's files alone (that is the plain click's job). The plain
+    // click also moves the anchor, so a following shift-click ranges from here.
+    row.onclick = ev => {
+      if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { ev.preventDefault(); _gitSelClick(sha, repo, ev); return; }
+      _gitSelClick(sha, repo, ev);
+      toggle();
+    };
+    row.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } };
+    // Right-click: the selection menu (GitLens' row context menu). If this row is not
+    // in the selection, it BECOMES the selection first, so the menu always acts on
+    // something the operator can see.
+    row.addEventListener("contextmenu", ev => {
+      ev.preventDefault();
+      if (!_gitMselHas(sha)) { GIT_STATE.msel = [sha]; GIT_STATE.mAnchor = sha; _gitRender(); }
+      const n = _gitMsel().length;
+      _openCtx(ev.clientX, ev.clientY, "commit " + String(sha).slice(0, 7), [
+        { ic: "☑", label: "Review " + n + " commit" + (n > 1 ? "s" : ""), act: () => gitReviewSelection(repo) },
+        { ic: "⧉", label: "Copy commit id" + (n > 1 ? "s" : ""), act: () => gitCopySelection() },
+        { ic: "✕", label: "Clear selection", act: () => _gitMselClear() },
+      ]);
+    });
+  });
+  Array.from(p.querySelectorAll("[data-git-cfile]")).forEach(el => {
+    el.onclick = () => {
+      const holder = el.closest("[data-repo]");
+      gitShowDiff(el.dataset.gitCfile, false, el.dataset.sha,
+                  holder ? holder.dataset.repo : _gitRepo());
+    };
+  });
+}
+
+/* The review view's OWN controls (2026-12-06). `_gitWire` above already serves the
+   shared review actions (Review Diff, address/copy/save, dismiss/reopen and the
+   per-finding buttons); this adds the session controls: exit/back, Orient,
+   Review in Repo, viewed/excluded marks, per-commit "mark all", the reading
+   controls, the plan dismissal and Copy Summary. */
+function _gitWireReview(p) {
+  const rv = GIT_STATE.review;
+  if (!rv) return;
+  const on = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
+    b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); fn(b); };
+  });
+  on("[data-git-review-exit]", () => _gitReviewExit());
+  on("[data-git-review-orient]", () => gitReviewOrient(rv.repo || undefined));
+  on("[data-git-review-repo]", () => gitReviewInRepo());
+  on("[data-gitv-all]", () => {
+    const c = _gitReviewCounts(rv);
+    _gitReviewMarkAll(!(c.total && c.done === c.total));
+  });
+  on("[data-gitv-plan-dismiss]", () => { GIT_STATE.plan = null; _gitRender(); });
+  on("[data-gitv-copy-summary]", () => {
+    try { navigator.clipboard.writeText(_gitReviewSummary(rv)); toast("review summary copied"); }
+    catch (e) { toast("could not copy the summary", "warn"); }
+  });
+  on("[data-gitv-exclude]", b => _gitReviewToggleExclude(b.dataset.gitvExclude));
+  on("[data-gitv-group-view]", b => _gitReviewGroupToggle(b.dataset.gitvGroupView));
+  on("[data-gitv-nav]", b => _gitReviewNav(b.dataset.gitvNav));
+  // The checkbox is a control INSIDE the row: its click must not open the diff.
+  Array.from(p.querySelectorAll("[data-gitv-view]")).forEach(cb => {
+    cb.onclick = ev => ev.stopPropagation();
+    cb.onchange = () => _gitReviewToggleView(cb.dataset.gitvView, cb.checked);
+  });
+  Array.from(p.querySelectorAll("[data-gitv-row]")).forEach(row => {
+    const open = ev => {
+      if (ev && ev.target && ev.target.closest
+          && ev.target.closest("[data-gitv-view], [data-gitv-exclude]")) return;
+      _gitReviewOpen(row.dataset.gitvPath, row.dataset.gitvSha);
+    };
+    row.onclick = open;
+    row.onkeydown = ev => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(ev); }
+    };
+  });
+  // The instructions box survives a re-render; Enter runs Review Diff (the
+  // GitLens instructions box).
+  Array.from(p.querySelectorAll("[data-gitrev-instr]")).forEach(inp => {
+    inp.value = GIT_STATE.revInstr || "";
+    inp.oninput = () => { GIT_STATE.revInstr = inp.value; };
+    inp.onkeydown = ev => {
+      if (ev.key === "Enter") { ev.preventDefault(); gitReviewAI(rv.repo || undefined); }
+    };
+  });
+}
+
+/* ── writes ───────────────────────────────────────────────────────────────── */
+/* The ONE input of a repository's commit box (one per group, keyed by repo). */
+function _gitMsgInput(repo) {
+  const p = _gitPanel();
+  return Array.from(p.querySelectorAll("[data-git-msg]"))
+    .find(t => t.dataset.gitMsg === repo) || null;
+}
+/* The control of one repository (`data-repo`), never "the first one on screen". */
+function _gitBtn(sel, repo) {
+  const p = _gitPanel(), want = repo || _gitRepo();
+  return Array.from(p.querySelectorAll(sel)).find(b => b.dataset.repo === want) || null;
+}
+async function gitStage(paths, unstage, repo) {
+  if (!paths || !paths.length) return;
+  const r = await api("POST", "/api/git/stage",
+    _gitBody({ paths: paths, unstage: !!unstage }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not stage"); return; }
+  await loadGit();
+}
+async function gitDiscard(paths, repo) {
+  if (!paths || !paths.length) return;
+  const what = paths.length === 1 ? _short(paths[0]) : paths.length + " files";
+  const ok = await confirmDelete("Discard " + what
+    + "? The working-tree edits are lost; an untracked file is deleted.");
+  if (!ok) return;
+  const r = await api("POST", "/api/git/discard", _gitBody({ paths: paths }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not discard"); return; }
+  await loadGit();
+}
+/* Commit is ONE act with one meaning: the index when it holds something, else the
+   whole working tree (staged first). `opts.then` chains the split button's
+   "Commit & Push" / "Commit & Sync" onto the same successful commit. */
+async function gitCommit(repo, opts) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo);
+  const st = (g && g.st) || GIT_STATE.status || {};
+  const ta = _gitMsgInput(repo);
+  const msg = ((ta && ta.value) || "").trim();
+  if (!msg) { toast("write a commit message first"); if (ta) ta.focus(); return false; }
+  const staged = (st.staged || []).length;
+  const rest = [].concat(st.unstaged || [], st.untracked || []);
+  if (!staged && !rest.length) { toast("nothing to commit"); return false; }
+  if (!staged) {
+    const s = await api("POST", "/api/git/stage",
+      _gitBody({ paths: rest.map(r => r.path) }, repo));
+    if (!s || s.error || s.ok === false) { toast((s && s.error) || "could not stage"); return false; }
+  }
+  const r = await api("POST", "/api/git/commit", _gitBody({ message: msg }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "commit failed"); return false; }
+  try { localStorage.removeItem(_gitMsgKey(repo)); } catch (e) {}
+  if (ta) ta.value = "";
+  toast("committed " + (r.short || String(r.sha || "").slice(0, 7)));
+  await loadGit();
+  if (opts && typeof opts.then === "function") await opts.then();
+  return true;
+}
+/* The split button's menu (Trae's own): commit, amend, commit & push, commit & sync. */
+function gitCommitMenu(anchor, repo) {
+  repo = repo || _gitRepo();
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "commit", [
+    { ic: "✓", label: "Commit", act: () => gitCommit(repo) },
+    { ic: "✎", label: "Commit (Amend)", act: () => gitAmend(repo) },
+    { ic: "↑", label: "Commit & Push", act: () => gitCommit(repo, { then: () => gitSync("push", repo) }) },
+    { ic: "↻", label: "Commit & Sync", act: () => gitCommit(repo, { then: () => gitSyncChanges(repo) }) },
+  ]);
+}
+/* The group head's "…" — Trae's row carries bulk acts beside the verbs: stage or
+   discard everything, copy the checkout path, reveal the folder in the editor. */
+function gitRepoMenu(anchor, repo) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo), st = (g && g.st) || {};
+  const paths = [].concat(st.unstaged || [], st.untracked || []).map(r => r.path);
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "repository", [
+    { ic: "＋", label: "Stage all changes", act: () => gitStage(paths, false, repo) },
+    { ic: "↩", label: "Discard all changes", act: () => gitDiscard(paths, repo) },
+    { ic: "⧉", label: "Copy repository path", act: () => copyRulesPath(repo) },
+    { ic: "🗔", label: "Open the folder in the editor", act: () => openRulesDir(repo) },
+  ]);
+}
+/* Sync Changes: the ONE primary act — fetch, fast-forward when behind, push what
+   is ahead. A diverged branch stops it (never merged) and says so. The button
+   pulses in place; the label never changes (no second control appears). */
+async function gitSyncChanges(repo) {
+  repo = repo || _gitRepo();
+  const stat = $("gitStat"), btn = _gitBtn("[data-git-sync]", repo);
+  if (stat) stat.textContent = "syncing…";
+  if (btn) btn.classList.add("busy");
+  let r = null;
+  try { r = await api("POST", "/api/git/sync", _gitBody({}, repo)); }
+  catch (e) { r = { error: String(e) }; }
+  if (btn) btn.classList.remove("busy");
+  if (!r || r.error || r.ok === false) {
+    toast((r && r.diverged)
+      ? "the branch diverged from its upstream — the panel will not merge; resolve it by hand"
+      : ((r && r.error) || "sync failed"), "err");
+  } else {
+    const did = (r.steps || []).filter(s => s.ok).map(s => s.verb);
+    toast(did.length ? "sync · " + did.join(" → ") : "already up to date");
+  }
+  await loadGit();
+}
+/* The three network verbs. `git fetch/pull/push` need a remote and can take a
+   while, so the button is put busy and the panel's status line says which verb is
+   in flight — the row never reflows (the label is unchanged). A diverged pull is
+   reported as such: the panel never merges for the operator. */
+async function gitSync(verb, repo) {
+  repo = repo || _gitRepo();
+  const stat = $("gitStat");
+  const busy = verb === "push" ? "pushing…" : verb === "pull" ? "pulling…" : "fetching…";
+  if (stat) stat.textContent = busy;
+  let r = null;
+  try { r = await api("POST", "/api/git/" + verb, _gitBody({}, repo)); }
+  catch (e) { r = { error: String(e) }; }
+  if (!r || r.error || r.ok === false) {
+    toast((r && r.error) || (verb + " failed"), "err");
+  } else {
+    toast(verb + (r.published ? " · published " + (r.branch || "") : " ok"));
+  }
+  await loadGit();
+}
+/* Amend rewrites the last commit. A typed message replaces its message; an empty
+   field keeps it (`--no-edit`). With nothing staged it only rewrites the message,
+   so the operator is asked first — a silent history rewrite is never done. */
+async function gitAmend(repo) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo);
+  const st = (g && g.st) || GIT_STATE.status || {};
+  const ta = _gitMsgInput(repo);
+  const msg = ((ta && ta.value) || "").trim();
+  if (!(st.staged || []).length
+      && !(await confirmDelete("Nothing is staged — Amend will only rewrite the last "
+        + "commit's message. Continue?"))) return;
+  const body = _gitBody(msg ? { message: msg } : {}, repo);
+  const r = await api("POST", "/api/git/amend", body);
+  if (!r || r.error || r.ok === false) {
+    toast((r && r.error) || "amend failed"); return;
+  }
+  if (msg) { try { localStorage.removeItem(_gitMsgKey(repo)); } catch (e) {} if (ta) ta.value = ""; }
+  toast("amended " + (r.short || String(r.sha || "").slice(0, 7)));
+  await loadGit();
+}
+/* Show a LINKED worktree as the selected repository — TRAE's "the whole panel
+   follows that tree". The row must exist in the server's list first: a stale list
+   (a worktree created seconds ago) is refreshed once, never silently dropped. */
+async function _gitShowWorktree(path, branch) {
+  const has = () => (GIT_STATE.repos || []).some(r => r && r.path === path);
+  if (!has()) await loadGit();
+  if (!has()) { toast("worktree " + _short(path) + " is not in the list"); return; }
+  _gitSetRepo(path);
+  toast("showing the worktree " + _short(path) + (branch ? " (" + branch + ")" : ""));
+}
+/* TRAE's Repositories → Worktrees → Create Worktree: one prompt for the branch
+   (an existing one keeps its commits; a new name starts from HEAD), then the new
+   tree appears as another repository and the panel selects it. The server picks
+   the location and owns every refusal. */
+async function gitCreateWorktree(repo) {
+  repo = repo || _gitRepo();
+  const name = await uiAsk({ title: "Create a worktree",
+    placeholder: "branch for the new worktree",
+    hint: "A separate folder on its own branch, shown as another repository. "
+      + "An existing branch keeps its commits; a new name is created from HEAD." });
+  const n = (name || "").trim();
+  if (!n) return;
+  const r = await api("POST", "/api/git/worktree", _gitBody({ branch: n }, repo));
+  if (r && r.code === "worktree" && r.worktree) { await _gitShowWorktree(r.worktree, r.branch || n); return; }
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not create the worktree"); return; }
+  toast("created the worktree " + _short(r.worktree) + " (" + (r.branch || n) + ")");
+  await _gitShowWorktree(r.worktree, r.branch || n);
+}
+async function _gitSwitch(name, create, repo) {
+  const r = await api("POST", "/api/git/switch",
+    _gitBody({ name: name, create: !!create }, repo));
+  // 2026-12-03 (operator, TRAE as the reference): a branch a LINKED worktree holds
+  // cannot be checked out here — git answers `fatal: '<b>' is already used by
+  // worktree at '<path>'`. TRAE does not stop there: the selection follows that
+  // worktree and the whole panel (Changes, Graph, history) shows IT. The server
+  // answers `code:'worktree'` plus the path, so the choice is data, never a string
+  // parse in the browser.
+  if (r && r.code === "worktree" && r.worktree) {
+    await _gitShowWorktree(r.worktree, r.branch || name);
+    return;
+  }
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not switch branch"); return; }
+  toast((create ? "created " : "switched to ") + name);
+  await loadGit();
+}
+async function _gitNewBranch(repo) {
+  const name = await uiAsk({ title: "New branch", placeholder: "feature/my-change",
+    hint: "Created from the current HEAD; the panel never stashes your changes." });
+  const n = (name || "").trim();
+  if (n) await _gitSwitch(n, true, repo);
+}
+/* The branch PICKER (VS Code / GitLens anatomy): the branch control lists every
+   local branch with its ahead/behind, marks the current one and offers "create". */
+async function gitBranchMenu(anchor, repo) {
+  repo = repo || _gitRepo();
+  let d = null;
+  try { d = await api("GET", "/api/git/branches?"
+    + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
+  catch (e) { d = null; }
+  if (!d || d.error || d.ok === false) { toast((d && d.error) || "could not read branches"); return; }
+  const items = ((d.branches) || []).map(b => ({
+    ic: b.current ? "●" : "○",
+    label: b.name + (b.worktree ? "   ↗ worktree" : "") + ((b.ahead || b.behind)
+      ? "   ↑" + (b.ahead || 0) + " ↓" + (b.behind || 0)
+      : (b.upstream || b.worktree ? "" : "   (no upstream)")),
+    // A branch a linked worktree holds is not a checkout target: git refuses it.
+    // TRAE shows that worktree, so the row does the same — no failed attempt, no
+    // "already in use" toast. `b.worktree` is the server's own git list.
+    act: () => {
+      if (b.current) return;
+      if (b.worktree) { _gitShowWorktree(b.worktree, b.name); return; }
+      _gitSwitch(b.name, false, repo);
+    },
+  }));
+  items.push({ ic: "+", label: "Create a new branch…", act: () => _gitNewBranch(repo) });
+  const r = anchor.getBoundingClientRect();
+  const g = _gitGroup(repo);
+  const brName = (g && g.st && g.st.branch) || (GIT_STATE.status || {}).branch || "HEAD";
+  _openCtx(r.left, r.bottom + 4, "branch: " + brName, items);
+}
+/* The SAME diff window, fed by /api/git/diff (a whole file's git change — the
+   Source Control panel's reading). The journal's approve/reject pair is hidden:
+   a git change is staged or discarded, not "approved" into a journal.
+   `a`/`b` add the Compare reading: one file between two checkouts' tips. */
+async function gitShowDiff(path, staged, sha, repo, a, b) {
+  const q = "?" + _gitQFor(encodeURIComponent(_gitSession()), repo || _gitRepo())
+    + "&path=" + encodeURIComponent(path)
+    + (staged ? "&staged=1" : "") + (sha ? "&sha=" + encodeURIComponent(sha) : "")
+    + (a && b ? "&a=" + encodeURIComponent(a) + "&b=" + encodeURIComponent(b) : "");
+  const d = await api("GET", "/api/git/diff" + q);
+  if (!d || d.error || d.ok === false) { toast((d && d.error) || "cannot read the diff"); return; }
+  _openDiffView({
+    title: path, mode: "git", add: d.add, del: d.del, rows: d.rows || [],
+    sub: d.binary ? "binary file — no text diff"
+      : d.truncated ? "file too large to render"
+        : a && b ? "checkout A vs checkout B, tip to tip"
+          : sha ? "commit " + String(sha).slice(0, 7) + " vs its first parent"
+            : staged ? "index vs HEAD" : "working tree vs the index",
+  });
+}
+

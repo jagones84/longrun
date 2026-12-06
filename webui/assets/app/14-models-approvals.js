@@ -1,0 +1,1905 @@
+/* JAG-91/JAG-127: LLM selector — ALL providers' models, grouped, keyboard-navigable,
+   persisted in localStorage (ref = "<provider>:<model>"). */
+let _modelsCache = [];   // flat [{ref,id,provider,pname,local,configured,reachable,available,ctx,loaded}]
+let _modelItems = [];    // items currently rendered, in visual order
+let _modelHi = 0;        // highlighted index (keyboard)
+let _sessModel = {};     // JAG-157: per-session model {sessionId: modelRef}
+let _sessTitle = {};     // JAG-479: per-session title, so the runs panel names a row
+let _sessPath = {};      // JAG-933: per-session transcript path, as the SERVER reports it
+let _sessList = [];      // JAG-479: the last /api/sessions payload (real server truth)
+
+/* JAG-157: a session remembers its own LLM; fall back to the global default. */
+function currentModel() { return (sessionId && _sessModel[sessionId]) || localStorage.getItem("sf_model") || ""; }
+/* v637: model refs come as `provider:id` AND `provider/model` — the button shows the
+   LAST segment only (the provider is in the menu and the tooltip). */
+function _modelShort(ref) {
+  const s = String(ref || "");
+  const i = Math.max(s.lastIndexOf(":"), s.lastIndexOf("/"));
+  return i >= 0 ? s.slice(i + 1) : s;
+}
+/* A ref is usable only when the LIVE catalogue still exposes it. The list is
+   generic: local providers merge what their server reports, so an installed
+   model that was never written into providers.yaml is still selectable. */
+function _modelKnown(ref) {
+  const value = String(ref || "");
+  if (!value) return false;
+  return _modelsCache.some(m => m.ref === value || (!value.includes(":") && m.id === value));
+}
+/* JAG-565: true/false from the declared catalogue, null when unknown (a live
+   local model that was never declared). Only an explicit false warns. */
+function _modelVision(ref) {
+  const value = String(ref || "");
+  if (!value) return null;
+  const hit = _modelsCache.find(m => m.ref === value || (!value.includes(":") && m.id === value));
+  return (hit && typeof hit.vision === "boolean") ? hit.vision : null;
+}
+function _visionModelHint() {
+  const hit = _modelsCache.find(m => m.vision === true && m.available !== false);
+  return hit ? _modelShort(hit.ref) : "";
+}
+let _defaultModelRef = "";
+function _fallbackModel() {
+  // A model the local router already has LOADED is the only fallback that is
+  // callable without a key or credit check, so it wins over a cloud default.
+  const warmLocal = _modelsCache.find(m => m.local && m.loaded);
+  if (warmLocal) return warmLocal.ref;
+  if (_defaultModelRef && _modelKnown(_defaultModelRef)) return _defaultModelRef;
+  const cloud = _modelsCache.find(m => m.available && !m.local);
+  const any = _modelsCache.find(m => m.available);
+  return (cloud || any || {}).ref || "";
+}
+let _modelFallbackTried = new Set();
+/* When a saved model ID disappears (retired vendor ID, removed local model),
+   keep the chat usable: switch to an available model AND persist the change.
+   Providers that merely lack a key stay selected — that is a key problem, not
+   a missing model. */
+async function _ensureAvailableModel() {
+  if (!sessionId || !_modelsCache.length) return;
+  const ref = _sessModel[sessionId];
+  if (!ref || _modelKnown(ref)) return;
+  const key = sessionId + "|" + ref;
+  if (_modelFallbackTried.has(key)) return;
+  _modelFallbackTried.add(key);
+  const next = _fallbackModel();
+  if (!next || next === ref) return;
+  _sessModel[sessionId] = next;
+  localStorage.setItem("sf_model", next);
+  modelLabel();
+  try {
+    await api("POST", "/api/sessions/" + encodeURIComponent(sessionId) + "/model", { model: next });
+    toast("Model " + _modelShort(ref) + " is no longer available; switched to "
+      + _modelShort(next) + ".", "warn");
+  } catch (e) {
+    toast("Model " + _modelShort(ref) + " is no longer available; pick another model.", "err");
+  }
+  scheduleDiagnosticsRefresh();
+  renderModelMenu();
+}
+function modelLabel() {
+  const b = $("model-btn"); if (!b) return;
+  const n = b.querySelector(".mname") || b;
+  const ref = currentModel();
+  n.textContent = _modelShort(ref) || "model";
+  // the button shows the last segment; the FULL ref stays in the tooltip
+  b.title = ref ? ("choose the LLM for this chat \u2014 now: " + ref) : "choose the LLM for this chat";
+}
+async function loadModels() {
+  try {
+    const d = await api("GET", "/api/models");
+    const flat = [];
+    (d.providers || []).forEach(p => (p.models || []).forEach(m => flat.push({
+      ref: m.ref || (p.id + ":" + m.id), id: m.id, provider: p.id,
+      pname: p.name || p.id, local: !!p.local,
+      configured: p.configured !== false,
+      reachable: (typeof p.reachable === "boolean") ? p.reachable : null,
+      available: p.available !== false,
+      ctx: m.context_length || 0, loaded: !!m.loaded, vision: m.vision,
+    })));
+    _modelsCache = flat;
+    _defaultModelRef = d.default && _modelKnown(d.default) ? d.default : "";
+    let cur = currentModel();
+    if (cur && !_modelKnown(cur)) cur = "";
+    cur = cur || (flat.find(x => x.loaded) || {}).ref
+      || d.default || (flat[0] || {}).ref || "";
+    if (cur && !_modelKnown(cur)) cur = _fallbackModel() || cur;
+    // JAG-157: don't overwrite the global default while a session has its own model.
+    if (cur && !(sessionId && _sessModel[sessionId])) localStorage.setItem("sf_model", cur);
+    modelLabel(); renderModelMenu();
+    _ensureAvailableModel();
+  } catch (e) { /* selector must never break the app */ }
+}
+/* JAG-352: the chat model menu doubles as the compaction-model picker.
+   `_mmMode` toggles the two lists; `_compactRef` mirrors the pinned summarizer. */
+let _mmMode = "chat", _compactRef = "";
+async function loadCompactionRef() {
+  try {
+    const d = await api("GET", "/api/routing");
+    _compactRef = (((d.config || {}).roles || {}).summarizer || {}).model || "";
+    renderModelMenu();
+  } catch (e) { /* the menu must never break on a routing hiccup */ }
+}
+async function chooseCompactionModel(ref) {
+  _compactRef = ref;
+  try {
+    await api("POST", "/api/routing", { roles: { summarizer: { model: ref } } });
+    toast("compaction model: " + _modelShort(ref));
+  } catch (e) { toast("could not save compaction model", "err"); }
+  _mmMode = "chat";
+  const m = $("modelMenu"); if (m) m.hidden = true;
+  if (typeof loadRouting === "function") loadRouting();
+  renderModelMenu();
+}
+function renderModelMenu(q) {
+  const box = $("modelMenu"); if (!box) return;
+  const compact = _mmMode === "compact";
+  const cur = compact ? (_compactRef || "") : currentModel();
+  const query = (q || "").toLowerCase();
+  box.innerHTML = "";
+  const bar = document.createElement("div");
+  bar.className = "mm-bar";
+  bar.title = compact ? "back to chat models"
+    : "choose the model that summarizes the transcript on compact";
+  bar.innerHTML = '<span class="lbl">⛭ compaction</span><span class="val">' +
+    esc(_compactRef ? _modelShort(_compactRef) : "auto (by pattern)") + '</span><span class="bg">' +
+    (compact ? "← chat models" : "change ▸") + '</span>';
+  bar.onclick = (e) => { e.stopPropagation(); _mmMode = compact ? "chat" : "compact"; renderModelMenu(); };
+  box.appendChild(bar);
+  const inp = document.createElement("input");
+  inp.id = "modelSearch"; inp.className = "inp";
+  inp.placeholder = (compact ? "search compaction models…  " : "search models…  ") + "(↑↓ · ⏎ · esc)";
+  inp.style.cssText = "width:calc(100% - 16px);margin:2px 8px 6px;padding:6px 8px;font-size:12px";
+  inp.value = q || "";
+  box.appendChild(inp);
+  _modelItems = [];
+  const groups = {};
+  _modelsCache.forEach(m => {
+    if (query && !(m.ref.toLowerCase().includes(query) || m.id.toLowerCase().includes(query))) return;
+    const g = groups[m.provider] = groups[m.provider] || { name: m.pname, local: m.local,
+      configured: m.configured, reachable: m.reachable, available: m.available, items: [] };
+    g.items.push(m);
+  });
+  Object.keys(groups)
+    .sort((a, b) => (groups[b].local - groups[a].local) || a.localeCompare(b))
+    .forEach(pid => {
+      const g = groups[pid];
+      const h = document.createElement("div"); h.className = "mh";
+      h.textContent = g.name + (g.local ? " · local" : "")
+        + (g.configured ? "" : " · no key")
+        + (g.reachable === false ? " · unreachable" : "");
+      box.appendChild(h);
+      g.items.forEach(m => {
+        const it = document.createElement("div");
+        it.className = "mi" + (m.ref === cur ? " active" : "");
+        const dot = document.createElement("span");
+        dot.textContent = m.loaded ? "●" : (m.reachable === false ? "⊘" : (m.available ? "○" : "⊘"));
+        dot.title = m.reachable === false ? "configured, endpoint unreachable"
+          : (m.available ? "available" : "no key");
+        const nm = document.createElement("span");
+        nm.style.cssText = "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+        nm.textContent = m.id;
+        const bg = document.createElement("span"); bg.className = "bg";
+        bg.textContent = m.loaded ? "loaded" : (m.ctx ? Math.round(m.ctx / 1024) + "k ctx" : "");
+        it.append(dot, nm, bg);
+        it.title = m.ref;
+        it.onclick = () => (compact ? chooseCompactionModel(m.ref) : chooseModel(m.ref));
+        it.onmouseenter = () => { _modelHi = _modelItems.indexOf(m); paintModelHi(); };
+        _modelItems.push(m);
+        box.appendChild(it);
+      });
+    });
+  if (!_modelItems.length) box.insertAdjacentHTML("beforeend", '<div class="mi">no model</div>');
+  _modelHi = Math.max(0, _modelItems.findIndex(m => m.ref === cur));
+  paintModelHi();
+  inp.oninput = () => renderModelMenu(inp.value);
+  inp.onkeydown = modelKey;
+  inp.focus();
+}
+function paintModelHi() {
+  const box = $("modelMenu"); if (!box) return;
+  const els = box.querySelectorAll(".mi");
+  els.forEach((el, i) => el.classList.toggle("hl", i === _modelHi));
+  const el = els[_modelHi];
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+}
+function modelKey(e) {
+  if (e.key === "ArrowDown") { e.preventDefault(); _modelHi = Math.min(_modelHi + 1, _modelItems.length - 1); paintModelHi(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); _modelHi = Math.max(_modelHi - 1, 0); paintModelHi(); }
+  else if (e.key === "Enter") { if (_modelItems[_modelHi]) { e.preventDefault(); const pick = (_mmMode === "compact") ? chooseCompactionModel : chooseModel; pick(_modelItems[_modelHi].ref); } }
+  else if (e.key === "Escape") { e.preventDefault(); $("modelMenu").hidden = true; }
+}
+function chooseModel(ref) {
+  localStorage.setItem("sf_model", ref);
+  if (sessionId) {
+    // JAG-157: remember the choice on the session itself (server-side).
+    _sessModel[sessionId] = ref;
+    api("POST", "/api/sessions/" + encodeURIComponent(sessionId) + "/model", { model: ref }).catch(() => {});
+  }
+  modelLabel();
+  scheduleDiagnosticsRefresh();
+  const m = $("modelMenu"); if (m) m.hidden = true;
+  renderModelMenu();
+  // JAG-258: re-measure the context bar against the newly selected model, so the
+  // bar and the auto-compaction trigger stay on the same budget.
+  loadCtx();
+}
+/* 2026-11-28: ONE opener for the model picker — the `model-btn` and the `/models`
+   slash command both call it, so the two entry points can never drift. */
+function openModelMenu() {
+  const m = $("modelMenu"); if (!m) return;
+  m.hidden = false; _mmMode = "chat"; renderModelMenu();
+}
+$("model-btn").onclick = (e) => { e.stopPropagation(); const m = $("modelMenu"); const open = m.hidden; m.hidden = !open; if (open) { _mmMode = "chat"; renderModelMenu(); } };
+document.addEventListener("click", e => {
+  const m = $("modelMenu");
+  // JAG-431r4b: the button's label is a <span> — e.target.id is "" when the label
+  // is clicked, so this closer ran in the SAME bubble as the opener and instantly
+  // re-closed the menu (only the 1-2px padding kept it open). Use closest().
+  if (m && !m.hidden && !m.contains(e.target) && !(e.target.closest && e.target.closest("#model-btn"))) m.hidden = true;
+});
+async function loadStatus() {
+  try {
+    const s = await api("GET", "/api/status");
+    if (s.sandbox) {
+      const sb = s.sandbox;
+      // JAG-359: a status dot + one short word; the backend detail moves to the tip.
+      $("sbxPill").className = "pill sbox" + (sb.isolated ? " ok" : " warn");
+      const _st = $("sbxTxt"); if (_st) _st.textContent = sb.isolated ? "sandboxed" : "no sandbox";
+      $("sbxPill").title = "sandbox backend: " + sb.backend + " (requested: " +
+        (sb.requested || "?") + ")" +
+        (sb.isolated ? " — sandboxed (isolated)" : " — host execution, no sandbox");
+    }
+  } catch { /* /api/status is best-effort: the meter keeps its last value */ }
+  if (!loadApprPill._done) { loadApprPill._done = true; loadApprPill(); }
+  loadHome();
+}
+/* v1023: the approval MODE is a different fact from the sandbox backend and it
+   changes rarely, so it is fetched ONCE per page (GET /api/tools carries the live
+   policy), never on every status poll. The chip reports the mode; clicking opens the
+   APPROVALS inbox (2026-11-21, operator: the chip opened the global Permissions page
+   instead of the approvals) — the value stays owned by Settings › Permissions. */
+async function loadApprPill() {
+  const el = $("apprPill"); if (!el) return;
+  try {
+    const r = await api("GET", "/api/tools");
+    const mode = String((r && r.policy && r.policy.mode) || "normal");
+    el.hidden = false;
+    el.className = "pill sbox" + (mode === "full" ? " warn" : " ok");
+    el.textContent = "approvals: " + mode;
+    el.title = "tool approval mode: " + mode +
+      " — click to set it in Settings › Tools & approvals › Approval mode";
+    // 2026-11-15: on a squeezed bar the chip is only its ✓ glyph, so the name must still
+    // say the mode (and keep the visible text as a substring — axe label-content-name).
+    el.setAttribute("aria-label", "approvals: " + mode + " — click to set the approval mode");
+  } catch (_) { el.hidden = true; }
+}
+/* v1023: the issue template already ships in the repository; this is the door to
+   it from the app (Settings ▸ Info), so a report does not start from a blank page. */
+function openIssueTemplate() {
+  try { openFile(".github/ISSUE_TEMPLATE/bug_report.md"); }
+  catch (_) { toast("open .github/ISSUE_TEMPLATE/bug_report.md from the editor", "warn"); }
+}
+
+/* ---- data home (JAG-533) ----
+   User state must live OUTSIDE the checkout, so the Info panel shows WHERE it is,
+   WARNS when it is still inside the repository, and can move it with a progress
+   bar (the move runs server-side; its progress arrives as `home.move` events and
+   is also polled, so a reload mid-move still shows the truth). */
+let _homePoll = null;
+async function loadHome() {
+  const box = $("homeSummary"); if (!box) return;
+  let d;
+  try { d = await api("GET", "/api/home"); } catch (e) { box.textContent = "error: " + e; return; }
+  const h = d.home || {}, m = d.move || {};
+  box.innerHTML = "";
+  const rows = [
+    ["data home", h.home], ["source", h.source], ["settings", h.config_dir],
+    ["data dir", h.data_dir], ["workspaces", h.workspaces_dir],
+    ["project state", h.projects_dir], ["self-evolution", h.matrix_dir]
+  ];
+  rows.forEach(([k, v]) => {
+    const line = document.createElement("div");
+    line.className = "remaining u-mt4";
+    line.textContent = k + ": " + (v || "—");
+    line.title = v || "";
+    box.appendChild(line);
+  });
+  const warn = $("homeWarn");
+  if (warn) {
+    // JAG-534: two ways the data can be somewhere else than the chosen home —
+    // still in the checkout (cycle 19), or in the pre-534 XDG/macOS location.
+    const stale = h.legacy_in_repo ? h.data_dir : (h.legacy_home_dir || "");
+    warn.hidden = !stale;
+    warn.textContent = !stale ? "" : (h.legacy_in_repo
+      ? "Your data still lives inside the repository (" + h.data_dir + "). A git pull, " +
+        "a fresh clone or a container image can replace or expose it — move it below."
+      : "Your data is still in the previous location (" + h.legacy_home_dir + ") — " +
+        "move it below so everything sits under " + h.home + ".");
+  }
+  const inp = $("homePath");
+  // The field holds the HOME (the folder that will contain data/ and matrix/),
+  // never the data dir itself — moving to "<x>/data" would nest "<x>/data/data".
+  if (inp && !inp.value) inp.value = h.home || "";
+  applyHomeProgress(m);
+}
+function applyHomeProgress(m) {
+  const wrap = $("homeProgWrap"), bar = $("homeProg"), txt = $("homeProgTxt");
+  if (!wrap || !bar || !txt) return;
+  const moving = m && (m.phase === "scanning" || m.phase === "copying");
+  wrap.hidden = !m || m.phase === "idle";
+  if (wrap.hidden) { clearInterval(_homePoll); _homePoll = null; return; }
+  bar.value = Number(m.pct || 0);
+  const mb = n => (Number(n || 0) / 1048576).toFixed(1) + " MB";
+  txt.textContent = m.phase === "scanning" ? "measuring…"
+    : m.phase === "copying" ? ("copying " + mb(m.done) + " / " + mb(m.total) +
+                               " · " + (m.copied || 0) + "/" + (m.files || 0) + " files")
+    : m.phase === "copied" ? "verifying…"
+    : m.phase === "done" ? ("done — moved to " + (m.target || "") +
+                            (m.restart_required ? " · restart to apply" : ""))
+    : m.phase === "error" ? ("error: " + (m.error || "unknown")) : "";
+  const rb = $("homeRestartBtn");
+  if (rb) rb.hidden = !(m.phase === "done" && m.restart_required);
+  if (moving && !_homePoll) {
+    _homePoll = setInterval(async () => {
+      try {
+        const d = await api("GET", "/api/home");
+        applyHomeProgress(d.move || {});
+      } catch (e) { /* transient: the next tick retries */ }
+    }, 700);
+  }
+}
+async function homeMove() {
+  const inp = $("homePath");
+  const path = (inp && inp.value || "").trim();
+  if (!path) return;
+  if (!(await uiConfirm("Move ALL Longrun data?",
+      "To: " + path + "\n\nThe current data is copied, verified, then the old copy is removed. " +
+      "Keep the window open: the progress bar shows the copy.",
+      { okLabel: "move", danger: true }))) return;
+  let r;
+  try { r = await api("POST", "/api/home/move", { path: path }); }
+  catch (e) { toast("move failed: " + e, "err"); return; }
+  if (!r || r.ok === false) { toast("move refused: " + ((r && r.error) || "unknown"), "err"); return; }
+  applyHomeProgress({ phase: "scanning", pct: 0 });
+}
+async function homeRestart() {
+  try {
+    const r = await api("POST", "/api/home/restart", {});
+    if (!r.ok) { toast(r.error || "restart unavailable", "err"); return; }
+    setTimeout(() => location.reload(), 3000);
+  } catch (e) { toast("restart failed: " + e, "err"); }
+}
+
+/* ---- 2026-11-21: the brand menu (⋮ beside LONGRUN), About, Changelog, Status ----
+   ONE topbar menu for the lifecycle acts the header had no home for. Placement is a
+   body-level fixed popover anchored to the button (like the session ⋮), so the sticky
+   topbar can never clip it. The informational surfaces (About · Changelog · Session
+   status) share ONE builder (`_infoModal` + `_kvRows`) — no second modal anatomy. */
+function _placeBrandMenu() {
+  const m = $("brandMenu"), b = $("brandMenuBtn");
+  if (!m || !b) return;
+  const r = b.getBoundingClientRect();
+  const w = m.offsetWidth, h = m.offsetHeight;
+  let left = Math.max(6, Math.min(r.left, window.innerWidth - w - 6));
+  let top = r.bottom + 4;
+  if (top + h > window.innerHeight - 6) top = Math.max(6, r.top - h - 4);
+  m.style.left = left + "px";
+  m.style.top = top + "px";
+}
+function toggleBrandMenu() {
+  const m = $("brandMenu"), b = $("brandMenuBtn");
+  if (!m || !b) return;
+  const open = m.hidden;
+  m.hidden = !open;                       // measure while visible
+  b.setAttribute("aria-expanded", String(open));
+  if (open) _placeBrandMenu();
+}
+function closeBrandMenu() {
+  const m = $("brandMenu"), b = $("brandMenuBtn");
+  if (m) m.hidden = true;
+  if (b) b.setAttribute("aria-expanded", "false");
+}
+$("brandMenuBtn").onclick = (e) => { e.stopPropagation(); toggleBrandMenu(); };
+$("brandMenu").addEventListener("click", () => closeBrandMenu());
+document.addEventListener("click", (e) => {
+  const m = $("brandMenu");
+  if (m && !m.hidden && !(e.target.closest && (e.target.closest("#brandMenu") || e.target.closest("#brandMenuBtn")))) closeBrandMenu();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeBrandMenu(); });
+window.addEventListener("resize", () => { const m = $("brandMenu"); if (m && !m.hidden) _placeBrandMenu(); });
+
+/* ONE shared read-only modal for the small informational surfaces. Content is built
+   with the DOM API, so a server string (a commit subject, a path) is never injected
+   as HTML. `buildBody` receives the scrollable body node. */
+function _infoModal(title, buildBody) {
+  const back = document.createElement("div"); back.className = "smback";
+  const box = document.createElement("div"); box.className = "smodal uidlg";
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  // axe (2026-11-22): a role=dialog without a name is a SERIOUS violation, and every
+  // informational window shares this builder — the title IS the name, one attribute.
+  box.setAttribute("aria-label", String(title || "info"));
+  const hd = document.createElement("div"); hd.className = "pick-hd";
+  const t = document.createElement("b"); t.textContent = title;
+  const x = document.createElement("button"); x.type = "button"; x.className = "ghost"; x.textContent = "✕";
+  x.setAttribute("aria-label", "close");
+  hd.append(t, x); box.append(hd);
+  const body = document.createElement("div");
+  body.style.cssText = "overflow:auto;max-height:62vh";
+  box.append(body);
+  const close = () => { document.removeEventListener("keydown", onKey, true); back.remove(); box.remove(); };
+  const onKey = e => { if (e.key === "Escape") { e.preventDefault(); close(); } };
+  x.onclick = close; back.onclick = close;
+  document.addEventListener("keydown", onKey, true);
+  document.body.append(back, box);
+  // 2026-11-22: a spawned info window is movable like every other panel — the SAME
+  // `dragify` (one behaviour), placed by its title row.
+  try { dragify(hd, box, "sf_win_info"); _winRestore(box, "sf_win_info"); } catch (_) {}
+  // `close` is handed to the builder too (2026-11-22): a body action can dismiss its
+  // own window without reaching for the ✕. Existing builders ignore the extra arg.
+  try { buildBody(body, close); } catch (e) { body.textContent = "error: " + e; }
+  return close;
+}
+function _kvRows(rows) {
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "display:grid;grid-template-columns:minmax(96px,auto) 1fr;gap:5px 12px;font-size:12px;line-height:1.45";
+  (rows || []).forEach(pair => {
+    const kk = document.createElement("div"); kk.style.color = "var(--dim)"; kk.textContent = String(pair[0]);
+    const vv = document.createElement("div"); vv.style.cssText = "word-break:break-word";
+    vv.textContent = (pair[1] == null || pair[1] === "") ? "—" : String(pair[1]);
+    wrap.append(kk, vv);
+  });
+  return wrap;
+}
+async function _liveTurnsCount() {
+  try { const d = await api("GET", "/api/chat/live"); return ((d && d.active) || []).length; }
+  catch (e) { return 0; }
+}
+/* Restart reuses the ONE supervised-restart route Settings ▸ Info already calls
+   (POST /api/home/restart); the server refuses when nothing supervises the process. */
+async function restartLongrun() {
+  closeBrandMenu();
+  const live = await _liveTurnsCount();
+  const warn = live ? ("\n\n" + live + " turn(s) are running and will be killed.") : "";
+  const ok = await uiConfirm("Restart Longrun?",
+    "The service restarts and comes back. Open chats survive; running turns do not." + warn,
+    { okLabel: "restart", danger: true });
+  if (!ok) return;
+  toast("restarting Longrun…", "ok");
+  try {
+    const r = await api("POST", "/api/home/restart", {});
+    if (!r || r.ok === false) { toast("restart unavailable: " + ((r && r.error) || "not supervised"), "err"); return; }
+    setTimeout(() => location.reload(), 3500);
+  } catch (e) { toast("restart failed: " + e, "err"); }
+}
+function reloadInterface() {
+  closeBrandMenu();
+  location.reload();
+}
+async function copyDiagnostics() {
+  closeBrandMenu();
+  let txt = "";
+  try { txt = JSON.stringify(await api("GET", "/api/self"), null, 2); }
+  catch (e) { txt = "self unavailable: " + e; }
+  try {
+    await navigator.clipboard.writeText(txt);
+    toast("diagnostics copied to the clipboard", "ok");
+  } catch (e) {
+    await uiAsk({ title: "Diagnostics", hint: "copy manually", multiline: true, rows: 12,
+                  value: txt, okLabel: "close", cancelLabel: "close" });
+  }
+}
+async function openAbout() {
+  closeBrandMenu();
+  let build = "?", self = {};
+  try { build = (await api("GET", "/api/build")).build || "?"; } catch (e) {}
+  try { self = await api("GET", "/api/self") || {}; } catch (e) {}
+  _infoModal("About Longrun", body => body.append(_kvRows([
+    ["version", self.version],
+    ["build", String(build).slice(0, 40)],
+    ["port", self.port || 8790],
+    ["repo", self.repo_path],
+    ["data home", self.data_home || self.data_dir],
+    ["restart", self.service && self.service.restart_cmd],
+  ])));
+}
+async function openChangelog() {
+  let d = null;
+  try { d = await api("GET", "/api/changelog"); }
+  catch (e) { toast("changelog unavailable: " + e, "err"); return; }
+  if (!d || d.ok === false) { toast("changelog unavailable", "err"); return; }
+  // The CHANGELOG is markdown; the modal is plain text (no HTML injection), so strip the
+  // bold/code markers that would otherwise show literally. Underscores are LEFT ALONE —
+  // they are file/path characters here (`hazard_notice.py`), not emphasis.
+  const plain = t => String(t == null ? "" : t).replace(/\*\*/g, "").replace(/`/g, "");
+  /* 2026-12-05 (operator, screenshot of the changelog: *"deve essere un menu con la
+     stabile, se ne occupa troppo spazio"*). Three changes, all about giving the
+     surface back to the operator:
+       1. EVERY release used to be `open = true`, so the modal opened as a wall of
+          every item of every release and pushed "recent commits" off the screen.
+          Now only the STABLE one opens; the rest are one-line summaries you expand.
+       2. The `latest:` banner was a full-width monospace block repeating the head
+          commit — information the commits list already carried twice. It is now a
+          compact one-line strip, and only when it says something the list does not.
+       3. The commits are capped to the newest handful, in a dense list, with a
+          "show all" that expands in place — the modal is a SUMMARY, not an archive.
+     Everything stays collapsed-by-default, so the operator sees: stable version,
+     the releases by name, and the last few commits. Nothing else competes. */
+  _infoModal("Changelog", body => {
+    const rels = d.releases || [];
+    const stable = rels.find(r => /stable|^v?\d+\.\d+\.\d+$/i.test(String(r.title || ""))) || rels[0];
+    if (d.head && (d.head.sha || d.head.subject)) {
+      const h = document.createElement("div");
+      h.style.cssText = "font-size:11px;padding:3px 8px;background:var(--hover);"
+        + "border-radius:6px;font-family:var(--mono);color:var(--dim);"
+        + "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+      h.textContent = (d.head.sha || "") + " · " + plain(d.head.subject);
+      h.title = h.textContent;
+      body.append(h);
+    }
+    rels.forEach(rel => {
+      const sec = document.createElement("details");
+      const isStable = stable === rel;
+      sec.open = isStable;   // ONE open section — the stable release
+      if (isStable) sec.style.marginTop = "8px";
+      /* 2026-12-05 (operator, screenshot): the title read
+         `[1.2.0] — 2026-11-18 · 2026-11-18 (0)` — the date appears TWICE because the
+         CHANGELOG heading already ends with it and `rel.date` appended it again. Print
+         the date only when the title does not already carry it. And `(0)` on [1.2.0]
+         was an EMPTY release printed as a count, which reads like a defect: an empty
+         release says so in words. */
+      const _title = plain(rel.title);
+      const _hasDate = rel.date && _title.indexOf(rel.date) >= 0;
+      const _n = (rel.items || []).length;
+      const sum = document.createElement("summary");
+      sum.style.cssText = "cursor:pointer;font-weight:600;font-size:12.5px;padding:2px 0";
+      sum.textContent = _title
+        + ((rel.date && !_hasDate) ? ("  ·  " + rel.date) : "")
+        + (isStable ? "   ·  stable" : (_n ? "   (" + _n + ")" : "   ·  empty"));
+      sec.append(sum);
+      const ul = document.createElement("ul");
+      ul.style.cssText = "margin:3px 0 3px 16px;font-size:11.5px;line-height:1.42";
+      (rel.items || []).forEach(it => { const li = document.createElement("li"); li.textContent = plain(it.text); ul.append(li); });
+      sec.append(ul); body.append(sec);
+    });
+    if (!rels.length) {
+      const p = document.createElement("div"); p.className = "remaining"; p.textContent = "no changelog entries found"; body.append(p);
+    }
+    if ((d.commits || []).length) {
+      const all = d.commits || [];
+      const CAP = 6;
+      const h2 = document.createElement("div");
+      h2.textContent = "recent commits";
+      h2.style.cssText = "font-weight:600;margin:10px 0 2px;font-size:12px";
+      body.append(h2);
+      /* 2026-12-05 (operator, second phone screenshot: *"non riesco a leggere il testo
+         dei commit, vedi che non e' wrappato"*). My own first pass set
+         `white-space:nowrap` + `text-overflow:ellipsis` on every commit line, so on a
+         phone EVERY subject ended in `…` — the operator could read `merge(evo):
+         integrate mobile…` and nothing else. A commit subject is PROSE: it wraps. Only
+         the sha keeps its nowrap (it is an id, never split). */
+      const ul = document.createElement("ul");
+      ul.style.cssText = "margin:2px 0 2px 16px;font-size:11px;line-height:1.45;"
+        + "font-family:var(--mono);list-style:none;padding:0";
+      const draw = n => {
+        ul.innerHTML = "";
+        all.slice(0, n).forEach(c => {
+          const li = document.createElement("li");
+          li.style.cssText = "display:flex;gap:6px;align-items:baseline;padding:1px 0";
+          const sha = document.createElement("span");
+          sha.style.cssText = "flex:0 0 auto;color:var(--muted);white-space:nowrap";
+          sha.textContent = c.sha || "";
+          const subj = document.createElement("span");
+          subj.style.cssText = "flex:1 1 auto;min-width:0;white-space:normal;"
+            + "word-break:break-word;overflow-wrap:anywhere";
+          subj.textContent = c.subject || "";
+          li.append(sha, subj);
+          if (c.date) li.title = (c.sha || "") + "  " + (c.subject || "") + "  (" + c.date + ")";
+          ul.append(li);
+        });
+      };
+      draw(CAP);
+      body.append(ul);
+      if (all.length > CAP) {
+        const more = document.createElement("button");
+        more.className = "ghost";
+        more.style.cssText = "font-size:11px;margin:2px 0 0 16px";
+        more.textContent = "show all " + all.length + " commits";
+        more.onclick = () => { draw(all.length); more.remove(); };
+        body.append(more);
+      }
+    }
+  });
+}
+/* `/status` and the composer's ctx-ring both read the SAME facts: the tool
+   `harness.status` (one deterministic read) — the modal never re-derives them. */
+async function openSessionStatus(sid) {
+  const S = _commandTarget(sid, "status");
+  if (!S) return;
+  let res = null;
+  try {
+    const j = await api("POST", "/api/tools/call",
+      { tool: "harness", run_id: "ui-status:" + S,
+        args: { action: "status", session: S } });
+    res = (j && j.result) || j || {};
+  } catch (e) { toast("status failed: " + e, "err"); return; }
+  if (!res || res.ok === false) {
+    toast("status failed: " + ((res && (res.error || res.reason)) || "unknown"), "err"); return;
+  }
+  if (S !== sessionId) return;   // a switch during the read: do not show another session's card
+  _infoModal("Session status", body => {
+    const idn = res.identity || {}, ctx = res.context || {}, plan = res.plan || {};
+    const ap = res.approvals || {}, ag = res.agent || {}, svc = res.service || {};
+    const pct = (ctx.pct == null) ? "—" : (Math.round(ctx.pct * 10) / 10) + "%";
+    body.append(_kvRows([
+      ["session", idn.id || S],
+      ["title", idn.title],
+      ["agent", (ag.id || "—") + (ag.name ? (" · " + ag.name) : "")],
+      ["teams", (ag.teams || []).join(", ")],
+      ["model", idn.model || svc.default_model],
+      ["workspace", idn.workspace],
+      ["messages", idn.messages],
+      ["context", (ctx.tokens_used == null ? "—" : ctx.tokens_used) + " / " +
+                  (ctx.max_tokens == null ? "—" : ctx.max_tokens) + "  (" + pct + ")"],
+      ["headroom", (ctx.remaining_tokens == null ? "—" : ctx.remaining_tokens + " tokens")],
+      ["auto-compact", (ctx.auto_compact_pct == null ? "—" : ctx.auto_compact_pct + "%")],
+      ["over threshold", String(ctx.over_threshold)],
+      ["plan", (plan.open || 0) + " open / " + (plan.nodes || 0) + " steps"],
+      ["plan goal", plan.goal],
+      ["approvals here", ap.pending_here],
+      ["curated cards", (res.curation && res.curation.curated != null
+                         ? res.curation.curated + " / " + res.curation.tool_cards : null)],
+      ["turn running", String(res.running)],
+      ["service", (svc.name || "longrun") + " " + (svc.version || "?")],
+    ]));
+    if (res.stdout) {
+      const pre = document.createElement("pre");
+      pre.style.cssText = "white-space:pre-wrap;font-size:11px;margin-top:8px;color:var(--dim)";
+      pre.textContent = res.stdout; body.append(pre);
+    }
+  });
+}
+
+/* 2026-11-22 (operator): `/context` — the session's context, in a window: the SAME card
+   the composer popover and the inspector draw (`_ctxCardHTML`, fed by `_ctxDisplay`) and
+   the SAME breakdown the inspector renders (`renderCtxItems`), from the SAME readers
+   (`loadCtx`, `loadCtxItems`) and the SAME two doors (`compactNow`, the compaction
+   policy). One builder, one renderer, one endpoint per number — no second implementation. */
+async function openContextDetails(sid) {
+  const S = _commandTarget(sid, "context");
+  if (!S) return;
+  await loadCtx();               // the ring's numbers (`_ctxDisplay`)
+  await loadCtxItems();          // the category breakdown
+  if (S !== sessionId) return;   // a switch during the read: never show another session's card
+  _infoModal("Context · this session", (body, close) => {
+    const card = document.createElement("div");
+    card.className = "ctxcard";
+    card.innerHTML = _ctxCardHTML(_ctxDisplay || {});
+    const brk = document.createElement("div");
+    brk.className = "ctxmodal";
+    body.append(card, brk);
+    card.querySelector(".cp-compact").onclick = () => { close(); compactNow(); };
+    card.querySelector(".cp-settings").onclick = () => { close(); openSettings("compaction"); };
+    _ctxHost = brk;
+    renderCtxItems(brk);
+  });
+}
+/* 2026-11-22 (operator): `/restart` — restart the harness from the composer. It calls
+   the SAME tool an agent calls (`harness` → `restart.schedule_restart`), so the UI and
+   the model share one door; no session is passed, so no continuation turn is spawned.
+   2026-11-25 (operator: *"non sembra succedere nulla con slash restart, neanche un
+   messaggio in webui che accerti che il restart command e stato effettivamente mandato
+   e recepito nella chat"*): the ONLY feedback used to be a toast, which the reload
+   below erases — so a working restart looked exactly like a dead command. The command
+   and the service's answer are now two rows IN THE TRANSCRIPT, written before the
+   request leaves, so "sent" and "received" are both visible where the operator typed. */
+async function restartService(sid) {
+  // The reply belongs to the chat the command was typed in (`send()` passes it): if the
+  // screen moved meanwhile we still restart (it is global) but never write into a chat
+  // the operator did not type in.
+  const _sid = sid || sessionId;
+  const _here = !!_sid && _sid === sessionId;
+  if (_here) who("user", "/restart");
+  // 2026-11-25 (operator's screenshot: "restart accepted" then "it is still the OLD
+  // process" while journalctl showed the unit started at 04:15:18): the old proof was
+  // "a poll caught a refused connection", and a ~3 s downtime (0.6 s exit + RestartSec)
+  // is invisible to a timer that a phone throttles. `/api/build` now carries the ONE
+  // cheap identity of the answering process — `started_at` (the epoch `/api/health`
+  // counts `uptime_secs` from) — so a value that moved forward IS the restart, and no
+  // timer can miss it.
+  const _bootOf = (b) => (b && typeof b.started_at === "number") ? b.started_at : null;
+  // 2026-11-25: a restart is GLOBAL — it kills every running turn, not only this
+  // page's. `inflight.recover` resumes the interrupted work after boot, but the
+  // operator must SEE that the command interrupts live work instead of finding
+  // out from a transcript that stops mid-answer.
+  let _liveNow = [];
+  try { const _l = await api("GET", "/api/chat/live"); _liveNow = (_l && _l.active) || []; }
+  catch (_) {}
+  if (_here && _liveNow.length) {
+    const _n = _liveNow.length;
+    who("ai", "↻ heads-up: " + _n + " live turn" + (_n === 1 ? "" : "s") +
+      " (" + _liveNow.slice(0, 3).join(", ") + (_n > 3 ? ", …" : "") + ") " +
+      (_n === 1 ? "is" : "are") + " running — this restart interrupts " +
+      (_n === 1 ? "it" : "them") + "; the harness resumes the interrupted work " +
+      "after the service comes back.");
+  }
+  let _boot0 = null;
+  try { _boot0 = _bootOf(await api("GET", "/api/build")); } catch (_) {}
+  let r = {};
+  try {
+    const j = await api("POST", "/api/tools/call",
+      { tool: "harness", run_id: "ui-restart",
+        args: { action: "restart", reason: "operator /restart (webui)" } });
+    r = (j && j.result) || j || {};
+  } catch (e) {
+    if (_here) who("ai", "↻ restart **not delivered** — the request failed: " + e);
+    toast("restart failed: " + e, "err"); return;
+  }
+  if (!r || r.ok === false) {
+    const _why = (r && (r.error || r.reason)) || "unknown";
+    if (_here) who("ai", "↻ restart **refused** by the service: " + _why);
+    toast("restart refused: " + _why, "err"); return;
+  }
+  if (_here) {
+    const _tk = (r.ticket && r.ticket.ts) ? " (ticket at " + new Date(r.ticket.ts * 1000).toLocaleTimeString() + ")" : "";
+    who("ai", "↻ restart **accepted** by the service" + _tk +
+      " — it exits in under a second and comes back in a few. " +
+      "This page reloads by itself as soon as it answers again; " +
+      "if it does not, reload manually and read the restart ticket.");
+  }
+  toast("restart scheduled — this page reloads as soon as the service is back", "ok");
+  // 2026-11-24: this used to call a reconnect helper that does NOT exist in this
+  // file — so `/restart` scheduled the exit and left the page on a dead socket. The
+  // page now waits for the NEW process and reloads, which rebuilds the feed, every
+  // turn channel and the shell in one step. Two signals, either is enough:
+  //   · the start time of the answering process (`boot0` baseline) moved forward —
+  //     deterministic, and valid even when no poll lands inside the downtime;
+  //   · a poll saw the connection refused and then answered again (fallback when the
+  //     baseline could not be read).
+  const _t0 = Date.now();
+  let _down = false;
+  const _reloadNow = () => {
+    // 2026-11-25: the rows above die with this reload, so the ONE fact worth keeping
+    // — "this tab saw a NEW process answer" — rides to the next paint in localStorage.
+    // `_restartArrival()` turns it into a persistent chip; a restart that never
+    // happened cannot write it.
+    try { localStorage.setItem("lr_restart_at", String(Date.now())); } catch (_) {}
+    location.reload();
+  };
+  const _poll = async () => {
+    const _el = Date.now() - _t0;
+    if (_el > 60000) {
+      if (_here) who("ai", "↻ the service did not come back within 60 s — reload this page, then check the restart ticket.");
+      toast("the service did not come back — reload this page", "err"); return;
+    }
+    let h = null, _answered = false;
+    try { h = await api("GET", "/api/build"); _answered = true; }
+    catch (_) { h = null; }
+    const b = _bootOf(h);
+    if (!_answered) { _down = true; }                // no answer: the process is away
+    else if (b == null) {
+      // The service ANSWERED, but not with its identity (an error body, e.g. 401 after a
+      // token rotation). Saying "did not come back" would be false, and claiming a
+      // restart we cannot see would be worse: stop and let the operator reload.
+      if (_here) who("ai", "↻ the service answered, but the page could not read the " +
+        "build identity (" + ((h && (h.error || h.status)) || "no started_at") +
+        ") — reload this page; the restart itself was accepted.");
+      toast("restart unverified — reload this page", "warn");
+      return;
+    }
+    else if (_boot0 != null) {
+      if (b > _boot0 + 1) { _reloadNow(); return; }  // a NEW process: the restart really happened
+    } else if (_down) { _reloadNow(); return; }      // no baseline: the down/up edge is our proof
+    if (_el > 20000) {
+      if (_here) who("ai", "↻ the service answered with the SAME process (started " +
+        new Date(b * 1000).toLocaleTimeString() +
+        ") — nothing restarted; see the restart ticket.");
+      toast("the service is still the old process — see the restart ticket", "warn");
+      try { connectFeed(); } catch (_) {}
+      return;
+    }
+    setTimeout(_poll, 800);
+  };
+  setTimeout(_poll, 800);
+}
+
+/* ---- approvals (v0.2: HITL gate) ----
+   ONE inbox: gated tool actions AND improvement proposals. The backend merges
+   both queues under /api/approvals; improvement ids are prefixed `imp:`. */
+async function loadApprovals() {
+  let out;
+  try { out = await api("GET", "/api/approvals?status=pending"); }
+  catch (e) { return; }   // polled every 4s: a transient failure must not spam unhandled rejections
+  const box = $("approvals"); box.innerHTML = "";
+  const pend = out.approvals || [];
+  _isum("apprCount", pend.length ? (pend.length + " pending") : "none", pend.length ? "warn" : "");
+  _setRailBadge("apprBtn", pend.length);
+  if (!pend.length) { box.innerHTML = ""; return; }   // v633: the header summary says `none`
+  pend.forEach(a => {
+    const d = document.createElement("div"); d.className = "card";
+    const kind = a.kind === "improvement" ? "improvement" : "tool";
+    // v648: the row must say WHAT is being decided. A proposal with an empty
+    // `summary` rendered as a blank card with two buttons — the operator asked
+    // "la lista di approve senza scrivere COSA devo approvare?".
+    const what = String(a.summary || "").trim() ||
+      (a.draft ? "install the drafted skill: " + a.draft : "no description recorded");
+    const extra = [
+      a.reason ? "reason: " + a.reason : "",
+      a.draft && a.summary ? "draft: " + a.draft : ""
+    ].filter(Boolean).join(" · ");
+    // 2026-11-17: an improvement that CHANGES the registry must say what changes.
+    // Before, the row showed a 200-character headline of a whole-list replacement,
+    // so the only way to know what a click would do was to read the proposal file.
+    const dl = a.delta || {};
+    const dlTxt = dl && dl.field
+      ? "change: " + dl.target + "." + dl.field
+        + ((dl.add || []).length ? " · add " + dl.add.join(", ") : "")
+        + ((dl.remove || []).length ? " · remove " + dl.remove.join(", ") : "")
+        + (dl.value !== undefined ? " · value " + JSON.stringify(dl.value) : "")
+      : "";
+    const more = (a.detail && a.detail.length > String(a.summary || "").length)
+      ? '<details style="font-size:11px;color:var(--dim);margin-top:4px"><summary style="cursor:pointer">full text</summary>' +
+        '<div style="white-space:pre-wrap;word-break:break-all;margin-top:4px">' + esc(a.detail) + "</div></details>"
+      : "";
+    d.innerHTML = `<div style="font-size:11px;color:var(--dim)">${esc(kind)} · ${esc(a.tool)} · ${esc(a.id)}</div>
+      <div style="margin:4px 0;white-space:pre-wrap;word-break:break-all">${esc(what)}</div>` +
+      (dlTxt ? `<div style="margin:4px 0;font-size:11px;color:var(--warn,#b26a00);white-space:pre-wrap;word-break:break-all">${esc(dlTxt)}</div>` : "") +
+      (extra ? `<div style="font-size:11px;color:var(--dim);white-space:pre-wrap;word-break:break-all">${esc(extra)}</div>` : "") +
+      more;
+    // 2026-11-21 (operator): a decision belongs to the SESSION that is waiting on it, so
+    // the row NAMES that session and jumps to it ("approvals open … the specific session
+    // where approval is placed"). A tool gate carries `run_id`; a plan/spec document
+    // carries `session`/`session_title` — prefer the explicit session.
+    const _asid = String(a.session || "");
+    if (_asid) {
+      const sBtn = document.createElement("button");
+      sBtn.type = "button"; sBtn.className = "lnk";
+      sBtn.style.cssText = "margin-top:4px;font-size:11px";
+      sBtn.textContent = "→ " + (a.session_title || _asid) + "  (" + _asid + ")";
+      sBtn.title = "open this session — where this approval is waiting";
+      sBtn.onclick = () => { try { selectSession({ id: _asid, title: a.session_title || _asid }); } catch (e) {} };
+      d.appendChild(sBtn);
+    }
+    const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px";
+    // A plan/spec document is decided like a tool gate: approve releases the write
+    // lock, "deny" IS the reject (the file stays on disk). Same inbox, honest verb.
+    const denyLabel = a.kind === "document" ? "reject" : "deny";
+    const implBtn = (a.kind === "document" && a.can_implement)
+      ? `<button class="ghost" style="color:var(--warn,#b26a00)" title="authorise the implementation — opens the write gate">implement</button>`
+      : "";
+    row.innerHTML = `<button class="ghost" style="color:var(--ok)">approve</button>
+                     ${implBtn}
+                     <button class="ghost" style="color:var(--err)">${denyLabel}</button>`;
+    const feedback = document.createElement("div"); feedback.className = "remaining";
+    feedback.setAttribute("role", "status");
+    if (a.can_approve === false) {
+      row.children[0].disabled = true;
+      row.children[0].title = a.blocked_reason || "this request cannot be approved";
+      feedback.textContent = a.blocked_reason || "";
+    }
+    row.children[0].onclick = () => decide(a.id, "approve")
+      .catch(e => { feedback.textContent = String(e); });
+    // With a document the middle button is ▶ implement; the reject/deny is LAST.
+    if (implBtn) {
+      row.children[1].onclick = () => decide(a.id, "implement")
+        .catch(e => { feedback.textContent = String(e); });
+    }
+    row.children[row.children.length - 1].onclick = () => decide(a.id, "deny")
+      .catch(e => { feedback.textContent = String(e); });
+    // 2026-11-16 (operator): right-click on the request offers the same two decisions
+    // plus the id — the gesture never adds an action the card does not already own.
+    d.oncontextmenu = e => {
+      e.preventDefault();
+      const items = [];
+      if (a.can_approve !== false) items.push({ ic: "✓", label: "Approve",
+        act: () => decide(a.id, "approve").catch(err => { feedback.textContent = String(err); }) });
+      items.push({ ic: "✕", label: a.kind === "document" ? "Reject" : "Deny",
+        act: () => decide(a.id, "deny").catch(err => { feedback.textContent = String(err); }) });
+      items.push({ ic: "⧉", label: "Copy the id " + a.id, act: () => _pvCopy(a.id) });
+      _openCtx(e.clientX, e.clientY, kind + " · " + (a.tool || ""), items);
+    };
+    d.appendChild(row); d.appendChild(feedback); box.appendChild(d);
+  });
+}
+async function decide(id, decision) {
+  const r = await api("POST", "/api/approvals/" + id, { decision, by: "webui" });
+  if (r && r.error) throw new Error(r.error);
+  loadApprovals();
+  // A `doc:<sid>` decision is the SAME act as ✓/✕ in the composer bar, so the bar
+  // must follow the inbox (and the reverse already refreshes the inbox).
+  if (String(id).startsWith("doc:") && typeof loadDocBar === "function") loadDocBar();
+  if (typeof loadImprovement === "function") loadImprovement();
+  if (typeof loadHarnessCycle === "function") loadHarnessCycle();
+  _settleProposalCards(true);   // v648: the chat card follows the store, not its own buttons
+}
+/* The single decision inbox lives in the Inspector. Proposals shown in Settings
+   link here instead of carrying a second set of buttons. */
+function showApprovalsInbox() {
+  const sec = document.querySelector('section[data-insp="approvals"]');
+  if (sec && !sec.classList.contains("insp-open")) {
+    const hd = sec.querySelector(".insp-hd");
+    if (hd) hd.click();
+  }
+  const box = $("approvals");
+  if (box) box.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+/* JAG-318: a true delete for the decided part of the approval queue. */
+async function approvalsClear() {
+  if (!await confirmDelete("delete all decided approvals?")) return;
+  try { await api("DELETE", "/api/approvals"); } catch (e) { /* best effort */ }
+  loadApprovals();
+}
+/* JAG-92: inline approve/deny card in the chat, so approvals are actionable
+ * from the PC (not only in the hidden rail panel). */
+function approvalCard(d) {
+  // JAG-127b: publish() renames a payload `id` to `id_id` (the envelope `id` is
+  // the feed sequence), so d.id is a NUMBER, not the approval id — clicking the
+  // old card always failed. Use the real approval id.
+  const aid = d.id_id || d.id;
+  const card = document.createElement("div");
+  card.className = "msg ai";
+  if (typeof aid === "string" && aid) {
+    if (document.querySelector('#log .msg[data-aid="' + aid + '"]')) return;  // v648: one card per approval
+    card.dataset.aid = aid;
+  }
+  const whoEl = document.createElement("div"); whoEl.className = "who"; whoEl.textContent = "LONGRUN · approval";
+  const bub = document.createElement("div"); bub.className = "bubble";
+  const title = document.createElement("div"); title.textContent = "🔐 approval needed — " + (d.tool || "tool");
+  const sum = document.createElement("div"); sum.style.cssText = "white-space:pre-wrap;word-break:break-all;font-size:12px;color:var(--dim);margin:4px 0";
+  sum.textContent = d.summary || "";
+  const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;margin-top:6px";
+  const ok = document.createElement("button"); ok.className = "ghost"; ok.style.color = "var(--ok)"; ok.textContent = "✓ approve";
+  const no = document.createElement("button"); no.className = "ghost"; no.style.color = "var(--err)"; no.textContent = "✕ deny";
+  const feedback = document.createElement("div"); feedback.className = "remaining";
+  feedback.setAttribute("role", "status");
+  // v648: a failed decision used to be an unhandled rejection — the button looked
+  // dead and said nothing ("non posso approvare"). Say the reason instead.
+  const fail = e => { feedback.textContent = String(e && e.message ? e.message : e); };
+  ok.onclick = () => decide(aid, "approve")
+    .then(() => { ok.textContent = "✓ approved"; no.remove(); })
+    .catch(fail);
+  no.onclick = () => decide(aid, "deny")
+    .then(() => { no.textContent = "✕ denied"; ok.remove(); })
+    .catch(fail);
+  row.appendChild(ok); row.appendChild(no);
+  bub.appendChild(title); bub.appendChild(sum); bub.appendChild(row); bub.appendChild(feedback);
+  card.appendChild(whoEl); card.appendChild(bub);
+  _logAppend(card); scroll(); return card;
+}
+/* JAG-127f: at end of turn, if the persistent plan still has open steps, warn
+ * (no auto-continue — the user resumes with the button). */
+function planIncomplete(d) {
+  const card = document.createElement("div");
+  card.className = "msg ai";
+  const bub = document.createElement("div"); bub.className = "bubble planwarn";
+  const items = (d.items || []).map(x => "<li>" + esc(x) + "</li>").join("");
+  const head = document.createElement("div");
+  head.innerHTML = `⚠ <b>Plan not finished</b> — ${d.open}/${d.total} step(s) still open:`;
+  bub.appendChild(head);
+  if (items) { const ul = document.createElement("ul"); ul.innerHTML = items; bub.appendChild(ul); }
+  const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;margin-top:4px";
+  const go = document.createElement("button"); go.className = "ghost"; go.textContent = "▶ continue";
+  go.onclick = () => { go.disabled = true; go.textContent = "▶ resumed"; send("Continue: complete the open steps of the plan."); };
+  row.appendChild(go); bub.appendChild(row);
+  card.appendChild(bub); _logAppend(card); scroll();
+}
+/* JAG-129B: il piano puo' proseguire da solo (round multipli) o fermarsi per
+ * un motivo esplicito; la checklist viene renderizzata annidata (figli sotto
+ * il padre, stile TRAE). */
+function planContinuing(d) {
+  who("ai", `🔁 continuing on my own — ${d.open}/${d.total} steps open (round ${d.round})`);
+}
+/* RH-6 (operator, 2026-11-03): "perché parla di goal reached se non ho mai assegnato
+   goal in chat? dicesse un'altra frase". `goal_reached` is the loop's INTERNAL token
+   for "the task list has nothing left to do" — `keepgoing.decide` returns it in a
+   plain chat too — so it must never name a goal the operator never set. */
+const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no progress",
+                     budget: "⏱ budget exhausted", blocked: "✕ blocked",
+                     user_stop: "⏹ stopped by you", step_budget: "⏱ step budget",
+                     open_todos: "⏸ stopped with open steps",
+                     /* 2026-12-05: the independent verifier read the final message
+                        and found the work unfinished — never shown as "complete". */
+                     incomplete: "⚠ incomplete (verifier)" };
+function stopLabel(reason) {
+  if (reason === "goal_reached" && !goalVisible()) return "✓ work complete";
+  return STOP_LABEL[reason] || reason;
+}
+function taskTree(nodes) {
+  // checklist annidata: i figli (parent) sono indentati sotto il padre (stile TRAE).
+  // Gli orfani (parent inesistente) e i possibili cicli non devono sparire:
+  // vanno parcheggiati alla radice e renderizzati una sola volta.
+  const list = (nodes || []).filter(Boolean);   // JAG-229: guard null entries
+  const ids = new Set(list.map(n => n.id));
+  const byParent = {};
+  list.forEach(n => {
+    const p = (n.parent && ids.has(n.parent)) ? n.parent : "_root";
+    (byParent[p] ||= []).push(n);
+  });
+  // JAG-307: `superseded` is a CLOSED state too — without a mark it fell back to
+  // "☐" and a long-closed step looked still-open.
+  const mark = { todo: "☐", doing: "◐", done: "☑", blocked: "✕", cancelled: "⊘", superseded: "⊘" };
+  // v809: the six states are the whole lifecycle; a row says which one it is in
+  // words, and the hover says what that word MEANS (the operator cannot be
+  // expected to reconstruct it from the glyph).
+  const ST_WHY = { todo: "open, not started", doing: "in progress (one step at a time)",
+                   done: "closed with evidence", blocked: "open, waiting on something",
+                   cancelled: "closed without a reason",
+                   superseded: "abandoned, reason recorded" };
+  const one = (n, depth) => {
+    // JAG-462: `deps` is model-authored data — it MUST be escaped like every sibling
+    // field (id via _attr, label/evidence via esc). It was interpolated raw, so a dep
+    // id containing markup rendered executable HTML inside the Plan list (stored XSS).
+    const deps = (n.deps || []).length ? ` <span class="dep">⤷ ${esc(n.deps.join(", "))}</span>` : "";
+    // 2026-11-01: the row carried THREE counters on the right (📎 evidence, 🔗
+    // sources, ⚠ claims) plus a permanent rewind button — the operator read them as
+    // unexplained "indici". The breakdown lives in the row's own detail now, and the
+    // row keeps ONE chip only when it says something actionable: claims without a
+    // source (a real risk) win; otherwise the evidence count; nothing when empty.
+    const _evN = (n.evidence || []).length;
+    const _refs = (n.evidence || []).reduce((a, e) => a + ((e && e.sources) || []).length, 0);
+    const _claims = (n.evidence || []).filter(e => e && e.claim && !e.superseded).length;
+    const ev = _claims
+      ? ` <span class="ev warn" title="${_claims} of ${_evN} close(s) are CLAIMS with no source reference — click the row for the evidence">\u26a0 ${_claims}</span>`
+      : (_evN ? ` <span class="ev" title="${_evN} evidence item(s), ${_refs} with a source reference — click the row for the evidence">\u2713 ${_evN}</span>` : "");
+
+    // ROW ANATOMY (2026-11-29, current): ONE line — `.tmain` (checkbox + label + deps)
+    // left, `.tmeta` (status · ids · evidence chip · rewind) right. v610 keeps the FULL
+    // store id on the chip (J17 / J17.4 — a stripped id answered "job not found").
+    const ids = `<span class="tids">${_nodeIds(n)}</span>`;
+    // ROUND 2026-11-29: label LEFT (full remaining width), machine signals RIGHT on the
+    // SAME line — status badge, ids, the ⚠ claim count and the rewind control. The old
+    // two-line stack (meta above, label below, ⚠ on a third line) cost ~68px per todo.
+    const meta = `<span class="st ${n.status}" title="${_attr(ST_WHY[n.status] || "")}">${n.status}</span>${ids}${ev}` +
+      `<button class="task-rw" data-rw="${_attr(n.id)}" title="rewind to just before this todo — undo it and everything done after" aria-label="rewind to before this todo">⏮</button>`;
+    const body = `<span class="tlabel">${mark[n.status] || "☐"} ${esc(n.label)}</span>${deps}`;
+    return `<div class="task" data-id="${_attr(n.id)}" style="margin-left:${depth * 14}px">` +
+      `<span class="tmain">${body}</span><span class="tmeta">${meta}</span></div>`;
+  };
+  const seen = new Set();
+  const walk = (p, depth) => (byParent[p] || []).map(n => {
+    if (seen.has(n.id)) return "";
+    seen.add(n.id);
+    return one(n, depth) + walk(n.id, depth + 1);
+  }).join("");
+  let html = walk("_root", 0);
+  list.forEach(n => {
+    if (!seen.has(n.id)) { seen.add(n.id); html += one(n, 0); }
+  });
+  return html;
+}
+async function decideImproveProposal(id, decision) {
+  const r = await api("POST", "/api/improve", { id, decision });
+  if (!r || !r.ok) throw new Error((r && r.error) || "proposal decision failed");
+  return r;
+}
+
+/* v648: a proposal card must answer two questions by itself — WHAT is being
+   decided, and is it still decidable. It used to print only
+   "improvement proposal · skill", invent two live-looking buttons for a proposal
+   that had already been denied, and swallow the failure: the operator answered
+   "la lista di approve senza scrivere COSA devo approvare? e inoltre non posso
+   approvare". The store (GET /api/improve) is the truth, so the card asks it. */
+let _impCache = { t: 0, by: {} };
+async function _impStatus(pid, force) {
+  if (force || Date.now() - _impCache.t > 3000) {
+    const by = {};
+    try {
+      const r = await api("GET", "/api/improve");
+      (r.proposals || []).forEach(p => { if (p && p.id) by[p.id] = p; });
+    } catch (e) { /* transient: keep the previous snapshot, retry next call */ }
+    _impCache = { t: Date.now(), by };
+  }
+  return _impCache.by[pid] || null;
+}
+/* v648: a decision taken somewhere else (the RH inbox, another tab) must settle
+   the chat card too — the card is a VIEW of the store, never a second copy of its
+   state. Without this the transcript kept live-looking buttons on a proposal that
+   had already been denied. */
+async function _settleProposalCards(force) {
+  for (const c of [...document.querySelectorAll("#log .msg[data-pid]")]) {
+    const pid = c.dataset.pid;
+    if (!pid || c.dataset.settled === "1") continue;
+    const p = await _impStatus(pid, force);
+    const fb = c.querySelector(".remaining");
+    if (p && p.status === "pending") continue;
+    c.querySelectorAll("button").forEach(b => b.remove());
+    if (fb) fb.textContent = p ? ("already " + p.status) : "no longer in the store — nothing to decide";
+    c.dataset.settled = "1";
+  }
+}
+function improveCard(d) {
+  const pid = d.id_id || d.id;
+  const card = document.createElement("div");
+  card.className = "msg ai";
+  if (typeof pid === "string" && pid) {
+    if (document.querySelector('#log .msg[data-pid="' + pid + '"]')) return;  // one card per proposal
+    card.dataset.pid = pid;
+  }
+  const bub = document.createElement("div"); bub.className = "bubble planwarn";
+  const head = document.createElement("div");
+  head.textContent = "💡 improvement proposal · " + (d.scope || "?") +
+    (d.origin ? " · " + d.origin : "");
+  const body = document.createElement("div");
+  body.style.cssText = "white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--dim);margin:4px 0";
+  const what = String(d.content || "").trim();
+  const draft = String(d.target_path || d.path || "").trim();
+  body.textContent = what + (draft ? (what ? "\n" : "") + "draft: " + draft : "");
+  if (!what && !draft) body.textContent = "this event carries no description — nothing to review";
+  const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;margin-top:4px";
+  const feedback = document.createElement("div"); feedback.className = "remaining";
+  feedback.setAttribute("role", "status");
+  bub.appendChild(head); bub.appendChild(body);
+  if (typeof pid !== "string" || !pid) {
+    const go = document.createElement("button"); go.className = "ghost";
+    go.textContent = "→ decide in Inspector ▸ Approvals";
+    go.onclick = () => showApprovalsInbox();
+    row.appendChild(go);
+    feedback.textContent = "this notification is not a stored proposal — nothing to approve here";
+  } else {
+    const ok = document.createElement("button"); ok.className = "ghost"; ok.style.color = "var(--ok)"; ok.textContent = "✓ accept";
+    const no = document.createElement("button"); no.className = "ghost"; no.style.color = "var(--err)"; no.textContent = "✕ reject";
+    const settle = (p) => {
+      // the store decides what is still open — not the buttons we drew
+      if (!p) { ok.remove(); no.remove(); feedback.textContent = "no longer in the store — nothing to decide"; return; }
+      if (p.status !== "pending") { ok.remove(); no.remove(); feedback.textContent = "already " + p.status; }
+    };
+    const choose = async decision => {
+      ok.disabled = true; no.disabled = true;
+      try {
+        const r = await decideImproveProposal(pid, decision);
+        _impCache.t = 0;
+        if (decision === "approve") {
+          ok.textContent = "✓ accepted";
+          feedback.textContent = r && r.installed_to ? "installed at " + r.installed_to : "approved";
+          no.remove();
+        } else { no.textContent = "✕ rejected"; feedback.textContent = "rejected"; ok.remove(); }
+        card.dataset.settled = "1";
+        loadApprovals();
+        _settleProposalCards(true);
+      } catch (e) {
+        feedback.textContent = String(e && e.message ? e.message : e);
+        ok.disabled = false; no.disabled = false;
+      }
+    };
+    ok.onclick = () => choose("approve");
+    no.onclick = () => choose("deny");
+    row.appendChild(ok); row.appendChild(no);
+    if (what || draft) _impStatus(pid).then(settle);
+    else { ok.disabled = true; no.disabled = true; }
+  }
+  bub.appendChild(row); bub.appendChild(feedback);
+  card.appendChild(bub); _logAppend(card); scroll();
+}
+
+/* JAG-447: the Improvement panel. PERSISTENT (loads from GET /api/improvement),
+   so a reload no longer hides pending proposals the way the live-only SSE card
+   did. It shows, per proposal: the scope + provenance `origin`, the content, and
+   the DIFF that approving would write to the rules file — plus the audit-ledger
+   changelog (what the harness wrote on its own) and the memory provenance split
+   (auto-generated vs. user-authored). */
+/* JAG-450/451: helpers for the Improvement panel — clickable file links + day groups. */
+let _impRoot = "";   // absolute DATA HOME from /api/improvement (resolves data/... links)
+function _impAbs(p) {
+  const path = String(p || "");
+  if (!path) return "";
+  if (path.charAt(0) === "/") return path;                 // already absolute
+  const base = String(_impRoot || "").replace(/\/+$/, "");
+  return base ? (base + "/" + path) : path;
+}
+function _impFileLink(p) {
+  const path = String(p || "");
+  if (!path) return "";
+  return '<a href="#" class="impfile" data-p="' + _attr(_impAbs(path)) + '">' + esc(path) + '</a>';
+}
+function _impBindLinks(root) {
+  (root || document).querySelectorAll("a.impfile").forEach(a => {
+    a.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openInEditor(a.dataset.p); };
+  });
+}
+function _impDay(ts) {
+  try { return new Date((ts || 0) * 1000).toISOString().slice(0, 10); } catch (e) { return "?"; }
+}
+function _impByDay(items) {
+  // [{day, items}] newest day first, items newest first
+  const m = {};
+  (items || []).forEach(it => { const d = _impDay(it.ts); (m[d] = m[d] || []).push(it); });
+  return Object.keys(m).sort().reverse().map(day => ({ day, items: m[day] }));
+}
+function _impSection(title, count, open) {
+  const det = document.createElement("details"); det.className = "imp-card";
+  if (open) det.open = true;
+  det.innerHTML = '<summary class="imp-s">' + esc(title) + ' <span class="remaining">(' + count + ')</span></summary>';
+  return det;
+}
+/* JAG-511: the review is a SYNCHRONOUS LLM pass (one call per batch, up to 180 s
+   each), so with a bare fetch the panel looked frozen: no spinner, no clock, no
+   way to tell "working" from "dead", and a second click fired a second pass. The
+   button is now disabled for the duration and the status line carries a live
+   elapsed clock plus the batch count, so progress is visible. */
+async function runImprovementReview() {
+  const msg = $("impReviewMsg");
+  const btn = $("impReviewRun");
+  if (btn && btn.disabled) return;                 // one pass at a time
+  const n = parseInt(($("impReviewLimit") || {}).value || "24", 10) || 24;
+  const started = Date.now();
+  let tick = null;
+  const paint = extra => {
+    if (!msg) return;
+    const s = Math.round((Date.now() - started) / 1000);
+    msg.innerHTML = "⏳ <b>LLM audit running</b> · " + s + "s elapsed" +
+      (extra ? " · " + esc(extra) : "") +
+      ' · <span class="remaining">one model call per batch of 6 — this can take a few minutes</span>';
+  };
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ auditing…"; }
+  paint("up to " + n + " artifacts");
+  tick = setInterval(() => paint("up to " + n + " artifacts"), 1000);
+  try {
+    const r = await api("POST", "/api/improvement/review", { limit: n });
+    clearInterval(tick); tick = null;
+    if (!r || !r.ok) {
+      if (msg) {
+        msg.innerHTML = '✕ <b>review failed</b> — ' + esc((r && r.error) || "no response") +
+          (r && r.items && r.items.length ? " (audited " + r.items.length + " before failing)" : "");
+      }
+      if (typeof toast === "function") toast("backlog review failed", "err");
+      return;
+    }
+    const items = r.items || [];
+    const counts = r.counts || {};
+    const byVerdict = Object.keys(counts).filter(k => counts[k])
+      .map(k => k + " " + counts[k]).join(" · ");
+    if (msg) {
+      msg.innerHTML = "✓ <b>done</b> — " + items.length + " artifacts audited in " +
+        Math.round((Date.now() - started) / 1000) + "s" +
+        (r.model ? " with <code>" + esc(r.model) + "</code>" : " (no model reported)") +
+        (byVerdict ? " · " + esc(byVerdict) : "") +
+        (r.unrated ? " · " + r.unrated + " unrated" : "");
+    }
+    if (typeof toast === "function") toast("backlog review complete", "ok");
+    loadImprovement();
+  } catch (e) {
+    if (msg) msg.innerHTML = "✕ <b>review failed</b> — " + esc(String(e));
+  } finally {
+    if (tick) clearInterval(tick);
+    if (btn) { btn.disabled = false; btn.textContent = "🧠 review with LLM"; }
+  }
+}
+/* v651: delete the DECIDED proposals. Pending ones survive, and the ledger keeps
+   the audit trail, so this is history cleanup, not data loss. */
+async function clearDecidedProposals() {
+  if (!await confirmDelete("delete the decided proposals? pending ones are kept, and the ledger keeps the audit trail")) return;
+  try {
+    const r = await api("DELETE", "/api/improvement");
+    if (r && r.error) throw new Error(r.error);
+    toast("proposals: removed " + ((r && r.removed) || 0) + " decided");
+  } catch (e) { toast("clear failed: " + e); }
+  loadImprovement();
+  loadApprovals();
+}
+/* H2-7: the recursive harness cycle. Everything here comes from GET
+   /api/harness/cycle — the enabled switch, the per-domain library counts and the
+   last report. A dry run records ONE session and lists the library hits it would
+   read: no model, no probe, no spend. */
+async function loadHarnessCycle() {
+  const st = $("hcState");
+  if (!st) return;
+  let d;
+  try { d = await api("GET", "/api/harness/cycle"); }
+  catch (e) { st.textContent = "error: " + e; return; }
+  const isolation = d.isolation || {};
+  const ready = d.enabled && isolation.available === true;
+  st.textContent = ready ? "· ready" : "· unavailable";
+  const sum = $("hcSummary");
+  const cfg = d.config || {};
+  // A value the backend did not send is never rendered as "undefined".
+  const opt = (label, value, suffix) =>
+    (value === undefined || value === null || value === "")
+      ? "" : " · " + label + esc(String(value)) + (suffix || "");
+  if (sum) sum.innerHTML = "production probe <b>" + (ready ? "ready" : "unavailable") + "</b>" +
+    " · " + esc(String(isolation.reason || (ready ? "isolation verified" : "isolation unverified"))) +
+    " · dry run available (no model or probe)" +
+    " · enable flag " + (d.enabled ? "on" : "off") +
+    " · max candidates " + esc(String(cfg.max_candidates)) +
+    opt("repeats ", cfg.repeats) +
+    " · workspace copy ≤ " + esc(String(cfg.copy_max_mb)) + " MB";
+  // Round 171: the ETCSLV self-rating (the survey *Agent Harness for LLM Agents*),
+  // read from the backend so a hand-written coverage grid cannot drift. One line;
+  // a failure here never breaks the cycle card above.
+  try {
+    const cov = await api("GET", "/api/harness/coverage");
+    if (sum && cov && cov.components) {
+      sum.innerHTML += " · ETCSLV " +
+        cov.components.map(c => esc(c.id) + " " + esc(c.rating)).join(" · ");
+    }
+  } catch (e) { /* optional line: the cycle state above already rendered */ }
+  const lib = $("hcLib");
+  if (lib) {
+    const dom = ((d.library || {}).domains) || {};
+    const keys = Object.keys(dom);
+    const n = (d.library || {}).entries || 0;
+    lib.innerHTML = "library: <b>" + esc(String(n)) + "</b> " + (n === 1 ? "entry" : "entries") +
+      (keys.length ? " · " + keys.map(k => esc(k) + " (" + esc(String(dom[k])) + ")").join(" · ") : " · empty");
+    // v861: does each gate earn its tokens? Measured, not assumed — one
+    // `harness.gates` event per gated turn, aggregated over `days`. `observation`
+    // and `system` are not interventions (one is a tool result, one the prompt).
+    const g = d.gates || {};
+    const gk = (g.kinds || []).filter(k => k.kind !== "observation" && k.kind !== "system");
+    if (gk.length) {
+      lib.innerHTML += " · gates " + esc(String(g.days)) + "d: " + gk.map(k =>
+        esc(k.kind) + " " + esc(String(k.fired)) + "×" +
+        (k.fired ? " (" + Math.round(100 * k.changed / k.fired) + "% → work)" : "")
+      ).join(" · ");
+    }
+  }
+  const last = $("hcLast");
+  if (last) {
+    const r = d.last;
+    last.innerHTML = r
+      ? ("last cycle: <b>" + esc(String(r.status)) + "</b> · session " + esc(String(r.session || "?")) +
+         " · " + esc(String(((r.base || {}).steps) || 0)) + " steps, " +
+         esc(String(((r.base || {}).failures) || 0)) + " failed" +
+         (r.decision ? " · " + esc(String(r.decision)) : "") +
+         (r.reference && r.reference.digest
+           ? " · snapshot " + esc(String(r.reference.digest).slice(0, 12)) : "") +
+         (r.proposal && r.proposal.ok
+           ? " · pending proposal " + esc(String(r.proposal.id)) : "") +
+         (r.reason ? " · " + esc(String(r.reason)) : ""))
+      : "no cycle has run yet";
+  }
+}
+async function runHarnessDryRun() {
+  const box = $("hcSession");
+  const sid = box ? String(box.value || "").trim() : "";
+  if (!sid) { const l = $("hcLast"); if (l) l.textContent = "paste a session id first"; return; }
+  let r = null;
+  try { r = await api("POST", "/api/harness/cycle", { session: sid, dry_run: true }); }
+  catch (e) { const l = $("hcLast"); if (l) l.textContent = "error: " + e; return; }
+  // A refusal (unknown session, no tool steps, disabled probe) writes NOTHING.
+  // Re-rendering the previous report here made a failed attempt look like a
+  // fresh success — say what happened and keep the old report labelled as old.
+  if (!r || r.status === "refused" || r.status === "failed") {
+    const l = $("hcLast");
+    if (l) l.textContent = "not recorded · " + ((r && r.status) || "no answer") +
+      ((r && r.reason) ? ": " + r.reason : "");
+    return;
+  }
+  loadHarnessCycle();
+}
+/* H2R: the matched-run evidence a harness proposal was admitted on, as one line.
+   Pure, so the card and its test read the same fields the approval gate reads. */
+function harnessEvidenceText(x) {
+  if (!x) return "";
+  const rs = x.runs || [];
+  return "harness evidence · " + (x.verified === true ? "verified" : "unverified") +
+    " · repeats " + String(x.repeats || 1) +
+    (x.snapshot_digest ? " · package " + String(x.snapshot_digest).slice(0, 12) : "") +
+    (x.variant_digest ? " · variant " + String(x.variant_digest).slice(0, 12) : "") +
+    (x.contrast ? " · " + String(x.contrast) : "") +
+    (rs.length
+      ? " · " + rs.map(r => String(r.role || "?") + " " + String(r.run_id || "?") +
+          (r.cleanup_verified === true ? "" : " (unverified cleanup)")).join(" + ")
+      : "");
+}
+/* v715: move ONE mined draft. `verify` runs the sandbox check, `promote` asks the
+   server to install it — that call is approval-gated, so the answer can be
+   "pending": say so instead of pretending the skill exists. Nothing here writes
+   the panel's claims by hand: every line is the tool's own answer. */
+async function draftAct(path, action, slot) {
+  const p = String(path || "");
+  if (!p) { if (slot) slot.textContent = "this draft has no folder"; return; }
+  if (slot) slot.textContent = action + "…";
+  let j = null;
+  try {
+    j = await api("POST", "/api/tools/call", {tool: "improve", run_id: "ui-draft",
+      args: {action: action, scope: "mine", path: p}});
+  } catch (e) { if (slot) slot.textContent = "error: " + e; return; }
+  const res = (j && j.result) || {};
+  const st = String((j && j.status) || "");
+  if (action === "verify") {
+    const v = res.verify || {};
+    const why = String(v.output || res.error || (j && j.reason) || "").trim();
+    if (slot) slot.textContent = v.green ? ("✓ green · " + why.slice(0, 70))
+      : ("✕ " + (why || "not verified").slice(0, 110));
+    return;
+  }
+  if (action === "abstract") {
+    // EV-22: the record is on the server; state the verdict here and let the
+    // reload render the goal. `compact:false` means "do not forge this".
+    if (slot) slot.textContent = res.ok
+      ? (res.compact
+        ? ("capability · " + String(res.name || "") + " — " + String(res.goal || "").slice(0, 80))
+        : ("not a capability · " + String(res.why || "the model saw no capability").slice(0, 90)))
+      : ("abstraction failed · " + String(res.error || (j && j.reason) || st || "").slice(0, 110));
+    return;
+  }
+  if (action === "forge") {
+    // `matrix_tool`, not `tool`: the dispatch envelope owns `tool` (the executed
+    // tool's canonical name) and overwrites it.
+    if (slot) slot.textContent = res.ok
+      ? ("matrix tool · " + String(res.matrix_tool || "") + " · tested + verified")
+      : (st === "pending"
+        ? "approval raised · decide it in Inspector ▸ Approvals"
+        : ("refused · " + String(res.error || (j && j.reason) || st || "").slice(0, 110)));
+    return;
+  }
+  if (slot) {
+    slot.textContent = res.ok ? ("installed · " + String(res.installed_to || res.rel || res.path || ""))
+      : (st === "pending"
+        ? "approval raised · decide it in Inspector ▸ Approvals"
+        : ("refused · " + String(res.error || (j && j.reason) || st || "").slice(0, 110)));
+  }
+}
+async function loadImprovement() {
+  const props = $("impProps"), ledgerBox = $("impLedger"), mem = $("impMemory"), recs = $("impRecords");
+  if (!props) return;
+  let d;
+  try { d = await api("GET", "/api/improvement"); }
+  catch (e) { if (mem) mem.textContent = "error: " + e; return; }
+  _impRoot = d.root || "";   // JAG-534: data-home-relative file links resolve against this
+  const pend = (d.proposals || []).filter(p => p.status === "pending" && !p.stale);
+  // Round 74: a pending proposal whose delta the registry refuses cannot be
+  // approved (the inbox blocks it) — it is history, not pending work. Listed
+  // apart, collapsed, with the reason, so "pending" never claims an impossible act.
+  const staleProps = (d.proposals || []).filter(p => p.status === "pending" && p.stale);
+  const cnt = $("impCount"); if (cnt) cnt.textContent = pend.length ? ("· " + pend.length + " pending") : "";
+  const pc = $("impPropCount");
+  if (pc) pc.textContent = "(" + pend.length +
+    (d.proposals_total > (d.proposals || []).length
+      ? " of " + d.proposals_total + " · deduped" : "") + ")";
+  const rc = $("impRecCount"); if (rc) rc.textContent = "(" + ((d.records || []).length) + ")";
+  const lc = $("impLedCount");
+  if (lc) lc.textContent = "(" + (d.ledger_total || (d.ledger || []).length) + ")";
+  // ---- methodology + thresholds (so the operator sees HOW it works) ----
+  const how = $("impHow");
+  if (how) {
+    const c = d.config || {};
+    const kinds = (c.auto_kinds || []).join(", ") || "—";
+    how.innerHTML =
+      '<ol style="margin:4px 0 6px 18px;padding:0;font-size:12px;line-height:1.5">' +
+      '<li><b>Importance gate</b> (harness-computed, never the model): tools + errors + user corrections + long turns score a turn. Below <b>' +
+        esc(String(c.importance_threshold)) + '</b> → only an audit entry, no lesson.</li>' +
+      '<li><b>Reflection</b> — a significant turn distills ONE reusable lesson into memory (<code>agent.note</code>, origin=reflect).</li>' +
+      '<li><b>Mining</b> — a high-signal turn (error/correction + real tool use) mines repeated tool sequences into a skill PROPOSAL.</li>' +
+      '<li><b>Proposals</b> — the agent only PROPOSES rule/skill changes; YOU approve (rules) or they stay pending. Memory is written freely.</li>' +
+      '<li><b>Audit ledger</b> — every artifact is appended (bounded to ' + esc(String(c.ledger_max)) + '). Auto kinds: <code>' + esc(kinds) + '</code>.</li>' +
+      '</ol>' +
+      '<div class="remaining">origins: ' + esc((c.origins || []).join(" · ")) + '</div>' +
+      (d.matrix && d.matrix.ok ? (
+        '<div class="remaining" style="margin-top:4px"><b>Matrix zone</b>: ' +
+        ((d.matrix.tools || []).length) + ' dynamic tool(s) · ' +
+        Object.keys(d.matrix.active_hooks || {}).length + '/' + ((d.matrix.subpackages || []).length || 13) + ' subpackage hook(s) · ' +
+        ((d.matrix.skills || []).length) + ' skill(s) · ' +
+        ((d.matrix.git_commits || []).length) + ' recent commit(s) · ' +
+        'WebUI: ' + (d.matrix.webui_shadow_active ? 'shadow (src/Matrix/webui)' : (d.matrix.webui_plugins_active ? 'Nucleous + plugins.js' : 'Nucleous')) +
+        '</div>'
+      ) : '');
+  }
+  // ---- JAG-491: the last LLM backlog review (verdict per artifact) ----
+  const revBox = $("impReview"), revMsg = $("impReviewMsg"), revCnt = $("impRevCount");
+  if (revBox) {
+    const rv = d.review || null;
+    if (revCnt) revCnt.textContent = rv ? ("· " + ((rv.items || []).length) + " audited") : "";
+    if (revMsg && !revMsg.textContent) revMsg.textContent = "";
+    if (!rv) revBox.innerHTML = '<div class="remaining">no review yet — run one above</div>';
+    else {
+      const counts = rv.counts || {};
+      const chips = Object.keys(counts).filter(k => counts[k])
+        .map(k => "<b>" + esc(k) + "</b> " + counts[k]).join(" · ") || "no verdicts";
+      const body = (rv.items || []).map(it => {
+        const col = it.verdict === "implemented" ? "var(--ok)"
+          : (it.verdict === "update" ? "var(--warn)"
+          : ((it.verdict === "obsolete" || it.verdict === "conflict") ? "var(--err)" : "var(--dim)"));
+        return '<div class="imp-row" style="margin:5px 0"><details><summary>' +
+          '<span style="color:' + col + ';font-weight:600">' + esc(it.verdict || "?") + '</span> ' +
+          '<span class="remaining">' + esc(it.kind || "") + " · " + esc(it.scope || "") +
+          " · conf " + esc(String(it.confidence || 0)) + '</span> ' +
+          esc(String(it.text || "").slice(0, 140)) + "</summary>" +
+          (it.why ? '<div class="remaining" style="margin:4px 0 0 8px">why: ' + esc(it.why) + "</div>" : "") +
+          (it.rewritten ? '<div class="imp-body" style="margin:4px 0 0 8px">rewrite: ' + esc(it.rewritten) + "</div>" : "") +
+          ((it.evidence || []).length ? '<div class="remaining" style="margin:4px 0 0 8px">evidence: ' +
+            it.evidence.map(e => esc(String(e.path || "") + ":" + String(e.line || ""))).join(" · ") +
+            "</div>" : "") + "</details></div>";
+      }).join("");
+      revBox.innerHTML = '<div class="remaining">' + esc(String(rv.model || "?")) + " · " +
+        new Date((rv.ts || 0) * 1000).toLocaleString() + '</div>' +
+        '<div class="remaining" style="margin:4px 0">' + chips +
+        (rv.unrated ? " · <b>unrated</b> " + rv.unrated : "") + "</div>" + body;
+    }
+  }
+  // ---- files the loop reads & writes (clickable, on top) ----
+  // v651: the same file used to arrive in TWO forms — `data/memory/agent_notes.md`
+  // from the fixed list and `/home/<user>/.longrun/data/memory/agent_notes.md`
+  // from a ledger write — so the panel listed one file twice (operator: "che è sto
+  // schifo? file duplicati?"). One object, one row: every path is normalised
+  // against the data home BEFORE it becomes a key.
+  const _fkey = p => {
+    const s = String(p || "").trim();
+    const root = String(_impRoot || "").replace(/\/+$/, "");
+    return (root && s.startsWith(root + "/")) ? s.slice(root.length + 1) : s.replace(/^\.\//, "");
+  };
+  const _fmap = new Map();
+  const _fadd = (p, kind) => {
+    const k = _fkey(p);
+    if (!k) return;
+    if (!_fmap.has(k) || (!_fmap.get(k) && kind)) _fmap.set(k, kind || "");
+  };
+  ((d.files || []).length
+    ? d.files
+    : [{ path: "data/improvement/ledger.jsonl" }, { path: "data/memory/agent_notes.md" },
+       { path: "data/memory/user_memories.md" }, { path: "data/proposals" }]
+  ).forEach(f => _fadd(f.path || f, f.kind || ""));
+  (d.records || []).forEach(r => _fadd(r.path, "memory"));
+  (d.proposals || []).forEach(p => _fadd((p.preview || {}).path || p.target_path, "proposal"));
+  (d.ledger || []).forEach(e => (e.wrote || []).forEach(w => _fadd(w.path, w.kind || "written")));
+  const fbox = $("impFiles");
+  if (fbox) {
+    const arr = [..._fmap.keys()].sort();
+    fbox.innerHTML = arr.map(f =>
+      '<a href="#" class="impfile" data-p="' + _attr(_impAbs(f)) + '" title="' +
+        _attr((_fmap.get(f) ? _fmap.get(f) + " — " : "") + "open in editor") + '">' + esc(f) + "</a>").join("") +
+      '<div class="remaining u-mt6">Click a file to open it in the editor · retention: audit ledger keeps the last <b>' +
+      esc(String((d.config || {}).ledger_max || 500)) + '</b> entries · lessons are append-only (never pruned).</div>';
+  }
+  if (mem) {
+    const m = d.memory || {};
+    // v641: one line. The per-kind ledger repeated what the Memory panel counts.
+    mem.innerHTML = "memory · auto <b>" + (m.auto || 0) + "</b> · user <b>" + (m.user || 0) +
+      "</b> · total <b>" + (m.total || 0) + "</b>";
+  }
+  // ---- proposals (collapsible, with diff + file path) ----
+  props.innerHTML = pend.length ? "" : ('<div class="remaining">no pending proposals' +
+    (staleProps.length ? " — " + staleProps.length + " no longer apply" : "") + "</div>");
+  pend.forEach(p => {
+    const prev = p.preview || {};
+    const det = document.createElement("details"); det.className = "imp-card";
+    const sum = '<b>' + esc(p.scope || "") + '</b> <span class="remaining">· ' + esc(p.origin || "agent") + '</span>' +
+      (prev.applies ? (' <span class="remaining">· file <code>' + esc(prev.path || p.target_path || "") + '</code></span>') : "");
+    det.innerHTML = '<summary class="imp-s">' + sum + '</summary>' +
+      '<div class="imp-body">' + esc(p.content || "") + "</div>" +
+      (prev.applies
+        ? '<pre class="imp-diff">' + esc(prev.diff || "") + "</pre>"
+        : '<div class="remaining">' + esc(prev.note || "") + "</div>");
+    const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;margin-top:6px";
+    const go = document.createElement("button"); go.className = "ghost"; go.textContent = "→ decide in Inspector ▸ Approvals";
+    go.onclick = (e) => { e.preventDefault(); e.stopPropagation(); showApprovalsInbox(); };
+    row.appendChild(go); det.appendChild(row);
+    if (p.scope === "skill") {
+      // v645: approving a skill now verifies and installs it, so there is no
+      // "not implemented" excuse to print (that note made a dead end look normal).
+      const note = document.createElement("div"); note.className = "remaining";
+      note.textContent = (p.artifacts && p.artifacts.length)
+        ? "approve installs the " + p.artifacts.length + " verified SKILL.md the matched run tested (" +
+          p.artifacts.map(a => String(a.target || a.name || "")).join(", ") + ")"
+        : (p.target_path
+          ? "approve verifies the draft in the sandbox and installs it under skills/"
+          : "no draft folder to install — deny it in the approval inbox to clear it");
+      det.appendChild(note);
+    }
+    if (p.scope === "matrix") {
+      // The bridge: a learned Matrix bundle is applied by core.matrix ONLY on
+      // approval, then hot-loaded. Nucleous is a separate, dedicated act.
+      const note = document.createElement("div"); note.className = "remaining";
+      note.textContent = p.artifacts
+        ? "approve writes " + p.artifacts.length + " verified artifact(s) inside Matrix and hot-loads them (nothing enters Nucleous)"
+        : "no artifact bundle — deny it in the approval inbox to clear it";
+      det.appendChild(note);
+    }
+    if (p.experiment) {
+      // H2R: a harness proposal is approvable only because of these runs, so the
+      // card shows the same evidence the approval gate reads (never a summary).
+      const note = document.createElement("div"); note.className = "remaining";
+      note.textContent = harnessEvidenceText(p.experiment);
+      det.appendChild(note);
+    }
+    props.appendChild(det);
+  });
+  if (staleProps.length) {
+    const sdet = document.createElement("details"); sdet.className = "imp-card";
+    sdet.innerHTML = '<summary class="remaining" style="cursor:pointer">' + staleProps.length +
+      " pending proposal(s) no longer apply</summary>";
+    staleProps.forEach(p => {
+      const row = document.createElement("div"); row.className = "imp-row";
+      row.innerHTML = "<b>" + esc(p.scope || "") + '</b> <span class="remaining">· ' +
+        esc(p.stale || "") + "</span>";
+      sdet.appendChild(row);
+    });
+    props.appendChild(sdet);
+  }
+  // ---- machine-mined skill drafts (MATERIAL, not proposals) ----
+  // v710: self-evolve mined 20 drafts into `<DATA>/proposals/skills/` while this
+  // panel said "0 pending · 0 self-generated": a draft is neither a proposal nor
+  // an installed skill, so nothing displayed it. Show the real folders, label
+  // them as material, and report the ones that could not be read.
+  const draftsBox = $("impDrafts"), draftCnt = $("impDraftCount");
+  const drafts = d.drafts || [];
+  if (draftCnt) draftCnt.textContent = "(" + (d.drafts_total || drafts.length) + ")";
+  if (draftsBox) {
+    draftsBox.innerHTML = "";
+    if (!drafts.length) {
+      draftsBox.innerHTML = '<div class="remaining">no mined draft — mining needs a high-signal turn (error or correction + real tool use)</div>';
+    } else {
+      const det = document.createElement("details"); det.className = "imp-card";
+      det.innerHTML = '<summary class="remaining" style="cursor:pointer">show the ' +
+        drafts.length + " newest</summary>";
+      const box = document.createElement("div"); box.className = "imp-ledger";
+      drafts.forEach(x => {
+        const row = document.createElement("div"); row.className = "imp-row";
+        const proof = x.verified === true ? "verified"
+          : (x.verified === false ? "verify failed" : "unverified");
+        const ab = x.abstract || {};
+        const notCap = ab.compact === false;
+        row.innerHTML = '<b>' + esc(x.name || "") + '</b> <span class="remaining">' +
+          esc(x.status || "proposed") + " · support ×" + esc(String(x.support || 0)) +
+          " · " + esc(String(x.steps || 0)) + " steps · " + esc(proof) +
+          (x.green_streak ? " · green ×" + esc(String(x.green_streak)) : "") +
+          // EV-22: the abstraction step's record — the goal names what the
+          // sequence IS, and a refusal says why it must not become code.
+          (ab.goal ? " · <i>" + esc(String(ab.goal)) + "</i>" : "") +
+          (notCap ? " · <span class=\"sk-badge\">not a capability</span>" : "") +
+          // EV-16: a forged draft IS a live Matrix tool (the server checks the
+          // module, not a recorded flag), so the row states it and offers no forge.
+          (x.matrix_tool ? " · <span class=\"sk-badge sk-matrix\">matrix tool · " +
+            esc(String(x.matrix_tool)) + "</span>" : "") +
+          "</span>";
+        // v715: a draft is material until someone MOVES it. Both actions are the
+        // real tool calls the agent uses; promote is approval-gated on the server,
+        // so this row never claims an install that did not happen.
+        const acts = document.createElement("div");
+        acts.className = "u-df u-g6 u-aic u-mt6";
+        const slot = document.createElement("span"); slot.className = "remaining";
+        const mk = (label, action, title) => {
+          const b = document.createElement("button");
+          b.className = "ghost"; b.textContent = label; b.title = title;
+          b.onclick = (e) => { e.preventDefault(); e.stopPropagation();
+                               draftAct(x.path, action, slot); };
+          return b;
+        };
+        acts.appendChild(mk("verify", "verify", "run the draft's sandbox check now (real tool call)"));
+        acts.appendChild(mk("promote", "promote", "install this verified draft under skills/created — approval-gated"));
+        // EV-22: the naming step, as a real tool call — ask the model what
+        // capability this sequence is; the verdict is recorded on the draft and
+        // is what a forge then uses as the tool's name.
+        acts.appendChild(mk("name", "abstract", "ask the model what capability this sequence IS (one call, recorded on the draft)"));
+        // v719: the mining lane's executive arm — the same tool call the agent
+        // uses, which writes a REAL Matrix tool and keeps it only if its own test
+        // and contract gate pass. Approval-gated like promote.
+        // EV-16: not offered when the module is already live (the server would
+        // refuse it as a clobber) — a dead button is a lie about the state.
+        // EV-22: and not offered when the abstraction said it is not a capability.
+        if (!x.matrix_tool && !notCap) {
+          acts.appendChild(mk("forge", "forge", "turn this sequence into a tested Matrix tool (approval-gated)"));
+        }
+        acts.appendChild(slot);
+        row.appendChild(acts);
+        box.appendChild(row);
+      });
+      det.appendChild(box); draftsBox.appendChild(det);
+    }
+    if (d.drafts_unreadable) {
+      draftsBox.insertAdjacentHTML("afterbegin",
+        '<div class="remaining u-mb6"><b>' + esc(String(d.drafts_unreadable)) +
+        "</b> draft folder(s) could not be read and are not counted above.</div>");
+    }
+  }
+  // ---- the failure register's repairs, with the outcome of each fix (round 36) --
+  // Rounds 34–35 gave a repair draft a lifecycle: the commit that answered it and
+  // the sessions written AFTER it decide `resolved` / still open / `unobserved`.
+  // None of it reached this panel, so an applied fix looked exactly like an open
+  // draft. The state is an ICON with its name in the title; the words beside it
+  // are the evidence (the window's count and denominator), never a verdict.
+  const repBox = $("impRepairs"), repCnt = $("impRepairCount");
+  const repD = d.repairs || {}, repairs = repD.states || [];
+  // Round 42: the register ITSELF — the list the agent reads as `self.failures`,
+  // ranked by severity then by what did NOT recover, with the agents behind it.
+  const regBox = $("impRegister"), regCnt = $("impRegisterCount");
+  const regD = d.failures || {}, reg = regD.issues || [];
+  if (regCnt) {
+    // Round 44: how much of the register is provable — a fix without a check is a
+    // claim, and the count says how many of these issues can be proven at all.
+    const chk = regD.checks || {};
+    regCnt.textContent = reg.length
+      ? "(" + reg.length + " issue(s) · " + (regD.sessions || 0) + " session(s) scanned" +
+        (chk.total ? " · " + (chk.with_check || 0) + "/" + chk.total + " checked" : "") + ")"
+      : "";
+  }
+  if (regBox) {
+    regBox.innerHTML = "";
+    if (!reg.length) {
+      regBox.innerHTML = '<div class="remaining">no failure class in the store yet — nothing measured</div>';
+    } else {
+      const box = document.createElement("div"); box.className = "imp-ledger";
+      reg.forEach(i => {
+        const who = (i.agents || []).slice(0, 2)
+          .map(a => esc(String(a.id)) + " " + Number(a.count || 0)).join(", ");
+        const c = Number(i.count || 0), un = Number(i.unresolved || 0);
+        const sev = String(i.severity || "");
+        const row = document.createElement("div"); row.className = "imp-row";
+        row.innerHTML = '<span title="' + esc(sev + " — " + un + " of " + c + " unresolved") +
+          '" aria-label="' + esc(sev) + '">' + esc(sev.slice(0, 1).toUpperCase()) +
+          "</span> <b>" + esc(String(i.tool || "?")) + " · " + esc(String(i.family || "?")) +
+          '</b> <span class="remaining">' + c + " failure(s) · " + un + " unresolved" +
+          (who ? " · who: " + who : "") + (i.check ? " · check " + esc(String(i.check)) : "") +
+          " — " + esc(String(i.action || "")) + "</span>";
+        box.appendChild(row);
+      });
+      regBox.appendChild(box);
+    }
+  }
+  if (repCnt) {
+    const done = repairs.filter(x => x.status === "resolved").length;
+    const staleN = repairs.filter(x => x.status === "stale").length;
+    repCnt.textContent = repairs.length
+      ? "(" + (repD.open || 0) + " open · " + done + " resolved · " +
+        (staleN ? staleN + " stale · " : "") + repairs.length + ")"
+      : "";
+  }
+  if (repBox) {
+    repBox.innerHTML = "";
+    if (!repairs.length) {
+      repBox.innerHTML = '<div class="remaining">no repair draft — the register drafts one when a failure issue is at or above warning</div>';
+    } else {
+      const det = document.createElement("details"); det.className = "imp-card";
+      det.innerHTML = '<summary class="remaining" style="cursor:pointer">show all ' +
+        repairs.length + "</summary>";
+      const box = document.createElement("div"); box.className = "imp-ledger";
+      const word = { resolved: "resolved", "fixed-open": "still open",
+                     unobserved: "unobserved", proposed: "not fixed yet",
+                     stale: "stale" };
+      const glyph = { resolved: "✓", "fixed-open": "✗", unobserved: "◌",
+                      proposed: "·", stale: "∅" };
+      repairs.forEach(s => {
+        const st = s.status || "proposed";
+        const n = (s.sessions_since === null || s.sessions_since === undefined)
+          ? null : Number(s.sessions_since);
+        // Round 39: the window names BOTH corpora — a class that lives in harness
+        // run records is judged there too, so "0 in 3 sessions" alone can be false.
+        const nr = Number(s.runs_since || 0);
+        const win = nr ? (n + " session(s) + " + nr + " run record(s)") : (n + " session(s)");
+        const ev = st === "stale" ? "no class at this id any more — kept as a record"
+          : st === "proposed" ? "no commit recorded"
+          : st === "unobserved" ? "no session or run after the fix — nothing claimed"
+          : st === "resolved" ? "0 in " + win + " after the fix"
+          : (Number(s.count_since_sessions || 0) + " card(s) + " +
+             Number(s.count_since_runs || 0) + " run step(s) in " + win + " after the fix");
+        const fix = (s.fix && s.fix.commit)
+          ? " · " + esc(String(s.fix.commit).slice(0, 12)) : "";
+        const row = document.createElement("div"); row.className = "imp-row";
+        row.innerHTML = '<span title="' + esc((word[st] || st) + " — " + ev) +
+          '" aria-label="' + esc(word[st] || st) + '">' + (glyph[st] || "·") +
+          "</span> <b>" + esc(s.issue || "") + '</b> <span class="remaining">' +
+          esc(String(s.tool || "?")) + " · " + esc(String(s.family || "?")) + " · " +
+          esc(ev) + fix + "</span>";
+        box.appendChild(row);
+      });
+      det.appendChild(box); repBox.appendChild(det);
+    }
+  }
+  // ---- forged Matrix tools: did the change help AFTER it landed? (EV-20) ----
+  // arXiv 2610.34938: what harness self-evolution lacks is a way to tell whether a
+  // change helped on LATER tasks. This renders the recorded fact, and the remove
+  // button is the existing operator door (/api/matrix/remove, kind=tool).
+  const forgedBox = $("impForged"), forgedCnt = $("impForgedCount"), forgedCard = $("impForgedBox");
+  const forged = d.forged || [];
+  if (forgedCnt) forgedCnt.textContent = forged.length
+    ? "(" + forged.length + (d.forged_unused ? " · " + d.forged_unused + " never used" : "") + ")"
+    : "";
+  if (forgedCard) forgedCard.hidden = !forged.length;
+  if (forgedBox) {
+    forgedBox.innerHTML = "";
+    forged.forEach(f => {
+      const row = document.createElement("div"); row.className = "imp-row";
+      const st = f.verdict === "used" ? ("used ×" + esc(String(f.uses || 0)))
+        : (f.verdict === "unused"
+          ? ("never used · " + esc(String(f.runs_after || 0)) + " run(s) since it landed")
+          : "new · no run recorded yet");
+      row.innerHTML = '<b>' + esc(f.tool || f.namespace || "") +
+        '</b> <span class="remaining">' + st + "</span>";
+      const acts = document.createElement("div");
+      acts.className = "u-df u-g6 u-aic u-mt6";
+      const slot = document.createElement("span"); slot.className = "remaining";
+      const b = document.createElement("button");
+      b.className = "ghost"; b.textContent = "remove";
+      b.title = "uninstall this Matrix tool (real call: matrix.remove)";
+      b.onclick = async (e) => {
+        e.preventDefault(); e.stopPropagation();
+        b.disabled = true;
+        try {
+          const r = await api("POST", "/api/matrix/remove", { kind: "tool", name: f.namespace });
+          if (r && r.ok) {
+            slot.textContent = "removed";
+            row.style.opacity = ".55";
+            setTimeout(loadImprovement, 400);
+          } else {
+            slot.textContent = "refused · " + String((r && r.error) || "unknown").slice(0, 90);
+          }
+        } catch (err) {
+          slot.textContent = "error: " + String(err.message || err).slice(0, 80);
+        } finally { b.disabled = false; }
+      };
+      acts.appendChild(b); acts.appendChild(slot);
+      row.appendChild(acts);
+      forgedBox.appendChild(row);
+    });
+  }
+  // ---- decided history (so an all-decided panel is not empty) ----
+  const decided = (d.proposals || []).filter(p => p.status !== "pending");
+  const decBox = $("impDecided");
+  if (decBox) decBox.innerHTML = "";
+  if (decided.length && decBox) {
+    // v651: a decided proposal used to stay in this list forever with no way to
+    // remove it ("non si annulla mai, rimarrà per sempre così?"). Deleting the
+    // files is real: the audit ledger already holds every proposal and decision.
+    // The card is TOP-LEVEL (not nested in the pending card) and its exit sits in
+    // the header row, not inside the collapsed body: an exit the operator has to
+    // expand to find is the same dead end.
+    const hd = document.createElement("div");
+    hd.className = "hdrow";
+    hd.innerHTML = '<span class="imp-s">decided (' + decided.length + ') — proposal history</span>';
+    const clr = document.createElement("button");
+    clr.className = "ghost"; clr.textContent = "clear decided";
+    clr.title = "delete the decided proposals (pending ones are kept; the ledger keeps the audit trail)";
+    clr.onclick = () => clearDecidedProposals();
+    hd.appendChild(clr); decBox.appendChild(hd);
+    const det = document.createElement("details"); det.className = "imp-card";
+    det.innerHTML = '<summary class="remaining" style="cursor:pointer">show the ' +
+      decided.length + ' decided</summary>';
+    const box = document.createElement("div"); box.className = "imp-ledger";
+    decided.forEach(p => {
+      const row = document.createElement("div"); row.className = "imp-row";
+      const col = p.status === "approved" ? "var(--ok)" : "var(--err)";
+      row.innerHTML = '<b>' + esc(p.scope || "") + '</b> <span style="color:' + col + '">' +
+        esc(p.status || "") + '</span> <span class="remaining">' + esc(p.origin || "") + '</span> ' +
+        esc(String(p.content || "").slice(0, 160));
+      box.appendChild(row);
+    });
+    det.appendChild(box); decBox.appendChild(det);
+  }
+  // ---- distilled lessons (auto-written memory) — grouped by DAY, files clickable ----
+  if (recs) {
+    recs.innerHTML = "";
+    const records = d.records || [];
+    if (!records.length) { recs.innerHTML = '<div class="remaining">no auto-written memory yet</div>'; }
+    _impByDay(records).forEach(({ day, items }) => {
+      const det = _impSection("📅 " + day, items.length, day === _impDay(Date.now() / 1000));
+      const box = document.createElement("div"); box.className = "imp-ledger";
+      items.forEach(r => {
+        const item = document.createElement("details"); item.className = "imp-row";
+        const when = r.ts ? new Date(r.ts * 1000).toLocaleTimeString() : "";
+        item.innerHTML = '<summary class="imp-s"><span class="remaining">' + esc(when) + "</span> <b>" +
+          esc(r.origin || "auto") + '</b> · <code>' + esc(r.kind || "") + "</code></summary>" +
+          '<div class="imp-body">' + esc(r.content || "") + "</div>" +
+          '<div class="remaining">file ' + _impFileLink(r.path) + "</div>";
+        box.appendChild(item);
+      });
+      det.appendChild(box); recs.appendChild(det);
+    });
+    if (records.length) recs.insertAdjacentHTML("afterbegin",
+      '<div class="remaining u-mb6">Retention: the newest ' + records.length +
+      ' auto-written lessons (grouped by day); lessons are append-only — never pruned.</div>');
+  }
+  // ---- changelog (grouped by DAY, files clickable) ----
+  const lg = d.ledger || [];
+  ledgerBox.innerHTML = "";
+  if (!lg.length) { ledgerBox.innerHTML = '<div class="remaining">ledger empty</div>'; }
+  else {
+    _impByDay(lg).forEach(({ day, items }) => {
+      const det = _impSection("📅 " + day, items.length, false);
+      const box = document.createElement("div"); box.className = "imp-ledger";
+      items.forEach(e => {
+        const row = document.createElement("div"); row.className = "imp-row";
+        const when = e.ts ? new Date(e.ts * 1000).toLocaleTimeString() : "";
+        const wrote = (e.wrote || []).map(w =>
+          (w.kind || "") + " " + _impFileLink(w.path)).join(", ");
+        row.innerHTML = '<span class="remaining">' + esc(when) + "</span> <b>" + esc(e.kind || "") +
+          '</b> <span class="remaining">(' + esc(e.origin || "") + ")</span> " +
+          (wrote ? esc(e.summary || "") + ' <span class="remaining">→ ' + wrote + "</span>" : esc(e.summary || ""));
+        box.appendChild(row);
+      });
+      det.appendChild(box); ledgerBox.appendChild(det);
+    });
+    ledgerBox.insertAdjacentHTML("afterbegin", '<div class="remaining u-mb6">Retention: last ' +
+      esc(String((d.config || {}).ledger_max || 500)) + ' entries · showing ' + lg.length +
+      ' meaningful / ' + (d.ledger_total || lg.length) + ' total.</div>');
+  }
+  _impBindLinks(document.querySelector('#swMain .sw-cat[data-cat="improvement"]') || document);
+}
+
+/* ---- agent loop (tool-enabled, SSE) ---- */
