@@ -24,6 +24,54 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+
+def _read_deck(_root):
+    """orbit.html plus the extracted assets as one source string...
+
+    Same contract as _read_spa() for index.html (M4): the asset list is parsed
+    from orbit.html itself (the /assets/orbit/ <link> stylesheet and the
+    ordered module tags), wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/orbit/"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
+
+
+def _read_console(_root):
+    """console.html plus its extracted assets as one source string (M4).
+
+    Same contract as _read_deck(): console.css + console.js, wrapped in
+    <style>/<script> tags so the text mirrors the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "console.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/console"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
+
 def _read_spa(_root):
     """index.html plus the extracted assets as one source string...
 
@@ -86,12 +134,12 @@ check("loadApprovals is guarded",
       'try { out = await api("GET", "/api/approvals?status=pending"); }' in gui)
 
 # ---------------------------------------------------------------- orbit.html
-orbit = read("src", "longrun", "orbit", "web", "orbit.html")
+orbit = _read_deck(REPO)
 check("agent-table rebuild is deferred while editing",
       "const editing =" in orbit and "if (editing || roleDirty" in orbit)
 
 # ---------------------------------------------------------------- console.html
-con = read("webui", "console.html")
+con = _read_console(REPO)
 _con_lines = con.splitlines()
 check("event stream subscribes to named frames",
       "const FEED_KINDS" in con

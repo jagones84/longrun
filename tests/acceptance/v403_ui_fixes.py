@@ -262,6 +262,35 @@ _missing = sorted(n for n in _targets & _declared if n not in _exposed)
 check("G1 every delegated/inline target is exposed on window (M3: no implicit globals)",
       not _missing, _missing[:8])
 
+# G2 (M4): same no-implicit-globals contract for the split orbit deck and the
+# console page — their markup/modules must expose every delegated/inline
+# target on window, and the classic-script bridges must survive the split.
+_deck_all = open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"),
+                 encoding="utf-8").read()
+_deck_all += "\n" + "\n".join(
+    open(p, encoding="utf-8").read()
+    for p in _glob.glob(os.path.join(REPO, "webui", "assets", "orbit", "*.js")))
+_con_all = open(os.path.join(REPO, "webui", "console.html"), encoding="utf-8").read()
+_con_all += "\n" + open(os.path.join(REPO, "webui", "assets", "console.js"),
+                        encoding="utf-8").read()
+_mod_all = _deck_all + "\n" + _con_all
+_targets2 = set(_re.findall(r'data-(?:call|change|key-fn)="([A-Za-z_$][\w$]*)"', _mod_all))
+_targets2 |= set(_re.findall(r'data\.(?:call|change|keyFn)\s*=\s*["\']([A-Za-z_$][\w$]*)["\']', _mod_all))
+for _m in _re.finditer(r'on(?:click|change|input|submit|keydown|keyup|focus|blur)="([^"]+)"', _mod_all):
+    _targets2 |= {i for i in _re.findall(r"([A-Za-z_$][\w$]*)\s*\(", _m.group(1))
+                  if i not in ("event", "return", "if", "for", "while", "this")}
+_declared2 = set(_re.findall(r"(?:^|\n)\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(", _mod_all))
+_exposed2 = set(_re.findall(r"window\.([A-Za-z_$][\w$]*)\s*=[^=]", _mod_all))
+for _m in _re.finditer(r"Object\.assign\(window,\s*\{([^}]*)\}", _mod_all):
+    _exposed2 |= {t.strip() for t in _m.group(1).split(",") if t.strip()}
+_missing2 = sorted(n for n in _targets2 & _declared2 if n not in _exposed2)
+check("G2 orbit/console modules: no implicit globals (delegated/inline targets exposed)",
+      not _missing2, _missing2[:8])
+check("G3 the classic-script bridges survive the split (esc/short/clearOrbitSession/__orbitApp)",
+      {"esc", "short"} <= _exposed2
+      and "function clearOrbitSession(" in _deck_all
+      and "window.__orbitApp" in _deck_all)
+
 print("---")
 ok = sum(results)
 print("%d/%d checks passed" % (ok, len(results)))
