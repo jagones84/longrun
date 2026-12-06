@@ -1000,7 +1000,7 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
 
 def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, workspace=None,
                obs_max=1600, hist=None, allow=None, scope_name=None, announce=True,
-               trace=None):
+               trace=None, autonomous=False):
     """One-shot gated tool call used by POST /api/tools/call and the chat loop.
 
     `announce` (round 88): whether this call publishes the `tool.result` event.
@@ -1075,7 +1075,11 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
                                          # v1051b: /api/tools/call passed its
                                          # session but classify never saw it, so a
                                          # locked session could still write.
-                                         session=run_id)
+                                         session=run_id,
+                                         # 2026-12-06: an autonomous turn has no
+                                         # operator to answer a card, so the taint
+                                         # rule must not suspend a read-only action.
+                                         autonomous=autonomous)
     if decision == "auto":
         # DR-S (2026-12-01): the chat path revalidates delegation exactly as the run
         # path does — `tool_action` applies this same policy ABOVE its `mode=full`

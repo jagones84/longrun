@@ -229,3 +229,51 @@ have actually broken.
 - Reload reconstructs the FULL turn (cards + injects + replies + nodes), nothing hidden.
 - No 404s for "not yet created" graph endpoints; no polling a deleted session.
 - Switching sessions never interrupts a running turn and never bleeds state.
+
+---
+
+## 8. The SELF-only live self-test prompt (Longrun testing ITSELF)
+
+**Scope: SELF only — Longrun testing Longrun.** It is NOT a rule for other codebases in
+other workspaces; there the operator's own rules apply.
+
+The sections above test SURFACES. This one tests BEHAVIOUR: put the whole ORG under load in
+one live session and read every byte of every chat. A green battery proves the code runs; it
+says nothing about who the coordinator is, who may approve, or what a headless worker may do —
+those only fail when the machine is DRIVEN. Origin: the 2026-12-06 live session (a team job
+whose "you are the COORDINATOR" turn went to a WORKER, and whose workers could not run a single
+read-only tool) — the battery was green the whole time.
+
+**The prompt (copy-paste to a Longrun session, or to `forge.py chat`):**
+
+> You are testing Longrun ITSELF. Run ONE live, end-to-end exercise and then audit it:
+>
+> 1. Create a small org: designate a LEAD and two WORKERS that report to the lead
+>    (`reports_to`), form a team, and create a team job `mode=coordinator` whose coordinator is
+>    the LEAD and whose members are the workers. Aim — a generic request that forces almost
+>    every subsystem: *"Analyse the repository and write a short report: (1) count the Python
+>    files under `src/`, (2) list the top-level modules under `src/longrun` and name the largest
+>    file, (3) confirm the service responds. Write the result to `REPORT.md`."* Dispatch it.
+> 2. Let it run. Do NOT stub the model; this is a real dispatch, watchable in the WebUI.
+> 3. Then READ every chat: for the lead and for each worker, every user/assistant turn, every
+>    TOOL call and its observation, and every HARNESS message (`nudge`, `observation`, `final`,
+>    `forced-close-verify`, `report.audit`, `delegation`, `model-fallback`).
+> 4. For each anomaly, name the defect with its evidence (session id, event, the exact bytes),
+>    fix it in a SEPARATE git worktree, restart the app, and re-drive the SAME request.
+>
+> Answer with: the three sessions (lead/workers), what the LEAD planned, what EACH worker did,
+> and every place where the chat or a harness message contradicted what actually happened.
+
+**What to look for (each was a real defect on 2026-12-06):**
+
+| Check | Healthy | Defect (what it looked like) |
+| --- | --- | --- |
+| Coordinator | the LEAD's session got the "you are the COORDINATOR" turn | a WORKER got it; the lead ran 0 turns (job named a coordinator not in `agents`) |
+| Subjobs | one subjob per worker | a worker swallowed (became the coordinator) so another never got an assignment |
+| Unattended tools | read-only tools run | `glob.list`/`self.tools`/read-only `shell` → `required` → `expired` (no operator to approve) |
+| Plan turn | the lead records its plan and stops | the planning turn graded as a deliverable; a mutating call allowed |
+| Convergence | the job reaches `done`/`partial` | a runaway that never converges (thousands of events) — abort and name the loop |
+| Truth | banner statuses match reality | "router unreachable" while the model answers; a green that is not green |
+
+**Never** finish before: the battery is 100% green on the fix, the app has been restarted on
+that tree, and the operator can WATCH the fixed behaviour in the WebUI.

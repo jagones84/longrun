@@ -995,11 +995,23 @@ class JobRegistry:
             return True
 
     def _live_sessions(self, job):
-        """{agent id -> session id} for the job's member agents that still exist.
+        """{agent id -> session id} for the job's LIVE agents — its members AND its
+        coordinator.
 
         JAG-322: the roster is read fresh every time — an agent may have been
         released since the job was created (JAG-314 scrubs it from `agents`, but an
         explicitly-created job may still list a gone agent's id).
+
+        2026-12-06 (live J1): the COORDINATOR is added even when the caller's
+        explicit `agents` list omits it. A job may legitimately name a coordinator
+        that is not a worker (`jobs new --agents A3,A4 --coordinator A2`), and that
+        coordinator STILL plans and synthesises. Reading the roster from `agents`
+        alone made `_run` fall through `if coord not in sessions: coord = next(...)`
+        and SILENTLY PROMOTE THE FIRST WORKER to coordinator: the worker received
+        the "You are the COORDINATOR" brief, was then excluded from the subjobs
+        (a real worker never got its assignment), and the named lead ran ZERO
+        turns. Only a coordinator that is truly GONE (no live session) is left
+        out, so `_run` can still fall back deliberately (JAG-322).
         """
         from longrun.agent import agents as agents_mod
         try:
@@ -1011,6 +1023,11 @@ class JobRegistry:
             sid = (roster.get(aid) or {}).get("session")
             if sid:
                 out[aid] = sid
+        coord = job.get("coordinator")
+        if coord and coord not in out:
+            csid = (roster.get(coord) or {}).get("session")
+            if csid:
+                out[coord] = csid
         return out
 
     def subjob_todos(self, jid):

@@ -4297,6 +4297,66 @@ def _standing_suspended(hist):
     return bool(hist) and context_has_untrusted(hist)
 
 
+def readonly_action(tool, subject):
+    """True when `tool`/`subject` PROVABLY only reads — it has no environment
+    effect an injected instruction could hijack.
+
+    Two sources, both fail-closed: the curated exploration allowlist
+    (`PLAN_READ_ONLY_TOOLS`) for built-ins, and the shell purity gate
+    (`harness.shellread.reads_only`: every segment on the read-only allowlist,
+    no redirect / substitution / `-delete` / `-i`) for a shell command. An
+    unknown tool or an unparsed command answers False.
+    """
+    if tool in PLAN_READ_ONLY_TOOLS:
+        return True
+    if tool in ("shell", "shell.exec"):
+        try:
+            from longrun.harness import shellread as _sh
+            return bool(_sh.reads_only(subject)[0])
+        except Exception:  # noqa: BLE001 — a broken gate stays fail-closed
+            return False
+    return False
+
+
+def _policy_patterns_compile(pats):
+    """True when every pattern in `pats` is a valid regex.
+
+    v1366: a MALFORMED policy must stay conservative. The shell purity gate is an
+    ADDITIONAL auto-approve source, so it must not fire when the operator's own
+    `auto_approve` list is broken — `match_patterns` has already chosen to IGNORE
+    a non-compiling pattern for that caller, and auto-approving on top of a policy
+    nobody can read is the fail-open the pin protects against.
+    """
+    for p in (pats or []):
+        try:
+            re.compile(str(p))
+        except re.error:
+            return False
+    return True
+
+
+def _suspend(hist, tool, subject, autonomous):
+    """Whether a standing auto-approval must be suspended to `required`.
+
+    M2a: untrusted content in the proposing context suspends a standing
+    auto-approval. 2026-12-06 (live J1): in an AUTONOMOUS turn — a job / routine
+    worker runs with `autonomous=True`, no browser attached — there is NOBODY to
+    answer the approval card, so suspending a PROVABLY read-only action left the
+    worker unable to even list files: every `glob.list` / `self.tools` /
+    `agent.list` call went to `required` and EXPIRED, and the job could not run.
+    The rule exists to stop an injected instruction from triggering a harmful
+    auto-approved EFFECT; a read-only action has no effect to hijack and the
+    unattended turn cannot ask, so it is exempt. A mutating auto-approval
+    (`memory.forget`, a write, …) stays suspended — the interactive chat path is
+    unchanged (v668).
+    """
+    if not _standing_suspended(hist):
+        return False
+    if autonomous and readonly_action(tool, subject):
+        return False
+    return True
+
+
 def context_has_untrusted(messages):
     """Pure M2a probe (ClawMMU App. B): a standing permission applies only
     when no untrusted content entered the proposing context.
@@ -4342,7 +4402,7 @@ def in_scope(tool, allow):
 
 
 def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
-             session=None):
+             session=None, autonomous=False):
     """Approval decision for a concrete action.
 
     JAG-388: when a session `workspace` is given, ANY action — a file op, a git
@@ -4360,6 +4420,9 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     passed explicitly by the two production doors: reading it out of `args` only
     ever worked for tests, so a locked chat could still write (live 2026-11-16).
     The args fallback stays for callers that carry `_session`/`run_id`.
+    `autonomous` (2026-12-06) marks a turn that runs with NO operator attached
+    (a job / routine worker): the M2a taint rule does not suspend a PROVABLY
+    read-only action there, because nobody can answer the card it would raise.
     """
     # The call is judged under the SAME name the execute door runs it as, so an
     # action alias cannot reach a gated row through the plain namespace (see
@@ -4530,12 +4593,26 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
         if _out:
             return "required", _out
     if spec["approval"] == "auto":
-        if _standing_suspended(hist):
+        if _suspend(hist, tool, subject, autonomous):
             return "required", _TAINT_REASON
         return "auto", "tool policy is 'auto'"
+    # 2026-12-06 (live J1): a COMPOUND read-only shell command
+    # (`cd X && pwd && ls && echo … && find … | wc -l`) never matched the
+    # anchored single-command `auto_approve` patterns below, so an ordinary
+    # INSPECTION step — read-only, zero side effect — was escalated to
+    # `required` and, on an UNATTENDED job worker, EXPIRED with nobody to
+    # approve it: the worker could not even count the files it was asked for.
+    # The purity gate already exists and is fail-closed
+    # (`harness.shellread.reads_only`), so a PROVABLY pure command is
+    # auto-approved exactly like its single-command spelling.
+    if (tool in ("shell", "shell.exec") and _policy_patterns_compile(spec.get("auto_approve"))
+            and readonly_action(tool, subject)):
+        if _suspend(hist, tool, subject, autonomous):
+            return "required", _TAINT_REASON
+        return "auto", "read-only shell command (purity gate)"
     hit = match_patterns(spec["auto_approve"], subject, on_broken="ignore", field="auto_approve")
     if hit:
-        if _standing_suspended(hist):
+        if _suspend(hist, tool, subject, autonomous):
             return "required", _TAINT_REASON
         return "auto", "matches auto-approve pattern %r" % hit
     return "required", "mutating action requires approval"
