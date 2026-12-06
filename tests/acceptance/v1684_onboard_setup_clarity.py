@@ -95,6 +95,22 @@ check("C6 the first-run security step is unchanged (v493 B1/B2)",
       "firstRunSetup" in UI and "First-run security setup" in UI
       and "firstRunSave" in UI and "sf_setup_skipped" in UI)
 
+# ---- D: the wizard can never deref a missing element (no browser in the gate) -
+# A static pin does not execute the DOM, so guard the ONE runtime risk of this
+# change deterministically: every id the function looks up must exist in the page.
+JS = read("webui", "assets", "app", "03-pwa.js")
+HTML = read("webui", "index.html")
+_b = re.search(r"function _firstRunOpen\(\)\s*\{.*?\n\}", JS, re.S)
+_body = _b.group(0) if _b else ""
+_ids = sorted(set(re.findall(r'\$\("([A-Za-z0-9_]+)"\)', _body)))
+_missing = [i for i in _ids if ('id="%s"' % i) not in HTML]
+check("D1 every element id the first-run wizard looks up exists in index.html",
+      bool(_ids) and not _missing, "missing=%s ids=%s" % (_missing, _ids))
+check("D2 the wizard wires both step-2 buttons",
+      "firstRunLater" in _ids and "firstRunKeys" in _ids)
+check("D3 both step blocks are addressable",
+      "firstRunStep1" in _ids and "firstRunStep2" in _ids)
+
 print("\n---")
 ok = sum(RESULTS)
 print("%d/%d PASS" % (ok, len(RESULTS)))
