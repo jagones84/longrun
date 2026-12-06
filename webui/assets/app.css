@@ -3082,15 +3082,20 @@
   .gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }
   .gitsc .gitgrow.gitwc .gitwc-label { font-style: normal; font-weight: 800;
     letter-spacing: .04em; }
-  /* 2026-12-07 (operator: *"WIP va dentro un text box … non sono collegate"*): the
-     uncommitted node is a framed CARD (a real text box) with a green accent, and it is
-     EXACTLY the lane height (44px) so the dotted node's line reaches the commit below
-     with no seam — before, the short row clipped the line and the stub looked detached. */
-  .gitsc .git-graph > .gitgrow.gitwc { height: 44px; border-radius: 10px;
+  /* 2026-12-07 (operator: *"WIP va dentro un text box … quello WIP dell'altro non
+     può stare diretto ma di lato che spezza la linea"*): the uncommitted node's
+     label is a framed CARD (a real text box), but the frame wraps ONLY the TEXT
+     (`.gitwcbox`) — the lanes ride OUTSIDE it on the left and stay continuous, so a
+     worktree's card never sits over the main line. The row is EXACTLY the lane
+     height (44px) so the dotted node's line reaches the commit below with no seam. */
+  .gitsc .git-graph > .gitgrow.gitwc { height: 44px; }
+  .gitsc .gitwcbox { display: inline-flex; align-items: center; gap: 8px; flex: 1;
+    min-width: 0; height: 32px; padding: 0 10px; box-sizing: border-box;
+    border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));
     background: color-mix(in srgb, var(--ok) 8%, transparent); }
   /* A CLEAN worktree still shows its node (GitLens' per-worktree WIP) but muted. */
-  .gitsc .git-graph > .gitgrow.gitwc.gitwc-clean { border-color: var(--line-2);
+  .gitsc .git-graph > .gitgrow.gitwc.gitwc-clean .gitwcbox { border-color: var(--line-2);
     background: transparent; }
   /* 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads

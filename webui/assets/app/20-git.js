@@ -2401,43 +2401,52 @@ function _gitCommitFilesHtml(repo) {
   }).join("") : '<div class="remaining">no file metadata for this commit</div>';
   return html + "</div>";
 }
-/* GitLens' "Working Changes" row: a dotted circle ABOVE the tip commit of every
-   worktree that holds uncommitted files (the operator, 2026-12-07: *"mancano i
-   working changes"*). The row sits on the tip's own column and only draws the
-   lines going DOWN (nothing is above a working tree), so a branch's WC node and
-   its tip read as one continuous lane. Clicking it selects that checkout and
-   opens its Changes — the row is a summary, the Changes section is the truth. */
+/* GitLens' "Working Changes" (WIP) node: a dotted circle above a worktree's tip
+   commit, one per worktree (Multi-WIP). 2026-12-07 (operator: *"il ramo WIP è
+   staccato … quello WIP dell'altro non può stare diretto ma di lato che spezza la
+   linea"*): two fixes. (1) The row used to draw ONLY its own lane, so every OTHER
+   lane passing through it (the main line included) broke at the WIP card — it now
+   paints the FULL set of lanes the tip row touches (up / own / down / curves /
+   incoming) top-to-bottom, exactly like the day header. (2) The framed CARD used to
+   wrap the whole row, lanes included, so a foreign worktree's box sat OVER the main
+   line. The frame now wraps ONLY the text (`.gitwcbox`), leaving the lanes outside
+   and continuous on the left: the card sits BESIDE the graph ("di lato"), never on
+   top of it, and the dotted node stays on the tip's own lane. */
 function _gitGraphWcRow(wc, tip, width) {
   const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const col = j => Math.min(j, _GIT_COLORS - 1);
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
   const seen = {};
-  const down = (tip.up || []).concat([tip.lane]).filter(j => {
+  const thru = (tip.up || []).concat([tip.lane], tip.down || [], tip.curves || [],
+    tip.incoming || []).filter(j => {
     if (seen[j]) return false; seen[j] = 1; return true;
   });
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
-  down.forEach(j => {
-    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="' + mid
-      + '" x2="' + cx(j) + '" y2="' + h + '"/>';
+  thru.forEach(j => {
+    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0"'
+      + ' x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   svg += '<circle class="gl gwc gl-' + col(tip.lane) + '" cx="' + cx(tip.lane)
     + '" cy="' + mid + '" r="5"/></svg>';
   const label = wc.branch || "detached";
   const n = wc.files || 0;
   const clean = !n;
-  // GitLens calls the uncommitted node "WIP" and frames it as a CARD (the box is
-  // CSS `.gitwc`). The branch chip and the changed-file count ride inside the card;
-  // a CLEAN worktree still shows its node (GitLens' per-worktree WIP) as "no changes".
+  // GitLens calls the uncommitted node "WIP" and frames its label as a CARD. The
+  // frame lives on `.gitwcbox` (the TEXT span), NOT the row, so the lanes stay
+  // outside it on the left. The branch chip and the changed-file count ride inside
+  // the box; a CLEAN worktree still shows its node as "no changes".
   const sub = clean ? "no changes" : (n + " changed");
   return '<div class="gitgrow gitwc' + (clean ? " gitwc-clean" : "") + '" data-git-wc="' + _attr(wc.path || "") + '"'
     + ' role="button" tabindex="0"'
     + ' aria-label="' + _attr("working changes (WIP) in " + label + " — " + sub + " — show the Changes") + '"'
     + ' title="' + _attr(label + " — " + sub + " (WIP — show the Changes)") + '">'
     + '<span class="gitgchev" aria-hidden="true"></span>' + svg
+    + '<span class="gitwcbox">'
     + '<span class="gitgsub gitwc-label">WIP</span>'
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
     + _attr(label) + '">' + esc(label) + "</span></span>"
-    + '<span class="gitgmeta">' + sub + "</span></div>";
+    + '<span class="gitgmeta">' + sub + "</span>"
+    + "</span></div>";
 }
 function _gitGraphHtml(g) {
   g = g || {};

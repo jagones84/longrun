@@ -179,10 +179,18 @@ check("worktree_wip: the clean worktree is still listed (files 0, dirty False)",
 
 # --- 3. the UI: the dotted node above the tip, wired to the Changes -----------
 _graph = UI[UI.index("function _gitGraphWcRow"):UI.index("function _gitGraphHtml")]
-check("ui: `_gitGraphWcRow` is a dotted circle on the TIP's column, nothing above",
+check("ui: `_gitGraphWcRow` paints EVERY lane the tip row touches, FULL height (no break)",
       "function _gitGraphWcRow(wc, tip, width)" in _graph
       and '<circle class="gl gwc gl-\' + col(tip.lane)' in _graph
-      and '(tip.up || []).concat([tip.lane])' in _graph)
+      and "(tip.up || []).concat([tip.lane], tip.down || [], tip.curves || []," in _graph
+      and 'y1="0"' in _graph)
+# 2026-12-07 (operator: *"quello WIP dell'altro non può stare diretto ma di lato che
+# spezza la linea"*): the frame wraps ONLY the text (`.gitwcbox`) so a worktree's
+# card sits BESIDE the lanes; the lanes (svg) ride OUTSIDE it, continuous on the left.
+check("ui: the WIP frame wraps ONLY the text (.gitwcbox) — lanes stay outside (di lato)",
+      '<span class="gitwcbox">' in _graph
+      and "_gitGraphWcRow" in UI
+      and ".gitsc .gitwcbox {" in UI)
 check("ui: the row names the changes and their branch chip, and counts the files",
       'class="gitgrow gitwc' in _graph
       and ">WIP</span>" in _graph
@@ -245,10 +253,12 @@ check("css: the real avatar rides over the identicon; a graph row is exactly the
       and ".gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }" in UI)
 check("ui: the day header repaints every lane the next row touches (no broken lines)",
       "row.down || [], row.curves || []," in UI and "row.incoming || []).filter" in UI)
-# 2026-12-07 (operator: *"WIP va dentro un text box … non sono collegate"*): the WIP
-# node is a framed CARD, exactly the lane height so its line reaches the commit below.
-check("css: the WIP node is a framed card, exactly the lane height (connected)",
-      ".gitsc .git-graph > .gitgrow.gitwc { height: 44px; border-radius: 10px;" in UI
+# 2026-12-07 (operator: *"WIP va dentro un text box … di lato che spezza la linea"*):
+# the WIP label is a framed CARD wrapping only the text, exactly the lane height so
+# its line reaches the commit below; the lanes themselves never sit under the frame.
+check("css: the WIP card frames the TEXT only, exactly the lane height (connected)",
+      ".gitsc .git-graph > .gitgrow.gitwc { height: 44px; }" in UI
+      and ".gitsc .gitwcbox {" in UI
       and "border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));" in UI)
 # 2026-12-07 (operator: *"alcuni WIP non si vedono proprio … mostra i WIP di tutti"*):
 # a dirty worktree whose tip is OUTSIDE this window still gets a card, at the top.
@@ -256,7 +266,7 @@ check("ui: a WIP whose tip is off-window still renders (never an invisible WIP)"
       "const wcByHead = {}, wcLeft = [];" in UI and "wcLeft.forEach(wc => { html += _gitGraphWcRow(wc, topTip, lanes.width); });" in UI)
 check("ui: the graph reads `worktree_wip` (every worktree) and marks clean ones muted",
       "(g.log || GIT_STATE.log) || {}).worktree_wip" in UI
-      and 'gitwc-clean' in UI and ".gitsc .git-graph > .gitgrow.gitwc.gitwc-clean {" in UI)
+      and 'gitwc-clean' in UI and ".gitsc .git-graph > .gitgrow.gitwc.gitwc-clean .gitwcbox {" in UI)
 # 2026-12-07 (operator: *"ce un alieno staccato che non si vede che cosa"* — the refs
 # container tooltip joined the CHIP HTML, so hovering printed `<span class=…>` as text).
 check("ui: the refs tooltip names the refs, never the chip markup",
@@ -324,8 +334,9 @@ console.log(JSON.stringify({
           and "3 changed</span>" in H
           and '<span class="gitref brc br-2" title="feat/x">feat/x</span>' in H
           and '<circle class="gl gwc gl-2"' in H, (p.stderr or H)[:200])
-    check("js: the lines go DOWN into the tip's row only (nothing above)",
-          J.get("lines") == 3 and J.get("circles") == 1, str(J)[:160])
+    check("js: every through-lane is painted FULL height (no lane breaks under the card)",
+          J.get("lines") == 3 and J.get("circles") == 1
+          and H.count('y1="0"') == 3 and H.count('y2="44"') == 3, str(J)[:160])
 else:
     print("SKIP js: node is not installed (the row check cannot run here)")
 
