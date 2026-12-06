@@ -192,9 +192,11 @@ try:
           _n == 2 and "n1" in _brief and "n2" in _brief and "n3" not in _brief,
           "n=%s brief=%r" % (_n, _brief))
     _nudge = agent._nudge_open_todos(_sess)
-    check("D3 the nudge text carries them (and their count)",
-          "n1" in _nudge and "n2" in _nudge and "STILL OPEN (2)" in _nudge,
-          _nudge[:120])
+    # 2026-12-06: the nudge names the NEXT step and does NOT re-dump the list —
+    # the always-on Harness state block (D4) owns the full list (v1693).
+    check("D3 the nudge names the NEXT open step and its count",
+          "n1" in _nudge and "n2" not in _nudge and "2 step(s) open" in _nudge,
+          _nudge[:200])
     _state = agent.state_block(session_id="v792-sess")
     check("D4 the always-on 'Harness state' block carries them too",
           "n1" in _state and "n2" in _state, _state[:120])

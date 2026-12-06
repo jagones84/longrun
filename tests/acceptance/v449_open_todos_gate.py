@@ -97,7 +97,9 @@ check("A2 the refusal reason is RETURNED to the caller", bool(errs) and "refusin
 nudge = A._nudge_open_todos(sess, errors=errs)
 check("B1 the nudge includes the refusal reason", "REFUSED" in nudge and "refusing" in nudge,
       nudge[:200])
-check("B2 the nudge still names the open steps", "STILL OPEN" in nudge)
+# 2026-12-06: the nudge names the step to act on NEXT instead of re-dumping the
+# list (the Harness state block owns the full list — v1693).
+check("B2 the nudge still names the open work (by id)", NID in nudge, nudge[:200])
 # backward-compat: the old call signature still returns a string
 check("B3 _nudge_open_todos still works with no errors arg",
       isinstance(A._nudge_open_todos(sess), str))

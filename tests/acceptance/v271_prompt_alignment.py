@@ -52,8 +52,11 @@ check("brief names the open ids", b["id"] in brief and c["id"] in brief, brief)
 check("brief excludes the done step", a["id"] not in brief, brief)
 
 nudge = _nudge_open_todos(sess)
-check("nudge states the exact open count", "STILL OPEN (2)" in nudge, nudge[:120])
-check("nudge names the exact open steps", b["id"] in nudge and c["id"] in nudge, nudge[:200])
+# 2026-12-06: the nudge names the NEXT step and the count; the full list lives in
+# the Harness state block, never as a second copy here (v1693).
+check("nudge states the exact open count", "2 step(s) open" in nudge, nudge[:120])
+check("nudge names the NEXT open step", b["id"] in nudge and c["id"] not in nudge,
+      nudge[:200])
 check("nudge no longer uses the vague wording", "mark the next step" not in nudge)
 
 # all closed -> the nudge says so

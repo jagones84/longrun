@@ -1928,6 +1928,42 @@ def _tool_near_misses(name, limit=6):
     return sorted(hits)[:limit]
 
 
+def _args_of_which_tool(act):
+    """The ONE enabled tool whose input schema accepts exactly these keys, else "".
+
+    Measured 2026-12-06 (session `architect`, 24 retry injections): the model
+    repeatedly emitted a tool's ARGUMENTS as a bare object —
+    `{"path": …, "edits": [...]}` is `fs.edit`'s input, `{"path": …,
+    "start_line": …}` is `fs.read`'s — and the generic "not a valid action" never
+    said so, costing one model round per attempt. The tightest matching schema
+    wins (smallest symmetric difference); "" means the shape is not one tool's.
+    """
+    if not isinstance(act, dict) or not act:
+        return ""
+    keys = {str(k) for k in act}
+    if keys & set(_JSON_ACTION_KEYS):
+        return ""          # an attempt that already names or claims an action
+    try:
+        from longrun.tools import registry
+        rows = registry.catalog()
+    except Exception:  # noqa: BLE001 — a note must never fail on the registry
+        return ""
+    scored = []
+    for t in rows:
+        name = str(t.get("name") or "")
+        if not name or not t.get("enabled", True):
+            continue
+        try:
+            props = set(((registry.tool_spec(name) or {}).get("schema") or {})
+                        .get("properties") or {})
+        except Exception:  # noqa: BLE001
+            continue
+        if props and keys <= props:
+            scored.append((len(props ^ keys), name))
+    scored.sort()
+    return scored[0][1] if scored else ""
+
+
 def _invalid_action_note(act, answer=""):
     """The retry note for a reply that is neither a tool call nor a plain answer.
 
@@ -1961,12 +1997,19 @@ def _invalid_action_note(act, answer=""):
             '"action":"tool" names no tool: the NAME goes in "tool" and every input in '
             '"args" — e.g. {"action":"tool","tool":"shell.exec","args":{"command":"…"}}. '
             'A top-level key like "shell" is neither the tool name nor an argument.')
-    lines.append(
-        "Do not guess a name or an argument — read the registry: "
-        '`self.tools {query:"<words>"}` lists the tools matching those words with '
-        'their one-line description, `self.tools {tool:"<name>"}` returns the tool\'s '
-        "FULL input schema (every property, its type, which are REQUIRED) plus a "
-        "valid example call. `self.tools {}` dumps the whole index.")
+    _args_tool = _args_of_which_tool(act)
+    if _args_tool:
+        lines.append(
+            'Those are the ARGUMENTS of `%s`, sent with no envelope. Wrap them in '
+            'ONE call: {"action":"tool","tool":"%s","args":<that object>}.'
+            % (_args_tool, _args_tool))
+    else:
+        lines.append(
+            "Do not guess a name or an argument — read the registry: "
+            '`self.tools {query:"<words>"}` lists the tools matching those words with '
+            'their one-line description, `self.tools {tool:"<name>"}` returns the tool\'s '
+            "FULL input schema (every property, its type, which are REQUIRED) plus a "
+            "valid example call. `self.tools {}` dumps the whole index.")
     return "\n".join(lines)
 
 
@@ -2076,6 +2119,14 @@ def _skill_hints(text, limit=3):
         scored = []
         for s in skills.list_skills():
             name = str(s.get("name") or "")
+            if not name or "." in name:
+                # 2026-12-06 (operator: retry/nudge "a caso"): auto-mined skills are
+                # named after the TOOL SEQUENCE that produced them
+                # (`fs.write-shell.exec-fs.write-shell.exec`). Telling a stuck model
+                # to "read the skill fs.write-shell.exec-fs.write-shell.exec" is noise:
+                # a dot means a tool name, so those stay out of the nudges (they are
+                # still readable through the `skills` tool).
+                continue
             strong = (name + " " + str(s.get("title") or "")).lower()
             weak = str(s.get("description") or "").lower()
             score = sum(3 for w in words if w in strong) + sum(1 for w in words if w in weak)
@@ -2200,6 +2251,22 @@ def _open_todo_brief(sess, limit=None):
     return len(opn), "\n".join(lines)
 
 
+def _next_open_todo(sess):
+    """The FIRST open step (id + label) — the one the nudge names, or None.
+
+    2026-12-06: the nudge no longer re-dumps the list (the Harness state block
+    already carries it); it names the step the model must act on next.
+    """
+    try:
+        g = taskgraph.load(sess["id"])
+        for n in taskgraph.plan_nodes(g) or []:
+            if n.get("status") in taskgraph.OPEN_STATUSES:
+                return n
+    except Exception:  # noqa: BLE001 — a nudge must never break a turn
+        return None
+    return None
+
+
 def _independent_open_nodes(nodes):
     """Open plan steps that can run TOGETHER: no `deps`/`parent` among open steps.
 
@@ -2283,7 +2350,7 @@ def _nudge_open_todos(sess, errors=None, changed=None):
     that applied NOTHING must never open with "Noted — plan updated": the model in
     session b7329cccf94c read that as success six times and gave up on the tool.
     """
-    on, brief = _open_todo_brief(sess)
+    on, _brief = _open_todo_brief(sess)
     _head = ("Nothing was applied — " if changed == 0
              else "Noted — plan updated (by id). ")
     _refused = ""
@@ -2292,11 +2359,22 @@ def _nudge_open_todos(sess, errors=None, changed=None):
                     "steps (a refusal is one-shot: a corrected retry is accepted):\n! "
                     + "\n! ".join(str(e) for e in errors[:6]))
     if on:
-        return ("%sSTILL OPEN (%d):\n%s%s\n"
-                "Now do the FIRST one: mark it 'doing' before you start it, then 'done' "
-                "with concrete evidence when it is really finished. Never redo a [x] "
-                "step; close an unwanted one as 'superseded' WITH a reason."
-                % (_head, on, brief, _refused))
+        # 2026-12-06 (operator: harness messages "non devono duplicare ciò che già c'è"):
+        # `state_block` re-shows the WHOLE task list in the very next user turn, so
+        # re-dumping it here is a second copy — measured session `architect`: 21
+        # nudges, eight of them repeating the same open list after a single status
+        # change. Name the NEXT step by id (what the model must act on) and let the
+        # Harness state block carry the list.
+        _next = _next_open_todo(sess)
+        _nl = ("%s [%s] %s" % (str(_next.get("id")), str(_next.get("status")),
+                               str(_next.get("label") or "")[:120])
+               if _next else "the first open step")
+        return ("%s%d step(s) open — the full list is in your Harness state. "
+                "Do this one NEXT: %s%s\n"
+                "Mark it 'doing' before you start it, then 'done' with concrete "
+                "evidence when it is really finished. Never redo a [x] step; close "
+                "an unwanted one as 'superseded' WITH a reason."
+                % (_head, on, _nl, _refused))
     try:
         _has_current_plan = bool(taskgraph.plan_nodes(
             taskgraph.load(sess["id"]) or {}))
