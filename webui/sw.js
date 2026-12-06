@@ -62,7 +62,8 @@ const SHELL_VERSION = "__SHELL_VERSION__";
 // Served: the hex the server injected. Raw file (a plain static server): a
 // constant, which is exactly the old behaviour — never a crash.
 const CACHE = "longrun-shell-" + (/^[0-9a-f]{8,}$/.test(SHELL_VERSION) ? SHELL_VERSION : "static");
-const SHELL = ["/", "/orbit", "/assets/dragsort.js", "/assets/icon-192.png",
+const SHELL = ["/", "/orbit", "/assets/app.css", "/assets/app.js",
+               "/assets/dragsort.js", "/assets/icon-192.png",
                "/assets/icon-512.png", "/assets/apple-touch-icon.png",
                "/assets/icon-maskable-512.png"];
 

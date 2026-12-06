@@ -11,6 +11,33 @@ import unittest
 from unittest.mock import patch
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string.
+    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
+    the wrapping tags keep the pre-split textual shape for parsers and
+    grep anchors alike."""
+    import io as _io
+    _parts = []
+    for _rel, _wrap in (("webui/index.html", None),
+                        ("webui/assets/app.css", "style"),
+                        ("webui/assets/app.js", "script")):
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
 TMP = tempfile.mkdtemp(prefix="longrun-v695-")
 for key in ("CONFIG_DIR", "DATA_HOME", "DATA_DIR", "HARNESS_DIR", "SESSIONS_DIR"):
     os.environ["LONGRUN_" + key] = os.path.join(TMP, key)
@@ -43,8 +70,7 @@ class Readiness(unittest.TestCase):
         return json.loads(result.stdout)
 
     def render(self, payload):
-        with open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8") as f:
-            ui = f.read()
+        ui = _read_spa(REPO)
         function = "async function loadHarnessCycle()" + ui.split(
             "async function loadHarnessCycle()", 1)[1].split(
             "async function runHarnessDryRun()", 1)[0]
@@ -59,8 +85,7 @@ loadHarnessCycle().then(() => console.log(JSON.stringify(nodes)));
         return self.run_js(script)
 
     def evidence_text(self, payload):
-        with open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8") as f:
-            ui = f.read()
+        ui = _read_spa(REPO)
         function = "function harnessEvidenceText(x) {" + ui.split(
             "function harnessEvidenceText(x) {", 1)[1].split("\n}\n", 1)[0] + "\n}"
         return self.run_js(function + "\nconsole.log(JSON.stringify(harnessEvidenceText(" +

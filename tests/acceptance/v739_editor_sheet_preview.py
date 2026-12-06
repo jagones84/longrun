@@ -34,6 +34,33 @@ os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 os.environ["LONGRUN_BROWSE_ROOTS"] = TMP
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string.
+    2026-12-06: the SPA's inline <style>/<script> moved to webui/assets/;
+    the wrapping tags keep the pre-split textual shape for parsers and
+    grep anchors alike."""
+    import io as _io
+    _parts = []
+    for _rel, _wrap in (("webui/index.html", None),
+                        ("webui/assets/app.css", "style"),
+                        ("webui/assets/app.js", "script")):
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap) if _wrap else _c)
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import api_v02 as API  # noqa: E402
@@ -118,7 +145,7 @@ UI = _read("webui", "assets", "editor.js")
 # v1011: the extension → viewer table moved to filetypes.js (shared with the
 # preview window), so the sheet pin reads the table's owner.
 TYPES = _read("webui", "assets", "filetypes.js")
-HTML = _read("webui", "index.html")
+HTML = _read_spa(REPO)
 API_SRC = _read("src", "longrun", "core", "api_v02.py")
 check("C1 .xlsx/.xlsm get their own viewer, not the code/binary fallback",
       'if (e === "xlsx" || e === "xlsm") return "sheet";' in TYPES)
