@@ -266,10 +266,10 @@ check("ui: the Repositories markup is balanced (a stray </div> closed the sectio
       "one row early)",
       _seg.count("<div") == _seg.count("</div>") and _seg.count("<div") >= 4,
       "div=%d /div=%d" % (_seg.count("<div"), _seg.count("</div>")))
-check("ui: a compare side may be a BRANCH (same two-step pick, chosen from the list)",
-      "async function gitPickBranchCompare(anchor, repo)" in UI
+check("ui: a compare side may be a BRANCH (the ONE control's menu, same two-step pick)",
+      "async function gitRepoCompareMenu(anchor, repo)" in UI
       and "function _gitCmpTarget(root, ref)" in UI
-      and 'data-git-cmpbranch="1"' in UI
+      and 'gitPickCompare(repo, b.name)' in UI
       and '"&aref=" + encodeURIComponent(first.ref)' in UI
       and '"&bref=" + encodeURIComponent(t.ref)' in UI)
 check("ui: the picker checkbox is never silently `disabled` — a click always acts",

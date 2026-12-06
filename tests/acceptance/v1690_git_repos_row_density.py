@@ -56,7 +56,7 @@ def block(selector):
 
 
 # the three per-row controls: no frame, no padding box, small hit area
-for sel in (".gitsc .gitrepo-add", ".gitsc .gitrepo-cmp", ".gitsc .gitrepo-cmpbr"):
+for sel in (".gitsc .gitrepo-add", ".gitsc .gitrepo-cmp"):
     body = block(sel)
     check("%s exists" % sel, bool(body))
     check("%s carries no frame" % sel, re.search(r"border:\s*0", body) is not None,

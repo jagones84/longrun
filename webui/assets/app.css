@@ -2750,12 +2750,15 @@
     border: 0; background: transparent; box-shadow: none; border-radius: 4px; }
   .gitsc .gitrepo-cmp:hover { opacity: 1; color: var(--acc); }
   .gitsc .gitrepo-cmp.on { opacity: 1; color: var(--acc); border-color: var(--acc); }
-  /* Compare with a BRANCH — the SAME anatomy as the ⇄, one glyph further right. */
-  .gitsc .gitrepo-cmpbr { flex: 0 0 auto; height: 18px; min-height: 18px; min-width: 16px;
-    padding: 0 1px; font-size: 11px; line-height: 1; opacity: .55;
-    border: 0; background: transparent; box-shadow: none; border-radius: 4px; }
-  .gitsc .gitrepo-cmpbr:hover { opacity: 1; color: var(--acc); }
-  .gitsc .gitrepo-cmpbr.on { opacity: 1; color: var(--acc); border-color: var(--acc); }
+  /* ONE group of controls per row, invisible until the row is in play (2026-12-06,
+     operator: *"perché tutti quei tasti? … avvicinali"*): five checkouts used to
+     carry fifteen glyphs at rest, so the list read as clutter instead of a table.
+     At rest the row is name | tag | branch | counts; the pointer (or the keyboard,
+     via focus-within) brings the controls in, and they keep a real hit area. */
+  .gitsc .gitrepo-acts { display: flex; align-items: center; gap: 1px; flex: 0 0 auto;
+    opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+  .gitsc .gitrepo-row:hover .gitrepo-acts { opacity: 1; pointer-events: auto; }
+  .gitsc .gitrepo-row:focus-within .gitrepo-acts { opacity: 1; pointer-events: auto; }
   /* Commit multi-selection + Review (GitLens' Review Changes), 2026-12-04. A selected
      commit row is tinted and ticked; the toolbar rides above the graph; a finding is a
      row with a severity chip, its message, its file:line and an agent action. */

@@ -1653,25 +1653,39 @@ function _gitRepoAddHtml(r) {
    worktree? vedi GitLens"): GitLens' two-step compare, rendered like the worktree
    "+". The first click PICKS this checkout; the second click compares the two tips.
    A picked row keeps the glyph lit (`on`) so the pending choice is visible. */
+/* ONE compare control per row (2026-12-06, operator: *"perché tutti quei tasti? a
+   cosa servono? basta uno … avvicinali"*). There used to be TWO glyphs — `⇄` picked
+   a checkout, `⎇` picked a branch — and both fed the SAME two-step pick
+   (`gitPickCompare`), so the second one bought nothing and cost a column. The ONE
+   button opens the picker: this checkout, or one of its branches. GitLens' anatomy
+   (pick a side, then pick the other) is unchanged; only the door is single. */
 function _gitRepoCmpHtml(r) {
   const on = _gitCmpSame(GIT_STATE.cmp, r.path, "");
   return '<button class="ghost gita gitrepo-cmp' + (on ? " on" : "") + '" data-git-cmp="'
     + _attr(r.path) + '" aria-pressed="' + (on ? "true" : "false") + '" aria-label="'
     + _attr((on ? "compare with " : "select ") + r.name + " for compare") + '" title="'
     + _attr(on ? "selected — click another side to compare the two tips"
-      : "select this checkout for compare, then pick the second side") + '">⇄</button>';
+      : "select this checkout or one of its branches, then pick the other side") + '">⇄</button>';
 }
-/* Compare against a BRANCH of this checkout (2026-12-04, operator: *"tutto deve
-   poter confrontare"*): the SAME two-step pick as ⇄, but the side is a REF chosen
-   from the branch menu — so a branch compares against the working tree, or two
-   branches against each other. Same anatomy as the ⇄ and the worktree "+"; lit
-   while ANY side of this repository is picked. */
-function _gitRepoCmpBranchHtml(r) {
-  const any = !!GIT_STATE.cmp && GIT_STATE.cmp.root === r.path;
-  return '<button class="ghost gita gitrepo-cmpbr' + (any ? " on" : "") + '" data-git-cmpbranch="1"'
-    + ' data-repo="' + _attr(r.path) + '" aria-pressed="' + (any ? "true" : "false")
-    + '" aria-label="' + _attr("compare " + r.name + " with a branch") + '" title="'
-    + _attr("compare " + r.name + " with one of its branches") + '">⎇</button>';
+/* The ONE control's menu: the checkout itself, or one of its branches. Either
+   choice hands the side to the SAME `gitPickCompare`, so the two-step pick and the
+   Compare section are untouched — only the number of doors changed. */
+async function gitRepoCompareMenu(anchor, repo) {
+  repo = repo || _gitRepo();
+  let d = null;
+  try { d = await api("GET", "/api/git/branches?"
+    + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
+  catch (e) { d = null; }
+  const now = _gitCmpSame(GIT_STATE.cmp, repo, "");
+  const items = [{ ic: now ? "●" : "○", label: "this checkout   " + _short(repo),
+    act: () => gitPickCompare(repo) }];
+  ((d && !d.error && d.ok !== false) ? (d.branches || []) : []).forEach(b => items.push({
+    ic: _gitCmpSame(GIT_STATE.cmp, repo, b.name) ? "●" : "○",
+    label: b.name + (b.current ? "   (current)" : ""),
+    act: () => gitPickCompare(repo, b.name),
+  }));
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "compare: " + _short(repo), items);
 }
 /* The comparison's own body: the two tips and one row per differing file. A row
    opens the file's diff between the two commits through `/api/git/diff?a=&b=`. */
@@ -1727,6 +1741,12 @@ function _gitRepoRowHtml(r, child) {
     + '" role="button" tabindex="0" aria-pressed="' + (on ? "true" : "false")
     + '" title="' + _attr(r.path) + ' — click to inspect only this repository">'
     + '<span class="gitrepo-name">' + esc(r.name) + "</span>"
+    // 2026-12-06 (operator: *"Worktree deve essere giustificato come colonna e poi
+    // a seguire il test"*): the tag used to sit BEFORE the spacer, so when the name
+    // wrapped it landed in the middle of the line while the branch sat right. It is
+    // now part of the row's RIGHT-HAND group, in front of the branch: tag, branch,
+    // ahead/behind, count — one column anatomy at every width.
+    + '<span class="u-f1"></span>'
     + (r.worktree ? '<span class="gitrepo-tag" title="a linked git worktree — its branch cannot be checked out in the main tree, so this row shows THAT tree">worktree</span>'
     // 2026-12-05 (operator, phone screenshot: "quel nested … non mi fa leggere il
     // testo della repository"): the tag sat INLINE and never shrank, so it took the
@@ -1734,21 +1754,22 @@ function _gitRepoRowHtml(r, child) {
     // "mettilo altrove piccolino … oppure mettici l'asterisco". NESTED is now one
     // `*`, with the whole sentence in its `title` (hover / long-press away).
       : (r.nested ? '<span class="gitrepo-tag gitrepo-ast" title="nested — a git repository inside this workspace, not the workspace root" aria-label="nested repository">*</span>' : ""))
-    + '<span class="u-f1"></span>'
     + '<span class="gitrepo-br">' + esc(r.branch || "—") + "</span>"
     + (ab ? '<span class="gitrepo-ab">' + ab + "</span>" : "")
     + (r.changes ? '<span class="gitrepo-n">' + r.changes + "</span>" : "")
     + "</div>"
-    // 2026-12-04 (operator: "doppia checkbox … no ne basta una?"): the row no
-    // longer paints a second ▣/▢ state glyph — the checkbox already shows it.
-    // GitLens' two-step compare lives beside the row, like the worktree "+".
+    // 2026-12-06 (operator: *"perché tutti quei tasti? a cosa servono? basta uno …
+    // avvicinali"*): ONE group of controls beside the row, and the row's resting
+    // state carries NONE of them. It sits OUTSIDE the `role="button"` row (a
+    // button never contains a control) and the CSS hides it until the pointer or
+    // the keyboard reaches the row, so the list reads as a table.
+    + '<span class="gitrepo-acts">'
     + _gitRepoCmpHtml(r)
-    + _gitRepoCmpBranchHtml(r)
     // TRAE's Repositories → Worktrees → Create Worktree. It is built by its OWN
-    // function so the row builder stays "spans only" (the a11y invariant: a
-    // `role="button"` row never CONTAINS a control); absent on a worktree row —
+    // function so the row builder stays "spans only"; absent on a worktree row —
     // a worktree already holds the branch.
     + (r.worktree ? "" : _gitRepoAddHtml(r))
+    + "</span>"
     + "</div>";
 }
 /* Repositories, ONE LEVEL DEEP: a main checkout, then the LINKED worktrees that
@@ -2584,10 +2605,8 @@ function _gitWire(p) {
   // GitLens' compare pair: one click picks a checkout, the next compares the two
   // tips. The Compare rows then open ONE file's diff between the two commits.
   Array.from(p.querySelectorAll("[data-git-cmp]")).forEach(b => {
-    b.onclick = ev => { ev.stopPropagation(); gitPickCompare(b.dataset.gitCmp); };
+    b.onclick = ev => { ev.stopPropagation(); gitRepoCompareMenu(b, b.dataset.gitCmp); };
   });
-  // Compare with a BRANCH: the same two-step pick, the side chosen from the list.
-  wire("[data-git-cmpbranch]", (repo, b) => gitPickBranchCompare(b, repo));
   Array.from(p.querySelectorAll("[data-git-cmp-clear]")).forEach(b => {
     b.onclick = ev => { ev.stopPropagation(); GIT_STATE.compare = null; _gitRender(); };
   });
@@ -3013,7 +3032,7 @@ async function gitShowDiff(path, staged, sha, repo, a, b) {
 }
 
 // M3: module exports
-export { _sessOfAgentLabel, _wireObjectContextMenu, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewExit, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitRepoCmpBranchHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
+export { _sessOfAgentLabel, _wireObjectContextMenu, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewExit, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_attr", { get: () => _attr });
