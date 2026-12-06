@@ -345,7 +345,7 @@ def _provider_role(sess, ws, ctx):
                         "THAT report to delegate in turn \u2014 the chain of command is "
                         "the org chart, not a shortcut. Emit "
                         '{"action":"dispatch","agent":"<A-id of a DIRECT report>",'
-                        '"goal":"<a complete, self-contained instruction>"} \u2014 it '
+                        '"aim":"<a complete, self-contained instruction>"} \u2014 it '
                         "runs a REAL turn in that teammate's own session (their role and "
                         "model) and returns their reply. Emit ONE dispatch per "
                         "independent subtask, and several in the SAME turn (a `batch`) "

@@ -59,11 +59,9 @@ undefined name or type slip is caught in seconds (`pyproject.toml` owns the rule
 - **Maintainers** update `.agent/docs/handoff/HANDOFF.md` + the matching
   `docs/runbooks/*.md` in the same session (`.agent/docs/reference/MAINTENANCE.md`;
   spec index `.agent/docs/tech-spec/SPEC-INDEX.md`).
-- **Never kill an agent turn.** Restart only when both `/api/chat/live` and
-  `/api/tools/running` answer empty (never chained with `&&`), then announce it and read
-  `service.resume` (`docs/OPERATIONS.md`). The harness's OWN restart enforces this in code:
-  `harness.restart` / Telegram `/restart` defer the exit while a session OTHER than the requester
-  has a turn in flight (`runtime.restart_idle_wait_secs`, `core/restart.py`).
+- **Never kill an agent turn.** `harness.restart` is ALLOWED and safe; the COMPLETE
+  restart procedure lives ONCE in the built-in *Operating discipline* — do not restate it
+  here (two copies drift). Idle-safety in code: `core/restart.py`; runbook `docs/OPERATIONS.md`.
 - **Reports to the operator** (proposals, rankings, diagrams) follow `docs/REPORTING.md`.
 
 ## Source layout — by runtime role, not by subject

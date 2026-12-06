@@ -166,7 +166,7 @@ LEGACY_SCHEMAS = {
                         "Do NOT use this to READ, LIST, FIND or SEARCH files "
                         "(`cat`/`head`/`tail`/`ls`/`find`/`grep`/`rg`) or to WRITE or "
                         "EDIT them (`>`/`sed -i`): each has a dedicated, "
-                        "permission-checked tool — `fs.read`, `fs.list`, `glob.list`, "
+                        "permission-checked tool — `fs.read`, `glob.list`, "
                         "`grep.search`, `fs.write`, `fs.edit`. Reserve the shell for "
                         "what no tool covers: build, run, test, git, a pipeline."),
         "type": "object",
@@ -3694,7 +3694,7 @@ def session_plan_locked(sid):
 #: answers their real shape instead (2026-12-04).
 _NATIVE_PRIORITY = (
     "fs.read", "fs.write", "fs.edit", "shell.exec", "python.run", "self.tools",
-    "grep.search", "glob.list", "fs.list", "web.search", "web.fetch",
+    "grep.search", "glob.list", "web.search", "web.fetch",
     "web.deep_search",
     "memory.recall", "memory.core", "skills.search", "skills.read",
     "sessions.list", "sessions.read", "sessions.send", "job.create", "job.get",
