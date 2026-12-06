@@ -175,6 +175,10 @@ check("api: the branch/worktree/fork routes are declared",
       and "def git_branch(body)" in _api and "def git_fork(body)" in _api)
 check("api: /api/git/worktree carries the lifecycle actions",
       'act == "remove"' in _api and 'act == "prune"' in _api)
+# ONE door serves the panel (`branch`) AND the CLI/tool (`name`) — the create-worktree
+# contract predates the tool verb, so a caller naming the branch `name` must not fail.
+check("api: worktree-add accepts the panel's `branch` and the CLI/tool `name`",
+      'b.get("branch") or b.get("name")' in _api)
 
 _ui = open(os.path.join(REPO, "webui", "assets", "app", "20-git.js"), encoding="utf-8").read()
 check("ui: the branch menu offers rename / delete / fork",

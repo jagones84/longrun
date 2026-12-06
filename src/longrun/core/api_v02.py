@@ -6125,7 +6125,10 @@ def git_worktree(body) -> dict:
                      root=target.get("root"))
             res["repos"] = repogit.repos(target.get("workspace") or target["root"]).get("repos", [])
         return res
-    res = repogit.worktree_add(target["root"], b.get("branch"), path=b.get("path"),
+    # `branch` is the panel's field, `name` the CLI/tool field — accept both so ONE
+    # door serves every caller (the create-worktree contract predates the tool verb).
+    res = repogit.worktree_add(target["root"], b.get("branch") or b.get("name"),
+                               path=b.get("path"),
                                create=b.get("create"), base=b.get("base"))
     if res.get("ok"):
         _publish("git.worktree", session=b.get("session"), worktree=res.get("worktree"),
