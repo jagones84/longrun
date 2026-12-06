@@ -2659,10 +2659,15 @@
   .gitsc .gsec-b { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 10px; }
   /* Repositories: one row per checkout — a checkbox (several at once), name,
      branch, ahead/behind, change count. A ticked row feeds the Changes section. */
-  .gitsc .gitrepo-row { display: flex; align-items: center; gap: 6px; }
+  .gitsc .gitrepo-row { display: flex; align-items: center; gap: 3px; }
   .gitsc .gitrepo-cb { margin: 0; accent-color: var(--acc); flex: 0 0 auto; }
-  .gitsc .gitrepo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
-    padding: 2px 6px; min-height: 24px; border-radius: 7px; cursor: pointer; }
+  /* 2026-12-06 (operator: *"molto disordinato … leva i frames e mettili piu vicini
+     cosi risparmi spazio orizzontale"*): the row is DENSER — the gaps and the
+     height shrink, so one line of Repositories costs less width and fewer pixels
+     of height. Alignment is the fixed vocabulary: name left, branch right (the
+     spacer already pushes it there), counts and controls after it. */
+  .gitsc .gitrepo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+    padding: 1px 4px; min-height: 21px; border-radius: 6px; cursor: pointer; }
   .gitsc .gitrepo:hover { background: var(--hover); }
   .gitsc .gitrepo.cur { background: var(--sel); }
   /* v611 (operator, mobile screenshots): the name WRAPS instead of being cut
@@ -2674,16 +2679,24 @@
      name is now the ELASTIC element and the badges leave its line on a phone. */
   .gitsc .gitrepo-name { font-weight: 600; overflow-wrap: anywhere; white-space: normal;
     flex: 1 1 auto; min-width: 0; }
-  .gitsc .gitrepo-tag { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em;
-    color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px;
-    flex: 0 0 auto; white-space: nowrap; }
+  /* The COLUMNS the operator asked to justify (2026-12-06: *"devi giustificare meglio i testi"*):
+     every row draws the SAME line — name left, the spacer, then ONE right-hand
+     group in a fixed order (tag 2 · branch 3 · ahead/behind 4 · count 5). Before,
+     the tag sat right after the name and the branch floated past the spacer, so no
+     two rows lined up: each drew its own ragged middle. */
+  /* NO FRAME: the tag used to be a bordered chip beside the name, and its box (plus
+     the two beside the row) is what read as clutter. It is plain small caps now, so
+     it costs a label's width instead of a control's (operator: *"leva i frames"*). */
+  .gitsc .gitrepo-tag { font-size: 9px; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--dim); border: 0; padding: 0; flex: 0 0 auto; white-space: nowrap;
+    order: 2; }
   /* The `*` of a nested repository: one character, no border box, so it costs the
      name almost nothing (it replaces the `NESTED` chip that ate it). 2026-12-05. */
   .gitsc .gitrepo-ast { border: 0; padding: 0 1px; font-size: 11px; line-height: 1;
     color: var(--acc); letter-spacing: 0; }
   .gitsc .gitrepo-br { font-family: var(--mono); font-size: 11px; color: var(--dim);
-    overflow-wrap: anywhere; white-space: normal; min-width: 0; }
-  .gitsc .gitrepo-n { flex: 0 0 auto; }
+    overflow-wrap: anywhere; white-space: normal; min-width: 0; order: 3; }
+  .gitsc .gitrepo-n { flex: 0 0 auto; order: 5; }
   /* v611: on TOUCH the tag (worktree/nested) drops BELOW the name — it used to
      cover it (operator screenshot: the badge sat over 'evo…').
      2026-12-05: the row's own spacer becomes the LINE BREAK (an empty item with
@@ -2692,17 +2705,23 @@
      query because a narrow desktop window needs the same anatomy. */
   @media (pointer:coarse), (max-width: 640px) {
     .gitsc .gitrepo { flex-wrap: wrap; row-gap: 0; }
+    /* a narrow panel keeps the SAME column anatomy: the orders above stay, only
+       the line break moves (see the `::after` break below). */
     /* The row's spacer is `flex: 1 !important` (a global utility), so it cannot be
        turned into the break itself. The break is a PSEUDO item instead — it is not
        the utility, so no `!important` war — and the spacer simply leaves the flow. */
     .gitsc .gitrepo .u-f1 { display: none; }
-    .gitsc .gitrepo::after { content: ""; order: 4; flex: 0 0 100%; height: 0; }
-    .gitsc .gitrepo-tag { order: 10; }
-    .gitsc .gitrepo-ab { order: 11; }
-    .gitsc .gitrepo-br { order: 12; flex: 0 1 auto; max-width: 62%;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .gitsc .gitrepo::after { content: ""; order: 1; flex: 0 0 100%; height: 0; }
+    /* The branch WRAPS instead of being cut (operator: *"quando width decresce si
+       deve lo stesso vedere tutto"*): an ellipsis printed `evo/readme-ba…`, which
+       hides exactly the part that tells two worktrees apart. The tag keeps order 2
+       and the branch order 3 from the wide row, so the stacked line reads the same:
+       tag first, then branch. */
+    .gitsc .gitrepo-br { flex: 0 1 auto; max-width: 100%;
+      overflow-wrap: anywhere; white-space: normal; }
   }
-  .gitsc .gitrepo-ab { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+  .gitsc .gitrepo-ab { font-family: var(--mono); font-size: 11px; color: var(--dim);
+    order: 4; }
   .gitsc .gitrepo-n { min-width: 16px; padding: 0 4px; border-radius: 999px;
     background: var(--hover); color: var(--txt); font: 600 10px/15px var(--mono);
     text-align: center; }
@@ -2710,22 +2729,32 @@
      operator: "sotto di lui i worktree afferenti a quella REPO"). One level of
      indentation on the SAME rail as a commit's files (`gitcfiles`), so the panel
      keeps one vocabulary and the worktrees read as children of the repo above. */
-  .gitsc .gitrepo-kids { margin: 0 0 4px 18px; padding-left: 8px;
-    border-left: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 1px; }
+  .gitsc .gitrepo-kids { margin: 0 0 2px 12px; padding-left: 6px;
+    border-left: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 0; }
   /* Create worktree — the ONE control that adds a checkout (TRAE's anatomy): a
      named icon button beside the row, never a second row and never a control
      inside the row's `role="button"`. */
-  .gitsc .gitrepo-add { flex: 0 0 auto; height: 22px; min-width: 22px;
-    padding: 0 4px; font-size: 13px; line-height: 1; opacity: .6; }
+  /* 2026-12-06 (operator: *"i bottoni sono troppo grandi e leva i frames"*): the
+     three controls were `button.ghost`, so each one paid a 1px border plus 6/11
+     padding — a boxed control beside every row. They are glyphs now: no frame, a
+     tight hit area, and the accent only on hover (the affordance is the pointer). */
+  .gitsc .gitrepo-add { flex: 0 0 auto; height: 18px; min-height: 18px; min-width: 16px;
+    padding: 0 1px; font-size: 12px; line-height: 1; opacity: .55;
+    border: 0; background: transparent; box-shadow: none; border-radius: 4px; }
+  .gitsc .gitrepo-add:hover { opacity: 1; color: var(--acc); }
   /* Compare (2026-12-04, GitLens' "Select for Compare" / "Compare with Selected"):
      the SAME anatomy as the worktree "+" — a named glyph beside the row. A picked
      row keeps the glyph lit until the second checkout is chosen. */
-  .gitsc .gitrepo-cmp { flex: 0 0 auto; height: 22px; min-width: 22px;
-    padding: 0 4px; font-size: 12px; line-height: 1; opacity: .6; }
+  .gitsc .gitrepo-cmp { flex: 0 0 auto; height: 18px; min-height: 18px; min-width: 16px;
+    padding: 0 1px; font-size: 11px; line-height: 1; opacity: .55;
+    border: 0; background: transparent; box-shadow: none; border-radius: 4px; }
+  .gitsc .gitrepo-cmp:hover { opacity: 1; color: var(--acc); }
   .gitsc .gitrepo-cmp.on { opacity: 1; color: var(--acc); border-color: var(--acc); }
   /* Compare with a BRANCH — the SAME anatomy as the ⇄, one glyph further right. */
-  .gitsc .gitrepo-cmpbr { flex: 0 0 auto; height: 22px; min-width: 22px;
-    padding: 0 4px; font-size: 12px; line-height: 1; opacity: .6; }
+  .gitsc .gitrepo-cmpbr { flex: 0 0 auto; height: 18px; min-height: 18px; min-width: 16px;
+    padding: 0 1px; font-size: 11px; line-height: 1; opacity: .55;
+    border: 0; background: transparent; box-shadow: none; border-radius: 4px; }
+  .gitsc .gitrepo-cmpbr:hover { opacity: 1; color: var(--acc); }
   .gitsc .gitrepo-cmpbr.on { opacity: 1; color: var(--acc); border-color: var(--acc); }
   /* Commit multi-selection + Review (GitLens' Review Changes), 2026-12-04. A selected
      commit row is tinted and ticked; the toolbar rides above the graph; a finding is a
