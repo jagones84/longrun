@@ -19,7 +19,9 @@ let _view = null;
 /* One theme for the window: CodeMirror paints its own background, so the host is
    transparent and the code sits on the preview's surface. */
 const PV_THEME = EditorView.theme({
-  "&": { height: "100%", background: "transparent", fontSize: "12px" },
+  /* JAG-512: the SAME 11px the dock uses (see #editorDock .cm-scroller). This host
+     and the dock paint one file; a size that differs between them is the defect. */
+  "&": { height: "100%", background: "transparent", fontSize: "11px" },
   ".cm-scroller": {
     overflow: "auto",
     fontFamily: "var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace)",
