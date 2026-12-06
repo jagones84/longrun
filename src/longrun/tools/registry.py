@@ -1664,7 +1664,13 @@ _SUBTOOL_GUIDANCE = {
     ),
     "git.branches": "Every branch of one checkout with its tip and upstream.",
     "git.tags": "Every tag of one checkout (`limit`).",
-    "git.worktrees": "Every linked worktree of one checkout (path, branch, HEAD).",
+    "git.worktrees": (
+        "Every linked worktree of one checkout with its OWNERSHIP row: `owner` "
+        "(session/agent/main), `alive` (an in-flight turn or a session touched <15 min; "
+        "`null` = unknown, e.g. a detached agent tree), `dirty` file count, `ahead`/"
+        "`behind` vs the target branch and the tip's `age_min`. Read this BEFORE "
+        "touching a worktree you did not create: a live owner means hands off, a silent "
+        "owner (alive=false, or null + stale) is adoptable — commit its delta, integrate."),
     "git.review": (
         "GitLens' review of a SELECTION (`shas` from `git.log`): deterministic "
         "findings by default; `mode`='ai' adds ONE reviewer overview with focus "

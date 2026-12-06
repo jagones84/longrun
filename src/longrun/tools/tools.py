@@ -1334,7 +1334,16 @@ def _git_structured(verb, args, run_id):
     if verb == "tags":
         return repogit.tags(root, limit=_i("limit", repogit.MAX_LOG))
     if verb == "worktrees":
-        return {"ok": True, "root": root, "worktrees": repogit.worktrees(root)}
+        # The OWNERSHIP table, not just the list: owner + alive + dirty + drift, so
+        # an agent can decide HANDS-OFF vs ADOPT without a second probe (2026-12-07).
+        try:
+            from longrun.core import events as _ev
+            _alive = _ev.active_sessions()
+        except Exception:  # noqa: BLE001 — liveness is best-effort, never fatal
+            _alive = None
+        rep = repogit.worktrees_report(root, alive_sids=_alive)
+        rep["root"] = root
+        return rep
     if verb == "review":
         raw = args.get("shas")
         shas = raw if isinstance(raw, list) else str(raw or "").split(",")

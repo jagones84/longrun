@@ -40,6 +40,11 @@ MAX_LOG = 60
 MAX_COMPARE_FILES = 500
 #: A diff larger than this is answered with `truncated` and no rows.
 _MAX_TEXT = 2 * 1024 * 1024
+#: A worktree owner counts as ALIVE until its session file has been quiet this long
+#: (seconds). Past it, with no in-flight turn, the owner is ADOPTABLE — an agent may
+#: commit its delta and integrate. 15 min sits above a normal model round-trip and
+#: below "the agent is clearly gone".
+_WT_ALIVE_TTL = 900
 #: Context lines kept around a hunk when an unchanged run is collapsed. A run
 #: longer than `2*_HUNK_CONTEXT+1` folds into one `{t:"skip",n:k}` row, so the
 #: panel shows the CHANGES with a little breathing room — never the whole file.
@@ -199,8 +204,91 @@ def worktrees(repo):
 
 
 def worktree_paths(repo):
-    """The realpaths of every linked worktree of `repo` — the fence's allow-set."""
+    """The realpaths of every linked worktree of `repo` — the fence's allow-set.
+
+    Deliberately LIGHT: this runs on every fenced git request, so it must stay a
+    single `git worktree list`. The heavy per-worktree probe is `worktrees_report`.
+    """
     return {os.path.realpath(w["path"]) for w in worktrees(repo) if w.get("path")}
+
+
+def _owner_of(path):
+    """Who owns a worktree, read from its PATH — the only thing that names it.
+
+    Harness experiments live in `.longrun/data/evo-worktrees/<session-id>/<branch>`,
+    agent ones in `~/.config/superpowers/worktrees/<project>/<branch>`; anything else
+    is the operator's own checkout. Session ids are 12 hex chars (see stores.py).
+    """
+    m = re.search(r"evo-worktrees/([0-9a-fA-F]+)/", str(path or ""))
+    if m:
+        return {"kind": "session", "session": m.group(1)}
+    if "/superpowers/worktrees/" in str(path or ""):
+        return {"kind": "agent", "session": ""}
+    return {"kind": "main", "session": ""}
+
+
+def worktrees_report(repo, target=None, alive_sids=None):
+    """Every worktree with owner, liveness, dirtiness and drift — the OWNERSHIP table.
+
+    2026-12-07 (operator: *"gli agenti come fanno a sapere se un altro sta lavorando
+    o no su un WT… magari è morto"*): a plain `worktrees()` says where a tree is, never
+    whether it is SAFE to touch. This is the ONE source for both the agent tool
+    (`git.worktrees`) and the CLI (`forge.py worktrees`), so an agent sees, per tree:
+    OWNER (session/agent/main), ALIVE (an in-flight turn for that session, else a
+    session file touched in the last `_WT_ALIVE_TTL`), dirty file count, AHEAD/BEHIND
+    against `target`, and the tip's age. `alive_sids` is passed by the caller that can
+    see the runtime (the tool reads `events.active_sessions()`); `None` falls back to
+    the session-file mtime so the answer still works with the service down.
+    """
+    import time
+    from longrun.util.paths import SESSIONS_DIR
+    ws = worktrees(repo)
+    tg = str(target or "").strip()
+    if not tg:
+        for w in ws:
+            if w.get("main") and w.get("branch"):
+                tg = w["branch"]
+                break
+    if alive_sids is None:
+        try:
+            from longrun.core import events
+            alive_sids = events.active_sessions()
+        except Exception:  # noqa: BLE001 — a liveness probe never breaks the table
+            alive_sids = set()
+    alive_sids = {str(s) for s in (alive_sids or set())}
+    now = time.time()
+    rows = []
+    for w in ws:
+        path = w.get("path") or ""
+        if not path:
+            continue
+        own = _owner_of(path)
+        row = {"path": path, "branch": w.get("branch") or "", "head": str(w.get("head") or "")[:7],
+               "main": bool(w.get("main")), "owner": own["kind"], "session": own["session"],
+               "alive": None, "dirty": 0, "ahead": 0, "behind": 0, "age_min": None}
+        if own["kind"] == "session":
+            sid = own["session"]
+            if sid in alive_sids:
+                row["alive"] = True
+            else:
+                sf = os.path.join(SESSIONS_DIR, sid + ".json")
+                row["alive"] = bool(os.path.exists(sf)
+                                    and (now - os.path.getmtime(sf)) < _WT_ALIVE_TTL)
+        r = _run(path, ["status", "--porcelain", "--untracked-files=all"])
+        if r["ok"]:
+            row["dirty"] = sum(1 for ln in (r["out"] or "").splitlines() if ln.strip())
+        if tg and w.get("branch"):
+            ab = _run(path, ["rev-list", "--left-right", "--count",
+                             "%s...%s" % (tg, w["branch"])])
+            if ab["ok"]:
+                parts = (ab["out"] or "").strip().split()
+                if len(parts) == 2:
+                    row["behind"], row["ahead"] = int(parts[0]), int(parts[1])
+        ct = _run(path, ["log", "-1", "--format=%ct"])
+        if ct["ok"] and (ct["out"] or "").strip().isdigit():
+            row["age_min"] = int((now - int(ct["out"].strip())) // 60)
+        rows.append(row)
+    return {"ok": True, "target": tg, "worktrees": rows}
 
 
 def workchanges(repo):
