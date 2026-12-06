@@ -394,7 +394,18 @@ function _openDiffView(o) {
   $("diffApprove").disabled = !!o.error;
   $("diffUndo").hidden = !journal;
   $("diffUndo").disabled = !!o.error || o.canUndo === false;
-  $("diffBody").innerHTML = o.error ? "" : _diffRowsHtml(o.rows);
+  // 2026-12-07 (operator: *"menu a tendina … collassare il file di diff"*): a MULTI-file
+  // diff — each file is its own collapsible <details> with its own +/− stats, so the
+  // operator expands only the file they are reading. Single-file diffs keep the old body.
+  const secs = o.sections;
+  $("diffBody").innerHTML = o.error ? ""
+    : (secs && secs.length)
+      ? secs.map(s => '<details class="diffsec" open>'
+        + '<summary class="diffsec-h"><span class="diffsec-t">' + esc(s.title || "") + "</span>"
+        + '<span class="u-f1"></span><span class="diffsec-st"><span class="add">+'
+        + (s.add || 0) + '</span> <span class="del">−' + (s.del || 0) + "</span></span></summary>"
+        + '<div class="diffsec-b">' + _diffRowsHtml(s.rows || []) + "</div></details>").join("")
+      : _diffRowsHtml(o.rows);
   $("diffBackdrop").hidden = false;
   $("diffView").hidden = false;
   // 2026-11-29 (operator): re-clamp NOW that the box is measurable. `_winRestore` at boot
@@ -402,9 +413,8 @@ function _openDiffView(o) {
   // on a wider screen opened PAST the viewport edge — taking the rail with it. The runs
   // panel and the settings window already re-place on every open for exactly this reason.
   _winRestore($("diffView"), "sf_win_diff");
-  // An error has no rows to map: an empty rail would read as "the file has no
-  // changes" (v1244 2d pins the reset).
-  if (o.error) { $("diffMap").hidden = true; return; }
+  // An error has no rows to map; a MULTI-file diff has no single rail either.
+  if (o.error || (secs && secs.length)) { $("diffMap").hidden = true; return; }
   _buildDiffMap();
 }
 /* A transcript card opens ONLY the change its own tool call made (`at` = the
@@ -1609,6 +1619,9 @@ function _gitIcon(name) {
     reload: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>',
     more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/>'
       + '<circle cx="19" cy="12" r="1.2"/>',
+    /* 2026-12-07 (operator, GitLens' "Open All Changes"): two panes — open every
+       changed file as one collapsible diff instead of one file at a time. */
+    openall: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
   };
   return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"'
     + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
@@ -1840,6 +1853,11 @@ function _gitGroupHtml(g, multi) {
     + ' — ' + esc(branch) + ' · click to switch or create a branch">'
     + esc(branch) + '<span aria-hidden="true">▾</span></button>'
     + syncBtn + '<span class="u-f1"></span>'
+    // 2026-12-07 (operator: *"un pulsante … che apre tutti i changes … nel diff panel"*):
+    // GitLens' "Open All Changes" — every changed file in ONE collapsible diff.
+    + '<button class="ghost gita git-ic" data-git-openall="1" data-repo="' + _attr(repo)
+    + '" aria-label="open all changes" title="Open all changes — every changed file in one collapsible diff">'
+    + _gitIcon("openall") + "</button>"
     + '<button class="ghost gita git-ic" data-git-fetch="1" data-repo="' + _attr(repo)
     + '" aria-label="fetch from the remote" title="fetch — refresh the remote-tracking refs, change nothing local">'
     + _gitIcon("fetch") + "</button>"
@@ -2406,19 +2424,20 @@ function _gitGraphWcRow(wc, tip, width) {
     + '" cy="' + mid + '" r="5"/></svg>';
   const label = wc.branch || "detached";
   const n = wc.files || 0;
+  const clean = !n;
   // GitLens calls the uncommitted node "WIP" and frames it as a CARD (the box is
-  // CSS `.gitwc`). The branch chip and the changed-file count ride inside the card.
-  return '<div class="gitgrow gitwc" data-git-wc="' + _attr(wc.path || "") + '"'
+  // CSS `.gitwc`). The branch chip and the changed-file count ride inside the card;
+  // a CLEAN worktree still shows its node (GitLens' per-worktree WIP) as "no changes".
+  const sub = clean ? "no changes" : (n + " changed");
+  return '<div class="gitgrow gitwc' + (clean ? " gitwc-clean" : "") + '" data-git-wc="' + _attr(wc.path || "") + '"'
     + ' role="button" tabindex="0"'
-    + ' aria-label="' + _attr("working changes (WIP) in " + label + " — " + n + " file"
-      + (n === 1 ? "" : "s") + " — show the Changes") + '"'
-    + ' title="' + _attr(label + " — " + n + " changed file" + (n === 1 ? "" : "s")
-      + " (WIP — show the Changes)") + '">'
+    + ' aria-label="' + _attr("working changes (WIP) in " + label + " — " + sub + " — show the Changes") + '"'
+    + ' title="' + _attr(label + " — " + sub + " (WIP — show the Changes)") + '">'
     + '<span class="gitgchev" aria-hidden="true"></span>' + svg
     + '<span class="gitgsub gitwc-label">WIP</span>'
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
     + _attr(label) + '">' + esc(label) + "</span></span>"
-    + '<span class="gitgmeta">' + n + " changed</span></div>";
+    + '<span class="gitgmeta">' + sub + "</span></div>";
 }
 function _gitGraphHtml(g) {
   g = g || {};
@@ -2432,7 +2451,8 @@ function _gitGraphHtml(g) {
   // NOT in this window (a selected worktree shows only its own HEAD history) still
   // gets its WIP card — at the TOP — so no dirty tree is ever invisible (operator:
   // *"alcuni WIP non si vedono proprio"*).
-  const allWc = (((g.log || GIT_STATE.log) || {}).workchanges) || [];
+  const allWc = (((g.log || GIT_STATE.log) || {}).worktree_wip
+    || ((g.log || GIT_STATE.log) || {}).workchanges) || [];
   const presentHeads = {};
   commits.forEach(c => { presentHeads[String(c.short || c.sha || "").slice(0, 7)] = 1; });
   const wcByHead = {}, wcLeft = [];
@@ -2704,6 +2724,8 @@ function _gitWire(p) {
   wire("[data-git-pull]", repo => gitSync("pull", repo));
   wire("[data-git-push]", repo => gitSync("push", repo));
   wire("[data-git-amend]", repo => gitAmend(repo));
+  // GitLens' "Open All Changes" — every changed file in one collapsible diff panel.
+  wire("[data-git-openall]", repo => gitOpenAllChanges(repo));
   wire("[data-git-menu]", (repo, b) => gitRepoMenu(b, repo));
   wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo));
   // Commit selection + review (GitLens' Review Changes).
@@ -3172,6 +3194,34 @@ async function gitShowDiff(path, staged, sha, repo, a, b) {
         : a && b ? "checkout A vs checkout B, tip to tip"
           : sha ? "commit " + String(sha).slice(0, 7) + " vs its first parent"
             : staged ? "index vs HEAD" : "working tree vs the index",
+  });
+}
+/* GitLens' "Open All Changes" (2026-12-07, operator: *"un pulsante … che apre tutti i
+   changes … nel diff panel … menu a tendina per collassare il file"*): every changed
+   file of the working tree in ONE diff panel, each file its own collapsible section
+   with its own +/− stats — so the operator expands only the file they read, no editor
+   round-trip. A file whose diff fails still lists (0/0) so nothing silently vanishes. */
+async function gitOpenAllChanges(repo) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo), st = (g && g.st) || GIT_STATE.status || {};
+  const files = [].concat(st.unstaged || [], st.untracked || []);
+  if (!files.length) { toast("no working changes to open"); return; }
+  const sections = [];
+  for (const f of files) {
+    let d = null;
+    try {
+      d = await api("GET", "/api/git/diff?" + _gitQFor(encodeURIComponent(_gitSession()), repo)
+        + "&path=" + encodeURIComponent(f.path));
+    } catch (e) { d = null; }
+    sections.push({ title: f.path, add: (d && d.add) || 0, del: (d && d.del) || 0,
+                    rows: (d && d.rows) || [] });
+  }
+  const add = sections.reduce((n, s) => n + s.add, 0);
+  const del = sections.reduce((n, s) => n + s.del, 0);
+  _openDiffView({
+    title: "All changes · " + files.length + " file" + (files.length === 1 ? "" : "s"),
+    sub: "working tree vs the index — each file collapses on its own",
+    add: add, del: del, sections: sections,
   });
 }
 

@@ -6011,6 +6011,9 @@ def git_log(qs=None) -> dict:
                       skip=_int(q.get("skip"), 0), refs=is_main)
     if out.get("ok"):
         out["workchanges"] = repogit.workchanges(target["root"])
+        # One WIP node per WORKTREE (GitLens' Multi-WIP), clean trees included — the
+        # graph shows the working-tree node of every branch, not only the dirty ones.
+        out["worktree_wip"] = repogit.worktree_wip(target["root"])
     return out
 
 

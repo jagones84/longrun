@@ -115,6 +115,17 @@ check("repogit: `workchanges()` counts ONLY dirty worktrees, anchored to the tip
       "def workchanges(repo):" in open(
           os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
           encoding="utf-8").read())
+# 2026-12-07 (operator: *"non c'è il WIP su evo-editor-type-scale che invece c'è in
+# GitLens"*): GitLens draws a WIP node for EVERY worktree, clean ones included.
+check("api: the log carries `worktree_wip` — one WIP node per worktree (clean included)",
+      'out["worktree_wip"] = repogit.worktree_wip(target["root"])' in _api)
+check("repogit: `worktree_wip` lists every worktree; `workchanges` is the dirty-only view",
+      "def worktree_wip(repo):" in open(
+          os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
+          encoding="utf-8").read()
+      and 'return [w for w in worktree_wip(repo) if w.get("dirty")]' in open(
+          os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
+          encoding="utf-8").read())
 
 # --- 2. EXECUTED on a throwaway repository with a live side branch ------------
 root = os.path.join(TMP, "repo")
@@ -160,6 +171,11 @@ sh("add", "dirty.txt", cwd=wt)
 sh("commit", "-q", "-m", "clean", "--no-gpg-sign", cwd=wt)
 check("workchanges: a clean checkout adds NO row (the graph never lies)",
       G.workchanges(root) == [])
+# ...but `worktree_wip` STILL lists it (GitLens' per-worktree WIP node), count 0.
+_wip_all = G.worktree_wip(root)
+check("worktree_wip: the clean worktree is still listed (files 0, dirty False)",
+      any(w.get("branch") == "feat/x" and w.get("files") == 0
+          and w.get("dirty") is False for w in _wip_all), str(_wip_all)[:240])
 
 # --- 3. the UI: the dotted node above the tip, wired to the Changes -----------
 _graph = UI[UI.index("function _gitGraphWcRow"):UI.index("function _gitGraphHtml")]
@@ -168,10 +184,11 @@ check("ui: `_gitGraphWcRow` is a dotted circle on the TIP's column, nothing abov
       and '<circle class="gl gwc gl-\' + col(tip.lane)' in _graph
       and '(tip.up || []).concat([tip.lane])' in _graph)
 check("ui: the row names the changes and their branch chip, and counts the files",
-      'class="gitgrow gitwc" data-git-wc="' in _graph
+      'class="gitgrow gitwc' in _graph
       and ">WIP</span>" in _graph
-      and " brc br-' + col(tip.lane)" in _graph  # the chip carries the lane slot
-      and " changed</span></div>" in _graph)
+      and " brc br-' + col(tip.lane)" in _graph
+      and 'const sub = clean ? "no changes" : (n + " changed");' in _graph
+      and "_attr(label) + '\">' + esc(label)" in _graph)
 check("ui: `_gitGraphHtml` anchors each row ABOVE its tip commit",
       "wcByHead[String(row.c.short || row.c.sha || \"\").slice(0, 7)]" in UI
       and "_gitGraphWcRow(wc, row, lanes.width)" in UI)
@@ -237,6 +254,9 @@ check("css: the WIP node is a framed card, exactly the lane height (connected)",
 # a dirty worktree whose tip is OUTSIDE this window still gets a card, at the top.
 check("ui: a WIP whose tip is off-window still renders (never an invisible WIP)",
       "const wcByHead = {}, wcLeft = [];" in UI and "wcLeft.forEach(wc => { html += _gitGraphWcRow(wc, topTip, lanes.width); });" in UI)
+check("ui: the graph reads `worktree_wip` (every worktree) and marks clean ones muted",
+      "(g.log || GIT_STATE.log) || {}).worktree_wip" in UI
+      and 'gitwc-clean' in UI and ".gitsc .git-graph > .gitgrow.gitwc.gitwc-clean {" in UI)
 # 2026-12-07 (operator: *"ce un alieno staccato che non si vede che cosa"* — the refs
 # container tooltip joined the CHIP HTML, so hovering printed `<span class=…>` as text).
 check("ui: the refs tooltip names the refs, never the chip markup",
@@ -247,6 +267,20 @@ check("ui: the graph is grouped by DAY, the header repainting the rails",
 check("css: the two-line anatomy is laid out (block, lines, avatar, day header)",
       ".gitsc .gitgb { display: flex; flex-direction: column;" in UI
       and ".gitsc .gitgav {" in UI and ".gitsc .gitgday {" in UI)
+
+# --- 3b. GitLens' "Open All Changes" — one diff, collapsible per file ----------
+# 2026-12-07 (operator: *"un pulsante … che apre tutti i changes … nel diff panel …
+# menu a tendina per collassare il file"*).
+check("ui: the Changes head carries an 'open all changes' control, wired",
+      'data-git-openall="1"' in UI
+      and 'wire("[data-git-openall]", repo => gitOpenAllChanges(repo));' in UI)
+check("ui: 'open all changes' opens ONE diff with a collapsible section per file",
+      "async function gitOpenAllChanges(repo)" in UI
+      and "const secs = o.sections;" in UI
+      and '<details class="diffsec" open>' in UI)
+check("css: each multi-file diff section collapses with its own stats",
+      ".diffsec > summary.diffsec-h {" in UI
+      and ".diffsec[open] > summary.diffsec-h::before" in UI)
 
 # --- 4. the row builder, EXECUTED (geometry + labels) -------------------------
 if shutil.which("node"):

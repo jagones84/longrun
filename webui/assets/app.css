@@ -2524,6 +2524,21 @@
   #diffBody::-webkit-scrollbar { width: 0; height: 0; }
   #diffBody:focus-visible { outline: 2px solid color-mix(in srgb, var(--acc) 70%, transparent);
     outline-offset: -2px; }
+  /* 2026-12-07 (operator: *"menu a tendina … collassare il file di diff"*): every file of
+     the multi-file "Open All Changes" diff is its own collapsible section, its header
+     showing the path and the +/− stats. */
+  .diffsec { border-bottom: 1px solid var(--line); }
+  .diffsec > summary.diffsec-h { display: flex; align-items: center; gap: 8px; cursor: pointer;
+    padding: 6px 8px; position: sticky; top: 0; z-index: 1;
+    background: var(--panel2, var(--panel)); list-style: none;
+    font: 600 12px/1.2 var(--mono); }
+  .diffsec > summary.diffsec-h::-webkit-details-marker { display: none; }
+  .diffsec > summary.diffsec-h::before { content: "\25B8"; color: var(--muted); flex: 0 0 auto; }
+  .diffsec[open] > summary.diffsec-h::before { content: "\25BE"; }
+  .diffsec-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .diffsec-st { flex: 0 0 auto; color: var(--muted); font-family: var(--mono); }
+  .diffsec-st .add { color: var(--ok); }
+  .diffsec-st .del { color: var(--err); }
   /* 2026-11-20 (operator): a change MAP on the right edge — in a long file the operator could
      not tell WHERE the edits sit. 2026-11-28 (operator): the 7px strip covered the body's
      scrollbar, so there was "no pointer" and a click did not jump. The rail is now the ONLY
@@ -3074,6 +3089,9 @@
   .gitsc .git-graph > .gitgrow.gitwc { height: 44px; border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));
     background: color-mix(in srgb, var(--ok) 8%, transparent); }
+  /* A CLEAN worktree still shows its node (GitLens' per-worktree WIP) but muted. */
+  .gitsc .git-graph > .gitgrow.gitwc.gitwc-clean { border-color: var(--line-2);
+    background: transparent; }
   /* 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
      lighter), its message is indented, and the checkout's own commit carries a grey

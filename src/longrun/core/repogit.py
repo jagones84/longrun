@@ -298,14 +298,15 @@ def worktrees_report(repo, target=None, alive_sids=None):
     return {"ok": True, "target": tg, "worktrees": rows}
 
 
-def workchanges(repo):
-    """GitLens' "Working Changes" rows: every worktree of `repo` that holds
-    uncommitted files, anchored to its tip commit (`head`, 7 chars — the graph
-    draws the row right above that commit). A clean checkout adds NO row: the
-    graph never claims a tree is dirty when it is not. `main` marks the PRIMARY
-    checkout (git lists it first), so the panel can tell its own row from a
-    linked worktree's. 2026-12-07 (operator: *"mancano i working changes"* —
-    seven live worktrees held uncommitted work, and the graph showed none).
+def worktree_wip(repo):
+    """Every worktree of `repo` with its uncommitted-file count (`0` = clean).
+
+    GitLens' Commit Graph draws a "Working Changes" (WIP) node for EACH worktree, so
+    the checked-out branch of every tree is visible at its tip even when it is clean
+    (`files: 0`) — the operator (2026-12-07: *"non c'è il WIP su evo-editor-type-scale
+    che invece c'è in GitLens"*) saw exactly that: one card per worktree. `head` is
+    the 7-char tip the graph anchors the node to; `main` marks the primary checkout;
+    `dirty` says whether `files > 0`.
     """
     out = []
     for i, w in enumerate(worktrees(repo)):
@@ -313,15 +314,20 @@ def workchanges(repo):
         if not path or not os.path.isdir(path):
             continue
         r = _run(path, ["status", "--porcelain=v1", "--untracked-files=all"])
-        if not r["ok"]:
-            continue
-        files = [ln for ln in (r["out"] or "").splitlines() if ln.strip()]
-        if not files:
-            continue
+        n = len([ln for ln in (r.get("out") or "").splitlines() if ln.strip()]) if r["ok"] else 0
         out.append({"path": path, "branch": w.get("branch") or "",
                     "head": str(w.get("head") or "")[:7],
-                    "files": len(files), "main": i == 0})
+                    "files": n, "dirty": n > 0, "main": i == 0})
     return out
+
+
+def workchanges(repo):
+    """GitLens' "Working Changes" rows — DIRTY-only: every worktree holding uncommitted
+    files, anchored to its tip (`head`, 7 chars). A clean checkout adds NO row here
+    (this is the honest dirty list); the graph's per-worktree WIP nodes come from
+    `worktree_wip`, which also lists clean trees. `main` marks the primary checkout.
+    """
+    return [w for w in worktree_wip(repo) if w.get("dirty")]
 
 
 # ------------------------------------------------------ comparing two checkouts
