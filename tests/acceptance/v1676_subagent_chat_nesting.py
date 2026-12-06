@@ -191,25 +191,30 @@ check("css: nested rails, groups and prose have their own anatomy",
       and ".subprose {" in UI and ".tc-substat.live" in UI)
 
 
-# --- 4. the compact TODO strip above the message box ------------------------
-check("todo: the strip is one line above the composer, hidden until there is a plan",
-      'id="todoBar"' in UI and 'id="todoBarToggle"' in UI
-      and 'id="todoBarList"' in UI and "hidden>" in UI)
-check("todo: it names the count and the current task",
-      "tasks completed" in UI and 'id="todoBarCur"' in UI
-      and "function _todoBarPaint(" in UI)
-check("todo: the list is a dropup and a row jumps to the chat block",
-      "function _todoBarList(" in UI and "function _todoBarGo(" in UI
-      and "function _todoBarOpenToggle(" in UI
-      and "details.tctree[data-id=" in UI)
-check("todo: the old status label no longer repeats the same count",
-      "todoOwns" in UI and "_taskStatusText(true)" in UI)
-check("css: the strip, the dropup and the status glyphs exist",
-      "#todoBar {" in UI and ".tb-list {" in UI and ".tb-row {" in UI
+# --- 4. the compact TODO list, opened by the strip's ONE tasks icon ---------
+# 2026-12-06 (operator: *"se clicchi quei quattro trattini lì deve apparire la nuova
+# modalità compatta dei Task … non mi puoi duplicare le icone"*): the separate #todoBar
+# row is GONE. The strip's left tasks icon (data-cs="plan") is the only trigger and it
+# renders the list into #csBody; the RH sidebar Plan panel is untouched.
+check("todo: one trigger only — the strip's tasks icon, no second bar",
+      'data-cs="plan"' in UI and 'id="todoBar"' not in UI
+      and 'id="todoBarToggle"' not in UI and 'id="todoBarList"' not in UI
+      and 'id="todoBarCur"' not in UI)
+check("todo: that icon renders the compact list into the strip's own panel",
+      'if (key === "plan") {' in UI and 'renderTaskList($("csBody"))' in UI
+      and "function renderTaskList(" in UI)
+check("todo: the pane names the task in progress (the count stays in the strip label)",
+      "tasks Completed" in UI and 'head.textContent = cur ? "now: "' in UI
+      and "function _taskGo(" in UI and "details.tctree[data-id=" in UI)
+check("todo: the done/total count has ONE home (the strip's label, no todoOwns switch)",
+      "todoOwns" not in UI and "_taskStatusText(true)" in UI
+      and "_taskStatusText(false)" in UI)
+check("css: the compact rows and the status glyphs exist, the old bar CSS is gone",
+      ".tb-head {" in UI and ".tb-row {" in UI and "#todoBar {" not in UI
       and ".tb-row.done .tb-st" in UI and ".tb-row.doing .tb-st" in UI)
 check("todo: it follows the SAME graph the Plan panel renders",
-      "function _todoBarPaint(" in UI and "planNodes(graph)" in UI
-      and "_todoBarPaint();" in UI)
+      "function renderTaskList(" in UI and "planNodes(graph)" in UI
+      and 'if (_csIsOpen("plan")) renderTaskList($("csBody"));' in UI)
 
 
 # --- 5. the inline script still parses --------------------------------------
