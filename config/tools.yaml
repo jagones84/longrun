@@ -433,7 +433,12 @@ goal_verify:
 turn_verify:
   enabled: true                              # one verifier call at each turn end
   model: "openrouter:z-ai/glm-5.3-flash"     # a dedicated judge model
-  max_rounds: 2                              # anti-loop: <= N extra rounds per turn
+  # 2026-12-06 (operator: "alzalo a dismisura"): 2 ended real turns mid-repair —
+  # the verifier kept correctly flagging the same missing piece but the turn
+  # closed anyway on the third bounce (session architect, 4 verifier bounces on
+  # 2026-12-06). 6 gives a repair loop room to converge while the cap still
+  # bounds a pathological non-converging loop.
+  max_rounds: 6                              # anti-loop: <= N extra rounds per turn
 
 # ---- run budget (R3) ---------------------------------------------------------
 # Hard ceiling on cumulative prompt+completion tokens for ONE run tree (the run
@@ -809,9 +814,22 @@ tools:
       # evolution worktree (the python/fs doors enforce the same lock in
       # `matrix_guard.is_watchdog_locked`). Its STATE lives under the data home. A
       # path-token match wherever the name appears.
-      - pattern: "(src/longrun/watchdog\\.py|\\.longrun/(?:data/)?evo|\\.config/longrun/watchdog)"
+      - pattern: "(src/longrun/watchdog\\.py|\\.longrun/(?:data/)?evo(?:/|$)(?!-)|\\.config/longrun/watchdog)"
         proof: v1509_watchdog_write_lock
         why: "the watchdog is the immutable safety net — rewriting its code (or its last_good state) defeats the automatic rollback that keeps a broken self-evolution from killing the agent; the code is a hard, non-liftable lock, changed only as an operator-reviewed commit"
+      # 2026-12-06 (measured live, session architect): the pattern above used to
+      # match the WHOLE `.longrun/data/evo` PREFIX, which also swallowed
+      # `.longrun/data/evo-worktrees/**` — the very tree `evolve` orders the agent
+      # to edit, test and commit in. Every shell/python call inside an experiment
+      # was refused with "the watchdog is the immutable safety net", so a
+      # self-evolution could not run its own tests (the worktree path could only
+      # be spelled from a file, never from a command). The lock that MATTERS is
+      # unaffected: `matrix_guard.is_watchdog_locked` matches the realpath TAIL
+      # (`src/longrun/watchdog.py`) in EVERY door and EVERY root — matrix_guard.py
+      # lines 382/702/1199/1223, pinned by v1509 — and the STATE dir
+      # `.longrun/data/evo` (last_good, repair_state.json) still matches here.
+      # `(?:/|$)(?!-)` keeps `evo` and `evo/...` locked while letting
+      # `evo-worktrees` through: one character class, no new rule.
 
   # read a file (host-side, constrained to allowed roots)
   fs.read:
