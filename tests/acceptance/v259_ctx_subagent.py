@@ -62,8 +62,26 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
 
 
-WIN = "nex-n2.5-mini-uncensored-iq4xs"
-DGX = "deepseek-v4-flash-uncensored-q2-0731"
+WIN = "test-win-model"
+DGX = "test-dgx-model"
+
+# The SHIPPED providers.yaml now carries ONLY generic cloud providers (v1683) —
+# a local `win`/`dgx` is the USER'S and lives in the gitignored overlay, so this
+# test must not read one from the tree. Inject a two-provider catalogue for the
+# fixtures instead (the same move v539 makes), so the ctx-window logic is proven
+# independently of any machine's endpoints.
+_orig_load = P.load
+P.load = lambda reload=False: {
+    "providers": [
+        {"id": "win", "name": "test win", "kind": "openai", "local": True,
+         "base_url": "http://127.0.0.1:8080/v1",
+         "models": [{"id": WIN, "context_length": 131072}]},
+        {"id": "dgx", "name": "test dgx", "kind": "openai", "local": True,
+         "base_url": "http://127.0.0.1:8080/v1",
+         "models": [{"id": DGX, "context_length": 131072}]},
+    ],
+    "default": None,
+}
 
 # 1) a live local window wins over the declared value (fresh cache -> no fetch)
 P._LOCAL_CTX["win"] = {WIN: 4242}
@@ -104,6 +122,8 @@ with open(os.path.join(REPO, "src", "longrun", "model/providers.py"), encoding="
 check("providers fetches the local live window (and warms it)",
       "_fetch_local_contexts" in pv
       and 'local_contexts(p.get("id"), block=True)' in pv)
+
+P.load = _orig_load
 
 print("---")
 ok = sum(results)

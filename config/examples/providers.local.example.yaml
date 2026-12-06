@@ -45,5 +45,5 @@ providers:
   #     - {id: my-model, context_length: 128000, vision: true}
 
   # ---- disable a shipped provider you do not use ----------------------------
-  # - id: win
+  # - id: openai
   #   disabled: true

@@ -35,7 +35,7 @@ from longrun.harness import shellread
 from longrun.core.events import publish
 from longrun.util.paths import DATA_DIR, SESSIONS_DIR
 from longrun.util.paths import REPO_ROOT as REPO
-from longrun.model.rllm import ROUTER_BASE, router_stream, context_budget, default_model
+from longrun.model.rllm import router_stream, context_budget, default_model
 from longrun.model.rllm import model_supports_vision
 # JAG-465: read the compaction policy through the MODULE, never `from ... import
 # AUTOCOMPACT_PCT` — it is a PEP-562 lazy attribute backed by config/compaction.yaml,
