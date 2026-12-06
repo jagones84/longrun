@@ -551,7 +551,8 @@ def classify_retry(err):
 
     Returns {"disposition", "retries", "backoff"} where disposition is one of
     "transient" (retry with backoff), "quota" (do NOT tight-retry; the caller
-    should surface it and back off for `backoff` seconds), "fatal" (config /
+    should surface it and back off for `backoff` seconds), "budget" (the request
+    is larger than the account can afford: never retry as-is), "fatal" (config /
     auth / contract \u2014 never retry) or "unknown" (fail fast, as before).
 
     Paperclip (`recovery/service.ts:716-750`): transient_infra -> 3 attempts,
@@ -567,6 +568,17 @@ def classify_retry(err):
         import re
         m = re.search(r"\b(4\d{2}|5\d{2})\b", text)
         code = int(m.group(1)) if m else None
+    # 2026-12-06 (measured in data/events.db: 60 of 60 `model.retry` rows were
+    # `HTTP Error 402: Payment Required`): a 402 fell through to the `URLError`
+    # branch below (`HTTPError` IS a `URLError`), so the harness slept and re-sent
+    # the SAME too-large envelope three times, each doomed to fail identically.
+    # The provider's own body says it exactly: "This request requires more credits,
+    # or fewer max_tokens. You requested up to 32768 tokens, but can only afford
+    # 26472." Retrying unchanged can never succeed -> `budget`: no retry and no
+    # cooldown (the model itself is fine, the envelope is not; a 1h quarantine
+    # would sideline a model that answers at a smaller `max_tokens`).
+    if code == 402:
+        return {"disposition": "budget", "retries": 0, "backoff": 0.0}
     if code == 429 or "rate limit" in text or "rate_limit" in text \
             or "quota" in text or "too many requests" in text:
         return {"disposition": "quota", "retries": 0, "backoff": 3600.0}

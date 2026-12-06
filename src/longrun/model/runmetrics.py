@@ -70,7 +70,7 @@ def classify_cause(outcome="done", stop_reason=None, error=None, code=None):
             disp = rllm.classify_retry(text).get("disposition")
         except Exception:  # noqa: BLE001 — classification must never raise
             disp = None
-        if disp in ("quota", "transient", "fatal"):
+        if disp in ("quota", "transient", "fatal", "budget"):
             return "provider"
     # The residual bucket is the HARNESS — but only when the turn actually FAILED.
     # A CLEAN turn ends with `outcome="done"` and one of the keeper's own reasons
