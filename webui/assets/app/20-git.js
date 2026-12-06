@@ -2515,14 +2515,25 @@ function _gitGraphHtml(g) {
   let day = "";
   lanes.rows.forEach((row, ri) => {
     const wcs = wcByHead[String(row.c.short || row.c.sha || "").slice(0, 7)] || [];
+    // 2026-12-07 (operator: *"linea tagliata WIP blu … linea continua"*): a WIP card or
+    // a day header sits ABOVE this commit but does not itself belong to the row grid, so
+    // when the commit opens a NEW column (its own lane is not in `up`) the segment from
+    // the row's TOP down to its dot was never drawn — a 22px gap right under the card or
+    // the "TODAY" header. `headerAbove` lets us bridge it: the row repaints its own lane
+    // from the top so the lane reaches the dot, never a broken line under a header.
+    let headerAbove = false;
     // GitLens puts the Working Changes node ABOVE the first commit — it is the
     // uncommitted tip of the tree, so it precedes even the day grouping. A deeper
     // tip (revealed by paging) keeps its node directly above its own commit.
-    if (ri === 0) wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });
+    if (ri === 0) { wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); }); if (wcs.length) headerAbove = true; }
     const d = _gitDayLabel(row.c.date);
-    if (d && d !== day) { day = d; html += _gitGraphDayRow(d, row, lanes.width); }
-    if (ri !== 0) wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });
-    const h = _gitGraphRow(row, lanes.width, repo);
+    if (d && d !== day) { day = d; html += _gitGraphDayRow(d, row, lanes.width); headerAbove = true; }
+    if (ri !== 0) { wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); }); if (wcs.length) headerAbove = true; }
+    let paintRow = row;
+    if (headerAbove && (row.up || []).indexOf(row.lane) < 0) {
+      paintRow = Object.assign({}, row, { up: (row.up || []).concat([row.lane]) });
+    }
+    const h = _gitGraphRow(paintRow, lanes.width, repo);
     html += row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
   });
   // A commit clicked in the to-sync list (an outgoing/incoming row) is not in the

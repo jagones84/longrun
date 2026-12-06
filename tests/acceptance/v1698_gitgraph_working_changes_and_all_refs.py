@@ -204,16 +204,24 @@ check("ui: `_gitGraphHtml` anchors each row ABOVE its tip commit",
 # ABOVE the first commit, before the day grouping — the uncommitted tip precedes
 # everything. Deep tips (paging) keep their node right above their own commit.
 check("ui: the WIP node renders ABOVE the first commit (before the day header)",
-      "if (ri === 0) wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });" in UI
-      and "if (ri !== 0) wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });" in UI)
+      "if (ri === 0) { wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });" in UI
+      and "if (ri !== 0) { wcs.forEach(wc => { html += _gitGraphWcRow(wc, row, lanes.width); });" in UI)
+# 2026-12-07 (operator: *"linea tagliata WIP blu … linea continua"*): when a WIP card or
+# a day header sits above a commit that opens a new column, the commit repaints its own
+# lane from the row top so the lane reaches its dot — no broken line under a header.
+check("ui: a commit under a header bridges its own lane to the dot (no cut line)",
+      "let headerAbove = false;" in UI
+      and "if (headerAbove && (row.up || []).indexOf(row.lane) < 0) {" in UI
+      and "Object.assign({}, row, { up: (row.up || []).concat([row.lane]) })" in UI)
 check("ui: clicking the row selects that checkout and opens its Changes",
       'on("[data-git-wc]", b => {' in UI
       and 'GIT_STATE.open["changes"] = true;' in UI
       and "_gitSetRepo(path);" in UI)
 check("ui: the commit-row wiring ignores sha-less rows (no commit to expand)",
       'p.querySelectorAll(".gitgrow[data-sha]")' in UI)
-check("css: the dotted node and the WIP label are styled",
+check("css: the dotted node is OPAQUE (line never shows through) and the WIP label is styled",
       ".gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }" in UI
+      and ".gitsc .gitg .gl.gwc { fill: var(--bg);" in UI
       and ".gitsc .gitgrow.gitwc .gitwc-label { font-style: normal; font-weight: 800;" in UI)
 # 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
 # anatomy — a MERGE is a hollow ring, its message indented; the checkout's own commit
@@ -273,7 +281,7 @@ check("ui: the refs tooltip names the refs, never the chip markup",
       "_attr(refNames.join(\" · \"))" in _row and "refList.map" not in _row)
 check("ui: the graph is grouped by DAY, the header repainting the rails",
       "function _gitDayLabel(iso)" in UI and "function _gitGraphDayRow(label, row, width)" in UI
-      and "if (d && d !== day) { day = d; html += _gitGraphDayRow(d, row, lanes.width); }" in UI)
+      and "if (d && d !== day) { day = d; html += _gitGraphDayRow(d, row, lanes.width); headerAbove = true; }" in UI)
 check("css: the two-line anatomy is laid out (block, lines, avatar, day header)",
       ".gitsc .gitgb { display: flex; flex-direction: column;" in UI
       and ".gitsc .gitgav {" in UI and ".gitsc .gitgday {" in UI)
