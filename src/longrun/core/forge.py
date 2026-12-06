@@ -76,6 +76,8 @@ Usage:
                   | git fork [--base REF] [--name B] [--path P]
                   | git tag-create --name T [--ref R] [--message M] [--force] | git tag-delete --name T
                   | git tag-push [--name T] [--remote R]
+                  | git cherry-pick --sha S | git revert --sha S [--no-commit]
+                  | git reset --ref R --mode soft|mixed|hard [--force] | git history | git history-abort
   python3 forge.py worktrees                                   # every worktree's owner/liveness/drift table
   python3 forge.py workspace show [--session SID] | workspace set PATH [--session SID]
   python3 forge.py fs ls|read|dirs [PATH] [--session SID] | fs find TERM [--kind K] [--limit N]
@@ -493,12 +495,17 @@ ROUTES = {
     "api_fs_write":                 ("POST", "/api/fs/write"),
     "api_git_amend":                ("POST", "/api/git/amend"),
     "api_git_branch":               ("POST", "/api/git/branch"),
+    "api_git_cherry_pick":          ("POST", "/api/git/cherry-pick"),
     "api_git_commit":               ("POST", "/api/git/commit"),
     "api_git_discard":              ("POST", "/api/git/discard"),
     "api_git_fetch":                ("POST", "/api/git/fetch"),
     "api_git_fork":                 ("POST", "/api/git/fork"),
+    "api_git_history":              ("GET", "/api/git/history"),
+    "api_git_history_abort":        ("POST", "/api/git/history"),
     "api_git_pull":                 ("POST", "/api/git/pull"),
     "api_git_push":                 ("POST", "/api/git/push"),
+    "api_git_reset":                ("POST", "/api/git/reset"),
+    "api_git_revert":               ("POST", "/api/git/revert"),
     "api_git_stage":                ("POST", "/api/git/stage"),
     "api_git_switch":               ("POST", "/api/git/switch"),
     "api_git_sync":                 ("POST", "/api/git/sync"),
@@ -5788,7 +5795,8 @@ def cmd_artifacts(args):
 
 _GIT_READ = {"repos": "/api/git/repos", "status": "/api/git/status",
              "diff": "/api/git/diff", "log": "/api/git/log",
-             "branches": "/api/git/branches", "tags": "/api/git/tags"}
+             "branches": "/api/git/branches", "tags": "/api/git/tags",
+             "history": "/api/git/history"}
 _GIT_WRITE = {"stage": "api_git_stage", "discard": "api_git_discard",
               "commit": "api_git_commit", "amend": "api_git_amend",
               "switch": "api_git_switch", "fetch": "api_git_fetch",
@@ -5804,7 +5812,10 @@ _GIT_WRITE = {"stage": "api_git_stage", "discard": "api_git_discard",
               # doors (`/api/git/worktree`, `/api/git/tag`), each carrying its `action`.
               "worktree-lock": "api_git_worktree", "worktree-unlock": "api_git_worktree",
               "tag-create": "api_git_tag", "tag-delete": "api_git_tag",
-              "tag-push": "api_git_tag"}
+              "tag-push": "api_git_tag",
+              # 2026-12-07: the HISTORY actions — apply / undo / move the tip.
+              "cherry-pick": "api_git_cherry_pick", "revert": "api_git_revert",
+              "reset": "api_git_reset", "history-abort": "api_git_history_abort"}
 
 
 def cmd_git(args):
@@ -5949,6 +5960,31 @@ def cmd_git(args):
             body["name"] = args.name
         if getattr(args, "remote", None):
             body["remote"] = args.remote
+    elif act == "cherry-pick":
+        if not getattr(args, "sha", None):
+            print(json.dumps({"ok": False, "error": "git cherry-pick needs --sha"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["sha"] = args.sha
+    elif act == "revert":
+        if not getattr(args, "sha", None):
+            print(json.dumps({"ok": False, "error": "git revert needs --sha"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["sha"] = args.sha
+        if getattr(args, "no_commit", False):
+            body["no_commit"] = True
+    elif act == "reset":
+        if not getattr(args, "ref", None):
+            print(json.dumps({"ok": False, "error": "git reset needs --ref (the commit to move to)"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["ref"] = args.ref
+        body["mode"] = getattr(args, "mode", None) or "mixed"
+        if getattr(args, "force", False):
+            body["force"] = True
+    elif act == "history-abort":
+        pass
     elif act == "fork":
         if getattr(args, "base", None):
             body["base"] = args.base
@@ -7301,19 +7337,21 @@ def _build_parser():
         p.add_argument("--scope", choices=["journal", "workspace", "sessions"]); \
         p.add_argument("--workspace"); p.add_argument("--limit", type=int); \
         p.set_defaults(fn=cmd_artifacts)
-    p = sub.add_parser("git"); p.add_argument("action", choices=["repos", "status", "diff", "log", "branches", "tags", "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync", "branch-create", "branch-delete", "branch-rename", "worktree-add", "worktree-remove", "worktree-prune", "worktree-lock", "worktree-unlock", "tag-create", "tag-delete", "tag-push", "fork"]); \
+    p = sub.add_parser("git"); p.add_argument("action", choices=["repos", "status", "diff", "log", "branches", "tags", "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync", "branch-create", "branch-delete", "branch-rename", "worktree-add", "worktree-remove", "worktree-prune", "worktree-lock", "worktree-unlock", "tag-create", "tag-delete", "tag-push", "cherry-pick", "revert", "reset", "history", "history-abort", "fork"]); \
         p.add_argument("paths", nargs="*", help="paths to stage/discard"); \
         p.add_argument("--session", help="session id or agent id (AX)"); \
         p.add_argument("--repo", help="the repository root (from `git repos`)"); \
         p.add_argument("--path", help="one file (diff) or the worktree folder (worktree-remove/lock/unlock/fork)"); p.add_argument("--staged", action="store_true"); \
-        p.add_argument("--sha", help="one commit (diff)"); p.add_argument("--limit", type=int, help="log/tags window"); \
+        p.add_argument("--sha", help="one commit (diff/cherry-pick/revert)"); p.add_argument("--limit", type=int, help="log/tags window"); \
         p.add_argument("--message", help="commit/amend message, or a tag's annotation (tag-create)"); p.add_argument("--name", help="branch name (switch/create/delete/rename/worktree-add/fork) or tag name (tag-create/delete/push)"); \
         p.add_argument("--new-name", help="the new branch name (branch-rename)"); \
         p.add_argument("--base", help="the ref to start from (branch-create/worktree-add/fork)"); \
-        p.add_argument("--ref", help="the commit to tag (tag-create; default HEAD)"); \
+        p.add_argument("--ref", help="the commit to tag (tag-create) or to reset the branch to (reset)"); \
+        p.add_argument("--mode", choices=["soft", "mixed", "hard"], help="reset: what happens to the working tree (hard needs --force)"); \
+        p.add_argument("--no-commit", dest="no_commit", action="store_true", help="revert: stage the inverse without committing it"); \
         p.add_argument("--reason", help="why this worktree is locked (worktree-lock)"); \
         p.add_argument("--remote", help="the remote to push the tag to (tag-push; default origin)"); \
-        p.add_argument("--force", action="store_true", help="branch-delete/worktree-remove: drop unmerged commits / uncommitted files; tag-create: move an existing tag"); \
+        p.add_argument("--force", action="store_true", help="branch-delete/worktree-remove: drop unmerged commits / uncommitted files; tag-create: move an existing tag; reset --mode hard: confirm discarding the working tree"); \
         p.add_argument("--create", action="store_true", help="create the branch (switch)"); \
         p.add_argument("--unstage", action="store_true", help="take paths back out (stage)"); \
         p.add_argument("--set-upstream", action="store_true", help="publish a new branch (push)"); \

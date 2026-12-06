@@ -1393,6 +1393,13 @@ def _git_structured(verb, args, run_id):
         return repogit.tag_delete(root, args.get("name"))
     if verb == "tag_push":
         return repogit.tag_push(root, args.get("name"))
+    if verb == "cherry_pick":
+        return repogit.cherry_pick(root, args.get("sha"))
+    if verb == "revert":
+        return repogit.revert(root, args.get("sha"), no_commit=_b("no_commit"))
+    if verb == "reset":
+        return repogit.reset(root, args.get("ref"), mode=args.get("mode") or "mixed",
+                             force=_b("force"))
     if verb == "review":
         raw = args.get("shas")
         shas = raw if isinstance(raw, list) else str(raw or "").split(",")

@@ -3188,6 +3188,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_branches(qs))
         if path == "/api/git/tags":  # Source Control: recent tags
             return _r(handler, 200, git_tags(qs))
+        if path == "/api/git/history":  # Source Control: any cherry-pick/revert mid-flight?
+            return _r(handler, 200, git_history(qs))
         if path == "/api/artifacts":  # MyArtifacts: the journal as one index
             return _r(handler, 200, artifacts_list(qs))
         if path == "/api/costs":  # JAG-355: per-session cost ledger + totals
@@ -3352,6 +3354,14 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_fork(body))
         if path == "/api/git/tag":  # Source Control: tag lifecycle (create/delete/push)
             return _r(handler, 200, git_tag(body))
+        if path == "/api/git/cherry-pick":  # Source Control: apply one commit here
+            return _r(handler, 200, git_cherry_pick(body))
+        if path == "/api/git/revert":  # Source Control: undo one commit (a new commit)
+            return _r(handler, 200, git_revert(body))
+        if path == "/api/git/reset":  # Source Control: move the branch tip (soft/mixed/hard)
+            return _r(handler, 200, git_reset(body))
+        if path == "/api/git/history":  # Source Control: abort a conflicted pick/revert
+            return _r(handler, 200, git_history_abort(body))
         if path == "/api/git/fetch":  # Source Control: refresh remote-tracking refs
             return _r(handler, 200, git_fetch(body))
         if path == "/api/git/pull":  # Source Control: fast-forward only
@@ -6221,6 +6231,76 @@ def git_tag(body) -> dict:
     if res.get("ok"):
         _publish("git.tag." + act, session=b.get("session"), tag=res.get("tag"),
                  root=target.get("root"))
+    return res
+
+
+def git_cherry_pick(body) -> dict:
+    """POST /api/git/cherry-pick {session, repo, sha} — apply ONE commit on the current branch."""
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.cherry_pick(target["root"], b.get("sha"))
+    if res.get("ok"):
+        _publish("git.cherry-pick", session=b.get("session"), sha=res.get("sha"),
+                 root=target.get("root"))
+    return res
+
+
+def git_revert(body) -> dict:
+    """POST /api/git/revert {session, repo, sha, no_commit?} — undo ONE commit (a new commit)."""
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.revert(target["root"], b.get("sha"), no_commit=b.get("no_commit") is True)
+    if res.get("ok"):
+        _publish("git.revert", session=b.get("session"), sha=res.get("sha"),
+                 root=target.get("root"))
+    return res
+
+
+def git_reset(body) -> dict:
+    """POST /api/git/reset {session, repo, ref, mode, force?} — move the branch tip.
+
+    `mode` is soft | mixed | hard; a `hard` reset (which DISCARDS the working tree) is
+    refused unless `force` is true.
+    """
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.reset(target["root"], b.get("ref"), mode=b.get("mode") or "mixed",
+                        force=b.get("force") is True)
+    if res.get("ok"):
+        _publish("git.reset", session=b.get("session"), mode=res.get("mode"),
+                 root=target.get("root"))
+    return res
+
+
+def git_history(qs=None) -> dict:
+    """GET /api/git/history?session=&repo= — any cherry-pick/revert/merge left mid-flight."""
+    from longrun.core import repogit
+    q = qs or {}
+    target = _git_target(q.get("session"), q.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "op": "", "error": target.get("error") or "not a git repository"}
+    return repogit.history_state(target["root"])
+
+
+def git_history_abort(body) -> dict:
+    """POST /api/git/history {session, repo} — abort the in-progress pick/revert/merge."""
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.history_abort(target["root"])
+    if res.get("ok"):
+        _publish("git.history.abort", session=b.get("session"), root=target.get("root"))
     return res
 
 

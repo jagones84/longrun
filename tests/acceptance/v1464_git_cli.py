@@ -209,6 +209,40 @@ b = one(calls).get("body") or {}
 check("A21b `tag-push` with no name pushes every tag (no name/remote keys)",
       one(calls).get("path") == "/api/git/tag" and b == {"session": "s1", "action": "push"}, b)
 
+# ------------------------------- A22-A25: the history actions (2026-12-07) ----
+o, code, calls = run(Args(action="cherry-pick", session="s1", repo=None, sha="abc123"))
+b = one(calls).get("body") or {}
+check("A22 `cherry-pick --sha` POSTs {sha}",
+      one(calls).get("path") == "/api/git/cherry-pick"
+      and b == {"session": "s1", "sha": "abc123"}, b)
+
+o, code, calls = run(Args(action="revert", session="s1", repo=None, sha="abc123", no_commit=True))
+b = one(calls).get("body") or {}
+check("A23 `revert --sha --no-commit` POSTs {sha, no_commit:true}",
+      one(calls).get("path") == "/api/git/revert"
+      and b == {"session": "s1", "sha": "abc123", "no_commit": True}, b)
+
+o, code, calls = run(Args(action="reset", session="s1", repo=None, ref="abc123",
+                          mode="hard", force=True))
+b = one(calls).get("body") or {}
+check("A24 `reset --ref --mode hard --force` POSTs {ref, mode, force:true}",
+      one(calls).get("path") == "/api/git/reset"
+      and b == {"session": "s1", "ref": "abc123", "mode": "hard", "force": True}, b)
+o, code, calls = run(Args(action="reset", session="s1", repo=None, ref="abc123",
+                          mode=None, force=False))
+b = one(calls).get("body") or {}
+check("A24b `reset` with no --mode defaults to mixed (and no force flag)",
+      b.get("mode") == "mixed" and "force" not in b, b)
+
+o, code, calls = run(Args(action="history", session="s1", repo=None))
+check("A25 `history` GETs /api/git/history?session=",
+      one(calls).get("method") == "GET"
+      and one(calls).get("path") == "/api/git/history?session=s1", calls)
+o, code, calls = run(Args(action="history-abort", session="s1", repo=None))
+check("A25b `history-abort` POSTs the bare /api/git/history",
+      one(calls).get("method") == "POST"
+      and one(calls).get("path") == "/api/git/history", calls)
+
 # ------------------------------------------------- B: the guard family ----
 for act in ("stage", "discard"):
     o, code, calls = run(Args(action=act, session="s1", repo=None, paths=[]))
@@ -237,8 +271,12 @@ WRITE_ACTS = {"stage", "discard", "commit", "amend", "switch", "fetch", "pull", 
               # 2026-12-07 (this round): the worktree LOCK/UNLOCK and the tag LIFECYCLE
               # — same two doors (`/api/git/worktree`, `/api/git/tag`). Intended surface.
               "worktree-lock", "worktree-unlock",
-              "tag-create", "tag-delete", "tag-push"}
-READ_ACTS = {"repos", "status", "diff", "log", "branches", "tags"}
+              "tag-create", "tag-delete", "tag-push",
+              # 2026-12-07 (history slice): the commit-level HISTORY actions — apply one
+              # commit (cherry-pick), undo one (revert), move the branch tip (reset), and
+              # the abort of a conflicted pick/revert. Intended surface.
+              "cherry-pick", "revert", "reset", "history-abort"}
+READ_ACTS = {"repos", "status", "diff", "log", "branches", "tags", "history"}
 
 if "git" in choices:
     gp = choices["git"]
@@ -254,7 +292,9 @@ if "git" in choices:
            "--name", "--create", "--unstage", "--set-upstream",
            "--new-name", "--base", "--force",
            # 2026-12-07 (this round): tag/worktree flags — intended surface.
-           "--ref", "--reason", "--remote"} <= opts, opts)
+           "--ref", "--reason", "--remote",
+           # 2026-12-07 (history slice): reset's mode + revert's no-commit.
+           "--mode", "--no-commit"} <= opts, opts)
 
 ns = parser.parse_args(["git", "stage", "a.py", "b.py", "--session", "s1"])
 check("C4 the parser routes `git stage PATHS... [opts]` to cmd_git",
@@ -288,19 +328,27 @@ _DECLARED = {
     "api_git_fork": ("POST", "/api/git/fork"),
     # 2026-12-07 (this round): the tag LIFECYCLE route.
     "api_git_tag": ("POST", "/api/git/tag"),
+    # 2026-12-07 (history slice): cherry-pick / revert / reset and the history state/abort.
+    "api_git_cherry_pick": ("POST", "/api/git/cherry-pick"),
+    "api_git_revert": ("POST", "/api/git/revert"),
+    "api_git_reset": ("POST", "/api/git/reset"),
+    "api_git_history": ("GET", "/api/git/history"),
+    "api_git_history_abort": ("POST", "/api/git/history"),
 }
-check("D1 the thirteen write routes are declared once (ADR-0006)",
+check("D1 the eighteen write routes are declared once (ADR-0006)",
       all(forge.ROUTES.get(k) == v for k, v in _DECLARED.items()),
       [k for k, v in _DECLARED.items() if forge.ROUTES.get(k) != v])
 
 api_src = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
                encoding="utf-8").read()
-_served = re.findall(r'path == "(/api/git/[a-z]+)"', api_src)
+# the path may carry a hyphen now (`/api/git/cherry-pick`), so the class includes it.
+_served = re.findall(r'path == "(/api/git/[a-z-]+)"', api_src)
 check("D2 api_v02 serves the git GET + POST routes",
       all(("/api/git/" + v) in _served for v in
           ("repos", "status", "diff", "log", "branches", "tags",
            "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync",
-           "branch", "worktree", "fork", "tag")),
+           "branch", "worktree", "fork", "tag",
+           "cherry-pick", "revert", "reset", "history")),
       sorted(set(_served)))
 
 # ------------------------------------------------- E: documented --------

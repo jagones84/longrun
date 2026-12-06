@@ -3056,16 +3056,22 @@ function _gitWire(p) {
       if (!_gitMselHas(sha)) { GIT_STATE.msel = [sha]; GIT_STATE.mAnchor = sha; _gitRender(); }
       const n = _gitMsel().length;
       const short = String(sha).slice(0, 7);
+      const g = _gitGroup(repo);
+      const br = (g && g.st && g.st.branch) || (GIT_STATE.status || {}).branch || "HEAD";
       // GitLens' commit actions (2026-12-07, operator: *"tutti i comandi … e chissa che
       // altre cose"*): besides the SELECTION verbs, act on THIS commit — tag it, start a
-      // branch at it, fork it into a worktree. Every one reuses an existing backend
-      // (`/api/git/tag`, `/api/git/branch`, `/api/git/fork`), never a second path.
+      // branch at it, fork it, and the HISTORY actions (cherry-pick / revert / reset).
+      // Every one reuses an existing backend (`/api/git/tag`, `/api/git/branch`, `/api/git/fork`,
+      // `/api/git/cherry-pick`, `/api/git/revert`, `/api/git/reset`), never a second path.
       _openCtx(ev.clientX, ev.clientY, "commit " + short, [
         { ic: "☑", label: "Review " + n + " commit" + (n > 1 ? "s" : ""), act: () => gitReviewSelection(repo) },
         { ic: "⧉", label: "Copy commit id" + (n > 1 ? "s" : ""), act: () => gitCopySelection() },
         { ic: "⊗", label: "Create a tag at " + short + "…", act: () => gitCreateTag(repo, sha) },
         { ic: "＋", label: "Create a branch at " + short + "…", act: () => gitCreateBranchAt(repo, sha) },
         { ic: "⑂", label: "Fork from " + short + "…", act: () => gitForkBranch(repo, sha) },
+        { ic: "⇉", label: "Cherry-pick " + short + " onto " + br + "…", act: () => gitCherryPick(repo, sha) },
+        { ic: "↩", label: "Revert " + short + "…", act: () => gitRevert(repo, sha) },
+        { ic: "↺", label: "Reset " + br + " to " + short + "…", act: () => gitResetMenu(repo, sha, ev.clientX, ev.clientY) },
         { ic: "✕", label: "Clear selection", act: () => _gitMselClear() },
       ]);
     });
@@ -3203,12 +3209,21 @@ function gitCommitMenu(anchor, repo) {
 }
 /* The group head's "…" — Trae's row carries bulk acts beside the verbs: stage or
    discard everything, copy the checkout path, reveal the folder in the editor. */
-function gitRepoMenu(anchor, repo) {
+async function gitRepoMenu(anchor, repo) {
   repo = repo || _gitRepo();
   const g = _gitGroup(repo), st = (g && g.st) || {};
   const paths = [].concat(st.unstaged || [], st.untracked || []).map(r => r.path);
-  const r = anchor.getBoundingClientRect();
-  _openCtx(r.left, r.bottom + 4, "repository", [
+  // A cherry-pick / revert / rebase left MID-OPERATION (a conflict) must have an exit
+  // in the open: `GET /api/git/history` says which one, so the abort is the FIRST item.
+  let hist = null;
+  try { hist = await api("GET", "/api/git/history?"
+    + _gitQFor(encodeURIComponent(_gitSession()), repo)); } catch (e) { hist = null; }
+  const items = [];
+  if (hist && hist.op) {
+    items.push({ ic: "⊗", label: "Abort the in-progress " + hist.op + "…",
+      act: () => _gitHistoryConflict(repo, "the " + hist.op + " is still open") });
+  }
+  items.push(
     { ic: "＋", label: "Stage all changes", act: () => gitStage(paths, false, repo) },
     { ic: "↩", label: "Discard all changes", act: () => gitDiscard(paths, repo) },
     { ic: "⧉", label: "Copy repository path", act: () => copyRulesPath(repo) },
@@ -3216,7 +3231,9 @@ function gitRepoMenu(anchor, repo) {
     // 2026-12-07: GitLens' "Prune Worktrees" — drop the records of trees whose
     // folder is gone, so a branch they falsely hold becomes available again.
     { ic: "⌫", label: "Prune stale worktrees", act: () => gitPruneWorktrees(repo) },
-  ]);
+  );
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "repository", items);
 }
 /* Sync Changes: the ONE primary act — fetch, fast-forward when behind, push what
    is ahead. A diverged branch stops it (never merged) and says so. The button
@@ -3445,6 +3462,80 @@ async function gitForkBranch(repo, base) {
   if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not fork", "err"); return; }
   toast("forked " + cur + " → " + (r.branch || n));
   await _gitShowWorktree(r.worktree, r.branch || n);
+}
+/* ── history actions (GitLens' Cherry Pick / Revert / Reset). ONE door each
+   (`/api/git/cherry-pick`, `/api/git/revert`, `/api/git/reset`) and every write reloads
+   the panel. A conflict is DATA: the toast says so and offers the ABORT, so a conflicted
+   pick is never a dead end. Reset asks the MODE (soft/mixed/hard) first, and a HARD reset
+   is a red confirm — it discards the working tree. ── */
+async function gitCherryPick(repo, sha) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo);
+  const br = (g && g.st && g.st.branch) || "the current branch";
+  const short = String(sha).slice(0, 7);
+  const ok = await uiConfirm("Cherry-pick " + short + "?",
+    "Its change is applied on top of " + br + " as a NEW commit. The original commit stays.",
+    { okLabel: "cherry-pick" });
+  if (!ok) return;
+  const r = await api("POST", "/api/git/cherry-pick", _gitBody({ sha: sha }, repo));
+  if (r && r.conflict) { await _gitHistoryConflict(repo, r.error); return; }
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not cherry-pick", "err"); return; }
+  toast("cherry-picked " + short + " onto " + br);
+  await loadGit();
+}
+async function gitRevert(repo, sha) {
+  repo = repo || _gitRepo();
+  const short = String(sha).slice(0, 7);
+  const ok = await uiConfirm("Revert " + short + "?",
+    "A NEW commit is added that undoes " + short + " — history is not rewritten.",
+    { okLabel: "revert", danger: true });
+  if (!ok) return;
+  const r = await api("POST", "/api/git/revert", _gitBody({ sha: sha }, repo));
+  if (r && r.conflict) { await _gitHistoryConflict(repo, r.error); return; }
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not revert", "err"); return; }
+  toast("reverted " + short);
+  await loadGit();
+}
+/* The reset MODE picker — GitLens' "Reset Current Branch to Here…" (Soft / Mixed / Hard). */
+function gitResetMenu(repo, sha, x, y) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo);
+  const br = (g && g.st && g.st.branch) || "HEAD";
+  const short = String(sha).slice(0, 7);
+  _openCtx(x, y + 4, "reset " + br + " to " + short, [
+    { ic: "○", label: "Soft — keep every change staged", act: () => _gitReset(repo, sha, "soft") },
+    { ic: "○", label: "Mixed — keep the changes, unstaged", act: () => _gitReset(repo, sha, "mixed") },
+    { ic: "⊘", label: "Hard — DISCARD the working tree", act: () => _gitReset(repo, sha, "hard") },
+  ]);
+}
+async function _gitReset(repo, sha, mode) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo);
+  const br = (g && g.st && g.st.branch) || "HEAD";
+  const short = String(sha).slice(0, 7);
+  const danger = mode === "hard";
+  const ok = await uiConfirm("Reset " + br + " to " + short + "?",
+    danger ? "HARD reset: it MOVES the branch here and DISCARDS every uncommitted change."
+           : "It MOVES the branch " + br + " to " + short + " (" + mode + ").",
+    { okLabel: "reset " + mode, danger: danger });
+  if (!ok) return;
+  const body = { ref: sha, mode: mode };
+  if (danger) body.force = true;
+  const r = await api("POST", "/api/git/reset", _gitBody(body, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not reset", "err"); return; }
+  toast("reset " + br + " to " + short + " (" + mode + ")");
+  await loadGit();
+}
+/* A conflict left the tree mid-operation: say so and offer the ONE exit (abort). */
+async function _gitHistoryConflict(repo, msg) {
+  const ok = await uiConfirm("Conflicts — the tree is left mid-operation",
+    (msg || "the operation hit conflicts") + "\n\nAbort it now, restoring the previous state?",
+    { okLabel: "abort", danger: true });
+  if (!ok) return;
+  const r = await api("POST", "/api/git/history", _gitBody({}, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not abort", "err"); return; }
+  toast("aborted — the tree is back where it was");
+  await loadGit();
 }
 /* Remove a linked worktree: confirm, then a SECOND confirm only when git refused
    because the tree has uncommitted work (its own guard is the source of truth). */

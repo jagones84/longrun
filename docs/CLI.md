@@ -609,6 +609,11 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `git tag-create --name T [--ref R] [--message M] [--force]` | `POST /api/git/tag {action:create}` |
 | `git tag-delete --name T` | `POST /api/git/tag {action:delete}` |
 | `git tag-push [--name T] [--remote R]` | `POST /api/git/tag {action:push}` |
+| `git cherry-pick --sha S` | `POST /api/git/cherry-pick` |
+| `git revert --sha S [--no-commit]` | `POST /api/git/revert` |
+| `git reset --ref R [--mode soft\|mixed\|hard] [--force]` | `POST /api/git/reset` |
+| `git history` | `GET /api/git/history` (any cherry-pick/revert/merge left mid-flight) |
+| `git history-abort` | `POST /api/git/history` (abort the in-progress operation) |
 | `worktrees` | `git.worktrees` / `repogit.worktrees_report` — the ownership table (owner/liveness/dirty/drift), no server needed |
 | `workspace show [--session SID]` | `GET /api/workspace` (the resolved folder + the global default) |
 | `workspace set PATH [--session SID]` | `POST /api/workspace {path}` (with `--session`: link to it; without: the global default) |
@@ -911,6 +916,7 @@ are aliases of the same verbs.
 | GET | `/api/git/log` | `git log` |
 | GET | `/api/git/branches` | `git branches` |
 | GET | `/api/git/tags` | `git tags` |
+| GET | `/api/git/history` | `git history` |
 | POST | `/api/git/stage` | `git stage` |
 | POST | `/api/git/discard` | `git discard` |
 | POST | `/api/git/commit` | `git commit` |
@@ -924,6 +930,10 @@ are aliases of the same verbs.
 | POST | `/api/git/worktree` | `git worktree-add` / `worktree-remove` / `worktree-prune` / `worktree-lock` / `worktree-unlock` |
 | POST | `/api/git/fork` | `git fork` |
 | POST | `/api/git/tag` | `git tag-create` / `tag-delete` / `tag-push` |
+| POST | `/api/git/cherry-pick` | `git cherry-pick` |
+| POST | `/api/git/revert` | `git revert` |
+| POST | `/api/git/reset` | `git reset` |
+| POST | `/api/git/history` | `git history-abort` |
 | GET | `/api/workspace?session=` | `workspace show` |
 | POST | `/api/workspace` | `workspace set` |
 | GET | `/api/fs/list` | `fs ls` |

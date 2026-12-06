@@ -2527,3 +2527,112 @@ def tag_push(repo, name=None, remote="origin"):
         return {"ok": False, "error": r["err"] or "git push tag failed"}
     return _result(repo, {"ok": True, "verb": "tag-push", "tag": name or "",
                           "out": ((r["err"] or "") + "\n" + (r["out"] or "")).strip()})
+
+
+# --------------------------------------------------- history actions (a commit)
+
+def _head_of(repo):
+    return (_run(repo, ["rev-parse", "--verify", "--quiet", "HEAD"])["out"] or "").strip()
+
+
+def _valid_commit(repo, ref):
+    return bool(ref) and _run(repo, ["rev-parse", "--verify", "--quiet",
+                                     str(ref) + "^{commit}"])["ok"]
+
+
+def cherry_pick(repo, sha):
+    """Apply ONE commit on top of the current branch — GitLens' "Cherry Pick".
+
+    The change lands as a NEW commit here; the source commit is untouched. A conflict
+    is DATA (`conflict`) with the tree left mid-pick, so the panel can say so and offer
+    the abort — never a silently half-applied checkout.
+    """
+    ref = str(sha or "").strip()
+    if not _valid_commit(repo, ref):
+        return {"ok": False, "error": "no such commit to cherry-pick: %s" % (ref or "?")}
+    r = _run(repo, ["cherry-pick", ref])
+    if not r["ok"]:
+        err = (r["err"] or "").strip()
+        low = err.lower()
+        if "conflict" in low or "could not apply" in low or "after resolving" in low:
+            return {"ok": False, "conflict": True,
+                    "error": "cherry-picking %s hit conflicts — resolve, or abort" % ref[:9]}
+        return {"ok": False, "error": err or "git cherry-pick failed"}
+    return _result(repo, {"ok": True, "verb": "cherry-pick", "sha": ref,
+                          "head": _head_of(repo)})
+
+
+def revert(repo, sha, no_commit=False):
+    """Undo ONE commit by applying its INVERSE as a NEW commit — GitLens' "Revert Commit".
+
+    History is not rewritten: `git revert` adds a commit that undoes the named one. A
+    conflict is DATA (`conflict`) with the tree left mid-revert.
+    """
+    ref = str(sha or "").strip()
+    if not _valid_commit(repo, ref):
+        return {"ok": False, "error": "no such commit to revert: %s" % (ref or "?")}
+    argv = ["revert", "--no-edit"]
+    if no_commit:
+        argv.append("--no-commit")
+    argv.append(ref)
+    r = _run(repo, argv)
+    if not r["ok"]:
+        err = (r["err"] or "").strip()
+        low = err.lower()
+        if "conflict" in low or "could not revert" in low or "after resolving" in low:
+            return {"ok": False, "conflict": True,
+                    "error": "reverting %s hit conflicts — resolve, or abort" % ref[:9]}
+        return {"ok": False, "error": err or "git revert failed"}
+    return _result(repo, {"ok": True, "verb": "revert", "sha": ref, "head": _head_of(repo)})
+
+
+def reset(repo, ref="HEAD~1", mode="mixed", force=False):
+    """Move the current branch's tip to `ref` — GitLens' "Reset Current Branch to Here".
+
+    `mode` is `soft` (keep the changes staged), `mixed` (keep them unstaged, the git
+    default) or `hard` (DISCARD the working tree + index). A `hard` reset is refused
+    without `force`: it deletes uncommitted work, and no git guard stands between a stray
+    click and that loss.
+    """
+    m = str(mode or "mixed").strip().lower()
+    if m not in ("soft", "mixed", "hard"):
+        return {"ok": False, "error": "unknown reset mode: %s" % (mode,)}
+    target = str(ref or "").strip() or "HEAD~1"
+    if not _valid_commit(repo, target):
+        return {"ok": False, "error": "no such commit to reset to: %s" % target}
+    if m == "hard" and not force:
+        return {"ok": False, "hard": True,
+                "error": "a HARD reset discards every uncommitted change here — "
+                         "confirm to force"}
+    r = _run(repo, ["reset", "--" + m, target])
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git reset failed"}
+    return _result(repo, {"ok": True, "verb": "reset", "mode": m, "ref": target,
+                          "head": _head_of(repo)})
+
+
+def history_state(repo):
+    """What history operation, if any, git left in progress — the abort affordance's input.
+
+    Read-only. `op` is `cherry-pick`, `revert`, `merge` or `rebase`, else `""`.
+    """
+    for op, marker in (("cherry-pick", "CHERRY_PICK_HEAD"),
+                       ("revert", "REVERT_HEAD"),
+                       ("merge", "MERGE_HEAD"),
+                       ("rebase", "rebase-merge"),
+                       ("rebase", "rebase-apply")):
+        p = (_run(repo, ["rev-parse", "--git-path", marker])["out"] or "").strip()
+        if p and os.path.exists(p if os.path.isabs(p) else os.path.join(repo, p)):
+            return {"ok": True, "op": op}
+    return {"ok": True, "op": ""}
+
+
+def history_abort(repo):
+    """Abort the in-progress cherry-pick / revert / merge / rebase — the exit from a conflict."""
+    op = history_state(repo).get("op") or ""
+    if not op:
+        return {"ok": False, "error": "no operation to abort here"}
+    r = _run(repo, [op, "--abort"])
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or ("git %s --abort failed" % op)}
+    return _result(repo, {"ok": True, "verb": op + "-abort"})

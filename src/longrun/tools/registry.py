@@ -313,6 +313,7 @@ LEGACY_SCHEMAS = {
                         "LIFECYCLE writes: `branch_create`/`branch_delete`/`branch_rename`/"
                         "`branch_switch`, `worktree_add`/`worktree_remove`/`worktree_prune`/"
                         "`worktree_lock`/`worktree_unlock`, `tag_create`/`tag_delete`/`tag_push`, "
+                        "`cherry_pick`/`revert`/`reset`, "
                         "and `fork` (a new branch off `base` in a new linked worktree). `repo` "
                         "names the checkout (default: the session workspace) and is fenced to the "
                         "tool's roots or a linked worktree of one. The lifecycle writes ASK for "
@@ -325,7 +326,8 @@ LEGACY_SCHEMAS = {
                                 "branch_create", "branch_delete", "branch_rename",
                                 "branch_switch", "worktree_add", "worktree_remove",
                                 "worktree_prune", "worktree_lock", "worktree_unlock",
-                                "tag_create", "tag_delete", "tag_push", "fork"],
+                                "tag_create", "tag_delete", "tag_push", "fork",
+                                "cherry_pick", "revert", "reset"],
                        "default": "run"},
             "args": {"type": "string", "description": "run: the git subcommand, e.g. 'status --short'"},
             "cwd": {"type": "string", "description": "run: optional repo path (default: longrun repo)"},
@@ -353,9 +355,17 @@ LEGACY_SCHEMAS = {
                         "description": "tag_create: the annotation — makes it an ANNOTATED tag"},
             "reason": {"type": "string",
                        "description": "worktree_lock: why the tree is locked (shown by git)"},
+            "mode": {"type": "string", "enum": ["soft", "mixed", "hard"],
+                     "description": "reset: what happens to the working tree — soft keeps it "
+                                    "staged, mixed unstages (default), hard DISCARDS it "
+                                    "(hard needs force:true)"},
+            "no_commit": {"type": "boolean", "default": False,
+                          "description": "revert: stage the inverse without committing it"},
             "staged": {"type": "boolean", "default": False,
                        "description": "diff: the index instead of the working tree"},
-            "sha": {"type": "string", "description": "diff: what ONE commit changed"},
+            "sha": {"type": "string",
+                    "description": "diff: what ONE commit changed; cherry_pick/revert: the commit "
+                                   "to apply or undo"},
             "a": {"type": "string", "description": "diff/compare: first checkout (or base path)"},
             "b": {"type": "string", "description": "diff/compare: second checkout"},
             "aref": {"type": "string", "description": "compare: branch/ref of side a (default HEAD)"},
@@ -1411,6 +1421,9 @@ _SUBTOOL_FIELDS = {
         "tag_create": ["repo", "name", "ref", "message", "force"],
         "tag_delete": ["repo", "name"],
         "tag_push": ["repo", "name"],
+        "cherry_pick": ["repo", "sha"],
+        "revert": ["repo", "sha", "no_commit"],
+        "reset": ["repo", "ref", "mode", "force"],
         "fork": ["repo", "base", "name", "path"],
     },
     "index": {
@@ -1567,6 +1580,8 @@ _SUBTOOL_REQUIRED = {
     # 2026-12-07: the tag lifecycle + worktree lock/unlock.
     "git.tag_create": ["name"], "git.tag_delete": ["name"], "git.tag_push": [],
     "git.worktree_lock": ["path"], "git.worktree_unlock": ["path"],
+    # 2026-12-07: the history actions (apply / undo / move the tip with one commit).
+    "git.cherry_pick": ["sha"], "git.revert": ["sha"], "git.reset": ["ref"],
     # The evolve write verbs act on ONE named experiment / restore point.
     "evolve.create": ["name"], "evolve.merge": ["name"],
     "evolve.diff": ["name"], "evolve.abandon": ["name"],
@@ -1771,6 +1786,21 @@ _SUBTOOL_GUIDANCE = {
     ),
     "git.tag_delete": "Delete a LOCAL tag `name`.",
     "git.tag_push": "Push ONE tag (`name`) or every tag (omit `name`) to the remote.",
+    "git.cherry_pick": (
+        "Apply ONE commit `sha` (from `log`) on top of the current branch: its change lands as "
+        "a NEW commit here, the source commit is untouched. A conflict is returned as "
+        "`conflict:true` with the tree left mid-pick."
+    ),
+    "git.revert": (
+        "Undo ONE commit `sha`: git adds a NEW commit that reverses it (history is not "
+        "rewritten). `no_commit` stages the inverse without committing. A conflict is "
+        "returned as `conflict:true`."
+    ),
+    "git.reset": (
+        "Move the CURRENT branch's tip to `ref` (a commit sha from `log`): `mode` soft keeps "
+        "the work staged, mixed unstages (default), hard DISCARDS the working tree (needs "
+        "force:true). Rewrites where the branch points."
+    ),
     # 2026-12-05: the ONE evolution controller — one actionable line per action
     # (v1008 D1). Default target = the active workspace; `self:true` = the harness.
     "evolve.status": (
@@ -2347,6 +2377,9 @@ TOOL_EFFECTS = {
     "git.tag_create": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_delete": {"effect": "delete", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_push": {"effect": "external", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.cherry_pick": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.revert": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.reset": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.fork": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "web.search": {"effect": "read", "idempotent": True, "reads": ["network"]},
     "web.fetch": {"effect": "read", "idempotent": True, "reads": ["network"]},
@@ -2550,6 +2583,9 @@ _SUBTOOL_GATES = {
     "git.tag_create": "creates a git tag",
     "git.tag_delete": "deletes a git tag",
     "git.tag_push": "pushes tag(s) to the remote",
+    "git.cherry_pick": "applies a commit on the current branch (a new commit)",
+    "git.revert": "adds a commit that undoes another",
+    "git.reset": "moves the current branch's tip (hard discards the working tree)",
     "git.fork": "forks a point into a new worktree",
 }
 
