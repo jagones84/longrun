@@ -118,7 +118,7 @@ const STYLE = `
 #editorDock .ed-tab .dirty{color:var(--warn,#d9a441)}
 #editorDock .ed-tab .x{opacity:.55}
 #editorDock .ed-body{flex:1;min-height:0;display:flex;flex-direction:row}
-#editorDock .ed-tree{width:210px;flex:0 0 auto;overflow:auto;border-right:1px solid var(--line,#23272f);padding:6px;font-family:var(--mono,ui-monospace,monospace);font-size:11px}
+#editorDock .ed-tree{width:210px;flex:0 0 auto;overflow:auto;border-right:1px solid var(--line,#23272f);padding:6px;font-family:var(--mono,ui-monospace,monospace);font-size:var(--ed-tree-fs,10.5px)}
 #editorDock .ed-tree[hidden]{display:none}
 /* JAG-501: keyboard search inside the tree pane — one shared controller
    (fsfind.js) also used by the workspace / file pickers in index.html. */
@@ -154,6 +154,13 @@ const STYLE = `
 #editorDock .ed-newname[hidden]{display:none}
 #editorDock .ed-host{flex:1;min-height:0;overflow:auto}
 #editorDock .ed-host.hidden{display:none}
+/* JAG-512 (operator): *"il Font del editor è troppo piccolo è troppo grande … rispetto
+   al font degli altri"* — the code had NO font-size of its own, so it inherited the
+   dock chrome's 12px: a monospace glyph is wider than the 13px sans body, so the code
+   read BIGGER than the whole UI. State the size here instead of inheriting it, and
+   keep the preview's PV_THEME on the SAME number (one vocabulary, two hosts). */
+#editorDock .cm-scroller{font-family:var(--mono,ui-monospace,monospace);line-height:1.45;font-size:var(--ed-code-fs,11px)}
+#editorDock .cm-gutters{font-size:var(--ed-gutter-fs,10px)}
 #editorDock .ed-preview{flex:1;min-height:0;overflow:auto;padding:12px;line-height:1.5}
 #editorDock .ed-preview[hidden]{display:none}
 /* JAG-499b: closing the last tab keeps the dock OPEN on an empty state (the file
