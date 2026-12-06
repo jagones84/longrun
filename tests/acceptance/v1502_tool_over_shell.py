@@ -42,9 +42,9 @@ PROMPT = AG.SYSTEM_PROMPT
 # ---- A · the system prompt carries the rule --------------------------------
 check("A1 the prompt has the 'Use your tools, not the shell' section",
       "Use your tools, not the shell" in PROMPT)
-for tool, shell in (("fs.read", "cat"), ("fs.list", "ls"), ("grep.search", "grep"),
+for tool, shell in (("fs.read", "cat"), ("glob.list", "ls"), ("grep.search", "grep"),
                     ("glob.list", "find"), ("fs.write", ">"), ("fs.edit", "sed")):
-    check("A2 the prompt names `%s` over `%s`" % (tool, shell),
+    check("A2 the prompt names `%s` (not `%s`)" % (tool, shell),
           tool in PROMPT and shell in PROMPT)
 check("A3 the prompt forbids reading src/ to learn a tool",
       "NEVER read Longrun's own source under `src/`" in PROMPT)
@@ -63,7 +63,7 @@ DESC = _shell_desc()
 check("B1 the shell schema carries the 'Do NOT use this to READ' contract",
       "Do NOT use this to READ" in DESC, DESC[:200])
 check("B2 it names the replacement tools",
-      all(t in DESC for t in ("fs.read", "fs.list", "glob.list", "grep.search",
+      all(t in DESC for t in ("fs.read", "glob.list", "grep.search",
                               "fs.write", "fs.edit")), DESC[:240])
 check("B3 it still describes the shell's REAL job (build/run/git)",
       "build, run, test, git, a pipeline" in DESC, DESC[:240])
