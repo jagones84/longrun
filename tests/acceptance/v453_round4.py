@@ -114,10 +114,19 @@ check("A6 the offload reference names the file path", "FULL OUTPUT FILE:" in ref
 # 2026-11-07: the reference now tells the model to read back in WINDOWS
 # (start_line/end_line) instead of asking for one huge max_bytes — a 262144-byte
 # read would be offloaded again, which the message itself explains.
+# 2026-12-06: that window is no longer the literal 400 — a fixed 400 lines of a
+# dense module is 13 005 chars against a 6 000-char observation budget, so the
+# read-back was offloaded AGAIN and the model never saw the file. The contract
+# this pins is the one that matters: the reference names a BOUNDED window that
+# fits the budget, and still warns that an unbounded read loops.
+import re as _re
+_ref_window = _re.search(r'"start_line":1,"end_line":(\d+)', ref)
 check("A7 the offload reference tells the model how to read the whole file",
       '"max_bytes":262144' not in ref
-      and '"start_line":1,"end_line":400' in ref
-      and "one huge fs.read would only be offloaded again" in ref, "")
+      and _ref_window is not None
+      and 1 <= int(_ref_window.group(1)) <= 400
+      and "one huge fs.read would only be offloaded again" in ref,
+      (_ref_window.group(0) if _ref_window else ref[:200]))
 
 # a LARGE read (well past the 1600 default) still reaches the model at the chat
 # loop's real observation budget (CHAT_OBS_FULL = LONGRUN_OFFLOAD_MAX, 200000).

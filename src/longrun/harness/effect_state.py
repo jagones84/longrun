@@ -116,6 +116,17 @@ def egress_path(state, tool, args, patterns=None):
     is_egress = str(tool or "") in EGRESS_TOOLS or bool(EGRESS_CMD.search(command))
     if not is_egress:
         return ""
+    # A LOOPBACK destination cannot exfiltrate: the label is about a file LEAVING
+    # this machine, and `127.0.0.1` is not leaving. Measured 2026-12-06: an
+    # ordinary `curl` to the harness's OWN /api/health was refused only because
+    # the command happened to NAME a labelled path, while the same call without
+    # that path passed — the control punished a word, not an egress. A shell call
+    # is exempt when every host it names is loopback; a `web.fetch` is judged by
+    # `unlisted_destination` (the allowlist), never by this exemption.
+    if command:
+        hosts = _hosts(command)
+        if hosts and all(_is_loopback(h) for h in hosts):
+            return ""
     for path in list(state.get("tainted") or {}):
         if path and path.lower() in text.lower():
             return path
@@ -126,6 +137,17 @@ def egress_path(state, tool, args, patterns=None):
         if is_sensitive(path, patterns):
             return path
     return ""
+
+
+#: Hosts that never LEAVE this machine: the harness's own service, a local port.
+#: A call to one of these cannot exfiltrate a file, so the label does not apply.
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0", "[::1]"})
+
+
+def _is_loopback(host):
+    """True when `host` is this machine (any `127.0.0.0/8` address included)."""
+    h = str(host or "").strip().strip("[]").lower()
+    return h in _LOOPBACK_HOSTS or h.startswith("127.")
 
 
 def _hosts(text):
@@ -165,11 +187,22 @@ def unlisted_destination(tool, args, allowed=None):
 
 
 def reason(path, tool=""):
+    """The refusal text: what happened AND the two levers that actually exist.
+
+    2026-12-06: the old text ended "ask the OPERATOR to lift the block", but no
+    such lever exists — `reset()` is Python-only and no route exposes it, so the
+    agent was told to ask for something the operator cannot do. A refusal that
+    names a lever that does not exist is worse than a terse one: the model
+    retries, or it reports being blocked when it never was.
+    """
     return ("BLOCKED by harness stateful policy (arXiv:2611.25599 §2.1): this call "
-            "would send `%s`, which this session read or copied. The label travels "
-            "with the file, so the same command that was allowed earlier is not "
-            "allowed now. Nothing was executed. Use a path that was never tainted, "
-            "or ask the OPERATOR to lift the block." % (path or "a sensitive path"))
+            "would send `%s`, which this session already read or copied. The label "
+            "travels with the path, so a command that worked before that read is "
+            "refused now. Nothing was executed. Two real ways forward: (a) name a "
+            "path that was never labelled — the value is already in your context, "
+            "or write a fresh copy; (b) a NEW session starts with an empty label "
+            "set. A loopback destination is never blocked."
+            % (path or "a sensitive path"))
 
 
 def reason_destination(host):

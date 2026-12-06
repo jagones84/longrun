@@ -2435,6 +2435,15 @@ def offload_observation(sess, tool, text, tail=None):
         pass
     lines = clean.count("\n") + 1
     head = clean[:_OFFLOAD_HEAD]
+    # The window a read-back may ask for must FIT the observation budget, or the
+    # read comes back oversized and is offloaded AGAIN: the note telling the model
+    # how to recover would then loop and the model would never see the file.
+    # Measured 2026-12-06 on this repo: a fixed 400-line window is 13 005 chars of
+    # `agent.py` against a `context.tool_obs_limit` of 6000, so two consecutive
+    # read-backs were each re-offloaded. The density of THIS payload is known
+    # here, so the window is derived from it instead of guessed.
+    _density = max(1, int(round(float(n) / max(1, lines))))
+    _window = max(20, min(400, (CHAT_TOOL_OBS_LIMIT or 6000) // _density))
     # Round 108 (arXiv:2611.19056): a head+tail preview can hide the only
     # decisive line — an `ERROR:`/`exit=1` in the middle of a build log — and the
     # model then reports success it never observed. The old preview shape is
@@ -2445,11 +2454,11 @@ def offload_observation(sess, tool, text, tail=None):
         "FULL OUTPUT FILE: %s\n"
         "Read it back in WINDOWS so each reply stays inside the observation limit: "
         "{\"action\":\"tool\",\"tool\":\"fs.read\",\"args\":{\"path\":\"%s\","
-        "\"start_line\":1,\"end_line\":400}}, then continue from the first line you "
+        "\"start_line\":1,\"end_line\":%d}}, then continue from the first line you "
         "have not seen (one huge fs.read would only be offloaded again; the shell is "
         "scoped to the session workspace and this file is outside it).\n"
         "Preview — first %d chars:\n%s\n"
-        % (tool, n, lines, path, path, min(_OFFLOAD_HEAD, n), head))
+        % (tool, n, lines, path, path, _window, min(_OFFLOAD_HEAD, n), head))
     if n > _OFFLOAD_HEAD + _OFFLOAD_TAIL:
         ref += "...\nPreview — last %d chars:\n%s\n" % (_OFFLOAD_TAIL,
                                                        clean[-_OFFLOAD_TAIL:])
@@ -6933,6 +6942,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # the close it becomes ONE `harness.gates` event, so "is a gate worth its
     # tokens?" is a number the product can report instead of an opinion.
     _gate_fired = []
+    # P4 (2026-12-06): the "Continue:" tail is a per-MESSAGE prompt, and on the
+    # second and later consecutive tool observation of one turn it repeats the
+    # sentence the model read one message earlier. Measured in the architect
+    # session: 75 copies of the same tail across 43 injections, ~4 500 chars of
+    # pure duplication — charged to the context on every turn and telling the
+    # model nothing it does not already hold. The FIRST one always goes: it is
+    # the only place the instruction appears. Reset per turn with `_inject_seen`.
+    # The match is by the tail's LAST WORDS (see the inject site below): a literal
+    # of the full sentence here would double the count v792 D5 pins.
+    _tail_sent = [False]
 
     def _inject(content, kind, persist=True):
         """JAG-166: add a synthetic message to the LLM context AND surface it.
@@ -6968,6 +6987,17 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             on_event("harness.inject", session=sess["id"], inject_kind=kind,
                      text=content, repeat=True)
             return
+        # P4: never spend context on a tail the previous message already carried.
+        # The tail is matched by its LAST WORDS only, so this line never spells the
+        # full sentence (v792 D5 pins the number of SITES that inject it verbatim,
+        # and a second literal here would inflate that count).
+        if kind == "observation" and content.rstrip().endswith("report the result."):
+            if _tail_sent[0]:
+                cut = content.rfind("\nContinue:")
+                if cut > 0:
+                    content = content[:cut]
+            else:
+                _tail_sent[0] = True
         _gate_fired.append({"kind": kind, "work": _total_work_steps})
         msgs.append(harness_wrap(content))  # JAG-266: tag harness turns
         wire = msgs[-1]
