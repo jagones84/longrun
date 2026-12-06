@@ -2403,19 +2403,21 @@ function _gitCommitFilesHtml(repo) {
 }
 /* GitLens' "Working Changes" (WIP) node: a dotted circle above a worktree's tip
    commit, one per worktree (Multi-WIP). 2026-12-07 (operator: *"il ramo WIP è
-   staccato … quello WIP dell'altro non può stare diretto ma di lato che spezza la
-   linea"*): two fixes. (1) The row used to draw ONLY its own lane, so every OTHER
-   lane passing through it (the main line included) broke at the WIP card — it now
-   paints the FULL set of lanes the tip row touches (up / own / down / curves /
-   incoming) top-to-bottom, exactly like the day header. (2) The framed CARD used to
-   wrap the whole row, lanes included, so a foreign worktree's box sat OVER the main
-   line. The frame now wraps ONLY the text (`.gitwcbox`), leaving the lanes outside
-   and continuous on the left: the card sits BESIDE the graph ("di lato"), never on
-   top of it, and the dotted node stays on the tip's own lane. */
+   staccato … quello WIP dell'altro non può stare diretto ma di lato … linea continua"*,
+   then *"la rosa deve stare a destra non lungo la linea rosa (il WIP) perché è un altro
+   branch che sta sulla destra"*): three fixes. (1) The row paints the FULL set of lanes
+   the tip row touches (up / own / down / curves / incoming) top-to-bottom, exactly like
+   the day header — no lane breaks at the card. (2) The framed CARD wraps ONLY the text
+   (`.gitwcbox`), leaving the lanes outside it on the left. (3) The dotted NODE is drawn
+   to the RIGHT of its own branch line (offset `_GIT_NODE_OFF`) with a short horizontal
+   connector, NOT centred on the line: the branch lane stays a clean continuous vertical,
+   the node is a marker "a destra" of it — never threaded onto the line. */
 function _gitGraphWcRow(wc, tip, width) {
-  const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+  const h = _GIT_ROW_H, mid = h / 2, OFF = 12;
+  const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const col = j => Math.min(j, _GIT_COLORS - 1);
-  const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
+  const laneX = cx(tip.lane), nodeX = laneX + OFF;
+  const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8, nodeX + 8);
   const seen = {};
   const thru = (tip.up || []).concat([tip.lane], tip.down || [], tip.curves || [],
     tip.incoming || []).filter(j => {
@@ -2426,7 +2428,10 @@ function _gitGraphWcRow(wc, tip, width) {
     svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0"'
       + ' x2="' + cx(j) + '" y2="' + h + '"/>';
   });
-  svg += '<circle class="gl gwc gl-' + col(tip.lane) + '" cx="' + cx(tip.lane)
+  // short connector from the branch line to the offset node ("a destra", not on it)
+  svg += '<line class="gl gl-' + col(tip.lane) + '" x1="' + laneX + '" y1="' + mid
+    + '" x2="' + nodeX + '" y2="' + mid + '"/>';
+  svg += '<circle class="gl gwc gl-' + col(tip.lane) + '" cx="' + nodeX
     + '" cy="' + mid + '" r="5"/></svg>';
   const label = wc.branch || "detached";
   const n = wc.files || 0;

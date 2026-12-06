@@ -343,8 +343,15 @@ console.log(JSON.stringify({
           and '<span class="gitref brc br-2" title="feat/x">feat/x</span>' in H
           and '<circle class="gl gwc gl-2"' in H, (p.stderr or H)[:200])
     check("js: every through-lane is painted FULL height (no lane breaks under the card)",
-          J.get("lines") == 3 and J.get("circles") == 1
+          J.get("lines") == 4 and J.get("circles") == 1
           and H.count('y1="0"') == 3 and H.count('y2="44"') == 3, str(J)[:160])
+    # 2026-12-07 (operator: *"la rosa deve stare a destra non lungo la linea rosa"*):
+    # the node is OFFSET to the right of its own lane (with a connector), never centred
+    # on the line. width=4, lane=2 → lane line x=44, node x=44+12=56.
+    check("js: the WIP node sits to the RIGHT of its lane line (a destra, not on it)",
+          'x1="44" y1="0" x2="44" y2="44"' in H          # the branch lane, clean & full height
+          and 'x1="44" y1="22" x2="56" y2="22"' in H     # short connector to the node
+          and '<circle class="gl gwc gl-2" cx="56"' in H, (p.stderr or H)[:200])
 else:
     print("SKIP js: node is not installed (the row check cannot run here)")
 
