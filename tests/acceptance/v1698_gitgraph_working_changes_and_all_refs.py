@@ -179,17 +179,19 @@ check("worktree_wip: the clean worktree is still listed (files 0, dirty False)",
 
 # --- 3. the UI: the dotted node above the tip, wired to the Changes -----------
 _graph = UI[UI.index("function _gitGraphWcRow"):UI.index("function _gitGraphHtml")]
-check("ui: `_gitGraphWcRow` paints EVERY lane the tip row touches, FULL height (no break)",
+check("ui: `_gitGraphWcRow` splits the tip's lanes by WHERE they exist",
       "function _gitGraphWcRow(wc, tip, width)" in _graph
       and '<circle class="gl gwc gl-\' + col(tip.lane)' in _graph
-      and "(tip.up || []).concat([tip.lane], tip.down || [], tip.curves || []," in _graph
-      and 'y1="0"' in _graph)
+      and "(tip.up || []).concat([tip.lane], tip.incoming || [])" in _graph
+      and "(tip.down || []).concat(tip.curves || [])" in _graph
+      and 'y1="0"' in _graph and 'y1="\' + mid' in _graph)
 # 2026-12-07 (operator: *"quello WIP dell'altro non può stare diretto ma di lato che
 # spezza la linea"*): the frame wraps ONLY the text (`.gitwcbox`) so a worktree's
 # card sits BESIDE the lanes; the lanes (svg) ride OUTSIDE it, continuous on the left.
 check("ui: the WIP frame wraps ONLY the text (.gitwcbox) — lanes stay outside (di lato)",
       '<span class="gitwcbox">' in _graph
-      and "_gitGraphWcRow" in UI
+      # the svg (the lanes) must CLOSE before the box opens, or the frame would sit on them
+      and _graph.index("</svg>") < _graph.index('<span class="gitwcbox">')
       and ".gitsc .gitwcbox {" in UI)
 check("ui: the row names the changes and their branch chip, and counts the files",
       'class="gitgrow gitwc' in _graph
@@ -317,9 +319,12 @@ function grab(name) {
 const _GIT_ROW_H = 44, _GIT_LANE_W = 18, _GIT_COLORS = 6;
 const esc = s => String(s), _attr = s => String(s);
 eval(grab("_gitGraphWcRow"));
-const tip = { lane: 2, up: [0, 1] };
+// EVERY lane kind a real tip can carry: `up` and the converging `incoming` exist at
+// the TOP of the tip row (full height, continuous across the boundary); `down` and
+// `curves` only START at its dot (y=mid), so they must NOT be painted above it.
+const tip = { lane: 2, up: [0, 1], down: [3], curves: [4], incoming: [5] };
 const html = _gitGraphWcRow(
-  { path: "/wt/x", branch: "feat/x", head: "abcdef1", files: 3 }, tip, 4);
+  { path: "/wt/x", branch: "feat/x", head: "abcdef1", files: 3 }, tip, 6);
 console.log(JSON.stringify({
   html: html,
   lines: (html.match(/<line /g) || []).length,
@@ -342,9 +347,13 @@ console.log(JSON.stringify({
           and "3 changed</span>" in H
           and '<span class="gitref brc br-2" title="feat/x">feat/x</span>' in H
           and '<circle class="gl gwc gl-2"' in H, (p.stderr or H)[:200])
-    check("js: every through-lane is painted FULL height (no lane breaks under the card)",
-          J.get("lines") == 4 and J.get("circles") == 1
-          and H.count('y1="0"') == 3 and H.count('y2="44"') == 3, str(J)[:160])
+    check("js: the tip's top lanes run FULL height, its lower lanes start at the dot",
+          # full height: up 0,1 + lane 2 + incoming 5 = 4; from the dot: down 3 +
+          # curve 4 = 2; plus the connector to the offset node = 7 lines, one circle
+          J.get("lines") == 7 and J.get("circles") == 1
+          and H.count('y1="0"') == 4 and H.count('y2="44"') == 6
+          and 'x1="62" y1="22" x2="62" y2="44"' in H     # down lane: dot -> bottom
+          and 'x1="80" y1="22" x2="80" y2="44"' in H, str(J)[:160])
     # 2026-12-07 (operator: *"la rosa deve stare a destra non lungo la linea rosa"*):
     # the node is OFFSET to the right of its own lane (with a connector), never centred
     # on the line. width=4, lane=2 → lane line x=44, node x=44+12=56.

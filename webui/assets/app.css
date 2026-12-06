@@ -3106,14 +3106,21 @@
      worktree's card never sits over the main line. The row is EXACTLY the lane
      height (44px) so the dotted node's line reaches the commit below with no seam. */
   .gitsc .git-graph > .gitgrow.gitwc { height: 44px; }
-  .gitsc .gitwcbox { display: inline-flex; align-items: center; gap: 8px; flex: 1;
+  /* `flex: 0 1 auto` (NOT `1`): the frame must HUG its text — a growing box would
+     stretch the border across the whole row, which is not "the frame wraps ONLY the
+     text" and not the card the operator asked for. It may still SHRINK (`1`) so a
+     long branch name ellipsises inside the row instead of overflowing it. */
+  .gitsc .gitwcbox { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto;
     min-width: 0; height: 32px; padding: 0 10px; box-sizing: border-box;
     border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));
     background: color-mix(in srgb, var(--ok) 8%, transparent); }
-  /* A CLEAN worktree still shows its node (GitLens' per-worktree WIP) but muted. */
+  /* A CLEAN worktree still shows its node (GitLens' per-worktree WIP) but muted:
+     the BOX loses its accent AND the dotted NODE drops to the muted hue — muting only
+     the frame left a bright green circle over a grey card. */
   .gitsc .git-graph > .gitgrow.gitwc.gitwc-clean .gitwcbox { border-color: var(--line-2);
     background: transparent; }
+  .gitsc .git-graph > .gitgrow.gitwc.gitwc-clean .gwc { stroke: var(--muted); }
   /* 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
      lighter), its message is indented, and the checkout's own commit carries a grey
