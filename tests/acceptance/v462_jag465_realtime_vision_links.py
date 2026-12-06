@@ -72,7 +72,6 @@ def _read(*parts):
 HTML = _read_spa(REPO)
 AGENT = _read("src", "longrun", "agent", "agent.py")
 HTTPAPI = _read("src", "longrun", "core", "httpapi.py")
-PROVIDERS = _read("config", "providers.yaml")
 
 # ---------------------------------------------------------------- A: vision --
 from longrun.model import rllm  # noqa: E402
@@ -154,15 +153,22 @@ finally:
     providers.resolve = _orig_resolve
     rllm.urllib.request.urlopen = _orig_open
 
-for _mid in ("qwen-3.8-27b-abliterated-q3", "qwen3.6-35b-a3b-uncensored-iq4xs",
-             "nex-n2.5-mini-uncensored-iq4xs", "muse-glimmer-30b-abliterated-q3",
-             "gemma-4-26b-a4b"):
-    check("A5 %s declares vision in the catalogue" % _mid,
-          ("{id: %s," % _mid) in PROVIDERS and
-          any(_mid in ln and "vision: true" in ln for ln in PROVIDERS.splitlines()),
-          _mid)
-check("A6 a model WITHOUT a projector is not flagged",
-      "qwen-3.8-27b-abliterated-q4, vision" not in PROVIDERS)
+# Signal 1 of `model_supports_vision` is the catalogue's OWN `vision: true`
+# declaration. Proven with a fixture provider: the SHIPPED providers.yaml carries
+# no local model any more (v1683), so the claim must not be read from that file.
+try:
+    providers.resolve = lambda a: ({"local": True,
+                                   "models": [{"id": "m", "vision": True}]}, "m")
+    check("A5 a catalogue `vision: true` is honoured (declared flag, signal 1)",
+          rllm.model_supports_vision("m") is True)
+    providers.resolve = lambda a: ({"local": True, "models": [{"id": "m"}]}, "m")
+    _payload = {"data": [{"id": "m", "status": {"value": "loaded", "args": ["-m", "x.gguf"]}}]}
+    rllm.urllib.request.urlopen = lambda *a, **k: _Resp(_payload)
+    check("A6 no declared flag and no projector -> not vision-capable (no false positive)",
+          rllm.model_supports_vision("m") is False)
+finally:
+    providers.resolve = _orig_resolve
+    rllm.urllib.request.urlopen = _orig_open
 check("A7 the live roster id is matched case-insensitively",
       'str(m.get("id") or "").lower() != str(mid or "").lower()' in _read(
           "src", "longrun", "model", "rllm.py"))
