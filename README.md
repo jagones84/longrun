@@ -9,7 +9,7 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
-[![tests](https://img.shields.io/badge/battery-1273%2F1273%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-1274%2F1274%20tests-blue.svg)](#tests)
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
 agents, real tools, and verification, on your own machine.** One Python process
@@ -282,8 +282,20 @@ provider form and set the value in **Settings → Keys**.
 
 ### Secrets and local settings
 
+**To get a first chat working, set three things — nothing else is required:**
+
+1. a **token** (`LONGRUN_TOKEN`) — protects the API; the first-run panel offers to set it;
+2. one **provider key** (e.g. `OPENROUTER_API_KEY`) — Settings ▸ Keys;
+3. a **model** in the chat picker — click ★ to make it the default for new sessions.
+
 Enter secrets in **Settings → Keys**. Longrun writes them to the gitignored
-`<repository>/.env`; `.env.template` lists supported keys without values.
+`<repository>/.env` (created on first save — you do not have to make the file);
+`.env.template` is the template to copy it from by hand (`cp .env.template .env`).
+Provider **endpoints and models** you add or override live in the gitignored
+`config/providers.local.yaml` — Settings ▸ Models writes that file (also created on
+first save), and `config/examples/providers.local.example.yaml` is the annotated
+template. Editing either file by hand is picked up on the next read; only a change
+to `.env` made OUTSIDE the app needs a service restart.
 
 | Key | Used for |
 |---|---|
@@ -299,12 +311,12 @@ Other variables used by configured MCP servers can also be added in **Settings �
 
 | Data | Default path |
 |---|---|
-| Keys and server token | `<repository>/.env` |
-| User provider settings | `config/providers.local.yaml` |
+| Keys and server token | `<repository>/.env` (template: `.env.template`) |
+| User provider settings | `config/providers.local.yaml` (template: `config/examples/providers.local.example.yaml`) |
 | Sessions, events, indexes, and other app data | the **data home** (see below) |
 | Project instructions | `<workspace>/.longrun/rules/*.md` |
 | Global instructions | `<repo>/AGENTS.md` (harness default) + optional `Global_rules.md` |
-| User MCP definitions | `config/mcp_clients.local.json` |
+| User MCP definitions | `config/mcp_clients.local.json` (examples: `config/mcp_clients.yaml`) |
 | User-installed skills | `skills/local/` |
 
 ### Where your data lives (not in the repository)
@@ -477,10 +489,21 @@ and a system-level restart starts it under the wrong account.
 
 ### Optional document extraction
 
-`requirements.txt` lists optional document extractors (`docling` and `markitdown`).
-Install them into the same Python environment Longrun uses; they are not needed for
-chat and may add large dependencies. System tools provide fallback extraction when
-available.
+**The core needs only Python 3.10+ and PyYAML.** `./run.sh` (Linux) and `run.ps1`
+(Windows) check both and print the exact install command if either is missing, so a
+bare machine gets a message instead of an ImportError. Everything else in
+`requirements.txt` is an OPTIONAL extra:
+
+```bash
+python3 -m pip install -r requirements.txt   # docling, markitdown, numpy, sentence-transformers
+```
+
+`docling` and `markitdown` add knowledge-base document extraction (PDF/DOCX/PPTX/
+XLSX → text/Markdown); `sentence-transformers` + `numpy` add the optional SEMANTIC
+(vector) half of memory and skills search. **None of them is needed for chat:**
+without them a PDF falls back to the system `pdftotext`/`libreoffice` tools and
+search stays lexical — same answer shape, narrower recall. Install them into the
+SAME Python environment Longrun uses.
 
 ### Sandbox
 
@@ -595,7 +618,7 @@ launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The full suite runs on
 request. The fast run skips six heavy indexing and document-ingestion tests:
 
-The suite is 1273/1273 tests — every acceptance file under `tests/acceptance/` is
+The suite is 1274/1274 tests — every acceptance file under `tests/acceptance/` is
 counted, and the badge above is the same number (one truth, pinned by `v1680`).
 
 ```bash
