@@ -433,25 +433,11 @@
            renderers, same listeners) and puts it back when closed — there is no second copy
            of the Workspace or Plan panel. -->
       <div id="cmpSuper">
-        <!-- 2026-12-06 (operator, TRAE screenshot: *"see also the todo over msg box that
-             contains the checks only icons very useful to save spaces"*): the plan as ONE
-             compact line above the message box — count + current task + icons. The list
-             opens as a dropup, so it never lifts the composer; a row jumps to that task's
-             block in the chat. The full Plan panel keeps its own tasks icon below. -->
-        <div id="todoBar" hidden>
-          <button type="button" class="tb-main" id="todoBarToggle"
-                  aria-expanded="false" aria-controls="todoBarList"
-                  title="tasks — this session's plan and progress">
-            <span class="tb-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/><path d="m15.2 13.2 1.4 1.4 2.2-2.6"/></svg></span>
-            <span class="tb-count" id="todoBarCount"></span>
-            <span class="tb-cur" id="todoBarCur"></span>
-            <span class="tb-chev" aria-hidden="true">⌄</span>
-          </button>
-          <button type="button" class="tb-x" id="todoBarClose"
-                  aria-label="hide the task bar" title="hide the task bar">✕</button>
-          <div id="todoBarList" class="tb-list" role="region"
-               aria-label="this session's tasks" hidden></div>
-        </div>
+        <!-- 2026-12-06 (operator: *"quella sopra la chatbox deve essere unica … non mi puoi
+             duplicare le icone"*): the compact task list has ONE trigger, the strip's left
+             tasks icon (data-cs="plan"), which opens it in #csBody. The separate #todoBar
+             row (own icon, own chevron, own ✕, own dropup) duplicated the same plan and is
+             gone; the RH sidebar Plan panel is untouched. -->
         <div class="cs-tabs" role="group" aria-label="session status">
           <!-- ROUND 180 (operator, TRAE reference): ONE compact strip above the message box.
                Five icon toggles (tasks · files · queue · background shell · goal), the status

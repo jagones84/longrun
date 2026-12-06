@@ -120,14 +120,14 @@ check("B5 an empty queue in the panel says so",
 
 # ---- C: one label, one priority, the goal icon follows the goal -----------
 LBL = between(UI, "function _csLabel() {", "function _csReturn()")
-# 2026-12-06: the compact TODO strip owns "N/M tasks completed"; the old label must
-# not repeat that same count, so tasks are the fallback only when the strip is hidden.
+# 2026-12-06: the separate #todoBar row is gone, so this ONE label is the single home of
+# the "N/M tasks completed" line when nothing more urgent is live (no todoOwns switch).
 check("C1 the closed strip NAMES every live state: queue, then background, then goal/tasks",
       'if (q) parts.push(q + " waiting to send");' in LBL
       and 'if (bg !== "nothing running") parts.push(bg);' in LBL
-      and "todoOwns" in LBL
+      and "todoOwns" not in LBL
       and LBL.index('if (q) parts.push') < LBL.index('if (bg !== "nothing running") parts.push')
-      < LBL.index('_goalStatusText() || (todoOwns ? "" : _taskStatusText(true))'))
+      < LBL.index('_goalStatusText() || _taskStatusText(true)'))
 check("C2 the open panel labels itself (tasks/files/queue/bg/goal)",
       all(s in LBL for s in ('_taskStatusText(false)', "_filesStatusText()", "_bgStatusText()",
                              '_goalStatusText() || "no goal"')))

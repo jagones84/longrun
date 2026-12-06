@@ -11,7 +11,7 @@ import { _q, flushQueue, renderQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { api, send } from './08-slash-send.js';
 import { _isum, loadCosts, loadCtx, loadRulesPanel } from './11-context-costs.js';
-import { goalEditCancel, goalMenuClose, goalRec, goalVisible, graph, loadGraph, loadPlan, renderGoal } from './13-plan-goal.js';
+import { goalEditCancel, goalMenuClose, goalRec, goalVisible, graph, loadGraph, loadPlan, renderGoal, renderTaskList } from './13-plan-goal.js';
 import { loadApprovals } from './14-models-approvals.js';
 import { loadRunning, setRunning, turnSSE } from './15-feed.js';
 import { confirmDelete, loadRules } from './16-tools-panels.js';
@@ -234,13 +234,11 @@ function _csLabel() {
     const parts = [];
     if (q) parts.push(q + " waiting to send");
     if (bg !== "nothing running") parts.push(bg);
-    // 2026-12-06: the compact TODO strip already states "3/8 tasks completed", so
-    // repeating it here made the message box carry the same number twice. Queue/
-    // background/goal still own the label when they are live.
-    const tb = $("todoBar");
-    const todoOwns = !!(tb && !tb.hidden);
+    // 2026-12-06: with the separate #todoBar row gone, this ONE label is where the
+    // done/total count lives while the compact list is closed (the TRAE line), so the
+    // count is never duplicated and never disappears.
     txt = parts.length ? parts.join(" \u00b7 ")
-      : (_goalStatusText() || (todoOwns ? "" : _taskStatusText(true)));
+      : (_goalStatusText() || _taskStatusText(true));
   }
   if (el.textContent !== txt) el.textContent = txt;
 }
@@ -270,6 +268,20 @@ function _csOpen(key) {
     _renderBgPanel();
     _bgPollStart();
     _loadBgJobs();
+    _csPaint();
+    return;
+  }
+  // 2026-12-06 (operator: *"se clicchi quei quattro trattini lì deve apparire la nuova
+  // modalità compatta dei Task … non mi puoi duplicare le icone"*): `plan` is the ONE
+  // trigger of the compact list, rendered into #csBody like `bg` — it no longer borrows
+  // the RH inspector's Plan section, and the deleted #todoBar row is not replaced by a
+  // second icon. The sidebar panel keeps its own section, untouched.
+  if (key === "plan") {
+    _csReturn();
+    _cs.key = "plan";
+    $("csBody").hidden = false;
+    loadPlan();
+    renderTaskList($("csBody"));
     _csPaint();
     return;
   }
