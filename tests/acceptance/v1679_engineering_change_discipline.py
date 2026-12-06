@@ -105,8 +105,11 @@ def _render(sec):
 
 
 _total = sum(len(_render(s)) for s in P.SECTIONS)
-check("E3 the whole prompt still fits the 48000-char budget",
-      _total <= 48000, "total=%d" % _total)
+# 2026-12-06 (v1688): 48000 -> 50000 — the new `subagents` prompt section (roles
+# with their WHEN-TO-CALL triggers) is an intended ~1.2k addition; the ceiling
+# still fails a runaway dump.
+check("E3 the whole prompt still fits the 50000-char budget",
+      _total <= 50000, "total=%d" % _total)
 
 print("\n---")
 ok = sum(results)

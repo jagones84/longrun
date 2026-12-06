@@ -1570,7 +1570,15 @@ function subDraftAgent(text, st) {
     if (st) _genState(st, "warn", { title: why, onclick: () => toast(why, "err") });
     return;
   }
-  _subRoles[name] = brief;
+  // 2026-12-06: the draft also carries the WHEN-TO-CALL trigger and a suggested
+  // tools scope (the Smart-Generate hard scope for subagents).
+  const trig = String((o && o.trigger) || "").replace(/\\n/g, "\n").trim();
+  const tools = Array.isArray(o && o.tools)
+    ? o.tools.map(x => String(x || "").trim()).filter(Boolean).slice(0, 24) : [];
+  _subRoles[name] = (trig || tools.length)
+    ? Object.assign({ brief: brief },
+        trig ? { trigger: trig } : {}, tools.length ? { tools: tools } : {})
+    : brief;
   if ($("subNewRole")) $("subNewRole").value = name;
   subRenderRoles();
   subSaveSoon();
@@ -1578,6 +1586,7 @@ function subDraftAgent(text, st) {
   toast("✓ drafted subagent: " + name);
 }
 function subRoleBrief(v) { return typeof v === "string" ? v : ((v && (v.brief || v.text)) || ""); }
+function subRoleTrigger(v) { return (v && typeof v === "object") ? String(v.trigger || "") : ""; }
 function subRenderRoles() {
   const box = $("subRolesBox"); if (!box) return;
   const names = Object.keys(_subRoles);
@@ -1604,6 +1613,24 @@ function subRenderRoles() {
     // K-5: the ✨ of THIS role's brief — the context names the role and the other
     // roles, so a draft never overlaps a sibling's job.
     mountSparkle(row, "subagent.brief", { field: ta, context: () => ({ role: name }) });
+    // 2026-12-06: the WHEN-TO-CALL line (the delegation router the caller reads),
+    // with its own ✨. Editing it must not drop the brief or the tools scope.
+    const tg = document.createElement("textarea");
+    tg.style.cssText = "width:100%;min-height:30px;font-size:11px;font-style:italic;margin-top:4px;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--bg2);color:var(--txt2,var(--txt))";
+    tg.placeholder = "when to call this role — one sentence (e.g. 'Use proactively for …')";
+    tg.setAttribute("aria-label", "when to call role " + name);
+    tg.value = subRoleTrigger(_subRoles[name]);
+    tg.oninput = () => {
+      const cur = _subRoles[name];
+      const base = (cur && typeof cur === "object") ? Object.assign({}, cur)
+        : { brief: String(cur || "") };
+      const v = tg.value.trim();
+      if (v) base.trigger = tg.value; else delete base.trigger;
+      _subRoles[name] = base;
+      subSaveSoon();
+    };
+    row.appendChild(tg);
+    mountSparkle(row, "subagent.trigger", { field: tg, context: () => ({ role: name }) });
     const scope = (_subRoles[name] && typeof _subRoles[name] === "object")
       ? (_subRoles[name].tools || []) : [];
     const sc = document.createElement("div"); sc.className = "remaining";
@@ -1693,7 +1720,7 @@ function moveSettingsCats() {
 moveSettingsCats();
 
 // M3: module exports
-export { SETTINGS_CATS, THEMES, renderThemeGrid, applyTheme, applyBold, _diagLoadSeq, _diagRefreshTimer, scheduleDiagnosticsRefresh, renderDiagnostics, loadDiagnostics, HEALTH_TONE, _healthDot, runHealthChecks, loadHealth, renderHealth, _whCache, _whArgs, loadWebhooks, webhookEdit, saveWebhook, _showWebhookSecret, copyWebhookSecret, webhookToggle, webhookRotate, webhookDelete, webhookDeliveries, settingsWin, _paintKbSessionBtn, panelLabel, gotoSubagents, gotoOrchestrate, settingsCategory, buildSettingsWin, _applySettingsGeom, loadCommandsPanel, saveCommand, deleteCommand, loadChannelsPanel, tgSetup, tgPair, tgPost, loadConnectorsPanel, installConnector, testConnector, openSettings, closeSettings, toggleSettings, _clampBox, dragify, _winRestore, resizify, loadRouting, saveCompactionModel, saveArchitectModel, _genSurfaces, loadGenSurfaces, genSurface, _automateAllowed, _generateAllowed, _genState, _genApply, runGenerate, SPARK_SVG, genBar, mountSparkle, makeAutomateWidget, SETTINGS_GEN, mountStaticSparkles, loadBlackboard, bbPost, bbDeleteEntry, bbClearAll, runSwarm, loadSubagents, _subRoles, _subFallbacks, subDraftAgent, subRoleBrief, subRenderRoles, subAddRole, _subSaveTimer, subSaveSoon, _setSyncTimer, settingsSyncFromBackend, subagentsSyncFromBackend, saveSubagents, moveSettingsCats };
+export { SETTINGS_CATS, THEMES, renderThemeGrid, applyTheme, applyBold, _diagLoadSeq, _diagRefreshTimer, scheduleDiagnosticsRefresh, renderDiagnostics, loadDiagnostics, HEALTH_TONE, _healthDot, runHealthChecks, loadHealth, renderHealth, _whCache, _whArgs, loadWebhooks, webhookEdit, saveWebhook, _showWebhookSecret, copyWebhookSecret, webhookToggle, webhookRotate, webhookDelete, webhookDeliveries, settingsWin, _paintKbSessionBtn, panelLabel, gotoSubagents, gotoOrchestrate, settingsCategory, buildSettingsWin, _applySettingsGeom, loadCommandsPanel, saveCommand, deleteCommand, loadChannelsPanel, tgSetup, tgPair, tgPost, loadConnectorsPanel, installConnector, testConnector, openSettings, closeSettings, toggleSettings, _clampBox, dragify, _winRestore, resizify, loadRouting, saveCompactionModel, saveArchitectModel, _genSurfaces, loadGenSurfaces, genSurface, _automateAllowed, _generateAllowed, _genState, _genApply, runGenerate, SPARK_SVG, genBar, mountSparkle, makeAutomateWidget, SETTINGS_GEN, mountStaticSparkles, loadBlackboard, bbPost, bbDeleteEntry, bbClearAll, runSwarm, loadSubagents, _subRoles, _subFallbacks, subDraftAgent, subRoleBrief, subRoleTrigger, subRenderRoles, subAddRole, _subSaveTimer, subSaveSoon, _setSyncTimer, settingsSyncFromBackend, subagentsSyncFromBackend, saveSubagents, moveSettingsCats };
 
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline

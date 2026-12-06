@@ -236,9 +236,11 @@ check("F5 search without a query fails gracefully",
 # edit-not-add, do-only-what-was-asked, no speculative abstraction, no dead
 # defensiveness. Measured 50,800 in THIS isolated battery run (switch OFF). Bound
 # follows the measured value + margin; it still fails a runaway dump. (v1354's
-# 48,000-char ceiling independently bounds the SECTIONS half of the prompt.)
-check("G1 composed system prompt stays near its measured baseline (<52k chars)",
-      len(sp) < 52000, "chars=%d" % len(sp))
+# ceiling independently bounds the SECTIONS half of the prompt.)
+# 2026-12-06 (v1688): 52k -> 54k — the `subagents` section (roles + WHEN-TO-CALL
+# triggers) is an intended ~1.2k addition to the composed prompt.
+check("G1 composed system prompt stays near its measured baseline (<54k chars)",
+      len(sp) < 54000, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]

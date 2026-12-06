@@ -148,12 +148,15 @@ check("C3 the shape is spelled out step by step",
 check("C4 a job is assigned to the agents who execute it, with dependencies",
       "`coordinator` + `agents`" in PROMPT and "`blocked_by`" in PROMPT
       and "job.update" in PROMPT and "a job with no worker is not a job" in PROMPT.lower())
+# 2026-12-06 (v1688): "ALL FIVE" became "ALL SIX" — the WHEN-TO-CALL `trigger`
+# is now the sixth REQUIRED field of an agent.create. The pin is updated for the
+# intended new behaviour, never weakened (the count word is still pinned).
 check("C5 the guards of v678/v886 survive",
       "NEVER write to an agent outside the scope" in PROMPT
       and "context.only_empty" in PROMPT
       and "never create a cycle" in PROMPT
       and "NEVER change an agent's model" in PROMPT
-      and "ALL FIVE" in PROMPT and "INCOMPLETE result" in PROMPT
+      and "ALL SIX" in PROMPT and "INCOMPLETE result" in PROMPT
       and "never pad the count with" in PROMPT)
 
 # ---- D: the name the operator reads ---------------------------------------

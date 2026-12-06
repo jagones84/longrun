@@ -262,6 +262,7 @@ class AgentsView {
       '<td class="acell">' +
         '<button type="button" class="linklike" data-aedit="name" data-sid="' + esc(a.session) + '" title="edit name and role" aria-label="edit name and role"><span class="aname">' + esc(a.name || "\u2014") + '</span></button>' +
         '<span class="asub">' + aiBadge + voidMark + ctxChip + '<span class="arole">' + esc(a.role || "") + '</span>' +
+          (a.trigger ? '<span class="atrig muted small" title="call when: ' + esc(a.trigger) + '">\u21B3 ' + esc(a.trigger.length > 60 ? a.trigger.slice(0, 60) + "\u2026" : a.trigger) + '</span>' : "") +
           '<button type="button" class="linklike rep" data-aedit="reports_to" data-sid="' + esc(a.session) + '" title="reports to ' + esc(a.reports_to || "nobody") + '" aria-label="edit reports to">' + esc(repLabel) + '</button></span>' +
       '</td>' +
       '<td class="mcell"><button class="btn ghost mini cbtn' + (a.model ? '' : ' empty') + '" data-aedit="model" data-sid="' + esc(a.session) + '" title="model: ' + esc(a.model || "router default") + '" aria-label="edit model"><span class="cv" data-m="' + esc(a.model || "default") + '">' + esc(modelLabel) + '</span></button></td>' +
@@ -297,9 +298,28 @@ class AgentsView {
         '<input class="inp" data-aedit-f="name" value="' + esc(a.name || "") + '" aria-label="agent name">' +
         '<span class="lbl" style="padding:0">role</span>' +
         '<input class="inp" data-aedit-f="role" value="' + esc(a.role || "") + '" aria-label="agent role">' +
+        // 2026-12-06: the WHEN-TO-CALL line (the delegation router the manager
+        // reads in its org chart) — with its own ✨ (surface `agent.trigger`).
+        '<span class="lbl" style="padding:0" title="one sentence — the scenarios a manager should delegate to this agent">when to call</span>' +
+        '<div style="display:flex;gap:5px;align-items:center">' +
+        '<input class="inp" data-aedit-f="trigger" value="' + esc(a.trigger || "") + '" placeholder="Use for …" aria-label="when to call this agent" style="flex:1">' +
+        '<button class="btn ghost mini" data-aedit-gentrig type="button" title="draft the when-to-call line with AI — it reads this agent\u2019s name, role and ROLE.md">✨</button></div>' +
         '<div style="display:flex;justify-content:flex-end;margin-top:4px"><button class="btn primary" data-aedit-save type="button">save</button></div></form>';
     }
-    const m = openPopover(ev, form, {w: 300, h: kind === "name" ? 200 : 150});
+    const m = openPopover(ev, form, {w: 300, h: kind === "name" ? 250 : 150});
+    // ✨ drafts the trigger INTO the field; the operator still presses save.
+    const genT = m.querySelector('[data-aedit-gentrig]');
+    if (genT) genT.onclick = async () => {
+      const inp = m.querySelector('[data-aedit-f="trigger"]');
+      genT.disabled = true; genT.classList.add("gen-busy"); genT.setAttribute("aria-busy", "true");
+      let r = {};
+      try { r = await this.api.post("/api/generate", { surface: "agent.trigger", session: sid,
+                                                       context: { agent: sid } }); }
+      catch (e){ r = { error: String(e) }; }
+      genT.disabled = false; genT.classList.remove("gen-busy"); genT.removeAttribute("aria-busy");
+      if (!r || !r.ok){ toast("AI draft failed — " + ((r && r.error) || "unknown error"), "err"); return; }
+      if (inp) inp.value = String(r.text || "").trim();
+    };
     const commit = () => {
       const patch = {};
       m.querySelectorAll('[data-aedit-f]').forEach(el => { patch[el.dataset.aeditF] = (el.value || "").trim(); });
@@ -1061,9 +1081,14 @@ class AgentsView {
       toast("name already in use: " + name, "err"); return; }
     const s = await this.api.post("/api/orbit/sessions", {title: name});
     if (!s || !s.ok){ toast((s && s.error) || "could not create session", "err"); return; }
-    const r = await this.api.post("/api/agents", {session: s.session, name, role: $("agNewRole").value.trim() || undefined});
+    // 2026-12-06: the WHEN-TO-CALL line — same field the agent editor exposes.
+    const trig = $("agNewTrigger") ? $("agNewTrigger").value.trim() : "";
+    const r = await this.api.post("/api/agents", {session: s.session, name,
+      role: $("agNewRole").value.trim() || undefined,
+      trigger: trig || undefined});
     if (!r || !r.ok){ toast((r && r.error) || "could not designate", "err"); return; }
     $("agNewName").value = ""; $("agNewRole").value = "";
+    if ($("agNewTrigger")) $("agNewTrigger").value = "";
     if (this.onChanged) this.onChanged();
   }
 }

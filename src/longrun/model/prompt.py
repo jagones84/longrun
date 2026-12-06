@@ -56,6 +56,9 @@ SECTIONS = [
     {"id": "architect", "order": 53, "kind": "dynamic"},
     {"id": "delegation",    "order": 54, "kind": "dynamic"},
     {"id": "tools",         "order": 55, "kind": "dynamic"},
+    # 2026-12-06: the WHEN-TO-CALL router — every configured subagent role with its
+    # trigger line, so the caller delegates by trigger, not by guessing a name.
+    {"id": "subagents",     "order": 56, "kind": "dynamic"},
     {"id": "rules",         "order": 60, "kind": "dynamic"},
     {"id": "matrix",        "order": 62, "kind": "dynamic"},
     {"id": "self-evolve",   "order": 63, "kind": "dynamic"},
@@ -324,6 +327,11 @@ def _provider_role(sess, ws, ctx):
                     _r = _by_id.get(_x) or {}
                     _lbl = _r.get("name") or _x
                     _lbl += (" (%s)" % _r["role"]) if _r.get("role") else " (no role set)"
+                    # 2026-12-06: the WHEN-TO-CALL line is the delegation router —
+                    # pick the teammate whose trigger matches the work.
+                    _tr = " ".join(str(_r.get("trigger") or "").split())[:160]
+                    if _tr:
+                        _lbl += " — call when: %s" % _tr
                     _lines.append("%s- %s \u2014 %s"
                                   % ("  " * (_depth.get(_x, 1) - 1), _x, _lbl))
                 out += ("\n\n## Your team (org chart \u2014 rebuilt from live state every turn)\n"
@@ -388,6 +396,39 @@ def _provider_delegation(sess, ws, ctx):
     try:
         from longrun.agent import architect as lra
         return lra.delegation_section(sess)
+    except Exception:  # noqa: BLE001 — the prompt must never break the chat
+        return ""
+
+
+def _provider_subagents(sess, ws, ctx):
+    """The `subagents` section: every configured role with its WHEN-TO-CALL line.
+
+    2026-12-06: the trigger is the delegation router (Claude Code's `description`
+    pattern) — the caller picks the role whose trigger matches the subtask instead
+    of guessing from a name. Rebuilt from `config/subagents.yaml` at prompt time;
+    a role without `trigger` falls back to the head of its brief. Absent section
+    when no role is configured.
+    """
+    try:
+        from longrun.agent import subagent as sub
+        cfg = sub.load_cfg() or {}
+        roles = cfg.get("roles")
+        if not isinstance(roles, dict) or not roles:
+            return ""
+        lines = []
+        for name in list(roles)[:16]:
+            when = sub.role_trigger(name) or sub.role_brief(name)
+            when = " ".join(str(when or "").split())[:200]
+            if when:
+                lines.append("- `%s` — %s" % (name, when))
+        if not lines:
+            return ""
+        return ("## Subagent roles\n"
+                "Delegate a self-contained subtask with "
+                '{"action":"subagent","aim":"<complete instruction>","role":"<name>"} '
+                "(the child sees ONLY the aim, never your conversation). Pick the "
+                "role whose WHEN matches the work; omit `role` for a generic child:\n"
+                + "\n".join(lines))
     except Exception:  # noqa: BLE001 — the prompt must never break the chat
         return ""
 
@@ -693,6 +734,7 @@ _PROVIDERS = {
     "agent-role": _provider_role,
     "architect": _provider_architect,
     "delegation": _provider_delegation,
+    "subagents": _provider_subagents,
     "tools": _provider_tools,
     "rules": _provider_rules,
     "matrix": _provider_matrix,

@@ -89,7 +89,7 @@ _AUTOMATE_PROMPTS = {
         "HOW A WHOLE ORG IS BUILT (the shape the operator expects):\n"
         "A. TEAM — one `team.create` (name + description; the icon comes from the "
         "palette).\n"
-        "B. AGENTS — one `agent.create` per agent with the five fields of rule 4.\n"
+        "B. AGENTS — one `agent.create` per agent with the six fields of rule 4.\n"
         "C. JOBS — one `job.create` per unit of work, with `coordinator` + `agents` "
         "(the workers who really execute it) and `blocked_by` when a stage must wait "
         "for another job. Give each job to the agents whose ROLE.md matches the work: a "
@@ -129,9 +129,11 @@ _AUTOMATE_PROMPTS = {
         "An agent that ends without `reports_to` is an INCOMPLETE result: fix it "
         "before you conclude. You must NEVER change an agent's model — routing is the "
         "operator's decision.\n"
-        "4. EVERY FIELD FILLED. An agent is complete only with ALL FIVE: `name`, "
-        "`role`, a non-empty ROLE.md (`prompt`), `team`, `reports_to`. Create it with "
-        "all five in ONE call; never create a bare record to \"fix it later\".\n"
+        "4. EVERY FIELD FILLED. An agent is complete only with ALL SIX: `name`, "
+        "`role`, a non-empty ROLE.md (`prompt`), `team`, `reports_to` and `trigger` "
+        "(one sentence — WHEN a manager should delegate to this agent; the "
+        "delegation router its manager reads in the org chart). Create it with "
+        "all six in ONE call; never create a bare record to \"fix it later\".\n"
         "   A NEW team of N agents means N NEW agents: never pad the count with "
         "agents borrowed from another team — that silently rewrites an org the "
         "operator did not ask you to touch.\n"
@@ -168,7 +170,9 @@ _AUTOMATE_PROMPTS = {
         "You are `Architect` automating the Settings ▸ Subagents panel. Inspect with "
         "`webui.inspect` (`section:'subagents'`) and update with "
         "`webui.configure` (`target:'subagents'`, values: model / fallbacks / "
-        "max_parallel / max_depth / roles). Prefer cheap remote models; keep role briefs concise."
+        "max_parallel / max_depth / roles). Prefer cheap remote models; keep role "
+        "briefs concise; every role carries a one-sentence `trigger` (when to "
+        "delegate to it — the router the caller reads) and may carry a `tools` scope."
     ),
     "providers": (
         "You are `Architect` automating the Settings ▸ Providers / Models roster. Inspect "
@@ -348,12 +352,32 @@ _GENERATE_PROMPTS = {
         "You write the ROLE.md of ONE agent of this team: who it is, what it owns, and "
         "how it reports. The context gives the agent's name, role, model, its team and "
         "its reporting line, plus its current prompt. Write a concise, non-overlapping "
-        "brief (120-200 words) that fits that position; never assign a model." + _BARE
+        "brief (120-200 words) that fits that position; never assign a model. When "
+        "the role clearly needs only a few tools or skills, name them in one closing "
+        "line 'Preferred tools/skills: …' picked from the available list in the "
+        "context — advisory guidance for the agent, never a restriction." + _BARE
     ),
     "subagent.brief": (
         "You write the brief of ONE subagent role: what kind of work it receives and "
         "the standard it must meet. The context names the role, its model and the "
         "other roles. Keep it under 60 words, imperative, and non-overlapping." + _BARE
+    ),
+    "subagent.trigger": (
+        # 2026-12-06: the WHEN-TO-CALL line is the delegation router (Claude Code's
+        # `description` pattern) — the caller picks the role whose trigger matches.
+        "You write the WHEN-TO-CALL line of ONE subagent role: the scenarios and "
+        "timing a caller should delegate to it. The context names the role, its "
+        "brief and the other roles with their triggers. One sentence, under 25 "
+        "words, starting with 'Use for…' or 'Use proactively when…' — trigger "
+        "conditions, not a restatement of the brief, and never overlapping another "
+        "role's trigger." + _BARE
+    ),
+    "agent.trigger": (
+        "You write the WHEN-TO-CALL line of ONE team agent: the work its manager "
+        "should delegate to it (it is the delegation router the manager reads in "
+        "its org chart). The context gives the agent's name, role, team and the "
+        "head of its ROLE.md. One sentence, under 25 words, starting with 'Use "
+        "for…' — trigger conditions, not a capability list." + _BARE
     ),
     "subagent.new": (
         "You design ONE NEW subagent role for this harness. The context lists every "
@@ -362,10 +386,16 @@ _GENERATE_PROMPTS = {
         "work this operator actually delegates (the existing briefs are the evidence) "
         "and write the role they are still missing. Reply with ONE JSON object and "
         "nothing else — no preamble, no fence:\n"
-        '{"name": "<slug>", "brief": "<under 60 words, imperative, self-contained>"}\n'
+        '{"name": "<slug>", "brief": "<under 60 words, imperative, self-contained>", '
+        '"trigger": "<one sentence: WHEN to delegate to this role>", '
+        '"tools": ["<tool or namespace>"]}\n'
         "`name` is a slug: lowercase letters, digits and single hyphens, 2-24 chars. "
         "`brief` says what work the role receives and the standard it must meet; it "
-        "must not restate another role's brief. Never invent a model or a tool list."
+        "must not restate another role's brief. `trigger` is the delegation router "
+        "the caller reads — start it with 'Use for…' / 'Use proactively when…'. "
+        "`tools` is the role's allow-list: the SMALLEST subset of the available "
+        "tools/skills (listed in the context) the role truly needs; omit the key "
+        "only for a genuinely general-purpose role. Never invent a model."
     ),
     "compaction.instruction": (
         "You write the instruction of the context COMPACTOR: what a summary of a long "

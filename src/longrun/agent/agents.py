@@ -350,7 +350,8 @@ class AgentRegistry:
             return True
 
     def designate(self, session_id, name=None, reports_to=None, role=None,
-                  model=None, workspace=None, daily_budget=None, kind=None):
+                  model=None, workspace=None, daily_budget=None, kind=None,
+                  trigger=None):
         """Mark a session as an agent (idempotent) and bind its metadata.
 
         `kind="session"` (EV-30) marks the record every session is born with: it
@@ -412,9 +413,18 @@ class AgentRegistry:
                 a["name"] = nm
             if role:
                 a["role"] = str(role)[:80]
+            if trigger is not None:
+                # WHEN-TO-CALL line (the delegation router the manager reads).
+                # "" clears it; None leaves it unchanged.
+                trig = str(trigger)[:500].strip()
+                if trig:
+                    a["trigger"] = trig
+                else:
+                    a.pop("trigger", None)
             if kind:
                 a["kind"] = str(kind)[:20]
-            elif (role or name or reports_to is not None) and a.get("kind") == "session":
+            elif (role or name or reports_to is not None or trigger) \
+                    and a.get("kind") == "session":
                 # EV-30: naming / giving a role or a manager to a session's own
                 # record is a DELIBERATE act — it becomes a TEAM agent and joins the
                 # org chart. `ensure_agent` always passes kind="session", so the

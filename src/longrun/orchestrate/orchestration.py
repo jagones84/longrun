@@ -368,7 +368,8 @@ def handle(handler, method, path, qs, body):
             res = reg.designate(
                 sid, name=data.get("name"), reports_to=data.get("reports_to"),
                 role=data.get("role"), model=data.get("model"),
-                workspace=data.get("workspace"), daily_budget=data.get("daily_budget"))
+                workspace=data.get("workspace"), daily_budget=data.get("daily_budget"),
+                trigger=data.get("trigger"))
             # JAG-309: an agent IS a session — keep its model identical to the
             # session's so the Orbit table (agent model, used by jobs) and the
             # composer (session model, used by chat) can never disagree. A chosen

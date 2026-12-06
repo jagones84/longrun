@@ -396,10 +396,12 @@ check("H4 a role stored as a plain STRING does not erase the whole neighbours ma
       GEN._role_brief("just a brief") == "just a brief"
       and GEN._role_brief({"brief": "b", "tools": ["fs.read"]}) == "b"
       and GEN._role_brief(None) == "")
+# 2026-12-06 (v1688): the draft also carries `trigger` + `tools`, so the store is
+# the dict form when either is present (the no-overwrite guard is unchanged).
 check("H5 the panel mounts it and never overwrites an existing role",
       'mountSparkle($("subDraftHost"), "subagent.new"' in UI
       and "function subDraftAgent(text, st)" in UI
-      and "_subRoles[name] = brief;" in UI
+      and '_subRoles[name] = (trig || tools.length)' in UI
       and "already exists — draft again for a different one" in UI)
 check("H6 it writes the name into the visible field and saves the brief",
       'if ($("subNewRole")) $("subNewRole").value = name;' in UI

@@ -26,6 +26,11 @@ roles:
       a link-only Sources section. Do NOT modify files.
 
       '
+    # WHEN TO CALL this role (the delegation router the caller reads) — 2026-12-06.
+    trigger: 'Use proactively for web/source research, fact-finding questions and
+      literature lookups that need cited answers.
+
+      '
     # read-only: no writer, no shell, no memory/skill mutation.
     tools:
     - fs.read
@@ -49,9 +54,17 @@ roles:
       touched and the commands you ran. Do NOT touch unrelated files.
 
       '
+    trigger: 'Use for a small, self-contained implementation task with a clear
+      deliverable (one fix, one feature, one rename).
+
+      '
   reviewer:
     brief: 'Audit the given code or output for correctness and risks. Return a short,
       prioritised findings list with file/line references. Do NOT modify files.
+
+      '
+    trigger: 'Use proactively for code audits, diff reviews and correctness/risk
+      checks before a change is called done.
 
       '
     tools:
@@ -72,8 +85,15 @@ roles:
     - sessions.list
     - sessions.read
   # RH-24: written by the Subagents ✨ (AI draft) and kept — the store form the panel
-  # uses for a role without a tool scope.
-  editor: Draft or revise prose documents — READMEs, changelogs, announcements, documentation.
-    Preserve the author's meaning while tightening structure, tone, and clarity for
-    the stated audience. Return the full revised text plus a brief note on what changed.
-    Do NOT touch code files.
+  # uses for a role without a tool scope. 2026-12-06: dict form with `trigger`.
+  editor:
+    brief: 'Draft or revise prose documents — READMEs, changelogs, announcements,
+      documentation. Preserve the author''s meaning while tightening structure, tone,
+      and clarity for the stated audience. Return the full revised text plus a brief
+      note on what changed. Do NOT touch code files.
+
+      '
+    trigger: 'Use for drafting or revising prose documents (READMEs, changelogs,
+      announcements) without touching code.
+
+      '

@@ -177,6 +177,26 @@ def _subagent(extra):
         pairs = list(roles.items())[:12]
         out["existing_names"] = [str(k) for k, _ in pairs]
         out["roles"] = {str(k): _clip(_role_brief(v), 500) for k, v in pairs}
+        # 2026-12-06: the neighbours' TRIGGERS too — a new/rewritten trigger must
+        # not overlap them (the trigger is the delegation router).
+        out["triggers"] = {str(k): _clip(sub.role_trigger(k), 200)
+                           for k, _ in pairs if sub.role_trigger(k)}
+        # The Smart-Generate `tools` scope is picked from the REAL catalogue:
+        # namespaces the harness actually exposes + the installed skill names.
+        try:
+            from longrun.tools import registry as treg
+            out["available_tools"] = sorted(
+                {str(n).split(".")[0] for n in treg.tool_names()})[:40]
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from longrun.memory import skills as skills_mod
+            names = skills_mod.list_skills() or []
+            out["available_skills"] = [
+                str((s or {}).get("name") if isinstance(s, dict) else s)
+                for s in names][:40]
+        except Exception:  # noqa: BLE001
+            pass
     except Exception:  # noqa: BLE001
         pass
     return out
@@ -322,7 +342,9 @@ _GATHER = {
     "memory.content": lambda e: dict(_session_ctx((e or {}).get("session")), **_memory(e)),
     "rules.global": _rules,
     "agent.role": _agent,
+    "agent.trigger": _agent,
     "subagent.brief": _subagent,
+    "subagent.trigger": _subagent,
     "subagent.new": _subagent,
     "compaction.instruction": _compaction,
     "team.description": _team,

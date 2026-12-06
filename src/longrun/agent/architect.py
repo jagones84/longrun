@@ -171,6 +171,7 @@ TOOL_SCHEMAS = {
             "name": {"type": "string", "description": "Unique human-readable agent name (e.g. 'Backend Lead')."},
             "role": {"type": "string", "description": "Short functional role label (e.g. 'backend-architect')."},
             "prompt": {"type": "string", "description": "System prompt / ROLE.md instructions for this agent."},
+            "trigger": {"type": "string", "description": "WHEN TO CALL this agent — one sentence naming the scenarios/timing a manager should delegate to it (the delegation router the manager reads in its prompt). Trigger conditions, not capabilities."},
             "model": {"type": "string", "description": "Optional <provider>:<model> ref (defaults to a cheap remote model)."},
             "reports_to": {"type": "string", "description": "Optional manager agent ID (e.g. 'A1') or session ID."},
             "team": {"type": "string", "description": "Optional team ID ('T1') or team name to assign the agent into."},
@@ -194,6 +195,7 @@ TOOL_SCHEMAS = {
             "agent": {"type": "string", "description": "Target agent ID ('A3'), session ID, or agent name."},
             "name": {"type": "string", "description": "New display name."},
             "role": {"type": "string", "description": "Functional role title (e.g. 'qa-engineer', 'researcher')."},
+            "trigger": {"type": "string", "description": "WHEN TO CALL this agent — one sentence of trigger conditions a manager should delegate on ('' clears it)."},
             "reports_to": {"type": "string", "description": "Manager agent ID ('A1'), or '' to make the agent a root."},
             "model": {"type": "string", "description": "Model ref (`<provider>:<model>`), or 'auto' for the cheap remote default."},
             "workspace": {"type": "string", "description": "Workspace folder path (created if missing)."},
@@ -1895,7 +1897,11 @@ def delegation_section(sess):
             rec = reg.by_id(aid) or {}
         except Exception:  # noqa: BLE001
             rec = {}
-        names.append("%s %s" % (aid, rec.get("name") or ""))
+        # The WHEN-TO-CALL line is the delegation router: the manager picks the
+        # teammate whose trigger matches the work (2026-12-06).
+        trig = " ".join(str(rec.get("trigger") or "").split())[:160]
+        names.append("%s %s%s" % (aid, rec.get("name") or "",
+                                  (" — call when: %s" % trig) if trig else ""))
     shown = ", ".join(n.strip() for n in names[:20])
     if len(names) > 20:
         shown += " (+%d more)" % (len(names) - 20)
@@ -2166,6 +2172,7 @@ def _agent_create(args):
         workspace=ws,
         reports_to=reports_to,
         daily_budget=args.get("daily_budget"),
+        trigger=args.get("trigger"),
     )
     if not des.get("ok"):
         return des
@@ -2245,6 +2252,9 @@ def _agent_update(args):
             kw.get("name") or ag.get("name"), args.get("workspace"))
     if args.get("daily_budget") is not None:
         kw["daily_budget"] = args.get("daily_budget")
+    if args.get("trigger") is not None:
+        # WHEN-TO-CALL line; "" clears it (designate owns the semantics).
+        kw["trigger"] = str(args.get("trigger") or "")
 
     model = str(args.get("model") or "").strip()
     if model:
