@@ -285,7 +285,9 @@ def workspace_state_dir(ws):
     is operator-owned and stays in the workspace, and it is the ONLY project
     instruction source (`AGENTS.md` is the GLOBAL harness default in the repo, never a
     workspace file). The root `Project_rules.md` is left untouched as legacy data.
-    Other legacy `.longrun/` entries are adopted here.
+    `<ws>/.longrun/scratch/` is the agent's workspace-local scratch root (throwaway
+    scripts, probes and new tests, gitignored) and is left in place too. Other legacy
+    `.longrun/` entries are adopted here.
     """
     root = os.path.abspath(os.path.expanduser(str(ws or os.getcwd())))
     name = os.path.basename(root.rstrip(os.sep)) or "workspace"
@@ -301,7 +303,7 @@ def workspace_state_dir(ws):
             os.makedirs(PROJECTS_DIR, exist_ok=True)
             os.makedirs(dest, exist_ok=True)
             for entry in os.listdir(legacy):
-                if entry in ("documents", "rules", "Project_rules.md"):
+                if entry in ("documents", "rules", "scratch", "Project_rules.md"):
                     continue
                 src = os.path.join(legacy, entry)
                 dst = os.path.join(dest, entry)

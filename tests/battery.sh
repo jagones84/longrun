@@ -16,6 +16,14 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
 
+# Per-run RESULTS dir (2026-12-06): a DATED folder under `tests/` (where the tests
+# live), gitignored and recreated on EVERY run. The run's summary, progress log and
+# failing-test logs are copied there, so the results sit beside the tests instead of
+# only in `.agent/logs/` or the throwaway `$TMP`. `tests/results/` is gitignored.
+RUN_TS="$(date -u +%Y-%m-%d_%H%M%SZ)"
+RDIR="$ROOT/tests/results/$RUN_TS"
+mkdir -p "$RDIR/failures"
+
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/sf-battery-XXXXXX")"
 PYC="$TMP/pyc"
 RES="$TMP/results"
@@ -257,6 +265,12 @@ if [ "$MODE" = "full" ]; then
   cp "$STAMP_DIR/battery-last-run.txt" "$STAMP_DIR/battery-last-full.txt"
 fi
 
+# Copy this run's artifacts into the dated `tests/results/<ts>/` folder (gitignored).
+cp -f "$STAMP_DIR/battery-last-run.txt" "$RDIR/summary.txt" 2>/dev/null || true
+cp -f "$PROGRESS" "$RDIR/progress.log" 2>/dev/null || true
+cp -f "$RES"/*.log "$RDIR/failures/" 2>/dev/null || true
+printf '%s\n' "$RDIR" > "$STAMP_DIR/battery-last-results-dir.txt"
+
 if [ "$fail" -eq 0 ]; then
   if [ "$SKIP" -gt 0 ]; then
     echo "=== battery: $pass/$total GREEN ($SKIP heavy skipped — LONGRUN_BATTERY_FULL=1 to run) ==="
@@ -273,4 +287,5 @@ else
   echo "last full battery: never recorded"
 fi
 echo "progress log: $PROGRESS"
+echo "results dir:  $RDIR"
 exit "$fail"

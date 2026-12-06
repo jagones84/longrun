@@ -126,6 +126,10 @@ nohup.out
 # never shipped — same reason as tests/battery.ps1 above.
 tests/battery_tmp.sh
 
+# Per-run battery results: `tests/results/<date-time>/` (summary, progress log,
+# failing-test logs). Recreated on every run, per-machine — never shipped.
+tests/results/
+
 # Legacy ROOT-LEVEL data dirs: session transcripts and plan/task graphs now live
 # under data/ (paths.SESSIONS_DIR / GRAPH_DIR). Empty leftovers on old checkouts
 # must not start tracking whatever an old code path drops there. Anchored on

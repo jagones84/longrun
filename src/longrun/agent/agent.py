@@ -1425,7 +1425,11 @@ ENGINEERING_POLICY = (
     "- **No dead defensiveness.** No handling, fallback or validation for a case that cannot "
     "happen; validate only at a real boundary (user input, an external API).\n"
     "- **Match the house style** — the naming and idioms of the file you edit.\n"
-    "- **Leave it clean.** No debug prints, no commented-out code, no half-finished step."
+    "- **Leave it clean.** No debug prints, no commented-out code, no half-finished step.\n"
+    "- **Your scratch and new tests have ONE home.** Throwaway scripts, probes and the "
+    "tests you add go under `<workspace>/.longrun/scratch/` (gitignored) — never in the "
+    "tree root and never in `/tmp`. What the product ships reaches a commit; the scratch "
+    "does not."
 )
 
 # JAG-266: every synthetic harness turn (nudge/observation/continue) is tagged so the model

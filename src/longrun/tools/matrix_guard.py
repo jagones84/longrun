@@ -69,9 +69,11 @@ NUCLEOUS_PROTECTED_REL = (
     ".trae",
     # JAG-510/C4: the surfaces the system prompt READS. Writing here is not a code
     # change but a persistent prompt injection, so they are part of the Nucleous.
-    # Project rules are workspace-local under `.longrun/rules/`; protect the
-    # prompt-bearing directory from matrix self-evolution.
-    ".longrun",
+    # Protect ONLY the prompt-bearing `.longrun/rules/` (the workspace-local project
+    # rules), NOT the whole `.longrun/`: the agent's own scratch (`<ws>/.longrun/scratch/`,
+    # gitignored) and the operator's deliverables (`.longrun/documents/`) must stay
+    # writable.
+    os.path.join(".longrun", "rules"),
     "docs",
     "Global_rules.md",
     "Project_rules.md",
