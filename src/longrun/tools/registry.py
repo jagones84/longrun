@@ -337,7 +337,10 @@ LEGACY_SCHEMAS = {
                      "description": "review: deterministic findings (default), 'ai' adds a model "
                                     "overview, 'orient' returns an ordered reading plan"},
             "instructions": {"type": "string",
-                             "description": "review (ai/orient): what to focus on"},
+                             "description": "review (ai/orient): what to focus on (one message)"},
+            "messages": {"type": "array", "items": {"type": "string"},
+                         "description": "review (ai/orient): ONE OR MORE instruction messages to "
+                                        "specialize the review — every message is applied"},
             "model": {"type": "string",
                       "description": "review (ai/orient): model override (default: the reviewer model)"},
             "limit": {"type": "integer", "default": 0,
@@ -1360,7 +1363,7 @@ _SUBTOOL_FIELDS = {
         "branches": ["repo"],
         "tags": ["repo", "limit"],
         "worktrees": ["repo"],
-        "review": ["repo", "shas", "mode", "instructions", "model"],
+        "review": ["repo", "shas", "scope", "mode", "instructions", "messages", "model"],
     },
     "index": {
         "search": ["query", "k", "kind"], "reindex": ["workspace", "force"],

@@ -57,7 +57,7 @@ _VERBS = {
     "git.branches": ["repo"],
     "git.tags": ["repo", "limit"],
     "git.worktrees": ["repo"],
-    "git.review": ["repo", "shas", "mode", "instructions", "model"],
+    "git.review": ["repo", "shas", "mode", "instructions", "messages", "model"],
 }
 for name, fields in _VERBS.items():
     sch = REG.TOOL_SCHEMAS.get(name)

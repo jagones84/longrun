@@ -297,7 +297,7 @@ check("ui: an 'AI Review' trigger rides beside the rule 'Review'",
       'data-git-review-ai="1"' in UI and "function gitReviewAI(repo)" in UI
       and "AI Review</button>" in UI)
 check("ui: the AI review POSTs to /api/git/review with the selection + instructions",
-      'api("POST", "/api/git/review"' in UI and "instructions: GIT_STATE.revInstr" in UI
+      'api("POST", "/api/git/review"' in UI and "messages: msgs" in UI
       and "shas: shas" in UI)
 check("ui: the result shows the model chip, the overview and the instructions box",
       "gitrev-model" in UI and "rv.overview" in UI

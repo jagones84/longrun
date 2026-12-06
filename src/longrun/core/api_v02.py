@@ -5976,12 +5976,15 @@ def git_review_ai(body) -> dict:
     raw = b.get("shas")
     shas = raw if isinstance(raw, list) else str(raw or "").split(",")
     shas = [str(s).strip() for s in shas if str(s).strip()]
+    # 2026-12-08: `messages` is the operator's one-or-more instructions list (the
+    # multi-line box); `instructions` stays accepted for compatibility.
+    instr = b.get("messages") if b.get("messages") is not None else b.get("instructions")
     if str(b.get("mode") or "").strip().lower() == "orient":
         return repogit.review_orient(target["root"], shas,
-                                     instructions=b.get("instructions"),
+                                     instructions=instr,
                                      model=b.get("model"))
     return repogit.review_ai(target["root"], shas,
-                             instructions=b.get("instructions"), model=b.get("model"))
+                             instructions=instr, model=b.get("model"))
 
 
 def git_log(qs=None) -> dict:

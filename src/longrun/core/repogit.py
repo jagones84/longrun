@@ -820,6 +820,41 @@ def _review_diff_union(real, commits):
     return out
 
 
+def _as_messages(instructions):
+    """Normalise review instructions to a list of non-empty MESSAGES.
+
+    GitLens' instructions box is multi-line and the operator may write SEVERAL
+    directives ("focus on security", "ignore formatting", "check error handling"):
+    each non-empty line is one message, or the caller may pass an explicit list.
+    Every message is capped so a pathological paste cannot blow the prompt.
+    """
+    if not instructions:
+        return []
+    if isinstance(instructions, (list, tuple)):
+        out = []
+        for m in instructions:
+            s = str(m or "").strip()
+            if s:
+                out.append(s[:1000])
+        return out[:20]
+    text = str(instructions)
+    parts = [p.strip() for p in text.splitlines() if p.strip()]
+    if not parts and text.strip():
+        parts = [text.strip()]
+    return [p[:1000] for p in parts][:20]
+
+
+def _messages_block(instructions, header):
+    """The `lines` contribution that lists every operator message, numbered."""
+    msgs = _as_messages(instructions)
+    if not msgs:
+        return []
+    out = ["", header]
+    for i, m in enumerate(msgs, 1):
+        out.append("%d. %s" % (i, m))
+    return out
+
+
 def _review_prompt(base, added, instructions):
     """The user message: scope, commits, files, the numbered added lines, and any
     operator instructions. Text only — the model never gets a path it can run."""
@@ -834,8 +869,9 @@ def _review_prompt(base, added, instructions):
     lines += ["", "Added lines (path:line<TAB>text):"]
     for path, line, text in (added or [])[:AI_REVIEW_MAX_LINES]:
         lines.append("%s:%d\t%s" % (path, line, text))
-    if instructions:
-        lines += ["", "Extra instructions from the operator: " + str(instructions)[:1000]]
+    lines += _messages_block(
+        instructions,
+        "Extra instructions from the operator — apply EVERY one of these:")
     return "\n".join(lines)
 
 
@@ -1003,8 +1039,9 @@ def _orient_prompt(base, instructions):
     for f in (base.get("files") or [])[:ORIENT_MAX_FILES]:
         lines.append("- [%s] %s (+%d/-%d)" % (f.get("status", "M"), f.get("path", ""),
                                               f.get("add", 0), f.get("del", 0)))
-    if instructions:
-        lines += ["", "Extra instructions from the operator: " + str(instructions)[:1000]]
+    lines += _messages_block(
+        instructions,
+        "Extra instructions from the operator — apply EVERY one of these:")
     return "\n".join(lines)
 
 

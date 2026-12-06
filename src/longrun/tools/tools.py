@@ -1351,12 +1351,15 @@ def _git_structured(verb, args, run_id):
         if not shas:
             return {"ok": False,
                     "error": "review needs `shas` — the selection of commits from `git.log`"}
+        # `messages` = the operator's one-or-more review instructions (list); it is
+        # kept alongside `instructions` so an agent can specialize the review too.
+        instr = args.get("messages") if args.get("messages") is not None else args.get("instructions")
         mode = str(args.get("mode") or "review").strip().lower()
         if mode == "orient":
-            return repogit.review_orient(root, shas, instructions=args.get("instructions"),
+            return repogit.review_orient(root, shas, instructions=instr,
                                          model=args.get("model"))
         if mode == "ai":
-            return repogit.review_ai(root, shas, instructions=args.get("instructions"),
+            return repogit.review_ai(root, shas, instructions=instr,
                                      model=args.get("model"))
         return repogit.review(root, shas)
     return {"ok": False, "error": "unknown git action %r" % verb}

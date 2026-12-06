@@ -571,6 +571,12 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                     cmp: "", compare: null,
                     msel: [], mAnchor: "", review: null, rfHidden: {},
                     revBusy: false, revInstr: "",
+                    // 2026-12-08 (operator: *"nella review la barra review devo poter
+                    // mettere uno o piu' messaggi … messaggi o piu' AI review"*): the
+                    // instructions box is multi-line (each line = one message) and every
+                    // "Review Diff" run is kept so the operator can stack SEVERAL AI
+                    // reviews over the same selection and compare them.
+                    reviewRuns: [],
                     // 2026-12-06 (GitLens' "Reviewing Comparison"): the review is a
                     // MODE of the panel, with a checklist grouped by commit, viewed /
                     // excluded marks and an Orient reading plan. `viewed` and
@@ -650,6 +656,7 @@ function _gitForget() {
   GIT_STATE.cmp = ""; GIT_STATE.compare = null;
   GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; GIT_STATE.review = null;
   GIT_STATE.rfHidden = {}; GIT_STATE.revBusy = false; GIT_STATE.revInstr = "";
+  GIT_STATE.reviewRuns = [];
   GIT_STATE.reviewView = false; GIT_STATE.viewed = {}; GIT_STATE.excluded = {};
   GIT_STATE.plan = null; GIT_STATE.orientBusy = false; GIT_STATE.readPath = "";
 }
@@ -1051,25 +1058,39 @@ function _gitReviewSummary(rv) {
    to /api/git/review, which runs the rule engine first (free, instant) and then ONE
    `reviewer`-role call that adds an overview and focus-area findings. `revBusy` holds
    the button's spinner in place while the model reads. A miss is DATA (`ai_error`):
-   the rule findings still land, so the panel never comes back empty on a model hiccup. */
+   the rule findings still land, so the panel never comes back empty on a model hiccup.
+   2026-12-08: the instructions box is MULTI-LINE — every non-empty line is a separate
+   message the reviewer must apply ("messaggi o piu' AI review"); each run is kept in
+   `reviewRuns` so several AI reviews can be stacked over the same selection. */
+function _gitReviewMsgs() {
+  return String(GIT_STATE.revInstr || "").split("\n")
+    .map(s => s.trim()).filter(Boolean).slice(0, 20);
+}
 async function gitReviewAI(repo) {
   repo = repo || _gitRepo();
   const shas = _gitMsel();
   if (!shas.length) { toast("select commits first — ctrl-click or shift-click in the graph"); return; }
   if (GIT_STATE.revBusy) return;
+  const msgs = _gitReviewMsgs();
   GIT_STATE.revBusy = true;
   GIT_STATE.open["review"] = true;
   _gitRender();
   let d = null;
   try {
     d = await api("POST", "/api/git/review",
-                  _gitBody({ shas: shas, instructions: GIT_STATE.revInstr || "" }, repo));
+                  _gitBody({ shas: shas, messages: msgs, instructions: msgs.join("\n") }, repo));
   } catch (e) { d = { ok: false, error: "the AI review request failed" }; }
   GIT_STATE.revBusy = false;
   if (!d || d.ok === false) { toast((d && d.error) || "cannot run the AI review"); _gitRender(); return; }
   GIT_STATE.review = d;
   GIT_STATE.rfHidden = {};
   GIT_STATE.reviewView = true;
+  // Keep this run as its own AI review so several can be compared (newest first).
+  GIT_STATE.reviewRuns = [{
+    msgs: msgs, model: d.model || "", overview: d.overview || "",
+    focus: ((d.focus_areas || []).map(a => a.name || "")).filter(Boolean),
+    ai_error: d.ai_error || "", when: Date.now(),
+  }].concat(GIT_STATE.reviewRuns || []).slice(0, 8);
   _gitReviewRestore(d);
   GIT_STATE.open["review"] = true;
   _gitRender();
@@ -1236,8 +1257,9 @@ function _gitReviewHtml(rv) {
   if (ai) {
     if (rv.overview) html += '<div class="gitrev-ov">' + esc(rv.overview) + "</div>";
     html += '<div class="gitrev-run">'
-      + '<input class="gitrev-instr" data-gitrev-instr="1" type="text" spellcheck="false"'
-      + ' placeholder="instructions for the reviewer (optional)" aria-label="AI review instructions">'
+      + '<textarea class="gitrev-instr" data-gitrev-instr="1" rows="2" spellcheck="false"'
+      + ' placeholder="instructions for the reviewer — one message per line (optional)"'
+      + ' aria-label="AI review instructions, one message per line"></textarea>'
       + '<span class="u-f1"></span>'
       + (rv.model ? '<span class="gitrev-model" title="the model that ran this review">' + esc(rv.model) + "</span>" : "")
       + '<button class="ghost gita" data-gitrev-run="1" aria-label="run the AI review again with these instructions"'
@@ -1393,6 +1415,30 @@ function _gitReviewViewHtml(rv) {
     + " viewed</span>"
     + '<span class="gitrv-open" id="gitvOpen">' + counts.open + " finding"
     + (counts.open === 1 ? "" : "s") + " open</span></div>";
+  // 2026-12-08 (operator: *"messaggi o piu' AI review"*): every "Review Diff" run is
+  // kept so several AI reviews over the SAME selection can be stacked and compared.
+  const runs = GIT_STATE.reviewRuns || [];
+  if (runs.length) {
+    html += '<details class="gitrv-airuns"' + (runs.length > 1 ? " open" : "") + ">"
+      + '<summary class="gitrv-airuns-h"><span class="gitrv-airuns-t">AI reviews</span>'
+      + '<span class="gitrv-airuns-n">' + runs.length + "</span></summary>";
+    runs.forEach((run, i) => {
+      const msgs = (run.msgs || []);
+      html += '<div class="gitrv-airun"><div class="gitrv-airun-h">'
+        + '<span class="gitrv-airun-i">#' + (i + 1) + "</span>"
+        + (run.model ? '<span class="gitrev-model" title="the model that ran this review">'
+          + esc(run.model) + "</span>" : "")
+        + '<span class="u-f1"></span>'
+        + '<span class="gitrv-airun-f">' + (run.focus || []).length + " focus</span></div>"
+        + (msgs.length ? '<div class="gitrv-airun-msgs">'
+          + msgs.map(m => '<span class="gitrv-msg" title="' + _attr(m) + '">' + esc(m)
+          + "</span>").join("") + "</div>" : "")
+        + (run.overview ? '<div class="gitrv-airun-o">' + esc(run.overview) + "</div>" : "")
+        + (run.ai_error ? '<div class="gitrev-err">AI pass: ' + esc(run.ai_error) + "</div>" : "")
+        + "</div>";
+    });
+    html += "</details>";
+  }
   if (reading) {
     html += '<div class="gitrv-read" id="gitvRead">'
       + '<span class="gitrv-read-n">Reading ' + (idx + 1) + " of " + order.length + "</span>"
@@ -1471,9 +1517,9 @@ function _gitReviewViewHtml(rv) {
   }
   html += "</details>";
   html += '<div class="gitrv-run">'
-    + '<input class="gitrev-instr" data-gitrev-instr="1" type="text" spellcheck="false"'
-    + ' placeholder="Instructions — e.g. focus on security and error handling"'
-    + ' aria-label="review instructions">'
+    + '<textarea class="gitrev-instr" data-gitrev-instr="1" rows="2" spellcheck="false"'
+    + ' placeholder="Instructions — one message per line (e.g. focus on security, then error handling); Ctrl/⌘+Enter to review"'
+    + ' aria-label="review instructions, one message per line"></textarea>'
     + (rv.model ? '<span class="gitrev-model" title="the model that ran this review">'
       + esc(rv.model) + "</span>" : "")
     + '<button class="ghost gita gitmsel-ai' + (GIT_STATE.revBusy ? " busy" : "") + '"'
@@ -2967,13 +3013,15 @@ function _gitWireReview(p) {
       if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(ev); }
     };
   });
-  // The instructions box survives a re-render; Enter runs Review Diff (the
-  // GitLens instructions box).
+  // The multi-line instructions box survives a re-render; Ctrl/⌘+Enter runs
+  // Review Diff (plain Enter stays a newline — one message per line).
   Array.from(p.querySelectorAll("[data-gitrev-instr]")).forEach(inp => {
     inp.value = GIT_STATE.revInstr || "";
     inp.oninput = () => { GIT_STATE.revInstr = inp.value; };
     inp.onkeydown = ev => {
-      if (ev.key === "Enter") { ev.preventDefault(); gitReviewAI(rv.repo || undefined); }
+      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
+        ev.preventDefault(); gitReviewAI(rv.repo || undefined);
+      }
     };
   });
 }
