@@ -212,12 +212,18 @@ def _lines(text):
     return [ln[:-1] + "\u240d" if ln.endswith("\r") else ln for ln in parts]
 
 
-def rows(a, b):
+def rows(a, b, cap=MAX_ROWS):
     """Aligned left/right rows from two texts (difflib opcodes).
 
     Public because the Source Control panel (`core/repogit.py`) renders git diffs
     with the SAME row contract: one aligner and renderer, with side-presence flags
     on changed rows so blank source lines remain distinguishable from absent cells.
+
+    `cap` bounds the RENDERED rows (default `MAX_ROWS`). A caller that must COUNT
+    the whole file passes `cap=None`: the truncation below breaks out of the loop,
+    so a change past the cap would otherwise vanish from the counts — a 550 KB
+    module reported `+0 -0` in the commit panel (operator, 2026-12-05: *"nei Commit
+    il deep Panel sbaglia"*).
     """
     a_lines, b_lines = _lines(a), _lines(b)
     sm = difflib.SequenceMatcher(None, a_lines, b_lines)
@@ -239,8 +245,8 @@ def rows(a, b):
         elif tag == "insert":
             for k in range(j1, j2):
                 rows.append({"l": "", "r": b_lines[k], "t": "add"})
-        if len(rows) > MAX_ROWS:
-            rows = rows[:MAX_ROWS]
+        if cap is not None and len(rows) > cap:
+            rows = rows[:cap]
             rows.append({"l": "…", "r": "…", "t": "ctx"})
             break
     return rows
