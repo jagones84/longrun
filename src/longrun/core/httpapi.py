@@ -2557,9 +2557,33 @@ def status_payload():
     plan, tasks = load_plan(), load_tasks()
     probe = sandbox.probe()
     cat = registry.catalog()
+    # 2026-12-06 (fresh-clone audit): `router`/`models` describe the llama.cpp
+    # router, which is ONE provider — on a cloud-routed or fresh install the
+    # router is absent and `models` read `[]` even though the user HAS configured
+    # chat models in config/providers.yaml (+ the local overlay). Add the honest
+    # router state and the USER's chat models, so `forge.py status` and the
+    # console show what the config actually offers. Additive: existing keys and
+    # shapes are unchanged.
+    try:
+        from longrun.model import providers as _prov
+        chat_models = [{"ref": _prov.ref_of(p, m.get("id")),
+                        "provider": p.get("id"),
+                        "name": p.get("name") or p.get("id"),
+                        "local": bool(p.get("local")),
+                        "available": _prov.available(p)}
+                       for p in _prov.providers()
+                       for m in _prov.chat_models(p)]
+    except Exception:  # noqa: BLE001 — status must never break on a config read
+        chat_models = []
+    try:
+        router_in_use = bool(rllm.router_in_model_path())
+        router_base = rllm.ROUTER_BASE
+    except Exception:  # noqa: BLE001
+        router_in_use, router_base = False, ROUTER_BASE
     return {
         "service": "longrun", "version": VERSION, "ts": round(time.time()),
-        "router": ROUTER_BASE, "models": router_models(),
+        "router": router_base, "router_in_use": router_in_use,
+        "models": router_models(), "chat_models": chat_models,
         "default_model": default_model(),
         "telemetry": telemetry_summary(),
         "plan": {"goal": plan.get("goal", ""), "steps": len(plan.get("steps", []))},
