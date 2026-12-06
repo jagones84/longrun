@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1691 — Source Control graph: GitLens' Working Changes rows, and every live branch.
+"""v1698 — Source Control graph: GitLens' Working Changes rows, and every live branch.
 
 The operator (2026-12-07): the panel's GRAPH and GitLens' Commit Graph are
 *"profondamente diversi"* and *"mancano i working changes"* — seven live
@@ -20,7 +20,7 @@ Pinned here:
     its Changes (`data-git-wc`); the commit-row wiring ignores sha-less rows.
 
 Deterministic, no server, no network.
-Run: python3 tests/acceptance/v1691_gitgraph_working_changes_and_all_refs.py
+Run: python3 tests/acceptance/v1698_gitgraph_working_changes_and_all_refs.py
 """
 import json
 import os
@@ -65,7 +65,7 @@ def _spa_tmp(_root):
     return _p
 
 
-TMP = tempfile.mkdtemp(prefix="sf-v1691-")
+TMP = tempfile.mkdtemp(prefix="sf-v1698-")
 for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
     os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR"):
@@ -116,8 +116,8 @@ check("repogit: `workchanges()` counts ONLY dirty worktrees, anchored to the tip
 root = os.path.join(TMP, "repo")
 os.makedirs(root)
 sh("init", "-q", "-b", "main", cwd=root)
-sh("config", "user.email", "v1691@example.com", cwd=root)
-sh("config", "user.name", "v1691", cwd=root)
+sh("config", "user.email", "v1698@example.com", cwd=root)
+sh("config", "user.name", "v1698", cwd=root)
 sh("config", "commit.gpgsign", "false", cwd=root)
 for i in range(3):
     with open(os.path.join(root, "f.txt"), "w", encoding="utf-8") as f:

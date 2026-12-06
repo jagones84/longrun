@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1692 — the Repositories row is a TABLE, with ONE compare control.
+"""v1699 — the Repositories row is a TABLE, with ONE compare control.
 
 Operator (2026-12-06, screenshot of the panel): *"perché tutti quei tasti? a cosa
 servono? basta uno … quelle doppie frecce … avvicinali ma non servono due per
@@ -23,7 +23,7 @@ Pins (deterministic, stylesheet + markup only — no browser, no server):
     when the row is hovered or holds focus;
   * the right-hand group is one fixed vocabulary: tag, branch, ahead/behind, count.
 
-Run: python3 tests/acceptance/v1692_git_repos_columns_one_compare.py
+Run: python3 tests/acceptance/v1699_git_repos_columns_one_compare.py
 """
 import os
 import re
@@ -122,4 +122,4 @@ check("the row markup is balanced (a stray </div> closes the section early)",
 if FAILS:
     print("\n%d FAILED: %s" % (len(FAILS), ", ".join(FAILS)))
     sys.exit(1)
-print("\nv1692 OK")
+print("\nv1699 OK")

@@ -829,6 +829,11 @@ def commit(name, summary, changes=None, why="", agent=""):
     base_sha = ""
     if _tag_exists(base_tag):
         base_sha = _git(["rev-parse", "--short", base_tag])["out"].strip()
+    # 2026-12-06: `changes` may arrive as ONE string (a model passing prose).
+    # Iterating it produced one bullet per CHARACTER — measured live in commit
+    # f8f9bb3d, whose message read "- c / - o / - n / - f…". A string is one bullet.
+    if isinstance(changes, str):
+        changes = [changes]
     bullets = [str(c).strip() for c in (changes or []) if str(c).strip()]
     lines = ["evo(%s): %s" % (n, subj), ""]
     if bullets:
