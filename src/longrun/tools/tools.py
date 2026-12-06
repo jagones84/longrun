@@ -6272,6 +6272,16 @@ def execute(tool, args, run_id=None):
 # Transport/metadata keys that are never the payload the model needs.
 _OBS_NOISE = ("tool", "ok", "exit_code", "backend", "sandboxed", "duration_ms",
               "status", "approval")
+# The REQUEST echoed back (never a payload) plus the terminal metadata that only
+# repeats what the model just sent. Measured 2026-12-06 (session e29b47815bf3):
+# `sed -n '1955,2000p'` on a 360-line file printed nothing, and the no-body
+# fallback answered the model with its OWN call —
+# `result: {"terminal": true, "workspace": …, "command": …, "args": {…}}` —
+# instead of "no output", so the model retried the same empty range and then
+# emitted an invalid action (the useless `Retry` the operator saw).
+_OBS_ECHO = ("args", "command", "workspace", "terminal", "cwd", "shell")
+# What a SUCCESS with nothing to show says instead of an empty/echoed result.
+_OBS_NOTHING = "(no output — the call succeeded and returned nothing)"
 
 
 def observation(res, max_chars=1600):
@@ -6323,8 +6333,8 @@ def observation(res, max_chars=1600):
                         "(read back the target state) and only then decide. "
                         "A duplicate write is worse than a slow one.")
         extras = {k: v for k, v in res.items()
-                  if k not in _OBS_NOISE
-                  and k not in ("error", "args", "observation", "content", "stdout", "stderr", "warning", "hint")}
+                  if k not in _OBS_NOISE and k not in _OBS_ECHO
+                  and k not in ("error", "observation", "content", "stdout", "stderr", "warning", "hint")}
         if extras:
             bits.append("result: " + _truncate(
                 json.dumps(extras, ensure_ascii=False, default=str), max_chars))
@@ -6359,8 +6369,13 @@ def observation(res, max_chars=1600):
         has_body = True
     if not has_body:
         extras = {k: v for k, v in res.items()
-                  if k not in _OBS_NOISE and k not in ("path", "content", "stdout", "stderr", "warning", "hint")}
+                  if k not in _OBS_NOISE and k not in _OBS_ECHO
+                  and k not in ("path", "content", "stdout", "stderr", "warning", "hint")}
         if extras:
             bits.append("result: " + _truncate(
                 json.dumps(extras, ensure_ascii=False, default=str), max_chars))
+        else:
+            # A success with no payload must SAY SO. Before this line the only
+            # thing left was the request echo, which reads as a result.
+            bits.append(_OBS_NOTHING)
     return "\n".join(bits)
