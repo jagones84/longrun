@@ -5999,8 +5999,16 @@ def git_log(qs=None) -> dict:
     target = _git_target(q.get("session"), q.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "commits": [], "error": target.get("error") or "not a git repository"}
+    # 2026-12-07 (operator: *"se seleziono tree specifico non mi cambia il GRAPH"*):
+    # every WORKTREE shares the same Git database, so `--branches --remotes` returned
+    # the SAME all-branch window for every checkout — selecting a worktree changed
+    # nothing on screen. The all-branch lanes are the MAIN checkout's view (GitLens'
+    # "All"); a linked worktree is a specific branch, so its graph is ITS OWN HEAD
+    # history. `target["workspace"]` names the main checkout the fence resolved.
+    ws = target.get("workspace") or ""
+    is_main = (not ws) or os.path.realpath(target["root"]) == os.path.realpath(ws)
     out = repogit.log(target["root"], limit=_int(q.get("limit"), repogit.MAX_LOG),
-                      skip=_int(q.get("skip"), 0), refs=True)
+                      skip=_int(q.get("skip"), 0), refs=is_main)
     if out.get("ok"):
         out["workchanges"] = repogit.workchanges(target["root"])
     return out

@@ -90,13 +90,17 @@ def sh(*argv, cwd):
 
 
 # --- 1. the backend: all live branches, and the Working Changes payload -------
-check("api: `/api/git/log` widens the window to every branch and remote tip",
-      'refs=True' in open(
-          os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
-          encoding="utf-8").read()
-      and 'out["workchanges"] = repogit.workchanges(target["root"])' in open(
-          os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
-          encoding="utf-8").read())
+_api = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
+            encoding="utf-8").read()
+check("api: `/api/git/log` widens the MAIN checkout to every branch/remote tip",
+      "is_main = (not ws) or os.path.realpath(target[\"root\"]) == os.path.realpath(ws)" in _api
+      and "refs=is_main" in _api
+      and 'out["workchanges"] = repogit.workchanges(target["root"])' in _api)
+# 2026-12-07 (operator: *"se seleziono tree specifico no mi cambia il GRAPH"*): a linked
+# worktree shares the object DB, so `--branches` gave every checkout the SAME window.
+# A selected worktree now reads ITS OWN HEAD history (refs=False), so the graph changes.
+check("api: a selected WORKTREE shows its own HEAD history, not the main all-branch window",
+      "refs=is_main" in _api and "is_main =" in _api)
 check("repogit: `log(refs=)` adds `--branches --remotes` (tag-only history stays out)",
       "def log(repo, limit=MAX_LOG, skip=0, refs=False):" in open(
           os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
@@ -165,7 +169,7 @@ check("ui: `_gitGraphWcRow` is a dotted circle on the TIP's column, nothing abov
       and '(tip.up || []).concat([tip.lane])' in _graph)
 check("ui: the row names the changes and their branch chip, and counts the files",
       'class="gitgrow gitwc" data-git-wc="' in _graph
-      and ">Working Changes</span>" in _graph
+      and ">WIP</span>" in _graph
       and " brc br-' + col(tip.lane)" in _graph  # the chip carries the lane slot
       and " changed</span></div>" in _graph)
 check("ui: `_gitGraphHtml` anchors each row ABOVE its tip commit",
@@ -183,9 +187,9 @@ check("ui: clicking the row selects that checkout and opens its Changes",
       and "_gitSetRepo(path);" in UI)
 check("ui: the commit-row wiring ignores sha-less rows (no commit to expand)",
       'p.querySelectorAll(".gitgrow[data-sha]")' in UI)
-check("css: the dotted node and the italic label are styled",
+check("css: the dotted node and the WIP label are styled",
       ".gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }" in UI
-      and ".gitsc .gitgrow.gitwc .gitwc-label { font-style: italic; font-weight: 600; }" in UI)
+      and ".gitsc .gitgrow.gitwc .gitwc-label { font-style: normal; font-weight: 800;" in UI)
 # 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
 # anatomy — a MERGE is a hollow ring, its message indented; the checkout's own commit
 # carries a grey HEAD chip. Same data, only the row's shape changes.
@@ -209,19 +213,30 @@ check("css: the merge ring, the indent and the HEAD chip are styled",
 # relative time below; a "Today"/"Yesterday"/date header that does not cut the rails.
 check("ui: the row is TWO lines (avatar/merge glyph + subject / chips + sha + author + time)",
       '<span class="gitgb">' in _row and '<span class="gitgl1">' in _row
-      and '<span class="gitgl2">' in _row and "_gitIdenticon(c.author)" in _row
+      and '<span class="gitgl2">' in _row and "_gitAvatar(c.author)" in _row
       and '_gitMergeGlyph()' in _row and "_gitAgo(c.date)" in _row)
-# 2026-12-07 (operator: *"icona git author identica"* … *"linee continue no spezzate"*):
-# GitLens draws a colourful per-author identicon; a graph row is EXACTLY the lane
-# height so a lane never breaks into segments at a row seam.
-check("ui: the author avatar is a colourful deterministic identicon (GitLens parity)",
-      "function _gitIdenticon(name)" in UI and "function _gitHash(s)" in UI
-      and "_gitIdenticon(c.author)" in _row)
-check("css: the identicon is a round avatar and a graph row is exactly the lane height",
-      ".gitsc .gitgav.gitidicon" in UI
+# 2026-12-07 (operator: *"l'icona non è quella del mio profilo GitHub — ogni committer
+# ha la sua"*): the REAL GitHub picture per author, over the local identicon fallback,
+# removed on error (never a broken image).
+check("ui: the author avatar is the REAL GitHub picture (identicon fallback, onerror drop)",
+      "function _gitAvatar(name)" in UI and "function _gitIdenticon(name)" in UI
+      and "function _gitHash(s)" in UI and "_gitAvatar(c.author)" in _row
+      and 'https://github.com/" + encodeURIComponent(login) + ".png' in UI
+      and 'class="gitav-img"' in UI and 'onerror="this.remove()"' in UI)
+check("css: the real avatar rides over the identicon; a graph row is exactly the lane height",
+      ".gitsc .gitgav.gitidicon" in UI and ".gitsc .gitav-img {" in UI
       and ".gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }" in UI)
 check("ui: the day header repaints every lane the next row touches (no broken lines)",
       "row.down || [], row.curves || []," in UI and "row.incoming || []).filter" in UI)
+# 2026-12-07 (operator: *"WIP va dentro un text box … non sono collegate"*): the WIP
+# node is a framed CARD, exactly the lane height so its line reaches the commit below.
+check("css: the WIP node is a framed card, exactly the lane height (connected)",
+      ".gitsc .git-graph > .gitgrow.gitwc { height: 44px; border-radius: 10px;" in UI
+      and "border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));" in UI)
+# 2026-12-07 (operator: *"alcuni WIP non si vedono proprio … mostra i WIP di tutti"*):
+# a dirty worktree whose tip is OUTSIDE this window still gets a card, at the top.
+check("ui: a WIP whose tip is off-window still renders (never an invisible WIP)",
+      "const wcByHead = {}, wcLeft = [];" in UI and "wcLeft.forEach(wc => { html += _gitGraphWcRow(wc, topTip, lanes.width); });" in UI)
 # 2026-12-07 (operator: *"ce un alieno staccato che non si vede che cosa"* — the refs
 # container tooltip joined the CHIP HTML, so hovering printed `<span class=…>` as text).
 check("ui: the refs tooltip names the refs, never the chip markup",
@@ -271,7 +286,7 @@ console.log(JSON.stringify({
     H = str(J.get("html") or "")
     check("js: the row is a dotted node with the branch chip and the file count",
           bool(J) and 'class="gitgrow gitwc" data-git-wc="/wt/x"' in H
-          and ">Working Changes</span>" in H
+          and ">WIP</span>" in H
           and "3 changed</span>" in H
           and '<span class="gitref brc br-2" title="feat/x">feat/x</span>' in H
           and '<circle class="gl gwc gl-2"' in H, (p.stderr or H)[:200])

@@ -2173,6 +2173,22 @@ function _gitIdenticon(name) {
     + '<rect width="15" height="15" fill="hsl(' + hue + ',' + sat + '%,30%)"/>'
     + '<g fill="hsl(' + hue + ',' + (sat + 20) + '%,72%)">' + cells + "</g></svg></span>";
 }
+/* 2026-12-07 (operator: *"l'icona non è quella del mio profilo GitHub — ogni
+   committer ha la sua"*): GitLens shows the REAL GitHub profile picture per author.
+   The commit author name IS the GitHub login here (`jagones84`), so the browser loads
+   `https://github.com/<login>.png`; it sits OVER the deterministic identicon, and on
+   any failure (offline, unknown login) the img is removed and the identicon stays —
+   never a broken image, never a blank avatar. `referrerpolicy=no-referrer` keeps the
+   graph URL out of GitHub's logs. */
+function _gitAvatar(name) {
+  const login = String(name || "").trim();
+  const fb = _gitIdenticon(name);
+  if (!login) return fb;
+  const src = "https://github.com/" + encodeURIComponent(login) + ".png?size=40";
+  return fb.replace("</span>",
+    '<img class="gitav-img" src="' + _attr(src) + '" alt="" loading="lazy"'
+    + ' referrerpolicy="no-referrer" onerror="this.remove()"></span>');
+}
 /* GitLens groups the graph by DAY with a sticky label ("Today", "Yesterday", the
    date). The header is its own row and must not cut the rails: it repaints the
    columns the NEXT row carries, top to bottom. */
@@ -2293,7 +2309,7 @@ function _gitGraphRow(row, width, repo) {
     // GitLens' anatomy, two lines: [avatar | merge glyph] subject / chips · sha author time.
     + '<span class="gitgb">'
     + '<span class="gitgl1">'
-    + (isMerge ? _gitMergeGlyph() : _gitIdenticon(c.author))
+    + (isMerge ? _gitMergeGlyph() : _gitAvatar(c.author))
     + '<span class="gitgsub">' + esc(c.subject || "") + "</span></span>"
     + '<span class="gitgl2">' + refs
     + (isHead ? '<span class="githead" title="HEAD — the commit this checkout is on">HEAD</span>' : "")
@@ -2390,14 +2406,16 @@ function _gitGraphWcRow(wc, tip, width) {
     + '" cy="' + mid + '" r="5"/></svg>';
   const label = wc.branch || "detached";
   const n = wc.files || 0;
+  // GitLens calls the uncommitted node "WIP" and frames it as a CARD (the box is
+  // CSS `.gitwc`). The branch chip and the changed-file count ride inside the card.
   return '<div class="gitgrow gitwc" data-git-wc="' + _attr(wc.path || "") + '"'
     + ' role="button" tabindex="0"'
-    + ' aria-label="' + _attr("working changes in " + label + " — " + n + " file"
+    + ' aria-label="' + _attr("working changes (WIP) in " + label + " — " + n + " file"
       + (n === 1 ? "" : "s") + " — show the Changes") + '"'
     + ' title="' + _attr(label + " — " + n + " changed file" + (n === 1 ? "" : "s")
-      + " (working changes — show the Changes)") + '">'
+      + " (WIP — show the Changes)") + '">'
     + '<span class="gitgchev" aria-hidden="true"></span>' + svg
-    + '<span class="gitgsub gitwc-label">Working Changes</span>'
+    + '<span class="gitgsub gitwc-label">WIP</span>'
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
     + _attr(label) + '">' + esc(label) + "</span></span>"
     + '<span class="gitgmeta">' + n + " changed</span></div>";
@@ -2408,14 +2426,21 @@ function _gitGraphHtml(g) {
   const repo = g.path || _gitRepo();
   if (!commits.length) return '<div class="remaining">no commits yet</div>';
   const lanes = _gitLanes(commits, 6);
-  // The Working Changes rows anchor to their worktree's TIP commit (7-char sha,
-  // the same key the lanes use): each is drawn right before that commit's row,
-  // so it rides the tip's column like GitLens' dotted node. A tip beyond the
-  // loaded page simply has no row yet — paging down reveals it.
-  const wcByHead = {};
-  ((((g.log || GIT_STATE.log) || {}).workchanges) || []).forEach(wc => {
+  // The Working Changes rows anchor to their worktree's TIP commit (7-char sha, the
+  // same key the lanes use): each is drawn right before that commit's row, so it
+  // rides the tip's column like GitLens' dotted node. A dirty worktree whose tip is
+  // NOT in this window (a selected worktree shows only its own HEAD history) still
+  // gets its WIP card — at the TOP — so no dirty tree is ever invisible (operator:
+  // *"alcuni WIP non si vedono proprio"*).
+  const allWc = (((g.log || GIT_STATE.log) || {}).workchanges) || [];
+  const presentHeads = {};
+  commits.forEach(c => { presentHeads[String(c.short || c.sha || "").slice(0, 7)] = 1; });
+  const wcByHead = {}, wcLeft = [];
+  allWc.forEach(wc => {
     const k = String(wc.head || "").slice(0, 7);
-    if (k) (wcByHead[k] = wcByHead[k] || []).push(wc);
+    if (!k) return;
+    if (presentHeads[k]) (wcByHead[k] = wcByHead[k] || []).push(wc);
+    else wcLeft.push(wc);
   });
   // The selection toolbar (GitLens' Review Changes trigger): a sticky count, the
   // REVIEW action for the whole selection, copy, and clear. It rides above the graph
@@ -2452,6 +2477,12 @@ function _gitGraphHtml(g) {
     + '<span class="hint-touch">tap a commit to review it — tap several for a range</span>'
     + "</span></div>";
   let html = bar + '<div class="git-graph">';
+  // WIP cards whose tip is outside this window: render them at the TOP on the first
+  // row's column, so every dirty worktree is represented (never an invisible WIP).
+  if (wcLeft.length && lanes.rows.length) {
+    const topTip = { lane: lanes.rows[0].lane, up: [] };
+    wcLeft.forEach(wc => { html += _gitGraphWcRow(wc, topTip, lanes.width); });
+  }
   let day = "";
   lanes.rows.forEach((row, ri) => {
     const wcs = wcByHead[String(row.c.short || row.c.sha || "").slice(0, 7)] || [];

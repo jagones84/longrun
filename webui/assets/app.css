@@ -3039,9 +3039,14 @@
     border: 1px solid var(--line-2); }
   /* 2026-12-07 (operator: *"icona git author identica"*): the colourful identicon
      is a CIRCLE like GitLens' avatar — the square SVG is clipped to the round box. */
+  /* 2026-12-07 (operator: *"l'icona non è quella del mio profilo GitHub"*): the real
+     GitHub picture rides OVER the local identicon fallback; if the img 404s/offline it
+     is removed and the identicon stays. */
   .gitsc .gitgav.gitidicon { background: none; border: 0; padding: 0; overflow: hidden;
-    border-radius: 50%; }
+    border-radius: 50%; position: relative; }
   .gitsc .gitgav.gitidicon svg { display: block; width: 18px; height: 18px; }
+  .gitsc .gitav-img { position: absolute; inset: 0; width: 100%; height: 100%;
+    border-radius: 50%; object-fit: cover; background: var(--hover); }
   .gitsc .gitgavm { background: none; border-color: transparent; }
   .gitsc .gitgau { color: var(--muted); font-family: inherit; }
   .gitsc .gitgtime { color: var(--dim); }
@@ -3060,11 +3065,15 @@
      already give it the lane's stroke and no fill), the label italic like
      GitLens' uncommitted node. */
   .gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }
-  .gitsc .gitgrow.gitwc .gitwc-label { font-style: italic; font-weight: 600; }
-  /* 2026-12-07 (GitLens parity): the Working Changes node is a CARD at the top of the
-     graph — a dashed frame around the row, the dotted node riding the tip's lane. */
-  .gitsc .git-graph > .gitgrow.gitwc { border: 1px dashed var(--line-2);
-    border-radius: 8px; }
+  .gitsc .gitgrow.gitwc .gitwc-label { font-style: normal; font-weight: 800;
+    letter-spacing: .04em; }
+  /* 2026-12-07 (operator: *"WIP va dentro un text box … non sono collegate"*): the
+     uncommitted node is a framed CARD (a real text box) with a green accent, and it is
+     EXACTLY the lane height (44px) so the dotted node's line reaches the commit below
+     with no seam — before, the short row clipped the line and the stub looked detached. */
+  .gitsc .git-graph > .gitgrow.gitwc { height: 44px; border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));
+    background: color-mix(in srgb, var(--ok) 8%, transparent); }
   /* 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
      lighter), its message is indented, and the checkout's own commit carries a grey
