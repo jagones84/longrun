@@ -833,3 +833,8 @@ export { _rec, _recOn, VOICE_SILENCE_MS, voiceTlsOrigin, voiceSecureUrl, voiceHt
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _bumpSendEpoch() { return _sendEpoch++; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { closeVoiceHelp });

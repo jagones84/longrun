@@ -610,3 +610,8 @@ function _setFreeN(v) { _freeN = v; return v; }
 function _setNowLast(v) { _nowLast = v; return v; }
 function _setSysInjectEl(v) { _sysInjectEl = v; return v; }
 function setCursorEl(v) { cursorEl = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { nameThreads, openApprovalSettings, openApprovals, openChanges, toggleGroups, toggleThoughts });

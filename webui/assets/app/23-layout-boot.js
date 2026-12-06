@@ -1547,3 +1547,8 @@ window._vw = _vw;
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setActiveTitle(v) { _activeTitle = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { _dockControlSettle, _dockMaxW, copyToken, openMarketKind, revealActiveSession, revealToken, saveToken, showArtifacts, showControl, showMarket, showSessions });

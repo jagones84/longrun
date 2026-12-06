@@ -621,3 +621,8 @@ async function loadHistory() {
 
 // M3: module exports
 export { newSession, closeNewSess, openRewindDlg, closeRewindDlg, _rwSid, loadCheckpoints, cpCreate, cpRollback, cpDelete, cpPrune, doRewind, rewindToTodo, createSession, createNewSession, newChat, resetChat, _dirState, _dirTarget, _dirOpts, _dirCtl, _bindDirSearch, _browserRow, openDirPicker, closeDirPicker, loadDirs, dirUp, dirNewToggle, createDir, pickCurrentDir, reloadChat, _paintHistoryStart, loadHistory };
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { closeDirPicker, closeNewSess, closeRewindDlg, cpCreate, cpPrune, createDir, createNewSession, dirNewToggle, dirUp, newSession, openDirPicker, pickCurrentDir });

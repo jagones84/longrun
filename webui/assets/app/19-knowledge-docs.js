@@ -1722,3 +1722,8 @@ Object.defineProperty(R, "esc", { get: () => esc });
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setOpenFile(v) { _openFile = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { closePreview, emAddModel, emCosts, emCostsClear, emExportCsv, emRefresh, emSetActive, emTest, kbAddSource, kbClear, kbCreateNotebook, kbFiles, kbImport, kbReembed, kbRefresh, kbResearchGo, kbResearchMode, kbSearch, kbStatus, openSessionNotebook, rerankTest, researchModelLs, researchSetActive, saveRerankModel });

@@ -1929,3 +1929,8 @@ export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath,
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setCompactRef(v) { _compactRef = v; return v; }
 function _setSessList(v) { _sessList = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { approvalsClear, copyDiagnostics, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });

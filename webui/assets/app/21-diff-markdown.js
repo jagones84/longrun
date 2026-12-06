@@ -545,3 +545,8 @@ export { approveDiff, undoDiff, approveEdits, rejectEdits, undoEdits, READABLE_E
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setMdRaf(v) { _mdRaf = v; return v; }
 function _setPreviewAll(v) { _previewAll = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { approveDiff, approveEdits, closeImage, rejectEdits, undoDiff });

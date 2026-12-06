@@ -786,3 +786,8 @@ async function cbUseDefaultWorkspace() {
 
 // M3: module exports
 export { INSP_JUMP_SKIP, INSP_JUMP_RUNTIME, INSP_JUMP_ICONS, _inspSecOf, _inspLabel, _inspJumpBoxes, _buildInspJump, _inspJumpToggle, _paintInspJump, RAIL_OBJECT_PANELS, _paintRailObjects, toggleInsp, _cs, _CS_NODES, _csIsOpen, _csSec, _csPaint, _goalStatusText, _taskStatusText, _filesStatusText, _bgStatusText, _csLabel, _csReturn, _csOpen, _bgJobs, _bgTimer, _loadBgJobs, _bgPollStart, _queueReconcile, _bgPollStop, _renderBgPanel, _setAllInspector, _loadInspector, focusInsp, restoreInspector, INSP_ORDER_KEY, _inspList, _inspSections, _applyInspOrder, _initInspectorChrome, openPanel, _cbQS, _cbWorkspace, _cbBuildBusy, _cbProgressTimer, _cbDefault, _cbFilesOpen, _setCbBuildBusy, _applyCodebaseEvent, _ago, cbStatus, cbFiles, cbBuild, cbSearch, cbClear, cbUseDefaultWorkspace };
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { cbBuild, cbClear, cbFiles, cbSearch, cbStatus, cbUseDefaultWorkspace, toggleInsp });

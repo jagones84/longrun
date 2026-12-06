@@ -296,3 +296,8 @@ export { _termCursor, _termTimer, _termHist, _termHistIdx, _termKey, _termTickN,
 function _setPalDyn(v) { _palDyn = v; return v; }
 function _setPalHi(v) { _palHi = v; return v; }
 function _setPalList(v) { _palList = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { loadMemories, memoryAdd, memoryPurge, termClear, termNew, termReset, termSend });

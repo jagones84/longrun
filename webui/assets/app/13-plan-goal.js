@@ -1260,3 +1260,8 @@ Object.defineProperty(R, "_showJobDetail", { get: () => _showJobDetail });
 function _setGoalVerdictOpen(v) { _goalVerdictOpen = v; return v; }
 function setCurRunId(v) { curRunId = v; return v; }
 function setGraph(v) { graph = v; return v; }
+
+// M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
+// (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
+// on* handlers resolve on window; classic-script top-level functions used to be globals.
+Object.assign(window, { addTask, clearSession, docApprove, docImplement, docOpen, docReject, docUnlock, goalDelete, goalEdit, goalEditCancel, goalEditSave, goalMenuToggle, goalToggle, goalVerdictClose, goalVerdictToggle, goalVerify, planGoal, replanGraph, resetPlan, showConstellation });
