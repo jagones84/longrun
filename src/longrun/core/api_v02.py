@@ -5954,7 +5954,7 @@ def git_review(qs=None) -> dict:
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     shas = [s.strip() for s in (q.get("shas") or "").split(",") if s.strip()]
-    # 2026-12-08: `scope=working` reviews the UNCOMMITTED working changes exactly like
+    # 2026-12-07: `scope=working` reviews the UNCOMMITTED working changes exactly like
     # a commit selection (GitLens makes the working changes reviewable too).
     if str(q.get("scope") or "").strip().lower() == "working":
         return repogit.review_working(target["root"])
@@ -5980,10 +5980,10 @@ def git_review_ai(body) -> dict:
     raw = b.get("shas")
     shas = raw if isinstance(raw, list) else str(raw or "").split(",")
     shas = [str(s).strip() for s in shas if str(s).strip()]
-    # 2026-12-08: `messages` is the operator's one-or-more instructions list (the
+    # 2026-12-07: `messages` is the operator's one-or-more instructions list (the
     # multi-line box); `instructions` stays accepted for compatibility.
     instr = b.get("messages") if b.get("messages") is not None else b.get("instructions")
-    # 2026-12-08: `scope="working"` reviews the uncommitted working changes.
+    # 2026-12-07: `scope="working"` reviews the uncommitted working changes.
     working = str(b.get("scope") or "").strip().lower() == "working"
     if str(b.get("mode") or "").strip().lower() == "orient":
         return repogit.review_orient(target["root"], shas,

@@ -1348,7 +1348,7 @@ def _git_structured(verb, args, run_id):
         raw = args.get("shas")
         shas = raw if isinstance(raw, list) else str(raw or "").split(",")
         shas = [str(s).strip() for s in shas if str(s).strip()]
-        # 2026-12-08: `scope="working"` reviews the UNCOMMITTED working changes (no
+        # 2026-12-07: `scope="working"` reviews the UNCOMMITTED working changes (no
         # shas needed); default "commits" reviews the selection range.
         working = str(args.get("scope") or "").strip().lower() == "working"
         if not working and not shas:

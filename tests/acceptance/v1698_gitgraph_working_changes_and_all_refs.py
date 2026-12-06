@@ -179,7 +179,7 @@ check("worktree_wip: the clean worktree is still listed (files 0, dirty False)",
 
 # --- 3. the UI: the dotted node above the tip, wired to the Changes -----------
 _graph = UI[UI.index("function _gitGraphWcRow"):UI.index("function _gitGraphHtml")]
-# 2026-12-08 (operator: *"c'è una linea rosa senza senso"*): a WIP row sits directly
+# 2026-12-07 (operator: *"c'è una linea rosa senza senso"*): a WIP row sits directly
 # ABOVE its tip, so it paints ONLY the lanes that exist at the tip row's TOP (up, its
 # own lane, incoming) — NEVER `down`/`curves`, which are born at the tip's DOT below.
 check("ui: `_gitGraphWcRow` paints only the tip row's TOP lanes (no phantom lane)",

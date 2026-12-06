@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v1703 — Source Control review: ONE-OR-MORE operator messages ("messaggi o piu' AI review").
 
-Operator (2026-12-08): *"nella review la barra review devo poter mettere uno o piu'
+Operator (2026-12-07): *"nella review la barra review devo poter mettere uno o piu'
 messaggi per specializzare la review stessa fatta dalla AI. messaggi o piu' AI review.
 … quelle funzioni sono chiamabili da TOOLS … con inputs i commit che si vuole
 verificare etc"*.

@@ -571,7 +571,7 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                     cmp: "", compare: null,
                     msel: [], mAnchor: "", review: null, rfHidden: {},
                     revBusy: false, revInstr: "",
-                    // 2026-12-08 (operator: *"nella review la barra review devo poter
+                    // 2026-12-07 (operator: *"nella review la barra review devo poter
                     // mettere uno o piu' messaggi … messaggi o piu' AI review"*): the
                     // instructions box is multi-line (each line = one message) and every
                     // "Review Diff" run is kept so the operator can stack SEVERAL AI
@@ -897,7 +897,7 @@ function _gitReviewCounts(rv) {
   return { total: total, done: done, open: vis.length,
            dismissed: ((rv && rv.findings) || []).length - vis.length };
 }
-/* 2026-12-08 (operator: *"anche gli WIP changes devono essere reviewabili … tutte le
+/* 2026-12-07 (operator: *"anche gli WIP changes devono essere reviewabili … tutte le
    funzioni che hanno i commit veri"*): review the UNCOMMITTED working changes exactly
    like a commit selection. Same review view (checklist, viewed marks, findings, Orient,
    Review Diff), one synthetic "WIP" commit — no commit required. */
@@ -1089,7 +1089,7 @@ function _gitReviewSummary(rv) {
    `reviewer`-role call that adds an overview and focus-area findings. `revBusy` holds
    the button's spinner in place while the model reads. A miss is DATA (`ai_error`):
    the rule findings still land, so the panel never comes back empty on a model hiccup.
-   2026-12-08: the instructions box is MULTI-LINE — every non-empty line is a separate
+   2026-12-07: the instructions box is MULTI-LINE — every non-empty line is a separate
    message the reviewer must apply ("messaggi o piu' AI review"); each run is kept in
    `reviewRuns` so several AI reviews can be stacked over the same selection. */
 function _gitReviewMsgs() {
@@ -1449,7 +1449,7 @@ function _gitReviewViewHtml(rv) {
     + " viewed</span>"
     + '<span class="gitrv-open" id="gitvOpen">' + counts.open + " finding"
     + (counts.open === 1 ? "" : "s") + " open</span></div>";
-  // 2026-12-08 (operator: *"messaggi o piu' AI review"*): every "Review Diff" run is
+  // 2026-12-07 (operator: *"messaggi o piu' AI review"*): every "Review Diff" run is
   // kept so several AI reviews over the SAME selection can be stacked and compared.
   const runs = GIT_STATE.reviewRuns || [];
   if (runs.length) {
@@ -1938,7 +1938,7 @@ function _gitGroupHtml(g, multi) {
     + '<button class="ghost gita git-ic" data-git-openall="1" data-repo="' + _attr(repo)
     + '" aria-label="open all changes" title="Open all changes — every changed file in one collapsible diff">'
     + _gitIcon("openall") + "</button>"
-    // 2026-12-08 (operator: *"anche gli WIP changes devono essere reviewabili e
+    // 2026-12-07 (operator: *"anche gli WIP changes devono essere reviewabili e
     // avere tutte le funzioni che hanno i commit veri"*): review the UNCOMMITTED
     // working changes exactly like a commit selection (viewed checklist, findings,
     // Orient, Review Diff) — no commit required.
@@ -2311,7 +2311,7 @@ function _gitGraphDayRow(label, row, width) {
   const h = 22, col = j => Math.min(j, _GIT_COLORS - 1);
   const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
-  // 2026-12-08 (operator: *"c'è una linea rosa senza senso"*): the header sits ABOVE
+  // 2026-12-07 (operator: *"c'è una linea rosa senza senso"*): the header sits ABOVE
   // the next commit, so it repaints ONLY the lanes that exist at that row's TOP — its
   // `up`, its own `lane`, and the lines CONVERGING into it. `down`/`curves` are BORN
   // at the commit's DOT (below this header); painting them here drew a phantom lane
@@ -2511,7 +2511,7 @@ function _gitGraphWcRow(wc, tip, width) {
   const once = arr => arr.filter(j => {
     if (seen[j]) return false; seen[j] = 1; return true;
   });
-  // 2026-12-08 (operator: *"c'è una linea rosa senza senso"*): a WIP row sits directly
+  // 2026-12-07 (operator: *"c'è una linea rosa senza senso"*): a WIP row sits directly
   // ABOVE its tip, so it may paint ONLY the lanes that exist at the tip row's TOP —
   // its `up` lanes, its own `lane`, and any line CONVERGING into it (`incoming`). A
   // `down` or `curves` lane is BORN at the tip's own DOT (y=mid, one row BELOW this

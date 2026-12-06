@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v1705 — Source Control: the WORKING CHANGES are reviewable like a commit.
 
-Operator (2026-12-08): *"anche gli WIP changes devono essere reviewabili e avere tutte
+Operator (2026-12-07): *"anche gli WIP changes devono essere reviewabili e avere tutte
 le funzioni che hanno i commit veri … quelle funzioni sono chiamabili da TOOLS … con
 inputs i commit che si vuole verificare"*.
 
