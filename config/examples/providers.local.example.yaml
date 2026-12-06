@@ -1,0 +1,48 @@
+# Longrun — example USER provider overlay (copy to config/providers.local.yaml).
+#
+# The shipped `config/providers.yaml` lists providers and their models, and is the
+# same for every install. THIS file is yours: it ADDS or OVERRIDES providers for
+# your machine — your endpoints, your model ids, your default — and it is
+# gitignored, so none of it ever enters the repository.
+#
+# You do not have to write it by hand: Settings ▸ Models (WebUI) writes this exact
+# file when you add or edit a provider or click ★ to set the default. Use this
+# template when you prefer to edit it directly.
+#
+#   cp config/examples/providers.local.example.yaml config/providers.local.yaml
+#
+# Reference: <provider-id>:<model-id> — e.g. `my-local:qwen3`, `openrouter:z-ai/glm-5.3-flash`.
+version: "1"
+
+# Your chat default — the model a NEW session starts on (the ★ in the picker).
+# It wins over the shipped default; it is subject to `allowed_models` in
+# config/routing.yaml when that list is not empty.
+# default: my-local:qwen3
+
+# Add or override providers. Only `id` is required. An entry whose `id` matches a
+# SHIPPED provider overrides it; a new `id` adds one. `disabled: true` tombstones
+# a shipped provider you do not want.
+providers:
+  # ---- a local OpenAI-compatible server (no API key) ------------------------
+  # - id: my-local
+  #   name: My local server
+  #   kind: openai-compatible     # openai | openai-compatible | anthropic | llamacpp | openrouter | deepseek
+  #   base_url: http://127.0.0.1:8000/v1
+  #   local: true                 # no key needed; set api_key_env only if yours requires one
+  #   models:
+  #     - {id: qwen3, context_length: 32768}
+
+  # ---- a cloud provider that needs a key ------------------------------------
+  # The key VALUE never lives here — only the NAME of its environment variable.
+  # Set the value in Settings ▸ Keys (written to the gitignored .env).
+  # - id: my-cloud
+  #   name: My cloud
+  #   kind: openai
+  #   base_url: https://api.example.com/v1
+  #   api_key_env: MY_CLOUD_API_KEY
+  #   models:
+  #     - {id: my-model, context_length: 128000, vision: true}
+
+  # ---- disable a shipped provider you do not use ----------------------------
+  # - id: win
+  #   disabled: true
