@@ -18,6 +18,7 @@ Six operator items in one deterministic test (no server, no model, no network):
 
 Run: python tests/acceptance/v629_ui_rail_jobs_nesting.py
 """
+import glob
 import os
 import sys
 import tempfile
@@ -109,9 +110,12 @@ UI = _read_spa(REPO)
 ORBIT = _read_deck(REPO)
 DRAG = src("webui", "assets", "dragsort.js")
 # 2026-12-05: `.trae/rules/` is GITIGNORED — empty when absent (worktree/clone).
-RULES = (src(".trae", "rules", "project_rules.md")
-         if os.path.isfile(os.path.join(REPO, ".trae", "rules", "project_rules.md"))
-         else "")
+# 2026-12-06: the git rules now live in their OWN file (`git-workflows.md`); read
+# every `.md` under `.trae/rules/` so a concept pin holds wherever the rule moved.
+_RULES_DIR = os.path.join(REPO, ".trae", "rules")
+RULES = ("\n".join(src(".trae", "rules", os.path.basename(p))
+                   for p in sorted(glob.glob(os.path.join(_RULES_DIR, "*.md"))))
+         if os.path.isdir(_RULES_DIR) else "")
 
 # ---- A. LH rail ---------------------------------------------------------------
 check("A1 the rail is a named block (rail-head / rail-tools / rail-list)",

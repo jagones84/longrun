@@ -288,6 +288,10 @@ RULES_POLICY = (
     "- A merged experiment is NOT dead while its worktree is DIRTY: new edits there are "
     "uncommitted work, so commit them and merge the delta. The branch dies only when the "
     "tree is clean AND its tip is an ancestor of the target.\n"
+    "- A branch ref is NOT the state: before 'nothing left to merge', enumerate the "
+    "WORKTREES (`git worktree list` + `git -C <wt> status --porcelain`) and unmerged "
+    "branches (`git branch --no-merged`) — uncommitted work shows in NO ref. A merge that "
+    "REPLACED a file proves only history, not that its claims survived — audit the new home.\n"
 )
 
 
