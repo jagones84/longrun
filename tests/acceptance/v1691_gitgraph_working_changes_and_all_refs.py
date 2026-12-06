@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""v1691 — Source Control graph: GitLens' Working Changes rows, and every live branch.
+
+The operator (2026-12-07): the panel's GRAPH and GitLens' Commit Graph are
+*"profondamente diversi"* and *"mancano i working changes"* — seven live
+worktrees held uncommitted work and the graph showed none of it, and the
+unmerged `evo/*` / `lot/*` lanes were invisible because the log read only HEAD.
+
+Pinned here:
+  * `repogit.log(refs=True)` widens the window to `--branches --remotes`, so the
+    graph draws every LIVE branch tip like GitLens' "All" — tag-only history
+    (the backup/archive tags) stays out of the lanes;
+  * `repogit.workchanges()` answers one row per worktree with uncommitted files
+    (clean checkouts add NONE), anchored to its 7-char tip sha, `main` marking
+    the primary checkout;
+  * `api_v02.git_log` passes `refs=True` and carries `workchanges`;
+  * the UI draws a Working Changes row right ABOVE its tip commit — a dotted
+    circle on the tip's column, the "Working Changes" label, the changed-file
+    count and the branch chip — and clicking it selects that checkout and opens
+    its Changes (`data-git-wc`); the commit-row wiring ignores sha-less rows.
+
+Deterministic, no server, no network.
+Run: python3 tests/acceptance/v1691_gitgraph_working_changes_and_all_refs.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string...
+
+    The asset list is parsed from index.html itself (the <link> stylesheet and
+    the ordered /assets/app/*.js module tags), wrapped in <style>/<script> tags
+    so the text mirrors the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
+
+TMP = tempfile.mkdtemp(prefix="sf-v1691-")
+for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
+    os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
+for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR"):
+    os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
+os.makedirs(os.environ["LONGRUN_DATA_DIR"], exist_ok=True)
+sys.path.insert(0, os.path.join(REPO, "src"))
+
+from longrun.core import repogit as G          # noqa: E402
+
+UI = _read_spa(REPO)
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
+
+
+def sh(*argv, cwd):
+    p = subprocess.run(["git"] + list(argv), cwd=cwd, capture_output=True, text=True)
+    return p.returncode, p.stdout.strip(), p.stderr.strip()
+
+
+# --- 1. the backend: all live branches, and the Working Changes payload -------
+check("api: `/api/git/log` widens the window to every branch and remote tip",
+      'refs=True' in open(
+          os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
+          encoding="utf-8").read()
+      and 'out["workchanges"] = repogit.workchanges(target["root"])' in open(
+          os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
+          encoding="utf-8").read())
+check("repogit: `log(refs=)` adds `--branches --remotes` (tag-only history stays out)",
+      "def log(repo, limit=MAX_LOG, skip=0, refs=False):" in open(
+          os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
+          encoding="utf-8").read()
+      and 'argv += ["--branches", "--remotes"]' in open(
+          os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
+          encoding="utf-8").read()
+      and '"--all"' not in open(
+          os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
+          encoding="utf-8").read())
+check("repogit: `workchanges()` counts ONLY dirty worktrees, anchored to the tip",
+      "def workchanges(repo):" in open(
+          os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
+          encoding="utf-8").read())
+
+# --- 2. EXECUTED on a throwaway repository with a live side branch ------------
+root = os.path.join(TMP, "repo")
+os.makedirs(root)
+sh("init", "-q", "-b", "main", cwd=root)
+sh("config", "user.email", "v1691@example.com", cwd=root)
+sh("config", "user.name", "v1691", cwd=root)
+sh("config", "commit.gpgsign", "false", cwd=root)
+for i in range(3):
+    with open(os.path.join(root, "f.txt"), "w", encoding="utf-8") as f:
+        f.write("line %d\n" % i)
+    sh("add", "f.txt", cwd=root)
+    sh("commit", "-q", "-m", "c%d" % i, "--no-gpg-sign", cwd=root)
+# A live branch one commit ahead of main — GitLens shows its lane, HEAD's does not.
+sh("branch", "feat/x", cwd=root)
+sh("checkout", "-q", "feat/x", cwd=root)
+with open(os.path.join(root, "g.txt"), "w", encoding="utf-8") as f:
+    f.write("side\n")
+sh("add", "g.txt", cwd=root)
+sh("commit", "-q", "-m", "side", "--no-gpg-sign", cwd=root)
+side_tip = sh("rev-parse", "--short", "HEAD", cwd=root)[1]
+sh("checkout", "-q", "main", cwd=root)
+
+head_only = G.log(root, limit=60)
+all_refs = G.log(root, limit=60, refs=True)
+check("log: HEAD's window hides the unmerged branch tip",
+      all(c["subject"] != "side" for c in head_only.get("commits") or []))
+check("log: `refs=True` draws the live branch lane (GitLens' All)",
+      any(c["subject"] == "side" for c in all_refs.get("commits") or []),
+      str([c["subject"] for c in all_refs.get("commits") or []])[:160])
+
+# A dirty LINKED worktree of that branch: one Working Changes row, anchored.
+wt = os.path.join(TMP, "wt-feat")
+sh("worktree", "add", "-q", wt, "feat/x", cwd=root)
+with open(os.path.join(wt, "dirty.txt"), "w", encoding="utf-8") as f:
+    f.write("uncommitted\n")
+wcs = G.workchanges(root)
+check("workchanges: the dirty worktree is ONE row, anchored to its tip, not main",
+      len(wcs) == 1 and wcs[0].get("branch") == "feat/x"
+      and wcs[0].get("head") == side_tip[:7] and wcs[0].get("files") == 1
+      and wcs[0].get("main") is False, str(wcs)[:200])
+sh("add", "dirty.txt", cwd=wt)
+sh("commit", "-q", "-m", "clean", "--no-gpg-sign", cwd=wt)
+check("workchanges: a clean checkout adds NO row (the graph never lies)",
+      G.workchanges(root) == [])
+
+# --- 3. the UI: the dotted node above the tip, wired to the Changes -----------
+_graph = UI[UI.index("function _gitGraphWcRow"):UI.index("function _gitGraphHtml")]
+check("ui: `_gitGraphWcRow` is a dotted circle on the TIP's column, nothing above",
+      "function _gitGraphWcRow(wc, tip, width)" in _graph
+      and '<circle class="gl gwc gl-\' + col(tip.lane)' in _graph
+      and '(tip.up || []).concat([tip.lane])' in _graph)
+check("ui: the row names the changes and their branch chip, and counts the files",
+      'class="gitgrow gitwc" data-git-wc="' in _graph
+      and ">Working Changes</span>" in _graph
+      and " brc br-' + col(tip.lane)" in _graph  # the chip carries the lane slot
+      and " changed</span></div>" in _graph)
+check("ui: `_gitGraphHtml` anchors each row ABOVE its tip commit",
+      "wcByHead[String(row.c.short || row.c.sha || \"\").slice(0, 7)]" in UI
+      and "_gitGraphWcRow(wc, row, lanes.width)" in UI)
+check("ui: clicking the row selects that checkout and opens its Changes",
+      'on("[data-git-wc]", b => {' in UI
+      and 'GIT_STATE.open["changes"] = true;' in UI
+      and "_gitSetRepo(path);" in UI)
+check("ui: the commit-row wiring ignores sha-less rows (no commit to expand)",
+      'p.querySelectorAll(".gitgrow[data-sha]")' in UI)
+check("css: the dotted node and the italic label are styled",
+      ".gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }" in UI
+      and ".gitsc .gitgrow.gitwc .gitwc-label { font-style: italic; font-weight: 600; }" in UI)
+
+# --- 4. the row builder, EXECUTED (geometry + labels) -------------------------
+if shutil.which("node"):
+    js = r"""
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+function grab(name) {
+  const i = src.indexOf("function " + name + "(");
+  if (i < 0) throw new Error("missing " + name);
+  let d = 0;
+  for (let k = src.indexOf("{", i); k < src.length; k++) {
+    if (src[k] === "{") d++;
+    else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
+  }
+}
+const _GIT_ROW_H = 26, _GIT_LANE_W = 12, _GIT_COLORS = 6;
+const esc = s => String(s), _attr = s => String(s);
+eval(grab("_gitGraphWcRow"));
+const tip = { lane: 2, up: [0, 1] };
+const html = _gitGraphWcRow(
+  { path: "/wt/x", branch: "feat/x", head: "abcdef1", files: 3 }, tip, 4);
+console.log(JSON.stringify({
+  html: html,
+  lines: (html.match(/<line /g) || []).length,
+  circles: (html.match(/<circle /g) || []).length,
+}));
+"""
+    jsfile = os.path.join(TMP, "wc.js")
+    with open(jsfile, "w", encoding="utf-8") as f:
+        f.write(js)
+    p = subprocess.run(["node", jsfile, _spa_tmp(REPO)],
+                       capture_output=True, text=True, timeout=60)
+    try:
+        J = json.loads(p.stdout.strip() or "{}")
+    except ValueError:
+        J = {}
+    H = str(J.get("html") or "")
+    check("js: the row is a dotted node with the branch chip and the file count",
+          bool(J) and 'class="gitgrow gitwc" data-git-wc="/wt/x"' in H
+          and ">Working Changes</span>" in H
+          and "3 changed</span>" in H
+          and '<span class="gitref brc br-2" title="feat/x">feat/x</span>' in H
+          and '<circle class="gl gwc gl-2"' in H, (p.stderr or H)[:200])
+    check("js: the lines go DOWN into the tip's row only (nothing above)",
+          J.get("lines") == 3 and J.get("circles") == 1, str(J)[:160])
+else:
+    print("SKIP js: node is not installed (the row check cannot run here)")
+
+failed = [i for i, ok in enumerate(results) if not ok]
+print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
+sys.exit(1 if failed else 0)

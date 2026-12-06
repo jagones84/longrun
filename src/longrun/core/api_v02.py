@@ -5988,15 +5988,22 @@ def git_log(qs=None) -> dict:
     """GET /api/git/log?session=&repo=&limit=&skip= — the history window the graph draws.
 
     `skip` walks OLDER commits: the page is still bounded by `repogit.MAX_LOG`, but
-    the answer carries `more`, so the panel's "load more" never lies.
+    the answer carries `more`, so the panel's "load more" never lies. The window is
+    every local branch and remote tip (`refs=True`) — the graph draws the live
+    lanes like GitLens' "All", not only HEAD's first-parent line — and the answer
+    carries `workchanges`, one row per worktree with uncommitted files, anchored
+    to its tip commit (2026-12-07, operator: *"mancano i working changes"*).
     """
     from longrun.core import repogit
     q = qs or {}
     target = _git_target(q.get("session"), q.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "commits": [], "error": target.get("error") or "not a git repository"}
-    return repogit.log(target["root"], limit=_int(q.get("limit"), repogit.MAX_LOG),
-                       skip=_int(q.get("skip"), 0))
+    out = repogit.log(target["root"], limit=_int(q.get("limit"), repogit.MAX_LOG),
+                      skip=_int(q.get("skip"), 0), refs=True)
+    if out.get("ok"):
+        out["workchanges"] = repogit.workchanges(target["root"])
+    return out
 
 
 def git_stage(body) -> dict:

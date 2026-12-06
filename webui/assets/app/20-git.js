@@ -2239,12 +2239,56 @@ function _gitCommitFilesHtml(repo) {
   }).join("") : '<div class="remaining">no file metadata for this commit</div>';
   return html + "</div>";
 }
+/* GitLens' "Working Changes" row: a dotted circle ABOVE the tip commit of every
+   worktree that holds uncommitted files (the operator, 2026-12-07: *"mancano i
+   working changes"*). The row sits on the tip's own column and only draws the
+   lines going DOWN (nothing is above a working tree), so a branch's WC node and
+   its tip read as one continuous lane. Clicking it selects that checkout and
+   opens its Changes — the row is a summary, the Changes section is the truth. */
+function _gitGraphWcRow(wc, tip, width) {
+  const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+  const col = j => Math.min(j, _GIT_COLORS - 1);
+  const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
+  const seen = {};
+  const down = (tip.up || []).concat([tip.lane]).filter(j => {
+    if (seen[j]) return false; seen[j] = 1; return true;
+  });
+  let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
+  down.forEach(j => {
+    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="' + mid
+      + '" x2="' + cx(j) + '" y2="' + h + '"/>';
+  });
+  svg += '<circle class="gl gwc gl-' + col(tip.lane) + '" cx="' + cx(tip.lane)
+    + '" cy="' + mid + '" r="4"/></svg>';
+  const label = wc.branch || "detached";
+  const n = wc.files || 0;
+  return '<div class="gitgrow gitwc" data-git-wc="' + _attr(wc.path || "") + '"'
+    + ' role="button" tabindex="0"'
+    + ' aria-label="' + _attr("working changes in " + label + " — " + n + " file"
+      + (n === 1 ? "" : "s") + " — show the Changes") + '"'
+    + ' title="' + _attr(label + " — " + n + " changed file" + (n === 1 ? "" : "s")
+      + " (working changes — show the Changes)") + '">'
+    + '<span class="gitgchev" aria-hidden="true"></span>' + svg
+    + '<span class="gitgsub gitwc-label">Working Changes</span>'
+    + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
+    + _attr(label) + '">' + esc(label) + "</span></span>"
+    + '<span class="gitgmeta">' + n + " changed</span></div>";
+}
 function _gitGraphHtml(g) {
   g = g || {};
   const commits = ((g.log || GIT_STATE.log || {}).commits) || [];
   const repo = g.path || _gitRepo();
   if (!commits.length) return '<div class="remaining">no commits yet</div>';
   const lanes = _gitLanes(commits, 6);
+  // The Working Changes rows anchor to their worktree's TIP commit (7-char sha,
+  // the same key the lanes use): each is drawn right before that commit's row,
+  // so it rides the tip's column like GitLens' dotted node. A tip beyond the
+  // loaded page simply has no row yet — paging down reveals it.
+  const wcByHead = {};
+  ((((g.log || GIT_STATE.log) || {}).workchanges) || []).forEach(wc => {
+    const k = String(wc.head || "").slice(0, 7);
+    if (k) (wcByHead[k] = wcByHead[k] || []).push(wc);
+  });
   // The selection toolbar (GitLens' Review Changes trigger): a sticky count, the
   // REVIEW action for the whole selection, copy, and clear. It rides above the graph
   // of the repository whose commits are selected, so it names what it acts on.
@@ -2279,10 +2323,14 @@ function _gitGraphHtml(g) {
     + "ctrl-click one by one, shift-click for a range, then Review</span>"
     + '<span class="hint-touch">tap a commit to review it — tap several for a range</span>'
     + "</span></div>";
-  let html = bar + '<div class="git-graph">' + lanes.rows.map(row => {
+  let html = bar + '<div class="git-graph">';
+  lanes.rows.forEach(row => {
+    (wcByHead[String(row.c.short || row.c.sha || "").slice(0, 7)] || []).forEach(wc => {
+      html += _gitGraphWcRow(wc, row, lanes.width);
+    });
     const h = _gitGraphRow(row, lanes.width, repo);
-    return row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
-  }).join("");
+    html += row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
+  });
   // A commit clicked in the to-sync list (an outgoing/incoming row) is not in the
   // returned window: its files still open, at the end of the list — never nowhere.
   if (GIT_STATE.sha && GIT_STATE.shaRepo === repo
@@ -2568,8 +2616,23 @@ function _gitWire(p) {
     const dis = row.querySelector("[data-git-discard]");
     if (dis) dis.onclick = () => gitDiscard([path], repo);
   });
+  // A Working Changes row (GitLens' dotted node) selects its checkout and opens
+  // its Changes — the row is only the summary, the section holds the files.
+  on("[data-git-wc]", b => {
+    const path = b.dataset.gitWc || "";
+    GIT_STATE.open["changes"] = true;
+    try { localStorage.setItem("sf_git_sec", JSON.stringify(GIT_STATE.open)); } catch (e) {}
+    if (path && path !== _gitRepo() && (GIT_STATE.repos || []).some(r => r.path === path)) {
+      _gitSetRepo(path);   // reloads; the open section survives via `sf_git_sec`
+      return;
+    }
+    _gitRender();
+    const det = p.querySelector('details[data-git-sec="changes"]');
+    if (det && det.scrollIntoView) det.scrollIntoView({ block: "nearest" });
+  });
   // A commit row opens ITS files; a file row opens the diff of that commit.
-  Array.from(p.querySelectorAll(".gitgrow")).forEach(row => {
+  // `[data-sha]` excludes the Working Changes row — it has no commit to expand.
+  Array.from(p.querySelectorAll(".gitgrow[data-sha]")).forEach(row => {
     const sha = row.dataset.sha, repo = row.dataset.repo || _gitRepo();
     // Hover: the full commit message after a short dwell (the native title is one
     // plain line). The pointer may move ONTO the card to scroll it — leaving the row

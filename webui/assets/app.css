@@ -3024,6 +3024,12 @@
      geometry: they never shrink. The subject absorbs the pressure instead (it is
      already ellipsized and is the least critical label on the row). */
   .gitsc .gitg { flex: 0 0 auto; }
+  /* 2026-12-07 (operator: *"mancano i working changes"*): GitLens' Working Changes
+     node — a DOTTED circle on the branch's own column (the `.gl`/`.gl-N` rules
+     already give it the lane's stroke and no fill), the label italic like
+     GitLens' uncommitted node. */
+  .gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }
+  .gitsc .gitgrow.gitwc .gitwc-label { font-style: italic; font-weight: 600; }
   /* 2026-11-29: a long ref (e.g. `origin/Experimental-Refactor`) wrapped onto a second
      line and grew its graph row to 32px, so that row's lane no longer lined up with the
      rest (26px). Refs stay on ONE line, elided. */

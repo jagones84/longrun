@@ -203,6 +203,32 @@ def worktree_paths(repo):
     return {os.path.realpath(w["path"]) for w in worktrees(repo) if w.get("path")}
 
 
+def workchanges(repo):
+    """GitLens' "Working Changes" rows: every worktree of `repo` that holds
+    uncommitted files, anchored to its tip commit (`head`, 7 chars — the graph
+    draws the row right above that commit). A clean checkout adds NO row: the
+    graph never claims a tree is dirty when it is not. `main` marks the PRIMARY
+    checkout (git lists it first), so the panel can tell its own row from a
+    linked worktree's. 2026-12-07 (operator: *"mancano i working changes"* —
+    seven live worktrees held uncommitted work, and the graph showed none).
+    """
+    out = []
+    for i, w in enumerate(worktrees(repo)):
+        path = w.get("path") or ""
+        if not path or not os.path.isdir(path):
+            continue
+        r = _run(path, ["status", "--porcelain=v1", "--untracked-files=all"])
+        if not r["ok"]:
+            continue
+        files = [ln for ln in (r["out"] or "").splitlines() if ln.strip()]
+        if not files:
+            continue
+        out.append({"path": path, "branch": w.get("branch") or "",
+                    "head": str(w.get("head") or "")[:7],
+                    "files": len(files), "main": i == 0})
+    return out
+
+
 # ------------------------------------------------------ comparing two checkouts
 # GitLens' "Select for Compare" → "Compare with Selected", applied to WORKTREES:
 # two checkouts of one repository share a single object database, so the diff is a
@@ -1602,7 +1628,7 @@ def commit_scope(repo):
 
 # ------------------------------------------------------------------------ log
 
-def log(repo, limit=MAX_LOG, skip=0):
+def log(repo, limit=MAX_LOG, skip=0, refs=False):
     """The last `limit` commits after `skip`, with their parents and FULL message.
 
     `body` is the rest of the message after the subject (`%b`): the panel's hover
@@ -1614,10 +1640,19 @@ def log(repo, limit=MAX_LOG, skip=0):
     dead end — `skip` walks older commits and `more` says whether another page
     exists. `n + 1` is read and the extra row dropped, so `more` is EXACT (a page
     that happens to end on the last commit does not offer an empty next page).
+
+    2026-12-07 (operator: the graph and GitLens' were "profondamente diversi"):
+    `refs` widens the window from HEAD's first-parent line to every local branch
+    and remote tip (`--branches --remotes`), so the panel's graph shows the LIVE
+    branches — the unmerged `evo/*` and `lot/*` lanes — like GitLens' "All".
+    Tag-only history (the backup/archive tags) stays OUT: those commits are
+    reachable from the Tags disclosure, they must not flood the lanes.
     """
     n = max(1, min(_int(limit, MAX_LOG) or MAX_LOG, MAX_LOG))
     s = max(0, _int(skip, 0))
     argv = ["log", "-n", str(n + 1), "--date-order"]
+    if refs:
+        argv += ["--branches", "--remotes"]
     if s:
         argv += ["--skip", str(s)]
     argv.append("--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%aI%x1f%s%x1f%D%x1f%b%x1e")

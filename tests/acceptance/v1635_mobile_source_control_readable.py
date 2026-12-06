@@ -113,8 +113,15 @@ check("A4 the phone gives the badges their OWN line (a pseudo break item)",
       re.search(r"\.gitsc \.gitrepo::after \{[^}]*flex: 0 0 100%", _coarse) is not None)
 check("A5 ...and the `flex:1 !important` utility spacer leaves the flow there",
       bool(re.search(r"\.gitsc \.gitrepo \.u-f1 \{ display: none;", _coarse)))
-check("A6 the phone branch elides instead of pushing the row wider",
-      re.search(r"\.gitsc \.gitrepo-br \{[^}]*text-overflow: ellipsis", _coarse) is not None)
+# 2026-12-07: this pin was ALREADY red on the base commit — it still demanded an
+# ellipsis, but the CSS intentionally changed to WRAPPING (app.css: an ellipsis
+# printed `evo/readme-ba…`, hiding exactly the part that tells two worktrees
+# apart; operator: *"quando width decresce si deve lo stesso vedere tutto"*).
+# The expectation is updated to the intended behaviour: wrap, never cut.
+check("A6 the phone branch WRAPS instead of pushing the row wider (never elided)",
+      re.search(r"\.gitsc \.gitrepo-br \{[^}]*overflow-wrap: anywhere; white-space: normal",
+                _coarse) is not None
+      and re.search(r"\.gitsc \.gitrepo-br \{[^}]*text-overflow: ellipsis", _coarse) is None)
 
 # ---- B. Graph rows: a closed box, one chip, a readable subject ------------
 _row = block(".gitsc .gitgrow")
