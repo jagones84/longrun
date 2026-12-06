@@ -20,6 +20,7 @@ plus PyYAML: no framework to learn, no lock-in to any provider.
 
 | | |
 |---|---|
+| **Self-hosted AI agent harness, provider-neutral** | Runs on your machine; OpenRouter, DeepSeek, OpenAI, Anthropic, Gemini, Ollama, llama.cpp, LM Studio, vLLM — switch with the model picker, no code changes. Everything the harness owns lives outside the checkout in one data home, so a `git pull` can never eat your sessions, costs, or rules. |
 | **Teams of agents** | Dispatch work to teammates' own sessions — in parallel — or run coordinated jobs with dependency waves; subagents take ordered subtasks with their outputs wired in as input. |
 | **Real tools, gated** | Shell, filesystem, git, web, browser, skills, memory, knowledge — every world-changing call passes an approval gate (auto / approve / deny), with sandboxed execution for the shell. |
 | **Self-evolution** | The Matrix zone lets the harness extend itself live (tools, hooks, skills, rules); proven artifacts graduate into the protected Nucleous through verification gates. |
@@ -30,33 +31,8 @@ plus PyYAML: no framework to learn, no lock-in to any provider.
 
 ---
 
-## Set up in two minutes
-
-**You never edit a config file by hand — the WebUI writes everything it needs.**
-A fresh clone already runs on sensible defaults; you add only what is yours.
-
-| | Where | Who writes it | Do you touch it? |
-|---|---|---|---|
-| **Default settings** | `config/*.yaml` | shipped in git — the same for everyone | No. The WebUI can change them, but you don't have to. |
-| **Your settings** | `.env`, `config/*.local.yaml` | **the WebUI, on your first save** (they hold your secrets, so they are never committed) | No. They are **created for you** when you save. |
-
-**The three things you set — all from the WebUI, nothing to type into a file:**
-
-1. a **token** (`LONGRUN_TOKEN`) — the first-run panel offers to set it;
-2. **one** provider key — e.g. `OPENROUTER_API_KEY`, in **Settings ▸ Keys**;
-3. a **model** — pick one in the chat picker; **★** makes it the default.
-
-Running a local server instead (Ollama, llama.cpp, vLLM)? Add it in
-**Settings ▸ Models** — a local server needs no key. Nothing else is required: the
-core needs only **Python 3.10+ and PyYAML**. Full file-by-file map:
-[`config/README.md`](config/README.md).
-
----
-
 ## Table of Contents
 
-- [Set up in two minutes](#set-up-in-two-minutes)
-- [Why Longrun](#why-longrun)
 - [Quick start: Windows](#quick-start-windows)
 - [What Longrun does](#what-longrun-does)
 - [Architecture at a glance](#architecture-at-a-glance)
@@ -69,29 +45,6 @@ core needs only **Python 3.10+ and PyYAML**. Full file-by-file map:
 - [Tests](#tests)
 - [Documentation](#documentation)
 - [License](#license)
-
-## Why Longrun
-
-- **Self-hosted AI agent harness, local-first.** Everything the harness owns lives outside the checkout in one
-  data home — a `git pull` can never eat your sessions, costs, or rules.
-- **Provider-neutral.** OpenRouter, DeepSeek, OpenAI, Anthropic, Gemini, Ollama,
-  llama.cpp, LM Studio, vLLM — switch with the model picker, no code changes.
-- **Reproducible by construction.** The same battery that guards development
-  (`tests/battery.sh`) pins every user-visible behavior; a fix lands with its test.
-- **Grows without forking.** Agents add Matrix tools live; maintainers promote
-  the proven ones into the Nucleous through gates, not rewrites.
-- **Honest about money.** Costs are exact charges where providers report them
-  and labeled estimates everywhere else — never a silent "$0.00".
-- **Instruction following is enforced where it is mechanical.** The closing output
-  has a required shape — RESULT (the value plus the inputs that produced it) or
-  BLOCKED (the missing input, named) — and that shape is verified, so a confident
-  answer in the wrong shape is not the end of the turn. Measured, not
-  asserted: on GAIA level 1 (12 attachment-free questions, one model for both
-  arms, the official scorer, two identical runs) Longrun answered 15/24 where
-  openclaw answered 10/24, and the difference was answer discipline, not
-  reasoning.
-
----
 
 ## Quick start: Windows
 
@@ -305,6 +258,12 @@ If a local endpoint requires a key, enter its environment-variable name in the
 provider form and set the value in **Settings → Keys**.
 
 ### Secrets and local settings
+
+**You never edit a config file by hand — the WebUI writes what it needs.** The
+shipped `config/*.yaml` are defaults you normally leave alone; your own files
+(`.env`, `config/*.local.yaml`) hold your secrets and endpoints and are **created
+for you** on the first save. The file-by-file map is
+[`config/README.md`](config/README.md).
 
 **To get a first chat working, set three things — nothing else is required:**
 
@@ -542,7 +501,7 @@ Shell tools run on the host unless a sandbox backend is installed and enabled in
 WebUI uses, stdlib only, no install. Full reference: [CLI reference](docs/CLI.md).
 
 ```bash
-cd /home/jagones/Repositories/MyRepos/longrun
+cd longrun                                     # the folder you cloned into
 python3 forge.py status             # server, router, versions
 python3 forge.py sessions ls        # your sessions (the current one is marked with *)
 python3 forge.py sessions new "probe"            # prints the id and makes it CURRENT
@@ -639,11 +598,10 @@ matching job's final reply or failure.
 The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The full suite runs on
-request. The fast run skips six heavy indexing and document-ingestion tests:
-
-The suite is 1279/1279 tests — every acceptance file under `tests/acceptance/` is
-counted, and the badge above is the same number (one truth, pinned by `v1680`).
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1279/1279 tests
+— every acceptance file under `tests/acceptance/` is counted, and the badge above is
+the same number (one truth, pinned by `v1680`). The fast run skips six heavy indexing
+and document-ingestion tests; the full suite runs on request.
 
 ```bash
 LONGRUN_BATTERY_TESTS="v753_stop_kills_work" bash tests/battery.sh   # the fix in flight (targeted)

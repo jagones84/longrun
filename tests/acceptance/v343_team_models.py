@@ -34,6 +34,27 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 from longrun.agent import agents  # noqa: E402
 from longrun.orchestrate import teams  # noqa: E402
 from longrun.orchestrate import orchestration  # noqa: E402
+from longrun.model import providers  # noqa: E402
+
+# The SHIPPED providers.yaml no longer carries local servers (v1683): a local
+# `dgx`/`win` is the USER's and lives in the gitignored overlay, so a bare
+# checkout has none. Inject a fixture catalogue so machine classification is
+# proven independently of any machine (the same move v539/v259 make).
+_ORIG_LOAD = providers.load
+providers.load = lambda reload=False: {
+    "default": "dgx:glm-5.3-flash-iq2",
+    "providers": [
+        {"id": "dgx", "local": True, "base_url": "http://127.0.0.1:8080/v1",
+         "models": [{"id": "glm-5.3-flash-iq2"},
+                    {"id": "qwen-3.8-27b-uncensored-q8"}]},
+        {"id": "win", "local": True, "base_url": "http://127.0.0.1:8080/v1",
+         "models": [{"id": "gpt-oss-20b"}]},
+        {"id": "openrouter", "base_url": "https://openrouter.ai/api/v1",
+         "models": [{"id": "z-ai/glm-5.3-flash"}]},
+        {"id": "deepseek", "base_url": "https://api.deepseek.com/v1",
+         "models": [{"id": "deepseek-chat"}]},
+    ],
+}
 
 results = []
 
@@ -120,6 +141,8 @@ check("E1 local_slots=0 keeps NO local",
       res0["local_kept"] == [] and all(
           (a.get("model") or "") for a in agents.REGISTRY.list()["agents"] if a["name"].startswith("Spec")))
 os.environ.pop("LONGRUN_TEAM_LOCAL_SLOTS", None)
+
+providers.load = _ORIG_LOAD
 
 print("---")
 ok = sum(1 for r in results if r)

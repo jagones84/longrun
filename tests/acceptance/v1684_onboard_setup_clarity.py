@@ -5,7 +5,8 @@ Operator: *"se i config sono gitignored come fa l'user a scriverli? … cosa dev
 davvero compilare? lo può fare dalla webui? … rendila state of the art per usabilità"*.
 Three clarity gaps were fixed and this pin holds them:
 
-* the README had no top-level "what is in git vs what is yours" answer;
+* the README's config story was not stated in ONE place (it now lives, integrated,
+  in "Secrets and local settings" — not a second quick-start section);
 * there was no `config/README.md` mapping every file (shipped vs yours);
 * the first-run panel asked ONLY for the server token, so a fresh install with a
   token but no model left the user on an empty screen. It now advances to a second
@@ -52,18 +53,24 @@ README = read("README.md")
 UI = _read_spa(REPO)
 CONFIG_README = os.path.join(REPO, "config", "README.md")
 
-# ---- A: the README answers "what is in git vs what is yours" near the top -----
-check("A1 README has a top-level 'Set up in two minutes' section",
-      "## Set up in two minutes" in README)
-check("A2 it states the WebUI writes the user's config files",
-      "the WebUI, on your first save" in README)
+# ---- A: the config story is stated ONCE, integrated (no second quick-start) ---
+check("A1 there is no SECOND quick-start section — the story is integrated",
+      "## Set up in two minutes" not in README
+      and "## Quick start: Windows" in README
+      and "### Secrets and local settings" in README)
+check("A2 the Secrets section says the WebUI writes the user's files",
+      "You never edit a config file by hand" in README
+      and "the WebUI writes what it needs" in README
+      and "created" in README)
 check("A3 it names the three things to set (token, provider key, model)",
       "LONGRUN_TOKEN" in README and "OPENROUTER_API_KEY" in README
       and "the chat picker" in README)
-check("A4 the Table of Contents links the new section",
-      "[Set up in two minutes](#set-up-in-two-minutes)" in README)
-check("A5 the README links the per-file config map",
+check("A4 the README links the per-file config map",
       "config/README.md" in README)
+check("A5 the feature table carries the self-hosted / provider-neutral identity",
+      "Self-hosted AI agent harness" in README and "provider-neutral" in README)
+check("A6 no machine-specific absolute path leaked into the README",
+      "/home/jagones" not in README and "Z:\\" not in README)
 
 # ---- B: config/README.md maps every file (shipped vs yours) -------------------
 check("B1 config/README.md exists", os.path.isfile(CONFIG_README), CONFIG_README)
