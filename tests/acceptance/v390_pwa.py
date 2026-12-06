@@ -109,7 +109,7 @@ check("E2 a REJECTED URL token falls back to a WORKING stored token",
       'if (stored && stored !== qt && storedState === "ok")' in html, "")
 check("E3 saved tokens survive unreachable and transient-error responses",
       'const storedState = stored && stored !== qt ? await tokenState(stored) : qstate;' in html
-      and 'TOKEN = stored && storedState !== "rejected" ? stored : qt;' in html, "")
+      and 'setTOKEN(stored && storedState !== "rejected" ? stored : qt);' in html, "")
 check("E4 credentials are cleared only when all candidates are definitively rejected",
       'if (qstate === "rejected" && storedState === "rejected")' in html
       and "localStorage.removeItem(\"sf_token\")" in html, "")

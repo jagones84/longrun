@@ -148,7 +148,7 @@ check("B5 the own-turn binder still renders a turn this tab did not start",
 
 # --- C: a user turn is a boundary -------------------------------------------
 check("C1 who() closes the task scope for a user turn",
-      "_activeNodeId = null; _activeScope = null;\n    _freeClose(); _freeAppend(d, chapter);" in WHO)
+      "_setActiveNodeId(null); _setActiveScope(null);\n    _freeClose(); _freeAppend(d, chapter);" in WHO)
 check("C2 a section is never moved past a user group",
       "_next.classList.contains(\"fgroup\")" in OPENSEC)
 check("C3 ... and its next work lands after the boundary, not inside it",

@@ -1,6 +1,22 @@
 /* JAG-281: real terminal — a PERSISTENT per-session shell (term.py). Each Enter
    sends one line to the same long-lived bash (cd/env survive), output streams
    live by polling, ↑/↓ recalls history. The agent's `shell` tool is separate. */
+
+// M3: cross-module imports
+import { $, TOKEN, sessionId } from './01-core.js';
+import { _q } from './05-transcript.js';
+import { toast } from './06-composer.js';
+import { api } from './08-slash-send.js';
+import { newSession } from './10-session-actions.js';
+import { _base, _isum } from './11-context-costs.js';
+import { compactNow } from './12-settings.js';
+import { clearSession } from './13-plan-goal.js';
+import { confirmDelete } from './16-tools-panels.js';
+import { SETTINGS_CATS, openSettings } from './17-settings-window.js';
+import { focusInsp } from './18-inspector.js';
+import { esc } from './19-knowledge-docs.js';
+import { _attr } from './20-git.js';
+
 let _termCursor = 0, _termTimer = null, _termHist = [], _termHistIdx = 0;
 // "" = this session's shell; otherwise the key of an agent RUN's own terminal.
 // The `shell` tool keys its terminal on the run id, so a subagent's commands are
@@ -271,3 +287,12 @@ function paletteItems() {
     .forEach(([k, label]) => items.push({ label: "\u25B8 Inspector \u00A7 " + label, run: () => focusInsp(k) }));
   return items;
 }
+
+// M3: module exports
+export { _termCursor, _termTimer, _termHist, _termHistIdx, _termKey, _termTickN, _termSel, termTabs, termSelect, _termLine, termClear, termReset, termClose, _termRows, _termTabKey, termNew, termSend, termKey, _termTick, _termStart, loadMemories, memKindsInit, memoryAdd, memoryForget, memoryPurge, _palDyn, _palList, _palHi, paletteItems, _setPalDyn, _setPalHi, _setPalList};
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setPalDyn(v) { _palDyn = v; return v; }
+function _setPalHi(v) { _palHi = v; return v; }
+function _setPalList(v) { _palList = v; return v; }

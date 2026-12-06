@@ -55,9 +55,9 @@ def main():
     m = re.search(r"async function send\(text, display, atts\) \{.*?\n\}", src, re.S)
     check("A2 send() exists", m is not None)
     send = m.group(0) if m else ""
-    check("A3 send() bumps the epoch", "_sendEpoch++" in send)
+    check("A3 send() bumps the epoch", "_bumpSendEpoch()" in send)
     check("A4 the bump happens after the empty guard",
-          send.index("if (!raw) return;") < send.index("_sendEpoch++"))
+          send.index("if (!raw) return;") < send.index("_bumpSendEpoch()"))
 
     m2 = re.search(r"async function _sttFallbackStop\(\) \{.*?\n\}", src, re.S)
     check("B1 the whisper fallback exists", m2 is not None)

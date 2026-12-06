@@ -97,7 +97,7 @@ check("B4 every chat re-render re-measures it",
       "updateJump();   // v880: a re-render is also a reason to re-measure the arrow"
       in fn("function buildDotRail() {"))
 check("B5 the scroll listener still tracks the bottom pin",
-      '$("log").addEventListener("scroll"' in HTML and "_stick = _nearBottom(); updateJump();" in HTML)
+      '$("log").addEventListener("scroll"' in HTML and "_setStick(_nearBottom()); updateJump();" in HTML)
 check("B6 any scroller in the page re-measures it (capture phase)",
       'document.addEventListener("scroll", () => updateJump(), true);' in HTML)
 check("B7 every DOM change re-measures it, coalesced to one frame",

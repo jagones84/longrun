@@ -104,7 +104,7 @@ check("B1 every render places it, AFTER the box is shown",
       RENDER.count("_placeSlashMenu();") >= 2
       and RENDER.rfind("_placeSlashMenu();") > RENDER.rfind("box.hidden = false;"), "")
 check("B2 the empty / loading states are placed too (they show the box without rows)",
-      "_placeSlashMenu();\n    _slashSkillsOnly = false;" in RENDER, "")
+      "_placeSlashMenu();\n    _setSlashSkillsOnly(false);" in RENDER, "")
 check("B3 the composer is observed and the window resize re-places it",
       'const _sro = new ResizeObserver(() => _placeSlashMenu());' in UI
       and 'const _compBox = $("composer"); if (_compBox) _sro.observe(_compBox);' in UI

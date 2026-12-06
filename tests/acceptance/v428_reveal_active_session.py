@@ -141,7 +141,7 @@ check("3a it opens the sessions panel when hidden",
       "_panelShown('[data-col=\"sessions\"]')" in body and '"show-left"' in body
       and '"collapsed-left"' in body, "")
 check("3b it forces the active group(s) open (reuses _forceExpandActive)",
-      "_forceExpandActive = true" in body, "")
+      "_setForceExpandActive(true)" in body, "")
 check("3c it re-renders the rail", "loadSessions()" in body, "")
 check("3d it clears a search filter that could hide the row",
       "session-search" in body, "")

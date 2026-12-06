@@ -98,7 +98,7 @@ check("B6 the highlight is exposed to assistive tech",
 
 # ----------------------------------------------------------- C: plugin menu
 check("C1 a plugin row opens the SAME menu in plugin mode",
-      "function _openPluginMenu(p) {" in UI and "_slashPluginOnly = p.id;" in UI)
+      "function _openPluginMenu(p) {" in UI and "_setSlashPluginOnly(p.id);" in UI)
 check("C2 `/plugins` is a submenu opener",
       "function openPluginMenu() {" in UI and "_slashPluginsOnly = true;" in UI)
 check("C3 the submenu offers the whole plugin and its members",
@@ -244,7 +244,7 @@ check("I7 a new/reset session shows ITS queue, never the one it left",
 check("I8 /reset starts with an empty composer (no attachment from the old chat)",
       # 2026-11-24: the body grew a target guard + the workspace read, so the window is
       # wider; the assertion (the attachments are cleared) is unchanged.
-      "_attachments = []; _renderAttach(); _renderPendingCtxItems();" in UI.split("async function resetChat")[1][:1400])
+      "_setAttachments([]); _renderAttach(); _renderPendingCtxItems();" in UI.split("async function resetChat")[1][:1400])
 check("I9 a flushed /plan never wipes the box or the operator's draft",
       "if (text === undefined) {\n      inp.value = \"\"; if (inp.style) inp.style.height = \"\"; _draftClear(sessionId);\n    }" in UI)
 check("I10 /plan says it ignores composer attachments (the planner has no tools)",

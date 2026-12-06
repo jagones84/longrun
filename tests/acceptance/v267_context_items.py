@@ -116,7 +116,7 @@ check("WebUI shows selected attachments under a separate Pending category",
       '["pending", "Pending"]' in ui and "function _pendingCtxItems()" in ui
       and "pending attachment — send a message to add it to context" in ui)
 check("sending clears the Pending category before backend context refresh",
-      '_attachments = []; _renderAttach(); _renderPendingCtxItems();' in ui)
+      '_setAttachments([]); _renderAttach(); _renderPendingCtxItems();' in ui)
 ot = [x["label"] for x in cats["other"]]
 check("other: non-specialised tool counted", "shell" in ot, str(ot))
 check("counts mirror the lists", r["counts"]["web"] == len(web) and r["total"] >= len(web))

@@ -320,7 +320,7 @@ while (true) {
   i = c + 9;
 }
 if (!parts.length) { console.log("no inline script"); process.exit(1); }
-parts.forEach(p => new Function(p));
+parts.forEach(p => new Function(p.replace(/^import[^\n]*$/gm, "").replace(/^export\s*\{[^}]*\};?\s*$/gm, "")));
 console.log("parsed");
 """
     jf = os.path.join(TMP, "parse.js")
