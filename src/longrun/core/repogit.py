@@ -869,6 +869,9 @@ def review(repo, shas):
     for f in files:
         f["is_test"] = bool(_TEST_HINT.search(f["path"]))
     findings = _rule_engine(added, files)
+    # The summary totals travel with the review (the panel prints "+N/−M").
+    total_add = sum(f.get("add", 0) for f in files)
+    total_del = sum(f.get("del", 0) for f in files)
     # ── the GitLens checklist: a finding belongs to a FILE and each commit carries
     # its own file list, so the panel groups by commit and prints a count per file.
     # A path changed by several commits belongs to the NEWEST one (the review reads

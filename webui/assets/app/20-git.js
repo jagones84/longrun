@@ -2311,13 +2311,15 @@ function _gitGraphDayRow(label, row, width) {
   const h = 22, col = j => Math.min(j, _GIT_COLORS - 1);
   const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
-  // The header must repaint EVERY column the next commit row touches — up, its own
-  // lane AND the lanes it opens/closes (down/curves/incoming). Repainting only the
-  // columns ABOVE left a visible gap in the lanes the merge opens: the "linee
-  // spezzate" the operator saw at a day boundary.
+  // 2026-12-08 (operator: *"c'è una linea rosa senza senso"*): the header sits ABOVE
+  // the next commit, so it repaints ONLY the lanes that exist at that row's TOP — its
+  // `up`, its own `lane`, and the lines CONVERGING into it. `down`/`curves` are BORN
+  // at the commit's DOT (below this header); painting them here drew a phantom lane
+  // (a branch's colour appearing above the merge that creates it). `lane` is kept so
+  // the commit's own column never breaks under the header.
   const seen = {};
-  const lanes2 = (row.up || []).concat([row.lane], row.down || [], row.curves || [],
-    row.incoming || []).filter(j => seen[j] ? false : (seen[j] = 1));
+  const lanes2 = (row.up || []).concat([row.lane], row.incoming || [])
+    .filter(j => seen[j] ? false : (seen[j] = 1));
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
   lanes2.forEach(j => {
     svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
@@ -2509,22 +2511,18 @@ function _gitGraphWcRow(wc, tip, width) {
   const once = arr => arr.filter(j => {
     if (seen[j]) return false; seen[j] = 1; return true;
   });
-  // A lane that exists at the TOP of the tip row (its `up` lanes and the lines
-  // CONVERGING into it) is painted full height: at the row boundary both sides
-  // carry it, so the line is continuous. A `down`/`curves` column instead starts
-  // at the tip's own DOT (y=mid) and only reaches its column at y=h — the top half
-  // of the tip row is empty there, so painting it full height here would leave a
-  // phantom stub above a gap, exactly the "linea spezzata" this row prevents.
+  // 2026-12-08 (operator: *"c'è una linea rosa senza senso"*): a WIP row sits directly
+  // ABOVE its tip, so it may paint ONLY the lanes that exist at the tip row's TOP —
+  // its `up` lanes, its own `lane`, and any line CONVERGING into it (`incoming`). A
+  // `down` or `curves` lane is BORN at the tip's own DOT (y=mid, one row BELOW this
+  // card), so painting it here drew a phantom stub — a branch's colour appearing
+  // above the merge that creates it. (`down` is always a subset of `full` for a tip,
+  // so only the `curves` half was ever visible; both are dropped for honesty.)
   const full = once((tip.up || []).concat([tip.lane], tip.incoming || []));
-  const lower = once((tip.down || []).concat(tip.curves || []));
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
   full.forEach(j => {
     svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0"'
       + ' x2="' + cx(j) + '" y2="' + h + '"/>';
-  });
-  lower.forEach(j => {
-    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="' + mid
-      + '" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   // short connector from the branch line to the offset node ("a destra", not on it)
   svg += '<line class="gl gl-' + col(tip.lane) + '" x1="' + laneX + '" y1="' + mid

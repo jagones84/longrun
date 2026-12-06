@@ -179,12 +179,15 @@ check("worktree_wip: the clean worktree is still listed (files 0, dirty False)",
 
 # --- 3. the UI: the dotted node above the tip, wired to the Changes -----------
 _graph = UI[UI.index("function _gitGraphWcRow"):UI.index("function _gitGraphHtml")]
-check("ui: `_gitGraphWcRow` splits the tip's lanes by WHERE they exist",
+# 2026-12-08 (operator: *"c'è una linea rosa senza senso"*): a WIP row sits directly
+# ABOVE its tip, so it paints ONLY the lanes that exist at the tip row's TOP (up, its
+# own lane, incoming) — NEVER `down`/`curves`, which are born at the tip's DOT below.
+check("ui: `_gitGraphWcRow` paints only the tip row's TOP lanes (no phantom lane)",
       "function _gitGraphWcRow(wc, tip, width)" in _graph
       and '<circle class="gl gwc gl-\' + col(tip.lane)' in _graph
-      and "(tip.up || []).concat([tip.lane], tip.incoming || [])" in _graph
-      and "(tip.down || []).concat(tip.curves || [])" in _graph
-      and 'y1="0"' in _graph and 'y1="\' + mid' in _graph)
+      and "const full = once((tip.up || []).concat([tip.lane], tip.incoming || []));" in _graph
+      and "tip.curves" not in _graph and "tip.down" not in _graph
+      and 'y1="0"' in _graph)
 # 2026-12-07 (operator: *"quello WIP dell'altro non può stare diretto ma di lato che
 # spezza la linea"*): the frame wraps ONLY the text (`.gitwcbox`) so a worktree's
 # card sits BESIDE the lanes; the lanes (svg) ride OUTSIDE it, continuous on the left.
@@ -261,8 +264,9 @@ check("ui: the author avatar is the REAL GitHub picture (identicon fallback, one
 check("css: the real avatar rides over the identicon; a graph row is exactly the lane height",
       ".gitsc .gitgav.gitidicon" in UI and ".gitsc .gitav-img {" in UI
       and ".gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }" in UI)
-check("ui: the day header repaints every lane the next row touches (no broken lines)",
-      "row.down || [], row.curves || []," in UI and "row.incoming || []).filter" in UI)
+check("ui: the day header repaints ONLY the lanes at the row's TOP (no phantom lane)",
+      "const lanes2 = (row.up || []).concat([row.lane], row.incoming || [])" in UI
+      and "row.down || [], row.curves" not in UI)
 # 2026-12-07 (operator: *"WIP va dentro un text box … di lato che spezza la linea"*):
 # the WIP label is a framed CARD wrapping only the text, exactly the lane height so
 # its line reaches the commit below; the lanes themselves never sit under the frame.
@@ -347,13 +351,14 @@ console.log(JSON.stringify({
           and "3 changed</span>" in H
           and '<span class="gitref brc br-2" title="feat/x">feat/x</span>' in H
           and '<circle class="gl gwc gl-2"' in H, (p.stderr or H)[:200])
-    check("js: the tip's top lanes run FULL height, its lower lanes start at the dot",
-          # full height: up 0,1 + lane 2 + incoming 5 = 4; from the dot: down 3 +
-          # curve 4 = 2; plus the connector to the offset node = 7 lines, one circle
-          J.get("lines") == 7 and J.get("circles") == 1
-          and H.count('y1="0"') == 4 and H.count('y2="44"') == 6
-          and 'x1="62" y1="22" x2="62" y2="44"' in H     # down lane: dot -> bottom
-          and 'x1="80" y1="22" x2="80" y2="44"' in H, str(J)[:160])
+    check("js: the tip row paints ONLY its top lanes (no phantom lane above the dot)",
+          # full height: up 0,1 + lane 2 + incoming 5 = 4; plus the connector to the
+          # offset node = 5 lines, one circle. `down`/`curves` are BORN at the tip's DOT
+          # (one row below), so they are NEVER painted here — the operator's phantom pink
+          # line ("una linea rosa senza senso") was exactly this.
+          J.get("lines") == 5 and J.get("circles") == 1
+          and H.count('y1="0"') == 4 and H.count('y2="44"') == 4
+          and H.count('y1="22"') == 1, str(J)[:160])   # the sole y=mid line is the connector
     # 2026-12-07 (operator: *"la rosa deve stare a destra non lungo la linea rosa"*):
     # the node is OFFSET to the right of its own lane (with a connector), never centred
     # on the line. width=4, lane=2 → lane line x=44, node x=44+12=56.
