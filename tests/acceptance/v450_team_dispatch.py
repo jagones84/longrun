@@ -21,6 +21,30 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string (M1-M3).
+
+    Same contract used across the suite: the asset list is parsed from
+    index.html itself and wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 TMP = tempfile.mkdtemp(prefix="sf-450-")
 for k, v in {
     "LONGRUN_AGENTS_FILE": os.path.join(TMP, "agents.json"),
@@ -162,7 +186,7 @@ check("C5 the dispatch handler is owned by agent.agent (no longer re-exported by
 
 # ---- D) improvement panel shows SIGNAL --------------------------------------
 htt = open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"), encoding="utf-8").read()
-idx = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+idx = _read_spa(REPO)
 check("D1 /api/improvement de-duplicates proposals",
       "Collapse DUPLICATE proposals" in htt and '"proposals_total"' in htt)
 check("D2 /api/improvement drops no-op ledger rows",

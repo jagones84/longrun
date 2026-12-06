@@ -21,6 +21,30 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string (M1-M3).
+
+    Same contract used across the suite: the asset list is parsed from
+    index.html itself and wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 TMP = tempfile.mkdtemp(prefix="sf-323-")
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
 os.environ["LONGRUN_GRAPH_DIR"] = os.path.join(TMP, "graphs")
@@ -71,7 +95,7 @@ check("B1 the server publishes chat.run on the global feed",
 check("B2 the session list reads the live active-turn registry through its owner",
       "_active = active_sessions()" in read("src", "longrun", "memory/stores.py"))
 
-ui = read("webui", "index.html")
+ui = _read_spa(REPO)
 check("C1 the feed marks a session busy on chat.run",
       'es.addEventListener("chat.run"' in ui
       and "if (d.session) { _streamedDone[d.session] = false; setRunning(d.session, true); }" in ui)

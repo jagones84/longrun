@@ -97,7 +97,7 @@ check("C2b /api/routing names the pin as the SELECTED model (not null)",
       (_st.get("roles") or {}).get("optimizer"))
 
 from longrun.core import settings as ST   # noqa: E402
-_sec = next(s for s in ST._sections() if s.get("id") == "routing")
+_sec = next(s for s in ST.sections() if s.get("id") == "routing")
 _paths = [f.get("path") for f in (_sec.get("fields") or [])]
 check("C3 the Settings form renders the role (schema is role-derived)",
       "roles.optimizer.model" in _paths, [p for p in _paths if "optimizer" in p])

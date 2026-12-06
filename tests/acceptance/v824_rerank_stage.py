@@ -209,11 +209,11 @@ check("D2 knowledge search uses the SAME stage and labels the mode",
       and "out[\"rerank\"] = _rr[\"info\"]" in _KNOW)
 
 # ---- E: the operator surface ---------------------------------------------
-_sections = {s["file"]: s for s in settings_mod._sections()}
+_sections = {s["file"]: s for s in settings_mod.sections()}
 check("E1 Settings renders the stage in the MODELS panel",
       _sections.get("rerank.yaml", {}).get("panel") == "models", list(_sections))
 check("E2 the form shows the values the harness actually uses",
-      settings_mod._effective("rerank.yaml").get("top_n") == rerank.cfg().get("top_n"))
+      settings_mod.effective("rerank.yaml").get("top_n") == rerank.cfg().get("top_n"))
 _ok = settings_mod.update({"file": "rerank.yaml",
                            "values": {"enabled": True, "top_n": 4, "model":
                                       "openrouter:cohere/rerank-5-fast"}})

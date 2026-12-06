@@ -38,8 +38,27 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.memory import stores       # noqa: E402
 
-with open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8") as _f:
-    HTML = _f.read()
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string (M1-M3)."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
+
+
+HTML = _read_spa(REPO)
 
 results = []
 

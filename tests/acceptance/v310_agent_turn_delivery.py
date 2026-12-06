@@ -28,6 +28,30 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string (M1-M3).
+
+    Same contract used across the suite: the asset list is parsed from
+    index.html itself and wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 sys.path.insert(0, os.path.join(REPO, "src"))
 TMP = tempfile.mkdtemp(prefix="sf-v310-")
 os.environ["LONGRUN_JOBS_FILE"] = os.path.join(TMP, "jobs.json")
@@ -125,7 +149,7 @@ check("the whole-session stale fallback is gone",
 check("a job is refused when the coordinator produced no reply",
       "coordinator produced no final reply" in j)
 
-ui = read("webui", "index.html")
+ui = _read_spa(REPO)
 # 05c68d0 (2026-11-10, "Keep the operator's own message in the chat") split the old
 # one-line attach into an early return + render + attach, still inside the GLOBAL
 # feed's `chat.user` listener (the last one in the file; the send path has its own).

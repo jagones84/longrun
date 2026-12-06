@@ -299,7 +299,8 @@ LEGACY_SCHEMAS = {
     },
     "git": {
         "description": ("Git, TWO shapes. `run` (default) is the raw CLI — "
-                        '{"tool":"git.run","args":{"args":"status --short"}} — read-only forms are '
+                        '{"tool":"git.run","args":{"args":"status --short"}} — where `args` is the '
+                        "required field (one plain string). Read-only forms are "
                         "auto-approved, push follows the tool's approval policy. The STRUCTURED "
                         "actions are the Source panel's GitLens-level reads over the SAME backend "
                         "(core/repogit.py), no shell string needed: `status` (branch, ahead/behind, "
@@ -1638,7 +1639,8 @@ _SUBTOOL_GUIDANCE = {
     # repogit backend — never a second implementation). Reads only: the write
     # verbs stay with `git.run` and its approval policy.
     "git.run": (
-        "Run a raw git subcommand (`args` is one plain string). Read-only forms "
+        "Run a raw git subcommand (`args` is one plain string, the required field): "
+        "call it as {\"args\":\"status --short\"}. Read-only forms "
         "(status/log/diff/show/branch/tag/remote list) are auto-approved; writes "
         "follow the tool's approval policy. Prefer the structured `git.<verb>` "
         "actions for reading — they return parsed rows, not raw text."

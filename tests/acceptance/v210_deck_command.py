@@ -14,11 +14,32 @@ reply, with an abort path and a demo fallback.
 Run:  python3 tests/v210_deck_command.py
 """
 import os
+import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DECK = os.path.join(REPO, "webui", "console.html")
 results = []
+
+
+def _read_console(_root):
+    """console.html plus its extracted assets as one source string (M4)."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "console.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/console"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 
 
 def check(name, ok, detail=""):
@@ -27,8 +48,8 @@ def check(name, ok, detail=""):
 
 
 try:
-    with open(DECK, "r", encoding="utf-8") as f:
-        html = f.read()
+    open(DECK, "r", encoding="utf-8").close()
+    html = _read_console(REPO)
 except OSError:
     html = ""
 
@@ -53,7 +74,8 @@ for ev in ("chat.run", "chat.delta", "chat.done", '"done"', '"error"', "tool.cal
 check("C2 appends streamed text", "cmdDelta(" in html and "textContent += text" in html, "")
 
 # ---- D: self-contained + accessible ----
-check("D1 no external <script src>", "<script src=" not in html, "")
+check("D1 no external <script src>",
+      not re.search(r'<script[^>]+\bsrc="(?:https?:)?//', html), "")
 check("D2 no CDN references", not any(x in html.lower() for x in ("cdn.", "unpkg", "jsdelivr")), "")
 check("D3 has a demo fallback (file:// / offline)", "demoTransmit" in html and "state.offline" in html, "")
 check("D4 disables send while streaming", 'disabled = run' in html, "")

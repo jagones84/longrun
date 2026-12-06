@@ -12,6 +12,7 @@ no dependency on the server at import time (lazy imports only).
 """
 
 import os
+import re
 import shutil
 import socket
 import sys
@@ -855,4 +856,13 @@ def _example(value) -> object:
             if sample:
                 return sample[:40]
             break
+    # A spelled example may sit ANYWHERE in the description ("run: the git
+    # subcommand, e.g. 'status --short'"). Extract the quoted value: the old
+    # `split(".")` cut at the dot inside "e.g." and handed the model "<...>".
+    spelled = re.search(r"(?:e\.g\.|eg\.|for example|example:)\s*[`'\"]?([^`'\"\n]+)[`'\"]?",
+                        desc, re.I)
+    if spelled:
+        sample = spelled.group(1).strip().strip("`\"'")
+        if sample:
+            return sample[:40]
     return "<%s>" % (desc.split(".")[0][:40] or "value")

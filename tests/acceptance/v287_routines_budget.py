@@ -30,6 +30,31 @@ import threading
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_deck(_root):
+    """orbit.html plus the extracted assets as one source string...
+
+    Same contract as _read_spa() for index.html (M4): the asset list is parsed
+    from orbit.html itself (the /assets/orbit/ <link> stylesheet and the
+    ordered module tags), wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/orbit/"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 sys.path.insert(0, os.path.join(REPO, "src"))
 TMP = tempfile.mkdtemp(prefix="sf-v287-")
 os.environ["LONGRUN_AGENTS_FILE"] = os.path.join(TMP, "agents.json")
@@ -236,8 +261,7 @@ R.set_enabled(_rn, True)
 R.delete(_rn)
 
 # --- UI wiring --------------------------------------------------------------
-with open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as f:
-    ui = f.read()
+ui = _read_deck(REPO)
 check("the Orbit UI has a routines view wired to /api/routines",
       "class RoutinesView" in ui and "/api/routines" in ui and 'id="rtCreate"' in ui)
 check("v1454 the Orbit UI carries the run-now control, named",

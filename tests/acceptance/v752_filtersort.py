@@ -119,7 +119,12 @@ check("A3 the sort-mode labels exist only in the module",
       and "leadership first (org)" in JS
       and "leadership first (org)" not in UI and "leadership first (org)" not in ORBIT)
 check("A4 the panel look is the shared stylesheet, not page CSS",
-      ".fs-pop {" in CSS and ".fs-pop {" not in UI and ".fs-pop {" not in ORBIT)
+      # M2+: `_read_spa()` folds EVERY referenced stylesheet into UI, including the
+      # shared filtersort.css — the page's OWN look is index.html + app.css only.
+      ".fs-pop {" in CSS
+      and ".fs-pop {" not in (src("webui", "index.html")
+                              + src("webui", "assets", "app.css"))
+      and ".fs-pop {" not in ORBIT)
 check("A5 one mount per page (no second copy of the control)",
       UI.count("FilterSort.mount({") == 1 and ORBIT.count("FilterSort.mount({") == 1
       and "window.FilterSort = {" in JS)

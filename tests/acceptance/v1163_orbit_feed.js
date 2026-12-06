@@ -5,9 +5,22 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const html = fs.readFileSync(path.join(__dirname, "../../src/longrun/orbit/web/orbit.html"), "utf8");
+// M4: read the page plus its assets as one source string (same contract as
+// _read_deck()). FeedView lives in webui/assets/orbit/08-feed.js.
+function readAssets(pageRel, prefixes) {
+  const root = path.join(__dirname, "../..");
+  const page = fs.readFileSync(path.join(root, pageRel), "utf8");
+  const parts = [page];
+  for (const m of page.matchAll(/<(?:script src|link rel="stylesheet" href)="(\/assets\/[^"]+)"/g)) {
+    const rel = m[1];
+    if (!prefixes.some(p => rel.startsWith(p))) continue;
+    parts.push(fs.readFileSync(path.join(root, "webui", rel.slice(1)), "utf8"));
+  }
+  return parts.join("\n");
+}
+const html = readAssets("src/longrun/orbit/web/orbit.html", ["/assets/orbit/"]);
 const begin = html.indexOf("class FeedView {");
-const end = html.indexOf("/* ---------------------------------------------------------------- App --- */", begin);
+const end = html.indexOf("\nexport { FeedView };", begin);
 assert.ok(begin >= 0 && end > begin);
 
 function setup(embedded) {
@@ -67,7 +80,8 @@ disconnected.listeners.message({origin: "http://fixture", source: disconnected.p
 assert.deepEqual(disconnected.led, ["off", "on"]);
 assert.equal(setup(false).direct(), 1, "standalone Orbit keeps its direct feed");
 
-const page = fs.readFileSync(path.join(__dirname, "../../webui/index.html"), "utf8");
+// M3: the bridge lives in webui/assets/app/15-feed.js — read the SPA as one source.
+const page = readAssets("webui/index.html", ["/assets/app/"]);
 const bridgeStart = page.indexOf("const _orbitFeedSubscribers = new Set();");
 const bridgeEnd = page.indexOf("function _startBuildWatch()", bridgeStart);
 assert.ok(bridgeStart >= 0 && bridgeEnd > bridgeStart);

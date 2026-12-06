@@ -15,6 +15,31 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_deck(_root):
+    """orbit.html plus the extracted assets as one source string...
+
+    Same contract as _read_spa() for index.html (M4): the asset list is parsed
+    from orbit.html itself (the /assets/orbit/ <link> stylesheet and the
+    ordered module tags), wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/orbit/"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 sys.path.insert(0, os.path.join(REPO, "src"))
 TMP = tempfile.mkdtemp(prefix="sf-v291-")
 os.environ["LONGRUN_AGENTS_FILE"] = os.path.join(TMP, "agents.json")
@@ -72,8 +97,7 @@ ok = orchestration.handle(fh, "POST", "/api/jobs", {}, {"goal": "x", "assignee":
 check("a job for an unknown agent is refused", ok and fh.sent["obj"]["ok"] is False)
 
 # --- UI wiring -------------------------------------------------------------
-with open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as f:
-    ui = f.read()
+ui = _read_deck(REPO)
 check("the agents table has a model + reports-to control (v890: compact value buttons)",
       'id="agBody"' in ui and 'data-aedit="model"' in ui and 'data-aedit="reports_to"' in ui)
 check("agents are creatable with +",
@@ -109,8 +133,27 @@ check("orbit: onOpen is wired to the keep-panel open path",
 check("orbit: the node tooltip says the panel stays",
       "open this agent's session in the LH rail (panel stays)" in ui)
 
-with open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8") as f:
-    host = f.read()
+def _read_spa(_root):
+    """index.html plus its extracted assets as one source string (M1-M3)."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
+
+
+host = _read_spa(REPO)
 check("host: showSessions honours keepPanel (does not tear the float panel down)",
       "function showSessions(keepPanel)" in host
       and "if (!keepPanel) _closeDeckPanel(true);" in host)

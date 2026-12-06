@@ -108,7 +108,7 @@ def main() -> int:
           and "ambiguous" not in str(basename.get("error", "")).lower())
 
     html = _read_spa(str(REPO))
-    update_start = html.find("function updateToolCard(data)")
+    update_start = html.find("function updateToolCard(")
     update_end = html.find("\nfunction ", update_start + 1)
     update_source = html[update_start:update_end]
     action_style = re.search(

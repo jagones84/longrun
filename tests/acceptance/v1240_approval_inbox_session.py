@@ -15,6 +15,30 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string (M1-M3).
+
+    Same contract used across the suite: the asset list is parsed from
+    index.html itself and wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 TMP = tempfile.mkdtemp(prefix="sf-v1240-")
 os.environ["LONGRUN_APPROVALS"] = os.path.join(TMP, "approvals.json")
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(TMP, "cfg")
@@ -93,7 +117,7 @@ finally:
     stores.list_sessions = _orig
 
 # ── E: the UI reads the resolved field (one owner, no second derivation) ──────
-_UI = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+_UI = _read_spa(REPO)
 check("E1 the jump button is built from the resolved a.session (not a.run_id)",
       'const _asid = String(a.session || "");' in _UI)
 

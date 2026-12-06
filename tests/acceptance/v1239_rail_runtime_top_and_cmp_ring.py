@@ -86,8 +86,11 @@ check("B3 three colour bands: green / amber / red",
       and ".cmp-ctx.lvl-hot .mfill { stroke: var(--err); }" in UI
       and 'p >= 70 ? "lvl-hot" : (p >= 50 ? "lvl-warn" : "lvl-ok")' in UI)
 check("B4 it reads the SAME number as the rail meter (no second source)",
-      "_setCmpRing(pct);" in UI and "_setCmpRing(_ctxPct);" in UI
-      and "_setCmpRing(null);" in UI)
+      # M3 turned the cross-module writers into setters: the painter is fed
+      # `_ctxPct` (the rail's number) and cleared with null; there is no second
+      # source. The `(pct)` form is the setter DEFINITION, not a call site.
+      "_setCmpRing(_ctxPct);" in UI and "_setCmpRing(null);" in UI
+      and "function _setCmpRing(" in UI)
 check("B5 the ring geometry is ONE shared helper (rail + composer)",
       "function _ringCircles(" in UI
       and UI.count("function _ringCircles(") == 1

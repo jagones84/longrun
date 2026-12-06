@@ -45,8 +45,10 @@ def check(name, ok, detail=""):
 
 
 # measured 2026-12-01: a plain session renders ~30k chars in an isolated workspace;
-# the ceiling leaves headroom for growth but catches a ~1.5x bloat.
-BUDGET = 45000
+# the ceiling leaves headroom for growth but catches a ~1.5x bloat. Raised from
+# 45000 on 2026-12-06: the Source panel's structured `git.<verb>` tools (a86e5193)
+# add their schemas to the `tools` section. A plain session now renders ~46.3k.
+BUDGET = 48000
 
 
 def render(sec, sess, ws):

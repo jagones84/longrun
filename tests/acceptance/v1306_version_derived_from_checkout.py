@@ -64,7 +64,8 @@ check("A1 the package root derives the version from the checkout",
 check("A2 the fallback base is a release literal, not a live value",
       re.search(r'^_BASE = "(\d+\.\d+\.\d+)"$', PKG, re.M) is not None,
       re.search(r'^_BASE = ".*"$', PKG, re.M).group(0) if "_BASE = " in PKG else "missing")
-_newest = git("describe", "--tags", "--exclude=evo/*", "--abbrev=0")
+_newest = git("describe", "--tags", "--abbrev=0",
+              "--match", "[0-9]*", "--match", "v[0-9]*")
 if _newest:
     _base = re.search(r'^_BASE = "(.*)"$', PKG, re.M).group(1)
     check("A3 the fallback equals the newest tag (so a copy without .git is not stale)",
