@@ -2465,14 +2465,25 @@ function _gitGraphWcRow(wc, tip, width) {
   const laneX = cx(tip.lane), nodeX = laneX + OFF;
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8, nodeX + 8);
   const seen = {};
-  const thru = (tip.up || []).concat([tip.lane], tip.down || [], tip.curves || [],
-    tip.incoming || []).filter(j => {
+  const once = arr => arr.filter(j => {
     if (seen[j]) return false; seen[j] = 1; return true;
   });
+  // A lane that exists at the TOP of the tip row (its `up` lanes and the lines
+  // CONVERGING into it) is painted full height: at the row boundary both sides
+  // carry it, so the line is continuous. A `down`/`curves` column instead starts
+  // at the tip's own DOT (y=mid) and only reaches its column at y=h — the top half
+  // of the tip row is empty there, so painting it full height here would leave a
+  // phantom stub above a gap, exactly the "linea spezzata" this row prevents.
+  const full = once((tip.up || []).concat([tip.lane], tip.incoming || []));
+  const lower = once((tip.down || []).concat(tip.curves || []));
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
-  thru.forEach(j => {
+  full.forEach(j => {
     svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0"'
       + ' x2="' + cx(j) + '" y2="' + h + '"/>';
+  });
+  lower.forEach(j => {
+    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="' + mid
+      + '" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   // short connector from the branch line to the offset node ("a destra", not on it)
   svg += '<line class="gl gl-' + col(tip.lane) + '" x1="' + laneX + '" y1="' + mid
