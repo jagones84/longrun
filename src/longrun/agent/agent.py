@@ -1409,9 +1409,9 @@ SECURITY_POLICY = (
 ENGINEERING_POLICY = (
     "## Change discipline — the smallest diff, nothing extra\n"
     "When you change code, do LESS than feels natural, not more:\n"
-    "- **Extend, never duplicate.** Search for the symbol, field or tool before adding it; "
-    "if the harness already has the hook, EXTEND it and name its `file:line`. A second "
-    "implementation of the same thing is a defect.\n"
+    "- **Extend, never duplicate.** Search for the symbol, field, tool, section or file "
+    "that already does it; EXTEND it and name its `file:line`. A second function, section, "
+    "file or rule is a defect — integrate, never copy.\n"
     "- **Edit, don't add.** Prefer editing an existing file; never create one the task does "
     "not need.\n"
     "- **Do only what was asked.** No unrequested feature, no refactor of untouched code, no "
