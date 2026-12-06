@@ -1,4 +1,20 @@
 /* v1.6.3 (JAG-55): splits a trailing "think: …" block out of a reply. */
+
+// M3: cross-module imports
+import { $, TOKEN, sessionId } from './01-core.js';
+import { copyRulesPath, who } from './03-pwa.js';
+import { _attachments } from './05-transcript.js';
+import { copyText, toast } from './06-composer.js';
+import { _openAttachment, api, send } from './08-slash-send.js';
+import { _ctxDisplay, _ctxPct, _repaintCtx, _setCmpRing, loadSessions, _setCtxPct, _setCtxDisplay} from './09-sessions.js';
+import { currentModel } from './14-models-approvals.js';
+import { _ctxOver, _setCtxOver} from './15-feed.js';
+import { confirmDelete } from './16-tools-panels.js';
+import { mountSparkle, openSettings } from './17-settings-window.js';
+import { esc } from './19-knowledge-docs.js';
+import { _attr } from './20-git.js';
+import { _isImage, openInEditor } from './21-diff-markdown.js';
+
 function splitThinkTail(content) {
   const src = content || "";
   const t = src.replace(/^\s+/, "");
@@ -24,7 +40,7 @@ function ctxNa(reason) {
   _isum("sContext", "");
   const _bar = $("ctxBar");
   if (_bar) { _bar.style.width = "0%"; _bar.style.minWidth = "0px"; _bar.className = ""; }
-  _ctxPct = null;
+  _setCtxPct(null);
   _setCmpRing(null);   // 2026-11-21: no session's saturation — never the previous one's
 }
 /* JAG-361: this panel shows the full prompt stack for a session:
@@ -193,7 +209,7 @@ async function saveRuleSource(kind) {
 }
 
 async function loadCtx() {
-  if (!sessionId) { _ctxOver = false; ctxNa("no session"); loadCtxItems(); return; }
+  if (!sessionId) { _setCtxOver(false); ctxNa("no session"); loadCtxItems(); return; }
   const sid = sessionId;   // JAG-214: guard against an out-of-order response
   loadCtxItems();          // JAG-267: keep the category breakdown in sync
   const params = new URLSearchParams();
@@ -209,9 +225,9 @@ async function loadCtx() {
     // JAG-431r4: `api()` resolves 4xx/5xx as {error} (it does NOT throw), so an
     // errored context read must reset the meter here too — otherwise the PREVIOUS
     // session's % stayed on screen (the same failure the catch block guards).
-    if (c.error) { _ctxOver = false; ctxNa("n/d"); return; }
-    if (c.available === false) { _ctxOver = false; ctxNa("session not found"); return; }
-    _ctxOver = !!c.over_threshold;
+    if (c.error) { _setCtxOver(false); ctxNa("n/d"); return; }
+    if (c.available === false) { _setCtxOver(false); ctxNa("session not found"); return; }
+    _setCtxOver(!!c.over_threshold);
     const d = c.display || {};
     const state = d.state || "na";
     // JAG-415: the Context inspector section was removed (the % now lives only in
@@ -234,8 +250,8 @@ async function loadCtx() {
     // JAG-359: the topbar ctx indicator is a small ring + % (red from 70% up); the
     // full "used / budget · %" string moves to the tooltip instead of the label.
     const pct = (d.pct != null ? d.pct : 0);
-    _ctxPct = pct;
-    _ctxDisplay = d;   // 2026-11-20: the click-popover reads these same numbers
+    _setCtxPct(pct);
+    _setCtxDisplay(d);   // 2026-11-20: the click-popover reads these same numbers
     // 2026-12-05 (operator: "gli indicatori di context non si aggiornano nella webui,
     // devo fare reload"): this used to repaint ONLY the composer ring. The rail's
     // active row keeps whatever snapshot `loadSessions()` gave it, and that runs on a
@@ -648,3 +664,10 @@ if ($("costRefresh")) $("costRefresh").onclick = async () => {
         (r && r.ok) ? "ok" : "warn");
   loadCosts();
 };
+
+// M3: module exports
+export { splitThinkTail, ctxNa, loadRole, loadRulesPanel, _rulesRefRow, _rulesRow, markRuleDirty, saveRuleSource, loadCtx, _ctxItems, _ctxCat, _ctxTokens, _ctxMeta, _ctxBreakdown, _ctxMemUse, _ctxHost, _pendingCtxItems, _renderPendingCtxItems, loadCtxItems, _fmtTok, CTX_COLS, CTX_ABBR, _shortLabel, _ctxDonut, renderCtxItems, _cost, _costOpen, _usd, _shortModel, _hhmmss, _isum, _base, _costCallsHtml, _costRunHtml, renderCosts, loadCosts, resetCosts, ctxPreview, costLive, _setCtxHost};
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setCtxHost(v) { _ctxHost = v; return v; }

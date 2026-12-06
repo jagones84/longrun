@@ -2,6 +2,30 @@
    its live EventSource and `runningSessions` marks the busy ones, so switching
    to another session never aborts a turn nor paints its output into the wrong
    log — every session runs independently in parallel. */
+
+// M3: cross-module imports
+import { $, feedSince, sessionId, setFeedSince} from './01-core.js';
+import { _shortTok, applyThreadTitles, loadThreadTitles, nameThreads } from './02-chat-todos.js';
+import { authQS, who } from './03-pwa.js';
+import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _turnEnd, endStream } from './04-toolcards.js';
+import { _applyFinalReply, _attachmentPending, _q, _resetChatTree, _userBubblePresent, flushQueue } from './05-transcript.js';
+import { toast } from './06-composer.js';
+import { _bindRenderStream, _splitAttBlock, api, send } from './08-slash-send.js';
+import { _agentNum, _agents, _sidebarOrder, loadAgents, loadSessions, openSessMenu, selectSession } from './09-sessions.js';
+import { loadHistory, reloadChat } from './10-session-actions.js';
+import { _isum, loadCtx, loadRulesPanel } from './11-context-costs.js';
+import { loadSettingsForms } from './12-settings.js';
+import { applyGraphEvent, graph, loadDocBar, loadGoal, loadGraph, loadPlan, renderGraph, replanGraph } from './13-plan-goal.js';
+import { _sessList, _sessModel, _sessTitle, approvalCard, improveCard, loadApprovals, loadHome, loadImprovement } from './14-models-approvals.js';
+import { confirmDelete, loadBestofn, loadDifficulty, loadGoalVerify, loadMcpClients, loadRules, loadRuntime, loadSkills, loadVerifier, renderTools } from './16-tools-panels.js';
+import { _winRestore, scheduleDiagnosticsRefresh, settingsSyncFromBackend, subagentsSyncFromBackend } from './17-settings-window.js';
+import { _applyCodebaseEvent, _loadBgJobs, focusInsp } from './18-inspector.js';
+import { esc, loadIndexCfg } from './19-knowledge-docs.js';
+import { _artIfOpen, loadEdits, refreshEdits } from './20-git.js';
+import { linkifyAll } from './21-diff-markdown.js';
+import { loadMemories } from './22-terminal-memory.js';
+import { _settleHandles, revealActiveSession } from './23-layout-boot.js';
+
 let turnSSE = {};                // sessionId -> EventSource of a running chat turn
 let _streamedDone = {};          // JAG-500: sessionId -> true once THIS tab streamed its turn to the end
 let runningSessions = {};        // sessionId -> true while its chat turn streams
@@ -948,7 +972,7 @@ function connectFeed() {
   // reconnect continues from the last frame actually seen.
   _TURN_FEED_KINDS.forEach(kind => es.addEventListener(kind, e => {
     const n = Number(e.lastEventId);
-    if (n > feedSince) feedSince = n;
+    if (n > feedSince) setFeedSince(n);
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     _dispatchTurnEvent(kind, d, e.lastEventId);
   }));
@@ -996,7 +1020,7 @@ function connectFeed() {
     let arr = []; try { arr = JSON.parse(e.data) || []; } catch (_) {}
     // v0.8.2: iterate instead of Math.max(...arr) — the spread overflows the
     // stack when the feed backlog is large ("Maximum call stack size exceeded").
-    arr.forEach(x => { if (x && typeof x.id === "number" && x.id > feedSince) feedSince = x.id; });
+    arr.forEach(x => { if (x && typeof x.id === "number" && x.id > feedSince) setFeedSince(x.id); });
     arr.slice(-15).forEach(x => push(`${x.kind}`));
     // JAG-465: APPLY the events we missed while disconnected, then re-sync from the
     // durable stores so a missed (or out-of-window) update is repaired without F5.
@@ -1241,3 +1265,9 @@ function openTab(name) {
 }
 function closeAside() { _closeDrawers(); _setTabbarActive("chat"); }
 
+// M3: module exports
+export { turnSSE, _streamedDone, runningSessions, _runningEpoch, _runningSeen, namingSessions, _namingEpoch, _namingSeen, setNaming, _namingBtn, UNREAD_KEY, _loadUnread, _saveUnread, doneSessions, setRunning, reconcileRunning, _cbSince, _cbTimer, _ctxOver, _cbPaint, _statusBarShow, compactBarShow, compactBarClear, composerBusy, composerDraft, sendOrStop, refreshSendBtn, markDone, clearDone, updateDoneTitle, showDoneToast, _runsData, renderRuns, _runsRow, _renderRunsBody, _placeRunsPanel, openRunsPanel, closeRunsPanel, toggleRunsPanel, _wireRunsPanel, _lastFrame, _resumeIdFor, attachTurn, _resumeTurnFromFeed, attachIfRunning, reconcileTurn, settleLostStream, reconcileAllTurns, stopRun, _feedN, _turnChannels, _pendingTurnChannels, _turnChannel, _adoptTurnChannel, _dispatchTurnEvent, _TURN_FEED_KINDS, _rebuildOnFeedDone, _FEED_REFRESH, _feedReplay, _resyncDurable, loadRunning, _feedWatch, _buildWatchStarted, _orbitFeedSubscribers, _orbitFeedConnected, _isOrbitFrame, _orbitFeedBroadcast, _bridgeOrbitFeed, _startBuildWatch, connectFeed, _ctxT, loadCtxSoon, _MOBILE_TABS, _setTabbarActive, _closeDrawers, openTab, closeAside, _setCtxOver};
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setCtxOver(v) { _ctxOver = v; return v; }

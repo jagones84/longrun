@@ -1,4 +1,16 @@
 /* JAG-275: approve from the diff modal = keep the file, clear the pending entry. */
+
+// M3: cross-module imports
+import { $, curAns, sessionId } from './01-core.js';
+import { _alignElTop, cursorEl } from './02-chat-todos.js';
+import { scroll, who } from './03-pwa.js';
+import { _resolveCitations, endStream, ensureAnswer } from './04-toolcards.js';
+import { _rawUrl, api } from './08-slash-send.js';
+import { confirmDelete } from './16-tools-panels.js';
+import { openPanel } from './18-inspector.js';
+import { _openFile, esc, openFile, _setOpenFile} from './19-knowledge-docs.js';
+import { _diffPath, _editsBase, _short, loadEdits, _setDiffPath, _setEditsBase} from './20-git.js';
+
 async function approveDiff() {
   const p = _diffPath; if (!p) return;
   $("diffBackdrop").hidden = true; $("diffView").hidden = true;
@@ -13,11 +25,11 @@ async function undoDiff() {
   }
   const r = await api("POST", "/api/edits/undo", { session: sessionId || "", path: p });
   if (r && r.error) return;
-  _diffPath = null; _editsBase = null;
+  _setDiffPath(null); _setEditsBase(null);
   await loadEdits();
   const rem = (r.restored || []).find(x => x.path === p);
   if (_openFile && _openFile.path === p) {
-    if (rem && rem.action === "removed") { _openFile = null; if (window.SparkEditor) window.SparkEditor.closePath(p); }
+    if (rem && rem.action === "removed") { _setOpenFile(null); if (window.SparkEditor) window.SparkEditor.closePath(p); }
     else if (window.SparkEditor) window.SparkEditor.refresh(p);
   }
 }
@@ -31,7 +43,7 @@ async function approveEdits(path) {
   if (path) body.path = path;
   const r = await api("POST", "/api/edits/approve", body);
   if (r && r.error) { if ($("editsStat")) $("editsStat").textContent = r.error; return false; }
-  _editsBase = null;
+  _setEditsBase(null);
   await loadEdits();
   return true;
 }
@@ -45,7 +57,7 @@ async function rejectEdits(path) {
   if (path) body.path = path;
   const r = await api("POST", "/api/edits/undo", body);
   if (r && r.error) { if ($("editsStat")) $("editsStat").textContent = r.error; return false; }
-  _editsBase = null;
+  _setEditsBase(null);
   await loadEdits();
   if (_openFile && (!path || _openFile.path === path) && window.SparkEditor) window.SparkEditor.refresh(_openFile.path);
   return true;
@@ -525,3 +537,11 @@ function toggleChatSearch() {
   _chatSearchApply(true);
   input.focus(); input.select();
 }
+
+// M3: module exports
+export { approveDiff, undoDiff, approveEdits, rejectEdits, undoEdits, READABLE_EXT, READABLE_BARE_EXT, READABLE_RE, READABLE_END_RE, URL_RE, _readable, _isImage, _previewAll, PREVIEW_MARK_G, PREVIEW_MARK, _previewRequested, _carryPreviewRequest, _promoteLinkedImages, _inlineImages, _markdownFilePath, openInEditor, showImage, closeImage, mdToHtml, decorateHtmlPreviews, renderAnswerBubble, _mdRaf, _mdAt, _MD_MIN_MS, _mdRender, appendAnswer, linkifyNodes, linkifyFiles, linkifyAll, CHAT_SEARCH_STORAGE_KEY, _chatSearchHits, _chatSearchIndex, _chatSearchRefreshTimer, _chatSearchPatterns, _chatSearchGlobMatches, _chatSearchWordMatches, _chatSearchWordRanges, _chatSearchClearMarks, _chatSearchSetCount, _chatSearchActivate, _chatSearchMove, _chatSearchApply, _chatSearchScheduleRefresh, closeChatSearch, toggleChatSearch, _setMdRaf, _setPreviewAll};
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setMdRaf(v) { _mdRaf = v; return v; }
+function _setPreviewAll(v) { _previewAll = v; return v; }

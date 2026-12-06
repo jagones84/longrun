@@ -109,7 +109,7 @@ check("provider form draft survives the token-save page reload",
       and "sessionStorage.setItem" in UI
       and "function _restoreProviderDraft()" in UI
       and "sessionStorage.removeItem" in save_provider_ui
-      and "_restoreProviderDraft();" in UI)
+      and 'document.addEventListener("DOMContentLoaded", _restoreProviderDraft);' in UI)
 restore_start = UI.index("function _restoreProviderDraft()")
 restore_end = UI.index("/* ---- keys", restore_start)
 restore_provider_ui = UI[restore_start:restore_end]

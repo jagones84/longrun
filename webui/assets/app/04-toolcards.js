@@ -2,6 +2,21 @@
    names the dispatcher hands the UI (`web.search`, not `web`), plus the legacy
    namespace spellings so an old card still renders. An unknown tool falls back
    to its raw name and a dot, so a new Matrix tool never breaks the row. */
+
+// M3: cross-module imports
+import { $, curAns, curThink, sessionId, setCurThink, setCurAns} from './01-core.js';
+import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope} from './02-chat-todos.js';
+import { scroll, updateJump, who } from './03-pwa.js';
+import { _turnDurLabel, flushThink } from './05-transcript.js';
+import { api, send } from './08-slash-send.js';
+import { loadHistory } from './10-session-actions.js';
+import { graph } from './13-plan-goal.js';
+import { refreshSendBtn } from './15-feed.js';
+import { esc } from './19-knowledge-docs.js';
+import { _toolFilePath, showDiff } from './20-git.js';
+import { _mdRaf, _readable, appendAnswer, openInEditor, renderAnswerBubble, _setMdRaf} from './21-diff-markdown.js';
+import { _growInp, _renderCmdChips } from './23-layout-boot.js';
+
 const TOOL_SVG = {
   read: '<svg viewBox="0 0 20 20"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75"/></svg>',
   edit: '<svg viewBox="0 0 20 20"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75M9 14.5l4.5-4.5 1.75 1.75-4.5 4.5L8.5 17z"/></svg>',
@@ -625,7 +640,7 @@ function toolCard(tool, args, opts) {
   if (opts.container) {
     opts.container.appendChild(d);
   } else {
-    _nowLast = "→ " + name;
+    _setNowLast("→ " + name);
     _logAppend(d);
     _updateNowBar();
   }
@@ -637,7 +652,7 @@ function toolCard(tool, args, opts) {
   // the subagent's own block; it must never close the parent's live reasoning.
   if (!opts.child) {
     if (curThink) { const _t = curThink.querySelector("details"); if (_t) { _t.open = false; _t.classList.remove("live"); } }
-    curThink = null;
+    setCurThink(null);
   }
   // A subagent card is the ANCHOR of the child's nested transcript. The id is on
   // the call args (the backend creates it before emitting the call), so the card
@@ -808,7 +823,7 @@ function ensureThink() {
     // looked random. Anchor it before the answer when one already exists.
     if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);
     else _logAppend(d);
-    curThink = d; scroll();
+    setCurThink(d); scroll();
   }
   return curThink.querySelector(".t");
 }
@@ -816,8 +831,8 @@ function ensureAnswer() {
   if (!curAns) {
     const d = who("ai", "");
     if (curThink) { const _t = curThink.querySelector("details"); _t.open = false; _t.classList.remove("live"); }
-    curAns = d; curThink = null;
-    cursorEl = document.createElement("span"); cursorEl.className = "cursor";
+    setCurAns(d); setCurThink(null);
+    setCursorEl(document.createElement("span")); cursorEl.className = "cursor";
     d.querySelector(".bubble").appendChild(cursorEl);
   }
   return curAns.querySelector(".bubble");
@@ -830,16 +845,16 @@ function endStream() {
   // up on the next rebuild.
   if (_mdRaf) {
     try { clearTimeout(_mdRaf); cancelAnimationFrame(_mdRaf); } catch (e) {}
-    _mdRaf = null;
+    _setMdRaf(null);
   }
   if (curAns) {
     const _b = curAns.querySelector(".bubble");
     if (_b && _b.dataset.raw != null) renderAnswerBubble(_b);
   }
-  if (cursorEl) { cursorEl.remove(); cursorEl = null; }
+  if (cursorEl) { cursorEl.remove(); setCursorEl(null); }
   _tidyThink();
-  curAns = curThink = null;
-  _activeScope = null;
+  setCurAns(setCurThink(null));
+  _setActiveScope(null);
 }
 /* JAG-166: the todo graph rendered IN the chat as a collapsible tree. Each node
  * is a <details>; while it is 'doing' it becomes the active scope, so thoughts,
@@ -1050,3 +1065,21 @@ document.addEventListener("toggle", e => {
 let _historyReplaySession = null;
 let _historySeq = 0;   // JAG-485: generation of the newest loadHistory() run
 let _historyGraphPending = new Map();
+
+// M3: module exports
+export { TOOL_SVG, _baseName, _hostOf, _argsObj, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer};
+
+// M3: globals for inline handlers / classic assets
+window._hostOf = _hostOf;
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setCiteIndex(v) { _citeIndex = v; return v; }
+function _setHistoryReplaySession(v) { _historyReplaySession = v; return v; }
+function _bumpHistorySeq() { return ++_historySeq; }
+function _setTurnCards(v) { _turnCards = v; return v; }
+function _setTurnCounts(v) { _turnCounts = v; return v; }
+function _setTurnElapsed(v) { _turnElapsed = v; return v; }
+function _setTurnHeadEl(v) { _turnHeadEl = v; return v; }
+function _setTurnT0(v) { _turnT0 = v; return v; }
+function _setTurnTimer(v) { _turnTimer = v; return v; }

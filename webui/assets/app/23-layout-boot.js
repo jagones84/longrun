@@ -3,6 +3,31 @@
    removed; the generic "Settings ▸ MCP" item is the single MCP entry point.
    2026-11-01: no glyph on the session rows — the palette is a TEXT list, and a lone
    folder emoji on some rows (and none on the others) was the "horrible icon". */
+
+// M3: cross-module imports
+import { $, TOKEN, iconHTML, sessionId, uiIcon, setTOKEN} from './01-core.js';
+import { _activeNodeId, _updateTreeTools } from './02-chat-todos.js';
+import { _nearBottom, _stick, ensureToken, scroll, setupPWA, updateJump, _setStick} from './03-pwa.js';
+import { _draftFlush, _draftRestore, _draftSaveSoon, _historyReplaySession, _saveChatScrollState } from './04-toolcards.js';
+import { _syncAttachmentBusyUI } from './05-transcript.js';
+import { _slashPluginOnly, _slashPluginsOnly, _slashSkillsOnly, attachFiles, copyText, toast, _setSlashSkillsOnly, _setSlashPluginsOnly, _setSlashPluginOnly} from './06-composer.js';
+import { micToggle, voiceUpgrade } from './07-voice.js';
+import { SLASH_BY_ID, _slashEntry, api, loadSlashCatalog, send } from './08-slash-send.js';
+import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive} from './09-sessions.js';
+import { closeDirPicker, closeNewSess, createNewSession, loadHistory, newSession, reloadChat, rewindToTodo } from './10-session-actions.js';
+import { loadCosts, loadCtx, loadRole } from './11-context-costs.js';
+import { _syncConfigFileSaveState } from './12-settings.js';
+import { _focusPlanNode, _lastPlanNode, graph, loadDocBar, loadGoal, loadGraph, loadPlan, planNodes, showConstellation } from './13-plan-goal.js';
+import { _sessPath, _sessTitle, loadApprovals, loadCompactionRef, loadImprovement, loadModels, loadStatus } from './14-models-approvals.js';
+import { _closeDrawers, _setTabbarActive, _wireRunsPanel, attachIfRunning, composerBusy, connectFeed, loadRunning, reconcileRunning, refreshSendBtn, stopRun } from './15-feed.js';
+import { _paintSlashHi, _placeSlashMenu, _restoreProviderDraft, _skillsCache, _slashHi, _slashItems, closeMcpJson, loadRules, loadSkills, openSkillInEditor, skillsAutocomplete, _setSlashHi} from './16-tools-panels.js';
+import { closeSettings, dragify, loadDiagnostics, mountStaticSparkles, settingsWin, toggleSettings } from './17-settings-window.js';
+import { _setAllInspector, cbStatus } from './18-inspector.js';
+import { _pv, esc, loadArtifacts, loadIndexCfg } from './19-knowledge-docs.js';
+import { _wireObjectContextMenu, gitExpand, loadEdits } from './20-git.js';
+import { _chatSearchApply, _chatSearchMove, closeChatSearch, closeImage, toggleChatSearch } from './21-diff-markdown.js';
+import { _palDyn, _palHi, _palList, paletteItems, _setPalDyn, _setPalList, _setPalHi} from './22-terminal-memory.js';
+
 async function loadPaletteDynamic() {
   const dyn = [];
   try {
@@ -12,12 +37,12 @@ async function loadPaletteDynamic() {
       run: () => selectSession(s),
     }));
   } catch (e) { /* best effort */ }
-  _palDyn = dyn;
+  _setPalDyn(dyn);
 }
 function renderPalette(q) {
   const query = (q || "").toLowerCase();
-  _palList = paletteItems().concat(_palDyn).filter(i => i.label.toLowerCase().includes(query));
-  if (_palHi >= _palList.length) _palHi = Math.max(0, _palList.length - 1);
+  _setPalList(paletteItems().concat(_palDyn).filter(i => i.label.toLowerCase().includes(query)));
+  if (_palHi >= _palList.length) _setPalHi(Math.max(0, _palList.length - 1));
   const ul = $("palette-results");
   ul.innerHTML = _palList.map((i, n) => '<li class="pal-item' + (n === _palHi ? " hl" : "") + '" data-i="' + n + '" style="padding:8px 10px;border-radius:8px">' + esc(i.label) + '</li>').join("");
   ul.querySelectorAll(".pal-item").forEach((li, n) => { li.onclick = () => { closePalette(); _palList[n].run(); }; });
@@ -29,12 +54,12 @@ function paintPalHi() {
   const el = els[_palHi]; if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
 }
 function paletteKey(e) {
-  if (e.key === "ArrowDown") { e.preventDefault(); _palHi = Math.min(_palHi + 1, _palList.length - 1); paintPalHi(); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); _palHi = Math.max(_palHi - 1, 0); paintPalHi(); }
+  if (e.key === "ArrowDown") { e.preventDefault(); _setPalHi(Math.min(_palHi + 1, _palList.length - 1)); paintPalHi(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); _setPalHi(Math.max(_palHi - 1, 0)); paintPalHi(); }
   else if (e.key === "Enter") { if (_palList[_palHi]) { e.preventDefault(); closePalette(); _palList[_palHi].run(); } }
 }
 function openPalette() {
-  $("palette").hidden = false; $("palette-input").value = ""; _palHi = 0;
+  $("palette").hidden = false; $("palette-input").value = ""; _setPalHi(0);
   renderPalette(""); $("palette-input").focus();
   loadPaletteDynamic().then(() => renderPalette($("palette-input").value));
 }
@@ -50,7 +75,7 @@ async function copyToken() {
 function saveToken() {
   const v = $("token-input").value.trim();
   if (v) { localStorage.setItem("sf_token", v); } else { localStorage.removeItem("sf_token"); }
-  TOKEN = v || null;
+  setTOKEN(v || null);
   location.reload();
 }
 
@@ -860,7 +885,7 @@ function revealActiveSession() {
     else document.body.classList.remove("collapsed-left");
     _settleHandles();
   }
-  _forceExpandActive = true;                              // (b) expand its group(s) + re-render
+  _setForceExpandActive(true);                              // (b) expand its group(s) + re-render
   const sec = $("session-search"); if (sec && sec.value) sec.value = "";   // don't hide it behind a filter
   // v631: a cleared filter must not leave an empty search row open over the list.
   if (sec && sec.value === "") {
@@ -953,15 +978,15 @@ if (window.ResizeObserver) {
 }
 _restorePanes();
 _settleHandles();
-$("palette-input").addEventListener("input", e => { _palHi = 0; renderPalette(e.target.value); });
+$("palette-input").addEventListener("input", e => { _setPalHi(0); renderPalette(e.target.value); });
 $("palette-input").addEventListener("keydown", paletteKey);
 $("palette").addEventListener("click", e => { if (e.target.id === "palette") closePalette(); });
 $("mcpJsonWin").addEventListener("click", e => { if (e.target.id === "mcpJsonWin") closeMcpJson(); });
 $("session-search").addEventListener("input", loadSessions);
 { const _cfgText = $("cfgFileText"); if (_cfgText) _cfgText.addEventListener("input", _syncConfigFileSaveState); }
-_wireRunsPanel();   // JAG-479: the running/unread popover reads real state and follows it
-_wireSessMenuClose();   // 2026-11-16: one listener closes the session ⋮ menu (reopens cleanly)
-_wireObjectContextMenu();   // 2026-11-16: right-click means something on every object
+document.addEventListener("DOMContentLoaded", _wireRunsPanel);   // M3: deferred (was a top-level call) — JAG-479: the running/unread popover reads real state and follows it
+document.addEventListener("DOMContentLoaded", _wireSessMenuClose);   // M3: deferred (was a top-level call) — 2026-11-16: one listener closes the session ⋮ menu (reopens cleanly)
+document.addEventListener("DOMContentLoaded", _wireObjectContextMenu);   // M3: deferred (was a top-level call) — 2026-11-16: right-click means something on every object
 { const _chc = $("chatHeadCopy"); if (_chc) _chc.onclick = _copySessionName; }   // JAG-480
 /* ROUND 174 (operator): the NAME itself copies the session (name + id) and the id appears
    under it on hover/focus; the ⧉ button stays for touch and keyboard. Enter/Space work. */
@@ -1190,7 +1215,7 @@ $("inp").addEventListener("blur", () => { _draftSaveSoon(sessionId); _draftFlush
 /* JAG-116/JAG-458: track the bottom pin and save each session's reading position. */
 $("log").addEventListener("scroll", () => {
   const log = $("log");
-  _stick = _nearBottom(); updateJump();
+  _setStick(_nearBottom()); updateJump();
   if (_historyReplaySession !== sessionId) _saveChatScrollState(sessionId, log.scrollTop);
 });
 /* v880 (operator): "the arrow does not appear always, only if moving the wheel".
@@ -1230,13 +1255,13 @@ if (window.ResizeObserver) {
   } catch (e) {}
 }
 window.addEventListener("resize", () => _placeSlashMenu());
-$("jumpBtn").onclick = () => { _stick = true; const l = $("log"); l.scrollTop = l.scrollHeight; updateJump(); };
+$("jumpBtn").onclick = () => { _setStick(true); const l = $("log"); l.scrollTop = l.scrollHeight; updateJump(); };
 ["nsTitle", "nsWs"].forEach(id => { const el = $(id); if (el) el.addEventListener("keydown", e => { if (e.key === "Enter") createNewSession(); }); });
 $("inp").addEventListener("keydown", e => {
   const menu = $("slashMenu");
   if (menu && !menu.hidden && _slashItems.length) {
-    if (e.key === "ArrowDown") { e.preventDefault(); _slashHi = Math.min(_slashHi + 1, _slashItems.length - 1); _paintSlashHi(); return; }
-    if (e.key === "ArrowUp") { e.preventDefault(); _slashHi = Math.max(_slashHi - 1, 0); _paintSlashHi(); return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); _setSlashHi(Math.min(_slashHi + 1, _slashItems.length - 1)); _paintSlashHi(); return; }
+    if (e.key === "ArrowUp") { e.preventDefault(); _setSlashHi(Math.max(_slashHi - 1, 0)); _paintSlashHi(); return; }
     // SL-4: Tab COMPLETES the highlighted row into the composer without running it
     // (the shell convention; Claude Code expands its candidate list on Tab) — Enter
     // is still the one that runs/picks.
@@ -1248,7 +1273,7 @@ $("inp").addEventListener("keydown", e => {
   }
   if (e.key === "Escape" && menu) {
     menu.hidden = true;
-    _slashSkillsOnly = false; _slashPluginsOnly = false; _slashPluginOnly = null;
+    _setSlashSkillsOnly(false); _setSlashPluginsOnly(false); _setSlashPluginOnly(null);
   }
 });
 /* JAG-415: the composer textarea auto-grows with its content up to 160px, then
@@ -1327,7 +1352,7 @@ function _sessTeamOptions() {
     ? FilterSort.teamOptions(Object.values(_teamsById))
     : [{ id: "ALL", label: "ALL teams" }, { id: "__none__", label: "No team" }];
 }
-(function bindSessionFilter() {
+function bindSessionFilter() {
   const btn = $("hideEmptyBtn"), cb = $("hide-empty");
   if (!btn || !cb || !window.FilterSort) return;
   _sessFs = FilterSort.mount({
@@ -1338,9 +1363,11 @@ function _sessTeamOptions() {
     onChange: (st) => { cb.checked = !!st.hideEmpty; loadSessions(); _dpPushFilter(); }
   });
   cb.checked = !!FilterSort.get("sessions").hideEmpty;
-})();
+}
+// M3: deferred (was an IIFE) — reads 09-sessions lets (_teamsById…) still in TDZ while this module evaluates.
+document.addEventListener("DOMContentLoaded", bindSessionFilter);
 
-ensureToken().then(() => {
+document.addEventListener("DOMContentLoaded", () => { ensureToken().then(() => {
   setupPWA();   // JAG-390: inject the manifest (with the token) + register the SW
   // G-1: the initializers run as INDEPENDENT steps. This used to be one long
   // statement, so a single throw (seen intermittently on the DGX, ~1 run in 4)
@@ -1459,7 +1486,7 @@ document.addEventListener("visibilitychange", function () {
 });
 
   attachIfRunning(sessionId);   // JAG-181: a refresh must not lose a running turn
-});
+}); });   // M3: deferred (was a top-level call)
 setInterval(loadStatus, 5000);
 setInterval(loadApprovals, 4000);
 setInterval(loadRunning, 5000);   // JAG-536: the live running list, while it is visible
@@ -1506,5 +1533,17 @@ function _bindInlineActions() {
   });
 }
 _bindInlineActions();
-_restoreProviderDraft();
+document.addEventListener("DOMContentLoaded", _restoreProviderDraft);   // M3: deferred (was a top-level call)
 _bindSessBadgeReveal();   // JAG-428: clicking the collapsed-panel session badge reveals it
+
+// M3: module exports
+export { loadPaletteDynamic, renderPalette, paintPalHi, paletteKey, openPalette, closePalette, revealToken, copyToken, saveToken, _tabTop, TAB_IDS, _setTabs, _dockControlSettle, _ctlShellUrl, _ctlShellSeen, _ctlShellWatch, _DP_PANELS, _DP, _deckPanelUrl, _dpZoom, _dpGeoGet, _dpGeoSave, _dpAnchor, _dpRailState, _dpPaint, _dpScopeLabel, _dpTaskNode, _dpPostReady, _dpFilterState, _dpPushFilter, _dpSend, _dpPostTeam, _dpPostAgent, _dpPostAgentsAction, _openDeckPanel, _ensureDeckPanel, _closeDeckPanel, showControl, showArtifacts, showMarket, openMarketKind, showSessions, goControlDetached, goControl, goSession, goArtifacts, goMarket, CHAT_MIN_W, _panelRoom, _dockRoomW, _toolsRoomW, _dockMaxW, _fitPanels, _isDrawer, _drawerVar, positionDrawerResizers, bindResizer, _vw, _overlayLeft, _overlayRight, _toggleMobileDrawer, _persistPanes, _restorePanes, toggleLeftPanel, toggleRightPanel, _panelShown, _activeTitle, updateSessBadge, renderChatHead, _copySessionName, _copySessionPath, revealActiveSession, _centerActiveRow, _bindSessBadgeReveal, _pageScale, _paintPaneState, _settleHandles, _railGroupsOpen, _paintRailToggle, _anyInspOpen, _paintInspToggle, _qmode, _qmodePaint, _qmodeToggle, _zoom, applyZoom, zoomBy, _renderCmdChips, _jumpRaf, _scheduleJump, _growField, _growInp, _growPlan, _growGoalEdit, _sessFs, _sessTeamOptions, _bindInlineActions, _setActiveTitle};
+
+// M3: globals for inline handlers / classic assets
+window._pageScale = _pageScale;
+window._settleHandles = _settleHandles;
+window._vw = _vw;
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setActiveTitle(v) { _activeTitle = v; return v; }

@@ -1,4 +1,21 @@
 /* JAG-150: movable settings window (non-blocking). */
+
+// M3: cross-module imports
+import { $, TOKEN, sessionId } from './01-core.js';
+import { firstRunSetup, who } from './03-pwa.js';
+import { toast } from './06-composer.js';
+import { voiceHelp } from './07-voice.js';
+import { _applyUserCommands, api, send } from './08-slash-send.js';
+import { loadSessions } from './09-sessions.js';
+import { loadRulesPanel } from './11-context-costs.js';
+import { _lastCfgSaveAt, gateEnroll, loadConfigFiles, loadSettingsForms } from './12-settings.js';
+import { _compactRef, _modelsCache, currentModel, loadHarnessCycle, loadImprovement, _setCompactRef} from './14-models-approvals.js';
+import { confirmDelete, initLlmTestBtns, json_pre, loadBestofn, loadBudget, loadDifficulty, loadGoalVerify, loadHooksLive, loadKeys, loadMcpClients, loadProviders, loadReasoning, loadRules, loadRuntime, loadSelfevolve, loadSkills, loadTurnVerify, loadVerifier, renderMcpCatalog, renderPermissions, renderSelf, renderTools, uiConfirm } from './16-tools-panels.js';
+import { emCosts, emRefresh, esc, kbLoadNotebooks, kbLoadSessions, kbLoadSources, kbResearchMode, kbStatus, loadRerankModel, researchModelLs } from './19-knowledge-docs.js';
+import { _attr } from './20-git.js';
+import { loadMemories } from './22-terminal-memory.js';
+import { _dpGeoSave, _dpZoom, _growField, _zoom, showMarket } from './23-layout-boot.js';
+
 /* JAG-505: keep the operator's Settings order; Hooks is a dedicated panel directly
    before Harness, and the Knowledge panel remains near the end. */
 const SETTINGS_CATS = [
@@ -958,7 +975,7 @@ async function loadRouting() {
     }
     const cur = ((d.config || {}).roles || {}).summarizer || {};
     const curRef = cur.model || "";
-    _compactRef = curRef;
+    _setCompactRef(curRef);
     const groups = {};
     models.forEach(m => { (groups[m.provider] = groups[m.provider] || { name: m.pname, items: [] }).items.push(m); });
     const rosterOptions = Object.keys(groups).map(pid => {
@@ -1016,7 +1033,7 @@ async function saveCompactionModel() {
   const m = $("compactionModel").value;
   if (!m) { const el0 = $("compactionResult"); if (el0) el0.textContent = "no model selected"; return; }
   const r = await api("POST", "/api/routing", { roles: { summarizer: { model: m } } });
-  _compactRef = m;
+  _setCompactRef(m);
   const el = $("compactionResult");
   if (el) el.textContent = r.error ? ("error: " + r.error)
     : (m === "@chat" ? "saved: compaction follows the chat model"
@@ -1674,3 +1691,6 @@ function moveSettingsCats() {
   document.querySelectorAll("#inspector .sw-cat").forEach(el => main.appendChild(el));
 }
 moveSettingsCats();
+
+// M3: module exports
+export { SETTINGS_CATS, THEMES, renderThemeGrid, applyTheme, applyBold, _diagLoadSeq, _diagRefreshTimer, scheduleDiagnosticsRefresh, renderDiagnostics, loadDiagnostics, HEALTH_TONE, _healthDot, runHealthChecks, loadHealth, renderHealth, _whCache, _whArgs, loadWebhooks, webhookEdit, saveWebhook, _showWebhookSecret, copyWebhookSecret, webhookToggle, webhookRotate, webhookDelete, webhookDeliveries, settingsWin, _paintKbSessionBtn, panelLabel, gotoSubagents, gotoOrchestrate, settingsCategory, buildSettingsWin, _applySettingsGeom, loadCommandsPanel, saveCommand, deleteCommand, loadChannelsPanel, tgSetup, tgPair, tgPost, loadConnectorsPanel, installConnector, testConnector, openSettings, closeSettings, toggleSettings, _clampBox, dragify, _winRestore, resizify, loadRouting, saveCompactionModel, saveArchitectModel, _genSurfaces, loadGenSurfaces, genSurface, _automateAllowed, _generateAllowed, _genState, _genApply, runGenerate, SPARK_SVG, genBar, mountSparkle, makeAutomateWidget, SETTINGS_GEN, mountStaticSparkles, loadBlackboard, bbPost, bbDeleteEntry, bbClearAll, runSwarm, loadSubagents, _subRoles, _subFallbacks, subDraftAgent, subRoleBrief, subRenderRoles, subAddRole, _subSaveTimer, subSaveSoon, _setSyncTimer, settingsSyncFromBackend, subagentsSyncFromBackend, saveSubagents, moveSettingsCats };

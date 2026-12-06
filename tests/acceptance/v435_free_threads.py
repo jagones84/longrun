@@ -105,7 +105,7 @@ check("2c a user turn opens a NEW free thread (unless inside a task group)",
 check("2d starting a task step closes the free group",
       HTML.count("_freeClose();") >= 3, "count=%d" % HTML.count("_freeClose();"))
 check("2e reset clears the free groups",
-      "_freeGroup = null; _freeN = 0;" in _fn(HTML, "function _resetChatTree("), "")
+      "_setFreeGroup(null); _setFreeN(0);" in _fn(HTML, "function _resetChatTree("), "")
 
 # --- the ⊞/⊟ controls also drive free groups --------------------------------
 ag = _fn(HTML, "function _allGroups(")

@@ -3,6 +3,25 @@
  * reload"). The mobile app already deletes without asking, so only the WebUI
  * needed this. Elements are built with the DOM API so a session title is never
  * injected as HTML. */
+
+// M3: cross-module imports
+import { $, TOKEN, iconHTML, numField, sessionId, uiIcon, setTOKEN} from './01-core.js';
+import { authHeaders, copyBtn, scroll, who } from './03-pwa.js';
+import { _slashPluginOnly, _slashPluginsOnly, _slashSkillsOnly, openSkillMenu, toast, _setSlashPluginOnly, _setSlashPluginsOnly, _setSlashSkillsOnly} from './06-composer.js';
+import { _SLASH_PLUGINS, _echoUiCommand, _slashCmdHits, api, send } from './08-slash-send.js';
+import { loadSessions } from './09-sessions.js';
+import { _base, _isum, loadCtx, loadRulesPanel } from './11-context-costs.js';
+import { gateEnroll } from './12-settings.js';
+import { graph } from './13-plan-goal.js';
+import { _modelShort, decide, loadModels } from './14-models-approvals.js';
+import { refreshSendBtn } from './15-feed.js';
+import { mountSparkle, scheduleDiagnosticsRefresh, settingsCategory } from './17-settings-window.js';
+import { cbStatus, openPanel } from './18-inspector.js';
+import { approvalColor, esc, nextApprovalKind } from './19-knowledge-docs.js';
+import { _attr, _gitForgetSession, _gitOpen, loadEdits, loadGit } from './20-git.js';
+import { openInEditor } from './21-diff-markdown.js';
+import { _pageScale, _renderCmdChips } from './23-layout-boot.js';
+
 let _skipDeleteConfirm = false;
 /* 2026-11-07: EVERY dialog is the app's own. A native `prompt()`/`confirm()` draws the
    browser's box — its own title bar, its own OK/Annulla, none of the theme — and the
@@ -2111,7 +2130,7 @@ async function setKey(name, value, btn) {
       return false;
     }
     if (name === "LONGRUN_TOKEN") {
-      TOKEN = (value || "").trim() || null;
+      setTOKEN((value || "").trim() || null);
       if (TOKEN) localStorage.setItem("sf_token", TOKEN);
       else localStorage.removeItem("sf_token");
     }
@@ -2351,9 +2370,9 @@ function _openPluginMenu(p) {
     inp.value = v.slice(0, tokenStart) + "/" + v.slice(caret);
     try { inp.setSelectionRange(tokenStart + 1, tokenStart + 1); } catch (_) {}
   }
-  _slashPluginOnly = p.id;
-  _slashPluginsOnly = true;
-  _slashSkillsOnly = false;
+  _setSlashPluginOnly(p.id);
+  _setSlashPluginsOnly(true);
+  _setSlashSkillsOnly(false);
   inp.focus();
   skillsAutocomplete();
   _renderCmdChips();
@@ -2376,7 +2395,7 @@ function skillsAutocomplete() {
   const raw = tokenStart < 0 ? "" : upto.slice(tokenStart + 1);
   if (tokenStart < 0 || /[\s]/.test(raw)) {
     box.hidden = true;
-    _slashSkillsOnly = false; _slashPluginsOnly = false; _slashPluginOnly = null;
+    _setSlashSkillsOnly(false); _setSlashPluginsOnly(false); _setSlashPluginOnly(null);
     return;
   }
   // Replacing the TOKEN (not the whole input) keeps the rest of the message.
@@ -2387,7 +2406,7 @@ function skillsAutocomplete() {
     try { inp.setSelectionRange(pos, pos); } catch (_) {}
     box.hidden = true; inp.focus();
     _slashItems = []; _slashHi = 0;
-    _slashSkillsOnly = false; _slashPluginsOnly = false; _slashPluginOnly = null;
+    _setSlashSkillsOnly(false); _setSlashPluginsOnly(false); _setSlashPluginOnly(null);
     // the value changed WITHOUT an input event, so the composer chips would keep
     // showing the token that was just replaced (a stale "/sk" pill).
     _renderCmdChips(); refreshSendBtn();
@@ -2454,7 +2473,7 @@ function skillsAutocomplete() {
       box.hidden = true;
     }
     _placeSlashMenu();
-    _slashSkillsOnly = false; _slashPluginsOnly = false; _slashPluginOnly = null;
+    _setSlashSkillsOnly(false); _setSlashPluginsOnly(false); _setSlashPluginOnly(null);
     return;
   }
   box.innerHTML = "";
@@ -2539,3 +2558,13 @@ function skillsAutocomplete() {
   _placeSlashMenu();
 }
 
+// M3: module exports
+export { _skipDeleteConfirm, _uiDlgBusy, uiDialog, uiAsk, uiConfirm, confirmDelete, json_pre, scheduleApprovalSave, uninstallMatrixTool, _toolsQuery, _toolSearchScore, renderTools, _toolAdvanced, renderPermissions, renderSelf, renderProviders, _mcpRuntime, MCP_CATALOG, renderMcpCatalog, mcpPresetSnippet, mcpOpenSnippet, mcpPrefill, mcpAddPreset, openMcpFile, loadMcpClients, editMcp, removeMcpClient, testMcpClient, reloadMcp, mcpClientsToJson, mcpJsonSpec, openMcpJson, closeMcpJson, copyMcpJson, applyMcpJson, _skillsCache, _skillsLoadedAt, _skillsSyncing, SKILLS_CACHE_TTL_MS, _skillsStale, _skillsDiscovery, _skillSearchScore, _rankSkills, renderSkills, loadSkills, openSkillInEditor, installSkillZip, _provCache, reloadProviders, loadProviders, editProvider, loadHooksLive, loadRuntime, saveRuntime, loadVerifier, saveVerifier, loadBudget, saveBudget, loadBestofn, saveBestofn, loadGoalVerify, saveGoalVerify, loadTurnVerify, saveTurnVerify, loadDifficulty, saveDifficulty, loadSelfevolve, saveSelfevolve, loadReasoning, saveReasoning, saveProvider, _provTestText, _llmTestBtn, _probeVerdict, _modelTestText, initLlmTestBtns, _saveProviderDraft, _restoreProviderDraft, _keyDescriptions, _keyAuthMessage, showNewKey, loadKeys, addCustomKey, setKey, revealKey, copyKeyValue, _rulePathGlobal, openRule, openRulesDir, _rulesProjectRows, loadRules, saveRules, setWorkspace, _afterWorkspaceChange, _slashItems, _slashHi, _paintSlashHi, _placeSlashMenu, _slashPluginHits, _slashPluginById, _openPluginMenu, skillsAutocomplete, _setSlashHi};
+
+// M3: globals for inline handlers / classic assets
+window.addCustomKey = addCustomKey;
+window.uiConfirm = uiConfirm;
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setSlashHi(v) { _slashHi = v; return v; }

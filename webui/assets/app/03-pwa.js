@@ -5,6 +5,21 @@
  * stored token: adopt it only when it authenticates, else fall back to the stored one,
  * and drop both only when the server actually REJECTED them (an unreachable server
  * decides nothing). */
+
+// M3: cross-module imports
+import { $, TOKEN, sessionId, setSessionId, setTOKEN} from './01-core.js';
+import { _activeNodeId, _activeScope, _alignChatNodeTop, _freeAppend, _freeClose, _logAppend, _whoLink, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
+import { _historyReplaySession, _turnStart, ensureAnswer } from './04-toolcards.js';
+import { copyText, toast } from './06-composer.js';
+import { api, send } from './08-slash-send.js';
+import { _forceExpandActive, _setForceExpandActive} from './09-sessions.js';
+import { loadHistory } from './10-session-actions.js';
+import { runningSessions } from './15-feed.js';
+import { uiAsk } from './16-tools-panels.js';
+import { esc } from './19-knowledge-docs.js';
+import { PREVIEW_MARK_G, _carryPreviewRequest, _chatSearchScheduleRefresh, renderAnswerBubble } from './21-diff-markdown.js';
+import { _scheduleJump } from './23-layout-boot.js';
+
 async function tokenState(t) {
   if (!t) return "none";
   // 2026-11-14: bounded — a phone that opened the installed PWA before its network
@@ -35,24 +50,24 @@ async function ensureToken() {
     // agent session and jumps to the exact task section (same tab). Stash the node;
     // `loadHistory` applies it once the transcript is rebuilt.
     const sq = u.searchParams.get("session");
-    if (sq) { sessionId = sq; localStorage.setItem("sf_session", sessionId); _forceExpandActive = true; }
+    if (sq) { setSessionId(sq); localStorage.setItem("sf_session", sessionId); _setForceExpandActive(true); }
     window._deepNode = u.searchParams.get("node") || null;
   } catch (e) {}
   const stored = localStorage.getItem("sf_token") || TOKEN || "";
   if (qt) {
     const qstate = await tokenState(qt);
     if (qstate === "ok") {
-      TOKEN = qt; localStorage.setItem("sf_token", qt); stripTokenParam(); return TOKEN;
+      setTOKEN(qt); localStorage.setItem("sf_token", qt); stripTokenParam(); return TOKEN;
     }
     const storedState = stored && stored !== qt ? await tokenState(stored) : qstate;
     if (stored && stored !== qt && storedState === "ok") {
-      TOKEN = stored; stripTokenParam(); return TOKEN;
+      setTOKEN(stored); stripTokenParam(); return TOKEN;
     }
     if (qstate === "rejected" && storedState === "rejected") {
-      TOKEN = ""; localStorage.removeItem("sf_token"); stripTokenParam();
+      setTOKEN(""); localStorage.removeItem("sf_token"); stripTokenParam();
     } else {
       if (qstate === "rejected") stripTokenParam();
-      TOKEN = stored && storedState !== "rejected" ? stored : qt;
+      setTOKEN(stored && storedState !== "rejected" ? stored : qt);
       return TOKEN;
     }
   }
@@ -65,12 +80,12 @@ async function ensureToken() {
     // front of Longrun, and a cleared token turns a transient error into a lockout.
     if (await tokenState(TOKEN) !== "rejected") return TOKEN;
     const t = await askServerToken(TOKEN);
-    if (t) { TOKEN = t; localStorage.setItem("sf_token", TOKEN); }
+    if (t) { setTOKEN(t); localStorage.setItem("sf_token", TOKEN); }
     return TOKEN;   // cancelled: keep the saved one; the auth card explains the state
   }
   const ok = await fetch("/api/status", { headers: authHeaders() }).then(r => r.ok).catch(() => false);
   if (ok) { await firstRunSetup(); return TOKEN; }
-  TOKEN = (await askServerToken("")) || "";
+  setTOKEN((await askServerToken("")) || "");
   if (TOKEN) localStorage.setItem("sf_token", TOKEN);
   else localStorage.removeItem("sf_token");
   return TOKEN;
@@ -132,7 +147,7 @@ function _firstRunOpen() {
         });
         const data = await r.json();
         if (!r.ok || !data.ok) throw new Error(data.error || "cannot save token");
-        TOKEN = token;
+        setTOKEN(token);
         localStorage.setItem("sf_token", token);
         localStorage.removeItem("sf_setup_skipped");
         finish();
@@ -396,7 +411,7 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   // next event of the previous step cannot move that section BELOW the operator's
   // own message (which buried it mid-transcript: "my message is not in the chat").
   if (role === "user") {
-    _activeNodeId = null; _activeScope = null;
+    _setActiveNodeId(null); _setActiveScope(null);
     _freeClose(); _freeAppend(d, chapter);
     // 2026-11-16: a new turn header starts at a real request, not at a UI notice
     // (`rawText` is only set by the send path and by the history replay).
@@ -415,3 +430,16 @@ function _retryTurn(raw, display) {
   }
   send(txt, String(display == null ? txt : display));
 }
+
+// M3: module exports
+export { tokenState, stripTokenParam, ensureToken, askServerToken, _firstRunClose, _firstRunSkip, _firstRunOpen, firstRunSetup, authQS, authHeaders, _shellAlive, _shellRecover, setupPWA, _stick, _nearBottom, updateJump, scroll, _jumpLogToBottom, _userMsgs, buildDotRail, _dotRailCur, copyBtn, fallbackCopy, copyRulesPath, _dateSpan, _stampWho, who, _retryTurn, _setStick};
+
+// M3: globals for inline handlers / classic assets
+window.authHeaders = authHeaders;
+window.fallbackCopy = fallbackCopy;
+window.scroll = scroll;
+window.who = who;
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setStick(v) { _stick = v; return v; }

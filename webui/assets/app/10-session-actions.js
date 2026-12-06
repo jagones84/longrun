@@ -1,4 +1,25 @@
 /* JAG-117: creating a session asks which local folder to open it in. */
+
+// M3: cross-module imports
+import { $, TOKEN, curAns, curJob, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId, setCurJob} from './01-core.js';
+import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _freeGroup, _freeKids, _headGroup, _logAppend, _openSection, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setFreeGroup} from './02-chat-todos.js';
+import { _jumpLogToBottom, _nearBottom, _stick, buildDotRail, who, _setStick} from './03-pwa.js';
+import { TOOL_SVG, _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _restoreChatScrollState, _restoreTodoOpenState, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
+import { _attachments, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
+import { toast } from './06-composer.js';
+import { _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
+import { _agentNum, loadSessions } from './09-sessions.js';
+import { _renderPendingCtxItems, loadCosts, loadCtx, loadRole, splitThinkTail } from './11-context-costs.js';
+import { _commandTarget, _docBarForget, _focusPlanNode, graph, loadDocBar, loadGraph, loadPlan, planNodes, setGraph} from './13-plan-goal.js';
+import { _sessList, _sessModel, _sessTitle, modelLabel } from './14-models-approvals.js';
+import { _feedReplay, closeAside } from './15-feed.js';
+import { confirmDelete, loadRules, setWorkspace } from './16-tools-panels.js';
+import { scheduleDiagnosticsRefresh } from './17-settings-window.js';
+import { cbStatus } from './18-inspector.js';
+import { esc } from './19-knowledge-docs.js';
+import { _editsBase, _setEditsBase} from './20-git.js';
+import { _chatSearchApply, linkifyAll } from './21-diff-markdown.js';
+
 async function newSession() {
   $("nsTitle").value = "session " + new Date().toLocaleTimeString();
   $("nsResult").textContent = "";
@@ -130,7 +151,7 @@ async function doRewind(sid, idx) {
   const g = r.graph || {};
   const todoTxt = (g.nodes != null) ? ` · todo list → ${g.nodes} node(s)&nbsp;` : "";
   res.textContent = `done — restored to before #${idx} · ${(ws.restored || []).length} file(s) reverted · ${ev.removed || 0} event(s) dropped${todoTxt}`;
-  if (sid === sessionId) { $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree(); loadHistory(); loadPlan(); }
+  if (sid === sessionId) { $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree(); loadHistory(); loadPlan(); }
   loadSessions();
 }
 /* JAG-431d: rewind to just BEFORE a specific todo node — undo THAT step and every
@@ -148,7 +169,7 @@ async function rewindToTodo(nodeId) {
   try { r = await api("POST", "/api/rewind", { session: sessionId, node: nodeId }); }
   catch (e) { r = { error: String(e) }; }
   if (r.error || r.ok === false) { toast("rewind failed: " + (r.error || "?")); return; }
-  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+  $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
   loadHistory(); loadPlan(); loadSessions();
   const g = r.graph || {};
   toast("rewound to before " + nodeId + " · todo list → " + (g.nodes != null ? g.nodes : "?") + " node(s)");
@@ -166,11 +187,11 @@ async function createSession(title, ws) {
   const s = await api("GET", "/api/sessions/new?" + p.toString());
   if (!s || s.error || !s.id) return { error: (s && s.error) || "could not create the session" };
   const _prevSid = sessionId;   // 2026-11-10: a new chat starts with an EMPTY box, never the old draft
-  sessionId = s.id; localStorage.setItem("sf_session", sessionId);
+  setSessionId(s.id); localStorage.setItem("sf_session", sessionId);
   _draftSwap(_prevSid, s.id);
   _syncAttachmentBusyUI();
   _sessModel[s.id] = "";
-  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+  $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
   renderQueue();   // JAG-174: the NEW session's queue, never the one we left
   if (window.SparkEditor && SparkEditor.onSessionChange) SparkEditor.onSessionChange();
   loadSessions(); loadHistory(); loadRules(); loadCtx(); loadRole(); loadPlan(); loadCosts(); modelLabel(); closeAside();
@@ -199,7 +220,7 @@ async function newChat(sid) {
   if (r.error) { toast("new chat: " + r.error, "err"); return; }
   // A fresh chat starts with an empty box: an attachment ingested into the OLD
   // session's knowledge must not ride into the new one.
-  _attachments = []; _renderAttach(); _renderPendingCtxItems();
+  _setAttachments([]); _renderAttach(); _renderPendingCtxItems();
   toast("new chat in " + (ws || "the default workspace") + " — " + S + " was not touched", "ok");
 }
 /* `/reset`: reset the chat it is typed in — the SAME session id, so the command
@@ -223,9 +244,9 @@ async function resetChat(sid) {
   if (S !== sessionId) {
     toast("/reset cleared " + _title + " (" + S + ") — the chat you left", "ok"); return;
   }
-  _attachments = []; _renderAttach(); _renderPendingCtxItems();
+  _setAttachments([]); _renderAttach(); _renderPendingCtxItems();
   _draftClear(S);
-  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+  $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
   renderQueue();
   loadHistory(); loadPlan(); loadGraph(); loadCtx(); loadDocBar(); cbStatus();
   toast("reset " + _title + " (" + S + ") — same chat, transcript and plan cleared", "ok");
@@ -356,7 +377,7 @@ function reloadChat() {
    so the previous transcript stays readable while the new one is fetched and
    ordered, instead of leaving an empty chat for the whole round-trip. */
 function _paintHistoryStart() {
-  $("log").innerHTML = ""; curThink = curAns = null; _resetChatTree();
+  $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
 }
 async function loadHistory() {
   if (!sessionId) return;
@@ -368,7 +389,7 @@ async function loadHistory() {
   // them too ("why this todos replication"). The newest call bumps the generation;
   // every older in-flight call bails at its next await and the winner starts from
   // an EMPTY log, so exactly one transcript is on screen.
-  const _gen = ++_historySeq;
+  const _gen = _bumpHistorySeq();
   const _stale = () => _gen !== _historySeq || sessionId !== _historySid;
   _historyGraphPending.clear();
   // 2026-11-01: the clear used to happen HERE — before the history + graph +
@@ -377,21 +398,21 @@ async function loadHistory() {
   // The queue flag must still be set first (live node events are queued from this
   // instant), but the old transcript stays readable until the new one is built:
   // the clear now runs in `_paintHistoryStart()` right before the first paint.
-  _historyReplaySession = _historySid;
-  _stick = false;  // replay silently; jump once after rebuilding instead of scrolling per item
+  _setHistoryReplaySession(_historySid);
+  _setStick(false);  // replay silently; jump once after rebuilding instead of scrolling per item
   const s = await api("GET", "/api/history?session=" + encodeURIComponent(_historySid));
   if (_stale()) return;
   if (s && s.error) {
     // JAG-189: the active session no longer exists (deleted elsewhere): drop it
     // instead of re-polling a dead id every cycle (spurious 404s in the console).
-    sessionId = null; localStorage.removeItem("sf_session");
-    $("log").innerHTML = ""; _resetChatTree(); graph = null;
+    setSessionId(null); localStorage.removeItem("sf_session");
+    $("log").innerHTML = ""; _resetChatTree(); setGraph(null);
     _historyGraphPending.clear();
-    if (_historyReplaySession === _historySid) _historyReplaySession = null;
-    _stick = true;
+    if (_historyReplaySession === _historySid) _setHistoryReplaySession(null);
+    _setStick(true);
     return;
   }
-  curJob = _agentNum(s) || null;   // JAG-290: the todo prefix uses the agent id
+  setCurJob(_agentNum(s) || null);   // JAG-290: the todo prefix uses the agent id
   // JAG-170: rebuild the transcript in CHRONOLOGICAL order. Todo nodes are NOT
   // dumped up front: each is created the FIRST time something references it and
   // the item is nested inside it, so a reload looks like the live turn and
@@ -400,7 +421,7 @@ async function loadHistory() {
   try { g = await api("GET", "/api/sessions/" + encodeURIComponent(_historySid) + "/graph"); } catch (e) { g = null; }
   if (_stale()) return;
   const nodes = (g && g.nodes) || [];
-  if (nodes.length) graph = g;
+  if (nodes.length) setGraph(g);
   // JAG-431j: load the free-group titles BEFORE the rebuild so each Free.N group is
   // labelled correctly as it is created.
   await loadThreadTitles(_historySid);
@@ -479,7 +500,7 @@ async function loadHistory() {
       if (m.role === "user") { who("user", m.content, m.ts, m.sender, m.subjob, m.chapter, m.sender_session, m.content); return; }
       // v1.6.3 (JAG-55): some models inline their chain-of-thought in `content` as a
       // trailing "think: …" tail. The reply must stay the primary text.
-      _activeNodeId = _nid(m.node); _activeScope = null;
+      _setActiveNodeId(_nid(m.node)); _setActiveScope(null);
       const [reply, tail] = splitThinkTail(m.content);
       // JAG-295 + 2026-11-11: a HITL stop is a FORM, not prose. The card carries the
       // question, the proposed options and the open steps; the canned "⏸ Your decision
@@ -507,7 +528,7 @@ async function loadHistory() {
         t.querySelector(".t").textContent = cot;
         if (d && d.parentNode) d.parentNode.insertBefore(t, d); else _logAppend(t);
       }
-      _activeNodeId = null; _activeScope = null;
+      _setActiveNodeId(null); _setActiveScope(null);
       return;
     }
     if (e.t === "s") {
@@ -521,14 +542,14 @@ async function loadHistory() {
       // JAG-486: it also OPENS the "compacted history" group, so the summary, the
       // retained answer and the `compact` marker that follow it are all INSIDE a group
       // instead of floating above Free.1.
-      _activeNodeId = null; _activeScope = null;
-      if (!_freeKids()) { _freeGroup = null; _headGroup(_cmpStr(s.compaction)); }
+      _setActiveNodeId(null); _setActiveScope(null);
+      if (!_freeKids()) { _setFreeGroup(null); _headGroup(_cmpStr(s.compaction)); }
       harnessInject({ inject_kind: "compacted history", text: e.v.content,
                       ts: (typeof e.v.ts === "number" ? e.v.ts : null) });
       return;
     }
     const v = e.v;
-    _activeNodeId = _nid(v.node); _activeScope = null;
+    _setActiveNodeId(_nid(v.node)); _setActiveScope(null);
     if (e.t === "c") {
       if (v.think) renderThink(v.think);   // JAG-170: the CoT that led here
       toolCard(v.tool, undefined);
@@ -538,7 +559,7 @@ async function loadHistory() {
     } else {
       harnessInject({ inject_kind: v.kind || "inject", text: v.text, ts: v.ts });
     }
-    _activeNodeId = null; _activeScope = null;
+    _setActiveNodeId(null); _setActiveScope(null);
   });
   // JAG-176: the chat shows what HAPPENED. Only the nodes the transcript already
   // referenced (drawn by _openSection above) plus the currently ACTIVE step are
@@ -557,9 +578,9 @@ async function loadHistory() {
   _restoreTodoOpenState(_historySid);
   const _doing = _src.find(n => n.status === "doing");
   if (_doing && _chatNodes[_doing.id]) {
-    _activeNodeId = _doing.id;
-    _activeScope = _chatNodes[_doing.id].querySelector(".tc-kids");
-  } else { _activeNodeId = null; _activeScope = null; }
+    _setActiveNodeId(_doing.id);
+    _setActiveScope(_chatNodes[_doing.id].querySelector(".tc-kids"));
+  } else { _setActiveNodeId(null); _setActiveScope(null); }
   _updateNowBar();
   _repaintChatNodes();   // JAG-465: fill labels/status of every row from the graph
   linkifyAll();
@@ -573,7 +594,7 @@ async function loadHistory() {
     setTimeout(() => { try { _focusPlanNode(_dn); } catch (e) {} }, 60);
   }
   // JAG-127: baseline the edit journal so the next turn reports only its own diff.
-  try { _editsBase = await api("GET", "/api/edits?session=" + encodeURIComponent(_historySid)); } catch (e) { _editsBase = null; }
+  try { _setEditsBase(await api("GET", "/api/edits?session=" + encodeURIComponent(_historySid))); } catch (e) { _setEditsBase(null); }
   // 2026-11-03: the same answer feeds the rail chip — the baseline fetch is the ONE
   // moment the session's change count is already in hand, so the chip cannot say
   // "nothing changed" on a session that has pending files.
@@ -587,14 +608,16 @@ async function loadHistory() {
   // server appends it inside the turn's own worker). Put those back, so the operator
   // never reads an answer to words the chat does not show.
   if (sessionId === _historySid) _reconcilePendingUser(_historySid);
-  if (_historyReplaySession === _historySid) _historyReplaySession = null;
+  if (_historyReplaySession === _historySid) _setHistoryReplaySession(null);
   if (_historyReplaySession !== _historySid && sessionId === _historySid)
     _flushHistoryGraphEvents(_historySid);
   else if (sessionId !== _historySid) _historyGraphPending.clear();
   if (sessionId === _historySid) {
     if (!_restoreChatScrollState(_historySid)) _jumpLogToBottom();
-    _stick = _nearBottom();
+    _setStick(_nearBottom());
     if (!$("chatSearchBar").hidden) _chatSearchApply(true);
   }
 }
 
+// M3: module exports
+export { newSession, closeNewSess, openRewindDlg, closeRewindDlg, _rwSid, loadCheckpoints, cpCreate, cpRollback, cpDelete, cpPrune, doRewind, rewindToTodo, createSession, createNewSession, newChat, resetChat, _dirState, _dirTarget, _dirOpts, _dirCtl, _bindDirSearch, _browserRow, openDirPicker, closeDirPicker, loadDirs, dirUp, dirNewToggle, createDir, pickCurrentDir, reloadChat, _paintHistoryStart, loadHistory };

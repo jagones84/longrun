@@ -104,7 +104,7 @@ check("the marker covers [[img]]/[[preview]]/[[anteprima]]",
 check("the session switch is /preview on|off",
       "/^\\/preview" in UI)
 check("the switch flips a session flag, not a server call",
-      "_previewAll = String(_pv[1]" in UI)
+      "_setPreviewAll(String(_pv[1]" in UI)
 check("the marker is stripped from the rendered body",
       'replace(PREVIEW_MARK_G, "")' in UI)
 check("PREVIEW_MARK is NON-global (a /g regex alternates .test())",

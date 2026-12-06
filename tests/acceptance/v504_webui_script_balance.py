@@ -247,7 +247,17 @@ def check_external(path):
               % (os.path.basename(path), len(unclosed), [(c, l) for c, l, _ in unclosed[-5:]]))
     node = shutil.which("node")
     if node:
-        p = subprocess.run([node, "--check", path], capture_output=True, text=True)
+        # 2026-12-06 (M3): the app modules are ES modules — check with the module goal.
+        fd, mpath = tempfile.mkstemp(suffix=".mjs")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(src)
+            p = subprocess.run([node, "--check", mpath], capture_output=True, text=True)
+        finally:
+            try:
+                os.unlink(mpath)
+            except OSError:
+                pass
         if p.returncode != 0:
             ok = False
             print("FAIL %s: %s" % (os.path.basename(path), (p.stderr or "").strip().splitlines()[0:6]))
