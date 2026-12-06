@@ -6,6 +6,24 @@
    the operator's own words missing from a chat the agent was answering. These
    entries are the messages this tab sent and whose bubble must survive any
    repaint; `loadHistory` re-appends the ones the snapshot does not contain. */
+
+// M3: cross-module imports
+import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
+import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _freeClose, _freeGroup, _freeN, _logAppend, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setFreeGroup, _setFreeN, _setNowLast} from './02-chat-todos.js';
+import { _stampWho, buildDotRail, scroll, who } from './03-pwa.js';
+import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnHeadEl, _turnT0, _turnTimer, ensureThink, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
+import { toast } from './06-composer.js';
+import { _openAttachment, api, send } from './08-slash-send.js';
+import { loadHistory } from './10-session-actions.js';
+import { _renderPendingCtxItems } from './11-context-costs.js';
+import { graph } from './13-plan-goal.js';
+import { stopLabel } from './14-models-approvals.js';
+import { refreshSendBtn, turnSSE } from './15-feed.js';
+import { _csIsOpen, _csPaint, _csReturn } from './18-inspector.js';
+import { esc } from './19-knowledge-docs.js';
+import { _attr } from './20-git.js';
+import { _carryPreviewRequest, _inlineImages, _isImage, _previewRequested, renderAnswerBubble } from './21-diff-markdown.js';
+
 let _pendingUser = [];   // [{sid, text, ts}] newest last
 function _pendingUserAdd(sid, text, ts) {
   text = String(text || "").trim();
@@ -117,7 +135,7 @@ function _applyFinalReply(d) {
   if (last && String(last.dataset.raw || "").trim() === t.trim()) return;
   _foot(who("ai", t, d.ts || null));
 }
-function _resetChatTree() { _chatNodes = {}; _chatSections = {}; _activeScope = null; _activeNodeId = null; _sysInjectEl = null; _freeGroup = null; _freeN = 0; _nowLast = ""; _turnHeadEl = null; _turnT0 = 0; _turnElapsed = 0; _turnCounts = {}; _turnCards = []; _citeIndex = {}; if (_turnTimer) { clearInterval(_turnTimer); _turnTimer = null; } _updateNowBar(); buildDotRail(); }
+function _resetChatTree() { _setChatNodes({}); _setChatSections({}); _setActiveScope(null); _setActiveNodeId(null); _setSysInjectEl(null); _setFreeGroup(null); _setFreeN(0); _setNowLast(""); _setTurnHeadEl(null); _setTurnT0(0); _setTurnElapsed(0); _setTurnCounts({}); _setTurnCards([]); _setCiteIndex({}); if (_turnTimer) { clearInterval(_turnTimer); _setTurnTimer(null); } _updateNowBar(); buildDotRail(); }
 function _nodeDepth(id, d) {
   // JAG-170: depth from the GRAPH hierarchy, independent of draw order, so the
   // indentation stays aligned even when the parent has not been rendered yet.
@@ -180,7 +198,7 @@ function chatNodeAdd(node) {
   if (_chatNodes[node.id]) { chatNodeUpdate(node); return; }
   const det = _mkSection(node);
   if (node.status === "doing") {
-    det.open = true; _activeNodeId = node.id; _activeScope = det.querySelector(".tc-kids");
+    det.open = true; _setActiveNodeId(node.id); _setActiveScope(det.querySelector(".tc-kids"));
     _freeClose();                    // JAG-431g: work now nests in the task group
     _updateNowBar();
   }
@@ -194,7 +212,7 @@ function chatNodeUpdate(node) {
   if (node.status === "doing") {
     secs.forEach(d => { d.open = true; });
     const det = _chatNodes[node.id];
-    _activeNodeId = node.id; _activeScope = det.querySelector(".tc-kids");
+    _setActiveNodeId(node.id); _setActiveScope(det.querySelector(".tc-kids"));
     _freeClose();                    // JAG-431g: work now nests in the task group
   } else if (node.status === "done" || node.status === "cancelled" || node.status === "superseded") {
     // 2026-11-15: a reload REOPENS every step that already holds work (loadHistory),
@@ -205,7 +223,7 @@ function chatNodeUpdate(node) {
       const kids = d.querySelector(".tc-kids");
       if (!kids || !kids.children.length) d.open = false;
     });
-    if (secs.some(d => d.querySelector(".tc-kids") === _activeScope)) { _activeScope = null; _activeNodeId = null; }
+    if (secs.some(d => d.querySelector(".tc-kids") === _activeScope)) { _setActiveScope(null); _setActiveNodeId(null); }
   }
   _updateNowBar();
   scroll();
@@ -276,7 +294,7 @@ function harnessInject(d) {
   // JAG-431r7: render EVERY harness injection CHRONOLOGICALLY via _logAppend, so it
   // lands inside the current turn's group (Free.N / task section) in stream order.
   _logAppend(det);
-  if (kind === "system") _sysInjectEl = det;
+  if (kind === "system") _setSysInjectEl(det);
   scroll();
 }
 /* 2026-11-05: the harness DROPPED this message before the model call (mid-turn
@@ -658,3 +676,9 @@ function _attachBlock() {
   return "The user attached the following — read/consider them FIRST:\n" + lines.join("\n") + hint;
 }
 
+// M3: module exports
+export { _pendingUser, _pendingUserAdd, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setAttachments(v) { _attachments = v; return v; }

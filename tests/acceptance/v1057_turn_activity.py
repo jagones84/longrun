@@ -78,7 +78,7 @@ check("A15 retry button", 'rb.className = "retry"' in html and "function _retryT
 check("A16 retry re-sends the model-facing raw", "send(txt, String(display == null ? txt : display));" in html)
 check("A17 retry guarded while running", 'toast("this turn is still running — stop it before retrying", "warn");' in html)
 check("A18 turn state resets with the chat tree",
-      "_turnCounts = {}; _turnCards = []; _citeIndex = {};" in html)
+      "_setTurnCounts({}); _setTurnCards([]); _setCiteIndex({});" in html)
 
 print("\n%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

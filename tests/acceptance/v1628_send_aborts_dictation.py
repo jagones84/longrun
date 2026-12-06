@@ -75,7 +75,7 @@ def main():
     snd = m2.group(0) if m2 else ""
     check("B2 send() calls _abortDictation", "_abortDictation();" in snd)
     check("B3 the abort happens with the epoch bump (same decision point)",
-          snd.index("_sendEpoch++") < snd.index("_abortDictation();"))
+          snd.index("_bumpSendEpoch()") < snd.index("_abortDictation();"))
     check("B4 it runs before the box is cleared",
           snd.index("_abortDictation();") < snd.index("inp.value = \"\""))
 

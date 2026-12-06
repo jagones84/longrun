@@ -9,7 +9,8 @@ Longrun is a **Python agent harness using stdlib plus PyYAML**. It drives one LL
 context and a real tool loop, then composes that harness into **meta-agents organised in
 teams**. It serves a single-page WebUI (the `index.html` shell plus static modules
 under `webui/assets/` — the SPA script is split into ordered domain modules
-under `webui/assets/app/`), a mission-control deck (Orbit), a CLI and a
+under `webui/assets/app/`, native `type="module"` scripts with explicit
+import/export), a mission-control deck (Orbit), a CLI and a
 mobile-ready HTTP API — all from one process on `:8790`.
 
 ![Longrun architecture](diagrams/architecture.svg)

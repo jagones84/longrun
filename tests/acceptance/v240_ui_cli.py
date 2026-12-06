@@ -110,9 +110,9 @@ check("JAG-274 a user message after the section is a turn boundary, not a move t
 check("JAG-274 a fresh section opens only when the node has none yet",
       'const det = _mkSection(_nodeById(nid)' in ui)
 check("JAG-274 loadHistory drives placement through the node id",
-      "_activeNodeId = _nid(m.node); _activeScope = null;" in ui)
+      "_setActiveNodeId(_nid(m.node)); _setActiveScope(null);" in ui)
 check("JAG-274 tool cards/injects set the node then reset",
-      "_activeNodeId = _nid(v.node); _activeScope = null;" in ui)
+      "_setActiveNodeId(_nid(v.node)); _setActiveScope(null);" in ui)
 check("JAG-255 the brittle nest-scope helper is gone", "nestScope" not in ui)
 
 # ---- JAG-241: models ls reads the right keys -------------------------------

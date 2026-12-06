@@ -1,6 +1,19 @@
 /* JAG-279: clipboard + toast. navigator.clipboard needs a SECURE context
    (https/localhost); on a plain-HTTP LAN origin we fall back to the legacy
    execCommand path so copy still works from the DGX UI. */
+
+// M3: cross-module imports
+import { $, TOKEN, iconHTML, sessionId, uiIcon } from './01-core.js';
+import { authHeaders } from './03-pwa.js';
+import { _setAttachmentBusy, addAttachment } from './05-transcript.js';
+import { api } from './08-slash-send.js';
+import { _modelVision, _visionModelHint, currentModel } from './14-models-approvals.js';
+import { refreshSendBtn, runningSessions } from './15-feed.js';
+import { _skillsStale, loadSkills, skillsAutocomplete } from './16-tools-panels.js';
+import { _fmtSize, esc, kbLoadSessions } from './19-knowledge-docs.js';
+import { _short } from './20-git.js';
+import { _renderCmdChips } from './23-layout-boot.js';
+
 function copyText(text) {
   const s = String(text == null ? "" : text);
   if (navigator.clipboard && window.isSecureContext) {
@@ -397,3 +410,14 @@ function confirmTextModal() {
   closeTextModal();
 }
 
+// M3: module exports
+export { copyText, _copyFallback, toast, _uploadFile, attachFiles, togglePlus, _plusAction, SparkEditorToggle, toggleMore, _pickHits, _pickHi, _pickOnPick, _pickBase, _pickRemote, _pickTimer, _pickSeq, _pickFs, _pickDir, openPick, closePick, _renderPick, _pickRemoteRun, _pickFilter, _pickKey, openFsPicker, pickNewDirToggle, pickCreateDir, _slashSkillsOnly, _slashPluginsOnly, _slashPluginOnly, _seedSlashToken, openSkillMenu, openPluginMenu, openTextModal, closeTextModal, confirmTextModal, _setSlashPluginOnly, _setSlashPluginsOnly, _setSlashSkillsOnly};
+
+// M3: globals for inline handlers / classic assets
+window.toast = toast;
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setSlashPluginOnly(v) { _slashPluginOnly = v; return v; }
+function _setSlashPluginsOnly(v) { _slashPluginsOnly = v; return v; }
+function _setSlashSkillsOnly(v) { _slashSkillsOnly = v; return v; }

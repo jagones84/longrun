@@ -1,5 +1,23 @@
 /* JAG-91/JAG-127: LLM selector — ALL providers' models, grouped, keyboard-navigable,
    persisted in localStorage (ref = "<provider>:<model>"). */
+
+// M3: cross-module imports
+import { $, _nodeIds, sessionId } from './01-core.js';
+import { _logAppend, _setRailBadge } from './02-chat-todos.js';
+import { scroll, who } from './03-pwa.js';
+import { toast } from './06-composer.js';
+import { api, send } from './08-slash-send.js';
+import { _ctxCardHTML, _ctxDisplay, selectSession } from './09-sessions.js';
+import { _ctxHost, _isum, loadCtx, loadCtxItems, renderCtxItems, _setCtxHost} from './11-context-costs.js';
+import { compactNow } from './12-settings.js';
+import { _commandTarget, goalVisible, loadDocBar } from './13-plan-goal.js';
+import { connectFeed } from './15-feed.js';
+import { confirmDelete, uiAsk, uiConfirm } from './16-tools-panels.js';
+import { _winRestore, dragify, loadRouting, openSettings, scheduleDiagnosticsRefresh } from './17-settings-window.js';
+import { _openCtx, _pvCopy, esc, openFile } from './19-knowledge-docs.js';
+import { _attr } from './20-git.js';
+import { openInEditor } from './21-diff-markdown.js';
+
 let _modelsCache = [];   // flat [{ref,id,provider,pname,local,configured,reachable,available,ctx,loaded}]
 let _modelItems = [];    // items currently rendered, in visual order
 let _modelHi = 0;        // highlighted index (keyboard)
@@ -678,7 +696,7 @@ async function openContextDetails(sid) {
     body.append(card, brk);
     card.querySelector(".cp-compact").onclick = () => { close(); compactNow(); };
     card.querySelector(".cp-settings").onclick = () => { close(); openSettings("compaction"); };
-    _ctxHost = brk;
+    _setCtxHost(brk);
     renderCtxItems(brk);
   });
 }
@@ -1903,3 +1921,11 @@ async function loadImprovement() {
 }
 
 /* ---- agent loop (tool-enabled, SSE) ---- */
+
+// M3: module exports
+export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath, _sessList, currentModel, _modelShort, _modelKnown, _modelVision, _visionModelHint, _defaultModelRef, _fallbackModel, _modelFallbackTried, _ensureAvailableModel, modelLabel, loadModels, _mmMode, _compactRef, loadCompactionRef, chooseCompactionModel, renderModelMenu, paintModelHi, modelKey, chooseModel, openModelMenu, loadStatus, loadApprPill, openIssueTemplate, _homePoll, loadHome, applyHomeProgress, homeMove, homeRestart, _placeBrandMenu, toggleBrandMenu, closeBrandMenu, _infoModal, _kvRows, _liveTurnsCount, restartLongrun, reloadInterface, copyDiagnostics, openAbout, openChangelog, openSessionStatus, openContextDetails, restartService, loadApprovals, decide, showApprovalsInbox, approvalsClear, approvalCard, planIncomplete, planContinuing, STOP_LABEL, stopLabel, taskTree, decideImproveProposal, _impCache, _impStatus, _settleProposalCards, improveCard, _impRoot, _impAbs, _impFileLink, _impBindLinks, _impDay, _impByDay, _impSection, runImprovementReview, clearDecidedProposals, loadHarnessCycle, runHarnessDryRun, harnessEvidenceText, draftAct, loadImprovement, _setCompactRef, _setSessList};
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setCompactRef(v) { _compactRef = v; return v; }
+function _setSessList(v) { _sessList = v; return v; }

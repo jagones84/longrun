@@ -103,7 +103,7 @@ check("4c user scrolling saves position but history replay does not overwrite it
       and '_historyReplaySession !== sessionId' in html
       and '_saveChatScrollState(sessionId, log.scrollTop)' in html)
 _outgoing_save = html.find('_saveChatScrollState(sessionId, $("log").scrollTop);')
-_session_change = html.find('sessionId = s.id; localStorage.setItem("sf_session", sessionId);')
+_session_change = html.find('setSessionId(s.id); localStorage.setItem("sf_session", sessionId);')
 check("4d switching sessions saves outgoing viewport before changing session id",
       'function selectSession(s)' in html and _outgoing_save >= 0
       and _session_change >= 0 and _outgoing_save < _session_change)

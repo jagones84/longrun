@@ -225,7 +225,7 @@ check("F5 the row is drawn only from real compaction facts (manual request in fl
       # 2026-11-24: `/compact` now targets the session captured at send time (`S`).
       'compactBarShow(S, "compacting context")' in HTML
       and "if (_ctxOver) compactBarShow(" in HTML
-      and "_ctxOver = !!c.over_threshold;" in HTML
+      and "_setCtxOver(!!c.over_threshold);" in HTML
       and "compactBarClear(d.session)" in HTML)
 check("F6 a finished turn cannot leave the row on screen",
       "delete runningSessions[sid]; compactBarClear(sid);" in HTML)

@@ -4,6 +4,23 @@
    event; this ONE listener fills every other object with the actions that are always
    true there — copy its identity, copy its text, and jump to the object it names.
    Text fields, editors and code blocks keep the browser's own menu (copy/paste). */
+
+// M3: cross-module imports
+import { $, sessionId, R } from './01-core.js';
+import { _setRailBadge } from './02-chat-todos.js';
+import { copyRulesPath, scroll, who } from './03-pwa.js';
+import { toast } from './06-composer.js';
+import { _rawUrl, api, send } from './08-slash-send.js';
+import { _agents } from './09-sessions.js';
+import { loadHistory } from './10-session-actions.js';
+import { _isum } from './11-context-costs.js';
+import { _showAgentInOrganigram, _showJobInControl, graph } from './13-plan-goal.js';
+import { confirmDelete, openRulesDir, uiAsk } from './16-tools-panels.js';
+import { _winRestore, mountSparkle } from './17-settings-window.js';
+import { _csLabel, _inspSecOf } from './18-inspector.js';
+import { _art, _openCtx, _placeMenu, _pv, _pvCopy, _pvIsPdf, _pvToggleSize, _uiZoom, closePreview, closePvMenu, esc, loadArtifacts, openFile, openFileCtx, openPvMenu, renderArtifacts } from './19-knowledge-docs.js';
+import { approveEdits, rejectEdits } from './21-diff-markdown.js';
+
 function _sessOfAgentLabel(label) {
   const want = String(label || "").toUpperCase();
   for (const sid in _agents) {
@@ -2932,3 +2949,13 @@ async function gitShowDiff(path, staged, sha, repo, a, b) {
   });
 }
 
+// M3: module exports
+export { _sessOfAgentLabel, _wireObjectContextMenu, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewExit, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitRepoCmpBranchHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
+
+// M3: registry for 01-core (leaf module)
+Object.defineProperty(R, "_attr", { get: () => _attr });
+
+// M3: exported setters — imported bindings are immutable, so cross-module writers
+// reassign through these. Each returns the value, keeping `a = b = c` chains identical.
+function _setDiffPath(v) { _diffPath = v; return v; }
+function _setEditsBase(v) { _editsBase = v; return v; }

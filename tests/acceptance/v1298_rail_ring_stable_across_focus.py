@@ -103,7 +103,7 @@ check("B1 the live meter repaint does not write into any rail ring",
           '$(\"ctx-meter\")', '$(\"ctxRing\")', '$(\"ctxPctTop\")',
           "strokeDashoffset")))
 check("C1 session switch clears the old live context before requesting the new one",
-      bool(re.search(r"sessionId\s*=\s*s\.id;[\s\S]*?ctxNa\([^)]*\);[\s\S]*?loadCtx\(\)", switch)))
+      bool(re.search(r"setSessionId\(s\.id\);[\s\S]*?ctxNa\([^)]*\);[\s\S]*?loadCtx\(\)", switch)))
 
 print("---")
 ok = sum(results)
