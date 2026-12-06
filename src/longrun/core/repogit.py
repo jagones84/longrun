@@ -1490,14 +1490,21 @@ def _diff_payload(path, old, new, staged=False, sha=None):
     if len(old) > _MAX_TEXT or len(new) > _MAX_TEXT:
         return {"ok": True, "path": path, "staged": staged, "sha": sha,
                 "truncated": True, "rows": [], "add": 0, "del": 0}
-    rows = _align(old, new)
-    add, dele = _counts(rows)
-    rows = collapse_rows(rows)
+    # COUNT on the WHOLE alignment, render a window of it. `edits.rows` stops at
+    # MAX_ROWS, so counting its capped output reported `+0 -0` for any change past
+    # line 6000 of a large module — the commit card said `+22 -8` while this panel
+    # said `+0 -0` (operator, 2026-12-05: *"nei Commit il deep Panel sbaglia"*).
+    full = _align(old, new)
+    add, dele = _counts(full)
+    from longrun.tools.edits import MAX_ROWS as _max_rows
+    rows = collapse_rows(full)
+    if len(rows) > _max_rows:
+        rows = rows[:_max_rows] + [{"l": "…", "r": "…", "t": "ctx"}]
     return {"ok": True, "path": path, "staged": staged, "sha": sha,
             "rows": rows, "add": add, "del": dele}
 
 
-def _align(old, new):
+def _align(old, new, cap=None):
     """Aligned `{t,l,r}` rows — the ONE renderer contract the diff window reads.
 
     `longrun.tools.edits` owns the same aligner for the edit journal; the panel
@@ -1505,7 +1512,7 @@ def _align(old, new):
     growing a second one. Changed rows also carry `has_l`/`has_r` for blank lines.
     """
     from longrun.tools.edits import rows as journal_rows
-    return journal_rows(old, new)
+    return journal_rows(old, new, cap=cap)
 
 
 def _commit_files(repo, sha):
