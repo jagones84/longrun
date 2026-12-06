@@ -190,7 +190,11 @@ _sub = next(a for a in parser._actions if hasattr(a, "choices") and a.choices)
 choices = _sub.choices
 check("C1 the `git` subcommand exists", "git" in choices)
 
-WRITE_ACTS = {"stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync"}
+WRITE_ACTS = {"stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync",
+              # 2026-12-07: the branch/worktree LIFECYCLE (the operator's "tutti i comandi
+              # dai branch e worktree … eliminarli, fare fork").
+              "branch-create", "branch-delete", "branch-rename",
+              "worktree-add", "worktree-remove", "worktree-prune", "fork"}
 READ_ACTS = {"repos", "status", "diff", "log", "branches", "tags"}
 
 if "git" in choices:
@@ -204,7 +208,8 @@ if "git" in choices:
     opts = {o for a in gp._actions for o in a.option_strings}
     check("C3 the flag set is complete",
           {"--session", "--repo", "--path", "--staged", "--sha", "--limit", "--message",
-           "--name", "--create", "--unstage", "--set-upstream"} <= opts, opts)
+           "--name", "--create", "--unstage", "--set-upstream",
+           "--new-name", "--base", "--force"} <= opts, opts)
 
 ns = parser.parse_args(["git", "stage", "a.py", "b.py", "--session", "s1"])
 check("C4 the parser routes `git stage PATHS... [opts]` to cmd_git",
@@ -232,8 +237,12 @@ _DECLARED = {
     "api_git_pull": ("POST", "/api/git/pull"),
     "api_git_push": ("POST", "/api/git/push"),
     "api_git_sync": ("POST", "/api/git/sync"),
+    # 2026-12-07: the lifecycle routes (one door per family).
+    "api_git_branch": ("POST", "/api/git/branch"),
+    "api_git_worktree": ("POST", "/api/git/worktree"),
+    "api_git_fork": ("POST", "/api/git/fork"),
 }
-check("D1 the nine write routes are declared once (ADR-0006)",
+check("D1 the twelve write routes are declared once (ADR-0006)",
       all(forge.ROUTES.get(k) == v for k, v in _DECLARED.items()),
       [k for k, v in _DECLARED.items() if forge.ROUTES.get(k) != v])
 

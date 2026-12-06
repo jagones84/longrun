@@ -1390,6 +1390,71 @@ def worktree_add(repo, branch, path=None, create=None, base=None):
     return {"ok": True, "worktree": real, "branch": n, "created": made, "root": real}
 
 
+def worktree_remove(repo, path, force=False):
+    """Remove a LINKED worktree folder — TRAE's Repositories → Worktrees → Remove.
+
+    The main checkout is refused (it is not a worktree). A tree with uncommitted
+    work is refused too unless `force=True`, and the answer says `dirty` so the
+    panel asks BEFORE losing anything — git's own `remove` guard is the source.
+    """
+    if not str(path or "").strip():
+        return {"ok": False, "error": "worktree path required"}
+    real = os.path.realpath(os.path.expanduser(str(path).strip()))
+    main = os.path.realpath(repo)
+    if real == main:
+        return {"ok": False, "error": "that is the main checkout, not a linked worktree"}
+    found = None
+    for w in worktrees(repo):
+        if os.path.realpath(w.get("path") or "") == real:
+            found = w
+            break
+    if not found:
+        return {"ok": False, "error": "not a worktree of this repository: %s" % path}
+    r = _run(repo, ["worktree", "remove", "--force", real] if force
+             else ["worktree", "remove", real])
+    if not r["ok"]:
+        err = (r["err"] or "").strip()
+        low = err.lower()
+        if not force and ("contains modified or untracked files" in low
+                          or "is dirty" in low or "use --force" in low):
+            return {"ok": False, "dirty": True,
+                    "error": "the worktree %s has uncommitted changes — removing it "
+                             "loses them (confirm to force)" % real}
+        return {"ok": False, "error": err or "git worktree remove failed"}
+    return _result(repo, {"ok": True, "worktree": real, "branch": found.get("branch"),
+                          "forced": bool(force)})
+
+
+def worktree_prune(repo):
+    """`git worktree prune` — drop the admin records of worktrees whose folder is gone.
+
+    The mirror of GitLens' "Prune Worktrees": a deleted folder leaves a stale entry
+    in `git worktree list`, and a branch it "held" stays falsely unavailable.
+    """
+    r = _run(repo, ["worktree", "prune", "--verbose"])
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git worktree prune failed"}
+    text = ((r["out"] or "") + (r["err"] or "")).strip()
+    return _result(repo, {"ok": True, "pruned": [ln for ln in text.splitlines() if ln.strip()],
+                          "out": text})
+
+
+def fork(repo, base=None, branch=None, path=None):
+    """FORK: a NEW branch off `base`, checked out in a NEW linked worktree.
+
+    GitLens has no single "fork" verb; the operator asked for one (*"fare fork"*):
+    take a point (a branch, tag or commit — default the current HEAD) and open an
+    isolated copy of it under its own branch and folder, ready to edit, exactly like
+    a self-evolution worktree. It IS `worktree_add(create=True, base=base)` with the
+    new branch name and folder derived from `base` when they are not given.
+    """
+    ref = _safe_branch(base) or "HEAD"
+    if not branch:
+        stem = _slug(ref if ref != "HEAD" else (_head(repo)[0] or "head"))
+        branch = "fork/" + stem
+    return worktree_add(repo, branch, path=path, create=True, base=ref)
+
+
 def repos(workspace, max_depth=_REPO_SCAN_MAX_DEPTH, limit=_REPO_LIMIT):
     """Every repository the panel can show for this workspace, the main one first.
 
@@ -2129,6 +2194,79 @@ def branches(repo):
                     "worktree": held.get(name)})
     out.sort(key=lambda b: (not b["current"], b["name"]))
     return {"ok": True, "branches": out}
+
+
+def _branch_exists(repo, name):
+    """True when `refs/heads/<name>` resolves — the ONE existence probe."""
+    return _run(repo, ["rev-parse", "--verify", "--quiet", "refs/heads/" + name])["ok"]
+
+
+def branch_create(repo, name, base=None):
+    """Create a local branch `name` at `base` (default HEAD) WITHOUT checking it out.
+
+    GitLens' "Create Branch…" makes a branch you can then open in a worktree or
+    switch to; `switch(create=True)` also does it but moves HEAD, so a caller that
+    only wants the ref (a fork target, a worktree base) uses this instead.
+    """
+    n = _safe_branch(name)
+    if not n:
+        return {"ok": False, "error": "invalid branch name: %s" % (name,)}
+    if _branch_exists(repo, n):
+        return {"ok": False, "error": "branch %s already exists" % n}
+    ref = _safe_branch(base) or "HEAD"
+    r = _run(repo, ["branch", n, ref])
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git branch failed"}
+    return _result(repo, {"ok": True, "branch": n, "base": ref})
+
+
+def branch_delete(repo, name, force=False):
+    """Delete a local branch. Never the branch checked out here, never one a
+    worktree holds (git would refuse anyway — the answer names that worktree so the
+    panel can select it). `-d` by default; `force=True` is `-D`, and the answer says
+    `unmerged` when a plain delete was refused for losing commits, so the panel asks.
+    """
+    n = _safe_branch(name)
+    if not n:
+        return {"ok": False, "error": "invalid branch name: %s" % (name,)}
+    cur, _up, detached = _head(repo)
+    if not detached and cur == n:
+        return {"ok": False,
+                "error": "cannot delete %s — it is the branch checked out here; "
+                         "switch away first" % n}
+    held = branch_worktrees(repo)
+    if n in held:
+        return {"ok": False, "code": "worktree", "worktree": held[n], "branch": n,
+                "error": "branch %s is checked out in the worktree %s — remove that "
+                         "worktree first" % (n, held[n])}
+    if not _branch_exists(repo, n):
+        return {"ok": False, "error": "branch %s does not exist" % n}
+    r = _run(repo, ["branch", "-D" if force else "-d", n])
+    if not r["ok"]:
+        err = (r["err"] or "").strip()
+        if not force and "not fully merged" in err.lower():
+            return {"ok": False, "unmerged": True,
+                    "error": "branch %s is not fully merged — deleting it drops its "
+                             "commits (confirm to force)" % n}
+        return {"ok": False, "error": err or "git branch delete failed"}
+    return _result(repo, {"ok": True, "branch": n, "forced": bool(force)})
+
+
+def branch_rename(repo, old, new, force=False):
+    """Rename a local branch `old` → `new` (`-m`, or `-M` to overwrite `new`)."""
+    o, n = _safe_branch(old), _safe_branch(new)
+    if not o or not n:
+        return {"ok": False, "error": "invalid branch name"}
+    if not _branch_exists(repo, o):
+        return {"ok": False, "error": "branch %s does not exist" % o}
+    if o == n:
+        return {"ok": True, "from": o, "to": n, "renamed": False}
+    if _branch_exists(repo, n):
+        return {"ok": False, "error": "branch %s already exists — pick another name" % n}
+    r = _run(repo, ["branch", "-M" if force else "-m", o, n])
+    if not r["ok"]:
+        return {"ok": False, "error": r["err"] or "git branch rename failed"}
+    return _result(repo, {"ok": True, "from": o, "to": n, "renamed": True})
 
 
 def switch(repo, name, create=False):

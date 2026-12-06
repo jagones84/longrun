@@ -302,27 +302,49 @@ LEGACY_SCHEMAS = {
                         '{"tool":"git.run","args":{"args":"status --short"}} — where `args` is the '
                         "required field (one plain string). Read-only forms are "
                         "auto-approved, push follows the tool's approval policy. The STRUCTURED "
-                        "actions are the Source panel's GitLens-level reads over the SAME backend "
-                        "(core/repogit.py), no shell string needed: `status` (branch, ahead/behind, "
-                        "change rows), `log` (the history window; `skip` walks older), `diff` (one "
-                        "file: working tree, `staged`, one `sha`, or between checkouts `a`/`b`), "
-                        "`compare` (two checkouts or branches tip to tip), `branches`, `tags`, "
-                        "`worktrees`, and `review` (a SELECTION of commits by `shas` from `log`: "
-                        "default = deterministic findings, `mode`='ai' adds a reviewer overview, "
-                        "'orient' returns an ordered reading plan). `repo` names the checkout "
-                        "(default: the session workspace) and is fenced to the tool's roots or a "
-                        "linked worktree of one."),
+                        "actions are the Source panel's GitLens-level surface over the SAME "
+                        "backend (core/repogit.py), no shell string needed: `status` (branch, "
+                        "ahead/behind, change rows), `log` (the history window; `skip` walks "
+                        "older), `diff` (one file: working tree, `staged`, one `sha`, or between "
+                        "checkouts `a`/`b`), `compare` (two checkouts or branches tip to tip), "
+                        "`branches`, `tags`, `worktrees`, `review` (a SELECTION of commits by "
+                        "`shas` from `log`: default = deterministic findings, `mode`='ai' adds a "
+                        "reviewer overview, 'orient' returns an ordered reading plan), and the "
+                        "LIFECYCLE writes: `branch_create`/`branch_delete`/`branch_rename`/"
+                        "`branch_switch` and `worktree_add`/`worktree_remove`/`worktree_prune`/"
+                        "`fork` (a new branch off `base` in a new linked worktree). `repo` names "
+                        "the checkout (default: the session workspace) and is fenced to the "
+                        "tool's roots or a linked worktree of one. The lifecycle writes ASK for "
+                        "approval — they change refs or the working tree."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
                        "enum": ["run", "status", "log", "diff", "compare",
-                                "branches", "tags", "worktrees", "review"],
+                                "branches", "tags", "worktrees", "review",
+                                "branch_create", "branch_delete", "branch_rename",
+                                "branch_switch", "worktree_add", "worktree_remove",
+                                "worktree_prune", "fork"],
                        "default": "run"},
             "args": {"type": "string", "description": "run: the git subcommand, e.g. 'status --short'"},
             "cwd": {"type": "string", "description": "run: optional repo path (default: longrun repo)"},
             "repo": {"type": "string",
                      "description": "structured actions: the checkout (default: the session workspace)"},
-            "path": {"type": "string", "description": "diff: one file, repo-relative"},
+            "name": {"type": "string",
+                     "description": "branch_create/delete/rename/switch/worktree_add: the branch name"},
+            "new_name": {"type": "string",
+                         "description": "branch_rename: the new branch name"},
+            "base": {"type": "string",
+                     "description": "branch_create/worktree_add/fork: the ref to start from "
+                                    "(default HEAD)"},
+            "path": {"type": "string",
+                     "description": "diff: one file, repo-relative; worktree_add/fork/remove: the "
+                                    "worktree folder (absolute; default: the managed worktrees root)"},
+            "force": {"type": "boolean", "default": False,
+                      "description": "branch_delete/worktree_remove: proceed even when it drops "
+                                     "unmerged commits or uncommitted files (default false)"},
+            "create": {"type": "boolean",
+                       "description": "branch_switch/worktree_add: create the branch when it does "
+                                      "not exist (worktree_add default: create when missing)"},
             "staged": {"type": "boolean", "default": False,
                        "description": "diff: the index instead of the working tree"},
             "sha": {"type": "string", "description": "diff: what ONE commit changed"},
@@ -1367,6 +1389,16 @@ _SUBTOOL_FIELDS = {
         "tags": ["repo", "limit"],
         "worktrees": ["repo"],
         "review": ["repo", "shas", "scope", "mode", "instructions", "messages", "model"],
+        # 2026-12-07: the branch/worktree LIFECYCLE writes (the operator's "tutti i
+        # comandi dai branch e worktree"). Each declares only the fields it reads.
+        "branch_create": ["repo", "name", "base"],
+        "branch_delete": ["repo", "name", "force"],
+        "branch_rename": ["repo", "name", "new_name"],
+        "branch_switch": ["repo", "name", "create"],
+        "worktree_add": ["repo", "name", "path", "create", "base"],
+        "worktree_remove": ["repo", "path", "force"],
+        "worktree_prune": ["repo"],
+        "fork": ["repo", "base", "name", "path"],
     },
     "index": {
         "search": ["query", "k", "kind"], "reindex": ["workspace", "force"],
@@ -1513,6 +1545,12 @@ _SUBTOOL_REQUIRED = {
     "git.run": ["args"], "git.review": [],
     "git.status": [], "git.log": [], "git.diff": [], "git.compare": [],
     "git.branches": [], "git.tags": [], "git.worktrees": [],
+    # 2026-12-07: the lifecycle writes name the branch they act on (fork/prune
+    # default: fork = the current HEAD, prune = every stale entry).
+    "git.branch_create": ["name"], "git.branch_delete": ["name"],
+    "git.branch_rename": ["name", "new_name"], "git.branch_switch": ["name"],
+    "git.worktree_add": ["name"], "git.worktree_remove": ["path"],
+    "git.worktree_prune": [], "git.fork": [],
     # The evolve write verbs act on ONE named experiment / restore point.
     "evolve.create": ["name"], "evolve.merge": ["name"],
     "evolve.diff": ["name"], "evolve.abandon": ["name"],
@@ -1685,6 +1723,26 @@ _SUBTOOL_GUIDANCE = {
         "findings by default; `mode`='ai' adds ONE reviewer overview with focus "
         "areas, `mode`='orient' returns an ordered READING PLAN of the changed "
         "files instead. `instructions` steer the model modes."
+    ),
+    # 2026-12-07: the branch/worktree lifecycle as agent tools (the SAME repogit
+    # backend the panel drives). These WRITE — they change refs or the working tree,
+    # so each asks for approval; `force` is the destructive variant.
+    "git.branch_create": (
+        "Create a branch `name` at `base` (default HEAD) WITHOUT checking it out — "
+        "the ref for a later worktree or switch."
+    ),
+    "git.branch_delete": "Delete the branch `name` (never the current one, never one a worktree holds); `force` drops unmerged commits.",
+    "git.branch_rename": "Rename branch `name` to `new_name`.",
+    "git.branch_switch": "Check out branch `name`; `create` makes it from HEAD first. A branch a worktree holds answers `code:'worktree'` + its path.",
+    "git.worktree_add": (
+        "Create a LINKED worktree: branch `name` (created from `base` when `create`), "
+        "folder `path` (default: the managed worktrees root). TRAE's Create Worktree."
+    ),
+    "git.worktree_remove": "Remove the linked worktree at `path`; a tree with uncommitted files is refused unless `force` (answer says `dirty`).",
+    "git.worktree_prune": "Prune the admin records of worktrees whose folder is gone (GitLens' Prune Worktrees).",
+    "git.fork": (
+        "Fork a point: a NEW branch off `base` (default HEAD) checked out in a NEW "
+        "linked worktree (`name`/`path` optional) — an isolated copy, ready to edit."
     ),
     # 2026-12-05: the ONE evolution controller — one actionable line per action
     # (v1008 D1). Default target = the active workspace; `self:true` = the harness.
@@ -2247,6 +2305,17 @@ TOOL_EFFECTS = {
     "git.tags": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.worktrees": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.review": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    # 2026-12-07: the branch/worktree LIFECYCLE. `create`/`switch`/`add`/`fork` are
+    # writes (a new ref, a new folder, or a moved working tree); `delete`/`remove`
+    # are deletions; `prune` is a bounded write.
+    "git.branch_create": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.branch_delete": {"effect": "delete", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.branch_rename": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.branch_switch": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.worktree_add": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.worktree_remove": {"effect": "delete", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.worktree_prune": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.fork": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "web.search": {"effect": "read", "idempotent": True, "reads": ["network"]},
     "web.fetch": {"effect": "read", "idempotent": True, "reads": ["network"]},
     # Deep search reads the web AND appends the pages it read to a knowledge
@@ -2435,6 +2504,16 @@ _SUBTOOL_GATES = {
     "matrix.scaffold": "writes a new Matrix artifact into the live source tree",
     "matrix.load_module": "imports a module into the running harness process",
     "sessions.reset": "discards a session transcript irreversibly",
+    # 2026-12-07: the branch/worktree lifecycle changes refs or the working tree, so
+    # it asks like every other git write (the reads stay auto-approved).
+    "git.branch_create": "creates a git branch",
+    "git.branch_delete": "deletes a git branch",
+    "git.branch_rename": "renames a git branch",
+    "git.branch_switch": "checks out another branch (moves the working tree)",
+    "git.worktree_add": "creates a linked git worktree on disk",
+    "git.worktree_remove": "removes a linked git worktree folder",
+    "git.worktree_prune": "prunes stale worktree records",
+    "git.fork": "forks a point into a new worktree",
 }
 
 # R3: the SAME verb is only destructive in one FORM. A plain `matrix.test

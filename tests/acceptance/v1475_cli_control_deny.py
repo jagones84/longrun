@@ -52,7 +52,11 @@ CLI = "python3 /home/jagones/Repositories/MyRepos/longrun/forge.py"
 
 #: the operator verbs a tool call MAY still run (read-only; no control plane write).
 READ = {"artifacts", "diagnostics", "docsguard", "events", "feed", "harness",
-        "health", "optimizer", "sandbox", "self", "selfcheck", "status", "threads"}
+        "health", "optimizer", "sandbox", "self", "selfcheck", "status", "threads",
+        # 2026-12-07: `worktrees` prints the ownership table (`repogit.worktrees_report`)
+        # — a pure read, like `status`. It was added to the parser without a READ entry,
+        # so the ratchet flagged it; the verb is read-only, so it belongs here.
+        "worktrees"}
 
 # ---- A/B: the ratchet over the LIVE parser ----------------------------------
 parser = forge._build_parser()

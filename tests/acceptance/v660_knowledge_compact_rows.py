@@ -56,6 +56,15 @@ def _spa_tmp(_root):
     return _p
 
 HTML = _read_spa(REPO)
+# 2026-12-07: the notebook rename writer lives in the KNOWLEDGE module. `action:
+# "rename"` is a generic token now shared by OTHER features (the git branch rename
+# added `action:"rename"` on `/api/git/branch`), so a WHOLE-SPA count is over-broad
+# and would flag an unrelated endpoint. Scope the count to the module that owns the
+# notebook writer — the claim is "ONE writer FOR THE NOTEBOOK", not "one in the app".
+import io as _io2  # noqa: E402
+with _io2.open(os.path.join(REPO, "webui", "assets", "app", "19-knowledge-docs.js"),
+               encoding="utf-8") as _kf:
+    KB = _kf.read()
 
 results = []
 
@@ -97,7 +106,7 @@ check("B2 Enter saves, Escape cancels, blur saves",
       and 'else if (e.key === "Escape"){ e.preventDefault(); finish(false); }' in INLINE
       and 'inp.addEventListener("blur", () => finish(true));' in INLINE)
 check("B3 there is ONE rename writer (no second endpoint call)",
-      HTML.count('action: "rename"') == 1
+      KB.count('action: "rename"') == 1
       and "kbRenameNotebook(id, val);" in INLINE
       and 'await api("POST", "/api/knowledge/notebooks", { action: "rename", id: id, name: String(name || "").trim() });' in RENAME)
 check("B4 an unchanged or empty name does not fire a request",

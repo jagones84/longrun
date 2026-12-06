@@ -69,6 +69,11 @@ Usage:
                   | git stage|discard PATHS... [--session SID] [--repo ROOT] [--unstage]
                   | git commit --message "…" | git amend [--message "…"] | git switch --name B [--create]
                   | git fetch|pull|push [--set-upstream]|sync [--session SID] [--repo ROOT]
+                  | git branch-create --name B [--base REF] | git branch-delete --name B [--force]
+                  | git branch-rename --name B --new-name C
+                  | git worktree-add --name B [--path P] [--base REF] | git worktree-remove --path P [--force]
+                  | git worktree-prune | git fork [--base REF] [--name B] [--path P]
+  python3 forge.py worktrees                                   # every worktree's owner/liveness/drift table
   python3 forge.py workspace show [--session SID] | workspace set PATH [--session SID]
   python3 forge.py fs ls|read|dirs [PATH] [--session SID] | fs find TERM [--kind K] [--limit N]
                   | fs write PATH [--content T] [--session SID]
@@ -484,14 +489,17 @@ ROUTES = {
     "api_eval_tasks":               ("GET", "/api/eval/tasks"),
     "api_fs_write":                 ("POST", "/api/fs/write"),
     "api_git_amend":                ("POST", "/api/git/amend"),
+    "api_git_branch":               ("POST", "/api/git/branch"),
     "api_git_commit":               ("POST", "/api/git/commit"),
     "api_git_discard":              ("POST", "/api/git/discard"),
     "api_git_fetch":                ("POST", "/api/git/fetch"),
+    "api_git_fork":                 ("POST", "/api/git/fork"),
     "api_git_pull":                 ("POST", "/api/git/pull"),
     "api_git_push":                 ("POST", "/api/git/push"),
     "api_git_stage":                ("POST", "/api/git/stage"),
     "api_git_switch":               ("POST", "/api/git/switch"),
     "api_git_sync":                 ("POST", "/api/git/sync"),
+    "api_git_worktree":             ("POST", "/api/git/worktree"),
     "api_goal_post":                ("POST", "/api/goal"),
     "api_health":                   ("GET", "/api/health"),
     "api_improve":                  ("GET", "/api/improve"),
@@ -5780,7 +5788,14 @@ _GIT_READ = {"repos": "/api/git/repos", "status": "/api/git/status",
 _GIT_WRITE = {"stage": "api_git_stage", "discard": "api_git_discard",
               "commit": "api_git_commit", "amend": "api_git_amend",
               "switch": "api_git_switch", "fetch": "api_git_fetch",
-              "pull": "api_git_pull", "push": "api_git_push", "sync": "api_git_sync"}
+              "pull": "api_git_pull", "push": "api_git_push", "sync": "api_git_sync",
+              # 2026-12-07: the branch/worktree LIFECYCLE — ONE door per family
+              # (`/api/git/branch`, `/api/git/worktree`, `/api/git/fork`), each
+              # carrying its own `action`.
+              "branch-create": "api_git_branch", "branch-delete": "api_git_branch",
+              "branch-rename": "api_git_branch",
+              "worktree-add": "api_git_worktree", "worktree-remove": "api_git_worktree",
+              "worktree-prune": "api_git_worktree", "fork": "api_git_fork"}
 
 
 def cmd_git(args):
@@ -5843,6 +5858,57 @@ def cmd_git(args):
         body["name"] = args.name
         if getattr(args, "create", False):
             body["create"] = True
+    elif act == "branch-create":
+        if not getattr(args, "name", None):
+            print(json.dumps({"ok": False, "error": "git branch-create needs --name"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["action"], body["name"] = "create", args.name
+        if getattr(args, "base", None):
+            body["base"] = args.base
+    elif act == "branch-delete":
+        if not getattr(args, "name", None):
+            print(json.dumps({"ok": False, "error": "git branch-delete needs --name"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["action"], body["name"] = "delete", args.name
+        if getattr(args, "force", False):
+            body["force"] = True
+    elif act == "branch-rename":
+        if not getattr(args, "name", None) or not getattr(args, "new_name", None):
+            print(json.dumps({"ok": False, "error": "git branch-rename needs --name and --new-name"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["action"], body["name"], body["new_name"] = "rename", args.name, args.new_name
+    elif act == "worktree-add":
+        if not getattr(args, "name", None):
+            print(json.dumps({"ok": False, "error": "git worktree-add needs --name (the branch)"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["action"], body["name"] = "add", args.name
+        if getattr(args, "path", None):
+            body["path"] = args.path
+        if getattr(args, "base", None):
+            body["base"] = args.base
+        if getattr(args, "create", False):
+            body["create"] = True
+    elif act == "worktree-remove":
+        if not getattr(args, "path", None):
+            print(json.dumps({"ok": False, "error": "git worktree-remove needs --path"},
+                             ensure_ascii=False))
+            sys.exit(2)
+        body["action"], body["path"] = "remove", args.path
+        if getattr(args, "force", False):
+            body["force"] = True
+    elif act == "worktree-prune":
+        body["action"] = "prune"
+    elif act == "fork":
+        if getattr(args, "base", None):
+            body["base"] = args.base
+        if getattr(args, "name", None):
+            body["branch"] = args.name
+        if getattr(args, "path", None):
+            body["path"] = args.path
     elif act == "push" and getattr(args, "set_upstream", False):
         body["set_upstream"] = True
     print(json.dumps(req(*_route(_GIT_WRITE[act]), body), indent=2, ensure_ascii=False))
@@ -7188,13 +7254,16 @@ def _build_parser():
         p.add_argument("--scope", choices=["journal", "workspace", "sessions"]); \
         p.add_argument("--workspace"); p.add_argument("--limit", type=int); \
         p.set_defaults(fn=cmd_artifacts)
-    p = sub.add_parser("git"); p.add_argument("action", choices=["repos", "status", "diff", "log", "branches", "tags", "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync"]); \
+    p = sub.add_parser("git"); p.add_argument("action", choices=["repos", "status", "diff", "log", "branches", "tags", "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync", "branch-create", "branch-delete", "branch-rename", "worktree-add", "worktree-remove", "worktree-prune", "fork"]); \
         p.add_argument("paths", nargs="*", help="paths to stage/discard"); \
         p.add_argument("--session", help="session id or agent id (AX)"); \
         p.add_argument("--repo", help="the repository root (from `git repos`)"); \
-        p.add_argument("--path", help="one file (diff)"); p.add_argument("--staged", action="store_true"); \
+        p.add_argument("--path", help="one file (diff) or the worktree folder (worktree-remove/fork)"); p.add_argument("--staged", action="store_true"); \
         p.add_argument("--sha", help="one commit (diff)"); p.add_argument("--limit", type=int, help="log/tags window"); \
-        p.add_argument("--message", help="commit/amend message"); p.add_argument("--name", help="branch name (switch)"); \
+        p.add_argument("--message", help="commit/amend message"); p.add_argument("--name", help="branch name (switch/create/delete/rename/worktree-add/fork)"); \
+        p.add_argument("--new-name", help="the new branch name (branch-rename)"); \
+        p.add_argument("--base", help="the ref to start from (branch-create/worktree-add/fork)"); \
+        p.add_argument("--force", action="store_true", help="branch-delete/worktree-remove: drop unmerged commits / uncommitted files"); \
         p.add_argument("--create", action="store_true", help="create the branch (switch)"); \
         p.add_argument("--unstage", action="store_true", help="take paths back out (stage)"); \
         p.add_argument("--set-upstream", action="store_true", help="publish a new branch (push)"); \

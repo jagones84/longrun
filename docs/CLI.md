@@ -597,6 +597,14 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `git switch --name B [--create] [--session SID] [--repo ROOT]` | `POST /api/git/switch {name, create?}` |
 | `git fetch\|pull\|sync [--session SID] [--repo ROOT]` | `POST /api/git/fetch\|pull\|sync` |
 | `git push [--set-upstream] [--session SID] [--repo ROOT]` | `POST /api/git/push {set_upstream?}` |
+| `git branch-create --name B [--base REF]` | `POST /api/git/branch {action:create}` |
+| `git branch-delete --name B [--force]` | `POST /api/git/branch {action:delete}` |
+| `git branch-rename --name B --new-name C` | `POST /api/git/branch {action:rename}` |
+| `git worktree-add --name B [--path P] [--base REF]` | `POST /api/git/worktree {action:add}` |
+| `git worktree-remove --path P [--force]` | `POST /api/git/worktree {action:remove}` |
+| `git worktree-prune` | `POST /api/git/worktree {action:prune}` |
+| `git fork [--base REF] [--name B] [--path P]` | `POST /api/git/fork` |
+| `worktrees` | `git.worktrees` / `repogit.worktrees_report` — the ownership table (owner/liveness/dirty/drift), no server needed |
 | `workspace show [--session SID]` | `GET /api/workspace` (the resolved folder + the global default) |
 | `workspace set PATH [--session SID]` | `POST /api/workspace {path}` (with `--session`: link to it; without: the global default) |
 | `fs ls [PATH] [--session SID]` / `fs dirs [PATH] [--session SID]` | `GET /api/fs/list` / `GET /api/fs/dirs` (the file tree's twin) |
@@ -907,6 +915,9 @@ are aliases of the same verbs.
 | POST | `/api/git/pull` | `git pull` |
 | POST | `/api/git/push` | `git push` |
 | POST | `/api/git/sync` | `git sync` |
+| POST | `/api/git/branch` | `git branch-create` / `branch-delete` / `branch-rename` |
+| POST | `/api/git/worktree` | `git worktree-add` / `worktree-remove` / `worktree-prune` |
+| POST | `/api/git/fork` | `git fork` |
 | GET | `/api/workspace?session=` | `workspace show` |
 | POST | `/api/workspace` | `workspace set` |
 | GET | `/api/fs/list` | `fs ls` |

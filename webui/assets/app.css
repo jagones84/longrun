@@ -2757,6 +2757,11 @@
     padding: 0 1px; font-size: 12px; line-height: 1; opacity: .55;
     border: 0; background: transparent; box-shadow: none; border-radius: 4px; }
   .gitsc .gitrepo-add:hover { opacity: 1; color: var(--acc); }
+  /* The "⋯" on a LINKED worktree row (fork / remove) — same glyph anatomy. */
+  .gitsc .gitrepo-wt { flex: 0 0 auto; height: 18px; min-height: 18px; min-width: 16px;
+    padding: 0 1px; font-size: 12px; line-height: 1; opacity: .55;
+    border: 0; background: transparent; box-shadow: none; border-radius: 4px; }
+  .gitsc .gitrepo-wt:hover { opacity: 1; color: var(--acc); }
   /* Compare (2026-12-04, GitLens' "Select for Compare" / "Compare with Selected"):
      the SAME anatomy as the worktree "+" — a named glyph beside the row. A picked
      row keeps the glyph lit until the second checkout is chosen. */

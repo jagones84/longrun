@@ -369,7 +369,12 @@ def settings_report(session=None, model=None, code=None, source=None, limit=50) 
 #: registry (27 kB), the harness offloaded it to a file and the model burned steps
 #: shell-grepping its own discovery result (measured 2026-11-01, GAIA).
 TOOL_QUERY_LIMIT = 12
-TOOL_INDEX_LIMIT = 60
+#: 2026-12-07: the branch/worktree lifecycle added 8 `git.*` canonical tools, and the
+#: alphabetical index cap of 60 was already at its edge — `grep.search` (a CORE tool)
+#: fell OUT of discovery (position 67), so `self {action:'tools'}` could no longer name
+#: it. The index is the agent's discovery surface; a core tool must not disappear
+#: because a sibling namespace grew. Raised to keep the core head complete.
+TOOL_INDEX_LIMIT = 80
 TOOL_DESC_CHARS = 160
 
 #: English function words a task phrase carries but a tool catalogue does not

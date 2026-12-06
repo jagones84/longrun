@@ -193,8 +193,10 @@ check("api.git_worktree: asking again for the same branch selects the existing t
 check("ui: a repository row carries the NAMED create-worktree control",
       'data-git-worktree-add="1"' in UI
       and 'aria-label="\' + _attr("create a worktree from " + r.name)' in UI)
-check("ui: the control is absent on a worktree row (it holds the branch already)",
-      '(r.worktree ? ""' in UI)
+check("ui: no CREATE-worktree control on a worktree row (it holds the branch already)",
+      # 2026-12-07: a worktree row now carries the lifecycle "⋯" (fork / remove), never
+      # the "create a worktree from here" control — the ternary proves which one.
+      '(r.worktree ? _gitWorktreeMenuHtml(r) : _gitRepoAddHtml(r))' in UI)
 check("ui: the control acts on the row's repository and calls the ONE API",
       'wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo))' in UI
       and 'api("POST", "/api/git/worktree"' in UI)
@@ -208,7 +210,8 @@ _add_fn = _add_fn[:_add_fn.index("\n}\n") + 3]
 check("ui: the create control is a NAMED sibling — its builder holds no `role=\"button\"`",
       "<button" in _add_fn and 'role="button"' not in _add_fn)
 check("ui: the repository row BUILDER still appends it outside its own role=button div",
-      '(r.worktree ? "" : _gitRepoAddHtml(r))' in UI)
+      '<span class="gitrepo-acts">' in UI
+      and '(r.worktree ? _gitWorktreeMenuHtml(r) : _gitRepoAddHtml(r))' in UI)
 check("ui: one repository still always stays selected (the panel never empties)",
       'if (!cur.length) { toast("at least one repository stays selected — tick another first");'
       in UI)

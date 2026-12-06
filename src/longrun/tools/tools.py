@@ -1299,6 +1299,21 @@ def _git_structured(verb, args, run_id):
         except (TypeError, ValueError):
             return default
 
+    def _b(key):
+        v = args.get(key)
+        if isinstance(v, bool):
+            return v
+        return str(v or "").strip().lower() in ("1", "true", "yes", "on")
+
+    def _tri(key):
+        """True/False/None — the tri-state `worktree_add.create` (None = create when missing)."""
+        v = args.get(key)
+        if v is None or v == "":
+            return None
+        if isinstance(v, bool):
+            return v
+        return str(v).strip().lower() in ("1", "true", "yes", "on")
+
     if verb == "compare":
         ra, err = _fence(args.get("a"))
         if err:
@@ -1344,6 +1359,29 @@ def _git_structured(verb, args, run_id):
         rep = repogit.worktrees_report(root, alive_sids=_alive)
         rep["root"] = root
         return rep
+    # 2026-12-07: the branch/worktree LIFECYCLE writes — the SAME repogit backend
+    # the Source panel drives, so the agent and the panel do ONE thing (never a
+    # second implementation). These mutate refs/the working tree; `classify` asks
+    # for approval via the `_SUBTOOL_GATES` rows.
+    if verb == "branch_create":
+        return repogit.branch_create(root, args.get("name"), base=args.get("base"))
+    if verb == "branch_delete":
+        return repogit.branch_delete(root, args.get("name"), force=_b("force"))
+    if verb == "branch_rename":
+        return repogit.branch_rename(root, args.get("name"), args.get("new_name"),
+                                     force=_b("force"))
+    if verb == "branch_switch":
+        return repogit.switch(root, args.get("name"), create=_b("create"))
+    if verb == "worktree_add":
+        return repogit.worktree_add(root, args.get("name"), path=args.get("path"),
+                                    create=_tri("create"), base=args.get("base"))
+    if verb == "worktree_remove":
+        return repogit.worktree_remove(root, args.get("path"), force=_b("force"))
+    if verb == "worktree_prune":
+        return repogit.worktree_prune(root)
+    if verb == "fork":
+        return repogit.fork(root, base=args.get("base"), branch=args.get("name"),
+                            path=args.get("path"))
     if verb == "review":
         raw = args.get("shas")
         shas = raw if isinstance(raw, list) else str(raw or "").split(",")

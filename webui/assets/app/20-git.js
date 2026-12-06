@@ -15,7 +15,7 @@ import { _agents } from './09-sessions.js';
 import { loadHistory } from './10-session-actions.js';
 import { _isum } from './11-context-costs.js';
 import { _showAgentInOrganigram, _showJobInControl, graph } from './13-plan-goal.js';
-import { confirmDelete, openRulesDir, uiAsk } from './16-tools-panels.js';
+import { confirmDelete, openRulesDir, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { _winRestore, mountSparkle } from './17-settings-window.js';
 import { _csLabel, _inspSecOf } from './18-inspector.js';
 import { _art, _openCtx, _placeMenu, _pv, _pvCopy, _pvIsPdf, _pvToggleSize, _uiZoom, closePreview, closePvMenu, esc, loadArtifacts, openFile, openFileCtx, openPvMenu, renderArtifacts } from './19-knowledge-docs.js';
@@ -1742,6 +1742,16 @@ function _gitRepoAddHtml(r) {
       + " — a separate folder on its own branch, shown as another repository")
     + '">＋</button>';
 }
+/* 2026-12-07 (operator: *"tutti i comandi dai branch e worktree … eliminarli, fare
+   fork"*): the "⋯" on a LINKED worktree row — fork its branch or remove the tree.
+   `data-repo` is the worktree's MAIN checkout (git runs `worktree remove` there) and
+   `data-git-worktree-menu` is the tree itself, so the server never has to guess. */
+function _gitWorktreeMenuHtml(r) {
+  return '<button class="ghost gita gitrepo-wt" data-git-worktree-menu="' + _attr(r.path)
+    + '" data-repo="' + _attr(r.parent || r.path)
+    + '" aria-label="' + _attr("worktree actions for " + r.name)
+    + '" title="' + _attr("fork this worktree's branch, or remove the worktree") + '">⋯</button>';
+}
 /* 2026-12-04 (operator: "perché non c'è la possibilità di fare compare tra diversi
    worktree? vedi GitLens"): GitLens' two-step compare, rendered like the worktree
    "+". The first click PICKS this checkout; the second click compares the two tips.
@@ -1859,9 +1869,10 @@ function _gitRepoRowHtml(r, child) {
     + '<span class="gitrepo-acts">'
     + _gitRepoCmpHtml(r)
     // TRAE's Repositories → Worktrees → Create Worktree. It is built by its OWN
-    // function so the row builder stays "spans only"; absent on a worktree row —
-    // a worktree already holds the branch.
-    + (r.worktree ? "" : _gitRepoAddHtml(r))
+    // function so the row builder stays "spans only"; on a worktree row it is
+    // replaced by the "⋯" lifecycle menu (fork / remove) — a worktree already
+    // holds the branch, so it offers no "create from here".
+    + (r.worktree ? _gitWorktreeMenuHtml(r) : _gitRepoAddHtml(r))
     + "</span>"
     + "</div>";
 }
@@ -2850,6 +2861,8 @@ function _gitWire(p) {
   wire("[data-git-review-wip]", repo => gitReviewWorking(repo));
   wire("[data-git-menu]", (repo, b) => gitRepoMenu(b, repo));
   wire("[data-git-worktree-add]", repo => gitCreateWorktree(repo));
+  // The "⋯" on a linked worktree row: fork its branch or remove the tree.
+  wire("[data-git-worktree-menu]", (repo, b) => gitWorktreeMenu(b, repo, b.dataset.gitWorktreeMenu));
   // Commit selection + review (GitLens' Review Changes).
   wire("[data-git-review]", repo => gitReviewSelection(repo));
   // GitLens' "Review Diff" — the SAME selection, read by the LLM reviewer.
@@ -3156,6 +3169,9 @@ function gitRepoMenu(anchor, repo) {
     { ic: "↩", label: "Discard all changes", act: () => gitDiscard(paths, repo) },
     { ic: "⧉", label: "Copy repository path", act: () => copyRulesPath(repo) },
     { ic: "🗔", label: "Open the folder in the editor", act: () => openRulesDir(repo) },
+    // 2026-12-07: GitLens' "Prune Worktrees" — drop the records of trees whose
+    // folder is gone, so a branch they falsely hold becomes available again.
+    { ic: "⌫", label: "Prune stale worktrees", act: () => gitPruneWorktrees(repo) },
   ]);
 }
 /* Sync Changes: the ONE primary act — fetch, fast-forward when behind, push what
@@ -3295,10 +3311,123 @@ async function gitBranchMenu(anchor, repo) {
     },
   }));
   items.push({ ic: "+", label: "Create a new branch…", act: () => _gitNewBranch(repo) });
+  // 2026-12-07 (operator: *"tutti i comandi dai branch e worktree … eliminarli, fare
+  // fork"*): the branch LIFECYCLE below the picker — GitLens' branch context menu,
+  // reachable without a right-click. Rename/delete act on the CURRENT branch; delete
+  // opens its own chooser (never the current branch, never one a worktree holds).
+  items.push({ ic: "✎", label: "Rename the current branch…", act: () => gitRenameBranch(repo) });
+  items.push({ ic: "⊘", label: "Delete a branch…", act: () => gitDeleteBranchMenu(anchor, repo) });
+  items.push({ ic: "⑂", label: "Fork this branch into a worktree…", act: () => gitForkBranch(repo) });
   const r = anchor.getBoundingClientRect();
   const g = _gitGroup(repo);
   const brName = (g && g.st && g.st.branch) || (GIT_STATE.status || {}).branch || "HEAD";
   _openCtx(r.left, r.bottom + 4, "branch: " + brName, items);
+}
+/* ── branch / worktree LIFECYCLE (GitLens + TRAE: create, rename, delete, fork,
+   remove, prune). ONE door per family — `/api/git/branch`, `/api/git/worktree`,
+   `/api/git/fork` — and every write reloads the panel, so the Repositories list
+   and the graph are never stale. A refusal git makes for safety (a branch in use,
+   an unmerged delete, a dirty worktree) is a SECOND confirm, never a dead end. ── */
+async function gitDeleteBranch(repo, name) {
+  repo = repo || _gitRepo();
+  let r = await api("POST", "/api/git/branch", _gitBody({ action: "delete", name: name }, repo));
+  if (r && r.code === "worktree" && r.worktree) { await _gitShowWorktree(r.worktree, r.branch || name); return; }
+  if (r && r.unmerged) {
+    const ok = await uiConfirm("Delete " + name + "?",
+      "It is not fully merged — deleting it DROPS its commits.", { okLabel: "delete anyway" });
+    if (!ok) return;
+    r = await api("POST", "/api/git/branch",
+      _gitBody({ action: "delete", name: name, force: true }, repo));
+  }
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not delete the branch", "err"); return; }
+  toast("deleted the branch " + name);
+  await loadGit();
+}
+async function gitDeleteBranchMenu(anchor, repo) {
+  repo = repo || _gitRepo();
+  let d = null;
+  try { d = await api("GET", "/api/git/branches?" + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
+  catch (e) { d = null; }
+  const items = ((d && d.branches) || [])
+    .filter(b => !b.current && !b.worktree)
+    .map(b => ({ ic: "⊘", label: b.name + ((b.ahead || b.behind)
+      ? "   ↑" + (b.ahead || 0) + " ↓" + (b.behind || 0) : ""),
+      act: () => gitDeleteBranch(repo, b.name) }));
+  if (!items.length) { toast("no branch to delete here — switch away or remove its worktree first"); return; }
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "delete a branch", items);
+}
+async function gitRenameBranch(repo) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo);
+  const cur = (g && g.st && g.st.branch) || (GIT_STATE.status || {}).branch || "";
+  if (!cur) { toast("no branch checked out here"); return; }
+  const name = await uiAsk({ title: "Rename " + cur, placeholder: "new branch name",
+    hint: "The branch is renamed in place — its commits and upstream are kept." });
+  const n = (name || "").trim();
+  if (!n || n === cur) return;
+  const r = await api("POST", "/api/git/branch",
+    _gitBody({ action: "rename", name: cur, new_name: n }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not rename the branch", "err"); return; }
+  toast("renamed " + cur + " → " + n);
+  await loadGit();
+}
+/* Fork: a NEW branch off `base` (default the current branch) in a NEW worktree. */
+async function gitForkBranch(repo, base) {
+  repo = repo || _gitRepo();
+  const g = _gitGroup(repo);
+  const cur = base || (g && g.st && g.st.branch) || "HEAD";
+  const name = await uiAsk({ title: "Fork " + cur, placeholder: "fork/" + cur,
+    hint: "A new branch off " + cur + ", opened in its own worktree — an isolated copy "
+      + "you can edit without touching the current tree." });
+  const n = (name || "").trim() || ("fork/" + cur);
+  const r = await api("POST", "/api/git/fork", _gitBody({ base: cur, branch: n }, repo));
+  if (r && r.code === "worktree" && r.worktree) { await _gitShowWorktree(r.worktree, r.branch || n); return; }
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not fork", "err"); return; }
+  toast("forked " + cur + " → " + (r.branch || n));
+  await _gitShowWorktree(r.worktree, r.branch || n);
+}
+/* Remove a linked worktree: confirm, then a SECOND confirm only when git refused
+   because the tree has uncommitted work (its own guard is the source of truth). */
+async function gitRemoveWorktree(repo, path) {
+  repo = repo || _gitRepo();
+  const ok = await uiConfirm("Remove this worktree?",
+    path + " — its folder is deleted. Committed work stays on its branch.",
+    { okLabel: "remove" });
+  if (!ok) return;
+  let r = await api("POST", "/api/git/worktree", _gitBody({ action: "remove", path: path }, repo));
+  if (r && r.dirty) {
+    const f = await uiConfirm("The worktree has uncommitted changes",
+      "Removing it LOSES them.", { okLabel: "remove anyway" });
+    if (!f) return;
+    r = await api("POST", "/api/git/worktree",
+      _gitBody({ action: "remove", path: path, force: true }, repo));
+  }
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not remove the worktree", "err"); return; }
+  toast("removed the worktree " + _short(path));
+  await loadGit();
+}
+async function gitPruneWorktrees(repo) {
+  repo = repo || _gitRepo();
+  const r = await api("POST", "/api/git/worktree", _gitBody({ action: "prune" }, repo));
+  if (!r || r.error || r.ok === false) { toast((r && r.error) || "could not prune worktrees", "err"); return; }
+  const n = (r.pruned || []).length;
+  toast(n ? ("pruned " + n + " stale worktree record" + (n === 1 ? "" : "s"))
+          : "no stale worktree record");
+  await loadGit();
+}
+/* The "⋯" beside a LINKED worktree: fork its branch or remove the tree. `repo` is
+   the worktree's MAIN checkout (the server needs it to run `worktree remove`), and
+   the tree itself rides in `wt`. */
+function gitWorktreeMenu(anchor, repo, wt) {
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "worktree: " + _short(wt || repo), [
+    { ic: "⑂", label: "Fork this worktree's branch…", act: () => {
+      const g = _gitGroup(repo);
+      gitForkBranch(repo, (g && g.st && g.st.branch) || undefined);
+    } },
+    { ic: "⊘", label: "Remove this worktree…", act: () => gitRemoveWorktree(repo, wt || repo) },
+  ]);
 }
 /* The SAME diff window, fed by /api/git/diff (a whole file's git change — the
    Source Control panel's reading). The journal's approve/reject pair is hidden:

@@ -3344,8 +3344,12 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_amend(body))
         if path == "/api/git/switch":  # Source Control: check out / create a branch
             return _r(handler, 200, git_switch(body))
-        if path == "/api/git/worktree":  # Source Control: create a linked worktree
+        if path == "/api/git/worktree":  # Source Control: worktree lifecycle (add/remove/prune)
             return _r(handler, 200, git_worktree(body))
+        if path == "/api/git/branch":  # Source Control: branch lifecycle (create/delete/rename)
+            return _r(handler, 200, git_branch(body))
+        if path == "/api/git/fork":  # Source Control: fork a point into a new worktree
+            return _r(handler, 200, git_fork(body))
         if path == "/api/git/fetch":  # Source Control: refresh remote-tracking refs
             return _r(handler, 200, git_fetch(body))
         if path == "/api/git/pull":  # Source Control: fast-forward only
@@ -6089,24 +6093,93 @@ def git_switch(body) -> dict:
 
 
 def git_worktree(body) -> dict:
-    """POST /api/git/worktree {session, repo, branch, create?, base?, path?}.
+    """POST /api/git/worktree {session, repo, action?, ...}.
 
-    Creates a LINKED worktree (TRAE's Repositories → Worktrees → Create Worktree)
-    and answers the new row's `repos`, so the panel can show it without a second
-    round trip. A branch another worktree holds comes back as `code:'worktree'`
-    + its path — the panel selects that tree instead of failing.
+    `action` (default `add`) is the worktree LIFECYCLE, the GitLens/TRAE set:
+    - `add` (default): `{branch, create?, base?, path?}` creates a LINKED worktree
+      (TRAE's Repositories → Worktrees → Create Worktree) and answers the new row's
+      `repos`, so the panel shows it without a second round trip. A branch another
+      worktree holds comes back as `code:'worktree'` + its path.
+    - `remove`: `{path, force?}` removes a linked worktree folder. A dirty tree is
+      refused unless `force` (the answer says `dirty`).
+    - `prune`: drops the admin records of worktrees whose folder is gone.
     """
     from longrun.core import repogit
     b = body or {}
     target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
+    act = str(b.get("action") or "add").strip().lower()
+    if act == "remove":
+        res = repogit.worktree_remove(target["root"], b.get("path"),
+                                      force=b.get("force") is True)
+        if res.get("ok"):
+            _publish("git.worktree.remove", session=b.get("session"),
+                     worktree=res.get("worktree"), root=target.get("root"))
+            res["repos"] = repogit.repos(target.get("workspace") or target["root"]).get("repos", [])
+        return res
+    if act == "prune":
+        res = repogit.worktree_prune(target["root"])
+        if res.get("ok"):
+            _publish("git.worktree.prune", session=b.get("session"),
+                     root=target.get("root"))
+            res["repos"] = repogit.repos(target.get("workspace") or target["root"]).get("repos", [])
+        return res
     res = repogit.worktree_add(target["root"], b.get("branch"), path=b.get("path"),
                                create=b.get("create"), base=b.get("base"))
     if res.get("ok"):
         _publish("git.worktree", session=b.get("session"), worktree=res.get("worktree"),
                  branch=res.get("branch"), created=res.get("created"),
                  root=target.get("root"))
+        res["repos"] = repogit.repos(target.get("workspace") or target["root"]).get("repos", [])
+    return res
+
+
+def git_branch(body) -> dict:
+    """POST /api/git/branch {session, repo, action, ...} — the branch LIFECYCLE.
+
+    `action` is `create` (`{name, base?}`), `delete` (`{name, force?}`) or `rename`
+    (`{name, new_name}`). Checking out / creating-and-switching stays on
+    `/api/git/switch` (it moves HEAD); these three only touch the ref, so a branch
+    made here can be opened in a worktree without moving the current tree.
+    """
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    act = str(b.get("action") or "create").strip().lower()
+    if act == "delete":
+        res = repogit.branch_delete(target["root"], b.get("name"),
+                                    force=b.get("force") is True)
+    elif act == "rename":
+        res = repogit.branch_rename(target["root"], b.get("name"), b.get("new_name"),
+                                    force=b.get("force") is True)
+    else:
+        res = repogit.branch_create(target["root"], b.get("name"), base=b.get("base"))
+    if res.get("ok"):
+        _publish("git.branch." + act, session=b.get("session"),
+                 branch=res.get("branch") or res.get("to"), root=target.get("root"))
+    return res
+
+
+def git_fork(body) -> dict:
+    """POST /api/git/fork {session, repo, base?, branch?, path?} — FORK a point.
+
+    Opens a NEW branch off `base` (default HEAD) in a NEW linked worktree — the
+    operator's "fare fork": an isolated copy of a branch/tag/commit, ready to edit,
+    exactly like an evolution worktree. Answers the new row's `repos`.
+    """
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    res = repogit.fork(target["root"], base=b.get("base"), branch=b.get("branch"),
+                       path=b.get("path"))
+    if res.get("ok"):
+        _publish("git.fork", session=b.get("session"), worktree=res.get("worktree"),
+                 branch=res.get("branch"), root=target.get("root"))
         res["repos"] = repogit.repos(target.get("workspace") or target["root"]).get("repos", [])
     return res
 
