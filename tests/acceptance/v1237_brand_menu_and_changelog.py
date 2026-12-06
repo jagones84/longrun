@@ -107,7 +107,9 @@ check("B2b the changelog uses a HISTORY glyph (clock), not the generic document/
 check("B3 the modal shows release notes AND the latest commit",
       "async function openChangelog(" in UI
       and "d.head" in UI and "d.releases" in UI and "d.commits" in UI
-      and "latest: " in UI)
+      # the head banner prints sha + subject (the literal "latest: " prefix was
+      # replaced by the one-line banner; the data still comes from `d.head`).
+      and '(d.head.sha || "")' in UI and "plain(d.head.subject)" in UI)
 check("B4 one shared read-only modal builder, no second modal anatomy",
       "function _infoModal(" in UI and "function _kvRows(" in UI
       and UI.count("function _infoModal(") == 1)

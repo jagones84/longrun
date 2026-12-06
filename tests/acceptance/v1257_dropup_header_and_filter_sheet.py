@@ -101,7 +101,13 @@ check("C2 a phone gets a full-width sheet with 36px controls",
       and ".fs-inp { height: 36px; padding: 0 8px; font-size: 13px; }" in FS
       and ".fs-dir { width: 36px; height: 36px; font-size: 14px; }" in FS)
 check("C3 it keeps the shared surface (one module, one look)",
-      ".fs-pop {" in FS and ".fs-pop {" not in HTML)
+      # M2+: `_read_spa()` folds every referenced stylesheet into HTML, including
+      # the shared filtersort.css — compare against the page's OWN CSS only.
+      ".fs-pop {" in FS
+      and ".fs-pop {" not in (open(os.path.join(REPO, "webui", "index.html"),
+                                    encoding="utf-8").read()
+                              + open(os.path.join(REPO, "webui", "assets", "app.css"),
+                                     encoding="utf-8").read()))
 check("C4 every control has a NAME, not only a title (axe: label-title-only)",
       'data-fs="team" aria-label="team"' in FS_JS
       and 'data-fs="sort" aria-label="sort"' in FS_JS

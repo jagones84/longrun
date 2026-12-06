@@ -8,7 +8,20 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const html = fs.readFileSync(path.join(__dirname, "../../webui/index.html"), "utf8");
+// M1-M3: index.html is a shell over webui/assets/app/. Read the page plus its
+// assets as one source string (same contract as _read_spa()).
+function readAssets(pageRel, prefixes) {
+  const root = path.join(__dirname, "../..");
+  const page = fs.readFileSync(path.join(root, pageRel), "utf8");
+  const parts = [page];
+  for (const m of page.matchAll(/<(?:script src|link rel="stylesheet" href)="(\/assets\/[^"]+)"/g)) {
+    const rel = m[1];
+    if (!prefixes.some(p => rel.startsWith(p))) continue;
+    parts.push(fs.readFileSync(path.join(root, "webui", rel.slice(1)), "utf8"));
+  }
+  return parts.join("\n");
+}
+const html = readAssets("webui/index.html", ["/assets/app/"]);
 const begin = html.indexOf("const _turnChannels = new Map();");
 const end = html.indexOf('"verify.run", "run.metrics", "bestofn.chosen", "graph.node.added", "graph.node.updated"];', begin);
 assert.ok(begin >= 0 && end > begin, "turn channel primitives are missing from index.html");

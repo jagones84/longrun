@@ -13,6 +13,31 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_deck(_root):
+    """orbit.html plus the extracted assets as one source string...
+
+    Same contract as _read_spa() for index.html (M4): the asset list is parsed
+    from orbit.html itself (the /assets/orbit/ <link> stylesheet and the
+    ordered module tags), wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/orbit/"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 TMP = tempfile.mkdtemp(prefix="sf-326-")
 os.environ["LONGRUN_JOBS_FILE"] = os.path.join(TMP, "jobs.json")
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
@@ -55,7 +80,7 @@ check("B3 numeric order is stable and total", sorted(got, key=subjob_num) == exp
 src = read("src", "longrun", "orchestrate/jobs.py")
 check("C1 the coordinator's delegation record sorts naturally",
       'key=lambda x: subjob_num(x.get("id"))' in src)
-orbit = read("src", "longrun", "orbit", "web", "orbit.html")
+orbit = _read_deck(REPO)
 check("C2 the Orbit JobsView sorts subjobs by numeric PATH (v629: any depth)",
       "const _path = s => String(s).split(\".\").slice(1)" in orbit
       and "Object.keys(subs).sort(_cmp)" in orbit)

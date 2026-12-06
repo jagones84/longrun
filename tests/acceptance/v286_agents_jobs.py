@@ -20,6 +20,30 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string (M1-M3).
+
+    Same contract used across the suite: the asset list is parsed from
+    index.html itself and wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 sys.path.insert(0, os.path.join(REPO, "src"))
 TMP = tempfile.mkdtemp(prefix="sf-v286-")
 os.environ["LONGRUN_AGENTS_FILE"] = os.path.join(TMP, "agents.json")
@@ -118,8 +142,7 @@ ok = orchestration.handle(fh, "DELETE", "/api/agents/sess-3", {}, None)
 check("DELETE an agent with reports is refused (409)", ok and fh.sent["code"] == 409)
 
 # --- GUI + native wiring ----------------------------------------------------
-with open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8") as f:
-    html = f.read()
+html = _read_spa(REPO)
 check("the GUI uses the AX prefix for agents",
       "_agentNum" in html and "A${_anum}" in html and '_agents[sessionId]' in html
       # EV-30: the session sequence (J) is gone — the todo prefix falls back to A.

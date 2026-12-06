@@ -231,9 +231,13 @@ _desc = (registry.TOOL_SCHEMAS.get("chapters") or {}).get("description", "")
 check("7a the tool teaches a paraphrased title (a summary, never a copy of the request)",
       "3-7 word SUMMARY" in _desc and 'no "request to" prefix' in _desc
       and "never a copy" in _desc, _desc[-110:])
+# The prompt is authored as adjacent string literals split across lines; join
+# them before matching a phrase that spans the split ("Never reuse the " +
+# "request's own wording").
+_http_src = re.sub(r'"\s*\n\s*"', "", http)
 check("7b the naming subroutine asks for a PARAPHRASE of the ask (no copy, no prefix)",
       "You are labelling the CHAPTERS" in http and "a PARAPHRASE" in http
-      and "Never reuse the request" in http, http[-90:])
+      and "Never reuse the request" in _http_src, http[-90:])
 check("7c free groups carry a rewind control",
       'class="fgroup-rw"' in idx and "function rewindFreeGroup(" in idx)
 check("7d the free rewind reuses the per-turn rewind API",

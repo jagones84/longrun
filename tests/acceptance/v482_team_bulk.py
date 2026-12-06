@@ -25,6 +25,31 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_deck(_root):
+    """orbit.html plus the extracted assets as one source string...
+
+    Same contract as _read_spa() for index.html (M4): the asset list is parsed
+    from orbit.html itself (the /assets/orbit/ <link> stylesheet and the
+    ordered module tags), wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/orbit/"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 TMP = tempfile.mkdtemp(prefix="sf-482-")
 os.environ["LONGRUN_DATA_DIR"] = TMP
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
@@ -143,8 +168,7 @@ check("D3 an unknown team refuses the compact too",
       res["code"] == 404 and res["obj"].get("ok") is False, str(res))
 
 # --- E: the Control deck UI (source contract) -------------------------------
-with open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as f:
-    deck = f.read()
+deck = _read_deck(REPO)
 check("E1 the team header renders a kebab bound to the team id",
       'data-tmbulk="' in deck and 'this.teamById(g.id)' in deck)
 check("E2 the kebab is rendered for a real team AND the No-team bucket (v910), never for a stray id",

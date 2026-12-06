@@ -22,6 +22,30 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string (M1-M3).
+
+    Same contract used across the suite: the asset list is parsed from
+    index.html itself and wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 TMP = tempfile.mkdtemp(prefix="sf-730-")
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(TMP, "cfg")
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
@@ -111,7 +135,7 @@ check("E3 guards() treats a plain chat like any session",
       agents_mod.REGISTRY.guards(sa["id"]))
 
 # ---- F: the UI no longer prints a J sequence -------------------------------
-ui = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+ui = _read_spa(REPO)
 check("F1 no session-sequence fallback is rendered or cached",
       "_sessJob" not in ui and '"J" + curJob' not in ui)
 check("F2 the todo prefix falls back to an A id",

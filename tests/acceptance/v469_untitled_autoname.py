@@ -264,8 +264,11 @@ nt = HTML[HTML.index("async function nameThreads("):]
 nt = nt[:nt.index("\n}") + 2]
 check("5b the 🏷 button POSTs the subroutine instead of prompting the agent",
       "/chapters/autoname" in nt and "send(" not in nt, nt[:120])
+# The prompt is authored as adjacent string literals split across lines; join
+# them before matching a phrase that spans the split.
+_api_src = re.sub(r'"\s*\n\s*"', "", API)
 check("5c the naming prompt asks for a PARAPHRASE, never a copy of the request",
-      "PARAPHRASE" in API and "Never reuse the request" in API, "")
+      "PARAPHRASE" in API and "Never reuse the request" in _api_src, "")
 check("5d the button answers AT ONCE (the naming model runs in the background)",
       "r.started" in nt and "naming" in nt, nt[-240:])
 check("5e the route hands the work to `autoname_async` (a background thread)",

@@ -12,6 +12,51 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_deck(_root):
+    """orbit.html plus the extracted assets as one source string...
+
+    Same contract as _read_spa() for index.html (M4): the asset list is parsed
+    from orbit.html itself (the /assets/orbit/ <link> stylesheet and the
+    ordered module tags), wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/orbit/"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
+
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string (M1-M3)."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 TMP = tempfile.mkdtemp(prefix="sf-340-")
 os.environ["LONGRUN_AGENTS_FILE"] = os.path.join(TMP, "agents.json")
 os.environ["LONGRUN_TEAMS_FILE"] = os.path.join(TMP, "teams.json")
@@ -58,10 +103,10 @@ check("B2 a team scopes the jobs", len(t1c["jobs"]) == 1 and t1c["jobs"][0]["age
 check("B3 the payload echoes the selected team", t1c["team"] == "T1")
 
 # --- C: the todo id is AX.nY in both GUIs -----------------------------------
-html = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+html = _read_spa(REPO)
 check("C1 the main app renders AX.nY", '(y ? ".n" + y : "")' in html and '".T" + y' not in html)
 check("C2 the docstring no longer claims AX.TY", "AX.nY is its todo Y" in html)
-orbit = open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8").read()
+orbit = _read_deck(REPO)
 check("C3 Orbit renders AX.nY everywhere (label + SVG node text + hint)",
       '".n" + String(node.id)' in orbit          # the popover label
       and "'.n' + esc(y)" in orbit               # the SVG node text (JAG-342 miss)

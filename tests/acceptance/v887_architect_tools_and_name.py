@@ -31,6 +31,31 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_deck(_root):
+    """orbit.html plus the extracted assets as one source string...
+
+    Same contract as _read_spa() for index.html (M4): the asset list is parsed
+    from orbit.html itself (the /assets/orbit/ <link> stylesheet and the
+    ordered module tags), wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/orbit/"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 TMP = tempfile.mkdtemp(prefix="sf-887-")
 os.environ["LONGRUN_DATA_DIR"] = TMP
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
@@ -58,8 +83,7 @@ from longrun.agent import architect as lra           # noqa: E402
 from longrun.gen import surfaces                         # noqa: E402
 from longrun.memory import stores                        # noqa: E402
 
-ORBIT = open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"),
-             encoding="utf-8").read()
+ORBIT = _read_deck(REPO)
 INDEX = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
 PROMPT = surfaces.SECTION_PROMPTS["teamorg"]
 

@@ -11,6 +11,7 @@ This is a static guard: it fails if any of those exact dangerous templates ever
 comes back. Deterministic, no browser. Run:  python3 tests/v226_webui_escaping.py
 """
 import os
+import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -69,10 +70,14 @@ check("toolCard data-tool= is escaped", 'data-tool="${name}"' not in src)
 check("toolCard tool-name text is escaped",
       '<span class="tc-name">${name}</span>' not in src)
 # JAG-431o: the ⚡ run-agent chat UI (which rendered `agent.thought`/`tool.call` lines
-# through innerHTML) was REMOVED — the XSS site itself is gone, so the two templates it
-# pinned can no longer exist. Assert the removal instead of the old escaping.
+# through innerHTML) was REMOVED — the XSS site itself is gone. The event NAME
+# `agent.thought` legitimately survives (feed subscriptions, M2/M3 modules), so pin
+# the removed RENDERER: its `.agentline` class, the observation field, and any
+# `agent.thought` occurrence in an innerHTML-building context.
+_thought_html = [m for m in re.finditer(r"agent\.thought", src)
+                 if "innerHTML" in src[max(0, m.start() - 200):m.end() + 200]]
 check("the removed run-agent lines (the old XSS site) are GONE",
-      "agent.thought" not in src and "agent.observation" not in src and "agentline" not in src)
+      "agentline" not in src and "agent.observation" not in src and not _thought_html)
 check("showNodeDetail escapes the evidence text", "${esc(ev)}" in src)
 check("finished-toast escapes the session title", 'esc(name || "session")' in src)
 check("approvals panel escapes tool name + summary",

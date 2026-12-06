@@ -72,12 +72,18 @@ _stop_code = re.sub(r"//[^\n]*|/\*.*?\*/", "", _stop, flags=re.S)   # code, not 
 # ---- A. the scoped request ---------------------------------------------------
 check("A1 stopRun posts the per-session abort",
       'api("POST", "/api/chat/abort", { session: sessionId })' in _stop)
-check("A2 stopRun NEVER sends the all:true panic",
-      "all: true" not in _stop_code)
+check("A2 stopRun sends the all:true panic ONLY off-screen (never for an on-screen turn)",
+      # 2026-12-05: `all` on EVERY press was a guillotine (it killed the architect
+      # turn). Stop targets the session on screen; `all:true` survives ONLY as the
+      # escalation when nothing is on screen to stop.
+      'if (onScreen) api("POST", "/api/chat/abort", { session: sessionId })' in _stop
+      and 'else api("POST", "/api/chat/abort", { all: true })' in _stop
+      and "all: true" not in _stop.split("else api(")[0])
 
 # ---- B. the refusal without a focused chat -----------------------------------
-check("B1 no focused chat refuses the request client-side",
-      "if (!sessionId)" in _stop and "return;" in _stop)
+check("B1 with nothing on screen it escalates to all (frees the GPU, never a no-op)",
+      "const onScreen = composerBusy();" in _stop
+      and 'else api("POST", "/api/chat/abort", { all: true })' in _stop)
 
 # ---- C. the SSE handle is still re-attached ----------------------------------
 check("C1 the live stream is re-attached after the abort (the interruption renders)",

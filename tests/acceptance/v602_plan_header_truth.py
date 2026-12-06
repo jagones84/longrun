@@ -58,7 +58,7 @@ def check(name, ok, detail=""):
 
 # the whole header-building block: everything before the dropdown body,
 # wide enough to include the preview/stale consts above the innerHTML line.
-_wide = HTML.split('<div class="goalfull-body">')[0][-1200:]
+_wide = HTML.split('<div class="goalfull-body">')[0][-2500:]
 _segs = HTML.split('graphHead")')
 _head = _segs[2].split("taskCount")[0] if len(_segs) > 2 else ""
 
@@ -71,7 +71,8 @@ check("T2 a run-start goal is labelled as such once plans moved on",
 check("T3 the preview cuts at a word boundary, not mid-word",
       'lastIndexOf(" ")' in _wide)
 check("T4 no regression (run id, counts, dropdown, history, rewind)",
-      '"run " + (graph.run_id' in _head and "nodes \u00b7 " in _head
+      # 2026-12-05: the run id is printed WHOLE (`_rid`) instead of being sliced.
+      "esc(_rid)" in _head and "graph.run_id" in HTML and "nodes \u00b7 " in _head
       and "goalfull" in _head
       and "OLD PLAN" in HTML and "rewind to just before this todo" in HTML)
 

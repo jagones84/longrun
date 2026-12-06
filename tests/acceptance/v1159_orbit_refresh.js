@@ -4,7 +4,20 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const html = fs.readFileSync(path.join(__dirname, "../../src/longrun/orbit/web/orbit.html"), "utf8");
+// M4: orbit.html is a shell over modules under webui/assets/orbit/. Read the
+// page plus its assets as one source string (same contract as _read_deck()).
+function readAssets(pageRel, prefixes) {
+  const root = path.join(__dirname, "../..");
+  const page = fs.readFileSync(path.join(root, pageRel), "utf8");
+  const parts = [page];
+  for (const m of page.matchAll(/<(?:script src|link rel="stylesheet" href)="(\/assets\/[^"]+)"/g)) {
+    const rel = m[1];
+    if (!prefixes.some(p => rel.startsWith(p))) continue;
+    parts.push(fs.readFileSync(path.join(root, "webui", rel.slice(1)), "utf8"));
+  }
+  return parts.join("\n");
+}
+const html = readAssets("src/longrun/orbit/web/orbit.html", ["/assets/orbit/"]);
 const begin = html.indexOf("  refresh(){", html.indexOf("class OrbitApp"));
 const end = html.indexOf("  async _refreshOnce(){", begin);
 assert.ok(begin >= 0 && end > begin, "Orbit refresh single-flight wrapper is missing");

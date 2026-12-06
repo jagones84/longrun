@@ -16,6 +16,29 @@ import os
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_console(_root):
+    """console.html plus its extracted assets as one source string (M4).
+
+    Same contract as _read_deck(): console.css + console.js, wrapped in
+    <style>/<script> tags so the text mirrors the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "console.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/console"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 sys.path.insert(0, os.path.join(REPO, "src"))
 sys.path.insert(0, os.path.join(REPO, "src"))
 
@@ -52,7 +75,7 @@ check("the owner keeps both pops (guarded turn bracket + forget path)",
       ev.count("_ACTIVE_CHAT.pop(") == 2)
 
 # -------------------------------------------------------------- console.html
-c = read("webui", "console.html")
+c = _read_console(REPO)
 check("endTurn clears the demo typing interval",
       "if (demoTyping){ clearInterval(demoTyping); demoTyping = null; }" in c)
 

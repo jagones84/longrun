@@ -18,6 +18,31 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _read_deck(_root):
+    """orbit.html plus the extracted assets as one source string...
+
+    Same contract as _read_spa() for index.html (M4): the asset list is parsed
+    from orbit.html itself (the /assets/orbit/ <link> stylesheet and the
+    ordered module tags), wrapped in <style>/<script> tags so the text mirrors
+    the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not _rel.startswith("/assets/orbit/"):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
 sys.path.insert(0, os.path.join(REPO, "src"))
 TMP = tempfile.mkdtemp(prefix="sf-v311-")
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
@@ -94,8 +119,27 @@ with open(os.path.join(REPO, "src", "longrun", "orchestrate/orchestration.py"), 
 check("DELETE /api/jobs/<id> is routed", 'method == "DELETE" and path.startswith("/api/jobs/")' in orch)
 
 # ---- D: UI wiring (main app + Orbit) ---------------------------------------
-with open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8") as f:
-    gui = f.read()
+def _read_spa(_root):
+    """index.html plus its extracted assets as one source string (M1-M3)."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
+
+
+gui = _read_spa(REPO)
 check("main rail has a hover action menu", "openSessMenu" in gui and "menu-btn" in gui)
 check("the menu offers pin/rename/clear/delete", all(k in gui for k in ("Pin session", "Rename", "Clear chat + tasks", "Delete session")))
 check("the main app can clear a session", "clearSession" in gui and '"/clear"' in gui)
@@ -123,8 +167,7 @@ check("Edit prompt opens the ONE agent editor (the deck), not a second form",
       '_dpPostAgent(s.id, "prompt")' in gui
       and '<button data-a="prompt">Edit prompt (ROLE.md)</button>' in gui)
 
-with open(os.path.join(REPO, "src", "longrun", "orbit", "web", "orbit.html"), encoding="utf-8") as f:
-    orb = f.read()
+orb = _read_deck(REPO)
 check("Orbit agent row has a clear action (v891: in its ⋮ menu)", 'data-amenu="clear"' in orb)
 check("Orbit clear calls /clear", "/clear" in orb)
 check("Orbit job row has a delete action (v891/v1481: in its ⋮ gather menu)", 'delete job' in orb)
