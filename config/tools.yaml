@@ -432,7 +432,14 @@ goal_verify:
 # sees the tool transcript (bounded cost) and it is NOT the same closure check.
 turn_verify:
   enabled: true                              # one verifier call at each turn end
-  model: "openrouter:z-ai/glm-5.3-flash"     # a dedicated judge model
+  # 2026-12-06 (operator: "i have credit idiot"): the judge was pinned to an
+  # OpenRouter model whose KEY was exhausted (HTTP 403 "Key limit exceeded",
+  # measured in data/events.db: 15 occurrences on z-ai/glm-5.3-flash[ x]). The
+  # verifier could therefore never return a verdict, and the failure surfaced in
+  # chat as a scary "this key has no credit left" that had nothing to do with
+  # the session's own model. Empty = the subagent role chain, which resolves to a
+  # model that actually answers.
+  model: ""                                  # "" = the subagent role chain
   # 2026-12-06 (operator: "alzalo a dismisura"): 2 ended real turns mid-repair —
   # the verifier kept correctly flagging the same missing piece but the turn
   # closed anyway on the third bounce (session architect, 4 verifier bounces on
