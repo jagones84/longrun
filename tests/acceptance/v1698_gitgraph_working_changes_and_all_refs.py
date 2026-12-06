@@ -199,9 +199,9 @@ check("ui: the checkout's own commit carries a HEAD chip (never only the branch)
       and 'class="githead"' in _row)
 check("ui: the HEAD row carries its own tint class (GitLens marks the branch you are on)",
       '(isHead ? " githeadrow" : "")' in _row
-      and ".gitsc .gitgrow.githeadrow { background: var(--chipbg); }" in UI)
+      and ".gitsc .gitgrow.githeadrow { background: color-mix(in srgb, var(--ok) 13%, transparent); }" in UI)
 check("css: the merge ring, the indent and the HEAD chip are styled",
-      ".gitsc .gitg .gdm { fill: none; stroke-width: 2.4; }" in UI
+      ".gitsc .gitg .gdm { fill: none; stroke-width: 2.6; }" in UI
       and ".gitsc .gitgrow.gitgmerge .gitgb { padding-left: 10px; }" in UI
       and ".gitsc .githead {" in UI)
 # 2026-12-07 (operator: *"deve essere identico"*): GitLens' two-line row and its

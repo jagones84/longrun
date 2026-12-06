@@ -2247,7 +2247,7 @@ function _gitGraphRow(row, width, repo) {
       + " " + x2 + " " + c1 + " " + x2 + " " + mid + '"/>';
   });
   svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
-    + '" r="4.5"/></svg>';
+    + '" r="5"/></svg>';
   const c = row.c;
   // 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens
   // draws a MERGE as a hollow RING and indents its message, a plain commit as a
@@ -2387,7 +2387,7 @@ function _gitGraphWcRow(wc, tip, width) {
       + '" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   svg += '<circle class="gl gwc gl-' + col(tip.lane) + '" cx="' + cx(tip.lane)
-    + '" cy="' + mid + '" r="4.5"/></svg>';
+    + '" cy="' + mid + '" r="5"/></svg>';
   const label = wc.branch || "detached";
   const n = wc.files || 0;
   return '<div class="gitgrow gitwc" data-git-wc="' + _attr(wc.path || "") + '"'
