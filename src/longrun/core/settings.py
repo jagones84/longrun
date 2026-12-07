@@ -813,6 +813,39 @@ def effective(name):
     raise ValueError("no structured form for %s" % name)
 
 
+def approval_policy():
+    """The LIVE approval switches, defaults included — the block `view()` cannot carry.
+
+    2026-12-07 (operator: "allow_nucleous_write e promote sono gia' checkati, non puoi
+    vedere lo stato dei checkboxes con i tool built-in? se e' cosi' FIXA subito"):
+    `webui.inspect` answered with the FORM DESCRIPTORS only, so an agent could not read
+    the state of a checkbox it is required to respect. `approvals` has no generic form
+    (the WebUI renders it as a hand-written card, `#apNucleousUnlock` etc.), which is
+    exactly why `view()` skipped it — and reading `config/tools.yaml` instead answers
+    with the SHIPPED default, not the value in force (`allow_nucleous_write` shipped
+    false, live true, because the overlay wins). This returns the effective values with
+    the same precedence the gate itself uses, so an agent stops guessing.
+    """
+    try:
+        from longrun.tools.registry import section_config
+        live = section_config("approvals", {}) or {}
+    except Exception:  # noqa: BLE001 — a config hiccup must not hide the whole view
+        live = {}
+    out = dict(live)
+    for k, v in APPROVAL_DEFAULTS.items():
+        out.setdefault(k, v)
+    return out
+
+
+APPROVAL_DEFAULTS = {
+    "mode": "required",
+    "timeout_secs": 300,
+    "outside_workspace": "required",
+    "allow_nucleous_write": False,
+    "allow_matrix_promote": False,
+}
+
+
 def view():
     """Everything the Settings ▸ Config forms render: sections + live values."""
     out = []
@@ -830,7 +863,11 @@ def view():
             "fields": sec["fields"],
             "values": {f["path"]: get_path(doc, f["path"]) for f in sec["fields"]},
         })
+    # 2026-12-07: the approval BLOCK has no generic form, so it never appeared in
+    # `sections` and an agent could not see a single switch. It rides here, next to the
+    # forms, because it is the one state every automation decision depends on.
     return {"ok": True, "sections": out, "dedicated": DEDICATED,
+            "approvals": approval_policy(),
             "files": sorted({s["file"] for s in out} | set(DEDICATED))}
 
 
