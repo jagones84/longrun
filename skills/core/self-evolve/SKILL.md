@@ -30,7 +30,7 @@ enable it). The mechanics are the ONE tool `evolve` — never hand-run `git work
    tag FIRST. A SELF merge leaves the running code OLD until `harness{action:"restart"}`.
    The restart ticket must not force a page navigation: the current WebUI stays visible,
    reconnects to the new process and refreshes data in place. New front-end code is offered
-   through the explicit `/api/build` reload chip.
+   through the explicit build-version reload chip.
    Or `evolve{action:"abandon", name}` if it failed.
 
 ## WebUI updates and visual proof
