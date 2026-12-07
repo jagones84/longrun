@@ -5294,9 +5294,37 @@ def _matrix(args, run_id):
 
 
 def _gated_tool(tool, args, run_id=None):
-    """Run one GATED tool (`_origin` exclusive or delegation) through its gate."""
+    """Run one GATED tool (`_origin` exclusive or delegation) through its gate.
+
+    2026-12-07 (measured live): a tool PROMOTED from Matrix into
+    `src/longrun/tools/promoted/` carries `_origin: delegation` in its schema, so the
+    registry routes it HERE — but the Architect dispatcher's `_SUBTOOL_MAP` is a
+    hardcoded map that only knows the hand-written tools (`agent.*`, `job.*`, ...). A
+    promoted tool therefore answered `unknown exclusive tool` (exit 127) although the
+    registry advertised it, the file imported cleanly and `discover_promoted_tools()`
+    listed it. The gate ran; the handler was missing.
+
+    The gate still runs FIRST for both classes; when the Architect dispatcher does not
+    know the NAME, the call falls through to the promoted-tool executor — the substrate
+    the promotion itself created. The unknown-tool error is preserved when neither side
+    knows the tool.
+    """
     from longrun.agent import architect as _lra
     res = _lra.execute(tool, args, run_id=run_id)
+    if res.get("exit_code") != 127:          # known handler, or a real denial
+        res.setdefault("backend", "host")
+        res.setdefault("sandboxed", False)
+        return res
+    try:
+        from longrun.core import matrix as _mtx
+        pmap = _mtx.discover_promoted_tools()
+        if tool in pmap or (tool + ".run") in pmap:
+            res = _mtx.execute_promoted_tool(tool, args, run_id=run_id)
+            res.setdefault("backend", "host")
+            res.setdefault("sandboxed", False)
+            return res
+    except Exception:  # noqa: BLE001 — the promoted path is an addition, not a dependency
+        pass
     res.setdefault("backend", "host")
     res.setdefault("sandboxed", False)
     return res
