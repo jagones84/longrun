@@ -3294,6 +3294,16 @@ def _promoted_tools():
         return {}
 
 
+def promoted_tools():
+    """Public seam for the Matrix-promoted tools.
+
+    Other modules (the Architect exclusive-tool gate) must NOT reach
+    `registry._promoted_tools`; this reads the private helper AT CALL TIME, so a test
+    that stubs `_promoted_tools` still takes effect through here (encapsulation == 0).
+    """
+    return _promoted_tools()
+
+
 def tool_names():
     """All known tools: canonical namespaced tools + promoted + Matrix + external MCP (+ legacy aliases)."""
     cfg_tools = set(load_config()["tools"])

@@ -1063,7 +1063,7 @@ def is_exclusive_name(name):
         return any(
             tool.startswith(namespace + ".")
             and ((row.get("schema") or {}).get("_origin") in ("exclusive", "delegation"))
-            for tool, row in registry._promoted_tools().items()
+            for tool, row in registry.promoted_tools().items()
         )
     except Exception:  # noqa: BLE001 — a broken catalog must not open the gate
         return True

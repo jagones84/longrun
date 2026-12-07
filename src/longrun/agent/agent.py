@@ -7683,7 +7683,6 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _rtok = (chat_usage or {}).get("reasoning_tokens")
             _budget = None
             try:
-                from longrun.model import rllm as _rllm
                 _budget = _rllm.completion_max_tokens()
             except Exception:  # noqa: BLE001 — the message must never break the turn
                 _budget = None

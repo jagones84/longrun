@@ -472,15 +472,9 @@ def _clear_coordinator(jid):
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": "job store unavailable: %s" % e}
     try:
-        jid = str(jid).strip()
-        with _jobs._LOCK:
-            d = _jobs._load()
-            job = (d.get("jobs") or {}).get(jid)
-            if not isinstance(job, dict):
-                return {"ok": False, "error": "job %s not found" % jid}
-            job["coordinator"] = ""
-            _jobs._save(d)
-        return {"ok": True, "job": jid}
+        # The store's lock + read-modify-write stay OWNED by jobs.py (public seam),
+        # so this promoted tool never reaches `_LOCK`/`_load`/`_save` (encapsulation 0).
+        return _jobs.clear_coordinator(jid)
     except Exception as e:  # noqa: BLE001 — the caller turns this into a refusal
         return {"ok": False, "error": str(e)}
 
