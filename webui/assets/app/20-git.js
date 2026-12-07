@@ -573,7 +573,9 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                     // tre rami e l'ultimo corrente"*): `cmpRefs` is the SET of refs the
                     // multi-ref compare is built from (the two-step `cmp` above stays for
                     // the pair). `cmpBusy` rings the ✨ while the reviewer reads.
-                    cmpRefs: [], cmpBusy: false,
+                    // `cmpInstr` is the message that refines the comparison, kept so a
+                    // reload does not drop what was typed (`_gitLiveSave`).
+                    cmpRefs: [], cmpBusy: false, cmpInstr: "",
                     msel: [], mAnchor: "", review: null, rfHidden: {},
                     revBusy: false, revInstr: "",
                     // 2026-12-07 (operator: *"nella review la barra review devo poter
@@ -613,6 +615,72 @@ const _GIT_GRAPH_REFRESH_MS = 30000;
 let _gitGraphRefreshTimer = null, _gitGraphRefreshBusy = false, _gitGraphRefreshEpoch = 0;
 
 function _gitSession() { return sessionId || ""; }
+
+/* ── the ANALYSIS lifecycle — review + comparison survive a reload ────────────
+   2026-12-08 (operator: *"se faccio refresh o restart si perde NO si deve perdere…
+   avevo fatto fior fior di analisi e persa per un refresh pagina… si deve aprire il
+   pannello analysis… sempre attivo collassabile così lo ritroviamo"*). In GitLens a
+   review session and its Search & Compare results are PINNED state that survives a
+   webview reload (its state storage), and a review even follows amend/rebase. Here
+   `GIT_STATE` lived only in memory, so a refresh started empty and every analysis
+   vanished. The whole analysis blob — review, comparison, the stacked AI runs, the
+   Orient plan, the reading position, viewed/excluded marks and the typed instructions
+   — is written ONCE per render from the SAME in-memory state, keyed per SESSION, and
+   restored on load, so the panel comes back exactly as it was. Only an explicit ✕ (or
+   the compare's ✕) clears it; the back arrow LEAVES the reader and keeps the review as
+   its own collapsible section, so it is never lost on a mis-click. */
+function _gitLiveKey() { return "sf_git_live:" + (sessionId || "default"); }
+let _gitLivePrev = "", _gitLivePrevKey = "";
+function _gitLiveSave() {
+  const rv = GIT_STATE.review, cmp = GIT_STATE.compare;
+  if (!rv && !cmp) return;   // nothing to persist — NEVER wipe a stored analysis
+  let s = "";
+  try {
+    s = JSON.stringify({
+      review: rv || null, compare: cmp || null,
+      reviewRuns: (GIT_STATE.reviewRuns || []).slice(0, 8),
+      plan: GIT_STATE.plan || null, readPath: GIT_STATE.readPath || "",
+      reviewView: !!GIT_STATE.reviewView,
+      viewed: GIT_STATE.viewed || {}, excluded: GIT_STATE.excluded || {},
+      instr: GIT_STATE.revInstr || "", cmpInstr: GIT_STATE.cmpInstr || "",
+    });
+  } catch (e) { return; }
+  const key = _gitLiveKey();
+  if (s === _gitLivePrev && key === _gitLivePrevKey) return;  // nothing changed
+  _gitLivePrev = s; _gitLivePrevKey = key;
+  try { localStorage.setItem(key, s); } catch (e) {}
+}
+function _gitLiveRestore() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(_gitLiveKey()) || "null"); } catch (e) { o = null; }
+  if (!o) return;
+  if (o.review && o.review.ok) { GIT_STATE.review = o.review; GIT_STATE.open["review"] = true; }
+  if (o.compare && o.compare.ok) { GIT_STATE.compare = o.compare; GIT_STATE.open["compare"] = true; }
+  GIT_STATE.reviewRuns = o.reviewRuns || [];
+  GIT_STATE.plan = o.plan || null;
+  GIT_STATE.readPath = o.readPath || "";
+  if (o.viewed && typeof o.viewed === "object") GIT_STATE.viewed = o.viewed;
+  if (o.excluded && typeof o.excluded === "object") GIT_STATE.excluded = o.excluded;
+  if (typeof o.instr === "string") GIT_STATE.revInstr = o.instr;
+  if (typeof o.cmpInstr === "string") GIT_STATE.cmpInstr = o.cmpInstr;
+  GIT_STATE.reviewView = !!o.reviewView && !!(o.review && o.review.ok);
+}
+/* Clear ONE part (or all) of the persisted analysis — only the explicit ✕ controls
+   call it, so "close" is the one and only thing that ever drops it. */
+function _gitLiveClear(what) {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(_gitLiveKey()) || "null"); } catch (e) { o = null; }
+  if (!o) return;
+  if (what === "review" || what === "all") {
+    o.review = null; o.reviewRuns = []; o.plan = null; o.readPath = "";
+    o.viewed = {}; o.excluded = {}; o.reviewView = false;
+  }
+  if (what === "compare" || what === "all") o.compare = null;
+  try {
+    if (!o.review && !o.compare) localStorage.removeItem(_gitLiveKey());
+    else localStorage.setItem(_gitLiveKey(), JSON.stringify(o));
+  } catch (e) {}
+}
 function _gitMsgKey(repo) {
   const g = _gitGroup(repo);
   const root = (g && g.st && g.st.root) || repo || "default";
@@ -673,7 +741,7 @@ function _gitForget() {
   GIT_STATE.groups = []; GIT_STATE.status = null; GIT_STATE.sha = null;
   GIT_STATE.shaRepo = null; GIT_STATE.files = null; GIT_STATE.log = null;
   GIT_STATE.tags = null; GIT_STATE.bySha = {}; GIT_STATE.at = 0;
-  GIT_STATE.cmp = ""; GIT_STATE.compare = null; GIT_STATE.cmpRefs = [];
+  GIT_STATE.cmp = ""; GIT_STATE.compare = null; GIT_STATE.cmpRefs = []; GIT_STATE.cmpInstr = "";
   GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; GIT_STATE.review = null;
   GIT_STATE.rfHidden = {}; GIT_STATE.revBusy = false; GIT_STATE.revInstr = "";
   GIT_STATE.reviewRuns = [];
@@ -831,7 +899,8 @@ async function gitCompareAI(repo, refs) {
   refs = (refs || (cmp.refs || []).map(r => r.ref)).slice();
   if (GIT_STATE.cmpBusy || refs.length < 2) { if (refs.length < 2) toast("start a compare first"); return; }
   const box = _gitPanel() && _gitPanel().querySelector(".gitcmp-instr");
-  const msgs = box ? String(box.value || "").split("\n").map(s => s.trim()).filter(Boolean) : [];
+  if (box) GIT_STATE.cmpInstr = box.value || "";   // keep it across the busy re-render
+  const msgs = String(GIT_STATE.cmpInstr || "").split("\n").map(s => s.trim()).filter(Boolean);
   GIT_STATE.cmpBusy = true;
   GIT_STATE.open["compare"] = true;
   _gitRender();
@@ -1105,9 +1174,10 @@ function gitReviewInRepo() {
   toast("the review brief is in the message box — press Enter to send it to the agent");
 }
 function _gitReviewExit() {
+  // 2026-12-08: the back arrow LEAVES the reader and returns to Source Control — it
+  // does NOT delete the analysis (a mis-click used to lose it). The review lives on as
+  // its own collapsible section beside Graph/Changes; only the ✕ clears it.
   GIT_STATE.reviewView = false;
-  GIT_STATE.review = null;
-  GIT_STATE.plan = null;
   GIT_STATE.readPath = "";
   _gitRender();
 }
@@ -1690,6 +1760,9 @@ function _gitBody(extra, repo) {
 }
 async function loadGit() {
   _gitGraphRefreshEpoch += 1;
+  // Bring the ANALYSIS (review + comparison) back if this page lost it to a reload.
+  // Only when memory is empty, so a background graph refresh never clobbers live state.
+  if (!GIT_STATE.review && !GIT_STATE.compare) _gitLiveRestore();
   const sid = encodeURIComponent(_gitSession());
   const r = await api("GET", "/api/git/repos?session=" + sid);
   GIT_STATE.repos = (r && r.repos) || [];
@@ -2120,7 +2193,8 @@ function _gitCompareRefsHtml(cmp) {
   html += '<div class="gitcmp-run">'
     + '<textarea class="gitcmp-instr" rows="2" spellcheck="false"'
     + ' placeholder="message to refine the analysis — one per line (optional)"'
-    + ' aria-label="instructions for the comparison reviewer, one per line"></textarea>'
+    + ' aria-label="instructions for the comparison reviewer, one per line">'
+    + esc(GIT_STATE.cmpInstr || "") + "</textarea>"
     + '<span class="u-f1"></span>'
     + (cmp.model ? '<span class="gitrev-model" title="the model that read this comparison">'
       + esc(cmp.model) + "</span>" : "")
@@ -2383,6 +2457,9 @@ function _gitFilesHtml(repo, lists, n) {
   return _gitDisclosure("files|" + repo, "Changes", n, body);
 }
 function _gitRender() {
+  // Persist the analysis from the state the caller just set (mutations assign then
+  // render), so a reload/refresh can never lose it — see `_gitLiveSave`.
+  _gitLiveSave();
   _gitTipHide();
   const p = _gitPanel();
   const st = GIT_STATE.status || {};
@@ -2453,9 +2530,17 @@ function _gitRender() {
   // Enter re-runs the AI pass over the SAME repository the review belongs to.
   Array.from(p.querySelectorAll("[data-gitrev-instr]")).forEach(inp => {
     inp.value = GIT_STATE.revInstr || "";
-    inp.oninput = () => { GIT_STATE.revInstr = inp.value; };
+    inp.oninput = () => { GIT_STATE.revInstr = inp.value; _gitLiveSave(); };
     inp.onkeydown = ev => {
       if (ev.key === "Enter") { ev.preventDefault(); gitReviewAI(((GIT_STATE.review || {}).repo) || undefined); }
+    };
+  });
+  // The comparison's message box: keep what is typed in `GIT_STATE.cmpInstr` (and
+  // persisted) so a reload does not drop it either.
+  Array.from(p.querySelectorAll(".gitcmp-instr")).forEach(ta => {
+    ta.oninput = () => { GIT_STATE.cmpInstr = ta.value; _gitLiveSave(); };
+    ta.onkeydown = ev => {
+      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); gitCompareAI(); }
     };
   });
   const scope = $("gitWinScope");
@@ -3455,7 +3540,12 @@ function _gitWire(p) {
   });
   on("[data-git-msel-copy]", () => gitCopySelection());
   on("[data-git-msel-clear]", () => _gitMselClear());
-  on("[data-git-review-clear]", () => { GIT_STATE.review = null; _gitRender(); });
+  on("[data-git-review-clear]", () => {
+    // The ✕ is the ONE deliberate close: drop the review (and its persisted copy).
+    GIT_STATE.review = null; GIT_STATE.reviewView = false;
+    GIT_STATE.plan = null; GIT_STATE.readPath = "";
+    _gitLiveClear("review"); _gitRender();
+  });
   // Re-run the AI review with the instructions box's text (GitLens' instructions box).
   on("[data-gitrev-run]", () => gitReviewAI(((GIT_STATE.review || {}).repo) || undefined));
   on("[data-git-review-reopen]", () => { GIT_STATE.rfHidden = {}; _gitRender(); });
@@ -3495,7 +3585,7 @@ function _gitWire(p) {
     b.onclick = ev => { ev.stopPropagation(); gitRepoCompareMenu(b, b.dataset.gitCmp); };
   });
   Array.from(p.querySelectorAll("[data-git-cmp-clear]")).forEach(b => {
-    b.onclick = ev => { ev.stopPropagation(); GIT_STATE.compare = null; _gitRender(); };
+    b.onclick = ev => { ev.stopPropagation(); GIT_STATE.compare = null; _gitLiveClear("compare"); _gitRender(); };
   });
   Array.from(p.querySelectorAll("[data-git-cdiff]")).forEach(row => {
     const cmp = GIT_STATE.compare || {};
