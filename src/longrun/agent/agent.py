@@ -4926,6 +4926,11 @@ def publish_system_prompt(sess, msgs, on_event):
 
     The prompt itself is still sent to the model on every request (the chat API
     is stateless): this is a DISPLAY rule, never a context change.
+
+    2026-12-07 (operator: *"il system prompt non ti è mai arrivato"*): the chip is
+    now ALSO persisted, LATEST-ONLY, so a page reload rebuilds it — live-only left a
+    reloaded chat with no system chip at all, and the session-side digest stopped it
+    from ever re-firing.
     """
     try:
         if not msgs or msgs[0].get("role") != "system":
@@ -4939,6 +4944,19 @@ def publish_system_prompt(sess, msgs, on_event):
         on_event("harness.inject", session=sess.get("id"), inject_kind="system",
                  text=text, role="system")
         sess["sys_prompt_hash"] = digest
+        # 2026-12-07 (operator: *"il system prompt non ti è mai arrivato"*): the chip
+        # was LIVE-ONLY (`_inject` skips persisting `system`), so a page RELOAD never
+        # rebuilt it — and because the dedupe digest lives ON the session, it never
+        # re-fired either: the operator could not see the prompt that was sent. Persist
+        # it, LATEST-ONLY (prior `system` injects are dropped first), so the rebuilt
+        # chat always carries exactly ONE system chip — the current prompt — with no
+        # per-change flood. The dedupe digest above still suppresses a repeat.
+        try:
+            sess["injects"] = [r for r in (sess.get("injects") or [])
+                               if isinstance(r, dict) and r.get("kind") != "system"]
+            persist_inject(sess, "system", text, after=0)
+        except Exception:  # noqa: BLE001 — the chip must never break the turn
+            pass
         return True
     except Exception:  # noqa: BLE001 — must never break the turn
         return False

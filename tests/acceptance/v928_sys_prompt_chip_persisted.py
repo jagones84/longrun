@@ -15,8 +15,9 @@ its state onto the session record, so it survives a save/load cycle:
   B) the digest is stable (SHA-1 of the sent text — `hash()` is salted per process
      and could never match after a restart) and it round-trips through the store;
   C) one truth: the module map is gone and `chat_once` delegates to the helper;
-  D) nothing else changes: the prompt is still sent every turn (stateless API) and
-     the chip is still transient (never persisted into the transcript).
+  D) the chip is persisted LATEST-ONLY (2026-12-07) so a RELOAD rebuilds it, while
+     `_inject` still never persists `system` on its own — the prompt is sent every
+     turn (stateless API) and the rebuilt chat shows exactly ONE system chip.
 
 Deterministic, no live model, no network, no server.
 """
@@ -113,9 +114,16 @@ check("C3 no other module still imports the removed map",
                                          encoding="utf-8").read()
           for p in ("core/server.py", "memory/stores.py")))
 
-# ---- D. what must NOT change ------------------------------------------------
-check("D1 the chip is still TRANSIENT (never persisted into the transcript)",
+# ---- D. the LATEST-ONLY persistence (2026-12-07) -----------------------------
+# Operator: *"il system prompt non ti è mai arrivato"*. The chip used to be LIVE-ONLY
+# (`_inject` still skips persisting `system`), so a RELOAD never rebuilt it and the
+# session-side digest never let it re-fire. It is now persisted LATEST-ONLY by
+# `publish_system_prompt`, so the rebuilt chat carries exactly ONE system chip.
+check("D1 `_inject` still never persists a `system` kind on its own",
       'if kind != "system" and persist' in _src)
+check("D1b publish_system_prompt persists the chip, LATEST-ONLY",
+      'persist_inject(sess, "system", text, after=0)' in _src
+      and 'r.get("kind") != "system"' in _src)
 check("D2 a missing/foreign message list never raises",
       agent.publish_system_prompt(loaded, [], emit) is False
       and agent.publish_system_prompt(loaded, [{"role": "user", "content": "x"}], emit) is False
