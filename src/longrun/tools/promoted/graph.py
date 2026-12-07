@@ -588,6 +588,12 @@ TOOL_SCHEMAS = {
         },
         "required": ["nodes"],
         "approval": "auto",
+        # 2026-12-07 (operator): a graph is a COORDINATOR surface, not a tool for
+        # everyone. `delegation` is the origin whose gate IS the org chart: any agent
+        # with at least one direct report, over its own subtree (check_delegation,
+        # architect.py:1754) — the same gate job.* already uses. Without this marker
+        # the tool lands in "Built-in" and every session is offered it.
+        "_origin": "delegation",
     },
     "graph.start": {
         "description": "Materialise the graph's AGENT nodes through the existing substrate (`agent.create`, with the node's role as its ROLE.md prompt). Team nodes need no agent. Idempotent: a node that already has an agent is skipped. Returns {ok, graph, created, errors}. Nothing is dispatched.",
@@ -596,6 +602,12 @@ TOOL_SCHEMAS = {
                        "manager": {"type": "string", "description": "reports_to for every agent this call FOUNDS (default: the calling session). Reused nodes are untouched."}},
         "required": ["id"],
         "approval": "auto",
+        # 2026-12-07 (operator): a graph is a COORDINATOR surface, not a tool for
+        # everyone. `delegation` is the origin whose gate IS the org chart: any agent
+        # with at least one direct report, over its own subtree (check_delegation,
+        # architect.py:1754) — the same gate job.* already uses. Without this marker
+        # the tool lands in "Built-in" and every session is offered it.
+        "_origin": "delegation",
     },
     "graph.dispatch": {
         "description": "Run the started graph as ONE job: agent nodes become the worker list, edges become the dependency map. Requires every agent node to have an agent (graph.start first). Returns {ok, job, workers, deps}.",
@@ -607,6 +619,12 @@ TOOL_SCHEMAS = {
         },
         "required": ["id", "aim"],
         "approval": "auto",
+        # 2026-12-07 (operator): a graph is a COORDINATOR surface, not a tool for
+        # everyone. `delegation` is the origin whose gate IS the org chart: any agent
+        # with at least one direct report, over its own subtree (check_delegation,
+        # architect.py:1754) — the same gate job.* already uses. Without this marker
+        # the tool lands in "Built-in" and every session is offered it.
+        "_origin": "delegation",
     },
     "graph.add_edge": {
         "description": "Add one dependency edge to an existing graph, re-validating the whole graph (a cycle is still refused). Returns {ok, graph}.",
@@ -618,6 +636,12 @@ TOOL_SCHEMAS = {
         },
         "required": ["id", "from", "to"],
         "approval": "auto",
+        # 2026-12-07 (operator): a graph is a COORDINATOR surface, not a tool for
+        # everyone. `delegation` is the origin whose gate IS the org chart: any agent
+        # with at least one direct report, over its own subtree (check_delegation,
+        # architect.py:1754) — the same gate job.* already uses. Without this marker
+        # the tool lands in "Built-in" and every session is offered it.
+        "_origin": "delegation",
     },
     "graph.add_job": {
         "description": "Replace the aim text of ONE existing node. Returns {ok, graph}.",
@@ -629,6 +653,12 @@ TOOL_SCHEMAS = {
         },
         "required": ["id", "node", "job"],
         "approval": "auto",
+        # 2026-12-07 (operator): a graph is a COORDINATOR surface, not a tool for
+        # everyone. `delegation` is the origin whose gate IS the org chart: any agent
+        # with at least one direct report, over its own subtree (check_delegation,
+        # architect.py:1754) — the same gate job.* already uses. Without this marker
+        # the tool lands in "Built-in" and every session is offered it.
+        "_origin": "delegation",
     },
     "graph.cleanup": {
         "description": "Cancel a graph AND delete the agents graph.start FOUNDED for it (never a reused one, never one that has reports of its own). Use it to undo a test or an abandoned plan so the NO TEAM list is not littered with orphans. Returns ok, cancelled, deleted, kept, errors.",
@@ -636,6 +666,12 @@ TOOL_SCHEMAS = {
         "properties": {"id": {"type": "string", "description": "Graph id."}},
         "required": ["id"],
         "approval": "auto",
+        # 2026-12-07 (operator): a graph is a COORDINATOR surface, not a tool for
+        # everyone. `delegation` is the origin whose gate IS the org chart: any agent
+        # with at least one direct report, over its own subtree (check_delegation,
+        # architect.py:1754) — the same gate job.* already uses. Without this marker
+        # the tool lands in "Built-in" and every session is offered it.
+        "_origin": "delegation",
     },
     "graph.status": {
         "description": "Read one graph back (nodes, edges, per-node status counts) or, with no id, list every authored graph id. Returns {ok, graph?, counts?, graphs?}.",
@@ -643,6 +679,12 @@ TOOL_SCHEMAS = {
         "properties": {"id": {"type": "string", "description": "Graph id (omit to list all)."}},
         "required": [],
         "approval": "auto",
+        # 2026-12-07 (operator): a graph is a COORDINATOR surface, not a tool for
+        # everyone. `delegation` is the origin whose gate IS the org chart: any agent
+        # with at least one direct report, over its own subtree (check_delegation,
+        # architect.py:1754) — the same gate job.* already uses. Without this marker
+        # the tool lands in "Built-in" and every session is offered it.
+        "_origin": "delegation",
     },
     "graph.cancel": {
         "description": "Delete an authored graph from the store. Its agents and jobs are NOT touched (cancelling a plan is not killing work). Returns {ok, cancelled}.",
@@ -650,6 +692,12 @@ TOOL_SCHEMAS = {
         "properties": {"id": {"type": "string", "description": "Graph id."}},
         "required": ["id"],
         "approval": "auto",
+        # 2026-12-07 (operator): a graph is a COORDINATOR surface, not a tool for
+        # everyone. `delegation` is the origin whose gate IS the org chart: any agent
+        # with at least one direct report, over its own subtree (check_delegation,
+        # architect.py:1754) — the same gate job.* already uses. Without this marker
+        # the tool lands in "Built-in" and every session is offered it.
+        "_origin": "delegation",
     },
 }
 
