@@ -508,8 +508,15 @@ def unmerged_branches(repo, primary=None):
     TELL that apart from "a branch was lost". This is the honest answer: the branches
     that still carry work not in the primary line. `base` is what was compared against,
     so the panel can say "N unmerged vs <branch>" instead of staying silent.
+
+    2026-12-08 (operator: the panel read "8 unmerged branches" while Git had three): the
+    base DEFAULTS to the checkout's OWN branch — the line the graph is drawn from. It is
+    NEVER inferred from a commit's refs: whichever branch owned the NEWEST commit used to
+    become the comparison point, so every other branch, the trunk included, read as
+    unmerged. ONE rule here means the Source panel and the `git.unmerged` tool agree by
+    construction (the caller passes nothing and still gets the checkout's branch).
     """
-    base = str(primary or "").strip()
+    base = str(primary or "").strip() or str((tip(repo) or {}).get("branch") or "")
     if not base:
         base = _head(repo)[0] or "HEAD"
     r = _run(repo, ["branch", "--no-merged", base, "--format=%(refname:short)"])

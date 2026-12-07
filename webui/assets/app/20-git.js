@@ -2945,7 +2945,8 @@ function _gitGraphHtml(g) {
   const unLine = unNames.length
     ? '<div class="git-unmerged" title="' + _attr("branches not reachable from " + (un.base || "HEAD")
         + ": " + unNames.join(", ")) + '">⬦ ' + unNames.length + " unmerged branch"
-      + (unNames.length > 1 ? "es" : "") + ' <span class="git-unmerged-names">'
+      + (unNames.length > 1 ? "es" : "") + " vs " + esc(un.base || "HEAD")
+      + ' <span class="git-unmerged-names">'
       + esc(unNames.slice(0, 4).join(" · ")) + "</span></div>"
     : "";
   let html = bar + unLine + '<div class="git-graph">';

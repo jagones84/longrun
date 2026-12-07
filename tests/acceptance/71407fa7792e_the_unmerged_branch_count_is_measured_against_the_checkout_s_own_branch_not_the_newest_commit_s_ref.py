@@ -5,17 +5,16 @@ WHY: the Source Control panel read "8 unmerged branches" when Git had three. The
 base of `git branch --no-merged` was inferred from the refs of the FIRST commit in
 the graph payload: as soon as a commit landed on `evo/graph-exclusive-origin`, that
 branch became the comparison point and every OTHER branch — the checked-out trunk
-`Experimental-Refactor` included — read as "unmerged". The base is the checkout's OWN
-branch, the line the graph is drawn from.
+`Experimental-Refactor` included — read as "unmerged".
 
-Contract:
-  A  the API takes the base from `repogit.tip(...)` (the checkout's branch), never
-     from a commit's refs, so no branch becomes "primary" just by owning the newest
-     commit
-  B  EXECUTED: in a repo where a side branch owns the NEWEST commit, comparing
-     against the trunk reports the SIDE branch as unmerged and never the trunk;
-     inferring the base from the newest commit (the old behaviour) reports the
-     TRUNK as unmerged instead — the defect this pins
+Contract (ONE rule, shared by the panel and the tool):
+  A  `repogit.unmerged_branches` DEFAULTS its base to the checkout's own branch
+     (`tip`), never to a commit's refs; the API and the `git.unmerged` tool pass
+     nothing and reach the same answer (no second implementation)
+  B  EXECUTED: in a repo where a side branch owns the NEWEST commit, the DEFAULT call
+     reports the SIDE branch as unmerged and never the trunk; inferring the base from
+     the newest commit (the old behaviour) reports the TRUNK instead — the defect
+  C  the `git.unmerged` action is a real, read-only tool verb (enum + dispatch + effect)
 
 Deterministic, offline. Needs git (skipped, not failed, without it).
 Run: python3 tests/acceptance/71407fa7792e_the_unmerged_branch_count_is_measured_against_the_checkout_s_own_branch_not_the_newest_commit_s_ref.py
@@ -28,6 +27,9 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 API = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"), encoding="utf-8").read()
+REPOGIT = open(os.path.join(REPO, "src", "longrun", "core", "repogit.py"), encoding="utf-8").read()
+REGISTRY = open(os.path.join(REPO, "src", "longrun", "tools", "registry.py"), encoding="utf-8").read()
+TOOLS = open(os.path.join(REPO, "src", "longrun", "tools", "tools.py"), encoding="utf-8").read()
 
 RESULTS = []
 
@@ -38,15 +40,21 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)) if detail and not ok else ""))
 
 
-# --- A. the base is the checkout's branch, never a commit's refs ----------------
-_AREA = API[API.index('out["unmerged"] = repogit.unmerged_branches(') - 700:
-            API.index('out["unmerged"] = repogit.unmerged_branches(') + 80]
-check("A1 the unmerged base comes from the checkout's branch (`repogit.tip`)",
-      'base = repogit.tip(target["root"])["branch"]' in API, _AREA[-240:])
-check("A2 the base is NOT inferred from the newest commit's refs",
-      'prim = ((out.get("commits") or [{}])[0].get("refs") or [])' not in API)
-check("A3 the MAIN graph still carries `unmerged` (a worktree graph does not)",
-      'out["unmerged"] = repogit.unmerged_branches(' in API and "if is_main:" in API)
+# --- A. the base rule is ONE, in repogit, and defaults to the checkout's branch --
+check("A1 `unmerged_branches` defaults the base to the checkout's own branch (tip)",
+      'or str((tip(repo) or {}).get("branch") or "")' in REPOGIT)
+check("A2 the API passes NO base, so the rule cannot be duplicated there",
+      'out["unmerged"] = repogit.unmerged_branches(target["root"])' in API
+      and 'prim = ((out.get("commits") or [{}])[0].get("refs") or [])' not in API)
+
+# --- C. the tool verb exists (enum + dispatch + effect), the SAME source as the panel
+check("C1 `unmerged` is an action of the git tool",
+      '"branches", "tags", "worktrees", "unmerged", "review",' in REGISTRY)
+check("C2 the handler reads the SAME repogit source (never a second implementation)",
+      'if verb == "unmerged":' in TOOLS
+      and "return repogit.unmerged_branches(root, args.get(\"base\") or None)" in TOOLS)
+check("C3 it is a READ (effect read, idempotent)",
+      '"git.unmerged": {"effect": "read", "idempotent": True' in REGISTRY)
 
 # --- B. EXECUTED: a side branch owning the NEWEST commit does not steal the base --
 if shutil.which("git"):
@@ -82,16 +90,18 @@ if shutil.which("git"):
         sys.path.insert(0, os.path.join(REPO, "src"))
         from longrun.core import repogit
 
-        correct = repogit.unmerged_branches(tmp, "main").get("branches") or []
+        default = repogit.unmerged_branches(tmp)
         from_newest = repogit.unmerged_branches(
-            tmp, next((r.strip() for r in newest_refs.split(",") if r.strip()), "")).get("branches") or []
-        check("B1 comparing against the trunk reports the SIDE branch as unmerged",
-              "evo/side" in correct, str(correct))
-        check("B2 comparing against the trunk never reports the trunk itself",
-              "main" not in correct, str(correct))
+            tmp, next((r.strip() for r in newest_refs.split(",") if r.strip()), ""))
+        check("B1 the DEFAULT base is the checkout's branch, and it reports the SIDE branch",
+              default.get("base") == "main" and "evo/side" in (default.get("branches") or []),
+              str(default))
+        check("B2 the default never reports the trunk itself",
+              "main" not in (default.get("branches") or []), str(default))
         check("B3 inferring the base from the NEWEST commit's branch reports the TRUNK "
               "as unmerged — the defect this pins",
-              "main" in from_newest and "evo/side" not in from_newest, str(from_newest))
+              "main" in (from_newest.get("branches") or [])
+              and "evo/side" not in (from_newest.get("branches") or []), str(from_newest))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 else:

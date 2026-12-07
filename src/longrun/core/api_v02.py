@@ -6085,13 +6085,13 @@ def git_log(qs=None) -> dict:
         # "0" reads as "everything is merged", never as "a branch vanished".
         if is_main:
             # 2026-12-08 (operator: the panel read "8 unmerged branches" right after a
-            # commit landed on `evo/graph-exclusive-origin`): the base was taken from the
-            # FIRST commit's refs, so whichever branch owned the NEWEST commit became the
-            # comparison point — every other branch, the checked-out trunk included, then
-            # read as "unmerged". The base is the CHECKOUT's own branch, the line the graph
-            # is drawn from, never a ref inferred from a commit that happens to be newest.
-            base = repogit.tip(target["root"])["branch"]
-            out["unmerged"] = repogit.unmerged_branches(target["root"], base or None)
+            # commit landed on `evo/graph-exclusive-origin`): the base used to be taken
+            # from the FIRST commit's refs, so whichever branch owned the NEWEST commit
+            # became the comparison point — every other branch, the checked-out trunk
+            # included, then read as "unmerged". The base is the CHECKOUT's own branch,
+            # and that rule lives in `repogit.unmerged_branches` (default), the ONE
+            # source the `git.unmerged` tool reads too. Pass nothing here.
+            out["unmerged"] = repogit.unmerged_branches(target["root"])
     return out
 
 

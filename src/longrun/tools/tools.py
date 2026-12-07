@@ -1357,8 +1357,20 @@ def _git_structured(verb, args, run_id):
         except Exception:  # noqa: BLE001 — liveness is best-effort, never fatal
             _alive = None
         rep = repogit.worktrees_report(root, alive_sids=_alive)
+        # 2026-12-08 (operator: *"i sporchi (non committati localmente) … voglio vedere
+        # … ed avere come tool usabile dagli agenti"*): `dirty:true` narrows the SAME
+        # table to the trees holding UNCOMMITTED files — work no ref shows, so it must
+        # be seen and finished before the tree is pruned. No second implementation.
+        if _b("dirty"):
+            rep["worktrees"] = [w for w in rep["worktrees"] if w.get("dirty")]
+            rep["dirty_only"] = True
         rep["root"] = root
         return rep
+    if verb == "unmerged":
+        # 2026-12-08: the branches carrying work NOT in the checkout's line — the SAME
+        # `repogit.unmerged_branches` the Source panel reads, same default (the
+        # checkout's own branch), so the tool and the panel can never disagree.
+        return repogit.unmerged_branches(root, args.get("base") or None)
     # 2026-12-07: the branch/worktree LIFECYCLE writes — the SAME repogit backend
     # the Source panel drives, so the agent and the panel do ONE thing (never a
     # second implementation). These mutate refs/the working tree; `classify` asks

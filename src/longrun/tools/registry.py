@@ -322,7 +322,7 @@ LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["run", "status", "log", "diff", "compare",
-                                "branches", "tags", "worktrees", "review",
+                                "branches", "tags", "worktrees", "unmerged", "review",
                                 "branch_create", "branch_delete", "branch_rename",
                                 "branch_switch", "worktree_add", "worktree_remove",
                                 "worktree_prune", "worktree_lock", "worktree_unlock",
@@ -339,7 +339,8 @@ LEGACY_SCHEMAS = {
                          "description": "branch_rename: the new branch name"},
             "base": {"type": "string",
                      "description": "branch_create/worktree_add/fork: the ref to start from "
-                                    "(default HEAD)"},
+                                    "(default HEAD); unmerged: the branch to compare against "
+                                    "(default: the checkout's own branch)"},
             "path": {"type": "string",
                      "description": "diff: one file, repo-relative; worktree_add/fork/remove: the "
                                     "worktree folder (absolute; default: the managed worktrees root)"},
@@ -349,6 +350,9 @@ LEGACY_SCHEMAS = {
             "create": {"type": "boolean",
                        "description": "branch_switch/worktree_add: create the branch when it does "
                                       "not exist (worktree_add default: create when missing)"},
+            "dirty": {"type": "boolean", "default": False,
+                      "description": "worktrees: only the trees holding UNCOMMITTED files "
+                                     "(work no ref shows — finish it before pruning)"},
             "ref": {"type": "string",
                     "description": "tag_create: the commit/branch/tag to tag (default HEAD)"},
             "message": {"type": "string",
@@ -1402,7 +1406,8 @@ _SUBTOOL_FIELDS = {
         "compare": ["a", "b", "aref", "bref"],
         "branches": ["repo"],
         "tags": ["repo", "limit"],
-        "worktrees": ["repo"],
+        "worktrees": ["repo", "dirty"],
+        "unmerged": ["repo", "base"],
         "review": ["repo", "shas", "scope", "mode", "instructions", "messages", "model"],
         # 2026-12-07: the branch/worktree LIFECYCLE writes (the operator's "tutti i
         # comandi dai branch e worktree"). Each declares only the fields it reads.
@@ -1567,7 +1572,7 @@ _SUBTOOL_REQUIRED = {
     # take no shell string, and `review` must name its SELECTION.
     "git.run": ["args"], "git.review": [],
     "git.status": [], "git.log": [], "git.diff": [], "git.compare": [],
-    "git.branches": [], "git.tags": [], "git.worktrees": [],
+    "git.branches": [], "git.tags": [], "git.worktrees": [], "git.unmerged": [],
     # 2026-12-07: the lifecycle writes name the branch they act on (fork/prune
     # default: fork = the current HEAD, prune = every stale entry).
     "git.branch_create": ["name"], "git.branch_delete": ["name"],
@@ -1741,11 +1746,19 @@ _SUBTOOL_GUIDANCE = {
         "`alive` (in-flight turn or session touched <15 min; `null` = unknown), `orphan` "
         "(`true` = dead owner left uncommitted files or unmerged commits), `dirty` count, "
         "`ahead`/`behind` vs the target, tip `age_min`. The owner comes from the OWNER "
-        "REGISTRY (`data/worktree_owners.json`, written on create, dropped on remove) and "
+        "REGISTRY (`data/worktree_owners.json`) and "
         "falls back to the PATH. Read BEFORE touching a tree you did not create: "
         "`alive:true` = hands off; `orphan:true` = owner died, open the diff and ADOPT "
         "(commit + integrate) only if COMPLETE, else escalate; `alive:null` = untracked, "
-        "judge per case."),
+        "judge per case. `dirty:true` narrows the SAME table to the trees holding "
+        "UNCOMMITTED files."),
+    "git.unmerged": (
+        "The branches whose tip is NOT reachable from the checkout's own branch — the "
+        "work still outside the line the Source graph draws. `base` overrides the branch "
+        "to compare against. Read it BEFORE claiming \"nothing left to merge\": a branch "
+        "can be absent here while a REBASE (not a merge) already carried its content in "
+        "under new commits — prove that with patch-id (`git.run` → `cherry -v`), never by "
+        "re-merging the duplicate."),
     "git.review": (
         "GitLens' review of a SELECTION (`shas` from `git.log`): deterministic "
         "findings by default; `mode`='ai' adds ONE reviewer overview with focus "
@@ -2369,6 +2382,7 @@ TOOL_EFFECTS = {
     "git.branches": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.tags": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.worktrees": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.unmerged": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.review": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     # 2026-12-07: the branch/worktree LIFECYCLE. `create`/`switch`/`add`/`fork` are
     # writes (a new ref, a new folder, or a moved working tree); `delete`/`remove`

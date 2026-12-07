@@ -315,6 +315,13 @@ RULES_POLICY = (
     "WORKTREES (`git worktree list` + `git -C <wt> status --porcelain`) and unmerged "
     "branches (`git branch --no-merged`) — uncommitted work shows in NO ref. A merge that "
     "REPLACED a file proves only history, not that its claims survived — audit the new home.\n"
+    "- 'UNMERGED' means ANCESTRY, not content: a REBASE or CHERRY-PICK lands the SAME "
+    "change under NEW commits, so the ORIGIN branch stays 'unmerged' while its content is "
+    "already in the trunk. Prove it with patch-id (`git.run` → `cherry -v <target> <branch>`; "
+    "`-` = already applied) — NEVER re-merge the duplicate, land nothing. The unmerged base "
+    "is the CHECKOUT's own branch, in ONE place (`repogit.unmerged_branches`); read it with "
+    "the tool `git.unmerged`. A DIRTY worktree is uncommitted work no ref shows: read it "
+    "with `git.worktrees` (`dirty:true`), commit it on its branch, never prune it.\n"
 )
 
 
