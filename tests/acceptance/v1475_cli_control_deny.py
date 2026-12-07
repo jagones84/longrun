@@ -48,7 +48,7 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
 
 
-CLI = "python3 /home/jagones/Repositories/MyRepos/longrun/forge.py"
+CLI = "python3 " + os.path.join(REPO, "forge.py")
 
 #: the operator verbs a tool call MAY still run (read-only; no control plane write).
 READ = {"artifacts", "diagnostics", "docsguard", "events", "feed", "harness",

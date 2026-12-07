@@ -65,8 +65,8 @@ except ImportError:  # the acceptance battery's python has no `terminal_bench`
 
 # The node openclaw itself accepts (`openclaw --version` on 26.8.1 prints the
 # "requires Node >=24.22.1 <25, or >=26.12.1" refusal, so the payload pins 24.x).
-NODE_BIN = Path("/home/jagones/.nvm/versions/node/v24.22.1/bin/node")
-OC_PKG = Path("/home/jagones/.local/node/lib/node_modules/openclaw")
+NODE_BIN = Path("~/.nvm/versions/node/v24.22.1/bin/node").expanduser()
+OC_PKG = Path("~/.local/node/lib/node_modules/openclaw").expanduser()
 PAYLOAD = Path("/tmp/openclaw_tb_payload.tar")  # built once, reused by every trial
 DEST = "/opt/oc"
 

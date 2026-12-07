@@ -34,7 +34,7 @@ MANIFEST="$REPO/benchmarks/gaia_instances.txt"
 
 cd "$IE" || exit 1
 set -a
-. /home/jagones/.hermes/.env 2>/dev/null || true
+. "${HOME}/.hermes/.env" 2>/dev/null || true
 set +a
 
 say() { printf '%s\n' "$*"; }

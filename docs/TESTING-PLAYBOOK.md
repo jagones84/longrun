@@ -32,8 +32,8 @@ Written down so a future session does not have to rediscover it.
 5. **Always restore state.** Delete throwaway sessions/test artifacts when done;
    never leave the harness polluted (that was itself a past complaint).
 6. **Never test inside the harness repo.** Bind every live test session to a
-   dedicated workspace under `~/Repositories/_workspace/TESTS/`
-   (e.g. `TESTS/harness-e2e`) — **not** `Repositories/MyRepos/longrun`. Driving an
+   dedicated workspace OUTSIDE the checkout (e.g. `~/harness-tests/e2e`) — never
+   the clone itself. Driving an
    agent/tool loop in the harness's own repo pollutes `data/`, risks edits to the
    source and muddies git state.
 7. Before a browser reload, check `/api/chat/live` and the editor's dirty/save

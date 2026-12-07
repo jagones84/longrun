@@ -9,7 +9,7 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
-[![tests](https://img.shields.io/badge/battery-1314%2F1314%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-1315%2F1315%20tests-blue.svg)](#tests)
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
 agents, real tools, and verification, on your own machine.** One Python process
@@ -433,20 +433,16 @@ encrypt traffic; use a trusted network or a secured HTTPS proxy.
 
 ### Optional Linux service
 
-The repository includes `deploy/longrun.service` for a user-level systemd service.
-First run Longrun locally, set and verify `LONGRUN_TOKEN` in the WebUI, then stop it.
-Install and start the service:
+The repository ships a user-level systemd unit as a TEMPLATE. Install it with the
+script, which fills in THIS clone's absolute path — a checkout in any folder works:
 
 ```bash
-mkdir -p ~/.config/systemd/user
-cp deploy/longrun.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now longrun.service
+bash deploy/install-service.sh            # writes the unit + enables/starts it
 systemctl --user status longrun.service
 ```
 
-The unit expects the checkout at `~/Repositories/MyRepos/longrun`. Edit its paths if your
-checkout is elsewhere. It binds `0.0.0.0:8790`.
+First run Longrun locally, set and verify `LONGRUN_TOKEN` in the WebUI, then stop it
+before installing. Re-run the script after moving the checkout. It binds `0.0.0.0:8790`.
 
 Once the service is installed, these are the three commands you need day to day.
 **A backend Python change (anything under `src/`) only takes effect after a
@@ -598,7 +594,7 @@ matching job's final reply or failure.
 The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1314/1314 tests
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1315/1315 tests
 — every acceptance file under `tests/acceptance/` is counted, and the badge above is
 the same number (one truth, pinned by `v1680`). The fast run skips six heavy indexing
 and document-ingestion tests; the full suite runs on request.

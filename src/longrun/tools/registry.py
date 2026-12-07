@@ -4859,8 +4859,15 @@ def resolve_path(path, roots=None, base=None):
     JAG-191: when a session workspace is open, a RELATIVE path resolves against
     it — not the harness repo — so `fs.write {"path": "foo.txt"}` lands in the
     folder the user actually opened (mirrors the shell tool, which already uses
-    the workspace as cwd). Absolute paths are untouched; the roots stay
-    repo-relative so the allow-list semantics do not change.
+    the workspace as cwd).
+
+    The WORKSPACE ITSELF is an allowed root (2026-12-07): a checkout can live in
+    any folder, and the project a session opens is wherever the operator put it —
+    on a machine with no `~/Repositories` the shipped roots covered nothing, so
+    fs.read/fs.write/fs.edit/glob refused the user's own workspace. The shell
+    tool already runs with that folder as its cwd, so this only makes the fs
+    doors as capable as the shell; the configured roots still cover everything
+    else and the `deny` patterns (`.env`, the data stores) still apply.
     """
     if roots is None:
         roots = ["."]
@@ -4868,17 +4875,20 @@ def resolve_path(path, roots=None, base=None):
     # ("embedded null byte"); reject it gracefully instead of crashing a tool.
     if "\x00" in str(path):
         return None, "path contains a null byte"
-    base = os.path.realpath(base) if base else REPO
-    p = path if os.path.isabs(path) else os.path.join(base, path)
+    explicit_base = os.path.realpath(base) if base else None
+    base_dir = explicit_base or REPO
+    p = path if os.path.isabs(path) else os.path.join(base_dir, path)
     p = os.path.realpath(p)
     # JAG-516: `approvals.mode=full` is the explicit opt-out; with it the fs
     # tools see the WHOLE filesystem (shell.exec already could), so the
     # allow-list below is the boundary for every OTHER mode.
     if approvals_full():
         return p, None
+    allowed = [explicit_base] if explicit_base else []
     for r in roots:
         r = os.path.expanduser(str(r))
-        root = os.path.realpath(r if os.path.isabs(r) else os.path.join(REPO, r))
+        allowed.append(os.path.realpath(r if os.path.isabs(r) else os.path.join(REPO, r)))
+    for root in allowed:
         if p == root or p.startswith(root + os.sep):
             return p, None
     return None, "path %r outside allowed roots %s" % (path, roots)

@@ -175,7 +175,7 @@ check("E3 the ON announcement is still made", "live voice mode ON" in start)
 # F. the whole script still parses, and the fix is where it claims to be
 # =====================================================================
 node = None
-for cand in ("node", "/home/jagones/.local/bin/node"):
+for cand in ("node", os.path.expanduser("~/.local/bin/node")):
     try:
         if subprocess.run([cand, "--version"], capture_output=True).returncode == 0:
             node = cand

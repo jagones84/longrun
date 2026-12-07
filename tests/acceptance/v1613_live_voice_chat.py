@@ -108,7 +108,7 @@ check("A5 it returns an audio/wav Blob", 'type: "audio/wav"' in fn)
 # Run the REAL function under node and decode its bytes back. A grep can only prove a
 # string is present; this proves the bytes are a WAV the transcriber can read.
 node = None
-for cand in ("node", "/home/jagones/.local/bin/node"):
+for cand in ("node", os.path.expanduser("~/.local/bin/node")):
     try:
         if subprocess.run([cand, "--version"], capture_output=True).returncode == 0:
             node = cand

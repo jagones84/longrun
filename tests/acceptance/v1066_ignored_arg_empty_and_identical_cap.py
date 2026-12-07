@@ -63,7 +63,7 @@ def check(name, ok, detail=""):
 
 # ---- B: an ignored argument that produced an EMPTY answer -------------------
 _empty = T._dispatch_execute(
-    "glob.list", {"pattern": "**/*__v1066_no_such_file__*", "path": "/home/jagones/.trae"})
+    "glob.list", {"pattern": "**/*__v1066_no_such_file__*", "path": TMP})
 check("B1 an ignored arg + empty result is INVALID_INPUT (exit 64)",
       _empty.get("ok") is False and _empty.get("exit_code") == 64,
       "ok=%s exit=%s" % (_empty.get("ok"), _empty.get("exit_code")))

@@ -7321,8 +7321,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Agents (AX), Jobs (JN) and the Control deck</h3>
         </div>
         <ul>
-          <li>Every session can be designated an AGENT (AX): name, role (ROLE.md via roles.py) and reports_to (org chart). Storage /home/jagones/.longrun/data/agents.json.</li>
-          <li>A JOB (JN) orchestrates several agents: goal, mode coordinator|fanout, deps (DAG) and blocked_by; independent waves run in parallel. Storage /home/jagones/.longrun/data/jobs.json.</li>
+          <li>Every session can be designated an AGENT (AX): name, role (ROLE.md via roles.py) and reports_to (org chart). Storage ~/.longrun/data/agents.json.</li>
+          <li>A JOB (JN) orchestrates several agents: goal, mode coordinator|fanout, deps (DAG) and blocked_by; independent waves run in parallel. Storage ~/.longrun/data/jobs.json.</li>
           <li>Dispatch reuses the same turn machinery: the coordinator plans (plan-only turn), plan_subjobs mints numbered subjobs, worker waves run, the coordinator synthesizes (failures flagged).</li>
           <li>Subagents (SJ): in-session child runs, depth-limited (max 2) and parallel-capped (max 4), schema-gated; durable records survive restarts (die with the session).</li>
           <li>The Control deck (orbit/) dispatches goals to sessions and shows the job constellation.</li>

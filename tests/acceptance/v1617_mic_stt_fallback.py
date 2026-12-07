@@ -142,7 +142,7 @@ check("E5 live mode still has its start guard", "async function _liveStart()" in
 # F. the script still parses
 # =====================================================================
 node = None
-for cand in ("node", "/home/jagones/.local/bin/node"):
+for cand in ("node", os.path.expanduser("~/.local/bin/node")):
     try:
         if subprocess.run([cand, "--version"], capture_output=True).returncode == 0:
             node = cand

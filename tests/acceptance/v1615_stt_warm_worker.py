@@ -191,7 +191,7 @@ for label, path in (("worker", WORKER), ("voice", VOICE), ("httpapi", HTTP)):
     check("F %s parses" % label, ok, detail)
 
 node = None
-for cand in ("node", "/home/jagones/.local/bin/node"):
+for cand in ("node", os.path.expanduser("~/.local/bin/node")):
     try:
         if subprocess.run([cand, "--version"], capture_output=True).returncode == 0:
             node = cand

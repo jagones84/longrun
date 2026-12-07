@@ -134,8 +134,15 @@ check("D2 skills are optional, installed from ZIP, and stored in skills/local",
       and os.path.normcase(skill_store.local_dir())
       == os.path.normcase(os.path.join(REPO, "skills", "local")))
 check("E1 systemd and interactive setup use the same repo .env token source",
-      "EnvironmentFile=-%h/Repositories/MyRepos/longrun/.env" in SERVICE
+      "EnvironmentFile=-@REPO@/.env" in SERVICE
       and "EnvironmentFile=-%h/.config/longrun/env" not in SERVICE)
+# 2026-12-07: the unit is a TEMPLATE. A concrete checkout path in the tracked file
+# breaks every clone that is not in that folder, so the installer must derive the
+# repo from its OWN location and substitute it.
+INSTALLER = read("deploy", "install-service.sh")
+check("E1b the service installer derives the checkout from its own location",
+      'REPO="$(cd "$DEPLOY_DIR/.." && pwd)"' in INSTALLER
+      and 'sed "s|@REPO@|$REPO|g"' in INSTALLER)
 # E2 (2026-12-02): the service must read the bearer from the EnvironmentFile, never as
 # `--token <value>` on the ExecStart line — an argv token is exposed to every local
 # `ps`/`/proc/<pid>/cmdline` (the diagnostics check `auth.token_on_cmdline` reports it).

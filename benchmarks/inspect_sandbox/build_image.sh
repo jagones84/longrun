@@ -15,10 +15,10 @@
 # Usage:  bash benchmarks/inspect_sandbox/build_image.sh
 set -euo pipefail
 
-REPO=/home/jagones/Repositories/MyRepos/longrun
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SRC=$REPO/benchmarks/inspect_sandbox
-NODE=/home/jagones/.nvm/versions/node/v24.22.1/bin/node
-OC=/home/jagones/.local/node/lib/node_modules/openclaw
+NODE="${HOME}/.nvm/versions/node/v24.22.1/bin/node"
+OC="${HOME}/.local/node/lib/node_modules/openclaw"
 CTX=/tmp/inspect-arms-ctx
 IMG=inspect-arms:latest
 

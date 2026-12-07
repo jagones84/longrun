@@ -1,3 +1,6 @@
+# TEMPLATE — install it with `bash deploy/install-service.sh`, which substitutes
+# @REPO@ with THIS clone's absolute path. Never copy this file by hand: the
+# service would point at a folder that does not exist on your machine.
 [Unit]
 Description=Longrun — local agent harness (always-on)
 After=network-online.target
@@ -5,10 +8,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/Repositories/MyRepos/longrun
-ExecStart=/usr/bin/python3 %h/Repositories/MyRepos/longrun/server.py --host 0.0.0.0 --port 8790
+WorkingDirectory=@REPO@
+ExecStart=/usr/bin/python3 @REPO@/server.py --host 0.0.0.0 --port 8790
 # One source for provider keys and the server token; WebUI changes survive restarts.
-EnvironmentFile=-%h/Repositories/MyRepos/longrun/.env
+EnvironmentFile=-@REPO@/.env
 Restart=always
 RestartSec=3
 
