@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1713 — a session RENAMED mid-turn keeps its title when the turn saves.
+"""f9eda2e15f59 — a session RENAMED mid-turn keeps its title when the turn saves.
 
 Measured 2026-12-07 on the `architect` session: `session.rename` returned OK, the
 file it wrote carried the new title, and one read later the OLD title was back on
@@ -20,7 +20,7 @@ Contract:
     re-read from disk (the round trip the operator actually sees)
 
 Deterministic and offline: a temporary data dir, no model, no network.
-Run: python3 tests/acceptance/v1713_title_is_a_live_field.py
+Run: python3 tests/acceptance/f9eda2e15f59_title_is_a_live_field.py
 """
 import os
 import sys
