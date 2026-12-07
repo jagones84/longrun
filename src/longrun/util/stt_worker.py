@@ -31,7 +31,9 @@ PROTOCOL. One JSON object per line on stdin, one per line on stdout:
     request : {"id": "<any>", "wav": "/abs/path.wav", "lang": "it"}
     reply   : {"id": "<any>", "text": "..."} or {"id": "<any>", "error": "..."}
 A blank line or EOF ends the worker. Anything the worker cannot do is an `error`,
-never a silent hang: the caller falls back to the CLI.
+never a silent hang: the caller falls back to the CLI. The PARENT also evicts an IDLE
+child (`LONGRUN_STT_IDLE`, default 600 s; 0 disables) so it cannot hold RAM and a CUDA
+context for hours after the last utterance.
 
 This module is the PARENT side (spawn, talk, reuse). `stt_worker_main` is the child.
 """
@@ -47,6 +49,29 @@ _LOCK = threading.Lock()
 _WORKER = None          # the live _WarmWorker, or None after a failure
 _DEAD_AT = 0.0          # last time a worker died, so we do not respawn in a storm
 _RESPAWN_BACKOFF = 30.0  # seconds of quiet after a crash before trying again
+
+
+# IDLE EVICTION (2026-12-07). A warm worker nobody talks to must not hold RAM and a
+# CUDA context FOREVER. Measured: the WebUI composer calls `/api/voice/replies/voices`
+# and that fires a `prewarm`, so merely OPENING the chat spawns the child; with no idle
+# rule the same child was found alive 8.5 h later at 0.6% CPU and 89 MB RSS ("non ha un
+# algoritmo di uscita"). After LONGRUN_STT_IDLE seconds of silence the child is
+# STOPPED and the next request starts a fresh one (a one-off ~3 s load) — silence is
+# exactly when warmth has no value. 0 disables the eviction.
+def _env_float(name, default):
+    """A float env var, or `default` when unset/blank/unparseable (never raises)."""
+    try:
+        return float(os.environ.get(name, "") or default)
+    except (TypeError, ValueError):
+        return float(default)
+
+
+_IDLE_SECS = _env_float("LONGRUN_STT_IDLE", 600.0)         # <=0 disables eviction
+# Wake often enough that the child is never kept much past the budget, rarely enough to
+# be invisible: one timer per interval, each a single timestamp comparison.
+_REAP_INTERVAL = max(1.0, min(30.0, _IDLE_SECS / 4.0)) if _IDLE_SECS > 0 else 30.0
+_REAP_STOP = threading.Event()
+_REAPER = None          # the idle-eviction thread, or None
 
 # The interpreter that can `import whisper`. Resolved once; '' means no worker.
 _VENV_PY_CACHE = None
@@ -100,6 +125,9 @@ class _WarmWorker:
         self.proc = None
         self.lock = threading.Lock()
         self.seq = 0
+        # When this worker last produced a reply; the idle reaper evicts it after
+        # `_IDLE_SECS` of silence (set in transcribe(), so it counts COMPLETED work).
+        self.last_used = time.time()
 
     def start(self, timeout=180.0):
         env = dict(os.environ)
@@ -175,6 +203,8 @@ class _WarmWorker:
                     continue
                 if msg.get("error"):
                     raise RuntimeError(msg["error"])
+                # A real reply: restart the idle clock from the moment it is delivered.
+                self.last_used = time.time()
                 return msg.get("text", "")
             raise RuntimeError("worker timed out after %.0fs" % timeout)
 
@@ -188,6 +218,70 @@ class _WarmWorker:
                 self.proc.kill()
             except Exception:
                 pass
+
+
+def _reap_once():
+    """Stop the warm worker after `_IDLE_SECS` of silence. True when it was evicted.
+
+    Takes `_LOCK`, so it never runs while a transcription holds the worker — that
+    in-flight call is what `last_used` records.
+    """
+    global _WORKER
+    if _IDLE_SECS <= 0:
+        return False
+    with _LOCK:
+        w = _WORKER
+        if w is None or (time.time() - w.last_used) < _IDLE_SECS:
+            return False
+        try:
+            w.stop()
+        finally:
+            _WORKER = None
+    return True
+
+
+def _start_reaper():
+    """Start the single idle-eviction thread (idempotent, best effort)."""
+    global _REAPER
+    if _IDLE_SECS <= 0 or (_REAPER is not None and _REAPER.is_alive()):
+        return
+    _REAP_STOP.clear()
+
+    def loop():
+        # wait() returns True the moment it is stopped, so a stop is immediate, and
+        # False on each interval so the eviction is checked on the cadence.
+        while not _REAP_STOP.wait(_REAP_INTERVAL):
+            try:
+                _reap_once()
+            except Exception:  # noqa: BLE001 — eviction must never kill the loop
+                pass
+
+    t = threading.Thread(target=loop, daemon=True, name="stt-idle-reaper")
+    _REAPER = t
+    t.start()
+    try:  # v1711: the shutdown owner stops the reaper (and the child) on SIGTERM.
+        from longrun.core import shutdown as _shutdown
+        _shutdown.register("stt_worker.reaper", stop)
+    except Exception:  # noqa: BLE001 — registration is best-effort
+        pass
+
+
+def stop(timeout=5.0):
+    """Stop the idle reaper AND the warm worker; join the thread within `timeout`.
+
+    Returns True when the reaper is gone (or was never started). Called by the service
+    shutdown owner (`core/shutdown.run_all`) and safe to call twice.
+    """
+    global _REAPER
+    _REAP_STOP.set()
+    t = _REAPER
+    _REAPER = None
+    alive = bool(t is not None and t.is_alive())
+    if alive:
+        t.join(timeout=max(0.1, float(timeout)))
+        alive = t.is_alive()
+    shutdown()
+    return not alive
 
 
 def _get_worker(model, device="auto"):
@@ -211,6 +305,7 @@ def _get_worker(model, device="auto"):
             pass
         raise
     _WORKER = w
+    _start_reaper()   # v1711: an idle child must be evicted, not kept for hours.
     return w
 
 
