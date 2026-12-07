@@ -132,21 +132,30 @@ _graph = UI[UI.index("function _gitGraphRow"):UI.index("function _gitCommitRow")
 check("ui: the dot takes the colour of its own lane (never a second `dotOwn` hue)",
       "const dotCol = col(row.lane);" in _graph
       and "dotOwn" not in _graph
-      and "laneHue" not in _graph
       and 'gd gd-\' + dotCol' in _graph)
 # A live column keeps ONE branch name for its whole length: an ancestor's ref must
 # not repaint a line mid-way (`parents[0] && !names[lane]`).
 check("ui: an ancestor ref does not rename a live column",
       "if (parents[0] && !names[lane]) names[lane] = refOf[parents[0]] || null;"
       in UI[UI.index("function _gitLanes"):UI.index("function _gitGraphRow")])
-# The lane LINES are coloured by their column slot, the Git Graph/Trae reading: the
-# six palette hues are handed out in column order so concurrent lanes never collide.
-check("ui: the lane lines are coloured by their COLUMN, never two equal on screen",
+# 2026-12-07 (operator, his panel beside GitLens': *"differenze concettuali
+# (gravissimo)"*): the hue comes from the BRANCH a lane carries, never from the column
+# index. With `col(j) = j` the SAME branch changed colour the moment git reused a
+# column for it, and two branches could share a hue — GitLens gives a ref ONE colour
+# for its whole life. The slot is `_gitLaneHue(row, j)`: the branch-name hash, and for
+# an anonymous merge lane the first slot no named lane of that row already owns.
+check("ui: the lane lines take their hue from the BRANCH, never from the column",
       'const laneCls = j => "gl-" + col(j);' in _graph
       and "gl ' + laneCls(j)" in _graph
-      and "const col = j => Math.min(j, _GIT_COLORS - 1);" in _graph
+      and "const col = j => _gitLaneHue(row, j);" in _graph
+      and "function _gitLaneHue(row, j)" in UI
       and "const width = Math.max(1, Math.min(maxLanes, seen + 1));"
       in UI[UI.index("function _gitLanes"):UI.index("function _gitGraphRow")])
+# The three renderers (commit row, day header, WIP card) must call the SAME helper,
+# otherwise the hue jumps at a header seam or on the WIP node above its tip.
+check("ui: header and WIP node share the commit row's hue helper",
+      "const h = 22, col = j => _gitLaneHue(row, j);" in UI
+      and "const col = j => _gitLaneHue(tip, j);" in UI)
 check("ui: a ref chip takes ITS row's lane hue (`brc br-<lane>`)",
       '" brc br-" + col(row.lane)' in _graph
       and '_gitHue(_gitRefName(name))' not in _graph)
