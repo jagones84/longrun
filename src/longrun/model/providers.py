@@ -443,9 +443,8 @@ def reload():
     """Drop caches and re-read providers config + .env (hot reload)."""
     load_env(reload=True)
     _cache.update(ts=None, cfg=None)
-    # Anche la foto dei roster live va buttata: e' derivata dal `base_url` di ogni
-    # provider e resta quella vecchia per il TTL (600 s). Senza questo, cambiare
-    # base_url (es. una porta per motore) non si vede finche' la cache non scade.
+    # The live roster cache is derived from each provider's `base_url` and retained
+    # for 600 seconds. Clear it here so base URL and port changes take effect now.
     with _LOCAL_CTX_LOCK:
         _LOCAL_CTX.clear()
         _LOCAL_CTX_TS.clear()
@@ -1178,4 +1177,3 @@ def catalog(loaded_aliases=None):
         })
     return {"providers": out, "default": default_ref(),
             "count": sum(len(p["models"]) for p in out)}   # chat models only
-
