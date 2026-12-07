@@ -450,8 +450,13 @@ turn_verify:
   # measured in data/events.db: 15 occurrences on z-ai/glm-5.3-flash[ x]). The
   # verifier could therefore never return a verdict, and the failure surfaced in
   # chat as a scary "this key has no credit left" that had nothing to do with
-  # the session's own model. Empty = the subagent role chain, which resolves to a
-  # model that actually answers.
+  # the session's own model.
+  # 2026-12-07: the value below was DOCUMENTED as "the subagent role chain" while
+  # the code reached `providers.resolve(None)` -> `default_ref()`: ONE model, no
+  # chain. A default model having a bad day (403, empty reply) therefore gave
+  # EVERY turn "no verdict", silently — the original defect one layer down.
+  # `verify_turn` now really WALKS `roles.subagent` and skips a dead candidate
+  # (v1712), so the sentence below is true instead of aspirational.
   model: ""                                  # "" = the subagent role chain
   # 2026-12-06 (operator: "alzalo a dismisura"): 2 ended real turns mid-repair —
   # the verifier kept correctly flagging the same missing piece but the turn

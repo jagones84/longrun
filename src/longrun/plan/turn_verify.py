@@ -99,8 +99,47 @@ def verify_turn(request_text, last_message, open_steps=None, gaps=None, cfg=None
     cfg = cfg or config()
     if not cfg.get("enabled", True):
         return None
-    model = str(cfg.get("model") or "").strip() or None
-    got = judge.ask_json(_prompt(request_text, last_message, open_steps, gaps), model)
-    if got is None or "_raw" in got:
-        return None
-    return {"ok": bool(got.get("complete")), "missing": got.get("missing") or []}
+    prompt = _prompt(request_text, last_message, open_steps, gaps)
+    # 2026-12-07 (operator: "can you continue work? realize the aim of all of that"):
+    # `model: ""` claimed to mean "the subagent role chain", but the call reached
+    # `providers.resolve(None)` -> `default_ref()`: ONE model, no chain. That made
+    # the config comment false AND kept the original defect alive one layer down —
+    # if the default model is the one having a bad day (a 403 key, an empty reply),
+    # `ask_json` returns None and the verifier silently answers "no verdict" for
+    # every turn, which is exactly what the operator could not see.
+    #
+    # Now the empty value WALKS the chain: the first candidate that returns
+    # parseable JSON wins, and a dead head is skipped instead of swallowing the
+    # verdict. An EMPTY chain (no `roles.subagent` configured) falls back to the
+    # single `None` call, so this changes nothing for a setup that only has a
+    # default model.
+    models = _candidates(cfg)
+    for model in models:
+        got = judge.ask_json(prompt, model)
+        if got is None or "_raw" in got:
+            continue
+        return {"ok": bool(got.get("complete")), "missing": got.get("missing") or []}
+    return None
+
+
+def _candidates(cfg):
+    """The model refs to try, in order. `[]` means "one call on the default".
+
+    An EXPLICIT `turn_verify.model` is honoured alone (the operator named it, so
+    it is the contract). An EMPTY one resolves through
+    `routing.model_chain("subagent")` — the role chain this config documents —
+    with the configured default appended as a last resort when the chain does not
+    already end with it. Every entry is a config string: nothing is hardcoded.
+    """
+    explicit = str(cfg.get("model") or "").strip()
+    if explicit:
+        return [explicit]
+    try:
+        from longrun.model import providers, routing
+        chain = [str(r) for r in (routing.model_chain("subagent") or []) if r]
+        default = providers.default_ref()
+        if default and default not in chain:
+            chain.append(default)
+        return chain
+    except Exception:  # noqa: BLE001 — no chain is not an error: one call on the default
+        return []
