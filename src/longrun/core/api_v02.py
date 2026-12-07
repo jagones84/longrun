@@ -6092,6 +6092,22 @@ def git_log(qs=None) -> dict:
             # and that rule lives in `repogit.unmerged_branches` (default), the ONE
             # source the `git.unmerged` tool reads too. Pass nothing here.
             out["unmerged"] = repogit.unmerged_branches(target["root"])
+        # 2026-12-08 (operator: *"le note le devo poter vedere dal grafico passando
+        # sopra col mouse … come i commenti su Excel, i balloon piccoli"*): the agent
+        # notes travel WITH the graph payload, so the panel can mark a commit and open
+        # the note on hover. `notes` is the whole map (a branch tip may sit outside the
+        # window); every commit IN the window also carries its `note`, so the row and
+        # the hover card need no second lookup. ONE source: `repogit.notes`.
+        try:
+            _notes = repogit.notes(target["root"])
+            out["notes"] = {str(r.get("sha") or ""): (r.get("note") or "")
+                            for r in (_notes.get("notes") or []) if r.get("sha")}
+        except Exception:  # noqa: BLE001 — notes never break the graph
+            out["notes"] = {}
+        for _c in (out.get("commits") or []):
+            _n = (out["notes"] or {}).get(str(_c.get("sha") or ""))
+            if _n:
+                _c["note"] = _n
     return out
 
 

@@ -2612,6 +2612,18 @@ function _gitGraphDayRow(label, row, width) {
   return '<div class="gitgday" aria-hidden="true"><span class="gitgchev"></span>' + svg
     + '<span class="gitgdayt">' + esc(label) + "</span></div>";
 }
+/* The Excel-style comment balloon: a tiny marker on a commit that carries an agent NOTE
+   (`refs/notes/longrun`, delivered on the commit as `note`). Its text opens on hover in
+   the SAME card the row already shows (`_gitTipShow`), and `title` is the fallback for a
+   keyboard focus or any path where the card cannot open. No note → no marker. */
+function _gitNoteMark(c) {
+  const n = (c && c.note) || "";
+  if (!n) return "";
+  return '<span class="gitnote" title="' + _attr(n)
+    + '" aria-label="' + _attr("note: " + n) + '">'
+    + '<svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true">'
+    + '<path d="M2 3h12v8H8l-3.5 3.2V11H2z"/></svg></span>';
+}
 function _gitGraphRow(row, width, repo) {
   const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const col = j => _gitLaneHue(row, j);
@@ -2704,7 +2716,11 @@ function _gitGraphRow(row, width, repo) {
     + '<span class="gitgb">'
     + '<span class="gitgl1">'
     + (isMerge ? _gitMergeGlyph() : _gitAvatar(c.author))
-    + '<span class="gitgsub">' + esc(c.subject || "") + "</span></span>"
+    + '<span class="gitgsub">' + esc(c.subject || "") + "</span>"
+    // 2026-12-08 (operator: *"i balloon piccoli che se passo sopra si apre la nota"*):
+    // Excel's cell comment — a small balloon beside the row whose text opens on hover in
+    // the row's own card (`_gitTipShow`). `title` is the fallback when no card opens.
+    + _gitNoteMark(c) + "</span>"
     + '<span class="gitgl2">' + refs
     + (isHead ? '<span class="githead" title="HEAD — the commit this checkout is on">HEAD</span>' : "")
     + '<span class="u-f1"></span>'
@@ -3118,6 +3134,9 @@ function _gitTipShow(ev, row) {
   const subjEl = row.querySelector(".gitgsub");
   const subject = (c && c.subject) || (subjEl && subjEl.textContent) || sha;
   const body = (c && c.body) || "";
+  // The agent NOTE on this commit (set by the server from `refs/notes/longrun`), shown
+  // in the card — the Excel comment balloon the operator asked to open on hover.
+  const note = (c && c.note) || "";
   const author = (c && c.author) || "";
   const iso = (c && c.date) || "";
   const short = (c && c.short) || (sha ? sha.slice(0, 7) : "");
@@ -3146,6 +3165,8 @@ function _gitTipShow(ev, row) {
       '<div class="gittip-head">' + head + "</div>"
     + '<div class="gittip-sub">' + esc(subject) + "</div>"
     + (body ? '<div class="gittip-body">' + esc(body) + "</div>" : "")
+    + (note ? '<div class="gittip-note"><span class="gittip-note-h">note</span>'
+        + esc(note) + "</div>" : "")
     + (refs ? '<div class="gittip-refs">' + refs + "</div>" : "")
     + (short ? '<div class="gittip-foot"><code>' + esc(short) + "</code></div>" : "");
   t.hidden = false;
