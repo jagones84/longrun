@@ -5296,9 +5296,9 @@ def _matrix(args, run_id):
 def _gated_tool(tool, args, run_id=None):
     """Run one GATED tool (`_origin` exclusive or delegation) through its gate.
 
-    2026-12-07 (measured live): a tool PROMOTED from Matrix into
-    `src/longrun/tools/promoted/` carries `_origin: delegation` in its schema, so the
-    registry routes it HERE — but the Architect dispatcher's `_SUBTOOL_MAP` is a
+    A tool PROMOTED from Matrix into `src/longrun/tools/promoted/` carries its
+    schema-owned `_origin` (exclusive or delegation), so the registry routes it
+    HERE — but the Architect dispatcher's `_SUBTOOL_MAP` is a
     hardcoded map that only knows the hand-written tools (`agent.*`, `job.*`, ...). A
     promoted tool therefore answered `unknown exclusive tool` (exit 127) although the
     registry advertised it, the file imported cleanly and `discover_promoted_tools()`

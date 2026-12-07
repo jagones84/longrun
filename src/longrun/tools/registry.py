@@ -3280,7 +3280,7 @@ def orphan_policies():
     return out
 
 
-def _access_class(name):
+def _access_class(name, origin=None):
     """The gate's own access class for a gated built-in tool (`architect.access_class`).
 
     Lazy import: `architect` imports this module inside its handlers, so a
@@ -3289,7 +3289,7 @@ def _access_class(name):
     """
     try:
         from longrun.agent import architect as _arch
-        return _arch.access_class(name)
+        return _arch.access_class(name, origin=origin)
     except Exception:  # noqa: BLE001 — the catalogue must survive a broken gate import
         return None
 
@@ -3413,7 +3413,8 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
         # 5146ea684a88: WHO may call it, in operator terms (`everyone` / `coordinator` /
         # `architect`), computed by the gate itself — the Tools panel renders this
         # instead of guessing from `origin`. None = a non-gated tool.
-        "access": (_access_class(name) if (is_exclusive or is_delegation) else None),
+        "access": (_access_class(name, (schema or {}).get("_origin"))
+                   if (is_exclusive or is_delegation) else None),
         # JAG-80: external MCP tools (the pmcp gateway) are OPT-IN. Shipping 26
         # gateway tools (23 of them approval-gated) into the chat prompt made the
         # model call `pmcp__gateway.request_capability` instead of its own

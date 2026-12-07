@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""v1715 — a tool PROMOTED from Matrix is dispatched through the gated path.
+"""dfc54baf70d1 — a promoted graph tool dispatches through the exclusive gate.
 
 Measured live 2026-12-07: after `matrix.promote_to_nucleous` moved `graph.*` into
 `src/longrun/tools/promoted/graph.py`, calling `graph.status` answered
 `unknown exclusive tool 'graph.status'` (exit 127). Cause: the promoted schema
-carries `_origin: delegation`, so `tools.execute` routed it to `_gated_tool` ->
+carries a gated `_origin`, so `tools.execute` routed it to `_gated_tool` ->
 `architect.execute` -> `_SUBTOOL_MAP`, a hand-written map that only knows `agent.*`,
 `job.*`, `team.*`, … The gate ran; the HANDLER was missing — and the registry kept
 advertising a tool it could not run.
 
 Contract:
   A a promoted tool whose name is NOT in the Architect's map still executes
-  B the gate still runs (a caller without the delegation right is refused)
+  B the gate still runs (a caller without Architect permission is refused)
   C a genuinely unknown tool still answers exit 127 (no silent fallback)
   D the Architect's own map is untouched (no regression on the hand-written tools)
 
-Deterministic and offline. Run: python3 tests/acceptance/v1715_promoted_tool_dispatch.py
+Deterministic and offline.
+Run: python3 tests/acceptance/dfc54baf70d1_promoted_tool_dispatch.py
 """
 import os
 import sys
@@ -23,7 +24,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-TMP = tempfile.mkdtemp(prefix="sf-v1715-")
+TMP = tempfile.mkdtemp(prefix="sf-promoted-gate-")
 os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 os.environ["LONGRUN_DATA_DIR"] = os.path.join(TMP, "data")
 sys.path.insert(0, os.path.join(REPO, "src"))

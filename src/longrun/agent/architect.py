@@ -1049,8 +1049,24 @@ DELEGATION_READS = frozenset({"job.get", "job.list"})
 
 
 def is_exclusive_name(name):
-    """True when `name` is a GATED tool (exclusive or delegation) or its namespace."""
-    return str(name or "").split(".", 1)[0] in EXCLUSIVE_NAMESPACES
+    """True when a built-in or promoted tool is gated, including its namespace."""
+    raw = str(name or "").strip()
+    namespace = raw.split(".", 1)[0]
+    if namespace in EXCLUSIVE_NAMESPACES:
+        return True
+    try:
+        from longrun.tools import registry
+        if "." in raw:
+            spec = registry.tool_spec(raw)
+            origin = ((spec or {}).get("schema") or {}).get("_origin")
+            return origin in ("exclusive", "delegation")
+        return any(
+            tool.startswith(namespace + ".")
+            and ((row.get("schema") or {}).get("_origin") in ("exclusive", "delegation"))
+            for tool, row in registry._promoted_tools().items()
+        )
+    except Exception:  # noqa: BLE001 — a broken catalog must not open the gate
+        return True
 
 
 # --------------------------------------------------- session & access gate ---
@@ -1670,7 +1686,7 @@ READ_ONLY_EXCLUSIVE = frozenset({
 #: without a prompt; what DESTROYS data or REWRITES the harness configuration asks first.
 #: `approvals.mode=full` still lifts every `required` (that is a POLICY), while the
 #: permission switches (`approvals.allow_*`) are hard rules no mode can lift.
-def access_class(name):
+def access_class(name, origin=None):
     """WHO may call `name`, in operator terms — computed from the gate's own sets.
 
     `everyone`    — a read-only observation lookup (`READ_ONLY_EXCLUSIVE`): any
@@ -1681,16 +1697,18 @@ def access_class(name):
                     `allow_architect` (`check_dual_permission`).
     None          — not a gated built-in tool: its policy row is the whole gate.
 
-    The catalogue and the Tools panel read THIS, so the label the operator sees
-    cannot drift from the decision the gate makes: the branches below are the
-    same `READ_ONLY_EXCLUSIVE` / `DELEGATION_NAMESPACES` / `EXCLUSIVE_NAMESPACES`
-    the two gates use (the page holds no list of its own).
+    `origin` is the schema-owned marker for promoted tools; the static namespace
+    sets remain the fallback for hand-written Architect tools.
     """
     nm = str(name or "").strip()
     if not nm:
         return None
     if nm in READ_ONLY_EXCLUSIVE:
         return "everyone"
+    if origin == "exclusive":
+        return "architect"
+    if origin == "delegation":
+        return "coordinator"
     ns = nm.split(".", 1)[0]
     if ns in DELEGATION_NAMESPACES:
         return "coordinator"
@@ -1702,6 +1720,7 @@ def access_class(name):
 EXCLUSIVE_NEEDS_APPROVAL = frozenset({
     # data loss
     "agent.delete", "team.delete", "job.delete", "routine.delete", "session.delete",
+    "graph.cancel", "graph.cleanup",
     "agent.prompt_clear", "kb.notebook_delete", "kb.source_remove",
     # harness configuration / credentials
     "provider.upsert", "provider.remove", "provider.add_model", "provider.remove_model",
@@ -1734,7 +1753,8 @@ def check_dual_permission(tool, run_id=None):
         return False, "unknown tool %r" % tool
     if not spec.get("enabled"):
         return False, "tool %r is disabled in the global Tool panel (enable architect tools first)" % tool
-    if access_class(tool) != "everyone" and not session_has_access(run_id):
+    origin = (spec.get("schema") or {}).get("_origin")
+    if access_class(tool, origin=origin) != "everyone" and not session_has_access(run_id):
         return False, (
             "session %r is not authorized to use %r — dual-permission gate "
             "requires either the permanent 'architect' system session or "
