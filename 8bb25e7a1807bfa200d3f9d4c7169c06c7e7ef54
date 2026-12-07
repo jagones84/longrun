@@ -1,0 +1,1 @@
+KEPT UNMERGED (superseded). Added 783 lines; the only 2 lines NOT in Experimental-Refactor are a STALE README battery badge/count (1325/1325), superseded by the current count. Its 3 content commits are all `-` in `git cherry -v`; the 4th (8bb25e7a) is a PRESERVATION commit whose files are byte-identical to the trunk. Nothing to merge; never force-delete.
