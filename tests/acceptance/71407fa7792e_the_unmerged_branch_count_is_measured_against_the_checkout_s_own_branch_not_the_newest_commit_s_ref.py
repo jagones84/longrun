@@ -48,8 +48,13 @@ check("A2 the API passes NO base, so the rule cannot be duplicated there",
       and 'prim = ((out.get("commits") or [{}])[0].get("refs") or [])' not in API)
 
 # --- C. the tool verb exists (enum + dispatch + effect), the SAME source as the panel
+# The git action ENUM, read as data: asserting a whole line broke when a sibling action
+# was added, which is not what this contract is about. The git schema is the LAST
+# `"action"` block before the git-only lifecycle values, so it is located, not assumed.
+_ENUM_END = REGISTRY.index('"cherry_pick", "revert", "reset"')
+_GIT_ENUM = REGISTRY[REGISTRY.rindex('"action": {"type": "string"', 0, _ENUM_END):_ENUM_END]
 check("C1 `unmerged` is an action of the git tool",
-      '"branches", "tags", "worktrees", "unmerged", "review",' in REGISTRY)
+      '"unmerged"' in _GIT_ENUM)
 check("C2 the handler reads the SAME repogit source (never a second implementation)",
       'if verb == "unmerged":' in TOOLS
       and "return repogit.unmerged_branches(root, args.get(\"base\") or None)" in TOOLS)

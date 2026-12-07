@@ -326,6 +326,14 @@ RULES_POLICY = (
     "and unique content you set aside keeps an `evo/restore-*` tag first. A DIRTY worktree "
     "is uncommitted work no ref shows: read it with `git.worktrees` (`dirty:true`), commit "
     "it on its branch, never prune it.\n"
+    "- NOTES carry a decision, not a diff, and every agent MUST read them: `git.notes` "
+    "(no `target`) lists EVERY note with the branches that point at it, so a reason is "
+    "found without a sha; `git.notes {target:\"<branch|commit>\"}` reads one. Read the "
+    "notes on a branch BEFORE touching it, and when you decide something a later agent "
+    "would otherwise re-derive (why a branch stays unmerged, why an odd commit exists), "
+    "WRITE it with `git.note_add` — `refs/notes/longrun` is shared by every worktree, is "
+    "shown by `git log --notes=longrun`, rewrites no commit, and an existing note is "
+    "never overwritten silently (pass `replace:true`).\n"
 )
 
 

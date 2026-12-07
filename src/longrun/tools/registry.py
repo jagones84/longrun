@@ -322,7 +322,8 @@ LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["run", "status", "log", "diff", "compare",
-                                "branches", "tags", "worktrees", "unmerged", "review",
+                                "branches", "tags", "worktrees", "unmerged",
+                                "notes", "note_add", "review",
                                 "branch_create", "branch_delete", "branch_rename",
                                 "branch_switch", "worktree_add", "worktree_remove",
                                 "worktree_prune", "worktree_lock", "worktree_unlock",
@@ -353,6 +354,15 @@ LEGACY_SCHEMAS = {
             "dirty": {"type": "boolean", "default": False,
                       "description": "worktrees: only the trees holding UNCOMMITTED files "
                                      "(work no ref shows — finish it before pruning)"},
+            "target": {"type": "string",
+                       "description": "notes: the commit/branch/tag to read (omit for ALL "
+                                      "notes); note_add: the commit/branch/tag to annotate"},
+            "text": {"type": "string",
+                     "description": "note_add: the note — a decision another agent must not "
+                                    "re-derive (why a branch stays unmerged, why a commit exists)"},
+            "replace": {"type": "boolean", "default": False,
+                        "description": "note_add: rewrite an existing note (default false "
+                                       "returns the current one and refuses)"},
             "ref": {"type": "string",
                     "description": "tag_create: the commit/branch/tag to tag (default HEAD)"},
             "message": {"type": "string",
@@ -1408,6 +1418,8 @@ _SUBTOOL_FIELDS = {
         "tags": ["repo", "limit"],
         "worktrees": ["repo", "dirty"],
         "unmerged": ["repo", "base"],
+        "notes": ["repo", "target"],
+        "note_add": ["repo", "target", "text", "replace"],
         "review": ["repo", "shas", "scope", "mode", "instructions", "messages", "model"],
         # 2026-12-07: the branch/worktree LIFECYCLE writes (the operator's "tutti i
         # comandi dai branch e worktree"). Each declares only the fields it reads.
@@ -1573,6 +1585,7 @@ _SUBTOOL_REQUIRED = {
     "git.run": ["args"], "git.review": [],
     "git.status": [], "git.log": [], "git.diff": [], "git.compare": [],
     "git.branches": [], "git.tags": [], "git.worktrees": [], "git.unmerged": [],
+    "git.notes": [], "git.note_add": ["target", "text"],
     # 2026-12-07: the lifecycle writes name the branch they act on (fork/prune
     # default: fork = the current HEAD, prune = every stale entry).
     "git.branch_create": ["name"], "git.branch_delete": ["name"],
@@ -1754,11 +1767,23 @@ _SUBTOOL_GUIDANCE = {
         "UNCOMMITTED files."),
     "git.unmerged": (
         "The branches whose tip is NOT reachable from the checkout's own branch. `base` "
-        "overrides the branch to compare against. Each row in `detail` carries "
-        "`content_present`: `true` = a REBASE/cherry-pick already landed EVERY added line "
-        "in the base, so there is NOTHING to merge (superseded); `false` = it owns lines "
-        "the base lacks; `null` = undeterminable. `present` lists the superseded names. "
-        "Read it BEFORE claiming \"nothing left to merge\" or re-merging a duplicate."),
+        "overrides the branch to compare against. Each `detail` row carries `added` and "
+        "`missing`: `missing == 0` = a REBASE/cherry-pick already landed EVERY added line, "
+        "so there is NOTHING to merge (superseded; `present` names those); a non-zero "
+        "`missing` is how many added lines the base does NOT carry. Read it BEFORE "
+        "claiming \"nothing left to merge\" or re-merging a duplicate."),
+    "git.notes": (
+        "The agent notes (ref `refs/notes/longrun`): with `target` (commit/branch/tag) the "
+        "note on it; without it EVERY note with the branches that point at the annotated "
+        "commit, so a reason is found without knowing a sha. Read the note BEFORE touching "
+        "a branch or re-deriving why an object exists."),
+    "git.note_add": (
+        "Attach a note to `target` (commit/branch/tag/sha) — e.g. WHY a branch stays "
+        "unmerged. It rewrites NO commit (it moves `refs/notes/longrun`, shared by every "
+        "worktree and shown by `git log --notes=longrun`), is read by every agent, and an "
+        "existing note is never overwritten silently (the answer carries it and asks for "
+        "`replace:true`). Write one whenever you decide something another agent must not "
+        "re-derive."),
     "git.review": (
         "GitLens' review of a SELECTION (`shas` from `git.log`): deterministic "
         "findings by default; `mode`='ai' adds ONE reviewer overview with focus "
@@ -2383,6 +2408,9 @@ TOOL_EFFECTS = {
     "git.tags": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.worktrees": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.unmerged": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.notes": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.note_add": {"effect": "write", "idempotent": False, "reads": ["repo"],
+                     "writes": ["repo"]},
     "git.review": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     # 2026-12-07: the branch/worktree LIFECYCLE. `create`/`switch`/`add`/`fork` are
     # writes (a new ref, a new folder, or a moved working tree); `delete`/`remove`
@@ -2598,6 +2626,9 @@ _SUBTOOL_GATES = {
     "git.branch_rename": "renames a git branch",
     "git.branch_switch": "checks out another branch (moves the working tree)",
     "git.worktree_add": "creates a linked git worktree on disk",
+    # 2026-12-08: a note is a decision other agents must read, so writing one is a
+    # write (it moves `refs/notes/longrun`), like every other git write.
+    "git.note_add": "writes a note onto a commit or branch (readable by every agent)",
     "git.worktree_remove": "removes a linked git worktree folder",
     "git.worktree_prune": "prunes stale worktree records",
     "git.worktree_lock": "locks a linked git worktree (git then refuses prune/remove)",

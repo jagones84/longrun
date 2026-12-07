@@ -578,6 +578,82 @@ def unmerged_branches(repo, primary=None):
             "present": [d["name"] for d in detail if d["content_present"] is True]}
 
 
+# ------------------------------------------------------------- notes (agents)
+# 2026-12-08 (operator: *"serve un tool che aggiunge una NOTA su un commit o su un
+# ramo intero … una nota leggibile dagli altri agenti, esempio i tre branches con
+# commento perché possono stare non mergiati"*): a decision about a branch is
+# KNOWLEDGE another agent must not re-derive. `git notes` is the right home — it
+# attaches to an OBJECT, travels with the object database (every worktree of this
+# repo sees it), does NOT change any commit, and `git log --notes=longrun` shows it.
+# A branch note is written on the branch's TIP commit: that is the object a branch
+# resolves to, so it is exactly what an agent sees when it asks about the branch.
+NOTE_REF = "longrun"
+
+
+def note_add(repo, target, text, replace=False):
+    """Attach a readable note to `target` (a commit, branch, tag or sha).
+
+    Writes under `refs/notes/<NOTE_REF>`, so no commit is rewritten. An EXISTING note
+    is never overwritten silently: the answer carries it and asks for `replace`.
+    """
+    sha = _rev(repo, target)
+    if not sha:
+        return {"ok": False, "error": "unknown commit, branch or tag: %s" % (target,)}
+    body = str(text or "").strip()
+    if not body:
+        return {"ok": False, "sha": sha, "error": "an empty note is not written"}
+    ref = "refs/notes/" + NOTE_REF
+    cur = _run(repo, ["notes", "--ref=" + NOTE_REF, "show", sha])
+    current = (cur.get("out") or "").strip() if cur.get("ok") else ""
+    if current and not replace:
+        return {"ok": False, "exists": True, "sha": sha, "ref": ref, "note": current,
+                "error": "a note already exists on %s; pass replace:true to rewrite it"
+                         % sha[:7]}
+    r = _run(repo, ["notes", "--ref=" + NOTE_REF, "add", "-f", "-m", body, sha])
+    if not r.get("ok"):
+        return {"ok": False, "sha": sha, "error": (r.get("err") or "git notes failed")}
+    return {"ok": True, "sha": sha, "ref": ref, "note": body}
+
+
+def notes(repo, target=None):
+    """Read the agent notes: ONE target (a commit/branch) or EVERY note in the repo.
+
+    With no target it lists every note with the BRANCHES that point at the annotated
+    commit, so an agent discovers a reason it was never told about ("why does this
+    branch stay unmerged?") without knowing a sha in advance.
+    """
+    ref = "refs/notes/" + NOTE_REF
+    if str(target or "").strip():
+        sha = _rev(repo, target)
+        if not sha:
+            return {"ok": False, "ref": ref, "sha": "",
+                    "error": "unknown commit, branch or tag: %s" % (target,)}
+        show = _run(repo, ["notes", "--ref=" + NOTE_REF, "show", sha])
+        txt = (show.get("out") or "").strip() if show.get("ok") else ""
+        return {"ok": True, "ref": ref, "sha": sha, "note": txt,
+                "notes": ([{"sha": sha, "branches": _branches_at(repo, sha), "note": txt}]
+                          if txt else [])}
+    lst = _run(repo, ["notes", "--ref=" + NOTE_REF, "list"])
+    rows = []
+    for ln in (lst.get("out") or "").splitlines():
+        parts = ln.split()
+        if len(parts) < 2:
+            continue
+        sha = parts[1]
+        show = _run(repo, ["notes", "--ref=" + NOTE_REF, "show", sha])
+        txt = (show.get("out") or "").strip() if show.get("ok") else ""
+        if txt:
+            rows.append({"sha": sha, "branches": _branches_at(repo, sha), "note": txt})
+    return {"ok": True, "ref": ref, "notes": rows}
+
+
+def _branches_at(repo, sha):
+    """The local branches whose tip is `sha` — the names a note is reachable by."""
+    r = _run(repo, ["for-each-ref", "--points-at", sha, "--format=%(refname:short)",
+                    "refs/heads"])
+    return [x.strip() for x in (r.get("out") or "").splitlines() if x.strip()]
+
+
 # ------------------------------------------------------ comparing two checkouts
 # GitLens' "Select for Compare" → "Compare with Selected", applied to WORKTREES:
 # two checkouts of one repository share a single object database, so the diff is a

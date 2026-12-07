@@ -1371,6 +1371,13 @@ def _git_structured(verb, args, run_id):
         # `repogit.unmerged_branches` the Source panel reads, same default (the
         # checkout's own branch), so the tool and the panel can never disagree.
         return repogit.unmerged_branches(root, args.get("base") or None)
+    if verb == "notes":
+        # 2026-12-08: the agent notes under `refs/notes/longrun` — one target, or EVERY
+        # note with the branches pointing at it, so a decision is discovered, not guessed.
+        return repogit.notes(root, args.get("target") or None)
+    if verb == "note_add":
+        return repogit.note_add(root, args.get("target"), args.get("text"),
+                                replace=_b("replace"))
     # 2026-12-07: the branch/worktree LIFECYCLE writes — the SAME repogit backend
     # the Source panel drives, so the agent and the panel do ONE thing (never a
     # second implementation). These mutate refs/the working tree; `classify` asks
