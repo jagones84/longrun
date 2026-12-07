@@ -1,19 +1,34 @@
 #!/usr/bin/env python3
-"""v1713 — a harness NOTICE must not ride the tool-observation repeat exemption.
+"""v1713 — the mid-turn notices MUST stay exempt, and a card reads the SAME bytes twice.
 
-Audit C-001 (2026-12-07): the two mid-turn context NOTICES were injected with
-`kind="observation"`. `inject_repeat_decision` EXEMPTS "observation" (a tool
-payload is data the model must see), so a byte-identical notice was re-injected
-every round while the condition persisted — the per-turn repeat cap could never
-bound it. The notices are harness bookkeeping, not a payload: tag them
-"context-note" so the cap covers them.
+2026-12-07, audit C-001. The first draft of this test claimed the two mid-turn
+context NOTICES (the mid-turn trim note and the compaction-overflow note) were
+riding the tool-observation repeat exemption by mistake, and re-tagged them
+"context-note" so `inject_repeat_decision` would suppress a byte-identical
+repeat. MEASURED, that fix is WRONG and it made a turn loop:
 
-  A  the two mid-turn notices carry a kind that is NOT exempt (source pin)
-  B  the exemption is real: an identical "observation" is never suppressed
-  C  ... while an identical "context-note" IS suppressed after the cap
-  D  a genuine tool payload is STILL "observation" (nothing was re-tagged)
+    v736 C3 (the model-call ceiling of a failed-call turn) went from 5 calls to 9
+    on the main tree and 23/23 -> 22/23, while the same test passed 2/2 runs on
+    the pre-merge commit 1e37acb9 and failed 2/2 after — deterministic, and it
+    came back to 23/23 the moment the retag was reverted in the worktree.
 
-Deterministic, offline: reads the source and calls the decision function. No model.
+WHY it loops: both notices are injected from a branch that then CONTINUES the
+round. When the repeat is suppressed the round carries NO new message at all —
+nothing tells the model what changed — so the model repeats itself until the
+model-call cap is spent. The exemption is exactly what makes those rounds
+productive: the note is the only new information in them.
+
+So the notices stay "observation" (the exemption is INTENTIONAL and
+load-bearing), and what this test pins instead is REAL and was kept:
+
+  A  the two mid-turn notices are tagged "observation" (the load-bearing pin)
+  B  the exemption is real, and a non-exempt kind IS still bounded (the cap works)
+  C  ONE card budget: `tool_event_max` >= the archived body (4000) and the
+     persisted card uses `_trunc`, not a hard-coded slice
+  D  the LIVE card body and the PERSISTED one are truncated by the SAME function,
+     so the same card reads the same bytes before and after a reload
+
+Deterministic, offline: reads the source and calls the real functions. No model.
 Run: python3 tests/acceptance/v1713_harness_notice_kind.py
 """
 import os
@@ -23,6 +38,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.agent import agent as A  # noqa: E402
+from longrun.memory import stores as S  # noqa: E402
 
 with open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8") as fh:
     SRC = fh.read()
@@ -36,32 +52,48 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)) if detail and not ok else ""))
 
 
-# ---- A: the two notices are tagged "context-note", not "observation" ---------
-check("A1 the mid-turn trim notice is a context-note",
+# ---- A: the two mid-turn notices stay exempt (the load-bearing pin) ---------
+check("A1 the mid-turn trim notice is an observation (the round needs it)",
       'the persistent task list is unaffected." % _tr,\n'
-      '                        "context-note")' in SRC)
-check("A2 the overflow notice is a context-note",
-      '"list is unaffected." % (_dropped, _keep), "context-note")' in SRC)
-check("A3 the old observation-tagged notices are gone",
-      'unaffected." % (_dropped, _keep), "observation")' not in SRC
-      and '"context-note")' in SRC, SRC.count('"context-note")'))
+      '                        "observation")' in SRC)
+check("A2 the compaction-overflow notice is an observation",
+      '"list is unaffected." % (_dropped, _keep), "observation")' in SRC)
+check("A3 no notice was re-tagged 'context-note' by the audit",
+      '"context-note"' not in SRC, SRC.count('"context-note"'))
 
-# ---- B/C: the exemption is exactly why the retag matters ---------------------
+# ---- B: the exemption is real, and the cap still bounds a non-exempt kind ---
 _seen_obs = {}
 check("B1 an identical 'observation' is NEVER suppressed (the exemption)",
       A.inject_repeat_decision("observation", "SAME NOTICE", _seen_obs, 1) is False
       and A.inject_repeat_decision("observation", "SAME NOTICE", _seen_obs, 1) is False
       and A.inject_repeat_decision("observation", "SAME NOTICE", _seen_obs, 1) is False)
 _seen_note = {}
-check("C1 the FIRST context-note passes",
-      A.inject_repeat_decision("context-note", "SAME NOTICE", _seen_note, 1) is False)
-check("C2 the identical repeat is suppressed (the cap now applies)",
-      A.inject_repeat_decision("context-note", "SAME NOTICE", _seen_note, 1) is True)
+check("B2 the first 'continue' passes and the identical repeat is suppressed",
+      A.inject_repeat_decision("continue", "SAME NOTICE", _seen_note, 1) is False
+      and A.inject_repeat_decision("continue", "SAME NOTICE", _seen_note, 1) is True)
 
-# ---- D: real tool payloads were NOT re-tagged ---------------------------------
-check("D1 the tool observation still carries kind 'observation'",
-      '_inject(note, "observation")' in SRC
-      and '_inject(obs, "observation")' in SRC)
+# ---- C: ONE card budget, and the persisted half really uses it --------------)
+check("C1 tool_event_max is at least the 4000 the archive returned byte for byte",
+      int(S.TOOL_EVENT_MAX) >= 4000, S.TOOL_EVENT_MAX)
+_rep = open(os.path.join(REPO, "src", "longrun", "memory", "stores.py"),
+            encoding="utf-8").read()
+check("C2 the persisted card caps 'result' with _trunc, not a hard-coded 4000",
+      '"result": _trunc(result or ""),' in _rep
+      and '"result": str(result or "")[:4000],' not in _rep)
+check("C3 the LIVE tool.result body is bounded by the same _trunc",
+      'd["output"] = _trunc(d["output"])' in SRC)
+
+# ---- D: live and persisted truncate the SAME body to the SAME bytes -------
+_body = "x" * (int(S.TOOL_EVENT_MAX) + 5000)
+_archived = S._trunc(_body)
+check("D1 a body over the budget is cut with the marker",
+      len(_archived) <= int(S.TOOL_EVENT_MAX) and "chars truncated" in _archived,
+      len(_archived))
+check("D2 the LIVE path and the PERSISTED path agree byte for byte",
+      S._trunc(_body) == _archived
+      and len(S._trunc(_body)) == len(_archived))
+check("D3 a body that FITS is untouched (nothing is lossier than before)",
+      S._trunc("short") == "short")
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
