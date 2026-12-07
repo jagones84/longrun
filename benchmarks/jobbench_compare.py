@@ -331,12 +331,12 @@ def opencode_command(workspace, model, prompt):
 #: reuse — which is exactly the shape a benchmark needs. It requires Node
 #: >= 24.22 (the CLI refuses older: `node:sqlite is unavailable`) and the nvm copy
 #: is on no default PATH, so both are pinned here instead of assumed.
-OPENCLAW_BIN = "/home/jagones/.local/bin/openclaw"
-OPENCLAW_NODE_BIN = "/home/jagones/.nvm/versions/node/v24.22.1/bin"
+OPENCLAW_BIN = os.path.expanduser("~/.local/bin/openclaw")
+OPENCLAW_NODE_BIN = os.path.expanduser("~/.nvm/versions/node/v24.22.1/bin")
 #: The systemd unit's EnvironmentFile: it holds the VALUE behind
 #: `gateway.auth.token` in `openclaw.json`, which stores the secret reference
 #: `$OPENCLAW_GATEWAY_TOKEN`.
-OPENCLAW_GATEWAY_ENV = "/home/jagones/.openclaw/gateway.systemd.env"
+OPENCLAW_GATEWAY_ENV = os.path.expanduser("~/.openclaw/gateway.systemd.env")
 
 
 def openclaw_command(workspace, model, prompt, timeout, session_key=None):
