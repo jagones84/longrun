@@ -116,10 +116,11 @@ def start(session_id, objective=""):
                 and not progress(session_id).get("complete"))
     if rec.get("status") not in ("active", "paused") and not reopened:
         rec = {"session": session_id, "created": round(time.time(), 3), "turns": 0,
-               "objective": objective, "status": "active"}
+               "objective": objective, "status": "active", "auto_rounds": 0}
     else:
         if objective:
             rec["objective"] = objective
+            rec["auto_rounds"] = 0
         rec["status"] = "active"
     rec["turns"] = int(rec.get("turns") or 0) + 1
     rec.pop("stopped", None)
@@ -150,12 +151,14 @@ def resume(session_id):
         return None
     if rec.get("status") == "completed" and not progress(session_id).get("complete"):
         rec["status"] = "active"
+        rec["auto_rounds"] = 0
         rec.pop("note", None)
         rec.pop("stopped", None)
         return save(rec)
     if rec.get("status") != "paused":
         return None
     rec["status"] = "active"
+    rec["auto_rounds"] = 0
     rec.pop("note", None)
     rec.pop("stopped", None)
     rec = save(rec)
@@ -170,6 +173,7 @@ def edit(session_id, objective):
     if not rec or not text:
         return None
     rec["objective"] = text
+    rec["auto_rounds"] = 0
     rec = save(rec)
     _sync_graph(session_id, text)
     return rec
@@ -247,15 +251,17 @@ def progress(session_id):
 #                    workspace; its exit code is the authority (deterministic).
 #   L2 artefacts   — every DONE step that cites a source path must have that path
 #                    actually present in the workspace (the claim is checkable).
-#   L3 judge       — optionally, a cheap model reads the OBJECTIVE and the
-#                    artefacts/evidence (never the agent's reasoning) and lists
-#                    what the objective asks for that it cannot find evidence of.
+#   L3 judge       — a separate model reads the OBJECTIVE and recorded plan
+#                    evidence (never the worker's final answer) and lists what
+#                    the objective asks for that it cannot find evidence of.
 #
-# L1+L2 run always (free). L3 is opt-in (`goal_verify.judge`). The verdict is
-# stored on the record and re-computed on every read, so a completed goal whose
-# plan later REOPENED can never keep claiming "done".
+# A goal needs at least one independent pass: the configured acceptance command
+# and/or the separate goal judge. Plan evidence and existing paths alone are not
+# enough to turn an agent's claim into success. The verdict is stored on the
+# record and refreshed after every run.
 
-GOAL_VERIFY_DEFAULTS = {"judge": False, "judge_model": "", "acceptance": True}
+GOAL_VERIFY_DEFAULTS = {"judge": True, "judge_model": "", "acceptance": True,
+                        "max_auto_rounds": 10}
 
 
 def verify_config():
@@ -308,16 +314,19 @@ def _check_artifacts(session_id, ws):
 
 def _check_acceptance(session_id, ws, cfg):
     """L1: run the configured verifier command in the goal's workspace."""
-    if not cfg.get("acceptance", True) or not ws:
+    if not cfg.get("acceptance", True):
         return None
     try:
         from longrun.plan import verify as verify_mod
         c = verify_mod.cfg()
         cmd = str(c.get("command") or "").strip()
-        if not (c.get("enabled") and cmd):
+        if not c.get("enabled") or not cmd:
             return None
     except Exception:  # noqa: BLE001
         return None
+    if not ws:
+        return {"ok": None, "command": cmd,
+                "error": "the goal workspace could not be resolved"}
     try:
         from longrun.tools import sandbox
         res = sandbox.run(cmd, run_id=session_id, workspace=ws,
@@ -329,11 +338,11 @@ def _check_acceptance(session_id, ws, cfg):
         return {"ok": None, "command": cmd, "error": str(exc)[:300]}
 
 
-def _check_judge(objective, ws, missing, cfg):
+def _check_judge(objective, ws, missing, cfg, session_id):
     """L3: an independent model judgement over the OBJECTIVE + artefacts only."""
     try:
         from longrun.plan import judge as _judge
-        from longrun.model import routing
+        from longrun.model import providers, routing
     except Exception:  # noqa: BLE001
         return None
     # A bounded inventory: the arbiter sees WHAT EXISTS, never the agent's story.
@@ -346,10 +355,40 @@ def _check_judge(objective, ws, missing, cfg):
                 break
     except Exception:  # noqa: BLE001
         pass
+    evidence = []
+    try:
+        from longrun.plan import taskgraph
+        graph = taskgraph.load(session_id) or {}
+        for node in taskgraph.plan_nodes(graph):
+            for entry in (node.get("evidence") or []):
+                if entry.get("superseded"):
+                    continue
+                source_paths = [
+                    str((src or {}).get("path") or "")
+                    for src in (entry.get("sources") or [])
+                    if str((src or {}).get("path") or "").strip()
+                ]
+                kind = ("observed" if entry.get("observed") else
+                        "claim" if entry.get("claim") else "evidence")
+                evidence.append(
+                    "- %s [%s; %s]: %s"
+                    % (str(node.get("label") or node.get("id") or "step")[:160],
+                       str(node.get("status") or "open"), kind,
+                       str(entry.get("text") or "")[:500]
+                       + (("; sources: " + ", ".join(source_paths[:4]))
+                          if source_paths else "")))
+            if len(evidence) >= 40:
+                break
+    except Exception:  # noqa: BLE001
+        evidence = []
+    # The judge sees structured step evidence and cited paths, not the worker's
+    # private reasoning. Keep the payload bounded and label model-written claims.
     prompt = (
         "You are an INDEPENDENT verifier. You do NOT see the worker's reasoning or "
-        "its claims-as-text; you judge ONLY from the objective and the artefacts.\n"
+        "its final answer; judge the objective against the recorded evidence and "
+        "workspace artefacts. A step marked done is not itself proof.\n"
         "OBJECTIVE:\n%s\n\nARTEFACTS PRESENT IN THE WORKSPACE (paths):\n%s\n\n"
+        "PLAN EVIDENCE:\n%s\n\n"
         "Deterministic checks already FAILED on:\n%s\n\n"
         "Return STRICT JSON only: {\"achieved\": true|false, \"missing\": [\"...\"]}. "
         "`achieved` is true ONLY if the objective is satisfied by what is actually "
@@ -357,23 +396,31 @@ def _check_judge(objective, ws, missing, cfg):
         "cannot find evidence of. Do not be charitable."
         % (str(objective or "")[:4000],
            "\n".join(files[:200])[:6000],
+           "\n".join(evidence[:40])[:8000] or "(no plan evidence)",
            "\n".join(missing) if missing else "(none)")
     )
     try:
-        model = str(cfg.get("judge_model") or "").strip()
-        if not model:
-            chain = routing.model_chain("subagent")
-            model = chain[0] if chain else ""
+        explicit = str(cfg.get("judge_model") or "").strip()
+        if explicit:
+            models = [explicit]
+        else:
+            models = [str(x) for x in (routing.model_chain("subagent") or []) if x]
+            default = providers.default_ref()
+            if default and default not in models:
+                models.append(default)
     except Exception:  # noqa: BLE001
-        model = ""
+        models = []
+    if not models:
+        models = [None]
     # ONE shared judge call (`plan/judge.py`) — the same mechanism the per-turn
     # verifier (`plan/turn_verify.py`) uses, so the two can never drift apart.
-    got = _judge.ask_json(prompt, model)
-    if got is None:
-        return None
-    if "_raw" in got:
-        return {"ok": None, "raw": got["_raw"]}
-    return {"ok": bool(got.get("achieved")), "missing": got.get("missing") or []}
+    for model in models:
+        got = _judge.ask_json(prompt, model)
+        if got is None or "_raw" in got:
+            continue
+        return {"ok": bool(got.get("achieved")), "missing": got.get("missing") or [],
+                "model": model}
+    return None
 
 
 def verify(session_id, model=None, persist=True, judge=None):
@@ -420,12 +467,22 @@ def verify(session_id, model=None, persist=True, judge=None):
                            % (acc.get("exit_code"), acc.get("command")))
         elif acc.get("ok") is None:
             missing.append("the acceptance check could not run: %s" % acc.get("error"))
-    if cfg.get("judge"):
-        j = _check_judge((rec or {}).get("objective"), ws, missing, cfg)
-        if j is not None:
-            checks.append({"layer": "judge", "ok": j.get("ok"), "missing": j.get("missing")})
+    j = None
+    if (cfg.get("judge") and plan["complete"] and not art_missing
+            and not (acc and acc.get("ok") is not True)):
+        j = _check_judge((rec or {}).get("objective"), ws, missing, cfg, session_id)
+        if j is None or j.get("ok") is None:
+            checks.append({"layer": "judge", "ok": None})
+            missing.append("the goal judge returned no usable verdict")
+        else:
+            checks.append({"layer": "judge", "ok": j.get("ok"),
+                           "missing": j.get("missing")})
             if j.get("ok") is False:
                 missing.extend([str(m) for m in (j.get("missing") or [])][:10])
+    acceptance_passed = bool(acc and acc.get("ok") is True)
+    judge_passed = bool(cfg.get("judge") and j and j.get("ok") is True)
+    if not acceptance_passed and not judge_passed:
+        missing.append("no independent goal verification passed")
     verdict = {
         "verified": not missing,
         "checks": checks,
@@ -437,6 +494,70 @@ def verify(session_id, model=None, persist=True, judge=None):
         rec["verification"] = verdict
         save(rec)
     return verdict
+
+
+def continue_after_verification(session_id, max_rounds=10, reason="",
+                                failed=False, stopped=False, blocked=False):
+    """Reserve one automatic retry, or leave an explicit non-success stop.
+
+    A goal reaches `completed` only in `verify()`'s caller after a positive
+    verdict. This counter bounds automatic re-runs without turning a cap into
+    success; an exhausted or externally blocked loop is left paused with its gap.
+    """
+    rec = load(session_id)
+    if not rec:
+        return {"continue": False, "reason": "no_goal"}
+    if rec.get("status") != "active":
+        return {"continue": False, "reason": str(rec.get("status") or "inactive")}
+    verdict = rec.get("verification") or {}
+    if verdict.get("verified"):
+        return {"continue": False, "reason": "verified"}
+    if stopped:
+        rec["status"] = "paused"
+        rec["note"] = ("paused by operator Stop; goal remains incomplete: "
+                       + "; ".join(verdict.get("missing") or [])[:300])[:400]
+        return {"continue": False, "reason": "user_stop", "goal": save(rec)}
+    if failed:
+        rec["status"] = "paused"
+        rec["note"] = ("paused after a goal execution error; resume after the "
+                       "provider or tool error is resolved")[:400]
+        return {"continue": False, "reason": "error", "goal": save(rec)}
+    missing = [str(x) for x in verdict.get("missing") or [] if str(x).strip()]
+    detail = "; ".join(missing[:3]) or str(reason or "goal verification is incomplete")
+    checks = {str(x.get("layer") or "") for x in verdict.get("checks") or []
+              if isinstance(x, dict)}
+    if (progress(session_id).get("complete")
+            and "no independent goal verification passed" in missing
+            and not ({"acceptance", "judge"} & checks)):
+        rec["status"] = "paused"
+        rec["note"] = ("no goal-level verifier is configured; enable the goal judge "
+                       "or configure an acceptance command")[:400]
+        return {"continue": False, "reason": "no_verifier", "goal": save(rec),
+                "missing": missing}
+    if blocked:
+        rec["status"] = "paused"
+        rec["note"] = ("blocked: " + detail)[:400]
+        return {"continue": False, "reason": "blocked", "goal": save(rec)}
+    try:
+        cap = max(1, min(100, int(max_rounds)))
+    except (TypeError, ValueError):
+        cap = 10
+    try:
+        rounds = max(0, int(rec.get("auto_rounds") or 0))
+    except (TypeError, ValueError):
+        rounds = 0
+    if rounds >= cap:
+        rec["status"] = "paused"
+        rec["note"] = ("goal loop capped after %d automatic retries: %s"
+                       % (cap, detail))[:400]
+        return {"continue": False, "reason": "max_auto_rounds",
+                "goal": save(rec), "missing": missing}
+    rounds += 1
+    rec["auto_rounds"] = rounds
+    rec["note"] = ("goal verification incomplete; continuing: " + detail)[:400]
+    save(rec)
+    return {"continue": True, "reason": str(reason or "verification_incomplete"),
+            "round": rounds, "max_rounds": cap, "missing": missing}
 
 
 def _effective_status(rec, plan):
@@ -515,4 +636,3 @@ def status(session_id):
                    + ["the plan changed after this check — its counts are stale, re-verify"])
     return {"session": session_id, "goal": rec, "progress": plan,
             "effective_status": eff, "verification": ver}
-

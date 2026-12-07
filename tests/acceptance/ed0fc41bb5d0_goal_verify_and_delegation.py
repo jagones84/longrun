@@ -123,7 +123,10 @@ check("A1 an open plan fails verification", v["verified"] is False
 
 # A2: a closed plan whose cited ARTEFACT exists verifies.
 write_graph(sid, [node("n1", "done", ["out.txt"]), node("n2", "done", ["out.txt"])])
+_real_goal_judge = G._check_judge
+G._check_judge = lambda *a, **k: {"ok": True, "missing": []}
 v = G.verify(sid)
+G._check_judge = _real_goal_judge
 check("A2 a closed plan with real artefacts verifies", v["verified"] is True, v["missing"])
 
 # A3: a DONE step that cites a file that does not exist fails (the claim is checked).
@@ -243,7 +246,8 @@ check("D4 the goal_verify block in tools.yaml is really merged, not dropped",
       bool(cfg.get("goal_verify")), cfg.get("goal_verify"))
 check("D5 goal.verify_config() reflects the YAML block",
       G.verify_config().get("acceptance") is True
-      and G.verify_config().get("judge") is False, G.verify_config())
+      and G.verify_config().get("judge") is True
+      and G.verify_config().get("max_auto_rounds") == 10, G.verify_config())
 
 # ============================================================================
 # E — live tool output plumbing
@@ -273,11 +277,19 @@ check("F4 the goal bar offers an independent verify",
       'id="goalVerify"' in ui and "function goalVerify" in ui)
 check("F5 the bar renders the EFFECTIVE status (reopened is not done)",
       "effective_status" in ui and '"reopened"' in ui)
+_goal_api_src = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
+                     encoding="utf-8").read()
+check("F12 a completed goal leaves the active UI but stays in backend history",
+      'return status !== "completed";' in ui
+      and 'goal.complete(sid' in _goal_api_src
+      and 'if action == "delete":' in _goal_api_src)
 check("F6 verifier + best-of-N checkboxes default checked",
       'id="vfOn" type="checkbox" checked' in ui
       and 'id="bnOn" type="checkbox" checked' in ui)
-check("F7 the Harness panel exposes Goal verification (acceptance + judge)",
+check("F7 the Harness panel exposes the goal judge and retry cap",
       'id="gvAcc"' in ui and 'id="gvJudge"' in ui
+      and 'id="gvJudge" type="checkbox" checked' in ui
+      and 'id="gvRounds"' in ui and "max_auto_rounds" in ui
       and "function loadGoalVerify" in ui and "function saveGoalVerify" in ui)
 
 # F9-F11 (JAG-504/JAG-2, operator report): the bar must not overflow a narrow chat,

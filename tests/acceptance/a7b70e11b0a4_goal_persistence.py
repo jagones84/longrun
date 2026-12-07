@@ -173,8 +173,15 @@ check("C4 a paused goal REFUSES the turn before any spend",
 check("C5 the refusal did not count a turn", goal.load(SID)["turns"] == 2)
 goal.resume(SID)
 
+_real_goal_cfg = goal.verify_config
+_real_goal_judge = goal._check_judge
+goal.verify_config = lambda: {"acceptance": False, "judge": True,
+                              "judge_model": ""}
+goal._check_judge = lambda *a, **k: {"ok": True, "missing": []}
 check("C6 a completed plan closes the durable goal at turn end",
       (H._goal_end(SESS, True) or {}).get("status") == "completed")
+goal.verify_config = _real_goal_cfg
+goal._check_judge = _real_goal_judge
 check("C7 a NON-goal turn never touches the goal object",
       H._goal_end(SESS, False) is None and goal.load(SID)["status"] == "completed")
 taskgraph.save(dict(graph, nodes=[{"id": "n2", "label": "verify", "status": "todo",

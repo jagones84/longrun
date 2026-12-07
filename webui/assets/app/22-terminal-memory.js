@@ -1,6 +1,5 @@
-/* JAG-281: real terminal — a PERSISTENT per-session shell (term.py). Each Enter
-   sends one line to the same long-lived bash (cd/env survive), output streams
-   live by polling, ↑/↓ recalls history. The agent's `shell` tool is separate. */
+/* JAG-281: persistent shells plus read-only log tabs for detached background
+   processes. Shell tabs keep state; bgjob tabs tail their own process log. */
 
 // M3: cross-module imports
 import { $, TOKEN, sessionId } from './01-core.js';
@@ -22,7 +21,22 @@ let _termCursor = 0, _termTimer = null, _termHist = [], _termHistIdx = 0;
 // The `shell` tool keys its terminal on the run id, so a subagent's commands are
 // in a DIFFERENT shell than the session's — the tabs are how the operator sees them.
 let _termKey = "", _termTickN = 0;
+let _termBgExitShown = {};
 function _termSel() { return _termKey || sessionId; }
+function _termReadOnly() { return String(_termSel() || "").indexOf("bgjob:") === 0; }
+function _termInputMode() {
+  const readonly = _termReadOnly();
+  const inp = $("termInp");
+  if (inp) {
+    inp.disabled = readonly;
+    inp.placeholder = readonly ? "background process log · read only"
+      : "command…  (↑↓ history · ⏎ run)";
+  }
+  const run = document.querySelector('#inspector [data-call="termSend"]');
+  const reset = document.querySelector('#inspector [data-call="termReset"]');
+  if (run) run.disabled = readonly;
+  if (reset) reset.disabled = readonly;
+}
 async function termTabs() {
   const box = $("termTabs"); if (!box || !sessionId) return;
   try {
@@ -38,14 +52,19 @@ async function termTabs() {
     // permanent one (`reset` already gives a fresh shell), and a `run_` tab dies with
     // its run — an × there would let the operator kill a live agent's shell mid-command
     // with no way back. A tab button inside a button is invalid HTML, hence the wrap.
-    const closable = t => String(t.key).indexOf("t_" + sessionId + "_") === 0;
+    const closable = t => t.kind !== "background"
+      && String(t.key).indexOf("t_" + sessionId + "_") === 0;
     box.innerHTML = rows.map(t => {
-      const label = t.key === sessionId ? "session"
-        : String(t.key).replace(/^run_/, "run ")
-            .replace(new RegExp("^t_" + sessionId + "_"), "shell ");
+      const label = t.kind === "background"
+        ? "job " + String(t.label || t.command || t.job || "").trim().slice(0, 22)
+        : (t.key === sessionId ? "session"
+          : String(t.key).replace(/^run_/, "run ")
+              .replace(new RegExp("^t_" + sessionId + "_"), "shell "));
       const cls = "term-tab" + (t.key === cur ? " on" : "") + (t.busy ? " busy" : "");
       const tab = '<button class="' + cls + '" role="tab" aria-selected="' + (t.key === cur) +
-        '" data-term="' + _attr(t.key) + '" title="' + _attr((t.cwd || "") + (t.busy ? " · busy" : "")) +
+        '" data-term="' + _attr(t.key) + '" title="' + _attr((t.cwd || "") +
+          (t.kind === "background" ? " · " + (t.command || "background log · read only") : "") +
+          (t.busy ? " · running" : "")) +
         '">● ' + esc(label) + "</button>";
       if (!closable(t)) return tab;
       return '<span class="term-tabwrap">' + tab +
@@ -56,12 +75,19 @@ async function termTabs() {
       el.onclick = () => termSelect(el.getAttribute("data-term")));
     box.querySelectorAll("[data-termx]").forEach(el =>
       el.onclick = (ev) => { ev.stopPropagation(); termClose(el.getAttribute("data-termx")); });
+    _termInputMode();
   } catch (e) { /* transient */ }
 }
 function termSelect(key) {
   _termKey = key === sessionId ? "" : String(key || "");
   _termCursor = 0; termClear();
-  _termLine("· " + (_termKey ? _termKey : "session shell"), "remaining");
+  if (_termKey.indexOf("bgjob:") === 0) {
+    delete _termBgExitShown[_termKey];
+    _termLine("· background process log (read-only)", "remaining");
+  } else {
+    _termLine("· " + (_termKey ? _termKey : "session shell"), "remaining");
+  }
+  _termInputMode();
   termTabs(); _termTick();
 }
 function _termLine(text, cls) {
@@ -74,6 +100,7 @@ function _termLine(text, cls) {
 }
 function termClear() { const l = $("termLog"); if (l) l.innerHTML = ""; }
 async function termReset() {
+  if (_termReadOnly()) return;
   await api("POST", "/api/term/reset", { session: _termSel() });
   _termCursor = 0; termClear();
   _termLine("· fresh shell", "remaining");
@@ -123,6 +150,10 @@ async function termNew() {
   termSelect(key);
 }
 async function termSend() {
+  if (_termReadOnly()) {
+    toast("background process tabs are read-only logs", "warn");
+    return;
+  }
   const inp = $("termInp"); if (!inp) return;
   const cmd = inp.value.replace(/\r$/, "");
   if (!cmd.trim()) return;
@@ -156,9 +187,11 @@ async function _termTick() {
     const qs = new URLSearchParams();
     // The tab (or the session) decides WHICH shell we poll; both are `session` keys.
     qs.set("session", _termSel()); qs.set("cursor", String(_termCursor));
+    if (_termReadOnly()) qs.set("owner", sessionId);
     if (TOKEN) qs.set("token", TOKEN);
     const d = await api("GET", "/api/term/poll?" + qs.toString());
     if (!d) return;
+    if (d.error) { _termLine("✕ " + d.error, "remaining"); return; }
     if (_termTickN++ % 6 === 0) termTabs();   // ~4 s: new run terminals appear
     if (d.reset) termClear();
     (d.events || []).forEach(ev => {
@@ -167,6 +200,10 @@ async function _termTick() {
       else if (ev.kind === "done") _termLine("· exit " + ev.code, "remaining");
       else if (ev.kind === "exit") _termLine("[shell exited]", "remaining");
     });
+    if (d.kind === "background" && !d.running && !_termBgExitShown[d.job]) {
+      _termBgExitShown[d.job] = true;
+      _termLine("· exit " + d.exit_code, "remaining");
+    }
     if (typeof d.cursor === "number") _termCursor = d.cursor;
     if (d.cwd) { const c = $("termCwd"); if (c) c.textContent = d.cwd; _isum("sTerm", _base(d.cwd), ""); }
   } catch (e) { /* transient */ }

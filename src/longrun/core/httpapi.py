@@ -414,19 +414,19 @@ def _goal_begin(sess, goal_mode, message, requested=None):
 
 
 def _goal_end(sess, goal_mode):
-    """Close a goal turn: record a FRESH independent verdict; complete only if it passes.
+    """Record a FRESH goal-specific verdict; complete only if it passes.
 
     The plan being complete is the agent's CLAIM. `goal.verify` recomputes the
-    truth from the environment (artefacts present + the configured acceptance
-    command), so a plan that is closed but unverifiable leaves the goal ACTIVE
-    with a `note` naming what is missing. An aborted/unfinished turn also leaves
-    the goal active, which is what makes resume meaningful.
+    truth from evidence, cited artefacts, the configured acceptance command and
+    the separate goal judge. A negative verdict leaves the goal ACTIVE for the
+    outer supervisor to re-run with the missing items; user Stop, errors, blockers
+    and retry caps remain explicit non-success states.
 
     v2 (2026-11-02): the verdict is recomputed on EVERY goal turn end, not only when
     the plan is complete. Before this an unfinished goal kept whatever verdict the
     operator had last clicked (or none at all), so the bar showed a stale state and
-    `agent._goal_block` fed the next turn nothing to act on. L1/L2 are free; L3 only
-    runs when `goal_verify.judge` is enabled.
+    `agent._goal_block` fed the next turn nothing to act on. The distinct goal
+    verifier runs here; `verifier` and `turn_verify` remain separate mechanisms.
     """
     if not goal_mode:
         return None
@@ -454,6 +454,81 @@ def _goal_end(sess, goal_mode):
         return None
 
 
+def _continue_goal_after_turn(sess, goal_mode, result=None, failed=False):
+    """Continue the OUTER goal loop after this worker has released its turn lock.
+
+    Normal turn verification does not own this decision. The durable goal verifier
+    does: a missing/unknown verdict re-enters the goal with its concrete gaps, while
+    Stop, a failed worker, a blocker, or the configured retry cap stays non-success.
+    """
+    if not goal_mode:
+        return {"continue": False, "reason": "not_goal"}
+    sid = str((sess or {}).get("id") or "")
+    if not sid:
+        return {"continue": False, "reason": "no_session"}
+    meta = (result or {}).get("meta") if isinstance(result, dict) else {}
+    meta = meta if isinstance(meta, dict) else {}
+    reason = str(meta.get("reason") or meta.get("stop_reason") or "")
+    stopped = bool(is_aborted(sid) or reason == "user_stop")
+    blocked = bool(meta.get("hitl") or reason in ("blocked", "approval"))
+    try:
+        graph = taskgraph.load(sid) or {}
+        blocked = blocked or any(n.get("status") == "blocked"
+                                 for n in taskgraph.plan_nodes(graph))
+    except Exception:  # noqa: BLE001 — a graph read cannot turn success into a loop
+        pass
+    # A message already queued behind this goal will itself get a fresh audit.
+    # Do not reserve a retry unless this supervisor is the one that will start it.
+    if events.turn_active(sid):
+        return {"continue": False, "reason": "deferred"}
+    try:
+        from longrun.plan import goal as goal_mod
+        cfg = goal_mod.verify_config()
+        decision = goal_mod.continue_after_verification(
+            sid, max_rounds=cfg.get("max_auto_rounds", 10), reason=reason,
+            failed=bool(failed), stopped=stopped, blocked=blocked)
+        if not decision.get("continue"):
+            rec = decision.get("goal")
+            if rec:
+                publish("goal.updated", session=sid, goal=rec,
+                        verification=rec.get("verification"))
+            if decision.get("reason") in (
+                    "max_auto_rounds", "blocked", "user_stop", "error",
+                    "no_verifier"):
+                rec_verification = (rec or {}).get("verification") or {}
+                publish("goal.loop", session=sid, status="paused",
+                        reason=decision.get("reason"), missing=decision.get("missing")
+                        or rec_verification.get("missing") or [])
+            return decision
+        missing = decision.get("missing") or []
+        publish("goal.loop", session=sid, status="continuing",
+                round=decision.get("round"), max_rounds=decision.get("max_rounds"),
+                reason=reason or "goal_verification_incomplete", missing=missing)
+        turn = start_goal_turn(sid, automatic=True)
+        if turn:
+            return dict(decision, turn=turn)
+        rec = goal_mod.pause(sid, "goal retry could not start; resume to retry")
+        if rec:
+            publish("goal.updated", session=sid, goal=rec)
+            publish("goal.loop", session=sid, status="paused",
+                    reason="retry_start_failed",
+                    missing=(rec.get("verification") or {}).get("missing") or [])
+        return {"continue": False, "reason": "retry_start_failed"}
+    except Exception as exc:  # noqa: BLE001 — supervisor failure is never goal success
+        try:
+            from longrun.plan import goal as goal_mod
+            rec = goal_mod.pause(
+                sid, "goal supervisor failed: %s; resume after resolving it" % str(exc))
+            if rec:
+                publish("goal.updated", session=sid, goal=rec)
+                publish("goal.loop", session=sid, status="paused",
+                        reason="supervisor_error",
+                        missing=(rec.get("verification") or {}).get("missing") or [])
+        except Exception:  # noqa: BLE001
+            pass
+        return {"continue": False, "reason": "supervisor_error"}
+
+
 GOAL_RESUME_SENDER = "goal"
 GOAL_RESUME_MESSAGE = (
     "Resume the goal: continue from where you stopped, work the next open step of the "
@@ -461,7 +536,7 @@ GOAL_RESUME_MESSAGE = (
 )
 
 
-def _resume_message(objective):
+def _resume_message(objective, verification=None, automatic=False):
     """The text of a resumed-goal turn: the OBJECT of the goal, not a vague nudge.
 
     An autonomous turn wraps its message as `GOAL: <message>`, so passing a generic
@@ -470,12 +545,19 @@ def _resume_message(objective):
     must pursue, so it IS the message (bounded; the full text is in the goal block).
     """
     text = " ".join(str(objective or "").split())
-    if not text:
-        return GOAL_RESUME_MESSAGE
-    return "Continue pursuing this goal: " + text[:600]
+    message = ("Continue pursuing this goal: " + text[:600]) if text else GOAL_RESUME_MESSAGE
+    missing = [str(x) for x in (verification or {}).get("missing") or [] if str(x).strip()]
+    if missing:
+        heading = ("The goal verifier still needs evidence:" if automatic else
+                   "The last independent GOAL verification did not pass:")
+        message += ("\n%s "
+                    "Continue working on these missing items, then let the goal "
+                    "verifier check again:\n- " % heading
+                    + "\n- ".join(missing[:6])[:1600])
+    return message
 
 
-def start_goal_turn(session_id, model=None):
+def start_goal_turn(session_id, model=None, automatic=False):
     """Start ONE detached turn that PURSUES the session's ACTIVE goal.
 
     `POST /api/goal {action:"resume"}` used to flip the record back to `active`
@@ -493,12 +575,15 @@ def start_goal_turn(session_id, model=None):
     if sess is None:
         return None
     objective = ""
+    verification = None
     try:
         from longrun.plan import goal as _goal_mod
-        objective = (_goal_mod.load(session_id) or {}).get("objective") or ""
+        rec = _goal_mod.load(session_id) or {}
+        objective = rec.get("objective") or ""
+        verification = rec.get("verification") or {}
     except Exception:  # noqa: BLE001 — no objective falls back to the instruction
         objective = ""
-    message = _resume_message(objective)
+    message = _resume_message(objective, verification, automatic=automatic)
     ok, _payload = _goal_begin(sess, True, message, requested=False)
     if not ok:
         return None
@@ -609,6 +694,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
         from longrun.core import events as event_log
         event_log.set_turn_event_context(sess["id"], turn_id)
         target = model
+        goal_reply = None
 
         def _emit(kind, **d):
             # graph/model events go to BOTH this chat stream and the feed, so
@@ -720,10 +806,11 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                     _existing["jid"] = jid
                     _existing["subjob"] = subjob
                     taskgraph.save(_existing)
-                chat_once(sess, message, target, on_delta, trace=trace, on_event=_emit,
-                          autonomous=autonomous, plan_only=plan_only,
-                          goal_mode=goal_mode, goal_started=goal_started,
-                          max_steps=max_steps, headless=headless)
+                goal_reply, _mdl = chat_once(
+                    sess, message, target, on_delta, trace=trace, on_event=_emit,
+                    autonomous=autonomous, plan_only=plan_only,
+                    goal_mode=goal_mode, goal_started=goal_started,
+                    max_steps=max_steps, headless=headless)
                 # JAG-431n: the JAG-76 "guarantee a plan" fallback is GONE.
                 #
                 # It ran a planner model call AFTER the turn had already answered,
@@ -810,15 +897,16 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                     turn_end(sess["id"], _turn_tok, publish_done=False)
                 finally:
                     _lock.release()  # JAG-201: allow the next turn
-                    if turn_id:
-                        try:
+                    try:
+                        if turn_id:
                             publish("chat.stream.end", session=sess["id"], turn_id=turn_id)
-                        finally:
-                            try:
-                                if on_finish:
-                                    on_finish("failed" if _worker_failed else "finished")
-                            finally:
-                                event_log.set_turn_event_context(None, None)
+                        if turn_id and on_finish:
+                            on_finish("failed" if _worker_failed else "finished")
+                    finally:
+                        event_log.set_turn_event_context(None, None)
+                        if goal_mode:
+                            _continue_goal_after_turn(
+                                sess, True, result=goal_reply, failed=_worker_failed)
 
     t = threading.Thread(target=worker, daemon=True)
     try:
@@ -3697,6 +3785,7 @@ class Handler(BaseHTTPRequestHandler):
                 # answer nobody can receive.
                 _stop_watch = threading.Event()
                 trace = None
+                _goal_reply = None
                 try:
                     try:
                         threading.Thread(
@@ -3735,11 +3824,12 @@ class Handler(BaseHTTPRequestHandler):
                                     cancel=(lambda: is_aborted(sess["id"]) or (
                                         _goal_mode and _goal_started is not None
                                         and time.time() - _goal_started >= _goal_wall_secs)))
-                    reply, model = chat_once(sess, message, _tm, trace=trace,
-                                             autonomous=_goal_requested, goal_mode=_goal_mode,
-                                             goal_started=_goal_started,
-                                             max_steps=body.get("max_steps"),
-                                             headless=_headless)
+                    reply, model = chat_once(
+                        sess, message, _tm, trace=trace,
+                        autonomous=_goal_requested, goal_mode=_goal_mode,
+                        goal_started=_goal_started,
+                        max_steps=body.get("max_steps"), headless=_headless)
+                    _goal_reply = reply
                 except Exception as e:  # noqa: BLE001
                     # JAG-51: persist an explicit assistant error turn *before* the
                     # 502 — the user message must never stay orphaned.
@@ -3758,6 +3848,9 @@ class Handler(BaseHTTPRequestHandler):
                     _stop_watch.set()                  # 85a43eb0a89b: the watcher dies with the turn
                     turn_end(sess["id"], _turn_tok)   # JAG-325: clear the running signal
                     _goal_end(sess, _goal_mode)       # G-1: complete only on real evidence
+                    _continue_goal_after_turn(
+                        sess, _goal_mode, result=_goal_reply,
+                        failed=(_goal_mode and _goal_reply is None))
                 # JAG-431r4b: the sync path still called finish_run_graph() here, which
                 # force-closes EVERY open node with fabricated "run completed" evidence —
                 # exactly the JAG-63 bug the streaming path forbids (see the comment at

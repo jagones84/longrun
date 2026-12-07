@@ -1785,12 +1785,15 @@ async function loadGoalVerify() {
   if ($("gvAcc")) $("gvAcc").checked = x.acceptance !== false;
   if ($("gvJudge")) $("gvJudge").checked = !!x.judge;
   if ($("gvModel")) $("gvModel").value = x.judge_model || "";
+  if ($("gvRounds")) $("gvRounds").value = x.max_auto_rounds || 10;
 }
 async function saveGoalVerify() {
   await api("POST", "/api/tools", { goal_verify: {
     acceptance: !!($("gvAcc") || {}).checked,
     judge: !!($("gvJudge") || {}).checked,
     judge_model: ($("gvModel") || {}).value || "",
+    max_auto_rounds: Math.max(1, Math.min(100,
+      Number(($("gvRounds") || {}).value) || 10)),
   }});
   who("ai", "✓ goal verification updated");
 }

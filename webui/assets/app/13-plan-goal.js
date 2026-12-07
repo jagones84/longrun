@@ -60,7 +60,11 @@ let goalRec = null;
 // JAG-2 (space): the verdict DETAIL is collapsed by default and opens on demand.
 let _goalVerdictOpen = false;
 
-function goalVisible() { return !!(sessionId && goalRec && goalRec.goal); }
+function goalVisible() {
+  if (!(sessionId && goalRec && goalRec.goal)) return false;
+  const status = String(goalRec.effective_status || goalRec.goal.status || "");
+  return status !== "completed";
+}
 
 function renderGoal() {
   const bar = $("goalBar");
@@ -89,7 +93,7 @@ function renderGoal() {
   const t = $("goalText");
   const full = String(g.objective || "(no objective)");
   t.textContent = full;
-  t.title = "read or edit the whole objective";
+  t.title = full + (g.note ? "\n" + String(g.note) : "");
   // JAG-2 (space): the row stays ONE line — status, the ACTIONABLE step count and
   // (only when it matters) the open/struck counts. `steps` excludes cancelled and
   // superseded steps server-side, so `13/13` means "13 of 13 to do", not "13 of 19".

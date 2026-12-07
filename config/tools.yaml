@@ -443,13 +443,15 @@ verifier:
 # ---- goal verification (JAG-1) ----------------------------------------------
 # A GOAL is not the todo list: closing every todo is the agent's CLAIM. The
 # harness decides that claim INDEPENDENTLY and only then marks the goal done.
-# L1 (acceptance) runs the `verifier.command` in the goal's workspace; L2
-# (artefacts) requires every source a done step cites to exist on disk; L3
-# (judge) asks a cheap model to judge the objective against the artefacts alone.
+# L1 (acceptance) runs `verifier.command` in the goal's workspace; L2 checks
+# cited artefacts; L3 is the separate goal judge. At least L1 or L3 must pass.
+# An unverified goal is retried with the verifier's missing items, up to the
+# explicit cap; hitting the cap pauses it as incomplete, never as completed.
 goal_verify:
   acceptance: true          # L1: run verifier.command when the plan looks complete
-  judge: false              # L3: also ask a model to pass/fail the objective
+  judge: true               # L3: independent objective-level check (not turn_verify)
   judge_model: ""           # empty = the subagent role chain
+  max_auto_rounds: 10       # automatic re-runs after an unverified goal turn
 
 # ---- post-turn completeness verifier (2026-11-20) ---------------------------
 # After a turn that DID work and closes without an explicit finish, an INDEPENDENT

@@ -811,12 +811,13 @@
           </div>
         </div>
         <div class="card hcard" style="--hc:#34d399">
-          <div class="hcard-hd" title="A GOAL is not the todo list. Closing every todo is the agent's CLAIM; the harness checks it INDEPENDENTLY and only then marks the goal done. Acceptance runs the verifier command in the goal's workspace; artefacts requires every source a done step cites to exist on disk; Judge additionally asks a model to judge the objective against the artefacts alone (one extra call — do NOT trust the worker's claims)."><span class="dot"></span><b>Goal verification</b><span class="hc-sub">independent, not the todo list</span>
+          <div class="hcard-hd" title="A goal completes only when its plan is evidence-backed and at least one goal-specific verifier passes. This judge is distinct from per-edit verifier and normal turn_verify. If the goal verdict is missing or negative, Longrun re-runs the goal with the missing evidence until verified or a safety stop/cap."><span class="dot"></span><b>Goal verification</b><span class="hc-sub">outer loop, separate from turn verification</span>
             <button class="ghost config-save" data-call="saveGoalVerify" disabled title="no changes to save">save goal verification</button></div>
           <div class="hrow">
             <label title="Run verifier.command in the goal's workspace when the plan looks complete (deterministic authority).">acceptance <input id="gvAcc" type="checkbox" checked></label>
-            <label title="Also ask a model to judge the objective against the artefacts (independent second opinion; costs one call).">judge <input id="gvJudge" type="checkbox"></label>
+            <label title="Independent goal-level judge; required when no configured acceptance command runs. This is not turn_verify.">goal judge <input id="gvJudge" type="checkbox" checked></label>
             <label title="Model ref for the judge (empty = the subagent role chain).">judge model <input id="gvModel" type="text" placeholder="subagent role chain"></label>
+            <label title="Maximum automatic re-runs after an unverified result. Reaching the cap pauses the goal as incomplete.">retry cap <input id="gvRounds" type="number" min="1" max="100" value="10"></label>
           </div>
         </div>
         <div class="card hcard" style="--hc:#a78bfa">
