@@ -83,6 +83,7 @@ os.makedirs(os.environ["LONGRUN_DATA_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import repogit as G          # noqa: E402
+from longrun.core import git_analysis as GA  # split 2026-12-08: moved helpers
 from longrun.core import api_v02 as A          # noqa: E402
 from longrun.util import improve as IMP        # noqa: E402
 
@@ -221,7 +222,7 @@ j = G.review_orient(WS, [c1, c2, c3])
 check("orient: an unparseable answer is DATA, never an exception",
       j.get("ok") is True and j.get("groups") == [] and j.get("ai_error"))
 check("orient: the parser accepts a code fence and prose around the JSON",
-      G._parse_ai_orient('```json\n' + json.dumps(
+      GA.parse_ai_orient('```json\n' + json.dumps(
           {"overview": "o", "groups": [{"name": "G", "files": [{"path": "a.py", "note": "n"}]}]})
           + '\n```', ["a.py", "b.py"])[1][0]["files"][0]["path"] == "a.py")
 

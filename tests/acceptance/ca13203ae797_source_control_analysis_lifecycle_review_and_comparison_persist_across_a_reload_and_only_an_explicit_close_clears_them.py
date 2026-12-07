@@ -142,6 +142,7 @@ check("typing in the review box is persisted",
 
 # --- 4b. SERVER-side persistence: store, load, clear, cap, routes -----------
 from longrun.core import repogit as G          # noqa: E402
+from longrun.core import git_analysis as GA  # split 2026-12-08: moved helpers
 from longrun.core import api_v02 as A          # noqa: E402
 
 WS = os.path.join(_TMPDATA, "ws")
@@ -150,21 +151,21 @@ subprocess.run(["git", "init", "-q", "-b", "main"], cwd=WS, capture_output=True,
 
 blob = {"saved_at": 111, "review": {"ok": True, "repo": WS, "scope": {"range": "a..b"}},
         "compare": None, "reviewView": True, "viewed": {"x.py": True}}
-sv = G.live_save(WS, blob)
+sv = GA.live_save(WS, blob)
 check("backend: live_save stores the analysis for the repository", sv.get("ok") is True,
       str(sv)[:120])
-ld = G.live_load(WS)
+ld = GA.live_load(WS)
 check("backend: live_load returns EXACTLY what was saved",
       ld.get("ok") is True and ld.get("blob") == blob, str(ld)[:160])
-big = {"saved_at": 1, "blob": "x" * (G.LIVE_MAX_BYTES + 10)}
-over = G.live_save(WS, big)
+big = {"saved_at": 1, "blob": "x" * (GA.LIVE_MAX_BYTES + 10)}
+over = GA.live_save(WS, big)
 check("backend: an oversize analysis is REFUSED whole (never truncated)",
       over.get("ok") is False and over.get("too_large") is True, str(over)[:120])
-check("backend: a non-object blob is refused", G.live_save(WS, ["x"]).get("ok") is False)
-cl = G.live_clear(WS)
+check("backend: a non-object blob is refused", GA.live_save(WS, ["x"]).get("ok") is False)
+cl = GA.live_clear(WS)
 check("backend: live_clear drops it (the server side of the ✕)",
       cl.get("ok") is True and cl.get("removed") is True
-      and G.live_load(WS).get("blob") is None)
+      and GA.live_load(WS).get("blob") is None)
 
 A._session_ws = lambda sid: (WS, None)
 api_sv = A.git_live_save({"session": "s", "repo": WS, "blob": blob})

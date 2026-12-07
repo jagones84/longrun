@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+from longrun.core.git_analysis import (SEVERITIES, findings_from_json, messages_block, ask_reviewer, orient_from_json, compare_prompt)
 
 #: One git call. `status` on a very large repo is the slowest thing the panel
 #: asks for; past this the answer is "timed out", never a hung HTTP request.
@@ -654,91 +655,12 @@ def _branches_at(repo, sha):
     return [x.strip() for x in (r.get("out") or "").splitlines() if x.strip()]
 
 
-# ------------------------------------------------ persisted panel analysis
-# 2026-12-08 (operator: the analysis must also reopen after the browser is CLOSED —
-# i.e. be retrievable from ANOTHER device, not only from this browser's
-# localStorage). The Source panel's analysis (review + comparison) is persisted per
-# REPOSITORY on the server, under the app data dir, so any browser/device that opens
-# the same repository gets it back. It is UI state, not git data: it lives OUTSIDE
-# the repository (never a file in the tree) and is written atomically.
-LIVE_MAX_BYTES = 2 * 1024 * 1024   # a bigger analysis is refused, never truncated
 
 
-def _live_file(repo):
-    """The on-disk file that holds `repo`'s analysis — keyed by its realpath."""
-    import hashlib
-    from longrun.util import paths
-    d = os.path.join(paths.DATA_DIR, "git_live")
-    try:
-        os.makedirs(d, exist_ok=True)
-    except OSError:
-        pass
-    key = hashlib.sha1(os.path.realpath(str(repo or "")).encode("utf-8")).hexdigest()
-    return os.path.join(d, key + ".json")
 
 
-def live_save(repo, blob):
-    """Persist the panel's analysis (review + comparison) for `repo`.
-
-    Keyed by the repository's realpath, stored under the app data dir — so the SAME
-    analysis is found from any browser or device that opens this repository. A blob
-    that is not a JSON object, or that exceeds `LIVE_MAX_BYTES`, is refused WHOLE
-    (never truncated, never a half-written file): the write is atomic (`os.replace`).
-    """
-    real = os.path.realpath(str(repo or ""))
-    if not real or not os.path.isdir(real):
-        return {"ok": False, "error": "unknown repository"}
-    if not isinstance(blob, dict):
-        return {"ok": False, "error": "the analysis must be a JSON object"}
-    try:
-        body = json.dumps({"repo": real, "blob": blob}, ensure_ascii=False)
-    except (TypeError, ValueError):
-        return {"ok": False, "error": "the analysis is not serialisable"}
-    if len(body.encode("utf-8")) > LIVE_MAX_BYTES:
-        return {"ok": False, "too_large": True,
-                "error": "the analysis exceeds %d bytes and was not stored" % LIVE_MAX_BYTES}
-    path = _live_file(real)
-    tmp = path + ".tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(body)
-        os.replace(tmp, path)
-    except OSError as e:
-        return {"ok": False, "error": "cannot write the analysis: %s" % e}
-    return {"ok": True, "repo": real, "saved_at": _int(blob.get("saved_at"), 0)}
 
 
-def live_load(repo):
-    """The persisted analysis for `repo` — `{ok, repo, blob}`; `blob` is None when none."""
-    real = os.path.realpath(str(repo or ""))
-    if not real or not os.path.isdir(real):
-        return {"ok": False, "error": "unknown repository"}
-    path = _live_file(real)
-    if not os.path.exists(path):
-        return {"ok": True, "repo": real, "blob": None}
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            obj = json.load(fh)
-    except (OSError, ValueError) as e:
-        return {"ok": False, "repo": real, "error": "cannot read the analysis: %s" % e}
-    blob = obj.get("blob") if isinstance(obj, dict) else None
-    return {"ok": True, "repo": real, "blob": blob}
-
-
-def live_clear(repo):
-    """Drop the persisted analysis for `repo` — the server side of the panel's ✕."""
-    real = os.path.realpath(str(repo or ""))
-    if not real or not os.path.isdir(real):
-        return {"ok": False, "error": "unknown repository"}
-    path = _live_file(real)
-    removed = False
-    try:
-        if os.path.exists(path):
-            os.remove(path)
-            removed = True
-    except OSError as e:
-        return {"ok": False, "error": "cannot clear the analysis: %s" % e}
-    return {"ok": True, "repo": real, "removed": removed}
 
 
 # ------------------------------------------------------ comparing two checkouts
@@ -1432,7 +1354,6 @@ def review(repo, shas):
 # `suggestion` — so the panel draws rule and AI findings with one anatomy and can
 # hand either to an agent.
 AI_REVIEW_MAX_LINES = 1600      # added lines handed to the model (bounded prompt)
-AI_REVIEW_MAX_FINDINGS = 80     # a model that over-reports is capped, never trusted blindly
 
 _REVIEW_SYSTEM = (
     "You are a senior code reviewer. You read a git DIFF — only the ADDED lines "
@@ -1452,7 +1373,6 @@ _REVIEW_SYSTEM = (
     '{"overview": "<what it does>", "focus_areas": []}.'
 )
 
-_SEVERITIES = ("critical", "warning", "suggestion")
 
 
 def _review_diff_union(real, commits):
@@ -1464,39 +1384,8 @@ def _review_diff_union(real, commits):
     return out
 
 
-def _as_messages(instructions):
-    """Normalise review instructions to a list of non-empty MESSAGES.
-
-    GitLens' instructions box is multi-line and the operator may write SEVERAL
-    directives ("focus on security", "ignore formatting", "check error handling"):
-    each non-empty line is one message, or the caller may pass an explicit list.
-    Every message is capped so a pathological paste cannot blow the prompt.
-    """
-    if not instructions:
-        return []
-    if isinstance(instructions, (list, tuple)):
-        out = []
-        for m in instructions:
-            s = str(m or "").strip()
-            if s:
-                out.append(s[:1000])
-        return out[:20]
-    text = str(instructions)
-    parts = [p.strip() for p in text.splitlines() if p.strip()]
-    if not parts and text.strip():
-        parts = [text.strip()]
-    return [p[:1000] for p in parts][:20]
 
 
-def _messages_block(instructions, header):
-    """The `lines` contribution that lists every operator message, numbered."""
-    msgs = _as_messages(instructions)
-    if not msgs:
-        return []
-    out = ["", header]
-    for i, m in enumerate(msgs, 1):
-        out.append("%d. %s" % (i, m))
-    return out
 
 
 def _review_prompt(base, added, instructions):
@@ -1513,109 +1402,18 @@ def _review_prompt(base, added, instructions):
     lines += ["", "Added lines (path:line<TAB>text):"]
     for path, line, text in (added or [])[:AI_REVIEW_MAX_LINES]:
         lines.append("%s:%d\t%s" % (path, line, text))
-    lines += _messages_block(
+    lines += messages_block(
         instructions,
         "Extra instructions from the operator — apply EVERY one of these:")
     return "\n".join(lines)
 
 
-def _extract_json(text):
-    """The JSON object inside a model answer, or `None`.
-
-    Tolerant on purpose: the model may wrap the JSON in a code fence or add a
-    sentence around it, so the object is cut from the first `{` to the last `}`.
-    A malformed answer is DATA (`None`), never an exception. ONE reader for every
-    model answer Longrun parses (the review, the reading plan, the comparison).
-    """
-    if not text:
-        return None
-    t = str(text).strip()
-    if t.startswith("```"):
-        t = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", t)
-        t = re.sub(r"\s*```$", "", t)
-    i, j = t.find("{"), t.rfind("}")
-    if i < 0 or j <= i:
-        return None
-    try:
-        obj = json.loads(t[i:j + 1])
-    except Exception:
-        return None
-    return obj if isinstance(obj, dict) else None
 
 
-def _findings_from_json(obj):
-    """`(overview, focus_areas)` from a parsed object, or `(None, None)`.
-
-    A finding with an unknown severity or an empty message is DROPPED, never
-    trusted — a model that over-reports is bounded by `AI_REVIEW_MAX_FINDINGS`.
-    """
-    if not isinstance(obj, dict):
-        return None, None
-    overview = obj.get("overview")
-    overview = overview.strip() if isinstance(overview, str) else ""
-    areas, count = [], 0
-    for a in (obj.get("focus_areas") or []):
-        if not isinstance(a, dict):
-            continue
-        name = (str(a.get("name") or "").strip() or "Findings")[:80]
-        finds = []
-        for f in (a.get("findings") or []):
-            if not isinstance(f, dict) or count >= AI_REVIEW_MAX_FINDINGS:
-                continue
-            sev = str(f.get("severity") or "").strip().lower()
-            msg = str(f.get("message") or "").strip()
-            if sev not in _SEVERITIES or not msg:
-                continue
-            finds.append({"severity": sev, "path": str(f.get("path") or "").strip()[:400],
-                          "line": _int(f.get("line"), 0), "message": msg[:400],
-                          "suggestion": str(f.get("suggestion") or "").strip()[:400],
-                          "snippet": str(f.get("snippet") or "").strip()[:200],
-                          "focus": name})
-            count += 1
-        if finds:
-            areas.append({"name": name, "findings": finds})
-    return overview, areas
 
 
-def _parse_ai_review(text):
-    """`(overview, focus_areas)` from a model answer, or `(None, None)`.
-
-    Tolerant on purpose: a code fence or a sentence around the JSON is ignored
-    (see `_extract_json`). A malformed answer is DATA (`None`), never an exception —
-    the rule findings still stand and the panel says the AI pass could not be read.
-    """
-    return _findings_from_json(_extract_json(text))
 
 
-def _ask_reviewer(system, user, model=None, timeout=180):
-    """ONE `reviewer`-role call that must answer a JSON object.
-
-    Returns `(obj_or_None, model_used, error)`. The `reviewer` tier is a REASONING
-    model, so the call is given the router's FULL output ceiling (a low cap let it
-    spend the whole budget on reasoning and emit no JSON — measured 3/4 calls on a
-    large selection, 2026-12-04). An answer that does not parse is retried ONCE with
-    a stricter nudge; a second miss is DATA (`error`), never a hidden re-run loop.
-    Shared by the review reader and the comparison reader so ONE seam owns the call.
-    """
-    from longrun.util import improve  # lazy: the rule/diff paths never import the model
-    messages = [{"role": "system", "content": system},
-                {"role": "user", "content": user}]
-    _nudge = {"role": "user", "content":
-              "Your previous reply was not valid JSON. Reply with ONLY the JSON "
-              "object described in the system message — no prose, no code fences."}
-    obj, used, err = None, "", ""
-    for attempt in (0, 1):
-        try:
-            msgs = messages + ([_nudge] if attempt else [])
-            answer, used = improve.single_shot(msgs, model=model, role="reviewer",
-                                               timeout=timeout, max_tokens=16000)
-        except Exception as exc:  # noqa: BLE001 — a model miss must not hide the rule findings
-            return None, used, "%s: %s" % (type(exc).__name__, str(exc)[:200])
-        obj = _extract_json(answer)
-        if obj is not None:
-            return obj, used, ""
-        err = "the reviewer did not return parseable findings"
-    return None, used, err
 
 
 def review_ai(repo, shas, instructions=None, model=None, timeout=180, working=False):
@@ -1645,21 +1443,21 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180, working=Fa
         added = _added_lines(real, base_sha, scope.get("tip"))
     else:
         added = _review_diff_union(real, base.get("commits"))
-    # ONE reviewer call (the headroom + retry rules live in `_ask_reviewer`). The
+    # ONE reviewer call (the headroom + retry rules live in `ask_reviewer`). The
     # `reviewer` tier is a reasoning model: a low output cap made 3/4 calls
     # reasoning-only and the AI half of the review silently vanished (measured
     # 2026-12-04 on the real 1376-line selection), so the full ceiling is used.
-    _obj, used, ai_error = _ask_reviewer(
+    _obj, used, ai_error = ask_reviewer(
         _REVIEW_SYSTEM, _review_prompt(base, added, instructions),
         model=model, timeout=timeout)
-    overview, areas = _findings_from_json(_obj)
+    overview, areas = findings_from_json(_obj)
     if areas is None:
         overview, areas = "", []
     findings = [dict(f, source="rule") for f in (base.get("findings") or [])]
     for ai, a in enumerate(areas):
         for k, f in enumerate(a["findings"]):
             findings.append(dict(f, id="ai:%d:%d" % (ai, k), rule="ai", source="ai"))
-    rank = {s: i for i, s in enumerate(_SEVERITIES)}
+    rank = {s: i for i, s in enumerate(SEVERITIES)}
     findings.sort(key=lambda x: (rank.get(x["severity"], 9), x.get("path") or "",
                                  x.get("line") or 0))
     return {"ok": True, "mode": "ai", "model": used, "overview": overview,
@@ -1714,49 +1512,14 @@ def _orient_prompt(base, instructions):
     for f in (base.get("files") or [])[:ORIENT_MAX_FILES]:
         lines.append("- [%s] %s (+%d/-%d)" % (f.get("status", "M"), f.get("path", ""),
                                               f.get("add", 0), f.get("del", 0)))
-    lines += _messages_block(
+    lines += messages_block(
         instructions,
         "Extra instructions from the operator — apply EVERY one of these:")
     return "\n".join(lines)
 
 
-def _parse_ai_orient(text, paths):
-    """`(overview, groups, unplaced)` from a model answer, or `(None, None, None)`.
-
-    Tolerant like `_parse_ai_review`: a code fence or prose around the JSON is
-    ignored (see `_extract_json`), and every file must name a REAL path from the
-    review. A duplicate or invented path is dropped; every path the plan did not
-    place lands in `unplaced`, so the panel can show it under "Not in the plan"
-    instead of silently losing a file.
-    """
-    return _orient_from_json(_extract_json(text), paths)
 
 
-def _orient_from_json(obj, paths):
-    """`(overview, groups, unplaced)` from a parsed object, or `(None, None, None)`."""
-    if not isinstance(obj, dict):
-        return None, None, None
-    overview = obj.get("overview")
-    overview = overview.strip() if isinstance(overview, str) else ""
-    allowed, seen, groups = list(paths or []), set(), []
-    aset = set(allowed)
-    for g in (obj.get("groups") or []):
-        if not isinstance(g, dict):
-            continue
-        name = (str(g.get("name") or "").strip() or "Reading group")[:80]
-        summary = str(g.get("summary") or "").strip()[:300]
-        files = []
-        for x in (g.get("files") or []):
-            if not isinstance(x, dict):
-                continue
-            p = str(x.get("path") or "").strip()
-            if p not in aset or p in seen:
-                continue
-            seen.add(p)
-            files.append({"path": p, "note": str(x.get("note") or "").strip()[:240]})
-        if files:
-            groups.append({"name": name, "summary": summary, "files": files})
-    return overview, groups, [p for p in allowed if p not in seen]
 
 
 def review_orient(repo, shas, instructions=None, model=None, timeout=180, working=False):
@@ -1781,9 +1544,9 @@ def review_orient(repo, shas, instructions=None, model=None, timeout=180, workin
                 "files": files, "findings": base.get("findings") or [],
                 "checks": base.get("checks") or [], "summary": base.get("summary")}
     paths = [f["path"] for f in files]
-    _obj, used, ai_error = _ask_reviewer(
+    _obj, used, ai_error = ask_reviewer(
         _ORIENT_SYSTEM, _orient_prompt(base, instructions), model=model, timeout=timeout)
-    overview, groups, unplaced = _orient_from_json(_obj, paths)
+    overview, groups, unplaced = orient_from_json(_obj, paths)
     if groups is None:
         overview, groups, unplaced = "", [], paths
         if not ai_error:
@@ -1827,36 +1590,6 @@ _COMPARE_SYSTEM = (
 )
 
 
-def _compare_prompt(cmp, instructions):
-    """The user message: the refs vs base, then every pair with its differing files."""
-    lines = ["Compare these refs.", "", "Base: " + (str(cmp.get("base") or "") or "(none)")]
-    lines += ["", "Refs (ahead/behind vs base):"]
-    for r in (cmp.get("refs") or []):
-        a, b = r.get("ahead"), r.get("behind")
-        lines.append("- %s (%s) ahead=%s behind=%s"
-                     % (r.get("ref", ""), r.get("short", ""),
-                        "?" if a is None else a, "?" if b is None else b))
-    if cmp.get("unknown"):
-        lines.append("Unknown refs (not found): " + ", ".join(cmp["unknown"]))
-    for p in (cmp.get("pairs") or []):
-        ahead, behind = p.get("ahead"), p.get("behind")
-        lines += ["", "Pair %s ↔ %s: %s ahead, %s behind"
-                  % (p.get("a", ""), p.get("b", ""),
-                     "?" if ahead is None else ahead,
-                     "?" if behind is None else behind)]
-        if p.get("same"):
-            lines.append("  identical — the two refs point at the same commit")
-            continue
-        lines.append("  files differing:")
-        for f in (p.get("files") or [])[:200]:
-            lines.append("  - [%s] %s (+%d/-%d)" % (f.get("status", "M"), f.get("path", ""),
-                                                    f.get("add", 0), f.get("del", 0)))
-        if p.get("truncated"):
-            lines.append("  … (file list truncated)")
-    lines += _messages_block(
-        instructions,
-        "Extra instructions from the operator — apply EVERY one of these:")
-    return "\n".join(lines)
 
 
 def compare_ai(repo, refs=None, ref_a=None, ref_b=None, repo_b=None,
@@ -1877,16 +1610,16 @@ def compare_ai(repo, refs=None, ref_a=None, ref_b=None, repo_b=None,
            else compare(repo, repo_b or repo, ref_a=ref_a, ref_b=ref_b))
     if not cmp.get("ok"):
         return cmp
-    _obj, used, ai_error = _ask_reviewer(
-        _COMPARE_SYSTEM, _compare_prompt(cmp, instructions), model=model, timeout=timeout)
-    overview, areas = _findings_from_json(_obj)
+    _obj, used, ai_error = ask_reviewer(
+        _COMPARE_SYSTEM, compare_prompt(cmp, instructions), model=model, timeout=timeout)
+    overview, areas = findings_from_json(_obj)
     if areas is None:
         overview, areas = "", []
     findings = []
     for ai, ar in enumerate(areas):
         for k, f in enumerate(ar["findings"]):
             findings.append(dict(f, id="ai:%d:%d" % (ai, k), rule="ai", source="ai"))
-    rank = {s: i for i, s in enumerate(_SEVERITIES)}
+    rank = {s: i for i, s in enumerate(SEVERITIES)}
     findings.sort(key=lambda x: (rank.get(x["severity"], 9), x.get("path") or "",
                                  x.get("line") or 0))
     out = dict(cmp)

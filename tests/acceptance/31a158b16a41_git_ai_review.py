@@ -84,6 +84,7 @@ os.makedirs(os.environ["LONGRUN_DATA_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import repogit as G          # noqa: E402
+from longrun.core import git_analysis as GA  # split 2026-12-08: moved helpers
 from longrun.core import api_v02 as A          # noqa: E402
 from longrun.util import improve as IMP        # noqa: E402
 
@@ -184,22 +185,22 @@ check("review_ai: the summary counts the MERGED findings",
 
 # --- 2. the tolerant parser -------------------------------------------------
 check("parse: a JSON code fence is unwrapped",
-      G._parse_ai_review('```json\n{"overview":"x","focus_areas":[]}\n```') == ("x", []))
+      GA.parse_ai_review('```json\n{"overview":"x","focus_areas":[]}\n```') == ("x", []))
 check("parse: prose around the JSON is ignored",
-      G._parse_ai_review('here you go: {"overview":"y","focus_areas":[]} — done')
+      GA.parse_ai_review('here you go: {"overview":"y","focus_areas":[]} — done')
       == ("y", []))
 check("parse: a malformed answer is DATA (None), never an exception",
-      G._parse_ai_review("not json at all") == (None, None)
-      and G._parse_ai_review("") == (None, None)
-      and G._parse_ai_review("[1,2,3]") == (None, None))
+      GA.parse_ai_review("not json at all") == (None, None)
+      and GA.parse_ai_review("") == (None, None)
+      and GA.parse_ai_review("[1,2,3]") == (None, None))
 check("parse: the finding count is CAPPED (a model that over-reports is bounded)",
-      G.AI_REVIEW_MAX_FINDINGS > 0)
+      GA.AI_REVIEW_MAX_FINDINGS > 0)
 big = {"overview": "o", "focus_areas": [{"name": "A", "findings": [
     {"severity": "warning", "path": "p", "line": 1, "message": "m%d" % i}
-    for i in range(G.AI_REVIEW_MAX_FINDINGS + 25)]}]}
-_ov, areas = G._parse_ai_review(json.dumps(big))
+    for i in range(GA.AI_REVIEW_MAX_FINDINGS + 25)]}]}
+_ov, areas = GA.parse_ai_review(json.dumps(big))
 check("parse: no more than the cap survives",
-      sum(len(a["findings"]) for a in areas) == G.AI_REVIEW_MAX_FINDINGS,
+      sum(len(a["findings"]) for a in areas) == GA.AI_REVIEW_MAX_FINDINGS,
       str(sum(len(a["findings"]) for a in areas)))
 
 # --- 3. a model failure is DATA, the rules still answer ---------------------

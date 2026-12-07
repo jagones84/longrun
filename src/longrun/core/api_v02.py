@@ -6047,15 +6047,15 @@ def git_live(qs=None) -> dict:
 
     2026-12-08 (operator: the analysis must reopen after the browser is CLOSED, i.e. be
     retrievable from another device): the review + comparison are stored on the SERVER
-    per repository (`repogit.live_load`), outside the repo tree. `repo` passes the SAME
+    per repository (`git_analysis.live_load`), outside the repo tree. `repo` passes the SAME
     workspace fence as every panel read, so a browser cannot read another tree's state.
     """
-    from longrun.core import repogit
+    from longrun.core import git_analysis
     q = qs or {}
     target = _git_target(q.get("session"), q.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
-    return repogit.live_load(target["root"])
+    return git_analysis.live_load(target["root"])
 
 
 def git_live_save(body) -> dict:
@@ -6065,14 +6065,14 @@ def git_live_save(body) -> dict:
     comparison for `repo` (atomic write, capped); `clear:true` is the panel's ✕. Same
     workspace fence; a malformed body is DATA, never a 500.
     """
-    from longrun.core import repogit
+    from longrun.core import git_analysis
     b = body or {}
     target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     if b.get("clear"):
-        return repogit.live_clear(target["root"])
-    return repogit.live_save(target["root"], b.get("blob"))
+        return git_analysis.live_clear(target["root"])
+    return git_analysis.live_save(target["root"], b.get("blob"))
 
 
 def git_review(qs=None) -> dict:
