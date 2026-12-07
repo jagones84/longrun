@@ -51,6 +51,17 @@ All notable changes to Longrun are documented here. The format follows
   every caller. `v1638` 18/18; `v1504` 24/24.
 
 ### Fixed
+- **The warm STT worker EVICTS itself when idle instead of staying alive for hours (v1711).**
+  Introduced in `v1615` to stop paying a ~3 s model LOAD per utterance, the child had no exit but a
+  blank line / EOF — and the WebUI composer fires a `prewarm` the moment it is built
+  (`/api/voice/replies/voices`), so merely OPENING the chat spawned it. Measured 2026-12-07: that
+  child was still alive 8.5 h later (`etimes=30630`, `pcpu=0.6`, `S` on `anon_pipe_read`, RSS 89 MB,
+  41 torch threads, holding its CUDA context) — "non ha un algoritmo di uscita". `stt_worker` now
+  runs ONE idle reaper: after `LONGRUN_STT_IDLE` seconds of silence (default 600; 0 disables) it
+  stops the child and drops the reference, and the NEXT request pays the ~3 s load once — silence is
+  exactly when warmth is worth nothing. The reaper registers with `core/shutdown`
+  (`stt_worker.reaper`), so a SIGTERM stops it too. `v1711` 21/21 (incl. the REAL child process
+  exiting); `v1615`/`v1662`/`v1455` green.
 - **A BARE action-marker tag a turn ends on is machine text, never the reply (v1634).** Measured
   2026-12-05, session `architect`: the turn's last message (msg 854, `stop_reason="goal_reached"`) was
   EXACTLY `<action_type>tool_use</action_type>` — the model's Anthropic-block marker with its JSON call
