@@ -60,6 +60,17 @@ export PROGRESS
 # Heavy tests skipped unless LONGRUN_BATTERY_FULL=1
 SLOW_TESTS="v408_doc_ingest v399_codebase_index v431r5_pdf_kb v400_knowledge_notebooks v409_embed_providers v402_research"
 
+# NON-TEST modules living beside the tests (2026-12-07): the battery discovers
+# acceptance modules BY CONTENT (`tests/acceptance/*.py`), not by a `v*` prefix,
+# because a test ID is now a content-derived hash (`scripts/new_test.py`) instead
+# of a sequential number two agents can steal from each other. Measured that day:
+# two sessions minutes apart both allocated `v1713` in different worktrees, and a
+# sequential number CANNOT be made safe by discipline — it is allocated by reading
+# a directory the other writer has not written yet. A module in this folder that is
+# NOT a test (a shared fixture, a helper) is named HERE and never run as one;
+# adding a fixture means adding its stem.
+NON_TESTS="perf_multiagent_fixture conftest"
+
 # UI GUARD (2026-11-09): commit `23d4528` brought real deck work in `orbit.html` but wrote
 # `webui/index.html` from a base OLDER than the approved UI, so the pane toggles, the
 # remembered panes, Ctrl/Cmd+B, the phone rail density and the drawer-closing jump vanished
@@ -115,8 +126,11 @@ if [ -n "$ONLY" ]; then
       echo "=== battery: + $ADDED UI guard test(s) (LONGRUN_BATTERY_UI=0 to skip) ==="
   fi
 else
-  for t in tests/acceptance/v*.py; do
+  for t in tests/acceptance/*.py; do
     name=$(basename "$t" .py)
+    case " $NON_TESTS " in
+      *" $name "*) continue ;;
+    esac
     if [ "${LONGRUN_BATTERY_FULL:-0}" != "1" ]; then
       case " $SLOW_TESTS " in
         *" $name "*)
