@@ -167,13 +167,14 @@ check("C8 it is wired at plan-write AND at round refill (one wording, 2 sites)",
       SRC.count("_fanout_text(") >= 3, SRC.count("_fanout_text("))
 
 # ── the scripted-turn harness (same shape as v999) ───────────────────────────
-def scoped(keepgoing_max):
+def scoped(keepgoing_max, turn_verify_max_rounds=2):
     base = registry.load_config()
     cfg = dict(base)
     cfg["runtime"] = dict(base.get("runtime") or {}, keepgoing_max=keepgoing_max)
     cfg["difficulty"] = dict(base.get("difficulty") or {}, enabled=False)
     cfg["bestofn"] = dict(base.get("bestofn") or {}, n=1)
-    cfg["turn_verify"] = dict(base.get("turn_verify") or {}, enabled=False)
+    cfg["turn_verify"] = dict(base.get("turn_verify") or {}, enabled=False,
+                              max_rounds=turn_verify_max_rounds)
     return cfg
 
 
@@ -185,7 +186,7 @@ CLOSE2 = ('{"action":"todo.update","steps":['
           '{"id":"n2","status":"done","evidence":"cohesion measured"}]}')
 
 
-def run_turn(sid, script, keepgoing_max):
+def run_turn(sid, script, keepgoing_max, turn_verify_max_rounds=2):
     """Drive one full turn with a scripted model. Returns (events, session)."""
     state = {"n": 0}
     sess = {"id": sid, "messages": [], "workspace": ""}
@@ -204,7 +205,7 @@ def run_turn(sid, script, keepgoing_max):
     events = []
     server.stream_with_fallback = fake_stream
     server.api_v02.gated_call = fake_gated
-    with registry.scoped_config(scoped(keepgoing_max)):
+    with registry.scoped_config(scoped(keepgoing_max, turn_verify_max_rounds)):
         server.chat_once(sess, "audit the five design concepts everywhere in longrun",
                          model="mock", on_delta=lambda c, t: None,
                          on_event=lambda kind, **d: events.append((kind, d)))
