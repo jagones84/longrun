@@ -811,7 +811,7 @@
           </div>
         </div>
         <div class="card hcard" style="--hc:#34d399">
-          <div class="hcard-hd" title="A goal completes only when its plan is evidence-backed and at least one goal-specific verifier passes. This judge is distinct from per-edit verifier and normal turn_verify. If the goal verdict is missing or negative, Longrun re-runs the goal with the missing evidence until verified or a safety stop/cap."><span class="dot"></span><b>Goal verification</b><span class="hc-sub">outer loop, separate from turn verification</span>
+          <div class="hcard-hd" title="A GOAL is not the todo list: closing every todo is the agent's claim; the harness verifies independently and only then marks the goal done. An unverified result is retried with missing evidence to the configured safety cap. This judge is distinct from per-edit verifier and turn_verify."><span class="dot"></span><b>Goal verification</b><span class="hc-sub">outer loop, separate from turn verification</span>
             <button class="ghost config-save" data-call="saveGoalVerify" disabled title="no changes to save">save goal verification</button></div>
           <div class="hrow">
             <label title="Run verifier.command in the goal's workspace when the plan looks complete (deterministic authority).">acceptance <input id="gvAcc" type="checkbox" checked></label>
