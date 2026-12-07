@@ -1972,6 +1972,40 @@ class JobRegistry:
         return " → ".join(chain)
 
     @staticmethod
+    def _upstream_results(jid, dep_sub_ids, budget=1200):
+        """`[{sub, agent, result}]` for the COMPLETED subjobs a worker waits on.
+
+        Read-only and LOCK-FREE on purpose: `_delegation_msg` runs inside the
+        scheduler's start loop, which may already hold the store lock while it opens a
+        worker. Taking `_LOCK` again there deadlocked the dispatch path — measured:
+        with the lock cc27c2261779 went 15/17 (the lead's run record vanished and the
+        job never closed); without it, 17/17. `_load()` reads a file atomically and an
+        upstream that is not `done` yet is skipped, the same guard a lock would give.
+        """
+        try:
+            d = _load()
+            job = (d.get("jobs") or {}).get(jid) or {}
+            subs = job.get("subjobs") or {}
+            out = []
+            for sub_id in dep_sub_ids:
+                row = subs.get(sub_id) or {}
+                if str(row.get("status") or "") != "done":
+                    continue
+                text = str(row.get("result") or "").strip()
+                if not text:
+                    continue
+                if len(text) > budget:
+                    text = (text[:budget]
+                            + "\n… [result truncated at %d chars — the full text "
+                              "is in subjob %s]" % (budget, sub_id))
+                out.append({"sub": sub_id,
+                            "agent": str(row.get("agent") or "?"),
+                            "result": text})
+            return out
+        except Exception:  # noqa: BLE001 — a brief must never break the run
+            return []
+
+    @staticmethod
     def _delegation_msg(jid, by_label, sub, aim, mine, ancestry=""):
         """The message a worker receives for a delegated subjob (JAG-322/330/331).
 
@@ -1994,6 +2028,15 @@ class JobRegistry:
         dep_note = ""
         if (sub or {}).get("deps"):
             dep_note = "\nWaits for (already completed): %s." % ", ".join(sub["deps"])
+            upstream = JobRegistry._upstream_results(jid, sub.get("deps") or [])
+            if upstream:
+                dep_note += ("\n\n## Input from dependencies\n"
+                             "These results are ALREADY PRODUCED by the agents you "
+                             "waited for — use these values as given facts and do "
+                             "NOT re-run their commands to obtain them again.\n")
+                for item in upstream:
+                    dep_note += ("\n### %s (%s)\n%s\n"
+                                 % (item["sub"], item["agent"], item["result"]))
         # O-2 (orchestration parity): name the reporting line / "why" so a worker
         # sees the chain of command behind its slice, not just the task title.
         why = ""
