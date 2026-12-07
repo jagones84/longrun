@@ -200,6 +200,15 @@ _gitprops = ((REG.tool_spec("git") or {}).get("schema") or {}).get("properties")
 check("the git tool declares the history action enum + the mode/no_commit fields",
       all(v in _gitprops.get("action", {}).get("enum", []) for v in ("cherry_pick", "revert", "reset"))
       and "mode" in _gitprops and "no_commit" in _gitprops)
+# `mode` is ONE property shared by review (reviewer mode) and reset (working-tree mode):
+# each ACTION must narrow it to its OWN enum — a duplicate key once let reset advertise
+# review's values and swallow the reset modes (caught by ruff F601).
+_reset_props = (((REG.tool_spec("git.reset") or {}).get("schema") or {}).get("properties") or {})
+_review_props = (((REG.tool_spec("git.review") or {}).get("schema") or {}).get("properties") or {})
+check("git.reset advertises ONLY soft/mixed/hard",
+      (_reset_props.get("mode") or {}).get("enum") == ["soft", "mixed", "hard"], _reset_props.get("mode"))
+check("git.review advertises ONLY review/ai/orient",
+      (_review_props.get("mode") or {}).get("enum") == ["review", "ai", "orient"], _review_props.get("mode"))
 
 # ============================================================ E. API + UI + CLI wired
 _api = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"), encoding="utf-8").read()

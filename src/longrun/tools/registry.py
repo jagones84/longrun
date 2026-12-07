@@ -355,10 +355,6 @@ LEGACY_SCHEMAS = {
                         "description": "tag_create: the annotation — makes it an ANNOTATED tag"},
             "reason": {"type": "string",
                        "description": "worktree_lock: why the tree is locked (shown by git)"},
-            "mode": {"type": "string", "enum": ["soft", "mixed", "hard"],
-                     "description": "reset: what happens to the working tree — soft keeps it "
-                                    "staged, mixed unstages (default), hard DISCARDS it "
-                                    "(hard needs force:true)"},
             "no_commit": {"type": "boolean", "default": False,
                           "description": "revert: stage the inverse without committing it"},
             "staged": {"type": "boolean", "default": False,
@@ -378,7 +374,8 @@ LEGACY_SCHEMAS = {
                                      "(the UNCOMMITTED working changes — no shas needed)"},
             "mode": {"type": "string", "enum": ["review", "ai", "orient"], "default": "review",
                      "description": "review: deterministic findings (default), 'ai' adds a model "
-                                    "overview, 'orient' returns an ordered reading plan"},
+                                    "overview, 'orient' returns an ordered reading plan; "
+                                    "reset: soft | mixed (default) | hard (see git.reset)"},
             "instructions": {"type": "string",
                              "description": "review (ai/orient): what to focus on (one message)"},
             "messages": {"type": "array", "items": {"type": "string"},
@@ -2270,6 +2267,17 @@ def _build_canonical_schemas():
                     **(props.get("scope") or {}),
                     "enum": ["skill", "project", "global"],
                     "description": "exact proposal scope (singular)",
+                }
+            # 2026-12-07: `mode` means TWO things in `git` — review's reviewer mode and
+            # reset's working-tree mode. ONE `mode` property carries both (a shared key
+            # is a single truth), so each ACTION narrows it to its OWN enum: without
+            # this `git.reset` advertised review's values (reset then read a bad mode).
+            if k == "git" and act == "reset":
+                sub_props["mode"] = {
+                    **(props.get("mode") or {}),
+                    "enum": ["soft", "mixed", "hard"],
+                    "description": "soft keeps the change staged, mixed unstages it "
+                                   "(default), hard DISCARDS the working tree (needs force:true)",
                 }
             action_required = _SUBTOOL_REQUIRED.get(cname, sub_req)
             # 2026-11-16: `web` no longer forces `query`/`url` here — its
