@@ -6084,10 +6084,14 @@ def git_log(qs=None) -> dict:
         # honest count of branches that still carry work NOT in the primary line, so
         # "0" reads as "everything is merged", never as "a branch vanished".
         if is_main:
-            prim = ((out.get("commits") or [{}])[0].get("refs") or [])
-            prim = next((str(r).replace("HEAD -> ", "") for r in prim
-                         if not str(r).startswith("tag: ")), "")
-            out["unmerged"] = repogit.unmerged_branches(target["root"], prim or None)
+            # 2026-12-08 (operator: the panel read "8 unmerged branches" right after a
+            # commit landed on `evo/graph-exclusive-origin`): the base was taken from the
+            # FIRST commit's refs, so whichever branch owned the NEWEST commit became the
+            # comparison point — every other branch, the checked-out trunk included, then
+            # read as "unmerged". The base is the CHECKOUT's own branch, the line the graph
+            # is drawn from, never a ref inferred from a commit that happens to be newest.
+            base = repogit.tip(target["root"])["branch"]
+            out["unmerged"] = repogit.unmerged_branches(target["root"], base or None)
     return out
 
 
