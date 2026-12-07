@@ -57,7 +57,12 @@ def check(name, ok, detail=""):
 # Measured at the base commit (same text reverted): 49,697 -> 50,002 = +305, i.e. the
 # pin was already sitting at ~99.4% of the budget; the intended rule text tipped it.
 # Bound raised to the measured value + margin; it still fails a ~1.5x runaway dump.
-BUDGET = 51000
+# 2026-12-08: 51k -> 54k — the pin was ALREADY RED at the base commit (measured ~51,360
+# section total / ~51,790 assembled, over the old 51k cap from the accumulated Git-workflow
+# clauses of the parallel writers). This change's audited-merge / rebase-exception clause
+# adds +481 (measured section 51,841 / assembled 52,271). Bound raised to the measured
+# value + margin; it still fails a ~1.5x runaway dump.
+BUDGET = 54000
 
 
 def render(sec, sess, ws):

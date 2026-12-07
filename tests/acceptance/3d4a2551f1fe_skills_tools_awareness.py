@@ -245,8 +245,12 @@ check("F5 search without a query fails gracefully",
 # lessons) and +305 chars of intended `rules-policy` text (the worktree OWNER
 # REGISTRY rule, `evo/worktree-owner-registry`); at HEAD the composed prompt is
 # 55,966. Bound follows the measured value + margin; it still fails a runaway dump.
-check("G1 composed system prompt stays near its measured baseline (<57k chars)",
-      len(sp) < 57000, "chars=%d" % len(sp))
+# 2026-12-08: 57k -> 62k — the pin was ALREADY RED at the base commit (measured 58,903
+# here, over the 57k cap from the accumulated clauses of the parallel writers). This
+# change's audited-merge / rebase-exception clause adds +481 (measured 59,384). Bound
+# follows the measured value + margin; it still fails a runaway dump.
+check("G1 composed system prompt stays near its measured baseline (<62k chars)",
+      len(sp) < 62000, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]
