@@ -81,9 +81,15 @@ def trust_profile(name):
                      "refusing to guess." % (name, ", ".join(TRUST_PROFILES)))
 
 
-def _read_capped(fh, cap=MAX_OUTPUT_BYTES):
+def _read_capped(fh, cap=None):
     """Read at most `cap` bytes from a temp file (from offset 0) and decode it,
-    appending a truncation marker when the stream was longer."""
+    appending a truncation marker when the stream was longer.
+
+    `cap` defaults to the LIVE `MAX_OUTPUT_BYTES` (not a def-time copy), so a
+    Prompt-caps save applies to the next sandbox call.
+    """
+    if cap is None:
+        cap = MAX_OUTPUT_BYTES
     fh.seek(0)
     data = fh.read(cap + 1)
     if len(data) > cap:

@@ -34,6 +34,23 @@ DEFAULTS = {"version": "1", "env_files": [".env"],
 _cache = {"ts": None, "cfg": None}
 _env_loaded = False
 
+
+def _invalidate():
+    """Drop every cache DERIVED from the provider config.
+
+    `_cache` is the merged file config; `_LOCAL_CTX` is a local server's live model
+    roster (kept 600 s) and `_REACH` the TCP reachability verdicts (30 s). Clearing
+    all three is what makes a provider saved in Settings ACTIVE on the next read: a
+    new/edited `base_url` or model list is never answered from a stale roster or a
+    stale "unreachable" probe. Every mutator and `reload()` goes through here.
+    """
+    _cache.update(ts=None, cfg=None)
+    with _LOCAL_CTX_LOCK:
+        _LOCAL_CTX.clear()
+        _LOCAL_CTX_TS.clear()
+    with _REACH_LOCK:
+        _REACH.clear()
+
 # JAG-426-fix: the metadata refreshes below run in background threads and do
 # network I/O (`urlopen` -> SSL -> libcrypto). A daemon thread still executing
 # inside libcrypto when the interpreter unloads its shared libraries (`_dl_fini`
@@ -352,7 +369,7 @@ def upsert_provider(spec):
             continue
         cur[k] = [dict(m) for m in v] if k == "models" else v
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "id": pid, "config": LOCAL_CONFIG}
 
 
@@ -370,7 +387,7 @@ def remove_provider(pid):
     elif cur is not None:
         doc["providers"] = [p for p in doc["providers"] if p is not cur]
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "id": pid, "disabled": in_base}
 
 
@@ -398,7 +415,7 @@ def add_model(pid, model_id, context_length=None):
             return {"ok": False, "error": "context_length must be an integer"}
     cur["models"].append(entry)
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "id": pid, "model": mid}
 
 
@@ -422,7 +439,7 @@ def remove_model(pid, model_id):
     if in_base:
         cur["models"].append({"id": mid, "disabled": True})
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "id": pid, "model": mid}
 
 
@@ -435,19 +452,14 @@ def set_default(ref):
     doc = _local_doc()
     doc["default"] = ref
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "default": ref}
 
 
 def reload():
     """Drop caches and re-read providers config + .env (hot reload)."""
     load_env(reload=True)
-    _cache.update(ts=None, cfg=None)
-    # The live roster cache is derived from each provider's `base_url` and retained
-    # for 600 seconds. Clear it here so base URL and port changes take effect now.
-    with _LOCAL_CTX_LOCK:
-        _LOCAL_CTX.clear()
-        _LOCAL_CTX_TS.clear()
+    _invalidate()
     return load(reload=True)
 
 

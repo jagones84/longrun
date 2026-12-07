@@ -298,6 +298,16 @@ def start_config_watch():
                 prev = seen.get(p)
                 seen[p] = mt
                 if prev is not None and mt != prev:
+                    # 2026-12-08: a change made OUTSIDE the API (a hand edit, a
+                    # checkout, another agent) must also be LIVE, not only announced.
+                    # `configfiles.refresh` is the ONE post-write hook (the same one a
+                    # Settings save calls), so the owning module re-reads the file —
+                    # a provider added by hand resolves on the next turn, no restart.
+                    try:
+                        from longrun.core import configfiles
+                        configfiles.refresh(os.path.basename(p))
+                    except Exception:  # noqa: BLE001 — a watcher never breaks the app
+                        pass
                     try:
                         publish("settings.changed", file=os.path.basename(p), by="fs")
                     except Exception:  # noqa: BLE001 — a watcher never breaks the app

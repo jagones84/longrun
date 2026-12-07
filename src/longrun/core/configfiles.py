@@ -158,12 +158,19 @@ def write_file(name, text):
     except OSError as e:
         return {"ok": False, "error": "cannot write %s: %s" % (name, e)}
     return {"ok": True, "name": name, "bytes": len(text.encode("utf-8")),
-            "mtime": int(os.stat(path).st_mtime), "reloaded": _reload(name),
+            "mtime": int(os.stat(path).st_mtime), "reloaded": refresh(name),
             "backup": existed}
 
 
-def _reload(name):
-    """Invalidate the in-memory cache of whichever module owns this file."""
+def refresh(name):
+    """Re-read whichever module owns this config file — the ONE post-write hook.
+
+    A Settings save (`settings._save`), the raw YAML editor above and the config
+    file watcher (`events.start_config_watch`) all call this, so "the file was
+    written" and "the change is LIVE" are the same event: a provider added in
+    Settings resolves on the next turn, a Turn-budgets card applies to the next
+    turn, a hooks/routing/mcp edit is used at once. No restart.
+    """
     done = []
     base = name[:-5] if name.endswith(".yaml") else name[:-4]
 
@@ -175,8 +182,12 @@ def _reload(name):
             done.append("%s: %s" % (label, e))
 
     if base.startswith("tools"):
+        from longrun.model import context_limits
         from longrun.tools import registry
         attempt("tools", lambda: registry.load_config(reload=True))
+        # agent.py / prompt.py / rules.py / term.py / sandbox.py bind a few context
+        # limits at import; re-read them so a caps save is active on the next turn.
+        attempt("limits", context_limits.refresh)
     if base.startswith("routing"):
         from longrun.model import routing
         attempt("routing", lambda: routing.load_config(reload=True))

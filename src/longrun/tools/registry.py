@@ -2902,10 +2902,18 @@ def _diff_overlay(cfg, base_data):
             tools_diff[tname] = d
     if tools_diff:
         out["tools"] = tools_diff
-    for key in ("sandbox", "approvals", "runtime", "verifier", "bestofn",
-                "difficulty", "skills_miner", "reasoning", "evo", "language"):
+    # 2026-12-08: EVERY top-level section is persisted, not a hand-kept whitelist.
+    # The list used to stop at `language`, so a save of `context` (Turn budgets /
+    # Prompt caps) or `answer_cache` was merged in memory and then DROPPED from the
+    # overlay: it looked live until a restart, then the value was gone. A section is
+    # any top-level mapping other than `tools` (which has its own namespace diff).
+    for key, val in (cfg or {}).items():
+        if key == "tools" or not isinstance(val, dict):
+            continue
         e = eff.get(key) or {}
-        d = {k: v for k, v in (cfg.get(key) or {}).items() if e.get(k) != v}
+        if not isinstance(e, dict):
+            e = {}
+        d = {k: v for k, v in val.items() if e.get(k) != v}
         if d:
             out[key] = d
     return out
