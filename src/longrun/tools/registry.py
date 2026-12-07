@@ -1737,19 +1737,15 @@ _SUBTOOL_GUIDANCE = {
     "git.branches": "Every branch of one checkout with its tip and upstream.",
     "git.tags": "Every tag of one checkout (`limit`).",
     "git.worktrees": (
-        "Every linked worktree of one checkout with its OWNERSHIP row: `owner` "
-        "(session/agent/main), `alive` (an in-flight turn or a session touched <15 min; "
-        "`null` = unknown, e.g. a detached agent tree), `orphan` (`true` = a dead owner "
-        "left work nobody will finish — uncommitted files or unmerged commits), `dirty` "
-        "file count, `ahead`/`behind` vs the target and the tip's `age_min`. The owner "
-        "comes from the worktree OWNER REGISTRY (data/worktree_owners.json, written when "
-        "the tree is created and dropped when it is removed) and falls back to the PATH: "
-        "a tree whose path carries no session id is attributed from the registry instead "
-        "of reading as an anonymous agent tree. Read this "
-        "BEFORE touching a worktree you did not create: `alive:true` = hands off (work "
-        "in progress); `orphan:true` = the owner died — open the diff, and ADOPT "
-        "(commit + integrate) only if the change is COMPLETE, else escalate; `alive:null` "
-        "= untracked tree, judge case by case."),
+        "Every linked worktree with its OWNERSHIP row: `owner` (session/agent/main), "
+        "`alive` (in-flight turn or session touched <15 min; `null` = unknown), `orphan` "
+        "(`true` = dead owner left uncommitted files or unmerged commits), `dirty` count, "
+        "`ahead`/`behind` vs the target, tip `age_min`. The owner comes from the OWNER "
+        "REGISTRY (`data/worktree_owners.json`, written on create, dropped on remove) and "
+        "falls back to the PATH. Read BEFORE touching a tree you did not create: "
+        "`alive:true` = hands off; `orphan:true` = owner died, open the diff and ADOPT "
+        "(commit + integrate) only if COMPLETE, else escalate; `alive:null` = untracked, "
+        "judge per case."),
     "git.review": (
         "GitLens' review of a SELECTION (`shas` from `git.log`): deterministic "
         "findings by default; `mode`='ai' adds ONE reviewer overview with focus "

@@ -58,8 +58,13 @@ w = _ag._dispatch_wait()
 check("P2b default wait is a positive int (seconds)", isinstance(w, int) and w > 0, w)
 check("P2c dispatch path references the wait (bounded teammate turn)",
       "_dispatch_wait()" in _SRC and "still running" in _SRC)
+# 2026-12-07: anchor on the DISPATCH timeout text, not the bare "still working" —
+# v1715 added an earlier `⏸ Stopped while still working` comment, so `find("still
+# working")` landed on that comment instead of the dispatch observation. The dispatch
+# observation is the one that must tell the model where to read the teammate reply.
+_p2d = _SRC.find("is still working (over")
 check("P2d timeout observation tells where to read the teammate reply",
-      "sessions.read" in _SRC[_SRC.find("still working"):_SRC.find("still working") + 400])
+      _p2d >= 0 and "sessions.read" in _SRC[_p2d:_p2d + 400])
 
 # ---- P3: job fallback prompt ----------------------------------------------------
 _TC = _api.tool_context()

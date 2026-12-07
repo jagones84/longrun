@@ -138,11 +138,17 @@ check("A2 every user chip exists VERBATIM in the transcript the turn persisted",
 check("A3 no harness message reached the transcript without a chip (nothing hidden)",
       all(t in [str(c.get("text") or "") for c in user_chips] for t in wire_msgs),
       [t[:80] for t in wire_msgs if t not in [str(c.get("text") or "") for c in user_chips]])
-check("A4 the persisted reload record is the SAME text as the chip",
+# 2026-12-07 (sys-prompt-visible, operator: "il system prompt non ti è mai arrivato"):
+# the system-prompt chip is now PERSISTED latest-only, so the reload record is the union
+# of the harness chips AND the system chip — not the harness chips alone. The intent is
+# unchanged (the reload shows exactly what was sent, nothing hidden); the system chip is
+# now part of "what was sent" and round-trips.
+check("A4 the persisted reload record is the SAME text as the chips (harness + system)",
       sorted(str(r.get("text") or "") for r in (sess.get("injects") or [])) ==
-      sorted(str(c.get("text") or "") for c in user_chips),
+      sorted([str(c.get("text") or "") for c in user_chips]
+             + [str(c.get("text") or "") for c in sys_chips]),
       (sorted(str(r.get("text") or "")[:40] for r in (sess.get("injects") or [])),
-       sorted(str(c.get("text") or "")[:40] for c in user_chips)))
+       sorted([str(c.get("text") or "")[:40] for c in user_chips])))
 
 # ---- B. nothing that was not sent is shown under the label ------------------
 check("B1 no session-start banner exists any more",
