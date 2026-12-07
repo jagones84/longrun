@@ -2134,7 +2134,7 @@ def persist_tool_card(sess, tool, ok, args=None, result="", error="",
             "tool": str(tool),
             "ok": bool(ok),
             "args": _card_args(args),
-            "result": _trunc(result or ""),
+            "result": trunc(result or ""),
             "error": str(error or "")[:2000],
             "exit_code": exit_code,
             "backend": backend,
@@ -2161,7 +2161,7 @@ def persist_tool_card(sess, tool, ok, args=None, result="", error="",
         save_session(sess)
         # Round 163 (arXiv:2611.25123): the tool OUTPUT is the payload compaction
         # most often discards, so the log keeps it verbatim (card bodies are
-        # capped by `_trunc` -> `tool_event_max`, the SAME budget and marker the
+        # capped by `trunc` -> `tool_event_max`, the SAME budget and marker the
         # live card uses; the log is the lossless copy).
         append_history_log(sess, "tool", "%s %s\n%s%s"
                            % (tool, args_str,
@@ -2233,8 +2233,15 @@ def drop_inject(sess, text):
 TOOL_EVENT_MAX = ctx_limits.limit("tool_event_max")
 
 
-def _trunc(text, n=None):
-    """Truncate to <= n chars INCLUDING the '… trunc.' suffix (JAG-113)."""
+def trunc(text, n=None):
+    """Truncate to <= n chars INCLUDING the '… trunc.' suffix (JAG-113).
+
+    2026-12-07: renamed from the private `_trunc` — it is the ONE truncator that the
+    live tool card (`tool_event` here) AND the reloaded card (`agent.chat_once`) share,
+    so it is a cross-module contract, not a module internal. A private `_name` imported
+    by another module is exactly what `scripts/count_private_imports.py` flags; making
+    it public states the contract instead of reaching into internals.
+    """
     s = text if isinstance(text, str) else json.dumps(text, ensure_ascii=False)
     n = n or TOOL_EVENT_MAX
     if len(s) <= n:
@@ -2246,8 +2253,8 @@ def _trunc(text, n=None):
 def tool_event(tool, ok, args=None, output="", **extra):
     """Payload for a live tool card (args + truncated output + meta)."""
     args_s = args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False)
-    ev = {"tool": str(tool), "ok": bool(ok), "args": _trunc(args_s),
-          "output": _trunc(output or "")}
+    ev = {"tool": str(tool), "ok": bool(ok), "args": trunc(args_s),
+          "output": trunc(output or "")}
     ev.update(extra)
     return ev
 

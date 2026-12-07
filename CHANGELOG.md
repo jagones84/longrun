@@ -51,6 +51,21 @@ All notable changes to Longrun are documented here. The format follows
   every caller. `v1638` 18/18; `v1504` 24/24.
 
 ### Fixed
+- **The Source Control graph is an ORDERED palette with the trunk always blue on the left, and every
+  open WIP names the agent working it (0bc27291499c).** The operator (2026-12-07): *"di nuovo ha
+  cambiato fisionomia … c'è un ordine nei colori, vedi Trae … il ramo principale deve essere sempre blu
+  e stare a sinistra"*, and for coordinating simultaneous agents: *"i rami aperti in WIP con che agente
+  li sta facendo … info fondamentali"*. The old palette hashed the branch NAME into one of six slots, so
+  neighbours landed on arbitrary, often similar colours; the checked-out trunk could be any hue. Now
+  `_gitLanes` allocates colours in ORDER: the primary branch (the checkout the graph belongs to) is
+  always slot 0 (`--br0`, blue), every other branch takes the next slot in first-appearance order. Each
+  WIP card also names its OWNER (`worktree_wip` now carries owner/session/alive from the worktree owner
+  registry): the session id + working/idle, `agent`, or `main`; the MAIN graph shows EVERY worktree's
+  card anchored to its own branch (so an agent's open branch is never invisible), and a `N unmerged`
+  line (`repogit.unmerged_branches`) turns "a branch vanished" into an honest count. `stores._trunc`
+  became public `stores.trunc` (the cross-module truncator, pinned by v1713) so the guardrail stays at
+  0 private imports. `0bc27291499c` 15/15 (palette EXECUTED: main=0, others 1,2, ordered and stable);
+  graph + SCM + worktree suite green.
 - **A turn the verifier judged INCOMPLETE is no longer cut mid-work (61951365044e).** Measured 2026-12-07,
   session `Git_merger` (331 msgs): the operator — *"a restart occurred and said: ⏸ Stopped while still
   working — the last action (fs.write) ran. Ask me to continue and I will finish the job. but the code

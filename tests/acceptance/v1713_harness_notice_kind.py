@@ -24,7 +24,7 @@ load-bearing), and what this test pins instead is REAL and was kept:
   A  the two mid-turn notices are tagged "observation" (the load-bearing pin)
   B  the exemption is real, and a non-exempt kind IS still bounded (the cap works)
   C  ONE card budget: `tool_event_max` >= the archived body (4000) and the
-     persisted card uses `_trunc`, not a hard-coded slice
+     persisted card uses `trunc`, not a hard-coded slice
   D  the LIVE card body and the PERSISTED one are truncated by the SAME function,
      so the same card reads the same bytes before and after a reload
 
@@ -77,23 +77,26 @@ check("C1 tool_event_max is at least the 4000 the archive returned byte for byte
       int(S.TOOL_EVENT_MAX) >= 4000, S.TOOL_EVENT_MAX)
 _rep = open(os.path.join(REPO, "src", "longrun", "memory", "stores.py"),
             encoding="utf-8").read()
-check("C2 the persisted card caps 'result' with _trunc, not a hard-coded 4000",
-      '"result": _trunc(result or ""),' in _rep
+# 2026-12-07: the cross-module truncator is now PUBLIC (`stores.trunc`, was `_trunc`) —
+# a private `_name` imported by another module is flagged by count_private_imports.py;
+# naming it public states the shared contract. Same function, same bytes.
+check("C2 the persisted card caps 'result' with trunc, not a hard-coded 4000",
+      '"result": trunc(result or ""),' in _rep
       and '"result": str(result or "")[:4000],' not in _rep)
-check("C3 the LIVE tool.result body is bounded by the same _trunc",
-      'd["output"] = _trunc(d["output"])' in SRC)
+check("C3 the LIVE tool.result body is bounded by the same trunc",
+      'd["output"] = trunc(d["output"])' in SRC)
 
 # ---- D: live and persisted truncate the SAME body to the SAME bytes -------
 _body = "x" * (int(S.TOOL_EVENT_MAX) + 5000)
-_archived = S._trunc(_body)
+_archived = S.trunc(_body)
 check("D1 a body over the budget is cut with the marker",
       len(_archived) <= int(S.TOOL_EVENT_MAX) and "chars truncated" in _archived,
       len(_archived))
 check("D2 the LIVE path and the PERSISTED path agree byte for byte",
-      S._trunc(_body) == _archived
-      and len(S._trunc(_body)) == len(_archived))
+      S.trunc(_body) == _archived
+      and len(S.trunc(_body)) == len(_archived))
 check("D3 a body that FITS is untouched (nothing is lossier than before)",
-      S._trunc("short") == "short")
+      S.trunc("short") == "short")
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

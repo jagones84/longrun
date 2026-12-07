@@ -6038,7 +6038,18 @@ def git_log(qs=None) -> dict:
         out["workchanges"] = repogit.workchanges(target["root"])
         # One WIP node per WORKTREE (GitLens' Multi-WIP), clean trees included — the
         # graph shows the working-tree node of every branch, not only the dirty ones.
+        # 2026-12-07 (coordination): each WIP row now also names its OWNER + `alive`
+        # (from the worktree owner registry), so the graph says which agent is working
+        # on which open branch — the info simultaneous agents need to avoid colliding.
         out["worktree_wip"] = repogit.worktree_wip(target["root"])
+        # 2026-12-07 (operator: *"i rami non mergiati … che fine hanno fatto?"*): the
+        # honest count of branches that still carry work NOT in the primary line, so
+        # "0" reads as "everything is merged", never as "a branch vanished".
+        if is_main:
+            prim = ((out.get("commits") or [{}])[0].get("refs") or [])
+            prim = next((str(r).replace("HEAD -> ", "") for r in prim
+                         if not str(r).startswith("tag: ")), "")
+            out["unmerged"] = repogit.unmerged_branches(target["root"], prim or None)
     return out
 
 

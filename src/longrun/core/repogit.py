@@ -436,7 +436,7 @@ def worktrees_report(repo, target=None, alive_sids=None):
     return {"ok": True, "target": tg, "worktrees": rows}
 
 
-def worktree_wip(repo):
+def worktree_wip(repo, alive_sids=None):
     """Every worktree of `repo` with its uncommitted-file count (`0` = clean).
 
     GitLens' Commit Graph draws a "Working Changes" (WIP) node for EACH worktree, so
@@ -445,7 +445,28 @@ def worktree_wip(repo):
     che invece c'è in GitLens"*) saw exactly that: one card per worktree. `head` is
     the 7-char tip the graph anchors the node to; `main` marks the primary checkout;
     `dirty` says whether `files > 0`.
+
+    2026-12-07 (operator: coordination across simultaneous agents — *"i rami aperti
+    in WIP con che agente li sta facendo … info fondamentali per la coordinazione"*):
+    each row now also names WHO owns the tree — `owner` (session/agent/main), the
+    `session` id, and `alive` (a session whose turn is in flight, else a session file
+    touched in the last `_WT_ALIVE_TTL`). It is the SAME ownership the agent tool
+    `git.worktrees` reports (`_owner_of`/`owners_load`), so the graph and the tool
+    never disagree. `alive_sids` lets a caller that can see the runtime pass the live
+    set; `None` degrades to the session-file mtime so the answer works with the
+    service down.
     """
+    import time
+    from longrun.util.paths import SESSIONS_DIR
+    owners = owners_load()
+    if alive_sids is None:
+        try:
+            from longrun.core import events
+            alive_sids = events.active_sessions()
+        except Exception:  # noqa: BLE001 — a liveness probe never breaks the WIP list
+            alive_sids = set()
+    alive_sids = {str(s) for s in (alive_sids or set())}
+    now = time.time()
     out = []
     for i, w in enumerate(worktrees(repo)):
         path = w.get("path") or ""
@@ -453,9 +474,19 @@ def worktree_wip(repo):
             continue
         r = _run(path, ["status", "--porcelain=v1", "--untracked-files=all"])
         n = len([ln for ln in (r.get("out") or "").splitlines() if ln.strip()]) if r["ok"] else 0
+        own = _owner_of(path, owners)
+        alive = None
+        if own["kind"] == "session" and own["session"]:
+            sid = own["session"]
+            alive = sid in alive_sids
+            if not alive:
+                sf = os.path.join(SESSIONS_DIR, sid + ".json")
+                alive = bool(os.path.exists(sf)
+                             and (now - os.path.getmtime(sf)) < _WT_ALIVE_TTL)
         out.append({"path": path, "branch": w.get("branch") or "",
                     "head": str(w.get("head") or "")[:7],
-                    "files": n, "dirty": n > 0, "main": i == 0})
+                    "files": n, "dirty": n > 0, "main": i == 0,
+                    "owner": own["kind"], "session": own["session"], "alive": alive})
     return out
 
 
@@ -466,6 +497,24 @@ def workchanges(repo):
     `worktree_wip`, which also lists clean trees. `main` marks the primary checkout.
     """
     return [w for w in worktree_wip(repo) if w.get("dirty")]
+
+
+def unmerged_branches(repo, primary=None):
+    """Local branches whose tip is NOT reachable from `primary` (the checkout's branch).
+
+    2026-12-07 (operator: *"vedevo rami non mergiati prima che ora non appaiono più nel
+    grafico, che fine hanno fatto?"*): after a fast-forward integration the branches
+    ARE merged, so there is legitimately nothing to show — but the graph gave no way to
+    TELL that apart from "a branch was lost". This is the honest answer: the branches
+    that still carry work not in the primary line. `base` is what was compared against,
+    so the panel can say "N unmerged vs <branch>" instead of staying silent.
+    """
+    base = str(primary or "").strip()
+    if not base:
+        base = _head(repo)[0] or "HEAD"
+    r = _run(repo, ["branch", "--no-merged", base, "--format=%(refname:short)"])
+    names = [ln.strip() for ln in (r.get("out") or "").splitlines() if ln.strip()] if r["ok"] else []
+    return {"ok": r["ok"], "base": base, "branches": names}
 
 
 # ------------------------------------------------------ comparing two checkouts

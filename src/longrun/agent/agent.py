@@ -44,7 +44,7 @@ from longrun.model import rllm as _rllm
 from longrun.util.steering import is_aborted, drain_steer, has_steer
 from longrun.util.fswrite import write_json
 from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
-                     _trunc, chat_workspace, store_path, tool_event,
+                     trunc, chat_workspace, store_path, tool_event,
                      append_message, drop_inject, load_plan, load_tasks,
                      persist_inject, persist_tool_card, save_plan, save_session,
                      save_tasks, append_report_audit)
@@ -7079,16 +7079,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 if _nid:
                     d["node"] = _nid
         # 2026-12-07: the LIVE card body is bounded by the SAME truncator the
-        # RELOADED card uses (`stores._trunc` -> `tool_event_max`) — JAG-113's own
+        # RELOADED card uses (`stores.trunc` -> `tool_event_max`) — JAG-113's own
         # promise ("the live tool card must show input + output ... like the
         # persisted one rebuilt on reload"). Every emitter funnels here, so a card
         # reads the SAME bytes live and after a reload, marker included. The full
         # text still reaches the model (the observation) and the history log.
         if kind == "tool.result":
             if d.get("output") is not None:
-                d["output"] = _trunc(d["output"])
+                d["output"] = trunc(d["output"])
             if d.get("stdout") is not None:
-                d["stdout"] = _trunc(d["stdout"])
+                d["stdout"] = trunc(d["stdout"])
         return _live_on_event(kind, **d)
 
     def _after():

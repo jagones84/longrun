@@ -2204,7 +2204,34 @@ function _gitLanes(commits, maxLanes) {
     for (let s = 0; s < _GIT_COLORS; s++) if (!t[s]) return s;
     return 0;
   };
-  const birthHue = b => (b ? (_gitHue(b) % _GIT_COLORS) : freeHue());
+  // 2026-12-07 (operator: *"di nuovo ha cambiato fisionomia … c'è un ordine nei
+  // colori, vedi Trae … il ramo principale deve essere sempre blu e stare a
+  // sinistra"*): the hue is no longer a NAME HASH (`_gitHue`, an arbitrary
+  // scramble that made neighbouring branches land on similar or identical slots).
+  // It is an ORDERED allocator: the PRIMARY branch — the checkout this graph
+  // belongs to (`arguments[2]`, so the pinned `(commits, maxLanes)` signature is
+  // preserved for callers/tests) — is ALWAYS slot 0, which is `--br0` (blue); every
+  // other branch takes the next slot in the order it FIRST appears (top→bottom), so
+  // the palette is deterministic and reads like Trae's (blue trunk, then green/
+  // orange/purple…), never a lottery. Slot 0 is reserved for the primary, so an
+  // anonymous merge lane never steals the trunk's blue.
+  const prim = String((arguments.length > 2 ? arguments[2] : "") || "").replace(/^HEAD -> /, "");
+  const order = {};
+  let slotNext = 0;
+  const hueFor = b => {
+    const nm = _gitRefName(b);
+    if (!nm) return null;
+    if (order[nm] != null) return order[nm];
+    if (prim && nm === prim) return (order[nm] = 0);
+    const span = prim ? (_GIT_COLORS - 1) : _GIT_COLORS;   // reserve slot 0 for the trunk
+    const base = prim ? 1 : 0;
+    return (order[nm] = base + (slotNext++ % span));
+  };
+  const birthHue = b => {
+    if (!b) return freeHue();
+    const h = hueFor(b);
+    return h == null ? freeHue() : h;
+  };
   let seen = 0;
   commits.forEach(c => {
     const k = sk(c.sha) || sk(c.short);
@@ -2621,6 +2648,21 @@ function _gitGraphWcRow(wc, tip, width) {
   // outside it on the left. The branch chip and the changed-file count ride inside
   // the box; a CLEAN worktree still shows its node as "no changes".
   const sub = clean ? "no changes" : (n + " changed");
+  // 2026-12-07 (coordination): WHO owns this open branch. A session worktree names its
+  // agent (a live dot when a turn is in flight, muted when idle); an agent/registry-less
+  // tree says `agent`; the operator's own checkout says `main`. This is the "which agent
+  // is on which branch" the operator asked to see, per WIP node.
+  let who = "";
+  if (wc.owner === "session" && wc.session) {
+    const st = wc.alive === true ? "working" : (wc.alive === false ? "idle" : "unknown");
+    who = '<span class="gitwc-owner" title="' + _attr("owner: session " + wc.session + " (" + st + ")") + '">'
+      + '<span class="gitwc-dot' + (wc.alive === true ? " live" : "") + '" aria-hidden="true"></span>'
+      + esc(String(wc.session).slice(0, 8)) + " · " + st + "</span>";
+  } else if (wc.owner === "agent") {
+    who = '<span class="gitwc-owner" title="a linked agent worktree (no session in the owner registry)">agent</span>';
+  } else if (wc.main) {
+    who = '<span class="gitwc-owner gitwc-owner-main" title="the primary operator checkout">main</span>';
+  }
   return '<div class="gitgrow gitwc' + (clean ? " gitwc-clean" : "") + '" data-git-wc="' + _attr(wc.path || "") + '"'
     + ' role="button" tabindex="0"'
     + ' aria-label="' + _attr("working changes (WIP) in " + label + " — " + sub + " — show the Changes") + '"'
@@ -2630,7 +2672,7 @@ function _gitGraphWcRow(wc, tip, width) {
     + '<span class="gitgsub gitwc-label">WIP</span>'
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
     + _attr(label) + '">' + esc(label) + "</span></span>"
-    + '<span class="gitgmeta">' + sub + "</span>"
+    + '<span class="gitgmeta">' + sub + "</span>" + who
     + "</span></div>";
 }
 function _gitGraphHtml(g) {
@@ -2638,7 +2680,10 @@ function _gitGraphHtml(g) {
   const commits = ((g.log || GIT_STATE.log || {}).commits) || [];
   const repo = g.path || _gitRepo();
   if (!commits.length) return '<div class="remaining">no commits yet</div>';
-  const lanes = _gitLanes(commits, 6);
+  // The checkout this graph belongs to: its branch is the ORDERED palette's slot 0
+  // (always blue) — `g.st.branch` is the current branch the worktree row reports.
+  const primary = String((g.st && g.st.branch) || "").replace(/^HEAD -> /, "");
+  const lanes = _gitLanes(commits, 6, primary);
   // The Working Changes rows anchor to their worktree's TIP commit (7-char sha, the
   // same key the lanes use): each is drawn right before that commit's row, so it
   // rides the tip's column like GitLens' dotted node. A dirty worktree whose tip is
@@ -2661,7 +2706,15 @@ function _gitGraphHtml(g) {
   const ownWc = allWc.filter(wc => {
     const p = String(wc.path || "");
     if (!p) return true;
-    return isMainGraph ? !!wc.main : p === repo;
+    // 2026-12-07 (operator: coordination — *"i rami aperti in WIP con che agente li
+    // sta facendo … info fondamentali"*): the MAIN graph is GitLens' "All" view, so it
+    // shows EVERY worktree's WIP node, each anchored to its OWN branch tip (below) —
+    // that is exactly the "what is open, on which branch, who is on it" map. A
+    // WORKTREE graph is ONE branch's history, so it keeps only its own card (the other
+    // trees' tips are outside its window and would otherwise stack at the top). Before
+    // this, the main graph showed only the main checkout's WIP, so every agent's open
+    // branch was invisible — the operator asked why sys-prompt-visible had no WIP.
+    return isMainGraph ? true : p === repo;
   });
   const presentHeads = {};
   commits.forEach(c => { presentHeads[String(c.short || c.sha || "").slice(0, 7)] = 1; });
@@ -2706,7 +2759,20 @@ function _gitGraphHtml(g) {
     + "ctrl-click one by one, shift-click for a range, then Review</span>"
     + '<span class="hint-touch">tap a commit to review it — tap several for a range</span>'
     + "</span></div>";
-  let html = bar + '<div class="git-graph">';
+  // 2026-12-07 (operator: *"vedevo rami non mergiati … che fine hanno fatto?"*): the
+  // honest answer to "where are the unmerged branches" — a count against the primary,
+  // named in the tooltip. `0` (or no line) means everything in the window is merged into
+  // the trunk, which is what a fast-forward integration leaves; it never silently hides
+  // a branch that still carries work.
+  const un = (g.log || GIT_STATE.log || {}).unmerged;
+  const unNames = (un && un.branches) || [];
+  const unLine = unNames.length
+    ? '<div class="git-unmerged" title="' + _attr("branches not reachable from " + (un.base || "HEAD")
+        + ": " + unNames.join(", ")) + '">⬦ ' + unNames.length + " unmerged branch"
+      + (unNames.length > 1 ? "es" : "") + ' <span class="git-unmerged-names">'
+      + esc(unNames.slice(0, 4).join(" · ")) + "</span></div>"
+    : "";
+  let html = bar + unLine + '<div class="git-graph">';
   // WIP cards whose tip is outside this window: render them at the TOP on the first
   // row's column, so every dirty worktree is represented (never an invisible WIP).
   if (wcLeft.length && lanes.rows.length) {

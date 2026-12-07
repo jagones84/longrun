@@ -120,7 +120,11 @@ check("repogit: `workchanges()` counts ONLY dirty worktrees, anchored to the tip
 check("api: the log carries `worktree_wip` — one WIP node per worktree (clean included)",
       'out["worktree_wip"] = repogit.worktree_wip(target["root"])' in _api)
 check("repogit: `worktree_wip` lists every worktree; `workchanges` is the dirty-only view",
-      "def worktree_wip(repo):" in open(
+      # 2026-12-07 (coordination): `worktree_wip(repo, alive_sids=None)` now also carries
+      # each tree's OWNER + `alive` (the worktree owner registry), so the graph can name
+      # which agent is on which open branch. The `(repo` prefix keeps this pin honest
+      # without freezing the optional second argument.
+      "def worktree_wip(repo" in open(
           os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
           encoding="utf-8").read()
       and 'return [w for w in worktree_wip(repo) if w.get("dirty")]' in open(

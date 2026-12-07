@@ -3140,6 +3140,25 @@
   .gitsc .git-graph > .gitgrow.gitwc.gitwc-clean .gitwcbox { border-color: var(--line-2);
     background: transparent; }
   .gitsc .git-graph > .gitgrow.gitwc.gitwc-clean .gwc { stroke: var(--muted); }
+  /* 2026-12-07 (coordination): each WIP card names its OWNER — the agent/session
+     working the open branch. A live dot (a turn in flight) vs a muted one (idle),
+     the session id, and a short state. This is the "who is on which branch" map
+     simultaneous agents need; the operator's own checkout reads `main`. */
+  .gitsc .gitwc-owner { display: inline-flex; align-items: center; gap: 5px;
+    font-size: 10px; color: var(--muted); white-space: nowrap;
+    padding: 0 5px; border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--line-2) 80%, transparent); }
+  .gitsc .gitwc-owner-main { color: var(--txt-2, var(--txt)); }
+  .gitsc .gitwc-dot { width: 6px; height: 6px; border-radius: 50%;
+    background: var(--muted); flex: 0 0 auto; }
+  .gitsc .gitwc-dot.live { background: var(--ok); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 30%, transparent); }
+  /* The honest "N unmerged" line: when a fast-forward leaves nothing unmerged the
+     line is absent; when branches still carry work it names them, so "0 lanes" reads
+     as "all merged", never as a lost branch. */
+  .gitsc .git-unmerged { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px;
+    padding: 0 8px; font-size: 11px; color: var(--warn, var(--txt-2, var(--txt))); }
+  .gitsc .git-unmerged-names { color: var(--muted); overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
   /* 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
      lighter), its message is indented, and the checkout's own commit carries a grey
