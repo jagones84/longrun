@@ -2128,7 +2128,7 @@ def persist_tool_card(sess, tool, ok, args=None, result="", error="",
             "tool": str(tool),
             "ok": bool(ok),
             "args": _card_args(args),
-            "result": str(result or "")[:4000],
+            "result": _trunc(result or ""),
             "error": str(error or "")[:2000],
             "exit_code": exit_code,
             "backend": backend,
@@ -2155,7 +2155,8 @@ def persist_tool_card(sess, tool, ok, args=None, result="", error="",
         save_session(sess)
         # Round 163 (arXiv:2611.25123): the tool OUTPUT is the payload compaction
         # most often discards, so the log keeps it verbatim (card bodies are
-        # capped at 4000 chars; the log is the lossless copy).
+        # capped by `_trunc` -> `tool_event_max`, the SAME budget and marker the
+        # live card uses; the log is the lossless copy).
         append_history_log(sess, "tool", "%s %s\n%s%s"
                            % (tool, args_str,
                               str(result or ""),
