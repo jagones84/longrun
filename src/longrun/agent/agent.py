@@ -7268,18 +7268,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # trigger, leave a DURABLE reason in the transcript (a plain
             # observation note) so a later stop cannot hide the overflow.
             if _used() > _limit and getattr(_rllm, "COMPACT_OVERFLOW_NOTE"):
-                # 2026-12-07: a HARNESS NOTICE is NOT a tool observation. Tagging it
-                # "observation" inherited `inject_repeat_decision`'s exemption
-                # (agent.py:726) — the cap exists for a tool PAYLOAD the model must
-                # see, but this note can repeat byte-identically every round while
-                # the overflow persists, so the exemption re-injected it each round.
-                # "context-note" is not exempt: the identical repeat is suppressed.
                 _inject("[harness] context_overflow_after_compaction: this turn "
                         "exceeded the model window even after trimming %d older "
                         "step(s); the recent working set (last %d entries) could "
                         "not be dropped, so the model is answering from a clipped "
                         "context. The full transcript is on disk and the task "
-                        "list is unaffected." % (_dropped, _keep), "context-note")
+                        "list is unaffected." % (_dropped, _keep), "observation")
             return _dropped
         except Exception:  # noqa: BLE001 — trimming must never break a turn
             return 0
@@ -7458,13 +7452,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # oldest context between rounds and SAY SO, so the operator sees why.
             _tr = _trim_midturn()
             if _tr:
-                # 2026-12-07: a HARNESS NOTICE, not a tool observation — "context-note"
-                # so `inject_repeat_decision` bounds a byte-identical repeat (the
-                # "observation" tag was exempt and re-injected it every round).
                 _inject("The harness trimmed %d older step(s) from this turn's context "
                         "to stay inside the model window. Continue from your current "
                         "step; the persistent task list is unaffected." % _tr,
-                        "context-note")
+                        "observation")
             on_event("plan.continuing", session=sess["id"], round=_kg_rounds,
                      open=len(_open), total=len(_nodes), difficulty=_diff_level)
             if _dec.get("reason") == "pivot_sync":
