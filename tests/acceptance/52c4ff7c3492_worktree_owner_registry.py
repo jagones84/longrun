@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1713 — a worktree's OWNER is DATA recorded at creation, not a guess from its path.
+"""52c4ff7c3492 — a worktree's OWNER is DATA recorded at creation, not a guess from its path.
 
 Measured 2026-12-07 (operator: *"quindi non hai un tool specifico per git per capire
 chi sta lavorando su quale worktree?"*): `git.worktrees` answered `owner:"agent",
@@ -23,7 +23,7 @@ Contract pinned here:
     knows the ownership comes from data and not only from the path.
 
 Deterministic and offline: throwaway git repos under a temp dir, no server, no model.
-Run: python3 tests/acceptance/v1713_worktree_owner_registry.py
+Run: python3 tests/acceptance/52c4ff7c3492_worktree_owner_registry.py
 """
 import json
 import os
