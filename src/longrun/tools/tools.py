@@ -6433,15 +6433,21 @@ def observation(res, max_chars=1600):
     if res.get("observation"):
         bits.append(_truncate(str(res["observation"]).strip(), max_chars))
         has_body = True
-    if not has_body:
-        extras = {k: v for k, v in res.items()
-                  if k not in _OBS_NOISE and k not in _OBS_ECHO
-                  and k not in ("path", "content", "stdout", "stderr", "warning", "hint")}
-        if extras:
-            bits.append("result: " + _truncate(
-                json.dumps(extras, ensure_ascii=False, default=str), max_chars))
-        else:
-            # A success with no payload must SAY SO. Before this line the only
-            # thing left was the request echo, which reads as a result.
-            bits.append(_OBS_NOTHING)
+    # 2026-12-07 (operator: "non puoi vedere lo stato dei checkboxes con i tool built
+    # in? se e' cosi' fixa subito"): the structured payload was attached ONLY when the
+    # result had no stdout. `webui.inspect` answers `{section, settings: {...}, stdout:
+    # "inspected …"}`, so `has_body` was already True and the ENTIRE payload was
+    # DROPPED — the tool announced it had inspected the section and showed nothing.
+    # A tool whose answer IS a struct must render it whether or not it also carries a
+    # human-readable line.
+    extras = {k: v for k, v in res.items()
+              if k not in _OBS_NOISE and k not in _OBS_ECHO
+              and k not in ("path", "content", "stdout", "stderr", "warning", "hint")}
+    if extras:
+        bits.append("result: " + _truncate(
+            json.dumps(extras, ensure_ascii=False, default=str), max_chars))
+    elif not has_body:
+        # A success with no payload must SAY SO. Before this line the only
+        # thing left was the request echo, which reads as a result.
+        bits.append(_OBS_NOTHING)
     return "\n".join(bits)
