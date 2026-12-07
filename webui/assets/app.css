@@ -2898,6 +2898,28 @@
   @media (prefers-reduced-motion: reduce) { .gitsc .gitbusyring { animation: none; } }
   /* The comparison itself: its two tips, then one row per differing file. */
   .gitsc .gitcmp-arrow { color: var(--acc); font-size: 11px; }
+  /* The MULTI-ref comparison (GitLens' Search & Compare, N-up): the refs vs the base,
+     then every pair with its files, then the reviewer's reading + its instructions. */
+  .gitsc .gitcmp-multi { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .gitsc .gitcmp-multi-n { font-weight: 600; font-size: 11px; color: var(--txt); }
+  .gitsc .gitcmp-base { font-family: var(--mono); font-size: 10.5px; color: var(--dim);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gitsc .gitcmp-refs { display: flex; flex-direction: column; gap: 1px; }
+  .gitsc .gitcmp-ref { display: flex; align-items: center; gap: 6px; padding: 2px 6px;
+    border-radius: 6px; background: var(--hover); min-width: 0; }
+  .gitsc .gitcmp-ref-n { font-size: 11px; color: var(--txt); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .gitsc .gitcmp-ref-s { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .gitsc .gitcmp-ref-ab { font-family: var(--mono); font-size: 10.5px; color: var(--acc);
+    white-space: nowrap; }
+  .gitsc .gitcmp-pair { display: flex; flex-direction: column; gap: 2px; min-width: 0;
+    border: 1px solid var(--line-2); border-radius: 7px; padding: 3px 4px; }
+  .gitsc .gitcmp-pair-h { font-family: var(--mono); font-size: 10.5px; color: var(--dim);
+    padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gitsc .gitcmp-run { display: flex; align-items: flex-end; gap: 6px; min-width: 0; }
+  .gitsc .gitcmp-instr { flex: 1 1 auto; min-width: 0; min-height: 40px; font-size: 11px;
+    resize: vertical; background: var(--bg); color: var(--txt); border: 1px solid var(--line);
+    border-radius: 7px; padding: 4px 6px; font-family: inherit; }
   /* 2026-12-06 — GitLens' "Reviewing Comparison" as a MODE of the panel: header
      (base..tip, progress, findings), reading controls, a checklist grouped by
      commit, viewed/excluded marks, the findings pane and the instructions row. */

@@ -3380,6 +3380,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_sync(body))
         if path == "/api/git/review":  # Source Control: LLM review of a selection (Review Diff)
             return _r(handler, 200, git_review_ai(body))
+        if path == "/api/git/compare":  # Source Control: reviewer analysis over a comparison
+            return _r(handler, 200, git_compare_ai(body))
         if path == "/api/costs/refresh":  # JAG-355/JAG-527: cloud cache + official provider table
             from longrun.model import costs
             return _r(handler, 200, costs.refresh_prices())
@@ -5983,6 +5985,16 @@ def git_compare(qs=None) -> dict:
     """
     from longrun.core import repogit
     q = qs or {}
+    # 2026-12-08 (operator: *"una specie di compare multirami? … tra i tre rami e
+    # l'ultimo corrente"*): `refs` (comma list) compares a SET of refs of ONE
+    # repository — each vs the checkout's own line plus every pair — the multi-branch
+    # view. Without `refs` the two-side compare (`a`/`b`, `aref`/`bref`) is unchanged.
+    refs = [s.strip() for s in (q.get("refs") or "").split(",") if s.strip()]
+    if refs:
+        target = _git_target(q.get("session"), q.get("repo") or q.get("a"))
+        if not target.get("is_repo"):
+            return {"ok": False, "error": target.get("error") or "not a repository"}
+        return repogit.compare_refs(target["root"], refs, base=q.get("base") or None)
     ta = _git_target(q.get("session"), q.get("a"))
     tb = _git_target(q.get("session"), q.get("b"))
     if not ta.get("is_repo"):
@@ -5991,6 +6003,39 @@ def git_compare(qs=None) -> dict:
         return {"ok": False, "error": tb.get("error") or "second checkout is not a repository"}
     return repogit.compare(ta["root"], tb["root"],
                            ref_a=q.get("aref"), ref_b=q.get("bref"))
+
+
+def git_compare_ai(body) -> dict:
+    """POST /api/git/compare {session, repo|a|b, refs?, aref?, bref?, instructions?, model?}.
+
+    The operator's MESSAGE over a comparison (GitLens' instructions box on Compare):
+    the deterministic comparison runs first — `refs` (2+) for the multi-branch set, or
+    `aref`/`bref` for two branches/checkouts — then ONE `reviewer` call reads it with
+    the operator's messages applied and answers an overview plus findings. `repo`/`a`
+    pass the SAME fence every panel read uses; a model miss is DATA (`ai_error`), never
+    a 500 — the comparison itself still answers.
+    """
+    from longrun.core import repogit
+    b = body or {}
+    instr = b.get("messages") if b.get("messages") is not None else b.get("instructions")
+    raw = b.get("refs")
+    refs = raw if isinstance(raw, list) else str(raw or "").split(",")
+    refs = [str(r).strip() for r in refs if str(r).strip()]
+    if refs:
+        target = _git_target(b.get("session"), b.get("repo") or b.get("a"))
+        if not target.get("is_repo"):
+            return {"ok": False, "error": target.get("error") or "not a repository"}
+        return repogit.compare_ai(target["root"], refs=refs, instructions=instr,
+                                  model=b.get("model"))
+    ta = _git_target(b.get("session"), b.get("a") or b.get("repo"))
+    if not ta.get("is_repo"):
+        return {"ok": False, "error": ta.get("error") or "not a repository"}
+    tb = _git_target(b.get("session"), b.get("b")) if b.get("b") else ta
+    if not tb.get("is_repo"):
+        return {"ok": False, "error": tb.get("error") or "not a repository"}
+    return repogit.compare_ai(ta["root"], repo_b=tb["root"],
+                              ref_a=b.get("aref") or None, ref_b=b.get("bref") or None,
+                              instructions=instr, model=b.get("model"))
 
 
 def git_review(qs=None) -> dict:

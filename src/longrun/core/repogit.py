@@ -701,6 +701,59 @@ def _compare_side(repo, ref):
     return t if t["sha"] else None
 
 
+def _diff_files(repo, sha_a, sha_b, limit=MAX_COMPARE_FILES):
+    """The files that differ between two commits — `(files, truncated)`.
+
+    ONE reader for every comparison Longrun draws (two checkouts, two refs, N refs
+    pairwise): numstat for the counts, name-status for the letter, both
+    `--no-renames` so a moved file reads as its real add/del rather than a rename
+    pair. `(None, False)` when git cannot answer — the caller turns that into a
+    reason, never an exception.
+    """
+    counts = _run(repo, ["-c", "core.quotepath=false", "diff", "--numstat",
+                         "--no-renames", sha_a, sha_b])
+    if not counts.get("ok"):
+        return None, False
+    status = _run(repo, ["-c", "core.quotepath=false", "diff", "--name-status",
+                         "--no-renames", sha_a, sha_b])
+    letters = {}
+    if status.get("ok"):
+        for line in status["out"].splitlines():
+            bits = line.split("\t")
+            if len(bits) >= 2:
+                letters[bits[-1]] = (bits[0] or "M")[:1]
+    files, truncated = [], False
+    for line in counts["out"].splitlines():
+        bits = line.split("\t")
+        if len(bits) < 3:
+            continue
+        add, dele, path = bits[0], bits[1], bits[2]
+        files.append({"path": path, "status": letters.get(path, "M"),
+                      "add": _int(add, 0), "del": _int(dele, 0),
+                      "binary": add == "-" or dele == "-"})
+        if len(files) >= limit:
+            truncated = True
+            break
+    return files, truncated
+
+
+def _ahead_behind(repo, base, ref):
+    """`(ahead, behind)` of `ref` relative to `base`, or `(None, None)`.
+
+    `git rev-list --left-right --count base...ref` prints "<left>\\t<right>": left
+    is the commits reachable from `base` only, right the ones from `ref` only. So
+    `ref` is AHEAD of `base` by right and BEHIND it by left. `None` is the honest
+    "undeterminable" (git could not answer), never a guess at zero.
+    """
+    r = _run(repo, ["rev-list", "--left-right", "--count", base + "..." + ref])
+    if not r.get("ok"):
+        return None, None
+    bits = (r["out"] or "").split()
+    if len(bits) < 2:
+        return None, None
+    return _int(bits[1], 0), _int(bits[0], 0)
+
+
 def compare(repo_a, repo_b, ref_a=None, ref_b=None, limit=MAX_COMPARE_FILES):
     """Two CHECKOUTS — or two BRANCHES of one repository — diffed tip to tip.
 
@@ -739,32 +792,73 @@ def compare(repo_a, repo_b, ref_a=None, ref_b=None, limit=MAX_COMPARE_FILES):
            "files": [], "truncated": False}
     if ta["sha"] == tb["sha"]:
         return out
-    counts = _run(a, ["-c", "core.quotepath=false", "diff", "--numstat",
-                      "--no-renames", ta["sha"], tb["sha"]])
-    if not counts["ok"]:
-        return {"ok": False, "error": counts["err"] or "git diff failed"}
-    status = _run(a, ["-c", "core.quotepath=false", "diff", "--name-status",
-                      "--no-renames", ta["sha"], tb["sha"]])
-    letters = {}
-    if status["ok"]:
-        for line in status["out"].splitlines():
-            bits = line.split("\t")
-            if len(bits) >= 2:
-                letters[bits[-1]] = (bits[0] or "M")[:1]
-    files = []
-    for line in counts["out"].splitlines():
-        bits = line.split("\t")
-        if len(bits) < 3:
-            continue
-        add, dele, path = bits[0], bits[1], bits[2]
-        files.append({"path": path, "status": letters.get(path, "M"),
-                      "add": _int(add, 0), "del": _int(dele, 0),
-                      "binary": add == "-" or dele == "-"})
-        if len(files) >= limit:
-            out["truncated"] = True
-            break
+    files, truncated = _diff_files(a, ta["sha"], tb["sha"], limit)
+    if files is None:
+        return {"ok": False, "error": "git diff failed"}
     out["files"] = files
+    out["truncated"] = truncated
     return out
+
+
+def compare_refs(repo, refs, base=None, limit=MAX_COMPARE_FILES):
+    """Compare MORE THAN TWO refs of ONE repository (GitLens' Search & Compare, N-up).
+
+    GitLens compares two references at a time ("Select for Compare" → "Compare with
+    Selected"); the operator asked for the whole SET at once — the open branches and
+    the checkout's own line, so "who is ahead of whom, and which files differ" is ONE
+    answer instead of N(N-1)/2 separate clicks. This answers BOTH shapes:
+      · `refs` — each ref, with `ahead`/`behind` vs `base` (default: the checkout's own
+        branch, the line the graph draws — the SAME rule `unmerged_branches` uses, so
+        the two can never disagree);
+      · `pairs` — EVERY unordered pair, `ahead`/`behind` and the differing files, so a
+        two-to-two reading is still available.
+    A ref git cannot resolve lands in `unknown`, never dropped silently. Two refs on
+    the same commit answer an empty file list (`same: true`) — they ARE equal.
+    """
+    real = os.path.realpath(str(repo or ""))
+    if not real or not os.path.isdir(real) or not toplevel(real):
+        return {"ok": False, "error": "not a git repository"}
+    seen, names = set(), []
+    for r in (refs or []):
+        n = str(r or "").strip()
+        if n and n not in seen:
+            seen.add(n)
+            names.append(n)
+    if len(names) < 2:
+        return {"ok": False, "error": "pick at least two refs to compare"}
+    b = str(base or "").strip() or str((tip(real) or {}).get("branch") or "")
+    base_sha = _rev(real, b) if b else None
+    sides, unknown = [], []
+    for n in names:
+        sha = _rev(real, n)
+        if not sha:
+            unknown.append(n)
+            continue
+        ahead = behind = None
+        if base_sha:
+            ahead, behind = _ahead_behind(real, base_sha, sha)
+        sides.append({"ref": n, "sha": sha, "short": sha[:7],
+                      "ahead": ahead, "behind": behind})
+    if len(sides) < 2:
+        return {"ok": False, "base": b, "unknown": unknown,
+                "error": "fewer than two refs could be resolved"}
+    pairs = []
+    for i in range(len(sides)):
+        for j in range(i + 1, len(sides)):
+            x, y = sides[i], sides[j]
+            if x["sha"] == y["sha"]:
+                pairs.append({"a": x["ref"], "b": y["ref"], "same": True,
+                              "ahead": 0, "behind": 0, "files": [], "truncated": False})
+                continue
+            ahead, behind = _ahead_behind(real, x["sha"], y["sha"])
+            files, truncated = _diff_files(real, x["sha"], y["sha"], limit)
+            if files is None:
+                return {"ok": False, "error": "git diff failed"}
+            pairs.append({"a": x["ref"], "b": y["ref"], "same": False,
+                          "ahead": ahead, "behind": behind,
+                          "files": files, "truncated": truncated})
+    return {"ok": True, "repo": real, "base": b, "refs": sides,
+            "pairs": pairs, "unknown": unknown}
 
 
 # ------------------------------------------------------------- commit review
@@ -1338,27 +1432,36 @@ def _review_prompt(base, added, instructions):
     return "\n".join(lines)
 
 
-def _parse_ai_review(text):
-    """`(overview, focus_areas)` from a model answer, or `(None, None)`.
+def _extract_json(text):
+    """The JSON object inside a model answer, or `None`.
 
     Tolerant on purpose: the model may wrap the JSON in a code fence or add a
     sentence around it, so the object is cut from the first `{` to the last `}`.
-    A malformed answer is DATA (`None`), never an exception — the rule findings
-    still stand and the panel says the AI pass could not be read.
+    A malformed answer is DATA (`None`), never an exception. ONE reader for every
+    model answer Longrun parses (the review, the reading plan, the comparison).
     """
     if not text:
-        return None, None
+        return None
     t = str(text).strip()
     if t.startswith("```"):
         t = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", t)
         t = re.sub(r"\s*```$", "", t)
     i, j = t.find("{"), t.rfind("}")
     if i < 0 or j <= i:
-        return None, None
+        return None
     try:
         obj = json.loads(t[i:j + 1])
     except Exception:
-        return None, None
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def _findings_from_json(obj):
+    """`(overview, focus_areas)` from a parsed object, or `(None, None)`.
+
+    A finding with an unknown severity or an empty message is DROPPED, never
+    trusted — a model that over-reports is bounded by `AI_REVIEW_MAX_FINDINGS`.
+    """
     if not isinstance(obj, dict):
         return None, None
     overview = obj.get("overview")
@@ -1385,6 +1488,47 @@ def _parse_ai_review(text):
         if finds:
             areas.append({"name": name, "findings": finds})
     return overview, areas
+
+
+def _parse_ai_review(text):
+    """`(overview, focus_areas)` from a model answer, or `(None, None)`.
+
+    Tolerant on purpose: a code fence or a sentence around the JSON is ignored
+    (see `_extract_json`). A malformed answer is DATA (`None`), never an exception —
+    the rule findings still stand and the panel says the AI pass could not be read.
+    """
+    return _findings_from_json(_extract_json(text))
+
+
+def _ask_reviewer(system, user, model=None, timeout=180):
+    """ONE `reviewer`-role call that must answer a JSON object.
+
+    Returns `(obj_or_None, model_used, error)`. The `reviewer` tier is a REASONING
+    model, so the call is given the router's FULL output ceiling (a low cap let it
+    spend the whole budget on reasoning and emit no JSON — measured 3/4 calls on a
+    large selection, 2026-12-04). An answer that does not parse is retried ONCE with
+    a stricter nudge; a second miss is DATA (`error`), never a hidden re-run loop.
+    Shared by the review reader and the comparison reader so ONE seam owns the call.
+    """
+    from longrun.util import improve  # lazy: the rule/diff paths never import the model
+    messages = [{"role": "system", "content": system},
+                {"role": "user", "content": user}]
+    _nudge = {"role": "user", "content":
+              "Your previous reply was not valid JSON. Reply with ONLY the JSON "
+              "object described in the system message — no prose, no code fences."}
+    obj, used, err = None, "", ""
+    for attempt in (0, 1):
+        try:
+            msgs = messages + ([_nudge] if attempt else [])
+            answer, used = improve.single_shot(msgs, model=model, role="reviewer",
+                                               timeout=timeout, max_tokens=16000)
+        except Exception as exc:  # noqa: BLE001 — a model miss must not hide the rule findings
+            return None, used, "%s: %s" % (type(exc).__name__, str(exc)[:200])
+        obj = _extract_json(answer)
+        if obj is not None:
+            return obj, used, ""
+        err = "the reviewer did not return parseable findings"
+    return None, used, err
 
 
 def review_ai(repo, shas, instructions=None, model=None, timeout=180, working=False):
@@ -1414,37 +1558,15 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180, working=Fa
         added = _added_lines(real, base_sha, scope.get("tip"))
     else:
         added = _review_diff_union(real, base.get("commits"))
-    from longrun.util import improve  # lazy: the rule path never imports the model
-    messages = [{"role": "system", "content": _REVIEW_SYSTEM},
-                {"role": "user", "content": _review_prompt(base, added, instructions)}]
-    overview, areas, used, ai_error = "", [], "", ""
-    # The `reviewer` tier is a REASONING model (glm-5.3-flash): on a large
-    # selection it spends its whole OUTPUT budget on reasoning and then emits no
-    # content — or a JSON cut off mid-token. Measured 2026-12-04 on the real
-    # 1376-line selection: with a 6000-token cap, 3/4 calls were reasoning-only
-    # (think 16–37k chars, answer ""), so the rule findings stood alone and the
-    # operator saw "no AI findings" / an `ai_error`. The cause is HEADROOM, not
-    # format: at the router's default ceiling (16000 = MAX_TOKENS) reasoning AND
-    # the JSON both fit and 4/4 parses at every size. The retry below stays as a
-    # safety net for a genuine provider miss; a second miss is DATA (`ai_error`),
-    # never a hidden rerun loop.
-    _nudge = {"role": "user", "content":
-              "Your previous reply was not valid JSON. Reply with ONLY the JSON "
-              "object described in the system message — no prose, no code fences."}
-    for attempt in (0, 1):
-        try:
-            msgs = messages + ([_nudge] if attempt else [])
-            answer, used = improve.single_shot(msgs, model=model, role="reviewer",
-                                               timeout=timeout, max_tokens=16000)
-        except Exception as exc:  # noqa: BLE001 — a model miss must not hide the rule findings
-            ai_error = "%s: %s" % (type(exc).__name__, str(exc)[:200])
-            overview, areas = "", []
-            break
-        overview, areas = _parse_ai_review(answer)
-        if areas is not None:
-            ai_error = ""
-            break
-        ai_error = "the reviewer did not return parseable findings"
+    # ONE reviewer call (the headroom + retry rules live in `_ask_reviewer`). The
+    # `reviewer` tier is a reasoning model: a low output cap made 3/4 calls
+    # reasoning-only and the AI half of the review silently vanished (measured
+    # 2026-12-04 on the real 1376-line selection), so the full ceiling is used.
+    _obj, used, ai_error = _ask_reviewer(
+        _REVIEW_SYSTEM, _review_prompt(base, added, instructions),
+        model=model, timeout=timeout)
+    overview, areas = _findings_from_json(_obj)
+    if areas is None:
         overview, areas = "", []
     findings = [dict(f, source="rule") for f in (base.get("findings") or [])]
     for ai, a in enumerate(areas):
@@ -1515,24 +1637,16 @@ def _parse_ai_orient(text, paths):
     """`(overview, groups, unplaced)` from a model answer, or `(None, None, None)`.
 
     Tolerant like `_parse_ai_review`: a code fence or prose around the JSON is
-    ignored, and every file must name a REAL path from the review. A duplicate or
-    invented path is dropped; every path the plan did not place lands in
-    `unplaced`, so the panel can show it under "Not in the plan" instead of
-    silently losing a file.
+    ignored (see `_extract_json`), and every file must name a REAL path from the
+    review. A duplicate or invented path is dropped; every path the plan did not
+    place lands in `unplaced`, so the panel can show it under "Not in the plan"
+    instead of silently losing a file.
     """
-    if not text:
-        return None, None, None
-    t = str(text).strip()
-    if t.startswith("```"):
-        t = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", t)
-        t = re.sub(r"\s*```$", "", t)
-    i, j = t.find("{"), t.rfind("}")
-    if i < 0 or j <= i:
-        return None, None, None
-    try:
-        obj = json.loads(t[i:j + 1])
-    except Exception:
-        return None, None, None
+    return _orient_from_json(_extract_json(text), paths)
+
+
+def _orient_from_json(obj, paths):
+    """`(overview, groups, unplaced)` from a parsed object, or `(None, None, None)`."""
     if not isinstance(obj, dict):
         return None, None, None
     overview = obj.get("overview")
@@ -1580,38 +1694,122 @@ def review_orient(repo, shas, instructions=None, model=None, timeout=180, workin
                 "files": files, "findings": base.get("findings") or [],
                 "checks": base.get("checks") or [], "summary": base.get("summary")}
     paths = [f["path"] for f in files]
-    from longrun.util import improve  # lazy: the plan is the only model dependency
-    messages = [{"role": "system", "content": _ORIENT_SYSTEM},
-                {"role": "user", "content": _orient_prompt(base, instructions)}]
-    _nudge = {"role": "user", "content":
-              "Your previous reply was not valid JSON. Reply with ONLY the JSON "
-              "object described in the system message — no prose, no code fences."}
-    overview, groups, unplaced, used, ai_error = "", [], paths, "", ""
-    for attempt in (0, 1):
-        try:
-            msgs = messages + ([_nudge] if attempt else [])
-            answer, used = improve.single_shot(msgs, model=model, role="reviewer",
-                                               timeout=timeout, max_tokens=16000)
-        except Exception as exc:  # noqa: BLE001 — a model miss must not kill the plan surface
-            ai_error = "%s: %s" % (type(exc).__name__, str(exc)[:200])
-            overview, groups, unplaced = "", [], paths
-            break
-        overview, groups, unplaced = _parse_ai_orient(answer, paths)
-        if groups is not None:
-            if not groups:
-                ai_error = "the planner did not place any file"
-                groups, unplaced = [], paths
-            else:
-                ai_error = ""
-            break
+    _obj, used, ai_error = _ask_reviewer(
+        _ORIENT_SYSTEM, _orient_prompt(base, instructions), model=model, timeout=timeout)
+    overview, groups, unplaced = _orient_from_json(_obj, paths)
+    if groups is None:
         overview, groups, unplaced = "", [], paths
-        ai_error = "the planner did not return a usable reading plan"
+        if not ai_error:
+            ai_error = "the planner did not return a usable reading plan"
+    elif not groups:
+        ai_error = "the planner did not place any file"
+        unplaced = paths
     return {"ok": True, "mode": "orient", "model": used, "overview": overview or "",
             "groups": groups, "unplaced": unplaced, "ai_error": ai_error,
             "repo": base["repo"], "linear": base["linear"],
             "scope": base.get("scope"), "commits": base.get("commits"),
             "files": files, "findings": base.get("findings") or [],
             "checks": base.get("checks") or [], "summary": base.get("summary")}
+
+
+# ── the operator's MESSAGE over a comparison (GitLens' instructions on Compare) ──
+# GitLens lets an instructions box refine a Review Diff; the operator asked for the
+# SAME over a comparison (*"il compare ha messaggio utente simile all user quindi può
+# dare messaggio per raffinare analisi"*). This runs the DETERMINISTIC comparison
+# first (free) and then ONE `reviewer` call that READS it — the ahead/behind of every
+# ref and the files of every pair — with the operator's messages applied. The answer
+# carries `overview` + `focus_areas` + `findings` in the SAME shape the review uses,
+# so one anatomy draws both and either can be handed to a coding agent.
+_COMPARE_SYSTEM = (
+    "You compare git branches. You do NOT see the code — you are given, for a set of "
+    "refs, how far each is ahead/behind a base branch, and for every PAIR the files "
+    "that differ with their change counts.\n"
+    "Answer ONLY with a JSON object, no prose and no code fences:\n"
+    '{"overview": "<2-4 sentences: how the refs relate, what diverges, what looks '
+    'risky to merge>",'
+    ' "focus_areas": [{"name": "<short area, e.g. Overlap / Divergence / Risk>",'
+    ' "findings": [{"severity": "critical|warning|suggestion",'
+    ' "path": "<a file path exactly as shown, or empty>", "line": 0,'
+    ' "message": "<one line: what to watch and why>",'
+    ' "suggestion": "<one line: what to do>"}]}]}\n'
+    "Rules: base every claim on the given numbers and file paths. A ref whose ahead "
+    "and behind are both 0 relative to another is ALREADY integrated — say so, never "
+    "call it pending work. Two refs editing the SAME file are a merge-overlap risk; a "
+    "file only one side touches is safe. Never invent a file. If nothing stands out, "
+    'answer {"overview": "<the relation>", "focus_areas": []}.'
+)
+
+
+def _compare_prompt(cmp, instructions):
+    """The user message: the refs vs base, then every pair with its differing files."""
+    lines = ["Compare these refs.", "", "Base: " + (str(cmp.get("base") or "") or "(none)")]
+    lines += ["", "Refs (ahead/behind vs base):"]
+    for r in (cmp.get("refs") or []):
+        a, b = r.get("ahead"), r.get("behind")
+        lines.append("- %s (%s) ahead=%s behind=%s"
+                     % (r.get("ref", ""), r.get("short", ""),
+                        "?" if a is None else a, "?" if b is None else b))
+    if cmp.get("unknown"):
+        lines.append("Unknown refs (not found): " + ", ".join(cmp["unknown"]))
+    for p in (cmp.get("pairs") or []):
+        ahead, behind = p.get("ahead"), p.get("behind")
+        lines += ["", "Pair %s ↔ %s: %s ahead, %s behind"
+                  % (p.get("a", ""), p.get("b", ""),
+                     "?" if ahead is None else ahead,
+                     "?" if behind is None else behind)]
+        if p.get("same"):
+            lines.append("  identical — the two refs point at the same commit")
+            continue
+        lines.append("  files differing:")
+        for f in (p.get("files") or [])[:200]:
+            lines.append("  - [%s] %s (+%d/-%d)" % (f.get("status", "M"), f.get("path", ""),
+                                                    f.get("add", 0), f.get("del", 0)))
+        if p.get("truncated"):
+            lines.append("  … (file list truncated)")
+    lines += _messages_block(
+        instructions,
+        "Extra instructions from the operator — apply EVERY one of these:")
+    return "\n".join(lines)
+
+
+def compare_ai(repo, refs=None, ref_a=None, ref_b=None, repo_b=None,
+               instructions=None, model=None, timeout=180):
+    """A comparison PLUS the operator's message (GitLens' instructions over Compare).
+
+    Runs the DETERMINISTIC comparison first — `compare_refs` for 2+ named refs, or
+    `compare` for two branches/checkouts — then ONE `reviewer` call that reads the
+    ahead/behind and the pairwise file lists with the operator's messages applied.
+    The answer is the comparison PLUS `overview`, `focus_areas` and `findings`, every
+    row of the SAME shape a review finding uses. A model miss is DATA (`ai_error`); the
+    comparison itself always answers.
+    """
+    repo = os.path.realpath(str(repo or ""))
+    if not repo or not os.path.isdir(repo) or not toplevel(repo):
+        return {"ok": False, "error": "not a git repository"}
+    cmp = (compare_refs(repo, refs) if refs
+           else compare(repo, repo_b or repo, ref_a=ref_a, ref_b=ref_b))
+    if not cmp.get("ok"):
+        return cmp
+    _obj, used, ai_error = _ask_reviewer(
+        _COMPARE_SYSTEM, _compare_prompt(cmp, instructions), model=model, timeout=timeout)
+    overview, areas = _findings_from_json(_obj)
+    if areas is None:
+        overview, areas = "", []
+    findings = []
+    for ai, ar in enumerate(areas):
+        for k, f in enumerate(ar["findings"]):
+            findings.append(dict(f, id="ai:%d:%d" % (ai, k), rule="ai", source="ai"))
+    rank = {s: i for i, s in enumerate(_SEVERITIES)}
+    findings.sort(key=lambda x: (rank.get(x["severity"], 9), x.get("path") or "",
+                                 x.get("line") or 0))
+    out = dict(cmp)
+    out.update({"mode": "ai", "model": used, "overview": overview,
+                "focus_areas": areas, "ai_error": ai_error, "findings": findings,
+                "summary": {"critical": sum(1 for f in findings if f["severity"] == "critical"),
+                            "warning": sum(1 for f in findings if f["severity"] == "warning"),
+                            "suggestion": sum(1 for f in findings if f["severity"] == "suggestion"),
+                            "findings": len(findings)}})
+    return out
 
 
 def branch_worktrees(repo):

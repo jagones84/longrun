@@ -306,7 +306,9 @@ LEGACY_SCHEMAS = {
                         "backend (core/repogit.py), no shell string needed: `status` (branch, "
                         "ahead/behind, change rows), `log` (the history window; `skip` walks "
                         "older), `diff` (one file: working tree, `staged`, one `sha`, or between "
-                        "checkouts `a`/`b`), `compare` (two checkouts or branches tip to tip), "
+                        "checkouts `a`/`b`), `compare` (two checkouts/branches tip to tip, or a "
+                        "SET via `refs` — every ref vs the line plus every PAIR, the multi-branch "
+                        "view — with an optional reviewer analysis driven by `instructions`), "
                         "`branches`, `tags`, `worktrees`, `review` (a SELECTION of commits by "
                         "`shas` from `log`: default = deterministic findings, `mode`='ai' adds a "
                         "reviewer overview, 'orient' returns an ordered reading plan), and the "
@@ -380,6 +382,10 @@ LEGACY_SCHEMAS = {
             "b": {"type": "string", "description": "diff/compare: second checkout"},
             "aref": {"type": "string", "description": "compare: branch/ref of side a (default HEAD)"},
             "bref": {"type": "string", "description": "compare: branch/ref of side b"},
+            "refs": {"type": "array", "items": {"type": "string"},
+                     "description": "compare: TWO OR MORE refs of ONE repository to compare "
+                                    "together (each vs the checkout's own line, plus every "
+                                    "pair) — the multi-branch view"},
             "shas": {"type": "array", "items": {"type": "string"},
                      "description": "review: the SELECTION — commit shas from `log` "
                                     "(the range they span is reviewed)"},
@@ -389,14 +395,16 @@ LEGACY_SCHEMAS = {
             "mode": {"type": "string", "enum": ["review", "ai", "orient"], "default": "review",
                      "description": "review: deterministic findings (default), 'ai' adds a model "
                                     "overview, 'orient' returns an ordered reading plan; "
+                                    "compare: 'ai' adds a reviewer analysis over the comparison; "
                                     "reset: soft | mixed (default) | hard (see git.reset)"},
             "instructions": {"type": "string",
-                             "description": "review (ai/orient): what to focus on (one message)"},
+                             "description": "review/compare (ai/orient): what to focus on — one "
+                                            "message that refines the analysis"},
             "messages": {"type": "array", "items": {"type": "string"},
-                         "description": "review (ai/orient): ONE OR MORE instruction messages to "
-                                        "specialize the review — every message is applied"},
+                         "description": "review/compare (ai/orient): ONE OR MORE instruction "
+                                        "messages to specialize the analysis — every message is applied"},
             "model": {"type": "string",
-                      "description": "review (ai/orient): model override (default: the reviewer model)"},
+                      "description": "review/compare (ai/orient): model override (default: the reviewer model)"},
             "limit": {"type": "integer", "default": 0,
                       "description": "log/tags: window size (default: the tool's cap)"},
             "skip": {"type": "integer", "default": 0,
@@ -1413,7 +1421,8 @@ _SUBTOOL_FIELDS = {
         "status": ["repo"],
         "log": ["repo", "limit", "skip"],
         "diff": ["repo", "path", "staged", "sha", "a", "b"],
-        "compare": ["a", "b", "aref", "bref"],
+        "compare": ["a", "b", "aref", "bref", "refs", "base", "mode", "instructions",
+                    "messages", "model"],
         "branches": ["repo"],
         "tags": ["repo", "limit"],
         "worktrees": ["repo", "dirty"],

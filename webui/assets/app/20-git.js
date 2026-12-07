@@ -569,6 +569,11 @@ function closeDiff() {
 const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log: null,
                     sha: null, shaRepo: null, files: null, tags: null, bySha: {}, graphStamp: "",
                     cmp: "", compare: null,
+                    // 2026-12-08 (operator: *"una specie di compare multirami? … tra i
+                    // tre rami e l'ultimo corrente"*): `cmpRefs` is the SET of refs the
+                    // multi-ref compare is built from (the two-step `cmp` above stays for
+                    // the pair). `cmpBusy` rings the ✨ while the reviewer reads.
+                    cmpRefs: [], cmpBusy: false,
                     msel: [], mAnchor: "", review: null, rfHidden: {},
                     revBusy: false, revInstr: "",
                     // 2026-12-07 (operator: *"nella review la barra review devo poter
@@ -668,7 +673,7 @@ function _gitForget() {
   GIT_STATE.groups = []; GIT_STATE.status = null; GIT_STATE.sha = null;
   GIT_STATE.shaRepo = null; GIT_STATE.files = null; GIT_STATE.log = null;
   GIT_STATE.tags = null; GIT_STATE.bySha = {}; GIT_STATE.at = 0;
-  GIT_STATE.cmp = ""; GIT_STATE.compare = null;
+  GIT_STATE.cmp = ""; GIT_STATE.compare = null; GIT_STATE.cmpRefs = [];
   GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; GIT_STATE.review = null;
   GIT_STATE.rfHidden = {}; GIT_STATE.revBusy = false; GIT_STATE.revInstr = "";
   GIT_STATE.reviewRuns = [];
@@ -786,6 +791,89 @@ async function gitPickBranchCompare(anchor, repo) {
   _openCtx(r.left, r.bottom + 4, "compare: " + _short(repo), items);
 }
 function _gitQ(sid) { return _gitQFor(sid, _gitRepo()); }
+
+/* ── MULTI-ref compare (GitLens' Search & Compare, N-up) ──────────────────────
+   2026-12-08 (operator: *"non c'è un tool compare … una specie di compare multirami?
+   … tra i tre rami e l'ultimo corrente? … non so se ha senso a tre oppure va fatto due
+   a due"*). GitLens compares TWO refs at a time; this answers the SET: tick any number
+   of branches, then compare them together — each ref vs the checkout's own line plus
+   every PAIR (both readings at once). The set lives in `GIT_STATE.cmpRefs`; the menu is
+   its own picker, and a tick re-opens it in place. The reviewer (✨) can then read the
+   comparison with the operator's message (`gitCompareAI`). */
+function _gitCmpRefs() { return GIT_STATE.cmpRefs || []; }
+function _gitCmpRefHas(ref) { return _gitCmpRefs().indexOf(ref) >= 0; }
+function _gitCmpRefToggle(ref) {
+  const cur = _gitCmpRefs().slice(), at = cur.indexOf(ref);
+  if (at >= 0) cur.splice(at, 1); else cur.push(ref);
+  GIT_STATE.cmpRefs = cur;
+}
+async function gitCompareRefs(repo, refs) {
+  repo = repo || _gitRepo();
+  refs = (refs || _gitCmpRefs()).slice();
+  if (refs.length < 2) { toast("pick at least two refs to compare"); return; }
+  let d = null;
+  try {
+    d = await api("GET", "/api/git/compare?session=" + encodeURIComponent(_gitSession())
+      + "&repo=" + encodeURIComponent(repo) + "&refs=" + encodeURIComponent(refs.join(",")));
+  } catch (e) { d = { ok: false, error: "the compare request failed" }; }
+  if (!d || d.ok === false) { toast((d && d.error) || "cannot compare these refs"); _gitRender(); return; }
+  GIT_STATE.compare = d;
+  GIT_STATE.open["compare"] = true;
+  _gitRender();
+  const np = (d.pairs || []).length;
+  toast("comparing " + (d.refs || []).length + " refs · " + np + " pair" + (np === 1 ? "" : "s"));
+}
+/* The reviewer over the SAME set (GitLens' instructions box on Compare): the
+   comparison is re-read with the operator's one-per-line messages applied. */
+async function gitCompareAI(repo, refs) {
+  const cmp = GIT_STATE.compare || {};
+  repo = repo || (cmp.repo) || _gitRepo();
+  refs = (refs || (cmp.refs || []).map(r => r.ref)).slice();
+  if (GIT_STATE.cmpBusy || refs.length < 2) { if (refs.length < 2) toast("start a compare first"); return; }
+  const box = _gitPanel() && _gitPanel().querySelector(".gitcmp-instr");
+  const msgs = box ? String(box.value || "").split("\n").map(s => s.trim()).filter(Boolean) : [];
+  GIT_STATE.cmpBusy = true;
+  GIT_STATE.open["compare"] = true;
+  _gitRender();
+  let d = null;
+  try {
+    d = await api("POST", "/api/git/compare", _gitBody({ session: _gitSession(), repo: repo,
+                                                         refs: refs, messages: msgs }));
+  } catch (e) { d = { ok: false, error: "the compare request failed" }; }
+  GIT_STATE.cmpBusy = false;
+  if (!d || d.ok === false) {
+    toast((d && d.error) || "the comparison failed"); _gitRender(); return;
+  }
+  GIT_STATE.compare = d;
+  _gitRender();
+  const n = (d.findings || []).length;
+  toast(d.ai_error ? ("compare analysis: " + d.ai_error)
+    : ("compare analysis — " + n + " finding" + (n === 1 ? "" : "s")));
+}
+/* The multi-select menu: the checkout's branches as a checklist, the running
+   selection at the top (Compare / Clear), each tick re-opening the menu in place. */
+async function gitRepoMultiCompareMenu(anchor, repo) {
+  repo = repo || _gitRepo();
+  let d = null;
+  try { d = await api("GET", "/api/git/branches?"
+    + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
+  catch (e) { d = null; }
+  const picked = _gitCmpRefs();
+  const items = [];
+  if (picked.length >= 2) items.push({ ic: "⇄", label: "compare the " + picked.length + " selected refs",
+    act: () => gitCompareRefs(repo, picked) });
+  const branches = (d && !d.error && d.ok !== false) ? (d.branches || []) : [];
+  branches.forEach(b => items.push({
+    ic: _gitCmpRefHas(b.name) ? "☑" : "☐",
+    label: b.name + (b.current ? "   (current)" : ""),
+    act: () => { _gitCmpRefToggle(b.name); gitRepoMultiCompareMenu(anchor, repo); },
+  }));
+  if (picked.length) items.push({ ic: "✕", label: "clear the selection",
+    act: () => { GIT_STATE.cmpRefs = []; gitRepoMultiCompareMenu(anchor, repo); } });
+  if (!items.length) { toast("no branch to compare in " + _short(repo)); return; }
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "compare several refs in " + _short(repo), items);
+}
 
 /* ── commit SELECTION + REVIEW (GitLens' Review Changes) ──────────────────────
    2026-12-04 (operator: *"con ctrl+click … selezioni più commit uno per uno … e
@@ -1158,9 +1246,16 @@ function gitCopySelection() {
    composer so the operator reads it and presses Enter. */
 function _gitReviewBrief(rv, findings, withAsk) {
   const s = rv.scope || {};
-  let out = "Code review findings — " + _short(rv.repo) + " " + (s.range || "")
-    + " (" + ((rv.summary || {}).commits || 0) + " commits, "
-    + ((rv.summary || {}).files || 0) + " files)"
+  // ONE brief for both readers: a REVIEW (scope/commits/files) and a multi-ref
+  // COMPARISON (refs/base) — the same findings shape, so the header adapts.
+  const refs = rv.refs || [];
+  const head = refs.length
+    ? "Branch comparison — " + _short(rv.repo) + " " + refs.map(r => r.ref).join(", ")
+      + (rv.base ? " (base " + rv.base + ")" : "")
+    : "Code review findings — " + _short(rv.repo) + " " + (s.range || "")
+      + " (" + ((rv.summary || {}).commits || 0) + " commits, "
+      + ((rv.summary || {}).files || 0) + " files)";
+  let out = head
     + (rv.mode === "ai" && rv.model ? " [AI reviewer: " + rv.model + "]" : "") + "\n";
   if (rv.overview) out += "\n" + rv.overview + "\n";
   out += "\n";
@@ -1949,8 +2044,14 @@ async function gitRepoCompareMenu(anchor, repo) {
     + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
   catch (e) { d = null; }
   const now = _gitCmpSame(GIT_STATE.cmp, repo, "");
-  const items = [{ ic: now ? "●" : "○", label: "this checkout   " + _short(repo),
-    act: () => gitPickCompare(repo) }];
+  const items = [
+    // The N-up door (2026-12-08): tick SEVERAL branches and compare them together,
+    // beside the two-step pair below. Same menu plumbing, one more entry.
+    { ic: "⇄", label: "compare several refs…" + (_gitCmpRefs().length
+        ? "   (" + _gitCmpRefs().length + " selected)" : ""),
+      act: () => gitRepoMultiCompareMenu(anchor, repo) },
+    { ic: now ? "●" : "○", label: "this checkout   " + _short(repo),
+      act: () => gitPickCompare(repo) }];
   ((d && !d.error && d.ok !== false) ? (d.branches || []) : []).forEach(b => items.push({
     ic: _gitCmpSame(GIT_STATE.cmp, repo, b.name) ? "●" : "○",
     label: b.name + (b.current ? "   (current)" : ""),
@@ -1959,9 +2060,93 @@ async function gitRepoCompareMenu(anchor, repo) {
   const r = anchor.getBoundingClientRect();
   _openCtx(r.left, r.bottom + 4, "compare: " + _short(repo), items);
 }
+/* The MULTI-ref comparison body (GitLens' Search & Compare, N-up): the refs vs the
+   base, then EVERY pair with its differing files, then — when the reviewer (✨) ran —
+   the overview and the findings grouped by focus area, drawn with the SAME finding
+   anatomy the review uses. The instructions box is the operator's message (one line =
+   one message) that refines the analysis. */
+function _gitCompareRefsHtml(cmp) {
+  const refs = cmp.refs || [], pairs = cmp.pairs || [];
+  const shaOf = {}; refs.forEach(r => { shaOf[r.ref] = r.sha || ""; });
+  const ab = r => {
+    const a = r.ahead, b = r.behind;
+    if (a == null && b == null) return "";
+    return (a ? "↑" + a : "") + (b ? " ↓" + b : "");
+  };
+  let html = '<div class="gitcmp gitcmp-multi"><div class="git-cap">'
+    + '<span class="gitcmp-multi-n">' + refs.length + " refs</span>"
+    + (cmp.base ? '<span class="gitcmp-base" title="the line every ref is measured against">vs '
+        + esc(cmp.base) + "</span>" : "")
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita" data-git-cmp-clear="1" aria-label="close the comparison"'
+    + ' title="close the comparison">✕</button></div>'
+    + '<div class="gitcmp-refs">'
+    + refs.map(r => '<div class="gitcmp-ref">'
+      + '<span class="gitcmp-ref-n">' + esc(r.ref) + "</span>"
+      + '<span class="gitcmp-ref-s">' + esc(String(r.short || "").slice(0, 7)) + "</span>"
+      + '<span class="u-f1"></span>'
+      + '<span class="gitcmp-ref-ab">' + esc(ab(r)) + "</span></div>").join("")
+    + "</div>";
+  if ((cmp.unknown || []).length) {
+    html += '<div class="remaining">unknown refs: ' + esc((cmp.unknown || []).join(", ")) + "</div>";
+  }
+  pairs.forEach(p => {
+    const same = p.same, files = p.files || [];
+    html += '<div class="gitcmp-pair"><div class="gitcmp-pair-h">'
+      + esc(p.a) + " ↔ " + esc(p.b) + " — "
+      + (same ? "identical" : ((p.ahead || 0) + " ahead, " + (p.behind || 0) + " behind"))
+      + "</div>";
+    if (same) { html += "</div>"; return; }
+    html += files.length ? files.map(f => {
+      const path = String(f.path || ""), i = path.lastIndexOf("/");
+      return '<div class="gitrow" data-git-cmp-pdiff="' + _attr(path) + '"'
+        + ' data-a="' + _attr(shaOf[p.a] || "") + '" data-b="' + _attr(shaOf[p.b] || "") + '"'
+        + ' role="button" tabindex="0" aria-label="'
+        + _attr(path + " — diff " + p.a + " vs " + p.b) + '">'
+        + _gitChip(f.status || "M")
+        + '<span class="gitname">' + esc(i >= 0 ? path.slice(i + 1) : path) + "</span>"
+        + (i >= 0 ? '<span class="gitdir">' + esc(path.slice(0, i)) + "</span>" : "")
+        + '<span class="u-f1"></span>'
+        + (f.binary ? '<span class="gitstat">binary</span>'
+          : '<span class="gitstat"><span class="a">+' + (f.add || 0) + "</span> <span class='d'>−"
+            + (f.del || 0) + "</span></span>")
+        + "</div>";
+    }).join("") : '<div class="remaining">no file differs</div>';
+    if (p.truncated) {
+      html += '<div class="remaining">the list is capped at ' + files.length + " files</div>";
+    }
+    html += "</div>";
+  });
+  html += '<div class="gitcmp-run">'
+    + '<textarea class="gitcmp-instr" rows="2" spellcheck="false"'
+    + ' placeholder="message to refine the analysis — one per line (optional)"'
+    + ' aria-label="instructions for the comparison reviewer, one per line"></textarea>'
+    + '<span class="u-f1"></span>'
+    + (cmp.model ? '<span class="gitrev-model" title="the model that read this comparison">'
+      + esc(cmp.model) + "</span>" : "")
+    + '<button class="ghost gita' + (GIT_STATE.cmpBusy ? " busy" : "")
+    + '" data-git-cmp-run="1" aria-label="analyse this comparison with the reviewer"'
+    + ' title="analyse this comparison with the reviewer — your message refines it">'
+    + (GIT_STATE.cmpBusy ? '<span class="gitbusyring"></span>' : "✨") + "</button>"
+    + "</div>";
+  if (cmp.mode === "ai") {
+    if (cmp.overview) html += '<div class="gitrev-ov">' + esc(cmp.overview) + "</div>";
+    if (cmp.ai_error) html += '<div class="gitrev-err">AI pass: ' + esc(cmp.ai_error) + "</div>";
+    const vis = cmp.findings || [];
+    if (vis.length) {
+      html += _gitReviewGroups(cmp, vis).map(g =>
+        (g.name ? '<div class="gitfoc">' + esc(g.name) + "</div>" : "")
+        + g.findings.map(f => _gitFindingHtml(f)).join("")).join("");
+    } else if (!cmp.ai_error) {
+      html += '<div class="remaining">the reviewer flagged nothing in this comparison</div>';
+    }
+  }
+  return html + "</div>";
+}
 /* The comparison's own body: the two tips and one row per differing file. A row
    opens the file's diff between the two commits through `/api/git/diff?a=&b=`. */
 function _gitCompareHtml(cmp) {
+  if (cmp.refs) return _gitCompareRefsHtml(cmp);
   const a = cmp.a || {}, b = cmp.b || {};
   const label = x => (x.branch || x.name || "?") + (x.sha ? " · " + String(x.sha).slice(0, 7) : "");
   let html = '<div class="gitcmp"><div class="git-cap">'
@@ -2243,9 +2428,11 @@ function _gitRender() {
   // panel's one `sf_git_sec` state (open by default).
   const cmp = GIT_STATE.compare;
   if (cmp && cmp.ok) {
-    html += _gitSecHtml("compare",
-      "Compare · " + (cmp.a.branch || cmp.a.name) + " ↔ " + (cmp.b.branch || cmp.b.name),
-      (cmp.files || []).length, _gitCompareHtml(cmp));
+    const cmpLabel = cmp.refs
+      ? (cmp.refs.length + " refs ↔ " + (cmp.base || ""))
+      : ((cmp.a.branch || cmp.a.name) + " ↔ " + (cmp.b.branch || cmp.b.name));
+    const cmpN = cmp.refs ? (cmp.pairs || []).length : (cmp.files || []).length;
+    html += _gitSecHtml("compare", "Compare · " + cmpLabel, cmpN, _gitCompareHtml(cmp));
   }
   // The Review section exists only while a review is loaded (GitLens' "Reviewing
   // Changes" panel): its header names the range and the finding count, the body holds
@@ -3282,7 +3469,10 @@ function _gitWire(p) {
     if (rv) _gitAddressFindings(rv, _gitVisibleFindings(rv));
   });
   const findOf = b => {
-    const rv = GIT_STATE.review;
+    // A finding lives in the REVIEW, or — for the reviewer's reading of a COMPARISON
+    // — in `GIT_STATE.compare` (same anatomy, same actions).
+    const rv = GIT_STATE.review
+      || ((GIT_STATE.compare && GIT_STATE.compare.mode === "ai") ? GIT_STATE.compare : null);
     const id = b.dataset.gitRfCopy || b.dataset.gitRfAddress || b.dataset.gitRfDismiss || "";
     return { rv: rv, f: rv && (rv.findings || []).find(x => x.id === id) };
   };
@@ -3319,6 +3509,17 @@ function _gitWire(p) {
       if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
     };
   });
+  // The MULTI-ref pair rows: each opens its file's diff between THAT pair's commits
+  // (the pair's two shas ride on the row), through the SAME diff window.
+  Array.from(p.querySelectorAll("[data-git-cmp-pdiff]")).forEach(row => {
+    const root = (GIT_STATE.compare || {}).repo;
+    const open = () => gitShowDiff(row.dataset.gitCmpPdiff, false, undefined,
+                                   root, row.dataset.a, row.dataset.b);
+    row.onclick = open;
+    row.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } };
+  });
+  // The reviewer over the comparison (✨) — the operator's message refines it.
+  on("[data-git-cmp-run]", () => gitCompareAI());
   Array.from(p.querySelectorAll(".gitrow[data-path]")).forEach(row => {
     const path = row.dataset.path, kind = row.dataset.kind, repo = row.dataset.repo;
     const open = () => gitShowDiff(path, kind === "staged", undefined, repo);

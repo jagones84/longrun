@@ -1315,12 +1315,35 @@ def _git_structured(verb, args, run_id):
         return str(v).strip().lower() in ("1", "true", "yes", "on")
 
     if verb == "compare":
+        # `refs` (2+) compares a SET of refs of ONE repository (GitLens' Search &
+        # Compare, N-up): each vs the checkout's own line plus every PAIR. Plain
+        # `a`/`b` still compares two checkouts (or two branches of one). The
+        # operator's `instructions`/`messages` (or `mode:"ai"`) add ONE reviewer
+        # analysis OVER the comparison — the message refines the analysis.
+        instr = (args.get("messages") if args.get("messages") is not None
+                 else args.get("instructions"))
+        ai = bool(instr) or str(args.get("mode") or "").strip().lower() == "ai"
+        if args.get("refs"):
+            raw = args.get("refs")
+            refs = raw if isinstance(raw, list) else str(raw or "").split(",")
+            refs = [str(r).strip() for r in refs if str(r).strip()]
+            root, err = _fence(args.get("repo") or args.get("a"))
+            if err:
+                return err
+            if ai:
+                return repogit.compare_ai(root, refs=refs, instructions=instr,
+                                          model=args.get("model"))
+            return repogit.compare_refs(root, refs, base=args.get("base") or None)
         ra, err = _fence(args.get("a"))
         if err:
             return err
         rb, err = _fence(args.get("b"))
         if err:
             return err
+        if ai:
+            return repogit.compare_ai(ra, repo_b=rb, ref_a=args.get("aref") or None,
+                                      ref_b=args.get("bref") or None,
+                                      instructions=instr, model=args.get("model"))
         return repogit.compare(ra, rb, ref_a=args.get("aref"), ref_b=args.get("bref"))
 
     root, err = _fence(args.get("repo"))
