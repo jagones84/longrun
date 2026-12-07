@@ -184,7 +184,7 @@ check("E1 the resume branch is the one that launches the turn",
       and 'if action not in ("delete", "resume"):' in api_src
       and 'out["turn"] = turn_id' in api_src)
 check("E2 there is ONE launcher, built on the existing chat worker",
-      "def start_goal_turn(session_id, model=None):" in http_src
+      "def start_goal_turn(session_id, model=None, automatic=False):" in http_src
       and "detached=True, turn_id=turn_id" in http_src
       and "_start_chat_worker(" in http_src)
 check("E3 the paused rule lives in the prompt, not only in the gate",

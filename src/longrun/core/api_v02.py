@@ -2622,6 +2622,14 @@ def _goal_action(body):
             out["ok"] = True
             out["verified"] = bool(verdict.get("verified"))
             out["verdict"] = verdict
+        elif not verdict.get("verified"):
+            try:
+                from longrun.core import httpapi as _httpapi
+                _httpapi._continue_goal_after_turn(
+                    {"id": sid}, True,
+                    result={"meta": {"reason": "manual_goal_verification"}})
+            except Exception:  # noqa: BLE001 — a verify button cannot break the API
+                pass
         return 200, out
     elif action == "pause":
         rec = goal.pause(sid, (body or {}).get("note") or "")
@@ -5732,6 +5740,8 @@ def term_exec(body):
     """POST /api/term/exec {session, cmd} — run a line in the persistent shell."""
     b = body or {}
     sid = b.get("session") or "default"
+    if str(sid).startswith("bgjob:"):
+        return {"ok": False, "error": "background job log tabs are read-only"}
     if b.get("cmd") is None:
         return {"error": "cmd required"}
     ws, _sess = _session_ws(sid if sid != "default" else None)
@@ -5757,8 +5767,28 @@ def term_list(qs=None):
         rows = []
     for r in rows:
         key = str(r.get("key") or "")
+        r["kind"] = "shell"
         r["current"] = bool(sid) and key == sid
         r["role"] = "session" if r["current"] else ("run" if key.startswith("run_") else "other")
+    try:
+        from longrun.tools import bgjobs as _bgj
+        jobs = (_bgj.listing(sid or None).get("jobs") or [])
+    except Exception:  # noqa: BLE001 — a missing job list must not hide real shells
+        jobs = []
+    for job in jobs:
+        rows.append({
+            "key": "bgjob:" + str(job.get("job") or ""),
+            "job": job.get("job"),
+            "kind": "background",
+            "role": "background",
+            "current": False,
+            "busy": bool(job.get("running")),
+            "cwd": job.get("cwd") or "",
+            "command": job.get("command") or "",
+            "label": job.get("label") or "",
+            "exit_code": job.get("exit_code"),
+            "idle_secs": int(job.get("seconds") or 0),
+        })
     rows.sort(key=lambda r: (not r["current"], r.get("idle_secs", 0)))
     return {"terminals": rows, "current": sid}
 
@@ -5771,6 +5801,12 @@ def term_poll(qs):
         cur = int(q.get("cursor") or 0)
     except (TypeError, ValueError):
         cur = 0
+    if str(sid).startswith("bgjob:"):
+        from longrun.tools import bgjobs as _bgj
+        owner = str(q.get("owner") or "").strip()
+        if not owner:
+            return {"ok": False, "error": "owner session required for a background log"}
+        return _bgj.read(str(sid)[len("bgjob:"):], cur, session=owner)
     sh = _term().peek(sid)
     if not sh:
         return {"events": [], "cursor": cur, "busy": False, "reset": False, "alive": False}
@@ -5780,9 +5816,11 @@ def term_poll(qs):
 
 
 def term_reset(body):
-    """POST /api/term/reset {session} — kill the persistent shell (fresh next use)."""
-    b = body or {}
-    return {"ok": bool(_term().reset(b.get("session") or "default"))}
+    """POST /api/term/reset {session} — kill the session's shell (fresh next use)."""
+    sid = str((body or {}).get("session") or "default")
+    if sid.startswith("bgjob:"):
+        return {"ok": False, "error": "background job log tabs are read-only"}
+    return {"ok": bool(_term().reset(sid))}
 
 
 # ---------------------------------------------------------------------------

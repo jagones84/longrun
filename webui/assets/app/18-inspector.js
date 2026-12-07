@@ -18,7 +18,7 @@ import { confirmDelete, loadRules } from './16-tools-panels.js';
 import { _fmtSize, esc, loadIndexCfg } from './19-knowledge-docs.js';
 import { _attr, _short, loadEdits, loadGit } from './20-git.js';
 import { openInEditor } from './21-diff-markdown.js';
-import { termTabs } from './22-terminal-memory.js';
+import { termSelect, termTabs } from './22-terminal-memory.js';
 import { _paintInspToggle, _toggleMobileDrawer, _vw } from './23-layout-boot.js';
 
 const INSP_JUMP_SKIP = ["approvals", "files"];   // already own a badged object button
@@ -253,7 +253,7 @@ function _csReturn() {
   const sec = key ? _csSec(key) : null; if (sec) sec.classList.remove("cs-lent");
   _cs.key = _cs.node = _cs.parent = _cs.next = null;
   const body = $("csBody"); if (body) { body.hidden = true; body.innerHTML = ""; }
-  if (key === "bg") _bgPollStop();
+  if (key === "bg") { _bgPollStop(); _bgPanelSignature = ""; }
   if (key === "queue") renderQueue();
   if (key === "goal") renderGoal();
   _csPaint();
@@ -321,7 +321,11 @@ document.addEventListener("click", e => {
 });
 /* ROUND 180: shell background jobs — the strip's "N background commands running" and
    its panel. One cache, one poll (5 s, visible tab only), no second renderer. */
-var _bgJobs = [], _bgTimer = null;
+var _bgJobs = [], _bgTimer = null, _bgPanelSignature = "";
+function _bgJobsSignature(jobs) {
+  return JSON.stringify((jobs || []).map(j =>
+    [j.job, j.running, j.exit_code, j.command, j.cwd, j.label]));
+}
 async function _loadBgJobs() {
   if (!sessionId) { _bgJobs = []; _csPaint(); return; }
   try {
@@ -329,7 +333,10 @@ async function _loadBgJobs() {
     if (d && Array.isArray(d.jobs)) _bgJobs = d.jobs;
   } catch (e) { /* a strip must never break the chat */ }
   _csPaint();   // label + the count on the bg icon
-  if (_cs.key === "bg") _renderBgPanel();
+  if (_cs.key === "bg") {
+    if (_bgJobsSignature(_bgJobs) !== _bgPanelSignature) _renderBgPanel();
+    else _updateBgPanel();
+  }
 }
 function _bgPollStart() {
   if (_bgTimer) return;
@@ -356,10 +363,25 @@ async function _queueReconcile() {
 function _bgPollStop() {
   if (_bgTimer) { clearInterval(_bgTimer); _bgTimer = null; }
 }
+function _updateBgPanel() {
+  const box = $("csBody");
+  if (!box || _cs.key !== "bg") return;
+  box.querySelectorAll(".cs-bgrow").forEach((row, i) => {
+    const job = (_bgJobs || [])[i];
+    if (!job) return;
+    const state = job.running ? Math.round(Number(job.seconds) || 0) + "s"
+      : (job.exit_code == null ? "done" : "exit " + job.exit_code);
+    const meta = row.querySelector(".cs-bgmeta");
+    if (meta && meta.textContent !== state) meta.textContent = state;
+    const tail = box.querySelector('[data-bgt="' + i + '"]');
+    if (tail && tail.textContent !== (job.tail || "")) tail.textContent = job.tail || "";
+  });
+}
 function _renderBgPanel() {
   const box = $("csBody");
   if (!box || _cs.key !== "bg") return;
   const jobs = _bgJobs || [];
+  _bgPanelSignature = _bgJobsSignature(jobs);
   const rows = jobs.map((j, i) => {
     const st = j.running ? Math.round(Number(j.seconds) || 0) + "s"
       : (j.exit_code == null ? "done" : "exit " + j.exit_code);
@@ -368,7 +390,11 @@ function _renderBgPanel() {
       + '<span class="cs-bgmeta">' + esc(st) + '</span>'
       + '<button type="button" class="ghost" data-bgtail="' + i + '" title="show the end of the log" aria-label="show the log">▸</button>'
       + (j.running ? '<button type="button" class="ghost" data-bgstop="' + _attr(j.job) + '" title="stop this command">stop</button>' : "")
-      + '</div><pre class="cs-bgtail" data-bgt="' + i + '" hidden>' + esc(j.tail || "") + "</pre>";
+      + '</div><div class="cs-bgpathrow">'
+      + '<a href="#" class="cs-bgpath" data-bgtab="' + _attr(j.job)
+      + '" style="display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,monospace" title="open this process log in Terminal">'
+      + esc(j.cwd || "(workspace unavailable)") + "</a></div>"
+      + '<pre class="cs-bgtail" data-bgt="' + i + '" hidden>' + esc(j.tail || "") + "</pre>";
   });
   box.innerHTML = '<div class="cs-bg">'
     + (rows.length ? rows.join("") : '<div class="cs-empty">nothing running</div>')
@@ -386,6 +412,14 @@ function _renderBgPanel() {
       const r = await api("POST", "/api/bgjobs", { job: b.dataset.bgstop });
       if (r && r.error && typeof toast === "function") toast("stop: " + r.error, "err");
       _loadBgJobs();
+    };
+  });
+  box.querySelectorAll("[data-bgtab]").forEach(a => {
+    a.onclick = ev => {
+      ev.preventDefault();
+      _csReturn();
+      focusInsp("terminal");
+      termTabs().then(() => termSelect("bgjob:" + a.dataset.bgtab));
     };
   });
   const f = box.querySelector("[data-bgfeed]");

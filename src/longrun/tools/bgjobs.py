@@ -245,6 +245,44 @@ def status(job):
             "tail": _tail(rec["log"])}
 
 
+def read(job, cursor=0, session=None, max_bytes=16000):
+    """Read new bytes from one background-job log for its Terminal tab."""
+    job = str(job or "").strip()
+    with _LOCK:
+        rec = _JOBS.get(job)
+    if not rec or (session and str(rec.get("session") or "") != str(session)):
+        return {"ok": False, "error": "background job not found for this session"}
+    try:
+        pos = max(0, int(cursor or 0))
+    except (TypeError, ValueError):
+        pos = 0
+    try:
+        limit = max(1, min(64000, int(max_bytes)))
+    except (TypeError, ValueError):
+        limit = 16000
+    path = _path(job)
+    try:
+        size = os.path.getsize(path)
+        reset = pos > size
+        if reset:
+            pos = 0
+        with open(path, "rb") as f:
+            f.seek(pos)
+            raw = f.read(limit)
+        next_pos = pos + len(raw)
+        text = raw.decode("utf-8", "replace")
+    except OSError as exc:
+        return {"ok": False, "error": "background log unavailable: %s" % exc}
+    code = _exit_of(job, rec)
+    events = ([{"kind": "out", "text": text}] if text else [])
+    return {"ok": True, "kind": "background", "job": job,
+            "events": events, "cursor": next_pos,
+            "reset": reset, "running": code is None,
+            "exit_code": None if code is None else int(code),
+            "cwd": rec.get("cwd") or "", "command": rec.get("cmd") or "",
+            "label": rec.get("label") or "", "alive": True}
+
+
 def stop(job):
     """Terminate the job's whole process group (a build spawns children)."""
     job = str(job or "").strip()
