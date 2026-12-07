@@ -1164,6 +1164,14 @@ def _extract_module_subtools(tname, mod, p, origin):
                 "properties": sch.get("properties", {}),
                 "required": sch.get("required", []),
                 "anyOf": sch.get("anyOf", []),
+                # 2026-12-07 (measured on graph.start): a schema's `_origin` marker
+                # (delegation/exclusive) was DROPPED here, so `tool_spec` — which reads
+                # the marker FROM the schema (registry.py:3366) — classified every
+                # extracted tool as plain "nucleous" and offered a coordinator surface
+                # to every session. The marker is part of the tool's identity, not a
+                # stray key: carry it through, or the gate the author declared never
+                # exists at runtime.
+                "_origin": sch.get("_origin"),
             },
             "approval": str(sch.get("approval") or "auto"),
             "execute": exec_fn,
