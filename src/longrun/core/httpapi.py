@@ -4000,6 +4000,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not sess:
                     return self._send(404, {"error": "session not found"})
                 sess["title"] = title
+                # 2026-12-07: `title` is a LIVE operator field now — record the value
+                # the OWNER endpoint chose, so the stale copy a running turn holds
+                # cannot write the old title back over it at its final save.
+                from longrun.memory import stores as _stores_title
+                _stores_title.live_fields_changed(sid, title=title)
                 save_session(sess)
             # JAG-322: an agent IS a session — keep an org agent's NAME in lockstep
             # with its session TITLE so renaming here updates the Orbit table too.

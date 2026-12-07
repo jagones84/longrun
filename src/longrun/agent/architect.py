@@ -3099,6 +3099,11 @@ def _session_rename(args):
     if not sess:
         return {"ok": False, "error": "session not found: %s" % sid}
     sess["title"] = title
+    # 2026-12-07 (measured on `architect` itself): the rename was accepted and written,
+    # then the RUNNING turn's final save put the old title back — the turn loaded the
+    # session at its start. `title` is a live operator field (`stores.LIVE_OPERATOR_FIELDS`),
+    # so the owner records it here and every later writer re-applies it.
+    stores.live_fields_changed(sid, title=title)
     stores.save_session(sess)
     try:
         from longrun.core.events import publish

@@ -1182,7 +1182,13 @@ def set_session_model(sid, model):
 # turn won. `_LIVE` is the tombstone-style defence (see `DELETED_SESSIONS`): the
 # owners record the value here, and `save_session` re-applies it, so no writer can
 # resurrect an older one. Process-local, dropped on restart.
-LIVE_OPERATOR_FIELDS = ("model", "workspace")
+# 2026-12-07 (measured on `architect`): a session renamed from the WebUI reverted to
+# its old title at the end of the turn that was already running. The rename endpoint
+# wrote the new title, then the turn's own final `save_session` (it loaded the
+# session at turn START) wrote the stale one back — the same race `model` had on
+# 2026-11-02. `title` is an operator field by the same test: it has an OWN endpoint
+# and it must survive any writer holding an older copy.
+LIVE_OPERATOR_FIELDS = ("model", "workspace", "title")
 # The DOCUMENT state has the same race as the operator fields: the `docs` tool can
 # write `plan`/`plan_mode` from INSIDE a running turn, whose final save would
 # otherwise drop the record (or an old copy would resurrect a cleared one). The
