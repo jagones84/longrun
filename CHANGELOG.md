@@ -51,6 +51,20 @@ All notable changes to Longrun are documented here. The format follows
   every caller. `v1638` 18/18; `v1504` 24/24.
 
 ### Fixed
+- **A turn the verifier judged INCOMPLETE is no longer cut mid-work (61951365044e).** Measured 2026-12-07,
+  session `Git_merger` (331 msgs): the operator — *"a restart occurred and said: ⏸ Stopped while still
+  working — the last action (fs.write) ran. Ask me to continue and I will finish the job. but the code
+  has the capability to withstand restarts! what capability failed? fix"*. The restart was a red herring
+  (the turn ended ~7 s BEFORE the boot, so it was never interrupted); what failed is the v1692/SH-3
+  capability — "the model told 'still incomplete' must get real rounds, not be cut mid-fix". That re-arm
+  was ONE-SHOT: the verifier bounced once, the model spent its closing rounds on the real fix (5
+  `shell.exec` + 1 `fs.write`) and ran out again, but never produced a prose answer, so the verifier was
+  never consulted a second time and the harness closed with `_mid_work_close_text`. While the verifier's
+  last verdict is INCOMPLETE and the model is STILL working, each spent closing allowance is now RE-ARMED,
+  bounded by the new `chat_midwork_rearms` cap (`config/tools.yaml` `limits:`, `LONGRUN_CHAT_MIDWORK_REARMS`,
+  0 = the old cut). `61951365044e` 11/11 (A/B'd: with the re-arm OFF the same script reproduces the cut); `v1609`,
+  `v1692`, `v1616`, `v1632`, `v1634`, `v764`, `v1248`, `v1671`, `v564`, `v354`, `v1610`, `v1664`, `v827`
+  green.
 - **The warm STT worker EVICTS itself when idle instead of staying alive for hours (v1711).**
   Introduced in `v1615` to stop paying a ~3 s model LOAD per utterance, the child had no exit but a
   blank line / EOF — and the WebUI composer fires a `prewarm` the moment it is built

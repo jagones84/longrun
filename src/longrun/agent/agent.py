@@ -1139,6 +1139,15 @@ CHAT_TOOL_MAX_ITERS = ctx_limits.get("chat_tool_iters")
 # operator had to prod it ("hai risolto?"). An action is WORK, not a failed answer:
 # these rounds RUN it and do NOT consume an answer attempt. 0 = the old behaviour.
 CHAT_CLOSE_ACTIONS = ctx_limits.get("chat_close_actions")
+# 2026-12-07 (session `Git_merger`): how many times the closing WORK allowance is
+# RE-ARMED when the verifier has judged the turn INCOMPLETE and the model is STILL
+# working. The verifier's CONTINUE re-arm (v1692/SH-3) was one-shot: measured live,
+# the verifier bounced once, the model spent its closing rounds on the real fix,
+# ran out, and the turn was cut mid-edit — leaving "⏸ Stopped while still working …
+# Ask me to continue" for work the harness itself had judged unfinished. Each
+# re-arm grants another `chat_close_actions` work allowance, bounded by this count
+# (0 = the old cut). See the closing loop.
+CHAT_MIDWORK_REARMS = ctx_limits.get("chat_midwork_rearms")
 # JAG-344: a PLAN-ONLY turn (the job coordinator's decomposition turn). The master
 # MAY inspect the workspace and record its own todo plan, but it MUST NOT execute
 # the teammates' work: left with the full budget + the keepgoing continuation loop,
@@ -9151,6 +9160,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _tv_max = 0
         _verifier_ok = bool(_total_work_steps and not autonomous and not plan_only
                             and not goal_mode and _request_thread_text)
+        # 2026-12-07 (session `Git_merger`): the verifier's CONTINUE re-arm is
+        # one-shot, so a model that keeps WORKING on the fix it was told is still
+        # incomplete runs out of closing rounds and the turn is cut mid-work —
+        # "⏸ Stopped while still working … Ask me to continue" for work the harness
+        # knows is unfinished. While the verifier's last verdict says INCOMPLETE and
+        # the model is still working, each spent work allowance is re-armed, bounded
+        # by CHAT_MIDWORK_REARMS (0 = the old cut).
+        _midwork_left = CHAT_MIDWORK_REARMS
         while _tries > 0:
             _tries -= 1
             forced = []
@@ -9245,6 +9262,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     # consume an "answer now" attempt (see CHAT_CLOSE_ACTIONS).
                     _work_left -= 1
                     _tries += 1
+                elif (_final_incomplete and _midwork_left > 0
+                      and not is_aborted(sess["id"])):
+                    # 2026-12-07 (session `Git_merger`): the verifier has already
+                    # judged this turn INCOMPLETE and the model is STILL working on
+                    # it — the closing allowance is spent, but dead-ending here
+                    # leaves the operator a "⏸ Stopped while still working … Ask me
+                    # to continue" for work the harness KNOWS is unfinished. Grant
+                    # another work allowance instead, bounded by CHAT_MIDWORK_REARMS
+                    # so a genuinely stuck model still stops.
+                    _midwork_left -= 1
+                    _work_left = CHAT_CLOSE_ACTIONS
+                    _tries += 1
+                    _inject(_turn_verify_text((_final_incomplete or {}).get("missing")),
+                            "verifier")
                 final_answer = None
                 continue
             if ((final_answer or "").strip() and not looks_like_json_action(final_answer)

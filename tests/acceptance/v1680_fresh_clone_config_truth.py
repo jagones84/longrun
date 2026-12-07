@@ -22,7 +22,6 @@ dell'utente"*. Two real defects this locks down, both measured on a fresh clone
 Deterministic: isolated dirs, a DEAD router port, no model, no network.
 Run: python3 tests/acceptance/v1680_fresh_clone_config_truth.py
 """
-import glob
 import os
 import sys
 import tempfile
@@ -91,7 +90,14 @@ check("B4 a chat_model row names provider + ref + availability",
       (_chat or [{}])[0])
 
 # ---- C: the README test count is TRUE and pinned -----------------------------
-_n = len(glob.glob(os.path.join(REPO, "tests", "acceptance", "v*.py")))
+# 2026-12-07: the count must match the battery's OWN discovery, not a `v*` prefix.
+# A test ID is now a content hash (`scripts/new_test.py`), so the suite is every
+# `tests/acceptance/*.py` MINUS the explicit non-test modules (`NON_TESTS` in
+# `tests/battery.sh`: a shared fixture, a conftest) — the SAME rule the battery
+# enumerates with. Counting `v*.py` alone silently dropped every hashed test.
+_NON_TESTS = {"perf_multiagent_fixture", "conftest"}
+_n = len([f for f in os.listdir(os.path.join(REPO, "tests", "acceptance"))
+          if f.endswith(".py") and f[:-3] not in _NON_TESTS])
 _readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
 _badge = "battery-%d%%2F%d%%20tests" % (_n, _n)
 check("C1 the README badge carries the REAL test count (%d)" % _n,

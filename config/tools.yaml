@@ -246,6 +246,14 @@ context:
   # the harness only stops a turn that has really stopped working (0 = off, the old
   # behaviour where a productive action burned an answer attempt).
   chat_close_actions: 3
+  # 2026-12-07: how many times the harness RE-ARMS the closing work allowance when
+  # the verifier has judged the turn INCOMPLETE and the model is STILL working. The
+  # verifier's CONTINUE re-arm used to be one-shot: the model spent its closing
+  # rounds on the real fix, ran out, and the turn was cut mid-work with "⏸ Stopped
+  # while still working … Ask me to continue" for work the harness knew was
+  # unfinished. Each re-arm grants another `chat_close_actions` work allowance,
+  # bounded by this count (0 = off, the old cut).
+  chat_midwork_rearms: 3
   plan_tool_steps: 3
   # 180 s was shorter than a legitimately long child (connect -> 5 searches ->
   # compose); the parent reported "subagent timeout" while the child was still
