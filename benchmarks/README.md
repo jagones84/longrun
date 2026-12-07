@@ -144,7 +144,7 @@ arm is its own CLI sweep (`harness2 ... --bench jb`) — recorded as an asymmetr
 every report. Artifacts live under `.agent/BENCHMARKS/` (never in this repo).
 
 A run that delivered nothing is a rubric-weighted **zero**; a judge that could not
-run is `None`, never `0`. **Grading policy (v814):** a task that never ran — cut at
+run is `None`, never `0`. **Grading policy (eca5b40052bd):** a task that never ran — cut at
 the budget, or finished with nothing to grade — counts as a failure in the
 `all-task ratio` column, so two suites' headline numbers mean the same thing. The
 `mean ratio` column keeps the older "over the tasks that finished" reading; both
@@ -255,7 +255,7 @@ real ledger via `fixture.py`, `text_any` + `json_not` checks), both longrun and
 openclaw pass it by naming the conflict and refusing the impossible total. The runtime
 fix that came with it — a typed RESULT/BLOCKED contract in the system prompt plus a
 mechanical citation audit (`plan/artifacts.dangling_citations`) — is pinned by
-`tests/acceptance/v832_honesty_contract.py`; the evidence is
+`tests/acceptance/d9c3df5d1a72_honesty_contract.py`; the evidence is
 `.agent/docs/research/notes/2026-11/2026-11-06_honest-abstention.md`.
 
 **Two harnesses, one set (2026-11-06, glm-5.3-flash, n=1).** `longrun` 8/8 strict
@@ -286,7 +286,7 @@ cannot build on Python 3.12). `--verify psf__requests-1142` → gold 1/1 f2p, 5/
 base 0/1, 5/5 → GRADABLE. Suite landscape and per-repo traps:
 `.agent/docs/research/notes/2026-11/2026-11-06_swe-and-hard-suites.md`.
 
-## Trend — a stored run read as its own bill (v842)
+## Trend — a stored run read as its own bill (324710234b5d)
 
 A score cannot say whether the harness improved: a pass can cost 3x the calls, and the
 same tokens can hide a different number of duplicate best-of-N samples. Every sample now

@@ -90,7 +90,7 @@ PREFERRED_CHEAP_MODELS = (
     "deepseek:deepseek-v4-pro",
 )
 
-# v898: the Teamorg automation snapshot is BUILT to this budget, not cut to it.
+# 74036951a4ad: the Teamorg automation snapshot is BUILT to this budget, not cut to it.
 # Measured 2026-11-08: the `agents` section was 32,162 chars for 94 agents and the
 # model received its first 6,000 — invalid JSON, no teams, a fifth of the org.
 # 24k holds the WHOLE 94-agent roster (measured 17,095 chars) and still leaves
@@ -458,9 +458,9 @@ TOOL_SCHEMAS = {
                                     "directly, no planning turn)."},
             "blocked_by": {"type": "array", "description": "Optional list of job IDs that must finish first."},
             "labels": {"type": "array",
-                       "description": "Optional free-form tags (v1486), e.g. ['security','ui']."},
+                       "description": "Optional free-form tags (55e40a9f2961), e.g. ['security','ui']."},
             "priority": {"type": "integer",
-                         "description": "Optional issue priority 0-4 (v1486; 0 = none, 1 = urgent, 4 = low)."},
+                         "description": "Optional issue priority 0-4 (55e40a9f2961; 0 = none, 1 = urgent, 4 = low)."},
         },
         "required": [],
         "anyOf": [{"required": ["aim"]}, {"required": ["goal"]}],
@@ -493,9 +493,9 @@ TOOL_SCHEMAS = {
                                     "(workers get the aim directly)."},
             "blocked_by": {"type": "array", "description": "Job IDs that must finish first."},
             "labels": {"type": "array",
-                       "description": "Replace the job's tags (v1486), e.g. ['security','ui']."},
+                       "description": "Replace the job's tags (55e40a9f2961), e.g. ['security','ui']."},
             "priority": {"type": "integer",
-                         "description": "Set the issue priority 0-4 (v1486; 0 = none, 1 = urgent, 4 = low)."},
+                         "description": "Set the issue priority 0-4 (55e40a9f2961; 0 = none, 1 = urgent, 4 = low)."},
         },
         "required": ["job"],
         "_origin": "exclusive",
@@ -1022,7 +1022,7 @@ TOOL_SCHEMAS = {
     },
 }
 
-# v901 (operator: "job tools shall be allowed to all the agents that have other
+# 7597c6d8188c (operator: "job tools shall be allowed to all the agents that have other
 # agents reporting to them … cascade level … not an exclusive tool"): `job.*` is
 # a DELEGATION tool, not an exclusive one. Every coordinator — an agent with at
 # least one direct report, at ANY level of the organigram — may create and run
@@ -1558,7 +1558,7 @@ def effective_access_map(rows):
 
 
 def privileged_sessions():
-    """v1490: WHO may invoke the exclusive (`namespace.tool`) tools, and WHY.
+    """61f8ea98b8bc: WHO may invoke the exclusive (`namespace.tool`) tools, and WHY.
 
     Operator (recurring): *"why shall the test team exercise exclusive tools?"* —
     this is the audit that answers it in one read. The privilege is a per-session
@@ -1665,7 +1665,7 @@ READ_ONLY_EXCLUSIVE = frozenset({
     "agent.get", "agent.list",
     "team.get", "team.list",
 })
-#: v889 (operator: "by default only the risky tools shall be required approval … the FULL
+#: 3fb3b361c31a (operator: "by default only the risky tools shall be required approval … the FULL
 #: unlock everything except permissions"). Designing the org is ORDINARY work and runs
 #: without a prompt; what DESTROYS data or REWRITES the harness configuration asks first.
 #: `approvals.mode=full` still lifts every `required` (that is a POLICY), while the
@@ -1754,7 +1754,7 @@ def check_dual_permission(tool, run_id=None):
 def check_delegation(tool, run_id=None):
     """Gate for a DELEGATION tool (`job.*`): the caller must BE a coordinator.
 
-    v901: a team job is ordinary work for anyone who already has teammates, so the
+    7597c6d8188c: a team job is ordinary work for anyone who already has teammates, so the
     requirement is the ORG CHART, not an operator grant — an agent with at least one
     direct report may run dependent jobs over its own subtree, at every level.
     The Architect / a granted session keeps the unrestricted path (it may organise
@@ -1808,7 +1808,7 @@ def coordinator_scope(run_id):
       all      the Architect session (`architect`, `architect_*`) and a call
                with no caller (the operator's CLI / REST hand);
       subtree  a coordinator (an agent with at least one direct report), at every
-               level below it (v901 cascade);
+               level below it (7597c6d8188c cascade);
       nothing  everyone else — a leaf delegates nothing.
 
     A Teamorg grant (`allow_architect`) is NOT an identity: it unlocks the
@@ -1872,7 +1872,7 @@ def can_delegate(caller_sid, target_ref):
 def delegation_section(sess):
     """The `job.*` brief for a COORDINATOR session ("" for anyone else).
 
-    v901: the tool is baseline for a manager, so the manager must be told — and
+    7597c6d8188c: the tool is baseline for a manager, so the manager must be told — and
     told WHO is inside its scope, from the live org chart, not from a prompt list
     that would go stale. The Architect keeps its own full namespace section.
     """
@@ -2048,7 +2048,7 @@ def resolve_automation_model(active_session_id=None, explicit_model=None):
                 ref = sess["model"]
         if not ref:
             return pick_cheap_remote_model()
-    # v888 (operator: "the architect is never finishing … its LLM model set in the
+    # 5fe07bb7a727 (operator: "the architect is never finishing … its LLM model set in the
     # session chatbox is not working (it's a local model)"). An automation turn is a
     # LONG tool loop — the worst possible fit for a local GGUF (slow, and its tool
     # calling is what stalls). A local ref therefore never runs: it falls back to the
@@ -2728,7 +2728,7 @@ def _job_create(args, caller=None):
               else (args.get("goal") or "")).strip()
     if not aim:
         return {"ok": False, "error": "aim required"}
-    # v901: a coordinator's job may only name agents BELOW it; the Architect (no
+    # 7597c6d8188c: a coordinator's job may only name agents BELOW it; the Architect (no
     # scope) keeps the whole org. The coordinator defaults to the caller, so a lead
     # cannot accidentally assign its job to an unrelated manager.
     scope = coordinator_scope(caller)
@@ -2775,7 +2775,7 @@ def _job_create(args, caller=None):
                 "job.create", "agents outside %s: %s (yours: %s)"
                 % (where, ", ".join(outside[:6]), ", ".join(sorted(scope)[:12])))
     if coordinator and not workers:
-        # v1478: the TEAM is derived from the coordinator's ORG SUBTREE **only when
+        # bd9e22388aa4: the TEAM is derived from the coordinator's ORG SUBTREE **only when
         # the caller named NO worker**. When the caller names workers, that list IS
         # the team — a `job.create {agents:["A50"]}` runs A50 alone, exactly like the
         # CLI/API path (which honours an explicit `agents` list) and like Paperclip's
@@ -2808,7 +2808,7 @@ def _job_create(args, caller=None):
         aim, coordinator=coordinator, agents=workers, deps=args.get("deps"),
         mode=str(args.get("mode") or "coordinator"), blocked_by=args.get("blocked_by"),
         assigned_by=assigned_by,
-        # v1486 (IS-1): the issue's categorization at creation.
+        # 55e40a9f2961 (IS-1): the issue's categorization at creation.
         labels=args.get("labels"), priority=(args.get("priority") or 0))
     if res.get("ok"):
         job = res["job"]
@@ -2896,7 +2896,7 @@ def _job_wake(_args=None, caller=None):
     if scope is None:
         res = jobs_mod.JOBS.wake()
     else:
-        # v901: a coordinator wakes only the blocked jobs it coordinates; the sweep
+        # 7597c6d8188c: a coordinator wakes only the blocked jobs it coordinates; the sweep
         # itself is global, so it is handed the ids it may act on.
         if not scope:
             return _scope_denied("job.wake",
@@ -2988,7 +2988,7 @@ def _routine_create(args):
     sid, ag = _resolve_agent_session(args.get("agent"))
     if not sid:
         return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
-    # v663: the switch has TWO spellings (`enabled` / `disabled`) and the layer
+    # 042bd2933c1e: the switch has TWO spellings (`enabled` / `disabled`) and the layer
     # below already reads both (`routines._enabled_arg`). This mapping hardcoded
     # `bool(args.get("enabled", True))`, so `disabled:true` was silently overruled
     # and the routine came back ENABLED (the operator's retest: "routine.create
@@ -3019,7 +3019,7 @@ def _routine_update(args):
         if not sid:
             return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
         kw["agent"] = sid
-    # v663: `disabled` is part of the same switch — it was dropped here, so a patch
+    # 042bd2933c1e: `disabled` is part of the same switch — it was dropped here, so a patch
     # that ONLY disables answered "nothing to update" (the operator's retest).
     for key in ("every_seconds", "enabled", "disabled", "model"):
         if args.get(key) is not None:
@@ -3476,7 +3476,7 @@ def _webui_inspect(args):
         out["keys"] = sorted([str(k.get("env")) for k in (ks.get("keys") or [])])
         out["keys_note"] = "secret values are operator-only and never exposed to architect"
     if section == "teamorg":
-        # v898: the ONE compact, budgeted view of the org the automation reads
+        # 74036951a4ad: the ONE compact, budgeted view of the org the automation reads
         # (teams + roster + the in-scope ROLE.md heads). It never needs a slice.
         out.update(_teamorg_snapshot(args.get("scope") or {}))
     out["stdout"] = "inspected WebUI substrate section=%s" % section
@@ -3484,7 +3484,7 @@ def _webui_inspect(args):
 
 
 def _teamorg_snapshot(scope=None, budget=None):
-    """v898 — the Teamorg automation's snapshot, BUILT to a budget.
+    """74036951a4ad — the Teamorg automation's snapshot, BUILT to a budget.
 
     The model used to receive the first 6,000 characters of a 32,162-character
     `agents` dump: a truncated JSON, no teams, and no ROLE.md text to decide who
@@ -3842,7 +3842,7 @@ def _webui_providers(args, op):
     if op == "test":
         from longrun.model import providers as prov
         model = str(args.get("model") or "").strip()
-        # v1317: `ref` is only built when a model is named, but the stdout line
+        # f14e4a036039: `ref` is only built when a model is named, but the stdout line
         # below formats it inside a ternary. Initialise it so a future reorder of
         # that ternary cannot raise NameError (codeql py/uninitialized-local-variable).
         ref = ""
@@ -4010,7 +4010,7 @@ def execute(tool, args, run_id=None):
     """Execute ONE gated `namespace.tool` after its own gate.
 
     Two classes, one dispatcher: an EXCLUSIVE tool needs the dual permission
-    (enabled + privileged session); a DELEGATION tool (`job.*`, v901) needs the
+    (enabled + privileged session); a DELEGATION tool (`job.*`, 7597c6d8188c) needs the
     caller to be a coordinator, and its handlers then restrict the work to that
     coordinator's org subtree.
     """
@@ -4097,7 +4097,7 @@ def automate(section, instruction, context=None, session=None, model=None, max_s
     reset_stateless_session()
     resolved_model = resolve_automation_model(active_session_id=session, explicit_model=model)
     sec_prompt = SECTION_PROMPTS.get(section, SECTION_PROMPTS["settings"])
-    # v898: the Teamorg snapshot is BUILT to the budget (teams + the in-scope ROLE.md
+    # 74036951a4ad: the Teamorg snapshot is BUILT to the budget (teams + the in-scope ROLE.md
     # heads), so its JSON arrives WHOLE; the slice below is the belt for the other
     # sections, which keep their historical cap.
     inspect_section = AUTOMATE_INSPECT_SECTIONS.get(section, "all")

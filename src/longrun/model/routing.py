@@ -58,7 +58,7 @@ _DYNAMIC_REFS = (CHAT_MODEL_REF,)
 
 
 # ------------------------------------------------------------ cost allow-list --
-# v1316: an OPTIONAL cost valve, shipped OFF (`allowed_models: []`). The operator
+# cf924a25168d: an OPTIONAL cost valve, shipped OFF (`allowed_models: []`). The operator
 # chooses models in `roles`; filling this list refuses to PAY for anything outside
 # it. When non-empty it is enforced at the ONE point a model is chosen
 # (role_model / pick / model_chain / turn_model) and at the ONE point a call is
@@ -96,7 +96,7 @@ def _is_paid(ref):
 
 
 def model_allowed(ref):
-    """Whether this machine may spend on `ref` (v1316).
+    """Whether this machine may spend on `ref` (cf924a25168d).
 
     No allow-list configured → everything is allowed. A local provider or an
     unresolved ref → allowed (it cannot cost anything). A paid ref → allowed only
@@ -297,7 +297,7 @@ def pick(role, preferred=None):
             entry = (cfg.get("roles") or {}).get(role) or {}
             chain = [entry.get("pattern")] + list(entry.get("fallbacks") or []) + \
                     list(cfg.get("default_fallbacks") or [])
-            # v1316: a paid model outside `allowed_models` is not a candidate.
+            # cf924a25168d: a paid model outside `allowed_models` is not a candidate.
             chain = [c for c in chain if c and model_allowed(c)]
             base = _match(chain, roster)
     try:
@@ -319,7 +319,7 @@ def role_model(role):
     """
     entry = (load_config().get("roles") or {}).get(role) or {}
     m = entry.get("model") or None
-    # v1316: a paid pin outside `allowed_models` resolves to None, so the caller
+    # cf924a25168d: a paid pin outside `allowed_models` resolves to None, so the caller
     # falls through to the authorized default instead of spending on it.
     return m if (m and model_allowed(m)) else None
 
@@ -342,7 +342,7 @@ def turn_model(sess=None, model=None):
         m = enforce(model)
         if m:
             return m
-        # v1316: an unauthorized explicit/session pin is not a hard error — the turn
+        # cf924a25168d: an unauthorized explicit/session pin is not a hard error — the turn
         # runs on the authorized default, and `enforce` has already warned once.
     pin = None
     if isinstance(sess, dict):
@@ -432,7 +432,7 @@ def model_chain(role):
     out, seen = [], set()
     for ref in chain:
         ref = str(ref or "").strip()
-        # v1316: never offer a paid model outside `allowed_models` as a candidate.
+        # cf924a25168d: never offer a paid model outside `allowed_models` as a candidate.
         if ref and ref not in seen and not is_dynamic_ref(ref) and model_allowed(ref):
             out.append(ref)
             seen.add(ref)

@@ -181,7 +181,7 @@ def run_agent(session_id, aim, model=None, plan_only=False):
     return jobs_mod.JOBS._run_agent(session_id, aim, model=model, plan_only=plan_only)
 
 
-# v659: ONE reading of the two spellings of the switch. A caller that sent
+# 43d9654c1039: ONE reading of the two spellings of the switch. A caller that sent
 # `disabled: true` got an ENABLED routine — the key was simply unknown, so the
 # default (True) applied (operator: "routine disabled:true ignorato (enabled:true)").
 def _enabled_arg(enabled=None, disabled=None, default=True):
@@ -195,7 +195,7 @@ def _enabled_arg(enabled=None, disabled=None, default=True):
 def _canonical_agent(agent):
     """(ok, canonical A-id) — or (False, error). Store the AGENT id, never a session.
 
-    v659: `create` stored whatever the caller typed, so a routine bound by SESSION
+    43d9654c1039: `create` stored whatever the caller typed, so a routine bound by SESSION
     id was invisible to every view that compares agent ids (operator: "list -> 0
     while get saw R1"). The whole board compares one id-space: the agent id.
     """
@@ -269,7 +269,7 @@ class RoutineRegistry:
             if every < MIN_EVERY:
                 return {"ok": False,
                         "error": "every_seconds must be >= %d (or pass a cron)" % MIN_EVERY}
-        # v659: `enabled=None` (not True) so "not provided" stays distinguishable —
+        # 43d9654c1039: `enabled=None` (not True) so "not provided" stays distinguishable —
         # with a `True` default the `disabled:true` spelling was overruled by it.
         on = _enabled_arg(enabled, disabled, default=True)
         with _LOCK:
@@ -291,7 +291,7 @@ class RoutineRegistry:
         flip the switch without delete-then-recreate (which lost ``runs``/``last_run``
         and reset the id)."""
         rid = str(rid or "")
-        # v659: an unknown key (or an empty patch) used to answer ok=True and change
+        # 43d9654c1039: an unknown key (or an empty patch) used to answer ok=True and change
         # NOTHING — a silent no-op (operator: "routines.update no-op silenzioso").
         # Say what is acceptable instead.
         if all(v is None for v in (agent, aim, every_seconds, enabled, disabled, model, cron)):
@@ -534,7 +534,7 @@ class RoutineRegistry:
 
 
 REGISTRY = RoutineRegistry()
-# v1455: `stop` is the cooperative stop signal for the heartbeat; the loop waits on
+# 9b44f31c1854: `stop` is the cooperative stop signal for the heartbeat; the loop waits on
 # it (not `time.sleep`) so a shutdown wakes it immediately instead of after a tick.
 SCHED = {"thread": None, "stop": None}
 
@@ -566,7 +566,7 @@ def start_scheduler(interval=DEFAULT_TICK):
     SCHED["stop"] = stop
 
     def loop():
-        # v1455: wait on the stop event, but still tick on the cadence.
+        # 9b44f31c1854: wait on the stop event, but still tick on the cadence.
         while not stop.is_set():
             try:
                 REGISTRY.tick()
@@ -578,7 +578,7 @@ def start_scheduler(interval=DEFAULT_TICK):
     t = threading.Thread(target=loop, daemon=True, name="routines")
     SCHED["thread"] = t
     t.start()
-    try:  # v1455: register the cooperative stopper with the shutdown owner.
+    try:  # 9b44f31c1854: register the cooperative stopper with the shutdown owner.
         from longrun.core import shutdown as _shutdown
         _shutdown.register("routines.scheduler", stop_scheduler)
     except Exception:  # noqa: BLE001 — registration is best-effort

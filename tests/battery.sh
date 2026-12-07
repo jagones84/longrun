@@ -4,7 +4,7 @@
 #   bash tests/battery.sh          # fast gate: heavy tests skipped, tests run in PARALLEL
 #   LONGRUN_BATTERY_FULL=1 bash tests/battery.sh   # full suite (adds the heavy tests)
 #   LONGRUN_BATTERY_JOBS=1 bash tests/battery.sh   # force sequential (debugging)
-#   LONGRUN_BATTERY_TESTS="v753_stop_kills_work" bash tests/battery.sh  # only these (+ UI guard)
+#   LONGRUN_BATTERY_TESTS="c686a8cdf7b6_stop_kills_work" bash tests/battery.sh  # only these (+ UI guard)
 #   LONGRUN_BATTERY_UI=0 bash tests/battery.sh     # drop the UI guard from a targeted run
 #   bash tests/battery_tmp.sh      # the targeted launcher (overwritten per fix)
 #
@@ -35,7 +35,7 @@ export PYTHONPYCACHEPREFIX="$PYC"
 # same coarse tick as a previous compile, so python considered the stale .pyc
 # valid. Deterministic gate = no bytecode cache at all.
 #
-# v753: "no cache at all" also meant every one of the 442 test processes recompiled
+# c686a8cdf7b6: "no cache at all" also meant every one of the 442 test processes recompiled
 # the whole package — measured 0.65 s of a 0.70 s import (.agent/trash/import_probe.py:
 # 0.655/0.663/0.679/0.801/0.617 s cold vs 0.043 s from cache). The cache now lives in
 # THIS run's throwaway dir and is precompiled ONCE below, so it can never be stale
@@ -58,13 +58,13 @@ mkdir -p "$(dirname "$PROGRESS")"
 export PROGRESS
 
 # Heavy tests skipped unless LONGRUN_BATTERY_FULL=1
-SLOW_TESTS="v408_doc_ingest v399_codebase_index v431r5_pdf_kb v400_knowledge_notebooks v409_embed_providers v402_research"
+SLOW_TESTS="d5937b85b7b3_doc_ingest ac4700d1112f_codebase_index 03e8275521af_pdf_kb 77602c507182_knowledge_notebooks 1e14f39ffe7e_embed_providers 66f62d1807d3_research"
 
 # NON-TEST modules living beside the tests (2026-12-07): the battery discovers
 # acceptance modules BY CONTENT (`tests/acceptance/*.py`), not by a `v*` prefix,
 # because a test ID is now a content-derived hash (`scripts/new_test.py`) instead
 # of a sequential number two agents can steal from each other. Measured that day:
-# two sessions minutes apart both allocated `v1713` in different worktrees, and a
+# two sessions minutes apart both allocated `30050f9555b8` in different worktrees, and a
 # sequential number CANNOT be made safe by discipline — it is allocated by reading
 # a directory the other writer has not written yet. A module in this folder that is
 # NOT a test (a shared fixture, a helper) is named HERE and never run as one;
@@ -77,28 +77,29 @@ NON_TESTS="perf_multiagent_fixture conftest"
 # while the in-flight gate carried only that stream's tests (restored in `c07f212`). A
 # TARGETED run therefore always adds these shell/rail/pane pins: a file replaced by an
 # older copy fails on the spot. `LONGRUN_BATTERY_UI=0` opts out for a deliberate rewrite.
-UI_GUARD="v352_appearance_theme v360_shell_fixes v368_panel_resize v497_inspector_bulk_toggle
-v600_agents_session_button v644_view_cols_fit v758_rail_grammar
-v761_mobile_drawers v763_ui_icons v774_invalid_reply_recovery v777_landscape_chat
-v778_session_ids_and_sparkle_cache v851_ui_a11y_gate v888_team_click_and_page_fit
-v890_rail_groups_team_colour_and_compact_rows v891_deck_fit_and_row_menus v910_no_team_bulk
-v934_composer_session_drafts v955_queued_message_visible v1250_file_cards_heads_drag_slash
-v1251_team_scope_one_group v1252_transcript_log_and_thought_frame
-v1253_transcript_rhythm_harness_and_diff v1254_title_and_context_ring
-v1650_typography_superbar_and_links v1256_context_ring_spark_bar_rows v1257_dropup_header_and_filter_sheet
-v1258_compact_strip_hover_id_and_name v1259_rail_density_and_themed_select
-v1260_context_card_and_filter_menu v1261_clean_stream_and_rules_folder
-v1262_composer_status_strip v1263_market_detail_and_origin
-v1264_queue_delivery_and_badge v1265_resume_starts_a_goal_turn
-v1266_rail_head_mask_and_density
-v1651_assign_menu_touch
-v1652_assign_select_search v1476_mobile_bottombar_fullwidth v1480_ui_icon_and_status_bars v1482_orbit_selection_gather v1483_panel_tabs_and_agent_menu
-v504_webui_script_balance v1507_webui_inline_js_parses"
+UI_GUARD="447f3313e17f_appearance_theme e2c520a163a9_shell_fixes 967cf40eaef4_panel_resize d7fef3f8771a_inspector_bulk_toggle
+7af7bb90f2a8_agents_session_button 4ba7e14e7c7f_view_cols_fit 52bdeae425c4_rail_grammar
+6ec72e55a3bb_mobile_drawers b0844a242519_ui_icons d40ea115eddd_invalid_reply_recovery 4e5055978edd_landscape_chat
+dca620f4337b_session_ids_and_sparkle_cache 7ae0eea9ae0f_ui_a11y_gate 5fe07bb7a727_team_click_and_page_fit
+64dc10710223_rail_groups_team_colour_and_compact_rows b393ef4ac309_deck_fit_and_row_menus 8b6ff15dc187_no_team_bulk
+6d6bc9f67132_composer_session_drafts e50c80813b7f_queued_message_visible 0475bf046b99_file_cards_heads_drag_slash
+dee6aa7d941e_team_scope_one_group ccd8dfb9da2f_transcript_log_and_thought_frame
+8d3d3439d4cc_transcript_rhythm_harness_and_diff 566e66700cbc_title_and_context_ring
+da4eee36aa04_typography_superbar_and_links 7d4be285a5fa_context_ring_spark_bar_rows 6b458bf1d74e_dropup_header_and_filter_sheet
+6177bc31fd20_compact_strip_hover_id_and_name 311d48ad7481_rail_density_and_themed_select
+214faa7e9bdb_context_card_and_filter_menu cf135d8c706e_clean_stream_and_rules_folder
+b5112a01d438_composer_status_strip e4084fdfa941_market_detail_and_origin
+3960d1e26b0e_queue_delivery_and_badge ef5c5dd4d36f_resume_starts_a_goal_turn
+2cbc537223de_rail_head_mask_and_density
+593e79beaaa5_assign_menu_touch
+0c32eebf40df_assign_select_search 5c34eb12747e_mobile_bottombar_fullwidth b8c917a6eb93_ui_icon_and_status_bars 45ebf3118b65_orbit_selection_gather b3c937afcd78_panel_tabs_and_agent_menu
+d4e47fcad01a_webui_script_balance 3203876b9031_webui_inline_js_parses"
 
-# TARGETED run (the fix under test): `LONGRUN_BATTERY_TESTS="v753_x v750_y"` runs
-# ONLY those files (plus the UI guard below). The launcher is tests/battery_tmp.sh,
-# overwritten on every fix. A name that does not exist is an ERROR (exit 2): an empty
-# battery would print GREEN and prove nothing.
+# TARGETED run (the fix under test): `LONGRUN_BATTERY_TESTS="<id>_<slug> ..."` runs
+# ONLY those files (plus the UI guard below); each name is a content-hash test id as
+# `scripts/new_test.py` mints it. The launcher is tests/battery_tmp.sh, overwritten on
+# every fix. A name that does not exist is an ERROR (exit 2): an empty battery would
+# print GREEN and prove nothing.
 ONLY="${LONGRUN_BATTERY_TESTS:-}"
 LIST=""
 SKIP=0
@@ -218,7 +219,7 @@ export PYC RES
 JOBS="${LONGRUN_BATTERY_JOBS:-$(nproc 2>/dev/null || echo 4)}"
 # More workers only add CPU / filesystem contention on the DGX. Measured
 # 2026-10-31 (442 tests, nproc=20, back-to-back): 12 workers -> 141-160 s;
-# 18 -> 170 s and 20 -> 166 s, both WITH a failure (v225_compact_bounded asserts a
+# 18 -> 170 s and 20 -> 166 s, both WITH a failure (3e36b8de83ca_compact_bounded asserts a
 # 3 s wall budget and loses it under starvation). Twelve is the cap.
 if [ -z "${LONGRUN_BATTERY_JOBS:-}" ] && [ "$JOBS" -gt 12 ]; then
   JOBS=12

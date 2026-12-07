@@ -599,7 +599,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
         nonlocal sess, since
         _worker_failed = False
         # JAG-201: serialise turns on this session (see _turn_lock).
-        # v952: BIND the lock object here. `delete_session` pops the per-session lock
+        # 95f4c5eabcd6: BIND the lock object here. `delete_session` pops the per-session lock
         # out of the registry, so releasing through a fresh `_turn_lock(sid)` lookup
         # built a NEW, un-acquired lock and `release()` raised inside this worker's
         # `finally` — a traceback from a turn that was already over, and a release
@@ -797,13 +797,13 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                 q.put(None)
                 # JAG-181: the turn is over — no longer "attachable".
                 # JAG-299: only clear OUR registration; a newer turn may have replaced it.
-                # v811: ONE choke point — `turn_end` owns the release AND the `doing`
+                # ccc7b4cd2475: ONE choke point — `turn_end` owns the release AND the `doing`
                 # correction (no step may claim to run when no turn does). It is the
                 # same release semantics this block had, so the manual pop is gone.
                 # `publish_done=False`: this path already ships its own terminal
                 # frame, and a second `chat.done` on the feed would close the
                 # re-attach stream of a LATER turn early.
-                # v952: `turn_end` publishes too, so it is wrapped like the cleanup
+                # 95f4c5eabcd6: `turn_end` publishes too, so it is wrapped like the cleanup
                 # above — a raising turn_end must not skip the release and leave the
                 # session wedged on a dead worker (the RH-12 failure, one line down).
                 try:
@@ -1457,7 +1457,7 @@ def context_items(session_id=None):
 
     cats = {"skills": _dedupe(skills)[:40], "rules": _dedupe(rules_items)[:40],
             "web": _dedupe(web)[:40], "files": _dedupe(files)[:60], "other": other[:40]}
-    # B-6 (v818): the last turn's memory injected/used counts, read from the durable
+    # B-6 (8aa7b92ea3b5): the last turn's memory injected/used counts, read from the durable
     # event log, so the Context panel can say "injected but not used" — recall is not
     # use, and a hit count cannot tell the two apart.
     mem_use = None
@@ -2065,7 +2065,7 @@ def autoname_untitled(session, model=None, cancel=None, rounds_max=40):
     batch = _NAME_BATCH
     while rounds < int(rounds_max):
         if cancel is not None and cancel():
-            # v862: Stop must not leave the naming loop running. Without this the
+            # b540d4fe2d38: Stop must not leave the naming loop running. Without this the
             # cancelled call returned "", the copy-retry fired, and the loop paid
             # another (cancelled) generation — the "rename loop" the operator hit.
             break
@@ -2137,7 +2137,7 @@ _NAMING_LOCK = threading.Lock()
 
 
 def annotate_naming(rows):
-    """v878: say WHICH of these sessions is naming right now (backend truth).
+    """4a1c5cc7f47e: say WHICH of these sessions is naming right now (backend truth).
 
     The rail painted the 🏷 marker from a start/close event pair only, so a run
     whose `threads.named` never reached the browser (a hidden tab, an SSE gap, a
@@ -2180,7 +2180,7 @@ def autoname_async(session, model=None):
         sess = None
     if not sid:
         return {"ok": False, "error": "session required"}
-    # v878: resolve the session BEFORE the in-flight guard is taken. A raise here
+    # 4a1c5cc7f47e: resolve the session BEFORE the in-flight guard is taken. A raise here
     # used to leave `sid` in `_NAMING_IN_FLIGHT` forever, so every later 🏷 answered
     # "already naming this session" and nothing ever ran again (measured).
     if sess is None:
@@ -2193,7 +2193,7 @@ def autoname_async(session, model=None):
 
     def _run():
         try:
-            # v862: naming is a MODEL CALL like any other, so it holds the session's
+            # b540d4fe2d38: naming is a MODEL CALL like any other, so it holds the session's
             # turn lock — a 🏷 clicked while a compaction or a chat turn was running
             # used to put TWO generations on the same session (measured live
             # 2026-11-07: compact + label + a queued message, all in flight) — and it
@@ -2207,7 +2207,7 @@ def autoname_async(session, model=None):
             publish("threads.named", session=sid, titled=0, remaining=-1,
                     error=str(e)[:200])
         finally:
-            # v878: this run OWNS the session's turn (it held the lock), so the Stop
+            # 4a1c5cc7f47e: this run OWNS the session's turn (it held the lock), so the Stop
             # it consumed must not survive. A leftover flag made the NEXT 🏷 break at
             # round 0 — the click answered "naming…" and labelled nothing.
             try:
@@ -2218,7 +2218,7 @@ def autoname_async(session, model=None):
             with _NAMING_LOCK:
                 _NAMING_IN_FLIGHT.discard(sid)
 
-    # v863: a START event with the session, so the rail can show WHICH chat is
+    # 5955a8841bda: a START event with the session, so the rail can show WHICH chat is
     # naming (the run used to be invisible until it closed, and the operator could
     # not tell a busy session from an idle one). `threads.named` still closes it.
     publish("threads.naming", session=sid, started=True)
@@ -2358,7 +2358,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     try:
         from longrun.harness import compaction_brief
         from longrun.memory.stores import append_compaction_audit
-        # v1388 (arXiv:2611.32194): the taint of the PRE-compaction context is a
+        # a8b144099f66 (arXiv:2611.32194): the taint of the PRE-compaction context is a
         # security parameter — a summary must not launder it, or a standing
         # auto-approval wrongly re-fires. Carry it across the boundary.
         _tainted = bool(registry.context_has_untrusted(messages))
@@ -3106,7 +3106,7 @@ class Handler(BaseHTTPRequestHandler):
                 mem = memory_mod.provenance()
             except Exception:  # noqa: BLE001 — the panel must still load
                 pass
-            # v662: WHICH memory records count as improvement artifacts is ONE policy
+            # d76702ab754e: WHICH memory records count as improvement artifacts is ONE policy
             # (`improve.memory_artifacts`, shared with the LLM backlog review); the
             # panel only renames `text` to `content` for its own view. It used to
             # copy the same three rules, so the review could audit a backlog the
@@ -3120,7 +3120,7 @@ class Handler(BaseHTTPRequestHandler):
             all_ledger = improve_mod.ledger_tail(500)
             meaningful = [e for e in all_ledger
                           if (e.get("kind") != "turn") or (e.get("wrote") or [])]
-            # v651: ONE object, ONE form. Ledger rows written before the DATA HOME
+            # 11470fa4b9b7: ONE object, ONE form. Ledger rows written before the DATA HOME
             # move store absolute paths, so the same file reached the WebUI as
             # `/home/<u>/.longrun/data/x` AND `data/x` and the panel listed it twice.
             # The API now emits data-home-relative paths only; the WebUI resolves
@@ -3269,7 +3269,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/chat/live":
             # JAG-181: which sessions currently have a chat turn running (for the
             # WebUI to re-attach after a refresh / session switch).
-            # v1165: `turns` carries the feed id the turn STARTED at, so a client
+            # f961feac94bf: `turns` carries the feed id the turn STARTED at, so a client
             # can replay exactly that turn from the shared feed instead of opening
             # a private `/api/chat/attach` socket. `active` keeps its old shape.
             snap = events.active_snapshot()
@@ -3317,7 +3317,7 @@ class Handler(BaseHTTPRequestHandler):
                 t = get_run_trace(parts[2])
                 return self._send(200, t) if t else self._send(404, {"error": "run not found"})
             if len(parts) == 4 and parts[3] == "metrics":
-                # v1526: the design-layer operational metrics, DERIVED from the
+                # 8ac70acea94c: the design-layer operational metrics, DERIVED from the
                 # session record + the per-run ledger (`harness/run_metrics.py`).
                 # Read-only; nothing stored, so no second truth.
                 from longrun.harness import run_metrics
@@ -3613,7 +3613,7 @@ class Handler(BaseHTTPRequestHandler):
             n = self._content_length()
             if not n:
                 return self._send(400, {"error": "empty body"})
-            # v661: the ONE ceiling (`paths.attach_max_bytes`), so the body reader
+            # 3d28a73d975b: the ONE ceiling (`paths.attach_max_bytes`), so the body reader
             # and `api_v02.attach_save` can never disagree on the limit.
             from longrun.util import paths as _paths
             cap = _paths.attach_max_bytes()
@@ -3692,7 +3692,7 @@ class Handler(BaseHTTPRequestHandler):
                 # sync path runs a REAL model turn but used to show NO running signal
                 # (a phantom run). turn_end runs in the finally below, on any outcome.
                 _turn_tok = turn_begin(sess["id"])
-                # v835: the READER of this turn is this request. If it goes away
+                # 85a43eb0a89b: the READER of this turn is this request. If it goes away
                 # (client timeout, closed tab) abort instead of finishing an
                 # answer nobody can receive.
                 _stop_watch = threading.Event()
@@ -3755,7 +3755,7 @@ class Handler(BaseHTTPRequestHandler):
                                             "run_id": getattr(trace, "id", None),
                                             "stored_error": True})
                 finally:
-                    _stop_watch.set()                  # v835: the watcher dies with the turn
+                    _stop_watch.set()                  # 85a43eb0a89b: the watcher dies with the turn
                     turn_end(sess["id"], _turn_tok)   # JAG-325: clear the running signal
                     _goal_end(sess, _goal_mode)       # G-1: complete only on real evidence
                 # JAG-431r4b: the sync path still called finish_run_graph() here, which
@@ -4038,7 +4038,7 @@ class Handler(BaseHTTPRequestHandler):
             res = taskgraph.drop_plan(sess_id, (body or {}).get("plan"))
             return self._send(200 if res.get("ok") else 400, res)
         if path.startswith("/api/sessions/") and path.endswith("/graph/plan/drop-old"):
-            # v614: delete ALL older plans at once, keep the current one (the
+            # 28f2ba89bdb8: delete ALL older plans at once, keep the current one (the
             # nodes ARE the plan — panel, model prompt and constellation all
             # read this graph). "Everything" is reset (archives the file).
             sess_id = path[len("/api/sessions/"):-len("/graph/plan/drop-old")].strip("/")
@@ -4436,7 +4436,7 @@ def main():
         pass
     try:
         from longrun.agent import agents as _agents_boot
-        # v858: an agent record for a session that no longer exists reserves a
+        # e7f1b410adab: an agent record for a session that no longer exists reserves a
         # number for a dead object (54 of them on 2026-11-07). The sweep goes
         # through `release()`, the same cascade a delete uses.
         _agents_boot.REGISTRY.reconcile()
@@ -4553,7 +4553,7 @@ def main():
         pass
     try:
         from longrun.plan import taskgraph as _tg_boot
-        # v812: a graph is an artifact of an owner (session or run). Graphs whose
+        # 84e12b42c9ee: a graph is an artifact of an owner (session or run). Graphs whose
         # owner is gone are unreachable, so they must not pile up in data/ forever;
         # only files older than the grace window move, into the recoverable trash.
         _tg_boot.sweep_orphans()
@@ -4561,7 +4561,7 @@ def main():
         pass
     try:
         from longrun.memory import checkpoints as _ckpt_boot
-        # v973: the same rule for checkpoints. The index cap used to drop the entry
+        # 725f250ea9e0: the same rule for checkpoints. The index cap used to drop the entry
         # and KEEP the payload, so an older install carries unreachable `cp_*.json`
         # on disk (533 MB measured 2026-11-14). A payload with no manifest cannot be
         # restored by anything, so unlinking it loses nothing.
@@ -4570,7 +4570,7 @@ def main():
         pass
     try:
         from longrun.memory import stores as _stores_boot
-        # v973: `data/offload/` holds one file per oversized tool observation and had
+        # 725f250ea9e0: `data/offload/` holds one file per oversized tool observation and had
         # no bound at all (158 folders / 32 MB, 2026-11-14). Sweep once per boot; the
         # writer keeps the active session bounded between boots.
         _stores_boot.prune_offload()
@@ -4578,7 +4578,7 @@ def main():
         pass
     try:
         from longrun.memory import stores as _folders_boot
-        # v973: the per-session FOLDER stores whose owner is gone. Measured
+        # 725f250ea9e0: the per-session FOLDER stores whose owner is gone. Measured
         # 2026-11-14: 151 of 160 `sandbox` folders and 5 of 13 `attachments` folders
         # had no live session — the same unreachable-artifact rule as `sweep_orphans`
         # above, with the same grace window, moved to the recoverable trash.
@@ -4587,7 +4587,7 @@ def main():
         pass
     try:
         from longrun.memory import stores as _files_boot
-        # v1385: the per-session FILE stores had no sweep — the FOLDERS (below) and
+        # 24c0503f2a78: the per-session FILE stores had no sweep — the FOLDERS (below) and
         # the graphs (above) did, but the thread ledger, the lossless log and the two
         # audit ledgers piled up. Measured 2026-12-01: 127 `threads/<sid>.json` had no
         # live session. Same unreachable-artifact rule + grace window; recoverable.
@@ -4662,7 +4662,7 @@ def main():
             _inflight.note_stop("exit")
         except Exception:  # noqa: BLE001 — shutdown must never fail
             pass
-        # v1455 (C-002): stop the background LOOPS cooperatively and join them,
+        # 9b44f31c1854 (C-002): stop the background LOOPS cooperatively and join them,
         # bounded, BEFORE the interpreter tears daemons down. In-flight agent TURNS
         # are not stopped here — the durable reconcile on the next boot owns them.
         try:

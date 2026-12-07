@@ -19,7 +19,7 @@ import { _dpGeoSave, _dpZoom, _growField, _zoom, showMarket } from './23-layout-
 /* JAG-505: keep the operator's Settings order; Hooks is a dedicated panel directly
    before Harness, and the Knowledge panel remains near the end. */
 const SETTINGS_CATS = [
-  // v641: Diagnostics sits FIRST (operator: "diagnostics mettilo on top") — it is
+  // 6142e7117962: Diagnostics sits FIRST (operator: "diagnostics mettilo on top") — it is
   // the panel that tells you whether anything below can work at all.
   ["diagnostics", "Diagnostics"], ["appearance", "Appearance"], ["keys", "Keys"], ["models", "Models"],
   ["subagents", "Subagents"], ["orchestrate", "Swarm & blackboard"], ["tools", "Tools & approvals"],
@@ -474,7 +474,7 @@ function panelLabel(cat) {
 function gotoSubagents() { settingsCategory("subagents"); }
 function gotoOrchestrate() { settingsCategory("orchestrate"); }
 function settingsCategory(name) {
-  // v1023: Marketplace is a PAGE, not a panel — the Settings row is a second door
+  // 5b08529d917d: Marketplace is a PAGE, not a panel — the Settings row is a second door
   // to it (Settings is where an operator looks for "where do I get more things").
   if (name === "market") { closeSettings(); showMarket(); return; }
   document.querySelectorAll("#swNav button").forEach(b => b.classList.toggle("active", b.dataset.cat === name));
@@ -509,7 +509,7 @@ function settingsCategory(name) {
       .catch(e => json_pre($("permsPanel"), { error: String(e) }));
   }
   else if (name === "improvement") {
-    // v641: the memory manager moved into this panel (it is what the loop writes).
+    // 6142e7117962: the memory manager moved into this panel (it is what the loop writes).
     if (typeof loadImprovement === "function") loadImprovement();
     if (typeof loadMemories === "function") loadMemories();
     // H2-7: the cycle section shows real backend state when the panel opens, not
@@ -528,7 +528,7 @@ function settingsCategory(name) {
     if (typeof loadRouting === "function") loadRouting();
     if (typeof loadProviders === "function") loadProviders();
     if (typeof emRefresh === "function") { emRefresh(); emCosts(); }
-    if (typeof researchModelLs === "function") researchModelLs();   // v609: Models card
+    if (typeof researchModelLs === "function") researchModelLs();   // b45a709c376e: Models card
     if (typeof loadRerankModel === "function") loadRerankModel();   // 2026-11-05: re-ranker picker
     if (typeof loadTurnVerify === "function") loadTurnVerify();      // 2026-11-20: turn verifier
  
@@ -579,7 +579,7 @@ function buildSettingsWin() {
    first build — and the panel opened flush in the top-left corner (measured: inline
    left/top 0px, offsetParent BODY, saved spot absent). One function owns the geometry:
    the operator's spot when they dragged it, the centre otherwise, plus the viewport
-   clamp on every open. v650: a size saved by a roomier layout is restored up to the
+   clamp on every open. caa99cefec52: a size saved by a roomier layout is restored up to the
    design width (760) and no further, so a field never becomes a 600px bar; the same
    saved size is re-clamped to the CURRENT viewport on every open, so a window sized on
    a wide desktop shrinks instead of overflowing a smaller one. */
@@ -1295,7 +1295,7 @@ async function mountStaticSparkles() {
     //  the name when the field is EMPTY (K-5: say whose text the ✨ writes)]
     // RH-27 (operator, 2026-11-03): the chat ✨ moved OUT of the composer row — it ate
     // the horizontal space the message box needed.
-    // v890 (operator: "you can also place somewhere else in the sidebar the tree dot and
+    // 64dc10710223 (operator: "you can also place somewhere else in the sidebar the tree dot and
     // the automate icon … choose by reasoning"): the ✨ acts on the DRAFT, so it belongs
     // in the chat group; the ⋯ stays the rail's last control (it holds reset/new, which
     // must stay out of the way of a click).
@@ -1386,7 +1386,7 @@ async function bbPost() {
   if (r && r.error) { if (msg) msg.textContent = "✕ " + r.error; return; }
   if (inp) inp.value = "";
   if (inp) _growField(inp, 120);
-  // v642: a toast, not a line that stays on the panel forever.
+  // 92f9d2fcb3fc: a toast, not a line that stays on the panel forever.
   if (typeof toast === "function") toast("posted #" + (r.version != null ? r.version : "?") + " to " + (r.topic || "general"), "ok");
   loadBlackboard();
 }
@@ -1402,7 +1402,7 @@ async function bbDeleteEntry(id, version) {
   if (typeof toast === "function") toast("entry deleted", "ok");
   loadBlackboard();
 }
-/* v642: the blackboard is durable by design and had NO door to be emptied — every
+/* 92f9d2fcb3fc: the blackboard is durable by design and had NO door to be emptied — every
    swarm run stayed forever. DELETE /api/blackboard clears it (versions restart). */
 async function bbClearAll() {
   const msg = $("bbMsg");
@@ -1494,7 +1494,7 @@ async function loadSubagents() {
     fallbackPick.innerHTML = '<option value="">none</option>' + fallbackOptions;
     fallbackPick.value = currentFallback;
     const extraCount = Math.max(0, _subFallbacks.length - (currentFallback ? 1 : 0));
-    // v646: the field says what is configured, not what a menu means.
+    // 8d4da57cf3d5: the field says what is configured, not what a menu means.
     if (fallbackNote) fallbackNote.textContent = extraCount
       ? ("+" + extraCount + " more fallback(s) kept in order")
       : "";
@@ -1525,7 +1525,7 @@ async function loadSubagents() {
   if ($("subDepth")) { $("subDepth").value = d.max_depth ?? 2; $("subDepth").oninput = subSaveSoon; }
   if ($("subParallel")) { $("subParallel").value = d.max_parallel ?? 0; $("subParallel").oninput = subSaveSoon; }
   if ($("subRunning")) $("subRunning").value = d.running ?? 0;
-  // v646: the context explanation lives in the panel's title tooltip; the
+  // 8d4da57cf3d5: the context explanation lives in the panel's title tooltip; the
   // config path is the one fact the tooltip does not carry.
   const hd = document.querySelector('.sw-cat[data-cat="subagents"] h2');
   if (hd && d.config_path) hd.title = hd.title.replace(/\s*config:.*$/, "") +

@@ -60,7 +60,7 @@ def _save(d):
 def _free_number(d, exclude=None):
     """The LOWEST positive agent number no live record holds (A1 is pinned).
 
-    v858: `designate` used to draw `seq + 1`, so a deleted session never gave its
+    e7f1b410adab: `designate` used to draw `seq + 1`, so a deleted session never gave its
     number back — measured 2026-11-07 on the live store: `seq` 299, 204 records
     for 150 sessions, 95 holes nobody could reuse. The operator rule is "IDs reset
     after resets/deletes — agent numbers, todos, jobs, every object", so a new
@@ -195,7 +195,7 @@ class AgentRegistry:
         return chain
 
     def _subtree(self, ref, depth=1):
-        """v629: [(agent, parent_id)] breadth-first under `ref`, capped at `depth`.
+        """1ff7d486083f: [(agent, parent_id)] breadth-first under `ref`, capped at `depth`.
 
         `depth` counts ORG LEVELS: 1 = the agent plus its direct reports, 2 adds
         their reports, and so on. Cycle-safe (a malformed reports_to loop stops),
@@ -231,7 +231,7 @@ class AgentRegistry:
     def reports_of(self, ref):
         """The A-ids that report DIRECTLY to `ref` ([] when unknown).
 
-        v901: this is the "is a coordinator" test the `job.*` gate uses — an
+        7597c6d8188c: this is the "is a coordinator" test the `job.*` gate uses — an
         agent with nobody below it in the organigram may not create team jobs,
         and every manager at every level may (the cascade is the org chart).
         """
@@ -292,7 +292,7 @@ class AgentRegistry:
         return not (mt and tt) or bool(mt & tt)
 
     def team_tree(self, ref, depth=1):
-        """v629: {agent_id: parent_agent_id} for the subtree under `ref`.
+        """1ff7d486083f: {agent_id: parent_agent_id} for the subtree under `ref`.
 
         The root maps to None. This is the ONE org link the job engine reads to
         nest subjob ids (J8.1 → J8.1.1), so the numbering mirrors the organigram.
@@ -367,7 +367,7 @@ class AgentRegistry:
             pin = PINNED_AGENT_IDS.get(sid)
             if not a:
                 if pin is None:
-                    # v858: a new agent takes the LOWEST free number, never
+                    # e7f1b410adab: a new agent takes the LOWEST free number, never
                     # `seq + 1` — deleting a session must give its number back
                     # (the operator rule "IDs reset after resets/deletes").
                     d["seq"] = _free_number(d)
@@ -388,7 +388,7 @@ class AgentRegistry:
                 # next free numbers, then take the slot.
                 for other_sid, other in d["agents"].items():
                     if other_sid != sid and other.get("id") == pid:
-                        # v858: the displaced record takes the lowest free number —
+                        # e7f1b410adab: the displaced record takes the lowest free number —
                         # `seq + 1` collided once the counter stopped being monotonic.
                         d["seq"] = _free_number(d)
                         other["id"], other["n"] = "A%d" % d["seq"], d["seq"]
@@ -400,7 +400,7 @@ class AgentRegistry:
                     d["seq"] = max(int(d.get("seq") or 0), pin)
                 else:
                     a.pop("n", None)
-            # v858: `seq` is the HIGHEST number in use (what `retract_seq` keeps),
+            # e7f1b410adab: `seq` is the HIGHEST number in use (what `retract_seq` keeps),
             # never "one past the last allocation" — the free-list does the picking.
             retract_seq(d, "agents")
             if name:
@@ -565,7 +565,7 @@ class AgentRegistry:
                 # re-applies `_LIVE` (adopt_live_choices), so recording AFTER the
                 # write made it persist the PREVIOUS value and silently drop this
                 # one — the org table moved, the runtime did not (measured: the
-                # second `set_workspace` on one agent, v767 F2).
+                # second `set_workspace` on one agent, 717fd62cab54 F2).
                 stores.live_fields_changed(sid, workspace=p)
                 if session_previous != p:
                     sess["workspace"] = p
@@ -647,7 +647,7 @@ class AgentRegistry:
         return {"ok": True, "released": released}
 
     def reconcile(self):
-        """Forget agent records whose session no longer exists (v858).
+        """Forget agent records whose session no longer exists (e7f1b410adab).
 
         A record can outlive its session — a session removed by an older build, a
         driver/test script deleting the file, a reset. Left alone it keeps a
@@ -727,7 +727,7 @@ def missing_refs(ids):
 
     RI-1b: the orchestration layers reference agents by A-id (a job's ``agents`` and
     ``coordinator``, a team's ``members``). The write path deliberately TOLERATES an
-    unresolved id (a job with a gone agent fails loudly at dispatch/run — v322 E1-E3),
+    unresolved id (a job with a gone agent fails loudly at dispatch/run — c8a3f8dd8080 E1-E3),
     so a create must never be blocked here; this only tells the caller which refs did
     not resolve, so the drift is VISIBLE in the response instead of silent. ``[]`` on
     any store failure — a reference check must never block a write.

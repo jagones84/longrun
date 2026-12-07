@@ -62,7 +62,7 @@ def _snapshot_path(cp_id):
 
 
 def _unlink_payload(cp_id):
-    """Remove a checkpoint's payload file(s). Returns 1 when one existed (v973).
+    """Remove a checkpoint's payload file(s). Returns 1 when one existed (725f250ea9e0).
 
     A payload with no manifest is UNREACHABLE — nothing can restore it — so
     removing it loses nothing. That is the whole safety argument for the two
@@ -81,7 +81,7 @@ def _unlink_payload(cp_id):
 
 
 def _orphan_payloads(known_ids):
-    """Ids of `cp_*.json` payloads that no manifest in the index references (v973).
+    """Ids of `cp_*.json` payloads that no manifest in the index references (725f250ea9e0).
 
     Measured 2026-11-14: `data/checkpoints` held 533 MB of payloads against a
     100-entry index. The cap in `create()` truncated the INDEX and left every
@@ -226,7 +226,7 @@ def create(label=None, session_id=None, idempotency_key=None, by="api"):
         write_json(_snapshot_path(cp_id), payload)
         entries = _load_index()
         entries.insert(0, manifest)
-        # v973: the cap must take the PAYLOAD with the entry it drops. Capping the
+        # 725f250ea9e0: the cap must take the PAYLOAD with the entry it drops. Capping the
         # index alone left every dropped payload on disk forever (533 MB measured
         # against a 100-entry index, 2026-11-14).
         for stale in entries[MAX_CHECKPOINTS:]:
@@ -360,8 +360,8 @@ def delete(cp_id):
 def prune(keep=MAX_CHECKPOINTS):
     """Compact the store: drop the oldest beyond `keep`, then every ORPHAN payload.
 
-    JAG-318 covered the first half. v973 adds the second: a `cp_*.json` with no
-    manifest is unreachable, and the payloads dropped before v973 were exactly
+    JAG-318 covered the first half. 725f250ea9e0 adds the second: a `cp_*.json` with no
+    manifest is unreachable, and the payloads dropped before 725f250ea9e0 were exactly
     that — invisible to the index-driven `create()` cap AND to `prune()` itself.
     Safe to call repeatedly; returns the payload count removed and the orphan
     count it found.
@@ -432,7 +432,7 @@ def rollback(cp_id, by="api"):
         srv.save_plan(payload["plan"])
         srv.save_tasks(payload["tasks"])
         if manifest.get("session_id") and payload.get("session"):
-            # 2026-11-14 (bug hunt, found by the v418 pin): a rollback is a
+            # 2026-11-14 (bug hunt, found by the 3bb1d64e6ff0 pin): a rollback is a
             # DELIBERATE wipe of the records the anchor never had, so it must skip
             # `save_session`'s tail adoption. Without `truncate` the disk copy's
             # newer messages were re-appended to the restored snapshot and the

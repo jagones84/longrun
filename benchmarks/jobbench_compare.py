@@ -961,7 +961,7 @@ def report(out, rows, parity):
                          # 0.000 would state the opposite.
                          "mean_ratio": round(a["ratio_sum"] / a["ratio_n"], 4)
                          if a["ratio_n"] else None,
-                         # B-2 (v814): the SAME ratio over EVERY task, with a task
+                         # B-2 (eca5b40052bd): the SAME ratio over EVERY task, with a task
                          # that never ran (cut at the budget, or finished with
                          # nothing to grade) counted as a failure. `mean_ratio`
                          # answers "how well did this arm do when it finished";

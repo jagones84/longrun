@@ -22,7 +22,7 @@ import tempfile
 import zipfile
 
 from longrun.util import paths
-from longrun.util.fswrite import write_json  # v1440: atomic skill trust baseline
+from longrun.util.fswrite import write_json  # 9edf9047f49e: atomic skill trust baseline
 from longrun.util.paths import REPO_ROOT as REPO, DATA_DIR as APP_DATA_DIR
 from longrun.model import context_limits as ctx_limits
 SKILLS_DIR = os.environ.get("LONGRUN_SKILLS_DIR") or os.path.join(REPO, "skills")
@@ -69,7 +69,7 @@ def load_digests():
 def save_digests(mapping):
     """Persist the digest baseline (best-effort, never raises).
 
-    v1440: written ATOMICALLY (unique temp + ``os.replace``) because this is the
+    9edf9047f49e: written ATOMICALLY (unique temp + ``os.replace``) because this is the
     skill TRUST baseline, not a regenerable cache. The old truncating in-place
     ``open(..., "w")`` could be left empty or half-written by a crash between the
     truncate and the flush; ``load_digests`` reads such a file as "never recorded"
@@ -354,7 +354,7 @@ _SECRET_TARGETS = (
     "~/.ssh", "/.ssh/id_", "id_rsa", "credentials.json", "aws_access_key",
     "aws_secret", "/etc/shadow", ".aws/credentials", ".netrc",
 )
-# v1414: `_SECRET_TARGETS` names a credential FILE; this catches a literal
+# a1b7590e4dfa: `_SECRET_TARGETS` names a credential FILE; this catches a literal
 # credential VALUE pasted into the skill's own text (SoK Agentic Skills,
 # arXiv:2602.20867 — a Snyk audit found 283/3,984 skills, 7.1%, exposed
 # credentials in plaintext through the model's context). HIGH-signal shapes only:
@@ -423,7 +423,7 @@ def content_screen(files):
     phrase that tries to replace the model's rules), ``concealment`` (asks the
     model to hide something), ``pipe-to-shell`` (a fetch/decode piped into a
     shell), ``secret-target`` (names a credential file), ``secret-value`` (a
-    literal credential pasted into the text — v1414; the finding is MASKED so the
+    literal credential pasted into the text — a1b7590e4dfa; the finding is MASKED so the
     report never becomes a second copy of the secret), ``invisible-characters``
     (zero-width/bidi marks a reader cannot see). Read-only, no model call.
     """
@@ -460,7 +460,7 @@ def content_screen(files):
             if i >= 0:
                 _push("secret-target", rel, src, i, i + len(term), term)
                 break
-        # v1414: a literal credential VALUE (any service), MASKED so the finding
+        # a1b7590e4dfa: a literal credential VALUE (any service), MASKED so the finding
         # never becomes a second copy of the secret it reports.
         for rx in _SECRET_VALUE_PATTERNS:
             m = rx.search(text)
@@ -889,21 +889,21 @@ def search_skills(query, limit=10, semantic=None):
     matches; a single-word query must match its name, title, or description.
     Returns a list of {name, category, title, description, score[, semantic]}.
     """
-    # v663: the token class was `[a-z]{3,}`, so any query token containing a DIGIT
-    # was dropped before the scan — `search("v663")` answered [] while
+    # 042bd2933c1e: the token class was `[a-z]{3,}`, so any query token containing a DIGIT
+    # was dropped before the scan — `search("042bd2933c1e")` answered [] while
     # `list_skills()` showed the skill, because a name like `v663-probe-skill` (or
     # any A-id/version fragment) tokenised to nothing. A name is alphanumeric.
     words = set(re.findall(r"[a-z0-9]{3,}", str(query or "").lower())) - _SKILL_STOP
     if not words:
         return []
-    # v659: `list_skills()` is what BUILDS `_cache["bodies"]`, and it rebuilds both
+    # 43d9654c1039: `list_skills()` is what BUILDS `_cache["bodies"]`, and it rebuilds both
     # the list and the bodies when the tree signature changed. Reading the cache
     # first ranked the query against the PREVIOUS body map (or an empty one on a
     # cold cache), so a content-only query missed a skill that had just been added
     # and the same search answered differently depending on the cache state.
     skills = list_skills()
     bodies = _cache.get("bodies") or {}
-    # v647: IDF weighting. A word that appears in 40 skills ("test") used to
+    # cf2025b11c29: IDF weighting. A word that appears in 40 skills ("test") used to
     # outvote a word that appears in 3 ("battery"), so "how to run the test
     # battery gate" returned browser-testing and log-forensics while the local
     # testing skill never surfaced. A term is now worth log(N/df): the rarer it

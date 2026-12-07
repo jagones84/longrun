@@ -259,7 +259,7 @@ def _start_reaper():
     t = threading.Thread(target=loop, daemon=True, name="stt-idle-reaper")
     _REAPER = t
     t.start()
-    try:  # v1711: the shutdown owner stops the reaper (and the child) on SIGTERM.
+    try:  # 5fed7baae438: the shutdown owner stops the reaper (and the child) on SIGTERM.
         from longrun.core import shutdown as _shutdown
         _shutdown.register("stt_worker.reaper", stop)
     except Exception:  # noqa: BLE001 — registration is best-effort
@@ -305,7 +305,7 @@ def _get_worker(model, device="auto"):
             pass
         raise
     _WORKER = w
-    _start_reaper()   # v1711: an idle child must be evicted, not kept for hours.
+    _start_reaper()   # 5fed7baae438: an idle child must be evicted, not kept for hours.
     return w
 
 

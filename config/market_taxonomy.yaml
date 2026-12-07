@@ -12,7 +12,7 @@
 #   * keep the names stable — they are what the chips show and what the install
 #     record stores;
 #   * the bundled catalogue (`src/longrun/core/market_catalog.json`) may only use a
-#     name declared here (v1031 pins that);
+#     name declared here (87abf5148676 pins that);
 #   * keywords are matched case-insensitively on word boundaries;
 #   * no model calls, no network: this file is the whole classifier.
 fallback: Other

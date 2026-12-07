@@ -284,7 +284,7 @@ function buildDotRail() {
   const msgs = _userMsgs();
   rail.innerHTML = "";
   rail.hidden = msgs.length < 2;
-  updateJump();   // v880: a re-render is also a reason to re-measure the arrow
+  updateJump();   // 1b0d30ec3a09: a re-render is also a reason to re-measure the arrow
   _scheduleJump();   // v883: the DOM changed — re-measure once this frame paints
   msgs.forEach((m, i) => {
     const b = document.createElement("button");

@@ -9,7 +9,7 @@ function _showJobDetail(...a) { return R._showJobDetail(...a); }
 
 // M3: function declaration (not const) — hoisted across the module graph, so cyclic importers never hit a TDZ on $.
 function $(id) { return document.getElementById(id); }
-/* 2026-12-02: ONE drawn-icon vocabulary — the fix v766 named ("an icon is not an
+/* 2026-12-02: ONE drawn-icon vocabulary — the fix 4872b8b231d7 named ("an icon is not an
    emoji", craft-floor). Every icon inherits currentColor and matches the tabbar's
    24x24 / 1.8-stroke set, so the palette, the composer menus, the doc cards and the
    chips stop painting colour emoji that ignore the theme. The `/` catalogue icons
@@ -28,14 +28,14 @@ const UI_ICON = {
   plus: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
 };
 /* the legacy chrome emoji -> name (written as \u escapes so the file itself stays
-   free of astral characters — the v766 ratchet counts them in this file). */
+   free of astral characters — the 4872b8b231d7 ratchet counts them in this file). */
 const _ICON_EMOJI = {
   "\uD83D\uDDFA": "map", "\uD83D\uDCD0": "ruler",
   "\uD83E\uDDF1": "box", "\uD83E\uDDE9": "puzzle", "\uD83D\uDD0C": "plug",
   "\uD83D\uDCC1": "folder", "\uD83D\uDCC4": "file",
 };
 function uiIcon(name) { return UI_ICON[name] || ""; }
-/* v1481: the static markup cannot call uiIcon at parse time, so the two trigger
+/* 2decf525fbe8: the static markup cannot call uiIcon at parse time, so the two trigger
    buttons that used to paint a colour emoji are redrawn with the same folder
    glyph the browsers' rows use. */
 if ($("nsBrowse")) $("nsBrowse").innerHTML = uiIcon("folder");
@@ -70,7 +70,7 @@ let curThink = null, curAns = null, feedSince = 0;
 let curJob = null;
 function _todoid(node) {
   const y = String((node && node.id) || "").replace(/\D+/g, "");
-  // v604/EV-30: the label owner resolves against the roster (single source of
+  // bb3c440cabf6/EV-30: the label owner resolves against the roster (single source of
   // truth). Every session IS an agent, so the prefix is always its A<n> id; the
   // old plain-session fallback (J180.n87) is gone with the session sequence.
   const own = (R._agents && sessionId && R._agents[sessionId] && R._agents[sessionId].id) || null;
@@ -80,7 +80,7 @@ function _todoid(node) {
    coordinator's list tell J2's steps apart from J3's instead of one blend. */
 function _nodeJob(n) { return (n && n.jid) ? ("J" + String(n.jid).replace(/^J/i, "")) : ""; }
 function _nodeSub(n) { return (n && n.subjob) ? String(n.subjob) : ""; }
-/* v610: full store id for a job or subjob chip (J17 / J17.4) — the registry is
+/* 670b74bf0bd6: full store id for a job or subjob chip (J17 / J17.4) — the registry is
    keyed with the J, so a stripped id looks up nothing. */
 function _fullJ(id) {
   const s = String(id == null ? "" : id).trim();

@@ -11,7 +11,7 @@ undo does not compensate a `git push` or a `curl POST`; the effect left the mach
 `harness/checks/reversibility.py` (round 129) CLASSIFIES one call R0-R4. This audits a
 whole RUN: it names every effect whose class says it is compensable (or worse) but that
 has NO recorded compensation — the gap the paper measured. A report-only checker may not
-import another checker (v1273), so this module names only the ORDERING it needs
+import another checker (4362bab17038), so this module names only the ORDERING it needs
 (R2+ owe an inverse); the full class semantics stay owned by `reversibility` (round 129).
 
 Pure: a run's effects in, the uncompensated ones out.

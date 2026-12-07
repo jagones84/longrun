@@ -10,7 +10,7 @@ the record. The operator is INFORMED, never asked.
 
 This module is the POLICY + the trigger:
   * `policy()` is pure and deterministic (bounded attempts, a cooldown that stops a
-    loop, escalation at the cap) — that is what `v1516` pins;
+    loop, escalation at the cap) — that is what `efdaeea399a6` pins;
   * `start()` is the boot hook (`core/httpapi.main` starts it on a daemon thread
     after the inflight resume sweep): it reads the watchdog's ONE record through
     `core.evolution.boot_failure` (the same reader as the report block), creates a

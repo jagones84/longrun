@@ -347,7 +347,7 @@ function _renderEditsList(cur) {
     row.querySelector(".edstat").onclick = () => showDiff(f.path);
     row.querySelector(".ed-ok").onclick = () => approveEdits(f.path);
     row.querySelector(".ed-no").onclick = () => rejectEdits(f.path);
-    // v1002: the same right-click menu as an artifact card — the absolute path is
+    // 7d9d1e9cb947: the same right-click menu as an artifact card — the absolute path is
     // the first line, so the rail can answer "where is this file" without a click.
     row.oncontextmenu = e => {
       e.preventDefault();
@@ -1712,7 +1712,7 @@ function _gitIcon(name) {
        changed file as one collapsible diff instead of one file at a time. */
     openall: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
     /* 2026-12-07 (GitLens' worktree/tag lifecycle): a DRAWN padlock for a locked
-       worktree (the U+1F512 colour emoji is astral — banned by the v766 ratchet)
+       worktree (the U+1F512 colour emoji is astral — banned by the 4872b8b231d7 ratchet)
        and a tag for the Tags section, same stroke set as every other verb. */
     lock: '<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
     tag: '<path d="M12.6 3H20a1 1 0 0 1 1 1v7.4a1 1 0 0 1-.3.7l-8.6 8.6a1 1 0 0 1-1.4 0l-7.1-7.1a1 1 0 0 1 0-1.4l8.6-8.6a1 1 0 0 1 .7-.3z"/><circle cx="16.5" cy="7.5" r="1.2"/>',

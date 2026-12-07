@@ -421,7 +421,7 @@ def self_knowledge():
     info = dict(_tmod.self_tool({"action": "info"}, None))
     for k in ("ok", "backend", "sandboxed", "exit_code", "stdout", "stderr"):
         info.pop(k, None)
-    # v1436: the harness's own FRICTION — the failure register (ranked by
+    # c53be88e03e4: the harness's own FRICTION — the failure register (ranked by
     # UNRECOVERED waste) — was readable in the WebUI and through the
     # `self {action:"failures"}` TOOL, but `/api/self` (`forge.py self`, the
     # operator's daily command) never carried it, so the terminal could not say
@@ -500,7 +500,7 @@ def context_summary(session_id=None, graph_key=None):
 #: incomplete (it did not parse)". The four-invalid-reply breaker then killed an
 #: INCOMPLETE goal with `no_valid_action`, and the operator watched three bare
 #: RETRY messages with nothing between them. Same rule as the `<arg_key>` dialect
-#: (v751) and the `<action>tool</action> + JSON` envelope (v736): READ the shape the
+#: (c9e9d08b20a8) and the `<action>tool</action> + JSON` envelope (214c26d2a697): READ the shape the
 #: model actually wrote instead of dying on it.
 _MISPLACED_NAME_RE = re.compile(
     r'(\{\s*"action"\s*:\s*"tool"\s*,\s*)"([A-Za-z_][\w.\-]*)"(\s*,\s*"'
@@ -723,7 +723,7 @@ def inject_repeat_decision(kind, text, seen, cap=INJECT_IDENTICAL_CAP):
         limit = INJECT_IDENTICAL_CAP
     if limit < 1 or not isinstance(seen, dict):
         return False
-    # v1005: `retry` is the harness RE-DRIVING the model after a reply it could not
+    # ee49a1c6ebb0: `retry` is the harness RE-DRIVING the model after a reply it could not
     # use (empty, unparseable, DSML). Suppressing the second copy sent the SAME
     # request again and left the "retry" only in the event log — measured
     # 2026-11-14 (architect): two `retry` injections, one message on the wire.
@@ -939,7 +939,7 @@ def _reference_block(session_id=None, graph_key=None, max_chars=None):
             if proj:
                 body += "\n### Project rules\n" + proj
             if glob:
-                # 2026-11-25 (v656 B4, found red): the CAP keeps the HEAD and the
+                # 2026-11-25 (94d1bdc3d0b0 B4, found red): the CAP keeps the HEAD and the
                 # operator's `Global_rules.md` is the TAIL of the global text (the
                 # harness `AGENTS.md` comes first) — so with AGENTS.md at ~4.7 KB and
                 # a 4 000-char cap the safety copy silently dropped the operator's OWN
@@ -1016,7 +1016,7 @@ def start_run_graph(run_id, goal, session_id=None, model=None, on_event=None,
 def finish_run_graph(run_id, session_id, goal, on_event=None, termination=""):
     """Run end — close every still-open node with evidence.
 
-    v925: only a run that COMPLETED may close its open nodes as `done`. A run
+    478783d5c7f3: only a run that COMPLETED may close its open nodes as `done`. A run
     that ended at `max_steps` / crashed (`error`) closes them `cancelled` with
     honest evidence — "run completed" was a fabricated claim for those endings
     (the run record said `termination: max_steps` while the plan said all done).
@@ -1074,7 +1074,7 @@ def graph_post(run_id, body):
             return taskgraph.complete_node(g, body.get("id"), body.get("label"),
                                            evidence=body.get("evidence"), source=source), None, 200
         if action == "update":
-            # v809: `reason` must ride along. `update_node` REFUSES `superseded`
+            # bba0f231393d: `reason` must ride along. `update_node` REFUSES `superseded`
             # without a why (taskgraph.py:699-711), so an operator closing a step
             # as "no longer needed" could never do it through the API: the action
             # was accepted, the reason missing, and the call answered 400.
@@ -1083,7 +1083,7 @@ def graph_post(run_id, body):
                                          reason=body.get("reason"),
                                          evidence=body.get("evidence"), source=source), None, 200
         if action == "carry":
-            # v810: bring a step stranded in an OLD plan back into the current one
+            # 551a31620401: bring a step stranded in an OLD plan back into the current one
             # (same node id, deps into the abandoned plan pruned). Without this the
             # only human moves were "delete the plan" or "close it blind".
             return taskgraph.carry_node(g, body.get("id")), None, 200
@@ -1146,7 +1146,7 @@ CHAT_TOOL_MAX_ITERS = ctx_limits.get("chat_tool_iters")
 CHAT_CLOSE_ACTIONS = ctx_limits.get("chat_close_actions")
 # 2026-12-07 (session `Git_merger`): how many times the closing WORK allowance is
 # RE-ARMED when the verifier has judged the turn INCOMPLETE and the model is STILL
-# working. The verifier's CONTINUE re-arm (v1692/SH-3) was one-shot: measured live,
+# working. The verifier's CONTINUE re-arm (ee27e87687c1/SH-3) was one-shot: measured live,
 # the verifier bounced once, the model spent its closing rounds on the real fix,
 # ran out, and the turn was cut mid-edit — leaving "⏸ Stopped while still working …
 # Ask me to continue" for work the harness itself had judged unfinished. Each
@@ -2549,7 +2549,7 @@ def offload_observation(sess, tool, text, tail=None):
             fh.write(clean)
     except Exception:  # noqa: BLE001 — offload must never kill the turn
         return fallback
-    # v973: the offload dir is a store, so its WRITER bounds it — the same rule as
+    # 725f250ea9e0: the offload dir is a store, so its WRITER bounds it — the same rule as
     # every other store in this harness. Measured 2026-11-14: 158 session folders,
     # 32 MB and nothing had ever removed a file. Exact and cheap: it lists this
     # session's own folder, and only unlinks what is over `offload_keep_files` or
@@ -2646,7 +2646,7 @@ def _card_tool_name(tool, args=None):
     """The tool name a chat card / SSE event shows: the CANONICAL one.
 
     JAG-535: `normalize_action` deliberately preserves the model's own spelling
-    (locked by v369/v278), so a legacy `self` + {"action":"info"} reached the chat
+    (locked by 05310d847a73/d6c5f4fc8eac), so a legacy `self` + {"action":"info"} reached the chat
     as a bare `self` while the registry advertises `self.info` — one tool under two
     names. The parser keeps the request intact; the CARD and the executor speak the
     canonical dotted name. Fail-safe: any error returns the original name.
@@ -2974,7 +2974,7 @@ def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None):
                                else ([{"ts": round(time.time(), 3), "text": str(ev)},
                                       _obs_entry] if ev else [_obs_entry]))
                     elif _rep.get("unavailable") or _rep.get("tainted"):
-                        # v861: the step closes on the model's claim, and the plan
+                        # 120fe6d79578: the step closes on the model's claim, and the plan
                         # SAYS so. A silent close here is how "done" stopped meaning
                         # anything; an entry with `observed: False` is the honest
                         # third state between verified and refused.
@@ -3977,7 +3977,7 @@ def _note_chat_verification(tool, args, sess, state):
 
 
 def _claim_step(sess, on_event=None):
-    """v857: the harness itself owns the `doing` claim for the step it works.
+    """3822e472b668: the harness itself owns the `doing` claim for the step it works.
 
     `doing` used to exist only if the MODEL remembered a `todo.update` — measured
     on 2026-11-07 over 20 000 non-delta feed rows: of 45 turn windows that ran
@@ -3986,7 +3986,7 @@ def _claim_step(sess, on_event=None):
     harness already decides WHICH step it is working: `_cur_node()` is the node
     every card of the turn is nested under. Promoting THAT node (`todo` ->
     `doing`) when real work starts makes the yellow marker a fact of the turn,
-    and `turn_end` (v811) demotes it back when the turn ends — the same one
+    and `turn_end` (ccc7b4cd2475) demotes it back when the turn ends — the same one
     truth the run state uses.
 
     Never invents work: a claim the model already made wins (exactly one `doing`),
@@ -4107,7 +4107,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
 
     tool_items, sub_items, dispatch_items = _split_batch_items(batch_items(act))
     if tool_items:
-        # v857: a batch of real tool calls IS work — the step it runs for is `doing`
+        # 3822e472b668: a batch of real tool calls IS work — the step it runs for is `doing`
         # even when the model did not say so, so the plan never shows a flat list
         # while the turn is executing (one claim, not one per parallel item).
         _claim_step(sess, on_event)
@@ -4571,7 +4571,7 @@ def apply_skill_slash(message):
     inside the user text while its activation block is prepended, so a skill named
     mid-message works exactly like a leading one.
 
-    v1051: `/plugin:<name>` resolves to the installed plugin's bounded manifest
+    a81b48468504: `/plugin:<name>` resolves to the installed plugin's bounded manifest
     (name, description, members and paths), so the whole plugin can be called
     without flooding the context with every member SKILL.md.
     """
@@ -5088,7 +5088,7 @@ def _request_thread(sess, current="", older=3, chars=600):
     """The operator's request THREAD for THIS turn: its own ask plus any later
     user message that arrived before the turn answered.
 
-    v859: the closure verdict used to quote the CURRENT turn's message only, so a
+    b984597b2f26: the closure verdict used to quote the CURRENT turn's message only, so a
     session where the operator refined the task over several turns was graded on
     the last sentence — "ho finito" against the wrong request. The thread is read
     from the stored transcript (role `user`), skipping harness injections (they
@@ -5103,7 +5103,7 @@ def _request_thread(sess, current="", older=3, chars=600):
     agent went back to redo that old task. A persisted FINAL answer ends the task:
     user messages BEFORE it belong to earlier, already-answered turns and are not
     this turn's request. Consecutive user messages with no final answer between
-    them are still ONE refinement thread (the v859 case).
+    them are still ONE refinement thread (the b984597b2f26 case).
     """
     asks = []
     for m in reversed(list((sess or {}).get("messages") or [])):
@@ -5132,7 +5132,7 @@ def _request_thread(sess, current="", older=3, chars=600):
 
 
 def _with_known_gaps(text, known):
-    """Append the harness's OWN findings to a closure verdict (v861).
+    """Append the harness's OWN findings to a closure verdict (120fe6d79578).
 
     One wording, one place: the verdict of every close path (`closure-check` and
     the forced `final`) is built from this, so a read-back that found a concrete
@@ -5157,9 +5157,9 @@ def _closure_check_prompt(request="", known=""):
     is given, the verdict is anchored to the REAL request instead of only to the
     plan: closing every step is the agent's claim, and the turn is graded on
     whether the answer satisfies what was ASKED. Called with no argument it keeps
-    the original wording byte-for-byte (v584 pins it).
+    the original wording byte-for-byte (974f9b370067 pins it).
 
-    `known` (v861) is what the harness itself ALREADY found in the artefacts
+    `known` (120fe6d79578) is what the harness itself ALREADY found in the artefacts
     (the read-back's concrete gaps). A verdict that only says "check it" leaves
     the detection to the same model that produced the work — measured on
     terminal agents, that catches 61 % of wrong candidates. Naming the defect is
@@ -5195,7 +5195,7 @@ def _forced_close_verify_text(request, known=""):
     delivered verbatim as the answer): it asks for the CHECK, and the forced-final
     instruction right after it asks for the reply.
 
-    `known` (v861) carries the harness's own read-back findings, so the check
+    `known` (120fe6d79578) carries the harness's own read-back findings, so the check
     names the defect instead of asking for an opinion on it.
     """
     req = str(request or "").strip()
@@ -6602,13 +6602,13 @@ def extract_action(answer):
 def _step_is_action(answer):
     """Will this step EXECUTE something? — the loop's own question.
 
-    v843 (measured 2026-11-07): the best-of-N spend gate asked it with
+    77d640d3fc75 (measured 2026-11-07): the best-of-N spend gate asked it with
     `looks_like_json_action`, which requires the message to START with `{`/`[`.
     The loop asks it with `extract_action`, which finds the call anywhere. So
     "I'll patch it now." followed by an action object was an ACTION to the loop and
     PROSE to the gate, and every such step bought a second full-context sample
     ranked by length: 11 of 22 calls on a SWE-bench instance (50%), against 46%
-    before the v838 policy that was supposed to remove them.
+    before the 4e35c91e43ef policy that was supposed to remove them.
     """
     try:
         return extract_action(answer) is not None
@@ -6881,7 +6881,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     runmetrics.start(sess["id"], model=model)
     _abort_now = (lambda: is_aborted(sess["id"]))  # JAG-129D: Stop kills the generation
     _kg_rounds = 0          # every continuation THIS turn (honest count: display + metrics)
-    # v999: of those, the ones CHARGED to the continuation budget. A round the
+    # e0537d43d519: of those, the ones CHARGED to the continuation budget. A round the
     # harness itself REJECTED (JAG-402: a final answer with open todos) is paid
     # from that gate's own dedicated budget (`_close_todo_max`), so it must not be
     # charged here as well — otherwise the work budget buys the anti-stop policy.
@@ -7135,7 +7135,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # while the same nudge on the NEXT turn is a fresh push after the model has
     # replied and must go through.
     _inject_seen = {}
-    # v861: what each gate injected this turn, and the work step it fired on. At
+    # 120fe6d79578: what each gate injected this turn, and the work step it fired on. At
     # the close it becomes ONE `harness.gates` event, so "is a gate worth its
     # tokens?" is a number the product can report instead of an opinion.
     _gate_fired = []
@@ -7147,7 +7147,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # model nothing it does not already hold. The FIRST one always goes: it is
     # the only place the instruction appears. Reset per turn with `_inject_seen`.
     # The match is by the tail's LAST WORDS (see the inject site below): a literal
-    # of the full sentence here would double the count v792 D5 pins.
+    # of the full sentence here would double the count 660ff7acd93e D5 pins.
     _tail_sent = [False]
 
     def _inject(content, kind, persist=True):
@@ -7166,7 +7166,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         transcript (a background job that finished while no turn was running):
         the model still gets it, the UI keeps one copy instead of two.
         """
-        # v861: the read-back REMEMBERS itself and every later verdict CARRIES it,
+        # 120fe6d79578: the read-back REMEMBERS itself and every later verdict CARRIES it,
         # so a close that follows a read-back names the defect the harness already
         # found instead of asking the same model for another opinion. One place,
         # every call site.
@@ -7186,7 +7186,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             return
         # P4: never spend context on a tail the previous message already carried.
         # The tail is matched by its LAST WORDS only, so this line never spells the
-        # full sentence (v792 D5 pins the number of SITES that inject it verbatim,
+        # full sentence (660ff7acd93e D5 pins the number of SITES that inject it verbatim,
         # and a second literal here would inflate that count).
         if kind == "observation" and content.rstrip().endswith("report the result."):
             if _tail_sent[0]:
@@ -7342,7 +7342,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _evidence_used = False    # one evidence-gate round per turn (never a loop)
     _action_used = False      # one action-gate round per turn (never a loop)
     _intent_used = False      # one closing-check round when the reply ends on a plan
-    # v859: the close is graded against the operator's request THREAD (the original
+    # b984597b2f26: the close is graded against the operator's request THREAD (the original
     # ask plus the follow-ups), never only the current sentence, and once per turn
     # even when every step is closed and no artefact was written.
     _request_thread_text = _request_thread(sess, message)
@@ -7350,7 +7350,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # 2026-11-20: how many INDEPENDENT post-turn verifier rounds this turn has
     # already spent (bounded by `turn_verify.max_rounds`).
     _turn_verify_used = 0
-    # v861: the LAST read-back text the harness produced this turn. It is what
+    # 120fe6d79578: the LAST read-back text the harness produced this turn. It is what
     # turns the closure verdict from "check it yourself" into "you missed THIS".
     _review_known = ""
     _goal_close_used = False  # JAG-504: one goal-closure round per /goal turn
@@ -7362,7 +7362,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     #
     # 2026-11-18 (round 95): the cumulative cap was also closing a turn whose
     # empties were separated by REAL WORK (tool, empty, tool, empty, tool, empty
-    # — `v1005` C1/C3, red since at least 2026-11-17). The ceiling counts empties
+    # — `ee49a1c6ebb0` C1/C3, red since at least 2026-11-17). The ceiling counts empties
     # NOT separated by work: a tool call between two empties is progress and resets
     # the count, a run of empties with no tool at all is the provider storm this
     # bound exists for. The streak cap is unchanged and the park stays bounded to
@@ -7797,7 +7797,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # the best is picked with the deterministic ranker (prm.rank_text). N grows
         # with the estimated task difficulty (compute-optimal). n=1 -> zero overhead.
         #
-        # v838 (measured 2026-11-06): the ranker scores TEXT quality, so it cannot
+        # 4e35c91e43ef (measured 2026-11-06): the ranker scores TEXT quality, so it cannot
         # tell one ACTION's correctness from another's — two parseable actions both
         # score 0.9 and the tiebreak is `min(len/4000, 0.2)`, i.e. the longer string
         # wins. Spending a second full-context sample on every action step was 34.5%
@@ -7838,7 +7838,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _kg_stop_reason = "budget"
                     break
                 _phase(on_event, sess["id"], "model", model=model, bestofn=True)
-                # B-5 (v817): ask the extra candidate for a DIFFERENT sample — same
+                # B-5 (dd4eb28a7da4): ask the extra candidate for a DIFFERENT sample — same
                 # messages at the same temperature returned the same answer, so the
                 # fan-out paid 3-6x tokens to re-rank one candidate.
                 _btemp, _bseed = _bn.sample_params(_si)
@@ -7856,7 +7856,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _note_fallback(model, _m2)
                 _cands.append(_a2)
                 # JAG-431r4b: price THIS sample's usage and emit it.
-                # v838: the extra sample now carries its own latency and a persisted
+                # 4e35c91e43ef: the extra sample now carries its own latency and a persisted
                 # `tag`, so the cost of test-time compute is auditable from the
                 # ledger instead of being inferred from a zero-latency row.
                 try:
@@ -7946,7 +7946,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             work_steps += 1
             _total_work_steps += 1
             used_tools.append("subagent")
-            _claim_step(sess, on_event)   # v857: the step a delegation works is `doing`
+            _claim_step(sess, on_event)   # 3822e472b668: the step a delegation works is `doing`
             _th = str(act.get("thought") or "").strip()
             if _th:
                 _think_buf["t"] += _th + "\n"
@@ -7975,7 +7975,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             work_steps += 1
             _total_work_steps += 1
             used_tools.append("dispatch")
-            _claim_step(sess, on_event)   # v857: the step being delegated is `doing`
+            _claim_step(sess, on_event)   # 3822e472b668: the step being delegated is `doing`
             _th = str(act.get("thought") or "").strip()
             if _th:
                 _think_buf["t"] += _th + "\n"
@@ -8278,7 +8278,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _deliv_state["after_review"] = True
             tool = _card_tool_name(_raw_tool, args)
             used_tools.append(tool)
-            # v857: a real (non-plan) tool call is WORK — the step it runs for is
+            # 3822e472b668: a real (non-plan) tool call is WORK — the step it runs for is
             # `doing` even when the model forgot to say so. `todo.*` is excluded:
             # those actions move the plan themselves.
             if not str(_raw_tool or "").startswith("todo."):
@@ -8712,7 +8712,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 continue
             if (_effort == "full" and not _request_verified and _total_work_steps
                     and not is_aborted(sess["id"])):
-                # v859: "I am done" is a CLAIM. Before the turn closes, the harness
+                # b984597b2f26: "I am done" is a CLAIM. Before the turn closes, the harness
                 # asks ONCE for a verdict against the operator's OWN request thread
                 # — even when every step is closed and no artefact was written
                 # (that close used to be accepted with no check at all).
@@ -8745,7 +8745,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     # Premature stop: work is still open — let the SAME agent
                     # verdict its own last response before accepting it.
                     _selfcheck_left -= 1
-                    _request_verified = True   # v859: one verdict per turn
+                    _request_verified = True   # b984597b2f26: one verdict per turn
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_closure_check_prompt(_request_thread_text), "closure-check")
                     continue
@@ -8784,7 +8784,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     continue
                 if (not _request_verified and _total_work_steps
                         and not is_aborted(sess["id"])):
-                    # v859: the same request-anchored verdict before this close.
+                    # b984597b2f26: the same request-anchored verdict before this close.
                     _request_verified = True
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_closure_check_prompt(_request_thread_text), "closure-check")
@@ -8809,7 +8809,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     continue
                 if _selfcheck_left > 0 and _turn_unfinished(sess, goal_mode):
                     _selfcheck_left -= 1
-                    _request_verified = True   # v859: one verdict per turn
+                    _request_verified = True   # b984597b2f26: one verdict per turn
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_closure_check_prompt(_request_thread_text), "closure-check")
                     continue
@@ -8826,7 +8826,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     continue
                 if (_effort == "full" and not _request_verified and _total_work_steps
                         and not is_aborted(sess["id"])):
-                    # v859: the same request-anchored verdict before this close.
+                    # b984597b2f26: the same request-anchored verdict before this close.
                     _request_verified = True
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_closure_check_prompt(_request_thread_text), "closure-check")
@@ -9024,7 +9024,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         _close_todos_text(len(_open), _next_open_line(sess)),
                         "continue")
                 else:
-                    # v1692: the branch above fires only when steps are OPEN; this
+                    # ee27e87687c1: the branch above fires only when steps are OPEN; this
                     # one can be reached with 0 open steps (the keepgoing decision
                     # for another reason — budget, no_progress). The old text said
                     # "still has 0 open step(s)… Open now: (none)" and ordered the
@@ -9099,7 +9099,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 continue
             if (_effort == "full" and not _request_verified and _total_work_steps
                     and not is_aborted(sess["id"])):
-                # v859: the last close path. A prose "done" after real work faces
+                # b984597b2f26: the last close path. A prose "done" after real work faces
                 # ONE verdict against the operator's request thread — never only
                 # against the last sentence.
                 _request_verified = True
@@ -9157,7 +9157,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # (the JSON guard below only protected the PERSISTED text, not the stream).
         # JAG-84: a forced "final" that is only an ANNOUNCEMENT ("I'm proceeding with…") is
         # not an answer — retry (bounded) asking for the RESULT, not a promise.
-        # v860: this close happens OUTSIDE the loop (the model never produced a
+        # d42c81791c83: this close happens OUTSIDE the loop (the model never produced a
         # valid action), so no gate above can reach it — and measured 2026-11-07 it
         # was the only close with no verify-class message at all. The verdict costs
         # ZERO extra rounds: `_inject` only appends to `msgs`, and the forced call
@@ -9536,7 +9536,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             sess.setdefault("messages", []).extend(_extra)
             save_session(sess)
     except Exception as _exc:  # noqa: BLE001 — persistence must never break a turn
-        # IR-3 (v1342): `kind` is `publish`'s OWN positional arg — passing it here
+        # IR-3 (1e9a932cbfec): `kind` is `publish`'s OWN positional arg — passing it here
         # raised `TypeError: publish() got multiple values for argument 'kind'`,
         # so this documented emit never produced an event. The marker is `what`.
         publish("graph.error", what="transcript.persist", error=str(_exc))
@@ -9591,7 +9591,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                after=len(sess.get("messages", [])))
     except Exception:  # noqa: BLE001 — the audit must never break a turn
         pass
-    # B-6 (v818): did the answer USE the memories the context engine injected?
+    # B-6 (8aa7b92ea3b5): did the answer USE the memories the context engine injected?
     # Observability only — it never changes what was injected, and it is the only
     # signal that can tune the memory ranking by evidence instead of guesswork.
     try:
@@ -9599,7 +9599,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         _muse = _ce.usage_signal(content, (ctx_stats or {}).get("memories") or [])
         if _muse.get("injected"):
             publish("memory.use", session=sess["id"], **_muse)
-            # MEMOIR-lite (v841): that signal stops being observability-only. The
+            # MEMOIR-lite (2d4722004007): that signal stops being observability-only. The
             # memories involved get their retrieval weight revised (bounded, no
             # model call), so a memory that keeps helping outranks one that only
             # shares words — and one that is retrieved but never used decays.
@@ -9649,7 +9649,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         pass
     if _gate_fired:
         try:
-            # v861: ONE event per turn with the gates that fired and whether real
+            # 120fe6d79578: ONE event per turn with the gates that fired and whether real
             # work followed each. `GET /api/harness/cycle` aggregates it, so the
             # operator sees whether a gate earns its tokens instead of trusting it.
             on_event("harness.gates", session=sess["id"],
@@ -9752,7 +9752,7 @@ def generate_plan(goal, model=None):
 
 
 # ---------------------------------------------------------------------------
-# v1051: `/plan` and `/spec` write a REVIEWED DOCUMENT. This is deliberately NOT
+# a81b48468504: `/plan` and `/spec` write a REVIEWED DOCUMENT. This is deliberately NOT
 # `generate_plan()` above (that one writes data/plan.json steps, i.e. the todo
 # side) and NOT the `plan_only` turn (the coordinator decomposition, which may not
 # write files). These calls have no tools: they receive a bounded context block
@@ -10043,7 +10043,7 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
 
     actions = []
     aborted = False
-    term = "completed"  # v925: how the run ACTUALLY ended (finish / max_steps / error)
+    term = "completed"  # 478783d5c7f3: how the run ACTUALLY ended (finish / max_steps / error)
     rb = rules_context(ws=workspace)  # JAG-114/115: the agent loop honours the same rules
     mx = matrix_context(ws=workspace)  # JAG-497: …and the Matrix dynamic rules too
     from longrun.model import prompt as prompt_mod  # JAG-128A: prompt-map + capability in the agent loop too

@@ -57,9 +57,9 @@ function selectSession(s) {
   _setGoalVerdictOpen(false);   // JAG-2: another session's open detail must not carry over
   loadGoal();         // G-1: the Active-goal bar follows the session, from the backend
   _loadBgJobs();      // ROUND 180: the strip's background-command count follows it too
-  loadSlashCatalog(); // v1051: plugins/docs are session-scoped
+  loadSlashCatalog(); // a81b48468504: plugins/docs are session-scoped
   _docBarForget();    // v1051c: never carry the previous session's bar, not even for a frame
-  loadDocBar();       // v1051: the plan/spec bar follows the session, from the backend
+  loadDocBar();       // a81b48468504: the plan/spec bar follows the session, from the backend
   // 2026-11-11: a message left in this session's queue while it was busy is
   // delivered as soon as the operator is back on an IDLE session — it used to
   // wait for some future turn to end, which looked like the queue had swallowed
@@ -68,7 +68,7 @@ function selectSession(s) {
   // 2026-11-16: the reusable panel window is session-scoped — follow the switch.
   // 2026-12-04 (operator: *"selecting sessions doesn't select automatically the agent
   // box in organigram"*): a session CHANGE also moves the deck's SELECTION. It goes
-  // SILENT — the box and the AGENTS row light up, the camera never moves (v615) — and
+  // SILENT — the box and the AGENTS row light up, the camera never moves (5bbfde468f54) — and
   // it is the one path allowed to override a selection the deck already held.
   const _pv = $("panelView");
   if (_pv && !_pv.hidden && _DP.panel) {
@@ -170,7 +170,7 @@ function _bindSidebarDrag(label, kind, id, group, container) {
         ? _teamOrderBase : (_sessionOrderBase[group] || []);
       const next = DragSort.moveItem(base, cid, targetId, after);
       if (next.some((x, i) => x !== base[i])) {
-        // v752: dropping a row IS an order choice — switch the shared sort to
+        // f853eef9ef04: dropping a row IS an order choice — switch the shared sort to
         // "manual (drag order)" first, or the active sort would re-place the row on
         // the next render and the drag would look ignored.
         if (_sessFs && _sessFs.get().sort !== "manual") _sessFs.setSilent({ sort: "manual" });
@@ -179,7 +179,7 @@ function _bindSidebarDrag(label, kind, id, group, container) {
     }
   });
 }
-/* v606/EV-30: the badge and the todo prefix show the AGENT id (e.g. A3).
+/* 0d040769599f/EV-30: the badge and the todo prefix show the AGENT id (e.g. A3).
    Every session IS an agent now, so the id always comes from the registry —
    there is no session sequence number any more (it was the old J<n>). */
 function _agentNum(s) {
@@ -332,7 +332,7 @@ async function openSessMenu(row, s, ag, ev) {
     closeSessMenu();
   };
 }
-/* The ONE rail team menu: the No-team bucket and every real team (v910 + the
+/* The ONE rail team menu: the No-team bucket and every real team (8b6ff15dc187 + the
    AGENTS-panel parity). Real teams add edit/policy/delete; the four bulk actions
    and their copy are the SAME strings the Control deck uses, and the server walks
    the cascade — no per-session loop here. */
@@ -390,8 +390,8 @@ function openTeamMenu(head, g, ev) {
       loadSessions();
       return;
     }
-    // v772 I6: every dialog in the app is the app's OWN (`uiConfirm`), never the
-    // browser's — the v910 bucket menu shipped with `confirm`/`alert` and the a11y
+    // cff4ad764cb2 I6: every dialog in the app is the app's OWN (`uiConfirm`), never the
+    // browser's — the 8b6ff15dc187 bucket menu shipped with `confirm`/`alert` and the a11y
     // gate caught it. Same copy, same four items, same one engine.
     if (a === "reset") {
       if (await uiConfirm(none ? ("Reset all " + n + " no-team session(s)?")
@@ -442,12 +442,12 @@ async function _bulkResult(r, action) {
     + " · " + (r.count || 0) + " session(s)");
   loadSessions();
 }
-/* v910 contract: the No-team bucket keeps its own literal route (the same engine). */
+/* 8b6ff15dc187 contract: the No-team bucket keeps its own literal route (the same engine). */
 async function _noTeamBulk(action) {
   const r = await api("POST", "/api/teams/__none__/" + action, {});
   return _bulkResult(r, action);
 }
-/* JAG-414: the session rail groups rows by TEAM (collapsible). v652: a session
+/* JAG-414: the session rail groups rows by TEAM (collapsible). 76f64a41f747: a session
    belongs to ONE row — the first group that claims it (Pinned → No team → team),
    because the same object listed twice reads as duplicate data. A session in
    several teams is still the same single object; only its group cell names one. */
@@ -799,7 +799,7 @@ function loadSessions() {
 }
 async function _loadSessionsOnce() {
   let out;
-  // v878: naming IS backend state, so a render reconciles it. The epoch is
+  // 4a1c5cc7f47e: naming IS backend state, so a render reconciles it. The epoch is
   // read BEFORE the request: a list that left the server before a just-arrived
   // start must not erase the marker the event just painted.
   const _namingReqEpoch = _namingEpoch;
@@ -831,7 +831,7 @@ async function _loadSessionsOnce() {
     _pruneDraftState(out.sessions);
   }
   const box = $("sessions"); box.innerHTML = "";
-  // v752: ONE filter+sort state for the rail, the same spec the Control AGENTS
+  // f853eef9ef04: ONE filter+sort state for the rail, the same spec the Control AGENTS
   // table mounts (webui/assets/filtersort.js). refreshTeams() clamps a stored
   // team id that no longer exists against the team list this render just loaded.
   if (_sessFs) _sessFs.refreshTeams();
@@ -860,7 +860,7 @@ async function _loadSessionsOnce() {
       if (s.running) runningSessions[s.id] = true;
       else if (!turnSSE[s.id]) delete runningSessions[s.id];
     }
-    // v878: the 🏷 marker follows the SERVER flag (`/api/sessions` → `naming`),
+    // 4a1c5cc7f47e: the 🏷 marker follows the SERVER flag (`/api/sessions` → `naming`),
     // exactly like `running` — reconciled only when no naming event arrived
     // after this list was requested. Before, the marker existed only as an
     // event pair, so a lost `threads.named` (hidden tab, SSE gap, a restart
@@ -870,7 +870,7 @@ async function _loadSessionsOnce() {
       if (s.naming) namingSessions[s.id] = true; else delete namingSessions[s.id];
     }
   });
-  // v878: a deleted session must not keep a naming marker (or its epoch) forever.
+  // 4a1c5cc7f47e: a deleted session must not keep a naming marker (or its epoch) forever.
   Object.keys(namingSessions).forEach(id => { if (!_IDs.has(id)) delete namingSessions[id]; });
   Object.keys(_namingSeen).forEach(id => { if (!_IDs.has(id)) delete _namingSeen[id]; });
   Object.keys(_runningSeen).forEach(id => { if (!_IDs.has(id)) delete _runningSeen[id]; });
@@ -882,7 +882,7 @@ async function _loadSessionsOnce() {
     updateDoneTitle();
   }
   const teamsOf = s => { const ag = _agents[s.id]; return ag ? (ag.teams || []).filter(t => _teamsById[t]) : []; };
-  // v752: team scope and running-only are the SHARED filters, applied here only.
+  // f853eef9ef04: team scope and running-only are the SHARED filters, applied here only.
   const teamScope = fs.team || "ALL";
   const inScope = s => teamScope === "ALL"
     || (teamScope === "__none__" ? !teamsOf(s).length : teamsOf(s).includes(teamScope));
@@ -910,7 +910,7 @@ async function _loadSessionsOnce() {
   // JAG-535: the permanent system session sorts ABOVE everything — before any other
   // pinned row, and in the flat (no-team) list too.
   const _sysFirst = (a, b) => (_isSystemSess(a) ? 0 : 1) - (_isSystemSess(b) ? 0 : 1) || _ord(a, b);
-  // v752: the rail's sort IS the shared spec (webui/assets/filtersort.js), the same
+  // f853eef9ef04: the rail's sort IS the shared spec (webui/assets/filtersort.js), the same
   // keys the Control AGENTS table offers. It is the FALLBACK order: a row the
   // operator dragged keeps its place (DragSort + /api/sidebar/order) and the sort
   // only decides where the remaining rows land — never a second order truth.
@@ -933,7 +933,7 @@ async function _loadSessionsOnce() {
   const _keySort = _SESS_SORT[fs.sort] || _sysFirst;
   // JAG-535 survives every sort mode: the permanent system session stays first.
   const _sessSort = (a, b) => ((_isSystemSess(a) ? 0 : 1) - (_isSystemSess(b) ? 0 : 1)) || _keySort(a, b);
-  // v752: the stored drag order IS a sort mode, never a silent override. Under any
+  // f853eef9ef04: the stored drag order IS a sort mode, never a silent override. Under any
   // other key the rank list is empty, so the chosen sort reaches EVERY row — the bug
   // was a group dragged once kept that old order and looked untouched by the sort.
   const _manual = fs.sort === "manual";
@@ -990,7 +990,7 @@ async function _loadSessionsOnce() {
     _sessionOrderBase.__pinned__ = _sidebarOrdered(
       _all.filter(s => isPinned(s.id)).sort(_sessSort),
       _stored("__pinned__"), s => s.id, _sessSort, true).map(s => s.id);
-    // v652: one session id may be claimed by several groups (pinned + team, or
+    // 76f64a41f747: one session id may be claimed by several groups (pinned + team, or
     // two teams). `_drawn` makes the first claim the only one, so the rail never
     // lists the same object twice.
     const _drawn = new Set();
@@ -1014,7 +1014,7 @@ async function _loadSessionsOnce() {
       if (scoped && t.id !== teamScope) return;   // one scope = one group (2026-11-22)
       const ss = onlyVisible(allMembers);
       ss.forEach(s => _drawn.add(s.id));
-      // v752: a scoped team stays visible even when the filters emptied it, so the
+      // f853eef9ef04: a scoped team stays visible even when the filters emptied it, so the
       // operator can see "this team has nothing that matches" instead of silence.
       if (ss.length || t.id === teamScope) groups.push({ key: t.id, symbol: t.symbol || "•", name: t.name || t.id, id: t.id, col: t.color || "var(--acc)", sessions: ss });
     });
@@ -1033,7 +1033,7 @@ async function _loadSessionsOnce() {
         + `<span class="gsym">${esc(g.symbol)}</span>`
         + `<span class="gname">${esc(g.name)}${g.id ? ` <span class="gid">${esc(g.id)}</span>` : ""}</span>`
         + `<span class="gcount">${g.sessions.length}</span>`
-        // v910: the No-team bucket carries the SAME bulk menu as the Control
+        // 8b6ff15dc187: the No-team bucket carries the SAME bulk menu as the Control
         // deck's team headers — one route (/api/teams/__none__/…), no second engine.
         // The team ⋮ is the ONE team control: assign and new-agent live inside it.
         + (g.key === "__none__" ? '<button class="gkebab" aria-label="no-team actions" aria-haspopup="menu" title="no-team actions — every session without a team">⋮</button>'
@@ -1067,7 +1067,7 @@ async function _loadSessionsOnce() {
     });
   }
   if (!visible.length) {
-    // v752: distinguish "nothing exists" from "the filter hides everything".
+    // f853eef9ef04: distinguish "nothing exists" from "the filter hides everything".
     const filtered = teamScope !== "ALL" || hideEmpty || fs.running || !!q;
     // 2026-11-22: a team scope names itself in the empty state, so "nothing here" is
     // never mistaken for "the rail is broken".
@@ -1081,10 +1081,10 @@ async function _loadSessionsOnce() {
   renderChatHead();   // JAG-480: the chat header names the session you are reading
   _repaintCtx();   // JAG-424g: re-apply the context ring on the freshly rendered active row
   modelLabel();   // JAG-157: reflect the active session's model once the cache is filled
-  _paintRailToggle();   // v879: the rail's one fold control follows the real groups
+  _paintRailToggle();   // d2e58ffba442: the rail's one fold control follows the real groups
   _ensureAvailableModel();   // a retired/removed model must not strand this chat
   renderRuns();   // JAG-479: the rail's count + panel rows follow the REAL payload
-  _namingBtn(sessionId, !!namingSessions[sessionId]);   // v878: the icon follows the backend
+  _namingBtn(sessionId, !!namingSessions[sessionId]);   // 4a1c5cc7f47e: the icon follows the backend
 }
 
 // M3: module exports

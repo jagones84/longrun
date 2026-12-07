@@ -51,7 +51,7 @@ def _conn():
 def clear():
     """Wipe the whole log and return how many rows were removed.
 
-    v652: the panel offered refresh and CSV export but no reset, so `clear()`
+    76f64a41f747: the panel offered refresh and CSV export but no reset, so `clear()`
     existed as a function nobody could reach (only the acceptance test called
     it) — a dead object. The count is returned so the caller can say what it
     actually removed.

@@ -36,7 +36,7 @@ MAX_OBJECTIVE = 8000
 
 
 def _dir():
-    """`<data>/goals` — one JSON file per session (v1391: the ONE anchor)."""
+    """`<data>/goals` — one JSON file per session (2d08bad6d39f: the ONE anchor)."""
     return paths.GOALS_DIR
 
 

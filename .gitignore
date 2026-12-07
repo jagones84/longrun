@@ -2,7 +2,7 @@ __pycache__/
 .pytest_cache/
 data/
 # The LHB corpus' task workspaces ship their OWN data/ fixtures — they are part
-# of the deterministic benchmark, not runtime output (v831 staged `data/` from
+# of the deterministic benchmark, not runtime output (ef9a84e305a5 staged `data/` from
 # them and a worktree/clone without them failed B1/B3/C1).
 !benchmarks/tasks/lhb/**/workspace/data/
 !benchmarks/tasks/lhb/**/workspace/data/**
@@ -67,7 +67,7 @@ trash/
 
 # Agent-produced audit/test deliverables (`reports/…`) are the output of ONE run,
 # exactly like `trash/` — never a shipped artifact. `88f774c` tracked four such
-# files by accident; v787 removed them from the index and they stay on disk only
+# files by accident; 79662b137ec0 removed them from the index and they stay on disk only
 # as long as a run needs them.
 reports/
 
@@ -169,7 +169,7 @@ tests/results/
 
 # Working memory kept LOCAL only: the dated historical record (docs/archive) and
 # the superseded test set (tests/legacy — never discovered by the gate, which runs
-# only tests/acceptance/v*.py). Both stay on disk, neither ships in the repo.
+# only tests/acceptance/*.py minus NON_TESTS). Both stay on disk, neither ships.
 docs/archive/
 tests/legacy/
 

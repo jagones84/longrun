@@ -425,7 +425,7 @@ function renderTools(el, d) {
   // JAG-511: every row states WHERE the tool comes from. `origin` is already
   // emitted by registry.catalog() (nucleous | mcp | matrix) — the panel used to hide
   // it, so a native harness tool and a third-party MCP tool looked identical.
-  // v949 (operator: "tools nominati exclusive per architect ma non è vero — anche i
+  // 5146ea684a88 (operator: "tools nominati exclusive per architect ma non è vero — anche i
   // capi dei team li usano"): the row states WHO may call the tool. The class comes
   // from the server (`access`, computed by the gate itself in registry.catalog), so
   // the page holds no list of its own; `origin` stays the SECTION key only.
@@ -438,7 +438,7 @@ function renderTools(el, d) {
     nucleous: '<span class="sk-badge sk-core" title="ships with the harness (registry schemas)">built-in</span>',
     // A row without an `access` class is an older server: state the gate, not a guess.
     exclusive: '<span class="sk-badge sk-core" title="gated built-in tool — the access badge states who may call it">gated</span>',
-    // v901: `job.*` is available to every COORDINATOR — an agent with at least one
+    // 7597c6d8188c: `job.*` is available to every COORDINATOR — an agent with at least one
     // direct report — over its own org subtree. No grant, no FULL bypass.
     delegation: '<span class="sk-badge sk-core" title="delegation tool — any agent with at least one direct report may use it on its own org subtree (no Teamorg grant)">delegation</span>',
     mcp: '<span class="sk-badge sk-mcp" title="discovered from a configured MCP server">MCP</span>',
@@ -455,12 +455,12 @@ function renderTools(el, d) {
     // never removable, so the button is rendered from the registry's own origin.
     const isMatrix = String(t.origin || "") === "matrix";
     const apColor = approvalColor(ap);
-    // v890 (operator: "it's useless you leave 'grant still required' if it's not true in
+    // 64dc10710223 (operator: "it's useless you leave 'grant still required' if it's not true in
     // the tool — remove please; there's already the per-tool box auto/required"). The
     // per-tool policy below IS the state; the dual-permission fact lives ONCE in the
     // `exclusive` origin badge's tooltip instead of a warning repeated on every row.
     const isExcl = String(t.origin || "") === "exclusive";
-    // v901: a DELEGATION tool's permission is org position, so FULL lifts only its
+    // 7597c6d8188c: a DELEGATION tool's permission is org position, so FULL lifts only its
     // approval class — the same reason the "FULL ⇒ auto" note must not promise more.
     const isGated = isExcl || String(t.origin || "") === "delegation";
     const eff = (globalAuto && ap !== "auto" && !isGated)
@@ -542,7 +542,7 @@ function renderTools(el, d) {
         flats.map(toolRow).join("") + "</div>"
       : "");
     return '<details class="tg-origin" data-origin="' + key + '"' + (o ? " open" : "") + ">" +
-      // v641: the explanation rides in the tooltip; the summary stays one short line
+      // 6142e7117962: the explanation rides in the tooltip; the summary stays one short line
       // (`Built-in (87)`), so the panel is a list, not a wall of prose.
       '<summary class="remaining tg-origin-sum" title="' + esc(note) + '"><b>' + esc(title) +
         "</b> (" + count + ")</summary>" + inner + "</details>";
@@ -1061,7 +1061,7 @@ function renderSelf(el, d) {
   pick("name", "name"); pick("version", "version"); pick("repo_path", "repo"); pick("data_dir", "data");
   pick("router", "router"); pick("port", "port");
   if (d.service && d.service.restart_cmd) rows.push(["restart", d.service.restart_cmd]);
-  // v641: label and value share ONE line (every row used to cost two), and the
+  // 6142e7117962: label and value share ONE line (every row used to cost two), and the
   // author is the handle only — the operator asked for `@jagones84` as a link,
   // not a full name he does not use anywhere else.
   el.innerHTML = rows.map(([l, v]) =>
@@ -1693,7 +1693,7 @@ async function loadHooksLive() {
     const evLine = ["PreToolUse", "PostToolUse", "Stop"]
       .map(e => "<b>" + e + "</b> " + (byEv[e] || 0)).join(" · ");
     box.innerHTML =
-      // v641: the source line joined the header — `config/hooks.yaml (shipped)` or
+      // 6142e7117962: the source line joined the header — `config/hooks.yaml (shipped)` or
       // `hooks.overlay.yaml (overlay)` right of the counts, full path in the tooltip.
       '<div class="u-df u-aic u-g8 u-fww"><b>' + hs.length + ' hook(s) loaded</b>' +
       '<span class="remaining u-f1">' + evLine + "</span>" +
@@ -2346,7 +2346,7 @@ function _placeSlashMenu() {
   const cap = Math.round((window.innerHeight / z) * 0.46);
   box.style.maxHeight = Math.max(80, Math.min(avail, cap)) + "px";
 }
-/* v1051: installed plugin bundles, filtered like a command row. */
+/* a81b48468504: installed plugin bundles, filtered like a command row. */
 function _slashPluginHits(q) {
   const all = _SLASH_PLUGINS || [];
   if (!q) return all.slice();
@@ -2419,7 +2419,7 @@ function skillsAutocomplete() {
   // empty state says "no installed plugins"), instead of falling through to the
   // command list because `plugs` was empty.
   const _pluginsMode = _slashPluginsOnly && !_plugin;
-  // v1051: the sections, in the frontier order the operator asked for:
+  // a81b48468504: the sections, in the frontier order the operator asked for:
   // plugins -> commands -> skills. `/skills` and `/plugins` are submenu openers.
   const cmds = (_skillsMode || _pluginsMode) ? [] : _slashCmdHits(q);
   const plugs = _skillsMode ? [] : _slashPluginHits(q);

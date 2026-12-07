@@ -1,4 +1,4 @@
-# v1051 — where `/plan` and `/spec` write their documents.
+# a81b48468504 — where `/plan` and `/spec` write their documents.
 #
 # `root` is resolved against the SESSION WORKSPACE (the project the operator is
 # working in). It must stay inside that workspace: an absolute path outside it is

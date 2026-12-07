@@ -36,7 +36,7 @@ def enabled():
     Measured 2026-11-18: every chat turn with >=1 tool call ended with one
     `deepseek:deepseek-chat` call (18 in the last hour, 202 in the log), and a
     DETERMINISTIC test that drives `chat_once` therefore reached the network —
-    `v693` failed with `connect(('3.173.21.63', 443))` and the battery had been
+    `b935d6ac529a` failed with `connect(('3.173.21.63', 443))` and the battery had been
     spending money silently. One switch, read by the only call site
     (`agent.py:7500`); `tests/battery.sh` exports `LONGRUN_OPTIMIZER=0` so no
     test can spend a model call, and production is unchanged (unset = on).
@@ -670,7 +670,7 @@ def _proven_removal(delta, policy_hits=None):
 
     Evidence, never prose: only the RECORDED blocked inputs are judged, so a
     replacement that still blocks every one of them keeps the guardrail and is
-    allowed (`v1144` C4). No recorded input = no evidence of relaxation = no refusal.
+    allowed (`fe9ee5104483` C4). No recorded input = no evidence of relaxation = no refusal.
     """
     if str((delta or {}).get("field") or "") != "deny":
         return None
@@ -826,9 +826,9 @@ def _policy_snapshot(policy_hits):
                 details.append("  deny why: %s — %s" % (pat, str(why[pat])[:200]))
             if pat in proof:
                 details.append("  deny proof: %s — %s" % (pat, proof[pat]))
-    # v1424: EVERY named tool's row is emitted before any detail line, so the
+    # a9a41f9136de: EVERY named tool's row is emitted before any detail line, so the
     # 9000-char cap truncates only the detail tail — a tool the evidence names
-    # can never vanish from the snapshot (v1423's store proofs made the detail
+    # can never vanish from the snapshot (7af14fe34f48's store proofs made the detail
     # section long enough to truncate the 4th tool row away).
     return "\n".join(rows + details)[:9000]
 

@@ -36,7 +36,7 @@ class AttentionFeed:
     def __init__(self, registry, jobs_provider=None, durable_jobs_provider=None):
         self.registry = registry
         self.jobs_provider = jobs_provider or (lambda: [])
-        # v1492: the DURABLE team jobs (`orchestrate/jobs.py` JOBS) are a DIFFERENT
+        # 0687e62e3592: the DURABLE team jobs (`orchestrate/jobs.py` JOBS) are a DIFFERENT
         # registry from the in-memory Orbit dispatch ledger (`jobs_provider`); a job
         # that only lived in memory would never reach this inbox, so a failed team
         # job (error/partial) stayed invisible in "what needs me".
@@ -101,7 +101,7 @@ class AttentionFeed:
         return out
 
     def _durable_jobs(self):
-        """v1492: a durable TEAM job that ended `error` (high) or `partial` (medium).
+        """0687e62e3592: a durable TEAM job that ended `error` (high) or `partial` (medium).
 
         `failed_run` above only sees the in-memory Orbit dispatch ledger; the durable
         registry (`orchestrate/jobs.py` JOBS, the Jobs panel's object) reaches this

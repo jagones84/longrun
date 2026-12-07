@@ -15,7 +15,7 @@ dep cycle and the frontier from one place. Bounded reads, fail-open: a store
 that cannot be read contributes nothing instead of breaking a caller.
 
 Live seam (`orbit/api`, `forge.py`) — it belongs at the `harness/` root, never in
-`checks/` (ADR-0003; `v1273` pins the invariant). The *audit* of this census is
+`checks/` (ADR-0003; `4362bab17038` pins the invariant). The *audit* of this census is
 the report-only checker `harness/checks/graph_topology.py`.
 
   build_from(agents, jobs, teams)  -> the census payload (one policy, one place)

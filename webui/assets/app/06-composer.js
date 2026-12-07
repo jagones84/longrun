@@ -208,7 +208,7 @@ document.addEventListener("click", (e) => {
 /* JAG-279: generic searchable picker modal (workspace files, skills). */
 let _pickHits = [], _pickHi = -1, _pickOnPick = null;
 let _pickBase = [], _pickRemote = null, _pickTimer = null, _pickSeq = 0;
-/* v1481: set only by the workspace FILE picker — it owns the ＋ control and the
+/* 2decf525fbe8: set only by the workspace FILE picker — it owns the ＋ control and the
    folder the new one is created in. Every other picker (skills, …) leaves it off. */
 let _pickFs = false, _pickDir = "";
 function openPick(title, hint, items, onPick, remote) {
@@ -292,7 +292,7 @@ $("pickQuery").oninput = _pickFilter;
 $("pickQuery").onkeydown = _pickKey;
 
 /* Workspace file picker — browse the session workspace and attach a file path.
-   v1481: it is a BROWSER, so it carries the same ＋ create affordance, the same
+   2decf525fbe8: it is a BROWSER, so it carries the same ＋ create affordance, the same
    row anatomy and the same Enter/Esc naming row as the folder picker. */
 async function openFsPicker(path) {
   const qs = new URLSearchParams();
@@ -315,7 +315,7 @@ async function openFsPicker(path) {
     }
   }, { kind: "any", base: (d && d.path) || "" });
 }
-/* v1481: the workspace picker's ONE create affordance (Enter creates, Esc cancels). */
+/* 2decf525fbe8: the workspace picker's ONE create affordance (Enter creates, Esc cancels). */
 function pickNewDirToggle() {
   const form = $("pickNewForm"), inp = $("pickNewName");
   if (form.hidden) { form.hidden = false; inp.value = ""; inp.focus(); }
@@ -381,7 +381,7 @@ function openSkillMenu() {
   }
   _renderCmdChips();
 }
-/* v1051: `/plugins` opens the SAME inline menu restricted to installed plugin
+/* a81b48468504: `/plugins` opens the SAME inline menu restricted to installed plugin
    bundles. Picking one opens its member submenu instead of inserting a token. */
 function openPluginMenu() {
   const inp = $("inp"); if (!inp) return;

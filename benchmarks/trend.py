@@ -4,7 +4,7 @@
 A score alone cannot say whether the harness improved: a pass can cost 3x the
 calls, the same tokens can hide a different number of duplicate best-of-N
 samples, and a provider cache hit is not work the harness saved. Every sample
-writes `result.json` with a `session` (v842) and the session ledger is
+writes `result.json` with a `session` (324710234b5d) and the session ledger is
 `data/costs/<session>.json`, one row per model call. This joins the two, so a run
 is described by what it actually spent:
 
@@ -12,7 +12,7 @@ is described by what it actually spent:
     cached%                share of prompt tokens served from the provider cache
     calls                  model calls in the turn (loop efficiency)
     dup                    duplicate samples (`tag: bestofn`, or a row with no
-                           latency before v838) — test-time compute nobody keeps
+                           latency before 4e35c91e43ef) — test-time compute nobody keeps
 
 A sample whose session/ledger is gone is reported `recorded` (the numbers the
 driver stored at run time) or `no-ledger`, never as a zero: a missing

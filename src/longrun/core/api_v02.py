@@ -39,7 +39,7 @@ import time
 import uuid
 
 from longrun.util.dataio import as_int as _int
-from longrun.util.fswrite import write_text  # v1439: atomic editor Save
+from longrun.util.fswrite import write_text  # 383b95642f8b: atomic editor Save
 from longrun.util.steering import clear_abort  # the abort inbox's public clear
 from longrun.tools import approvals
 from longrun.interop import mcp
@@ -1315,8 +1315,8 @@ def tool_context():
         '(`input_from:"<label>"` takes just one). Items with no `deps` start together, which '
         "is faster.",
         # 2026-11-25: a call SHAPE, not only prose — the concrete example pins what
-        # `label`/`deps` look like in a batch (v529 F5; it had been dropped in a reflow).
-        # Kept to one line: the always-on block is capped at 4 200 chars (v510 A3d).
+        # `label`/`deps` look like in a batch (548eb41276ba F5; it had been dropped in a reflow).
+        # Kept to one line: the always-on block is capped at 4 200 chars (4f9fe2c20d79 A3d).
         'Shape: {"label":"write","deps":["data"]} runs after {"label":"data"}.',
         # 2026-11-24 (operator): the per-namespace COUNT list is gone — a catalogue
         # of what exists is a list, and a list goes stale. Discovery stays a RECIPE.
@@ -1822,7 +1822,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
         _hist_obs_cap = 4000
     rb = srv.rules_context(ws=workspace)  # JAG-114/115: standing rules for this run
     mx = srv.matrix_context(ws=workspace)  # JAG-497: …and the Matrix dynamic rules too
-    # v1399: the tool-capable run loop runs the host `shell` too, but builds its OWN
+    # 0073f169d37d: the tool-capable run loop runs the host `shell` too, but builds its OWN
     # context and never carried the chat path's environment card. The failure register
     # shows the shell-dialect failures concentrate HERE (13, recovery 0): a run on a
     # Windows host wrote `ls`/`printf` into a cmd/PowerShell shell and retried the same
@@ -2288,7 +2288,7 @@ def finish_summary(act):
 
 
 def max_steps_summary(max_steps, run_id):
-    """The summary a step-budget-exhausted run leaves behind (v924).
+    """The summary a step-budget-exhausted run leaves behind (8adb84fd8b0c).
 
     A dependent that ever sees this text must be able to FIND the evidence:
     name the run's graph file instead of an unresolvable "see trace". ONE
@@ -2711,7 +2711,7 @@ def handle(handler, method, path, qs, body):
                                      "difficulty": registry.load_config().get("difficulty") or {},
                                      "skills_miner": registry.load_config().get("skills_miner") or {},
                                      "reasoning": registry.load_config().get("reasoning") or {},
-                                     # V-2 (v820): how often each configured deny/
+                                     # V-2 (466d3c88733b): how often each configured deny/
                                      # always-ask rule fires, and which never have —
                                      # the evidence for retiring a dead guardrail.
                                      "rule_firings": registry.policy_report(),
@@ -2798,13 +2798,13 @@ def handle(handler, method, path, qs, body):
         if path == "/api/commands":
             from longrun.core import commands as _cmds
             return _r(handler, 200, _cmds.list_commands())
-        # v1051: the ONE catalogue behind the composer's `/` menu — built-ins,
+        # a81b48468504: the ONE catalogue behind the composer's `/` menu — built-ins,
         # the operator's commands, installed plugin bundles and the documents
         # folders. The WebUI keeps a first-paint fallback and replaces it here.
         if path == "/api/slash":
             from longrun.core import slash as _slash
             return _r(handler, 200, _slash.catalog(qs.get("session") or ""))
-        # v1051: the durable plan/spec document behind the plan bar. It is the
+        # a81b48468504: the durable plan/spec document behind the plan bar. It is the
         # SESSION's plan object (`stores.propose_plan`), never the task graph.
         if path == "/api/docs":
             from longrun.plan import docs as _docs
@@ -2841,7 +2841,7 @@ def handle(handler, method, path, qs, body):
                 "model": _lra.resolve_automation_model(active_session_id=sid),
                 "preferred_cheap_models": list(_lra.PREFERRED_CHEAP_MODELS),
                 "session_access": _lra.session_has_access(sid) if sid else False,
-                # v1490: WHO may exercise the exclusive tools, and WHY — the audit
+                # 61f8ea98b8bc: WHO may exercise the exclusive tools, and WHY — the audit
                 # that answers "does the test team hold the privilege?" in one read.
                 "privileged": _lra.privileged_sessions(),
             })
@@ -3105,7 +3105,7 @@ def handle(handler, method, path, qs, body):
                     "max_depth": int((_kg.cfg() or {}).get("subagent_max_depth", 3)),
                     "max_parallel": int(_cfg.get("max_parallel") or 0),
                     "max_per_run": int(_cfg.get("max_per_run", 24) or 0),
-                    # The step cap every spawn path defaults to (v900) — shown so the
+                    # The step cap every spawn path defaults to (9041ac882082) — shown so the
                     # panel/CLI can read it instead of guessing a number.
                     "max_steps": _sub.default_steps(),
                     "roles": _cfg.get("roles") or {},
@@ -3153,11 +3153,11 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, fs_find(qs))
         if path == "/api/fs/read":  # JAG-124: read a text file into the editor
             return _r(handler, 200, fs_read(qs))
-        if path == "/api/fs/structured":  # v1015: YAML/JSON as a display tree
+        if path == "/api/fs/structured":  # 0f32a4aaf861: YAML/JSON as a display tree
             return _r(handler, 200, fs_structured(qs))
         if path == "/api/fs/sheet":  # EV-45: table preview for a spreadsheet
             return _r(handler, 200, fs_sheet(qs))
-        if path == "/api/fs/slides":  # v1016: slide canvas for a .pptx
+        if path == "/api/fs/slides":  # f96cb51739dc: slide canvas for a .pptx
             try:
                 return _r(handler, 200, fs_slides(qs))
             except Exception as e:  # noqa: BLE001 — a broken deck is a message
@@ -3275,7 +3275,7 @@ def handle(handler, method, path, qs, body):
         if path == "/api/goal":
             # G-1: pause / resume / edit / delete / start the durable goal.
             return _r(handler, *_goal_action(body or {}))
-        # v1051: `/plan` and `/spec` write a reviewed document and lock the
+        # a81b48468504: `/plan` and `/spec` write a reviewed document and lock the
         # session (`stores.set_plan_mode`). The document is written by the
         # backend, so the gate cannot be bypassed by a tool call.
         if path in ("/api/docs/plan", "/api/docs/spec"):
@@ -3328,7 +3328,7 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, res)
         if path == "/api/fs/write":  # JAG-124: save the editor buffer to disk
             return _r(handler, 200, fs_write(body))
-        if path == "/api/fs/mkdir":  # v1481: create a folder from the browser
+        if path == "/api/fs/mkdir":  # 2decf525fbe8: create a folder from the browser
             return _r(handler, 200, fs_mkdir(body))
         if path == "/api/edits/undo":  # JAG-127: restore files to their pre-image (REJECT)
             return _r(handler, 200, edits_undo(body))
@@ -4080,7 +4080,7 @@ def handle(handler, method, path, qs, body):
             hid = path[len("/api/webhooks/"):].strip("/")
             res = _wh.delete_hook(hid)
             return _r(handler, 200 if res.get("ok") else 404, res)
-        # v652: `costlog.clear()` existed with no route (a dead object: only the
+        # 76f64a41f747: `costlog.clear()` existed with no route (a dead object: only the
         # acceptance test called it), so the embedding cost ledger could never be
         # reset even though the panel shows it.
         if path == "/api/embedding/costs":
@@ -4151,7 +4151,7 @@ def handle(handler, method, path, qs, body):
             keep_pending = str(qs.get("keep_pending", "1")).lower() not in ("0", "false", "no")
             return _r(handler, 200, approvals.clear(qs.get("status"),
                                                     keep_pending=keep_pending))
-        # v651: finished background runs stayed in RUNS (and in the "running now"
+        # 11470fa4b9b7: finished background runs stayed in RUNS (and in the "running now"
         # count) until the 200-item cap evicted them. Dropping the finished ones is
         # an explicit action, never a silent cap.
         if path == "/api/agent/runs":
@@ -4162,7 +4162,7 @@ def handle(handler, method, path, qs, body):
                     RUNS.pop(rid, None)
             return _r(handler, 200, {"ok": True, "removed": len(_victims),
                                      "kept": len(RUNS)})
-        # v651: decided proposals were listed forever with no way to remove them.
+        # 11470fa4b9b7: decided proposals were listed forever with no way to remove them.
         if path == "/api/improvement":
             from longrun.util import improve as _improve
             return _r(handler, 200, _improve.clear_decided())
@@ -4674,7 +4674,7 @@ def _browse_roots():
                 roots.append(base)
         except Exception:  # noqa: BLE001 — browsing must work without rules
             pass
-        # v1318: an agent writes scratch/derived artifacts to the SYSTEM TEMP dir
+        # 584a1edb7d0e: an agent writes scratch/derived artifacts to the SYSTEM TEMP dir
         # (pandas `to_excel`, a shell `>` redirect) and the transcript links that
         # file — but the editor refused it with "path outside allowed roots", so a
         # file the agent just produced could not be opened. Add the temp
@@ -4956,7 +4956,7 @@ def _fs_deny(path, tool="fs.read"):
     entrance to the filesystem. They used to serve the repo `.env` while the TOOL
     layer refused it: one rule, two answers (measured: `fs.read` -> "denied",
     `GET /api/fs/read?path=.../.env` -> 200 with the API bearer and every provider
-    key). v1383: the WRITE door (`POST /api/fs/write`) was the one left out — it
+    key). d03cdd488101: the WRITE door (`POST /api/fs/write`) was the one left out — it
     overwrote `.env` while `fs.write` refused it, so it now asks the same judge
     with the WRITE deny list (`tool="fs.write"`). Every door asks ONE judge
     (`registry.deny_hit`), so the env file has a single answer.
@@ -5124,7 +5124,7 @@ def fs_read(qs=None) -> dict:
     return {"path": p, "text": text, "size": size, "truncated": False, "binary": False}
 
 
-# v1015: a YAML/JSON document has a STRUCTURED view (tree), not only its source.
+# 0f32a4aaf861: a YAML/JSON document has a STRUCTURED view (tree), not only its source.
 # The parse happens here with the SAME loader the harness uses (PyYAML safe_load /
 # json), so the preview can never disagree with the effective configuration; the
 # browser never grows a second YAML parser. Deliberately bounded: a big document
@@ -5320,7 +5320,7 @@ def fs_sheet(qs=None) -> dict:
             pass
 
 
-# v1016: a .pptx is a zip of XML — like a workbook, the text panel could only say
+# f96cb51739dc: a .pptx is a zip of XML — like a workbook, the text panel could only say
 # "binary file". python-pptx (already an optional dependency of this host) reads
 # the deck into slides/shapes with their REAL geometry, so the window can draw a
 # slide canvas (the approach browser viewers such as PPTXjs take, but the parse
@@ -5524,7 +5524,7 @@ def _fs_raw(handler, qs=None):
     """
     import os as _os
     import mimetypes
-    # v661: the preview ceiling is the SAME one the upload uses (`LONGRUN_ATTACH_MAX`).
+    # 3d28a73d975b: the preview ceiling is the SAME one the upload uses (`LONGRUN_ATTACH_MAX`).
     # A bare 32 MiB here was a second answer to one question: raising the variable
     # admitted a bigger attachment and then refused to preview it.
     from longrun.util import paths as _paths
@@ -5543,7 +5543,7 @@ def _fs_raw(handler, qs=None):
     # its embedded JS (verified — an `<svg onload>` set a global). The workspace is
     # agent-writable, so a planted .svg was a stored-XSS -> token theft. Never do
     # `startswith("image/")`: SVG passes it.
-    # v1002: the media containers are inert (a video/audio stream cannot run
+    # 7d9d1e9cb947: the media containers are inert (a video/audio stream cannot run
     # script), so the artifact preview window can play them; text/html and every
     # `+xml` stay refused for the reason above.
     _SAFE_PREVIEW = {"image/png", "image/jpeg", "image/jpg", "image/gif",
@@ -5596,7 +5596,7 @@ def fs_write(body) -> dict:
     p = _safe_fs_path(_resolve_fs_arg(b.get("path"), b), _fs_allowed_roots(b))
     if not p:
         return {"error": "path outside allowed roots"}
-    # v1383: the WRITE door asks the same hard-deny judge the `fs.write` TOOL does,
+    # d03cdd488101: the WRITE door asks the same hard-deny judge the `fs.write` TOOL does,
     # so a path the tool refuses (the repo `.env`, the policy overlay, the stores)
     # cannot be overwritten through `POST /api/fs/write` — one rule, one answer.
     _deny = _fs_deny(p, "fs.write")
@@ -5619,7 +5619,7 @@ def fs_write(body) -> dict:
     try:
         from longrun.tools import matrix_guard
         with matrix_guard.NUCLEOUS_EXEC_LOCK:
-            # v1439: write ATOMICALLY — a crash mid-save must not corrupt the
+            # 383b95642f8b: write ATOMICALLY — a crash mid-save must not corrupt the
             # operator's own file (temp + os.replace).
             write_text(p, content)
     except OSError as e:
@@ -5630,7 +5630,7 @@ def fs_write(body) -> dict:
 
 
 def fs_mkdir(body) -> dict:
-    """POST /api/fs/mkdir — create ONE folder inside an allowed root (v1481).
+    """POST /api/fs/mkdir — create ONE folder inside an allowed root (2decf525fbe8).
 
     The folder browser could only pick folders that already existed, so creating
     a workspace from the New-session dialog or the Workspace card meant leaving
@@ -5690,7 +5690,7 @@ def attach_save(data, name=None, session=None) -> dict:
     import time as _time
     from longrun.memory import chunk as _chunk
     from longrun.memory import docio as _docio
-    # v661: one reader for the ceiling (`paths.attach_max_bytes`), shared with the
+    # 3d28a73d975b: one reader for the ceiling (`paths.attach_max_bytes`), shared with the
     # raw-preview guard and the HTTP body reader in `httpapi`.
     from longrun.util import paths as _paths
     cap = _paths.attach_max_bytes()
@@ -6882,7 +6882,7 @@ def workspace_set(body):
             sess["workspace"] = real
             # 2026-11-08: record the live value BEFORE the save — `save_session`
             # re-applies `_LIVE`, so recording after it persisted the PREVIOUS
-            # folder (same defect as agents.set_workspace, v767 F2).
+            # folder (same defect as agents.set_workspace, 717fd62cab54 F2).
             try:
                 from longrun.memory import stores as _stores
                 _stores.live_fields_changed(sid, workspace=real)

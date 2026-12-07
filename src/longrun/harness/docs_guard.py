@@ -4,7 +4,7 @@
 The docs are read by agents and by humans, and a link that points nowhere fails
 silently: the README's own table of contents (30 same-file anchors), the cross-links
 between `docs/`, and three `file:///…` citations into `src/` are checked by no test.
-`v1271` pins the doc SET (README links every doc) and `v1278` the countable claims
+`a0824f3d34d4` pins the doc SET (README links every doc) and `db8293674e3d` the countable claims
 INSIDE `ARCHITECTURE.md`; nothing resolved a link or an anchor.
 
   * `check(root)` — walk the declared scope, return one verdict:

@@ -20,7 +20,7 @@ import subprocess
 # commits — so the service, `/api/self` and every agent's self-knowledge stated a
 # version the code no longer was. It is now DERIVED from the checkout itself; the
 # literal below is only the fallback for a copy that has no `.git` (an sdist, a
-# container without history), and `v1306` pins it to the newest tag.
+# container without history), and `1b9e42b2176f` pins it to the newest tag.
 _BASE = "1.2.0"
 
 _VER_RE = re.compile(r"^\d+\.\d+")
@@ -70,7 +70,7 @@ def _derive_version(base=None):
             # `evo/watchdog-failed-*`, created by `core/evolution.py`) are NOT releases.
             # Without the exclude `git describe` picked the newest one and the whole
             # app reported a bogus version like `1.2.0+…` off a worktree tag (found
-            # live 2026-12-03, v1306).
+            # live 2026-12-03, 1b9e42b2176f).
             ["git", "-C", root, "describe", "--tags", "--always", "--dirty",
              "--exclude=evo/*"],
             capture_output=True, text=True, timeout=3)

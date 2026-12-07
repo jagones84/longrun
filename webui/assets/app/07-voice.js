@@ -670,7 +670,7 @@ function _liveFrame(st, e) {
     // STOP THE CLIENT FIRST, always: the speaker has to go silent in this frame, not
     // after a network round trip. Only then ask the server to stop thinking — and the
     // counter resets AFTER both, so `_stopSpeaking()` stays literally adjacent to the
-    // abort (v1659 D3 pins that ORDER, and the order IS the guarantee).
+    // abort (f383848a7aa7 D3 pins that ORDER, and the order IS the guarantee).
     _stopSpeaking();
     if (_liveTurnRunning()) {
       api("POST", "/api/chat/abort", { all: false, session: sessionId }).catch(() => {});

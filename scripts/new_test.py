@@ -6,7 +6,7 @@ sono sequenziali ... non ce piu' sto casino"). A sequential `vNNNN` is allocated
 by READING `tests/acceptance/` and taking max+1. That is a race with no possible
 winner: two agents in two worktrees each read a directory that does not contain
 the other's file yet, so both take the SAME number. Measured that day: two
-different tests were both named `v1713` by two sessions minutes apart.
+different tests were both named `30050f9555b8` by two sessions minutes apart.
 
 An ID derived from CONTENT cannot have that failure. The name of the test is
 stable, so the ID is a pure function of it — a 12-hex short hash, the same shape

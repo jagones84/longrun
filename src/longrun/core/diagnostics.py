@@ -38,7 +38,7 @@ _RUNTIME_MESSAGES = {
         "The provider rejected this request because of a rate or usage limit. Check the provider account.",
         "models",
     ),
-    # v1166: a VALID key whose spending limit is reached answers 402 (or 403 with a
+    # 9c4e5e05c684: a VALID key whose spending limit is reached answers 402 (or 403 with a
     # "key limit exceeded" body). Reporting that as "the key was rejected" sent the
     # operator to re-enter a key that was never wrong.
     "provider.quota_exhausted": (
@@ -300,7 +300,7 @@ def token_on_cmdline(argv=None) -> bool:
 def auth_issues(token_configured: bool, host: str, argv=None) -> list[dict]:
     """Warn when this server has no token; severity reflects network exposure.
 
-    v1376: the sibling failure is also named — a token passed ON THE COMMAND LINE
+    cc7298611b4f: the sibling failure is also named — a token passed ON THE COMMAND LINE
     (`--token <value>`) is readable by any local `ps`. An absent token leaves the
     server open; an argv token leaves the credential exposed. Both are the same
     credential, so both are diagnosed here.
@@ -579,7 +579,7 @@ def _unknown_tunable_issues() -> list[dict]:
 
     The tunables sections (`context`/`shell`/`webhooks`/`telegram`/`limits`) match
     their DEFAULTS exactly, so a key outside that set is ignored by the accessors
-    without a word (`context_limits.unknown_keys`, v1392). arXiv:2603.20847 finds
+    without a word (`context_limits.unknown_keys`, e3bbbe48db0b). arXiv:2603.20847 finds
     36.9% of real coding-tool bugs stem from configuration/API/integration errors;
     this makes the configuration half visible in the diagnostics.
     """
@@ -734,7 +734,7 @@ def _structured_setting_issues(config_issues: list[dict]) -> list[dict]:
 
 
 def governance_issues() -> list[dict]:
-    """v1491: surface an EXPLICIT exclusive-tool grant to a NON-top-leader.
+    """9e9f9719457e: surface an EXPLICIT exclusive-tool grant to a NON-top-leader.
 
     An explicit `allow_architect` grant reaches the EXCLUSIVE tools (`agent.*`,
     `team.*`, `provider.*`, `webui.*`, `kb.*`, `mcp.*`, `routine.*`, `job.*`). The
@@ -767,7 +767,7 @@ def governance_issues() -> list[dict]:
 
 
 def guardrails_issues() -> list[dict]:
-    """v1493: a SHIPPED deny/always_ask brake ABSENT from the live policy is a fail-open.
+    """2cdd33caa115: a SHIPPED deny/always_ask brake ABSENT from the live policy is a fail-open.
 
     An overlay REPLACES a list (the operator's delta wins — `registry.py`), so an
     overlay that empties `always_ask`/`deny` silently drops a shipped safety rule.
@@ -792,7 +792,7 @@ def guardrails_issues() -> list[dict]:
         "tools:policy", panel="tools")]
 
 
-# v1498: the shells the operator's "restart after any mod" rule covers — the Python
+# f115ff90e6ff: the shells the operator's "restart after any mod" rule covers — the Python
 # product and the served WebUI. A generated `__pycache__/*.pyc` (rewritten at every
 # start) or a non-source file is NOT an edit.
 _FRESHNESS_ROOTS = ("src/longrun", "webui")
@@ -840,7 +840,7 @@ def _newest_source(root: str) -> tuple[str, float] | None:
 
 def service_freshness_issues(repo_root: str | None = None,
                              started: float | None = None) -> list[dict]:
-    """v1498: name a RUNNING service whose build is OLDER than the product on disk.
+    """f115ff90e6ff: name a RUNNING service whose build is OLDER than the product on disk.
 
     The operator's standing rule — *"restart the app after any codebase mod"* — is
     checkable only by comparing the process START (`core.health.BOARD.started`, the

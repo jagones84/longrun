@@ -21,7 +21,7 @@ it could not be anchored, and a rewind must report a clean error rather than rai
 
 import os
 
-from longrun.util.fswrite import write_text  # v1439: atomic pre-image restore
+from longrun.util.fswrite import write_text  # 383b95642f8b: atomic pre-image restore
 
 
 def mark(session_id, msg_index, label=None):
@@ -91,7 +91,7 @@ def restore_workspace(session_id, upto_ts):
                     os.remove(path)
                 restored.append({"path": path, "action": "removed"})
             else:
-                # v1439: restore the pre-image ATOMICALLY (temp + os.replace) — a
+                # 383b95642f8b: restore the pre-image ATOMICALLY (temp + os.replace) — a
                 # partial restore would corrupt the very file a rewind reverts.
                 write_text(path, e.get("before") or "")
                 restored.append({"path": path, "action": "restored"})

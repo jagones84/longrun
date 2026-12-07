@@ -22,7 +22,7 @@ from longrun.util.fswrite import write_json
 from longrun.util.paths import REPO_ROOT as REPO
 
 DEFAULTS = {
-    # v656: min_len 2 -> 3. A two-tool "sequence" (`fs.read` then `shell`) is a
+    # 94d1bdc3d0b0: min_len 2 -> 3. A two-tool "sequence" (`fs.read` then `shell`) is a
     # generic pair, not a skill — it fires on nearly every run and its draft told
     # the operator nothing. The miner now only packs sequences of >= 3 steps.
     "min_len": 3,      # minimum length of the sequence (number of tools)
@@ -74,7 +74,7 @@ def mine(sequences, c=None, outcomes=None, purposes=None, times=None):
     mn = max(1, int(c.get("min_len") or 3))
     mc = max(2, int(c.get("min_count") or 3))
     mx = max(mn, int(c.get("max_len") or 6))
-    # v716: a pattern is a skill candidate, and a skill can only replay a real
+    # 5c1e0906a1b5: a pattern is a skill candidate, and a skill can only replay a real
     # tool. Loop pseudo-actions (`batch`, `subagent`, `dispatch`) are dropped here
     # so neither old history nor a direct caller can mint an unverifiable draft.
     known = set(known_tools())
@@ -225,7 +225,7 @@ def draft(pattern, support, out_dir, note="", purpose=""):
                     "next": "verify in sandbox, then archive to skills/created/"}
         write_json(os.path.join(d, "proposal.json"), proposal)
         steps = "\n".join("%d. `%s`" % (i + 1, t) for i, t in enumerate(pattern))
-        # v656: the draft must be readable by the operator who finds it in the
+        # 94d1bdc3d0b0: the draft must be readable by the operator who finds it in the
         # file tree — what was observed, why it matters, and the exact commands
         # that turn it into a real skill — instead of a two-line stub.
         # OCM: when the runs behind the sequence said what they were FOR, that
@@ -354,7 +354,7 @@ def prune_junk(out_dir, c=None):
     Removes proposal dirs whose pattern is one tool repeated
     (shell-shell-shell, git.run-git.run...), has a consecutive duplicate
     (a retry, not a step) — or is SHORTER than the configured `min_len`
-    (v656: the legacy 2-tool backlog, `fs.read-shell` and friends, which is
+    (94d1bdc3d0b0: the legacy 2-tool backlog, `fs.read-shell` and friends, which is
     a generic pair and told the operator nothing). Returns {"removed": [names]}.
     Never raises.
     """
@@ -379,10 +379,10 @@ def prune_junk(out_dir, c=None):
                 junk = True
             elif any(a == b for a, b in zip(strs, strs[1:])):
                 junk = True
-            elif len(strs) < min_len:          # v656: below the quality bar
+            elif len(strs) < min_len:          # 94d1bdc3d0b0: below the quality bar
                 junk = True
             elif not all(_dispatchable(t, known) for t in strs):
-                # v716: a step the harness cannot execute (`batch`, `subagent`)
+                # 5c1e0906a1b5: a step the harness cannot execute (`batch`, `subagent`)
                 # makes the draft unverifiable by construction — the live store
                 # held 29 of them. Same policy as the miner's filter.
                 junk = True
@@ -411,7 +411,7 @@ def _history_path():
 def _dispatchable(name, known=None):
     """True when the harness can actually EXECUTE this name as a tool.
 
-    v716: the loop records its own pseudo-actions (`batch`, `subagent`,
+    5c1e0906a1b5: the loop records its own pseudo-actions (`batch`, `subagent`,
     `dispatch`) next to real tools, so mining produced drafts whose generated
     check can never pass — the live verify answered `unknown tools: batch` for a
     sequence that had just run. A skill can only replay a real tool, so the miner
@@ -433,7 +433,7 @@ def record(key, tools, path=None, outcome="", purpose=""):
     Keeps the latest 500 runs. Never blocking: a write error is ignored.
     """
     seq = [str(t) for t in (tools or []) if str(t).strip()]
-    # v716: only names the harness can replay belong in a sequence — a mined
+    # 5c1e0906a1b5: only names the harness can replay belong in a sequence — a mined
     # pattern is a skill candidate, and `batch`/`subagent`/`dispatch` are loop
     # actions, not tools (a draft built on them can never verify).
     known = set(known_tools())
@@ -471,7 +471,7 @@ def history(path=None):
     Raw on purpose: the recorded rows are data (a UI or a test may want to see
     what actually ran). The FILTER that keeps loop pseudo-actions out of a
     candidate lives where patterns are built (`mine`), so old rows that still
-    carry `batch` cannot produce a draft nobody can verify (v716).
+    carry `batch` cannot produce a draft nobody can verify (5c1e0906a1b5).
     """
     p = path or _history_path()
     try:
@@ -1041,39 +1041,39 @@ FAILURE_FAMILIES = (
 #: a test id only when one exists; None means "no check yet", never an invented id.
 #:
 #: Round 45: two families were uncovered while a test already proved their answer
-#: — `timeout` (v1094 A–C/F pin the `background: true` + `action=status` hint and
-#: the remedy that says the same thing) and `gate` (v1093 pins that a plan-gate
+#: — `timeout` (503717338277 A–C/F pin the `background: true` + `action=status` hint and
+#: the remedy that says the same thing) and `gate` (673937cf3c5e pins that a plan-gate
 #: refusal is classified `gate`, capped at `warning`, and never ranked as a real
 #: fault — the register's own answer to the family). Measured before: 15 of 37
 #: issues named a proving test.
 #:
 #: Round 46: `not-found`'s remedy ("confirm the path first") is now paid for by
 #: the harness — a missing `fs.read`/`fs.edit` target names the names that DO
-#: exist near it — so v1114 can prove the family instead of leaving it a label.
+#: exist near it — so ecfaf3139b4a can prove the family instead of leaving it a label.
 #:
 #: Round 47: the last two catch-alls were catch-alls because nobody had checked,
-#: not because no test proves them. v523 pins exactly what both remedies rest on —
+#: not because no test proves them. 192aa5d8d385 pins exactly what both remedies rest on —
 #: "a failed run still shows partial stdout and stderr" plus the verdict line and
 #: the error text of a semantic failure — so `nonzero-exit` ("read stderr") and
 #: `tool-error` ("read the error text") name it. `no-change` is the one family
 #: with no proving test; it stays None.
 #:
-#: Round 48: that last one was not missing either — v748 F1/F2 pin that an empty
+#: Round 48: that last one was not missing either — 38b9a4594c41 F1/F2 pin that an empty
 #: step list is REFUSED and that the refusal names `steps`, which is exactly the
 #: family's remedy ("send the real steps in the update"). Every family now names
 #: a test; the number means "the remedy is pinned", never "the issue is fixed".
 FAMILY_FIX = {
     "timeout": ("start long work with background=true and poll with action=status",
-                "v1094"),
-    "missing-argument": ("re-read the tool's schema; the required key is named there", "v510"),
-    "not-found": ("confirm the path first (workspace list / sessions tree)", "v1114"),
-    "syntax": ("write the script with fs.write, then run the FILE (no heredoc)", "v747"),
-    "no-change": ("send the real steps in the update", "v748"),
-    "permission": ("the policy denies it; use the allowed read path", "v1075"),
+                "503717338277"),
+    "missing-argument": ("re-read the tool's schema; the required key is named there", "4f9fe2c20d79"),
+    "not-found": ("confirm the path first (workspace list / sessions tree)", "ecfaf3139b4a"),
+    "syntax": ("write the script with fs.write, then run the FILE (no heredoc)", "c37a99be359e"),
+    "no-change": ("send the real steps in the update", "38b9a4594c41"),
+    "permission": ("the policy denies it; use the allowed read path", "1698edcbb8b7"),
     "gate": ("this is a GATE, not a fault: in plan mode only read-only tools run — "
-             "propose the plan, then call the tool", "v1093"),
-    "nonzero-exit": ("read stderr in the observation and correct the command", "v523"),
-    "tool-error": ("read the error text and fix the argument", "v523"),
+             "propose the plan, then call the tool", "673937cf3c5e"),
+    "nonzero-exit": ("read stderr in the observation and correct the command", "192aa5d8d385"),
+    "tool-error": ("read the error text and fix the argument", "192aa5d8d385"),
 }
 
 
@@ -2253,7 +2253,7 @@ def _read_json(path):
 def known_tools():
     """Names the harness ACCEPTS now (for the self-contained check).
 
-    v714: `catalog()` lists only the canonical `<namespace>.<subtool>` names, but a
+    c4da2b318a5b: `catalog()` lists only the canonical `<namespace>.<subtool>` names, but a
     recorded sequence keeps the name the model actually called (`shell`, `matrix`,
     `memory`, ...). Comparing the two sets made every mined draft unverifiable by
     construction — the live check answered `unknown tools: shell, matrix, shell`
@@ -2877,7 +2877,7 @@ def _pattern_of(prop):
 def _archived_skill_md(name, pattern, purpose, rel, origin, evidence=None):
     """The SKILL.md an INSTALLED skill carries (one owner of the archived text).
 
-    v717: promotion copied the DRAFT verbatim, so the installed skill still said
+    21e6b4fe3ded: promotion copied the DRAFT verbatim, so the installed skill still said
     "DRAFT — not verified, not archived" and told the agent to verify/promote the
     folder it was already living in — while the purpose the operator wrote was
     dropped. The archived text says what the skill is for, the sequence, and its
@@ -2909,7 +2909,7 @@ def _retired_root(root):
 
 
 def _retire_skill(target, root, category, name, by="", reason=""):
-    """Move an installed skill ASIDE so a promotion can take its name (v823).
+    """Move an installed skill ASIDE so a promotion can take its name (64feec4f6fec).
 
     Never deletes: the folder keeps its `SKILL.md` and `proposal.json` under
     `<root>/_retired/<category>/<name>-<stamp>/`, and one append-only line in
@@ -3084,7 +3084,7 @@ def promote(proposal_dir, skills_dir=None, c=None, human=False, purpose="",
     # skills/created/, and only within the quota. DR-M: the QUOTA is a hard cap, so
     # it is answered BEFORE the cost heuristic — at the cap nothing can be released
     # whatever its price, and the old order reported "cost gate" for an artifact
-    # that was never going to fit (v416).
+    # that was never going to fit (0c7e987871d7).
     if prop.get("origin") == "auto":
         box = os.path.join(root, "created")
         if not _under(target, box):
@@ -3115,9 +3115,9 @@ def promote(proposal_dir, skills_dir=None, c=None, human=False, purpose="",
     _skipped = []
     # DR-M: a median from fewer than three samples is a weak baseline in BOTH
     # directions — it used to fail OPEN (no gate at all). It must not fail CLOSED
-    # on a stub corpus either: v598 archives two 55-token stubs and a real 209-token
+    # on a stub corpus either: eb37abbf6d58 archives two 55-token stubs and a real 209-token
     # skill (3.8x) was refused. A weak median therefore needs TWICE the normal
-    # deviation before it refuses; the gate still fires on a true outlier (v919 A/B
+    # deviation before it refuses; the gate still fires on a true outlier (467cfda3f6d8 A/B
     # are 33-40x).
     _eff_ratio = _ratio if _samples >= 3 else _ratio * 2.0
     if _median is not None and _cost > _median * _eff_ratio:
@@ -3147,7 +3147,7 @@ def promote(proposal_dir, skills_dir=None, c=None, human=False, purpose="",
                 return {"ok": False, "canary": g.get("canary"), "gate": g,
                         "error": "canary integrity: an unpassable case passed — "
                                  "refusing promotion (suspected label/sandbox leakage)"}
-            # v645: "no_manifest" is not a defect of the draft — it means the
+            # ad35cd6329db: "no_manifest" is not a defect of the draft — it means the
             # sealed judge suite was never installed, so NOTHING can be promoted
             # (the automatic path fails the same way). Say that instead of
             # leaving the operator with a dead accept button.
@@ -3177,7 +3177,7 @@ def promote(proposal_dir, skills_dir=None, c=None, human=False, purpose="",
             return {"ok": False, "smoke": _red,
                     "error": "composed-set smoke red: %s — fix or retire the named "
                              "artifact before promoting" % ", ".join(sorted(_red))}
-    # The video's lifecycle (v823): an improvement that collides with the installed
+    # The video's lifecycle (64feec4f6fec): an improvement that collides with the installed
     # name RETIRES the version it replaces instead of being refused. Staged OUTSIDE
     # the library and swapped in, so no failure after the retire can leave the
     # installed skill missing. Never deleted: the folder and one ledger line record
@@ -3239,7 +3239,7 @@ def promote(proposal_dir, skills_dir=None, c=None, human=False, purpose="",
                               "by": "operator" if human else "auto"}
     _write_json(prop_path, prop)
     _write_json(os.path.join(target, "proposal.json"), prop)
-    # v717: the archived SKILL.md states the purpose and the REAL state (the draft
+    # 21e6b4fe3ded: the archived SKILL.md states the purpose and the REAL state (the draft
     # text said "not archived" inside the installed skill).
     try:
         with open(os.path.join(target, "SKILL.md"), "w", encoding="utf-8") as f:

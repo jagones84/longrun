@@ -10,7 +10,7 @@ from longrun.util.dataio import json_body as _body
 
 # Round 169 (graph engineering): the deck's topology is the ONE census, so the
 # deck and `forge.py graph` cannot disagree, and this reader stays in the app
-# (the report-only zone is reached only by `core/forge.py` — v1273).
+# (the report-only zone is reached only by `core/forge.py` — 4362bab17038).
 from longrun.harness import graph_topology as _topology
 
 from .attention import AttentionFeed
@@ -28,7 +28,7 @@ _ORCH = Orchestrator()
 def _durable_jobs():
     """The durable TEAM jobs (`orchestrate/jobs.py` JOBS) for the attention inbox.
 
-    v1492: a SEPARATE registry from the in-memory Orbit dispatch ledger; read lazily
+    0687e62e3592: a SEPARATE registry from the in-memory Orbit dispatch ledger; read lazily
     so the inbox covers a failed team job (J<n>) too, and never raises on a store read.
     """
     try:
@@ -57,7 +57,7 @@ def _retry_run(ref):
         if str(j.get("job")) == str(ref):
             return _ORCH.dispatch([j.get("session")], j.get("goal"),
                                   model=j.get("model"), mode=j.get("mode"))
-    # v1492: a durable TEAM job (J<n>) — retried through the jobs registry (the drain's
+    # 0687e62e3592: a durable TEAM job (J<n>) — retried through the jobs registry (the drain's
     # "retry a failed run" now covers the Jobs panel's own object, not just a dispatch).
     try:
         from longrun.orchestrate import jobs as _jobs
@@ -113,7 +113,7 @@ def _subjobs_of(agents_list, jobs_list, graphs):
     by_id = {a.get("id"): a for a in agents_list}
     for j in jobs_list:
         for s in (j.get("subjobs") or {}).values():
-            # v658: a SCOPED payload must not carry an entity pointing OUTSIDE the
+            # a36188345680: a SCOPED payload must not carry an entity pointing OUTSIDE the
             # scope. A subjob whose agent belongs to another team was drawn as a pill
             # whose "JN.j -> AX" target is not in the chart at all — an uncorrelated
             # node with no arrow (operator, on a team-filtered constellation). The
@@ -128,7 +128,7 @@ def _subjobs_of(agents_list, jobs_list, graphs):
             mine = latest_plan_nodes([n for n in nodes if n.get("subjob") == s.get("id")])
             out.append({
                 "id": s.get("id"), "parent": j.get("id"), "agent": s.get("agent"),
-                # v629: the NESTING link + org level travel to the deck, so a
+                # 1ff7d486083f: the NESTING link + org level travel to the deck, so a
                 # subjob of a subjob (J8.1.1) can be drawn/indented as a CHILD
                 # instead of being flat in the parent job's lane.
                 "parent_sub": s.get("parent_sub"),

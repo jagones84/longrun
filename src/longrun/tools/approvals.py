@@ -323,7 +323,7 @@ def _fatigue(records):
 def _improvement_view(proposal):
     """Shape one improvement proposal as an approval-queue entry.
 
-    v645: a skill proposal is approvable too — approving verifies the draft in the
+    ad35cd6329db: a skill proposal is approvable too — approving verifies the draft in the
     sandbox and installs it under skills/<category>/ (see improve.decide). The
     queue said "skill apply is not implemented", which was a dead button, and the
     operator could not decide anything ("non posso approvare").
@@ -335,7 +335,7 @@ def _improvement_view(proposal):
     artifacts = (proposal or {}).get("artifacts") or []
     blocked = ""
     if scope == "skill" and status == "pending" and artifacts:
-        # v714: a harness-proposed skill travels as CONTENT (the bytes the matched
+        # c4da2b318a5b: a harness-proposed skill travels as CONTENT (the bytes the matched
         # run tested), so there is no draft folder — and no block.
         pass
     elif scope == "skill" and status == "pending" and draft and not os.path.isdir(draft):

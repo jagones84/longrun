@@ -451,8 +451,8 @@ def cmd_tasks(args):
 # ---- declared CLI routes: ONE source of truth for (method, path) -------------
 # A CLI route is written HERE and nowhere else; the handlers below call through
 # `req(*_route(name))`, so a route cannot drift from its declaration.
-# `tests/acceptance/v588_cli_route_parity.py` asserts every declared route is served
-# by the server under the declared method; `v1276_cli_contract.py` covers the
+# `tests/acceptance/2bbf257b95b4_cli_route_parity.py` asserts every declared route is served
+# by the server under the declared method; `8fbc41737ef0_cli_contract.py` covers the
 # help/action contract against the live parser.
 # Every STATIC route is declared here: 97 call sites across 39 handlers collapsed to 91
 # entries (e.g. GET /api/agents/tree, called from 4 handlers, is now declared once).
@@ -649,7 +649,7 @@ def cmd_worktrees(_):
 def cmd_health(_):
     """The full health report (probes, parts, llm, host, settings) — `GET /api/health`.
 
-    v1473: the WebUI status bar and Settings -> Info read `GET /api/health`, which
+    54ac2f04fcb7: the WebUI status bar and Settings -> Info read `GET /api/health`, which
     says WHY the service reports `degraded` (which probe failed and how). `forge.py`
     had no verb, so an operator could see `status: degraded` from the browser but
     could not name the failing probe from the terminal. Read-only.
@@ -660,7 +660,7 @@ def cmd_health(_):
 def cmd_threads(args):
     """The chat-thread groups of a SESSION — `GET /api/threads?session=<sid>`.
 
-    v1473: the WebUI groups one session's turns into named threads over
+    54ac2f04fcb7: the WebUI groups one session's turns into named threads over
     `GET /api/threads`, but `forge.py` had no verb — the grouping was browser-only.
     Read-only; the server requires a session (`{"error": "session required"}`), so
     the verb refuses without `--session` instead of printing that error.
@@ -677,7 +677,7 @@ def cmd_threads(args):
 def cmd_architect(args):
     """The Architect: its status + the exclusive-tool grants + its automation ledger.
 
-    v1474: the WebUI's Architect panel drives `GET /api/architect/status` (the
+    e3a21d370ddd: the WebUI's Architect panel drives `GET /api/architect/status` (the
     permanent system session + whether a given session holds the EXCLUSIVE-tool
     privilege `allow_architect`), `/reports` and `/writes` (the automation ledger),
     and `POST /api/architect/access` (grant/revoke that privilege) — but `forge.py`
@@ -705,7 +705,7 @@ def cmd_architect(args):
     target = getattr(args, "target", None)
     state = str(getattr(args, "state", "") or "").strip().lower()
     if not target:
-        # v1490: an audit, not a usage error — "who may exercise the exclusive
+        # 61f8ea98b8bc: an audit, not a usage error — "who may exercise the exclusive
         # tools, and why?" (the operator's recurring test-team question). One read
         # of the architect status carries it.
         method, path = _route("api_architect_status")
@@ -767,7 +767,7 @@ def cmd_tools(args):
                      (t.get("description") or "")[:70]))
         print("\nsandbox: %s (isolated=%s)" % (out.get("sandbox", {}).get("backend"),
                                                out.get("sandbox", {}).get("isolated")))
-        # v1432: the operator's APPROVALS posture — the "who can act without asking"
+        # 61f8650d2472: the operator's APPROVALS posture — the "who can act without asking"
         # facts — was visible only through the WebUI Settings or `/api/tools`. A
         # `mode=full` (never asks) or an ON `allow_nucleous_write` is exactly what an
         # operator must SEE from the terminal, so surface the mode and the dangerous
@@ -780,15 +780,15 @@ def cmd_tools(args):
                       for k in _keys if k in _pol]
             if _shown:
                 print("approvals: " + "  ".join(_shown))
-        # v1373: the policy-health fields (`invalid_rules` v1367, `shadowed_rules`
-        # v1370) were reachable only through `/api/tools` and the agent's `self`
+        # b272b765ec64: the policy-health fields (`invalid_rules` 903880d4ab55, `shadowed_rules`
+        # a391e8df4e3f) were reachable only through `/api/tools` and the agent's `self`
         # tool. `tools ls` already reads that route — surface them so the operator
         # can SEE a broken or shadowed guardrail from the terminal.
         _rf = out.get("rule_firings") or {}
         if _rf:
             _inv = _rf.get("invalid_rules") or []
             _sh = _rf.get("shadowed_rules") or []
-            # v1421: a `proof:` that names NO acceptance test (v1420) leaves its rule
+            # b271fab5edef: a `proof:` that names NO acceptance test (a8bf7670167c) leaves its rule
             # in `never_fired_unproven` — see it from the terminal, not only the API.
             _pu = _rf.get("proof_unresolved") or []
             print("policy rules: configured=%s fired=%s never_fired=%s unproven=%s retired=%s"
@@ -796,7 +796,7 @@ def cmd_tools(args):
                      len(_rf.get("never_fired") or []),
                      len(_rf.get("never_fired_unproven") or []),
                      len(_rf.get("retired_rules") or [])))
-            # v1431: `unknown=N` is the number of DISTINCT staged keys, not how often
+            # 0640f1f3befb: `unknown=N` is the number of DISTINCT staged keys, not how often
             # it happened — the R4 decision ("should the refusal ship?") turns on the
             # FREQUENCY, so the same line also carries the total occurrence count
             # (the sum of each key's `n`). Live 2026-12-01: 70 keys / 132 events.
@@ -813,7 +813,7 @@ def cmd_tools(args):
                 print("    ~ shadowed : %s" % x)
             for x in _pu[:5]:
                 print("    ? dangling : %s" % x)
-            # v1429: the never-fired rules NO test proves — the residue the operator
+            # 7ede0c4e38bf: the never-fired rules NO test proves — the residue the operator
             # must audit (`never_fired_unproven`). `tools ls` showed the COUNT
             # (`unproven=N`) but never the names, so the operator saw there WAS
             # something to audit and not WHAT; the invalid/shadowed/dangling lists
@@ -822,7 +822,7 @@ def cmd_tools(args):
             _up = _rf.get("never_fired_unproven") or []
             for x in _up[:5]:
                 print("    > unproven : %s" % x)
-            # v1430: the R4 staging — an UNDECLARED argument that still RUNS the call
+            # 2da5bdb179af: the R4 staging — an UNDECLARED argument that still RUNS the call
             # and only warns. Name the most-staged args (count desc) beside the rest.
             for k in sorted(_ua, key=lambda j: -int((_ua[j] or {}).get("n") or 0))[:5]:
                 print("    ~ staged   : %s (n=%s)" % (k, (_ua[k] or {}).get("n")))
@@ -1200,7 +1200,7 @@ def cmd_docsguard(args):
     Walks the declared scope (six root docs, `docs/**`, `.github/**`), resolves every
     relative link, every `#anchor` and every `file://` target, and exits 1 naming each
     finding. Link extraction skips fenced blocks and inline code, so an example is not
-    a claim. Shared with `tests/acceptance/v1321_docs_guard.py` and the CI step.
+    a claim. Shared with `tests/acceptance/acc5e2f4f085_docs_guard.py` and the CI step.
     """
     from longrun.harness import docs_guard
     from longrun.util.paths import REPO_ROOT
@@ -4903,7 +4903,7 @@ def cmd_sessions(args):
         cur = _current_session()
         print(cur or "none — run `sessions new` or `sessions use ID`")
     elif args.action == "audits":
-        # v1382 (arXiv:2611.23346): the per-session audit ledgers are hash-chained —
+        # af04ecd940d5 (arXiv:2611.23346): the per-session audit ledgers are hash-chained —
         # one reader reports, per ledger, whether the chain is intact and where it
         # first breaks, so a silent rewrite of a lossy-rewrite record is detectable.
         sid = str(args.value or "").strip()
@@ -5263,7 +5263,7 @@ def cmd_docs(args):
                 if p:
                     print("  " + str(p))
         return
-    # Exact route literals, not a concatenation: `v588` proves every CLI path
+    # Exact route literals, not a concatenation: `2bbf257b95b4` proves every CLI path
     # exists on the server, and the server gates these five as exact tuples.
     route = {"plan": "/api/docs/plan", "spec": "/api/docs/spec",
              "approve": "/api/docs/approve", "implement": "/api/docs/implement",
@@ -5691,7 +5691,7 @@ def cmd_roles(args):
 def cmd_rules(args):
     """The operator's rules (global + project) + the read-only rules doctor.
 
-    v1463: `GET /api/rules?session=` (the state PLUS the embedded read-only `audit`)
+    4fde99c61d81: `GET /api/rules?session=` (the state PLUS the embedded read-only `audit`)
     and `POST /api/rules` (`rules_save`: save rule text, or flip one file's
     always-apply switch) drive the WebUI Rules panel, but the CLI had no verb, so the
     rules doctor and a rules save needed a browser.
@@ -5731,7 +5731,7 @@ def cmd_rules(args):
 def cmd_goal(args):
     """The durable goal behind `/goal` (G-1) — the Active-goal bar's twin.
 
-    v1461: the WebUI grew an Active-goal bar over `GET`/`POST /api/goal`, but the CLI
+    50f1821a2921: the WebUI grew an Active-goal bar over `GET`/`POST /api/goal`, but the CLI
     had no verb for it, so a durable goal could not be started, paused, resumed or
     verified from the terminal. One backend (`plan/goal.py`), one contract.
     """
@@ -5755,7 +5755,7 @@ def cmd_goal(args):
 def cmd_costs(args):
     """The session cost ledger + its totals — the Cost panel's twin (JAG-355).
 
-    v1462: `GET/POST /api/costs*` drives the WebUI Cost panel, but the CLI had no verb
+    2740987ef4a9: `GET/POST /api/costs*` drives the WebUI Cost panel, but the CLI had no verb
     for it, so spend was only visible in the browser.
     """
     if args.action == "show":
@@ -5776,7 +5776,7 @@ def cmd_costs(args):
 def cmd_artifacts(args):
     """MyArtifacts: the files the harness produced — the MyArtifacts page's twin.
 
-    v1462: `GET /api/artifacts` backs the WebUI MyArtifacts page (three scopes), but the
+    2740987ef4a9: `GET /api/artifacts` backs the WebUI MyArtifacts page (three scopes), but the
     CLI had no verb for it, so "what did the agents write" needed a browser.
     """
     parts = []
@@ -5821,7 +5821,7 @@ _GIT_WRITE = {"stage": "api_git_stage", "discard": "api_git_discard",
 def cmd_git(args):
     """Source Control: repos/status/diff/log + the write verbs — the panel's twin.
 
-    v1464: the WebUI's Source Control panel drives `/api/git/*` (status, staging,
+    0accfbeb4ce9: the WebUI's Source Control panel drives `/api/git/*` (status, staging,
     commit/amend, branch switch, fetch/pull/push/sync), but `forge.py` had no verb
     for it, so a commit, a discard or a branch switch still needed a browser. Like
     the panel, this never talks to git itself — `core/repogit.py` owns every
@@ -6000,7 +6000,7 @@ def cmd_git(args):
 def cmd_workspace(args):
     """Workspace: the resolved folder + the global default — the Settings picker's twin.
 
-    v1465: the WebUI links a folder to a SESSION (`POST /api/workspace {session, path}`)
+    9b0270175ec3: the WebUI links a folder to a SESSION (`POST /api/workspace {session, path}`)
     or sets the global DEFAULT (no session) over `GET/POST /api/workspace`, but the CLI
     had no verb — a session's folder could only be fixed at creation
     (`sessions new --workspace`). `set PATH` with `--session` links it to that session
@@ -6026,7 +6026,7 @@ def cmd_workspace(args):
 def cmd_fs(args):
     """Workspace file browser: list / find / dirs / read / write — the editor dock's twin.
 
-    v1466: the WebUI's file tree + editor dock drive `/api/fs/*`, but `forge.py` had
+    b164ff38a134: the WebUI's file tree + editor dock drive `/api/fs/*`, but `forge.py` had
     no verb — the operator's workspace files could only be browsed in the browser.
     The read verbs are sandboxed to the same browse roots as the tree; `write` is
     overwrite-only (never creates a file) and obeys the same hard-deny as the
@@ -6083,7 +6083,7 @@ def cmd_fs(args):
 def cmd_improve(args):
     """Self-improvement: the proposals, the aggregated view, decide, backlog review.
 
-    v1467: the WebUI's Improvement panel drives `/api/improve` (list + approve/deny),
+    e40d407a1b3d: the WebUI's Improvement panel drives `/api/improve` (list + approve/deny),
     `/api/improvement` (the aggregated "what the loop actually changed" view) and
     `/api/improvement/review` (the LLM backlog audit), but `forge.py` had no verb — the
     RSI proposals could only be read and decided in the browser. `review` spends a
@@ -6115,7 +6115,7 @@ def cmd_improve(args):
 def cmd_edits(args):
     """Review an agent's file changes: the summary, the diff, approve, reject.
 
-    v1468: the WebUI reviews the changes an agent made to workspace files over
+    70371d91976b: the WebUI reviews the changes an agent made to workspace files over
     `/api/edits` (the per-file +N/-M summary), `/api/edits/diff` (the before/after
     rows) and `/api/edits/approve|reject` (keep the files, or restore the pre-image),
     but `forge.py` had no verb — the operator could not review or roll back an agent's
@@ -6153,7 +6153,7 @@ def cmd_edits(args):
 def cmd_diagnostics(args):
     """The config health report — the Settings → Diagnostics panel's twin.
 
-    v1470: `GET /api/diagnostics` backs the WebUI Settings → Diagnostics view (config
+    212b7b4972ae: `GET /api/diagnostics` backs the WebUI Settings → Diagnostics view (config
     errors/warnings, missing keys, stale paths, unreadable files) — the same report the
     agent `self` tool's `diagnostics` action returns — but the operator had no CLI verb.
     The per-paper taxonomy checker that used to own the name `diagnostics` is renamed
@@ -6243,7 +6243,7 @@ def cmd_routines(args):
 def cmd_webhooks(args):
     """Webhook inlets (external event -> one agent turn/job): the WebUI panel's twin.
 
-    v1458: the Webhooks panel had no CLI verb — a peer of `routines` (which does), so
+    8faa1984ee61: the Webhooks panel had no CLI verb — a peer of `routines` (which does), so
     the "CLI is the WebUI's twin" contract had a hole. `new` returns the secret ONCE
     (server-generated); `rotate` re-issues it.
     """
@@ -6294,7 +6294,7 @@ def cmd_webhooks(args):
 def cmd_teams(args):
     """Teams (a group of agents, JAG-339) — the Control deck's org-chart panel, from the CLI.
 
-    v1459: the deck manages team membership / models / team-wide bulk actions over
+    9369c83dc1dd: the deck manages team membership / models / team-wide bulk actions over
     `/api/teams*` (served by `orchestrate/orchestration._teams`), but `forge.py` had no
     verb for the object. The per-paper safety checker that used to own the name `teams`
     is renamed `teamsafety` so the operator-facing object keeps the obvious name.
@@ -6396,7 +6396,7 @@ def cmd_jobs(args):
         if getattr(args, "mode", None):
             body["mode"] = args.mode
         if getattr(args, "deps", None):
-            # v1477: the worker DAG (who runs before whom) — the API takes a map
+            # bcfc18a5e89a: the worker DAG (who runs before whom) — the API takes a map
             # {dependent: [dependency, …]}; the CLI had no way to declare it, so a
             # dependent subjob (JY after JX) could only be set from the WebUI plan or
             # the API. JSON is the exact API shape; a bad value is exit 2.
@@ -6408,14 +6408,14 @@ def cmd_jobs(args):
                                   "e.g. '{\"A69\": [\"A68\"]}' (A69 runs after A68)"},
                                  ensure_ascii=False))
                 sys.exit(2)
-        # v1486 (IS-1): the issue's categorization at creation.
+        # 55e40a9f2961 (IS-1): the issue's categorization at creation.
         if getattr(args, "labels", None):
             body["labels"] = [x.strip() for x in args.labels.split(",") if x.strip()]
         if getattr(args, "priority", None) is not None:
             body["priority"] = args.priority
         print(json.dumps(req(*_route("api_jobs_post"), body), indent=2, ensure_ascii=False))
     elif args.action == "set":
-        # v1486 (IS-1): edit a job in place from the terminal (labels / priority /
+        # 55e40a9f2961 (IS-1): edit a job in place from the terminal (labels / priority /
         # aim). The scope-aware door is the architect tool; this is the operator's.
         if not args.value:
             print("usage: forge.py jobs set <job-id> [--labels a,b] [--priority 0-4] [--aim TEXT]")
@@ -6436,7 +6436,7 @@ def cmd_jobs(args):
     elif args.action == "get":
         print(json.dumps(req("GET", "/api/jobs/" + _q(args.value)), indent=2, ensure_ascii=False))
     elif args.action == "comment":
-        # v1488 (IS-3): append to a job's discussion thread. Inline per-id route,
+        # e5e95e78dede (IS-3): append to a job's discussion thread. Inline per-id route,
         # like `jobs run`'s /dispatch (a path built at call time — ADR-0006 keeps
         # those inline; a per-id shape has no static ROUTES entry).
         if not args.value or not getattr(args, "text", None):
@@ -7405,11 +7405,11 @@ def _build_parser():
         p.add_argument("value", nargs="?"); p.add_argument("--to"); p.add_argument("--blocked-by"); \
         p.add_argument("--agents"); p.add_argument("--coordinator"); p.add_argument("--mode"); \
         p.add_argument("--deps", help="worker DAG as JSON, e.g. '{\"A69\": [\"A68\"]}'"); \
-        p.add_argument("--labels", help="comma-separated tags (v1486), e.g. 'security,ui'"); \
-        p.add_argument("--priority", type=int, help="0-4 issue priority (v1486), 0 = none"); \
-        p.add_argument("--aim", help="new aim (jobs set, v1486)"); \
-        p.add_argument("--text", help="comment text (jobs comment, v1488)"); \
-        p.add_argument("--author", help="comment author (jobs comment, v1488; default operator)"); \
+        p.add_argument("--labels", help="comma-separated tags (55e40a9f2961), e.g. 'security,ui'"); \
+        p.add_argument("--priority", type=int, help="0-4 issue priority (55e40a9f2961), 0 = none"); \
+        p.add_argument("--aim", help="new aim (jobs set, 55e40a9f2961)"); \
+        p.add_argument("--text", help="comment text (jobs comment, e5e95e78dede)"); \
+        p.add_argument("--author", help="comment author (jobs comment, e5e95e78dede; default operator)"); \
         p.set_defaults(fn=cmd_jobs)
     p = sub.add_parser("hazard"); \
         p.add_argument("action", choices=["classify", "notice", "audit"]); \

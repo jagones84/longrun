@@ -42,7 +42,7 @@ function openPopover(ev, html, opts){
   closePopover();
   const m = document.createElement("div"); m.className = "ctxmenu" + (o.cls ? " " + o.cls : "");
   m.innerHTML = html;
-  // v894: every dialog/menu opened through here can be DISMISSED with an ✕, not only by
+  // 5dd5ebfa25e8: every dialog/menu opened through here can be DISMISSED with an ✕, not only by
   // clicking outside or pressing Escape.
   if (o.closable !== false){
     const top = document.createElement("div");
@@ -82,7 +82,7 @@ function closePopover(){ const m = _POP; if (!m) return;
 
 /* 2026-11-15 (operator: "that window is not in the style of the webui"): ONE themed
    dialog for ask + confirm + notice, the same anatomy as WebUI's `uiDialog` and the
-   same ✕ dismissal every popover already has (v894). It is a Promise, so a caller
+   same ✕ dismissal every popover already has (5dd5ebfa25e8). It is a Promise, so a caller
    awaits the operator's answer instead of the browser's blocking box. */
 let _dlgBusy = false;
 function uiDialog(opts){

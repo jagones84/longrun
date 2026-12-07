@@ -13,10 +13,10 @@
   `"%s" % x`, f-strings) stay inline until a shape is deliberately designed for them.
 - **Consequences:**
   - Adding a command means adding its route to the table, in one place.
-  - `v588` (route parity) asserts every declared route is served by the server **under the
+  - `2bbf257b95b4` (route parity) asserts every declared route is served by the server **under the
     declared method**, and it reads the table — so migrating a command *increases* its
     coverage instead of silently removing it.
-  - `v1276` asserts the CLI contract (help completeness, the required surface) against the
+  - `8fbc41737ef0` asserts the CLI contract (help completeness, the required surface) against the
     **live parser**, so the requirement survives any internal reorganisation.
   - A migrated call is equivalent by construction: the declared tuple *is* the literal it
     replaced, which is why the 964-test battery is the right oracle for the migration.

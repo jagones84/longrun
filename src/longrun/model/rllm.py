@@ -34,7 +34,7 @@ ROUTER_BASE = os.environ.get(ROUTER_ENV, "http://127.0.0.1:8080")
 ROUTER_RETRIES = ctx_limits.limit("router_retries")
 ROUTER_BACKOFF = ctx_limits.limitf("router_backoff")
 ROUTER_BACKOFF_MAX = ctx_limits.limitf("router_backoff_max")
-# v1394: without jitter, N requests that fail together (a batch, parallel
+# 2b44a3ebd23d: without jitter, N requests that fail together (a batch, parallel
 # subagents) all sleep the SAME delay and re-hit the provider in LOCKSTEP — a
 # self-inflicted retry storm that keeps it down. `router_backoff_jitter` spreads
 # each wait by ±this fraction; 0 restores the old deterministic backoff.
@@ -99,7 +99,7 @@ def router_models():
     without opening a socket. A deterministic test that saves a session queues the
     context backfill (`stores.py:715`), whose `context_usage` lands here — the
     battery then made a real `connect` to the local router from a process that
-    promises "no live model, network, or server" (v693's guard caught it).
+    promises "no live model, network, or server" (b935d6ac529a's guard caught it).
     """
     if str(os.environ.get("LONGRUN_OFFLINE") or "").strip().lower() \
             in ("1", "true", "yes", "on"):
@@ -290,7 +290,7 @@ def default_model():
         from longrun.model import providers
         ref = providers.default_ref()
         if ref:
-            # v1316: the default is itself subject to the operator's cost allow-list.
+            # cf924a25168d: the default is itself subject to the operator's cost allow-list.
             try:
                 from longrun.model import routing as _routing
                 if not _routing.model_allowed(ref):

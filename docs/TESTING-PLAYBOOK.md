@@ -56,13 +56,13 @@ tree; project rules §"The testing head verifies ONLY what it can reach — chec
 dispatch" owns the freshness gate (idle restart, `ActiveEnterTimestamp` newer than the newest
 `src/`/`webui/` mtime, re-restart after any later edit) and says when a dispatch is pointless.
 
-- `v183_chat_core` is the chat-loop contract test (LLM + tool gate mocked):
+- `e3684d931378_chat_core` is the chat-loop contract test (LLM + tool gate mocked):
   normal turn, anti-loop (JAG-183), subagent delegation (JAG-189), stale-plan
   pivot (D), harness-card persistence (E).
-- `v1341_memory_failure_attribution` traces a synthetic correction from the
+- `e320b82742e8_memory_failure_attribution` traces a synthetic correction from the
   memory store through keyword retrieval to the assembled prompt. Its scripted
   answers test diagnosis, not model accuracy. Run it directly with
-  `python3 tests/acceptance/v1341_memory_failure_attribution.py`.
+  `python3 tests/acceptance/e320b82742e8_memory_failure_attribution.py`.
 - Also useful helpers in `trash/` (gitignored): `jscheck.sh` (extract + `node --check`
   the WebUI `<script>` blocks), `sf_push.sh`.
 
@@ -115,7 +115,7 @@ async () => await api("GET", "/api/chat/live")   // {active:[sid,...]}
 contain the cards you just saw? (`todo.write` / `todo.update` / `subagent` cards
 must be there, not only `shell`.) This catches "shown live, never persisted".
 
-**F. Accessibility, live (axe-core, never shipped)** — `v851_ui_a11y_gate` is the
+**F. Accessibility, live (axe-core, never shipped)** — `7ae0eea9ae0f_ui_a11y_gate` is the
 deterministic half; this is the part a text battery cannot see. Run it in the
 authenticated tab, save the JSON next to the plan:
 ```js
@@ -179,7 +179,7 @@ have actually broken.
    Approve card appears, the turn does NOT freeze (bounded wait), and approving
    re-runs it. Watch: `pending`/`denied`/`executed` handling.
 10. **Delete a session with artifacts.** → delete a session that has a graph /
-    edits / offload. Pass: all artifacts removed (v177), UI drops the dead id, no
+    edits / offload. Pass: all artifacts removed (100ee2ae6adc), UI drops the dead id, no
     404 churn afterwards (JAG-189/JAG-190).
 11. **Slash commands / skills.** Use MCP controls for the `/` palette and a skill read.
     Pass: no raw JSON reaches the chat and the command is parsed, not sent as text.

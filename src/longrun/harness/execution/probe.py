@@ -87,7 +87,7 @@ def cfg(override=None):
     """Effective config: DEFAULTS <- env (`LONGRUN_HARNESS_*`) -> override.
 
     Deliberately NOT a `config/tools.yaml` leaf: a new leaf would demand a Settings
-    form (`v491`) for a value nobody tunes yet, and the block is a spend/risk switch
+    form (`f523e771060d`) for a value nobody tunes yet, and the block is a spend/risk switch
     rather than a preference. The enable flag never overrides isolation refusal.
     """
     out = _defaults()

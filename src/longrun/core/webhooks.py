@@ -214,7 +214,7 @@ def get_hook(hook_id: str) -> dict | None:
 
 
 def secret_values() -> list:
-    """Every hook secret, for the tool-result scrubber (v951). Server-side only.
+    """Every hook secret, for the tool-result scrubber (29bf71f5ec10). Server-side only.
 
     `list_hooks` keeps the value out of every payload it serves, but the store
     (`webhooks.json`) sits in the repo data home where `fs.read` is auto-approved:
@@ -478,7 +478,7 @@ def _triage(hook_id: str, hook: dict, event: str, raw: bytes, digest: str,
             seen: list) -> tuple[int, dict]:
     """One ADVISORY turn on the hook's agent; nothing executes until approval.
 
-    Guards mirror the routine fire policy (v1452/v1449): a BUSY session or an
+    Guards mirror the routine fire policy (v1452/3fa4bd607ed0): a BUSY session or an
     OVER-BUDGET agent is SKIPPED, never queued — the session turn lock is a
     blocking acquire, and a short-cadence inlet would otherwise stack turns. The
     turn runs ``plan_only`` (see ``routines.run_agent``), so the agent reads and

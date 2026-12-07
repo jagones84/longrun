@@ -160,7 +160,7 @@ def run(query, notebook="default", depth="shallow", n=5, max_rounds=4,
     for i, q in enumerate(plan["queries"], start=1):
         _emit({"type": "round", "i": i, "query": q})
         try:
-            # v1314: the searcher returns `(results, engine, notes)`; unpacking two
+            # 8de21d60cc9e: the searcher returns `(results, engine, notes)`; unpacking two
             # values made every research round fail on the real searcher (masked by
             # the 2-tuple acceptance stubs, same bug as knowledge.discover).
             results, engine, _notes = search_fn(q, plan["n_per_round"])
@@ -203,7 +203,7 @@ def run(query, notebook="default", depth="shallow", n=5, max_rounds=4,
                        "error": res.get("error", "")})
         out["rounds"] = i
 
-    # final summary via the research LLM (v607: LOUD fallback chain, never a
+    # final summary via the research LLM (8a74f5953eca: LOUD fallback chain, never a
     # silent stub — a dead summary model used to degrade to the bare
     # "Research summary about: …" with no trace of why the citations were gone).
     summary, warning = "", ""
@@ -237,7 +237,7 @@ def run(query, notebook="default", depth="shallow", n=5, max_rounds=4,
                         "stored the uncited stub" % model))
     else:
         summary = "Research summary about: " + (query or "").strip()
-        # v608: zero fetched sources is the "nothing embedded" case the
+        # e70e69a81b16: zero fetched sources is the "nothing embedded" case the
         # operator reported — say WHY (search dead? fetch empty?) instead of
         # silently storing a stub. NotebookLM-style contract: URLs land as
         # notebook sources automatically, no manual import step.

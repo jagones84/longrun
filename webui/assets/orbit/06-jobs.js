@@ -10,7 +10,7 @@ class JobsView {
     this.api = api; this.onChanged = onChanged;
     this.onOpenAgent = onOpenAgent; this.onScopeChange = onScopeChange;
     this.jobs = []; this.allJobs = []; this.open = null;
-    // v1494: the OPENED job's FULL detail (GET /api/jobs/<id>) — the LIST payload
+    // bdeb903f735c: the OPENED job's FULL detail (GET /api/jobs/<id>) — the LIST payload
     // does not carry `conflicts` (I-7) or `products` (IS-4), so they are read from
     // detail ONLY for the one row the operator expanded (no per-job graph reads on
     // the list path).
@@ -30,7 +30,7 @@ class JobsView {
     // needs to narrow it. Re-paints in place; the input itself is never rebuilt.
     const filt = $("jobFilter");
     if (filt) filt.oninput = () => this.render(this.allJobs, this.sj);
-    // v1487 (IS-2): list ⇄ board. The board groups the SAME `this.jobs` rows into
+    // 452bdeda0f29 (IS-2): list ⇄ board. The board groups the SAME `this.jobs` rows into
     // one column per status — the operator's "no control at all" fix. The choice
     // persists per browser so a reload keeps the operator's view.
     this.mode = "list";
@@ -53,7 +53,7 @@ class JobsView {
     vb.setAttribute("aria-pressed", b ? "true" : "false");
     vb.title = b ? "list view — one row per job" : "board view — columns by status";
   }
-  /* v1487 (IS-2): the columns, in reading order of the work's life. Every status a
+  /* 452bdeda0f29 (IS-2): the columns, in reading order of the work's life. Every status a
      job can hold has a home; an unknown status lands in a trailing column so a row
      is never silently dropped. */
   _boardCols(){ return ["created", "blocked", "queued", "running", "partial", "done", "error"]; }
@@ -115,7 +115,7 @@ class JobsView {
             (j.agents || []).join(" "), (j.labels || []).join(" "),
             (j.priority ? "#" + j.priority : "")].join(" ").toLowerCase().indexOf(q) >= 0;
   }
-  /* v1486 (IS-1): the issue's categorization, drawn on the row. A priority badge
+  /* 55e40a9f2961 (IS-1): the issue's categorization, drawn on the row. A priority badge
      only when it is set (0 = none collapses, per the WebUI graphic rule), and the
      tags as small chips. Both are read-only here; `jobs set` / the ⋮ menu edit. */
   _tagHtml(j){
@@ -127,7 +127,7 @@ class JobsView {
       '<span class="jlab">' + esc(l) + '</span>').join("");
     return (pri || labs) ? '<span class="job-labels">' + pri + labs + '</span>' : "";
   }
-  /* v1488 (IS-3): the comment count, drawn ONLY when the thread is non-empty (an
+  /* e5e95e78dede (IS-3): the comment count, drawn ONLY when the thread is non-empty (an
      empty slot collapses, per the WebUI graphic rule). The ⋮ menu adds a comment;
      the expanded row shows the thread. */
   _commentChip(j){
@@ -141,7 +141,7 @@ class JobsView {
     if (!ts) return "";
     try { return new Date(ts * 1000).toLocaleString(); } catch (e) { return ""; }
   }
-  /* v1488 (IS-3): the READ-ONLY discussion thread, shown when the row is expanded.
+  /* e5e95e78dede (IS-3): the READ-ONLY discussion thread, shown when the row is expanded.
      Adding is a modal (the ⋮ menu), never an inline field, so the panel's 5s poll
      re-render cannot wipe a half-typed comment. */
   _threadHtml(j){
@@ -153,7 +153,7 @@ class JobsView {
     return '<div class="cmtbox" data-cmt="' + esc(j.id) + '">' +
       (rows || '<div class="cmt-none">no comments yet</div>') + '</div>';
   }
-  /* v1494 (IS-4): the opened job's WORK PRODUCT — the files its subjobs touched —
+  /* bdeb903f735c (IS-4): the opened job's WORK PRODUCT — the files its subjobs touched —
      plus the write CONFLICTS (I-7: one path two agents wrote, where one write may
      have lost work). Both live only on the job's DETAIL and are painted when the
      row is expanded. The conflict strip is collapsed when there are none; the work
@@ -174,7 +174,7 @@ class JobsView {
     return '<div class="job-detail">' +
       (conf ? '<div class="job-meta">' + conf + '</div>' : "") + prodHtml + '</div>';
   }
-  /* v1494: fetch ONE job's full detail (GET /api/jobs/<id>) and re-render IF it is
+  /* bdeb903f735c: fetch ONE job's full detail (GET /api/jobs/<id>) and re-render IF it is
      still the open row. The list payload is cheap (no graph reads); the detail —
      which resolves per-subjob paths from the task graphs — is read only on expand. */
   async _loadDetail(jid){
@@ -285,7 +285,7 @@ class JobsView {
     // 2026-12-02: the SAME gather vocabulary as every other object; the job's own
     // run/delete actions ride after the separator (`extra`).
     const extra = [];
-    // v1488 (IS-3): add to the job's discussion thread. A MODAL prompt (never an
+    // e5e95e78dede (IS-3): add to the job's discussion thread. A MODAL prompt (never an
     // inline field inside #jobs, which the 5s poll re-renders); the thread itself
     // is read-only on the expanded row.
     extra.push(["\uD83D\uDCAC add comment", async () => {
@@ -320,12 +320,12 @@ class JobsView {
        dispatched. Team rows come first so the panel opens on its subject. */
     $("jobsCount").textContent = this._countText(this.jobs);
     const _teamHtml = this.jobs.map(j => {
-      // JAG-322/335/484 + JAG-326/v629: the job's SUBJOBS, indented by org depth in
-      // HIERARCHICAL natural order, are drawn by `_subRows`. v1494/v1494b: the open
+      // JAG-322/335/484 + JAG-326/1ff7d486083f: the job's SUBJOBS, indented by org depth in
+      // HIERARCHICAL natural order, are drawn by `_subRows`. bdeb903f735c/v1494b: the open
       // body (write conflicts + work product + thread + those subjob rows) is ONE
       // builder, `_openBody`, shared with the BOARD card — so a card click expands.
       const canRun = (j.status !== "running" && j.status !== "blocked");
-      // v893 (operator: "no sense A12->A12, it's a self giving work"): the coordinator is
+      // 1ab4eabcda21 (operator: "no sense A12->A12, it's a self giving work"): the coordinator is
       // named ONCE, and the arrow appears only when there is a DISTINCT crew to hand to.
       const crew = (j.agents || []).filter(a => a && a !== j.coordinator);
       const relHtml = (j.coordinator || crew.length
@@ -343,7 +343,7 @@ class JobsView {
         '<span class="aid">' + esc(j.id) + '</span></span>' +
         '<span class="muted job-goal" title="' + esc(j.aim || j.goal || "") + '">' + esc(j.aim || j.goal || "") + '</span>' +
         this._tagHtml(j) + this._commentChip(j) +
-        /* v891: run/delete are ONE vertical menu, so the aim keeps the row's width. */
+        /* b393ef4ac309: run/delete are ONE vertical menu, so the aim keeps the row's width. */
         '<button class="btn ghost mini icon-action dots" data-jmore="' + esc(j.id) + '" data-canrun="' + (canRun ? "1" : "0") + '"' +
         ' aria-haspopup="menu" aria-label="job actions for ' + esc(j.id) + '" title="job actions for ' + esc(j.id) + '">⋮</button></div>' +
         relationHtml + this._openBody(j) + '</div>'; }).join("");
@@ -357,7 +357,7 @@ class JobsView {
                 ? "no team job names this agent yet \u2014 switch to all jobs to see every job."
                 : "this session has no agent id yet \u2014 no team jobs.")
             : "no team jobs yet \u2014 write an aim and pick who to give it to.")) + '</div>';
-    /* v1487 (IS-2): board mode replaces the flat list with columns by status (the
+    /* 452bdeda0f29 (IS-2): board mode replaces the flat list with columns by status (the
        SJ ledger stays below — a different object). Cards reuse the list anatomy, so
        the shared handlers below wire them identically. */
     const _body = (this.mode === "board")
@@ -417,7 +417,7 @@ class JobsView {
       };
     });
   }
-  /* v609/v610: the Sessions Plan panel hands us a job or subjob id
+  /* b45a709c376e/670b74bf0bd6: the Sessions Plan panel hands us a job or subjob id
      (postMessage longrun-focus-job) — expand the parent job, scroll the
      exact row into view and ring it, so the two panels never disagree about
      which job is which. Job and subjob are different entities: J17 rings the
@@ -441,7 +441,7 @@ class JobsView {
     this.open = rec.id;
     this.openDetail = null;
     this.render(this.allJobs, this.sj);
-    this._loadDetail(rec.id);   // v1494: conflicts + work product arrive with the detail
+    this._loadDetail(rec.id);   // bdeb903f735c: conflicts + work product arrive with the detail
     const panel = document.querySelector('section.panel[data-panel="jobs"]');
     if (panel && panel.hidden === false) {
       try { panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {}

@@ -44,7 +44,7 @@ _EVENTS_IDX_DDL = (
     "CREATE INDEX IF NOT EXISTS idx_events_kind_id ON events(kind, id DESC)",
     "CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)",
 )
-# IR-3 (v1342): `error` is the run's durable failure note. A `graph.error` whose
+# IR-3 (1e9a932cbfec): `error` is the run's durable failure note. A `graph.error` whose
 # payload names a run is written here by `publish` (the ONE choke point), so a
 # failed plan survives the events log's PRUNING and `runs trace` can show it.
 _RUNS_DDL = """CREATE TABLE IF NOT EXISTS runs (
@@ -82,7 +82,7 @@ def _connect_events():
         for idx_sql in _EVENTS_IDX_DDL:
             conn.execute(idx_sql)
         conn.execute(_RUNS_DDL)
-        # IR-3 (v1342): a `runs` table created before this revision lacks `error`.
+        # IR-3 (1e9a932cbfec): a `runs` table created before this revision lacks `error`.
         # `CREATE TABLE IF NOT EXISTS` never alters it, so add the column here.
         try:
             _cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
@@ -197,7 +197,7 @@ def start_event_pruning():
     _PRUNE["stop"] = stop
 
     def loop():
-        # v1455: wait on the stop event so shutdown wakes the pruner immediately.
+        # 9b44f31c1854: wait on the stop event so shutdown wakes the pruner immediately.
         while not stop.is_set():
             try:
                 prune_events()
@@ -208,7 +208,7 @@ def start_event_pruning():
     t = threading.Thread(target=loop, daemon=True, name="events-prune")
     _PRUNE["thread"] = t
     t.start()
-    try:  # v1455: register the cooperative stopper with the shutdown owner.
+    try:  # 9b44f31c1854: register the cooperative stopper with the shutdown owner.
         from longrun.core import shutdown as _shutdown
         _shutdown.register("events.prune", stop_event_pruning)
     except Exception:  # noqa: BLE001 — registration is best-effort
@@ -306,7 +306,7 @@ def start_config_watch():
     t = threading.Thread(target=loop, daemon=True, name="config-watch")
     _CFG_WATCH["thread"] = t
     t.start()
-    try:  # v1455: register the cooperative stopper with the shutdown owner.
+    try:  # 9b44f31c1854: register the cooperative stopper with the shutdown owner.
         from longrun.core import shutdown as _shutdown
         _shutdown.register("config.watch", stop_config_watch)
     except Exception:  # noqa: BLE001 — registration is best-effort
@@ -603,7 +603,7 @@ def publish(kind, **data):
         with db_lock:
             cur = db().execute("INSERT INTO events(ts, kind, data) VALUES(?,?,?)",
                                (ts, kind, json.dumps(data, ensure_ascii=False)))
-            # IR-3 (v1342): a `graph.error` that names a run also lands on the run
+            # IR-3 (1e9a932cbfec): a `graph.error` that names a run also lands on the run
             # record — the events log is a pruned replay buffer, the run row is the
             # durable home. One write path, so no emit site and no consumer changes.
             if kind == "graph.error" and data.get("run"):
@@ -676,7 +676,7 @@ def turn_begin(sid):
 def turn_end(sid, tok=None, publish_done=True):
     """Release a `turn_begin` bracket, clear the running signal, and close the claim.
 
-    v811: a `doing` todo is a claim that the step is being worked RIGHT NOW, so it
+    ccc7b4cd2475: a `doing` todo is a claim that the step is being worked RIGHT NOW, so it
     cannot outlive the turn that was working it. This is the ONE place every turn
     ends (stream, sync and in-process MCP), which is why the correction lives here
     instead of in each loop: when the released turn really was the last one, every
@@ -719,7 +719,7 @@ def turn_end(sid, tok=None, publish_done=True):
 
 
 def _release_doing_todos(sid):
-    """v811: nothing is `doing` when nothing is running (never breaks a turn)."""
+    """ccc7b4cd2475: nothing is `doing` when nothing is running (never breaks a turn)."""
     try:
         from longrun.plan import taskgraph
         g = taskgraph.load(sid)

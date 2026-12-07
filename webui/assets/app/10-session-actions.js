@@ -271,12 +271,12 @@ function _bindDirSearch() {
   if (!F || !F.bindSearch) return;
   _dirOpts.onPick = (hit) => loadDirs(hit.path);
   _dirOpts.onEmpty = () => loadDirs(_dirState.path || "");
-  // v1481: a search hit is the SAME row anatomy as the listing below.
+  // 2decf525fbe8: a search hit is the SAME row anatomy as the listing below.
   _dirOpts.render = (hit, i, active) =>
     _browserRow("folder", hit.rel || hit.name, "", hit.path, active);
   _dirCtl = F.bindSearch($("dirSearch"), $("dirList"), _dirOpts);
 }
-/* v1481: the ONE browser row (folder picker, file picker, their search hits):
+/* 2decf525fbe8: the ONE browser row (folder picker, file picker, their search hits):
    drawn icon + one-line name + optional right-hand note. */
 function _browserRow(icon, label, sub, title, active) {
   const b = document.createElement("button");
@@ -333,7 +333,7 @@ async function loadDirs(path) {
   });
 }
 function dirUp() { if (_dirState.parent) loadDirs(_dirState.parent); }
-/* v1481: create a folder from the browser. ＋ reveals the ONE naming field;
+/* 2decf525fbe8: create a folder from the browser. ＋ reveals the ONE naming field;
    Enter creates, Esc (or ＋ again) cancels — there is no second "create" button.
    A successful create OPENS the new folder, so the path line shows it and the
    existing `save` picks it: create and select are one flow for every target. */

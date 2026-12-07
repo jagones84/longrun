@@ -145,7 +145,7 @@ function _nodeDepth(id, d) {
   if (n && n.parent && n.parent !== id) return _nodeDepth(n.parent, d + 1);
   return d;
 }
-/* v629: a todo's justification, for EVERY status (not only superseded/cancelled).
+/* 1ff7d486083f: a todo's justification, for EVERY status (not only superseded/cancelled).
    Same rule as threads._why(): the node's latest evidence text, else its close
    reason. Live events may carry a slim node, so fall back to the loaded graph. */
 function _whyOf(node) {
@@ -168,7 +168,7 @@ function _paintNode(node, det) {
   const idEl = det.querySelector(".tids");
   if (idEl) { idEl.innerHTML = _nodeIds(node); _wireJobChips(idEl, node); }
   const lb = det.querySelector(".tclabel"); if (lb) lb.textContent = node.label || "";
-  // v629: the justification is a full-width line UNDER the row for EVERY group,
+  // 1ff7d486083f: the justification is a full-width line UNDER the row for EVERY group,
   // done included — the old inline `.tcreason` showed it only for
   // superseded/cancelled and squeezed it beside the label.
   const why = _whyOf(node);

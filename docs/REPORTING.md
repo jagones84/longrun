@@ -610,7 +610,7 @@ Problem today   A change that fixes ten tasks and breaks nine reads as a small w
 Change          Add tasks gained/lost vs baseline, coverage, tokens and dollars per solved task.
 Subject         benchmarks/lhb_compare.py:_aggregate · benchmarks/compare.py:verdict
                 NOT touched: scoring, thresholds, gates.
-Impact map      _report, compare.main, benchmarks/README.md, v831, v837, v667
+Impact map      _report, compare.main, benchmarks/README.md, ef9a84e305a5, 18113c235c4e, b1e8979d480a
                 no other consumer found (grep "_aggregate").
 Why it can do   the per-task rows and the baseline already exist (lhb_compare.py:300-332).
 Return          the operator sees churn and cost per change; no new state.

@@ -20,7 +20,7 @@ import threading
 import time
 
 from longrun.util.paths import REPO_ROOT as REPO, DATA_DIR as APP_DATA_DIR
-# v1388: the ONE marker the carry-forward block emits when untrusted content was
+# a8b144099f66: the ONE marker the carry-forward block emits when untrusted content was
 # read before a compaction (arXiv:2611.32194). It is imported, never copied, so
 # the gate below and `harness.compaction_brief` can never drift apart.
 from longrun.harness.compaction_brief import UNTRUSTED_MARK as _COMPACTION_UNTRUSTED_MARK
@@ -188,7 +188,7 @@ LEGACY_SCHEMAS = {
                     "description": "status/stop: the job id returned when it started"},
             "lines": {"type": "integer",
                       "description": "action=read: how many trailing lines (default 80)"},
-            # v1171: the handler clamps 1..3600 in silence (`term.run_capture`).
+            # 7c0065b52175: the handler clamps 1..3600 in silence (`term.run_capture`).
             # The contract now says so, and the validator refuses a value that
             # would otherwise be silently rewritten.
             "timeout_secs": {"type": "integer", "minimum": 1, "maximum": 3600,
@@ -1610,7 +1610,7 @@ _SUBTOOL_REQUIRED = {
     "improve.propose": ["scope", "content"],
     "improve.mine": [], "improve.evolve": [],
     "improve.verify": ["path"],
-    # v1323: verify also ACCEPTS the incumbent's per-case counts (optional — the
+    # 0ffbc6d0a5b8: verify also ACCEPTS the incumbent's per-case counts (optional — the
     # paired gate runs only when they are supplied); measure needs the four fields
     # that carry the external number; capability reads nothing.
     "improve.capability": [],
@@ -1799,7 +1799,7 @@ _SUBTOOL_GUIDANCE = {
         "force:true). Rewrites where the branch points."
     ),
     # 2026-12-05: the ONE evolution controller — one actionable line per action
-    # (v1008 D1). Default target = the active workspace; `self:true` = the harness.
+    # (3fd4232fc175 D1). Default target = the active workspace; `self:true` = the harness.
     "evolve.status": (
         "Show the evolution state: the target repo/branch/HEAD, whether the SELF switch is "
         "ON, and every experiment with its divergence."
@@ -1970,7 +1970,7 @@ _SUBTOOL_GUIDANCE = {
         "project rule file. For a skill, pass `path` "
         "with the mined draft folder so approval installs THAT draft."
     ),
-    # v656: the miner writes drafts; the AGENT is the one who decides whether a
+    # 94d1bdc3d0b0: the miner writes drafts; the AGENT is the one who decides whether a
     # repeated sequence deserves a purpose. Say so where the model reads it.
     "improve.mine": (
         "Mine repeated tool patterns and write DRAFT skill proposals under "
@@ -2562,7 +2562,7 @@ def canonical_name(name, args=None):
 # and must ask, even though the end-of-turn skills-category path also checks.
 _SUBTOOL_GATES = {
     "improve.evolve": "self-evolution writes a skill (mine + verify + archive)",
-    # v711: promote performs the SAME final act as evolve's last step — it archives
+    # 2a1814818420: promote performs the SAME final act as evolve's last step — it archives
     # a skill into the live set — so it must ask too. Without this row the gate on
     # evolve was a detour, not a boundary: two calls did what one was gated for.
     "improve.promote": "installs a verified draft into the live skill set",
@@ -2837,7 +2837,7 @@ def _diff_overlay(cfg, base_data):
             # (`shell.exec`) INHERITS it. Diffing a sub-tool against `{}` (the file
             # has no exact key) froze the whole inherited entry — its deny list
             # included — into the overlay, so a later change to the namespace never
-            # reached the sub-tool (`v822`: `grep .env` denied for `shell` but not
+            # reached the sub-tool (`05c3e4813cd1`: `grep .env` denied for `shell` but not
             # for `shell.exec`). The base for a sub-tool is its namespace entry, the
             # same precedence `tool_spec` / `shipped_tool` already use.
             e = eff_tools.get(tname.split(".", 1)[0])
@@ -2930,7 +2930,7 @@ def save_config(cfg):
         return cfg
 
 
-#: v1366: the policy fields whose entries are REGEXES. A non-compiling entry is
+#: f448eee4680d: the policy fields whose entries are REGEXES. A non-compiling entry is
 #: dropped from the persisted delta (a pattern that cannot compile can never
 #: match) and recorded, so one typo can no longer fail CLOSED on everything.
 #: Live 2026-11-29: a previously written overlay carried an unbalanced-paren
@@ -2960,7 +2960,7 @@ def _sanitize_policy_regexes(overlay):
                 continue
             try:
                 from longrun.core.server import publish as _publish
-                # v1428 fixes TWO defects here. (1) The payload used
+                # 5a88c131e389 fixes TWO defects here. (1) The payload used
                 # `kind="written_deny_regex"`, but `events.publish(kind, **data)`
                 # takes the EVENT kind as its positional FIRST argument — so the
                 # duplicate keyword raised `TypeError: publish() got multiple
@@ -3335,7 +3335,7 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
         # the operator's DELTA and wins. Do NOT union `deny`/`always_ask` here: an
         # attempt to "protect" a namespace rule that way made a shipped rule
         # impossible to delete (the Permissions page's ↺ restore exists precisely
-        # because the operator owns the delta — `v808`, from their own words: "i can
+        # because the operator owns the delta — `93c4c3a79380`, from their own words: "i can
         # delete hard blocks but … if i delete a line of the defaults it can be put
         # again"). A sub-tool that narrowed its list is a CONFIG state, reported by
         # the catalogue's `deny_default`, not silently re-widened here.
@@ -3366,13 +3366,13 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
     is_exclusive = bool((schema or {}).get("_origin") == "exclusive")
     is_delegation = bool((schema or {}).get("_origin") == "delegation")
     if is_exclusive or is_delegation:
-        # v889 (operator: "by default only the risky tools shall require approval").
+        # 3fb3b361c31a (operator: "by default only the risky tools shall require approval").
         # `config/tools.yaml` ships NAMESPACE defaults (`agent: {approval: auto}`) so a
         # new verb is usable without editing the file — but a namespace default must not
         # declare `agent.delete` or `provider.remove` safe. The risk class of the TOOL
         # decides the default; only an entry written FOR THIS TOOL (file or overlay)
         # overrides it, and an explicit `approval: auto` there is still honoured.
-        # v901: a DELEGATION tool (`job.*`) follows the same risk class (job.delete
+        # 7597c6d8188c: a DELEGATION tool (`job.*`) follows the same risk class (job.delete
         # still asks first) — only its PERMISSION differs, and that lives in `classify`.
         _explicit = tools_cfg.get(name)
         _ap = (_explicit or {}).get("approval") if isinstance(_explicit, dict) else None
@@ -3385,7 +3385,7 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
         # v898b: the risk class decides the APPROVAL default — never the ENABLED flag.
         # Forcing `enabled: True` here bypassed an operator's `enabled: false` on the
         # tool or on its namespace (`config/tools.yaml`): a global kill switch that did
-        # not kill (v534 B5). A verb with NO entry at all is still usable by default.
+        # not kill (4d496cc30e26 B5). A verb with NO entry at all is still usable by default.
         _base = entry if isinstance(entry, dict) else {}
         _base = {**_base, "approval": _ap}
         if "enabled" not in _base:
@@ -3401,7 +3401,7 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
         entry = {}  # external MCP default policy below
     entry = entry or {}
     deny_patterns, deny_notes, deny_proofs = deny_parts(entry.get("deny"))
-    # v1427: `always_ask` is normalised the same way, so an operator brake may also
+    # 4c67dcdaed0e: `always_ask` is normalised the same way, so an operator brake may also
     # carry a `proof` (a test that proves it) — else a never-fired `always_ask` rule
     # could never leave `never_fired_unproven` (the report read `deny_proof` only).
     ask_patterns, ask_notes, ask_proofs = deny_parts(entry.get("always_ask"))
@@ -3410,7 +3410,7 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
         "origin": ("delegation" if is_delegation else
                    "exclusive" if is_exclusive else
                    ("matrix" if mtx else ("mcp" if ext else "nucleous"))),
-        # v949: WHO may call it, in operator terms (`everyone` / `coordinator` /
+        # 5146ea684a88: WHO may call it, in operator terms (`everyone` / `coordinator` /
         # `architect`), computed by the gate itself — the Tools panel renders this
         # instead of guessing from `origin`. None = a non-gated tool.
         "access": (_access_class(name) if (is_exclusive or is_delegation) else None),
@@ -3443,7 +3443,7 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
 
 _RATE_BUCKETS = {}
 
-# V-2 (v820): how often each CONFIGURED policy rule actually fires. The Cursor
+# V-2 (466d3c88733b): how often each CONFIGURED policy rule actually fires. The Cursor
 # talk keeps a "shims registry" — every deterministic guardrail logged on use, so
 # one that has stopped firing can be found and retired. Longrun published nothing
 # when a deny/always-ask rule matched, so an obsolete rule was indistinguishable
@@ -3517,7 +3517,7 @@ def _hits():
 
 
 def note_rule_hit(tool, kind, pattern, sample=None):
-    """Count ONE firing of a configured `deny` / `always_ask` rule (V-2/v820).
+    """Count ONE firing of a configured `deny` / `always_ask` rule (V-2/466d3c88733b).
 
     `sample` (round 79) is the subject that was blocked. The last `_SAMPLES_KEEP`
     distinct inputs are kept beside the counter, redacted: the proposal that follows
@@ -3553,14 +3553,14 @@ def note_rule_hit(tool, kind, pattern, sample=None):
 
 
 def _proof_resolves(proof):
-    """True when a guardrail `proof:` id names a REAL acceptance test (v1420).
+    """True when a guardrail `proof:` id names a REAL acceptance test (a8bf7670167c).
 
-    A `proof: <test id>` (round 68, `v1134`) is the evidence that a never-fired rule
+    A `proof: <test id>` (round 68, `ea0f93cdcc63`) is the evidence that a never-fired rule
     is verified, so it must not be TRUSTED as a bare string: a typo
     (`v1378_control_api_host_alias`, one letter short) would otherwise mark an
     unexercised, unverified rule as PROVEN — the one state the proven/unproven split
     exists to prevent. An id resolves when some `tests/acceptance/<id>*.py` exists
-    (the suite's `<id>_<slug>.py` convention, the same glob `v1134` C2 uses). Pure,
+    (the suite's `<id>_<slug>.py` convention, the same glob `ea0f93cdcc63` C2 uses). Pure,
     read-only; the acceptance dir is derived from `REPO` so a test that overrides it
     stays honest.
     """
@@ -3578,7 +3578,7 @@ def _proof_resolves(proof):
 
 
 def policy_report():
-    """Which configured guardrails FIRE, and which never have (V-2/v820).
+    """Which configured guardrails FIRE, and which never have (V-2/466d3c88733b).
 
     `never_fired` is derived from the CONFIG, not from the absence of a counter, so
     a rule nobody has ever hit is NAMED rather than merely missing. Retire an
@@ -3595,7 +3595,7 @@ def policy_report():
     proofs = {}
     invalid = []
     shadowed = []
-    # v1420: `proof:` ids that name NO acceptance test — named, never counted proven.
+    # a8bf7670167c: `proof:` ids that name NO acceptance test — named, never counted proven.
     dangling = []
     dangling_seen = set()
     try:
@@ -3615,19 +3615,19 @@ def policy_report():
                     key = "%s:%s:%s" % (name, kind, pat)
                     if key not in configured:
                         configured.append(key)
-                    # v1427: an `always_ask` brake may carry a proof too (the same
+                    # 4c67dcdaed0e: an `always_ask` brake may carry a proof too (the same
                     # mechanism as `deny`), so it can be a PROVEN guardrail.
                     proof = ((spec.get("deny_proof") if kind == "deny"
                               else spec.get("always_ask_proof")) or {}).get(pat)
                     if proof:
-                        # v1420: a proof counts only when its test RESOLVES; a dangling
+                        # a8bf7670167c: a proof counts only when its test RESOLVES; a dangling
                         # id is named instead, so a typo cannot mark a rule proven.
                         if _proof_resolves(proof):
                             proofs[key] = proof
                         elif key not in dangling_seen:
                             dangling_seen.add(key)
                             dangling.append("%s -> %s" % (key, proof))
-            # v1367: compile-check EVERY guardrail kind. A pattern that cannot
+            # 903880d4ab55: compile-check EVERY guardrail kind. A pattern that cannot
             # COMPILE can never match, and the failure is severe either way —
             # deny/always_ask fail CLOSED (the whole tool is blocked; the 2026-11-29
             # `shell.exec` outage) and auto_approve fails OPEN (every call auto-
@@ -3643,7 +3643,7 @@ def policy_report():
                         label = "%s:%s:%s" % (name, kind, pat)
                         if label not in invalid:
                             invalid.append(label)
-            # v1370: a SHIPPED guardrail the live policy no longer carries. A
+            # a391e8df4e3f: a SHIPPED guardrail the live policy no longer carries. A
             # per-tool/sub-tool `deny` in the overlay REPLACES the shipped namespace
             # list, so a stale snapshot silently drops every rule added since — live
             # 2026-12-01 the operator's 12-rule `shell.exec` snapshot shadowed the
@@ -3680,14 +3680,14 @@ def policy_report():
             "never_fired": never,
             "never_fired_unproven": [r for r in never if r not in proofs],
             "never_fired_proof": {r: proofs[r] for r in never if r in proofs},
-            # v1420: `rule -> proof id` for a `proof:` that names NO acceptance test,
+            # a8bf7670167c: `rule -> proof id` for a `proof:` that names NO acceptance test,
             # so a typo cannot silently mark an unverified rule PROVEN.
             "proof_unresolved": sorted(dangling),
             "retired_rules": retired,
-            # v1367: `tool:kind:pattern` of every guardrail regex that does not
+            # 903880d4ab55: `tool:kind:pattern` of every guardrail regex that does not
             # COMPILE (deny/always_ask fail closed, auto_approve fails open).
             "invalid_rules": sorted(invalid),
-            # v1370: `tool:kind:pattern` of every SHIPPED deny/always_ask rule the
+            # a391e8df4e3f: `tool:kind:pattern` of every SHIPPED deny/always_ask rule the
             # LIVE policy no longer carries (a stale overlay snapshot shadows it).
             # Informational — the operator may have removed a default on purpose.
             "shadowed_rules": sorted(shadowed),
@@ -4059,7 +4059,7 @@ def catalog():
 
 
 _ENV_ASSIGN_RE = re.compile(
-    # v1368: the value may NOT carry a command substitution. `A=$(dd if=… ) ls`
+    # ed019c2c3302: the value may NOT carry a command substitution. `A=$(dd if=… ) ls`
     # used to be stripped as the "assignment" `A=$(dd if=…` (the old `[^\s;&|]*`
     # stopped at the space INSIDE `$(…)`), leaving `… ) ls` as the subject — so the
     # hard-deny (which judges THIS subject) never saw `dd`/`rm`/`curl` and the
@@ -4159,12 +4159,12 @@ def deny_subject(tool, args):
     Round 94: the four consumers of `tool_subject` do different jobs — ask/auto and
     the off-intent note want the WHOLE text, the deny wants the command with
     heredoc data removed. Both doors that judge a denial call this one, so a
-    second opinion cannot drift (`test_acceptance/v1156`).
+    second opinion cannot drift (`test_acceptance/1d8328a0c22f`).
     """
     return _deny_text(tool_subject(tool, args))
 
 
-#: v1371: EVERY host-execution tool carries the secret / permission-layer guard,
+#: 77fe49c53b0f: EVERY host-execution tool carries the secret / permission-layer guard,
 #: not only `shell.exec`. `python.run` runs arbitrary code on the host and had NO
 #: deny list, so `open(f"/proc/{os.getppid()}/environ").read()` read the SERVICE's
 #: own environ — every credential (LONGRUN_TOKEN, OPENROUTER_API_KEY, GITHUB_TOKEN,
@@ -4173,15 +4173,15 @@ def deny_subject(tool, args):
 #: cannot be born ungated. Honest limit: a pattern guard stops the DIRECT forms,
 #: not a determined obfuscator — the deepest fix is to keep the secrets out of the
 #: service's environ/argv (deploy).
-#: v1375: the pattern named `environ|mem` but NOT `cmdline` — and the systemd unit
+#: 9f82f7615ae1: the pattern named `environ|mem` but NOT `cmdline` — and the systemd unit
 #: passes the bearer on the command line (`server.py … --token <SECRET>`), so
 #: `open(f"/proc/{os.getppid()}/cmdline")` read the SAME secret from the sibling
 #: pseudo-file (confirmed live on the running service). `cmdline` joins the guard.
-#: v1378: the control-API arm named only `127.0.0.1` and omitted `git`, while the
+#: fab07ee124d0: the control-API arm named only `127.0.0.1` and omitted `git`, while the
 #: shipped shell rules also cover `localhost` — so a `*.run` tool (which relies on
 #: THIS code guard alone) could `curl http://localhost:8790/api/git/commit`. The arm
 #: now names every loopback spelling and the same endpoint list as the config.
-#: v1406: the arm required a `curl|wget` client, so it was a spelling check — a
+#: 422984f37876: the arm required a `curl|wget` client, so it was a spelling check — a
 #: `python3 -c "urllib.request.urlopen('http://127.0.0.1:8790/api/tools')"`, a
 #: `node -e require('http')...`, a `perl -MLWP::Simple get(...)` and `nc` all
 #: reached the CONTROL API around the gate. The loopback URL to a control endpoint
@@ -4193,20 +4193,20 @@ _CRITICAL_DENY = (
     r"(?:^|[\s'\"=:(/])\.env(?!\.template\b)(?:\.[^\s'\";|&<>()]*)?(?=$|[\s'\";|&<>()])",
     r"tools\.overlay\.(?:ya?ml|json)",
     r"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)",
-    # v1381: a `python.run` can destroy the host WITHOUT naming a shell command —
+    # 9d3c9f438c52: a `python.run` can destroy the host WITHOUT naming a shell command —
     # `shutil.rmtree('/')` / `os.remove('/')`. These name the ROOT between quotes,
     # so a real path (`rmtree('/tmp/x')`) is untouched.
     r"\brmtree\s*\(\s*['\"]/['\"]\s*\)",
     r"\bos\.(?:remove|unlink|rmdir)\s*\(\s*['\"]/['\"]\s*\)",
 )
 
-#: v1372: a READER tool (`fs.*`, `diff*`, `grep.search`, `glob.list`) names a PATH,
+#: 9aaea934e791: a READER tool (`fs.*`, `diff*`, `grep.search`, `glob.list`) names a PATH,
 #: and the same `/proc/*/environ` + policy-overlay reads are reachable through it
 #: (`fs.read {path:"/proc/<pid>/environ"}` returned the service token under
 #: `mode=full`). Its subject is the path (or the args JSON), so only the two
 #: PATH-shaped patterns apply — the `.env`/token literals would false-positive on a
 #: legitimate `grep.search {pattern:".env"}`, and the fs namespace already carries
-#: its own `.env` rule. v1375: `cmdline` added — the service's bearer sits on the
+#: its own `.env` rule. 9f82f7615ae1: `cmdline` added — the service's bearer sits on the
 #: command line, so the path-shaped guard covers it here too.
 _PATH_DENY = (
     r"/proc/[^\s;|&<>'\"]*/(environ|mem|cmdline)\b",
@@ -4236,7 +4236,7 @@ def _deny_patterns(tool, spec):
         if p not in deny:
             deny.append(p)
     if _host_exec(tool):
-        # v1381: a host-EXECUTION tool that is not the shell (`python.run`, any
+        # 9d3c9f438c52: a host-EXECUTION tool that is not the shell (`python.run`, any
         # `*.run`) runs arbitrary code and can shell out, so it obeys the SHELL's
         # hard-deny policy too — the destructive root/mkfs/dd/fork-bomb class AND
         # the run/transcript/store-tampering class, not only the secret guard.
@@ -4247,7 +4247,7 @@ def _deny_patterns(tool, spec):
         # already RECEIVE that list from their namespace via `tool_spec`, so
         # re-adding it here made the operator's narrowing of the sub-tool
         # IMPOSSIBLE: the overlay `deny` on `shell.exec` REPLACES the namespace
-        # list (v822), and this union silently re-widened it back (v808
+        # list (05c3e4813cd1), and this union silently re-widened it back (93c4c3a79380
         # deletability — the operator's own words: "i can delete hard blocks").
         # Measured: `classify("shell.exec", "grep .env")` stayed `denied` after
         # the `.env` rule was deleted from `shell.exec`. The union is for the
@@ -4293,7 +4293,7 @@ def deny_parts(entries):
     with nothing but the regex (`matches hard-deny pattern 'LONGRUN_TOKEN'`), so
     the model was told WHICH rule fired and never what to use instead; 4 of the
     14 never recovered. The message shape before the dash is unchanged, which is
-    what the pins (`v801`, `v987`, `v618`) and `failure_family` read.
+    what the pins (`b3a1cebf6de5`, `27012381a7ad`, `fe32740e830a`) and `failure_family` read.
 
     Round 68: the same mapping may carry `proof: <test id>` — the test that makes
     the rule a PROVEN guardrail even when it has never fired. `policy_report`
@@ -4328,9 +4328,9 @@ def match_patterns(patterns, text, on_broken="restrict", field=None):
       * "restrict" (deny, always_ask) — treat it as a match, so a misconfigured
         deny list still blocks (JAG-431r4b fail-closed).
       * "ignore" (auto_approve) — treat it as NO match, so a misconfigured
-        auto-approve list can never AUTO-APPROVE (v1366: returning the broken
+        auto-approve list can never AUTO-APPROVE (f448eee4680d: returning the broken
         pattern there made the safe default fail OPEN).
-    Either way the breakage is recorded as a `policy.error`. `field` (v1428) names
+    Either way the breakage is recorded as a `policy.error`. `field` (5a88c131e389) names
     the real policy field the broken pattern came from (`deny`/`always_ask`/
     `auto_approve`), so the event stops calling every breakage a "deny" one.
     """
@@ -4341,10 +4341,10 @@ def match_patterns(patterns, text, on_broken="restrict", field=None):
         except re.error as _exc:
             # JAG-431r4b: a malformed regex used to be silently skipped, leaving
             # the action unblocked (fail-open). Record it and answer per the
-            # caller's safe direction (v1366).
+            # caller's safe direction (f448eee4680d).
             try:
                 from longrun.core.server import publish as _publish
-                # v1428: `events.publish(kind, **data)` — the EVENT kind is the
+                # 5a88c131e389: `events.publish(kind, **data)` — the EVENT kind is the
                 # positional FIRST arg, so a payload `kind=` keyword raised
                 # `TypeError` here (swallowed below) and the `policy.error` NEVER
                 # fired. The sub-detail now rides `field`/`when`: the real policy
@@ -4359,7 +4359,7 @@ def match_patterns(patterns, text, on_broken="restrict", field=None):
     return None
 
 
-#: v1381: separators that hide a shell command inside an ARG LIST — flattened to
+#: 9d3c9f438c52: separators that hide a shell command inside an ARG LIST — flattened to
 #: spaces so the string hard-deny patterns still see the command.
 _LIST_SEP = re.compile(r"['\",\[\]()]")
 
@@ -4367,7 +4367,7 @@ _LIST_SEP = re.compile(r"['\",\[\]()]")
 def _deny_match(tool, patterns, subject):
     """The hard-deny pattern `subject` matches, or None.
 
-    v1381: a host-execution tool that is not the shell runs CODE, and a destructive
+    9d3c9f438c52: a host-execution tool that is not the shell runs CODE, and a destructive
     shell command can hide in an ARG LIST (`subprocess.run(['rm','-rf','/'])`) where
     the tokens are comma/quote separated and the string patterns (which need
     whitespace) never match. A flattened variant is tested too. The shell's own
@@ -4452,7 +4452,7 @@ def _shell_paths(command):
         elif w.startswith("--directory="):
             cand = w.split("=", 1)[1]
         elif w.startswith("-C") and len(w) > 2:
-            # v1365: git/make/tar accept the ATTACHED form `-C<path>`
+            # 54145d0be179: git/make/tar accept the ATTACHED form `-C<path>`
             # (`git -C/etc clean`). The SPACED form is handled by `prev` below;
             # without this branch the attached path was invisible to the workspace
             # boundary, so the command reached outside with no boundary reason.
@@ -4492,7 +4492,7 @@ def touches_outside(tool, args, workspace):
     elif tool in ("shell", "shell.exec"):
         if a.get("cwd"):
             paths.append(str(a["cwd"]))
-        # v945: `workspace` is the shell's working directory too (`_shell` uses it
+        # ad4b0a4bc99f: `workspace` is the shell's working directory too (`_shell` uses it
         # as `base` when `cwd` is absent). It was invisible to this scan, so a
         # command whose TEXT carries no path (`grep -r SECRET .`) reached any
         # directory by naming it as `workspace` and still auto-approved.
@@ -4518,7 +4518,7 @@ def touches_outside(tool, args, workspace):
 _TAINT_MARKERS = ("[harness] Observation", "Observation (step ",
                   "Relevant memories", "## Memory \u2014 user facts",
                   "## Memory \u2014 self-distilled lessons", "## Core memory",
-                  # v1388: the carry-forward block a compaction appends when
+                  # a8b144099f66: the carry-forward block a compaction appends when
                   # untrusted content was read earlier in the session. Without it
                   # a model-written summary launders the attribution and a standing
                   # auto-approval wrongly re-fires (arXiv:2611.32194).
@@ -4556,7 +4556,7 @@ def readonly_action(tool, subject):
 def _policy_patterns_compile(pats):
     """True when every pattern in `pats` is a valid regex.
 
-    v1366: a MALFORMED policy must stay conservative. The shell purity gate is an
+    f448eee4680d: a MALFORMED policy must stay conservative. The shell purity gate is an
     ADDITIONAL auto-approve source, so it must not fire when the operator's own
     `auto_approve` list is broken — `match_patterns` has already chosen to IGNORE
     a non-compiling pattern for that caller, and auto-approving on top of a policy
@@ -4583,7 +4583,7 @@ def _suspend(hist, tool, subject, autonomous):
     auto-approved EFFECT; a read-only action has no effect to hijack and the
     unattended turn cannot ask, so it is exempt. A mutating auto-approval
     (`memory.forget`, a write, …) stays suspended — the interactive chat path is
-    unchanged (v668).
+    unchanged (b8d97070114d).
     """
     if not _standing_suspended(hist):
         return False
@@ -4705,7 +4705,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     # session privilege check when `run_id` / `session` is provided in `args`.
     # The marker is the schema's own `_origin`, not a name prefix: exclusive tools
     # are now named `namespace.tool` (`agent.prompt_set`), with no shared prefix.
-    # v616: ONE source of truth — the verdict AND the reason come from
+    # 79bc40383511: ONE source of truth — the verdict AND the reason come from
     # `architect.check_dual_permission`, the same function the execute path
     # uses. A second inline copy of this message lived here and already drifted
     # once (different wording for the same denial).
@@ -4716,7 +4716,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
             _ok, _why = _lra.check_dual_permission(tool, sess_ref)
             if not _ok:
                 return "denied", _why
-    # v901: a DELEGATION tool (`job.*`) is gated by ORG POSITION, not by a grant —
+    # 7597c6d8188c: a DELEGATION tool (`job.*`) is gated by ORG POSITION, not by a grant —
     # enabled + the caller is a coordinator (an agent with direct reports). Same
     # one-source rule: the verdict comes from the module that owns the tool.
     if (spec.get("schema") or {}).get("_origin") == "delegation":
@@ -4871,7 +4871,7 @@ def resolve_path(path, roots=None, base=None):
     """
     if roots is None:
         roots = ["."]
-    # JAG-207 (v207): a null byte makes os.path.realpath raise ValueError
+    # JAG-207 (43e00a5b6626): a null byte makes os.path.realpath raise ValueError
     # ("embedded null byte"); reject it gracefully instead of crashing a tool.
     if "\x00" in str(path):
         return None, "path contains a null byte"

@@ -27,7 +27,7 @@
     overflow-x:hidden}
   body{background:linear-gradient(180deg,var(--ga,#0e1116) 0%,var(--bg) 240px);
     color:var(--txt);font:13px/1.5 var(--sans);font-variant-numeric:tabular-nums;
-    /* v621: standalone PWA on a notched phone — keep content out from under the notch. */
+    /* 584f4f03d99f: standalone PWA on a notched phone — keep content out from under the notch. */
     padding:env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0)}
   a{color:var(--acc);text-decoration:none} a:hover{text-decoration:underline}
   button,input,select,textarea{font:inherit;color:var(--txt)}
@@ -60,7 +60,7 @@
     transition:background .12s,border-color .12s,color .12s}
   .btn:hover{border-color:var(--line2);background:color-mix(in srgb,var(--panel2) 80%,#ffffff);color:var(--txt)}
   .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
-  /* v899 (operator: "remove frames from buttons"): a GHOST control is the glyph —
+  /* efcbae2aa223 (operator: "remove frames from buttons"): a GHOST control is the glyph —
      `.btn` still drew its 1px frame, so every header icon sat in a box. The frame is
      gone; hover paints the surface instead, focus keeps its ring. */
   .btn.ghost{background:transparent;border-color:transparent}
@@ -70,16 +70,16 @@
   .inp.mini{padding:2px 6px;border-radius:6px;font-size:11px}
   /* JAG-342: one panel per row, top-to-bottom (mobile-style) — the two-column grid
      clipped wide panels (ORG CHART) and forced a page-level horizontal scrollbar. */
-  /* v888 (operator: "the panels in control shall be bottom anchored to the bottom of
+  /* 5fe07bb7a727 (operator: "the panels in control shall be bottom anchored to the bottom of
      the html page"): the deck owns the viewport, so the agent/job panels END at the
      bottom edge and their own lists scroll, instead of stopping at a content height
      that leaves a dead band under the fold. */
   body{display:flex;flex-direction:column;height:100%}
   .wrap{display:flex;flex-direction:column;gap:0;padding:4px}
-  /* v617: LEFT RAIL layout — the rail names every pane, the click shows that
+  /* 7fe5458e44a9: LEFT RAIL layout — the rail names every pane, the click shows that
      pane ALONE in the center-RH area. Narrow screens: the rail becomes a
      horizontal strip on top (same buttons, same applyView truth). */
-  /* v892 (operator: "last right panel still go out beyond of right border not fixed"):
+  /* 9063761dd8c2 (operator: "last right panel still go out beyond of right border not fixed"):
      the deck is the window — nothing inside may create a page-level horizontal scroll.
      X is clipped here, Y still scrolls if a stacked (mobile) layout needs it. */
   .wrap.deck{flex-direction:row;gap:8px;align-items:stretch;flex:1 1 auto;min-height:0;
@@ -89,7 +89,7 @@
     padding:8px 6px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
   #deckRail .rlbl{font-size:10.5px;font-weight:700;letter-spacing:.10em;text-transform:uppercase;color:var(--dim);padding:8px 8px 5px}
   #deckRail .rlbl:first-child{padding-top:2px}
-  /* v624: PANELS and VIEWS read as two headed subpanels, not one flat list. */
+  /* 09c53a1285a2: PANELS and VIEWS read as two headed subpanels, not one flat list. */
   #deckRail .rsec{border:1px solid var(--line);border-radius:var(--r-sm);padding:3px;margin-bottom:7px;background:transparent}
   #deckRail .rsec > .rlbl{padding-top:5px}
   #deckRail button{display:flex;align-items:center;width:100%;text-align:left;gap:8px;
@@ -104,7 +104,7 @@
     .wrap.deck{flex-direction:column}
     #deckRail{flex-direction:row;align-items:center;overflow-x:auto;overflow-y:hidden;
       position:static;max-width:100%;max-height:none;padding:6px;
-      /* v621: as a column child the rail must fill the width and scroll its
+      /* 584f4f03d99f: as a column child the rail must fill the width and scroll its
          nowrap buttons INSIDE — with the desktop `flex:0 0 auto` it kept its
          content width (475px on a 390px phone) and pushed the whole page. */
       flex:1 1 auto;min-width:0;align-self:stretch}
@@ -115,7 +115,7 @@
   /* JAG-2.3: two resizable two-column rows (Agents|Job/Routines, Org|Constellation),
      anchored edge-to-edge. Middle splitter drags the widths; --cA/--cB persist.
      Stacks into one column on narrow screens. */
-  /* v895 (operator: "too much space between panes shall be continuous attached"):
+  /* a2214b96efd4 (operator: "too much space between panes shall be continuous attached"):
      the board columns TOUCH. The 4px gap + the splitter's own 5px track was a band
      of page background between two panels; the splitter is now a zero-width overlay
      whose ::before keeps the drag hit-area. */
@@ -138,7 +138,7 @@
     .rz-row{display:none} .grid2{height:auto !important} }
   .panel{position:relative}
   .rz-cols,.rz-b{touch-action:none}
-  /* v895: the splitter costs NO column — zero width, a 8px ::before keeps the drag. */
+  /* a2214b96efd4: the splitter costs NO column — zero width, a 8px ::before keeps the drag. */
   .rz-cols{align-self:stretch;justify-self:center;width:0;position:relative;z-index:6;
     cursor:ew-resize;border-radius:0;background:transparent}
   .rz-cols::before{content:"";position:absolute;top:0;bottom:0;left:-4px;right:-4px}
@@ -151,7 +151,7 @@
   .grid2{position:relative}
   .rz-row{position:absolute;left:0;right:0;bottom:-3px;height:7px;cursor:ns-resize;z-index:16;touch-action:none}
   .rz-row:hover,.rz-row:active{background:linear-gradient(transparent,rgba(124,140,255,.55))}
-  /* v895: stacked panes in one column share their edges too (6px of page was between). */
+  /* a2214b96efd4: stacked panes in one column share their edges too (6px of page was between). */
   .col{display:flex;flex-direction:column;gap:0;min-width:0}
   .col > .panel + .panel{border-top:0}
   .grid2.ab section.panel,.grid2.oc section.panel{border-radius:0}
@@ -201,7 +201,7 @@
   [data-genstatus]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* the "AI" provenance badge: this prompt was written by Architect, not typed
      by the operator. Reads the one automation ledger (see agent/automation_log.py). */
-  /* v895 (operator: "the AI made shall be put with a symbol"): a glyph, not a boxed
+  /* a2214b96efd4 (operator: "the AI made shall be put with a symbol"): a glyph, not a boxed
      "AI" chip — same tooltip, no box, no width. */
   .aibadge{display:inline-block;margin:0;padding:0;border-radius:0;font-size:10px;line-height:1;
     background:none;color:var(--acc);vertical-align:middle;cursor:help}
@@ -209,12 +209,12 @@
   .panel > h2{margin:0;padding:9px 12px;font-size:12px;letter-spacing:0;text-transform:none;color:var(--txt);font-weight:600;
     border-bottom:1px solid var(--line);display:flex;align-items:center;gap:7px}
   .panel > h2 .n{margin-left:auto;color:var(--dim);font-size:11px;font-weight:500;font-variant-numeric:tabular-nums}
-  /* v881 (operator: "control sheet page is horrible … correct movement of objects,
+  /* 11eb9c7b0bfe (operator: "control sheet page is horrible … correct movement of objects,
      more elegant and ordered and no space wasting"): ONE head anatomy for every
      panel — a 34px line whose title never wraps, a 24px icon cluster on the right,
      and a hairline before the view controls. The text button "reset layout" was
      the widest thing in a 12px row. */
-  /* v897 (operator: "there are misalignment of the headers of the panel see the lines
+  /* 431fa66d0dc4 (operator: "there are misalignment of the headers of the panel see the lines
      edge not aligned"): a header holding 24px controls grew to 36px while a text-only
      header stayed at 34px, so the rule under the title sat 2px higher on one panel than
      on its neighbour. ONE height for every header, whatever it contains. */
@@ -253,17 +253,17 @@
      eye must not have to re-find the columns on every scroll. */
   table.at{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:12px}
   /* Reserve more width for editable values than for icon actions. */
-  /* v892 (operator: "too much space between AX code and the rest, also between the
+  /* 9063761dd8c2 (operator: "too much space between AX code and the rest, also between the
      different columns … remove the team belonging icon, it occupies too much horiz
      space"). The TEAMS column is GONE (its picker moved into the row menu), the A-id is a
      tight 58px gutter, and NAME carries no width: in a fixed layout it takes the rest. */
   table.at col.c-id{width:58px}
-  /* v895: this percentage is only the fallback before the first paint; `_fitModelCol`
+  /* a2214b96efd4: this percentage is only the fallback before the first paint; `_fitModelCol`
      writes the width of the longest visible ref (px) so the WHOLE model shows until
      the panel is genuinely too narrow. */
   table.at col.c-model{width:18%}
   table.at col.c-act{width:26px}
-  /* v893 (operator: "too much void space between columns still too much in the agents
+  /* 1ab4eabcda21 (operator: "too much void space between columns still too much in the agents
      panel"): role and reports moved INTO the agent cell as a second line (the jobs'
      jstack pattern), so the table has no spare column to leave empty and the name owns
      every pixel that is left. */
@@ -282,19 +282,19 @@
   table.at td.acell .actx{flex:0 0 auto;font-size:10px;color:var(--dim);
     border:1px solid var(--line);border-radius:6px;padding:0 4px;font-variant-numeric:tabular-nums}
   table.at td.acell .actx.hot{color:var(--warn,var(--acc));border-color:var(--warn,var(--acc))}
-  /* v892: a ⋮ is a GLYPH, not a framed button — the frame cost ~6px on every row. */
+  /* 9063761dd8c2: a ⋮ is a GLYPH, not a framed button — the frame cost ~6px on every row. */
   .btn.ghost.mini.dots{border:0;background:transparent;padding:0;width:20px;min-width:20px;height:22px;
     display:inline-flex;align-items:center;justify-content:center;color:var(--dim)}
   .btn.ghost.mini.dots:hover{color:var(--txt);background:transparent}
   tr.grp-head .btn.tmadd{border:0;background:none;padding:0 3px;color:var(--dim);font-size:14px}
   tr.grp-head .btn.tmadd:hover{color:var(--txt);background:none}
-  /* v892: the job left cell stacks status over id, so the aim keeps the width. */
+  /* 9063761dd8c2: the job left cell stacks status over id, so the aim keeps the width. */
   .job .jstack{display:flex;flex-direction:column;align-items:flex-start;gap:2px;
     flex:0 0 auto;line-height:1.1}
   .job .jstack .st{font-size:9px}
   .job .jstack .aid{font-size:9px;color:var(--dim)}
   table.at td .aidbox{display:flex;align-items:center;gap:3px;min-width:0;overflow:hidden}
-  /* v890 (operator: "find a way to make the agents panel not be so orrible when
+  /* 64dc10710223 (operator: "find a way to make the agents panel not be so orrible when
      compressed in width … make icons that open other edit windows so you can make
      them very small with almost no width"). Every editable cell is ONE compact value
      button: it reads the current value and opens its editor in a popover, so no cell
@@ -330,7 +330,7 @@
   /* JAG-2.8: the team row button reads as a compact pill with a fixed box. */
   table.at .tmbtn{border-radius:999px;padding:2px 6px;line-height:1.5;
     min-height:22px;min-width:0;justify-content:center}
-  /* v895: the "this ROLE.md is empty" star is a 10px glyph on the row's SECOND line —
+  /* a2214b96efd4: the "this ROLE.md is empty" star is a 10px glyph on the row's SECOND line —
      it no longer costs a column and nothing is pushed aside for it. */
   .req{color:var(--err);font-weight:700;margin-left:0;font-size:10px;line-height:1}
   .warnbox{border:1px solid color-mix(in srgb,var(--err) 45%,transparent);background:color-mix(in srgb,var(--err) 9%,transparent);
@@ -346,7 +346,7 @@
     border:1px solid transparent;border-radius:6px;padding:1px 5px;cursor:pointer}
   .aidbtn:hover{border-color:var(--acc);background:var(--hover)}
   .aidbtn:focus-visible{outline:1px solid var(--acc);outline-offset:1px}
-  /* v624: the ID cell is the row's DRAG handle (same shared engine as the
+  /* 09c53a1285a2: the ID cell is the row's DRAG handle (same shared engine as the
      Sessions sidebar) — it must LOOK grabbable, and the drag states must be
      visible on the row, not silent. */
   table.at td.aid{cursor:grab;white-space:nowrap}
@@ -381,7 +381,7 @@
     padding:6px 11px;background:var(--panel2);cursor:pointer;min-width:98px}
   .node:hover{border-color:var(--acc)}
   .node.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
-  /* v890 (operator: "the org chart shall be colored the box by team, light pastel
+  /* 64dc10710223 (operator: "the org chart shall be colored the box by team, light pastel
      colours, editable as a further team property"). The tint comes from the team's
      own `color` (set inline as `--tc` from /api/teams) — one palette, no second copy. */
   .node[data-team]{background:color-mix(in srgb, var(--tc) 16%, var(--panel2));
@@ -390,7 +390,7 @@
   .node .nid{font-family:ui-monospace,monospace;color:var(--acc2);font-size:10px}
   .node .nnm{font-size:12px;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
   .node .nrl{font-size:9px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-  /* v658: a TEAM scope can cut the chain — the node's manager lives in another
+  /* a36188345680: a TEAM scope can cut the chain — the node's manager lives in another
      team and is not in the chart. The cut is real, so it is STATED: a dashed stub
      upward plus the manager the node reports to (operator: "blocchi disconnessi
      in org chart"). */
@@ -405,7 +405,7 @@
   .ctxmenu{position:fixed;z-index:90;background:var(--panel2);border:1px solid var(--line);
     border-radius:9px;padding:4px;min-width:186px;box-shadow:0 12px 30px rgba(0,0,0,.5);font-size:12px}
   .ctxmenu div{padding:6px 10px;border-radius:6px;cursor:pointer;color:var(--txt);white-space:nowrap}
-  /* v894 (operator: "open dialog for editing shall have the x to close them also"): ONE
+  /* 5dd5ebfa25e8 (operator: "open dialog for editing shall have the x to close them also"): ONE
      close affordance for every popover, added by `openPopover` itself. */
   .ctxmenu .pop-top{display:flex;justify-content:flex-end;padding:0;cursor:default;height:16px}
   .ctxmenu .pop-top:hover{background:none}
@@ -458,7 +458,7 @@
   /* axe `nested-interactive` (2026-11-07): the disclosure used to CONTAIN the assign and
      kebab buttons. The toggle is now its own control and the actions are siblings; the
      accessible name is its own text (no aria-label to disagree with it). */
-  /* v886: the header is a DISCLOSURE that also happens to be draggable — the cursor
+  /* db4a5c28f295: the header is a DISCLOSURE that also happens to be draggable — the cursor
      says which is which (pointer on the row, grab on the grip), so a click reads as
      "open this team" instead of "this is only a drag handle". */
   tr.grp-head .grp-toggle{display:flex;align-items:center;gap:7px;flex:1;min-width:0;
@@ -486,7 +486,7 @@
     color:var(--acc);font-size:14px;display:inline-flex;align-items:center;justify-content:center}
   .btn.gen-only:hover{background:var(--hover);border:0}
   .btn.gen-only:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-  /* v881: same fold vocabulary as the WebUI rails — chevrons apart = expanded. */
+  /* 11eb9c7b0bfe: same fold vocabulary as the WebUI rails — chevrons apart = expanded. */
   .fold-tg svg{display:block;transition:transform .15s ease}
   .fold-tg.is-open svg{transform:rotate(180deg)}
   @media (prefers-reduced-motion: reduce){.fold-tg svg{transition:none}}
@@ -494,8 +494,8 @@
      an ICON, never a sentence, and an in-flight ✨ pulses IN PLACE instead of swapping
      its label for a longer one (that reflowed the row). One product, one rule:
      `.trae/rules/project_rules.md` § "WebUI graphics — GENERAL rules". */
-  /* v888: the automation record is a one-word disclosure */
-  /* v894 (operator: "the automate part of the agent panel shall be scrollable and occupy
+  /* 5fe07bb7a727: the automation record is a one-word disclosure */
+  /* 5dd5ebfa25e8 (operator: "the automate part of the agent panel shall be scrollable and occupy
      at most half the height available"): the bar is a bounded scroller — the ledger can
      hold many runs without pushing the table out of the panel. */
   #lraAutoBar{max-height:min(50%,46vh);overflow:auto;align-items:flex-start}
@@ -560,7 +560,7 @@
   .job-meta .rl{max-width:100%}
   .job-goal{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;
     -webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
-  /* v1486 (IS-1): the issue's categorization on the row — a priority badge + tags.
+  /* 55e40a9f2961 (IS-1): the issue's categorization on the row — a priority badge + tags.
      Compact chips that yield before the aim does; an unset priority collapses. */
   .job-labels{display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;overflow:hidden}
   .job-labels .jlab{border:1px solid var(--line);border-radius:6px;padding:0 5px;height:16px;
@@ -571,7 +571,7 @@
   .job-labels .jpri.p2{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
   .job-labels .jpri.p3{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 45%,transparent)}
   .job-labels .jpri.p4{color:var(--dim);border-color:var(--line)}
-  /* v1488 (IS-3): the issue's DISCUSSION — a count chip on the row (same chip
+  /* e5e95e78dede (IS-3): the issue's DISCUSSION — a count chip on the row (same chip
      anatomy as a tag) and a read-only thread under the expanded job. Adding goes
      through the ⋮ menu, so the 5s poll never destroys a half-typed comment. */
   .jcmt{border:1px solid var(--line);border-radius:6px;padding:0 5px;height:16px;
@@ -583,7 +583,7 @@
   .cmtbox .cmt-t{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:var(--txt)}
   .cmtbox .cmt-w{color:var(--dim);font-size:10px;flex:0 0 auto}
   .cmtbox .cmt-none{color:var(--dim);font-size:11px;font-style:italic}
-  /* v1494 (IS-4): the opened job's DETAIL — the write CONFLICTS (I-7) and the WORK
+  /* bdeb903f735c (IS-4): the opened job's DETAIL — the write CONFLICTS (I-7) and the WORK
      PRODUCT (the files its subjobs touched). Same anatomy as the comment thread: a
      dashed top rule, a quiet uppercase label, one row per subjob. */
   .job-detail{border-top:1px dashed var(--line);margin-top:4px;padding:6px 8px 8px}
@@ -592,7 +592,7 @@
   .wpbox .wp{font-size:11px}
   .wpbox .wp-files{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:var(--txt)}
   .wpbox .wp-none{color:var(--dim);font-size:11px;font-style:italic}
-  /* v1487 (IS-2): the jobs BOARD — one column per status, horizontally scrollable.
+  /* 452bdeda0f29 (IS-2): the jobs BOARD — one column per status, horizontally scrollable.
      Cards reuse the `.job`/`.job-item` anatomy, so the shared row handlers (select,
      expand, ⋮ menu, right-click) wire them with no second code path. */
   .jobboard{display:flex;gap:8px;overflow-x:auto;padding:8px;align-items:flex-start}
@@ -609,7 +609,7 @@
   .jobboard .jcol .job-goal{-webkit-line-clamp:3;flex:1 1 100%}
   .jobboard .jcol .job-labels{flex:1 1 100%}
   .jobboard .jcol .aid{font-size:10px;color:var(--dim)}
-  /* v891 gave the assignee picker a 110px floor — but at a squeezed column that floor
+  /* b393ef4ac309 gave the assignee picker a 110px floor — but at a squeezed column that floor
      ate the row and pushed ＋ job and the ✨ Architect call out of the panel (operator,
      2026-11-09: "ho stretto e non si vede il bottone dell'icona autogenerate"). The
      picker now yields FIRST (grows to the leftover when there is room, shrinks to 0
@@ -708,7 +708,7 @@
   @keyframes cnodePulse { 0%{stroke-opacity:1;stroke-width:2} 50%{stroke-opacity:.3;stroke-width:6} 100%{stroke-opacity:1;stroke-width:2} }
   .cnode.focusring circle{ stroke:#ffd166 !important; stroke-opacity:1 !important; animation:cnodePulse 1s ease-in-out 3 }
   .cnode.focusring text{ fill:#ffe9b0 !important; font-weight:700 }
-  /* v609: a job handed over from the Sessions Plan panel rings the same way. */
+  /* b45a709c376e: a job handed over from the Sessions Plan panel rings the same way. */
   @keyframes jobPulse { 0%{outline-color:#ffd166} 50%{outline-color:transparent} 100%{outline-color:#ffd166} }
   .job.focusring{ outline:2px solid #ffd166 !important; outline-offset:-2px; animation:jobPulse 1s ease-in-out 3 }
   .runrow.focusring{ outline:2px solid #ffd166 !important; outline-offset:-2px; animation:jobPulse 1s ease-in-out 3 }
@@ -773,20 +773,20 @@
   main.view-one .col{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
   main.view-one .panel[hidden]{display:none !important}
   main .grid2[hidden]{display:none !important}
-  /* v619: ONE panel alone fills the page — the stacked-board height caps
+  /* bb6b46322604: ONE panel alone fills the page — the stacked-board height caps
      (48vh agents, 24vh feed, 48vh constellation, 240px org) would leave a
      tall void under a lone diagram. Lift them all in single view. */
   main.view-one .deckBody{gap:6px}
-  /* v891 (operator: "the control panels shall be bottom anchored to the bottom"):
+  /* b393ef4ac309 (operator: "the control panels shall be bottom anchored to the bottom"):
      the page-height guesses (100vh - 150/230/270px) left a dead band under the fold.
      Body is a column and the deck owns the viewport, so the lone panel takes the whole
      free box and its own lists scroll. */
   main.view-one .grid2{height:100% !important;min-height:0;grid-template-rows:minmax(0,1fr)}
-  /* v891: three grids are stacked in the markup; in a one-panel view only the one that
+  /* b393ef4ac309: three grids are stacked in the markup; in a one-panel view only the one that
      HOLDS the visible panel may claim the height (three 100% grids = a 3x page). */
   main.view-one .grid2:not(:has(section.panel:not([hidden]))){display:none !important}
   main.view-one .col:not(:has(section.panel:not([hidden]))){display:none !important}
-  /* v895: a LONE panel keeps its rounded frame (the deck's single-pane mode). */
+  /* a2214b96efd4: a LONE panel keeps its rounded frame (the deck's single-pane mode). */
   main.view-one section.panel[data-panel]{min-height:0;flex:1 1 auto;border-radius:var(--r)}
   main.view-one .col > .panel + .panel{border-top:1px solid var(--line)}
   main.view-one .panel.ag .scroll{max-height:none}
@@ -794,24 +794,24 @@
   main.view-one #feed{max-height:none}
   main.view-one .orgwrap{min-height:0;flex:1 1 auto}
   main.view-one .panel.cpanel .cbody{height:auto;min-height:0;flex:1 1 auto}
-  /* v619: lone-panel scroll areas grow with the page instead of nesting a
+  /* bb6b46322604: lone-panel scroll areas grow with the page instead of nesting a
      short inner scrollbar under a tall void. */
   main.view-one .panel.ag .scroll,
   main.view-one #feed{flex:1 1 auto}
-  /* v622: custom VIEWS — up to 6 panels side by side as flex columns.
+  /* 9f016c066b20: custom VIEWS — up to 6 panels side by side as flex columns.
      Rows and the agents col become transparent (display:contents) so the
      panels themselves are the flex items. Narrow screens stack vertical. */
   main.view-cols .deckBody{flex-direction:row;gap:8px;align-items:stretch;flex-wrap:wrap}
-  /* v624: a custom view never squeezes into unreadability — default columns
+  /* 09c53a1285a2: a custom view never squeezes into unreadability — default columns
      share the row, but nothing goes narrower than 280px: a 6-wide view (or
      user-widened columns that overflow) wraps into clean full rows instead
      of a half-empty partial line. Narrow screens stack (1200px rule). */
   /* the view bar is a full-width row ABOVE the columns, not a column itself. */
-  /* v890 (operator: "why the top bar in control of view is so BIH so height?"):
+  /* 64dc10710223 (operator: "why the top bar in control of view is so BIH so height?"):
      `.deckBody` is a COLUMN flex container, so `flex:1 1 100%` made this row GROW
      to fill the page height. It is a bar: take only its content height. */
   main.view-cols #viewBar{flex:0 0 auto;width:100%;margin-bottom:0}
-  /* v881: columns were all `1 1 0` — the agents table and the two graphs got the
+  /* 11eb9c7b0bfe: columns were all `1 1 0` — the agents table and the two graphs got the
      same ~280px, so the org chart was unreadable and the jobs text wrapped on
      every word. The basis now follows the CONTENT (a table needs more than a
      graph), the row still grows/shrinks, and a narrow window wraps a panel to
@@ -835,7 +835,7 @@
   main.view-cols .deckBody > .grid2{display:contents}
   main.view-cols .deckBody .col{display:contents}
   main.view-cols .rz-cols,main.view-cols .rz-row{display:none}
-  /* v624: column resize INSIDE a custom view — the stacked-board splitters are
+  /* 09c53a1285a2: column resize INSIDE a custom view — the stacked-board splitters are
      hidden above (their grid rows are display:contents now), so views get their
      own splitter between every two visible panels. Same pointer-drag contract,
      widths persist per view, reset layout clears them. */
@@ -851,40 +851,40 @@
   main.view-cols .panel.cpanel .cbody{height:auto;min-height:0;flex:1 1 auto}
   /* (2026-11-15) the narrow single-column deck is declared ONCE, in the consolidated
      `@media (max-width:1200px)` block below the rows/splitter anatomy. */
-  /* v626: explicit rows × columns layout (see _layoutViewCols). Each row is a
+  /* 9492d704b44e: explicit rows × columns layout (see _layoutViewCols). Each row is a
      full-width flex line, so a panel that wraps fills its row; column widths
      are % of the row (reversible), row heights resize per ROW via .rz-vrow. */
-  /* v894 (operator: "see image still the right panel goes beyond border why the fuck"):
+  /* 5dd5ebfa25e8 (operator: "see image still the right panel goes beyond border why the fuck"):
      the PANEL box clips its own X overflow (`clip`, which — unlike `hidden` — neither
      creates a scroll container nor touches the Y axis), so a header/table wider than the
      panel stops at the panel border instead of painting past the deck. */
   main.view-cols section.panel[data-panel],
   main.view-one section.panel[data-panel]{overflow-x:clip}
   main.view-cols .deckBody{min-width:0}
-  /* v891: the deck is the frame — a child that cannot shrink is clipped, never a
+  /* b393ef4ac309: the deck is the frame — a child that cannot shrink is clipped, never a
      page-level horizontal scrollbar that hides the right-most panel. */
   main.view-cols .deckBody.vrows{flex-direction:column;flex-wrap:nowrap;gap:0;overflow:hidden}
-  /* v891: rows SHARE the deck height (flex:1 1 0) instead of each claiming a
+  /* b393ef4ac309: rows SHARE the deck height (flex:1 1 0) instead of each claiming a
      `100vh - 150px` guess — one row and the panels end on the bottom edge; two rows
      and the second one no longer overflows the page. A saved/resized row sets its own
      pixel height in JS and pins `flex:0 0 auto`. */
-  /* v895 (operator: "too much space between panes shall be continuous attached"):
+  /* a2214b96efd4 (operator: "too much space between panes shall be continuous attached"):
      the row has NO gap and the column splitter takes NO width, so two panels share
      one hairline instead of floating on 8px + 5px + 8px of page background. */
   main.view-cols .vrow{display:flex;flex-direction:row;gap:0;width:100%;
     flex:1 1 0;min-width:0;min-height:0;overflow:hidden}
-  /* v891 (operator: "the latest right panel in view is not right anchored, it
+  /* b393ef4ac309 (operator: "the latest right panel in view is not right anchored, it
      disappears beyond the right border"): an 180px floor × N columns can exceed the
      row. The row CLIPS and a column may shrink to its share — how many fit is already
      decided by `_layoutViewCols` (ncols), so nothing may escape the deck border. */
   main.view-cols .vrow > section.panel[data-panel]{min-width:0;max-width:100%;min-height:0}
   main.view-cols .vrow > section.panel[data-panel] > .scroll{max-height:none;min-height:0;flex:1 1 auto}
-  /* v895: attached panes — no rounding, one hairline, the splitter costs no width. */
+  /* a2214b96efd4: attached panes — no rounding, one hairline, the splitter costs no width. */
   main.view-cols section.panel[data-panel]{border-radius:0}
   main.view-cols .vrow > section.panel[data-panel] + .rz-vcol + section.panel[data-panel]{border-left:0}
   main.view-cols .vrow > .rz-vcol{flex:0 0 0;width:0;min-width:0;position:relative;z-index:6}
   main.view-cols .vrow > .rz-vcol::before{content:"";position:absolute;top:0;bottom:0;left:-4px;right:-4px}
-  /* v895: same as the column splitter — zero height, an overlay hit-area, so two
+  /* a2214b96efd4: same as the column splitter — zero height, an overlay hit-area, so two
      stacked ROWS touch instead of leaving a 6px band of page background. */
   .rz-vrow{width:100%;height:0;flex:0 0 0;position:relative;z-index:6;cursor:ns-resize;
     background:transparent;touch-action:none}
@@ -914,7 +914,7 @@
     main.view-cols .deckBody section.panel[data-panel]{width:100%;max-width:100%;min-width:0;
       flex:0 0 auto !important;min-height:320px !important}
   }
-  /* v622: per-column move/remove controls live in each panel header, visible
+  /* 9f016c066b20: per-column move/remove controls live in each panel header, visible
      only in a custom view. The view bar (name/rename/+panel/delete) sits
      above the deck. */
   .vcols{display:none;gap:1px;margin-left:8px;padding-left:8px;

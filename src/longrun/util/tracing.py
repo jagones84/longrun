@@ -304,7 +304,7 @@ class RunTrace:
         # provider-priced ledger already holds for this run id (cache-aware).
         # The chars/4 estimate stays only as the fallback for run kinds that are
         # not tied to a session (plan/agent), where no ledger rows exist.
-        # B-3 (v815): the TOKENS follow the same rule. `llm_call` counts chars/4 as
+        # B-3 (765b691946f8): the TOKENS follow the same rule. `llm_call` counts chars/4 as
         # the run streams (the only number available before the provider answers),
         # but the ledger holds the provider's REAL counts for the same run id — so
         # `runs.tokens_in/out` and `GET /api/costs` can no longer disagree, and no
@@ -372,7 +372,7 @@ def get_run_trace(run_id):
         return None
     spans = json.loads(row[9])
     trace_id = next((s.get("trace_id") for s in spans if s.get("trace_id")), None)
-    # IR-3 (v1342): the run's durable failure note — a plan-graph build/persist
+    # IR-3 (1e9a932cbfec): the run's durable failure note — a plan-graph build/persist
     # failure recorded by `events.publish` (None when the run had no such error).
     return {"run_id": row[0], "kind": row[1], "goal": row[2], "model": row[3],
             "ts": row[4], "tokens_in": row[5], "tokens_out": row[6],

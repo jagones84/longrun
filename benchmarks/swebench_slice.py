@@ -338,7 +338,7 @@ def ledger_usage(res):
     many calls it took, how much of the prompt was a provider cache hit, or how
     many of those calls were duplicate best-of-N samples — the three numbers that
     tell "the harness got better" from "the model got luckier". Rows tagged
-    `bestofn` were counted as duplicates; before v838 they were the only rows with
+    `bestofn` were counted as duplicates; before 4e35c91e43ef they were the only rows with
     no latency, so both spellings are honoured.
     """
     led = getattr(res, "usage", None) or {}
@@ -462,7 +462,7 @@ def run_arm(row, out, arm, model, timeout):
                             capture_output=True, text=True).stdout
     prompt = arm_prompt(repo_dir, py, row.get("problem_statement"))
     t0 = time.time()
-    # v842: the sample must leave a pointer to its own record, or a stored run can
+    # 324710234b5d: the sample must leave a pointer to its own record, or a stored run can
     # only be read as one aggregate number. `session` is the ledger id (longrun) /
     # the gateway session key (openclaw); `usage` is that ledger's summary taken
     # while the session still exists.

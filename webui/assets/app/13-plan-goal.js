@@ -183,7 +183,7 @@ async function loadGoal(attempt) {
   return goalRec;
 }
 
-/* ---- v1051: `/plan` and `/spec` documents -------------------------------
+/* ---- a81b48468504: `/plan` and `/spec` documents -------------------------------
    The bar is the DURABLE surface (GET /api/docs, like the goal bar); the card in
    the transcript is a one-shot view of the same record. The backend writes the
    file and locks the session; approve/reject are the only ways to release it. */
@@ -714,10 +714,10 @@ function renderGraph() {
   // remains scoped to the current plan.
   const _older = (graph.nodes || []).filter(n => (n.plan == null ? 1 : n.plan) !== _shownP);
   const c = countNodes(_nodes);
-  // v601: the run goal used to be hard-cut at 40 chars with no ellipsis and no
+  // 2286b5279c16: the run goal used to be hard-cut at 40 chars with no ellipsis and no
   // way to read the rest. The header keeps a short preview (80 chars + …) and
   // the FULL goal lives in the usual expandable dropdown, escaped.
-  // v602: the preview cuts at a word boundary, not mid-word; and when the
+  // e040bdd8274a: the preview cuts at a word boundary, not mid-word; and when the
   // plans moved on past the run start (plan > plan_base), the goal is labelled
   // as the run-start goal — the counts are live while the goal text is a fossil.
   const _goalFull = graph.goal || "";
@@ -726,7 +726,7 @@ function renderGraph() {
   if (_goalFull.length > 80 && _sp > 40) _cut = _cut.slice(0, _sp);
   const _goalPrev = _goalFull.length > 80 ? _cut + "…" : _goalFull;
   const _staleGoal = (graph.plan || 1) > (graph.plan_base || 1);
-  // v607: the header carries NO session/job number. The run id identifies the
+  // 8a74f5953eca: the header carries NO session/job number. The run id identifies the
   // run; the session lives in the sidebar (roster A id or J sequence). A bare
   // "J155"/"J182" prefix read as a team job that does not exist — so it is gone.
   // 2026-12-05 (operator, phone screenshot of the Plan panel: the header read
@@ -751,7 +751,7 @@ function renderGraph() {
     const _keys = Object.keys(_byPlan).sort((a, b) => a - b);
     const _inner = _keys.map(p => {
       const _oc = countNodes(_byPlan[p]);
-      // v809: a plan is only an ordinal scope, so its STATE is derived from its
+      // bba0f231393d: a plan is only an ordinal scope, so its STATE is derived from its
       // nodes (never stored): "3 done · 2 open" is what tells the operator that
       // this old plan still has work stranded in it.
       const _op = (_oc.todo || 0) + (_oc.doing || 0) + (_oc.blocked || 0);
@@ -772,11 +772,11 @@ function renderGraph() {
         p + '">✕</button></div>';
     }).join("");
     // Single collapsed general OLD PLAN menu nesting every older plan.
-    // v608: the count is DISTINCT stored plans, not the max plan id — a deleted
+    // e70e69a81b16: the count is DISTINCT stored plans, not the max plan id — a deleted
     // plan (✕, JAG-514) leaves a gap (e.g. plans 1-6,8-14 = 13 plans, 7 deleted).
     // Show the gap so "13 vs 14" never reads as a miscount.
     const _tot = _older.length;
-    // v809: the group line carries the number that matters — how much work is
+    // bba0f231393d: the group line carries the number that matters — how much work is
     // still OPEN in history — so "OLD PLAN" is not a mute label.
     const _openOld = _older.filter(n => ["todo", "doing", "blocked"].includes(n.status)).length;
     let _gap = "";
@@ -787,7 +787,7 @@ function renderGraph() {
       for (let _p = _lo; _p <= _hi; _p++) if (!(_byPlan[_p])) _missing.push(_p);
       if (_missing.length) _gap = " (missing: " + _missing.join(", ") + " — deleted)";
     }
-    // v614: one gesture deletes ALL old plans (keep current). The ✕ lives
+    // 28f2ba89bdb8: one gesture deletes ALL old plans (keep current). The ✕ lives
     // OUTSIDE the <details> next to it (same a11y rule as the per-plan ✕):
     // same older-wrap flex row, same ghost plan-drop style — a bare button
     // below the menu is NOT acceptable (it reads as a primary action).
@@ -815,7 +815,7 @@ function renderGraph() {
     // JAG-431d: per-todo rewind — undo THIS step and everything done after it.
     const rwb = el.querySelector(".task-rw");
     if (rwb && n) rwb.onclick = (e) => { e.stopPropagation(); rewindToTodo(n.id); };
-    // v609: the J-chip is a bridge into the team job, not inert text — click it
+    // b45a709c376e: the J-chip is a bridge into the team job, not inert text — click it
     // for the job text + a button that opens the Job panel in Control. The row
     // click still shows the todo; the chip click shows the job (stopPropagation
     // so the two never fight). Single shared bridge: taskDetail renders the
@@ -834,7 +834,7 @@ function renderGraph() {
   box.querySelectorAll(".plan-drop").forEach(b => {
     b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); dropPlan(Number(b.dataset.plan)); };
   });
-  // v614: bulk delete — every plan below the current one, one confirm.
+  // 28f2ba89bdb8: bulk delete — every plan below the current one, one confirm.
   box.querySelectorAll(".plan-drop-all").forEach(b => {
     b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); dropAllOldPlans(); };
   });
@@ -859,7 +859,7 @@ async function dropPlan(p) {
   toast("plan " + p + " deleted (" + r.removed + " step(s))", "ok");
   await loadGraph();
 }
-/* v614: remove ALL older plans at once (keep the current one). Same truth as
+/* 28f2ba89bdb8: remove ALL older plans at once (keep the current one). Same truth as
    dropPlan — the graph IS the plan, so the steps disappear from the panel,
    the model prompt and the Control constellation together. "Everything"
    (current plan included) is the session reset, not this button. */
@@ -915,7 +915,7 @@ function _showInConstellation(n) {
   _ensureDeckPanel("const");
   const f = document.getElementById("panelFrame");
   const id = n && n.id ? String(n.id) : null;
-  // v703: carry the ACTIVE chat session. The deck's constellation is registry-scoped
+  // 9022704efa18: carry the ACTIVE chat session. The deck's constellation is registry-scoped
   // and a plain chat session is not an org agent, so without this it fell back to the
   // team board (agents[0]) — the operator's "it shows the view, not the constellation".
   const sid = (typeof sessionId === "string" && sessionId) ||
@@ -1004,7 +1004,7 @@ function showNodeDetail(n) {
     })() +
     (n.reason ? `<div style="color:var(--dim);margin:4px 0">reason: ${esc(n.reason)}</div>` : "") +
     `<div style="white-space:pre-wrap;margin:4px 0">${esc(ev)}</div>` +
-    // v809: the detail panel is where a step is CLOSED, so it must offer the
+    // bba0f231393d: the detail panel is where a step is CLOSED, so it must offer the
     // whole lifecycle — including `superseded` (abandon with a why), which had
     // no control at all while the API silently dropped the reason it requires.
     `<div class="graphrow" title="todo → doing → done (evidence) · superseded (why) · cancel/blocked">` +
@@ -1013,7 +1013,7 @@ function showNodeDetail(n) {
     `<button class="ghost" data-a="blocked">✕ blocked</button>` +
     `<button class="ghost" data-a="superseded" title="abandon this step and record WHY it is no longer needed">\u2298 superseded</button>` +
     `<button class="ghost" data-a="cancel">✕ cancel</button>` +
-    // v810: a step left in an OLD plan is invisible to the model (it only reads the
+    // 551a31620401: a step left in an OLD plan is invisible to the model (it only reads the
     // current plan), so it can never be closed by it — carrying it back is the one
     // move that makes the step real work again, with its id and evidence intact.
     ((n.plan != null && graph && n.plan !== (graph.plan == null ? 1 : graph.plan))
@@ -1024,7 +1024,7 @@ function showNodeDetail(n) {
   $("taskDetail").querySelectorAll("button").forEach(b =>
     b.onclick = () => graphNodeAction(n.id, b.dataset.a));
 }
-/* v609/v610: job bridge — click a J-chip in the RH Plan panel and see the
+/* b45a709c376e/670b74bf0bd6: job bridge — click a J-chip in the RH Plan panel and see the
    TEAM job (same GET /api/jobs/<id> the Control deck renders), not just the
    todo. Job and subjob are different entities: a subjob chip (J17.4) shows
    the parent job focused on that subjob's own row. */
@@ -1100,7 +1100,7 @@ async function _jobFocusSession(jid) {
   }
   return sid;
 }
-/* v609: open the Sessions page's Jobs panel and hand it the job (or
+/* b45a709c376e: open the Sessions page's Jobs panel and hand it the job (or
    subjob) id — the deck expands + rings that row. The same click also activates the
    agent behind the job, so every panel agrees on the selected object. */
 async function _showJobInControl(jid) {
@@ -1130,7 +1130,7 @@ async function graphNodeAction(id, a) {
     if (ev === null || !String(ev).trim()) return;
     body.action = "update"; body.status = "done"; body.evidence = String(ev);
   } else if (a === "superseded") {
-    // v809: the step is being ABANDONED, so the why is the payload — the server
+    // bba0f231393d: the step is being ABANDONED, so the why is the payload — the server
     // refuses a reasonless (or "still open") supersede. `cancel` is the silent
     // close; keeping them apart is what makes the lifecycle readable.
     const why = await uiAsk({
@@ -1150,7 +1150,7 @@ async function graphNodeAction(id, a) {
     body.action = "update"; body.status = "blocked";
     if (String(why).trim()) body.reason = String(why).trim();
   } else if (a === "carry") {
-    // v810: re-tag the step as CURRENT work (id and evidence untouched); the
+    // 551a31620401: re-tag the step as CURRENT work (id and evidence untouched); the
     // panel re-render moves it out of the OLD PLAN group.
     body.action = "carry";
   } else { body.action = "update"; body.status = a; }
@@ -1223,7 +1223,7 @@ async function resetPlan() {
   who("ai", "↺ plan reset");
   loadPlan(); loadGraph();
 }
-/* v651: `reset graph` and `reset list` both ended in taskgraph.reset() on the SAME
+/* 11470fa4b9b7: `reset graph` and `reset list` both ended in taskgraph.reset() on the SAME
    key — a chat run id IS its session id — so the panel offered two destructive
    buttons for one store. One control: resetPlan(). */
 

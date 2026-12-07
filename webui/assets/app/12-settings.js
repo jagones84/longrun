@@ -257,7 +257,7 @@ function _settingsSectionHost(panel, id) {
   if (!host) {
     host = document.createElement("div");
     host.className = "setFormsHost";
-    // v641: the panel heading that said "the config knobs for this area" repeated
+    // 6142e7117962: the panel heading that said "the config knobs for this area" repeated
     // what the panel title already says (operator: "frasi ridondanti").
     // Only the ONE note that is not obvious — where a value is a default vs an
     // override — survives, and it is a single line above the cards.
@@ -364,7 +364,7 @@ function _setSectionEl(sec, merged) {
   if (!merged) card.style.marginBottom = "10px";
   card.dataset.file = sec.file; card.dataset.sid = sec.id;
   const files = (sec.files && sec.files.length) ? sec.files : ["config/" + sec.file];
-  // v643: the actions sit in the header row (right-aligned), not on a second row.
+  // 3327d69a9405: the actions sit in the header row (right-aligned), not on a second row.
   if (!merged) {
     card.innerHTML = '<div class="set-hd">' +
       '<div class="set-t"' + (sec.help ? ' title="' + _attr(sec.help) + '"' : "") + '>' +
@@ -407,7 +407,7 @@ function _setSectionEl(sec, merged) {
   });
   _syncSectionDirty(card, sec);
   card.querySelector("[data-save]").onclick = () => saveSettingsSection(card, sec);
-  // v641: the ✨ control belongs on the SAME row as save (it used to be a second
+  // 6142e7117962: the ✨ control belongs on the SAME row as save (it used to be a second
   // full-width button under it). K-5: the registry decides whether this section gets
   // one at all — a section with no generate surface simply has none.
   const _sid = SETTINGS_GEN[sec.id];
@@ -524,7 +524,7 @@ function _setRoutingFields(box, sec) {
 function _setFieldEl(f, val) {
   const wrap = document.createElement("div");
   wrap.className = "set-f";
-  // v656: a field can declare itself full-width (`wide`) so it does not leave a
+  // 94d1bdc3d0b0: a field can declare itself full-width (`wide`) so it does not leave a
   // half-empty row next to a textarea-sized neighbour.
   if (f.wide) wrap.classList.add("wide");
   const tip = f.help ? ' title="' + esc(f.help) + '"' : "";

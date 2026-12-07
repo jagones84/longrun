@@ -21,4 +21,4 @@ jobs:
       - name: Run the guardrail (lint + types must not regress)
         run: bash scripts/check.sh --require-tools
       - name: Docs guard (the tracked docs' links and anchors resolve)
-        run: python3 tests/acceptance/v1321_docs_guard.py
+        run: python3 tests/acceptance/acc5e2f4f085_docs_guard.py

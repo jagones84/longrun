@@ -9,7 +9,7 @@ has the capability to withstand restarts! what capability failed??? fix"*.
 The turn's last real work was an executed `fs.write`; the chat then read the honest
 mid-work note and asked the operator to continue. The restart is a red herring: the
 turn was not interrupted by the restart (it ended ~7 s BEFORE the boot). What failed
-is the v1692/SH-3 capability — "the model told 'still incomplete' must get real
+is the ee27e87687c1/SH-3 capability — "the model told 'still incomplete' must get real
 rounds, not be cut mid-fix". That re-arm was ONE-SHOT:
 
   * the loop spent its tool budget, the forced close asked for prose;
@@ -30,7 +30,7 @@ Contract:
     0-is-meaningful.
 
 Deterministic and offline: the model and the tool gate are mocked; a 1-iteration
-budget forces the closing rounds at once (v1609/v1692 pattern).
+budget forces the closing rounds at once (9bcaf9b91ab2/ee27e87687c1 pattern).
 Run: python3 tests/acceptance/61951365044e_midwork_rearm.py
 """
 import json

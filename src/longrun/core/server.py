@@ -250,7 +250,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     primary = model or routing.pick(role)
     if not primary:
         primary = default_model()
-    # v1527: gated semantic answer cache (OFF by default via `answer_cache.enabled`).
+    # 46619e60cfbc: gated semantic answer cache (OFF by default via `answer_cache.enabled`).
     # A hit replays a stored FINAL answer + reasoning instead of paying the provider
     # again; a tool CALL is never cached, and a tainted context is refused
     # (`answer_cache.eligible` / `put`).
@@ -276,7 +276,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     # `glm-5.3-flash-iq2`, and the router autoloaded 100+GB of weights). A model
     # the user chose must never silently become a different one.
     chain = [primary] + [a for a in routing.model_chain(role) if a and a != primary]
-    # v1316: the operator's cost allow-list is enforced at dispatch, not only at
+    # cf924a25168d: the operator's cost allow-list is enforced at dispatch, not only at
     # selection — an explicit model= or a session pin outside `allowed_models` must
     # not reach a paid provider. Local aliases and synthetic refs pass untouched.
     chain = [a for a in chain if routing.model_allowed(a)]
@@ -337,7 +337,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
                     publish("model.fallback", role=role,
                             from_model=advance_from or chain[0], to_model=alias,
                             reason=last_reason or None)
-                # v1527: fill the cache on a real success (a no-op when disabled or refused).
+                # 46619e60cfbc: fill the cache on a real success (a no-op when disabled or refused).
                 try:
                     from longrun.model import answer_cache
                     if answer_cache.eligible(messages, tools):

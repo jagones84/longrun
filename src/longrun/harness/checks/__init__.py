@@ -2,7 +2,7 @@
 """Report-only checkers — one deterministic module per paper/round.
 
 The CONTRACT every module in this package honours, asserted by
-`tests/acceptance/v1275_checker_conformance.py`:
+`tests/acceptance/a632572b94c1_checker_conformance.py`:
 
 * it exposes ``FORMAT`` — the result-format string ``core/forge.py`` emits with;
 * it exposes at least one PUBLIC function that takes plain data (a dict/list, usually

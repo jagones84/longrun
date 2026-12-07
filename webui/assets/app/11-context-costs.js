@@ -174,7 +174,7 @@ function _rulesRefRow(kind, label, src, wsBase) {
 }
 function _rulesRow(kind, label, path, text, filesNote, ok, open) {
   const id = "rule_" + kind;
-  // v636: the full-width `save` button under the editor was a second row of chrome.
+  // fde2a0233cae: the full-width `save` button under the editor was a second row of chrome.
   // It is now a link on the path row (right side), highlighted while the buffer is
   // dirty — same id, same handler, no extra height.
   return '<details class="rulesrc"' + (open ? " open" : "") + '>'
@@ -363,7 +363,7 @@ function renderCtxItems(box) {
   const cacheSpan = (_ctxMeta && _ctxMeta.cache)
     ? `<span title="prompt tokens served from the provider's prefix (KV) cache on the last call">cache <b>${_ctxMeta.cache}%</b> <span class="cn">${_fmtTok(_ctxMeta.cached)}</span></span>`
     : "";
-  // B-6 (v818): memories injected on the last turn vs how many the answer reused.
+  // B-6 (8aa7b92ea3b5): memories injected on the last turn vs how many the answer reused.
   // A state that must be READ to act, so a value with a title — never a bare glyph.
   const memSpan = (_ctxMemUse && _ctxMemUse.injected)
     ? `<span title="memories injected into the last turn's context, and how many the answer actually reused (${_ctxMemUse.unused} unused)">memory <b>${_ctxMemUse.used}/${_ctxMemUse.injected}</b> <span class="cn">used</span></span>`
@@ -506,7 +506,7 @@ function renderCosts() {
   const box = $("costList"); if (!box) return;
   const c = _cost;
   const total = $("costTotal"), sub = $("costSub"), metrics = $("costMetrics");
-  // v633: an empty ledger reads on ONE line — "$0 no calls yet" — instead of a
+  // 2e1155cf286a: an empty ledger reads on ONE line — "$0 no calls yet" — instead of a
   // card with a row of zeroes plus a second "no calls yet" line under it.
   if (metrics) metrics.hidden = !(c && Number(c.calls || 0) > 0);
   if (!c) { if (total) total.textContent = "$0"; if (sub) sub.textContent = "no calls yet"; _isum("sCost", ""); box.innerHTML = ""; return; }
@@ -539,7 +539,7 @@ function renderCosts() {
   if (c.ttft_ms_p50 != null) _sourceCounts.push("ttft " + c.ttft_ms_p50 + "ms");
   if (c.tokens_per_sec_p50 != null)
     _sourceCounts.push(c.tokens_per_sec_p50.toFixed(1) + " tok/s");
-  // v634: the ROW shows the number, the PROOF opens on demand — the exact/estimated/
+  // b34eb2491b9b: the ROW shows the number, the PROOF opens on demand — the exact/estimated/
   // unpriced/failed breakdown is the tooltip, not a wrapped second paragraph.
   if (sub) sub.textContent = c.calls
     ? (c.calls + " call" + (c.calls === 1 ? "" : "s") + (_p50 ? " \u00b7 p50 " + _p50 : ""))

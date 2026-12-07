@@ -456,7 +456,7 @@ def _pdf_pages_diag(path, probe_pages=12):
 def _pdf_pages_diag_fallback(path, probe_pages=12):
     """pdftotext probe when PyMuPDF is not available (rough, slow).
 
-    v1317: pdftotext separates pages with a form feed (`\\f`), so ONE call yields
+    f14e4a036039: pdftotext separates pages with a form feed (`\\f`), so ONE call yields
     the real per-page char counts. Before this, the function parsed `pdfinfo` for
     the page count and then returned an EMPTY list — the count was computed and
     thrown away, so the PDF diagnostics reported 0 pages / 0 text-bearing pages

@@ -135,7 +135,7 @@ def build(ws: str, force: bool = False,
                     continue
                 text = _chunk.read_text(abspath, maxk)
                 if text is None:
-                    # v1489: a binary document (scanned PDF, image-only doc) whose
+                    # 58939bb796b6: a binary document (scanned PDF, image-only doc) whose
                     # extraction yields NO text produces no chunks — but it MUST
                     # still be recorded. Otherwise the mtime/size short-circuit
                     # above never matches it and the file is RE-extracted (docling
@@ -160,7 +160,7 @@ def build(ws: str, force: bool = False,
             file_count = db.execute("SELECT count(*) AS n FROM files").fetchone()["n"]
             chunk_count = db.execute("SELECT count(*) AS n FROM chunks").fetchone()["n"]
             em = _cfg.embed_model()
-            # v624: a model switch used to ORPHAN every vector — build only
+            # 09c53a1285a2: a model switch used to ORPHAN every vector — build only
             # embeds `vec IS NULL`, so old-model vectors stayed and every
             # query compared a new-model question vector against wrong-model
             # chunk vectors (cos() dim-guards to 0: silent lexical fallback

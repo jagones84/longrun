@@ -542,7 +542,7 @@ def retrieve(query_text, top_k=RETRIEVAL_TOP_K, semantic=True, workspace=None):
                             text_of=lambda h: h.get("content") or "",
                             top_n=top_k)
         items = got["items"]
-        # MEMOIR-lite (v841): the reply's use of an injected memory is already
+        # MEMOIR-lite (2d4722004007): the reply's use of an injected memory is already
         # measured at the end of every turn (`usage_signal`, published as
         # `memory.use`); until now nothing consumed it. A bounded multiplier now
         # lets a memory that keeps HELPING outrank one that only shares words,
@@ -574,7 +574,7 @@ def _norm_words(text):
 
 
 def usage_signal(reply, memories, min_overlap=0.6):
-    """Which injected memories the reply actually USED (B-6 / v818).
+    """Which injected memories the reply actually USED (B-6 / 8aa7b92ea3b5).
 
     A memory counts as used when the reply repeats enough of its distinctive
     words (>= `min_overlap` of them) — a heuristic, labelled as one, because the
@@ -639,7 +639,7 @@ def build(system_prompt, messages, message=None, budget_tokens=DEFAULT_BUDGET,
     if retrieve_memory and query:
         hits = retrieve(query, workspace=workspace)
         stats["retrieved_memories"] = len(hits)
-        # B-6 (v818): record WHICH memories went in, so a turn can later say which
+        # B-6 (8aa7b92ea3b5): record WHICH memories went in, so a turn can later say which
         # of them were used. Recall is not use: the strongest memory system beats
         # full context on recall (0.621 vs 0.570) and trails badly on use (0.247
         # vs 0.431), with 21-27% of recalled memories going unused (2026-11-05).

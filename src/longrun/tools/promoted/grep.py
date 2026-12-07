@@ -76,7 +76,7 @@ def execute(args, run_id=None, subtool=None):
     roots = list(spec.get("roots") or [ws])
     if ws and ws not in roots:
         roots.append(ws)
-    # v834: a RELATIVE `path` means "relative to the session workspace", exactly
+    # d53b00829962: a RELATIVE `path` means "relative to the session workspace", exactly
     # as `fs.read`/`fs.write` resolve it (JAG-191). Without `base=ws` this fell
     # back to the harness checkout, so a session whose workspace is another
     # repository answered "path does not exist" for a directory that is right

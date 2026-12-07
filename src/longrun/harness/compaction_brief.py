@@ -20,7 +20,7 @@ summary the continuation reads. This is retention, not causal salience:
 arXiv:2611.25583 shows content-level features cannot attribute drift, and
 arXiv:2611.26346 shows a merge can fail while every branch passes.
 
-The constraints are taken from EVERY real user turn (v1379), not just the first:
+The constraints are taken from EVERY real user turn (ce80312b5111), not just the first:
 arXiv:2608.11242 shows a compaction can keep the task yet drop a constraint stated
 later in the session — the one the first-turn scan never saw.
 
@@ -130,7 +130,7 @@ def anchors(messages, tool_cards=None, tainted=False):
 
     Mechanical anchors (paths, `$` commands, `pkg==version` pins) are already
     appended to every compaction by `context_engine.anchors_block` (paper
-    2610.31710; locked by `v676`). This adds the part that block does not carry:
+    2610.31710; locked by `25f75ad0dd9e`). This adds the part that block does not carry:
     the user's task statement, its hard constraints and the last failure. When
     `tainted` is True (untrusted content was read before the compaction) it also
     carries the UNTRUSTED marker first, so the attribution is not laundered.

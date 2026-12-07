@@ -84,7 +84,7 @@ def load_session(sid):
         return None
     doc = read_json(os.path.join(SESSIONS_DIR, sid + ".json"), None)
     if isinstance(doc, dict):
-        # v1045: stamp the SNAPSHOT (never written to disk) so `save_session` can
+        # 86a5c67b3845: stamp the SNAPSHOT (never written to disk) so `save_session` can
         # tell a copy read BEFORE a deliberate clear from one read after it — the
         # running turn holds the transcript in memory and saves it later.
         doc["_loaded_at"] = time.time()
@@ -101,14 +101,14 @@ def load_session(sid):
 DELETED_SESSIONS = set()
 deleted_lock = threading.Lock()
 _TOMBSTONE_FILE = os.path.join(SESSIONS_DIR, ".deleted")
-# v1045: `clear_session` ran while a turn was still holding its own transcript
+# 86a5c67b3845: `clear_session` ran while a turn was still holding its own transcript
 # snapshot. The turn keeps the messages in memory and saves them at the end (and
 # on every tool card), so the wipe was written back over — measured 2026-11-15
 # 18:28:50: `session.cleared` fired, then the aborted turn re-saved 130 messages.
 # This records WHEN each session was cleared in this process, so a snapshot read
 # before that instant can never write its transcript again.
 _CLEARED_AT = {}
-# v947: one write lock per session id — see `_save_lock`/`save_session`.
+# 09ca5f8f0c75: one write lock per session id — see `_save_lock`/`save_session`.
 _SAVE_LOCKS = {}
 _SAVE_GUARD = threading.Lock()
 
@@ -148,7 +148,7 @@ _TRASH_KEEP_SECS = 30 * 86400
 def _trash_move(path):
     """Move a deleted artifact into data/trash/ (best-effort, keeps name + ext).
 
-    v1390: the collision fallback MUST be unique. The per-session stores
+    95321bd2a517: the collision fallback MUST be unique. The per-session stores
     (`attachments/<sid>`, `sandbox/<sid>`, `offload/<sid>`) SHARE a basename, and a
     sweep moves them in ONE pass, so two same-named moves can land in the same
     SECOND. The old `%d-%s % int(time.time())` then produced ONE name: `os.replace`
@@ -179,7 +179,7 @@ def _trash_move(path):
 def _prune_trash():
     """Cap data/trash/: keep the newest `_TRASH_KEEP`, drop the rest after 30 days.
 
-    v973: entries may be FILES or DIRECTORIES (a whole session sub-folder is moved
+    725f250ea9e0: entries may be FILES or DIRECTORIES (a whole session sub-folder is moved
     here as one entry), so the removal has to match the kind.
     """
     try:
@@ -200,7 +200,7 @@ def _prune_trash():
         pass
 
 
-# ------------------------------------------------------------ v973: offload ---
+# ------------------------------------------------------------ 725f250ea9e0: offload ---
 # `data/offload/<session>/NNN_<tool>.txt` holds every oversized tool observation
 # verbatim, so the model can read it back instead of losing the tail to a
 # truncation. Nothing ever removed one: measured 2026-11-14 — 158 session
@@ -229,7 +229,7 @@ def _offload_keep_secs():
 
 def prune_offload(session_id=None, keep_files=None, keep_days=None):
     """Bound data/offload/: newest `offload_keep_files` per session, and nothing
-    older than `offload_keep_days` (v973). Returns `{ok, removed, bytes, kept}`.
+    older than `offload_keep_days` (725f250ea9e0). Returns `{ok, removed, bytes, kept}`.
 
     `session_id` limits the walk to one session (the writer's cheap, exact call);
     with no argument it sweeps every session (the delete-time and manual call).
@@ -280,8 +280,8 @@ def prune_offload(session_id=None, keep_files=None, keep_days=None):
 
 
 #: The per-session FOLDER stores: each is keyed by a session id, each is written
-#: on demand, and before v973 NONE was swept when its session went away.
-#: v1390: the stores whose owner (a live `sessions/<sid>.json`) can go away.
+#: on demand, and before 725f250ea9e0 NONE was swept when its session went away.
+#: 95321bd2a517: the stores whose owner (a live `sessions/<sid>.json`) can go away.
 #: `offload/` was MISSED — `offload_observation` writes
 #: `offload/<sid>/`, the same shape as `sandbox`/`attachments` (measured
 #: 2026-12-01: **49 of 88 `offload/<sid>/` had no live session**). A session that
@@ -290,12 +290,12 @@ SESSION_FOLDER_STORES = ("attachments", "sandbox", "offload")
 
 
 def sweep_session_folders(days=None, dry_run=False):
-    """Move a GONE session's `attachments`/`sandbox`/`offload` folder to trash (v973).
+    """Move a GONE session's `attachments`/`sandbox`/`offload` folder to trash (725f250ea9e0).
 
-    The same rule as `taskgraph.sweep_orphans` (v812): an artifact whose owner no
+    The same rule as `taskgraph.sweep_orphans` (84e12b42c9ee): an artifact whose owner no
     longer exists is unreachable and must not pile up in the data home. Measured
     2026-11-14 — **151 of 160 `sandbox` folders and 5 of 13 `attachments` folders
-    belonged to sessions that no longer existed**. v1390 (2026-12-01): `offload/`
+    belonged to sessions that no longer existed**. 95321bd2a517 (2026-12-01): `offload/`
     was MISSED from this list — **49 of 88 `offload/<sid>/` had no live session**.
 
     The grace window is the SAME `graph_orphan_days` the graph sweep uses: one
@@ -337,7 +337,7 @@ def sweep_session_folders(days=None, dry_run=False):
     return {"ok": True, "removed": removed, "dry_run": bool(dry_run)}
 
 
-#: v1385: the per-session FILE stores keyed by a session id, whose owner can go
+#: 24c0503f2a78: the per-session FILE stores keyed by a session id, whose owner can go
 #: away. NOT the transcript (`sessions/<sid>.json` — the OWNER marker itself) and
 #: NOT the run/graph stores (`data/runs`/`data/graphs` are keyed by a RUN id too
 #: and are swept by `taskgraph.sweep_orphans`). Each entry is (directory, suffix):
@@ -347,8 +347,8 @@ SESSION_FILE_STORES = (
     (SESSIONS_DIR, ".log"),                 # the lossless history log (round 163)
     (SESSIONS_DIR, ".compactions.jsonl"),   # the compaction-audit ledger (round 165)
     (SESSIONS_DIR, ".reports.jsonl"),       # the work-report ledger (round 164)
-    (GOALS_DIR, ".json"),                   # goals/<sid>.json — the goal record (v1391)
-    (ROLES_DIR, ".md"),                     # roles/<sid>.md — the per-session ROLE.md (v1391)
+    (GOALS_DIR, ".json"),                   # goals/<sid>.json — the goal record (2d08bad6d39f)
+    (ROLES_DIR, ".md"),                     # roles/<sid>.md — the per-session ROLE.md (2d08bad6d39f)
 )
 # NOT swept, deliberately: `costs/<sid>.json` is a HISTORICAL ledger aggregated
 # across the whole directory (`tools/promoted/cost.py`), so an old session's row
@@ -358,10 +358,10 @@ SESSION_FILE_STORES = (
 
 
 def sweep_session_files(days=None, dry_run=False):
-    """Move a GONE session's derived per-session FILES to trash (v1385).
+    """Move a GONE session's derived per-session FILES to trash (24c0503f2a78).
 
-    The same unreachable-artifact rule as `sweep_session_folders` (v973) and
-    `taskgraph.sweep_orphans` (v812), applied to the per-session FILE stores that
+    The same unreachable-artifact rule as `sweep_session_folders` (725f250ea9e0) and
+    `taskgraph.sweep_orphans` (84e12b42c9ee), applied to the per-session FILE stores that
     had NO sweep — the harness swept the per-session FOLDERS and the graphs but
     left these files to accumulate. Measured 2026-12-01: **127 `threads/<sid>.json`
     had no live session** and a probe log sat beside them; each is unreachable (the
@@ -409,7 +409,7 @@ def sweep_session_files(days=None, dry_run=False):
 
 
 def purge_offload(session_id):
-    """Remove one session's offloaded observations entirely (v973).
+    """Remove one session's offloaded observations entirely (725f250ea9e0).
 
     Same rule as `checkpoints.purge_session`: deleting a session must not leave
     its offload folder behind for a later read to find.
@@ -434,7 +434,7 @@ def purge_offload(session_id):
 
 
 def _save_lock(sid):
-    """The per-session write lock (v947).
+    """The per-session write lock (09ca5f8f0c75).
 
     A turn saves its own dict at the end; a handoff/escalation saves an inject
     from a dict it read earlier. Two writers interleaving their read-merge-write
@@ -450,7 +450,7 @@ def _save_lock(sid):
 
 
 def _owns_turn(sid):
-    """True when the CALLING thread is this session's turn worker (v947).
+    """True when the CALLING thread is this session's turn worker (09ca5f8f0c75).
 
     The turn holds `core.events.turn_lock(sid)` for its whole life; every other
     writer (a job handoff, an escalation, a REST call) does not. The distinction is
@@ -462,7 +462,7 @@ def _owns_turn(sid):
 
 
 def _adopt_disk_tail(sess, field):
-    """Carry the records another writer appended that this copy never saw (v947).
+    """Carry the records another writer appended that this copy never saw (09ca5f8f0c75).
 
     Only the PROVABLE case is merged: the in-memory `field` is a prefix of the
     one on disk, i.e. this writer read an older copy and only ADDED to it, so
@@ -486,12 +486,12 @@ def _adopt_disk_tail(sess, field):
 
 
 def save_session(sess, truncate=False):
-    """Persist one session, merging records another writer appended (v947).
+    """Persist one session, merging records another writer appended (09ca5f8f0c75).
 
     `truncate=True` is for a DELIBERATE wipe (`clear_session`,
     `reset_stateless_session`): an empty list is indistinguishable from "a side
     writer that never held these records", so the tail adoption must be skipped
-    or the wipe is undone on the next save (the v534 A2 pin was red because of
+    or the wipe is undone on the next save (the 4d496cc30e26 A2 pin was red because of
     exactly that). Every other writer keeps the merge.
     """
     sid = sess.get("id")
@@ -500,14 +500,14 @@ def save_session(sess, truncate=False):
     with deleted_lock:
         if sid in DELETED_SESSIONS:
             return  # JAG-222: the session was deleted — never resurrect it
-    # v947: read-merge-write under ONE lock per session. A turn and a handoff hold
+    # 09ca5f8f0c75: read-merge-write under ONE lock per session. A turn and a handoff hold
     # different snapshots of the same session; with the two interleaved, the last
     # writer won the whole document and the other's list vanished (a coordinator's
     # deliverable disappeared from the transcript while `runs[coord].result` still
     # held it). The merge is a strict-prefix adoption: only records this copy
     # never saw are taken.
     with _save_lock(sid):
-        # v1045: a clear during the turn outranks this snapshot. The loop holds the
+        # 86a5c67b3845: a clear during the turn outranks this snapshot. The loop holds the
         # transcript in memory and saves it at the end (and on every tool card), so
         # a snapshot read BEFORE the clear must never write messages/cards/injects
         # again — that is how 130 pre-clear messages came back over a `session.cleared`.
@@ -591,10 +591,10 @@ def purge_session_artifacts(sid):
     _cmp = compaction_audit_path(sid)
     if _cmp:
         bases.append(_cmp)
-    # v1382: drop the audit-chain head memo for the ledgers just purged, so a
+    # af04ecd940d5: drop the audit-chain head memo for the ledgers just purged, so a
     # recreated ledger starts a FRESH chain (prev "") instead of chaining onto a
     # stale head and failing its own verification with a bogus `link` break.
-    # v1459: the completeness anchor beside each ledger is a per-session artifact
+    # 9369c83dc1dd: the completeness anchor beside each ledger is a per-session artifact
     # too — sweep it, and drop the count memo, so a recreated ledger is complete
     # against its OWN anchor (a stale anchor would read as a false `head-mismatch`).
     for _lp in (_rep, _cmp):
@@ -606,7 +606,7 @@ def purge_session_artifacts(sid):
                 bases.append(_anch)
     try:
         bases.append(taskgraph.path(sid))
-        # v812: a RUN keys its graph by the run id (and records the session inside),
+        # 84e12b42c9ee: a RUN keys its graph by the run id (and records the session inside),
         # so `<sid>.json` is not the only file this session owns. Without this the
         # run graphs outlived their chat: 198 of 248 graph files had no session and
         # 589 nodes lived only there.
@@ -640,7 +640,7 @@ def purge_session_artifacts(sid):
     except Exception:  # noqa: BLE001
         pass
     try:
-        purge_offload(sid)                      # v973: and its offloaded observations
+        purge_offload(sid)                      # 725f250ea9e0: and its offloaded observations
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -676,7 +676,7 @@ def purge_session_artifacts(sid):
                 continue
             if _trash_move(f):          # JAG-455: recoverable, not unlinked
                 removed.append(os.path.basename(f))
-    # v973: the two per-session FOLDERS the cascade never touched. Measured
+    # 725f250ea9e0: the two per-session FOLDERS the cascade never touched. Measured
     # 2026-11-14: `data/attachments` 67 MB and `data/sandbox` 69 MB, both keyed by
     # session id and neither removed by a delete — the same leak JAG-179 closed for
     # the per-session FILES. Moved to trash (recoverable), exact path only: no glob,
@@ -741,7 +741,7 @@ def clear_session(sid, from_turn=False):
     the id does not exist.
 
     `from_turn=True` is the session's OWN running turn asking to be cleared
-    (`sessions.reset` with the caller as target, v1046): that turn is blocked
+    (`sessions.reset` with the caller as target, d0362808ddb2): that turn is blocked
     waiting for this very call, and a batch item runs on a pool worker, so a
     blocking `_turn_lock` acquire deadlocks it (measured 2026-11-15 18:38: the
     turn never got its `tool.result`). The tombstone armed below plus the
@@ -764,7 +764,7 @@ def _clear_now(sid):
     sess["messages"] = []
     sess["tool_cards"] = []
     sess["injects"] = []
-    # v1045: arm the tombstone BEFORE writing, so every snapshot this process
+    # 86a5c67b3845: arm the tombstone BEFORE writing, so every snapshot this process
     # already handed out (the running turn's copy) is stale from here on.
     _CLEARED_AT[sid] = time.time()
     save_session(sess, truncate=True)
@@ -776,7 +776,7 @@ def _clear_now(sid):
     # 2026-11-20: a clear is a NEW cognition, so the in-chat subagent work dies
     # with the transcript it belonged to — the same rule DELETE applies. Without
     # this the model kept reading an SJ ledger from before the reset and the next
-    # batch minted SJ2 above stale results (v1233 D).
+    # batch minted SJ2 above stale results (bbb60525ec48 D).
     try:
         from longrun.agent import session_jobs as _sj_mod
         _sj_mod.delete(sid)
@@ -851,7 +851,7 @@ def _ctx_backfill_shutdown():
     """Stop and JOIN the worker before the interpreter finalises (2026-11-18).
 
     A daemon thread still alive at finalisation takes the process down with
-    SIGSEGV (measured: v230/v321/v323/v325/v455/v595/v954, 7 of the 843 tests of
+    SIGSEGV (measured: b542b6dd429c/66fe636d3976/444bb7a6adec/7d8fbb21d497/7a8c59b492a1/6cd274236971/dd480e9b20bb, 7 of the 843 tests of
     the 15:13 full run, each passing alone). This is the same failure class the
     providers warm-up fixed for its own threads; the join runs BEFORE the .so
     files are unloaded, and `daemon=True` keeps a hung worker from blocking exit.
@@ -1361,7 +1361,7 @@ def set_plan_mode(sid, on):
 def propose_plan(sid, steps, doc=None, lock=False, origin=None, intent=None):
     """Record the agent's proposed plan for a session (status `proposed`).
 
-    v1051: `doc` optionally carries the plan/spec document metadata
+    a81b48468504: `doc` optionally carries the plan/spec document metadata
     (`{kind, title, path, documents, ...}`) on the SAME `plan` object — one state
     machine, one writer. `lock=True` sets `plan_mode` in the SAME write, so a
     document and its gate can never land separately. Empty step lists raise (a
@@ -1458,7 +1458,7 @@ def reject_plan(sid):
     authorised is still the operator's decision; once it IS authorised the
     document is in force and there is nothing left to reject.
 
-    The lock is untouched here (the caller — `docs.reject` — unlocks); v597 A10
+    The lock is untouched here (the caller — `docs.reject` — unlocks); 7267cbdf6921 A10
     pins that. Returns True on success.
     """
     s = load_session(sid)
@@ -1782,7 +1782,7 @@ def bounded_json(row, limit=8000):
 _AUDIT_LOCKS: dict[str, object] = {}
 _AUDIT_LOCKS_GUARD = threading.Lock()
 _AUDIT_HEAD: dict[str, str] = {}
-# v1459 (arXiv:2611.40782, "No Decision Without a Record"): tamper-evidence is not
+# 9369c83dc1dd (arXiv:2611.40782, "No Decision Without a Record"): tamper-evidence is not
 # COMPLETENESS — a linear chain that lost its NEWEST rows still verifies (nothing
 # follows them). The chained-row COUNT is mirrored beside each ledger as a HEAD
 # anchor (`<path>.head.json`), so `verify_chain` can name a lost tail. The memo
@@ -1813,7 +1813,7 @@ def _chain_tail(path):
     ever moves forward, and `_append_chained` keeps the memo current. The COUNT is
     the completeness signal: a linear chain cannot see a deletion of its NEWEST
     rows, so the count is mirrored into the HEAD anchor and re-checked by
-    `verify_chain` (v1459).
+    `verify_chain` (9369c83dc1dd).
     """
     if path in _AUDIT_HEAD:
         return _AUDIT_HEAD[path], _AUDIT_COUNT.get(path, 0)
@@ -1866,7 +1866,7 @@ def _append_chained(path, row):
         _AUDIT_HEAD[path] = h
         count += 1
         _AUDIT_COUNT[path] = count
-        # v1459: commit the completeness anchor AFTER the row. A failure here only
+        # 9369c83dc1dd: commit the completeness anchor AFTER the row. A failure here only
         # leaves the anchor STALE (an older count), which `verify_chain` treats as
         # not-a-loss — the fail-safe direction — and must never break an append.
         try:
@@ -1894,7 +1894,7 @@ def verify_chain(path):
     `chained == 0`. A legacy row appearing AFTER a chained one is a splice
     (`reason: "order"`).
 
-    v1459 (arXiv:2611.40782): a linear chain CANNOT see a deletion of its newest
+    9369c83dc1dd (arXiv:2611.40782): a linear chain CANNOT see a deletion of its newest
     rows — nothing follows them, so it still verifies. When the HEAD anchor beside
     the ledger records MORE chained rows than the file holds, that is a lost tail
     (`reason: "truncated"`, `ok` False). `complete` is True (no tail loss), False
@@ -1980,7 +1980,7 @@ def audit_ledgers(sid):
         out[key] = v
         if not v.get("ok"):
             out["ok"] = False
-    # v1459: aggregate completeness — True when no ledger reports a lost tail,
+    # 9369c83dc1dd: aggregate completeness — True when no ledger reports a lost tail,
     # False when one does, None when neither carries an anchor (unknown).
     _comps = [(out.get(k) or {}).get("complete") for k in ("compactions", "reports")]
     out["complete"] = (False if any(c is False for c in _comps)
@@ -2191,7 +2191,7 @@ def persist_inject(sess, kind, text, node=None, after=None):
     try:
         if isinstance(node, dict):
             node = node.get("id")
-        # v947: the `after` boundary must count the messages that are really on
+        # 09ca5f8f0c75: the `after` boundary must count the messages that are really on
         # disk NOW. This dict may predate a turn that saved in between (a handoff
         # is written from another thread), so adopt the unseen tail first.
         if after is None:
@@ -2407,7 +2407,7 @@ def turn_reply(messages, longest=False):
         if declared:
             return declared
         # no prose and no declared summary: show SOMETHING rather than nothing
-        # (v303 pins this for a bare `{"action":"finish"}`) — but native tool-call
+        # (b613de8fd5ff pins this for a bare `{"action":"finish"}`) — but native tool-call
         # markup is never that something: the loop already executed it, so the
         # turn has no answer and "" says so. The redacted-markup placeholder is the
         # same thing in disguise (2026-12-01), so it is dropped here too.

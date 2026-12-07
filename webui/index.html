@@ -114,7 +114,7 @@
   <!-- JAG-424: the sandbox pill moved OUT of the ☰ menu onto the banner line. -->
   <span class="pill sbox" id="sbxPill" title="sandbox backend"><span class="sdot" id="sbxDot"></span><span
       id="sbxTxt">…</span></span>
-  <!-- v1023: the approval MODE in force, next to the sandbox pill — the two things
+  <!-- 5b08529d917d: the approval MODE in force, next to the sandbox pill — the two things
        that decide whether a tool call can touch the world. One control per fact.
        v1023b (2026-11-21, operator): "approvals shall open the settings → Tools &
        approvals menu, focused on the specific approval part, scrolled to". The chip
@@ -152,7 +152,7 @@
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"
          stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
   </button>
-  <!-- v624: long-lived tab / installed PWA vs a redeployed server: the
+  <!-- 09c53a1285a2: long-lived tab / installed PWA vs a redeployed server: the
        /api/build fingerprint moves — show an in-place reload chip instead of
        looking stale (same watcher as the Control deck). -->
   <button class="ghost" id="buildChip" title="the server app changed — reload to run the new build" hidden>⇪ update</button>
@@ -236,9 +236,9 @@
     <span class="u-f1"></span>
     <button class="ghost" id="mktManage" data-call="mktManage"
             title="installed items: version, source, digest, update">Manage</button>
-    <!-- v1025: pull an external marketplace in. Read-only against the registry; a
+    <!-- f3e08cc8fb24: pull an external marketplace in. Read-only against the registry; a
          skill's digest is pinned at sync time, so the install still verifies bytes.
-         v1030: this select is the SYNC target — the catalogue filter is #mktSources. -->
+         0a6e07882d74: this select is the SYNC target — the catalogue filter is #mktSources. -->
     <span class="art-n" id="mktSyncLbl">sync from</span>
     <select id="mktSource" class="art-sel" aria-label="external marketplace to sync"
             title="the external marketplace a sync reads">
@@ -292,7 +292,7 @@
           <span class="rb-done" title="finished while you were elsewhere"><span class="rb-pip" aria-hidden="true"></span> <b id="runsBarDone">0</b></span>
           <span class="rb-caret" aria-hidden="true">▾</span>
         </button>
-        <!-- v752: the funnel is the ONE filter+sort control of the rail. It opens
+        <!-- f853eef9ef04: the funnel is the ONE filter+sort control of the rail. It opens
              the shared panel (webui/assets/filtersort.js, the same control as the
              Control AGENTS table): team scope, sort key + direction, hide-empty and
              running-only. The native #hide-empty checkbox stays the effective value
@@ -331,7 +331,7 @@
       <button type="button" class="ch-copy" id="chatSearchToggle"
               title="search words in this chat" aria-label="search this chat"
               aria-expanded="false"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m19.5 19.5-3.6-3.6"/></svg></button>
-      <!-- v633: icon-only (W3C WAI names-and-descriptions: an icon button carries
+      <!-- 2e1155cf286a: icon-only (W3C WAI names-and-descriptions: an icon button carries
            its name in aria-label, the tooltip is the visible copy of the same name). -->
       <button type="button" class="ch-copy" id="chatHeadCopy"
               title="copy the session name" aria-label="copy name">⧉</button>
@@ -378,7 +378,7 @@
         <button class="ghost gb-act" id="goalMore" data-call="goalMenuToggle"
                 title="goal actions: verify · pause · edit · delete" aria-label="goal actions">⋯</button>
       </div>
-      <!-- v1051: the durable plan/spec bar — same anatomy as the goal bar. It is
+      <!-- a81b48468504: the durable plan/spec bar — same anatomy as the goal bar. It is
            read from GET /api/docs, so it survives a reload and a session switch. -->
       <div id="docBar" class="card" hidden>
         <span class="gb-ico" id="docIcon" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.1 5.55a2 2 0 0 0 1.8 0l3.6-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.55 2.27a2 2 0 0 1-1.8 0l-4.2-2.1a2 2 0 0 0-1.8 0l-3.66 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9l4.56-2.27a2 2 0 0 1 1.79 0z"/><path d="M15 5.76v15"/><path d="M9 3.24v15"/></svg></span>
@@ -550,7 +550,7 @@
     <!-- 2026-11-14 (operator: "terminal and feed group just above then the other"):
          the Inspector jumps come straight after the session objects, then the runtime
          panels, then the chat group.
-         v885/v890: each icon points at ONE Inspector section and TOGGLES it —
+         a7231e0c1e17/64dc10710223: each icon points at ONE Inspector section and TOGGLES it —
          collapse if open, expand (and centre) if collapsed. Two groups: the PANEL
          jumps, and the RUNTIME panels (terminal, feed) on their own, because they are
          not what the right column is about. Both lists are built from the REAL
@@ -564,7 +564,7 @@
          is what you touch while writing a message; the Inspector jumps and the runtime
          panels moved above it. The PLAN toggle is its neighbour of the ✨
          (see _buildInspJump): collapsing the plan is a frequent act. -->
-    <!-- v890 (operator: "the one impacting the chat session shall be put together as
+    <!-- 64dc10710223 (operator: "the one impacting the chat session shall be put together as
          collapse the todos … the one relevant to RH panel together"). Group 2 is the
          CHAT's own controls; the ✨ (optimize the draft) now rides here instead of the
          foot, because it acts on the text you are about to send. -->
@@ -586,7 +586,7 @@
          2026-11-07 (operator): "i tre puntini devono stare in basso nella sidebar". The ⋯
          and its menu moved here FROM the composer — the row's width belongs to the
          message box — and it stays the rail's LAST control: it holds reset/new, which
-         must stay out of the way of a click. v890: the ✨ left the foot for the chat
+         must stay out of the way of a click. 64dc10710223: the ✨ left the foot for the chat
          group, where the draft it rewrites lives. The settings gear left the foot for
          the topbar ("il gear di settings mettilo in ALTO nella GUI"). -->
     <div class="tb-foot">
@@ -617,7 +617,7 @@
       <section data-insp="approvals">
         <button class="insp-hd" data-call="toggleInsp" data-args='["approvals"]'>Approvals<span id="apprCount" class="ihd-s"></span></button>
         <div class="insp-body" hidden>
-        <!-- v633: the header already says `none` when the queue is empty, so the
+        <!-- 2e1155cf286a: the header already says `none` when the queue is empty, so the
              body does not repeat the empty-queue sentence inside its own card. -->
         <div id="approvals"></div>
         <div class="acts">
@@ -635,7 +635,7 @@
             <span id="costTotal" class="costtot">–</span>
             <span id="costSub" class="remaining"></span>
           </div>
-          <!-- v633: the counter row only exists once the ledger has calls — a row of
+          <!-- 2e1155cf286a: the counter row only exists once the ledger has calls — a row of
                zeroes under a $0 total is noise, not information. -->
           <div class="ctxrow" id="costMetrics" hidden>
             <span id="costCalls">–</span><span id="costIn">–</span>
@@ -673,7 +673,7 @@
                     title="open the shared automatic and manual compaction policy">settings</button>
           </div>
         </div>
-        <!-- v634: the ring + the 10 category bars are REFERENCE, not the answer —
+        <!-- b34eb2491b9b: the ring + the 10 category bars are REFERENCE, not the answer —
              collapsed by default (DeerFlow keeps the same split: the pill shows the
              number, the detail opens on demand). -->
         <details class="brk">
@@ -681,7 +681,7 @@
           <div id="ctxCats"></div>
         </details>
         <!-- JAG-536 W5: POST /api/context/preview — the assembler's own dry run
-             (compaction outcome, token totals, memories). v632: collapsed row. -->
+             (compaction outcome, token totals, memories). cd8641b6a140: collapsed row. -->
         <details class="dryrun u-mt6">
           <summary>dry-run next turn</summary>
           <div class="u-df u-g6 u-aic u-mt6">
@@ -695,11 +695,11 @@
       <section data-insp="plan" class="insp-open">
         <button class="insp-hd" data-call="toggleInsp" data-args='["plan"]'>Plan<span class="ihd-s" id="sPlan"></span></button>
         <div class="insp-body">
-        <!-- v634: the Plan body is data + two input rows, not a title, a button wall
+        <!-- b34eb2491b9b: the Plan body is data + two input rows, not a title, a button wall
              and an empty-state sentence (DeerFlow's To-dos header is the reference:
              the count lives in the header, the body is the list). -->
         <div class="card">
-          <!-- v636: ONE field for both verbs — ▶ runs the text as the session goal,
+          <!-- fde2a0233cae: ONE field for both verbs — ▶ runs the text as the session goal,
                + adds it as a graph node, ↻ replans. Two stacked inputs with their own
                buttons were eating a third of the panel.
                2026-11-08 (operator: "remove frames from the buttons, place below the text
@@ -736,7 +736,7 @@
         </div>
       </section>
       <div class="sw-cat" data-cat="hooks" hidden>
-        <!-- v641: the four-line paragraph repeated what the loaded-hooks card already
+        <!-- 6142e7117962: the four-line paragraph repeated what the loaded-hooks card already
              says; the rule survives in the title tooltip. -->
         <h2 title="Deterministic commands run before/after tool calls: a PreToolUse hook exiting 2 BLOCKS the call, any other non-zero exit is advisory unless 'block on failure' is set.">Hooks</h2>
         <!-- JAG-512: the panel was ONLY a form — it never said what is loaded right
@@ -770,7 +770,7 @@
       <div class="sw-cat" data-cat="harness" hidden>
         <h2>Harness · agent behaviour</h2>
         <div class="card hcard" style="--hc:#22d3ee">
-          <!-- v643: one card format everywhere — title + subtitle + save on ONE row,
+          <!-- 3327d69a9405: one card format everywhere — title + subtitle + save on ONE row,
                the explanation in the title tooltip (it repeated what every field's
                own tooltip says). -->
           <div class="hcard-hd" title="How many times the agent may continue on its own before stopping: it keeps long jobs alive without getting stuck forever."><span class="dot"></span><b>Runtime</b><span class="hc-sub">continuation rounds</span>
@@ -894,7 +894,7 @@
         <div class="card" id="sandboxPanel"><div class="remaining">loading…</div></div>
       </div>
       <div class="sw-cat" data-cat="improvement" hidden>
-        <!-- v641: the panel was seven stacked caps headings with a paragraph under
+        <!-- 6142e7117962: the panel was seven stacked caps headings with a paragraph under
              each — the operator: "improvement fa ridere, non si capisce nulla".
              One summary line, then one disclosure per subject. Every id survived. -->
         <h2>Self-improvement <span id="impCount" class="remaining"></span></h2>
@@ -940,7 +940,7 @@
           <summary class="set-t u-ptr">Pending proposals <span id="impPropCount" class="remaining"></span></summary>
           <div id="impProps"></div>
         </details>
-        <!-- v651: decided history is its OWN card, not a child of the pending card.
+        <!-- 11470fa4b9b7: decided history is its OWN card, not a child of the pending card.
              Nested, it was only reachable by expanding "Pending proposals" — the
              history and its clear exit were both invisible while collapsed. -->
         <details class="card" id="impDraftsBox">
@@ -1010,7 +1010,7 @@
       <div class="sw-cat" data-cat="info" hidden>
         <h2>Info</h2>
         <div class="card" id="selfPanel"><div class="remaining">loading…</div></div>
-        <!-- v1023: the bug-report template ships in the repo; this opens it. -->
+        <!-- 5b08529d917d: the bug-report template ships in the repo; this opens it. -->
         <h2>Report an issue</h2>
         <div class="card">
           <div class="remaining">The template ships with the repository — fill it in and attach
@@ -1018,7 +1018,7 @@
           <button class="ghost u-mt8" data-call="openIssueTemplate"
                   title="open .github/ISSUE_TEMPLATE/bug_report.md in the editor">open bug_report.md</button>
         </div>
-        <!-- v641: the two-line parenthetical is the tooltip; the heading is a label. -->
+        <!-- 6142e7117962: the two-line parenthetical is the tooltip; the heading is a label. -->
         <h2 title="The folder that holds data/ and matrix/, outside this checkout — it can live anywhere you want">Data home</h2>
         <div class="card" id="homeCard">
           <div class="remaining" id="homeSummary">loading…</div>
@@ -1089,7 +1089,7 @@
             <button class="ghost" data-call="openMcpJson" title="paste a server's mcpServers snippet and press confirm">⧉ paste JSON</button>
             <button class="ghost" data-call="reloadMcp" title="reload all MCP servers from the file">↻ reload</button>
           </div>
-          <!-- v641: the operator asked how many MCP files there are and what each one
+          <!-- 6142e7117962: the operator asked how many MCP files there are and what each one
                is for ("che vuol dire mcp env files … quanti cazzo di file ci sono").
                Read order, stated once here instead of a path on every card. -->
           <div class="remaining u-mt6">
@@ -1193,7 +1193,7 @@
       <section data-insp="files">
         <button class="insp-hd" data-call="toggleInsp" data-args='["files"]'>Workspace<span class="ihd-s" id="sWorkspace"></span></button>
         <div class="insp-body" hidden>
-        <!-- v633: the section header already reads "Workspace" and its summary carries
+        <!-- 2e1155cf286a: the section header already reads "Workspace" and its summary carries
              the folder, so the body starts with the path field, not a second title. -->
         <div class="card" id="wsCard">
           <div class="u-df u-g6 u-aic">
@@ -1214,7 +1214,7 @@
                     aria-label="open the editor" title="open/close the editor dock — the workspace tree, its keyboard search and the tabs live there">editor</button>
           </div>
         </div>
-        <!-- v640: no caps title. The state is the first item of the action row, so the
+        <!-- 67f6ac7fc0bd: no caps title. The state is the first item of the action row, so the
              card reads `NO CHANGES · refresh approve all reject all` on one line. -->
         <div class="card">
           <div id="editsList"><div class="remaining">open a session, then ↻</div></div>
@@ -1244,7 +1244,7 @@
       <section data-insp="codebase">
         <button class="insp-hd" data-call="toggleInsp" data-args='["codebase"]'>Codebase<span class="ihd-s" id="sCodebase"></span></button>
         <div class="insp-body" hidden>
-        <!-- v640: the search field is the FIRST thing in the section (operator: "il
+        <!-- 67f6ac7fc0bd: the search field is the FIRST thing in the section (operator: "il
              search deve stare sopra"); the status card below is the reference. -->
         <div class="card">
           <div class="u-df u-g6">
@@ -1253,7 +1253,7 @@
           </div>
           <div id="cbResults" class="u-mt6"></div>
         </div>
-        <!-- v638: the section header already carries `48 files · 119 chunks`; the caps
+        <!-- 872d11cde77f: the section header already carries `48 files · 119 chunks`; the caps
              title and the three stat boxes below it said the same thing three times. -->
         <div class="card cb-card">
           <div class="remaining" id="cbMeta" role="status" aria-live="polite">…</div>
@@ -1336,7 +1336,7 @@
           <div class="set-t" title="contradictions, stale paths, duplicates and over-budget scopes — read-only advice, nothing is edited">Rules doctor</div>
           <div id="rulesDoctor" class="remaining"></div>
         </div>
-        <!-- v641: the memory manager moved to Settings ▸ Improvements, next to the
+        <!-- 6142e7117962: the memory manager moved to Settings ▸ Improvements, next to the
              distilled lessons it edits — it lived here under "Rules", which is why
              the panel looked like the improvement results. -->
       </div>
@@ -1439,7 +1439,7 @@
             <div class="u-df u-g6 u-mt8">
               <button class="ghost" data-call="emCosts">refresh</button>
               <button class="ghost" data-call="emExportCsv">export CSV</button>
-              <!-- v652: the log was readable and exportable but never resettable. -->
+              <!-- 76f64a41f747: the log was readable and exportable but never resettable. -->
               <button class="ghost" data-call="emCostsClear"
                       title="delete every embedding cost row (rows older than 30 days are pruned automatically anyway)">clear log</button>
             </div>
@@ -1503,7 +1503,7 @@
         </div>
       </div>
       <div class="sw-cat" data-cat="subagents" hidden>
-        <!-- v646: the panel opened with a prose card, then a "one source of truth"
+        <!-- 8d4da57cf3d5: the panel opened with a prose card, then a "one source of truth"
              paragraph and a "depth writes config/…" footnote — three explanations
              of things a hover answers. They are tooltips on their own headings
              now (operator: "troppo scritte … servono già appare col mouse over"). -->
@@ -1546,7 +1546,7 @@
            never mirrored; the swarm button is the only control that spends model
            calls, so it says so. -->
       <div class="sw-cat" data-cat="orchestrate" hidden>
-        <!-- v641/v642: three prose cards explained what the tab is; the operator
+        <!-- 6142e7117962/92f9d2fcb3fc: three prose cards explained what the tab is; the operator
              still could not tell what a blackboard entry IS or whether entries can
              be deleted. Now: every row has its own `delete`, the fields carry their
              own visible labels (topic, tags), no explanatory text overlay. -->
@@ -1588,7 +1588,7 @@
         <h2 title="Global knowledge base: notebooks of sources (URLs, files, pasted text). Separate from the per-workspace codebase panel in the right rail.">Knowledge · global <span id="indexStat" class="remaining"></span></h2>
         <div class="card">
           <div class="u-df u-g10 u-aifs u-fww">
-            <!-- v653: real numbers only, one per line with its unit. The sentence
+            <!-- d7acd3275bf7: real numbers only, one per line with its unit. The sentence
                  that used to live here is the section tooltip now. -->
             <div class="kb-meta" id="indexMeta" style="flex:1;min-width:180px;text-align:left;font-size:11px">—</div>
             <!-- JAG-403h: status/clear sit to the RIGHT of the counts (they wrapped under
@@ -1624,7 +1624,7 @@
           <div class="u-df u-g6">
             <input aria-label="deep-search topic" id="kbDiscoverQ" class="inp u-f1 u-p610 u-fs12" placeholder="deep-search topic…" data-key="Enter" data-key-fn="kbResearchGo">
             <button class="ghost" id="kbResearchBtn" data-call="kbResearchGo">🔎 discover</button>
-            <!-- v656: the mode switch rides the topic row — a checkbox alone on its
+            <!-- 94d1bdc3d0b0: the mode switch rides the topic row — a checkbox alone on its
                  own line wasted a full line of vertical space. -->
             <label class="remaining u-df u-g6 u-aic u-ptr"
                    title="search + fetch + summarise + import, using the deep-search model — one round per depth level">
@@ -1674,7 +1674,7 @@
         </div><!-- /data-insp=knowledge -->
       </div>
       <div class="sw-cat" data-cat="compaction" hidden>
-        <!-- v639: the "Global policy — not session-specific" sentence left the body;
+        <!-- 4b50df3777fb: the "Global policy — not session-specific" sentence left the body;
              the panel title + the shared file chips already say it. -->
         <h2 title="global policy — not session-specific; click a config filename to open it">Compaction · shared policy</h2>
         <div class="setFormsHost"></div>
@@ -1737,7 +1737,7 @@
   <div class="dirbar">
     <button class="brbtn" id="dirUp" data-call="dirUp" title="parent folder" aria-label="parent folder">↑</button>
     <div id="dirPath" class="dirpath" title=""></div>
-    <!-- v1481: ONE create affordance per browser. ＋ reveals a single naming field;
+    <!-- 2decf525fbe8: ONE create affordance per browser. ＋ reveals a single naming field;
          Enter creates and Esc cancels, so there is no second "create" button. -->
     <button class="brbtn" id="dirNewToggle" data-call="dirNewToggle" title="new folder" aria-label="new folder">＋</button>
   </div>
@@ -1781,7 +1781,7 @@
   <div class="pick-hd">
     <b id="pickTitle">pick</b>
     <span id="pickHint" class="remaining"></span>
-    <!-- v1481: the workspace FILE picker carries the same single create affordance
+    <!-- 2decf525fbe8: the workspace FILE picker carries the same single create affordance
          as the folder picker; it stays hidden for every other picker. -->
     <button class="brbtn" id="pickNewDir" data-call="pickNewDirToggle" title="new folder" aria-label="new folder" hidden>＋</button>
     <button class="ghost" data-call="closePick" aria-label="close">✕</button>
@@ -1842,7 +1842,7 @@
   <img id="imgEl" alt="preview">
   <div class="cap" id="imgCap"></div>
 </div>
-<!-- v1002: the dedicated preview window. A file opens HERE (never the editor
+<!-- 7d9d1e9cb947: the dedicated preview window. A file opens HERE (never the editor
      dock, never a second browser tab): the bar names it, the second row is its
      absolute path, ⋯ carries what the file can do, ✕/Esc/the backdrop close it. -->
 <div id="pvBackdrop" hidden data-call="closePreview"></div>

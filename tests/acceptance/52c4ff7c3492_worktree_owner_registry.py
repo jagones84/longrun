@@ -59,8 +59,8 @@ def sh(*argv, cwd):
 def mk_repo(path):
     os.makedirs(path, exist_ok=True)
     sh("init", "-q", "-b", "main", cwd=path)
-    sh("config", "user.email", "v1713@example.com", cwd=path)
-    sh("config", "user.name", "v1713", cwd=path)
+    sh("config", "user.email", "30050f9555b8@example.com", cwd=path)
+    sh("config", "user.name", "30050f9555b8", cwd=path)
     sh("config", "commit.gpgsign", "false", cwd=path)
     with open(os.path.join(path, "f.txt"), "w", encoding="utf-8") as f:
         f.write("a\n")

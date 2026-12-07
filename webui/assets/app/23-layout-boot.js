@@ -113,7 +113,7 @@ function _setTabs(which) {
     if (on) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current");
   });
 }
-/* v642: while the Control deck is up, #app is `inert` — and inert is INHERITED, so
+/* 92f9d2fcb3fc: while the Control deck is up, #app is `inert` — and inert is INHERITED, so
    a floating editor window (a fixed box that draws above the deck) was visible but
    could not be dragged or closed (operator: "l'editor è staccato alla sua finestra
    non la riesco più a spostare o chiudere"). A DETACHED window is not part of the
@@ -432,7 +432,7 @@ function showControl() {
   // JAG-424g: while Control is up, the Sessions page must not receive mouse OR keyboard —
   // `inert` removes it from hit-testing, focus and the a11y tree in one shot.
   const app = document.getElementById("app"); if (app) app.setAttribute("inert", "");
-  _dockControlSettle();   // v642: a floating editor window stays usable over the deck
+  _dockControlSettle();   // 92f9d2fcb3fc: a floating editor window stays usable over the deck
   try { history.replaceState(null, "", location.pathname + location.search + "#control"); } catch (_) {}
 }
 /* MyArtifacts: the third top-level page. Same contract as the Control deck —
@@ -494,7 +494,7 @@ function showSessions(keepPanel) {
   const mv = document.getElementById("marketView"); if (mv) mv.setAttribute("aria-hidden", "true");
   const av = document.getElementById("artifactsView"); if (av) av.setAttribute("aria-hidden", "true");
   const app = document.getElementById("app"); if (app) app.removeAttribute("inert");
-  _dockControlSettle();   // v642: put the editor back in the row, where it was
+  _dockControlSettle();   // 92f9d2fcb3fc: put the editor back in the row, where it was
   _setTabs("sessions");
   try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
 }
@@ -537,7 +537,7 @@ window.addEventListener("message", (e) => {
   const switched = !!(sid && sid !== sessionId);
   if (switched) {
     try { selectSession({ id: sid }); } catch (_) {}
-    // v629: the Jobs → session button (and a job double-click) must ALSO center
+    // 1ff7d486083f: the Jobs → session button (and a job double-click) must ALSO center
     // the LH sessions rail on that session — the SAME procedure as the 🎯
     // button (revealActiveSession → loadSessions → _centerActiveRow). No
     // second implementation: this IS the chat-sidebar procedure.
@@ -887,7 +887,7 @@ function revealActiveSession() {
   }
   _setForceExpandActive(true);                              // (b) expand its group(s) + re-render
   const sec = $("session-search"); if (sec && sec.value) sec.value = "";   // don't hide it behind a filter
-  // v631: a cleared filter must not leave an empty search row open over the list.
+  // 296680ba48ca: a cleared filter must not leave an empty search row open over the list.
   if (sec && sec.value === "") {
     const row = $("railSearchRow"); if (row) row.hidden = true;
     const btn = $("railSearch"); if (btn) btn.setAttribute("aria-expanded", "false");
@@ -1006,7 +1006,7 @@ $("chatSearchInput").addEventListener("keydown", e => {
   else if (e.key === "Enter") { e.preventDefault(); _chatSearchMove(e.shiftKey ? -1 : 1); }
 });
 $("chatReloadBtn").onclick = () => reloadChat();
-/* v879: one toggle per rail head — the click reads the DOM for the direction, the
+/* d2e58ffba442: one toggle per rail head — the click reads the DOM for the direction, the
    glyph carries the state, the name says what the click WILL do. */
 function _railGroupsOpen() {
   const open = _openGroups() || [];
@@ -1128,7 +1128,7 @@ addEventListener("keydown", e => {
   // 2026-11-28: Esc collapses the expanded Source Control panel to the inspector.
   if (e.key === "Escape" && $("gitView") && !$("gitView").hidden) { gitExpand(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); openPalette(); }
-  // v1023: Ctrl/⌘+, opens Settings — the shortcut every IDE uses for it.
+  // 5b08529d917d: Ctrl/⌘+, opens Settings — the shortcut every IDE uses for it.
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); toggleSettings(); }
   // JAG-416: Alt+X toggles voice input (start / stop).
   if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "x" || e.key === "X")) { e.preventDefault(); micToggle(); }
@@ -1161,7 +1161,7 @@ function _renderCmdChips() {
   const names = {};
   try { (_skillsCache || []).forEach(s => { if (s && s.name) names[String(s.name).toLowerCase()] = s.name; }); } catch (e) {}
   const seen = {}, chips = [];
-  /* v880: a REAL skill is a button (it opens the skill in the editor); a UI
+  /* 1b0d30ec3a09: a REAL skill is a button (it opens the skill in the editor); a UI
      command / unknown token stays a plain pill — it has no file to show. */
   const push = (icon, label, tip, accent, skill) => {
     const tag = skill ? 'button' : 'span';
@@ -1200,7 +1200,7 @@ function _renderCmdChips() {
   box.innerHTML = chips.join("");
    box.style.display = chips.length ? "flex" : "none";
    box.hidden = !chips.length;
-   // v880: one delegated door — the pills are rebuilt on every keystroke.
+   // 1b0d30ec3a09: one delegated door — the pills are rebuilt on every keystroke.
    if (!box._skillDoor) {
      box._skillDoor = true;
      box.addEventListener("click", e => {
@@ -1222,7 +1222,7 @@ $("log").addEventListener("scroll", () => {
   _setStick(_nearBottom()); updateJump();
   if (_historyReplaySession !== sessionId) _saveChatScrollState(sessionId, log.scrollTop);
 });
-/* v880 (operator): "the arrow does not appear always, only if moving the wheel".
+/* 1b0d30ec3a09 (operator): "the arrow does not appear always, only if moving the wheel".
    Its visibility IS a state — "this chat is not at the bottom" — so it is
    recomputed on a resize and on any change of the log's box, not only when a
    scroll event happens to fire. */
@@ -1324,7 +1324,7 @@ $("inp").addEventListener("paste", e => {
   });
   attachFiles(named);
 });
-/* v631: the rail toolbar — the magnifier opens the search row ON DEMAND (Esc
+/* 296680ba48ca: the rail toolbar — the magnifier opens the search row ON DEMAND (Esc
    closes it and clears the filter), and the session name is asked in the
    new-session DIALOG (＋ → newSession), so no permanent input row sits in the
    rail. Both controls keep their old ids and behaviour. */
@@ -1343,7 +1343,7 @@ $("inp").addEventListener("paste", e => {
     setOpen(false);
   });
 })();
-/* v752: the rail's funnel is the ONE filter+sort control — the same shared panel
+/* f853eef9ef04: the rail's funnel is the ONE filter+sort control — the same shared panel
    the Control AGENTS table mounts (webui/assets/filtersort.js): team scope, sort
    key + direction, hide-empty, running-only. `#hide-empty` stays the effective
    value of its filter, mirrored from the panel state, so every existing filter

@@ -22,7 +22,7 @@ import json
 import os
 import time
 
-from longrun.util.fswrite import write_text  # v1438: atomic restore
+from longrun.util.fswrite import write_text  # b973c5e3d4ca: atomic restore
 
 DEFAULTS = {
     "enabled": False,
@@ -32,7 +32,7 @@ DEFAULTS = {
     "timeout_secs": 120,
     "paths": [],
     # F1: verify ONCE at closeout (not per edit) when the step changed the
-    # environment. THREE states (v861):
+    # environment. THREE states (120fe6d79578):
     #   false  — off.
     #   true   — STRICT: on with no resolvable command REFUSES the close.
     #   "auto" — DEFAULT: run it when a command resolves; when none does, the step
@@ -100,7 +100,7 @@ def restore(path, snap):
         return False
     try:
         if snap.get("exists"):
-            # v1438: restore ATOMICALLY — a partial restore would corrupt the very
+            # b973c5e3d4ca: restore ATOMICALLY — a partial restore would corrupt the very
             # file this pre-image is meant to bring back.
             write_text(path, snap.get("content") or "")
         elif os.path.exists(path):
@@ -271,7 +271,7 @@ def closeout_gate(node, workspace=None, run_id=None, c=None, check=None):
     the configured command runs here: green adds an OBSERVED evidence entry, red
     keeps the step open. Returns `(ok, report, observed)`.
 
-    Three states of `verifier.closeout` (v861):
+    Three states of `verifier.closeout` (120fe6d79578):
       * `false` — off, today's behaviour.
       * `true`  — STRICT, fail-closed: on with no `command` REFUSES the close
                   instead of pretending it observed anything.

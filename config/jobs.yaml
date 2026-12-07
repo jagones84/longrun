@@ -11,7 +11,7 @@
 
 jobs:
   # How many ORG levels ONE job may cover:
-  #   1 = the assignee plus its direct reports (the pre-v629 behaviour)
+  #   1 = the assignee plus its direct reports (the pre-1ff7d486083f behaviour)
   #   2-6 = the whole branch, with nested subjob ids
   # Default 3 (generous): an org chart with sub-teams is fully used without
   # flattening it. Lower it when you want small, wide jobs instead.

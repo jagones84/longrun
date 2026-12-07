@@ -54,7 +54,7 @@ def _read_hooks(path):
                 try:
                     re.compile(matcher)
                 except re.error as exc:
-                    # v1380: a matcher that does not compile is a SILENT no-op —
+                    # f55cc5cdb45d: a matcher that does not compile is a SILENT no-op —
                     # `_match` returns False for every tool, so a `PreToolUse` BLOCK
                     # rule never fires and the operator never learns. Name it (the
                     # hook layer's `policy.error`) and skip the inert hook, which

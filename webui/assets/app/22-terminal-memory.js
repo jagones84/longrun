@@ -185,7 +185,7 @@ async function loadMemories() {
   try {
     if (q) st.textContent = "searching…";
     const d = await api("GET", "/api/memory" + (q ? ("?query=" + encodeURIComponent(q) + "&limit=20") : ""));
-    // v641: the idle state used to print the whole kind ledger
+    // 6142e7117962: the idle state used to print the whole kind ledger
     // (`TOOL.RESULT: 0 · PLAN.UPDATE: 0 · …`) on the panel title. The mode is a
     // tooltip on the search field; the counts live in the summary card above.
     const _q = $("memQuery");
@@ -237,7 +237,7 @@ async function memoryAdd() {
     const r = await api("POST", "/api/memory", { kind: $("memKind").value, content: content });
     if (r && r.error) { msg.textContent = "error: " + r.error; return; }
     $("memContent").value = ""; msg.textContent = "";
-    // v641: a status line that stayed forever ("purged 1") read as state, not as
+    // 6142e7117962: a status line that stayed forever ("purged 1") read as state, not as
     // the answer to one click — these are toasts now.
     if (typeof toast === "function") toast("memory saved", "ok");
     $("memQuery").value = ""; loadMemories();

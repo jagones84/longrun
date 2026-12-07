@@ -65,7 +65,7 @@ TOOL_SCHEMAS = {
                 "items": {"type": "string"},
                 "description": (
                     "Run only these tests instead of the whole gate. Accepts a bare name "
-                    "(v531_costs_cache_fields), a file name, or a path under tests/."
+                    "(0cab04d2c831_costs_cache_fields), a file name, or a path under tests/."
                 ),
                 "default": [],
             },
@@ -89,7 +89,7 @@ TOOL_SCHEMAS = {
             "file": {
                 "type": "string",
                 "description": (
-                    "Test to run: bare name (v531_costs_cache_fields), file name, or a "
+                    "Test to run: bare name (0cab04d2c831_costs_cache_fields), file name, or a "
                     "path under tests/ (e.g. tests/live/v199_endpoint_sweep.py)."
                 ),
             },

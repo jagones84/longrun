@@ -240,7 +240,7 @@ _AUTOMATE_PROMPTS = {
 # AUTOMATE section -> `webui.inspect` section, so the snapshot injected into the goal
 # is never empty for a valid request.
 _AUTOMATE_INSPECT = {
-    # v898: its OWN compact section — teams + roster + ROLE.md heads, built to the
+    # 74036951a4ad: its OWN compact section — teams + roster + ROLE.md heads, built to the
     # snapshot budget (the raw `agents` dump was 32k chars and arrived cut at 6k).
     "teamorg": "teamorg",
     "models": "models",

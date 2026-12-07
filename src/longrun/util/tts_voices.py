@@ -161,7 +161,7 @@ def guess_lang(text):
     it = sum(t.count(w) for w in (
         " il ", " la ", " che ", " di ", " non ", " per ", " una ", " sono ",
         " questo ", " anche ", " cosa ", " come ", " con ", " mio ", " sei ",
-        # words an Italian speaker very often types WITHOUT the accent (v1658 D1
+        # words an Italian speaker very often types WITHOUT the accent (e11bef0929fd D1
         # failed on exactly this: no function words and no accents in the sample)
         " perche ", " pero ", " gia ", " cosi ", " piu ", " puo ", " cioe ",
         " citta ", " caffe ", " essere ", " ecco ", " ancora ", " sempre "))

@@ -31,7 +31,7 @@ installs the units for any clone). Each tick:
     does nothing (never a blind reset).
 
 Deterministic: no model, no network beyond localhost. Every side effect is
-overridable by env so `tests/acceptance/v1508_watchdog_rollback.py` drives the REAL
+overridable by env so `tests/acceptance/8c0ffca1484d_watchdog_rollback.py` drives the REAL
 script on a throwaway repo.
 """
 import os
@@ -158,7 +158,7 @@ def failed_unit_output(limit=120):
     harness must be told *which* error killed the evolution. The unit's journal is
     the only truthful source (a SyntaxError line names the file and the line).
     Falls back to `systemctl status`, which keeps the traceback in its tail.
-    `LONGRUN_WD_ERROR_CMD` is the deterministic seam for `v1514`.
+    `LONGRUN_WD_ERROR_CMD` is the deterministic seam for `76913556396e`.
     """
     forced = os.environ.get("LONGRUN_WD_ERROR_CMD")
     if forced:

@@ -112,7 +112,7 @@ def write_text(path, text, *, mode=None):
     When ``mode`` is given (e.g. ``0o600`` for a secrets file such as the repo
     ``.env``) the temp is created with it, so ``os.replace`` lands those
     permissions from birth — no window where the target is world-readable, and
-    no in-place truncate that a crash could leave empty (v1437). When ``mode`` is
+    no in-place truncate that a crash could leave empty (3f58c896aa8e). When ``mode`` is
     absent and the target already exists, the target's OWN mode is reused, so an
     atomic overwrite never resets it (v1446).
     """

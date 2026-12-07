@@ -577,7 +577,7 @@ def _own_range(branch, cwd=None):
     """`<merge-base(branch, HEAD)>..<branch>` — what the branch adds ON TOP of HEAD.
 
     Using the base TAG would count OTHER experiments' already-merged work that a
-    `rebase` pulled into the branch (measured v1513: a rebased branch looked like it
+    `rebase` pulled into the branch (measured 72e673ddc901: a rebased branch looked like it
     touched a peer's files). The merge-base is where the branch left HEAD, so the range
     holds ONLY the branch's own commits — exactly the set that would be merged. An
     empty string means the branch has nothing pending (already merged / no commit).
@@ -1438,7 +1438,7 @@ def prompt_section_text(sess=None, ws=None):
         exps = list_experiments()
         if exps:
             # Capped and name-only: this line is volatile (it grows with every open
-            # worktree) and must never bloat the composed prompt (v198 G1).
+            # worktree) and must never bloat the composed prompt (3d4a2551f1fe G1).
             more = "" if len(exps) <= 5 else " (+%d more)" % (len(exps) - 5)
             lines.append("- Open experiments: "
                          + ", ".join(e["name"] for e in exps[:5]) + more)

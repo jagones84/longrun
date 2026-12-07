@@ -12,13 +12,13 @@ class OrgChartView {
     this.onOpen = onOpen; this.one = false;
     this.bySid = {};
     this.box = $("orgtree"); this.canvas = null; this.k = 1; this.tx = 0; this.ty = 0;
-    this.teams = [];   // v890: the live team list (each team carries its colour)
+    this.teams = [];   // 64dc10710223: the live team list (each team carries its colour)
     this.selSid = null;   // JAG-2.9: the selected node SURVIVES the 5s re-render
     this.auto = true;   // true while in "fit" mode; a manual zoom/pan turns it off
     this._sig = null; this.drag = null; this._bindControls(); }
   /* JAG-2.9: select one node by session id and remember it, so a poll re-render
      repaints the same node as .sel instead of silently dropping the highlight.
-     v615: NEVER scroll by default (a click in the AGENTS table must not move
+     5bbfde468f54: NEVER scroll by default (a click in the AGENTS table must not move
      the organigram camera, and vice versa) — scroll=true is ONLY for explicit
      navigation (the Sessions rail "focus agent" menu). */
   selectNode(sid, scroll){
@@ -139,7 +139,7 @@ class OrgChartView {
     "translate(" + this.tx + "px," + this.ty + "px) scale(" + this.k + ")"; }
   render(tree){
     const agents = (tree && tree.agents) || [];
-    // v890: the box tint is the agent's TEAM colour — the team's own property.
+    // 64dc10710223: the box tint is the agent's TEAM colour — the team's own property.
     const teamCol = {};
     (this.teams || []).forEach(t => { if (t && t.id && t.color) teamCol[t.id] = String(t.color); });
     const colorOf = a => { const ids = a.teams || [];
@@ -209,7 +209,7 @@ class OrgChartView {
         if (right - left > 1){
           edges.push("M" + cx.toFixed(1) + " " + (top + NH) + " V" + busY.toFixed(1));
           edges.push("M" + left.toFixed(1) + " " + busY.toFixed(1) + " H" + right.toFixed(1));
-          // v893 (operator: "there are org links not made"): the drop was SKIPPED for the
+          // 1ab4eabcda21 (operator: "there are org links not made"): the drop was SKIPPED for the
           // child sitting directly under its parent (same centre), so an odd fan-out drew
           // one node with no connector. Every child gets its drop now; where it overlaps
           // the parent's own stem the two segments simply coincide.
@@ -232,7 +232,7 @@ class OrgChartView {
       edges.push("M" + cx.toFixed(1) + " " + (top + NH) + " V" + busY.toFixed(1));
       edges.push("M" + trunkX.toFixed(1) + " " + busY.toFixed(1) + " V" + rows[rows.length - 1].busY.toFixed(1));
     };
-    // v658 (operator: "blocchi disconnessi in org chart"): with a TEAM scope every
+    // a36188345680 (operator: "blocchi disconnessi in org chart"): with a TEAM scope every
     // agent whose manager sits in ANOTHER team had no manager left in the chart, so
     // it silently became a root — a block floating on its own. The cut is REAL, so
     // it is stated: the node keeps a dashed stub upward and names the manager it

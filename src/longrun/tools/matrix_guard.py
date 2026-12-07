@@ -416,7 +416,7 @@ def _store_targets():
                 out.append(_v)
         out.append(os.environ.get("LONGRUN_RUNS_DIR") or os.path.join(data, "runs"))
         out.append(os.environ.get("LONGRUN_HELDOUT_DIR") or os.path.join(data, "heldout"))
-        # v1411: the DB is a FILE root, and `_is_store` matches `rp == root` or
+        # 7a57f3e4b097: the DB is a FILE root, and `_is_store` matches `rp == root` or
         # `rp.startswith(root + os.sep)` — so the SQLite SIDECARS beside it
         # (`events.db-wal` / `-shm` / `-journal`) matched NEITHER and the `python.run`
         # door allowed corrupting them (probed: `(True, '')`). Add them explicitly.
@@ -438,7 +438,7 @@ def _store_targets():
         _imp = getattr(_p, "IMPROVEMENT_DIR", "")
         if isinstance(_imp, str) and _imp:
             out.append(_imp)
-        # v1409: the durable GOAL store holds a session's OBJECTIVE and the
+        # 1f3a52f3bdcb: the durable GOAL store holds a session's OBJECTIVE and the
         # harness's stored `verification` verdict — the agent's own mission state.
         # It was in NEITHER the config deny NOR this live list, so `python.run`
         # (which resolves against THIS list) could rewrite a goal record or forge
@@ -447,21 +447,21 @@ def _store_targets():
         _goals = getattr(_p, "GOALS_DIR", "")
         if isinstance(_goals, str) and _goals:
             out.append(_goals)
-        # v1409 also completes v1408 ON THIS LIVE LIST: the config denies the two
+        # 1f3a52f3bdcb also completes 9735e7aaa98b ON THIS LIVE LIST: the config denies the two
         # per-job ledgers in the shell/fs spellings, but they were absent here, so
         # the `python.run` door still allowed `open('~/.longrun/data/job_costs.jsonl',
         # 'a')` (the `~` is folded to an absolute path and then judged).
         if isinstance(data, str) and data:
             out.append(os.path.join(data, "job_costs.jsonl"))
             out.append(os.path.join(data, "job_feedback.jsonl"))
-        # v1412: the two self-improvement ledgers — the memory-usage attribution the
+        # b1cefb7c5e72: the two self-improvement ledgers — the memory-usage attribution the
         # RSI loop reads, and the optimizer's own audit trail (env-or-default, exactly
         # as `memory/attribution.py` / `evolve/optimizer.py` read them).
         out.append(os.environ.get("LONGRUN_MEMORY_ATTRIBUTION")
                    or os.path.join(data, "memory_attribution.json"))
         out.append(os.environ.get("LONGRUN_OPTIMIZER_LOG")
                    or os.path.join(data, "optimizer_runs.jsonl"))
-        # v1415: two more data-home RECORD files read LIVE by the harness — the skill
+        # 645c211d6e86: two more data-home RECORD files read LIVE by the harness — the skill
         # TRUST BASELINE (`memory/skills.py` compares each SKILL.md's sha256 against it,
         # so a re-stamp defeats the tamper check) and the policy HIT ledger
         # (`evolve/optimizer.py` reads firings/never_fired to propose policy edits).
@@ -471,30 +471,30 @@ def _store_targets():
                    or os.path.join(data, "skills.digests.json"))
         out.append(os.environ.get("LONGRUN_POLICY_HITS")
                    or os.path.join(data, "policy_hits.json"))
-        # v1416: the WEBHOOK store (`core/webhooks.py`, LONGRUN_WEBHOOKS) holds the hook
+        # da23eb215139: the WEBHOOK store (`core/webhooks.py`, LONGRUN_WEBHOOKS) holds the hook
         # defs and their SECRETS; a write would add an exfiltrating outbound hook or forge
         # inbound state. Operator config (Settings > Channels), written in-process.
         out.append(os.environ.get("LONGRUN_WEBHOOKS")
                    or os.path.join(data, "webhooks.json"))
-        # v1417: the TELEGRAM binding store (`core/telegram/binding.py`, LONGRUN_TELEGRAM)
+        # e1c78bf10f5e: the TELEGRAM binding store (`core/telegram/binding.py`, LONGRUN_TELEGRAM)
         # holds the OpenClaw-style pairing gate (the authorised chats + pending codes),
         # the bot identity and `enabled`; a write would let a tool self-pair an
         # unauthorised chat or rebind the channel. Operator config, written in-process.
         out.append(os.environ.get("LONGRUN_TELEGRAM")
                    or os.path.join(data, "telegram.json"))
-        # v1418: the ROUTINE registry (`orchestrate/routines.py`, LONGRUN_ROUTINES_FILE) —
+        # 786b63595551: the ROUTINE registry (`orchestrate/routines.py`, LONGRUN_ROUTINES_FILE) —
         # durable scheduled automations — and the PRICE cache (`model/costs.py`,
         # LONGRUN_PRICES_FILE) read to price turns. Operator/app-written records.
         out.append(os.environ.get("LONGRUN_ROUTINES_FILE")
                    or os.path.join(data, "routines.json"))
         out.append(os.environ.get("LONGRUN_PRICES_FILE")
                    or os.path.join(data, "prices.json"))
-        # v1419: the mined-SEQUENCE history (`util/skills_miner.py` `_history_path`) — the
+        # 0986d82a856c: the mined-SEQUENCE history (`util/skills_miner.py` `_history_path`) — the
         # harness's own record of run tool sequences, the input the RSI mining reads to
         # propose skills. App-written; a write would poison its own improvement input.
         if isinstance(data, str) and data:
             out.append(os.path.join(data, "sequences.json"))
-        # v1410: the top-level STATE files under the data home are the harness's
+        # 1a639b83fc13: the top-level STATE files under the data home are the harness's
         # authority/record about itself: the ORG CHART (`agents.json` — `agents._load()`
         # re-reads it from disk on EVERY call, so a write is a LIVE privilege
         # escalation), team membership (`teams.json`), the durable job ledger
@@ -516,7 +516,7 @@ def _store_targets():
         if isinstance(data, str) and data:
             out.append(os.path.join(data, "tools.overlay.yaml"))
             out.append(os.path.join(data, "tools.overlay.json"))
-        # v1443: the harness's plan/history RECORD dirs. The task GRAPH
+        # 3c5f3c1434d2: the harness's plan/history RECORD dirs. The task GRAPH
         # (`plan/taskgraph.py`) is the plan/task state the completion gate and the
         # claim read-back (`claim_only_nodes`) read — a raw write could forge a
         # `done` step with fabricated `sources`/`observed` and defeat the claim
@@ -532,11 +532,11 @@ def _store_targets():
             out.append(os.path.join(data, "blackboard"))
             out.append(os.environ.get("LONGRUN_EDITS_DIR")
                        or os.path.join(data, "edits"))
-        # v1444: the last two NON-regenerable data-home RECORD stores the sweep
+        # 5318167158cb: the last two NON-regenerable data-home RECORD stores the sweep
         # missed — the GLOBAL knowledge base (`memory/knowledge.py`, the agent's
         # authored notebooks of sources it later retrieves from; poisoning it
         # corrupts its own retrieval) and the embedding COST ledger
-        # (`memory/costlog.py`, the same cost-record theme as v1408/v1418 —
+        # (`memory/costlog.py`, the same cost-record theme as 9735e7aaa98b/786b63595551 —
         # falsifying it corrupts the operator's cost accounting). Both are written
         # IN-PROCESS by the app (the `knowledge` tool and the embed path), so
         # denying the agent's raw doors cannot break a legitimate add/record.
@@ -596,7 +596,7 @@ def _fold_path(node):
     `open(os.path.expanduser("~/.longrun/data/events.db"), "a")` and
     `open(os.path.join("~/.longrun/data", "events.db"), "a")` both reached the
     record, while the same path written literally was refused. Those are not the
-    indirection `v1072` P7 protects: the value is a CONSTANT, so it is folded and
+    indirection `4ec0e175d55a` P7 protects: the value is a CONSTANT, so it is folded and
     judged exactly like a literal. A NAME is deliberately NOT folded — a target
     behind a variable stays the documented fail-open limit.
     """

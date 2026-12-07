@@ -62,10 +62,10 @@ work unfinished, and the turn never decomposed the audit.
   32 × 16 = 512, plus bookkeeping)
 - new `context.plan_first_steps`: **3** — the threshold used by 3.4
 - `model/context_limits.py` DEFAULTS + ENV (`LONGRUN_PLAN_FIRST_STEPS`),
-  `config/tools.yaml`, and the `BOUND` map in `v827` updated together.
+  `config/tools.yaml`, and the `BOUND` map in `d9ec5b4753bb` updated together.
 
 No literal budget is introduced: every value resolves through the one config
-chain, and `v900` still holds `iters ≥ steps × keepgoing_max`.
+chain, and `9041ac882082` still holds `iters ≥ steps × keepgoing_max`.
 
 ### 3.2 Routing (fix 2)
 
@@ -78,7 +78,7 @@ chain, and `v900` still holds `iters ≥ steps × keepgoing_max`.
   tiers are the same model, so the cascade reports “tiers identical” and never
   overrides the session model; if the operator later separates the tiers, the
   cascade activates with the intended semantics.
-- `v796`'s rule (reviewer must differ from the producing roles) still holds:
+- `74cf68917061`'s rule (reviewer must differ from the producing roles) still holds:
   `reviewer` remains `glm-5.3-flash`, distinct from `glm-5.3-flashx`.
 
 **Assumption to validate in production:** `glm-5.3-flashx` is the stronger
@@ -153,13 +153,13 @@ no real work, so a job or a one-line answer pays nothing extra.
   only harness action is the one plan-first round; then the turn closes honestly
   as `incomplete` if the verifier says so.
 - **Config-first**: no new literal knob; `plan_first_steps` lives in
-  `config/tools.yaml` with a DEFAULTS/ENV fallback and a `v827` consumer binding.
+  `config/tools.yaml` with a DEFAULTS/ENV fallback and a `d9ec5b4753bb` consumer binding.
 
 ## 5. Verification
 
 All commands run inside the worktree.
 
-- `python3 tests/acceptance/v1673_orchestration_parity.py` — **26/26 PASS**:
+- `python3 tests/acceptance/12fc162e7964_orchestration_parity.py` — **26/26 PASS**:
   budget coherence; routing (chat ≠ subagent, cascade never starts on the child
   tier); prompt rule; deterministic chain/fan/mixed/child cases; a full scripted
   turn proving the plan-first round and the FAN-OUT directive; a full scripted
@@ -167,17 +167,17 @@ All commands run inside the worktree.
   symlinked skill discovered and ranked first.
 - `bash scripts/check.sh` — **PASS** (syntax OK; lint 413 vs baseline 414; types
   88 vs baseline 88).
-- Targeted regression suite (all PASS): `v827`, `v900`, `v999`, `v1267`, `v796`,
-  `v869`, `v768`, `v269`, `v278`, `v1005`, `v1609`, `v1626`, `v1634`, `v1322`,
-  `v766`, `v510`.
+- Targeted regression suite (all PASS): `d9ec5b4753bb`, `9041ac882082`, `e0537d43d519`, `82a13e125b00`, `74cf68917061`,
+  `18ae59bf2ac0`, `ed0fc41bb5d0`, `414424d23509`, `d6c5f4fc8eac`, `ee49a1c6ebb0`, `9bcaf9b91ab2`, `ee252cba0047`, `f039781bf882`, `3e8386539bc2`,
+  `4872b8b231d7`, `4f9fe2c20d79`.
 - `bash tests/battery.sh` — **1248/1260**, with every failure reproduced on the
   untouched main checkout or caused by the parallel writers:
-  - reproduced on `main` at comparison time: `v1237`, `v1239`, `v1501`,
-    `v1536`, `v438`, `v469`, `v601`, `v602`, `v1629`, `v1354` (the system-prompt
+  - reproduced on `main` at comparison time: `d2a6c9a5cacc`, `ee456415f4c3`, `06799a9a0ea2`,
+    `f3736681579c`, `bc130fb8d932`, `d2c9ae1948e9`, `2286b5279c16`, `e040bdd8274a`, `c26205a074db`, `1518b5dbfb7f` (the system-prompt
     budget is already over 45000 on `main`: 45,561 chars);
-  - `v1618` / `v1619` fail only in the worktree because the base commit still
+  - `1bbf6450598b` / `4a4fc2f8bddc` fail only in the worktree because the base commit still
     carries the older pins while the main checkout has in-flight, uncommitted
-    changes from another writer (its `v1618` cap is `10400` instead of `7000`)
+    changes from another writer (its `1bbf6450598b` cap is `10400` instead of `7000`)
     and the Matrix rules directory is mid-migration.
 
 ## 6. Rollout
@@ -209,5 +209,5 @@ All commands run inside the worktree.
 - A live re-run of the identical prompt on the merged branch, to compare the
   event stream (expect: a todo plan, a `batch` with ≥2 subagent items, and either
   a completed answer or `stop_reason=incomplete`).
-- Re-baseline `v1354`'s prompt budget after the parallel writers settle; the
+- Re-baseline `1518b5dbfb7f`'s prompt budget after the parallel writers settle; the
   current overage predates this change.

@@ -1,5 +1,5 @@
 /* Longrun WebUI — one vocabulary for "what is this file".
-   v1011 (operator): *"there doesnt exist standard way to display each file type?
+   decd157f6ffd (operator): *"there doesnt exist standard way to display each file type?
    … for code also search how to be displayed in ide, with correct colors different
    for objects etcetera and so on for other extension files"*.
 
@@ -85,7 +85,7 @@ export function langOf(p) { return EXT_LANG[extOf(p)] || null; }
 
 /* CodeMirror 6 exposes the stream-parser wrapper as `StreamLanguage.define`
    (there is no `.of`); a wrong factory here is invisible until a `.sh` opens, so
-   `v1011` A3 pins this call. */
+   `decd157f6ffd` A3 pins this call. */
 const STREAM = m => StreamLanguage.define(m);
 
 export function langExt(name) {

@@ -202,7 +202,7 @@
       active = state;
       state.holdTimer = setTimeout(function () {
         if (active !== state) return;
-        /* v886 (operator: "i can't expand a team by mouse click — it's only
+        /* db4a5c28f295 (operator: "i can't expand a team by mouse click — it's only
            grabbable"): the long press exists to ARM a TOUCH drag. For a mouse a slow
            click is still a CLICK, and arming the suppression here swallowed every
            deliberate click on a draggable header — the team rows never toggled. */
@@ -214,7 +214,7 @@
     };
     handle.addEventListener("pointerdown", function (e) {
       if (e.pointerType === "touch" || (e.button !== undefined && e.button !== 0)) return;
-      // v629: an interactive descendant owns its own click. The Control agents
+      // 1ff7d486083f: an interactive descendant owns its own click. The Control agents
       // row's A-id SELECT button sits INSIDE `td.aid`, which is also the drag
       // handle: setPointerCapture retargeted the compatibility click to the
       // cell, so the button never fired and clicking the first column could not
@@ -225,11 +225,11 @@
           t.closest("button,a,input,select,textarea,label,[contenteditable='true']")) return;
       var state = begin(e.pointerId, e.pointerType, e.clientX, e.clientY);
       if (!state) return;
-      /* v888 (operator: "still i can't manually expand a team in the Agents panel").
+      /* 5fe07bb7a727 (operator: "still i can't manually expand a team in the Agents panel").
          Capturing the pointer on POINTERDOWN retargets the compatibility `click` to
          the capture element, so a click on a control INSIDE the drag handle never
          fires — the team header's own disclosure (`.grp-toggle`) is exactly that, and
-         v886 only fixed the suppression, not the retargeting. Capture now happens
+         db4a5c28f295 only fixed the suppression, not the retargeting. Capture now happens
          when the drag really starts (past MOVE_PX); a plain click keeps its target. */
       var move = function (ev) {
         if (active !== state || !state.armed) return;
@@ -252,7 +252,7 @@
     });
     handle.addEventListener("touchstart", function (e) {
       if (e.changedTouches.length !== 1) return;
-      // v629: same interactive-descendant guard as pointerdown (a tap on a
+      // 1ff7d486083f: same interactive-descendant guard as pointerdown (a tap on a
       // button inside a draggable row must click, not arm a drag).
       var tt = e.target;
       if (tt && tt.closest &&

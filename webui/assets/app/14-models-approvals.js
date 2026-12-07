@@ -28,7 +28,7 @@ let _sessList = [];      // JAG-479: the last /api/sessions payload (real server
 
 /* JAG-157: a session remembers its own LLM; fall back to the global default. */
 function currentModel() { return (sessionId && _sessModel[sessionId]) || localStorage.getItem("sf_model") || ""; }
-/* v637: model refs come as `provider:id` AND `provider/model` — the button shows the
+/* 4aafef005a00: model refs come as `provider:id` AND `provider/model` — the button shows the
    LAST segment only (the provider is in the menu and the tooltip). */
 function _modelShort(ref) {
   const s = String(ref || "");
@@ -270,7 +270,7 @@ async function loadStatus() {
   if (!loadApprPill._done) { loadApprPill._done = true; loadApprPill(); }
   loadHome();
 }
-/* v1023: the approval MODE is a different fact from the sandbox backend and it
+/* 5b08529d917d: the approval MODE is a different fact from the sandbox backend and it
    changes rarely, so it is fetched ONCE per page (GET /api/tools carries the live
    policy), never on every status poll. The chip reports the mode; clicking opens the
    APPROVALS inbox (2026-11-21, operator: the chip opened the global Permissions page
@@ -290,7 +290,7 @@ async function loadApprPill() {
     el.setAttribute("aria-label", "approvals: " + mode + " — click to set the approval mode");
   } catch (_) { el.hidden = true; }
 }
-/* v1023: the issue template already ships in the repository; this is the door to
+/* 5b08529d917d: the issue template already ships in the repository; this is the door to
    it from the app (Settings ▸ Info), so a report does not start from a blank page. */
 function openIssueTemplate() {
   try { openFile(".github/ISSUE_TEMPLATE/bug_report.md"); }
@@ -831,11 +831,11 @@ async function loadApprovals() {
   const pend = out.approvals || [];
   _isum("apprCount", pend.length ? (pend.length + " pending") : "none", pend.length ? "warn" : "");
   _setRailBadge("apprBtn", pend.length);
-  if (!pend.length) { box.innerHTML = ""; return; }   // v633: the header summary says `none`
+  if (!pend.length) { box.innerHTML = ""; return; }   // 2e1155cf286a: the header summary says `none`
   pend.forEach(a => {
     const d = document.createElement("div"); d.className = "card";
     const kind = a.kind === "improvement" ? "improvement" : "tool";
-    // v648: the row must say WHAT is being decided. A proposal with an empty
+    // 19dd19c1c905: the row must say WHAT is being decided. A proposal with an empty
     // `summary` rendered as a blank card with two buttons — the operator asked
     // "la lista di approve senza scrivere COSA devo approvare?".
     const what = String(a.summary || "").trim() ||
@@ -927,7 +927,7 @@ async function decide(id, decision) {
   if (String(id).startsWith("doc:") && typeof loadDocBar === "function") loadDocBar();
   if (typeof loadImprovement === "function") loadImprovement();
   if (typeof loadHarnessCycle === "function") loadHarnessCycle();
-  _settleProposalCards(true);   // v648: the chat card follows the store, not its own buttons
+  _settleProposalCards(true);   // 19dd19c1c905: the chat card follows the store, not its own buttons
 }
 /* The single decision inbox lives in the Inspector. Proposals shown in Settings
    link here instead of carrying a second set of buttons. */
@@ -956,7 +956,7 @@ function approvalCard(d) {
   const card = document.createElement("div");
   card.className = "msg ai";
   if (typeof aid === "string" && aid) {
-    if (document.querySelector('#log .msg[data-aid="' + aid + '"]')) return;  // v648: one card per approval
+    if (document.querySelector('#log .msg[data-aid="' + aid + '"]')) return;  // 19dd19c1c905: one card per approval
     card.dataset.aid = aid;
   }
   const whoEl = document.createElement("div"); whoEl.className = "who"; whoEl.textContent = "LONGRUN · approval";
@@ -969,7 +969,7 @@ function approvalCard(d) {
   const no = document.createElement("button"); no.className = "ghost"; no.style.color = "var(--err)"; no.textContent = "✕ deny";
   const feedback = document.createElement("div"); feedback.className = "remaining";
   feedback.setAttribute("role", "status");
-  // v648: a failed decision used to be an unhandled rejection — the button looked
+  // 19dd19c1c905: a failed decision used to be an unhandled rejection — the button looked
   // dead and said nothing ("non posso approvare"). Say the reason instead.
   const fail = e => { feedback.textContent = String(e && e.message ? e.message : e); };
   ok.onclick = () => decide(aid, "approve")
@@ -1035,7 +1035,7 @@ function taskTree(nodes) {
   // JAG-307: `superseded` is a CLOSED state too — without a mark it fell back to
   // "☐" and a long-closed step looked still-open.
   const mark = { todo: "☐", doing: "◐", done: "☑", blocked: "✕", cancelled: "⊘", superseded: "⊘" };
-  // v809: the six states are the whole lifecycle; a row says which one it is in
+  // bba0f231393d: the six states are the whole lifecycle; a row says which one it is in
   // words, and the hover says what that word MEANS (the operator cannot be
   // expected to reconstruct it from the glyph).
   const ST_WHY = { todo: "open, not started", doing: "in progress (one step at a time)",
@@ -1060,7 +1060,7 @@ function taskTree(nodes) {
       : (_evN ? ` <span class="ev" title="${_evN} evidence item(s), ${_refs} with a source reference — click the row for the evidence">\u2713 ${_evN}</span>` : "");
 
     // ROW ANATOMY (2026-11-29, current): ONE line — `.tmain` (checkbox + label + deps)
-    // left, `.tmeta` (status · ids · evidence chip · rewind) right. v610 keeps the FULL
+    // left, `.tmeta` (status · ids · evidence chip · rewind) right. 670b74bf0bd6 keeps the FULL
     // store id on the chip (J17 / J17.4 — a stripped id answered "job not found").
     const ids = `<span class="tids">${_nodeIds(n)}</span>`;
     // ROUND 2026-11-29: label LEFT (full remaining width), machine signals RIGHT on the
@@ -1090,7 +1090,7 @@ async function decideImproveProposal(id, decision) {
   return r;
 }
 
-/* v648: a proposal card must answer two questions by itself — WHAT is being
+/* 19dd19c1c905: a proposal card must answer two questions by itself — WHAT is being
    decided, and is it still decidable. It used to print only
    "improvement proposal · skill", invent two live-looking buttons for a proposal
    that had already been denied, and swallow the failure: the operator answered
@@ -1108,7 +1108,7 @@ async function _impStatus(pid, force) {
   }
   return _impCache.by[pid] || null;
 }
-/* v648: a decision taken somewhere else (the RH inbox, another tab) must settle
+/* 19dd19c1c905: a decision taken somewhere else (the RH inbox, another tab) must settle
    the chat card too — the card is a VIEW of the store, never a second copy of its
    state. Without this the transcript kept live-looking buttons on a proposal that
    had already been denied. */
@@ -1281,7 +1281,7 @@ async function runImprovementReview() {
     if (btn) { btn.disabled = false; btn.textContent = "🧠 review with LLM"; }
   }
 }
-/* v651: delete the DECIDED proposals. Pending ones survive, and the ledger keeps
+/* 11470fa4b9b7: delete the DECIDED proposals. Pending ones survive, and the ledger keeps
    the audit trail, so this is history cleanup, not data loss. */
 async function clearDecidedProposals() {
   if (!await confirmDelete("delete the decided proposals? pending ones are kept, and the ledger keeps the audit trail")) return;
@@ -1336,7 +1336,7 @@ async function loadHarnessCycle() {
     const n = (d.library || {}).entries || 0;
     lib.innerHTML = "library: <b>" + esc(String(n)) + "</b> " + (n === 1 ? "entry" : "entries") +
       (keys.length ? " · " + keys.map(k => esc(k) + " (" + esc(String(dom[k])) + ")").join(" · ") : " · empty");
-    // v861: does each gate earn its tokens? Measured, not assumed — one
+    // 120fe6d79578: does each gate earn its tokens? Measured, not assumed — one
     // `harness.gates` event per gated turn, aggregated over `days`. `observation`
     // and `system` are not interventions (one is a tool result, one the prompt).
     const g = d.gates || {};
@@ -1397,7 +1397,7 @@ function harnessEvidenceText(x) {
           (r.cleanup_verified === true ? "" : " (unverified cleanup)")).join(" + ")
       : "");
 }
-/* v715: move ONE mined draft. `verify` runs the sandbox check, `promote` asks the
+/* dba409538e29: move ONE mined draft. `verify` runs the sandbox check, `promote` asks the
    server to install it — that call is approval-gated, so the answer can be
    "pending": say so instead of pretending the skill exists. Nothing here writes
    the panel's claims by hand: every line is the tool's own answer. */
@@ -1524,7 +1524,7 @@ async function loadImprovement() {
     }
   }
   // ---- files the loop reads & writes (clickable, on top) ----
-  // v651: the same file used to arrive in TWO forms — `data/memory/agent_notes.md`
+  // 11470fa4b9b7: the same file used to arrive in TWO forms — `data/memory/agent_notes.md`
   // from the fixed list and `/home/<user>/.longrun/data/memory/agent_notes.md`
   // from a ledger write — so the panel listed one file twice (operator: "che è sto
   // schifo? file duplicati?"). One object, one row: every path is normalised
@@ -1559,7 +1559,7 @@ async function loadImprovement() {
   }
   if (mem) {
     const m = d.memory || {};
-    // v641: one line. The per-kind ledger repeated what the Memory panel counts.
+    // 6142e7117962: one line. The per-kind ledger repeated what the Memory panel counts.
     mem.innerHTML = "memory · auto <b>" + (m.auto || 0) + "</b> · user <b>" + (m.user || 0) +
       "</b> · total <b>" + (m.total || 0) + "</b>";
   }
@@ -1581,7 +1581,7 @@ async function loadImprovement() {
     go.onclick = (e) => { e.preventDefault(); e.stopPropagation(); showApprovalsInbox(); };
     row.appendChild(go); det.appendChild(row);
     if (p.scope === "skill") {
-      // v645: approving a skill now verifies and installs it, so there is no
+      // ad35cd6329db: approving a skill now verifies and installs it, so there is no
       // "not implemented" excuse to print (that note made a dead end look normal).
       const note = document.createElement("div"); note.className = "remaining";
       note.textContent = (p.artifacts && p.artifacts.length)
@@ -1623,7 +1623,7 @@ async function loadImprovement() {
     props.appendChild(sdet);
   }
   // ---- machine-mined skill drafts (MATERIAL, not proposals) ----
-  // v710: self-evolve mined 20 drafts into `<DATA>/proposals/skills/` while this
+  // 9b81cbe68049: self-evolve mined 20 drafts into `<DATA>/proposals/skills/` while this
   // panel said "0 pending · 0 self-generated": a draft is neither a proposal nor
   // an installed skill, so nothing displayed it. Show the real folders, label
   // them as material, and report the ones that could not be read.
@@ -1658,7 +1658,7 @@ async function loadImprovement() {
           (x.matrix_tool ? " · <span class=\"sk-badge sk-matrix\">matrix tool · " +
             esc(String(x.matrix_tool)) + "</span>" : "") +
           "</span>";
-        // v715: a draft is material until someone MOVES it. Both actions are the
+        // dba409538e29: a draft is material until someone MOVES it. Both actions are the
         // real tool calls the agent uses; promote is approval-gated on the server,
         // so this row never claims an install that did not happen.
         const acts = document.createElement("div");
@@ -1677,7 +1677,7 @@ async function loadImprovement() {
         // capability this sequence is; the verdict is recorded on the draft and
         // is what a forge then uses as the tool's name.
         acts.appendChild(mk("name", "abstract", "ask the model what capability this sequence IS (one call, recorded on the draft)"));
-        // v719: the mining lane's executive arm — the same tool call the agent
+        // 656a8fea878d: the mining lane's executive arm — the same tool call the agent
         // uses, which writes a REAL Matrix tool and keeps it only if its own test
         // and contract gate pass. Approval-gated like promote.
         // EV-16: not offered when the module is already live (the server would
@@ -1843,7 +1843,7 @@ async function loadImprovement() {
   const decBox = $("impDecided");
   if (decBox) decBox.innerHTML = "";
   if (decided.length && decBox) {
-    // v651: a decided proposal used to stay in this list forever with no way to
+    // 11470fa4b9b7: a decided proposal used to stay in this list forever with no way to
     // remove it ("non si annulla mai, rimarrà per sempre così?"). Deleting the
     // files is real: the audit ledger already holds every proposal and decision.
     // The card is TOP-LEVEL (not nested in the pending card) and its exit sits in

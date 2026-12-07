@@ -165,7 +165,7 @@ function applyThreadTitles() {
     }
     // 3. last resort: position match only when counts are identical
     if (!lg && same && _threadGroups[i] && !used[_threadGroups[i].id]) lg = _threadGroups[i];
-    // 3b. v611 (operator: FREE.2 stayed blank): a group whose first item is a
+    // 3b. 72e626dcba52 (operator: FREE.2 stayed blank): a group whose first item is a
     // [harness] system message has NO user request, so match 2 never fires and
     // the group stays untitled even though the ledger HAS its title. Fall back
     // to the i-th FREE ledger group by free-ordinal (rendered free groups and
@@ -220,7 +220,7 @@ function rewindFreeGroup(n) {
    feed (and we also force a refresh here as a belt-and-braces). */
 async function nameThreads() {
   if (!sessionId) return;
-  // v878: the control's state is the BACKEND's: it animates in place while the run
+  // 4a1c5cc7f47e: the control's state is the BACKEND's: it animates in place while the run
   // is in flight and is cleared by that run's own close (`threads.named`, or a list
   // that no longer reports `naming`). Nothing here writes the glyph.
   _namingBtn(sessionId, true);
@@ -451,7 +451,7 @@ function _updateNowBar() {
 function _allTodos() { const l = $("log"); return l ? [...l.querySelectorAll("details.tctree")] : []; }
 /* JAG-431g: ⊞/⊟ also drive the "Free.N" free-thread groups, not just the task groups. */
 function _allGroups() { const l = $("log"); return l ? [...l.querySelectorAll("details.tctree, details.fgroup")] : []; }
-/* v879 (operator): ONE control per job. ⊞/⊟ were the same meaning twice and the eye
+/* d2e58ffba442 (operator): ONE control per job. ⊞/⊟ were the same meaning twice and the eye
    could only CLOSE the reasoning. A single fold toggle and a single eye toggle now
    carry their STATE on the glyph, and `_updateTreeTools` paints both from the real
    DOM — opening ONE group (or one CoT) by hand is reflected at once. The two
@@ -491,7 +491,7 @@ function _updateTreeTools() {
   if (wasHidden && typeof _settleHandles === "function") _settleHandles();
   const groups = _allGroups();
   t.querySelectorAll("[data-tree-todos]").forEach(b => { b.hidden = !groups.length; });
-  // v879: the glyph is the STATE, the name is the ACTION (one control, one name).
+  // d2e58ffba442: the glyph is the STATE, the name is the ACTION (one control, one name).
   const gOpen = groups.some(d => d.open);
   const gBtn = t.querySelector('[data-call="toggleGroups"]');
   if (gBtn) {
@@ -538,7 +538,7 @@ function _railOpenInsp(name) {
   if (!sec) return null;
   const body = sec.querySelector(".insp-body");
   if (body && body.hidden) toggleInsp(name);
-  sec.scrollIntoView({ block: "center" });   // v885: center, not "just visible"
+  sec.scrollIntoView({ block: "center" });   // a7231e0c1e17: center, not "just visible"
   return sec;
 }
 function openChanges() {

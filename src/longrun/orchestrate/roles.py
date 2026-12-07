@@ -23,7 +23,7 @@ _MAX = 20000
 
 
 def roles_dir():
-    """The directory holding the per-session ROLE.md files (v1391: the ONE anchor)."""
+    """The directory holding the per-session ROLE.md files (2d08bad6d39f: the ONE anchor)."""
     return paths.ROLES_DIR
 
 

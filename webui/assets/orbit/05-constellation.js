@@ -32,12 +32,12 @@ class Constellation {
     const q = (this._team && this._team !== "ALL") ? ("?team=" + encodeURIComponent(this._team)) : "";
     try { this.data = await this.api.get("/api/orbit/constellation" + q); }
     catch (e) { this.data = this.data || {agents:[], jobs:[], graphs:{}}; }
-    // v703: the RH panel asked for a CHAT session's constellation; the registry is
+    // 9022704efa18: the RH panel asked for a CHAT session's constellation; the registry is
     // the only source of agents/graphs, so keep that session pinned across the 5 s
     // refresh instead of letting the panel fall back to agents[0].
     if (this._pinnedSid) await this._pinGraph(this._pinnedSid);
     return this.data; }
-  /* v703: a plain chat session is not a designated org agent, so it has no entry in
+  /* 9022704efa18: a plain chat session is not a designated org agent, so it has no entry in
      the registry payload. Fetch ITS graph (same store, existing route) and add a
      synthetic agent row so AGENT mode can focus it. */
   async _pinGraph(sid){
@@ -77,7 +77,7 @@ class Constellation {
     await this.load(); this.setMode(this.mode); }
   /* 2026-11-01: the selection shared by Agents / Org / this diagram. A designated
      agent is already in the registry payload; a plain chat session is pinned through
-     the same path the Sessions panel uses (v703), so a row that is not an org agent
+     the same path the Sessions panel uses (9022704efa18), so a row that is not an org agent
      still focuses instead of silently keeping the previous one. */
   selectSession(sid){
     sid = String(sid || ""); if (!sid) return;
@@ -290,7 +290,7 @@ class Constellation {
     if (!a){ $("constWho").textContent = "—"; $("constDetail").textContent = "no agents yet"; return null; }
     this.focus = a;
     const plan = this._planOf(a.session); const nodes = plan.nodes.slice(0, 60);
-    // v905 (operator: "non vedo in constellation i jobs, solo i tasks"): ONE agent
+    // 6a27e04fbc69 (operator: "non vedo in constellation i jobs, solo i tasks"): ONE agent
     // focused used to drop the whole JOB -> SUBJOB level, although the legend under
     // the diagram promised it. The payload always carried it — only ALL mode drew
     // it. The lanes below are the SAME object model as ALL mode: amber = job,
@@ -347,7 +347,7 @@ class Constellation {
      fixed 104px slot collided with the real 144px pills measured on the live board).
      Zones wrap into rows; the job sits on top of its zone; its subjobs stack UNDER
      that zone row (shallowest first, a nested one at least one lane below its parent's
-     depth — v629), and the NEXT zone row starts below the tallest stack — rows can
+     depth — 1ff7d486083f), and the NEXT zone row starts below the tallest stack — rows can
      never run into each other. Subjobs whose parent job is out of scope get wrapped
      rows of their own below. Returns {jpos, spos, top}: `top` is the first y BELOW
      the whole band, so any caller places its content there. opts.w = the wrap width;
@@ -407,7 +407,7 @@ class Constellation {
     return j.id + (opts.owner && j.coordinator === opts.owner ? " \u00b7coord" : ""); }
   _subLbl(s, opts){ opts = opts || {}; const n = (s.todos || []).length;
     return s.id + "\u2192" + s.agent + (opts.counts && n ? " \u00b7" + n : ""); }
-  /* v905: the PILLS of the job/subjob level — ONE drawing for both modes (an amber
+  /* 6a27e04fbc69: the PILLS of the job/subjob level — ONE drawing for both modes (an amber
      job, a blue subjob). Positions are the SHARED `_pillLanes` layout (2026-11-09);
      only the edges stay per-mode. `opts.owner` marks the job this agent coordinates;
      `opts.counts` prints how many tasks a subjob holds (the AGENT view's replacement
@@ -458,7 +458,7 @@ class Constellation {
     });
     const contentW = PAD + TARGETW + PAD, contentH = Math.max(y + rowH + PAD, TOP + 120);
     let body = this._defs();
-    // v658: which jobs already carry a relation — the member-edge fallback below
+    // a36188345680: which jobs already carry a relation — the member-edge fallback below
     // is drawn ONLY for a job that has none, so no edge is ever duplicated.
     const linked = new Set();
     jobs.forEach(j => (j.blocked_by || []).forEach(b => { if (!jpos[b] || !jpos[j.id]) return;
@@ -474,7 +474,7 @@ class Constellation {
       body += '<line class="clink dep" marker-end="url(#mDep)" x1="' + g.x1 + '" y1="' + g.y1 + '" x2="' + g.x2 + '" y2="' + g.y2 + '"/>';
     }));
     subs.forEach(s => { if (!spos[s.id]) return;
-      // v629: a nested subjob hangs off its PARENT SUBJOB (J8.1.1 under J8.1);
+      // 1ff7d486083f: a nested subjob hangs off its PARENT SUBJOB (J8.1.1 under J8.1);
       // only a top-level subjob hangs off the job itself.
       const from = (s.parent_sub && spos[s.parent_sub]) ? spos[s.parent_sub]
                                                         : (jpos[s.parent] || null);
@@ -498,7 +498,7 @@ class Constellation {
       linked.add(j.id);
       body += '<path class="clink assign" marker-end="url(#mAsg)" d="' + d + '"/>';
     });
-    // v658 (operator: "uncorrelated JOBS in constellations with no arrow"): a job is
+    // a36188345680 (operator: "uncorrelated JOBS in constellations with no arrow"): a job is
     // related to the board through its SUBJOBS (JN.j -> AX) or its coordinator. When
     // neither is visible in the current scope — not decomposed yet, or the subjobs
     // belong to agents outside it — the pill floated with no arrow at all. Draw the
@@ -524,7 +524,7 @@ class Constellation {
       body += this._edges(nodes, pos) + this._nodesSvg(a, nodes, pos, true, b.cold);
     });
     // JAG-324: job + subjob pills on their lanes — ONE drawing shared with AGENT mode
-    // (v905 `_pills`), so the two views can never drift apart.
+    // (6a27e04fbc69 `_pills`), so the two views can never drift apart.
     body += this._pills(jobs, subs, jpos, spos);
     $("constWho").textContent = agents.length + " agents \u00b7 " + jobs.length + " jobs \u00b7 " + subs.length + " subjobs";
     $("constDetail").textContent = "one cluster per AGENT \u00b7 amber = JOB \u00b7 blue = SUBJOB JN.j \u2192 agent (dashed = deps/assigns)"

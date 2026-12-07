@@ -87,7 +87,7 @@ def _repo_root():
 def _rules_dir(args):
     """Where the live Matrix rules are. EXPLICIT dir wins.
 
-    v647: the default used to be `<repo>/.Matrix/rules`, a legacy path that does
+    cf2025b11c29: the default used to be `<repo>/.Matrix/rules`, a legacy path that does
     not exist in a normal install — the tool then reported "0 rules" while the
     real directory was `~/.longrun/matrix/rules` (MATRIX_DOT_DIR). The runtime
     dir is the default now, and the legacy one is the fallback, not the truth.
@@ -147,7 +147,7 @@ def _load_rules(directory):
 def _sub_list(args):
     directory = _rules_dir(args)
     rules = _load_rules(directory)
-    # v647: an empty list must say WHY it is empty — a missing directory is not
+    # cf2025b11c29: an empty list must say WHY it is empty — a missing directory is not
     # the same answer as "this install has no Matrix rules".
     exists = os.path.isdir(directory)
     note = "read-only: markers are what ruleaudit.scan looks for"

@@ -3,8 +3,8 @@
 
 2026-12-07 (operator: "i numeri dei test vXXX sporcano perche' sono sequenziali...
 non ce piu' sto casino"). Measured the same day: TWO agents working in parallel
-worktrees both allocated `v1713` (this session created
-`v1713_harness_notice_kind.py`, the architect created
+worktrees both allocated `30050f9555b8` (this session created
+`30050f9555b8_harness_notice_kind.py`, the architect created
 `v1713_title_is_a_live_field.py`), because a SEQUENTIAL integer is allocated by
 READING the directory — and each agent read a directory that did not yet contain
 the other's file. `vNNNN` cannot be made safe by discipline: the number is a

@@ -36,7 +36,7 @@ GRAPH_DIR = os.path.join(os.environ.get("LONGRUN_GRAPH_DIR", paths.DATA_DIR),
                          "graphs")
 
 GRAPH_LOCK = threading.RLock()
-#: v812: how long a graph with NO owner is kept before the startup sweep moves it
+#: 84e12b42c9ee: how long a graph with NO owner is kept before the startup sweep moves it
 #: to `data/trash`. 14 days is long enough that a restarted run is never touched.
 GRAPH_ORPHAN_DAYS = ctx_limits.limitf("graph_orphan_days")
 # JAG-266: `superseded` is a CLOSED state (not open) meaning "deliberately abandoned",
@@ -364,7 +364,7 @@ def drop_plan(key, plan):
 
 
 def drop_old_plans(key):
-    """Delete ALL older plans — keep only the current one (v614).
+    """Delete ALL older plans — keep only the current one (28f2ba89bdb8).
 
     The operator asked: "delete all old plans?" One ✕ per plan does not
     scale for long sessions, so this drops every plan below the current one
@@ -405,7 +405,7 @@ def drop_old_plans(key):
 
 
 def carry_node(graph, node_id):
-    """v810: move a step from an OLD plan into the CURRENT one.
+    """551a31620401: move a step from an OLD plan into the CURRENT one.
 
     A plan is only a SCOPE: `render_todos` feeds the current plan to the model and
     the panel focuses on it, so an open step left behind in history is invisible
@@ -440,12 +440,12 @@ def carry_node(graph, node_id):
 
 
 def _key_of(filename):
-    """`<key>.json` and `<key>.json.reset-<ts>` both belong to `<key>` (v812)."""
+    """`<key>.json` and `<key>.json.reset-<ts>` both belong to `<key>` (84e12b42c9ee)."""
     return str(filename or "").split(".json", 1)[0]
 
 
 def files_for_session(sid):
-    """Every graph FILE whose stored owner is `sid` — not only `<sid>.json` (v812).
+    """Every graph FILE whose stored owner is `sid` — not only `<sid>.json` (84e12b42c9ee).
 
     A chat/agent turn keys its graph by the SESSION, but a run keys it by the run id
     and records the session in `session_id`. Deleting the session therefore left the
@@ -474,7 +474,7 @@ def files_for_session(sid):
 
 
 def sweep_orphans(known_sessions=None, older_than_days=None):
-    """v812: move graphs NOBODY owns into `data/trash` (recoverable, bounded).
+    """84e12b42c9ee: move graphs NOBODY owns into `data/trash` (recoverable, bounded).
 
     A graph is an artifact OF an owner: a session (chat / agent) or a run. When the
     owner is gone the file is unreachable — the panel binds to a session and
@@ -1242,7 +1242,7 @@ def supersede_open(graph, keep_labels):
 
 
 def release_doing(graph, source="harness:turn-end"):
-    """v811: no step stays `doing` once the turn that was working it ENDED.
+    """ccc7b4cd2475: no step stays `doing` once the turn that was working it ENDED.
 
     `doing` is a claim about the PRESENT ("this is being worked on right now"), but
     only the model ever moved a node out of it: a turn that stopped, was aborted, or
@@ -1286,7 +1286,7 @@ def enforce_single_doing(graph, keep_id=None):
 def finalize(graph, evidence, only_open=True, status="done"):
     """At run end, close every open node with evidence (acceptance: all done).
 
-    v925: `status` defaults to the historical `done`, but a run that did NOT
+    478783d5c7f3: `status` defaults to the historical `done`, but a run that did NOT
     complete closes its open nodes `cancelled` instead — closing them `done`
     with fabricated completion evidence overstated the run.
     """

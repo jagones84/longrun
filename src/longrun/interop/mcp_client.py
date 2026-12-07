@@ -48,7 +48,7 @@ import time
 
 from longrun.util import osutil
 from longrun.util.dataio import read_yaml
-from longrun.util.fswrite import write_json  # v1442: atomic local MCP config
+from longrun.util.fswrite import write_json  # 3e2ec5d94cc6: atomic local MCP config
 from longrun.tools import registry
 
 REPO = registry.REPO
@@ -659,7 +659,7 @@ def load_local_doc():
 def save_local_doc(doc):
     """Persist the user document to the gitignored local JSON, mcpServers form.
 
-    v1442: written ATOMICALLY (unique temp + ``os.replace``). This is the
+    3e2ec5d94cc6: written ATOMICALLY (unique temp + ``os.replace``). This is the
     operator's per-machine MCP client config (installed servers + env_files),
     reached from the Settings panel, the marketplace install and the CLI — not a
     regenerable cache. The old truncating in-place ``open(..., "w")`` could be
@@ -1132,7 +1132,7 @@ def test_client(spec):
 
     Lets the UI validate a stdio command / HTTP url before saving it.
 
-    v647: a caller may pass just `{"name": "<client>"}` — the MCP tool does — and
+    cf2025b11c29: a caller may pass just `{"name": "<client>"}` — the MCP tool does — and
     then the spec has to be RESOLVED from the merged config (tracked file +
     gitignored local). It used to look for `command`/`url` on that bare name and
     answered "command (stdio) or url (http) required" for clients that exist,
@@ -1205,7 +1205,7 @@ def _filesystem_directory_error(spec: dict) -> str | None:
 
 
 def _enable_client_tools(name):
-    """v704: make a freshly installed client's tools REACHABLE by the model.
+    """8c3560b9e7a0: make a freshly installed client's tools REACHABLE by the model.
 
     External MCP tools are opt-in (JAG-80): they default to `enabled: False`, so an
     install used to report success while the model never saw a single tool. Enable
@@ -1244,7 +1244,7 @@ def upsert_client(name, spec):
 
     Only whitelisted keys are accepted; the name must be a safe identifier.
     Persisting to the local file keeps secrets out of the tracked repo.
-    v704: the tools the client exposes are ENABLED in the same call — without that
+    8c3560b9e7a0: the tools the client exposes are ENABLED in the same call — without that
     step `mcp.upsert` was a no-op the model could never use.
     """
     name = str(name or "").strip()

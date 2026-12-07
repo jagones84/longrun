@@ -24,7 +24,7 @@ Resolution order, identical to `runtime` (JAG-483):
     (+ data/tools.overlay.yaml)  ->  the DEFAULTS below
 
 `DEFAULTS`/`LIMITS_DEFAULTS`/`SHELL_DEFAULTS` are FALLBACKS for a missing or
-broken config file, never a second source: `v827` fails if a DEFAULTS key has no
+broken config file, never a second source: `d9ec5b4753bb` fails if a DEFAULTS key has no
 config row.
 
 Consumers bind the value once at import (module constants), so an edit needs the
@@ -162,13 +162,13 @@ TELEGRAM_ENV = {
 
 #: `config/tools.yaml` -> `limits:`. Every value that used to be
 #: `int(os.environ.get("LONGRUN_…", <literal>))` somewhere in `src/`.
-#: Fallback only: `v827` fails if a key here has no config row.
+#: Fallback only: `d9ec5b4753bb` fails if a key here has no config row.
 LIMITS_DEFAULTS = {
     # --- router / LLM I/O (`model/rllm.py`) ---
     "router_retries": 5,
     "router_backoff": 0.75,
     "router_backoff_max": 8.0,
-    # v1394: the retry wait is spread by ±this fraction so concurrent requests
+    # 2b44a3ebd23d: the retry wait is spread by ±this fraction so concurrent requests
     # that failed together do NOT retry in lockstep (thundering herd). 0 disables.
     "router_backoff_jitter": 0.5,
     "model_load_timeout_secs": 900,
@@ -223,7 +223,7 @@ LIMITS_DEFAULTS = {
     "require_heldout": True,
     "tls_enabled": True,
 }
-# v1392: the tunables sections and their canonical KEY SETS. A live `tools.yaml`
+# e3bbbe48db0b: the tunables sections and their canonical KEY SETS. A live `tools.yaml`
 # section matches these EXACTLY (verified 2026-12-01: context 22/22, shell 4/4,
 # webhooks 6/6, telegram 10/10, limits 44/44), so the DEFAULTS dict IS the schema:
 # a key present in a section but ABSENT here is a typo the operator cannot see —

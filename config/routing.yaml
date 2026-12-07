@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# COST LOCK (v1316) — SHIPPED OFF (2026-11-27)
+# COST LOCK (cf924a25168d) — SHIPPED OFF (2026-11-27)
 #
 # The operator chooses the models in `roles` below; there is NO restriction by
 # default. This key is the optional safety valve: leave it empty (`[]`) to allow
@@ -13,7 +13,7 @@
 #   deepseek:deepseek-flash            — DeepSeek direct, the cheap workhorse
 #   openrouter:z-ai/glm-5.3-flash      — OpenRouter GLM flash, the other tier
 #
-# Empty = the router roles are the only decision (the pre-v1316 behaviour).
+# Empty = the router roles are the only decision (the pre-cf924a25168d behaviour).
 allowed_models: []
 
 roles:
@@ -76,7 +76,7 @@ roles:
   # produced the artifact — `improve.review` and the self-evolve abstraction both
   # call `single_shot(role="reviewer")`. Before this role existed the call fell
   # through to `default_model()`, i.e. the producer, so every "review" was the
-  # producing model agreeing with itself. v796 fails if this matches any producing
+  # producing model agreeing with itself. 74cf68917061 fails if this matches any producing
   # role (chat/agent/subagent/architect — all `deepseek-flash` here) or the
   # providers default (`deepseek:deepseek-flash`).
   reviewer:
@@ -86,7 +86,7 @@ roles:
   # Round 77 (2026-11-18): the post-session local optimizer (evolve/optimizer.py)
   # is a BACKGROUND proposer, not a user-facing turn: it reads one session trace
   # and writes at most one registry proposal, which the operator still approves.
-  # v1316: it used `deepseek-chat`, which DeepSeek retired (see v355). It runs on
+  # cf924a25168d: it used `deepseek-chat`, which DeepSeek retired (see 52c8272f5063). It runs on
   # the authorized GLM tier — the OTHER tier from the chat/agent default, so a
   # proposal is never written by the same model that produced the session.
   optimizer:

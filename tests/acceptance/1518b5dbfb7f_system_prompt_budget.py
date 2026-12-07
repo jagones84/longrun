@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""1518b5dbfb7f — the system prompt is a gated, bounded, fully-wired surface.
+
+Every chat turn pays the system prompt; it is the harness's largest always-on
+cost (~30k chars / ~7.5k tokens for a plain session on 2026-12-01). Nothing
+pinned it, so three real regressions could pass silently:
+
+* a section declared in ``prompt.SECTIONS`` but never WIRED to a provider — the
+  model just loses it, no error;
+* a GATED section leaking into EVERY session (the Architect's ~3.5k block is
+  meant for the Architect / its Telegram twin / a granted session only);
+* runaway growth from a section that loses its bound.
+
+Deterministic: no model, no network, no server.
+Run: python3 tests/acceptance/1518b5dbfb7f_system_prompt_budget.py
+"""
+import atexit
+import os
+import shutil
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+tmp = tempfile.mkdtemp(prefix="sf-1354-")
+atexit.register(lambda: shutil.rmtree(tmp, ignore_errors=True))
+os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(tmp, "cfg")
+os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(tmp, "sessions")
+os.environ["LONGRUN_DB"] = os.path.join(tmp, "events.db")
+for d in ("cfg", "sessions"):
+    os.makedirs(os.path.join(tmp, d), exist_ok=True)
+sys.path.insert(0, os.path.join(REPO, "src"))
+
+from longrun.model import providers  # noqa: E402
+providers.load_env()
+from longrun.core import server as _server  # noqa: E402,F401
+from longrun.core import httpapi  # noqa: E402
+from longrun.model import prompt as P  # noqa: E402
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
+
+
+# measured 2026-12-01: a plain session renders ~30k chars in an isolated workspace;
+# the ceiling leaves headroom for growth but catches a ~1.5x bloat. Raised from
+# 45000 on 2026-12-06: the Source panel's structured `git.<verb>` tools (a86e5193)
+# add their schemas to the `tools` section. A plain session now renders ~46.3k.
+# 50000 on 2026-12-06 (21ebc16e1cdf): the `subagents` section lists every configured role
+# with its WHEN-TO-CALL line (the delegation router) — an intended, bounded (~1.2k
+# chars) addition; a plain session with the shipped roles now renders ~47.5k.
+# 2026-12-07: 50k -> 51k — the `evo/worktree-owner-registry` change adds ~305 chars
+# of ALWAYS-on capability text to the `rules-policy` section (the Git-workflow rule:
+# the owner of a worktree comes from the OWNER REGISTRY and falls back to the path).
+# Measured at the base commit (same text reverted): 49,697 -> 50,002 = +305, i.e. the
+# pin was already sitting at ~99.4% of the budget; the intended rule text tipped it.
+# Bound raised to the measured value + margin; it still fails a ~1.5x runaway dump.
+BUDGET = 51000
+
+
+def render(sec, sess, ws):
+    try:
+        if sec["kind"] == "static":
+            return P._static_text(sec["id"]) or ""
+        return P._PROVIDERS.get(sec["id"], lambda *a: "")(sess, ws, None) or ""
+    except Exception as e:  # noqa: BLE001
+        return "ERR:" + str(e)
+
+
+def section(sec_id):
+    return next((s for s in P.SECTIONS if s["id"] == sec_id), None)
+
+
+def wired(sec_id):
+    """A declared section must have an owner on the render path.
+
+    Mirrors `prompt.section_texts`: a `static` section is always resolved (via
+    `_static_text`), a `dynamic` one needs a `_PROVIDERS` entry, except
+    `runtime-model`, which the render path special-cases.
+    """
+    s = section(sec_id)
+    if s is None:
+        return None
+    if s["kind"] == "static":
+        return True
+    return sec_id in P._PROVIDERS or sec_id == "runtime-model"
+
+
+# ---- A. wiring: every declared section resolves, none orphaned ----------------
+ids = [s["id"] for s in P.SECTIONS]
+check("A1 the section list is non-trivial", len(ids) >= 12, "sections=%d" % len(ids))
+check("A2 every declared section is wired (static attr or provider)",
+      not [i for i in ids if not wired(i)],
+      "unwired=%s" % [i for i in ids if not wired(i)])
+check("self-test: an unknown id is not wired", wired("zzz-nope") is None)
+
+# ---- B. a PLAIN session: the gated sections stay OUT --------------------------
+plain = {"id": "sess-plain-1354", "workspace": tmp,
+         "messages": [], "tool_cards": [], "injects": []}
+check("B1 a plain session pays NO Architect block (the gate holds)",
+      render(section("architect"), plain, tmp) == "")
+
+# ---- C. the always-on core renders (a turn can act) ---------------------------
+_core = ["identity", "capability", "tools", "rules-policy"]
+_empty = [i for i in _core if not render(section(i), plain, tmp).strip()]
+check("C1 identity/capability/tools/rules all render",
+      not _empty, "empty=%s" % _empty)
+
+# ---- D. bounded: a plain session's whole prompt fits the budget ---------------
+_total = sum(len(render(s, plain, tmp)) for s in P.SECTIONS)
+_widest = max(len(render(s, plain, tmp)) for s in P.SECTIONS)
+check("D1 the section total fits the budget (%d chars)" % BUDGET,
+      _total <= BUDGET, "total=%d" % _total)
+check("D2 no single section exceeds half the budget",
+      _widest <= BUDGET // 2, "widest=%d" % _widest)
+
+# ---- E. the assembled prompt agrees with the sections -------------------------
+try:
+    sp = httpapi.chat_system_prompt(plain)
+except Exception as e:  # noqa: BLE001
+    sp = "ERR:" + str(e)
+check("E1 chat_system_prompt assembles without error", not sp.startswith("ERR:"), sp[:80])
+check("E2 the assembled prompt fits the budget", 0 < len(sp) <= BUDGET, "chars=%d" % len(sp))
+check("E3 the assembled prompt is the sections joined (agreement within 5%)",
+      abs(len(sp) - _total) <= max(1, _total // 20),
+      "assembled=%d sections=%d" % (len(sp), _total))
+
+print("---")
+ok = sum(results)
+print("%d/%d PASS" % (ok, len(results)))
+sys.exit(0 if ok == len(results) else 1)

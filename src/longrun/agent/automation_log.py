@@ -29,7 +29,7 @@ import os
 import time
 
 from longrun.util import paths
-from longrun.util.fswrite import write_text  # v1438: atomic ledger compact
+from longrun.util.fswrite import write_text  # b973c5e3d4ca: atomic ledger compact
 
 LEDGER_DIR = os.path.join(paths.DATA_DIR, "automation")
 LEDGER_FILE = os.environ.get("LONGRUN_AUTOMATION_LEDGER") or os.path.join(
@@ -54,7 +54,7 @@ _TARGET_KEYS = ("agent", "team", "job", "routine", "session", "id", "name", "slu
 def mutating_tools():
     """The GATED tools that CHANGE the substrate, from `TOOL_SCHEMAS`.
 
-    v901: both gated classes count — `exclusive` (grant) and `delegation`
+    7597c6d8188c: both gated classes count — `exclusive` (grant) and `delegation`
     (coordinator): `job.create`/`job.dispatch` rewrite the job ledger wherever
     they are called from, so an automation run that creates a job must record it.
 
@@ -186,7 +186,7 @@ def _compact(rows):
     try:
         body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n"
                        for r in keep)
-        # v1438: rewrite ATOMICALLY — a crash mid-compact must not truncate the
+        # b973c5e3d4ca: rewrite ATOMICALLY — a crash mid-compact must not truncate the
         # automation ledger (the only record of what a stateless run wrote).
         write_text(LEDGER_FILE, body)
     except OSError:

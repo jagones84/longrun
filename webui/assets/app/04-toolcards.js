@@ -84,7 +84,7 @@ function _toolUI(tool, args) {
   if (t === "glob" || t === "glob.list") return { icon: TOOL_SVG.folder, label: "Listed " + (_baseName(a.path || a.pattern) || ".") };
   if (/^(grep|search)/.test(t)) return { icon: TOOL_SVG.search, label: "Searched files" + (a.query || a.pattern ? ' "' + (a.query || a.pattern) + '"' : "") };
   if (t === "shell" || t === "shell.exec") return { icon: TOOL_SVG.term, label: "Command executed" };
-  // v1322: a subagent carries its brief as `aim` (a dispatch carries the target
+  // 3e8386539bc2: a subagent carries its brief as `aim` (a dispatch carries the target
   // `agent`), so the delegated step names WHO or WHAT it handed off.
   // 2026-12-03 (operator, screenshot: "the dispatch tool shall not show all of that …
   // only clicking on it as other tools will show"): the WHOLE aim used to be the row

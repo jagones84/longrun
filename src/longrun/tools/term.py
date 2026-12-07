@@ -52,12 +52,12 @@ CAPTURE_MAX = ctx_limits.get("shell_capture_max")
 
 
 def _cap_output(text):
-    """v1397: cap captured output, and SAY how much was dropped.
+    """4d65b6271e30: cap captured output, and SAY how much was dropped.
 
     A shell reply is capped so it cannot flood the context, but a bare
     `[output truncated]` hides both the size and that a re-run could narrow it —
     the same "truncating content in a way that hints at what else can be
-    accessed" rule the read/glob paths follow (v1395/v1396). One helper, so the
+    accessed" rule the read/glob paths follow (8cfb173d462b/69d14c050674). One helper, so the
     served path and the timeout path say the same thing.
     """
     n = len(text)

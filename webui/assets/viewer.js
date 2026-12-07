@@ -1,4 +1,4 @@
-/* Longrun WebUI — read-only code view for the preview window (v1011).
+/* Longrun WebUI — read-only code view for the preview window (decd157f6ffd).
    Operator: *"the code is predisplayed … doesn't exist standard way to display
    each file type?"* The answer is NOT a second highlighter: the preview mounts the
    SAME CodeMirror 6 engine, the SAME extension→language table (filetypes.js) and

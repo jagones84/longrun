@@ -30,7 +30,7 @@ let turnSSE = {};                // sessionId -> EventSource of a running chat t
 let _streamedDone = {};          // JAG-500: sessionId -> true once THIS tab streamed its turn to the end
 let runningSessions = {};        // sessionId -> true while its chat turn streams
 /* 2026-12-05: the epoch of the last RUNNING event per session — the same guard
-   v878 gave the `naming` marker. `loadSessions` reconciles `running` from the
+   4a1c5cc7f47e gave the `naming` marker. `loadSessions` reconciles `running` from the
    server list, and a list REQUESTED before a `chat.run` can resolve AFTERSIDE it:
    its `running:false` then erased the marker the event had just painted. A turn
    THIS tab streams survived (turnSSE guards it), but a FOREIGN turn (telegram, a
@@ -39,13 +39,13 @@ let runningSessions = {};        // sessionId -> true while its chat turn stream
    The epoch tells a stale list from a real "no longer running". */
 let _runningEpoch = 0;
 let _runningSeen = Object.create(null);
-/* v863: sessionId -> true while a BACKGROUND model job (the label naming) runs for
+/* 5955a8841bda: sessionId -> true while a BACKGROUND model job (the label naming) runs for
    it.
    The rail used to show nothing until `threads.named`, so a chat that was naming
    looked idle and two of them could not be told apart. Per SESSION on purpose: the
    status of a chat must follow that chat, never "something is running somewhere". */
 let namingSessions = Object.create(null);
-/* v878: the epoch of the last naming EVENT per session, so `loadSessions` can
+/* 4a1c5cc7f47e: the epoch of the last naming EVENT per session, so `loadSessions` can
    tell a stale list (requested before the event) from a real "no longer naming".
    Without it a render would erase the marker a start event had just painted. */
 let _namingEpoch = 0;
@@ -58,7 +58,7 @@ function setNaming(sid, on) {
     row => row.classList.toggle("naming", !!on));
   _namingBtn(sid, !!on);
 }
-/* v878: the 🏷 control's in-flight look. It is a class on the SAME button — the
+/* 4a1c5cc7f47e: the 🏷 control's in-flight look. It is a class on the SAME button — the
    SVG keeps its place and spins — so a finished run leaves the rail exactly as it
    was. Only the OPEN chat owns the control (another chat's run is its row's
    business, like every other per-session marker). */
@@ -89,7 +89,7 @@ function setRunning(sid, on) {
   // 2026-12-05: a LIVE signal always beats a session list that may have left the
   // server BEFORE it (see `_runningSeen`); `loadSessions` reads this epoch.
   _runningSeen[sid] = ++_runningEpoch;
-  // JAG-414: update every row of this session (v652 draws it once, but the
+  // JAG-414: update every row of this session (76f64a41f747 draws it once, but the
   // selector stays so a future grouping change cannot leave a stale copy).
   document.querySelectorAll('.sess[data-sid="' + sid + '"]').forEach(
     row => row.classList.toggle("running", !!on));
@@ -118,7 +118,7 @@ async function reconcileRunning() {
     if (!live.has(sid) && !turnSSE[sid]) setRunning(sid, false);
   });
 }
-/* JAG-424 / v702 / EV-42: ONE composer button. Normally ↑ = send. While the ACTIVE
+/* JAG-424 / 3ad88eb3e52e / EV-42: ONE composer button. Normally ↑ = send. While the ACTIVE
    session runs a turn it still SENDS when the box holds text (the queue/steer picker
    decides what happens to it) and becomes the red ■ when the box is empty. There is
    no second stop control: with a draft typed, Esc (caret in the composer) stops the
@@ -137,7 +137,7 @@ function _cbPaint() {
   const txt = s < 60 ? (s + "s") : (Math.floor(s / 60) + "m" + (s % 60) + "s");
   const e = el.querySelector(".cb-el"); if (e) e.textContent = txt;
 }
-/* v1457 (IR-9): the SAME status bar (`#compactBar`, role=status + aria-live) carries
+/* 22e1118435cf (IR-9): the SAME status bar (`#compactBar`, role=status + aria-live) carries
    every transient turn state, not only compaction — a cold-model LOAD is a bounded
    wait with the same anatomy (animated dot + label + elapsed). One bar, one painter,
    so the two states can never drift into two different lookalikes. */
@@ -408,7 +408,7 @@ function _resumeIdFor(sid) {
 }
 function attachTurn(sid, since) {
   if (!sid || turnSSE[sid]) return;
-  // v1165: a re-followed turn is a CHANNEL on the page's feed, not a socket. The
+  // f961feac94bf: a re-followed turn is a CHANNEL on the page's feed, not a socket. The
   // turn's own past is replayed from the durable log (below), then followed live.
   let es = _turnChannel(sid, "");
   es._lrSid = sid;   // RH-10: the frame-id memory is keyed by the session
@@ -451,7 +451,7 @@ function attachTurn(sid, since) {
     es.addEventListener("error", () => { end(false); setTimeout(() => attachIfRunning(sid), 1500); });
   });
 }
-/* v1165: paint the turn's ALREADY-PRODUCED events from `/api/feed/replay` (bounded
+/* f961feac94bf: paint the turn's ALREADY-PRODUCED events from `/api/feed/replay` (bounded
    pages, filtered to this session), buffering anything that arrives live meanwhile
    so the transcript stays in id order. Throws when the server cannot name the turn's
    start — the caller then falls back to the historical attach endpoint. */
@@ -582,7 +582,7 @@ function stopRun() {
 
 /* ---- feed ---- */
 let _feedN = 0;   // JAG-403g: feed events seen (drives the Feed tab summary)
-/* v1165: ONE EventSource per page. A turn is a CHANNEL on the shared feed, not a
+/* f961feac94bf: ONE EventSource per page. A turn is a CHANNEL on the shared feed, not a
    connection: the browser keeps one SSE socket per origin, so N parallel agents can
    no longer exhaust Chrome's six-per-origin HTTP/1 budget — which is what froze the
    WebUI (status requests queued behind idle chat streams) with many sessions running.
@@ -727,7 +727,7 @@ const _FEED_REFRESH = {
   "sj.done": () => loadPlan(),
   "session.updated": () => { loadSessions(); loadAgents(); loadSettingsForms(); },
   "session.cleared": () => { loadSessions(); if (sessionId) loadHistory(); },
-  // v624: every rename/re-designate/release must repaint BOTH lists at once —
+  // 09c53a1285a2: every rename/re-designate/release must repaint BOTH lists at once —
   // a team renamed in Control left the Sessions rail stale (teams.updated only
   // reloaded agents), and an agent renamed in Control never reached Sessions
   // at all (agent.updated / session.renamed were not wired).
@@ -805,7 +805,7 @@ async function loadRunning() {
   let tools = [], runs = [];
   try { tools = ((await api("GET", "/api/tools/running")) || {}).running || []; } catch (e) {}
   try { runs = ((await api("GET", "/api/agent/runs")) || {}).runs || []; } catch (e) {}
-  // v651: "N active" counted EVERY run in the store, finished ones included, so
+  // 11470fa4b9b7: "N active" counted EVERY run in the store, finished ones included, so
   // the rail claimed activity from old `done`/`aborted` turns and could never be
   // cleared (operator: "non si annulla mai"). Active is active; the finished ones
   // live in a collapsed group with their own delete.
@@ -859,7 +859,7 @@ async function loadRunning() {
       r.goal, acts));
   });
   if (doneRuns.length) {
-    // v651: the exit sits ABOVE the collapsed list (same rule as `clear decided`),
+    // 11470fa4b9b7: the exit sits ABOVE the collapsed list (same rule as `clear decided`),
     // so a finished run is droppable without expanding anything first.
     const hd = document.createElement("div");
     hd.className = "hdrow"; hd.style.marginTop = "8px";
@@ -928,7 +928,7 @@ function _bridgeOrbitFeed(es) {
 }
 function _startBuildWatch() {
   if (_buildWatchStarted) return;
-  // v624: the /api/build fingerprint covers index.html AND orbit.html, but no
+  // 09c53a1285a2: the /api/build fingerprint covers index.html AND orbit.html, but no
   // client polled it — a pinned tab or phone PWA silently ran yesterday's UI.
   // Poll it here too (the deck watches it itself); a chip beats an auto
   // reload, which could eat an in-progress edit.
@@ -967,7 +967,7 @@ function connectFeed() {
     // proof its channel is alive, so the stuck-turn watchdog cannot re-attach it.
     _turnChannels.forEach(ch => { ch._lrSeen = Date.now(); });
   });
-  // v1165: this ONE feed also carries every turn's frames. Each open turn channel
+  // f961feac94bf: this ONE feed also carries every turn's frames. Each open turn channel
   // receives its own session's events, and the resume cursor advances on them so a
   // reconnect continues from the last frame actually seen.
   _TURN_FEED_KINDS.forEach(kind => es.addEventListener(kind, e => {

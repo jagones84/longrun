@@ -254,7 +254,7 @@ def _file_sha256(path):
 
 
 def _skill_dir(name, mdot):
-    """The skill FOLDER for a name — `create` and `remove` share this ONE rule (v659).
+    """The skill FOLDER for a name — `create` and `remove` share this ONE rule (43d9654c1039).
 
     `create` sanitised the name (`my skill` -> `my-skill`) while `remove` used it
     verbatim, so a skill with a space in its name could be created and NEVER
@@ -265,7 +265,7 @@ def _skill_dir(name, mdot):
 
 
 def _rule_file(name, mdot):
-    """The rule FILE for a name — `.md` appended once, directories stripped (v659)."""
+    """The rule FILE for a name — `.md` appended once, directories stripped (43d9654c1039)."""
     base = os.path.basename(str(name or "").strip().replace("\\", "/"))
     if not base:
         return ""
@@ -311,7 +311,7 @@ def resolve_target_path(kind, name, repo_root=None):
         rf = _rule_file(nm, mdot)
         return "rule", os.path.basename(rf), rf
     if k == "webui":
-        # v659: the server serves exactly ONE plugin file (webui_bundle reads
+        # 43d9654c1039: the server serves exactly ONE plugin file (webui_bundle reads
         # `src/Matrix/webui/plugins.js`); scaffolding `<whatever the caller typed>`
         # produced a file nobody ever loads, so the panel stayed "inactive".
         bn = os.path.basename(nm) or "plugins.js"
@@ -1078,7 +1078,7 @@ _SCHEMA_PLACEHOLDERS = ("REPLACE THIS DESCRIPTION", "TODO:", "TBD")
 def _schema_problem(full_name, sch):
     """Why a generated tool contract must NOT become callable ("" = it is fine).
 
-    v649: Matrix tools are written by a model, so a malformed contract used to
+    37ce853d63fb: Matrix tools are written by a model, so a malformed contract used to
     reach the registry silently — the loader defaulted `type`/`properties`/
     `required` and the defect only surfaced at CALL time, in front of the
     operator (an empty `required` made every argument optional, a placeholder
@@ -1550,7 +1550,7 @@ def discover_promoted_tools(repo_root=None, errors=None):
                     })
                 continue
             for full_name, entry in extracted.items():
-                if entry.get("schema_error"):   # v649: same gate as Matrix tools
+                if entry.get("schema_error"):   # 37ce853d63fb: same gate as Matrix tools
                     if errors is not None:
                         errors.append({
                             "file": bn,
@@ -1808,7 +1808,7 @@ def verify_target(kind, name, repo_root=None):
                     or isinstance(_single, dict)
                 if not _has_schema or not callable(getattr(mod, "execute", None)):
                     return {"ok": False, "error": "PROMOTE_UNVERIFIED: tool %r must define dict TOOL_SCHEMAS (or TOOL_SCHEMA) and callable execute" % nm}
-                # v649: promotion runs the SAME contract gate as exposure, so a
+                # 37ce853d63fb: promotion runs the SAME contract gate as exposure, so a
                 # malformed schema can never be blessed into Nucleous. The test
                 # proof only says "it ran", not "it is callable correctly".
                 _pairs = (_schemas if isinstance(_schemas, dict) and _schemas else
@@ -2167,7 +2167,7 @@ def remove(kind, name, repo_root=None):
         removed_names = sorted(set(subtools + ["%s.%s" % (namespace, s) if "." not in s else s
                                                for s in subtools] + [namespace]))
 
-    # v659: a skill's resolved path IS its SKILL.md, so `isdir` on it was always
+    # 43d9654c1039: a skill's resolved path IS its SKILL.md, so `isdir` on it was always
     # False and `matrix.remove kind=skill` answered ok while deleting NOTHING
     # (operator: "skill.remove → 'not found'" / a silent no-op). The unit of a
     # skill is its FOLDER.
@@ -2363,7 +2363,7 @@ def scaffold(kind, name, description="", repo_root=None):
             return {"ok": False, "error": "module name must be '<subpkg>/<mod>' where <subpkg> is one of %s" % (list(HOOK_SUBPACKAGES),)}
         body = '"""Matrix shared module `%s` (%s)."""\n\n\ndef helper(val):\n    return val\n' % (nm2, desc)
     elif k == "skill":
-        # v659: the FOLDER comes from the shared helper, so scaffold and remove
+        # 43d9654c1039: the FOLDER comes from the shared helper, so scaffold and remove
         # always agree on where a skill lives.
         sdir = _skill_dir(nm, mdot)
         if not sdir:
@@ -2375,7 +2375,7 @@ def scaffold(kind, name, description="", repo_root=None):
         fpath = _rule_file(nm, mdot) or os.path.join(mdot, "rules", "rule.md")
         body = "# %s\n\n%s\n" % (os.path.basename(fpath)[:-3], desc)
     elif k == "webui":
-        # v659: there is exactly ONE webui plugin file and the server loads that
+        # 43d9654c1039: there is exactly ONE webui plugin file and the server loads that
         # one (`webui_bundle` reads `src/Matrix/webui/plugins.js`). Scaffolding the
         # name the caller typed wrote a file nothing ever loads — the operator saw
         # "scaffold dichiara il path" and then a plugin that was never active. An

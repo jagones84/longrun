@@ -14,7 +14,7 @@ import os
 import time
 import threading
 
-from longrun.util.fswrite import write_text  # v1441: atomic settings overlay
+from longrun.util.fswrite import write_text  # 62efc92644ec: atomic settings overlay
 
 try:
     import yaml  # PyYAML — already a dependency
@@ -103,7 +103,7 @@ def _fallback_yaml(path):
     """Tiny YAML subset reader — used only when PyYAML is not installed.
 
     Parses exactly the shape `config/compaction.yaml` ships (JAG-462 fixed the
-    PATH but the reader still mis-parsed the file — see v1360):
+    PATH but the reader still mis-parsed the file — see dfbc04e80f8e):
       - a single top-level `compaction:` map at indent 0;
       - 2-space `key: value` SCALARS (`trigger_pct: 70`) — a 2-space `key:` with
         an EMPTY value opens the one nested map (`summarizer:`);
@@ -286,7 +286,7 @@ def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None):
             body = ("compaction:\n"
                     "  trigger_pct: %s\n  target_pct: %s\n  keep_recent: %s\n"
                     % (trig, targ, keep))
-        # v1441: atomic (temp + os.replace). This overlay is the operator's
+        # 62efc92644ec: atomic (temp + os.replace). This overlay is the operator's
         # compaction SETTINGS, not a cache — a truncated in-place write silently
         # reverts them to the shipped defaults on the next load.
         write_text(_LOCAL_PATH, body)

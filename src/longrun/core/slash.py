@@ -1,4 +1,4 @@
-"""The ONE catalogue behind the composer's `/` menu (v1051).
+"""The ONE catalogue behind the composer's `/` menu (a81b48468504).
 
 The menu used to be a hardcoded JavaScript array; plugins and documents did not
 exist there at all. This module is the backend owner of the catalogue: the

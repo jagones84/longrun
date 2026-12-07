@@ -17,7 +17,7 @@ files that have no bespoke panel (and the keys the bespoke panels do not show):
 
 Files (or individual keys) owned by a dedicated panel are listed in
 ``DEDICATED`` and are DELIBERATELY absent here, so there is exactly one writer
-per setting. ``tests/acceptance/v491_settings_forms.py`` walks every leaf of
+per setting. ``tests/acceptance/f523e771060d_settings_forms.py`` walks every leaf of
 every config file and fails if it is covered by neither.
 
 JAG-499b: each section also declares its home Settings ``panel`` (harness /
@@ -79,7 +79,7 @@ SECTIONS = [
             _f("exclude_tests", "code · skip tests", "bool",
                help="Leave the test tree out of the CODE index (tests/, spec/, "
                     "test_*.py, *.test.ts…). The knowledge base is unaffected."),
-            # v656: one label per line — the long ones ("documents · extracted
+            # 94d1bdc3d0b0: one label per line — the long ones ("documents · extracted
             # text cap (KB)") wrapped onto a second line inside their column and
             # the row tops no longer lined up; the size caps now pair two per row
             # and every label fits its column.
@@ -245,7 +245,7 @@ SECTIONS = [
         ],
     },
     {
-        # v1528: the @aish_reganti optimization layer's semantic answer cache
+        # 63f858f3f44e: the @aish_reganti optimization layer's semantic answer cache
         # (S-2026-12-04-005; arXiv:2601.06007, arXiv:2601.16286). Content-addressed
         # (full message list + model + offered tools); never caches a tool CALL;
         # OFF by default. Writes the SAME sparse overlay the Harness/Tools panels
@@ -492,7 +492,7 @@ SECTIONS = [
 # WebUI by hand): a prefix that names a **Settings ▸ <panel>** is a PROMISE, so it must be
 # provable — either the schema above carries a field under that prefix (the panel renders
 # it), or PANEL_PROOF below names the real control (an anchor that must exist in
-# `webui/index.html`). `v491_settings_forms.py` enforces this, so a claim can never rot
+# `webui/index.html`). `f523e771060d_settings_forms.py` enforces this, so a claim can never rot
 # into a lie again: `tools.yaml ▸ context` was claimed for "Settings ▸ Harness" while the
 # panel rendered NONE of its keys and the only way in was the raw YAML fallback.
 # A prefix that is genuinely server-side is labelled `config/<file> (…)`, never a panel.
@@ -500,7 +500,7 @@ DEDICATED = {
     "routing.yaml": {
         "roles.subagent.model": "Settings ▸ Subagents",
         "roles.subagent.fallbacks": "Settings ▸ Subagents",
-        # v1316: the cost lock. A list of authorized `provider:model` refs, enforced
+        # cf924a25168d: the cost lock. A list of authorized `provider:model` refs, enforced
         # in model/routing.py + server.stream_with_fallback — not a per-role knob, so
         # it has no form field; it is edited in config/routing.yaml.
         "allowed_models": "config/routing.yaml (cost lock)",
@@ -572,7 +572,7 @@ DEDICATED = {
     # panel exactly like embedding.yaml — never to the generic Config form.
     "prices.yaml": {"*": "Settings ▸ Models"},
     "subagents.yaml": {"*": "Settings ▸ Subagents"},
-    # v1052: the `/plan` and `/spec` document area is four structural folder
+    # daa8986e62f3: the `/plan` and `/spec` document area is four structural folder
     # names, so it has NO form on purpose — the live absolute paths are shown by
     # the composer's document bar (`GET /api/docs`, `plan/docs.config_view`) and
     # the raw editor is Settings ▸ Config. A second form would be a second truth.
@@ -591,7 +591,7 @@ DEDICATED = {
 # The PROOF behind every `Settings ▸ <panel>` promise in DEDICATED (2026-12-05).
 # Either the schema above carries a field under the prefix (the panel renders it, nothing
 # to declare here) or the pair below names the CONTROL, as a literal that MUST exist in
-# `webui/index.html`. `v491_settings_forms.py` fails on a promise with no proof and on a
+# `webui/index.html`. `f523e771060d_settings_forms.py` fails on a promise with no proof and on a
 # proof whose anchor is gone, so neither the claim nor the control can rot silently.
 PANEL_PROOF = {
     ("routing.yaml", "roles.subagent.model"): 'id="subModel"',
@@ -778,7 +778,7 @@ def effective(name):
         # keep_recent/summarizer) — the schema paths are relative to it.
         return compaction_config.load()
     if name == "jobs.yaml":
-        # v629: same contract as compaction — the form edits the UNWRAPPED job
+        # 1ff7d486083f: same contract as compaction — the form edits the UNWRAPPED job
         # policy, and jobs.config() already merges the shipped file + overlay.
         from longrun.orchestrate import jobs as jobs_mod
         return jobs_mod.config()
@@ -806,7 +806,7 @@ def effective(name):
         from longrun.model import rerank
         return rerank.cfg(reload=True)
     if name == "tools.yaml":
-        # v1528: the answer-cache card. The merged config IS what the harness uses
+        # 63f858f3f44e: the answer-cache card. The merged config IS what the harness uses
         # (shipped file <- sparse overlay), so the form shows the live value.
         from longrun.tools import registry
         return registry.load_config()
@@ -882,7 +882,7 @@ def _save(name, clean):
         from longrun.agent import trace_policy
         trace_policy.load()             # the overlay stat is part of its cache key
     elif name == "jobs.yaml":
-        # v629: team-job policy lives in a gitignored overlay; jobs.config()
+        # 1ff7d486083f: team-job policy lives in a gitignored overlay; jobs.config()
         # merges the shipped file with it on every read (hot, no restart).
         _write_overlay(JOBS_OVERLAY, {"jobs": clean})
     elif name == "mcp_clients.yaml":
@@ -906,7 +906,7 @@ def _save(name, clean):
         from longrun.model import rerank
         rerank.cfg(reload=True)
     elif name == "tools.yaml":
-        # v1528: the answer-cache card. Merge into the SAME sparse overlay the
+        # 63f858f3f44e: the answer-cache card. Merge into the SAME sparse overlay the
         # Tools/Harness panels write — never the shipped file — then reload, so the
         # toggle is LIVE with no restart (one writer, one truth).
         import copy as _copy

@@ -386,7 +386,7 @@ def _provider_role(sess, ws, ctx):
 
 
 def _provider_delegation(sess, ws, ctx):
-    """`job.*` for a COORDINATOR (v901) — one reader, in the module that owns the gate.
+    """`job.*` for a COORDINATOR (7597c6d8188c) — one reader, in the module that owns the gate.
 
     An agent with at least one direct report may run dependent team jobs over its
     own subtree without an operator grant, at every level of the organigram. The
@@ -458,7 +458,7 @@ def _architect_tool_lines():
     """
     try:
         from longrun.tools import registry
-        # v901: both gated classes belong here — `job.*` moved to "delegation"
+        # 7597c6d8188c: both gated classes belong here — `job.*` moved to "delegation"
         # (coordinator-gated) but the Architect still owns and uses it.
         rows = [t for t in registry.catalog()
                 if str(t.get("origin") or "") in ("exclusive", "delegation")]
@@ -645,7 +645,7 @@ def _provider_memory(sess, ws, ctx):
     durable USER facts and preferences (``memory.store`` / ``user.preference``) and
     SELF-distilled lessons (``agent.note``) — so neither the model nor a human
     reading the context can confuse what the user said with what the harness
-    inferred on its own. V-1 (v819) adds OPEN QUESTIONS (``question.open``), which
+    inferred on its own. V-1 (c809faed0d77) adds OPEN QUESTIONS (``question.open``), which
     the Oracle memory talk calls out as the episodic kind worth keeping: what the
     user asked that nobody has answered yet. The whole section is hard-bounded
     (``_MEM_PROMPT_MAX``), and the CORE block comes FIRST so the truncation tail
@@ -680,7 +680,7 @@ def _provider_memory(sess, ws, ctx):
             parts.append("## Core memory (always visible \u2014 edit with "
                          "memory{action:'set_core'})\n" + core)
         facts = _items("memory.store", 3) + _items("user.preference", 2)
-        # CO-3 (v998): the WHERE/VERIFY anchors a finished turn left behind. They
+        # CO-3 (ee0747aee75a): the WHERE/VERIFY anchors a finished turn left behind. They
         # are copied from real tool arguments, so they outrank a prose lesson.
         anchors = _items("repo.anchor", 2)
         lessons = _items("agent.note",

@@ -3,7 +3,7 @@
 // M4: cross-module imports
 import { $, esc } from './01-api.js';
 
-/* v619: the panel used to stay VOID until a live event arrived after connect
+/* bb6b46322604: the panel used to stay VOID until a live event arrived after connect
    (the SSE `backlog` replay + the /api/feed/recent backlog were both ignored).
    Now it paints the recent backlog first, then prepends live events. */
 class FeedView {

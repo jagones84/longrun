@@ -63,14 +63,14 @@ MEMORY_FIELDS = {
     # LAST-ENTRY-WINS per target in `invalid_targets()`.
     "memory.invalidate": "memory_invalidations.md",
     "memory.restore": "memory_invalidations.md",
-    # V-1 (v819): two kinds the Oracle memory talk names explicitly — a durable
+    # V-1 (c809faed0d77): two kinds the Oracle memory talk names explicitly — a durable
     # USER PREFERENCE (how this operator wants the work done) and an OPEN QUESTION
     # (something the user asked that nobody has answered yet). Both are surfaced in
     # every prompt, unlike the telemetry kinds above; an open question is closed by
     # the ordinary lifecycle (`memory.invalidate`).
     "user.preference": "user_preferences.md",
     "question.open": "open_questions.md",
-    # CO-3 (v998, CoReMem arXiv 2611.17316): WHERE + VERIFY anchors extracted
+    # CO-3 (ee0747aee75a, CoReMem arXiv 2611.17316): WHERE + VERIFY anchors extracted
     # mechanically from a finished turn's tool cards (`memory/anchors.py`). It is
     # a harness-written kind, so the ordinary dedupe/budget governance applies.
     "repo.anchor": "repo_anchors.md",
@@ -148,7 +148,7 @@ def core_write(content):
     text = str(content or "")[:CORE_MAX]
     write_text(CORE_PATH, text)
     out = {"ok": True, "chars": len(text)}
-    # V-S1 (arXiv:2606.04329, v1363): the CORE block is injected into EVERY prompt
+    # V-S1 (arXiv:2606.04329, 837327dcba46): the CORE block is injected into EVERY prompt
     # — the strongest standing-instruction channel (the paper's "MEMORY.md"). The
     # write still happens; the finding kinds are returned so the caller sees them.
     warn = _content_warn("core", text)
@@ -164,7 +164,7 @@ def _content_warn(kind, content):
     V-S1 "no write-path validation" reaches the instruction/policy/compaction
     channels. The provenance/channel/authority half is already bound on the write
     path (`tools._memory`); this is the CONTENT half — the write-path twin of the
-    skill content screen (`skills.content_screen`, v1358). Report-only: the record
+    skill content screen (`skills.content_screen`, 30a47eb50a04). Report-only: the record
     is still written, and the finding KINDS land in `warn` so a later read (and
     the memory browser) can name a suspicious record. Bounded, never raises.
     """
@@ -221,12 +221,12 @@ def store(kind, content, **meta):
         _writes_since_index += 1
         if _writes_since_index >= _REBUILD_INTERVAL:
             _rebuild_index()
-    # v972 (admission has a retirement): a kind the HARNESS writes bounds itself.
+    # 44cd44516e67 (admission has a retirement): a kind the HARNESS writes bounds itself.
     # A near-duplicate supersedes the copy already stored, and the excess above
     # `memory_max_records` is superseded, lowest value first. Append-only: the
     # history stays on disk, only recall changes. Outside the lock, because the
     # pass re-reads the file and writes its own tombstones.
-    # v973: the near-duplicate half applies to EVERY kind the operator does not
+    # 725f250ea9e0: the near-duplicate half applies to EVERY kind the operator does not
     # own, including an undeclared one (which lands in `other.md`). Measured: the
     # real `other.md` held 180 identical `kind: test` records, one per battery run,
     # because the fallback store had no dedupe at all. Collapsing a duplicate loses
@@ -254,7 +254,7 @@ def _render_md(rec):
         val = rec.get(key)
         if val is not None:
             lines.append("%s: %s" % (key, val))
-    # JAG-449 (v627): any meta key not in the whitelist above must still
+    # JAG-449 (a7caaeb3647a): any meta key not in the whitelist above must still
     # reach disk — e.g. memory_supersede() stores `superseded_by` as meta
     # and health.active() relies on reading it back. Render unknown keys
     # deterministically (sorted) instead of silently dropping them.
@@ -268,7 +268,7 @@ def _render_md(rec):
         if val is not None:
             lines.append("%s: %s" % (key, val))
     lines.append("---")
-    # JAG-212 (v212): a content line equal to "---" would look like a record
+    # JAG-212 (08e5e904e41d): a content line equal to "---" would look like a record
     # delimiter and tear THIS record in two (its id would survive only on the
     # truncated first half). Guard it with a leading backslash; the parser strips
     # it back on read, so the stored content is preserved byte-for-byte.
@@ -321,7 +321,7 @@ def query(term=None, kind=None, limit=20, workspace=None):
 def _match(text, term):
     """Case-insensitive LITERAL match, with an AND-of-words fallback.
 
-    JAG-207 (v207): the previous version ran `re.search(term, text)` on
+    JAG-207 (43e00a5b6626): the previous version ran `re.search(term, text)` on
     caller-supplied text, so a pathological pattern like `(a+)+$` caused
     catastrophic backtracking — a DoS on recall/health. No `re` on user input.
     """
@@ -352,7 +352,7 @@ def _parse_md_file(path):
     line state machine instead so a record keeps its metadata AND content.
     """
     records = []
-    # JAG-207 (v207): a corrupt / non-UTF8 byte in an append-only file must not
+    # JAG-207 (43e00a5b6626): a corrupt / non-UTF8 byte in an append-only file must not
     # crash recall/health — decode leniently instead.
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         raw = f.read()
@@ -400,7 +400,7 @@ def _parse_md_file(path):
     return records
 
 
-# JAG-210 (v204 regression): front-matter fields that are GENUINELY numeric.
+# JAG-210 (d43aee059cbc regression): front-matter fields that are GENUINELY numeric.
 # Everything else must stay a STRING. A hex `mid` can be all digits (e.g.
 # "33263015"); the old code ran int() on every value, so such an id came back as
 # an int and an identity check by string silently missed the record — a ~16%
@@ -485,7 +485,7 @@ def _get_embedder():
     single time; if it is unavailable we remember that and never retry.
 
     2026-11-08: `local_files_only=True` — a turn must never FETCH model weights.
-    Measured on this host: a cold HF cache made `v212_abuse_hard2.py` (one
+    Measured on this host: a cold HF cache made `08e5e904e41d_abuse_hard2.py` (one
     `_rebuild_index()` over 500 records) download from the Hub with
     "unauthenticated requests" warnings and run >90 s (warm cache: 159 s); the
     FAST battery's duration and result therefore depended on the NETWORK, not on
@@ -525,7 +525,7 @@ def embed_batch(texts, vocab=None):
         try:
             import urllib.request
             import json as j
-            # v662: the router address has ONE reader — `rllm.ROUTER_BASE`, which
+            # d76702ab754e: the router address has ONE reader — `rllm.ROUTER_BASE`, which
             # honours `LONGRUN_ROUTER`. The literal here ignored a custom router and
             # sent every memory embedding to 127.0.0.1:8080 regardless.
             from longrun.model import rllm as _rllm
@@ -621,7 +621,7 @@ def _tokens(text):
 def search_keyword(query_text, kind=None, limit=10, workspace=None):
     """Rank records by how many query words they contain — recall is never blind.
 
-    v647: the keyword path reused `query()`, which is an AND-of-words filter: a
+    cf2025b11c29: the keyword path reused `query()`, which is an AND-of-words filter: a
     multi-word recall ("trust profiles syntax gate plan mode") matched NOTHING
     unless ONE record held every word, so a working store answered
     "(no memories)" and the agent concluded it had no past lessons. Here every
@@ -674,7 +674,7 @@ def _norm(content):
     return re.sub(r"\W+", " ", str(content).lower()).strip()
 
 
-#: v972: the near-duplicate bar, ONE value for every consumer (the write-time
+#: 44cd44516e67: the near-duplicate bar, ONE value for every consumer (the write-time
 #: supersede and `dedupe`'s default). It was already the recall default; naming it
 #: keeps a second copy of the number out of the store's write path.
 SIMILARITY_THRESHOLD = 0.85
@@ -922,7 +922,7 @@ def backfill_mids():
 
 
 def _augment(kind, results, limit):
-    """The `augment_recall` Matrix seam, fail-open, called from ONE place (v659).
+    """The `augment_recall` Matrix seam, fail-open, called from ONE place (43d9654c1039).
 
     Every governed recall goes through here, so an extension cannot be live on
     the prompt's memory section and dead on the `memory.recall` tool.
@@ -964,7 +964,7 @@ def governed_query(kind=None, limit=6, halflife=None, threshold=0.85,
 
 def recall_governed(text, kind=None, limit=6, semantic=False, include_invalid=False,
                     workspace=None):
-    """A TEXT recall with the SAME governance as `governed_query` (v659).
+    """A TEXT recall with the SAME governance as `governed_query` (43d9654c1039).
 
     Returns `[(score, record), ...]`. The `memory.recall` tool used `search()`
     directly, so the `augment_recall` hook was never reached on the one path an
@@ -1011,9 +1011,9 @@ def health():
     _ip = _path("memory.invalidate")
     if os.path.isfile(_ip):
         superseded = sum(1 for r in _parse_md_file(_ip) if r.get("superseded_by"))
-    # V-S1 (arXiv:2606.04329, v1361): records whose OWN text carried a strong-signal
+    # V-S1 (arXiv:2606.04329, 7e5a1af497e3): records whose OWN text carried a strong-signal
     # injection/danger marker at the write. The reflect path writes without a human
-    # reading the return, so this is where that marker becomes visible (v1362).
+    # reading the return, so this is where that marker becomes visible (405651f1cff4).
     warned = [r for r in recs if str(r.get("warn") or "").strip()]
     return {"total": len(recs), "stores": len(stores), "expired": expired,
             "invalidated": invalidated, "superseded": superseded,
@@ -1039,7 +1039,7 @@ AUTO_KINDS = frozenset(("agent.note", "tool.result", "plan.update",
                         "task.done", "chat.summary", "repo.anchor"))
 
 
-#: v973: kinds the OPERATOR owns. These are never auto-retired AND never
+#: 725f250ea9e0: kinds the OPERATOR owns. These are never auto-retired AND never
 #: auto-superseded: collapsing `user.preference` or an explicit `memory.store`
 #: would silently drop something a human wrote on purpose.
 USER_KINDS = frozenset(("memory.store", "user.preference", "question.open",
@@ -1052,7 +1052,7 @@ USER_KINDS = frozenset(("memory.store", "user.preference", "question.open",
 LEDGER_KINDS = frozenset(("memory.invalidate", "memory.restore"))
 
 
-# ---------------------------------------------------- v972: bounded admission --
+# ---------------------------------------------------- 44cd44516e67: bounded admission --
 # Measured 2026-11-14: `agent_notes.md` held 684 records / 213 KB and NOTHING in
 # the tree ever retired one — the loop admitted and never retired, and the recall
 # cost of that file is what once froze the WebUI (`dedupe`'s own docstring). Every
@@ -1106,7 +1106,7 @@ def bounded_usage():
 
 
 def hygiene(kind, budget=None, dry_run=True, now=None):
-    """Retire the lowest-value excess of ONE machine-written kind (v972).
+    """Retire the lowest-value excess of ONE machine-written kind (44cd44516e67).
 
     Superseded, never deleted: the excess becomes tombstoned records in
     `memory_invalidations.md` with reason `hygiene: over budget N`, so the history
@@ -1192,7 +1192,7 @@ def provenance(limit=3000):
         s = str(r.get("source") or r.get("origin") or "unattributed")
         by_source[s] = by_source.get(s, 0) + 1
     auto = sum(v for k, v in by_kind.items() if k in AUTO_KINDS)
-    # V-1 (v819): a PREFERENCE is deliberately authored knowledge like a fact, so it
+    # V-1 (c809faed0d77): a PREFERENCE is deliberately authored knowledge like a fact, so it
     # counts as USER; an OPEN QUESTION is neither telemetry nor a stated fact, so it
     # lands in `other`. Before this, a preference counted in NEITHER bucket and the
     # report silently under-reported (found in independent review 2026-11-05).

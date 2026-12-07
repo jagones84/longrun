@@ -586,7 +586,7 @@ def record(session, model, usage, run=None, status="completed", error=None,
     if failed and error:
         rec["error"] = str(error)[:200]
     if tag:
-        # v838: WHY this call was made, when it is not the ordinary turn step
+        # 4e35c91e43ef: WHY this call was made, when it is not the ordinary turn step
         # (`bestofn` = an extra candidate sampled for the ranker). Without it the
         # cost of test-time compute had to be inferred from a zero-latency row.
         rec["tag"] = str(tag)[:24]

@@ -36,14 +36,14 @@ _LOCK = threading.RLock()
 JOBS_FILE = os.environ.get("LONGRUN_JOBS_FILE") or os.path.join(
     paths.DATA_DIR, "jobs.json")
 
-# v926: the marker the boot sweep (`reconcile`) leaves on a job the previous
+# 0529d55d15c4: the marker the boot sweep (`reconcile`) leaves on a job the previous
 # process was still running. NOT a failure: that work may be re-armed and
 # complete, so a blocked dependent of such a job stays `blocked` instead of
 # being failed with a false "dependency failed" (observed on every restart,
 # 2026-11-09: J25 <- J24 and J35 <- J34, both blockers later done).
 INTERRUPTED_BY_RESTART = "interrupted by restart"
 
-# v629: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
+# 1ff7d486083f: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
 # defaults, so an old checkout keeps working untouched.
 JOBS_YAML = os.path.join(REPO, "config", "jobs.yaml")
 # Settings > Harness writes there (gitignored overlay), so the shipped file and
@@ -51,7 +51,7 @@ JOBS_YAML = os.path.join(REPO, "config", "jobs.yaml")
 JOBS_OVERLAY = os.path.join(paths.DATA_DIR, "jobs.overlay.yaml")
 _JOBS_DEFAULTS = {
     # How many ORG levels a team job may cover (1 = the assignee + direct
-    # reports, i.e. the pre-v629 behaviour; deeper = the whole subtree, so a
+    # reports, i.e. the pre-1ff7d486083f behaviour; deeper = the whole subtree, so a
     # subjob can nest as J8.1.1 under the lead that owns it).
     "subjob_depth": 3,
     # Hard ceiling on minted subjobs for one job (a runaway org must not
@@ -100,7 +100,7 @@ def org_agents(ref, depth=None):
     try:
         from longrun.agent import agents as _agents_mod
         # An UNKNOWN ref returns [] on purpose: the caller must still refuse a job
-        # for an agent that does not exist (v291). Only a broken registry falls
+        # for an agent that does not exist (5160c6071509). Only a broken registry falls
         # back to the ref itself.
         return _agents_mod.REGISTRY.team_of(ref, depth=depth)
     except Exception:  # noqa: BLE001 — an agent-less job must still be creatable
@@ -116,7 +116,7 @@ def _save(d):
 
 
 def _norm_jid(jid):
-    """Normalise a job id for store lookup (v610).
+    """Normalise a job id for store lookup (670b74bf0bd6).
 
     Records are keyed ``JN`` (``J17``) and subjobs ``JN.j`` (``J17.4``), but
     callers historically pass bare numbers (``17``) or lowercase (``j17``) —
@@ -256,7 +256,7 @@ def subjob_id(jid, n, parent_sub=None):
 
 
 def plan_subjobs(jid, agents, coord, plan, deps, parent_sub=None, tree=None):
-    """JAG-322/324/v629: split a job into numbered SUBJOBS, one per agent.
+    """JAG-322/324/1ff7d486083f: split a job into numbered SUBJOBS, one per agent.
 
     Paperclip-style, and a first-class level of the object model:
 
@@ -272,7 +272,7 @@ def plan_subjobs(jid, agents, coord, plan, deps, parent_sub=None, tree=None):
     JAG-334: `parent_sub` nests the ids one level (`J8.2.1`) when the work is handed
     out FROM inside another subjob, so the numbering follows the org depth.
 
-    v629: `tree` = {agent_id: parent_agent_id} (the org subtree of the assignee).
+    1ff7d486083f: `tree` = {agent_id: parent_agent_id} (the org subtree of the assignee).
     A direct report of an agent that already owns a subjob NESTS under it
     (J8.1.1, J8.1.2), so the ids mirror the ORGANIGRAM at any depth — the
     numbering is per-parent (never a global counter, which produced J8.1.5).
@@ -349,7 +349,7 @@ def subjob_num(sub_id):
 
 
 def subjob_path(sub_id):
-    """v629: the numeric PATH of a subjob id — J8.1.2 -> (1, 2), J8 -> ().
+    """1ff7d486083f: the numeric PATH of a subjob id — J8.1.2 -> (1, 2), J8 -> ().
 
     This is the one ordering key for any depth: sorting by the tuple keeps a
     child IMMEDIATELY after its parent (J8.1, J8.1.1, J8.1.2, J8.2) instead of
@@ -367,12 +367,12 @@ def subjob_path(sub_id):
 
 
 def subjob_depth(sub_id):
-    """v629: the org LEVEL of a subjob id (J8 -> 0, J8.1 -> 1, J8.1.2 -> 2)."""
+    """1ff7d486083f: the org LEVEL of a subjob id (J8 -> 0, J8.1 -> 1, J8.1.2 -> 2)."""
     return max(0, str(sub_id or "").count("."))
 
 
 def subjob_children(subs, sub_id):
-    """v629: the DIRECT children of a subjob id, in NATURAL path order."""
+    """1ff7d486083f: the DIRECT children of a subjob id, in NATURAL path order."""
     pref = str(sub_id or "") + "."
     kids = [k for k in (subs or {}) if str(k).startswith(pref)
             and "." not in str(k)[len(pref):]]
@@ -484,7 +484,7 @@ def normalize_deps(deps, agents):
     return out
 
 
-# v1486 (IS-1, Paperclip tracker parity): a job IS the durable issue, so it gains
+# 55e40a9f2961 (IS-1, Paperclip tracker parity): a job IS the durable issue, so it gains
 # the one axis it was missing — free categorization. Kept SHORT and bounded so a
 # runaway caller cannot bloat the store or a panel row.
 _MAX_LABELS = 12
@@ -522,7 +522,7 @@ def _clean_priority(p):
         return 0
 
 
-# v1488 (IS-3, Paperclip tracker parity): a job IS the durable issue, so it also
+# e5e95e78dede (IS-3, Paperclip tracker parity): a job IS the durable issue, so it also
 # carries the DISCUSSION — the back-and-forth about the work, recorded ON the
 # work instead of dying with a session. Free text, bounded: a runaway caller
 # cannot bloat the store, and the read model stays small.
@@ -643,11 +643,11 @@ def readable_job(job):
     # are different objects; a consumer must never infer the kind from a
     # container it happens to be listed in.
     out["kind"] = "team"
-    # v1486 (IS-1): every read model exposes the issue's categorization, so a
-    # pre-v1486 record (no such keys) reads back uniformly as `[], 0`.
+    # 55e40a9f2961 (IS-1): every read model exposes the issue's categorization, so a
+    # pre-55e40a9f2961 record (no such keys) reads back uniformly as `[], 0`.
     out.setdefault("labels", [])
     out.setdefault("priority", 0)
-    # v1488 (IS-3): the issue's discussion thread. A pre-v1488 record has none and
+    # e5e95e78dede (IS-3): the issue's discussion thread. A pre-e5e95e78dede record has none and
     # reads back as `comments: []`; the list is COPIED, never aliased, so this read
     # view can never rewrite the store the runner holds.
     out["comments"] = [dict(c) for c in (job.get("comments") or [])
@@ -770,7 +770,7 @@ class JobRegistry:
             job = {"id": jid, "n": d["seq"], "aim": aim, "mode": mode,
                    "coordinator": coordinator or agents[0], "agents": agents,
                    "deps": clean_deps, "blocked_by": blockers,
-                   # v1486 (IS-1): the issue's categorization — free tags + a
+                   # 55e40a9f2961 (IS-1): the issue's categorization — free tags + a
                    # Paperclip 0–4 priority. Additive; an old record reads back
                    # `labels: [], priority: 0` (readable_job defaults).
                    "labels": _clean_labels(labels), "priority": _clean_priority(priority),
@@ -796,14 +796,14 @@ class JobRegistry:
 
     def update(self, jid, aim=None, coordinator=None, agents=None, deps=None,
                mode=None, blocked_by=None, labels=None, priority=None):
-        """v887: edit a job IN PLACE — the architect's `job.update` door.
+        """7e93c909ae9f: edit a job IN PLACE — the architect's `job.update` door.
 
         Only the fields you pass are touched. A RUNNING job cannot be edited (its
         workers are executing the old plan) — abort it first. Re-deriving `blocked_by`
         keeps the dependency graph honest: a blocker that does not exist is dropped
         (same rule as create), so an edit cannot invent a cycle or a dead edge.
 
-        v1486: `labels` / `priority` are the issue's categorization — editable
+        55e40a9f2961: `labels` / `priority` are the issue's categorization — editable
         (Paperclip workflow states keep their metadata until changed).
         """
         jid = str(jid or "").strip()
@@ -858,7 +858,7 @@ class JobRegistry:
         return {"ok": True, "job": readable_job(job), "unresolved": unresolved}
 
     def add_comment(self, jid, author=None, text=None):
-        """v1488 (IS-3): append a comment to a job's discussion thread.
+        """e5e95e78dede (IS-3): append a comment to a job's discussion thread.
 
         The job record IS the thread — there is no parallel comment store (one
         truth). Append-only: a comment is never edited or deleted here. `author`
@@ -909,7 +909,7 @@ class JobRegistry:
         (open loop). Terminal-and-not-done must fail the dependent loudly.
         A blocker that no longer EXISTS is satisfied (JAG-314), never a wedge.
         JAG-533/SJ: the evaluation itself is the shared ``util.dag`` helper.
-        v926: a blocker carrying the boot sweep's ``interrupted by restart``
+        0529d55d15c4: a blocker carrying the boot sweep's ``interrupted by restart``
         marker is NOT failed work — it may be re-armed and complete. Such a
         blocker keeps the dependent `blocked` (never a false "dependency
         failed"); only a blocker that genuinely ended `error` fails it.
@@ -961,7 +961,7 @@ class JobRegistry:
             return {"ok": False,
                     "error": "no agents available for this job — its agent(s) were "
                              "deleted; re-assign the job before running it"}
-        # v944: this check and the write below used to be separate store calls, so
+        # c958a600db99: this check and the write below used to be separate store calls, so
         # two blockers finishing at the same instant (or two dispatch requests)
         # both saw a free job, both wrote `running`, and TWO runners started —
         # every worker ran twice with the same subjob ids. One `_LOCK` now covers
@@ -982,7 +982,7 @@ class JobRegistry:
     def _release(self, jid):
         """Atomically flip a `blocked` job to `created`; False when beaten to it.
 
-        v944: two sweeps that read the same `blocked` snapshot must not both
+        c958a600db99: two sweeps that read the same `blocked` snapshot must not both
         release (and dispatch) the same dependent.
         """
         with _LOCK:
@@ -1149,7 +1149,7 @@ class JobRegistry:
     def detail(self, jid):
         """A job enriched with its subjobs' todo membership (JAG-324).
 
-        v629: every subjob also carries `depth` (its org level) and `children`
+        1ff7d486083f: every subjob also carries `depth` (its org level) and `children`
         (the subjobs nested directly under it), so the tree is readable at any
         depth without re-deriving it from the id string on the client.
         I-7: `conflicts` lists the paths more than one member agent wrote.
@@ -1209,7 +1209,7 @@ class JobRegistry:
                 _save(d)
         if n:
             # JAG-348: the sweep must re-evaluate the blocked dependents. Since
-            # v926 a blocker interrupted by the restart is NOT a failure:
+            # 0529d55d15c4 a blocker interrupted by the restart is NOT a failure:
             # _blockers_state keeps such dependents `blocked` (the job may be
             # re-armed and finish), while genuinely failed blockers still fail
             # their dependents loudly.
@@ -1224,9 +1224,9 @@ class JobRegistry:
         blocker can never resolve, so it is failed too (``dependency failed``) —
         mirroring paperclip's "cancelled blockers never unblock" without a deadlock.
         A blocker that only carries the boot sweep's ``interrupted by restart``
-        marker (v926) is NOT failed work: its dependent stays blocked.
+        marker (0529d55d15c4) is NOT failed work: its dependent stays blocked.
 
-        `only` (v901): restrict the sweep to these job ids — a coordinator's
+        `only` (7597c6d8188c): restrict the sweep to these job ids — a coordinator's
         `job.wake` releases its own blocked jobs, never a sibling's.
 
         Returns ``{"released": [...], "failed": [...]}``.
@@ -1245,7 +1245,7 @@ class JobRegistry:
                     continue
                 done, bad = self._blockers_state(job, d)
             if done:
-                # v944: compare-and-set — a second sweep that read the same
+                # c958a600db99: compare-and-set — a second sweep that read the same
                 # `blocked` snapshot must not overwrite a job already dispatched.
                 if not self._release(jid):
                     continue
@@ -1535,7 +1535,7 @@ class JobRegistry:
     def _turn_tail(messages, before, sender, subjob, sent=None):
         """This turn's messages: from ITS OWN user message, else from `before`.
 
-        v949: the coordinator's plan and synthesis turns carry NO `sender` /
+        5146ea684a88: the coordinator's plan and synthesis turns carry NO `sender` /
         `subjob` (they are not a delegation to a teammate), so they used to fall
         back to `messages[before:]` — and `before` is captured BEFORE the worker
         takes the turn lock. With an operator turn in flight on that session the
@@ -1650,7 +1650,7 @@ class JobRegistry:
             _by = str(job.get("assigned_by") or "")
             sender_label = coord_label or (
                 ("%s (%s)" % (_by, roster.get(_by, {}).get("name") or _by)) if _by else None)
-            # v629: the ORG tree of this job's team drives the subjob numbering.
+            # 1ff7d486083f: the ORG tree of this job's team drives the subjob numbering.
             # Only links whose BOTH ends are on this job's team are used, so an
             # explicit `agents` list never invents a parent outside the job.
             _team = set(sessions.keys())
@@ -1666,7 +1666,7 @@ class JobRegistry:
             subs = plan_subjobs(jid, list(sessions.keys()),
                                 (coord if _skip_coord_work else None), plan, deps,
                                 tree=_tree)
-            # v629: MERGE, never replace — a deeper org level mints children
+            # 1ff7d486083f: MERGE, never replace — a deeper org level mints children
             # under ids that already exist (J8.1.1), and a re-dispatch must not
             # drop the subjobs a previous pass recorded.
             def _merge_subs(j, _subs=subs, _decl=declared):
@@ -1686,7 +1686,7 @@ class JobRegistry:
             self._schedule(jid, job, deps, sessions, subs, plan, coord,
                            _skip_coord_work, sender_label, roster)
 
-            # v943: the failed list is the JOB's verdict, not the coordinator's.
+            # 12ba3fa81bc0: the failed list is the JOB's verdict, not the coordinator's.
             # It used to be computed INSIDE the coordinator branch, so a
             # `mode=run` job (a detached dispatch) whose only worker ended in an
             # error record closed as `done` with `failed_subjobs: []` — and
@@ -1746,7 +1746,7 @@ class JobRegistry:
             self._notify(jid)
         except Exception as _e:  # noqa: BLE001
             _err = str(_e)
-            # v1435 (BUG-13 variant): this handler's OWN write was unguarded, and
+            # 8b66b8065004 (BUG-13 variant): this handler's OWN write was unguarded, and
             # `_run` is a detached thread — a raising write (the same store failure
             # that broke the body) escaped `_run` and the thread died BEFORE
             # `wake()`, so the job stayed `running` and every dependent stayed

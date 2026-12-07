@@ -62,7 +62,7 @@ def last():
 def gate_stats(days=7):
     """How the harness's own interventions behave, read from the durable log.
 
-    v861: every turn that met at least one gate publishes ONE `harness.gates`
+    120fe6d79578: every turn that met at least one gate publishes ONE `harness.gates`
     event, and each entry carries whether REAL work followed that gate. `changed`
     counts those, so the panel answers "does this gate earn its tokens?" with a
     measured ratio instead of an opinion — the co-evolution the papers ask for
@@ -523,7 +523,7 @@ def _admit(group, report, kept):
             return {"ok": True, "id": rec.get("id"), "status": rec.get("status"),
                     "artifacts": [a["name"] for a in artifacts]}
         if skill_rows:
-            # v714: a skill candidate used to be refused here ("no approvable
+            # c4da2b318a5b: a skill candidate used to be refused here ("no approvable
             # component") although the matched run really tested it at
             # skills/<category>/<name>/SKILL.md. It is now a content bundle: the
             # bytes approved are the bytes the experiment ran, installed at the

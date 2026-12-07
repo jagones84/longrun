@@ -12,7 +12,7 @@ server. Routes:
   GET    /api/jobs/<id>         one job
   POST   /api/jobs              create a job (optional blocked_by: [JN])
   POST   /api/jobs/<id>/dispatch  run it (coordinator + workers, dependency waves)
-  POST   /api/jobs/<id>/comment   v1488: append to a job's discussion thread
+  POST   /api/jobs/<id>/comment   e5e95e78dede: append to a job's discussion thread
   POST   /api/jobs/wake         release blocked jobs whose blockers are done
   DELETE /api/jobs/<id>         remove a job (refused while running)
   GET    /api/roles?session=    the session's ROLE.md (any session)
@@ -22,9 +22,9 @@ server. Routes:
   POST   /api/teams/<tid>/compact  team bulk: compact every member session
   POST   /api/teams/<tid>/drop-old-plans  team bulk: delete every plan below
          the current one in every member session (transcripts untouched)
-  POST   /api/teams/<tid>/delete-sessions  v910: REAL delete of every member
+  POST   /api/teams/<tid>/delete-sessions  8b6ff15dc187: REAL delete of every member
          session AND its agent (the one delete cascade)
-  POST   /api/teams/__none__/<action>  v910: the SAME bulk engine over the
+  POST   /api/teams/__none__/<action>  8b6ff15dc187: the SAME bulk engine over the
          "No team" bucket (every session with no team membership): reset,
          compact, drop-old-plans — plus delete-sessions, the REAL delete of
          every bucket session AND its agent through the full cascade
@@ -114,7 +114,7 @@ def _bulk_apply(sids, action):
                  untouched. "Everything" stays `reset`.
 
     The sessions are ACTUAL backend sessions; one session failing never aborts
-    the batch, it is reported per session in ``results``. v910: this is the ONE
+    the batch, it is reported per session in ``results``. 8b6ff15dc187: this is the ONE
     engine — a team route and the "No team" bucket route both resolve their
     session list first and land here, so the two surfaces cannot drift.
     """
@@ -140,7 +140,7 @@ def _bulk_apply(sids, action):
 
 
 def no_team_sessions(reg):
-    """v910: the session ids of the "No team" bucket — the SAME set the Sessions
+    """8b6ff15dc187: the session ids of the "No team" bucket — the SAME set the Sessions
     rail and the Control deck group under ``__none__``.
 
     A session is in the bucket when its agent record is missing or carries no
@@ -164,7 +164,7 @@ def no_team_sessions(reg):
 
 
 def _bulk_delete_sessions(sids):
-    """v910: DELETE every listed session through the ONE cascade
+    """8b6ff15dc187: DELETE every listed session through the ONE cascade
     (``httpapi.delete_session``): abort a running turn, purge the artifacts,
     release the agent — jobs scrubbed, routines deleted, team links dropped,
     reports re-parented to nobody. The same end state as deleting each session
@@ -189,7 +189,7 @@ def _bulk_delete_sessions(sids):
 def _team_bulk(tid, action, reg):
     """JAG-482: apply ONE action to EVERY session (= agent) of a team.
 
-    v910: the per-session engine lives in ``_bulk_apply`` (shared with the
+    8b6ff15dc187: the per-session engine lives in ``_bulk_apply`` (shared with the
     "No team" bucket route); this wrapper only resolves the team's members.
     """
     if not teams_mod.REGISTRY.get(tid):
@@ -231,7 +231,7 @@ def _teams(handler, method, path, qs, body, reg):
                 description=data.get("description")))
         parts = path[len("/api/teams/"):].split("/")
         tid = parts[0]
-        if tid == "__none__":   # v910: the No-team bucket is a SCOPE, not a team
+        if tid == "__none__":   # 8b6ff15dc187: the No-team bucket is a SCOPE, not a team
             if len(parts) >= 2 and parts[1] == "delete-sessions":
                 return _json(handler, 200, _bulk_delete_sessions(no_team_sessions(reg)))
             if len(parts) >= 2 and parts[1] in ("reset", "compact", "drop-old-plans"):
@@ -251,11 +251,11 @@ def _teams(handler, method, path, qs, body, reg):
                 member_model=data.get("member_model"),
                 local_slots_n=data.get("local_slots")))
         if len(parts) >= 2 and parts[1] in ("reset", "compact", "drop-old-plans", "delete-sessions"):
-            # JAG-482/v614: TEAM-WIDE bulk action over the team's member sessions.
+            # JAG-482/28f2ba89bdb8: TEAM-WIDE bulk action over the team's member sessions.
             # "reset" wipes each session (chat + tasks), "compact" shrinks each
             # transcript, "drop-old-plans" deletes every plan below the current
             # one in each session — those three NEVER delete a session or its
-            # agent. v910: "delete-sessions" is the REAL delete of every member
+            # agent. 8b6ff15dc187: "delete-sessions" is the REAL delete of every member
             # session AND its agent, through the one delete cascade.
             res = _team_bulk(tid, parts[1], reg)
             return _json(handler, 404 if res.get("error") else 200, res)
@@ -303,7 +303,7 @@ def handle(handler, method, path, qs, body):
                     model=data.get("model"), disabled=data.get("disabled"),
                     cron=data.get("cron")))
             data = _body(body)
-            # v659: pass `enabled` through as-given (no `True` default here) — a
+            # 43d9654c1039: pass `enabled` through as-given (no `True` default here) — a
             # `True` default in the route overruled the `disabled:true` spelling.
             # 2026-11-28: the brief is `aim`; `goal` is accepted for older clients.
             # v1453: `cron` (5-field) is an alternative cadence to `every_seconds`.
@@ -399,7 +399,7 @@ def handle(handler, method, path, qs, body):
             if assignee and not agents:
                 # JAG-293: a job is "aim + who you give it to"; the team is the
                 # assignee plus its reports in the org chart.
-                # v629/v629.1: the DEPTH of that subtree is a policy knob
+                # 1ff7d486083f/v629.1: the DEPTH of that subtree is a policy knob
                 # (config/jobs.yaml `subjob_depth`, default 3) and the derivation
                 # lives in ONE place (jobs.org_agents) shared with the tool.
                 agents = jobs_mod.org_agents(assignee)
@@ -411,7 +411,7 @@ def handle(handler, method, path, qs, body):
                 agents=agents, deps=data.get("deps"),
                 mode=data.get("mode") or "coordinator",
                 blocked_by=data.get("blocked_by"),
-                # v1486 (IS-1): the issue's categorization at creation.
+                # 55e40a9f2961 (IS-1): the issue's categorization at creation.
                 labels=data.get("labels"), priority=data.get("priority", 0)))
         if path == "/api/jobs/wake":   # JAG-292: sweep blocked jobs on demand
             return _json(handler, 200, jobs_mod.JOBS.wake())
@@ -419,14 +419,14 @@ def handle(handler, method, path, qs, body):
             jid = path[len("/api/jobs/"):-len("/dispatch")]
             return _json(handler, 200, jobs_mod.JOBS.dispatch(jid))
         if path.startswith("/api/jobs/") and path.endswith("/comment"):
-            # v1488 (IS-3): append a comment to the job's discussion thread. The
+            # e5e95e78dede (IS-3): append a comment to the job's discussion thread. The
             # body is {text, author?}; author defaults to "operator" (an agent's
             # tool passes its own id). Same per-id inline shape as /dispatch.
             jid = path[len("/api/jobs/"):-len("/comment")]
             return _json(handler, 200, jobs_mod.JOBS.add_comment(
                 jid, author=data.get("author"), text=data.get("text")))
     if method == "PATCH" and path == "/api/jobs":
-        # v1486 (IS-1): edit a non-running job in place (labels / priority / aim /
+        # 55e40a9f2961 (IS-1): edit a non-running job in place (labels / priority / aim /
         # workers…). The body carries the job id — the same shape `jobs set` sends,
         # so the CLI, the panel and the architect tool share ONE update door.
         from longrun.orchestrate import jobs as jobs_mod

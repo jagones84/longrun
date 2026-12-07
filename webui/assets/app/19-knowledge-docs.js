@@ -167,7 +167,7 @@ async function emCosts() {
       : '';
   } catch (e) { /* ignore */ }
 }
-/* v652: the embedding cost log is real state; it needs a real exit. The CSV
+/* 76f64a41f747: the embedding cost log is real state; it needs a real exit. The CSV
    export is the only copy of the history, so the confirm says so. */
 async function emCostsClear() {
   if (!await confirmDelete("wipe the whole embedding cost log? export the CSV first if you need the history")) return;
@@ -196,7 +196,7 @@ async function kbStatus() {
     const meta = $("indexMeta");
     const ex = s.extractors || {};
     const exTxt = Object.keys(ex).filter(k => ex[k]).join(", ") || "none";
-    // v653: LABELLED numbers, one group per line. A run-on sentence with numbers
+    // d7acd3275bf7: LABELLED numbers, one group per line. A run-on sentence with numbers
     // in the middle is what the operator calls disorder.
     if (meta) meta.innerHTML = (s.exists
       ? ("<div><b>" + (s.notebooks || 0) + "</b> notebooks · <b>" + (s.sources || 0) +
@@ -221,7 +221,7 @@ async function kbLoadNotebooks() {
     if ($("kbNbActive")) $("kbNbActive").textContent = act ? ("\u00b7 " + act.name + " (" + (act.sources || 0) + ")") : "";
     box.innerHTML = rows.map(n => {
       const sel = n.id === kbState.notebook;
-      // v660: one-line row — chip + NAME (text) + count + delete. The always-on
+      // c6ccdf53124a: one-line row — chip + NAME (text) + count + delete. The always-on
       // rename <input> and its ✓ are gone; the name itself opens the editor.
       return '<div class="kb-row' + (sel ? " kb-current" : "") + '">' +
         '<button class="ghost" style="padding:2px 7px' + (sel ? ";color:var(--acc);border-color:var(--acc)" : "") +
@@ -255,7 +255,7 @@ async function kbLoadSessions() {
       return '<div class="kb-row' + (cur ? " kb-current" : "") + '" data-owner="' + _attr(owner) + '">' +
         '<button class="ghost" style="padding:2px 7px' + (sel ? ";color:var(--acc);border-color:var(--acc)" : "") +
         '" data-use="' + _attr(n.id) + '" data-name="' + _attr(n.name) + '" title="use this session notebook">' + (sel ? "●" : "○") + '</button>' +
-        // v660: a read-only field is a field: the name is text here too.
+        // c6ccdf53124a: a read-only field is a field: the name is text here too.
         '<span class="kb-main" title="' + _attr(owner) + '">' + esc(n.name) + '</span>' +
         (cur ? '<span class="kb-cur" title="the chat you are in right now">* current</span>' : '') +
         '<span style="color:var(--acc);border:1px solid var(--acc);border-radius:6px;padding:0 5px;font-size:10px" title="session-scoped notebook — ' + _attr(owner) + '">session</span>' +
@@ -314,7 +314,7 @@ async function kbRenameNotebook(id, name) {
     kbLoadNotebooks();
   } catch (e) {}
 }
-/* v660: open the rename editor IN PLACE on the name itself. Enter saves, Escape
+/* c6ccdf53124a: open the rename editor IN PLACE on the name itself. Enter saves, Escape
    cancels, blur saves. The row keeps its one-line height while not being edited. */
 function kbRenameInline(el){
   const id = el.getAttribute("data-unn");
@@ -349,7 +349,7 @@ async function kbDeleteNotebook(id) {
     kbLoadNotebooks(); kbLoadSessions(); kbLoadSources(); kbStatus();
   } catch (e) {}
 }
-/* v653: one count helper — a number always carries its unit AND its number, with
+/* d7acd3275bf7: one count helper — a number always carries its unit AND its number, with
    thousands grouped. "1 chunks" is the kind of small lie that makes a panel look
    unmaintained. */
 function _plural(n, word) {
@@ -371,7 +371,7 @@ function _chunkSpan(n) {
 }
 /* A source row: URLs become real hyperlinks (open in a new tab); file paths open
    in the editor (images in the image window, PDFs in the browser viewer).
-   v653: one grammar — `.kb-kind` chip, `.kb-main` object, `.kb-meta` count with
+   d7acd3275bf7: one grammar — `.kb-kind` chip, `.kb-main` object, `.kb-meta` count with
    its unit, `.kb-x` remove. No inline layout styles, so every row lines up. */
 function _kbSourceRow(s) {
   const kind = esc(s.kind || "src");
@@ -484,7 +484,7 @@ async function kbFiles() {
       el.onclick = (e) => { e.preventDefault(); _kbOpenRef(el.getAttribute("data-ref")); });
   } catch (e) { box.innerHTML = '<div class="remaining">error: ' + esc(String(e)) + "</div>"; }
 }
-/* v653: the refresh control reloads WHAT IS ON SCREEN — the sources list or the
+/* d7acd3275bf7: the refresh control reloads WHAT IS ON SCREEN — the sources list or the
    files list. It used to always jump back to sources, so "↻ sources" silently
    changed the view it claimed to refresh. */
 function kbRefresh() {
@@ -562,7 +562,7 @@ async function kbClear() {
   try { await api("POST", "/api/knowledge/clear", {}); kbLoadNotebooks(); kbLoadSources(); kbStatus(); } catch (e) {}
 }
 async function researchModelLs() {
-  // v609: ONE writer (POST /api/research/model), TWO views — the Knowledge
+  // b45a709c376e: ONE writer (POST /api/research/model), TWO views — the Knowledge
   // panel picker and the Settings ▸ Models card stay in sync, neither is a
   // second truth.
   const sels = [$("researchModel"), $("researchModelSettings")].filter(Boolean);
@@ -587,7 +587,7 @@ async function researchModelLs() {
   } catch (e) { sels.forEach(sel => { sel.innerHTML = '<option value="">(load failed)</option>'; }); }
 }
 async function researchSetActive() {
-  // v609: `this` is the picker that fired (delegated data-change dispatcher
+  // b45a709c376e: `this` is the picker that fired (delegated data-change dispatcher
   // applies the element). Either picker writes the same endpoint — one writer.
   const fired = (this && this.tagName === "SELECT") ? this : null;
   const sel = fired || $("researchModelSettings") || $("researchModel");
@@ -679,7 +679,7 @@ async function saveFile() { if (window.SparkEditor) window.SparkEditor.save(); }
    panel reads, so the two can never disagree. The kind glyph is decorative
    inside a named button; a card whose file is gone says "missing" instead of
    pretending it is still there. Clicking a card opens the file in the DEDICATED
-   preview window (v1002) — never the editor dock, never a second browser tab. */
+   preview window (7d9d1e9cb947) — never the editor dock, never a second browser tab. */
 const ART_ICONS = {
   document: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
   sheet: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
@@ -794,7 +794,7 @@ function _artSessPaint() {
   const mine = _art.titles[sessionId] || _art.wsName || "this session";
   const n = Number(_art.folders || 0);
   /* 2026-11-18 (operator: "webui arts [must be] synced each to the other"): the two
-     answers are FOLDERS (v1640), while the RH Workspace panel lists what the session
+     answers are FOLDERS (312b9f316dbf), while the RH Workspace panel lists what the session
      WROTE (its journal) — the same words over different sets read as a desync. The
      options now name the object they list. */
   const opts = [["session", "This session's folder · " + mine],
@@ -894,14 +894,14 @@ function renderArtifacts() {
   _artObserveThumbs(grid);
 }
 
-/* ---- the preview window (v1002, views v1011) ----------------------------
+/* ---- the preview window (7d9d1e9cb947, views decd157f6ffd) ----------------------------
    A file opens in a DEDICATED window: not the editor dock (the operator asked
    for a window), not a second browser tab. It renders by kind — an image, a
    video, an audio player, a live HTML page in a sandboxed frame, the first rows
    of a workbook, sanitized markdown, a CSV table, or the coloured source — and
    everything else the file can do lives in the ⋯ menu (editor, raw tab, source,
    copies, reload). Esc, ✕ and the backdrop all close it.
-   v1011: the head carries ⤢ (window ⇄ screen, persisted) and a view switch when
+   decd157f6ffd: the head carries ⤢ (window ⇄ screen, persisted) and a view switch when
    the file has more than one honest view (markdown/HTML: Preview ⇄ Source;
    CSV/TSV: Table ⇄ Source). The source is CodeMirror, the SAME engine and
    language table as the editor dock (filetypes.js), not a second highlighter. */
@@ -918,7 +918,7 @@ const PV_TEXT_EXT = [".md", ".markdown", ".mdx", ".txt", ".rst", ".tex", ".latex
   ".mk", ".txt", ".log", ".patch", ".diff", ".csv", ".tsv"];
 const PV_VIEW_LABEL = { render: "Preview", source: "Source", table: "Table", tree: "Tree",
   slides: "Slides", outline: "Outline" };
-/* v1015: a document with a native structure earns a TREE next to its source.
+/* 0f32a4aaf861: a document with a native structure earns a TREE next to its source.
    YAML/JSON parse on the SERVER (the same loader the harness uses); XML uses the
    browser's own DOMParser. SVG deliberately stays TEXT (a script container). */
 const PV_STRUCT_EXT = [".yaml", ".yml", ".json", ".geojson", ".ipynb"];
@@ -1183,7 +1183,7 @@ async function _pvRenderText(body, note) {
   if (r.truncated) _pvCut(body);
 }
 
-/* v1015: the structured view. The SERVER parsed YAML/JSON with the harness's own
+/* 0f32a4aaf861: the structured view. The SERVER parsed YAML/JSON with the harness's own
    loader; this only paints nodes — never innerHTML, so a file value can never
    become markup. Maps/sequences fold; leaves carry their type as a colour class. */
 function _pvTreeHead(key, node) {
@@ -1329,7 +1329,7 @@ function _pvCsvRows(text, delim) {
   return rows.slice(0, 500).map(r => r.slice(0, 80));
 }
 
-/* v1016: one table renderer for a workbook sheet and a CSV — row numbers, a
+/* f96cb51739dc: one table renderer for a workbook sheet and a CSV — row numbers, a
    column-letter header and a scroll box, so the panel reads like a spreadsheet
    rather than a text dump. */
 function _pvColName(i) {
@@ -1396,7 +1396,7 @@ async function _pvRenderCsv(body, note) {
   if (r.truncated) _pvCut(body);
 }
 
-/* v1016: the workbook is a real spreadsheet view — sheet TABS (the server reads
+/* f96cb51739dc: the workbook is a real spreadsheet view — sheet TABS (the server reads
    one sheet per request), a column-letter header, row numbers and the sheet's
    declared dimensions. */
 async function _pvRenderSheet(body, note, sheetName) {
@@ -1431,7 +1431,7 @@ async function _pvRenderSheet(body, note, sheetName) {
   body.appendChild(_pvSheetTable(r.rows, true));
 }
 
-/* v1016: a .pptx draws as SHAPES on a slide canvas — position, size, weight,
+/* f96cb51739dc: a .pptx draws as SHAPES on a slide canvas — position, size, weight,
    colour and alignment come from the server's python-pptx read, so a deck is not
    flattened to a text outline. Slides ⇄ Outline, arrows and ←/→ navigate. */
 let _pvSlideCache = { path: "", data: null, idx: 0 };

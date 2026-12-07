@@ -600,7 +600,7 @@ _AUDIT_NEG = {"never", "not", "no", "non", "mai", "without", "senza", "dont", "a
 #: Only paths with a known file extension are checked: a bare `/` token is a
 #: command or a number far too often, and a false "stale file" costs more than a
 #: missed one.
-#: v1364: the candidate must START a path token. A glob/placeholder metacharacter
+#: d1ec75a9d611: the candidate must START a path token. A glob/placeholder metacharacter
 #: immediately before the `/` means it is the TAIL of a PATTERN, not a real path:
 #: `<repo>/AGENTS.md`, `…/skills/<category>/<name>/SKILL.md`, `skills/*/*/SKILL.md`.
 #: Starting a candidate there produced 3 false `rules.stale_path` warnings on

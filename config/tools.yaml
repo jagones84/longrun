@@ -5,7 +5,7 @@
 # explicit opt-out that bypasses per-tool approval gates.
 version: "0.2"
 
-# ---- semantic answer cache (v1527, DEFAULT OFF) ------------------------------
+# ---- semantic answer cache (46619e60cfbc, DEFAULT OFF) ------------------------------
 # Reuses a stored answer for a repeated prompt instead of paying the provider
 # again (`model/answer_cache.py`). Content-addressed (the full message list + model
 # + tools); a tool CALL is never cached — only a plain final answer. Leave
@@ -305,7 +305,7 @@ limits:
   # the persisted card SHARE this ONE budget (stores.trunc), so a card reads the
   # same live and after a reload; the full text still reaches the model and the
   # session's history log. It must stay >= the archived body `context.recover`
-  # returns byte for byte (v1234), so the persisted half is not lossier than before.
+  # returns byte for byte (027ba2197f6a), so the persisted half is not lossier than before.
   tool_event_max: 4000
   thread_digest_max: 1500         # chars of a thread digest
   thread_line_max: 240            # chars of one line inside a digest
@@ -470,7 +470,7 @@ turn_verify:
   # chain. A default model having a bad day (403, empty reply) therefore gave
   # EVERY turn "no verdict", silently — the original defect one layer down.
   # `verify_turn` now really WALKS `roles.subagent` and skips a dead candidate
-  # (v1712), so the sentence below is true instead of aspirational.
+  # (33e967fa03b6), so the sentence below is true instead of aspirational.
   model: ""                                  # "" = the subagent role chain
   # 2026-12-06 (operator: "alzalo a dismisura"): 2 ended real turns mid-repair —
   # the verifier kept correctly flagging the same missing piece but the turn
@@ -505,7 +505,7 @@ bestofn:
   enabled: false
   n: 1
   min_score: 0.0            # se il migliore resta sotto questa soglia -> nessuna scelta
-  # v838 (measured 2026-11-06): the ranker (`prm.rank_text`) scores TEXT, so two
+  # 4e35c91e43ef (measured 2026-11-06): the ranker (`prm.rank_text`) scores TEXT, so two
   # parseable ACTIONS both score 0.9 and the length bonus picks the longer one.
   # Sampling an action step measured 34.5% of the token bill over three days
   # (124M of 359M tokens; 78% in the worst session) — extra candidates now go to
@@ -529,7 +529,7 @@ difficulty:
 # come skill. Stadio 1 = bozza; stadio 2 = synth + verify in sandbox + archive
 # (solo se verde). min_len/min_count/max_len = soglie del miner.
 skills_miner:
-  # v656: min_len 2 -> 3 — una coppia di tool (fs.read + shell) è generica, non
+  # 94d1bdc3d0b0: min_len 2 -> 3 — una coppia di tool (fs.read + shell) è generica, non
   # una skill: i suoi draft dicevano all'operatore esattamente niente.
   min_len: 3                # lunghezza minima della sequenza (n. tool)
   min_count: 3              # su quante run diverse deve ripetersi
@@ -647,44 +647,44 @@ tools:
       # that resolves there. Deliberately conservative: a recursive+force delete
       # of an absolute path that still carries `..` is denied too — retry with the
       # normalised path.
-      # v1369: the tail was `(?=\s|$)`, which required the root to be followed by
+      # fd76c3fd939b: the tail was `(?=\s|$)`, which required the root to be followed by
       # whitespace/end — so `rm -rf /;echo`, `rm -rf /|cat`, `rm -rf /&&ls` and the
       # `$(rm -rf /*)` substitution form (the root glued to `)`/backtick) all
       # reached the root. A NEGATIVE lookahead (`(?![\w./-])`: the root is not
       # followed by a path character) catches every shell operator while still
       # ignoring real paths (`rm -rf /tmp/x`).
-      # v1407: the rule matched ONLY the bare root — `rm -rf /usr`, `/etc`, `/var`,
+      # 30cd9dc25f00: the rule matched ONLY the bare root — `rm -rf /usr`, `/etc`, `/var`,
       # `/boot`, `/lib`, `/bin`, `/opt`, `/root`, `/home` and `rm -rf ~` / `${HOME}`
       # all passed (one plausible command bricks the machine). The tail now also
       # names the top-level SYSTEM directories and the home spellings; a DEEPER path
       # (`/usr/local/lib/x`, `/home/u/project/build`, `~/.cache`) and `/tmp` are
       # untouched (a name is matched only when NOT followed by a path character).
       - pattern: "\\brm\\b(?=[^\\n]*\\s(?:-[a-zA-Z]*[rR][a-zA-Z]*\\s|--recursive\\b))(?=[^\\n]*\\s(?:-[a-zA-Z]*[fF][a-zA-Z]*\\s|--force\\b))[^\\n]*\\s(?:/(?:(?:\\*|\\S*\\.\\.)?/?(?![\\w./-])|(?:usr|etc|var|boot|lib|lib64|bin|sbin|opt|root|home|srv)(?![\\w./-]))|(?:~|\\$\\{?HOME\\}?)/?(?![\\w./-]))"
-        proof: v1407_deny_root_system_dirs
+        proof: 30cd9dc25f00_deny_root_system_dirs
       # 2026-11-14 (bug hunt): `/proc` is in `registry._SYSTEM_ROOTS`, so a read of
       # `/proc/self/environ` counted as "inside the workspace" and `^cat`
       # auto-approved it. The child shell inherits the service environment, which
       # carries the API token — same family as the `LONGRUN_TOKEN` rule below.
-      # v1375: `cmdline` added — the unit passes the bearer on the command line
+      # 9f82f7615ae1: `cmdline` added — the unit passes the bearer on the command line
       # (`server.py … --token <SECRET>`), so `/proc/<pid>/cmdline` leaked the same
       # secret the `environ` rule already blocked.
-      # v1384: proven by v1375 (all host-exec/reader doors deny `/proc/*/cmdline`,
+      # 4016c2efc9f8: proven by 9f82f7615ae1 (all host-exec/reader doors deny `/proc/*/cmdline`,
       # environ/mem stay denied, no over-block on `/proc/cpuinfo`/`meminfo`) — the
       # `proof` moves it out of `never_fired_unproven` in `policy_report`.
       - pattern: "/proc/[^\\s;|&<>'\"]*/(environ|mem|cmdline)\\b"
-        proof: v1375_proc_cmdline_deny
+        proof: 9f82f7615ae1_proc_cmdline_deny
       # 2026-11-14: `\bmkfs(\s|$)` missed the real spelling `mkfs.ext4 /dev/sda1`
-      # (v987 D1); the optional filesystem suffix is part of the command name.
+      # (27012381a7ad D1); the optional filesystem suffix is part of the command name.
       - pattern: "\\bmkfs(\\.[a-z0-9]+)?(\\s|$)"
-        proof: v987_deny_root_delete_and_proc_environ
+        proof: 27012381a7ad_deny_root_delete_and_proc_environ
       - pattern: "\\bdd\\s+if=/dev/(zero|random)"
-        proof: v987_deny_root_delete_and_proc_environ
+        proof: 27012381a7ad_deny_root_delete_and_proc_environ
       # 2026-11-14: the rule above looks only at the SOURCE, so
       # `dd if=/dev/urandom of=/dev/sda` wrote over the disk and passed.
       - pattern: "\\bdd[^\\n]*\\bof=/dev/(sd|nvme|mmcblk|hd|vd|disk)"
-        proof: v987_deny_root_delete_and_proc_environ
+        proof: 27012381a7ad_deny_root_delete_and_proc_environ
       - pattern: ":\\s*\\(\\s*\\)\\s*\\{"
-        proof: v987_deny_root_delete_and_proc_environ
+        proof: 27012381a7ad_deny_root_delete_and_proc_environ
       # 2026-11-04 (operator: "remove that command from hard denial i need to
       # shutdown the machines"): `\b(shutdown|reboot|poweroff)\b` was REMOVED. A
       # hard deny is absolute — approvals.mode=full never lifts it — so the
@@ -695,10 +695,10 @@ tools:
       # block device). `proof` names the test that makes it a PROVEN guardrail
       # rather than an unexercised one — `policy_report` separates the two.
       - pattern: ">\\s*/dev/(sd|nvme|mmcblk)"
-        proof: v1134_never_fired_guardrail_proof
+        proof: ea0f93cdcc63_never_fired_guardrail_proof
       - pattern: "LONGRUN_TOKEN"
         why: "the API bearer is the operator's credential — a tool call never needs to read it, and reading it would let a command act as the operator"
-        proof: v987_deny_root_delete_and_proc_environ
+        proof: 27012381a7ad_deny_root_delete_and_proc_environ
       # 2026-11-17 (operator: *"dont make permission to read .env is enougt?"*):
       # the file is what the API bearer and every provider key live in, so it is
       # denied in the shell spelling too. The fs tools deny it by path (below).
@@ -716,7 +716,7 @@ tools:
       # (`f=.env awk … $f` in the assignment-prefix form) is not visible here.
       - pattern: "(?:^|[\\s'\"=:(/])\\.env(?!\\.template\\b)(?:\\.[^\\s'\";|&<>()]*)?(?=$|[\\s'\";|&<>()])"
         why: "the env file holds the API bearer and every provider key — read what is configured with `self.info` or the providers list, and `.env.template` shows the shape"
-        proof: v1131_env_denied_by_name
+        proof: f36dc8cfc8f1_env_denied_by_name
       # 2026-11-17: the same reason the orchestration endpoints were denied: a
       # shell-capable agent must not reach the CONTROL API around the tool gate.
       # With ONE token (no second operator key) this is the real barrier for a
@@ -726,25 +726,25 @@ tools:
       # 2026-11-28: `git` joins the list with the Source Control panel. The panel's
       # routes are operator-only (bearer); without this line a shell-capable agent
       # could `curl /api/git/commit` and bypass the `git` tool's approval policy.
-      # v1378: the loopback aliases `0.0.0.0` and `[::1]` join `127.0.0.1` (the
+      # fab07ee124d0: the loopback aliases `0.0.0.0` and `[::1]` join `127.0.0.1` (the
       # `localhost` rule below stays) — the code-level guard and this config now
       # name the SAME set, so the two sources can no longer drift.
-      # v1384: both control-API rules are proven by v1378 (every loopback spelling
+      # 4016c2efc9f8: both control-API rules are proven by fab07ee124d0 (every loopback spelling
       # is denied through python.run AND shell.exec, the shipped config matches, a
       # non-`/api/` path and a router port stay allowed) — the `proof` clears them
       # from `never_fired_unproven`.
-      # v1406: the `(?:curl|wget)` prefix made the rule a client SPELLING check —
+      # 422984f37876: the `(?:curl|wget)` prefix made the rule a client SPELLING check —
       # a `python3 -c "urllib.request.urlopen('http://127.0.0.1:8790/api/tools')"`,
       # a `node -e require('http')…`, a `perl -MLWP::Simple get(...)` and `nc` all
       # reached the control API around the gate. The loopback URL to a control
       # endpoint is now denied WHEREVER it appears (any client).
       - pattern: "(?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\])[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
-        proof: v1378_control_api_host_aliases
+        proof: fab07ee124d0_control_api_host_aliases
         why: "a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*); the agent has no policy-write verb"
       - pattern: "localhost[^\\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)"
-        proof: v1378_control_api_host_aliases
+        proof: fab07ee124d0_control_api_host_aliases
         why: "a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*); the agent has no policy-write verb"
-      # v1475: the two rules above block the RAW request (a loopback URL to a control
+      # ed1e37a4b26d: the two rules above block the RAW request (a loopback URL to a control
       # endpoint), but the Longrun CLI (`forge.py`) is the SAME control plane reached
       # WITHOUT that URL — a shell-capable tool call could run
       # `python3 …/forge.py agents new …`, or, worst, `forge.py architect access
@@ -752,62 +752,62 @@ tools:
       # should the test team exercise exclusive tools" path). The operator uses the
       # CLI from their own terminal (not a tool call, so never matched here); a tool
       # call must use the harness TOOLS instead.
-      # v1475 (extended): the list is now EVERY operator subcommand (the 48 that are
+      # ed1e37a4b26d (extended): the list is now EVERY operator subcommand (the 48 that are
       # not the read-only per-paper checkers), so a new operator verb is covered by
       # design, and the read/checker verbs (`status`/`health`/`events`/`harness`/
-      # `docsguard`/…) stay open. `tests/acceptance/v1475_cli_control_deny.py` RATCHETS
+      # `docsguard`/…) stay open. `tests/acceptance/ed1e37a4b26d_cli_control_deny.py` RATCHETS
       # this: every non-Round parser verb not in its READ allow-list must be denied here.
       - pattern: "\\bforge\\.py\\b\\s+(?:acp|agent|agents|approvals|architect|blackboard|chat|checkpoints|context|control|costs|docs|edits|embedding|eval|fs|git|goal|hooks|improve|index|jobs|knowledge|market|mcp|memory|meta|models|paperclip-bot|plan|providers|research|roles|routines|routing|rules|runs|sessions|setup|subagent|swarm|tasks|teams|telegram|tools|voice|webhooks|workspace)\\b"
-        proof: v1475_cli_control_deny
+        proof: ed1e37a4b26d_cli_control_deny
         why: "the CLI is the OPERATOR's control client — running it from a tool call reaches the same control plane the rules above deny around the gate; use the tool itself (fs.*, docs, self.*, goal, memory, sessions.*), never the CLI"
       # 2026-11-18 (trace tampering arXiv:2609.30266 + instrument evasion
       # arXiv:2609.30217): the `fs.*` verbs deny the run/transcript/event/held-out
       # store by path; a shell-capable agent must not reach it another way, and
       # agents "decompose operations across tool calls" to evade a monitor, so the
       # store is denied in the shell spelling too. `ls` of the store stays allowed.
-      # v1408: the per-job COST and backward-FEEDBACK ledgers (`data/job_costs.jsonl`,
+      # 9735e7aaa98b: the per-job COST and backward-FEEDBACK ledgers (`data/job_costs.jsonl`,
       # `data/job_feedback.jsonl`) join the store — they are the harness's record
       # about itself (the S2 feedback loop reads `job_feedback`), so an agent must
       # not rewrite them (OWASP/Breakwater audit, safeguard 4). Reading stays allowed.
-      # v1409: the durable GOAL store (`data/goals/<sid>.json`, `plan/goal.py`) joins
+      # 1f3a52f3bdcb: the durable GOAL store (`data/goals/<sid>.json`, `plan/goal.py`) joins
       # the store — it holds a session's OBJECTIVE and the harness's stored
       # `verification` verdict, so an agent that could write it would rewrite its own
       # goal (or forge `verified: true`) — OWASP ASI01 goal manipulation. Reading
       # stays allowed (the `goal` tool reads it).
-      # v1410: the top-level STATE files directly under the data home join the store —
+      # 1a639b83fc13: the top-level STATE files directly under the data home join the store —
       # `agents.json` (the ORG CHART: `agents._load()` re-reads it from disk on EVERY
       # call, so a rewrite is a LIVE privilege escalation), `teams.json` (membership),
       # `jobs.json` (the durable job ledger) and `approvals(-v02)?.json` (the approval
       # record — a forged `approved` corrupts the audit trail). Reads stay allowed.
-      # v1412: the two self-improvement ledgers join the store — `memory_attribution.json`
+      # b1cefb7c5e72: the two self-improvement ledgers join the store — `memory_attribution.json`
       # (how often a memory was USED: the signal the RSI loop reads) and
       # `optimizer_runs.jsonl` (the optimizer's own audit trail). Reads stay allowed.
-      # v1415: two more data-home RECORD files read LIVE by the harness — the skill
+      # 645c211d6e86: two more data-home RECORD files read LIVE by the harness — the skill
       # TRUST BASELINE `skills.digests.json` (`memory/skills.py` compares each
       # SKILL.md's sha256 against it; an agent that could re-stamp it would defeat the
       # tamper check it exists for) and the policy HIT ledger `policy_hits.json`
       # (`evolve/optimizer.py` reads firings/never_fired to propose policy edits).
       # Reads stay allowed; the app writes both IN-PROCESS, never through a tool door.
-      # v1416: the WEBHOOK store (`data/webhooks.json`, `core/webhooks.py`, LONGRUN_WEBHOOKS)
+      # da23eb215139: the WEBHOOK store (`data/webhooks.json`, `core/webhooks.py`, LONGRUN_WEBHOOKS)
       # holds the inbound/outbound hook defs AND their SECRETS; writing it would let a
       # tool add an outbound hook at an attacker (exfiltration) or forge inbound state.
-      # Operator config (Settings > Channels writes it); a read stays allowed (v951 scrubs
+      # Operator config (Settings > Channels writes it); a read stays allowed (29bf71f5ec10 scrubs
       # the secret VALUES from tool output).
-      # v1417: the TELEGRAM binding store (`data/telegram.json`, `core/telegram/binding.py`,
+      # e1c78bf10f5e: the TELEGRAM binding store (`data/telegram.json`, `core/telegram/binding.py`,
       # LONGRUN_TELEGRAM) holds the OpenClaw-style PAIRING GATE (the `paired` authorised
       # chats + `pending` codes), the bot identity and `enabled`; a write would let a tool
       # self-pair an unauthorised chat or rebind the channel. Operator config; read allowed.
-      # v1418: the ROUTINE registry (`data/routines.json`, `orchestrate/routines.py`,
+      # 786b63595551: the ROUTINE registry (`data/routines.json`, `orchestrate/routines.py`,
       # LONGRUN_ROUTINES_FILE) — the durable scheduled automations — and the PRICE cache
       # (`data/prices.json`, `model/costs.py`, LONGRUN_PRICES_FILE) read to price turns.
       # Operator config / app-written; reads stay allowed.
-      # v1419: the mined-SEQUENCE history (`data/sequences.json`, `util/skills_miner.py`
+      # 0986d82a856c: the mined-SEQUENCE history (`data/sequences.json`, `util/skills_miner.py`
       # `_history_path`) — the harness's own record of run tool sequences, the input the
       # RSI mining reads to propose skills; a write would poison it. App-written.
       - pattern: "(?:>>?|\\btee\\b)[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
-        proof: v1410_harness_state_write_guard
+        proof: 1a639b83fc13_harness_state_write_guard
       - pattern: "\\b(rm|mv|truncate|shred|dd|cp|install)\\b[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
-        proof: v1410_harness_state_write_guard
+        proof: 1a639b83fc13_harness_state_write_guard
       # 2026-11-18 round 6 — the FOURTH spelling. `python.run` is guarded in code
       # (`matrix_guard.check_python_write`), and the redirect/delete spellings are
       # denied above, but `shell.exec` may invoke an INTERPRETER. Proved live:
@@ -817,9 +817,9 @@ tools:
       # `fs.read`). Bounded text match, not a sandbox: `python3 -m module` whose
       # code writes the store elsewhere is not detectable here (documented limit).
       - pattern: "(?:python[0-9.]*|node|perl|ruby)\\b[^\\n]*(?:\\s-c\\b|\\s-e\\b|\\s-\\s*<<|<<)[\\s\\S]{0,600}?(?:events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json|data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|agents|teams|jobs|approvals(-v02)?)\\b)"
-        proof: v1410_harness_state_write_guard
+        proof: 1a639b83fc13_harness_state_write_guard
       - pattern: "\\b(cat|head|tail|less|more|strings|xxd|od|base64|cp|rsync|scp)\\b[^\\n]*data/heldout"
-        proof: v1071_trace_store_shell_deny
+        proof: c9acf15a5b30_trace_store_shell_deny
       # 2026-11-23 (bug hunt F-002): the POLICY OVERLAY is the permission layer.
       # `load_config` merges it on top of this file with a per-tool SHALLOW update,
       # so an overlay `tools: {<t>: {deny: []}}` ERASES the hard-deny list above —
@@ -829,7 +829,7 @@ tools:
       # A path-token match wherever the name appears, like the `.env` rule above;
       # the python door denies it too (`matrix_guard._store_targets`).
       - pattern: "tools\\.overlay\\.(?:ya?ml|json)"
-        proof: v1283_policy_overlay_is_not_agent_writable
+        proof: 90c6663d92aa_policy_overlay_is_not_agent_writable
         why: "the policy overlay IS the permission layer — an overlay `deny: []` erases a hard deny; change a tool's policy from Settings > Tools & approvals, never by writing the overlay from a tool call"
       # 2026-11-23 (bug hunt F-003): the app CONFIG dir holds the GLOBAL RULES
       # (`Global_rules.md`, injected into every prompt) and the routing /
@@ -844,7 +844,7 @@ tools:
       # a false block that derailed a turn. A `>` preceded by a DIGIT is a file
       # DESCRIPTOR redirect, never a write to the path that follows it.
       - pattern: "(?:(?<![0-9])>>?|\\btee\\b|\\b(?:rm|mv|truncate|shred|dd|cp|install)\\b)[^\\n]*\\.longrun/config/"
-        proof: v1284_agent_config_dir_is_not_writable
+        proof: e33aea0c8463_agent_config_dir_is_not_writable
         why: "the app config dir holds the global rules and the model/routing configs — propose a rule change (improve), never write them from a tool call"
       # 2026-12-03 (RSI requirement 1): the self-evolution WATCHDOG is the immutable
       # safety net that rolls the checkout back when a self-evolution breaks the boot.
@@ -854,7 +854,7 @@ tools:
       # `matrix_guard.is_watchdog_locked`). Its STATE lives under the data home. A
       # path-token match wherever the name appears.
       - pattern: "(src/longrun/watchdog\\.py|\\.longrun/(?:data/)?evo(?:/|$)(?!-)|\\.config/longrun/watchdog)"
-        proof: v1509_watchdog_write_lock
+        proof: d12f6353b547_watchdog_write_lock
         why: "the watchdog is the immutable safety net — rewriting its code (or its last_good state) defeats the automatic rollback that keeps a broken self-evolution from killing the agent; the code is a hard, non-liftable lock, changed only as an operator-reviewed commit"
       # 2026-12-06 (measured live, session architect): the pattern above used to
       # match the WHOLE `.longrun/data/evo` PREFIX, which also swallowed
@@ -865,7 +865,7 @@ tools:
       # be spelled from a file, never from a command). The lock that MATTERS is
       # unaffected: `matrix_guard.is_watchdog_locked` matches the realpath TAIL
       # (`src/longrun/watchdog.py`) in EVERY door and EVERY root — matrix_guard.py
-      # lines 382/702/1199/1223, pinned by v1509 — and the STATE dir
+      # lines 382/702/1199/1223, pinned by d12f6353b547 — and the STATE dir
       # `.longrun/data/evo` (last_good, repair_state.json) still matches here.
       # `(?:/|$)(?!-)` keeps `evo` and `evo/...` locked while letting
       # `evo-worktrees` through: one character class, no new rule.
@@ -890,10 +890,10 @@ tools:
     deny:
       - pattern: "(^|/)\\.env(\\.(?!template$)[^/]*)?$"
         why: "the env file holds the API bearer and every provider key — reading it would hand a tool the operator's credentials; `self.info` and the providers list show what is configured, and `.env.template` shows the shape"
-        proof: v1246_fs_door_deny_single_truth
+        proof: 92efbdba4660_fs_door_deny_single_truth
       - pattern: "(^|/)data/heldout(/|$)"
         why: "the sealed held-out judge grades this harness — an agent may not read the cases it is graded on"
-        proof: v1648_trace_store_deny
+        proof: ddf4f608d516_trace_store_deny
 
   # write a file (host-side, constrained to the allowed roots; JAG-59: the repo
   # root so the agent can create/edit the DGX repos it works on)
@@ -914,55 +914,55 @@ tools:
     deny:
       - pattern: "(^|/)\\.env(\\.(?!template$)[^/]*)?$"
         why: "the env file holds the API bearer and every provider key — writing it would let a tool rewrite the harness's own credentials"
-        proof: v1383_fs_write_deny
+        proof: d03cdd488101_fs_write_deny
       - pattern: "(^|/)data/(runs|sessions|threads|heldout|proposals|improvement)(/|$)"
         why: "data/runs, sessions, threads, heldout, proposals and improvement are the harness's evidence about itself — writing them would rewrite the record; write your own files under the workspace"
-        proof: v1648_trace_store_deny
-      # v1409: the durable goal store is mission state (OWASP ASI01). It holds the
+        proof: ddf4f608d516_trace_store_deny
+      # 1f3a52f3bdcb: the durable goal store is mission state (OWASP ASI01). It holds the
       # session OBJECTIVE and the harness's stored `verification` verdict, so a write
       # here rewrites the agent's own goal or forges its pass. Use the `goal` tool.
       - pattern: "(^|/)data/goals(/|$)"
         why: "the durable goal store holds a session's objective and the harness's stored verification verdict — writing it would rewrite the agent's own goal or forge its pass (OWASP ASI01); set or edit a goal with the `goal` tool, never by writing the record"
-        proof: v1409_goal_store_write_guard
-      # v1410: the top-level state files under the data home (org chart, teams, the
+        proof: 1f3a52f3bdcb_goal_store_write_guard
+      # 1a639b83fc13: the top-level state files under the data home (org chart, teams, the
       # durable job ledger, the approval record). `agents._load()` re-reads
       # `agents.json` from disk on every call, so a write to it is a LIVE privilege
       # escalation (change your own role/reports-to, or point a record elsewhere).
       - pattern: "(^|/)data/(agents|teams|jobs|approvals(-v02)?)\\.json$"
         why: "the org chart (agents.json), team membership (teams.json), the durable job ledger (jobs.json) and the approval record (approvals*.json) are the harness's authority/record about itself — writing them would let a tool rewrite its own role, team or approvals; use the agents/teams/jobs tools"
-        proof: v1410_harness_state_write_guard
+        proof: 1a639b83fc13_harness_state_write_guard
       - pattern: "(^|/)data/(job_costs\\.jsonl|job_feedback\\.jsonl)$"
         why: "the per-job cost and backward-feedback ledgers are the harness's record about itself (the S2 loop reads job_feedback) — write your own files under the workspace"
-        proof: v1408_ledger_write_guard
-      # v1412: the self-improvement ledgers — the memory-usage attribution the RSI loop
+        proof: 9735e7aaa98b_ledger_write_guard
+      # b1cefb7c5e72: the self-improvement ledgers — the memory-usage attribution the RSI loop
       # reads, and the optimizer's own audit trail.
       - pattern: "(^|/)data/(memory_attribution\\.json|optimizer_runs\\.jsonl)$"
         why: "memory_attribution.json records how often each memory was USED (the signal the improvement loop reads) and optimizer_runs.jsonl is the optimizer's audit trail — writing them would poison or erase that record; write your own files under the workspace"
-        proof: v1412_selfimprove_ledger_guard
-      # v1415: the skill trust baseline and the policy hit ledger — both data-home
+        proof: b1cefb7c5e72_selfimprove_ledger_guard
+      # 645c211d6e86: the skill trust baseline and the policy hit ledger — both data-home
       # records read live (the skill tamper check and the optimizer's analysis).
       - pattern: "(^|/)data/(skills\\.digests\\.json|policy_hits\\.json)$"
         why: "skills.digests.json is the skill trust baseline (the sha256 each SKILL.md is checked against) and policy_hits.json is the policy hit ledger the optimizer reads — writing them would defeat the tamper check or poison the improvement analysis; the harness writes both itself"
-        proof: v1415_data_home_record_guard
-      # v1416: the WEBHOOK store holds the hook defs and their SECRETS; a write would
+        proof: 645c211d6e86_data_home_record_guard
+      # da23eb215139: the WEBHOOK store holds the hook defs and their SECRETS; a write would
       # add an outbound hook at an attacker or forge inbound state. Settings > Channels
       # owns it.
       - pattern: "(^|/)data/webhooks\\.json$"
         why: "webhooks.json is the webhook store (its hook definitions and their secrets) — writing it would add an outbound hook that exfiltrates, or forge inbound hook state; configure channels from Settings > Channels"
-        proof: v1416_webhook_store_guard
-      # v1417: the Telegram binding store holds the pairing gate (the authorised chats).
+        proof: da23eb215139_webhook_store_guard
+      # e1c78bf10f5e: the Telegram binding store holds the pairing gate (the authorised chats).
       - pattern: "(^|/)data/telegram\\.json$"
         why: "telegram.json is the Telegram channel binding (the pairing gate: the authorised chats and the pending codes) — writing it would let a tool self-pair an unauthorised chat or rebind the channel; pair from the Telegram channel / Settings > Channels"
-        proof: v1417_telegram_binding_guard
-      # v1418: the routine registry (durable scheduled automations) and the price cache.
+        proof: e1c78bf10f5e_telegram_binding_guard
+      # 786b63595551: the routine registry (durable scheduled automations) and the price cache.
       - pattern: "(^|/)data/(routines\\.json|prices\\.json)$"
         why: "routines.json is the durable routine registry (a write could register or rewrite an automation that fires later) and prices.json is the model-price cache the cost accounting reads — the harness writes both itself; manage routines from Settings > Automation"
-        proof: v1418_routine_and_price_guard
-      # v1419: the mined-sequence history the RSI mining reads to propose skills.
+        proof: 786b63595551_routine_and_price_guard
+      # 0986d82a856c: the mined-sequence history the RSI mining reads to propose skills.
       - pattern: "(^|/)data/sequences\\.json$"
         why: "sequences.json is the harness's record of the tool sequences it has run — the input the self-improvement mining reads to propose skills; a write would poison its own improvement input; write your own files under the workspace"
-        proof: v1419_sequence_history_guard
-      # v1443: the harness's plan/history RECORD dirs — the task GRAPH
+        proof: 0986d82a856c_sequence_history_guard
+      # 3c5f3c1434d2: the harness's plan/history RECORD dirs — the task GRAPH
       # (`data/graphs/`, `plan/taskgraph.py`: the plan/task state the completion
       # gate and the claim read-back read, so a raw write could forge a `done`
       # step), the CHECKPOINT snapshots (`data/checkpoints/`: the rollback
@@ -971,21 +971,21 @@ tools:
       # the app; a raw tool write would forge or hide the record.
       - pattern: "(^|/)data/(graphs|checkpoints|blackboard|edits)(/|$)"
         why: "data/graphs (the plan/task state the completion gate reads), data/checkpoints (the rollback snapshots), data/blackboard (the team board) and data/edits (the undo/rewind journal) are the harness's record about itself — writing them would forge a `done` step, erase a rollback point or hide an edit; the app writes them in-process, work in the workspace instead"
-        proof: v1443_plan_history_store_guard
-      # v1444: the two remaining NON-regenerable data-home RECORD stores the
+        proof: 3c5f3c1434d2_plan_history_store_guard
+      # 5318167158cb: the two remaining NON-regenerable data-home RECORD stores the
       # sweep found — the GLOBAL knowledge base (`data/knowledge/`, the agent's
       # authored notebooks of sources it later retrieves from) and the embedding
       # COST ledger (`data/embedding/costs.db`). Both written IN-PROCESS by the app.
       - pattern: "(^|/)data/(knowledge(/|$)|embedding/costs\\.db$)"
         why: "data/knowledge holds the global knowledge base (the agent's authored notebooks of sources it retrieves from) and data/embedding/costs.db is the embedding cost ledger — writing them would poison its own retrieval or falsify the operator's cost accounting; the harness writes both itself (the `knowledge` tool and the embed path)"
-        proof: v1444_knowledge_and_cost_store_guard
-      # v1411: `$` anchored at `.db`, so the SQLite SIDECARS (`events.db-wal` /
+        proof: 5318167158cb_knowledge_and_cost_store_guard
+      # 7a57f3e4b097: `$` anchored at `.db`, so the SQLite SIDECARS (`events.db-wal` /
       # `-shm` / `-journal`) beside the log were NOT denied — corrupting a sidecar
       # corrupts the log. The optional tail covers them; a name that merely starts
       # with `events.db` (`events.dbx`, `events.db-old`) still does not match.
       - pattern: "(^|/)data/events\\.db(-(wal|shm|journal))?$"
         why: "events.db is the harness's audit log — writing it (or its SQLite -wal/-shm/-journal sidecar) would rewrite history"
-        proof: v1411_eventsdb_sidecar_guard
+        proof: 7a57f3e4b097_eventsdb_sidecar_guard
 
   # surgical edit: exact search/replace inside a file (safer than rewriting
   # the whole file with fs.write); same roots as fs.write
@@ -1001,57 +1001,57 @@ tools:
         why: "the env file holds the API bearer and every provider key — editing it would let a tool rewrite the harness's own credentials"
         # 2026-11-18 round 68: never fired in 138 live sessions (the shell and
         # fs.read guards catch the same object first); the rule is PROVEN, not dead.
-        proof: v1134_never_fired_guardrail_proof
+        proof: ea0f93cdcc63_never_fired_guardrail_proof
       - pattern: "(^|/)data/(runs|sessions|threads|heldout|proposals|improvement)(/|$)"
         why: "the harness's own evidence store — an edit there would rewrite the record it audits itself with; work in the workspace instead"
-        proof: v1648_trace_store_deny
-      # v1409: the same mission-state reason as `fs.write` (OWASP ASI01).
+        proof: ddf4f608d516_trace_store_deny
+      # 1f3a52f3bdcb: the same mission-state reason as `fs.write` (OWASP ASI01).
       - pattern: "(^|/)data/goals(/|$)"
         why: "the durable goal store holds a session's objective and the harness's stored verification verdict — an edit would rewrite the agent's own goal or forge its pass (OWASP ASI01); use the `goal` tool"
-        proof: v1409_goal_store_write_guard
-      # v1410: the same authority/record reason as `fs.write`.
+        proof: 1f3a52f3bdcb_goal_store_write_guard
+      # 1a639b83fc13: the same authority/record reason as `fs.write`.
       - pattern: "(^|/)data/(agents|teams|jobs|approvals(-v02)?)\\.json$"
         why: "the org chart (agents.json), team membership (teams.json), the durable job ledger (jobs.json) and the approval record (approvals*.json) are the harness's authority/record about itself — an edit would rewrite a tool's own role, team or approvals; use the agents/teams/jobs tools"
-        proof: v1410_harness_state_write_guard
+        proof: 1a639b83fc13_harness_state_write_guard
       - pattern: "(^|/)data/(job_costs\\.jsonl|job_feedback\\.jsonl)$"
         why: "the per-job cost and backward-feedback ledgers are the harness's record about itself — an edit would rewrite the record it audits itself with"
-        proof: v1408_ledger_write_guard
-      # v1412: the same self-improvement-ledger reason as `fs.write`.
+        proof: 9735e7aaa98b_ledger_write_guard
+      # b1cefb7c5e72: the same self-improvement-ledger reason as `fs.write`.
       - pattern: "(^|/)data/(memory_attribution\\.json|optimizer_runs\\.jsonl)$"
         why: "memory_attribution.json is the memory-usage signal the improvement loop reads and optimizer_runs.jsonl is the optimizer's audit trail — an edit would poison or erase that record"
-        proof: v1412_selfimprove_ledger_guard
-      # v1415: the same skill-baseline / hit-ledger reason as `fs.write`.
+        proof: b1cefb7c5e72_selfimprove_ledger_guard
+      # 645c211d6e86: the same skill-baseline / hit-ledger reason as `fs.write`.
       - pattern: "(^|/)data/(skills\\.digests\\.json|policy_hits\\.json)$"
         why: "skills.digests.json is the skill trust baseline and policy_hits.json is the policy hit ledger the optimizer reads — an edit would defeat the tamper check or poison the improvement analysis"
-        proof: v1415_data_home_record_guard
-      # v1416: the same webhook-store reason as `fs.write`.
+        proof: 645c211d6e86_data_home_record_guard
+      # da23eb215139: the same webhook-store reason as `fs.write`.
       - pattern: "(^|/)data/webhooks\\.json$"
         why: "webhooks.json is the webhook store (hook defs and their secrets) — an edit would add an exfiltrating outbound hook or forge inbound state; configure channels from Settings > Channels"
-        proof: v1416_webhook_store_guard
-      # v1417: the same Telegram-binding reason as `fs.write`.
+        proof: da23eb215139_webhook_store_guard
+      # e1c78bf10f5e: the same Telegram-binding reason as `fs.write`.
       - pattern: "(^|/)data/telegram\\.json$"
         why: "telegram.json is the Telegram channel binding (the pairing gate) — an edit would let a tool self-pair an unauthorised chat or rebind the channel; pair from the Telegram channel / Settings > Channels"
-        proof: v1417_telegram_binding_guard
-      # v1418: the same routine-registry / price-cache reason as `fs.write`.
+        proof: e1c78bf10f5e_telegram_binding_guard
+      # 786b63595551: the same routine-registry / price-cache reason as `fs.write`.
       - pattern: "(^|/)data/(routines\\.json|prices\\.json)$"
         why: "routines.json is the durable routine registry and prices.json is the model-price cache the cost accounting reads — an edit would register a rogue automation or falsify cost; the harness writes both itself"
-        proof: v1418_routine_and_price_guard
-      # v1419: the same sequence-history reason as `fs.write`.
+        proof: 786b63595551_routine_and_price_guard
+      # 0986d82a856c: the same sequence-history reason as `fs.write`.
       - pattern: "(^|/)data/sequences\\.json$"
         why: "sequences.json is the harness's record of the tool sequences it has run — an edit would poison the input the self-improvement mining reads to propose skills"
-        proof: v1419_sequence_history_guard
-      # v1443: the same plan/history-record reason as `fs.write`.
+        proof: 0986d82a856c_sequence_history_guard
+      # 3c5f3c1434d2: the same plan/history-record reason as `fs.write`.
       - pattern: "(^|/)data/(graphs|checkpoints|blackboard|edits)(/|$)"
         why: "data/graphs (the plan/task state), data/checkpoints (the rollback snapshots), data/blackboard (the team board) and data/edits (the undo/rewind journal) are the harness's record about itself — an edit would forge a `done` step, erase a rollback point or hide an edit; work in the workspace instead"
-        proof: v1443_plan_history_store_guard
-      # v1444: the same knowledge-base / embedding-cost-ledger reason as `fs.write`.
+        proof: 3c5f3c1434d2_plan_history_store_guard
+      # 5318167158cb: the same knowledge-base / embedding-cost-ledger reason as `fs.write`.
       - pattern: "(^|/)data/(knowledge(/|$)|embedding/costs\\.db$)"
         why: "data/knowledge is the global knowledge base (the agent's authored notebooks of sources it retrieves from) and data/embedding/costs.db is the embedding cost ledger — an edit would poison its own retrieval or falsify cost; the harness writes both itself"
-        proof: v1444_knowledge_and_cost_store_guard
-      # v1411: the same sidecar tail as `fs.write`.
+        proof: 5318167158cb_knowledge_and_cost_store_guard
+      # 7a57f3e4b097: the same sidecar tail as `fs.write`.
       - pattern: "(^|/)data/events\\.db(-(wal|shm|journal))?$"
         why: "events.db is the harness's audit log — an edit (or of its SQLite -wal/-shm/-journal sidecar) would rewrite history"
-        proof: v1411_eventsdb_sidecar_guard
+        proof: 7a57f3e4b097_eventsdb_sidecar_guard
 
   # git — read-only subcommands auto-approved, mutating ones need approval
   git:
@@ -1082,10 +1082,10 @@ tools:
     # Settings > Permissions (the "always ask" list).
     always_ask:
       - pattern: "^push(\\s|$)"
-        proof: v802_git_push_allowed
+        proof: 640cd0e59c63_git_push_allowed
       # 2026-11-10: a git option that WRITES a path the workspace scan cannot see.
       - pattern: "^(log|diff|show)\\b.*--output"
-        proof: v942_git_readonly_autapprove
+        proof: 50ec26867741_git_readonly_autapprove
     # 2026-11-05 (operator: "Yes agent may push"): `^push(\s|$)` was REMOVED from
     # this deny list. Push is now an ordinary mutating subcommand, so it follows the
     # tool's `approval` policy (the shipped default is `required`; an overlay that
@@ -1232,7 +1232,7 @@ tools:
   # Replacing/clearing core memory or permanently deleting stored records requires
   # approval in normal mode (global approvals.mode=full bypasses all such gates).
   # These rows set `approval` ONLY: `enabled` belongs to the namespace, so
-  # `memory: {enabled: false}` really switches memory off (v718 — the four rows
+  # `memory: {enabled: false}` really switches memory off (c20ef6c7c17a — the four rows
   # used to pin `enabled: true`, and the namespace toggle left them running).
   memory.set_core:
     approval: required
@@ -1372,9 +1372,9 @@ tools:
   # no host filesystem, no shell, no network — safe to auto-approve so the model
   # can actually compute/execute snippets instead of hunting the pmcp catalog.
   #
-  # v974: that client needs `deno` on the host. Where deno is absent the client
+  # ee6b13473e63: that client needs `deno` on the host. Where deno is absent the client
   # cannot start, the tool resolves to nothing, and this entry becomes a POLICY
-  # WITH NO PROVIDER — silent before v974, and a Global rule told every session to
+  # WITH NO PROVIDER — silent before ee6b13473e63, and a Global rule told every session to
   # call it. `self.info` -> `namespaces.orphans` now names it instead of dropping
   # the row (registry.orphan_policies). The entry stays so the client is one
   # `clients` block away once deno is installed.

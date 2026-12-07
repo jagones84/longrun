@@ -129,7 +129,7 @@ def _host_allowed(url, allow_hosts):
 
 
 class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
-    """Re-run the guard on EVERY redirect hop (v946).
+    """Re-run the guard on EVERY redirect hop (f103ce67d18b).
 
     `urlopen` follows a 3xx to any target, so a public host could answer
     `302 Location: <the router's own base>/…` and hand the router's page back —
@@ -269,7 +269,7 @@ def _shell_hinted(args, run_id):
     gets `_status_hint`, which names the lookups whose non-zero status IS the
     answer (`grep` no match, `which`/`ls` missing, `diff` different).
 
-    The rule lives here, not inside `_shell`, because `_shell` is pinned by v595
+    The rule lives here, not inside `_shell`, because `_shell` is pinned by 6cd274236971
     as the function that resolves the session trust and skips the host terminal
     for a locked session; a wrapper keeps that source contract intact.
     """
@@ -684,7 +684,7 @@ def _glob(args, run_id):
         # but the roots are the advertised boundary — same rule as fs.read.
         if os.path.isfile(m) and path_under(os.path.realpath(m), root_real):
             if len(hits) >= cap:
-                # v1396: the cap silently hid every match past `cap` (a big repo
+                # 69d14c050674: the cap silently hid every match past `cap` (a big repo
                 # matches far more than 200). Say so, and how to see more — the
                 # same "truncating content in a way that hints at what else can be
                 # accessed" rule the read path follows.
@@ -898,7 +898,7 @@ def _missing_path_hint(path):
 
 
 def _read_continuation(path, content, first_line=1):
-    """v1395: a TRUNCATED read says HOW to continue (Pi/OpenClaw pattern).
+    """8cfb173d462b: a TRUNCATED read says HOW to continue (Pi/OpenClaw pattern).
 
     The default `fs.read` returns a byte prefix; without a resume pointer the
     model only sees `truncated: true` and must GUESS a line number (and the
@@ -955,7 +955,7 @@ def _fs_read(args, run_id):
             cut = content.rfind("\n", 0, max_bytes)
             content = content[:cut + 1] if cut > 0 else content[:max_bytes]
             view["truncated"] = True
-            # v1395: the byte cut shortened what actually came back, so the
+            # 8cfb173d462b: the byte cut shortened what actually came back, so the
             # window's own `returned_lines`/`end_line` now OVERSTATE it. Recompute
             # them from the borrowed content, then hand the real resume point so a
             # follow-up `start_line=…` continues without guessing.
@@ -1492,7 +1492,7 @@ def _http(args, run_id):
                     "sandboxed": False}
         body = _truncate(pub["text"], 8192)
         if pub.get("soft_404"):
-            # v1170: the public reader reached a DIFFERENT page. Keep the bytes
+            # 5094b4b513d5: the public reader reached a DIFFERENT page. Keep the bytes
             # (they may be useful) but do not report a clean HTTP 200 success.
             return {"ok": False, "exit_code": 1, "soft_404": True,
                     "error": ("soft-404: requested %s, the server served %s"
@@ -1545,7 +1545,7 @@ def _browser(args, run_id):
     html = data["body"]
     text = _strip_html(html)
     if data.get("soft_404"):
-        # v1170: the same reader as `web.fetch` — a redirect target is not the
+        # 5094b4b513d5: the same reader as `web.fetch` — a redirect target is not the
         # requested page and must not be returned as a clean success.
         return {"ok": False, "exit_code": 1, "soft_404": True,
                 "stdout": ("[!] SOFT-404: requested %s, the server served %s\n%s"
@@ -1820,7 +1820,7 @@ def _search_bing(query, n, opts=None):
 
 
 def web_search(query, n, providers=None, opts=None):
-    """One tool, explicit ordered fall-through chain (v605).
+    """One tool, explicit ordered fall-through chain (93774768badc).
 
     Tavily/Brave when a key is present, then the keyless engines. `providers`
     overrides the configured order (researchcfg.search_providers); unknown names are
@@ -1959,7 +1959,7 @@ def _raw_alternative(url):
 def _same_target(requested, final):
     """True when `final` is the SAME page as `requested` (query/fragment ignored).
 
-    v1170: a soft-404 is a redirect or a catch-all page whose PATH is not the
+    5094b4b513d5: a soft-404 is a redirect or a catch-all page whose PATH is not the
     one asked for. A scheme change (http->https) or a query string is benign; a
     different host or path is not.
     """
@@ -2007,7 +2007,7 @@ def _web_fetch(url, max_bytes):
     ok, host = _public_host(url)
     if not ok:
         return None, host
-    # v946: every redirect hop is re-checked by the same guard — a public host
+    # f103ce67d18b: every redirect hop is re-checked by the same guard — a public host
     # could otherwise answer `302 Location: http://127.0.0.1:…` and the guard
     # would never see the second URL.
     _open = _opener(_public_host).open
@@ -2031,7 +2031,7 @@ def _web_fetch(url, max_bytes):
         with _open(req, timeout=30) as r:
             text = r.read(max_bytes).decode("utf-8", "replace")
         if text.strip():
-            # v1170: the reader may name the page it served; compare it when it does.
+            # 5094b4b513d5: the reader may name the page it served; compare it when it does.
             return _web_page(url, _reader_source(text) or url, text, "jina", host), None
     except Exception:  # noqa: BLE001
         pass
@@ -2200,7 +2200,7 @@ def _web_open(args, t0):
                       "soft_404": soft,
                       "redirected_to": data.get("redirected_to")})
         if soft:
-            # v1170: the content is the redirect target, not the requested page.
+            # 5094b4b513d5: the content is the redirect target, not the requested page.
             # It is kept (the operator may want it) but never as a clean success.
             chunks.append("## %s (%s, %d bytes)\n[!] SOFT-404: requested %s, "
                           "the server served %s\n%s"
@@ -2423,7 +2423,7 @@ def self_tool(args, run_id):
     diagnostics (the exact Settings report, filterable by code/source).
     """
     import subprocess as sp
-    # v662: the router address has ONE reader (`rllm.ROUTER_BASE`, which honours
+    # d76702ab754e: the router address has ONE reader (`rllm.ROUTER_BASE`, which honours
     # `LONGRUN_ROUTER`) — this report used to re-type the env var and the default.
     from longrun.model.rllm import ROUTER_BASE
     action = str((args or {}).get("action", "info") or "info").strip().lower()
@@ -2524,7 +2524,7 @@ def self_tool(args, run_id):
     except Exception:
         if full:
             info["service"]["active"] = "unknown"
-    # v718: a capability answer also needs WHO is asking. The dispatch contract is
+    # c20ef6c7c17a: a capability answer also needs WHO is asking. The dispatch contract is
     # `fn(args, run_id)`, so nothing else reaches a handler — but the identity is
     # already decided at the gate (`api_v02.session_scope`, ONE resolver). Read it,
     # never re-derive it: a second resolver would be a second truth about a role.
@@ -2567,21 +2567,21 @@ def self_tool(args, run_id):
                 "unproven": len(_rep.get("never_fired_unproven") or []),
                 "retired": len(_rep.get("retired_rules") or []),
                 "unknown_args": len(_rep.get("unknown_args") or {}),
-                # v1367: guardrail regexes that do NOT compile — deny/always_ask
+                # 903880d4ab55: guardrail regexes that do NOT compile — deny/always_ask
                 # fail CLOSED (the whole tool is blocked) and auto_approve fails
                 # OPEN. The state that hid the 2026-11-29 `shell.exec` outage.
                 "invalid": len(_rep.get("invalid_rules") or []),
-                # v1370: shipped guardrail rules the LIVE policy no longer carries
+                # a391e8df4e3f: shipped guardrail rules the LIVE policy no longer carries
                 # (a stale overlay snapshot shadows them). Informational.
                 "shadowed": len(_rep.get("shadowed_rules") or []),
-                # v1420: `proof:` ids that name NO acceptance test — a typo would
+                # a8bf7670167c: `proof:` ids that name NO acceptance test — a typo would
                 # otherwise mark an unverified rule PROVEN. Named so it is fixed.
                 "proof_unresolved": len(_rep.get("proof_unresolved") or []),
                 "note": ("a guardrail that never fired is untested unless a test proves it; "
                          "a proof must RESOLVE to a real acceptance test, "
                          "`/api/tools` carries the rule names and their proofs"),
             }
-            # v1433: the terminal (`tools ls`, v1430/v1431) names the staged undeclared
+            # faa9ec838044: the terminal (`tools ls`, 2da5bdb179af/0640f1f3befb) names the staged undeclared
             # arguments; the AGENT saw only the COUNT. Add the top ones in a SHORT form
             # (tool + the wrong argument) so the self-report says WHAT the model keeps
             # getting wrong, not just how many. Every staged key starts with
@@ -2613,7 +2613,7 @@ def self_tool(args, run_id):
                 print("WARNING: %d shipped guardrail rule(s) are NOT in the live policy "
                       "(a stale policy overlay may shadow them): %s"
                       % (len(_sh), ", ".join(str(x) for x in _sh[:5])))
-            # v1422: the same self-report as the two above — v1420 NAMES a `proof:` that
+            # 3ec509b702fb: the same self-report as the two above — a8bf7670167c NAMES a `proof:` that
             # resolves to no acceptance test, but only the COUNT reached self.info, so the
             # one surface the prompt points the agent at stayed silent about it. The OTHER
             # two report defects warn by name; this one now does too.
@@ -2625,7 +2625,7 @@ def self_tool(args, run_id):
         except Exception:  # noqa: BLE001 — the self report must never fail on policy
             pass
     if full:
-        # v611 (operator): the APPROVALS flags were readable only by opening config
+        # 72e626dcba52 (operator): the APPROVALS flags were readable only by opening config
         # files by hand — a tool cannot and must not read the permission layer
         # (tools.overlay.yaml is hard-deny). Report them HERE, from the SAME
         # readers the gates use (matrix_guard.nucleous_write_unlocked +
@@ -3046,7 +3046,7 @@ def _memory(args, run_id):
         out = {"ok": True, "count": 1,
                "stdout": "core memory updated (%d chars)" % res.get("chars", len(content)),
                "backend": "host", "sandboxed": False}
-        # V-S1 (arXiv:2606.04329, v1363): the CORE block is injected into EVERY
+        # V-S1 (arXiv:2606.04329, 837327dcba46): the CORE block is injected into EVERY
         # prompt — the strongest standing-instruction channel. Surface its screen.
         warned = [k for k in str(res.get("warn") or "").split(",") if k]
         if warned:
@@ -3205,7 +3205,7 @@ def _memory(args, run_id):
         return {"ok": True, "count": 1, "stdout": "restored %s" % target,
                 "backend": "host", "sandboxed": False}
     if action in ("hygiene", "bound"):
-        # v972: admission has a retirement. The kinds the HARNESS writes bound
+        # 44cd44516e67: admission has a retirement. The kinds the HARNESS writes bound
         # themselves on every store (`memory_max_records`); this action is the
         # operator's handle on the same pass — to see it, or to clean a store that
         # grew before the bound existed. Dry run unless confirm=true.
@@ -3255,7 +3255,7 @@ def _memory(args, run_id):
                         "" if h["core_chars"] else
                         " (empty — write one with memory{action:'set_core'})"))
         if h.get("warned"):
-            # V-S1 (arXiv:2606.04329, v1361/v1362): the write-time marker, made
+            # V-S1 (arXiv:2606.04329, 7e5a1af497e3/405651f1cff4): the write-time marker, made
             # visible. The reflect path writes without a human reading the return.
             names = ", ".join("%s:%s" % (s.get("kind"), s.get("warn"))
                               for s in (h.get("warned_sample") or [])[:5])
@@ -3291,7 +3291,7 @@ def _memory(args, run_id):
                 sem_flag = sem_flag.strip().lower() in ("1", "true", "yes", "on")
             else:
                 sem_flag = bool(sem_flag) if sem_flag is not None else False
-            # v659: recall goes through the GOVERNED entry point, so the
+            # 43d9654c1039: recall goes through the GOVERNED entry point, so the
             # `augment_recall` Matrix hook fires here exactly as it does for the
             # prompt's memory section. The tool called `mem.search` directly, so
             # the seam was registered and silently dead on the one path agents use.
@@ -3304,7 +3304,7 @@ def _memory(args, run_id):
         bad = mem.invalid_targets()
         now = time.time()
         hits = [(s, r) for s, r in hits if mem.is_valid(r, now=now, invalid=bad)]
-    # v659: a record the hook ADDED carries no search score — say so ("—")
+    # 43d9654c1039: a record the hook ADDED carries no search score — say so ("—")
     # instead of printing a number the search never produced.
     lines = ["- (%s, %s) %s" % (r.get("kind"), ("%.2f" % s) if s is not None else "—",
                                 (r.get("content") or "")[:200])
@@ -3335,7 +3335,7 @@ def _diff(args, run_id):
         label_a, label_b = "a", "b"
     else:
         roots = registry.tool_spec("fs.read")["roots"]
-        # v834: the two files belong to the SESSION, so a relative path resolves
+        # d53b00829962: the two files belong to the SESSION, so a relative path resolves
         # against its workspace exactly as `fs.read` does — without `base` a diff
         # compared the harness checkout's files instead (same defect as grep).
         pa, err = registry.resolve_path(str(args.get("a", "")), roots,
@@ -3578,9 +3578,9 @@ def _improve(args, run_id=None):
                                 % (got.get("reason") or "nothing repeated enough"))}
     if scope == "mine":
         from longrun.util import skills_miner
-        # v662: the proposal store has ONE home (`improve.PROPOSAL_DIR`); this line
+        # d76702ab754e: the proposal store has ONE home (`improve.PROPOSAL_DIR`); this line
         # spelled the same directory a second time, from a different root.
-        # v711: the drafts folder has one owner too (`improve.DRAFT_DIR`), and the
+        # 2a1814818420: the drafts folder has one owner too (`improve.DRAFT_DIR`), and the
         # sweep is `improve.sweep_drafts()` — `mine_once` runs it for every caller.
         out = improve.DRAFT_DIR
         path = str(args.get("path", "") or "").strip()
@@ -3609,7 +3609,7 @@ def _improve(args, run_id=None):
             if not _inside_proposals(path):
                 return {"ok": False,
                         "error": "verify path must be under %s" % proposals_root}
-            # v713: a mined draft has no check.py yet — synth it first, or every
+            # c24e39182629: a mined draft has no check.py yet — synth it first, or every
             # verify answered "can't open file …/check.py" (the documented
             # mine -> verify -> promote loop dead-ended on its first step).
             ready = skills_miner.ensure_check(path)
@@ -3672,7 +3672,7 @@ def _improve(args, run_id=None):
                  name=res.get("name") or "")
             return res
         if action == "evolve":
-            # v662: stage 2 is `improve.evolve_once` — the SAME flow the end-of-turn
+            # d76702ab754e: stage 2 is `improve.evolve_once` — the SAME flow the end-of-turn
             # pass runs. This branch used to re-implement mine -> pipeline -> collect
             # archived, so "what does evolve do?" had two answers.
             # EV-17: this call is a GATED tool, so a human already approved this run
@@ -3685,16 +3685,16 @@ def _improve(args, run_id=None):
             return {"ok": True, "evolved": len(reports), "reports": reports}
         try:
             # Self-maintenance: sweep junk drafts before mining — single-tool
-            # repeats and, since v656, any draft below the configured min_len
+            # repeats and, since 94d1bdc3d0b0, any draft below the configured min_len
             # (the legacy 2-tool backlog is a generic pair, not a skill).
-            # v711: the sweep belongs to `improve.sweep_drafts()` (one owner);
+            # 2a1814818420: the sweep belongs to `improve.sweep_drafts()` (one owner);
             # this branch only reports what it removed.
             pruned = improve.sweep_drafts()
             paths = improve.mine_once(note=str(args.get("reason", "")))
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": "mine failed: %s" % e}
         recs = []
-        # v645: a bare tool sequence has NO purpose, so it is not a proposal.
+        # ad35cd6329db: a bare tool sequence has NO purpose, so it is not a proposal.
         # This branch used to publish one `improve.proposal` card per draft with
         # no `content` and no `id` (only a path), so the chat filled with
         # "improvement proposal (skill)" cards that said nothing, could not be
@@ -3721,7 +3721,7 @@ def _improve(args, run_id=None):
     pol = improve.approval_kind("proposals")
     if pol == "denied":
         return {"ok": False, "error": "proposals are DENIED by policy (Settings ▸ Tools & approvals)"}
-    # v711: a skill proposal may point at ONE mined draft. Without this binding the
+    # 2a1814818420: a skill proposal may point at ONE mined draft. Without this binding the
     # documented flow (mine -> say what it does -> approve) dead-ended: approval
     # refused every skill proposal with "the drafted skill folder is missing",
     # because nothing ever set `target_path`. Same containment rule as verify.
@@ -3960,7 +3960,7 @@ def _may_manage(caller, target):
         from longrun.agent import architect as _arch
         if _arch.is_architect_session(caller) or _arch.is_system_session(caller):
             # The Architect (and the Telegram twin) is above every team and is the
-            # operator's own hand (v954). A Teamorg grant is NOT this: it unlocks
+            # operator's own hand (dd480e9b20bb). A Teamorg grant is NOT this: it unlocks
             # config tools only.
             return True, ""
     except Exception:  # noqa: BLE001 — fall through to the org rule
@@ -4146,7 +4146,7 @@ def _sessions(args, run_id):
                     "stderr": "", "error": "reset refused: %s" % why,
                     "backend": "host", "sandboxed": False}
         from longrun.memory.stores import clear_session
-        # v1046: a turn clearing ITSELF must not queue on its own turn lock — the
+        # d0362808ddb2: a turn clearing ITSELF must not queue on its own turn lock — the
         # turn is blocked awaiting this call, and a batch item runs on a pool
         # worker, so the blocking acquire deadlocked the turn (2026-11-15 18:38).
         got = clear_session(target, from_turn=(str(run_id or "").strip() == target))
@@ -4182,7 +4182,7 @@ def _sessions(args, run_id):
             return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
                     "error": "session and message required for action=send",
                     "backend": "host", "sandboxed": False}
-        # v954: a send is a WORK command (an idle peer starts a turn), so it obeys
+        # dd480e9b20bb: a send is a WORK command (an idle peer starts a turn), so it obeys
         # the org relationship BEFORE any delivery or idempotency bookkeeping.
         _ok, _why = _may_message(run_id, target)
         if not _ok:
@@ -4473,7 +4473,7 @@ def _sessions(args, run_id):
                              "or an agent name like 'Architect'; use action=list "
                              "to find it)",
                     "backend": "host", "sandboxed": False}
-        # v954: the same relationship as `send` — down your subtree, up your line.
+        # dd480e9b20bb: the same relationship as `send` — down your subtree, up your line.
         _ok, _why = _may_message(run_id, sid, "read")
         if not _ok:
             return {"ok": False, "exit_code": 126, "permission_denied": True,
@@ -4756,7 +4756,7 @@ def _knowledge(args, run_id):
     """
     from longrun.memory import knowledge as kb
     args = args or {}
-    # v1169: the schema declares `notebook` as a string. The dispatcher already
+    # f04b43dfc154: the schema declares `notebook` as a string. The dispatcher already
     # refuses an integer for the agent path; a DIRECT caller (tests, research,
     # the HTTP route) used to have it coerced by `str(...)` and then search the
     # wrong scope. One refusal for every caller.
@@ -4852,7 +4852,7 @@ def _knowledge(args, run_id):
     # notebook. Query THAT first (so an attached PDF is retrievable without raw
     # text extraction), then the shared notebooks. An explicitly named notebook
     # still wins.
-    # v1169: a session hit is NOT evidence that the shared base is empty. Both
+    # f04b43dfc154: a session hit is NOT evidence that the shared base is empty. Both
     # scopes are searched and merged (session first), because the contract says
     # "session first, then shared notebooks". The old fallback only queried the
     # shared base when the session had no hit, so one session match hid every
@@ -5114,7 +5114,7 @@ def _harness_docsguard():
     """Resolve the tracked docs' links and anchors (`harness.docsguard`).
 
     2026-11-28: the mechanical docs guard, made agent-facing — the same `check()` the
-    CLI (`forge.py docsguard`) and the battery (`v1321`) call. Read-only and local. A
+    CLI (`forge.py docsguard`) and the battery (`acc5e2f4f085`) call. Read-only and local. A
     finding is a VERDICT, not a tool failure, so `ok` stays True and `verdict` carries
     the answer; the list is capped so a broken tree never floods the context.
     """
@@ -5827,7 +5827,7 @@ def _shape_notes(tool: str, args: Any) -> list[tuple[str, str]]:
                           % (key, type(value).__name__, value)))
         elif ptype in ("integer", "number") and (
                 spec.get("minimum") is not None or spec.get("maximum") is not None):
-            # v1171: a declared range used to be advisory. The handler then
+            # 7c0065b52175: a declared range used to be advisory. The handler then
             # clamped the value in silence (a -5 timeout became 1 second), so the
             # caller could not tell which limit actually ran.
             lo, hi = spec.get("minimum"), spec.get("maximum")
@@ -5837,7 +5837,7 @@ def _shape_notes(tool: str, args: Any) -> list[tuple[str, str]]:
                               % (key, ptype)))
                 continue
             if isinstance(value, str):
-                # v874 A6: a numeric STRING for an integer argument is accepted.
+                # a3f1a74a2726 A6: a numeric STRING for an integer argument is accepted.
                 try:
                     num = int(value) if ptype == "integer" else float(value)
                 except (TypeError, ValueError):
@@ -5978,7 +5978,7 @@ def _dispatch_execute_raw(tool, args, run_id=None):
             injected_action = sub
     if fn is None:
         # JAG-538: gated tools are `namespace.tool` with no prefix to key on, so the
-        # registry schema's own `_origin` is the routing contract (v901: `job.*`
+        # registry schema's own `_origin` is the routing contract (7597c6d8188c: `job.*`
         # routes here too, with the delegation gate instead of the dual one).
         try:
             from longrun.tools import registry as _registry
@@ -6057,7 +6057,7 @@ def _dispatch_execute_raw(tool, args, run_id=None):
     # session `architect` msg 19: `glob.list {"pattern":..,"path":..}` searched the
     # default root, returned `(no match)`, and the model concluded the file did not
     # exist. An empty answer next to a dropped argument is INVALID_INPUT (exit 64),
-    # never a result. Otherwise the call stays non-fatal and only warns (v874 A3).
+    # never a result. Otherwise the call stays non-fatal and only warns (a3f1a74a2726 A3).
     _ignored = [text for kind, text in _shape_notes(tool, args) if kind == "unknown"]
     if _ignored:
         # R4 (staged): count the occurrence in the existing rule-hit ledger — on
@@ -6142,7 +6142,7 @@ _SCRUB_NAME_FRAGS = ("TOKEN", "SECRET", "PASSWORD", "PRIVATE_KEY", "API_KEY")
 
 
 def secret_values():
-    """Operator secrets that must never be shown to a model (v616).
+    """Operator secrets that must never be shown to a model (79bc40383511).
 
     Values (never names) of secret-like env vars plus the same names parsed
     from the repo .env (the file Settings > Keys writes — agents can read it
@@ -6173,7 +6173,7 @@ def secret_values():
                 _take(_k.strip(), _v)
     except OSError:  # noqa: BLE001 — no .env, nothing to add
         pass
-    # v951: the webhook store's own secrets. `list_hooks` redacts them, but the
+    # 29bf71f5ec10: the webhook store's own secrets. `list_hooks` redacts them, but the
     # file lives in the repo data home where `fs.read` is auto-approved, so a
     # plain `fs.read data/webhooks.json` used to hand them to the model.
     try:
@@ -6186,14 +6186,14 @@ def secret_values():
     return sorted(vals, key=len, reverse=True)
 
 
-# v951: a URL that carries a credential IN the userinfo (`https://user:token@host`)
+# 29bf71f5ec10: a URL that carries a credential IN the userinfo (`https://user:token@host`)
 # is the shape a git remote, a `.git-credentials` line and a pasted clone URL all
 # share. It is redacted by PATTERN: the value is not ours to know in advance.
 # The COLON is required on purpose: `ssh://git@host` is a username, not a secret,
 # and redacting it would confuse a reader of a git config.
 _URL_USERINFO = re.compile(r"(?i)\b(https?|ftps?|ssh|git)://[^/\s:@]+:[^/\s@]+@")
 
-# v1377: the token-only userinfo the colon rule deliberately left out
+# d3174ef75e60: the token-only userinfo the colon rule deliberately left out
 # (`https://<token>@host` — GitHub/Forgejo PAT auth). A credential value Longrun
 # KNOWS (`secret_values`) is already redacted by value; this catches an UNKNOWN
 # one — a pasted clone URL in a log the model reads. Restricted to the web schemes
@@ -6203,15 +6203,15 @@ _URL_TOKEN_USERINFO = re.compile(r"(?i)\b(https?|ftps?)://([^/\s:@]{20,})@")
 
 
 def _scrub_result_secrets(res):
-    """Redact operator secret VALUES from a model-bound tool result (v616).
+    """Redact operator secret VALUES from a model-bound tool result (79bc40383511).
 
     Single choke point: `execute()` is the only road a tool observation takes
     to the model, so one scrub here covers shell, fs, git, python and every
     future tool. Names are kept (`LONGRUN_TOKEN=[redacted]`), values are not.
     Skips short values (avoid nuking ordinary words) and never touches keys.
-    v951: the webhook store's secrets are part of `secret_values`, and a URL's
+    29bf71f5ec10: the webhook store's secrets are part of `secret_values`, and a URL's
     userinfo credential is redacted by pattern (see `_URL_USERINFO`, and
-    `_URL_TOKEN_USERINFO` for the token-only form, v1377).
+    `_URL_TOKEN_USERINFO` for the token-only form, d3174ef75e60).
     """
     try:
         vals = secret_values()
@@ -6318,7 +6318,7 @@ def execute(tool, args, run_id=None):
     except Exception as e:  # noqa: BLE001 — a tool must never crash the harness
         res = {"ok": False, "tool": tool, "args": args or {}, "exit_code": 1,
                "error": "tool crashed: %s" % e}
-    # v616: operator secrets must NEVER reach the model. An agent with shell
+    # 79bc40383511: operator secrets must NEVER reach the model. An agent with shell
     # can `grep` the repo .env, lift LONGRUN_TOKEN and curl the HTTP API around
     # the tool gate (observed: J22 dispatched via shell+curl after job.get was
     # rightly denied). Scrub here — the ONE choke point every model-bound tool
@@ -6411,7 +6411,7 @@ def observation(res, max_chars=1600):
     # only surfaced it inside the JSON fallback (no-body results), so every
     # normal shell result hid "ran on the host" from the model.
     #
-    # v836: a warning/hint is a POINTER, not a payload. Counting them as the body
+    # 4318a894abcd: a warning/hint is a POINTER, not a payload. Counting them as the body
     # made `self {action:"tools", tool:"fs.write"}` render 146 chars — the verdict
     # line plus "hint: paths, config, docs…" — while the contract the system
     # prompt promises sat in `info["tools"]` and the fallback below was skipped.

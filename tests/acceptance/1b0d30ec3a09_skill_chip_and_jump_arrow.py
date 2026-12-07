@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""1b0d30ec3a09 — a skill pill is a door, and the jump arrow is a persistent state.
+
+Two live reports (2026-11-08):
+  * "when a skill is loaded in the message box I'd like click on it, it will open it
+    in the editor" — the composer pill was display-only;
+  * "the arrow to go to the latest message does not appear always, only if moving
+    the wheel mouse; it shall be persistent if the window/side is not to the
+    bottom" — its visibility was painted only when a scroll event happened to fire.
+
+Deterministic: reads webui/index.html, no browser, no network.
+"""
+import os
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _read_spa(_root):
+    """index.html plus the extracted assets as one source string...
+
+    The asset list is parsed from index.html itself (the <link> stylesheet and
+    the ordered /assets/app/*.js module tags), wrapped in <style>/<script> tags
+    so the text mirrors the pre-split inline layout."""
+    import io as _io
+    import re as _re
+    with _io.open(os.path.join(_root, "webui", "index.html"), encoding="utf-8") as _f:
+        _html = _f.read()
+    _parts = [_html]
+    _refs = _re.findall(r'<(?:script src|link rel="stylesheet" href)="(/assets/[^"]+)"', _html)
+    for _rel in _refs:
+        if not (_rel.endswith(".css") or "/assets/app/" in _rel):
+            continue
+        _p = os.path.join(_root, "webui", _rel.lstrip("/"))
+        if os.path.exists(_p):
+            with _io.open(_p, encoding="utf-8") as _f:
+                _c = _f.read()
+            _wrap = "script" if _rel.endswith(".js") else "style"
+            _parts.append("<%s>\n%s</%s>" % (_wrap, _c, _wrap))
+    return "\n".join(_parts)
+
+
+def _spa_tmp(_root):
+    """_read_spa() materialised as a temp file, for helpers that take a path."""
+    import tempfile as _tf
+    _fd, _p = _tf.mkstemp(suffix=".html")
+    with os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(_read_spa(_root))
+    return _p
+
+HTML = _read_spa(REPO)
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
+
+
+def fn(sig):
+    start = HTML.index(sig)
+    tail = HTML[start + len(sig):]
+    for stop in ("\nfunction ", "\n/* ", "\n$(", "\nlet ", "\nconst "):
+        i = tail.find(stop)
+        if i > 0:
+            tail = tail[:i]
+    return tail
+
+
+# ---- A: the skill pill opens the skill in the editor ----------------------
+_chips = fn("function _renderCmdChips()")
+check("A1 a real skill renders as a BUTTON carrying the skill name",
+      "data-skill=" in _chips and "const tag = skill ? 'button' : 'span';" in _chips)
+check("A2 a UI command / unknown token stays a plain pill (nothing to open)",
+      "skill ? 'button' : 'span'" in _chips)
+check("A3 one delegated click opens the skill through the ONE existing door",
+      "openSkillInEditor(b.getAttribute(\"data-skill\"))" in _chips
+      and "async function openSkillInEditor(name)" in HTML)
+check("A4 that door really opens the file editor",
+      "openInEditor(d.abspath || d.path, { mode: \"code\" })" in
+      fn("async function openSkillInEditor(name) {"))
+check("A5 the skill chip is announced as a control, not as text",
+      "'open the ' + label + ' skill in the editor'" in _chips)
+check("A6 hover/focus read as interactive",
+      "#cmdChips button:hover" in HTML and "#cmdChips button:focus-visible" in HTML)
+
+# ---- B: the jump arrow follows the real scroll state ----------------------
+_uj = fn("function updateJump() {")
+check("B1 visibility is a STATE (overflow && not at the bottom)",
+      "b.hidden = !(l.scrollHeight - l.clientHeight > 80 && !_nearBottom());" in _uj)
+check("B2 a resize re-measures it",
+      'window.addEventListener("resize", () => updateJump());' in HTML)
+check("B3 a change of the log/chat box re-measures it (content growth, composer)",
+      "new ResizeObserver(() => updateJump())" in HTML
+      and '_jro.observe($("log"))' in HTML)
+check("B4 every chat re-render re-measures it",
+      "updateJump();   // 1b0d30ec3a09: a re-render is also a reason to re-measure the arrow"
+      in fn("function buildDotRail() {"))
+check("B5 the scroll listener still tracks the bottom pin",
+      '$("log").addEventListener("scroll"' in HTML and "_setStick(_nearBottom()); updateJump();" in HTML)
+check("B6 any scroller in the page re-measures it (capture phase)",
+      'document.addEventListener("scroll", () => updateJump(), true);' in HTML)
+check("B7 every DOM change re-measures it, coalesced to one frame",
+      "function _scheduleJump()" in HTML
+      and "new MutationObserver(_scheduleJump)" in HTML
+      and "{ childList: true, subtree: true, characterData: true }" in HTML
+      and "_scheduleJump();   // v883" in HTML)
+
+print("---")
+passed = sum(results)
+print("%d/%d PASS" % (passed, len(results)))
+sys.exit(0 if passed == len(results) else 1)

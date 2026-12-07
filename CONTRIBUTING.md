@@ -111,7 +111,7 @@ script, so the static analysis has one definition.
   not released yet lives under `## [Unreleased]`.
 - **The battery count lives in two places** — the README badge and the `battery N/N` line
   under [Tests](README.md#tests). A new test file bumps both in the commit that adds it;
-  `v354` fails otherwise.
+  `7007850817e8` fails otherwise.
 
 ## House style
 

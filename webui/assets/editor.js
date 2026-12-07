@@ -11,7 +11,7 @@ import {
   autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap,
   oneDark,
 } from "./vendor/codemirror.js";
-// v1011: the extension → viewer/language table moved to filetypes.js so the
+// decd157f6ffd: the extension → viewer/language table moved to filetypes.js so the
 // preview window paints a file exactly like this dock does (one vocabulary).
 import { viewerFor, langOf, langExt } from "./filetypes.js";
 import { bindSearch } from "./fsfind.js";
@@ -101,7 +101,7 @@ const STYLE = `
 /* JAG-511: the header used to be ONE wrapping row (title + path + 6 buttons), so on
    a 320px dock it broke into two ~30px lines of chrome above the code. It is now a
    compact three-line block: a 9px eyebrow with the window buttons, then the five tree
-   buttons, then the path on its own full-width row (v611, operator: path UNDER the
+   buttons, then the path on its own full-width row (72e626dcba52, operator: path UNDER the
    buttons, mobile included). The title no longer competes with the path for width. */
 #editorDock .ed-head{display:flex;flex-direction:column;gap:1px;padding:5px 8px 6px;border-bottom:1px solid var(--line,#23272f)}
 #editorDock .ed-hrow{display:flex;align-items:center;gap:4px;min-width:0}
@@ -109,7 +109,7 @@ const STYLE = `
 #editorDock .ed-hrow .ed-win{margin-left:auto}
 #editorDock .ed-head .ghost{padding:1px 5px;font-size:11px;line-height:1.35;min-height:0;border-radius:6px}
 #editorDock .ed-status{flex:1;min-width:0;color:var(--dim,#9aa1ae);font-family:var(--mono,ui-monospace,monospace);font-size:10px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* v611: the path lives on its OWN row UNDER the tree buttons — the operator asked
+/* 72e626dcba52: the path lives on its OWN row UNDER the tree buttons — the operator asked
    for it below the buttons (mobile included); it no longer competes for their width. */
 #editorDock .ed-hrow:last-child .ed-status{flex:1 1 auto}
 #editorDock .ed-tabs{display:flex;gap:4px;overflow-x:auto;padding:4px 6px;border-bottom:1px solid var(--line,#23272f)}
@@ -143,11 +143,11 @@ const STYLE = `
   display:flex;align-items:center;gap:5px}
 #editorDock .ed-trow:hover{background:var(--hover,rgba(255,255,255,.045))}
 #editorDock .ed-trow.active{background:var(--sel,rgba(207,138,74,.16))}
-/* v1481: one row anatomy — twisty, drawn icon, name; the name owns the ellipsis. */
+/* 2decf525fbe8: one row anatomy — twisty, drawn icon, name; the name owns the ellipsis. */
 #editorDock .ed-tw{flex:0 0 9px;color:var(--dim,#9aa1ae);font-size:9px;text-align:center}
 #editorDock .ed-ic{flex:0 0 14px;display:flex;align-items:center;justify-content:center;color:var(--dim,#9aa1ae)}
 #editorDock .ed-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* v1481: the ONE create affordance of the tree — a single naming row, no button. */
+/* 2decf525fbe8: the ONE create affordance of the tree — a single naming row, no button. */
 #editorDock .ed-newname{width:100%;box-sizing:border-box;margin:0 0 6px;padding:3px 6px;
   font-family:var(--mono,ui-monospace,monospace);font-size:11px;background:var(--panel2,#171b23);color:var(--txt,#e7e9ee);
   border:1px solid var(--acc,#cf8a4a);border-radius:6px;outline:none}
@@ -323,7 +323,7 @@ function buildDock() {
   dock.querySelector(".ed-refresh").onclick = () => refreshAll();
   dock.querySelector(".ed-expand").onclick = () => expandAll();
   dock.querySelector(".ed-collapse").onclick = () => collapseAll();
-  // v1481: the tree's ONE create affordance (＋), Enter/Esc in its naming row.
+  // 2decf525fbe8: the tree's ONE create affordance (＋), Enter/Esc in its naming row.
   state.treeNew = dock.querySelector(".ed-newname");
   dock.querySelector(".ed-newdir").onclick = () => treeNewToggle();
   state.treeNew.addEventListener("keydown", (e) => {
@@ -579,7 +579,7 @@ function _setMode(m) {
   state.floatReady = false;
   _syncWinButtons();
   applyResponsive();
-  // v642: with the Control deck up, a detach/attach changes where this window may
+  // 92f9d2fcb3fc: with the Control deck up, a detach/attach changes where this window may
   // live (the app is `inert` there) — let the app re-place it.
   if (typeof window._dockControlSettle === "function") window._dockControlSettle();
   _notifyLayout();
@@ -734,7 +734,7 @@ function setTreeMsg(text) {
   box.appendChild(m);
 }
 
-/* v1481: ONE tree row — twisty (folders), drawn icon, name. The icon vocabulary
+/* 2decf525fbe8: ONE tree row — twisty (folders), drawn icon, name. The icon vocabulary
    is the shell's (`window.uiIcon`: folder/file), so the tree, both pickers and
    the rest of the app draw the same glyphs. Shared by the tree and its search. */
 function treeRowNode(kind, label, path, opts) {
@@ -757,7 +757,7 @@ function treeRowNode(kind, label, path, opts) {
   return row;
 }
 
-/* v1481: the tree's ONE create affordance — ＋ reveals a naming row; Enter makes
+/* 2decf525fbe8: the tree's ONE create affordance — ＋ reveals a naming row; Enter makes
    the folder in the session workspace, Esc cancels. Then the tree reloads and the
    new row is revealed, so creating and finding it are one action. */
 function treeNewToggle() {

@@ -198,7 +198,7 @@ Coverage:
   failure, and credential/reasoning redaction.
 
 The Longrun-side protocol has its own deterministic acceptance tests
-(`tests/acceptance/v464..v467`), which run inside the Longrun regression
+(`tests/acceptance/v464..d4239a5f82cd`), which run inside the Longrun regression
 battery (`bash tests/battery.sh`).
 
 ---

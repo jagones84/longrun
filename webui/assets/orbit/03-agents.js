@@ -24,15 +24,15 @@ class AgentsView {
     this.written = {};
     // JAG-2.8: leadership first is the DEFAULT order — an orchestrator must sit at the
     // top of its team, not wherever its A-id lands. "id" keeps the old flat order.
-    // v752: sort key AND direction come from the shared filter panel; the page keeps
+    // f853eef9ef04: sort key AND direction come from the shared filter panel; the page keeps
     // only the value it applies (no second list of modes here).
     this.sort = "leader"; this.dir = "asc";
     this.closed = new Set(); this._groupIds = [];
-    // v623: row order shares the Sessions sidebar store (GET/PATCH
+    // ec021d5524a9: row order shares the Sessions sidebar store (GET/PATCH
     // /api/sidebar/order, kind "session") through the shared DragSort engine
     // (webui/assets/dragsort.js) — the same reorder code as webui/index.html,
     // keyed by session id so both pages agree. No second order truth.
-    // v625: team order too (kind "team") — the group headers drag exactly
+    // f3f81935554b: team order too (kind "team") — the group headers drag exactly
     // like the Sessions sidebar team labels.
     this._order = {revision: 0, sessions: {}, teams: []};
     this._orderBase = {};
@@ -43,7 +43,7 @@ class AgentsView {
     // groupsOf needs it to keep the SELECTED team visible even when it is empty.
     this.scope = "ALL";
     this._seen = new Set(); this.focusSid = null;
-    // v752: set by OrbitApp — a row drop switches the shared sort to "manual".
+    // f853eef9ef04: set by OrbitApp — a row drop switches the shared sort to "manual".
     this.onManualOrder = null;
     // JAG-2.9: set by OrbitApp — mirrors a row selection into the org chart node.
     this.onHighlight = null; }
@@ -65,14 +65,14 @@ class AgentsView {
     $("agCount").textContent = nSes ? (nAg + " agents · " + nSes + " sessions")
                                     : (nAg + " agents");
     // JAG-2.1: ONE list — the editable table grouped by team (collapsible header rows).
-    // v623: each group's rows follow the SHARED sidebar order (same store the
+    // ec021d5524a9: each group's rows follow the SHARED sidebar order (same store the
     // Sessions page writes), falling back to the current sort for newcomers —
     // the identical rule webui/index.html applies via DragSort.orderByIds.
     const groups = this.groupsOf(this._sorted(this.agents));
     this._groupIds = groups.map(g => g.id);
-    this._paintToggle();   // v881: the fold glyph follows the real groups
+    this._paintToggle();   // 11eb9c7b0bfe: the fold glyph follows the real groups
     this._ensureOrder();
-    // v752: the stored drag order is the "manual" SORT MODE, never a silent override —
+    // f853eef9ef04: the stored drag order is the "manual" SORT MODE, never a silent override —
     // under any other key the rank list is empty so the chosen sort reaches every row
     // (the bug: a group dragged once kept its old order and looked unsorted).
     const manual = this.sort === "manual";
@@ -80,7 +80,7 @@ class AgentsView {
       g.ms = DragSort.orderByIds(g.ms || [], manual ? ((this._order.sessions || {})[g.id] || []) : [],
         a => a.session, null, null);
     });
-    // v625: the groups THEMSELVES follow the shared team order (same store
+    // f3f81935554b: the groups THEMSELVES follow the shared team order (same store
     // the Sessions sidebar team labels write) — "__none__" and stray buckets
     // are not teams, so they keep their relative place after ranked teams.
     if (window.DragSort) {
@@ -109,7 +109,7 @@ class AgentsView {
       && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT");
     const roleTA = body.querySelector("textarea[data-p='role']");
     const roleDirty = !!(roleTA && this.openText != null && roleTA.value !== this.openText);
-    // v623: a poll rebuild mid-drag would wipe the dragged row out from under
+    // ec021d5524a9: a poll rebuild mid-drag would wipe the dragged row out from under
     // the pointer (the engine marks it .dragging) — defer like an edit.
     if (editing || roleDirty || body.querySelector(".dragging")) return;
     body.innerHTML = groups.length
@@ -125,7 +125,7 @@ class AgentsView {
     this._fitModelCol();
   }
   /* JAG-451: highlight the agent picked elsewhere (e.g. the org chart).
-     v615: selection NEVER moves a camera by default — scroll=true is ONLY for
+     5bbfde468f54: selection NEVER moves a camera by default — scroll=true is ONLY for
      explicit navigation (the Sessions rail "focus agent" menu). Every poll
      re-render calls _applyFocus, so the scroll is one-shot (_scrollNext). */
   focusAgent(sid, scroll){
@@ -148,12 +148,12 @@ class AgentsView {
     body.querySelectorAll("tr[data-sid]").forEach(r => { if (r.getAttribute("data-sid") === sid) tr = r; });
     if (!tr) return;
     tr.classList.add("rowsel");
-    if (!this._scrollNext) return;   // v615: highlight always, scroll only when asked
+    if (!this._scrollNext) return;   // 5bbfde468f54: highlight always, scroll only when asked
     this._scrollNext = false;
     try { tr.scrollIntoView({block: "center", behavior: "smooth"}); }
     catch (e) { try { tr.scrollIntoView(); } catch (e2) {} }
   }
-  /* v896 (operator: "the LLM model shall not overlap the agent name … the prefix
+  /* ac54eb79e627 (operator: "the LLM model shall not overlap the agent name … the prefix
      openrouter can disappear in case of need, squeeze just the initial model name"):
      the NAME is never the one that pays. The model column may take only what is left
      after a readable name, and its LABEL degrades in steps as room shrinks:
@@ -201,8 +201,8 @@ class AgentsView {
   }
   row(a, grp){
     const hid = (grp != null && this.closed.has(grp)) ? ' hidden' : '';
-    // v890: the values are READ here; the editors live in the popover (`openAgentEditor`).
-    // v895 (operator: "the llm model shall be all visible if there is space and
+    // 64dc10710223: the values are READ here; the editors live in the popover (`openAgentEditor`).
+    // a2214b96efd4 (operator: "the llm model shall be all visible if there is space and
     // squeeze only if stretched"): show the WHOLE ref. `_fitModelCol` sizes the
     // column to it and the cell ellipsizes only when the panel runs out of room.
     const modelLabel = a.model ? String(a.model) : "default";
@@ -236,7 +236,7 @@ class AgentsView {
       '<button class="btn ghost" data-genrole="' + esc(a.session) + '" title="draft this ROLE.md with AI — the harness knows this agent\u2019s name, team, model and reporting line">✨ generate</button>' +
       '<span class="small muted" data-genrole-st=""></span>' +
       '<button class="btn ghost" data-close="1">close</button></div></td></tr>' : "";
-    // v891: the row's three actions (open / clear / release) live in ONE ⋮ menu
+    // b393ef4ac309: the row's three actions (open / clear / release) live in ONE ⋮ menu
     // (`openAgentMenu`) instead of three 22px buttons on every row.
     // I-9: provenance for a prompt an AUTOMATION wrote. Without it a ROLE.md
     // Architect produced is indistinguishable from one the operator typed.
@@ -248,7 +248,7 @@ class AgentsView {
         esc(w.section || "?") + ", " + esc(when) + ")" + (w.chars ? ", " + w.chars + " chars" : "") +
         ' — run ' + esc(String(w.run_id || "").slice(0, 40)) + '">\u2726</span>'
       : '';
-    // v895: an EMPTY ROLE.md stays visible as a tiny mark on the row's SECOND line
+    // a2214b96efd4: an EMPTY ROLE.md stays visible as a tiny mark on the row's SECOND line
     // (vertical space that was already there) instead of a red pill in a column.
     const voidMark = voidP ? '<span class="req" title="EMPTY ROLE.md - this agent runs on the bare system prompt">*</span>' : '';
     // 2026-11-16 (operator): the boss sees each subordinate's context saturation here,
@@ -270,7 +270,7 @@ class AgentsView {
       ' aria-haspopup="menu" aria-label="agent actions for ' + esc(aid || "this session") + '"' +
       ' title="agent actions for ' + esc(aid || "this session") + '">⋮</button></td></tr>' + brief;
   }
-  /* v890: ONE editor per compact cell — same `POST /api/agents` the inline controls
+  /* 64dc10710223: ONE editor per compact cell — same `POST /api/agents` the inline controls
      used, so nothing moved in the backend; only the door got smaller. */
   openAgentEditor(ev, a, kind){
     const sid = a.session;
@@ -332,7 +332,7 @@ class AgentsView {
     const saveBtn = m.querySelector('[data-aedit-save]');
     if (saveBtn) saveBtn.onclick = commit;
   }
-  /* v895 (operator: "the edit button shall be placed in the three dot menu inside
+  /* a2214b96efd4 (operator: "the edit button shall be placed in the three dot menu inside
      edit prompt"): the ROLE.md editor lives here, and the org chart's own menu calls
      the SAME `openPrompt`, so both doors behave identically. */
   openPrompt(a){
@@ -365,7 +365,7 @@ class AgentsView {
       if (ta) ta.value = this.openText;
     });
   }
-  /* v891: the row's own menu. Same three actions the buttons did, same endpoints. */
+  /* b393ef4ac309: the row's own menu. Same three actions the buttons did, same endpoints. */
   openAgentMenu(ev, a, aid){
     const box = '<div style="display:flex;flex-direction:column;gap:2px;min-width:190px">' +
       (aid ? '<button type="button" class="btn ghost mi" data-amenu="go">↗ open ' + esc(aid) + '\u2019s session</button>' : '') +
@@ -381,7 +381,7 @@ class AgentsView {
       '<button type="button" class="btn ghost mi" data-amenu="clear">↺ clear chat + tasks</button>' +
       '<button type="button" class="btn ghost mi" data-amenu="del">× release agent</button></div>';
     const m = openPopover(ev, box, {w: 232, h: 250});
-    // v895 (operator: "the edit button shall be placed in the three dot menu inside
+    // a2214b96efd4 (operator: "the edit button shall be placed in the three dot menu inside
     // edit prompt"): the ROLE.md editor is this item — the row has no pencil cell.
     m.querySelector('[data-amenu="prompt"]').onclick = () => { closePopover(); this.openPrompt(a); };
     const go = m.querySelector('[data-amenu="go"]');
@@ -392,7 +392,7 @@ class AgentsView {
     if (org) org.onclick = () => { closePopover(); if (this.onShowOrg) this.onShowOrg(a); };
     const cst = m.querySelector('[data-amenu="const"]');
     if (cst) cst.onclick = () => { closePopover(); if (this.onShowConst) this.onShowConst(a); };
-    // v892: the Teams picker that used to be its own column lives here now.
+    // 9063761dd8c2: the Teams picker that used to be its own column lives here now.
     m.querySelector('[data-amenu="teams"]').onclick = () => { closePopover(); this.openTeamPicker(ev, a); };
     m.querySelector('[data-amenu="clear"]').onclick = async () => {
       closePopover();
@@ -413,7 +413,7 @@ class AgentsView {
     };
   }
   bind(){
-    // v895: the Model column re-fits whenever the panel changes width (window resize
+    // a2214b96efd4: the Model column re-fits whenever the panel changes width (window resize
     // or a splitter drag) — one observer, created once.
     if (window.ResizeObserver && !this._mcolRO){
       const wrap = $("agTableWrap");
@@ -452,20 +452,20 @@ class AgentsView {
     });
     // JAG-2.9: the A-id is the row's handle — click it to select this agent in BOTH
     // the table (persistent .rowsel) and the org chart node (.sel, survives polling).
-    // v615: select ONLY — neither camera moves (scroll defaults to false).
+    // 5bbfde468f54: select ONLY — neither camera moves (scroll defaults to false).
     body.querySelectorAll("tr[data-sid] td.aid [data-org]").forEach(el => { el.onclick = (ev) => {
       if (window.DragSort && DragSort.consumeClick(ev)) return;
       ev.stopPropagation();
       const tr = el.closest("tr");
-      // v624: scroll=true — the row centers AND the org node scrolls into view,
+      // 09c53a1285a2: scroll=true — the row centers AND the org node scrolls into view,
       // so the click visibly lands in both panels instead of highlighting a node
-      // that stays off-screen (v615 no-travel default kept for polls/bridges).
+      // that stays off-screen (5bbfde468f54 no-travel default kept for polls/bridges).
       if (tr) this.focusAgent(tr.dataset.sid, true);
     }; });
     // JAG-2.1: collapsible group header rows inside the SAME table.
     body.querySelectorAll("tr.grp-head .grp-toggle").forEach(h => {
       const toggleGroup = (ev) => {
-        // v625: a header drag ends here too — swallow its tail click.
+        // f3f81935554b: a header drag ends here too — swallow its tail click.
         if (ev && window.DragSort && DragSort.consumeClick(ev)) return;
         const id = h.closest("tr.grp-head").getAttribute("data-grp");
         if (this.closed.has(id)) this.closed.delete(id); else this.closed.add(id);
@@ -498,13 +498,13 @@ class AgentsView {
       ev.stopPropagation();
       this.openAssignPicker(ev, b.dataset.tmadd);
     }; });
-    /* v890: the table holds no editable form control any more — name, role, model and
+    /* 64dc10710223: the table holds no editable form control any more — name, role, model and
        reports-to open in `openAgentEditor`, which commits ONCE on its own save button.
        The JAG-2.6 typing story (a type-ahead keystroke must not write) is structural
        now: browsing the <select> in the popover writes nothing until you press save. */
     // JAG-2.0: the Teams cell opens a checkbox picker (one or more teams per agent).
     // JAG-2.4: addressed by SESSION, so a plain (not yet designated) session works too.
-    // v890: every compact cell opens its editor (the value stays visible in the row).
+    // 64dc10710223: every compact cell opens its editor (the value stays visible in the row).
     body.querySelectorAll("[data-aedit]").forEach(b => { b.onclick = (ev) => {
       if (window.DragSort && DragSort.consumeClick(ev)) return;
       ev.stopPropagation();
@@ -544,7 +544,7 @@ class AgentsView {
       genState(st, "ok", "AI draft is in the field — press save prompt to keep it");
     }; });
   }
-  /* v623: row drag-and-drop runs on the SHARED DragSort engine
+  /* ec021d5524a9: row drag-and-drop runs on the SHARED DragSort engine
      (webui/assets/dragsort.js) — the identical engine, hold time, drop marks
      and click suppression the Sessions sidebar uses. Only the adapters are
      this table's own: rows are tr[data-sid], groups are data-grp, an empty
@@ -599,7 +599,7 @@ class AgentsView {
     }
   }
   async _persistTeamOrder(ids){
-    // v625: team moves persist to the SAME kind=team store the Sessions
+    // f3f81935554b: team moves persist to the SAME kind=team store the Sessions
     // sidebar labels write — one truth, both pages agree.
     if (this._orderSaving) return false;
     this._orderSaving = true;
@@ -633,7 +633,7 @@ class AgentsView {
   _bindRowDrag(body){
     if (!window.DragSort || !body) return;
     const table = body.closest("table") || body;
-    // v625: TEAM headers drag whole groups (Sessions sidebar parity — its
+    // f3f81935554b: TEAM headers drag whole groups (Sessions sidebar parity — its
     // .gname label drags the team). Only real teams persist (kind=team);
     // "__none__"/stray buckets reorder locally only, never pollute the store.
     body.querySelectorAll("tr.grp-head").forEach(tr => {
@@ -665,7 +665,7 @@ class AgentsView {
           const base = this._orderBase[grp] || [];
           const next = DragSort.moveItem(base, cid, targetId, after);
           if (next.some((x, i) => x !== base[i])) {
-            // v752: a drop IS an order choice — switch the shared sort to "manual",
+            // f853eef9ef04: a drop IS an order choice — switch the shared sort to "manual",
             // else the active sort re-places the row on the next poll.
             if (this.onManualOrder) this.onManualOrder();
             this._persistGroupOrder(grp, next);
@@ -701,7 +701,7 @@ class AgentsView {
     return rank;
   }
   /* JAG-2.1: sort the (already team-scoped) agent list by the chosen criterion. */
-  /* v752: the sort keys ARE the shared spec (webui/assets/filtersort.js) — the
+  /* f853eef9ef04: the sort keys ARE the shared spec (webui/assets/filtersort.js) — the
      same eight modes the Sessions rail offers. `dir` is applied to every key
      except "leader", which is a fixed org-tree walk. */
   _sorted(agents){
@@ -738,7 +738,7 @@ class AgentsView {
   groupsOf(agents){
     const groups = [];
     const scope = this.scope || "ALL";
-    // v658 (operator: "se filtro per team mi appaiono altri team … multi teams in
+    // a36188345680 (operator: "se filtro per team mi appaiono altri team … multi teams in
     // AGENTS"): the SCOPE owns the grouping. Every team used to be grouped again
     // over the already-scoped rows, so an agent belonging to two teams was listed
     // under BOTH headers and the other teams came back into a one-team view.
@@ -767,7 +767,7 @@ class AgentsView {
     const closed = this.closed.has(g.id);
     const hid = closed ? ' hidden' : '';
     // JAG-482: only a REAL team (one the deck knows) gets the bulk kebab;
-    // unknown/stray group ids have no team to act on. v910: EXCEPT the "No team"
+    // unknown/stray group ids have no team to act on. 8b6ff15dc187: EXCEPT the "No team"
     // bucket — it is a SCOPE, not a team, and it gets the SAME kebab bound to
     // the shared __none__ route (the Sessions rail renders the same menu), so
     // a pile of stray sessions is cleanable in one move.
@@ -776,7 +776,7 @@ class AgentsView {
     const head = '<tr class="grp-head" data-grp="' + esc(g.id) + '"><td colspan="4">' +
       // JAG-2.8: the header is a real control — groups start COLLAPSED, so without
       // tabindex/Enter a keyboard-only operator could not open a single group.
-      // v625: the header is ALSO the team drag handle (Sessions sidebar parity —
+      // f3f81935554b: the header is ALSO the team drag handle (Sessions sidebar parity —
       // its .t label drags the team). Grip shows it; the engine moves the whole
       // group, the SAME kind=team store both pages share.
       '<div class="grp-h">' +
@@ -792,7 +792,7 @@ class AgentsView {
       // JAG-2.3: assign ANY agent to THIS team from the header — before this the only
       // picker lived on an agent row, so an empty team (or a scoped view) had nothing
       // to click: you could not add an agent to a new team at all.
-      /* v891: the header's two controls are ICONS now — "assign" and a VERTICAL
+      /* b393ef4ac309: the header's two controls are ICONS now — "assign" and a VERTICAL
          dots menu — so a narrow column keeps the team name on one line. */
       (isTeam ? '<button class="btn ghost mini tmadd" data-tmadd="' + esc(g.id) + '" ' +
         'title="assign agents to ' + esc(g.name) + '" aria-label="assign agents to ' + esc(g.name) + '">⊕</button>' : '') +
@@ -825,7 +825,7 @@ class AgentsView {
   }
   collapseAll(){ this._groupIds.forEach(id => this.closed.add(id)); this._groupIds.forEach(id => this._applyGroupState(id)); this._paintToggle(); }
   expandAll(){ this._groupIds.forEach(id => this.closed.delete(id)); this._groupIds.forEach(id => this._applyGroupState(id)); this._paintToggle(); }
-  /* v881: one control — if ANY group is closed the click opens them all. */
+  /* 11eb9c7b0bfe: one control — if ANY group is closed the click opens them all. */
   toggleAll(){
     if (this._groupIds.some(id => this.closed.has(id))) this.expandAll();
     else this.collapseAll();
@@ -893,7 +893,7 @@ class AgentsView {
   /* JAG-482: TEAM-wide bulk actions. The kebab on a team header row opens this
      menu; the actions hit ONE server route that walks the team's member
      sessions — no per-session loop in the browser, no third data source.
-     v910: the "No team" bucket (__none__) opens the SAME menu minus the two
+     8b6ff15dc187: the "No team" bucket (__none__) opens the SAME menu minus the two
      team-only items (Edit team / Delete team) plus "Delete ALL sessions…" —
      the real delete, served by the SAME __none__ route the Sessions rail uses. */
   openTeamMenu(ev, tid){
@@ -966,7 +966,7 @@ class AgentsView {
   fillIconPicker(){
     const sel = $("tmNewIcon");
     if (sel) sel.innerHTML = this.iconOptions(sel.value);
-    // v890: the palette option carries its colour; the swatch follows it until the
+    // 64dc10710223: the palette option carries its colour; the swatch follows it until the
     // operator picks one by hand (then it wins, and is sent as the team's property).
     const c = $("tmNewColor");
     if (c && !c.__bound){
@@ -1003,7 +1003,7 @@ class AgentsView {
       '</div></form>';
     const m = openPopover(ev, form, {w: 372, h: 430});
     const gv = k => (m.querySelector('[data-f="' + k + '"]').value || "").trim();
-    // v897 (operator: "description box shall be named ROLE.md and be expand with text
+    // 431fa66d0dc4 (operator: "description box shall be named ROLE.md and be expand with text
     // not a line, a box wider"): the box GROWS with its text up to a cap, so a team's
     // role is readable while it is being written instead of scrolling one line.
     const descBox = m.querySelector('[data-f="description"]');
@@ -1060,7 +1060,7 @@ class AgentsView {
       }
       return "  " + x.session + " — reset";
     });
-    // v910: a bucket can hold 100+ sessions — the notice lists the first lines and
+    // 8b6ff15dc187: a bucket can hold 100+ sessions — the notice lists the first lines and
     // counts the rest instead of becoming unreadable.
     const shown = lines.slice(0, 12).join("\n") +
       (lines.length > 12 ? "\n  … and " + (lines.length - 12) + " more" : "");

@@ -46,7 +46,7 @@ import DOMPurify from "dompurify";
 window.DOMPurify = DOMPurify;
 EOF
 
-# v1011: the read-only preview must colour the same extensions the editor opens,
+# decd157f6ffd: the read-only preview must colour the same extensions the editor opens,
 # and the main bundle only carries seven Lezer languages. The legacy stream
 # parsers are plain functions (no CodeMirror runtime import), so they are built
 # as their OWN module: filetypes.js wraps them with `StreamLanguage.define(...)`

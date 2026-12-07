@@ -83,9 +83,9 @@ class OrbitApp {
     $("agNew").onclick = () => this.agents.create();
     $("agPolicy").onclick = () => this.applyModelPolicy();
     $("tmNew").onclick = () => this.createTeam();
-    // v881: ONE fold control, glyph = state (two arrows were the same job twice).
+    // 11eb9c7b0bfe: ONE fold control, glyph = state (two arrows were the same job twice).
     if ($("agToggleAll")) $("agToggleAll").onclick = () => this.agents.toggleAll();
-    // v752: the ONE filter+sort control of this page — the same module, spec and
+    // f853eef9ef04: the ONE filter+sort control of this page — the same module, spec and
     // persisted state shape the Sessions rail mounts (webui/assets/filtersort.js).
     // The panel owns the state; the board only reads it back, so no second truth.
     this.fs = window.FilterSort ? FilterSort.mount({
@@ -113,7 +113,7 @@ class OrbitApp {
         st.team = "ALL"; st.hideEmpty = false; st.running = false;
         this.team = "ALL";
       }
-      // v752: a row drop switches the shared sort to "manual (drag order)" and the
+      // f853eef9ef04: a row drop switches the shared sort to "manual (drag order)" and the
       // panel repaints to say so (setSilent: no onChange — the persist path refreshes).
       this.agents.onManualOrder = () => {
         if (this.fs.get().sort !== "manual") this.fs.setSilent({ sort: "manual" });
@@ -162,7 +162,7 @@ class OrbitApp {
       if (ta) ta.value = r.text;
       genState(st, "ok", "AI draft is in the field — press create to keep it");
     });
-    // v622: the rail owns single panes AND named custom views (up to 3
+    // 9f016c066b20: the rail owns single panes AND named custom views (up to 3
     // panels side by side). Same `applyView` truth, persisted views —
     // the rail buttons + view list just call it; applyView repaints
     // aria-current itself so there is exactly ONE place that decides
@@ -207,11 +207,11 @@ class OrbitApp {
       // still open (it did not, because a label bug ate the click).
       try { this.labelTeamorgScope(); } catch (_) {}
       addBar("lraAutoBar", "lraAutoBtn", "lraAutoInp");
-      this.loadReport(true);   // v885: the record rides with the bar it belongs to
+      this.loadReport(true);   // a7231e0c1e17: the record rides with the bar it belongs to
     };
     if ($("lraAutoCancel")) $("lraAutoCancel").onclick = () => addBar("lraAutoBar", "lraAutoBtn");
     if ($("lraAutoRun")) $("lraAutoRun").onclick = () => this.runTeamorgAutomate();
-    // v885 (operator: "remove what it wrote … it occupies space"): the ledger has no
+    // a7231e0c1e17 (operator: "remove what it wrote … it occupies space"): the ledger has no
     // button of its own any more — the ✨ opens the bar and the bar SHOWS the record
     // (`loadReport(true)`, collapsed to nothing when the ledger is empty).
   }
@@ -235,22 +235,22 @@ class OrbitApp {
     const inp = $("lraAutoInp"), btn = $("lraAutoRun"), st = $("lraAutoStatus");
     const instruction = (inp && inp.value || "").trim();
     if (!instruction){ if (st) st.textContent = "enter an instruction"; return; }
-    // v889: the choice reads as a word, not as the absence of a tick.
+    // 3fb3b361c31a: the choice reads as a word, not as the absence of a tick.
     const onlyEmpty = (($("lraAutoPrompts") || {}).value || "empty") !== "all";
     if (btn) btn.disabled = true;
-    // v886 (operator: "the autogenerate icon shall animate when running the LLM"):
+    // db4a5c28f295 (operator: "the autogenerate icon shall animate when running the LLM"):
     // the same in-place pulse every other ✨ uses — the state is the glyph, never a word.
     const spark = $("lraAutoBtn");
     if (spark){ spark.classList.add("gen-busy"); spark.setAttribute("aria-busy", "true"); }
     if (st) st.textContent = "Architect is working…";
     try {
-      // v888: the bar used to await this call with no way out — a local model (or a
+      // 5fe07bb7a727: the bar used to await this call with no way out — a local model (or a
       // runaway loop) could hold it for minutes. The run is bounded by `max_steps` on
       // the server; the UI stops WAITING after 4 minutes and says the run may continue.
       const r = await Promise.race([
         this.api.post("/api/architect/automate", {
         section: "teamorg", instruction,
-        // v886: one team.create + one agent.create per agent + one verification is
+        // db4a5c28f295: one team.create + one agent.create per agent + one verification is
         // already more than 6 calls — the first live run died at max_steps=6.
         max_steps: 10,
         context: {
@@ -295,7 +295,7 @@ class OrbitApp {
     const runs = (r && r.runs) || [];
     const when = (t) => { try { return new Date((t || 0) * 1000).toLocaleTimeString(); }
                           catch (_) { return ""; } };
-    // v888 (operator: "i cannot collapse the architect work by a single word"): the
+    // 5fe07bb7a727 (operator: "i cannot collapse the architect work by a single word"): the
     // record is ONE disclosure — a single word that opens and closes it — instead of a
     // block that is always open under the bar.
     box.innerHTML = runs.length
@@ -319,9 +319,9 @@ class OrbitApp {
             "</div>";
         }).join("") + '</details>'
       : '';
-    if (!runs.length) box.style.display = "none";   // v885: an empty ledger costs no row
+    if (!runs.length) box.style.display = "none";   // a7231e0c1e17: an empty ledger costs no row
   }
-  /* v752: the scope list is the SHARED filter panel's team select — the panel
+  /* f853eef9ef04: the scope list is the SHARED filter panel's team select — the panel
      generates it (id #teamSel) from teamOptions(), so the option list has ONE
      writer. The module clamps a stored team that no longer exists back to ALL,
      and this method mirrors the resulting value onto the board (one truth). */
@@ -353,7 +353,7 @@ class OrbitApp {
     if (!ids.length){ toast("model policy: no team to apply it to", "err"); return; }
     const before = {};
     (this.agents || []).forEach(a => { if (a.session) before[a.session] = a.model || ""; });
-    // v899 (operator: "the model policy button does nothing"): under ALL this fires one
+    // efcbae2aa223 (operator: "the model policy button does nothing"): under ALL this fires one
     // request per team, so the control now shows an IN-FLIGHT state and a RESULT state
     // instead of one modal at the end. `=` means "every agent already follows it" —
     // which is the normal case and used to read as a dead button.
@@ -395,7 +395,7 @@ class OrbitApp {
     }
   }
 
-  /* v622: ref is a single panel key (alone, full height) or "view:<id>"
+  /* 9f016c066b20: ref is a single panel key (alone, full height) or "view:<id>"
      (up to 3 panels side by side). The stacked "All" board is gone. */
   _storedViews(){
     let vs = null;
@@ -637,7 +637,7 @@ class OrbitApp {
       }
     }
   }
-  /* v626: view layout is an explicit rows × columns grid (the pattern used by
+  /* 9492d704b44e: view layout is an explicit rows × columns grid (the pattern used by
      docked dashboards / editor split views). Panels are chunked into rows of
      N columns, N = how many ≥280px columns the deck currently fits, so when a
      panel wraps to the next row it fills that row's width. Column widths are
@@ -705,7 +705,7 @@ class OrbitApp {
       row.className = "vrow";
       const h = saved["vrowh:" + this.view + ":" + r];
       if (h) { row.style.height = h + "px"; row.style.flex = "0 0 auto"; }
-      // v644: a ratio set written by the OLD drag math does not add up to 1
+      // 4ba7e14e7c7f: a ratio set written by the OLD drag math does not add up to 1
       // (measured: 16.6 + 15.7 + 18.3 + 83.3 = 133.8%), so it is corrupt, not a
       // shape anybody chose — fall back to equal shares instead of reproducing
       // it. A valid set is kept as it is.
@@ -721,7 +721,7 @@ class OrbitApp {
           p.parentElement.insertBefore(p._vmark, p);
         }
         row.appendChild(p);
-        // v644: GROW factors, not basis percentages. A percentage basis is a
+        // 4ba7e14e7c7f: GROW factors, not basis percentages. A percentage basis is a
         // share of the row that does NOT know about the gaps and the 5px
         // splitters, so any saved set (even 4 × 25%) overflowed the deck and a
         // stale drag could hand ONE panel 83% — the last panel then ran past
@@ -749,7 +749,7 @@ class OrbitApp {
             const dx = ev.clientX - x0;
             const a = Math.min(rowW - 180, Math.max(180, a0 + dx));
             const b = Math.max(180, b0 - (a - a0));
-            // v644: the two dragged panels get their new width as grow factors
+            // 4ba7e14e7c7f: the two dragged panels get their new width as grow factors
             // in PIXELS of this row; the untouched panels freeze at their
             // current width so the row keeps ending on the deck border (a
             // percentage basis grew the sum past 100% and pushed the last
@@ -768,7 +768,7 @@ class OrbitApp {
         });
       });
     });
-    // v626: horizontal splitter BETWEEN rows — resizes the whole ROW above,
+    // 9492d704b44e: horizontal splitter BETWEEN rows — resizes the whole ROW above,
     // not any single panel (a wrapped panel makes its own row).
     for (let r = 0; r + 1 < rows.length; r++){
       const rowA = rows[r][0].parentElement, rowB = rows[r + 1][0].parentElement;
@@ -781,7 +781,7 @@ class OrbitApp {
         const h0 = rowA.getBoundingClientRect().height, y0 = e.clientY;
         const move = (ev) => {
           const h = Math.max(220, Math.min(3000, h0 + (ev.clientY - y0)));
-          rowA.style.flex = "0 0 auto";   // v891: an explicit height beats the share
+          rowA.style.flex = "0 0 auto";   // b393ef4ac309: an explicit height beats the share
           rowA.style.height = h + "px";
         };
         const up = () => {
@@ -845,7 +845,7 @@ class OrbitApp {
   }
   _saveRowRatios(r, rowPanels, row){
     try {
-      // v644: ratios are shares of the columns' own total (not of the row,
+      // 4ba7e14e7c7f: ratios are shares of the columns' own total (not of the row,
       // which also contains the gaps + splitters), so they always sum to 1 and
       // the saved shape matches what is on screen.
       const widths = rowPanels.map(p => p.getBoundingClientRect().width);
@@ -867,7 +867,7 @@ class OrbitApp {
     const sel = $("tmNewIcon");
     const symbol = sel ? (sel.value || "") : "";
     const opt = (sel && sel.selectedOptions && sel.selectedOptions[0]) || null;
-    // v890: only an OPERATOR-chosen swatch is explicit — an untouched one only mirrors the
+    // 64dc10710223: only an OPERATOR-chosen swatch is explicit — an untouched one only mirrors the
     // palette and would override the colour Architect picks from the name/purpose.
     const sw = $("tmNewColor");
     const color = ((sw && sw.dataset.touched && sw.value) || "")
@@ -889,7 +889,7 @@ class OrbitApp {
   /* JAG-2.9: select ONE session everywhere it is visible — the AGENTS row (persistent
      .rowsel, its team group revealed and scrolled into view) and the org chart node
      (.sel, remembered across the 5s poll). Used by the Sessions rail menu: this is
-     the ONE explicit "take me there", so it keeps scroll=true on both sides (v615). */
+     the ONE explicit "take me there", so it keeps scroll=true on both sides (5bbfde468f54). */
   focusAgentSession(sid){
     if (!sid || !this.agents) return;
     this.agents.focusAgent(sid, true);
@@ -940,7 +940,7 @@ class OrbitApp {
       catch (_) { sj = {jobs: []}; }
     }
     if (tms) this.teams = tms.teams || [];
-    if (this.org) this.org.teams = this.teams;   // v890: the org chart tints by team
+    if (this.org) this.org.teams = this.teams;   // 64dc10710223: the org chart tints by team
     // JAG-536: the palette lives on the VIEW (it owns the picker), and it is the
     // palette the backend publishes — never a copy hardcoded in the browser.
     if (tms && tms.palette && tms.palette.length) this.agents.palette = tms.palette;
@@ -976,7 +976,7 @@ class OrbitApp {
                   role: "", model: s.model || "", teams: [], reports_to: null,
                   prompt_chars: s.prompt_chars, ctx_pct: s.ctx_pct, updated: s.updated || 0}));
     const pool = designated.concat(extras);
-    // v752: status filters and the newest-first sort key are shared with the Sessions
+    // f853eef9ef04: status filters and the newest-first sort key are shared with the Sessions
     // rail — same panel state, same meaning. `hide empty` here means a VOID prompt
     // (the dot this table already flags), `running only` means a turn in flight.
     const fs = this.fs ? this.fs.get() : {hideEmpty: false, running: false};
@@ -992,7 +992,7 @@ class OrbitApp {
     const ids = new Set(designated.filter(inTeam).map(a => a.id));
     const fJobs = jobs ? {jobs: (jobs.jobs || []).filter(j => (j.agents || []).some(x => ids.has(x)))} : null;
     const fRoutines = routines ? {routines: allRoutines.filter(r => !team || team === "ALL" || ids.has(r.agent))} : null;
-    // v652: the SAME model printed as `deepseek/...` here and as
+    // 76f64a41f747: the SAME model printed as `deepseek/...` here and as
     // `openrouter:deepseek/...` in Settings ▸ Models — two shapes for one object
     // (operator: "il formato cambia da pannello a pannello"). The option text is
     // the canonical ref now, so both panels name a model the same way.
@@ -1059,7 +1059,7 @@ class OrbitApp {
     setInterval(() => this.refresh(), 5000);
     this._watchBuild();
   }
-  /* v624: long-lived shell (installed PWA, pinned tab) vs a redeployed server.
+  /* 09c53a1285a2: long-lived shell (installed PWA, pinned tab) vs a redeployed server.
      The /api/build fingerprint (JAG-362) already covered both shells but NO
      client polled it, so a fixed phone app silently ran yesterday's UI. Poll
      it; on drift show the header chip instead of auto-reloading (an auto
@@ -1123,7 +1123,7 @@ function initPanels(){
   });
 
   /* ONE horizontal bar per row: resizing moves the whole row (Agents + Job, …).
-     v619: rows live inside .deckBody since the v617 rail (main > nav + .deckBody),
+     bb6b46322604: rows live inside .deckBody since the 7fe5458e44a9 rail (main > nav + .deckBody),
      so the old `main.wrap > .grid2` selector matched NOTHING and no grip was
      built — the stacked board silently lost its row resizing. */
   const rows = [...document.querySelectorAll("main .deckBody > .grid2, main.wrap > .grid2")];
@@ -1150,8 +1150,8 @@ function initPanels(){
     const had = Object.keys(saved).length > 0;
     saved = {}; persist();
     document.querySelectorAll(".grid2").forEach(g => { g.style.removeProperty("--cA"); g.style.removeProperty("--cB"); g.style.height = ""; });
-    // v624: view-column widths live on the panels + vcol:* keys — clear them too.
-    // v626: ratio + row-height keys share the same storage.
+    // 09c53a1285a2: view-column widths live on the panels + vcol:* keys — clear them too.
+    // 9492d704b44e: ratio + row-height keys share the same storage.
     try {
       const s = JSON.parse(localStorage.getItem(LS) || "{}");
       Object.keys(s).forEach(k => {
@@ -1169,7 +1169,7 @@ function initPanels(){
 function focusConstellationNode(id, tries, sid){
   tries = tries || 0;
   if (id == null && !sid) return;
-  // v703: the RH panel sends the ACTIVE CHAT session id with the node. Pin that
+  // 9022704efa18: the RH panel sends the ACTIVE CHAT session id with the node. Pin that
   // session's constellation (it need not be a designated org agent) and focus it —
   // the id alone is ambiguous because every session numbers its nodes n1..nN.
   if (sid && window.__orbitApp && window.__orbitApp.tac) {
@@ -1211,7 +1211,7 @@ function focusConstellationNode(id, tries, sid){
   }
   if (!g && tries < 6){
     // the node may live in another agent's cluster — switch to the ALL view, retry.
-    // v703: never do that when the session is known (it would show the team board).
+    // 9022704efa18: never do that when the session is known (it would show the team board).
     if (tries === 0 && !sid){ const s = document.getElementById("constMode");
       if (s){ s.value = "all"; s.dispatchEvent(new Event("change")); } }
     setTimeout(() => focusConstellationNode(key, tries + 1, sid), 500);
@@ -1349,7 +1349,7 @@ window.addEventListener("message", (e) => {
     return;
   }
   if (d && d.type === "longrun-focus-node") focusConstellationNode(d.id, 0, d.session);
-  /* v609: the Sessions Plan panel hands us a job id — expand + ring that job
+  /* b45a709c376e: the Sessions Plan panel hands us a job id — expand + ring that job
      in the Jobs panel (single shared bridge, no second truth). */
   if (d && d.type === "longrun-focus-job" && window.__orbitApp && window.__orbitApp.jobs) {
     try {
@@ -1369,7 +1369,7 @@ window.addEventListener("message", (e) => {
   // explicit "show in organigram" carries `force:true`.
   // 2026-12-04 (operator: *"selecting sessions doesn't select automatically the agent
   // box in organigram"*): a session CHANGE in the host carries `silent:true` — follow it
-  // ALWAYS, but without moving the camera (highlight + AGENTS row, v615).
+  // ALWAYS, but without moving the camera (highlight + AGENTS row, 5bbfde468f54).
   if (d && d.type === "longrun-focus-agent" && window.__orbitApp) {
     try {
       const app = window.__orbitApp;

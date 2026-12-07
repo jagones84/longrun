@@ -7,4 +7,4 @@ We chose this over a subject-based layout (a folder per feature or per paper) be
 ## Consequences
 
 - No new top-level package for a single subject; no round or paper names in paths.
-- A move must update every importer, the adapter, the tests and the docs in the same commit, and is proven by the import-audit pin (`tests/acceptance/v1273_checks_reachability.py`) plus the harness command plus the battery.
+- A move must update every importer, the adapter, the tests and the docs in the same commit, and is proven by the import-audit pin (`tests/acceptance/4362bab17038_checks_reachability.py`) plus the harness command plus the battery.

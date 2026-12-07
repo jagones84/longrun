@@ -205,7 +205,7 @@ KNOWLEDGE_DIR = os.environ.get("LONGRUN_KNOWLEDGE_DIR") or os.path.join(DATA_DIR
 # JAG-403: per-batch embedding cost log (separate small DB, append-only).
 EMBEDDING_DIR = os.environ.get("LONGRUN_EMBEDDING_DIR") or os.path.join(DATA_DIR, "embedding")
 # JAG-431j: the per-session THREAD ledger (durable chat outline, compaction-proof).
-# Overridable so tests never write it into the live data/ (v1386).
+# Overridable so tests never write it into the live data/ (68128c9d291e).
 # It is a SIBLING of SESSIONS_DIR: `threads/<sid>.json` sits beside
 # `sessions/<sid>.json`, so a scratch run that points LONGRUN_SESSIONS_DIR at a
 # temp dir isolates the thread ledger too (both are keyed by the SAME session id).
@@ -245,19 +245,19 @@ WORKSPACES_DIR = os.environ.get("LONGRUN_WORKSPACES_ROOT") or \
 # JAG-534: per-workspace runtime state (prompt.d/ and rules_state.json).
 # Project instruction files themselves live in <workspace>/.longrun/rules/.
 PROJECTS_DIR = os.environ.get("LONGRUN_PROJECTS_DIR") or os.path.join(DATA_DIR, "projects")
-# v1391: two more per-session stores that used to derive their OWN path (a second
+# 2d08bad6d39f: two more per-session stores that used to derive their OWN path (a second
 # truth for "where it lives"). Both are keyed by a session id: the goal record
 # (`plan/goal.py`) and the per-session ROLE.md (`orchestrate/roles.py`). Anchored
 # here so `stores.sweep_session_files` can list them by ONE name.
 GOALS_DIR = os.environ.get("LONGRUN_GOALS_DIR") or os.path.join(DATA_DIR, "goals")
 ROLES_DIR = os.environ.get("LONGRUN_ROLES_DIR") or os.path.join(DATA_DIR, "roles")
 
-# v661: the ceiling used when the operator does not set `LONGRUN_ATTACH_MAX`.
+# 3d28a73d975b: the ceiling used when the operator does not set `LONGRUN_ATTACH_MAX`.
 ATTACH_MAX_DEFAULT = 32 * 1024 * 1024
 
 
 def attach_max_bytes():
-    """The ONE upload/attach ceiling (v661).
+    """The ONE upload/attach ceiling (3d28a73d975b).
 
     `LONGRUN_ATTACH_MAX` was read in three places and one of them (the inline
     preview guard) used a bare `32 * 1024 * 1024`, so raising the variable let a

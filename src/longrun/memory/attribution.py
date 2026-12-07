@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Retrospective attribution for memory retrieval (MEMOIR-lite, v841).
+"""Retrospective attribution for memory retrieval (MEMOIR-lite, 2d4722004007).
 
 Source: MEMOIR, arXiv:2611.07631 (2026-11-05) — a training-free memory lifecycle
 whose two load-bearing ideas are (a) attribute usefulness AFTER use and (b) screen
 for preservation before compression. Longrun already does (a) as a measurement:
-`context_engine.usage_signal` (B-6 / v818) says which injected memories the reply
+`context_engine.usage_signal` (B-6 / 8aa7b92ea3b5) says which injected memories the reply
 actually repeated, and the turn publishes it as `memory.use`. Nothing consumed it,
 so the retrieval order stayed frozen at write-time scores.
 

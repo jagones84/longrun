@@ -201,7 +201,7 @@ def _steps(cards):
             # Round 90: `failure_text` names a FAILURE. Applied to a successful
             # card it returns its first output line, so the record said
             # `ok: true` with `error: "candidate inspection completed"` — a
-            # successful step carried a fake error (v693's `success` case).
+            # successful step carried a fake error (b935d6ac529a's `success` case).
             "error": ("" if card.get("ok") is True
                       else str(skills_miner.failure_text(card))[:ERROR_MAX]),
             "backend": card.get("backend") or "",

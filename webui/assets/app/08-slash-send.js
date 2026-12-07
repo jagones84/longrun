@@ -28,7 +28,7 @@ function _rawUrl(path) {
 function _openAttachment(kind, path) {
   // 2026-11-21 (operator): "if i append in chat a pdf, doc, image, can i preview it
   // [before and after send, clicking its chip]?". A file with a path opens the
-  // DEDICATED preview window (v1002, `openPreview`): a PDF renders in a sandboxed
+  // DEDICATED preview window (7d9d1e9cb947, `openPreview`): a PDF renders in a sandboxed
   // frame, markdown/CSV/sheets/slides are drawn, and ⋯ › editor covers what it
   // cannot inline. The editor DOCK was the old target and cannot show a PDF (it
   // painted raw bytes). One chip, so the before-send (composer) and after-send
@@ -74,7 +74,7 @@ function _bindAttachmentChips(root) {
   });
 }
 
-/* SL-3 / v1051: ONE registry for the `/` commands. The BACKEND (`GET /api/slash`,
+/* SL-3 / a81b48468504: ONE registry for the `/` commands. The BACKEND (`GET /api/slash`,
    `src/longrun/core/slash.py`) is the owner; this array is the FIRST-PAINT fallback
    and is replaced by the catalogue on boot. `run` = a UI action (it RUNS, the token
    is not a message); `insert` = what the token becomes when picked; `kind`/`doc`/
@@ -126,7 +126,7 @@ function _indexSlash() {
   });
 }
 _indexSlash();
-/* v1051: the backend catalogue's session-scoped payloads (installed plugins and
+/* a81b48468504: the backend catalogue's session-scoped payloads (installed plugins and
    the documents folders). The commands themselves land in `SLASH_COMMANDS`. */
 let _SLASH_PLUGINS = [];
 let _DOCS = null;
@@ -171,10 +171,10 @@ function _expandUserCommand(raw) {
   return { text: rest ? (u.prompt + "\n\n" + rest) : u.prompt, display: "/" + u.id };
 }
 loadUserCommands();   // first paint can offer them; a failure leaves the built-ins
-/* v1051: the backend owns the catalogue; this fallback only covers the first
+/* a81b48468504: the backend owns the catalogue; this fallback only covers the first
    paint and a failed fetch. The command rows replace `SLASH_COMMANDS`, so the
    menu, the chips and `send()` keep reading ONE table. */
-/* v1051: the backend catalogue carries DATA (id/icon/hint/kind/insert), never a
+/* a81b48468504: the backend catalogue carries DATA (id/icon/hint/kind/insert), never a
    JS callback. These three built-ins still execute LOCALLY, so the local action
    is re-attached by id after the catalogue replaces the fallback — otherwise
    `/skills` would open nothing and `/compact` would be a no-op. */
@@ -356,7 +356,7 @@ async function send(text, display, atts) {
   const _attBlock = _attachBlock();
   const _attSnap = (Array.isArray(atts) && atts.length) ? atts.slice() : _attachments.slice();
   const _attNote = _attSnap.length ? "  📎 " + _attSnap.map(a => a.label).join(", ") : "";
-  // v863: a message that STARTS with `/` is a COMMAND (`/goal`, `/research`, a
+  // 5955a8841bda: a message that STARTS with `/` is a COMMAND (`/goal`, `/research`, a
   // skill name). The composer used to put the attachment block FIRST, so the
   // server (`_apply_skill_slash` requires a leading `/`) never resolved it and the
   // command reached the model as plain text. A command keeps position 0.
@@ -369,7 +369,7 @@ async function send(text, display, atts) {
   // user can press ⇢ on the chip to steer the live turn.
   if (turnSSE[sessionId]) {
     // JAG-127b/c: the #qmode picker next to "send" decides queue vs steer.
-    // v863: a STEER injects raw text into the running turn, where nothing resolves
+    // 5955a8841bda: a STEER injects raw text into the running turn, where nothing resolves
     // a leading `/` — a command sent while a turn ran arrived as a plain string.
     // Commands are therefore always QUEUED: the next turn applies them.
     if (!_isCmd && (localStorage.getItem("sf_qmode") || "queue") === "steer") {
@@ -444,7 +444,7 @@ async function send(text, display, atts) {
   // JAG-168: bind this turn to ITS session. It keeps streaming in the background
   // if the user switches away; output is painted ONLY while that session is on
   // screen (`live()`), so nothing is mixed into another log and nothing is lost.
-  // v1165: the legacy SSE URL is kept as the FALLBACK path only (a server without
+  // f961feac94bf: the legacy SSE URL is kept as the FALLBACK path only (a server without
   // POST /api/chat/start). The turn itself is followed on the page's ONE feed.
   const url = "/api/chat/stream?message=" + encodeURIComponent(msg) + (turnSession ? "&session=" + turnSession : "") + mode + (currentModel() ? "&model=" + encodeURIComponent(currentModel()) : "") + (authQS() ? "&" + authQS() : "");
   let es = _turnChannel(turnSession, "");
@@ -458,14 +458,14 @@ async function send(text, display, atts) {
   const adopt = (s) => {  // very first message with no session: the server names it
     if (turnSession || !s) return;
     turnSession = s; es._lrSid = s; turnSSE[s] = es; setRunning(s, true);
-    _adoptTurnChannel(es, s);   // v1165: the shared feed can now address this turn
+    _adoptTurnChannel(es, s);   // f961feac94bf: the shared feed can now address this turn
     setSessionId(s); localStorage.setItem("sf_session", sessionId);
     _pendingUser.forEach(p => { if (!p.sid) p.sid = s; });   // 2026-11-11: it is THIS chat
     _kbSyncCurrent();   // JAG-526: a brand-new chat has its own (future) notebook
   };
   let _ended = false;
   const end = (reload, flush) => {
-    if (_ended) return;          // v1165: `chat.stream.end` and `chat.done` both land here
+    if (_ended) return;          // f961feac94bf: `chat.stream.end` and `chat.done` both land here
     _ended = true;
     try { es.close(); } catch (e) {}
     if (turnSession && turnSSE[turnSession] === es) { delete turnSSE[turnSession]; _streamedDone[turnSession] = true; }
@@ -522,7 +522,7 @@ async function send(text, display, atts) {
       setTimeout(() => settleLostStream(turnSession, es), 700); });
   };
   wire(es);
-  // v1165: START the turn with a SHORT authenticated request. The answer arrives on
+  // f961feac94bf: START the turn with a SHORT authenticated request. The answer arrives on
   // the shared feed, so the browser holds no socket per turn; `idempotency_key`
   // makes one retry safe (the same turn, never a duplicate).
   let _startTries = 0, _started = false;
@@ -597,7 +597,7 @@ function _bindRenderStream(es, live, adopt) {
   // provider call starts, any compaction that ran before it is over.
   es.addEventListener("chat.phase", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     compactBarClear(d.session); });
-  // v1457 (IR-9): a COLD-model load is a bounded wait (up to MODEL_LOAD_TIMEOUT) that
+  // 22e1118435cf (IR-9): a COLD-model load is a bounded wait (up to MODEL_LOAD_TIMEOUT) that
   // used to show nothing live — the session looked frozen before the first token. It
   // rides the status bar (animated dot + label + elapsed) and is cleared by the next
   // `chat.phase` / `chat.delta` once the provider call actually starts. An in-place
@@ -605,7 +605,7 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("model.loading", e => { if (!live()) return;
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     _statusBarShow(d.model ? ("loading model " + d.model + "\u2026") : "loading model\u2026"); });
-  // v1457: a FAILED cold load must never leave the bar stuck on "loading\u2026" — clear it;
+  // 22e1118435cf: a FAILED cold load must never leave the bar stuck on "loading\u2026" — clear it;
   // the failure itself is surfaced as the turn's error reply (`chat.error`).
   es.addEventListener("model.load_failed", e => { if (!live()) return;
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
@@ -673,7 +673,7 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("agent.finish", e => { const d = JSON.parse(e.data); if (!live()) return;
     if (!d.subagent_id || !d.summary) return;
     const st = _subEnsure(d.subagent_id); if (st) _subProse(st, d.summary, "done"); });
-  /* v648: approval.request and improve.proposal are NOT bound here. connectFeed
+  /* 19dd19c1c905: approval.request and improve.proposal are NOT bound here. connectFeed
      already subscribes to both on the always-on feed stream, so handling them in
      the per-turn stream too rendered EVERY approval and EVERY proposal twice (the
      operator saw five identical "improvement proposal" cards). One event, one
@@ -690,9 +690,9 @@ function _bindRenderStream(es, live, adopt) {
   // only on a reload — "in sessione devo vedere tutto quello che succede".
   es.addEventListener("chat.final", e => { if (!live()) return;
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
-    compactBarClear(d.session);   // v1457: a finished turn leaves no status bar behind
+    compactBarClear(d.session);   // 22e1118435cf: a finished turn leaves no status bar behind
     _applyFinalReply(d); });
-  // v1457 (IR-9): a turn that ENDS with no reply used to leave the chat silent until a
+  // 22e1118435cf (IR-9): a turn that ENDS with no reply used to leave the chat silent until a
   // reload (the error reply is persisted, but nothing painted live). Render the SAME
   // assistant error bubble the reload shows (`memory/stores.ERROR_PREFIX`), deduped
   // against a reply this tab already painted.

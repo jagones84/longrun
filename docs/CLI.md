@@ -2,7 +2,7 @@
 
 > Verified 2026-11-18: structure current (thin stdlib client over `/api/*`,
 > same surface as WebUI). If a command 404s, §3 is stale — fix it same-commit.
-> Behavioural proof: `tests/acceptance/v785_cli_command_cases.py` (67 cases,
+> Behavioural proof: `tests/acceptance/e1bc47d8e723_cli_command_cases.py` (67 cases,
 > handlers driven with `req` stubbed).
 
 Command the harness from the terminal. `forge.py` is a thin, **stdlib-only** client
@@ -365,7 +365,7 @@ python3 forge.py docsguard      # {"verdict":"clean","stats":{"docs":23,"links":
 
 Exit `0` clean, `1` any finding (`broken-link`, `missing-anchor`, `stale-absolute`,
 each with file and line). The same check is pinned by
-`tests/acceptance/v1321_docs_guard.py` and runs in CI; an **agent** reaches the same
+`tests/acceptance/acc5e2f4f085_docs_guard.py` and runs in CI; an **agent** reaches the same
 function through the `harness` tool's `docsguard` action (`harness.docsguard`,
 read-only, no approval gate), so a turn can verify the docs it just edited.
 
@@ -552,9 +552,9 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `jobs ls` | `GET /api/jobs` |
 | `jobs get JN` | `GET /api/jobs/<id>` |
 | `jobs new "aim" [--to AX] [--blocked-by JN,JN] [--agents AX,AX] [--coordinator AX] [--deps '{"A69":["A68"]}'] [--mode m] [--labels a,b] [--priority 0-4]` | `POST /api/jobs` |
-| `jobs set JN [--aim TEXT] [--labels a,b] [--priority 0-4]` | `PATCH /api/jobs` (edit an issue in place; v1486) |
+| `jobs set JN [--aim TEXT] [--labels a,b] [--priority 0-4]` | `PATCH /api/jobs` (edit an issue in place; 55e40a9f2961) |
 | `jobs run JN` | `POST /api/jobs/<id>/dispatch` (coordinator + workers, dependency waves) |
-| `jobs comment JN --text "…" [--author NAME]` | `POST /api/jobs/<id>/comment` (append to an issue's thread; v1488) |
+| `jobs comment JN --text "…" [--author NAME]` | `POST /api/jobs/<id>/comment` (append to an issue's thread; e5e95e78dede) |
 | `jobs wake` | `POST /api/jobs/wake` (release blocked jobs whose blockers are done) |
 | `routines ls` | `GET /api/routines` |
 | `routines new "aim" --agent AX [--every N]` | `POST /api/routines` |
@@ -754,8 +754,8 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 
 ## 3. Full endpoint coverage
 
-Every route `forge.py` calls is listed below, and `v588` pins that each one exists on the server
-under the same HTTP method — a renamed route fails the battery, not the first terminal run; `v1356`
+Every route `forge.py` calls is listed below, and `2bbf257b95b4` pins that each one exists on the server
+under the same HTTP method — a renamed route fails the battery, not the first terminal run; `ec59f9086383`
 pins that this table lists every one of them.
 Coverage is **not** total: the CLI calls only a subset of the server's `/api/*` routes. The rest are
 WebUI-only surfaces (the config editors, the artifact and filesystem browsers, the architect /
@@ -885,7 +885,7 @@ are aliases of the same verbs.
 | DELETE | `/api/agents/<sid>` | `agents rm` |
 | GET | `/api/jobs` `/api/jobs/<id>` | `jobs ls` / `jobs get` |
 | POST | `/api/jobs` `/api/jobs/<id>/dispatch` `/api/jobs/<id>/comment` `/api/jobs/wake` | `jobs new` / `jobs run` / `jobs comment` / `jobs wake` |
-| PATCH | `/api/jobs` | `jobs set` (edit a job's aim / labels / priority; v1486) |
+| PATCH | `/api/jobs` | `jobs set` (edit a job's aim / labels / priority; 55e40a9f2961) |
 | GET | `/api/routines` `/api/routines/<id>` | `routines ls` |
 | POST | `/api/routines` `/api/routines/<id>/<action>` | `routines new` / `routines enable\|disable` |
 | DELETE | `/api/routines/<id>` | `routines rm` |
@@ -1033,7 +1033,7 @@ The one recipe to run after touching `forge.py`, the session routes or `/api/doc
 it exercises **every** session and document verb against a real running service, in
 order, on a throwaway session and workspace. It is the executable twin of
 `.agent/trash/cli_session_probe.py` (22/22 on 2026-11-16); the deterministic twin is
-`tests/acceptance/v785_cli_command_cases.py` M1–M16 + `v1052`.
+`tests/acceptance/e1bc47d8e723_cli_command_cases.py` M1–M16 + `daa8986e62f3`.
 
 **Runtime changes:** this recipe proves the CLIENT. Before it, the service must run the code
 under test — project rules §"The testing head verifies ONLY what it can reach — check before

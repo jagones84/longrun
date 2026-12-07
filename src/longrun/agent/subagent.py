@@ -33,7 +33,7 @@ from longrun.tools import approvals
 from longrun.tools import registry
 from longrun.tools import sandbox
 from longrun.util import paths
-from longrun.util.fswrite import write_text  # v1438: atomic config write
+from longrun.util.fswrite import write_text  # b973c5e3d4ca: atomic config write
 from longrun.plan import taskgraph  # per-run task graph (child gets its own todo list)
 from longrun.tools import tools as toolmod
 
@@ -112,7 +112,7 @@ def save_cfg(cfg):
     except Exception:  # noqa: BLE001
         text = json.dumps(cfg, indent=2)
     os.makedirs(os.path.dirname(CFG_PATH), exist_ok=True)
-    # v1438: write ATOMICALLY — a truncated `subagents.yaml` silently RESETS the
+    # b973c5e3d4ca: write ATOMICALLY — a truncated `subagents.yaml` silently RESETS the
     # operator's subagent settings to the defaults on the next load (`load_cfg`
     # falls back to `DEFAULT_CFG` on a broken file).
     write_text(CFG_PATH, text)
@@ -405,7 +405,7 @@ def purge_parent(parent_run_id):
 
 
 def _verdict(result):
-    """The ONE success verdict for a child run, plus why it failed (v1322).
+    """The ONE success verdict for a child run, plus why it failed (3e8386539bc2).
 
     `status == "done"` is NOT enough: a run stopped by the step budget, aborted,
     or cut by the anti-spin guard also ends "done" while delivering only a
@@ -706,7 +706,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                         _SPAWN_COUNT.pop(parent_run_id, None)
                     else:
                         _SPAWN_COUNT[parent_run_id] = _left
-            # v1322: the durable record must be HONEST the instant a collector
+            # 3e8386539bc2: the durable record must be HONEST the instant a collector
             # wakes. `_persist` is a full-document OVERWRITE, so the spawn-time
             # output contract must be carried here too — otherwise `output_schema`
             # and `acceptance_criteria` vanish the moment the child finishes and
@@ -786,7 +786,7 @@ def collect(subagent_id, timeout=None):
             # evaluate as violated — file predicates still work. Same shape.
             _facc = _acceptance.check_predicates(
                 rec.get("acceptance_criteria") or [], [])
-            # v1322: replay the SAME honest verdict as the live path, so a child
+            # 3e8386539bc2: replay the SAME honest verdict as the live path, so a child
             # recovered from disk after a restart is never called ok when it was
             # truncated (its `status` is "done" but its `termination` is not).
             _fok, _ferr = _verdict(rec)
@@ -853,7 +853,7 @@ def collect(subagent_id, timeout=None):
                         break
         except Exception:
             pass
-    # v1322: the LIVE verdict too — `status == "done"` alone called a child cut by
+    # 3e8386539bc2: the LIVE verdict too — `status == "done"` alone called a child cut by
     # its step budget (or aborted) a success, and the caller then closed the
     # delegated step on a truncation (verified live on sub_5a7b03906a.json).
     _ok, _err = _verdict(result)

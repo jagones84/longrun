@@ -22,7 +22,7 @@ def path(key):
     return os.path.join(RUNS_DIR, safe_id(key) + ".json")
 
 
-# B-4 (v816): the FOUR buckets the benchmark procedure names before any code is
+# B-4 (9f44a624a35a): the FOUR buckets the benchmark procedure names before any code is
 # touched. A stop reason that is one of these is enough on its own; anything else
 # falls through to the error text.
 _BUDGET_STOPS = ("budget", "wall", "tokens", "max_steps", "timeout")

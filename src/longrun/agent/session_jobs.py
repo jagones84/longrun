@@ -41,7 +41,7 @@ from longrun.util.paths import DATA_DIR
 STORE_DIR = os.environ.get("LONGRUN_SJ_DIR") or os.path.join(DATA_DIR, "session_jobs")
 TERMINAL = ("done", "error", "blocked")
 _LOCK = threading.RLock()
-# v948: the moment this process loaded the module. A subjob row already `running`
+# ed97c186abba: the moment this process loaded the module. A subjob row already `running`
 # with a `started` older than this cannot have a worker HERE — the process that
 # ran it is gone (restart / crash). The scheduler only ever picks `pending` rows,
 # so such a row stayed `running` forever and its dependents sat until the deadlock
@@ -248,7 +248,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                     "error": ("no such SJ: %s" % job_id) if job_id
                              else "no SJ to run in this session"}
         job_id = job["id"]
-        # v948: reap the subjobs a DEAD process left `running`. They cannot have a
+        # ed97c186abba: reap the subjobs a DEAD process left `running`. They cannot have a
         # worker here (nothing re-spawns a non-pending row), so mark them failed
         # with the reason — the dependents then block loudly instead of hanging.
         reaped = []
@@ -374,7 +374,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
             ok = False
             res = dict(res, error="no progress: the subagent spun and produced no "
                                   "usable output (keep child aims short and literal)")
-        # v924: ANY non-completed termination is the same defect family. A child
+        # 8adb84fd8b0c: ANY non-completed termination is the same defect family. A child
         # stopped at max_steps (or aborted) ends status "done" with a sentinel
         # summary, which used to be handed to every dependent as if it were input
         # (live 2026-11-09: a dependent worked "based on" a truncation). Record it
@@ -429,8 +429,8 @@ def _pick(doc, job_id):
         # `J<n>.<k>`, or garbage) must never be answered with the newest Session
         # Job. The same `"job"` key exists in both layers, so silently resolving
         # a foreign id here made `self.sj {job:"J21"}` impersonate unrelated
-        # in-chat work. SJ-shaped unknown ids keep the legacy fallback (v611 T11,
-        # v613 T4); anything else means "no such SJ".
+        # in-chat work. SJ-shaped unknown ids keep the legacy fallback (72e626dcba52 T11,
+        # e68b7f7dd7cb T4); anything else means "no such SJ".
         return None
     open_jobs = [j for j in jobs.values()
                  if j.get("status") not in ("done", "error", "partial")]

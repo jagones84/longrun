@@ -352,7 +352,7 @@ def undo(key, path=None):
                         os.remove(p)
                     restored.append({"path": p, "action": "removed"})
                 else:
-                    # v1439: restore the pre-image ATOMICALLY (temp + os.replace).
+                    # 383b95642f8b: restore the pre-image ATOMICALLY (temp + os.replace).
                     write_text(p, first["before"])
                     restored.append({"path": p, "action": "restored"})
             except OSError as e:

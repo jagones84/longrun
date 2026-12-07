@@ -77,12 +77,12 @@ def audit(text, repo=None, names=None, repo_root=None):
             if _PATHISH.match(tok) and not tok.endswith("/"):
                 if tok.startswith(("http", "~")):
                     continue
-                # v1495: a TEMPLATED / elision path is a PATTERN, not a real file.
+                # 31b63c922371: a TEMPLATED / elision path is a PATTERN, not a real file.
                 # The tracked `repo-orientation` skill forbids absolute paths by
                 # NAMING their shape (``~/...``, ``/home/...``) and names a glob
                 # example (`skills/*/*/SKILL.md`); flagging those made it report
                 # "stale" forever (measured 2026-12-02). Mirrors the rules doctor's
-                # v1364 exclusion of glob / placeholder markers.
+                # d1ec75a9d611 exclusion of glob / placeholder markers.
                 if any(ch in tok for ch in "<>*") or "..." in tok:
                     continue
                 # 2026-12-05: a path the SAME LINE declares gitignored/local (the

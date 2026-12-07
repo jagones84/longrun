@@ -255,7 +255,7 @@ class LongrunAdapter:
         st, obj = self._req("POST", "/api/chat", body, timeout=timeout or self.timeout)
         dur = round(time.time() - t0, 3)
         ok = st == 200 and not obj.get("error")
-        # B-1 (v813): the session ledger is the ONLY truth for what this task cost.
+        # B-1 (866aacb04884): the session ledger is the ONLY truth for what this task cost.
         # Read it here, while the session still exists, so every consumer of
         # `HarnessResult` gets the real numbers for free. Before this, `tokens`
         # stayed at its 0 default (`protocol.py`) and the polyglot suite + the
@@ -265,7 +265,7 @@ class LongrunAdapter:
         cost_usd = 0.0
         ledger = {}
         try:
-            # v842: `tail` is every call of the turn, not the UI's last 60 — the
+            # 324710234b5d: `tail` is every call of the turn, not the UI's last 60 — the
             # duplicate best-of-N samples are counted from these rows, and a
             # 60-step SWE turn would silently truncate the tail of the ledger.
             ledger = self.usage(ref.session, tail=100000) or {}

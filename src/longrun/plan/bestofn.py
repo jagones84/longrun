@@ -24,7 +24,7 @@ DEFAULTS = {
     "n": 1,
     "min_score": 0.0,
     "adaptive": True,   # JAG-134: the task difficulty can raise N
-    # v838 (2026-11-06): `rank_text` scores TEXT, so it cannot judge an ACTION —
+    # 4e35c91e43ef (2026-11-06): `rank_text` scores TEXT, so it cannot judge an ACTION —
     # two parseable actions both score 0.9 and the length bonus decides. Spending
     # a second full-context sample on every action step measured 34.5% of the token
     # bill over three days (124M of 359M tokens), so by default the extra candidates
@@ -32,7 +32,7 @@ DEFAULTS = {
     "on_actions": False,
 }
 
-# B-5 (v817): a second sample is only worth its tokens if it CAN differ from the
+# B-5 (dd4eb28a7da4): a second sample is only worth its tokens if it CAN differ from the
 # first. Re-sending the same messages at the same temperature returns the same
 # answer, so the fan-out spent 3-6x tokens to re-rank one candidate. Extra samples
 # are asked warm and seeded; the RANKER stays deterministic (never a majority vote
@@ -76,7 +76,7 @@ def n_of(c=None, signals=None):
 def spend_extra(n, is_action, c=None):
     """True when a second candidate is worth its tokens for THIS step.
 
-    v838: `rank_text` scores text quality, so it cannot discriminate between two
+    4e35c91e43ef: `rank_text` scores text quality, so it cannot discriminate between two
     parseable actions (both get 0.9, then the length bonus decides) — the extra
     sample bought verbosity, at the price of a full-context call per step. Extra
     candidates are therefore spent on prose answers only, where the ranker's

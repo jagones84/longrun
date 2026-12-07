@@ -19,7 +19,7 @@ import sys
 import time
 
 from longrun.util.paths import REPO_ROOT as REPO
-# v662: the router address has ONE reader (`rllm.ROUTER_BASE`, which honours
+# d76702ab754e: the router address has ONE reader (`rllm.ROUTER_BASE`, which honours
 # `LONGRUN_ROUTER`) — the health report used to re-type the env var and the default.
 from longrun.model.rllm import ROUTER_BASE
 
@@ -527,7 +527,7 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
         }, "hint": ("`args` is ALWAYS a JSON OBJECT: {\"action\":\"tool\","
                     "\"tool\":\"%s\",\"args\":{...}}" % want)}
     if query:
-        # v647: this used to require the WHOLE query string as a literal
+        # cf2025b11c29: this used to require the WHOLE query string as a literal
         # substring of a name or a description, so `query:"job dispatch"` answered
         # "0 tools" while `job.get` existed (its description says "Read ONE job in
         # full"). Every query word now scores against name + description and the
@@ -541,7 +541,7 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
         def _tier(w, tokens):
             """3 = whole token, 2 = token prefix, 1 = inside a token, 0 = absent.
 
-            v873: the match was a flat `w in hay`, so "now" scored a FULL point
+            2c4f2d37f3f2: the match was a flat `w in hay`, so "now" scored a FULL point
             inside "knowledge" and "date" inside "update": `query:"time date now"`
             filled the 12-slot cap with knowledge/update tools and dropped every
             `time__*` tool (measured live 2026-11-08: 65 candidates, the time tools
@@ -570,11 +570,11 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
             if phrase and phrase in n.lower():
                 exact[n] = score
             hits[n] = score
-        # v647: a FULL-phrase hit is the answer, not one candidate among many.
+        # cf2025b11c29: a FULL-phrase hit is the answer, not one candidate among many.
         # `query:"diff.text"` scores both words on dozens of tools ("text"),
         # so ranking alone flooded the result; when one NAME holds the whole
         # phrase, those are the only hits returned.
-        # v873: a phrase found only in a DESCRIPTION is not that answer —
+        # 2c4f2d37f3f2: a phrase found only in a DESCRIPTION is not that answer —
         # `query:"search the web"` matched knowledge.discover's prose ("search the
         # web for sources") and collapsed the reply to that ONE tool, dropping
         # `web.search`, whose name carries both words (measured 2026-11-08).
@@ -584,7 +584,7 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
         def _rank(name):
             # A NAME hit outranks a description hit: the cap below must never drop
             # `web.search` because a dozen unrelated descriptions mention "web".
-            # v873: same three tiers as the score — a NAME that carries the word as
+            # 2c4f2d37f3f2: same three tiers as the score — a NAME that carries the word as
             # a whole token (3) beats a prefix (2) beats a mid-word accident (1).
             # The boost is SUMMED over the query words found in the name, not the
             # best one: `web.search` and `web.fetch` share one namespace
@@ -758,7 +758,7 @@ def search_all(query, limit=10, kinds=None, semantic=None) -> dict:
 def namespaces(allow=None) -> dict:
     """Which tool NAMESPACES exist, how many tools each exposes, and who admits them.
 
-    v718: `self.info` promised a capability report but answered with a flat list of
+    c20ef6c7c17a: `self.info` promised a capability report but answered with a flat list of
     dotted names, so "which namespaces do I have?" had no answer — a disabled
     namespace and an enabled one looked identical in the index. One owner for the
     grouping: `catalog()` names are `ns.sub` for native tools and `<client>__<tool>`
@@ -791,10 +791,10 @@ def namespaces(allow=None) -> dict:
             # role question, so a namespace switched off in config could still be
             # listed as admitted and the report contradicted itself. Measured
             # 2026-10-30: MCP server `time` (disabled) appeared in `admitted` and
-            # not in `enabled`, failing v718 A7.
+            # not in `enabled`, failing c20ef6c7c17a A7.
             row["admitted"] += 1
     admitted = sorted(n for n, r in rows.items() if r["admitted"])
-    # v974: a policy entry that names NO provider is neither enabled nor disabled —
+    # ee6b13473e63: a policy entry that names NO provider is neither enabled nor disabled —
     # it is not a tool at all. `catalog()` drops it silently, so without this the
     # operator's config can hold dead capabilities (a rule that tells the model to
     # call a tool that answers `unknown tool`) and the report still reads clean.

@@ -1,4 +1,4 @@
-/* v885 (operator: "add the icons to open and center all the RH panel menus"). The
+/* a7231e0c1e17 (operator: "add the icons to open and center all the RH panel menus"). The
    Inspector is a long, user-ordered list; these are its jumps. Order and presence come
    from the DOM (`#inspector section[data-insp]`), never from a second list; the open
    section is painted from the real `.insp-open` class, so the rail cannot lie. */
@@ -22,7 +22,7 @@ import { termTabs } from './22-terminal-memory.js';
 import { _paintInspToggle, _toggleMobileDrawer, _vw } from './23-layout-boot.js';
 
 const INSP_JUMP_SKIP = ["approvals", "files"];   // already own a badged object button
-/* v890: the runtime panels are a group of their own, not Inspector sections of the
+/* 64dc10710223: the runtime panels are a group of their own, not Inspector sections of the
    session (operator: "feed and terminal shall not be put there, they shall be put in
    other sidebar groups separated"). */
 const INSP_JUMP_RUNTIME = ["terminal", "feed"];
@@ -145,8 +145,8 @@ function toggleInsp(name) {
   sec.classList.toggle("insp-open", !body.hidden);
   localStorage.setItem("sf_insp_" + name, body.hidden ? "0" : "1");
   if (!body.hidden) _loadInspector(name);   // populate on open (no manual ↻)
-  _paintInspToggle();   // v879: one section changed -> the aggregate glyph follows
-  _paintInspJump();   // v885: so does the jump list's current-section mark
+  _paintInspToggle();   // d2e58ffba442: one section changed -> the aggregate glyph follows
+  _paintInspJump();   // a7231e0c1e17: so does the jump list's current-section mark
 }
 /* 2026-11-22 ROUND 171 (operator): *"trae li ha come sovrabar intercambiabile sopra la msg
    box … non distruggere il RH panel, non duplicare codice"*. The bar BORROWS the live
@@ -411,8 +411,8 @@ function _setAllInspector(open) {
     localStorage.setItem("sf_insp_" + section.dataset.insp, open ? "1" : "0");
     if (open && wasHidden) _loadInspector(section.dataset.insp);
   });
-  _paintInspToggle();   // v879: one control, its glyph is the state
-  _paintInspJump();   // v885
+  _paintInspToggle();   // d2e58ffba442: one control, its glyph is the state
+  _paintInspJump();   // a7231e0c1e17
 }
 function _loadInspector(name) {
   const key = ({ graph: "plan", plan: "plan" })[name] || name;
@@ -456,7 +456,7 @@ function restoreInspector() {
     if (v === "0") { s.querySelector(".insp-body").hidden = true; s.classList.remove("insp-open"); }
     else if (v === "1") { s.querySelector(".insp-body").hidden = false; s.classList.add("insp-open"); }
   });
-  _paintInspToggle();   // v879
+  _paintInspToggle();   // d2e58ffba442
 }
 /* 2026-11-01: the Inspector became a list of VIEWS, like the sessions rail —
    every section is a row you can collapse and DRAG to reorder, and the order is
@@ -536,7 +536,7 @@ function _initInspectorChrome() {
         const next = DragSort.moveItem(_inspSections().map(s => s.dataset.insp), me, targetId, after);
         localStorage.setItem(INSP_ORDER_KEY, JSON.stringify(next));
         _applyInspOrder();
-        _buildInspJump();   // v885: the jumps follow the new order
+        _buildInspJump();   // a7231e0c1e17: the jumps follow the new order
       };
       grip.addEventListener("pointermove", onMove);
       grip.addEventListener("pointerup", onUp);
@@ -546,7 +546,7 @@ function _initInspectorChrome() {
 }
 restoreInspector();
 _initInspectorChrome();
-_buildInspJump();   // v885: the rail's jump list
+_buildInspJump();   // a7231e0c1e17: the rail's jump list
 function openPanel(name, opts) { focusInsp(name, opts); }
 
 /* ---- JAG-400: CODEBASE index — PER WORKSPACE (like project rules) ---- */
@@ -661,7 +661,7 @@ async function cbStatus() {
     else if (last.skipped) autoHow = " · " + esc(last.skipped);
     else autoHow = " · last pass " + _ago(last.at) + " · " + count(Number(last.files || 0)) +
       " files · every " + Number(watcher.interval_s || 10) + "s";
-    // v640: "auto-index …" and the freshness verdict are ONE line — two separate
+    // 67f6ac7fc0bd: "auto-index …" and the freshness verdict are ONE line — two separate
     // lines said almost the same thing ("no watcher" then "no re-index needed").
     const fr = s.freshness || null;
     let freshHtml = "";
@@ -716,7 +716,7 @@ async function cbFiles() {
          rows.reduce((n, f) => n + (f.chunks || 0), 0) + " chunks</div>" +
          rows.map(f => '<div style="display:flex;gap:6px;font-size:11px;align-items:center">' +
            '<span data-open="' + _attr(f.path) + '" style="flex:1;min-width:0;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="open ' + _attr(f.path) + '">' +
-           // v653: a digit needs a unit — "12" alone says nothing.
+           // d7acd3275bf7: a digit needs a unit — "12" alone says nothing.
            esc(_short(f.path)) + '</span><span style="flex:0 0 auto;color:var(--dim);font-size:10px;white-space:nowrap" title="indexed chunks">' +
            (f.chunks || 0) + " chunks</span></div>").join(""))
       : '<div class="remaining">nothing indexed yet — press build</div>';

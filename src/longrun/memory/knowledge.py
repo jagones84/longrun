@@ -978,7 +978,7 @@ def search(query, notebook=None, k=8, kind=None, embed_model=None, session=None,
     """
     query = str(query or "").strip()
     out = {"query": query, "notebook": notebook, "results": [], "mode": "bm25"}
-    # v1169: an id is a STRING (a name or `nb_…`/`default`). An integer used to be
+    # f04b43dfc154: an id is a STRING (a name or `nb_…`/`default`). An integer used to be
     # coerced downstream and answered a NORMAL result for a scope that never
     # existed; the caller believed the search was scoped.
     if notebook is not None and not isinstance(notebook, str):
@@ -1101,8 +1101,8 @@ def discover(query, n=5):
     if not query:
         return {"ok": False, "error": "query required"}
     try:
-        # v1314: `web_search` returns `(results, engine, notes)` since 2026-11-16
-        # (v605 follow-up); unpacking only two values made every discover() fail with
+        # 8de21d60cc9e: `web_search` returns `(results, engine, notes)` since 2026-11-16
+        # (93774768badc follow-up); unpacking only two values made every discover() fail with
         # "too many values to unpack" — masked because the acceptance stubs returned
         # a 2-tuple. `notes` (engines that produced nothing and why) is not surfaced here.
         results, engine, _notes = SEARCH(query, max(1, min(int(n or 5), 10)))

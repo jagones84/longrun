@@ -59,7 +59,7 @@ def _env_file_upsert(name, value):
         out.append(ln)
     if value and not found:
         out.append("%s=%s" % (name, value))
-    # v1437: the `.env` holds EVERY credential — write it atomically and 0600
+    # 3f58c896aa8e: the `.env` holds EVERY credential — write it atomically and 0600
     # from birth. The old `open(ENV_FILE, "w")` truncated in place, so a crash
     # between the truncate and the flush left the credentials file empty; the
     # file was also world-readable until a later chmod.
@@ -109,7 +109,7 @@ def read_secret(name):
     name = (name or "").strip()
     if not name:
         return ""
-    # v1166: apply an EDITED .env before reading, or this process would keep the
+    # 9c4e5e05c684: apply an EDITED .env before reading, or this process would keep the
     # value it loaded at boot (an operator replacing a key saw no effect).
     try:
         from longrun.model import providers

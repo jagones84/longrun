@@ -999,7 +999,7 @@ def review(repo, shas):
         return {"ok": False, "error": "no commit could be read from the selection"}
     # Order the selection by ANCESTRY, never by timestamp: several commits made in
     # the same second share a committer time, so a timestamp sort picked the wrong
-    # "oldest" and silently turned a linear range into a per-commit union (v1524).
+    # "oldest" and silently turned a linear range into a per-commit union (11d0df93d949).
     # `rev-list --topo-order` lists the selection's reachable history children-first;
     # filtering to the selection gives newest → oldest regardless of clock ties.
     sel = {m["sha"] for m in metas}
@@ -1107,7 +1107,7 @@ def review(repo, shas):
 # leaked key, a committed conflict marker). A second reader that REASONS about
 # the diff is a different tool, and Longrun already owns the seam for it — the
 # `reviewer` role in `config/routing.yaml` behind `util.improve.single_shot`, so
-# the reviewer is never the model that produced the change (E-1, `v796`) and it
+# the reviewer is never the model that produced the change (E-1, `74cf68917061`) and it
 # runs on the cheap GLM tier the operator pinned. One call, one JSON answer: an
 # OVERVIEW and findings grouped into FOCUS AREAS, every finding a row of the SAME
 # shape as a rule finding (severity/path/line/message/snippet), plus a

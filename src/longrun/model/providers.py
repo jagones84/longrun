@@ -77,7 +77,7 @@ atexit.register(_join_bg)
 
 # ------------------------------------------------------------------- env -----
 
-# v1166: an operator edits `.env` (or Settings > Keys writes it) while the service
+# 9c4e5e05c684: an operator edits `.env` (or Settings > Keys writes it) while the service
 # is running. The keys were populated ONCE at boot, so the WebUI kept using the old
 # value until a restart — the reported "the key is not picked up". The files are now
 # watched by (mtime, size); a change is applied on the next read, throttled so a
@@ -145,7 +145,7 @@ def refresh_env(force=False):
                         line = line[7:].strip()
                     k, v = line.split("=", 1)
                     k, v = k.strip(), v.strip().strip("'\"")
-                    # v708: the FIRST file wins. An explicit LONGRUN_ENV_FILE is
+                    # 114f405e1a8c: the FIRST file wins. An explicit LONGRUN_ENV_FILE is
                     # listed before the config files and the repo `.env`; letting
                     # a later file overwrite it made the CLI ignore the file it
                     # was told to use (and read the developer's repo token).
@@ -514,7 +514,7 @@ def available(provider):
     return configured(provider)
 
 
-# v1172: a catalog row must not say `available: true` for an endpoint that
+# 83b8d1f31a66: a catalog row must not say `available: true` for an endpoint that
 # refuses the connection. The probe is a short TCP connect in a TRACKED
 # background thread (`_spawn_bg` joins them at exit — the SIGSEGV fix above);
 # the request path only reads the cache and never blocks.
@@ -870,7 +870,7 @@ def _offline():
     socket from either — the same total promise `rllm.router_models` and the MCP
     client (A54 round 105) already honour. Without this, the meter's new
     model-aware budget reached openrouter.ai from a process that promised no
-    network (v693 caught it).
+    network (b935d6ac529a caught it).
     """
     return str(os.environ.get("LONGRUN_OFFLINE") or "").strip().lower() \
         in ("1", "true", "yes", "on")
@@ -1120,7 +1120,7 @@ def catalog(loaded_aliases=None):
         # them in the chat catalogue (they would be empty rows / clutter).
         if p.get("embed_only"):
             continue
-        # v1172: `configured` is the DECLARED usability (local or key present);
+        # 83b8d1f31a66: `configured` is the DECLARED usability (local or key present);
         # `reachable` is the cached TCP probe; `available` no longer advertises a
         # provider the probe has found dead. Until the first probe answers,
         # `reachable` is None and `available` stays the configured value.

@@ -117,7 +117,7 @@ def start(ws):
         slot["thread"] = t
         _STATE[real] = slot
         t.start()
-        try:  # v1455: register the cooperative stopper with the shutdown owner.
+        try:  # 9b44f31c1854: register the cooperative stopper with the shutdown owner.
             from longrun.core import shutdown as _shutdown
             _shutdown.register("autoidx", stop_all)
         except Exception:  # noqa: BLE001 — registration is best-effort
@@ -171,7 +171,7 @@ def stop(ws):
 
 
 def stop_all(timeout=5.0):
-    """Signal every indexer to stop and JOIN them within `timeout` (v1455).
+    """Signal every indexer to stop and JOIN them within `timeout` (9b44f31c1854).
 
     Returns True when every worker thread is gone (or none was running). Called by
     the service shutdown owner (`core/shutdown.run_all`).

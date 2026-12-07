@@ -52,7 +52,7 @@ undefined name or type slip is caught in seconds (`pyproject.toml` owns the rule
 - **Evidence over belief.** A claim needs a number (test count, HTTP status, file field).
 - **`ast.parse` after any scripted patch**; never overwrite unrelated user changes.
 - **A CLI route is declared once** in `core/forge.py` `ROUTES` (handlers call
-  `req(*_route("name"))`); `v588`/`v1276` hold you to it, adding a command adds its route.
+  `req(*_route("name"))`); `2bbf257b95b4`/`8fbc41737ef0` hold you to it, adding a command adds its route.
 - **Checkpoint large refactors**, never destructive rollback (`git reset --hard`,
   `git checkout --`, `git clean`) over a dirty worktree.
 - **Temporary agent scripts go to `.agent/trash/`**, not `scripts/`.
@@ -77,7 +77,7 @@ Place a new module by its ROLE ("who may import it, and what can start it?"), in
 
 No new top-level package; no round/paper names in paths; a module only tests import
 belongs in `checks/` (or it is dead). A move updates every importer, `core/forge.py`,
-tests and docs in the same commit (proven by `v1273` + `python3 forge.py harness` + battery).
+tests and docs in the same commit (proven by `4362bab17038` + `python3 forge.py harness` + battery).
 
 ## Agent skills
 
