@@ -1123,6 +1123,30 @@ function connectFeed() {
   // G-1: the durable goal changed (started / paused / resumed / completed).
   es.addEventListener("goal.updated", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (!d.session || d.session === sessionId) loadGoal(); });
+  // The outer goal supervisor records why it re-entered (or why a safety cap
+  // paused it), separately from ordinary per-turn verification events.
+  es.addEventListener("goal.loop", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (d.session && sessionId && d.session !== sessionId) return;
+    const reasons = {
+      budget: "turn budget reached",
+      no_progress: "the run made no progress",
+      manual_goal_verification: "manual goal check did not pass",
+      max_auto_rounds: "automatic retry cap reached",
+      blocked: "blocked, waiting for operator",
+      user_stop: "stopped by operator",
+      error: "run failed",
+      no_verifier: "no independent goal verifier is configured",
+      retry_start_failed: "the next goal run could not start",
+      supervisor_error: "goal supervisor failed",
+    };
+    const details = [];
+    if (d.reason) details.push(reasons[d.reason] || String(d.reason).replace(/_/g, " "));
+    const missing = (d.missing || []).slice(0, 3).join("; ");
+    if (missing) details.push("missing: " + missing);
+    const why = details.join(" — ") || "goal verification incomplete";
+    const round = d.round ? (" · retry " + d.round + "/" + (d.max_rounds || "?")) : "";
+    push((d.status === "continuing" ? "↻ goal continues" : "⏸ goal paused")
+      + round + ": " + String(why).slice(0, 240)); });
   // G-1: a `/goal` turn was refused (a paused goal) — say why, and re-read the bar.
   es.addEventListener("goal.refused", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     toast("goal: " + (d.reason || "refused"), "warn"); loadGoal(); });

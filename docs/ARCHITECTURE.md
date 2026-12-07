@@ -152,24 +152,26 @@ text a user turn was sent with is stored beside the display text (`wire`, read t
 it every turn rewrote the history and the provider re-prefilled the whole transcript
 (measured 2026-11-10: the first call of each turn was 100% uncached; after the fix a
 turn reuses ~85% of the prompt it already processed).
-The **completion loop** (`keepgoing.py`) applies ordinary turn limits to
-chat and headless jobs. Explicit `/goal` continues past ordinary round/iteration
-limits until the current plan is evidence-backed complete, blocked/cancelled, or
-the configured wall-clock safety cap stops it incomplete. The goal itself is a
-**durable object** (`plan/goal.py`, `data/goals/<session>.json`) with one owner per
-fact: the record owns the objective and its lifecycle (`active|paused|completed`),
-the plan owns the steps and their evidence, so completion is read from
-`taskgraph.goal_complete` and never stored as an opinion. A pause refuses the next
-`/goal` turn before any spend (409), and while the goal is paused an ordinary
-message stays an ORDINARY turn (`_goal_mode_of` is false and the goal block says
-so), so the operator is served instead of the paused objective. `POST /api/goal
-{action:"resume"}` reactivates the record AND starts the turn that pursues it
-(`httpapi.start_goal_turn` — the same detached goal-mode worker `/goal` uses,
-with `sender: "goal"` in the transcript); a `completed` goal whose plan reopened
-is resumed the same way. The WebUI's Active-goal bar renders
-`GET /api/goal` — pause, edit and delete are POSTs, so the goal survives the turn,
-the tab and a service restart. Every step is published
-to the event bus and persisted, so a reload rebuilds the transcript and task graph.
+The **completion loop** (`keepgoing.py`) applies ordinary turn limits to chat and
+headless jobs. Explicit `/goal` has two gates: `taskgraph.goal_complete` says the
+agent-authored plan is structurally evidence-backed; then the separate
+`goal_verify` check decides whether the objective is actually complete. Every
+enabled goal check must pass, and at least one independent authority must run:
+the configured acceptance command and/or the goal judge (enabled by default).
+An unavailable judge is UNKNOWN, never a pass. This is distinct from `verifier`
+(per-edit rollback/tests) and `turn_verify` (one chat turn's request completeness).
+An incomplete or unverifiable result is fed back as concrete missing evidence and
+starts another detached goal turn (`httpapi.start_goal_turn`). The automatic retry
+cap is `goal_verify.max_auto_rounds` (default 10); reaching it pauses the goal as
+incomplete. User Stop, a failed run, a blocker or a pending human decision also
+pauses rather than records success. The goal remains a **durable object**
+(`plan/goal.py`, `data/goals/<session>.json`) with one owner per fact: its record
+owns the objective and lifecycle (`active|paused|completed`), the plan owns steps
+and evidence, and only the goal verifier marks it completed. A pause refuses the
+next `/goal` turn before spend (409); `POST /api/goal {action:"resume"}` resets
+the retry cap and starts the same goal worker. A completed record remains in the
+backend as history, but leaves the WebUI's Active-goal surface. A completed goal
+whose plan later reopens becomes resumable again.
 
 **A plan is never abandoned, and a turn cannot close on one** (2026-11-15). The
 closing contract is one rule for every way a turn can end: `finish`, a prose
@@ -1276,6 +1278,10 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   and one dropup panel that BORROWS the real node (the inspector body, `#queueBar` or
   `#goalBar`) so no panel has a second implementation; the background list reads
   `GET /api/bgjobs` (`tools/bgjobs.py:listing`) and stops a job with `POST /api/bgjobs`.
+  The RH Terminal tabs real session/run shells plus read-only `bgjob:<id>` log tabs;
+  each background-job workspace path selects its exact log tab. These log tabs cannot
+  execute commands or reset a shell, and isolated-sandbox work never gets redirected
+  to a host terminal.
   Three top-level pages share one tab strip (`TAB_IDS`): **Sessions** (`#app`), **Control**
   (the Orbit deck in an iframe) and **My Artifacts** (`#artifactsView`, fed by
   `GET /api/artifacts` — the edit journal read as one cross-session index of produced files).
