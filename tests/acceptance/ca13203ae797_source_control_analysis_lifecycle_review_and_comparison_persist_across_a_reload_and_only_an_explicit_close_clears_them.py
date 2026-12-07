@@ -18,10 +18,9 @@ started empty and every analysis vanished. This pins the lifecycle that fixes it
   * `_gitLiveRestore()` brings review + comparison + reading position + viewed marks
     back, and `loadGit` calls it only when memory is empty (a background graph refresh
     must not clobber live state);
-  * the back arrow (`_gitReviewExit`) LEAVES the reader but KEEPS the review — it is
-    no longer deleted on a mis-click, so it lives on as a collapsible section;
-  * only the explicit ✕ (review / compare) calls `_gitLiveClear`, which removes the
-    stored copy — close is the ONE deliberate drop;
+  * the review is an ADDITIVE collapsible section (no takeover that hides the other
+    sections), and only the explicit ✕ (review / compare) calls `_gitLiveClear`, which
+    removes the stored copy — close is the ONE deliberate drop;
   * the comparison's message box round-trips through `GIT_STATE.cmpInstr`.
 
 Deterministic, no server, no network, no model.
@@ -118,11 +117,12 @@ check("save pushes the analysis to the SERVER (cross-device), debounced",
 check("the ✕ clears the SERVER copy too (not just localStorage)",
       '"clear: true"' in clear or 'clear: true' in clear)
 
-# --- 2. the back arrow keeps the review; only the X clears -------------------
-exit_fn = _fn(JS, "_gitReviewExit")
-check("the back arrow LEAVES the reader but KEEPS the review (no more lost analysis)",
-      'GIT_STATE.reviewView = false;' in exit_fn
-      and 'GIT_STATE.review = null' not in exit_fn)
+# --- 2. the review is an ADDITIVE section; only the X clears ----------------
+# 2026-12-08 (operator): the review is no longer a takeover that hides the other
+# sections — it is one more collapsible section; the ✕ resets it to nominal.
+check("the review is an ADDITIVE collapsible section (no takeover)",
+      "GIT_STATE.reviewView && rv0 && rv0.ok" not in JS
+      and '_gitSecHtml("review"' in JS)
 check("the review ✕ is the ONE deliberate close (clears the persisted copy)",
       '_gitLiveClear("review")' in JS and 'on("[data-git-review-clear]"' in JS)
 check("the compare ✕ clears the persisted comparison too",

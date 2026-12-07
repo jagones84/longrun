@@ -1217,14 +1217,6 @@ function gitReviewInRepo() {
   inp.focus();
   toast("the review brief is in the message box — press Enter to send it to the agent");
 }
-function _gitReviewExit() {
-  // 2026-12-08: the back arrow LEAVES the reader and returns to Source Control — it
-  // does NOT delete the analysis (a mis-click used to lose it). The review lives on as
-  // its own collapsible section beside Graph/Changes; only the ✕ clears it.
-  GIT_STATE.reviewView = false;
-  GIT_STATE.readPath = "";
-  _gitRender();
-}
 function _gitReviewToggleView(path, on) {
   const rv = GIT_STATE.review; if (!rv) return;
   const seen = GIT_STATE.viewed || (GIT_STATE.viewed = {});
@@ -1483,75 +1475,6 @@ function _gitReviewChecksHtml(rv) {
     + '<span class="gitchk-n">' + (c.hits ? c.hits : "clean") + "</span></div>").join("");
   return '<details class="gitrev-chk"><summary>' + esc(line) + "</summary>" + rows + "</details>";
 }
-function _gitReviewHtml(rv) {
-  const s = rv.scope || {}, sm = rv.summary || {};
-  const vis = _gitVisibleFindings(rv);
-  const hidden = (rv.findings || []).length - vis.length;
-  const ai = rv.mode === "ai";
-  let html = '<div class="gitrev"><div class="gitrev-top">'
-    + '<span class="gitrev-range" title="the reviewed range">' + esc(s.range || "") + "</span>"
-    + (ai ? '<span class="gitrev-ai" title="findings reasoned by the AI reviewer">AI</span>' : "")
-    + '<span class="u-f1"></span>'
-    + '<span class="remaining">' + (sm.commits || 0) + " commits · " + (sm.files || 0)
-    + " files · <span class='a'>+" + (sm.add || 0) + "</span> <span class='d'>−" + (sm.del || 0) + "</span></span>"
-    + '<button class="ghost gita" data-git-review-address="1" aria-label="address all findings with the agent"'
-    + ' title="put every finding in the message box, for the agent">Address all</button>'
-    + '<button class="ghost gita" data-git-review-copy="1" aria-label="copy all findings" title="copy all findings">⧉</button>'
-    + '<button class="ghost gita" data-git-review-save="1" aria-label="save the findings to a file" title="save the findings to a Markdown file">⤓</button>'
-    + '<button class="ghost gita" data-git-review-clear="1" aria-label="close the review" title="close the review">✕</button>'
-    + "</div>";
-  html += '<div class="gitrev-cnt">'
-    + '<span class="gitsev sev-critical">' + (sm.critical || 0) + " critical</span>"
-    + '<span class="gitsev sev-warning">' + (sm.warning || 0) + " warning</span>"
-    + '<span class="gitsev sev-suggestion">' + (sm.suggestion || 0) + " suggestion</span>"
-    + "</div>";
-  // The rule checklist: what ran, and what each check found. A clean answer is a
-  // RESULT, not an empty pane (the operator's "does this button do anything?").
-  html += _gitReviewChecksHtml(rv);
-  // The AI header: the reviewer's OVERVIEW and the instructions box (GitLens' "Review
-  // Diff") — a free-text note plus the model chip, with ✨ to run again over the SAME
-  // selection. The box appears only once an AI pass has run, so it never duplicates
-  // the toolbar's trigger.
-  if (ai) {
-    if (rv.overview) html += '<div class="gitrev-ov">' + esc(rv.overview) + "</div>";
-    html += '<div class="gitrev-run">'
-      + '<textarea class="gitrev-instr" data-gitrev-instr="1" rows="2" spellcheck="false"'
-      + ' placeholder="instructions for the reviewer — one message per line (optional)"'
-      + ' aria-label="AI review instructions, one message per line"></textarea>'
-      + '<span class="u-f1"></span>'
-      + (rv.model ? '<span class="gitrev-model" title="the model that ran this review">' + esc(rv.model) + "</span>" : "")
-      + '<button class="ghost gita" data-gitrev-run="1" aria-label="run the AI review again with these instructions"'
-      + ' title="run the AI review again with these instructions">✨</button>'
-      + "</div>";
-    if (rv.ai_error) html += '<div class="gitrev-err">AI pass: ' + esc(rv.ai_error) + "</div>";
-  }
-  if (!vis.length) {
-    html += '<div class="remaining">' + (hidden ? "every finding is dismissed" : "no findings — the reviewed range looks clean") + "</div>";
-    // 2026-12-04: a clean RULE review is the moment to offer the deeper reader — the
-    // next step is one click, on the SAME selection, instead of a hidden second button.
-    if (!ai) {
-      html += '<div class="gitrev-next">'
-        + '<span class="remaining">the rules only catch mechanical slips — the reviewer '
-        + "reads the diff and reasons about it</span>"
-        + '<button class="ghost gita gitmsel-ai" data-git-review-ai="1" data-repo="'
-        + _attr(rv.repo || _gitRepo()) + '" aria-label="run the AI review over the same selection"'
-        + ' title="AI review — the reviewer reads the diff and reasons about it">✨ AI Review</button>'
-        + "</div>";
-    }
-  } else {
-    const groups = ai ? _gitReviewGroups(rv, vis) : [{ name: "", findings: vis }];
-    html += groups.map(g => {
-      const head = (ai && g.name) ? '<div class="gitfoc">' + esc(g.name) + "</div>" : "";
-      return head + g.findings.map(f => _gitFindingHtml(f)).join("");
-    }).join("");
-  }
-  if (hidden) {
-    html += '<button class="ghost gita gitrev-reopen" data-git-review-reopen="1"'
-      + ' aria-label="reopen dismissed findings" title="reopen dismissed findings">'
-      + hidden + " dismissed · reopen</button>";
-  }
-  return html + "</div>";
-}
 /* ── the GitLens-shaped review view (right panel) ──────────────────────────────
    2026-12-06. The checklist is grouped by COMMIT (subject + description + its
    files); each file has a viewed checkbox, an exclusion, its change counts and a
@@ -1660,24 +1583,26 @@ function _gitReviewViewHtml(rv) {
   const baseSh = s.base ? String(s.base).slice(0, 7) : "(root)";
   const tipSh = s.tip ? String(s.tip).slice(0, 7) : "?";
   let html = '<div class="gitrv"><div class="gitrv-head">'
-    + '<button class="ghost gita gitrv-back" data-git-review-exit="1"'
-    + ' aria-label="close the review and return to Source Control" title="close the review">←</button>'
-    + '<div class="gitrv-titles"><div class="gitrv-title">Reviewing Comparison</div>'
-    + '<div class="gitrv-scope" title="' + _attr((s.range || "") + " · "
+    + '<span class="gitrv-scope" title="' + _attr((s.range || "") + " · "
       + (sm.commits || 0) + " commits") + '">'
     + '<span class="gitrv-sha">' + esc(baseSh) + '</span>'
     + '<span class="gitrv-dots" aria-hidden="true">..</span>'
-    + '<span class="gitrv-sha">' + esc(tipSh) + "</span></div></div>"
+    + '<span class="gitrv-sha">' + esc(tipSh) + "</span></span>"
     + '<span class="u-f1"></span>'
     + '<span class="gitrv-prog" id="gitvProg">' + counts.done + "/" + counts.total
     + " viewed</span>"
     + '<span class="gitrv-open" id="gitvOpen">' + counts.open + " finding"
-    + (counts.open === 1 ? "" : "s") + " open</span></div>";
+    + (counts.open === 1 ? "" : "s") + " open</span>"
+    + '<button class="ghost gita" data-git-review-clear="1"'
+    + ' aria-label="close the review and reset it" title="close the review (reset)">✕</button></div>'
+    // The rule checks that actually ran — kept so the section still PROVES the
+    // deterministic pass ran, not only the AI reader.
+    + _gitReviewChecksHtml(rv);
   // 2026-12-07 (operator: *"messaggi o piu' AI review"*): every "Review Diff" run is
   // kept so several AI reviews over the SAME selection can be stacked and compared.
   const runs = GIT_STATE.reviewRuns || [];
   if (runs.length) {
-    html += '<details class="gitrv-airuns"' + (runs.length > 1 ? " open" : "") + ">"
+    html += '<details class="gitrv-airuns" open>'
       + '<summary class="gitrv-airuns-h"><span class="gitrv-airuns-t">AI reviews</span>'
       + '<span class="gitrv-airuns-n">' + runs.length + "</span></summary>";
     runs.forEach((run, i) => {
@@ -2513,19 +2438,12 @@ function _gitRender() {
   const st = GIT_STATE.status || {};
   const groups = GIT_STATE.groups || [];
   const repos = GIT_STATE.repos || [];
-  // 2026-12-06 (GitLens' details panel SWITCHES to "Reviewing Comparison"): while
-  // a review is open the panel draws the review view INSTEAD of Changes /
-  // Repositories / Graph. The back arrow returns to the panel; the selection and
-  // the review's viewed marks stay in GIT_STATE.
-  const rv0 = GIT_STATE.review;
-  if (GIT_STATE.reviewView && rv0 && rv0.ok) {
-    p.innerHTML = _gitReviewViewHtml(rv0);
-    _gitWire(p);
-    _gitWireReview(p);
-    const wscope = $("gitWinScope");
-    if (wscope) wscope.textContent = ((rv0.scope || {}).range || "");
-    return;
-  }
+  // 2026-12-08 (operator: *"perché review fa sparire gli altri? graph, changes tutti i
+  // menu collassabili dentro source panel? review non può essere un menu addizionale
+  // semplicemente sempre visibile? chiudendolo con X che lo resetta a valori
+  // nominali"*): the review is NO LONGER a takeover mode. It is ONE more collapsible
+  // section beside Changes / Repositories / Compare / Graph (see below), so opening a
+  // review never hides the rest, and its ✕ resets it to nominal.
   if (!groups.length && !repos.length && !st.is_repo) {
     p.innerHTML = '<div class="remaining">'
       + esc(st.error || "no git repository in this workspace") + "</div>";
@@ -2559,14 +2477,15 @@ function _gitRender() {
     const cmpN = cmp.refs ? (cmp.pairs || []).length : (cmp.files || []).length;
     html += _gitSecHtml("compare", "Compare · " + cmpLabel, cmpN, _gitCompareHtml(cmp));
   }
-  // The Review section exists only while a review is loaded (GitLens' "Reviewing
-  // Changes" panel): its header names the range and the finding count, the body holds
-  // the severity tally and one row per finding — each addressable to the agent.
+  // The Review section: ONE more collapsible section (no takeover) — the RICH reader
+  // (checklist, viewed marks, Orient plan, findings, instructions) is its body, so the
+  // operator keeps the reader AND the other sections. The header count is the open
+  // findings; the ✕ inside resets it. `reviewView` is legacy and no longer gates this.
   const rv = GIT_STATE.review;
   if (rv && rv.ok) {
     const vis = _gitVisibleFindings(rv);
     html += _gitSecHtml("review", "Review · " + vis.length + " finding" + (vis.length === 1 ? "" : "s"),
-                        vis.length ? vis.length : "", _gitReviewHtml(rv));
+                        vis.length ? vis.length : "", _gitReviewViewHtml(rv));
   }
   // ONE graph per TICKED repository, each its own collapsible block (Trae's
   // multi-repo view). A single checkout keeps the plain list — no needless level.
@@ -2617,6 +2536,10 @@ function _gitRender() {
     });
   });
   _gitWire(p);
+  // The review is a normal section now: wire its reader buttons (viewed / excluded /
+  // nav / Orient / Review in Repo) plus the shared summary actions — exactly what the
+  // old takeover wired, so the section behaves identically without hiding anything.
+  _gitWireReview(p);
 }
 /* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
    on which branch maybe? high contrast colours"): a branch owns a colour, like
@@ -2941,7 +2864,7 @@ function _gitNoteMark(c) {
   if (!n) return "";
   return '<span class="gitnote" title="' + _attr(n)
     + '" aria-label="' + _attr("note: " + n) + '">'
-    + '<svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true">'
+    + '<svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">'
     + '<path d="M2 3h12v8H8l-3.5 3.2V11H2z"/></svg></span>';
 }
 function _gitGraphRow(row, width, repo) {
@@ -3795,7 +3718,6 @@ function _gitWireReview(p) {
   const on = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
     b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); fn(b); };
   });
-  on("[data-git-review-exit]", () => _gitReviewExit());
   on("[data-git-review-orient]", () => gitReviewOrient(rv.repo || undefined));
   on("[data-git-review-repo]", () => gitReviewInRepo());
   on("[data-gitv-all]", () => {
@@ -4408,7 +4330,7 @@ async function gitOpenAllChanges(repo) {
 }
 
 // M3: module exports
-export { _sessOfAgentLabel, _wireObjectContextMenu, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewExit, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
+export { _sessOfAgentLabel, _wireObjectContextMenu, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_attr", { get: () => _attr });

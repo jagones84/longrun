@@ -240,14 +240,20 @@ check("ui: the review can SAVE the findings to a Markdown file",
 check("ui: Esc clears the selection", "window._gitEscBound" in UI
       and 'ev.key !== "Escape"' in UI)
 check("ui: a Review section lists the findings by severity",
-      '_gitSecHtml("review"' in UI and "function _gitReviewHtml(rv)" in UI
+      # 2026-12-08 (operator): the review is ONE collapsible section whose body is the
+      # RICH reader (`_gitReviewViewHtml`); the old summary renderer was folded into it
+      # (one renderer, no duplicate) and the takeover mode was removed.
+      '_gitSecHtml("review"' in UI and "function _gitReviewViewHtml(rv)" in UI
       and "sev-critical" in UI and "sev-warning" in UI and "sev-suggestion" in UI)
 check("ui: the section STATES the rule checklist (a clean pass is not a blank pane)",
       "function _gitReviewChecksHtml(rv)" in UI and "_gitReviewChecksHtml(rv)" in UI
       and "rule checks ran · all clean" in UI and "gitrev-chk" in UI)
 check("ui: a clean rule review offers the AI pass in place (one click, same selection)",
-      "the rules only catch mechanical slips" in UI
-      and '<div class="gitrev-next">' in UI and "gitrev-next" in UI)
+      # 2026-12-08 (operator): the review is one collapsible section whose reader row
+      # ALWAYS carries the AI pass on the SAME selection, so a clean rule review is one
+      # click away — the old one-off `gitrev-next` block was folded into that row.
+      'data-git-review-ai="1"' in UI and 'data-gitrev-instr="1"' in UI
+      and "Review Diff</button>" in UI)
 check("ui: the two buttons STATE their difference (free rules vs one model call)",
       "free, offline rule checks" in UI and "one model call" in UI)
 check("ui: every finding can be ADDRESSED to the agent, copied, dismissed",

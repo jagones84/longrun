@@ -300,8 +300,10 @@ check("ui: the AI review POSTs to /api/git/review with the selection + instructi
       'api("POST", "/api/git/review"' in UI and "messages: msgs" in UI
       and "shas: shas" in UI)
 check("ui: the result shows the model chip, the overview and the instructions box",
-      "gitrev-model" in UI and "rv.overview" in UI
-      and "gitrev-instr" in UI and 'data-gitrev-run="1"' in UI)
+      # 2026-12-08 (operator): the rich review section shows the AI run(s) OPEN with the
+      # model + overview, and the instructions box that re-runs on the same selection.
+      "gitrev-model" in UI and "run.overview" in UI and "gitrv-airun-o" in UI
+      and "gitrev-instr" in UI and 'data-git-review-ai="1"' in UI)
 check("ui: the findings are GROUPED by focus area (GitLens' focus areas)",
       "function _gitReviewGroups(rv, vis)" in UI and "gitfoc" in UI
       and "rv.focus_areas" in UI)
@@ -315,7 +317,8 @@ check("ui: the reviewer in flight shows a ring in place, not a changed label",
 check("ui: a model miss is reported, never a silent empty panel",
       "ai_error" in UI and "revBusy = false" in UI)
 check("ui: the review section still renders under the same header",
-      '_gitSecHtml("review"' in UI and "function _gitReviewHtml(rv)" in UI)
+      # 2026-12-08: the section body is the RICH reader now (one renderer, folded in).
+      '_gitSecHtml("review"' in UI and "function _gitReviewViewHtml(rv)" in UI)
 
 # --- 6. the inline script still parses --------------------------------------
 if shutil.which("node"):

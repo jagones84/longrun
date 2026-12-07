@@ -246,14 +246,18 @@ check("api: orient passes the SAME workspace fence",
       A.git_review_ai({"session": "s", "repo": other, "shas": [zc],
                        "mode": "orient"}).get("ok") is False)
 
-# --- 4. the review VIEW (right panel) --------------------------------------
-check("ui: the panel switches to a REVIEW MODE, not a section at the bottom",
-      "GIT_STATE.reviewView && rv0 && rv0.ok" in UI
-      and "function _gitReviewViewHtml(rv)" in UI
-      and "function _gitReviewExit()" in UI)
-check("ui: the header is GitLens' `Reviewing Comparison` with base..tip + progress",
-      '"Reviewing Comparison"' in UI and 'class="gitrv-head"' in UI
-      and 'id="gitvProg"' in UI and 'id="gitvOpen"' in UI)
+# --- 4. the review VIEW, now an ADDITIVE collapsible section ----------------
+# 2026-12-08 (operator): the review is NO LONGER a takeover that hides Graph/Changes —
+# it is ONE more collapsible section (`_gitSecHtml("review"`), the rich reader is its
+# body, and its ✕ resets it. The old `Reviewing Comparison` title + back-arrow are gone
+# (the section header + the ✕ replace them), so the live `Reviewing…` title is no
+# longer asserted here.
+check("ui: the review is an ADDITIVE collapsible section (no takeover)",
+      "GIT_STATE.reviewView && rv0 && rv0.ok" not in UI
+      and '_gitSecHtml("review"' in UI and "function _gitReviewViewHtml(rv)" in UI)
+check("ui: the reader header carries base..tip + progress + a reset ✕",
+      'class="gitrv-head"' in UI and 'id="gitvProg"' in UI and 'id="gitvOpen"' in UI
+      and 'data-git-review-clear="1"' in UI)
 check("ui: the reading controls name the position and step the review",
       ">Reading " in UI and 'data-gitv-nav="-1"' in UI
       and 'data-gitv-nav="viewnext"' in UI and "Mark Viewed &amp; Next" in UI)
