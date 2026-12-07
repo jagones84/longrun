@@ -320,8 +320,12 @@ RULES_POLICY = (
     "already in the trunk. Prove it with patch-id (`git.run` → `cherry -v <target> <branch>`; "
     "`-` = already applied) — NEVER re-merge the duplicate, land nothing. The unmerged base "
     "is the CHECKOUT's own branch, in ONE place (`repogit.unmerged_branches`); read it with "
-    "the tool `git.unmerged`. A DIRTY worktree is uncommitted work no ref shows: read it "
-    "with `git.worktrees` (`dirty:true`), commit it on its branch, never prune it.\n"
+    "the tool `git.unmerged`. Read its per-branch COUNTS, never the label: `missing == 0` "
+    "means fully superseded (nothing to merge), a non-zero `missing` is how many added "
+    "lines the base does NOT carry — a superseded branch is LEFT in place (never `-D`), "
+    "and unique content you set aside keeps an `evo/restore-*` tag first. A DIRTY worktree "
+    "is uncommitted work no ref shows: read it with `git.worktrees` (`dirty:true`), commit "
+    "it on its branch, never prune it.\n"
 )
 
 

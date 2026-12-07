@@ -1753,12 +1753,12 @@ _SUBTOOL_GUIDANCE = {
         "judge per case. `dirty:true` narrows the SAME table to the trees holding "
         "UNCOMMITTED files."),
     "git.unmerged": (
-        "The branches whose tip is NOT reachable from the checkout's own branch — the "
-        "work still outside the line the Source graph draws. `base` overrides the branch "
-        "to compare against. Read it BEFORE claiming \"nothing left to merge\": a branch "
-        "can be absent here while a REBASE (not a merge) already carried its content in "
-        "under new commits — prove that with patch-id (`git.run` → `cherry -v`), never by "
-        "re-merging the duplicate."),
+        "The branches whose tip is NOT reachable from the checkout's own branch. `base` "
+        "overrides the branch to compare against. Each row in `detail` carries "
+        "`content_present`: `true` = a REBASE/cherry-pick already landed EVERY added line "
+        "in the base, so there is NOTHING to merge (superseded); `false` = it owns lines "
+        "the base lacks; `null` = undeterminable. `present` lists the superseded names. "
+        "Read it BEFORE claiming \"nothing left to merge\" or re-merging a duplicate."),
     "git.review": (
         "GitLens' review of a SELECTION (`shas` from `git.log`): deterministic "
         "findings by default; `mode`='ai' adds ONE reviewer overview with focus "

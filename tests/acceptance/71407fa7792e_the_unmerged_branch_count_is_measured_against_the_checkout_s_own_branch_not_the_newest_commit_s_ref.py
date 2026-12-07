@@ -55,6 +55,11 @@ check("C2 the handler reads the SAME repogit source (never a second implementati
       and "return repogit.unmerged_branches(root, args.get(\"base\") or None)" in TOOLS)
 check("C3 it is a READ (effect read, idempotent)",
       '"git.unmerged": {"effect": "read", "idempotent": True' in REGISTRY)
+check("C4 each branch carries the `added`/`missing` counts and `present` names the "
+      "superseded ones (a binary answer would hide the older variants)",
+      "def branch_content_report(repo, base, branch):" in REPOGIT
+      and 'row["content_present"] = rep["missing"] == 0' in REPOGIT
+      and '"present": [d["name"] for d in detail if d["content_present"] is True]' in REPOGIT)
 
 # --- B. EXECUTED: a side branch owning the NEWEST commit does not steal the base --
 if shutil.which("git"):
@@ -102,6 +107,34 @@ if shutil.which("git"):
               "as unmerged — the defect this pins",
               "main" in (from_newest.get("branches") or [])
               and "evo/side" not in (from_newest.get("branches") or []), str(from_newest))
+
+        # --- D. EXECUTED: a REBASE landing the SAME change reads "superseded", not "missing"
+        # `evo/dup` and `main` carry the IDENTICAL file content under DIFFERENT commits —
+        # exactly what a rebase leaves. `evo/side` owns a line the trunk lacks.
+        g("checkout", "-q", "main")
+        g("checkout", "-q", "-b", "evo/dup")
+        with open(os.path.join(tmp, "f"), "w") as fh:
+            fh.write("x\ntrunk\nsame-line\n")
+        g("add", "f")
+        g("commit", "-qm", "dup change", "--no-gpg-sign")
+        g("checkout", "-q", "main")
+        with open(os.path.join(tmp, "f"), "w") as fh:
+            fh.write("x\ntrunk\nsame-line\n")
+        g("add", "f")
+        g("commit", "-qm", "rebased equivalent of dup change", "--no-gpg-sign")
+
+        d = repogit.unmerged_branches(tmp)
+        by_name = {r["name"]: r for r in d.get("detail") or []}
+        check("D1 the rebase-equivalent branch (same lines, other commit) reads missing == 0",
+              (by_name.get("evo/dup") or {}).get("missing") == 0
+              and (by_name.get("evo/dup") or {}).get("content_present") is True,
+              str(d.get("detail")))
+        check("D2 `present` names it, so the panel says 'superseded'",
+              "evo/dup" in (d.get("present") or []), str(d.get("present")))
+        check("D3 a branch with a line the trunk LACKS reports the exact count",
+              (by_name.get("evo/side") or {}).get("missing", 0) > 0
+              and (by_name.get("evo/side") or {}).get("content_present") is False,
+              str(d.get("detail")))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 else:

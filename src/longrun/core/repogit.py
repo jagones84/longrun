@@ -499,6 +499,44 @@ def workchanges(repo):
     return [w for w in worktree_wip(repo) if w.get("dirty")]
 
 
+def branch_content_report(repo, base, branch):
+    """How many lines `branch` adds since the merge base the base ALREADY has.
+
+    A REBASE or a CHERRY-PICK lands the SAME change under NEW commits, so the origin
+    branch stays "unmerged" by ANCESTRY while its content is already in the trunk.
+    Measured 2026-12-08: two goal-supervisor branches read "unmerged" while 765/774 and
+    781/783 of their added lines were in the trunk; the rest were OLDER variants of a
+    hunk the trunk had improved. A BINARY "already there?" answer would hide that, so
+    this returns the counts — `added` (lines the branch introduces) and `missing` (how
+    many the base does NOT have) — and the caller reads `missing == 0` as superseded.
+
+    `None` is the honest "undeterminable" (no common ancestor, or a git read failed) —
+    never a guess. The test is LINE membership in `base`, not patch-id: patch-id is per
+    COMMIT, and a rebase changes the commit while the line is what actually matters.
+    """
+    mb = _run(repo, ["merge-base", base, branch])
+    m = (mb.get("out") or "").strip() if mb.get("ok") else ""
+    if not m:
+        return None
+    files = _run(repo, ["diff", "--name-only", m, branch])
+    if not files.get("ok"):
+        return None
+    names = [f for f in (files.get("out") or "").splitlines() if f.strip()]
+    added = missing = 0
+    for f in names:
+        d = _run(repo, ["diff", "-U0", m, branch, "--", f])
+        if not d.get("ok"):
+            return None
+        rows = [ln[1:] for ln in (d.get("out") or "").splitlines()
+                if ln.startswith("+") and not ln.startswith("+++")]
+        rows = [ln for ln in rows if ln.strip()]
+        blob = _run(repo, ["show", "%s:%s" % (base, f)])
+        have = set((blob.get("out") or "").splitlines()) if blob.get("ok") else set()
+        added += len(rows)
+        missing += sum(1 for ln in rows if ln not in have)
+    return {"added": added, "missing": missing}
+
+
 def unmerged_branches(repo, primary=None):
     """Local branches whose tip is NOT reachable from `primary` (the checkout's branch).
 
@@ -515,13 +553,29 @@ def unmerged_branches(repo, primary=None):
     become the comparison point, so every other branch, the trunk included, read as
     unmerged. ONE rule here means the Source panel and the `git.unmerged` tool agree by
     construction (the caller passes nothing and still gets the checkout's branch).
+
+    2026-12-08 (operator: *"possibile che tutti quei commit unmerged siano già nel
+    Experimental-Refactor? non ci credo"*): "unmerged" is ANCESTRY, so each branch also
+    carries `added`/`missing` (`branch_content_report`) — `missing == 0` means a
+    rebase/cherry-pick already landed EVERY line, so there is NOTHING to merge, and
+    `present` lists those. A non-zero `missing` is exactly how many lines the base does
+    not carry, so "superseded" and "real work" are never confused.
     """
     base = str(primary or "").strip() or str((tip(repo) or {}).get("branch") or "")
     if not base:
         base = _head(repo)[0] or "HEAD"
     r = _run(repo, ["branch", "--no-merged", base, "--format=%(refname:short)"])
     names = [ln.strip() for ln in (r.get("out") or "").splitlines() if ln.strip()] if r["ok"] else []
-    return {"ok": r["ok"], "base": base, "branches": names}
+    detail = []
+    for nm in names:
+        rep = branch_content_report(repo, base, nm)
+        row = {"name": nm, "added": None, "missing": None, "content_present": None}
+        if rep is not None:
+            row.update(rep)
+            row["content_present"] = rep["missing"] == 0
+        detail.append(row)
+    return {"ok": r["ok"], "base": base, "branches": names, "detail": detail,
+            "present": [d["name"] for d in detail if d["content_present"] is True]}
 
 
 # ------------------------------------------------------ comparing two checkouts

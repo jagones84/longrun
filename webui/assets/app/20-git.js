@@ -2942,10 +2942,27 @@ function _gitGraphHtml(g) {
   // a branch that still carries work.
   const un = (g.log || GIT_STATE.log || {}).unmerged;
   const unNames = (un && un.branches) || [];
+  const unBase = (un && un.base) || "HEAD";
+  // 2026-12-08 (operator: *"possibile che tutti quei commit unmerged siano già nel
+  // Experimental-Refactor? non ci credo"*): "unmerged" is ANCESTRY, so a branch whose
+  // content a REBASE already landed reads "unmerged" forever with NOTHING to merge. The
+  // server answers, per branch, `missing` = how many of its added lines the base does
+  // NOT have; the line names the fully-applied ones, the tooltip carries each count, so
+  // "superseded" and "real work" are never confused.
+  const unSup = (un && un.present) || [];
+  const unBy = {};
+  ((un && un.detail) || []).forEach(d => { if (d && d.name) unBy[d.name] = d; });
+  const unTip = unNames.map(nm => {
+    const r = unBy[nm];
+    if (!r || r.missing == null) return nm;
+    return nm + (r.missing === 0 ? " (0 of " + r.added + " lines missing — fully applied)"
+      : " (" + r.missing + " of " + r.added + " lines not in " + unBase + ")");
+  }).join(", ");
   const unLine = unNames.length
-    ? '<div class="git-unmerged" title="' + _attr("branches not reachable from " + (un.base || "HEAD")
-        + ": " + unNames.join(", ")) + '">⬦ ' + unNames.length + " unmerged branch"
-      + (unNames.length > 1 ? "es" : "") + " vs " + esc(un.base || "HEAD")
+    ? '<div class="git-unmerged" title="' + _attr("branches not reachable from " + unBase
+        + ": " + unTip) + '">⬦ ' + unNames.length + " unmerged branch"
+      + (unNames.length > 1 ? "es" : "") + " vs " + esc(unBase)
+      + (unSup.length ? " · " + unSup.length + " superseded" : "")
       + ' <span class="git-unmerged-names">'
       + esc(unNames.slice(0, 4).join(" · ")) + "</span></div>"
     : "";
