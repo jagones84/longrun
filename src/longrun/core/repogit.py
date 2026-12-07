@@ -654,6 +654,93 @@ def _branches_at(repo, sha):
     return [x.strip() for x in (r.get("out") or "").splitlines() if x.strip()]
 
 
+# ------------------------------------------------ persisted panel analysis
+# 2026-12-08 (operator: the analysis must also reopen after the browser is CLOSED —
+# i.e. be retrievable from ANOTHER device, not only from this browser's
+# localStorage). The Source panel's analysis (review + comparison) is persisted per
+# REPOSITORY on the server, under the app data dir, so any browser/device that opens
+# the same repository gets it back. It is UI state, not git data: it lives OUTSIDE
+# the repository (never a file in the tree) and is written atomically.
+LIVE_MAX_BYTES = 2 * 1024 * 1024   # a bigger analysis is refused, never truncated
+
+
+def _live_file(repo):
+    """The on-disk file that holds `repo`'s analysis — keyed by its realpath."""
+    import hashlib
+    from longrun.util import paths
+    d = os.path.join(paths.DATA_DIR, "git_live")
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        pass
+    key = hashlib.sha1(os.path.realpath(str(repo or "")).encode("utf-8")).hexdigest()
+    return os.path.join(d, key + ".json")
+
+
+def live_save(repo, blob):
+    """Persist the panel's analysis (review + comparison) for `repo`.
+
+    Keyed by the repository's realpath, stored under the app data dir — so the SAME
+    analysis is found from any browser or device that opens this repository. A blob
+    that is not a JSON object, or that exceeds `LIVE_MAX_BYTES`, is refused WHOLE
+    (never truncated, never a half-written file): the write is atomic (`os.replace`).
+    """
+    real = os.path.realpath(str(repo or ""))
+    if not real or not os.path.isdir(real):
+        return {"ok": False, "error": "unknown repository"}
+    if not isinstance(blob, dict):
+        return {"ok": False, "error": "the analysis must be a JSON object"}
+    try:
+        body = json.dumps({"repo": real, "blob": blob}, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "the analysis is not serialisable"}
+    if len(body.encode("utf-8")) > LIVE_MAX_BYTES:
+        return {"ok": False, "too_large": True,
+                "error": "the analysis exceeds %d bytes and was not stored" % LIVE_MAX_BYTES}
+    path = _live_file(real)
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        os.replace(tmp, path)
+    except OSError as e:
+        return {"ok": False, "error": "cannot write the analysis: %s" % e}
+    return {"ok": True, "repo": real, "saved_at": _int(blob.get("saved_at"), 0)}
+
+
+def live_load(repo):
+    """The persisted analysis for `repo` — `{ok, repo, blob}`; `blob` is None when none."""
+    real = os.path.realpath(str(repo or ""))
+    if not real or not os.path.isdir(real):
+        return {"ok": False, "error": "unknown repository"}
+    path = _live_file(real)
+    if not os.path.exists(path):
+        return {"ok": True, "repo": real, "blob": None}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            obj = json.load(fh)
+    except (OSError, ValueError) as e:
+        return {"ok": False, "repo": real, "error": "cannot read the analysis: %s" % e}
+    blob = obj.get("blob") if isinstance(obj, dict) else None
+    return {"ok": True, "repo": real, "blob": blob}
+
+
+def live_clear(repo):
+    """Drop the persisted analysis for `repo` — the server side of the panel's ✕."""
+    real = os.path.realpath(str(repo or ""))
+    if not real or not os.path.isdir(real):
+        return {"ok": False, "error": "unknown repository"}
+    path = _live_file(real)
+    removed = False
+    try:
+        if os.path.exists(path):
+            os.remove(path)
+            removed = True
+    except OSError as e:
+        return {"ok": False, "error": "cannot clear the analysis: %s" % e}
+    return {"ok": True, "repo": real, "removed": removed}
+
+
 # ------------------------------------------------------ comparing two checkouts
 # GitLens' "Select for Compare" → "Compare with Selected", applied to WORKTREES:
 # two checkouts of one repository share a single object database, so the diff is a

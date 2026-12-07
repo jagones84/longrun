@@ -28,9 +28,20 @@ Deterministic, no server, no network, no model.
 Run: python3 tests/acceptance/ca13203ae797_source_control_analysis_lifecycle_review_and_comparison_persist_across_a_reload_and_only_an_explicit_close_clears_them.py
 """
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# Isolated stores for the SERVER-side persistence check (set BEFORE importing longrun).
+_TMPDATA = tempfile.mkdtemp(prefix="sf-live-")
+for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
+    os.environ["LONGRUN_" + _k] = os.path.join(_TMPDATA, _k)
+for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR"):
+    os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
+sys.path.insert(0, os.path.join(REPO, "src"))
 
 
 def _read_spa(_root):
@@ -74,6 +85,9 @@ def _fn(src, name):
 # --- 1. the persistence primitives exist and are wired ----------------------
 save = _fn(JS, "_gitLiveSave")
 restore = _fn(JS, "_gitLiveRestore")
+apply = _fn(JS, "_gitLiveApply")
+hydrate = _fn(JS, "_gitLiveHydrate")
+push = _fn(JS, "_gitLivePush")
 clear = _fn(JS, "_gitLiveClear")
 render = _fn(JS, "_gitRender")
 loadgit = _fn(JS, "loadGit")
@@ -87,16 +101,22 @@ check("save writes the WHOLE analysis blob (review+compare+plan+viewed+instr)",
 check("save NEVER wipes a stored analysis when memory is empty (early return)",
       'if (!rv && !cmp) return' in save)
 check("restore brings review + comparison + reading state back",
-      'GIT_STATE.review = o.review' in restore and 'GIT_STATE.compare = o.compare' in restore
-      and 'GIT_STATE.reviewView =' in restore and 'GIT_STATE.plan = o.plan' in restore
-      and 'GIT_STATE.viewed = o.viewed' in restore and 'GIT_STATE.cmpInstr = o.cmpInstr' in restore)
+      'GIT_STATE.review = o.review' in apply and 'GIT_STATE.compare = o.compare' in apply
+      and 'GIT_STATE.reviewView =' in apply and 'GIT_STATE.plan = o.plan' in apply
+      and 'GIT_STATE.viewed = o.viewed' in apply and 'GIT_STATE.cmpInstr = o.cmpInstr' in apply)
 check("clear removes the stored copy only when BOTH parts are gone",
       'localStorage.removeItem(_gitLiveKey())' in clear and 'o.review = null' in clear
       and 'o.compare = null' in clear)
 check("_gitRender persists on every render (always in sync with the screen)",
       '_gitLiveSave();' in render)
-check("loadGit RESTORES the analysis, but only when memory is empty",
-      'if (!GIT_STATE.review && !GIT_STATE.compare) _gitLiveRestore();' in loadgit)
+check("loadGit hydrates: LOCAL first, then the SERVER copy when this device never had it",
+      '_gitLiveRestore();' in loadgit and '_gitLiveHydrate(GIT_STATE.repo)' in loadgit)
+check("the blob is timestamped so the NEWER of local/server wins on load",
+      'saved_at = Date.now()' in save and 'saved_at' in hydrate)
+check("save pushes the analysis to the SERVER (cross-device), debounced",
+      '_gitLivePush(' in save and 'setTimeout(' in push and '"/api/git/live"' in push)
+check("the ✕ clears the SERVER copy too (not just localStorage)",
+      '"clear: true"' in clear or 'clear: true' in clear)
 
 # --- 2. the back arrow keeps the review; only the X clears -------------------
 exit_fn = _fn(JS, "_gitReviewExit")
@@ -119,6 +139,55 @@ check("typing in the compare box is persisted",
       'GIT_STATE.cmpInstr = ta.value; _gitLiveSave();' in JS)
 check("typing in the review box is persisted",
       'GIT_STATE.revInstr = inp.value; _gitLiveSave();' in JS)
+
+# --- 4b. SERVER-side persistence: store, load, clear, cap, routes -----------
+from longrun.core import repogit as G          # noqa: E402
+from longrun.core import api_v02 as A          # noqa: E402
+
+WS = os.path.join(_TMPDATA, "ws")
+os.makedirs(WS, exist_ok=True)
+subprocess.run(["git", "init", "-q", "-b", "main"], cwd=WS, capture_output=True, text=True)
+
+blob = {"saved_at": 111, "review": {"ok": True, "repo": WS, "scope": {"range": "a..b"}},
+        "compare": None, "reviewView": True, "viewed": {"x.py": True}}
+sv = G.live_save(WS, blob)
+check("backend: live_save stores the analysis for the repository", sv.get("ok") is True,
+      str(sv)[:120])
+ld = G.live_load(WS)
+check("backend: live_load returns EXACTLY what was saved",
+      ld.get("ok") is True and ld.get("blob") == blob, str(ld)[:160])
+big = {"saved_at": 1, "blob": "x" * (G.LIVE_MAX_BYTES + 10)}
+over = G.live_save(WS, big)
+check("backend: an oversize analysis is REFUSED whole (never truncated)",
+      over.get("ok") is False and over.get("too_large") is True, str(over)[:120])
+check("backend: a non-object blob is refused", G.live_save(WS, ["x"]).get("ok") is False)
+cl = G.live_clear(WS)
+check("backend: live_clear drops it (the server side of the ✕)",
+      cl.get("ok") is True and cl.get("removed") is True
+      and G.live_load(WS).get("blob") is None)
+
+A._session_ws = lambda sid: (WS, None)
+api_sv = A.git_live_save({"session": "s", "repo": WS, "blob": blob})
+check("api: POST /api/git/live persists behind the workspace fence", api_sv.get("ok") is True,
+      str(api_sv)[:120])
+api_ld = A.git_live({"session": "s", "repo": WS})
+check("api: GET /api/git/live reads it back", api_ld.get("ok") is True
+      and api_ld.get("blob") == blob, str(api_ld)[:120])
+api_cl = A.git_live_save({"session": "s", "repo": WS, "clear": True})
+check("api: POST clear drops it", api_cl.get("ok") is True
+      and A.git_live({"session": "s", "repo": WS}).get("blob") is None)
+other = os.path.join(_TMPDATA, "outside")
+os.makedirs(other, exist_ok=True)
+subprocess.run(["git", "init", "-q"], cwd=other, capture_output=True, text=True)
+check("api: a repository OUTSIDE the workspace is refused by the fence",
+      A.git_live({"session": "s", "repo": other}).get("ok") is False)
+
+API_SRC = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
+               encoding="utf-8").read()
+check("api: the /api/git/live routes are wired (GET + POST, same handler family)",
+      'if path == "/api/git/live":' in API_SRC and "git_live(qs)" in API_SRC
+      and "git_live_save(body)" in API_SRC and "def git_live(" in API_SRC
+      and "def git_live_save(" in API_SRC)
 
 # --- 5. the inline script still parses --------------------------------------
 import shutil  # noqa: E402

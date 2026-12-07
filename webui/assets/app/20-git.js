@@ -616,43 +616,57 @@ let _gitGraphRefreshTimer = null, _gitGraphRefreshBusy = false, _gitGraphRefresh
 
 function _gitSession() { return sessionId || ""; }
 
-/* ── the ANALYSIS lifecycle — review + comparison survive a reload ────────────
+/* ── the ANALYSIS lifecycle — review + comparison survive a reload AND another device ─
    2026-12-08 (operator: *"se faccio refresh o restart si perde NO si deve perdere…
    avevo fatto fior fior di analisi e persa per un refresh pagina… si deve aprire il
-   pannello analysis… sempre attivo collassabile così lo ritroviamo"*). In GitLens a
-   review session and its Search & Compare results are PINNED state that survives a
-   webview reload (its state storage), and a review even follows amend/rebase. Here
-   `GIT_STATE` lived only in memory, so a refresh started empty and every analysis
-   vanished. The whole analysis blob — review, comparison, the stacked AI runs, the
-   Orient plan, the reading position, viewed/excluded marks and the typed instructions
-   — is written ONCE per render from the SAME in-memory state, keyed per SESSION, and
-   restored on load, so the panel comes back exactly as it was. Only an explicit ✕ (or
-   the compare's ✕) clears it; the back arrow LEAVES the reader and keeps the review as
-   its own collapsible section, so it is never lost on a mis-click. */
+   pannello analysis… sempre collassabile così lo ritroviamo"*, then *"si"* to storing it
+   on the SERVER so it reopens after the browser is closed and is reachable from another
+   device). In GitLens a review session and its Search & Compare results are PINNED state
+   that survives a webview reload. Here `GIT_STATE` lived only in memory, so a refresh
+   started empty. The whole analysis blob — review, comparison, the stacked AI runs, the
+   Orient plan, the reading position, viewed/excluded marks and the typed instructions —
+   is written ONCE per render from the SAME in-memory state, to TWO places:
+     1. `localStorage` (per SESSION) — instant, same device;
+     2. the SERVER, per REPO (`/api/git/live`) — so another browser/device that opens the
+        same repository gets it back, even after this browser was closed.
+   `_gitLiveHydrate` picks the NEWER of the two on load (`saved_at`). Only an explicit ✕
+   clears it; the back arrow LEAVES the reader and keeps the review as its own
+   collapsible section, so it is never lost on a mis-click. */
 function _gitLiveKey() { return "sf_git_live:" + (sessionId || "default"); }
-let _gitLivePrev = "", _gitLivePrevKey = "";
+let _gitLivePrev = "", _gitLivePrevKey = "", _gitLivePushTimer = null;
+/* The server copy is debounced (typing/render must not flood it) and best-effort: a
+   failed push never blocks the panel (the localStorage copy still holds it). */
+function _gitLivePush(repo, s) {
+  if (!repo) return;
+  try { clearTimeout(_gitLivePushTimer); } catch (e) {}
+  _gitLivePushTimer = setTimeout(() => {
+    let blob = null; try { blob = JSON.parse(s); } catch (e) { return; }
+    try { api("POST", "/api/git/live", _gitBody({ blob: blob }, repo)).catch(() => {}); }
+    catch (e) {}
+  }, 800);
+}
 function _gitLiveSave() {
   const rv = GIT_STATE.review, cmp = GIT_STATE.compare;
   if (!rv && !cmp) return;   // nothing to persist — NEVER wipe a stored analysis
-  let s = "";
-  try {
-    s = JSON.stringify({
-      review: rv || null, compare: cmp || null,
-      reviewRuns: (GIT_STATE.reviewRuns || []).slice(0, 8),
-      plan: GIT_STATE.plan || null, readPath: GIT_STATE.readPath || "",
-      reviewView: !!GIT_STATE.reviewView,
-      viewed: GIT_STATE.viewed || {}, excluded: GIT_STATE.excluded || {},
-      instr: GIT_STATE.revInstr || "", cmpInstr: GIT_STATE.cmpInstr || "",
-    });
-  } catch (e) { return; }
+  const obj = {
+    review: rv || null, compare: cmp || null,
+    reviewRuns: (GIT_STATE.reviewRuns || []).slice(0, 8),
+    plan: GIT_STATE.plan || null, readPath: GIT_STATE.readPath || "",
+    reviewView: !!GIT_STATE.reviewView,
+    viewed: GIT_STATE.viewed || {}, excluded: GIT_STATE.excluded || {},
+    instr: GIT_STATE.revInstr || "", cmpInstr: GIT_STATE.cmpInstr || "",
+  };
+  let body = "";
+  try { body = JSON.stringify(obj); } catch (e) { return; }
   const key = _gitLiveKey();
-  if (s === _gitLivePrev && key === _gitLivePrevKey) return;  // nothing changed
-  _gitLivePrev = s; _gitLivePrevKey = key;
+  if (body === _gitLivePrev && key === _gitLivePrevKey) return;  // nothing changed
+  _gitLivePrev = body; _gitLivePrevKey = key;
+  obj.saved_at = Date.now();
+  let s = ""; try { s = JSON.stringify(obj); } catch (e) { return; }
   try { localStorage.setItem(key, s); } catch (e) {}
+  _gitLivePush((rv && rv.repo) || (cmp && cmp.repo) || _gitRepo(), s);
 }
-function _gitLiveRestore() {
-  let o = null;
-  try { o = JSON.parse(localStorage.getItem(_gitLiveKey()) || "null"); } catch (e) { o = null; }
+function _gitLiveApply(o) {
   if (!o) return;
   if (o.review && o.review.ok) { GIT_STATE.review = o.review; GIT_STATE.open["review"] = true; }
   if (o.compare && o.compare.ok) { GIT_STATE.compare = o.compare; GIT_STATE.open["compare"] = true; }
@@ -665,21 +679,51 @@ function _gitLiveRestore() {
   if (typeof o.cmpInstr === "string") GIT_STATE.cmpInstr = o.cmpInstr;
   GIT_STATE.reviewView = !!o.reviewView && !!(o.review && o.review.ok);
 }
+/* Same device, instant: the localStorage copy. */
+function _gitLiveRestore() {
+  try { _gitLiveApply(JSON.parse(localStorage.getItem(_gitLiveKey()) || "null")); } catch (e) {}
+}
+/* The full restore: take the NEWER of the localStorage copy and the SERVER copy, so a
+   device that never saw this analysis (or a browser that was closed) still gets it back. */
+async function _gitLiveHydrate(repo) {
+  let local = null, srv = null;
+  try { local = JSON.parse(localStorage.getItem(_gitLiveKey()) || "null"); } catch (e) {}
+  try {
+    const q = await api("GET", "/api/git/live?session=" + encodeURIComponent(_gitSession())
+      + "&repo=" + encodeURIComponent(repo || _gitRepo()));
+    if (q && q.ok && q.blob) srv = q.blob;
+  } catch (e) {}
+  const pick = (srv && (!local || (srv.saved_at || 0) > (local.saved_at || 0))) ? srv : local;
+  if (!pick) return;
+  _gitLiveApply(pick);
+  try { localStorage.setItem(_gitLiveKey(), JSON.stringify(pick)); } catch (e) {}
+  _gitLivePrev = "";   // let the next render re-establish the signature
+}
 /* Clear ONE part (or all) of the persisted analysis — only the explicit ✕ controls
-   call it, so "close" is the one and only thing that ever drops it. */
+   call it, so "close" is the one and only thing that ever drops it (both copies). */
 function _gitLiveClear(what) {
   let o = null;
   try { o = JSON.parse(localStorage.getItem(_gitLiveKey()) || "null"); } catch (e) { o = null; }
-  if (!o) return;
-  if (what === "review" || what === "all") {
-    o.review = null; o.reviewRuns = []; o.plan = null; o.readPath = "";
-    o.viewed = {}; o.excluded = {}; o.reviewView = false;
+  const repo = (o && o.review && o.review.repo) || (o && o.compare && o.compare.repo)
+    || (GIT_STATE.review && GIT_STATE.review.repo)
+    || (GIT_STATE.compare && GIT_STATE.compare.repo) || _gitRepo();
+  if (o) {
+    if (what === "review" || what === "all") {
+      o.review = null; o.reviewRuns = []; o.plan = null; o.readPath = "";
+      o.viewed = {}; o.excluded = {}; o.reviewView = false;
+    }
+    if (what === "compare" || what === "all") o.compare = null;
+    try {
+      if (!o.review && !o.compare) localStorage.removeItem(_gitLiveKey());
+      else localStorage.setItem(_gitLiveKey(), JSON.stringify(o));
+    } catch (e) {}
   }
-  if (what === "compare" || what === "all") o.compare = null;
-  try {
-    if (!o.review && !o.compare) localStorage.removeItem(_gitLiveKey());
-    else localStorage.setItem(_gitLiveKey(), JSON.stringify(o));
-  } catch (e) {}
+  if (!repo) return;
+  if (!o || (!o.review && !o.compare)) {
+    try { api("POST", "/api/git/live", _gitBody({ clear: true }, repo)).catch(() => {}); } catch (e) {}
+  } else {
+    _gitLivePush(repo, JSON.stringify(o));
+  }
 }
 function _gitMsgKey(repo) {
   const g = _gitGroup(repo);
@@ -1760,9 +1804,6 @@ function _gitBody(extra, repo) {
 }
 async function loadGit() {
   _gitGraphRefreshEpoch += 1;
-  // Bring the ANALYSIS (review + comparison) back if this page lost it to a reload.
-  // Only when memory is empty, so a background graph refresh never clobbers live state.
-  if (!GIT_STATE.review && !GIT_STATE.compare) _gitLiveRestore();
   const sid = encodeURIComponent(_gitSession());
   const r = await api("GET", "/api/git/repos?session=" + sid);
   GIT_STATE.repos = (r && r.repos) || [];
@@ -1784,6 +1825,13 @@ async function loadGit() {
   GIT_STATE.sel = sel; GIT_STATE.repo = sel[0] || "";
   try { localStorage.setItem(_gitSelKey(), JSON.stringify(sel)); } catch (e) {}
   try { localStorage.setItem(_gitRepoKey(), GIT_STATE.repo); } catch (e) {}
+  // Bring the ANALYSIS (review + comparison) back — from LOCAL storage instantly, and
+  // from the SERVER when this device never had it (browser closed / another device).
+  // Only when memory is empty, so a background graph refresh never clobbers live state.
+  if (!GIT_STATE.review && !GIT_STATE.compare) {
+    _gitLiveRestore();
+    if (!GIT_STATE.review && !GIT_STATE.compare) await _gitLiveHydrate(GIT_STATE.repo);
+  }
   GIT_STATE.groups = await Promise.all(sel.map(async p => {
     const row = GIT_STATE.repos.find(x => x.path === p) || {};
     const d = await api("GET", "/api/git/status?" + _gitQFor(sid, p));

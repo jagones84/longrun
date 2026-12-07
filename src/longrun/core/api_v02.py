@@ -3190,6 +3190,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_compare(qs))
         if path == "/api/git/review":  # Source Control: review a commit selection
             return _r(handler, 200, git_review(qs))
+        if path == "/api/git/live":  # Source Control: the persisted analysis (cross-device)
+            return _r(handler, 200, git_live(qs))
         if path == "/api/git/log":  # Source Control: the history window
             return _r(handler, 200, git_log(qs))
         if path == "/api/git/branches":  # Source Control: the branch picker
@@ -3382,6 +3384,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_review_ai(body))
         if path == "/api/git/compare":  # Source Control: reviewer analysis over a comparison
             return _r(handler, 200, git_compare_ai(body))
+        if path == "/api/git/live":  # Source Control: persist / drop the analysis on the server
+            return _r(handler, 200, git_live_save(body))
         if path == "/api/costs/refresh":  # JAG-355/JAG-527: cloud cache + official provider table
             from longrun.model import costs
             return _r(handler, 200, costs.refresh_prices())
@@ -6036,6 +6040,39 @@ def git_compare_ai(body) -> dict:
     return repogit.compare_ai(ta["root"], repo_b=tb["root"],
                               ref_a=b.get("aref") or None, ref_b=b.get("bref") or None,
                               instructions=instr, model=b.get("model"))
+
+
+def git_live(qs=None) -> dict:
+    """GET /api/git/live?session=&repo= — the panel's persisted analysis for a repository.
+
+    2026-12-08 (operator: the analysis must reopen after the browser is CLOSED, i.e. be
+    retrievable from another device): the review + comparison are stored on the SERVER
+    per repository (`repogit.live_load`), outside the repo tree. `repo` passes the SAME
+    workspace fence as every panel read, so a browser cannot read another tree's state.
+    """
+    from longrun.core import repogit
+    q = qs or {}
+    target = _git_target(q.get("session"), q.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    return repogit.live_load(target["root"])
+
+
+def git_live_save(body) -> dict:
+    """POST /api/git/live {session, repo, blob | clear:true} — persist / drop the analysis.
+
+    The server side of the Source panel's analysis lifecycle: `blob` stores the review +
+    comparison for `repo` (atomic write, capped); `clear:true` is the panel's ✕. Same
+    workspace fence; a malformed body is DATA, never a 500.
+    """
+    from longrun.core import repogit
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    if b.get("clear"):
+        return repogit.live_clear(target["root"])
+    return repogit.live_save(target["root"], b.get("blob"))
 
 
 def git_review(qs=None) -> dict:
