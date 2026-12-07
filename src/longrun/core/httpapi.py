@@ -811,11 +811,13 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                     _existing["jid"] = jid
                     _existing["subjob"] = subjob
                     taskgraph.save(_existing)
-                goal_reply, _mdl = chat_once(
-                    sess, message, target, on_delta, trace=trace, on_event=_emit,
-                    autonomous=autonomous, plan_only=plan_only,
-                    goal_mode=goal_mode, goal_started=goal_started,
-                    max_steps=max_steps, headless=headless)
+                goal_result = chat_once(sess, message, target, on_delta, trace=trace,
+                                        on_event=_emit, autonomous=autonomous,
+                                        plan_only=plan_only, goal_mode=goal_mode,
+                                        goal_started=goal_started, max_steps=max_steps,
+                                        headless=headless)
+                goal_reply = (goal_result[0] if isinstance(goal_result, tuple)
+                              and goal_result else goal_result)
                 # JAG-431n: the JAG-76 "guarantee a plan" fallback is GONE.
                 #
                 # It ran a planner model call AFTER the turn had already answered,
@@ -3829,8 +3831,7 @@ class Handler(BaseHTTPRequestHandler):
                                     cancel=(lambda: is_aborted(sess["id"]) or (
                                         _goal_mode and _goal_started is not None
                                         and time.time() - _goal_started >= _goal_wall_secs)))
-                    reply, model = chat_once(
-                        sess, message, _tm, trace=trace,
+                    reply, model = chat_once(sess, message, _tm, trace=trace,
                         autonomous=_goal_requested, goal_mode=_goal_mode,
                         goal_started=_goal_started,
                         max_steps=body.get("max_steps"), headless=_headless)
