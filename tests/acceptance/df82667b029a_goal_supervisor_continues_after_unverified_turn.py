@@ -183,6 +183,10 @@ finally:
 check("manual goal verification failure re-enters the goal loop",
       _code == 200 and _manual_out.get("verified") is False
       and _manual_started == [(SID_MANUAL, True)], _manual_out)
+_goal_action_src = inspect.getsource(API._goal_action)
+check("manual verification calls the public goal-supervisor entry point",
+      hasattr(H, "continue_goal_after_turn")
+      and "httpapi.continue_goal_after_turn(" in _goal_action_src)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

@@ -2625,7 +2625,7 @@ def _goal_action(body):
         elif not verdict.get("verified"):
             try:
                 from longrun.core import httpapi as _httpapi
-                _httpapi._continue_goal_after_turn(
+                _httpapi.continue_goal_after_turn(
                     {"id": sid}, True,
                     result={"meta": {"reason": "manual_goal_verification"}})
             except Exception:  # noqa: BLE001 — a verify button cannot break the API
