@@ -443,6 +443,12 @@ def reload():
     """Drop caches and re-read providers config + .env (hot reload)."""
     load_env(reload=True)
     _cache.update(ts=None, cfg=None)
+    # Anche la foto dei roster live va buttata: e' derivata dal `base_url` di ogni
+    # provider e resta quella vecchia per il TTL (600 s). Senza questo, cambiare
+    # base_url (es. una porta per motore) non si vede finche' la cache non scade.
+    with _LOCAL_CTX_LOCK:
+        _LOCAL_CTX.clear()
+        _LOCAL_CTX_TS.clear()
     return load(reload=True)
 
 
