@@ -292,7 +292,13 @@ limits:
   events_prune_secs: 900.0        # prune interval
   feed_events_max: 800            # events one /api/feed response may carry
   prune_batch: 50000              # rows deleted per prune transaction
-  tool_event_max: 2000            # tool events kept per session
+  # Max CHARS of ONE tool-card body (the `output`/`result` a card shows). Above it
+  # the body is cut with a "… [N chars truncated]" marker. The live SSE event and
+  # the persisted card SHARE this ONE budget (stores._trunc), so a card reads the
+  # same live and after a reload; the full text still reaches the model and the
+  # session's history log. It must stay >= the archived body `context.recover`
+  # returns byte for byte (v1234), so the persisted half is not lossier than before.
+  tool_event_max: 4000
   thread_digest_max: 1500         # chars of a thread digest
   thread_line_max: 240            # chars of one line inside a digest
   thread_groups_max: 2000         # thread groups kept
