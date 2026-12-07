@@ -67,9 +67,10 @@ intent survived — compare contracts and generated artifacts, and run the consu
   first (a replay with NO conflict = aligned), then read the DIFF. When the target already
   does what your hunk does — as well or better — the hunk is SUPERSEDED: DROP it and land
   only the part that is still unique. A merged duplicate is a second truth, not a merge.
-- **A test takes a FREE id — one `vNNNN` = one file.** If the number is already owned, use
-  the next free one and rename the file, its docstring, its `print` and every reference in
-  the SAME commit.
+- **A new acceptance test takes a CONTENT-hash id — never a sequential number.** Create it
+  with `python3 scripts/new_test.py "<what it locks down>"`: it mints `<12hex>_<slug>.py`
+  in `tests/acceptance/` (an atomic claim, refused if the file exists) and the battery finds
+  tests by content (`*.py` minus `NON_TESTS`), so two agents cannot collide on a number.
 - **A branch that reddens the suite is NOT mergeable.** Fix the BRANCH, never weaken a pin;
   update an expectation only when the new behaviour is intended, and say why. Syntax-gate
   the merge: `python3 -m py_compile` on the changed Python, `node --check` on the changed

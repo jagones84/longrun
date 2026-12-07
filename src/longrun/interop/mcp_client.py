@@ -13,7 +13,7 @@ Configuration: `config/mcp_clients.yaml` (or JSON). Examples:
     clients:
       filesystem:
         command: "npx"
-        args: ["-y", "@modelcontextprotocol/server-filesystem", "/home/jagones"]
+        args: ["-y", "@modelcontextprotocol/server-filesystem", "/home/YOU"]
         enabled: true
       playwright:
         command: "npx"

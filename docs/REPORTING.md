@@ -621,7 +621,7 @@ Size / risk     small; report only.
 Depends / blocks none. Blocks E.
 R-level         R0 → R3 (the report is the implementation; no paper claim adopted).
 Fidelity        claim 1 (churn) preserved; claim 2 (token delta) adapted to our run record; R1 not run.
-Traceability    claim 1 → gap A → proposal A → task A.1 → test vNNN → commit (blank) → plan row (blank).
+Traceability    claim 1 → gap A → proposal A → task A.1 → test id → commit (blank) → plan row (blank).
 ```
 
 Ranking row:

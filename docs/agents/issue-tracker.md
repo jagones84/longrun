@@ -39,4 +39,6 @@ Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
   What a run ships is the tracked docs it produces (`GLOSSARY.md`, `docs/adr/`,
   `CODING_STANDARDS.md`) — those are deliverables and are committed normally.
 - A ticket that changes `src/` must respect `CONTRIBUTING.md` (the gate is
-  `bash tests/battery.sh`; new acceptance tests are `tests/acceptance/vNNN_topic.py`).
+  `bash tests/battery.sh`; a new acceptance test is minted with
+  `python3 scripts/new_test.py "<goal>"` — a content-hash `<12hex>_<slug>.py`, never a
+  sequential `vNNNN`).

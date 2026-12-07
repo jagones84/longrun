@@ -11,7 +11,8 @@ Closes #
 ## Checklist
 
 - [ ] One logical change; commit messages are typed (`feat:` / `fix:` / `docs:` / …)
-- [ ] Deterministic test added/updated under `tests/acceptance/v<NNN>_<topic>.py`
+- [ ] Deterministic test added/updated with `python3 scripts/new_test.py "<goal>"`
+      (mints `tests/acceptance/<12hex>_<slug>.py`; never a sequential `vNNNN`)
 - [ ] `bash tests/battery.sh` is **GREEN**
 - [ ] Core stays **stdlib-only** (no new `pip` dependency in `src/longrun/`)
 - [ ] Cross-platform preserved (no POSIX assumption leaked out of `osutil.py`)

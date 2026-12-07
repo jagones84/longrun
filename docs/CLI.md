@@ -83,7 +83,7 @@ rules §"Testing the WebUI live"). Say which of the two you did.
 ## 0.9 TL;DR
 
 ```bash
-cd /home/jagones/Repositories/MyRepos/longrun
+cd ~/Repositories/MyRepos/longrun
 export LONGRUN_URL=http://127.0.0.1:8790          # default already
 export LONGRUN_TOKEN=$(grep '^LONGRUN_TOKEN=' ~/.longrun/config/env | cut -d= -f2)
 python3 forge.py --help
@@ -1023,7 +1023,7 @@ reconnected client shows exactly what a turn begun in that tab would show.
   same policy (compaction, routing, approvals) applies as in the WebUI/app.
 * `models ensure` and `eval run` can be slow (model load / multiple turns).
 * Add a shell alias for convenience:
-  `alias forge='python3 /home/jagones/Repositories/MyRepos/longrun/forge.py'`.
+  `alias forge="python3 ~/Repositories/MyRepos/longrun/forge.py"`.
 
 ---
 
@@ -1046,7 +1046,7 @@ A recipe that passes against a stale process proves the stale process.
 #!/usr/bin/env bash
 # Live smoke: sessions + documents through the CLI only. Fails loudly on the first red.
 set -euo pipefail
-cd /home/jagones/Repositories/MyRepos/longrun
+cd ~/Repositories/MyRepos/longrun
 forge(){ python3 forge.py "$@"; }
 step(){ printf '\n── %s\n' "$*"; }
 need(){ grep -q -- "$2" <<<"$1" || { printf 'FAIL: %s\n%s\n' "$3" "$1"; exit 1; }; }

@@ -287,8 +287,8 @@ RULES_POLICY = (
     "escalate to the operator, do not invent the rest; `alive:null` (a tree outside the "
     "harness, or the service is down) = unknown, fix a copy in YOUR worktree and escalate "
     "before writing into theirs. Branch from the CURRENT `Experimental-Refactor` HEAD and "
-    "MERGE EARLY: every hour unmerged is divergence; re-check `vNNNN` uniqueness against "
-    "the target at merge time, not at branch creation.\n"
+    "MERGE EARLY: every hour unmerged is divergence; re-check the TARGET before you "
+    "merge, not at branch creation.\n"
     "- The battery needs NO restart (it imports the modules from disk); a restart is for "
     "the LIVE service only. Do it through the durable ticket `harness.restart`, which "
     "DEFERS while another session has a turn in flight — never kill a teammate's turn for "
@@ -298,9 +298,10 @@ RULES_POLICY = (
     "tests. Escalate a resolve that changes a contract or a behaviour.\n"
     "- SUPERSEDED is not an integration: when the target already does what your hunk does "
     "(as well or better), DROP your hunk and land only the part that is still unique — a "
-    "merged duplicate is a second truth. A new test takes a FREE `vNNNN` (one number = one "
-    "file): if it is taken, use the next free one and rename file, docstring, print and "
-    "references in the SAME commit. A branch that reddens the suite is fixed ON THE BRANCH, "
+    "merged duplicate is a second truth. A new acceptance test takes a CONTENT-hash id — "
+    "create it with `python3 scripts/new_test.py \"<what it locks down>\"` (it mints "
+    "`<12hex>_<slug>.py` in `tests/acceptance/` and refuses an overwrite); never a "
+    "sequential `vNNNN`. A branch that reddens the suite is fixed ON THE BRANCH, "
     "never by weakening a pin; update an expectation only when the new behaviour is "
     "intended, and say why. Syntax-gate before merging: `python3 -m py_compile` on changed "
     "Python, `node --check` on the changed WebUI script.\n"
@@ -9822,7 +9823,7 @@ TASKS_DOC_PROMPT = """You are the TASK-BREAKDOWN phase of the Longrun harness. G
 # Task Dependencies
 - Task 2 depends on Task 1 (<one-line reason>)
 
-Rules: one task per reviewable change, each with a test id placeholder (`vNNN`), no task that merely restates the spec, no implementation code. Mark unknowns ASSUMPTION. No preamble, no code fence around the whole document."""
+Rules: one task per reviewable change, each with a test id placeholder (`<12hex>_<slug>`, minted by `python3 scripts/new_test.py "<goal>"`), no task that merely restates the spec, no implementation code. Mark unknowns ASSUMPTION. No preamble, no code fence around the whole document."""
 
 CHECKLIST_DOC_PROMPT = """You are the ACCEPTANCE phase of the Longrun harness. Given the spec and tasks below, produce ONLY the markdown for `checklist.md`:
 

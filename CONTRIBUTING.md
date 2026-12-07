@@ -34,10 +34,15 @@ bash tests/battery.sh          # FAST gate; reports the current pass count
 1. **Branch.** Short-lived, descriptive: `feature/…`, `fix/…`, `docs/…`, `refactor/…`, cut from
    the working branch (see [Branches and releases](#branches-and-releases)).
 2. **Change one thing.** Keep PRs focused; ~100–300 lines is a good size.
-3. **Test.** Add or update a test under `tests/acceptance/v<NNN>_<topic>.py` (the battery
-   auto-discovers `tests/acceptance/v*.py`). Tests must be deterministic — no wall-clock
-   races, no live model, no fixed data dirs (use `tempfile.mkdtemp()` and point every
-   `LONGRUN_*` var at it).
+3. **Test.** Add or update a test: `python3 scripts/new_test.py "<what it locks down>"`
+   mints `tests/acceptance/<12hex>_<slug>.py` — the id is a content hash claimed
+   atomically (it refuses to overwrite an existing file), so two branches can never
+   collide on a number. The battery discovers `tests/acceptance/*.py` (minus
+   `NON_TESTS`), not a `v*` prefix. Tests must be deterministic — no wall-clock races,
+   no live model, no fixed data dirs (use `tempfile.mkdtemp()` and point every
+   `LONGRUN_*` var at it). Derive paths from the test file
+   (`REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))`);
+   never hardcode an absolute checkout path, so a fresh clone runs anywhere.
 4. **Run the gate.** `bash tests/battery.sh` must be **GREEN** before you open a PR.
 5. **Commit** atomically with a typed message (`feat:`, `fix:`, `refactor:`, `test:`,
    `docs:`, `chore:`) explaining the *why*.
@@ -49,17 +54,20 @@ Everything is stdlib Python — no framework, no network, no model for the gate.
 
 ```bash
 bash tests/battery.sh      # the gate: all acceptance tests, isolated, deterministic
-python3 tests/acceptance/vNNN_<topic>.py   # one test
+python3 tests/acceptance/<12hex>_<slug>.py   # one test
 pytest tests/properties/   # Hypothesis property tests
 ```
 
-- `tests/acceptance/` — the live battery (`v140..`), auto-discovered; **add new tests here**.
+- `tests/acceptance/` — the live battery, auto-discovered by content; **add new tests
+  here with `scripts/new_test.py`** (never a sequential `vNNNN`).
 - `tests/live/` — need a running server; run by hand.
 - `tests/properties/` — Hypothesis over pure logic.
 - `battery.sh` points every `LONGRUN_*` var at a throwaway `mktemp` dir, so a run never
   touches `data/` or the live transcripts.
-- A test is `vNNN_topic.py`: it does `sys.path.insert(0, REPO/src)`, imports `longrun`,
-  defines `check(name, ok, detail="")`, prints `PASS`/`FAIL` and exits non-zero on any `FAIL`.
+- A test is `<12hex>_<slug>.py` (id first, then the topic): it does
+  `sys.path.insert(0, os.path.join(REPO, "src"))` with `REPO` derived from `__file__`,
+  imports `longrun`, defines `check(name, ok, detail="")`, prints `PASS`/`FAIL` and exits
+  non-zero on any `FAIL`.
 
 ## Guardrail (lint + types, in seconds)
 
