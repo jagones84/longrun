@@ -71,7 +71,9 @@ check("Ctrl+wheel also zooms gradually",
 check("the zoom level is remembered across reloads",
       'localStorage.getItem("sf_zoom")' in ui and 'setItem("sf_zoom"' in ui)
 check("the zoom is bounded (no runaway)",
-      "Math.min(1.6, Math.max(0.7" in ui and "Math.round((_zoom + d) * 100) / 100" in ui)
+      # 2026-12-07: the range moved 70–160% -> 50–300% (operator: "zoom cannot go
+      # further than 160% … increase it").
+      "Math.min(3, Math.max(0.5" in ui and "Math.round((_zoom + d) * 100) / 100" in ui)
 
 # --- 2) clickable chat attachments -------------------------------------------
 check("an attachment renders as a clickable chip",

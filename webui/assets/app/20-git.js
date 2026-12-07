@@ -2265,9 +2265,16 @@ function _gitLanes(commits, maxLanes) {
     // at THIS dot (an incoming curve), and the column is freed below — otherwise the
     // line would continue under a commit it already reached (the old renderer did).
     // The NAME is kept: that curve is still the merged branch's line.
+    // 2026-12-07 (operator, live graph: *"second error"*): the hue of that curve is
+    // read from `hues[j]` BEFORE the column is freed, because the freed slot is reused
+    // LOWER in the SAME row by a brand-new branch whose birth overwrites `hues[j]` — so
+    // the converging line was repainted in the NEW branch's colour, right where it met
+    // the trunk (measured live: col 1 was `gl-1` above the merge, `gl-3` at it/below).
+    // `inHues` freezes the PRE-rebirth hue for this row.
     const incoming = [];
+    const inHues = {};
     lanes.forEach((v, j) => {
-      if (v === k && j !== lane) { incoming.push(j); lanes[j] = null; }
+      if (v === k && j !== lane) { incoming.push(j); inHues[j] = hues[j]; lanes[j] = null; }
     });
     const up = [];
     lanes.forEach((v, j) => { if (v && j !== lane) up.push(j); });
@@ -2299,7 +2306,8 @@ function _gitLanes(commits, maxLanes) {
     lanes.forEach((v, j) => { if (v && curves.indexOf(j) < 0) down.push(j); });
     seen = Math.max(seen, lane, ...up, ...down, ...curves, ...incoming);
     rows.push({ c: c, lane: lane, up: up, down: down,
-                curves: curves, incoming: incoming, names: snap, hues: hsnap });
+                curves: curves, incoming: incoming, names: snap, hues: hsnap,
+                inHues: Object.assign({}, inHues) });
   });
   const width = Math.max(1, Math.min(maxLanes, seen + 1));
   return { rows: rows, width: width };
@@ -2434,9 +2442,15 @@ function _gitGraphDayRow(label, row, width) {
   const seen = {};
   const lanes2 = (row.up || []).concat([row.lane], row.incoming || [])
     .filter(j => seen[j] ? false : (seen[j] = 1));
+  // 2026-12-07: a converging lane (`row.incoming`) keeps the hue it had ABOVE this
+  // header (`row.inHues`), the same rule as the commit row — otherwise the header
+  // repainted it in the colour of the branch that reused its freed column.
+  const sat = {};
+  (row.incoming || []).forEach(j => { sat[j] = 1; });
+  const hueOf = j => (sat[j] && row.inHues && row.inHues[j] != null) ? row.inHues[j] : col(j);
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
   lanes2.forEach(j => {
-    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
+    svg += '<line class="gl gl-' + hueOf(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   svg += "</svg>";
   return '<div class="gitgday" aria-hidden="true"><span class="gitgchev"></span>' + svg
@@ -2474,10 +2488,14 @@ function _gitGraphRow(row, width, repo) {
       + " " + x2 + " " + c1 + " " + x2 + " " + h + '"/>';
   });
   // A branch converging INTO this commit (the other side of a merge): its line comes
-  // from the top of the row and ends on the dot.
+  // from the top of the row and ends on the dot. Its hue is the one the lane carried
+  // ABOVE this row (`row.inHues`, frozen before a same-row rebirth) — reading the live
+  // `col(j)` here repainted the converging branch in the colour of the NEW branch that
+  // reused its freed column (the "rami spezzati e multicolore" defect).
   row.incoming.forEach(j => {
     const x1 = cx(j), x2 = cx(row.lane), c1 = mid / 2;
-    svg += '<path class="gl ' + laneCls(j) + '" d="M' + x1 + " 0 C" + x1 + " " + c1
+    const h = (row.inHues && row.inHues[j] != null) ? row.inHues[j] : col(j);
+    svg += '<path class="gl gl-' + h + '" d="M' + x1 + " 0 C" + x1 + " " + c1
       + " " + x2 + " " + c1 + " " + x2 + " " + mid + '"/>';
   });
   svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid

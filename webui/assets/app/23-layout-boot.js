@@ -1101,7 +1101,11 @@ window.addEventListener("resize", () => {
   if (cv && cv.classList.contains("on")) cv.style.top = _tabTop() + "px";
 });
 function zoomBy(d) {
-  _zoom = Math.min(1.6, Math.max(0.7, Math.round((_zoom + d) * 100) / 100));
+  // 2026-12-07 (operator: "zoom cannot go further than 160% in longrun webpage why?
+  // increase it"): the cap was 160%. On a 4K/ultrawide, or when reading a dense graph,
+  // 160% is not enough, so the range is now 50%–300% in the same 5% steps; 100% is
+  // still the reset (Ctrl+0).
+  _zoom = Math.min(3, Math.max(0.5, Math.round((_zoom + d) * 100) / 100));
   applyZoom();
   toast("zoom " + Math.round(_zoom * 100) + "%");
 }
