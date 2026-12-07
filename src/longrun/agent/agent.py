@@ -44,7 +44,7 @@ from longrun.model import rllm as _rllm
 from longrun.util.steering import is_aborted, drain_steer, has_steer
 from longrun.util.fswrite import write_json
 from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
-                     chat_workspace, store_path, tool_event,
+                     _trunc, chat_workspace, store_path, tool_event,
                      append_message, drop_inject, load_plan, load_tasks,
                      persist_inject, persist_tool_card, save_plan, save_session,
                      save_tasks, append_report_audit)
@@ -7035,6 +7035,17 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _nid = _cur_node()
                 if _nid:
                     d["node"] = _nid
+        # 2026-12-07: the LIVE card body is bounded by the SAME truncator the
+        # RELOADED card uses (`stores._trunc` -> `tool_event_max`) — JAG-113's own
+        # promise ("the live tool card must show input + output ... like the
+        # persisted one rebuilt on reload"). Every emitter funnels here, so a card
+        # reads the SAME bytes live and after a reload, marker included. The full
+        # text still reaches the model (the observation) and the history log.
+        if kind == "tool.result":
+            if d.get("output") is not None:
+                d["output"] = _trunc(d["output"])
+            if d.get("stdout") is not None:
+                d["stdout"] = _trunc(d["stdout"])
         return _live_on_event(kind, **d)
 
     def _after():
@@ -7257,12 +7268,18 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # trigger, leave a DURABLE reason in the transcript (a plain
             # observation note) so a later stop cannot hide the overflow.
             if _used() > _limit and getattr(_rllm, "COMPACT_OVERFLOW_NOTE"):
+                # 2026-12-07: a HARNESS NOTICE is NOT a tool observation. Tagging it
+                # "observation" inherited `inject_repeat_decision`'s exemption
+                # (agent.py:726) — the cap exists for a tool PAYLOAD the model must
+                # see, but this note can repeat byte-identically every round while
+                # the overflow persists, so the exemption re-injected it each round.
+                # "context-note" is not exempt: the identical repeat is suppressed.
                 _inject("[harness] context_overflow_after_compaction: this turn "
                         "exceeded the model window even after trimming %d older "
                         "step(s); the recent working set (last %d entries) could "
                         "not be dropped, so the model is answering from a clipped "
                         "context. The full transcript is on disk and the task "
-                        "list is unaffected." % (_dropped, _keep), "observation")
+                        "list is unaffected." % (_dropped, _keep), "context-note")
             return _dropped
         except Exception:  # noqa: BLE001 — trimming must never break a turn
             return 0
@@ -7441,10 +7458,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # oldest context between rounds and SAY SO, so the operator sees why.
             _tr = _trim_midturn()
             if _tr:
+                # 2026-12-07: a HARNESS NOTICE, not a tool observation — "context-note"
+                # so `inject_repeat_decision` bounds a byte-identical repeat (the
+                # "observation" tag was exempt and re-injected it every round).
                 _inject("The harness trimmed %d older step(s) from this turn's context "
                         "to stay inside the model window. Continue from your current "
                         "step; the persistent task list is unaffected." % _tr,
-                        "observation")
+                        "context-note")
             on_event("plan.continuing", session=sess["id"], round=_kg_rounds,
                      open=len(_open), total=len(_nodes), difficulty=_diff_level)
             if _dec.get("reason") == "pivot_sync":
