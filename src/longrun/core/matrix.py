@@ -1158,12 +1158,17 @@ def _extract_module_subtools(tname, mod, p, origin):
             "subtool": subtool,
             "origin": origin,
             "file": p,
+            # 2026-12-07: the schema's OWN `_origin` marker must survive extraction.
+            # The rebuild dropped it, so a tool declaring itself `exclusive` (or
+            # `delegation`) was re-registered with the container's origin — the gate
+            # silently changed class on promotion.
             "schema": {
                 "description": desc,
                 "type": sch.get("type", "object"),
                 "properties": sch.get("properties", {}),
                 "required": sch.get("required", []),
                 "anyOf": sch.get("anyOf", []),
+                "_origin": sch.get("_origin"),
             },
             "approval": str(sch.get("approval") or "auto"),
             "execute": exec_fn,
