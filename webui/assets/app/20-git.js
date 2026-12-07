@@ -587,7 +587,16 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
                     })() };
-const _GIT_ROW_H = 44, _GIT_LANE_W = 18, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
+/* 2026-12-07 (operator, his panel beside GitLens': the graphs *"non tornano per
+   nulla"*): geometry measured on both. GitLens' lane pitch is 22px against ~33px
+   commit rows (ratio 1.5); Longrun's was 18px against 44px rows (ratio 2.44), so its
+   lanes were crowded horizontally while the graph stretched vertically. The pitch
+   now matches GitLens (22px); the ratio drops to 2.0, the closest a TWO-line row
+   reaches. The dot follows: GitLens' is 10px wide at a 22px pitch, so `r=4` plus the
+   2px background stroke gives exactly 10px with 12px of daylight at the new pitch
+   (with `r=5` the dots nearly touched at the old 18px pitch). */
+const _GIT_DOT_R = 4;
 /* One page of history. The server clamps a page to `repogit.MAX_LOG` (60) and
    answers `more`; the panel draws this many rows, then offers the next page. */
 const _GIT_PAGE = 40;
@@ -2328,8 +2337,38 @@ function _gitDayLabel(iso) {
   if (same(d, new Date(n.getTime() - 86400000))) return "Yesterday";
   try { return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); } catch (e) { return String(iso).slice(0, 10); }
 }
+/* 2026-12-07 (operator: his panel beside GitLens', *"differenze concettuali
+   (gravissimo)"*): GitLens gives a BRANCH one colour for its WHOLE life — a lane
+   is identified by the ref it carries, so `Experimental-Refactor` keeps the same
+   hue whether git puts it in column 0 or column 3. Longrun coloured a lane by its
+   COLUMN SLOT (`col(j) = j`), so the SAME branch changed hue the moment git reused
+   another column for it. That is the conceptual difference. The hue now comes from
+   the branch NAME (`_gitHue`, an FNV hash of the ref — stable across renders and
+   sessions); a lane with NO ref (an anonymous merge lane) takes the first slot no
+   NAMED lane of that row uses, so two lanes never share a hue. All three renderers
+   (commit row, day header, WIP card) call THIS, otherwise the colour would jump at
+   a header seam. */
+function _gitLaneHue(row, j) {
+  const names = (row && row.names) || [];
+  const taken = {};
+  names.forEach(n => { if (n) taken[_gitHue(n) % _GIT_COLORS] = 1; });
+  // An ANONYMOUS lane (a merge lane that carries no ref yet) hands out the free
+  // slots in COLUMN ORDER, walking the lanes to its LEFT first. Without that walk
+  // every unnamed lane of the row took slot 0 — the first "free" slot from an
+  // empty set — so two anonymous merge lanes drew in the SAME colour (the row
+  // `gl-1` the lane test expects came out as `gl-0`). The walk makes the pick
+  // distinct per row and stable for a given row.
+  for (let k = 0; k < j; k++) {
+    if (names[k]) continue;
+    for (let s = 0; s < _GIT_COLORS; s++) if (!taken[s]) { taken[s] = 1; break; }
+  }
+  const own = names[j];
+  if (own) return _gitHue(own) % _GIT_COLORS;
+  for (let s = 0; s < _GIT_COLORS; s++) if (!taken[s]) return s;
+  return Math.min(j, _GIT_COLORS - 1);
+}
 function _gitGraphDayRow(label, row, width) {
-  const h = 22, col = j => Math.min(j, _GIT_COLORS - 1);
+  const h = 22, col = j => _gitLaneHue(row, j);
   const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
   // 2026-12-07 (operator: *"c'è una linea rosa senza senso"*): the header sits ABOVE
@@ -2351,15 +2390,12 @@ function _gitGraphDayRow(label, row, width) {
 }
 function _gitGraphRow(row, width, repo) {
   const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
-  const col = j => Math.min(j, _GIT_COLORS - 1);
-  // 2026-12-04 (operator, live graph: "sono colori troppo simili! se non uguali
-  // proprio"): a lane is coloured by its COLUMN — the Git Graph / Trae reading. The
-  // six slots are handed out in column order (`col(j)` = j), so two lanes on screen
-  // can never share a hue. The previous rule coloured a lane by its BRANCH NAME: it
-  // painted the whole main history one colour (most commits live on ONE branch) and
-  // anonymous merge lanes fell back to a slot that repeated it — exactly the wall of
-  // identical amber the operator saw. Max lanes == palette size, so the columns are
-  // always distinct.
+  const col = j => _gitLaneHue(row, j);
+  // 2026-12-07 (operator, live graph: "sono colori troppo simili! se non uguali
+  // proprio", then *"differenze concettuali (gravissimo)"*): a lane keeps ONE hue
+  // for its whole length and takes it from the BRANCH it carries (`_gitLaneHue`),
+  // never from the column index. With `col(j) = j` the same branch changed colour
+  // when git reused a column, and two branches could share a hue.
   const laneCls = j => "gl-" + col(j);
   // TRAE anatomy (2026-12-02, operator: "the branch colours are not uniform, on the
   // branch they do not start from a dot of the same colour"): the DOT always takes
@@ -2391,7 +2427,7 @@ function _gitGraphRow(row, width, repo) {
       + " " + x2 + " " + c1 + " " + x2 + " " + mid + '"/>';
   });
   svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
-    + '" r="5"/></svg>';
+    + '" r="' + _GIT_DOT_R + '"/></svg>';
   const c = row.c;
   // 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens
   // draws a MERGE as a hollow RING and indents its message, a plain commit as a
@@ -2525,7 +2561,7 @@ function _gitCommitFilesHtml(repo) {
 function _gitGraphWcRow(wc, tip, width) {
   const h = _GIT_ROW_H, mid = h / 2, OFF = 12;
   const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
-  const col = j => Math.min(j, _GIT_COLORS - 1);
+  const col = j => _gitLaneHue(tip, j);
   const laneX = cx(tip.lane), nodeX = laneX + OFF;
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8, nodeX + 8);
   const seen = {};
@@ -2549,7 +2585,7 @@ function _gitGraphWcRow(wc, tip, width) {
   svg += '<line class="gl gl-' + col(tip.lane) + '" x1="' + laneX + '" y1="' + mid
     + '" x2="' + nodeX + '" y2="' + mid + '"/>';
   svg += '<circle class="gl gwc gl-' + col(tip.lane) + '" cx="' + nodeX
-    + '" cy="' + mid + '" r="5"/></svg>';
+    + '" cy="' + mid + '" r="' + _GIT_DOT_R + '"/></svg>';
   const label = wc.branch || "detached";
   const n = wc.files || 0;
   const clean = !n;
@@ -2582,12 +2618,28 @@ function _gitGraphHtml(g) {
   // NOT in this window (a selected worktree shows only its own HEAD history) still
   // gets its WIP card — at the TOP — so no dirty tree is ever invisible (operator:
   // *"alcuni WIP non si vedono proprio"*).
+  // 2026-12-07 (operator: his panel beside GitLens', *"differenze concettuali
+  // (gravissimo)"*): the WIP list answers for the whole REPOSITORY, but a graph
+  // belongs to ONE row. Without a fence every graph drew the WIP card of every
+  // worktree: measured 8 cards inside each of the 9 graphs (72 cards), and `Matrix`
+  // showed 8 WIP rows over its 10 commits — a graph mostly made of somebody else's
+  // working tree. GitLens anchors a WIP node to the lane it belongs to, so a card
+  // is kept only when it IS this row: the main checkout owns `main`, a linked
+  // worktree owns the path the server listed. A payload that does not tag its rows
+  // keeps every card, so the fence degrades to the old behaviour, never hides work.
   const allWc = (((g.log || GIT_STATE.log) || {}).worktree_wip
     || ((g.log || GIT_STATE.log) || {}).workchanges) || [];
+  const rowInfo = (GIT_STATE.repos || []).find(r => r.path === repo);
+  const isMainGraph = !(rowInfo && rowInfo.worktree);
+  const ownWc = allWc.filter(wc => {
+    const p = String(wc.path || "");
+    if (!p) return true;
+    return isMainGraph ? !!wc.main : p === repo;
+  });
   const presentHeads = {};
   commits.forEach(c => { presentHeads[String(c.short || c.sha || "").slice(0, 7)] = 1; });
   const wcByHead = {}, wcLeft = [];
-  allWc.forEach(wc => {
+  ownWc.forEach(wc => {
     const k = String(wc.head || "").slice(0, 7);
     if (!k) return;
     if (presentHeads[k]) (wcByHead[k] = wcByHead[k] || []).push(wc);

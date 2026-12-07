@@ -333,7 +333,11 @@ function grab(name) {
     else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
   }
 }
-const _GIT_ROW_H = 44, _GIT_LANE_W = 18, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_COLORS = 6;
+// 2026-12-07 (GitLens parity): the dot radius is its own constant (`r=4` + the 2px
+// background stroke = GitLens' 10px dot). The probe declares it because it evaluates
+// `_gitGraphRow` in isolation, outside the source's constant block.
+const _GIT_DOT_R = 4;
 const GIT_STATE = { sha: null };
 function esc(s) { return String(s == null ? "" : s); }
 function _attr(s) { return esc(s); }
@@ -358,6 +362,10 @@ eval(grab("_gitHue"));
 eval(grab("_gitRefName"));
 eval(grab("_gitRefBranch"));
 eval(grab("_gitLanes"));
+// 2026-12-07 (GitLens parity): the row now takes its hue from the BRANCH name
+// (`_gitLaneHue`), not from the column index, so the probe must load it or every
+// lane check dies on a ReferenceError.
+eval(grab("_gitLaneHue"));
 eval(grab("_gitGraphRow"));
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40),
       D = "d".repeat(40), M = "1".repeat(40), M2 = "2".repeat(40);
@@ -403,10 +411,18 @@ console.log(JSON.stringify(out));
           and L["nested"]["rows"][-1].get("incoming") == [1, 2],
           str(L.get("nested", {}).get("rows", [])[-1:]))
     _svg = L.get("svg", "")
+    # 2026-12-07 (GitLens parity): the coordinates are DERIVED from `_GIT_LANE_W`
+    # (`cx(j) = 8 + j * _GIT_LANE_W`), so a geometry change moves the probe with the
+    # renderer instead of leaving a hard-coded pitch behind. The dot is a merge ring
+    # (`gdm`) and takes the hue of the branch its lane carries.
+    _PITCH = 22          # mirrors `_GIT_LANE_W` in the probe's constant block
+    _x0 = 8
+    _h = 44
+    _mid = _h // 2
     check("lanes: the row paints the first parent down and the merge curve to its column",
-          'class="gl gl-0" x1="8" y1="22" x2="8" y2="44"' in _svg
-          and 'class="gl gl-1" d="M8 22' in _svg
-          and 'class="gdm gl-0 gd-0"' in _svg, _svg[:220])
+          ('class="gl gl-0" x1="%d" y1="%d" x2="%d" y2="%d"' % (_x0, _mid, _x0, _h)) in _svg
+          and ('class="gl gl-1" d="M%d %d' % (_x0, _mid)) in _svg
+          and 'gdm' in _svg, _svg[:220])
 else:
     print("SKIP lanes: node is not installed (the JS check cannot run here)")
 

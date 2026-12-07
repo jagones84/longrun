@@ -320,8 +320,13 @@ function grab(name) {
     else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
   }
 }
-const _GIT_ROW_H = 44, _GIT_LANE_W = 18, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_COLORS = 6;
+// 2026-12-07 (GitLens parity): the dot radius is its own constant and the lane hue
+// comes from `_gitLaneHue`, so the probe must load both or `_gitGraphWcRow` throws.
+const _GIT_DOT_R = 4;
 const esc = s => String(s), _attr = s => String(s);
+eval(grab("_gitHue"));
+eval(grab("_gitLaneHue"));
 eval(grab("_gitGraphWcRow"));
 // EVERY lane kind a real tip can carry: `up` and the converging `incoming` exist at
 // the TOP of the tip row (full height, continuous across the boundary); `down` and
@@ -361,11 +366,15 @@ console.log(JSON.stringify({
           and H.count('y1="22"') == 1, str(J)[:160])   # the sole y=mid line is the connector
     # 2026-12-07 (operator: *"la rosa deve stare a destra non lungo la linea rosa"*):
     # the node is OFFSET to the right of its own lane (with a connector), never centred
-    # on the line. width=4, lane=2 → lane line x=44, node x=44+12=56.
+    # on the line. The coordinates are DERIVED from the pitch the probe declared
+    # (`cx(j) = 8 + j * _GIT_LANE_W`, node = lane + OFF) so a geometry change moves the
+    # check with the renderer: width=4, lane=2 → lane x=8+2*22=52, node x=52+12=64.
+    _LX = 8 + 2 * 22          # lane 2 at the probe's pitch (`_GIT_LANE_W`)
+    _NX = _LX + 12            # OFF, the horizontal connector `_gitGraphWcRow` draws
     check("js: the WIP node sits to the RIGHT of its lane line (a destra, not on it)",
-          'x1="44" y1="0" x2="44" y2="44"' in H          # the branch lane, clean & full height
-          and 'x1="44" y1="22" x2="56" y2="22"' in H     # short connector to the node
-          and '<circle class="gl gwc gl-2" cx="56"' in H, (p.stderr or H)[:200])
+          ('x1="%d" y1="0" x2="%d" y2="44"' % (_LX, _LX)) in H   # the branch lane, clean & full height
+          and ('x1="%d" y1="22" x2="%d" y2="22"' % (_LX, _NX)) in H  # short connector to the node
+          and ('<circle class="gl gwc gl-2" cx="%d"' % _NX) in H, (p.stderr or H)[:200])
 else:
     print("SKIP js: node is not installed (the row check cannot run here)")
 
