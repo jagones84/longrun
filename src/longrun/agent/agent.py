@@ -5017,6 +5017,18 @@ _TODO_ACTION_ALIASES = {
     "write_todos": "todo.write",
     "update_todos": "todo.update",
     "replan_todos": "todo.replan",
+    # 2026-12-07 (measured in session sess-x): the HARNESS actions are printed in the
+    # prompt as `todo.write`/`todo.update`/`todo.replan`, and a model that has been
+    # reading the provider's WIRE tool list (`ns__action` — the only spelling the
+    # native API accepts) echoes that spelling back in its textual JSON, as
+    # `"todo__write"`. `_decode_wire_tool` rescues that for REGISTRY tools, but a
+    # harness action is not in the registry, so every such call bounced as "That was
+    # not a valid action" and burned a whole model round-trip: measured 2026-12-07 in
+    # session sess-x, `todo__write` x3 in a row, each answered by the SAME retry text.
+    # Same alias table, no second mechanism.
+    "todo__write": "todo.write",
+    "todo__update": "todo.update",
+    "todo__replan": "todo.replan",
 }
 
 HARNESS_ACTION_NAMES = ("todo.write", "todo.update", "todo.replan", "subagent",
