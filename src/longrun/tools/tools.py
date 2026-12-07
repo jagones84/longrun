@@ -1373,15 +1373,19 @@ def _git_structured(verb, args, run_id):
     if verb == "branch_switch":
         return repogit.switch(root, args.get("name"), create=_b("create"))
     if verb == "worktree_add":
+        # `session=run_id`: the creating session is recorded in the owner registry, so
+        # `git.worktrees` can name the owner of a tree whose PATH carries no session
+        # (`~/.config/superpowers/worktrees/<project>/<branch>`) instead of `null`.
         return repogit.worktree_add(root, args.get("name"), path=args.get("path"),
-                                    create=_tri("create"), base=args.get("base"))
+                                    create=_tri("create"), base=args.get("base"),
+                                    session=run_id)
     if verb == "worktree_remove":
         return repogit.worktree_remove(root, args.get("path"), force=_b("force"))
     if verb == "worktree_prune":
         return repogit.worktree_prune(root)
     if verb == "fork":
         return repogit.fork(root, base=args.get("base"), branch=args.get("name"),
-                            path=args.get("path"))
+                            path=args.get("path"), session=run_id)
     if verb == "worktree_lock":
         return repogit.worktree_lock(root, args.get("path"), reason=args.get("reason"))
     if verb == "worktree_unlock":

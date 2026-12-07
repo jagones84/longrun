@@ -13,7 +13,9 @@ agent can call — not only a CLI. Pinned here:
   * the agent TOOL `git.worktrees` delegates to the report (owner+alive+drift),
     and the CLI `forge.py worktrees` shares the SAME source (no second truth);
   * the rule text names the tool and the decision (`alive` → hands off / adopt /
-    unknown), and the battery-vs-restart distinction is written down.
+    unknown), and the battery-vs-restart distinction is written down. The operator
+    rule file is gitignored, so those two text checks are skipped where it is absent
+    (a linked worktree) instead of crashing the battery there.
 
 Deterministic, no server, no network.
 Run: python3 tests/acceptance/v1701_git_worktrees_ownership_table.py
@@ -114,13 +116,22 @@ check("report: `target` defaults to the main worktree's branch",
       rep.get("target") == "main")
 
 # --- 3. the rule text names the tool and the decision -------------------------
-RULE = read(".trae/rules/git-workflows.md")
+# 2026-12-07: `.trae/rules/` is GITIGNORED (a dev-checkout-only operator file), so a
+# LINKED worktree never carries it and this test used to CRASH the battery inside every
+# `evolve` worktree with FileNotFoundError. The two text checks run only where the file
+# exists; the tracked sources below are asserted unconditionally.
+RULE_PATH = os.path.join(REPO, ".trae/rules/git-workflows.md")
+RULE = read(".trae/rules/git-workflows.md") if os.path.exists(RULE_PATH) else ""
 AGENT = read("src/longrun/agent/agent.py")
-check("rules: the ownership rule names the TOOL `git.worktrees` and the CLI",
-      "`git.worktrees`" in RULE and "forge.py worktrees" in RULE
-      and "hands off" in RULE.lower())
-check("rules: the alive=false -> ADOPT path and the alive=null escalation are written",
-      "ADOPT" in RULE and "alive: null" in RULE)
+if RULE:
+    check("rules: the ownership rule names the TOOL `git.worktrees` and the CLI",
+          "`git.worktrees`" in RULE and "forge.py worktrees" in RULE
+          and "hands off" in RULE.lower())
+    check("rules: the alive=false -> ADOPT path and the alive=null escalation are written",
+          "ADOPT" in RULE and "alive: null" in RULE)
+else:
+    print("NOTE .trae/rules/git-workflows.md is absent (gitignored, never in a worktree) — "
+          "the two rule-text checks are skipped here and run in the main checkout")
 check("rules: the battery-needs-no-restart / restart-the-live-service rule exists",
       "battery needs NO restart" in AGENT or "battery does NOT need a restart" in RULE)
 check("agent prompt: the tool and the decide-don't-wait rule are aligned",

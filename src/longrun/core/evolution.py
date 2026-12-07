@@ -211,6 +211,10 @@ def resolve_target(self_flag=True, sess=None, repo=""):
                 "base_branch": cfg.get("base_branch"),
                 "merge_branch": cfg.get("merge_branch"),
                 "remote": cfg.get("remote") or "",
+                # WHO asked for the experiment: `create` records it in the worktree
+                # owner registry, so `git.worktrees` can answer `alive`/`orphan` for
+                # a tree whose PATH carries the project and not the session.
+                "session": str(sess or ""),
                 "enabled": _enabled_self()}
     root = _git_toplevel(repo) or _git_toplevel(_workspace_dir(sess))
     if not root:
@@ -221,6 +225,7 @@ def resolve_target(self_flag=True, sess=None, repo=""):
     return {"self": False, "repo": root,
             "worktrees_root": os.path.join(paths.DATA_DIR, "evo-worktrees", _slug(root)),
             "base_branch": branch, "merge_branch": branch, "remote": "",
+            "session": str(sess or ""),
             "enabled": True}
 
 
@@ -769,6 +774,11 @@ def create(name, base=None):
     if not w["ok"]:
         _git(["tag", "-d", base_tag])
         return {"ok": False, "error": w["err"] or "git worktree add failed"}
+    # The experiment belongs to the session that created it: a fact git cannot keep,
+    # because the worktree path names the project only. Recorded in DATA_DIR (never
+    # inside the tree — a file there would read as `dirty`).
+    from longrun.core import repogit as _repogit
+    _repogit.owner_register(path, (_active() or {}).get("session"))
     return {"ok": True, "name": n, "branch": branch, "path": path,
             "base_tag": base_tag, "base": base_sha[:12],
             "stdout": ("experiment %r at %s (branch %s, base %s tagged %s) — edit the "
@@ -980,6 +990,8 @@ def abandon(name):
     wt = _worktree_map()
     if wt.get(branch):
         _git(["worktree", "remove", "--force", wt[branch]])
+        from longrun.core import repogit as _repogit
+        _repogit.owner_forget(wt[branch])    # the tree is gone: drop its owner row
     db = _git(["branch", "-D", branch])
     if not db["ok"]:
         return {"ok": False, "error": db["err"] or "could not delete the branch"}

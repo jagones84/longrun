@@ -15,6 +15,7 @@ absent: the panel stages, commits and publishes, it never rebases.
 Paths coming from the browser are untrusted: `_safe_paths` is the one gate every
 write passes (relative, inside the repository, never inside `.git`).
 """
+import contextlib
 import json
 import os
 import re
@@ -212,13 +213,149 @@ def worktree_paths(repo):
     return {os.path.realpath(w["path"]) for w in worktrees(repo) if w.get("path")}
 
 
-def _owner_of(path):
-    """Who owns a worktree, read from its PATH — the only thing that names it.
+#: The OWNER REGISTRY: `realpath -> session id`, written when a worktree is created.
+#: It lives in DATA_DIR and never inside the worktree: a file in the tree would show
+#: up as `dirty` and turn a fresh experiment into a false orphan. The creating SESSION
+#: is the one fact a PATH cannot carry — `~/.config/superpowers/worktrees/<project>/
+#: <branch>` names the project, never who opened it — so without this record an
+#: `agent` worktree could only answer "someone outside the session ledger" and its
+#: `alive`/`orphan` stayed `null`, undecidable (operator, 2026-12-07).
+OWNERS_FILE = "worktree_owners.json"
+
+
+def _owners_file():
+    """The registry path inside the CURRENT data dir (resolved per call: tests swap it)."""
+    from longrun.util.paths import DATA_DIR
+    return os.path.join(DATA_DIR, OWNERS_FILE)
+
+
+@contextlib.contextmanager
+def _owners_lock():
+    """Serialize the read-modify-write across processes; a no-op where flock is absent.
+
+    Two sessions creating a worktree at the same moment must not lose one another's
+    row, and a filesystem without `fcntl` (or an unwritable lock file) must degrade to
+    an unlocked write instead of failing the creation.
+    """
+    fh = None
+    try:
+        p = _owners_file() + ".lock"
+        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+        fh = open(p, "a+")
+    except OSError:
+        fh = None
+    try:
+        if fh is not None:
+            try:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            except Exception:  # noqa: BLE001 — no flock is still a correct write
+                pass
+        yield
+    finally:
+        if fh is not None:
+            try:
+                fh.close()      # closing the handle releases the lock
+            except OSError:
+                pass
+
+
+def _owners_read():
+    """The registry as `{realpath: session}`, tolerating a MISSING or CORRUPT file.
+
+    A truncated or hand-edited file must never break the ownership table: the answer
+    falls back to the path regex, which is worse but never wrong about `main`/`agent`.
+    """
+    try:
+        with open(_owners_file(), encoding="utf-8") as f:
+            raw = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for k, v in raw.items():
+        sid = str(v or "").strip()
+        if isinstance(k, str) and k and sid:
+            out[os.path.realpath(k)] = sid
+    return out
+
+
+def _owners_write(data):
+    """Atomic replace (tmp + rename): a reader never sees a half-written registry."""
+    p = _owners_file()
+    tmp = "%s.%d.tmp" % (p, os.getpid())
+    try:
+        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1, sort_keys=True)
+        os.replace(tmp, p)
+        return True
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def owners_load():
+    """The `realpath -> session` registry, read ONCE per ownership report."""
+    return _owners_read()
+
+
+def owner_register(path, session):
+    """Record `path -> session` for a worktree just created. Never fatal, never raises.
+
+    `False` means "not recorded" (no session given, or DATA_DIR unwritable) — the
+    table then falls back to the path, exactly as before this registry existed.
+    """
+    text = str(path or "").strip()
+    if not text:
+        return False           # an EMPTY path is not the current directory: never register it
+    real = os.path.realpath(os.path.expanduser(text))
+    sid = str(session or "").strip()
+    if not sid:
+        return False
+    with _owners_lock():
+        data = _owners_read()
+        data[real] = sid
+        # Prune rows whose folder is gone: a registry that only grows keeps claiming
+        # owners for worktrees the operator removed by hand.
+        data = {k: v for k, v in data.items() if os.path.isdir(k)}
+        return _owners_write(data)
+
+
+def owner_forget(path):
+    """Drop `path` from the registry (a worktree that no longer exists)."""
+    text = str(path or "").strip()
+    if not text:
+        return False           # an EMPTY path is not the current directory
+    real = os.path.realpath(os.path.expanduser(text))
+    with _owners_lock():
+        data = _owners_read()
+        if real not in data:
+            return False
+        data.pop(real, None)
+        return _owners_write(data)
+
+
+def _owner_of(path, owners=None):
+    """Who owns a worktree: the REGISTRY first, then its PATH.
 
     Harness experiments live in `.longrun/data/evo-worktrees/<session-id>/<branch>`,
     agent ones in `~/.config/superpowers/worktrees/<project>/<branch>`; anything else
     is the operator's own checkout. Session ids are 12 hex chars (see stores.py).
+
+    The registry (`owners_load`) is the ONE source that names the session of an
+    `agent` worktree: its path carries the project, not the opener. The regex stays
+    as the fallback, so a tree created before the registry existed — or by a tool
+    outside the harness — is still attributed instead of reading as unknown.
     """
+    real = os.path.realpath(str(path or ""))
+    sid = str((owners or {}).get(real) or "").strip()
+    if sid:
+        return {"kind": "session", "session": sid}
     m = re.search(r"evo-worktrees/([0-9a-fA-F]+)/", str(path or ""))
     if m:
         return {"kind": "session", "session": m.group(1)}
@@ -257,12 +394,13 @@ def worktrees_report(repo, target=None, alive_sids=None):
             alive_sids = set()
     alive_sids = {str(s) for s in (alive_sids or set())}
     now = time.time()
+    owners = owners_load()          # one read per report, never one per row
     rows = []
     for w in ws:
         path = w.get("path") or ""
         if not path:
             continue
-        own = _owner_of(path)
+        own = _owner_of(path, owners)
         row = {"path": path, "branch": w.get("branch") or "", "head": str(w.get("head") or "")[:7],
                "main": bool(w.get("main")), "owner": own["kind"], "session": own["session"],
                "alive": None, "orphan": None, "dirty": 0, "ahead": 0, "behind": 0, "age_min": None}
@@ -1330,7 +1468,7 @@ def _slug(text):
     return s or "worktree"
 
 
-def worktree_add(repo, branch, path=None, create=None, base=None):
+def worktree_add(repo, branch, path=None, create=None, base=None, session=""):
     """Create a LINKED worktree — TRAE's Repositories → Worktrees → Create Worktree.
 
     `branch` is the branch the new tree checks out. `create` is tri-state: `True`
@@ -1387,6 +1525,9 @@ def worktree_add(repo, branch, path=None, create=None, base=None):
                     "error": "branch %s is checked out in the worktree %s — the panel "
                              "selects that worktree instead" % (n, m.group(1).strip())}
         return {"ok": False, "error": r["err"] or "git worktree add failed"}
+    # WHO opened this tree is data a path cannot carry: record it now, so the
+    # ownership table answers owner + alive + orphan for an `agent` worktree too.
+    owner_register(real, session)
     return {"ok": True, "worktree": real, "branch": n, "created": made, "root": real}
 
 
@@ -1432,6 +1573,7 @@ def worktree_remove(repo, path, force=False):
             return {"ok": False, "locked": True,
                     "error": "the worktree %s is LOCKED — unlock it before removing" % real}
         return {"ok": False, "error": err or "git worktree remove failed"}
+    owner_forget(real)              # the tree is gone: stop claiming an owner for it
     return _result(repo, {"ok": True, "worktree": real, "forced": bool(force)})
 
 
@@ -1480,7 +1622,7 @@ def worktree_prune(repo):
                           "out": text})
 
 
-def fork(repo, base=None, branch=None, path=None):
+def fork(repo, base=None, branch=None, path=None, session=""):
     """FORK: a NEW branch off `base`, checked out in a NEW linked worktree.
 
     GitLens has no single "fork" verb; the operator asked for one (*"fare fork"*):
@@ -1493,7 +1635,8 @@ def fork(repo, base=None, branch=None, path=None):
     if not branch:
         stem = _slug(ref if ref != "HEAD" else (_head(repo)[0] or "head"))
         branch = "fork/" + stem
-    return worktree_add(repo, branch, path=path, create=True, base=ref)
+    return worktree_add(repo, branch, path=path, create=True, base=ref,
+                        session=session)
 
 
 def repos(workspace, max_depth=_REPO_SCAN_MAX_DEPTH, limit=_REPO_LIMIT):
