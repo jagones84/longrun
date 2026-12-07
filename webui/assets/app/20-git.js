@@ -567,7 +567,7 @@ function closeDiff() {
    surface. Data comes from `/api/git/*`; the diff reuses the window the edit
    journal already renders (same `{t,l,r}` rows, one renderer). */
 const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log: null,
-                    sha: null, shaRepo: null, files: null, tags: null, bySha: {},
+                    sha: null, shaRepo: null, files: null, tags: null, bySha: {}, graphStamp: "",
                     cmp: "", compare: null,
                     msel: [], mAnchor: "", review: null, rfHidden: {},
                     revBusy: false, revInstr: "",
@@ -597,9 +597,15 @@ const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
    2px background stroke gives exactly 10px with 12px of daylight at the new pitch
    (with `r=5` the dots nearly touched at the old 18px pitch). */
 const _GIT_DOT_R = 4;
+// Branch-coloured curves overlap the node's background outline by half a CSS px.
+// Without this join, an opaque blue commit dot painted over the pink curve leaves
+// a dark-looking gap exactly where the branch is supposed to meet the commit.
+const _GIT_DOT_JOIN = _GIT_DOT_R + 0.5;
 /* One page of history. The server clamps a page to `repogit.MAX_LOG` (60) and
    answers `more`; the panel draws this many rows, then offers the next page. */
 const _GIT_PAGE = 40;
+const _GIT_GRAPH_REFRESH_MS = 30000;
+let _gitGraphRefreshTimer = null, _gitGraphRefreshBusy = false, _gitGraphRefreshEpoch = 0;
 
 function _gitSession() { return sessionId || ""; }
 function _gitMsgKey(repo) {
@@ -1588,6 +1594,7 @@ function _gitBody(extra, repo) {
   return Object.assign({ session: _gitSession(), repo: repo || _gitRepo() }, extra || {});
 }
 async function loadGit() {
+  _gitGraphRefreshEpoch += 1;
   const sid = encodeURIComponent(_gitSession());
   const r = await api("GET", "/api/git/repos?session=" + sid);
   GIT_STATE.repos = (r && r.repos) || [];
@@ -1634,6 +1641,7 @@ async function loadGit() {
   GIT_STATE.groups.forEach(g => ((g.log || {}).commits || []).forEach(c => {
     if (c && c.sha) GIT_STATE.bySha[c.sha] = c;
   }));
+  GIT_STATE.graphStamp = _gitGraphSignature();
   _gitRender();
   let n = 0, ahead = 0, behind = 0;
   GIT_STATE.groups.forEach(g => {
@@ -1651,7 +1659,153 @@ async function loadGit() {
   const stat = $("gitStat");
   if (stat) stat.textContent = primary.is_repo
     ? "updated " + new Date(GIT_STATE.at).toLocaleTimeString() : (primary.error || "");
+  _gitGraphAutoStart();
   return GIT_STATE.status;
+}
+
+function _gitGraphSignature() {
+  return JSON.stringify((GIT_STATE.groups || []).map(g => ({
+    path: g.path,
+    branch: (g.st || {}).branch || "",
+    log: g.log || null,
+    tags: g.tags || null,
+  })));
+}
+
+function _gitGraphBody(graphGroups, multi) {
+  if (!graphGroups.length) return '<div class="remaining">no repository selected</div>';
+  return multi
+    ? graphGroups.map(g => _gitDisclosure("graph|" + g.path, g.name,
+        ((g.log || {}).commits || []).length, _gitGraphHtml(g))).join("")
+    : _gitGraphHtml(graphGroups[0]);
+}
+
+function _gitGraphAutoStart() {
+  if (_gitGraphRefreshTimer) return;
+  _gitGraphRefreshTimer = setInterval(_gitGraphAutoTick, _GIT_GRAPH_REFRESH_MS);
+}
+
+function _gitMergePagedLog(oldLog, freshLog) {
+  const old = (oldLog && oldLog.commits) || [];
+  const fresh = (freshLog && freshLog.commits) || [];
+  if (old.length <= _GIT_PAGE || !fresh.length) return freshLog;
+  const oldAt = new Map(old.map((c, i) => [c.sha, i]));
+  let boundaryFresh = -1, boundaryOld = -1;
+  fresh.forEach((c, i) => {
+    if (oldAt.has(c.sha)) {
+      boundaryFresh = i;
+      boundaryOld = oldAt.get(c.sha);
+    }
+  });
+  if (boundaryFresh < 0) return freshLog;
+  const commits = fresh.slice(0, boundaryFresh + 1).concat(old.slice(boundaryOld + 1));
+  return Object.assign({}, freshLog, {
+    commits,
+    more: !!(oldLog && oldLog.more),
+  });
+}
+
+async function _gitGraphAutoTick() {
+  if (_gitGraphRefreshBusy || document.visibilityState !== "visible" || !_gitOpen()) return;
+  const p = $("gitPanel");
+  const graphSection = p && p.querySelector('.gsec[data-git-sec="graph"]');
+  if (!graphSection || !graphSection.open) return;
+  if ((GIT_STATE.groups || []).length > 1
+      && !graphSection.querySelector('details[data-git-sec^="graph|"][open]')) return;
+  if (p.contains(document.activeElement)) return;
+  const sid = encodeURIComponent(_gitSession());
+  const groups = (GIT_STATE.groups || []).filter(g => (g.st || {}).is_repo);
+  const paths = groups.map(g => g.path);
+  if (!paths.length) return;
+  const epoch = _gitGraphRefreshEpoch;
+  _gitGraphRefreshBusy = true;
+  try {
+    const fresh = await Promise.all(groups.map(async g => {
+      const q = _gitQFor(sid, g.path);
+      const [st, log, tags] = await Promise.all([
+        api("GET", "/api/git/status?" + q),
+        api("GET", "/api/git/log?" + q + "&limit=" + _GIT_PAGE),
+        api("GET", "/api/git/tags?" + q),
+      ]);
+      if (!st || st.error || !st.is_repo || !log || !Array.isArray(log.commits)) {
+        throw new Error("git graph refresh returned incomplete data");
+      }
+      return { path: g.path, st: st || {}, log: log || { commits: [], more: false },
+               tags: tags || { tags: [] } };
+    }));
+    if (epoch !== _gitGraphRefreshEpoch
+        || sid !== encodeURIComponent(_gitSession())
+        || paths.join("\0") !== (GIT_STATE.groups || []).filter(g => (g.st || {}).is_repo)
+          .map(g => g.path).join("\0")
+        || ! _gitOpen()) return;
+    fresh.forEach(next => {
+      const g = (GIT_STATE.groups || []).find(x => x.path === next.path);
+      if (!g) return;
+      next.log = _gitMergePagedLog(g.log, next.log);
+      g.st = next.st;
+      g.log = next.log;
+      g.tags = next.tags;
+    });
+    GIT_STATE.status = (GIT_STATE.groups[0] || {}).st || {};
+    GIT_STATE.log = (GIT_STATE.groups[0] || {}).log || null;
+    GIT_STATE.tags = (GIT_STATE.groups[0] || {}).tags || null;
+    GIT_STATE.bySha = {};
+    GIT_STATE.groups.forEach(g => ((g.log || {}).commits || []).forEach(c => {
+      if (c && c.sha) GIT_STATE.bySha[c.sha] = c;
+    }));
+    GIT_STATE.at = Date.now();
+    const stat = $("gitStat");
+    if (stat) {
+      stat.textContent = "updated " + new Date(GIT_STATE.at).toLocaleTimeString();
+      stat.removeAttribute("title");
+    }
+    _gitUpdateGraphBody();
+  } catch (e) {
+    // Keep the last known graph, but name a failed refresh instead of implying it is live.
+    const stat = $("gitStat");
+    if (stat) {
+      stat.textContent = "graph stale";
+      stat.title = "Could not refresh Git graph; showing last successful data. " + String(e || "");
+    }
+  } finally {
+    _gitGraphRefreshBusy = false;
+  }
+}
+
+function _gitUpdateGraphBody() {
+  const p = $("gitPanel");
+  const body = p && p.querySelector('.gsec[data-git-sec="graph"] .gsec-b');
+  if (!body) return;
+  const stamp = _gitGraphSignature();
+  if (stamp === GIT_STATE.graphStamp) return;
+  GIT_STATE.graphStamp = stamp;
+  const graphGroups = (GIT_STATE.groups || []).filter(g => (g.st || {}).is_repo);
+  const multi = (GIT_STATE.groups || []).length > 1;
+  const rows = [...body.querySelectorAll(".gitgrow[data-sha]")];
+  const bodyRect = body.getBoundingClientRect();
+  const anchor = rows.find(r => {
+    const rect = r.getBoundingClientRect();
+    return rect.bottom > bodyRect.top && rect.top < bodyRect.bottom;
+  });
+  const anchorSha = anchor && anchor.dataset.sha;
+  const anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
+  let scrollHost = null;
+  for (let e = body.parentElement; e && e !== document.body; e = e.parentElement) {
+    const overflow = getComputedStyle(e).overflowY;
+    if (e.scrollHeight > e.clientHeight + 1 && /(auto|scroll)/.test(overflow)) {
+      scrollHost = e;
+      break;
+    }
+  }
+  body.innerHTML = _gitGraphBody(graphGroups, multi);
+  if (anchorSha && scrollHost) {
+    const next = body.querySelector('.gitgrow[data-sha="' + anchorSha + '"]');
+    if (next) scrollHost.scrollTop += next.getBoundingClientRect().top - anchorTop;
+  }
+  if (!multi) {
+    const count = body.parentElement.querySelector(".gsec-h .gsec-n");
+    if (count) count.textContent = String(((graphGroups[0] || {}).log || {}).commits?.length || 0);
+  }
 }
 
 /* The next page of a repository's history. `skip` is the number already drawn, so
@@ -2104,12 +2258,7 @@ function _gitRender() {
   }
   // ONE graph per TICKED repository, each its own collapsible block (Trae's
   // multi-repo view). A single checkout keeps the plain list — no needless level.
-  const graphBody = !graphGroups.length
-    ? '<div class="remaining">no repository selected</div>'
-    : multi
-      ? graphGroups.map(g => _gitDisclosure("graph|" + g.path, g.name,
-          ((g.log || {}).commits || []).length, _gitGraphHtml(g))).join("")
-      : _gitGraphHtml(graphGroups[0]);
+  const graphBody = _gitGraphBody(graphGroups, multi);
   html += _gitSecHtml("graph", "Graph", multi ? "" : (graphGroups.length ? nCommits : ""), graphBody);
   p.innerHTML = html;
   // The AI review's instructions box lives across re-renders: restore its text and keep
@@ -2479,27 +2628,29 @@ function _gitGraphRow(row, width, repo) {
   row.down.forEach(j => {
     svg += '<line class="gl ' + laneCls(j) + '" x1="' + cx(j) + '" y1="' + mid + '" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
-  // A merge's extra parent: the branch leaves THIS dot and lands on its new column
-  // at the bottom of the row, never a straight line from the top (that was the
-  // backwards curve the old renderer drew).
+  svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
+    + '" r="' + _GIT_DOT_R + '"/>';
+  // The branch curves are painted AFTER the dot and stop at its outer edge. The
+  // background-coloured dot stroke used to cover their last pixels, so a pink branch
+  // looked cut short before its blue merge node even though its path reached the
+  // centre. A half-pixel overlap joins the coloured path to the outline without
+  // drawing through the dot's filled centre.
   row.curves.forEach(j => {
-    const x1 = cx(row.lane), x2 = cx(j), c1 = mid + (h - mid) / 2;
-    svg += '<path class="gl ' + laneCls(j) + '" d="M' + x1 + " " + mid + " C" + x1 + " " + c1
+    const x1 = cx(row.lane), x2 = cx(j), startY = mid + _GIT_DOT_JOIN;
+    const c1 = startY + (h - startY) / 2;
+    svg += '<path class="gl ' + laneCls(j) + '" d="M' + x1 + " " + startY + " C" + x1 + " " + c1
       + " " + x2 + " " + c1 + " " + x2 + " " + h + '"/>';
   });
-  // A branch converging INTO this commit (the other side of a merge): its line comes
-  // from the top of the row and ends on the dot. Its hue is the one the lane carried
-  // ABOVE this row (`row.inHues`, frozen before a same-row rebirth) — reading the live
-  // `col(j)` here repainted the converging branch in the colour of the NEW branch that
-  // reused its freed column (the "rami spezzati e multicolore" defect).
+  // The hue is the one the lane carried ABOVE this row (`row.inHues`, frozen before
+  // a same-row rebirth); reading the live `col(j)` repainted it in the NEW branch's
+  // colour. End at the node edge, above the centre, so its outline cannot hide the join.
   row.incoming.forEach(j => {
-    const x1 = cx(j), x2 = cx(row.lane), c1 = mid / 2;
+    const x1 = cx(j), x2 = cx(row.lane), endY = mid - _GIT_DOT_JOIN, c1 = endY / 2;
     const h = (row.inHues && row.inHues[j] != null) ? row.inHues[j] : col(j);
     svg += '<path class="gl gl-' + h + '" d="M' + x1 + " 0 C" + x1 + " " + c1
-      + " " + x2 + " " + c1 + " " + x2 + " " + mid + '"/>';
+      + " " + x2 + " " + c1 + " " + x2 + " " + endY + '"/>';
   });
-  svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
-    + '" r="' + _GIT_DOT_R + '"/></svg>';
+  svg += "</svg>";
   const c = row.c;
   // 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens
   // draws a MERGE as a hollow RING and indents its message, a plain commit as a

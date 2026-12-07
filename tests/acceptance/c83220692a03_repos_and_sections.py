@@ -338,6 +338,7 @@ const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_COLORS = 6;
 // background stroke = GitLens' 10px dot). The probe declares it because it evaluates
 // `_gitGraphRow` in isolation, outside the source's constant block.
 const _GIT_DOT_R = 4;
+const _GIT_DOT_JOIN = 4.5;
 const GIT_STATE = { sha: null };
 function esc(s) { return String(s == null ? "" : s); }
 function _attr(s) { return esc(s); }
@@ -419,9 +420,10 @@ console.log(JSON.stringify(out));
     _x0 = 8
     _h = 44
     _mid = _h // 2
-    check("lanes: the row paints the first parent down and the merge curve to its column",
+    _join = _mid + 4.5       # `_GIT_DOT_R + 0.5`: branch colour meets the dot outline
+    check("lanes: the row paints the first parent down and joins the merge ring edge",
           ('class="gl gl-0" x1="%d" y1="%d" x2="%d" y2="%d"' % (_x0, _mid, _x0, _h)) in _svg
-          and ('class="gl gl-1" d="M%d %d' % (_x0, _mid)) in _svg
+          and ('class="gl gl-1" d="M%d %.1f' % (_x0, _join)) in _svg
           and 'gdm' in _svg, _svg[:220])
 else:
     print("SKIP lanes: node is not installed (the JS check cannot run here)")

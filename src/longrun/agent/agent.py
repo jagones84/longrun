@@ -210,13 +210,14 @@ RULES_POLICY = (
     "counter, a first event, an ACK — instead of assuming it.\n"
     "- **Do not report as done what was not proven.** A measurement without the right "
     "control is not a proof. Say `not verified` rather than implying verification.\n"
-    "- **After ANY change, state whether it is ACTIVE.** `webui/**` is served from disk "
-    "(reload); `src/**` and `config/**` need a restart. Compare start vs file mtime. When "
-    "the work needs it, RESTART: call `harness.restart` — a durable ticket; the boot "
-    "resumes the turn; it DEFERS the exit while ANOTHER session has a turn in flight. "
-    "First `GET /api/chat/live` and `GET /api/tools/running` must BOTH be empty (checked "
-    "one at a time, never chained with `&&`), then HARD reload (Ctrl+Shift+R) and PROVE it "
-    "(`GET /` 200). Never kill another session's turn by force.\n"
+    "- **ACTIVE state after each change.** `webui/**` is disk-served; open tabs keep old "
+    "code. `/api/build` offers a click-to-reload chip; never auto-navigate on deploy. "
+    "`src/**`/`config/**` need `harness.restart` (deferred during live turns); the page "
+    "reconnects. Compare service start with file mtime and probe the live endpoint. "
+    "Never kill a turn.\n"
+    "- **Visual proof:** Longrun `browser` is text-only; it cannot prove layout or "
+    "interaction. Never claim it does. Use Trae Chrome DevTools MCP on the authorized "
+    "page; otherwise say `not verified`.\n"
     "- **Uncommitted work is not delivered.** Verify commit AND merge, not just the "
     "disk. A branch that has been merged is dead: close it in the same operation "
     "(`merge` then `abandon`), and never delete a branch whose containment you have "
@@ -10159,4 +10160,3 @@ def _server():
     """The `longrun.core.server` module, resolved lazily (see the note above)."""
     from longrun.core import server
     return server
-

@@ -14,9 +14,10 @@ Pins the replacement contract:
   A: the cache name is DERIVED from the served build — `/sw.js` injects a digest of
      the SAME fingerprint `/api/build` returns (`httpapi.shell_build`), so a shell
      change changes the worker body AND the cache name with no human in the loop.
-  B: the page adopts a new worker on resume (`updateViaCache: "none"`, `reg.update()`)
-     and recovers a launch that raced the net and painted the cached shell: the boot
-     probe hits a tiny public URL and reloads ONCE, bounded and throttled.
+  B: the page checks for a new worker on resume but lets it WAIT (`updateViaCache:
+     "none"`, `reg.update()`), so an update never takes over an active chat. The
+     `/api/build` chip lets the operator reload at a suitable time. A launch that
+     raced the network still recovers from the cached shell with a bounded probe.
 
 Deterministic: source contracts only. No browser, no server, no model.
 Run: python3 tests/acceptance/2569edf723e0_pwa_shell_version_from_build.py
@@ -91,12 +92,12 @@ check("A5 the fingerprint covers orbit.html AND webui/assets (a script fix count
       and "assets" in API.split("def shell_build", 1)[-1].split("def ", 1)[0]
       and '(".js", ".css", ".html")' in API, "")
 
-# ---------------- B: the page adopts and recovers without a manual reload -----
+# ---------------- B: the page stages updates and recovers a cached launch ----
 check("B1 registration bypasses the HTTP cache for the worker script",
       'register("/sw.js", { updateViaCache: "none" })' in UI, "")
-check("B2 a NEW worker taking over reloads the page ONCE (a first install does not)",
-      "hadController" in UI and 'addEventListener("controllerchange"' in UI
-      and "if (!hadController || adopted) return;" in UI, "")
+check("B2 an update waits for the active page instead of forcing a navigation",
+      "self.skipWaiting()" not in SW and "self.clients.claim()" not in SW
+      and 'addEventListener("controllerchange"' not in UI, "")
 check("B3 a cached launch probes a tiny public URL and reloads when the server answers",
       "function _shellAlive()" in UI and 'fetch("/sw.js", { cache: "no-store" })' in UI
       and "function _shellRecover(n)" in UI and "location.reload();" in UI, "")

@@ -24,7 +24,7 @@ import { _paintSlashHi, _placeSlashMenu, _restoreProviderDraft, _skillsCache, _s
 import { closeSettings, dragify, loadDiagnostics, mountStaticSparkles, settingsWin, toggleSettings } from './17-settings-window.js';
 import { _setAllInspector, cbStatus } from './18-inspector.js';
 import { _pv, esc, loadArtifacts, loadIndexCfg } from './19-knowledge-docs.js';
-import { _wireObjectContextMenu, gitExpand, loadEdits } from './20-git.js';
+import { _gitOpen, _wireObjectContextMenu, gitExpand, loadEdits, loadGit } from './20-git.js';
 import { _chatSearchApply, _chatSearchMove, closeChatSearch, closeImage, toggleChatSearch } from './21-diff-markdown.js';
 import { _palDyn, _palHi, _palList, paletteItems, _setPalDyn, _setPalList, _setPalHi} from './22-terminal-memory.js';
 
@@ -1371,6 +1371,16 @@ function bindSessionFilter() {
 // M3: deferred (was an IIFE) — reads 09-sessions lets (_teamsById…) still in TDZ while this module evaluates.
 document.addEventListener("DOMContentLoaded", bindSessionFilter);
 
+function _refreshPageData({ history = true, draft = false } = {}) {
+  loadSessions(); loadPlan(); loadGraph(); loadStatus(); loadModels(); loadApprovals();
+  loadImprovement(); loadCtx(); loadRole();
+  if (history) loadHistory();
+  connectFeed(); loadSkills(); loadCompactionRef(); loadCosts(); loadRules(); cbStatus();
+  loadIndexCfg(); loadDiagnostics(); _syncAttachmentBusyUI(); refreshSendBtn();
+  if (draft) _draftRestore(sessionId);
+  loadSlashCatalog(); loadDocBar();
+}
+
 document.addEventListener("DOMContentLoaded", () => { ensureToken().then(() => {
   setupPWA();   // JAG-390: inject the manifest (with the token) + register the SW
   // G-1: the initializers run as INDEPENDENT steps. This used to be one long
@@ -1391,9 +1401,7 @@ document.addEventListener("DOMContentLoaded", () => { ensureToken().then(() => {
       } catch (e) {}
       setTimeout(() => { try { micToggle(); } catch (e) {} }, 350);
     },
-    () => {
-      loadSessions(); loadPlan(); loadGraph(); loadStatus(); loadModels(); loadApprovals(); loadImprovement(); loadCtx(); loadRole(); loadHistory(); connectFeed(); loadSkills(); loadCompactionRef(); loadCosts(); loadRules(); cbStatus(); loadIndexCfg(); loadDiagnostics(); _syncAttachmentBusyUI(); refreshSendBtn(); _draftRestore(sessionId); loadSlashCatalog(); loadDocBar();
-    },
+    () => _refreshPageData({ history: true, draft: true }),
     // 2026-12-05: the "running" marker must not depend on ONE broadcast — a missed
     // `chat.run`/`chat.done` (feed gap, backgrounded tab, PWA resume, restart) left a
     // foreign turn (telegram, a job, a teammate) looking idle for its whole duration.
@@ -1421,11 +1429,8 @@ document.addEventListener("DOMContentLoaded", () => { ensureToken().then(() => {
    and a click-to-reload chip appears instead. */
 let _build0 = null, _buildOffered = null;
 /* 2026-11-25 (operator: *"neanche un messaggio in webui che accerti che il restart
-   command e stato effettivamente mandato e recepito nella chat"*): the transcript rows
-   `/restart` writes are erased by the reload that follows them. The tab therefore
-   leaves ONE marker before it reloads — only after it actually saw the service go
-   down — and the next paint turns that marker into a chip that stays until dismissed.
-   So the operator gets a durable "it really restarted at HH:MM", not a vanished toast. */
+   command e stato effettivamente mandato e recepito nella chat"*): keep the durable
+   restart confirmation in this live page; do not navigate away and erase the transcript. */
 function _restartArrival() {
   let at = 0;
   try { at = Number(localStorage.getItem("lr_restart_at") || 0); } catch (_) { return; }
@@ -1439,10 +1444,17 @@ function _restartArrival() {
   t.className = "sf-toast action show";
   t.setAttribute("role", "status");
   t.textContent = "↻ harness restarted at " + new Date(at).toLocaleTimeString() + " — the service is back";
-  t.title = "You ran /restart: the page saw the service go down and answer again, then reloaded itself. Click to dismiss.";
+  t.title = "You ran /restart: this page saw a new service answer and refreshed its live data. Click to dismiss.";
   t.onclick = () => t.remove();
   box.appendChild(t);
 }
+document.addEventListener("longrun:service-restarted", () => {
+  _restartArrival();
+  _refreshPageData({ history: false });
+  reconcileRunning();
+  attachIfRunning(sessionId);
+  if (_gitOpen()) loadGit();
+});
 function _offerReload() {
   let box = $("sfToast");
   if (!box) { box = document.createElement("div"); box.id = "sfToast"; document.body.appendChild(box); }

@@ -1410,6 +1410,10 @@ def prompt_section_text(sess=None, ws=None):
         "edits, so a merged experiment with a DIRTY worktree is NOT dead; `merge` takes ONLY "
         "committed work.",
         "- STRATEGY = the `self-evolve` skill (read it before a parallel cycle).",
+        "- WEBUI updates keep the active page: new workers wait and `/api/build` offers a "
+        "click-to-reload chip; never force `location.reload()`. Longrun's `browser` tool "
+        "fetches text only and cannot prove visuals; use Trae Chrome DevTools MCP or report "
+        "`not verified`.",
     ]
     if flag:
         personal = [

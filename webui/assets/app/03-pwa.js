@@ -188,8 +188,9 @@ function authHeaders() { return TOKEN ? {"Authorization": "Bearer " + TOKEN} : {
 /* 2026-11-24: the worker's cache NAME is injected by the server from the served
  * build, so a shell change retires an installed app's "/" copy with no hand-bump.
  * The page adds the two halves a worker cannot do alone:
- *   1. adopt a new worker on resume instead of waiting for the browser's next
- *      navigation/24 h check, and reload ONCE when it takes over;
+ *   1. check for a new worker on resume instead of waiting for the browser's next
+ *      navigation/24 h check; it waits until the current page closes, so a shell
+ *      update never tears down an active conversation;
  *   2. recover from a launch that raced the tailnet and painted the CACHED shell:
  *      probe a tiny public URL until the server answers, then reload once.
  *      Measured on the phone: the old shell stayed on screen after the network
@@ -217,7 +218,6 @@ function setupPWA() {
   } catch (e) {}
   try {
     if ("serviceWorker" in navigator) {
-      const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(function (reg) {
         let last = 0;
         const update = function () {
@@ -229,13 +229,6 @@ function setupPWA() {
         document.addEventListener("visibilitychange", function () { if (!document.hidden) update(); });
         update();
       }).catch(function () {});
-      let adopted = false;
-      navigator.serviceWorker.addEventListener("controllerchange", function () {
-        // A FIRST install has nothing stale to replace; a takeover does.
-        if (!hadController || adopted) return;
-        adopted = true;
-        location.reload();
-      });
     }
   } catch (e) {}
   // A cached launch is a launch whose network fetch failed: keep probing.

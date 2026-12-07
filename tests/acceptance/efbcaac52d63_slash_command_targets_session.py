@@ -161,7 +161,9 @@ check("F2 send() hands the captured id to the document command",
 # ---- H: /restart really comes back, and a turn keeps its captured session ----
 RESTART = _between("async function restartService(sid) {", "\n/* ---- approvals")
 check("H1 /restart waits for the service to go down and to answer again",
-      '"GET", "/api/build"' in RESTART and "location.reload()" in RESTART)
+      '"GET", "/api/build"' in RESTART
+      and 'new Event("longrun:service-restarted")' in RESTART
+      and "location.reload()" not in RESTART)
 check("H2 /restart never calls a function that does not exist",
       "feedReconnect" not in HTML)
 check("H3 a message (and `/goal`) runs in the chat it was typed in",
@@ -169,9 +171,9 @@ check("H3 a message (and `/goal`) runs in the chat it was typed in",
       and "_pendingUserAdd(turnSession," in HTML)
 # 2026-11-25 (operator: *"non sembra succedere nulla con slash restart, neanche un
 # messaggio in webui che accerti che il restart command e stato effettivamente mandato
-# e recepito nella chat"*): a toast is erased by the reload, so a WORKING restart used
-# to look like a dead command. The command and the service's answer must be transcript
-# rows, written in the capped session, before the request leaves.
+# e recepito nella chat"*): the command and the service's answer are transcript rows,
+# written before the request leaves. The service-up confirmation now stays in this
+# same page instead of forcing a navigation that erases the transcript.
 check("H4 /restart is declared with the captured session in BOTH tables",
       "run: (sid) => restartService(sid)" in FALLBACK
       and "restart: (sid) => restartService(sid)" in RUNMAP)
@@ -192,20 +194,21 @@ check("H8 both failure ends leave a row too (timeout / same process)",
 check("H9 the restart is proven by the answering process's identity",
       '"started_at": _started' in SRV
       and 'typeof b.started_at === "number"' in RESTART
-      and "if (b > _boot0 + 1) { _reloadNow(); return; }" in RESTART)
+      and "if (b > _boot0 + 1) { _serviceBack(); return; }" in RESTART)
 check("H10 the baseline is read BEFORE the restart is requested",
       RESTART.find('_bootOf(await api("GET", "/api/build"))')
       >= 0
       and RESTART.find('_bootOf(await api("GET", "/api/build"))')
       < RESTART.find('action: "restart"'))
-check("H11 the reload keeps a marker only for a NEW process, and boot turns it into a chip",
+check("H11 the marker is shown in the live page after a NEW process, no navigation",
       'localStorage.setItem("lr_restart_at"' in RESTART
       and RESTART.find('localStorage.setItem("lr_restart_at"')
-      < RESTART.find("location.reload();")
+      < RESTART.find('new Event("longrun:service-restarted")')
       and 'localStorage.getItem("lr_restart_at"' in _between("function _restartArrival() {",
                                                             "\nfunction _offerReload() {")
       and "10 * 60 * 1000" in _between("function _restartArrival() {",
                                        "\nfunction _offerReload() {")
+      and 'document.addEventListener("longrun:service-restarted"' in HTML
       and "_restartArrival();" in HTML)
 check("H12 an ANSWERED-but-unreadable identity is not called a missing service",
       # a 401 after a token rotation used to be counted as "the service is down"

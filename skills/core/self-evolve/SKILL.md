@@ -28,7 +28,23 @@ enable it). The mechanics are the ONE tool `evolve` — never hand-run `git work
    blame, impact; fix what it flags.
 6. `evolve{action:"merge", name:"<name>"}` — lands on the target branch, tearing a restore
    tag FIRST. A SELF merge leaves the running code OLD until `harness{action:"restart"}`.
+   The restart ticket must not force a page navigation: the current WebUI stays visible,
+   reconnects to the new process and refreshes data in place. New front-end code is offered
+   through the explicit `/api/build` reload chip.
    Or `evolve{action:"abandon", name}` if it failed.
+
+## WebUI updates and visual proof
+
+- Never force `location.reload()` when a service worker takes over or just to prove a
+  deploy. New workers wait for the current page to close; the build chip offers the new
+  shell when the operator is ready to load it.
+- Refresh changing data in the visible component, not by replacing the full page or panel.
+  Skip a paint when the data fingerprint is unchanged; preserve the focused control and
+  the visible graph row when a changed graph is painted.
+- Longrun's `browser` tool fetches readable text; it is not Chromium and cannot prove
+  rendered geometry, screenshots, console state or user interaction. For visual proof,
+  use Chrome DevTools MCP in the developer environment on the operator's existing page.
+  If that tool is unavailable, report the rendered result as `not verified`.
 
 ## Harmonising a conflict (never abandon a side)
 

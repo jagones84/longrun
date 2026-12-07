@@ -9,7 +9,7 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
-[![tests](https://img.shields.io/badge/battery-1316%2F1316%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-1319%2F1319%20tests-blue.svg)](#tests)
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
 agents, real tools, and verification, on your own machine.** One Python process
@@ -594,7 +594,7 @@ matching job's final reply or failure.
 The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1316/1316 tests
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1319/1319 tests
 — every acceptance file under `tests/acceptance/` is counted, and the badge above is
 the same number (one truth, pinned by `85d1f310d7b0`). The fast run skips six heavy indexing
 and document-ingestion tests; the full suite runs on request.

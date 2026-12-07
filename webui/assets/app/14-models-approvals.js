@@ -761,27 +761,22 @@ async function restartService(sid) {
     const _tk = (r.ticket && r.ticket.ts) ? " (ticket at " + new Date(r.ticket.ts * 1000).toLocaleTimeString() + ")" : "";
     who("ai", "↻ restart **accepted** by the service" + _tk +
       " — it exits in under a second and comes back in a few. " +
-      "This page reloads by itself as soon as it answers again; " +
-      "if it does not, reload manually and read the restart ticket.");
+      "This page stays open and reconnects when the service answers again. " +
+      "New interface code is offered separately, so this conversation is not cleared.");
   }
-  toast("restart scheduled — this page reloads as soon as the service is back", "ok");
-  // 2026-11-24: this used to call a reconnect helper that does NOT exist in this
-  // file — so `/restart` scheduled the exit and left the page on a dead socket. The
-  // page now waits for the NEW process and reloads, which rebuilds the feed, every
-  // turn channel and the shell in one step. Two signals, either is enough:
+  toast("restart scheduled — this page will reconnect when the service is back", "ok");
+  // Wait for the NEW process, then refresh live data in place. The loaded shell stays
+  // intact; `/api/build` offers a deliberate reload separately if its code changed.
+  // Two signals, either is enough:
   //   · the start time of the answering process (`boot0` baseline) moved forward —
   //     deterministic, and valid even when no poll lands inside the downtime;
   //   · a poll saw the connection refused and then answered again (fallback when the
   //     baseline could not be read).
   const _t0 = Date.now();
   let _down = false;
-  const _reloadNow = () => {
-    // 2026-11-25: the rows above die with this reload, so the ONE fact worth keeping
-    // — "this tab saw a NEW process answer" — rides to the next paint in localStorage.
-    // `_restartArrival()` turns it into a persistent chip; a restart that never
-    // happened cannot write it.
+  const _serviceBack = () => {
     try { localStorage.setItem("lr_restart_at", String(Date.now())); } catch (_) {}
-    location.reload();
+    document.dispatchEvent(new Event("longrun:service-restarted"));
   };
   const _poll = async () => {
     const _el = Date.now() - _t0;
@@ -805,8 +800,8 @@ async function restartService(sid) {
       return;
     }
     else if (_boot0 != null) {
-      if (b > _boot0 + 1) { _reloadNow(); return; }  // a NEW process: the restart really happened
-    } else if (_down) { _reloadNow(); return; }      // no baseline: the down/up edge is our proof
+      if (b > _boot0 + 1) { _serviceBack(); return; } // a NEW process: the restart really happened
+    } else if (_down) { _serviceBack(); return; }     // no baseline: the down/up edge is our proof
     if (_el > 20000) {
       if (_here) who("ai", "↻ the service answered with the SAME process (started " +
         new Date(b * 1000).toLocaleTimeString() +
