@@ -529,6 +529,11 @@ def _continue_goal_after_turn(sess, goal_mode, result=None, failed=False):
         return {"continue": False, "reason": "supervisor_error"}
 
 
+def continue_goal_after_turn(sess, goal_mode, result=None, failed=False):
+    """Public entry point for API routes that trigger the goal supervisor."""
+    return _continue_goal_after_turn(sess, goal_mode, result=result, failed=failed)
+
+
 GOAL_RESUME_SENDER = "goal"
 GOAL_RESUME_MESSAGE = (
     "Resume the goal: continue from where you stopped, work the next open step of the "
