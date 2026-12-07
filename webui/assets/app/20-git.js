@@ -2326,7 +2326,8 @@ function _gitRefBranch(refs) {
    the SHORT sha on BOTH sides (`repogit.log` sends parents as 7 chars), so a linear
    history stays on ONE column and a merge opens exactly the columns it needs.
    `up`/`down` are the vertical segments that pass through the row (above / below
-   the dot), `curves` the columns this row opens. */
+   the dot). `curves` connect the dot to extra parents; an already-live parent lane
+   also continues below the row. */
 function _gitLanes(commits, maxLanes) {
   const sk = p => String(p || "").slice(0, 7);
   // 2026-12-02 (operator: "also the color of the LINES shall be colored … fix that
@@ -2437,10 +2438,14 @@ function _gitLanes(commits, maxLanes) {
     // TRAE anatomy (2026-12-02): a column is born with ONE branch and keeps that
     // colour down its whole length; an ancestor's ref must not rename a live line.
     if (parents[0] && !names[lane]) names[lane] = refOf[parents[0]] || null;
-    const curves = [];
+    const curves = [], continuingCurves = [];
     parents.slice(1).forEach(par => {
       let j = lanes.indexOf(par);
-      if (j < 0) {
+      if (j >= 0) {
+        // This parent already has a lane above the merge. Keep its lower vertical
+        // segment too, so the curve joins a continuous line instead of a dangling end.
+        continuingCurves.push(j);
+      } else {
         j = lanes.indexOf(null);
         if (j < 0) { j = lanes.length; lanes.push(par); names.push(refOf[par] || null); hues.push(birthHue(refOf[par])); }
         else { lanes[j] = par; names[j] = refOf[par] || null; hues[j] = birthHue(refOf[par]); }
@@ -2452,7 +2457,9 @@ function _gitLanes(commits, maxLanes) {
     const snap = names.slice(), hsnap = hues.slice();
     while (lanes.length && lanes[lanes.length - 1] === null) { lanes.pop(); names.pop(); hues.pop(); }
     const down = [];
-    lanes.forEach((v, j) => { if (v && curves.indexOf(j) < 0) down.push(j); });
+    lanes.forEach((v, j) => {
+      if (v && (curves.indexOf(j) < 0 || continuingCurves.indexOf(j) >= 0)) down.push(j);
+    });
     seen = Math.max(seen, lane, ...up, ...down, ...curves, ...incoming);
     rows.push({ c: c, lane: lane, up: up, down: down,
                 curves: curves, incoming: incoming, names: snap, hues: hsnap,
