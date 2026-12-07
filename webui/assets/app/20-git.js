@@ -2189,7 +2189,22 @@ function _gitLanes(commits, maxLanes) {
     const b = _gitRefBranch(c.refs);
     if (b) refOf[sk(c.sha) || sk(c.short)] = b;
   });
-  const lanes = [], names = [], rows = [];
+  const lanes = [], names = [], hues = [], rows = [];
+  // 2026-12-07 (operator, live graph: *"rami spezzati e multicolore"*): a LANE keeps
+  // ONE colour for its WHOLE life. `names[lane]` is retitled whenever a commit on the
+  // column carries a ref — and a MERGED branch tip sitting ON the main line repainted
+  // the main lane — while `_gitLaneHue` read that name PER ROW, so the SAME line
+  // changed hue between two consecutive rows and looked broken/multicoloured. The hue
+  // is now set ONCE, when the column is BORN (its tip), and never changes while the
+  // column lives: `hues[lane]`. A brand-new column takes its tip branch's hue; an
+  // anonymous one (a merge's extra parent) takes the first slot no LIVE lane owns.
+  const freeHue = () => {
+    const t = {};
+    hues.forEach(h => { if (h != null) t[h] = 1; });
+    for (let s = 0; s < _GIT_COLORS; s++) if (!t[s]) return s;
+    return 0;
+  };
+  const birthHue = b => (b ? (_gitHue(b) % _GIT_COLORS) : freeHue());
   let seen = 0;
   commits.forEach(c => {
     const k = sk(c.sha) || sk(c.short);
@@ -2215,6 +2230,10 @@ function _gitLanes(commits, maxLanes) {
     // its dot disagreed. One column, one name, one colour.
     if (refOf[k]) names[lane] = refOf[k];
     else if (!above) names[lane] = null;
+    // A NEW column (a tip opening or reusing a freed slot) takes its colour NOW and
+    // keeps it for its whole life; an interior commit NEVER repaints a live lane —
+    // that repaint was exactly the flicker (col 0: 2 → 5 → 2).
+    if (!above) hues[lane] = birthHue(refOf[k]);
     // A branch that MERGED BACK here: its column still holds this sha. The line ends
     // at THIS dot (an incoming curve), and the column is freed below — otherwise the
     // line would continue under a commit it already reached (the old renderer did).
@@ -2240,20 +2259,20 @@ function _gitLanes(commits, maxLanes) {
       let j = lanes.indexOf(par);
       if (j < 0) {
         j = lanes.indexOf(null);
-        if (j < 0) { j = lanes.length; lanes.push(par); names.push(refOf[par] || null); }
-        else { lanes[j] = par; names[j] = refOf[par] || null; }
+        if (j < 0) { j = lanes.length; lanes.push(par); names.push(refOf[par] || null); hues.push(birthHue(refOf[par])); }
+        else { lanes[j] = par; names[j] = refOf[par] || null; hues[j] = birthHue(refOf[par]); }
       }
       curves.push(j);
     });
     // Snapshot BEFORE the trailing empty columns are trimmed: this row's own lane may
     // be one of them, and its colour still has to be drawn.
-    const snap = names.slice();
-    while (lanes.length && lanes[lanes.length - 1] === null) { lanes.pop(); names.pop(); }
+    const snap = names.slice(), hsnap = hues.slice();
+    while (lanes.length && lanes[lanes.length - 1] === null) { lanes.pop(); names.pop(); hues.pop(); }
     const down = [];
     lanes.forEach((v, j) => { if (v && curves.indexOf(j) < 0) down.push(j); });
     seen = Math.max(seen, lane, ...up, ...down, ...curves, ...incoming);
     rows.push({ c: c, lane: lane, up: up, down: down,
-                curves: curves, incoming: incoming, names: snap });
+                curves: curves, incoming: incoming, names: snap, hues: hsnap });
   });
   const width = Math.max(1, Math.min(maxLanes, seen + 1));
   return { rows: rows, width: width };
@@ -2349,6 +2368,14 @@ function _gitDayLabel(iso) {
    (commit row, day header, WIP card) call THIS, otherwise the colour would jump at
    a header seam. */
 function _gitLaneHue(row, j) {
+  // 2026-12-07: a lane's hue is FROZEN at its birth (`row.hues`, set by `_gitLanes`),
+  // so a line never changes colour mid-flight — that was the "rami spezzati e
+  // multicolore" bug (a merged branch tip sitting on the main line repainted the main
+  // lane, and the hue was re-derived from the name on every row). The name-based body
+  // below is the defensive fallback for a row without `hues`; the three renderers
+  // (commit row, day header, WIP card) all pass a `_gitLanes` row, so it is not used.
+  const hs = (row && row.hues) || [];
+  if (hs[j] != null) return hs[j];
   const names = (row && row.names) || [];
   const taken = {};
   names.forEach(n => { if (n) taken[_gitHue(n) % _GIT_COLORS] = 1; });
