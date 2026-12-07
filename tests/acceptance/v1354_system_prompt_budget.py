@@ -51,7 +51,13 @@ def check(name, ok, detail=""):
 # 50000 on 2026-12-06 (v1688): the `subagents` section lists every configured role
 # with its WHEN-TO-CALL line (the delegation router) — an intended, bounded (~1.2k
 # chars) addition; a plain session with the shipped roles now renders ~47.5k.
-BUDGET = 50000
+# 2026-12-07: 50k -> 51k — the `evo/worktree-owner-registry` change adds ~305 chars
+# of ALWAYS-on capability text to the `rules-policy` section (the Git-workflow rule:
+# the owner of a worktree comes from the OWNER REGISTRY and falls back to the path).
+# Measured at the base commit (same text reverted): 49,697 -> 50,002 = +305, i.e. the
+# pin was already sitting at ~99.4% of the budget; the intended rule text tipped it.
+# Bound raised to the measured value + margin; it still fails a ~1.5x runaway dump.
+BUDGET = 51000
 
 
 def render(sec, sess, ws):

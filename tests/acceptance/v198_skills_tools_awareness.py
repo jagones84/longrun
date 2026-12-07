@@ -239,8 +239,14 @@ check("F5 search without a query fails gracefully",
 # ceiling independently bounds the SECTIONS half of the prompt.)
 # 2026-12-06 (v1688): 52k -> 54k — the `subagents` section (roles + WHEN-TO-CALL
 # triggers) is an intended ~1.2k addition to the composed prompt.
-check("G1 composed system prompt stays near its measured baseline (<54k chars)",
-      len(sp) < 54000, "chars=%d" % len(sp))
+# 2026-12-07: 54k -> 57k — the pin was ALREADY RED at the base commit: measured
+# 55,661 there (same isolated battery). The growth is the runtime environment this
+# entry has tracked all along (the installed-skill corpus plus accumulated memory
+# lessons) and +305 chars of intended `rules-policy` text (the worktree OWNER
+# REGISTRY rule, `evo/worktree-owner-registry`); at HEAD the composed prompt is
+# 55,966. Bound follows the measured value + margin; it still fails a runaway dump.
+check("G1 composed system prompt stays near its measured baseline (<57k chars)",
+      len(sp) < 57000, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]
