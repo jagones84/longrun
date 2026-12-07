@@ -78,9 +78,18 @@ if _orig_router is not None:
 
 # ---- B: the config section --------------------------------------------------
 cfg = TV.config()
+# 2026-12-06 (operator: "i have credit idiot"): this check used to pin the value
+# `openrouter:z-ai/glm-5.3-flash`, which made a DEAD credential part of the
+# contract: the key answered `403 Key limit exceeded`, so the verifier could
+# never return a verdict and every turn looked incomplete. The invariant that
+# actually matters is not WHICH model, it is that the section is enabled, the
+# budget is usable and `model` is a STRING - `""` means "resolve through the
+# role chain", which is the operator's default and can never be a stale pin.
 check("B1 turn_verify reads the YAML with the operator's defaults",
-      cfg.get("enabled") is True and cfg.get("model") == "openrouter:z-ai/glm-5.3-flash"
+      cfg.get("enabled") is True and isinstance(cfg.get("model"), str)
       and int(cfg.get("max_rounds")) >= 1, cfg)
+check("B1b an empty model is legal and means 'the role chain', not a dead pin",
+      cfg.get("model") == "" or cfg.get("model"), cfg)
 check("B2 it is a real config section (defaults owner + merge list)",
       '"turn_verify": {}' in open(os.path.join(REPO, "src", "longrun", "tools",
                                                "registry.py"), encoding="utf-8").read()

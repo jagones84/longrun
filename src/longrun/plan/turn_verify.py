@@ -30,9 +30,17 @@ The verifier FIRST classifies the operator's request:
 
 from longrun.plan import judge
 
+# 2026-12-06 (operator: "i have credit idiot"): the DEFAULT model was still the
+# dead pin while `config/tools.yaml` had already moved to `""`. A default is the
+# LAST line of defence - `section_config` merges the YAML OVER it and ignores
+# `None`, so any config file that is missing, unreadable or carries `model: null`
+# resurrects this value. Pinning a CREDENTIAL in a default makes an exhausted key
+# part of the contract: the judge answers 403, the verifier never returns a
+# verdict and every turn looks incomplete. `""` = resolve through the role chain,
+# which is what the operator's YAML means and the only value that cannot expire.
 TURN_VERIFY_DEFAULTS = {
     "enabled": True,
-    "model": "openrouter:z-ai/glm-5.3-flash",
+    "model": "",
     "max_rounds": 2,
 }
 
