@@ -114,7 +114,11 @@ check("E2c legit shell still auto-approved (no overblock)",
 # E3: prompt copy states the exclusive namespaces are OPERATOR-ONLY and that
 # dispatch does NOT fix a missing grant (v618-E1f), still disambiguating the
 # two dispatches.
-AGENT_SRC = _read("src", "longrun", "agent", "agent.py")
+# The prompt COPY is pinned here, and since 2026-12-08 the static prompt text
+# lives in `agent/prompts.py` (split out of the agent core) while `agent.py`
+# re-exports it. Read both, so the pin holds wherever the copy calls home.
+AGENT_SRC = _read("src", "longrun", "agent", "agent.py") + _read(
+    "src", "longrun", "agent", "prompts.py")
 check("E3 prompt names waves, FULL non-bypass, OPERATOR-ONLY, and the two dispatches",
       "run the dependency waves in order (job.dispatch, no shell needed)" in AGENT_SRC
       and "approvals.mode=full does NOT bypass it" in AGENT_SRC

@@ -149,7 +149,12 @@ check("C4 both subagents handlers lazy-load routing before touching _ROUTING",
 
 # ---- D) UI panel + parent-facing context clarity ---------------------------
 idx = _read_spa(REPO)
-agent_src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
+# The prompt COPY is pinned here, and since 2026-12-08 the static prompt text
+# lives in `agent/prompts.py` (split out of the agent core) while `agent.py`
+# re-exports it. Read both, so the pin holds wherever the copy calls home.
+agent_src = "".join(open(os.path.join(REPO, "src", "longrun", "agent", _f),
+                         encoding="utf-8").read()
+                    for _f in ("agent.py", "prompts.py"))
 check("D1 Settings has a Subagents category",
       '["subagents", "Subagents"]' in idx and 'data-cat="subagents"' in idx)
 check("D2 the panel has model, depth, parallel + roles controls",
