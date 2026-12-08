@@ -1406,6 +1406,11 @@ def _tool_near_misses(name, limit=6):
                  if t.get("name") and t.get("enabled", True)]
     except Exception:  # noqa: BLE001 — a rejection must never fail on the registry
         return []
+    # 2026-12-08 (operator screenshot): a HARNESS action is not in the registry
+    # catalogue, so a bounce for a todo name suggested `git.tag_create, job.create,
+    # team.create` — none of them a todo action. Offer the real destinations.
+    names += [n for n in ("todo.write", "todo.update", "todo.replan")
+              if n not in names]
     low = want.lower()
     hits = [n for n in names
             if n == want or n.lower() == low
@@ -1414,7 +1419,15 @@ def _tool_near_misses(name, limit=6):
     if not hits:
         import difflib
         hits = difflib.get_close_matches(want, names, n=limit, cutoff=0.6)
-    return sorted(hits)[:limit]
+    hits = sorted(hits)
+    # 2026-12-08: when the name is a TODO action, the three real harness actions
+    # are the answer — lead with them, never with a same-verb tool in another
+    # namespace (`git.tag_create` is not what `todo__create` meant).
+    if low.split(".")[0] in ("todo", "todos") \
+            or re.split(r"[._]+", low)[0] in ("todo", "todos"):
+        hits = ([n for n in hits if n.startswith("todo.")]
+                + [n for n in hits if not n.startswith("todo.")])
+    return hits[:limit]
 
 
 def _args_of_which_tool(act):
@@ -4495,6 +4508,51 @@ _TODO_ACTION_ALIASES = {
     "todo__replan": "todo.replan",
 }
 
+# 2026-12-08 (operator screenshot, session `architect`): the table above holds the
+# wire/dotted spellings of the three canonical actions, but a model that wants to
+# CREATE the task list writes the verb of the OPERATION, not ours —
+# `{"action":"tool","tool":"todo__create","args":{"aim":…}}` (measured in 19 session
+# logs: `todo__create`, `todo_create`, `todo.create`). Every such call bounced as
+# "That was not a valid action", with "Did you mean: git.tag_create, job.create,
+# team.create ?" — none of them a todo action — and cost a whole model round-trip.
+# The NAMESPACE is the reliable signal, never one fixed verb: a `todo` action is ONE
+# of the three canonical actions, so resolve the verb FAMILY (this table) instead of
+# enumerating spellings. Same mechanism as `_TODO_ACTION_ALIASES`, no second path.
+_TODO_ACTION_VERBS = {
+    "write": "todo.write", "create": "todo.write", "add": "todo.write",
+    "set": "todo.write", "new": "todo.write", "make": "todo.write",
+    "update": "todo.update", "edit": "todo.update", "status": "todo.update",
+    "advance": "todo.update", "mark": "todo.update",
+    "close": "todo.update", "done": "todo.update", "complete": "todo.update",
+    "replan": "todo.replan", "revise": "todo.replan", "redo": "todo.replan",
+}
+
+
+def _harness_action_alias(name):
+    """The canonical harness action ANY spelling of it names, else "".
+
+    `todo__create` (wire), `todo.create` (dotted), `todo_create` and `create_todos`
+    (flat) are ONE request: write the task list. Resolve by NAMESPACE + VERB FAMILY
+    (`_TODO_ACTION_VERBS`), so a new synonym does not need a new string in the alias
+    table. A name outside the todo namespace, or inside it with a verb that is not
+    one of the three actions (`todo.list`, `todo.delete`), returns "" and keeps the
+    normal rejection — a hallucinated name is never invented into an action.
+    """
+    n = str(name or "").strip().lower()
+    if not n:
+        return ""
+    if n in _TODO_ACTION_ALIASES:
+        return _TODO_ACTION_ALIASES[n]
+    words = [w for w in re.split(r"[._]+", n) if w]
+    if not words or not (words[0] in ("todo", "todos")
+                         or words[-1] in ("todo", "todos")):
+        return ""
+    for w in words:
+        if w in _TODO_ACTION_VERBS:
+            return _TODO_ACTION_VERBS[w]
+    return ""
+
+
 HARNESS_ACTION_NAMES = ("todo.write", "todo.update", "todo.replan", "subagent",
                          "dispatch", "goal", "batch",
                          "plan_step", "complete_plan_step", "add_task",
@@ -5602,6 +5660,10 @@ def normalize_action(act):
     # message it had just read (measured 2026-11-01). Coerce instead of rejecting.
     if a is None:
         _t = act.get("tool") or act.get("tool_name")
+        if isinstance(_t, str):
+            # 2026-12-08: `{"tool":"todo__create","args":{…}}` with no "action" is the
+            # same request in another spelling — resolve the harness alias family.
+            _t = _harness_action_alias(_t) or _t
         if isinstance(_t, str) and _t in HARNESS_ACTION_NAMES:
             act = dict(act, action="tool", tool=_t)
             a = "tool"
@@ -5626,6 +5688,12 @@ def normalize_action(act):
         # and catalogue checks below, so one spelling rule covers both dialects.
         if isinstance(name, str):
             name = _decode_wire_tool(name)
+            # 2026-12-08: a HARNESS action is not in the registry, so the wire decode
+            # above cannot reach it. Resolve its alias family here, in the SAME
+            # place, so `todo__create` / `todo.create` / `todo_create` reach
+            # `todo.write` instead of bouncing as "not a valid action".
+            if name not in HARNESS_ACTION_NAMES:
+                name = _harness_action_alias(name) or name
         # 2026-12-01 (session architect): the model wrapped its OWN valid call one
         # envelope too deep — `{"action":"tool","tool":"tool","args":{"action":
         # "shell.exec","args":{…}}}` — where the outer `tool` is the literal "tool"
@@ -5673,6 +5741,20 @@ def normalize_action(act):
             if k in act and k not in inner:
                 inner[k] = act[k]
         return inner
+    # 2026-12-08: the SAME envelope with a non-canonical spelling of the action
+    # (`{"action":"todo.create","args":{"todos":[…]},"thought":…}`) — unwrap it, then
+    # re-normalise so the inner action is canonical too.
+    _a_alias = _harness_action_alias(a) if isinstance(a, str) else ""
+    if _a_alias and a not in HARNESS_ACTION_NAMES \
+            and isinstance(act.get("args"), dict):
+        inner = dict(act["args"])
+        inner["action"] = _a_alias
+        for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
+                  "agent", "to",
+                  "model", "max_steps", "calls", "tool_calls"):
+            if k in act and k not in inner:
+                inner[k] = act[k]
+        return normalize_action(inner)
     if not a:
         if "todos" in act:
             return dict(act, action="todo.write")
@@ -5713,8 +5795,10 @@ def normalize_action(act):
             return dict(act, action="todo.update")
     # JAG-515: an explicit pre-namespace spelling (`write_todos`, ...) is honoured
     # but canonicalised, so the harness and the chat card always speak `todo.*`.
-    if a in _TODO_ACTION_ALIASES:
-        return dict(act, action=_TODO_ACTION_ALIASES[a])
+    # 2026-12-08: the resolver covers every spelling of the VERB FAMILY
+    # (`todo__create`, `todo_create`, `create_todos`, ...), not only the table.
+    if _a_alias:
+        return dict(act, action=_a_alias)
     return act
 
 
@@ -5849,10 +5933,13 @@ def _dsml_one_invoke(attrs, body):
         lead = re.sub(r"</?\s*(?:" + _DSML_MARK + r")?\s*[A-Za-z_][\w-]*\s*>",
                       "", lead).strip()
         inner = str(args.get("action") or "").strip()
-        if inner in HARNESS_ACTION_NAMES or inner in _TODO_ACTION_ALIASES:
+        # 2026-12-08: the SAME alias family, one dialect over — an invented wrapper
+        # naming `todo.create` must reach `todo.write`, not bounce.
+        _inner_alias = _harness_action_alias(inner)
+        if _inner_alias or inner in HARNESS_ACTION_NAMES:
             # `<invoke name="permission"><parameter name="action">todo.update<…`
             rest = {k: v for k, v in args.items() if k != "action"}
-            return dict(rest, action=_TODO_ACTION_ALIASES.get(inner, inner))
+            return dict(rest, action=_inner_alias or inner)
         if _hint_tool.strip():
             name = _hint_tool.strip()
             args.pop("tool", None)
