@@ -2865,6 +2865,17 @@ class Handler(BaseHTTPRequestHandler):
 
     server_version = "Longrun/" + VERSION
 
+    @staticmethod
+    def _is_compressible(ctype):
+        """Text-ish payloads worth gzipping (never images / already-compressed blobs)."""
+        ct = (ctype or "").split(";")[0].strip().lower()
+        if ct.startswith("text/"):
+            return True
+        return ct in (
+            "application/json", "application/javascript", "application/x-javascript",
+            "application/manifest+json", "application/xml", "image/svg+xml",
+        )
+
     def _send(self, code, obj, ctype="application/json"):
         if isinstance(obj, bytes):
             body = obj
@@ -2877,12 +2888,30 @@ class Handler(BaseHTTPRequestHandler):
             # that closed the socket with NO response (live repro:
             # GET /api/subagent?id=<unknown> when the store returns None).
             body = json.dumps(obj, indent=2, ensure_ascii=False).encode("utf-8")
+        # Transparent gzip for text payloads when the client advertises it. The webui
+        # ships ~3.6 MB of unminified HTML/CSS/JS; compression cuts that on the wire
+        # for remote/LAN clients and every JSON poll. A client that does not send
+        # `Accept-Encoding: gzip` still gets the exact identity bytes (parity).
+        gz = False
+        if (len(body) >= 1024
+                and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+                and self._is_compressible(ctype)):
+            try:
+                import gzip as _gzip
+                packed = _gzip.compress(body, 6)
+                if len(packed) < len(body):
+                    body, gz = packed, True
+            except Exception:
+                gz = False
         # JAG-208 (v208): a client that disconnects mid-response must never raise
         # an unhandled BrokenPipeError/ConnectionResetError (it floods the log and
         # is indistinguishable from a real crash under abuse). Swallow it.
         try:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            if gz:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             # JAG-232: never let a browser re-sniff a declared type into HTML/JS.
