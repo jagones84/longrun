@@ -495,6 +495,10 @@ SECURITY_POLICY = (
 # scope (security-policy `Scope`), but nothing told it to do LESS — to extend
 # instead of duplicate, edit instead of add, and refuse speculative abstraction.
 # That is the trait that keeps a change reviewable, and it was missing here.
+# 2026-12-08 (operator): a change must also carry its DOCS — when a fix alters
+# behaviour, the technical specification that describes it is updated in the SAME
+# change (if the project keeps one). A spec left describing the old behaviour is a
+# stale rule, and the next agent trusts it over the code.
 ENGINEERING_POLICY = (
     "## Change discipline — the smallest diff, nothing extra\n"
     "When you change code, do LESS than feels natural, not more:\n"
@@ -505,6 +509,11 @@ ENGINEERING_POLICY = (
     "not need.\n"
     "- **Do only what was asked.** No unrequested feature, no refactor of untouched code, no "
     "'improvement' beside the fix, no option nobody asked for.\n"
+    "- **Keep the spec in step.** A fix is not finished until the technical specification "
+    "(or design doc) that describes the changed behaviour is updated in the SAME change — "
+    "IF the project keeps one. Name the file you updated, or say `no spec covers this`. A "
+    "spec left describing the old behaviour is a stale rule, and the next agent trusts it "
+    "over the code; do not invent a spec where none exists.\n"
     "- **No speculative abstraction.** A helper, class or layer used ONCE is not warranted: "
     "three similar lines beat a premature abstraction.\n"
     "- **No dead defensiveness.** No handling, fallback or validation for a case that cannot "
