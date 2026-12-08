@@ -23,6 +23,7 @@ Deterministic: isolated dirs, a DEAD router port, no model, no network.
 Run: python3 tests/acceptance/85d1f310d7b0_fresh_clone_config_truth.py
 """
 import os
+import re
 import sys
 import tempfile
 
@@ -95,26 +96,29 @@ check("B4 a chat_model row names provider + ref + availability",
 # `tests/acceptance/*.py` MINUS the explicit non-test modules (`NON_TESTS` in
 # `tests/battery.sh`: a shared fixture, a conftest) — the SAME rule the battery
 # enumerates with. Counting `v*.py` alone silently dropped every hashed test.
-# 2026-12-08: this list was a HAND COPY of `tests/battery.sh`'s `NON_TESTS`,
-# and it had already drifted: `_prompt_source` (the shared prose reader added by
-# the prompt split) exists as `tests/acceptance/_prompt_source.py` but was named
-# only in the battery, so this pin counted 1341 files while the battery ran 1340
-# — C1/C2 were RED on a clean target and the README badge (1338) matched neither.
-# A second copy of a list is a second truth: the pin now READS the battery's own
-# assignment, so adding a fixture means editing `tests/battery.sh` once.
-def _battery_non_tests():
-    """The stems `tests/battery.sh` excludes, read from ITS `NON_TESTS=` line."""
-    path = os.path.join(REPO, "tests", "battery.sh")
-    with open(path, encoding="utf-8") as _f:
-        for _line in _f:
-            if _line.startswith("NON_TESTS="):
-                return set(_line.split("=", 1)[1].strip().strip('"').split())
-    raise AssertionError("tests/battery.sh has no NON_TESTS= line")
+#
+# 2026-12-08: this test used to carry its OWN copy of that list (two names) while
+# `tests/battery.sh` had THREE in NON_TESTS plus a SLOW_TESTS skip set — three
+# different answers to one question (the test said 1343, README said 1338, the
+# battery ran 1334). A second copy of a rule IS the defect: the lists are now READ
+# from the battery's own source, so this test counts exactly what the battery runs
+# and cannot drift again. The README is then pinned to the number the battery runs,
+# which is the honest one: it is what a fresh clone actually executes.
+_SH = open(os.path.join(REPO, "tests", "battery.sh"), encoding="utf-8").read()
 
 
-_NON_TESTS = _battery_non_tests()
+def _sh_list(var):
+    """The names in a `VAR="a b c"` assignment in tests/battery.sh."""
+    m = re.search(r'^%s="([^"]*)"' % var, _SH, re.MULTILINE)
+    return set(m.group(1).split()) if m else set()
+
+
+_NON_TESTS = _sh_list("NON_TESTS")
+_SLOW_TESTS = _sh_list("SLOW_TESTS")
 _n = len([f for f in os.listdir(os.path.join(REPO, "tests", "acceptance"))
-          if f.endswith(".py") and f[:-3] not in _NON_TESTS])
+          if f.endswith(".py")
+          and f[:-3] not in _NON_TESTS
+          and f[:-3] not in _SLOW_TESTS])
 _readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
 _badge = "battery-%d%%2F%d%%20tests" % (_n, _n)
 check("C1 the README badge carries the REAL test count (%d)" % _n,
