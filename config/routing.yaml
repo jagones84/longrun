@@ -20,7 +20,7 @@ roles:
   # 2026-12-05 (operator): the ORCHESTRATION tier is not the cheapest tier, but a chat
   # turn must not START on the strong model either. A live audit turn on
   # `deepseek-flash` spent its whole budget in a flat tool loop, wrote no plan and
-  # delegated nothing — so `agent` (the escalation tier) moved to `glm-5.3-flashx`
+  # delegated nothing — so `agent` (the escalation tier) moved to `glm-5.3-flash`
   # while `chat` keeps the cheap tier, and `subagent` stays cheap because the children
   # are narrow, bounded tasks.
   #
@@ -31,17 +31,16 @@ roles:
   # chat cheap and agent strong the cascade escalates on evidence (arXiv:2611.24324);
   # `config/cascade.yaml` ships `enabled: true`.
   #
-  # Read this before changing the rows: `glm-5.3-flashx` is NOT a model this file
-  # already used — `team_lead`, `reviewer`, `summarizer`, `generate` and `optimizer`
-  # run `z-ai/glm-5.3-flash` (no `x`), and `flashx` appears in `providers.yaml`'s list
-  # but had no recorded turn in this harness before 2026-12-05. Keep `chat` and `agent`
+  # Read this before changing the rows: `glm-5.3-flash` (no `x`) is the model
+  # this file uses for `agent`, and the SAME id also backs `team_lead`,
+  # `reviewer`, `summarizer`, `generate` and `optimizer`. Keep `chat` and `agent`
   # DIFFERENT or the cascade silently goes inert (`tiers identical`).
   chat:
     model: deepseek:deepseek-flash
     fallbacks:
-    - openrouter:z-ai/glm-5.3-flashx
+    - openrouter:z-ai/glm-5.3-flash
   agent:
-    model: openrouter:z-ai/glm-5.3-flashx
+    model: openrouter:z-ai/glm-5.3-flash
     fallbacks:
     - deepseek:deepseek-flash
   subagent:
