@@ -640,7 +640,19 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
             enabled = [n for n in enabled if n in index]
             capped = True
     if not query and len(index) > TOOL_INDEX_LIMIT:
-        index = {n: index[n] for n in sorted(index)[:TOOL_INDEX_LIMIT]}
+        # 2026-12-08 (A76): ALPHABETICAL meant a CORE tool fell out of discovery
+        # every time a namespace grew — the comment on TOOL_INDEX_LIMIT records
+        # `grep.search` dropping out at position 67 and a cap raised 60 -> 80 to
+        # buy it back, which the catalogue then outgrew again (246 names, cap 80:
+        # `grep.search` was absent from the index, so `self {action:'tools'}` could
+        # not name it and a model could not learn it exists). A core tool must be
+        # found by DESIGN, not by the alphabet: the head is the registry's own
+        # `_NATIVE_PRIORITY` order (the same list the native cards use), then the
+        # rest alphabetically. Growing the cap only postpones the same defect.
+        _pri = list(getattr(registry, "_NATIVE_PRIORITY", ()))
+        _head = [n for n in _pri if n in index]
+        _tail = sorted(n for n in index if n not in set(_head))
+        index = {n: index[n] for n in (_head + _tail)[:TOOL_INDEX_LIMIT]}
         capped = True
     out = {"ok": True, "count": len(native), "external_count": len(external),
            "native": sorted(native), "external": sorted(external),
@@ -658,7 +670,7 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
             out["capped"] = ("showing the %d best matches — narrow the words, or ask "
                              "for one tool by name" % TOOL_QUERY_LIMIT)
         else:
-            out["capped"] = ("showing %d of %d tools (alphabetical) — search the rest "
+            out["capped"] = ("showing %d of %d tools (core first, then alphabetical) — search the rest "
                              "with self {action:'tools', query:'<words>'} or ask for one "
                              "tool by name" % (len(index), total))
     out["hint"] = ("read a schema with self {action:'tools', tool:'<name>'} "

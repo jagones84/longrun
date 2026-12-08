@@ -4049,8 +4049,25 @@ def openai_tools(limit=None, names=None):
         order = [n for n in _NATIVE_PRIORITY if n in enabled]
         order += sorted(n for n in enabled if n not in _NATIVE_PRIORITY)
     out = []
+    # 2026-12-08 (A76): a PROMOTED tool (`src/longrun/tools/promoted/*.py`) has NO
+    # entry in TOOL_SCHEMAS — `_build_canonical_schemas()` walks LEGACY_SCHEMAS only —
+    # so this loop sent an EMPTY card (properties={}, no required) for 26 of the 28
+    # promoted tools while the validator (`diag.tools_report`, which resolves the
+    # promoted map) enforced their REAL contract. `grep.search` advertised nothing yet
+    # required `pattern`: every first call failed exit=64. `tool_spec()` already
+    # resolves the whole chain at :3379 (promoted, then Matrix); this card path must
+    # use the SAME resolution, or the two views diverge again.
+    _prom = _mtx = None
     for name in order:
-        sch = TOOL_SCHEMAS.get(name) or {}
+        sch = TOOL_SCHEMAS.get(name)
+        if sch is None:
+            if _prom is None:
+                _prom = _promoted_tools()
+                _mtx = _matrix_tools()
+            _ent = _prom.get(name) or _mtx.get(name)
+            if _ent:
+                sch = _ent.get("schema")
+        sch = sch or {}
         props = {k: v for k, v in (sch.get("properties") or {}).items()
                  if not str(k).startswith("_")}
         params = {"type": "object", "properties": props}
