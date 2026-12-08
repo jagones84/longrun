@@ -21,7 +21,7 @@ import { confirmDelete, loadBestofn, loadDifficulty, loadGoalVerify, loadMcpClie
 import { _winRestore, scheduleDiagnosticsRefresh, settingsSyncFromBackend, subagentsSyncFromBackend } from './17-settings-window.js';
 import { _applyCodebaseEvent, _loadBgJobs, focusInsp } from './18-inspector.js';
 import { esc, loadIndexCfg } from './19-knowledge-docs.js';
-import { _artIfOpen, loadEdits, refreshEdits } from './20-git.js';
+import { _artIfOpen, loadEdits, refreshEdits, _gitMergeRefresh } from './20-git.js';
 import { linkifyAll } from './21-diff-markdown.js';
 import { loadMemories } from './22-terminal-memory.js';
 import { _settleHandles, revealActiveSession } from './23-layout-boot.js';
@@ -754,6 +754,10 @@ const _FEED_REFRESH = {
   "sj.subjob.start": () => loadPlan(),
   "sj.subjob.done": () => loadPlan(),
   "sj.done": () => loadPlan(),
+  // JAG-666: a landed merge changes the Source panel's durable view (the unmerged
+  // branch is gone). The git module owns the refresh AND the 500 ms debounce
+  // (`_gitMergeRefresh`), so a burst of merges repaints once, only when open.
+  "evolve.merge": () => _gitMergeRefresh(),
   "session.updated": () => { loadSessions(); loadAgents(); loadSettingsForms(); },
   "session.cleared": () => { loadSessions(); if (sessionId) loadHistory(); },
   // 09c53a1285a2: every rename/re-designate/release must repaint BOTH lists at once —
