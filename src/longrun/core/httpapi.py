@@ -2344,6 +2344,9 @@ def autoname_async(session, model=None):
     `threads.named` reports the totals when the run ends (including "the model
     summarised nothing", which the UI must say instead of storing a copy of the
     prompt). Returns {"ok", "started", "session", ...}.
+
+    2026-12-08: the run is PARALLEL to a chat turn — it no longer queues behind the
+    session's turn lock (see `_run`), so the 🏷 starts naming as soon as it is asked.
     """
     if isinstance(session, dict):
         sid = str(session.get("id") or "").strip()
@@ -2366,25 +2369,31 @@ def autoname_async(session, model=None):
 
     def _run():
         try:
-            # b540d4fe2d38: naming is a MODEL CALL like any other, so it holds the session's
-            # turn lock — a 🏷 clicked while a compaction or a chat turn was running
-            # used to put TWO generations on the same session (measured live
-            # 2026-11-07: compact + label + a queued message, all in flight) — and it
-            # honours Stop instead of running its rounds to the end.
-            with events.turn_lock(sid):
-                res = autoname_untitled(sess, model=model,
-                                        cancel=lambda: is_aborted(sid))
+            # 2026-12-08 (operator: *"voglio giri in parallelo"*): naming runs IN
+            # PARALLEL to a chat turn. It used to take `events.turn_lock(sid)`
+            # (b540d4fe2d38, to keep ONE generation at a time), so a 🏷 clicked
+            # mid-turn sat in the queue for the WHOLE turn — measured live on
+            # `architect`: `threads.naming` at 16:23:06, the turn ended 16:32:35,
+            # the first title was written at 16:33:07 — while the rail already
+            # painted the control as busy. Two generations on one session are
+            # accepted now (the chat turn, and this bookkeeping subroutine); the
+            # thread ledger serialises its own read-modify-write (`threads.LOCK`),
+            # and `_NAMING_IN_FLIGHT` still keeps ONE naming per session.
+            res = autoname_untitled(sess, model=model,
+                                    cancel=lambda: is_aborted(sid))
             publish("threads.named", session=sid, titled=res.get("titled", 0),
                     remaining=res.get("remaining", 0), model=res.get("model"))
         except Exception as e:  # noqa: BLE001 — naming must never break the feed
             publish("threads.named", session=sid, titled=0, remaining=-1,
                     error=str(e)[:200])
         finally:
-            # 4a1c5cc7f47e: this run OWNS the session's turn (it held the lock), so the Stop
-            # it consumed must not survive. A leftover flag made the NEXT 🏷 break at
-            # round 0 — the click answered "naming…" and labelled nothing.
+            # 4a1c5cc7f47e: a Stop this run consumed must not survive — a leftover flag
+            # made the NEXT 🏷 break at round 0 ("naming…" and nothing labelled).
+            # JAG-461 (the SAME rule as the compactor): consume it ONLY when this run
+            # owns it — with a chat turn in flight the Stop belongs to the chat, and
+            # clearing it here would make the operator's Stop do nothing.
             try:
-                if is_aborted(sid):
+                if is_aborted(sid) and not events.session_active(sid):
                     clear_abort(sid)
             except Exception:  # noqa: BLE001
                 pass
