@@ -64,6 +64,23 @@ undefined name or type slip is caught in seconds (`pyproject.toml` owns the rule
   here (two copies drift). Idle-safety in code: `core/restart.py`; runbook `docs/OPERATIONS.md`.
 - **Reports to the operator** (proposals, rankings, diagrams) follow `docs/REPORTING.md`.
 
+## Closing a turn — be concise, and name the inefficiency you saw
+
+- Lead with the verdict: **DONE** or **NOT DONE** on the FIRST line, then the few
+  numbers that prove it. A human in a hurry must know from line one whether it is
+  finished. Cut narration, keep the evidence.
+- Name the wasted work: a repeated tool call, a bad argument, a wrong path, a retry
+  that bought nothing. The operator pays the tokens, so the cost of the mistakes is
+  part of the report.
+- PROACTIVELY report every inefficiency you noticed in the CODEBASE while working —
+  a duplicated source of truth, a cache that can go stale, a rule no one enforces, a
+  silent failure, a test that cannot catch its own regression — and propose the
+  concrete fix. A finding with a proposed fix IS a deliverable, not an aside.
+- Never hide a defect you saw and did not fix: name it, say why it was out of scope,
+  and leave it as an explicit open item.
+- Token efficiency is part of the job, not an optimisation: one measured call beats
+  three guesses, and a command whose result you already hold is never run twice.
+
 ## Parallel work — one worktree per unit of work
 
 - When a request contains TWO OR MORE parts that do not depend on each other, run them
