@@ -3251,12 +3251,16 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, _cl.aggregate(qs.get("scope"), qs.get("scope_id")))
         if path == "/api/embedding/costs.csv":
             from longrun.memory import costlog as _cl
+            _csv = _cl.export_csv().encode("utf-8")
             handler.send_response(200)
             handler.send_header("Content-Type", "text/csv; charset=utf-8")
             handler.send_header("Content-Disposition",
                                 "attachment; filename=embedding-costs.csv")
+            # Content-Length is required for HTTP/1.1 keep-alive framing (otherwise the
+            # client cannot tell where this body ends and the next response begins).
+            handler.send_header("Content-Length", str(len(_csv)))
             handler.end_headers()
-            handler.wfile.write(_cl.export_csv().encode("utf-8"))
+            handler.wfile.write(_csv)
             return True
 
         return False
