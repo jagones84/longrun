@@ -5283,6 +5283,12 @@ def _evolve(args, run_id):
         return {"ok": True, "failure": evolution.boot_failure()}
     if action in ("ack-failure", "ack_failure"):
         return evolution.ack_boot_failure()
+    if action in ("webuifailure", "webui-failure", "webui_failure"):
+        from longrun.core import webui_guard as _wg
+        return {"ok": True, "failure": _wg.failure()}
+    if action in ("ack-webuifailure", "ack_webui_failure", "ack-webui-failure"):
+        from longrun.core import webui_guard as _wg
+        return _wg.ack_failure()
     return {"ok": False, "error": "unknown evolve action %r" % action}
 
 

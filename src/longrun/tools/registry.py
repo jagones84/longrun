@@ -1330,13 +1330,14 @@ LEGACY_SCHEMAS = {
                         "always in your prompt — follow it; this schema only names the "
                         "actions. Actions: status | prepare | create | list | diff | commit | "
                         "review | overlaps | plan | rebase | continue | abort | merge | "
-                        "abandon | rollback | failure | ack-failure."),
+                        "abandon | rollback | failure | ack-failure | webuifailure | ack-webuifailure."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
                        "enum": ["status", "prepare", "create", "list", "diff", "commit",
                                 "review", "overlaps", "plan", "rebase", "continue", "abort",
-                                "merge", "abandon", "rollback", "failure", "ack-failure"],
+                                "merge", "abandon", "rollback", "failure", "ack-failure",
+                                "webuifailure", "ack-webuifailure"],
                        "default": "status"},
             "self": {"type": "boolean", "default": False,
                      "description": ("target the harness ITSELF (longrun) instead of the active "
@@ -1603,6 +1604,8 @@ _SUBTOOL_FIELDS = {
         "rollback": ["name", "self", "repo"],
         "failure": ["self", "repo"],
         "ack-failure": ["self", "repo"],
+        "webuifailure": ["self", "repo"],
+        "ack-webuifailure": ["self", "repo"],
     },
 }
 
@@ -1958,6 +1961,15 @@ _SUBTOOL_GUIDANCE = {
     "evolve.ack-failure": (
         "Clear the SELF boot-failure record once the root cause is fixed and the fix booted. "
         "Until then every turn carries the failure block."
+    ),
+    "evolve.webuifailure": (
+        "Read the current WebUI-only failure: the unresolved ES import that leaves the "
+        "page blank while the server stays healthy. Empty when the module graph resolves. "
+        "Never rolls back — fix the import in place."
+    ),
+    "evolve.ack-webuifailure": (
+        "Clear the WebUI-only failure notice once the import is fixed and the graph "
+        "resolves (it also auto-clears on heal). Until then every turn carries it."
     ),
     "skills.search": (
         "Find skills by keyword. Use the returned exact skill name with "
