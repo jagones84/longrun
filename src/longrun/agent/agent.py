@@ -1179,19 +1179,21 @@ def _known_tool_name(name):
 
     The bare-name dialect below reads the tool name from markup that sits next to
     the model's prose, so it is accepted ONLY when the catalogue knows it: a stray
-    word must never be executed as a tool. The check is the static schema table on
-    purpose — resolving a name through `tool_spec` would build the external (MCP)
-    catalogue and spawn servers from the parse path. Limit: a name that exists only
-    as an MCP / promoted tool keeps the old bounce.
+    word must never be executed as a tool. Resolving through `tool_spec`/`catalog`
+    is out on purpose — they build the external (MCP) catalogue and spawn servers
+    from the parse path.
+
+    2026-12-08: the check used to be `name in _reg.TOOL_SCHEMAS`, and that dict is
+    built from `_CANONICAL_SCHEMAS` + `LEGACY_SCHEMAS` ONLY, so all 28 PROMOTED
+    tools (grep.search, graph.*, sysprobe.*, skilltemp.*, ruleaudit.*, cost.status,
+    chatroom.broadcast, diskrot.*) were refused in this dialect while the registry,
+    the card and the validator knew them: a model that echoed its own call as
+    `<tool_call>grep.search…` was told the tool did not exist and had to rediscover
+    it. `registry.known_tool_name` asks the three IN-PROCESS providers (no MCP).
     """
     try:
         from longrun.tools import registry as _reg
-        # 2026-12-08 (A79): was `in _reg.TOOL_SCHEMAS`, which holds ONLY the legacy
-        # canonical table — all 28 PROMOTED tools (grep.search among them) answered
-        # False, so the bare-name template dialect bounced a REAL call as "not a
-        # valid action". The shared predicate reads every in-process provider and
-        # still spawns no MCP server (it never touches `tool_spec`).
-        return _reg.static_known_tool(name)
+        return _reg.known_tool_name(name)
     except Exception:  # noqa: BLE001 — a name check must never break the answer path
         return False
 
@@ -1228,11 +1230,7 @@ def _decode_wire_tool(name):
         cand = ns + "." + action
         try:
             from longrun.tools import registry as _reg
-            # 2026-12-08 (A79): a promoted tool is absent from `TOOL_SCHEMAS`, so the
-            # wire form `grep__search` — the exact spelling `openai_tools` emits —
-            # was never decoded back to `grep.search` and the call bounced. Same
-            # root cause, same shared predicate.
-            if _reg.static_known_tool(cand):
+            if _reg.known_tool_name(cand):
                 return cand
         except Exception:  # noqa: BLE001
             pass
