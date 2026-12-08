@@ -371,8 +371,9 @@ check("H4 the closing contract is a standing task-policy rule",
       and "ORIGINAL" in _ag.TASK_POLICY and "superseded" in _ag.TASK_POLICY)
 # H5/H6: the goal-closure round is real, bounded once per turn, and gated on goal
 #         mode + evidence-backed completion — wired at every acceptance point.
-_src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
-            encoding="utf-8").read()
+import _prompt_source  # noqa: E402 — prose pins
+# Same rule: the prose (and the loop slicing it) comes from the PROMPT.
+_src = _prompt_source.prompt_text()
 _gr = _src[_src.find("def _goal_close_round():"):]
 _gr = _gr[:_gr.find("def _trim_midturn():")]
 check("H5 the round is once-per-turn and gated on goal mode + completion",
@@ -623,12 +624,9 @@ check("J8d `goal` is a recognised harness action name",
       "goal" in _ag.HARNESS_ACTION_NAMES)
 
 # J9: the loop routes it, and the delegation contract teaches the distinction.
-# The prompt COPY is pinned here, and since 2026-12-08 the static prompt text
-# lives in `agent/prompts.py` (split out of the agent core) while `agent.py`
-# re-exports it. Read both, so the pin holds wherever the copy calls home.
-_src_ag = "".join(open(os.path.join(REPO, "src", "longrun", "agent", _f),
-                       encoding="utf-8").read()
-                  for _f in ("agent.py", "prompts.py"))
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the contract is found wherever the split put it.
+_src_ag = _prompt_source.prompt_text()
 check("J9a the chat loop routes the top-level `goal` action",
       'act.get("action") == "goal"' in _src_ag
       and "_apply_chat_goal_action(" in _src_ag)

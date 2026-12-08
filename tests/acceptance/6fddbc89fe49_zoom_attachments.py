@@ -59,8 +59,10 @@ def check(name, ok, detail=""):
 ui = _read_spa(REPO)
 with open(os.path.join(REPO, "src", "longrun", "core/server.py"), encoding="utf-8") as f:
     srv = f.read()
-with open(os.path.join(REPO, "src", "longrun", "agent/agent.py"), encoding="utf-8") as f:
-    srv += f.read()
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `_prompt_source.prompt_text()`
+# returns agent.py + prompts.py, so the policy is found after the split.
+srv += _prompt_source.prompt_text()
 
 # --- 1) gradual app zoom ------------------------------------------------------
 check("Ctrl+±/0 do a gradual 5% app zoom",

@@ -41,8 +41,10 @@ p = _ag._closure_check_prompt()
 check("F2 prompt asks for finish-or-keep-working",
       "finish" in p and "COMPLETE" in p and "keep working" in p, p[:80])
 
-_SRC = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
-            encoding="utf-8").read()
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the prose is found wherever the split put it (2026-12-08).
+_SRC = _prompt_source.prompt_text()
 
 # ---- F3: finish ends the turn and disarms ----------------------------------------
 _seg = _SRC[_SRC.find("if _is_explicit_finish(act):"):]

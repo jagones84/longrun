@@ -30,11 +30,10 @@ SW = read("webui", "sw.js")
 PWA = read("webui", "assets", "app", "03-pwa.js")
 BOOT = read("webui", "assets", "app", "23-layout-boot.js")
 RESTART = read("webui", "assets", "app", "14-models-approvals.js")
-# The prompt COPY is pinned here, and since 2026-12-08 the static prompt text
-# lives in `agent/prompts.py` (split out of the agent core) while `agent.py`
-# re-exports it. Read both, so the pin holds wherever the copy calls home.
-AGENT = read("src", "longrun", "agent", "agent.py") + read(
-    "src", "longrun", "agent", "prompts.py")
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the rule is found wherever the split put it (2026-12-08).
+AGENT = _prompt_source.prompt_text()
 EVOLVE = read("src", "longrun", "core", "evolution.py")
 EVOLVE_SKILL = read("skills", "core", "self-evolve", "SKILL.md")
 
