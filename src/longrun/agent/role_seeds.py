@@ -43,17 +43,25 @@ def seed_body(fname):
         return ""
 
 
+def seed_for_session(sid):
+    """The seed body for a RESIDENT session id, or "" when it has none.
+
+    ONE lookup shared by the boot seed and the operator's explicit restore, so the
+    two paths cannot disagree on which body a session starts from.
+    """
+    for _sid, fname in RESIDENTS:
+        if _sid == sid:
+            return seed_body(fname)
+    return ""
+
+
 def seed_session_role(sid):
     """Fill ONE resident's ROLE.md when it is EMPTY (or already equal to the seed).
 
     Idempotent and non-destructive; returns a dict the caller may log or ignore.
     """
     from longrun.orchestrate import roles
-    body = ""
-    for _sid, fname in RESIDENTS:
-        if _sid == sid:
-            body = seed_body(fname)
-            break
+    body = seed_for_session(sid)
     if not body:
         return {"ok": False, "error": "no seed for session %s" % sid}
     current = roles.read(sid)
