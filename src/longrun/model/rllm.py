@@ -1214,13 +1214,27 @@ def _acc_tool_calls(acc, frags):
     `index` identifies the call, `function.name` arrives once and
     `function.arguments` is a JSON string split across many chunks. Reassembling by
     index is what turns the fragments back into one whole call.
+
+    2026-12-08 (measured: `python.run args {}` cards, 41 of them native-shaped): the
+    accumulator used to LOSE a call's arguments in two ways, and both surfaced as
+    "the model sent no arguments" — a schema rejection the model could not explain:
+
+      * a fragment with NO `index` started a NEW slot (`len(acc)`), so the name and
+        its arguments landed in different slots and the argument-only slot was
+        dropped as nameless -> the tool ran with `{}`;
+      * `arguments` sent as an OBJECT was `str()`-ed into a Python repr (single
+        quotes), which `json.loads` rejects -> `{}`.
+
+    A missing `index` means ONE call is in flight (the OpenAI spec indexes parallel
+    calls), so the fragment belongs to the slot already open; and a non-string
+    `arguments` is serialised as real JSON.
     """
     for fr in frags or []:
         if not isinstance(fr, dict):
             continue
         idx = fr.get("index")
         if idx is None:
-            idx = len(acc)
+            idx = next(reversed(acc)) if acc else 0
         slot = acc.setdefault(idx, {"id": "", "name": "", "arguments": ""})
         if fr.get("id"):
             slot["id"] = fr["id"]
@@ -1229,7 +1243,13 @@ def _acc_tool_calls(acc, frags):
             if fn.get("name"):
                 slot["name"] = fn["name"]
             if fn.get("arguments"):
-                slot["arguments"] += str(fn["arguments"])
+                a = fn["arguments"]
+                if not isinstance(a, str):
+                    try:
+                        a = json.dumps(a, ensure_ascii=False)
+                    except Exception:  # noqa: BLE001 — keep the repr, never drop it
+                        a = str(a)
+                slot["arguments"] += a
 
 
 def _native_calls_action(calls):
@@ -1240,6 +1260,12 @@ def _native_calls_action(calls):
     loop's own `extract_action` / `normalize_action`, so NO loop change is needed:
     the tool lane executes it exactly as if the model had written the JSON itself.
     An empty/malformed call yields "" (nothing is synthesised).
+
+    2026-12-08: a NON-empty `arguments` blob that does not parse is NOT the same as
+    "no arguments" — it is a malformed/truncated call, and it used to become `{}`
+    silently, so the schema rejection blamed the model for sending nothing. The
+    blob is carried as `args_error` (kept by `normalize_action`) so the loop's
+    empty-call gate can tell the model exactly that.
     """
     acts = []
     for k in sorted(calls):
@@ -1256,16 +1282,21 @@ def _native_calls_action(calls):
         except Exception:  # noqa: BLE001 — a registry hiccup must not drop the call
             pass
         raw = c.get("arguments")
+        args_error = ""
         if isinstance(raw, str):
             try:
                 args = json.loads(raw) if raw.strip() else {}
-            except Exception:  # noqa: BLE001 — a malformed blob is an empty call
+            except Exception:  # noqa: BLE001 — keep the evidence, do not say "empty"
                 args = {}
+                args_error = raw.strip()[:400]
         else:
             args = raw or {}
         if not isinstance(args, dict):
             args = {"value": args}
-        acts.append({"action": "tool", "tool": name, "args": args})
+        act = {"action": "tool", "tool": name, "args": args}
+        if args_error:
+            act["args_error"] = args_error
+        acts.append(act)
     if not acts:
         return ""
     if len(acts) == 1:
