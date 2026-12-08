@@ -36,6 +36,12 @@ const LS_TABS_S = "sf_ed_tabs_";     // JAG-157: per-session tab set
 const LS_OPEN = "sf_dock_open";      // JAG-157: "false" = the user closed the dock
 const LS_MODE = "sf_ed_mode";        // JAG-453: "dock" (default) | "float" | "full"
 const LS_POS = "sf_ed_pos";          // JAG-453: floating window geometry {left,top,w,h}
+// 2026-12-07 (operator): *"i want a button to wrap text into the editor wrap on click
+// unwrap on reclick"* — the dock scrolls sideways by default (CodeMirror's own default),
+// which is unreadable in a 320px dock. The switch lives in localStorage like every other
+// dock preference, so it survives a reload and a restart.
+const LS_WRAP = "sf_ed_wrap";        // "1" = wrap long lines, anything else = no wrap
+function wrapOn() { return localStorage.getItem(LS_WRAP) === "1"; }
 // JAG-232/JAG-526: the viewer/language table (and the absence of "svg" from
 // IMG_EXT) lives in filetypes.js, shared with the preview window.
 
@@ -61,7 +67,7 @@ function esc(s) {
 }
 
 class EditorHost {
-  constructor(parent) { this.parent = parent; this.view = null; this.lang = new Compartment(); this.ro = new Compartment(); }
+  constructor(parent) { this.parent = parent; this.view = null; this.lang = new Compartment(); this.ro = new Compartment(); this.wrap = new Compartment(); }
   mount(doc, langName, readOnly, onUpdate) {
     this.destroy();
     const exts = [
@@ -75,6 +81,9 @@ class EditorHost {
         ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap,
         ...foldKeymap, ...completionKeymap, indentWithTab]),
       oneDark,
+      // the wrap compartment is read at MOUNT time and reconfigured in place by
+      // setWrap(), so toggling never remounts the view (cursor, undo and folds stay).
+      this.wrap.of(wrapOn() ? EditorView.lineWrapping : []),
       this.lang.of(langExt(langName) || []),
       this.ro.of(EditorState.readOnly.of(!!readOnly)),
     ];
@@ -85,6 +94,7 @@ class EditorHost {
   setValue(v) { if (this.view) this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: v || "" } }); }
   setLanguage(n) { if (this.view) this.view.dispatch({ effects: this.lang.reconfigure(langExt(n) || []) }); }
   setReadOnly(ro) { if (this.view) this.view.dispatch({ effects: this.ro.reconfigure(EditorState.readOnly.of(!!ro)) }); }
+  setWrap(on) { if (this.view) this.view.dispatch({ effects: this.wrap.reconfigure(on ? EditorView.lineWrapping : []) }); }
   focus() { if (this.view) this.view.focus(); }
   destroy() { if (this.view) { this.view.destroy(); this.view = null; } }
 }
@@ -107,6 +117,9 @@ const STYLE = `
 #editorDock .ed-hrow{display:flex;align-items:center;gap:4px;min-width:0}
 #editorDock .ed-title{font-size:9px;line-height:1.1;letter-spacing:.10em;text-transform:uppercase;color:var(--dim,#9aa1ae);opacity:.9;font-weight:600}
 #editorDock .ed-hrow .ed-win{margin-left:auto}
+/* 2026-12-07: the wrap toggle is a STATE button — on it carries the accent, so the
+   operator sees at a glance whether the long lines are folding or scrolling. */
+#editorDock .ed-wrap[aria-pressed="true"]{color:var(--acc,#cf8a4a);border-color:var(--acc,#cf8a4a)}
 #editorDock .ed-head .ghost{padding:1px 5px;font-size:11px;line-height:1.35;min-height:0;border-radius:6px}
 #editorDock .ed-status{flex:1;min-width:0;color:var(--dim,#9aa1ae);font-family:var(--mono,ui-monospace,monospace);font-size:10px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 72e626dcba52: the path lives on its OWN row UNDER the tree buttons — the operator asked
@@ -265,6 +278,9 @@ function buildDock() {
     <div class="ed-foot">
       <button class="ghost ed-save">save</button>
       <button class="ghost ed-revert">revert</button>
+      <!-- 2026-12-07 (operator): the wrap switch belongs with save/revert, not with the
+           tree buttons — it acts on the OPEN FILE, and it spells its name like they do. -->
+      <button class="ed-wrap ghost" aria-pressed="false" aria-label="wrap long lines" title="wrap long lines">wrap</button>
       <button class="ghost ed-toggle" hidden>render</button>
     </div>`;
   const anchor = $id("resize-right") || $id("rail");
@@ -321,6 +337,9 @@ function buildDock() {
     if (!t.hidden && !t.querySelector(".ed-trow")) loadTree();
   };
   dock.querySelector(".ed-refresh").onclick = () => refreshAll();
+  // 2026-12-07 (operator): one button — click wraps the long lines, click again unwraps.
+  dock.querySelector(".ed-wrap").onclick = () => toggleWrap();
+  paintWrap();
   dock.querySelector(".ed-expand").onclick = () => expandAll();
   dock.querySelector(".ed-collapse").onclick = () => collapseAll();
   // 2decf525fbe8: the tree's ONE create affordance (＋), Enter/Esc in its naming row.
@@ -1213,6 +1232,24 @@ function revert() {
   renderTabs();
   renderActive();
   setStatus("reverted");
+}
+
+/* 2026-12-07 (operator): *"i want a button to wrap text into the editor wrap on click
+   unwrap on reclick"*. The state is a class-free attribute (aria-pressed) so the CSS and
+   the screen reader read the SAME truth, and the change goes through the host's wrap
+   compartment instead of re-mounting the document. */
+function paintWrap() {
+  const b = state.dock && state.dock.querySelector(".ed-wrap");
+  if (!b) return;
+  const on = wrapOn();
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.title = on ? "wrapping ON — click to unwrap (long lines scroll sideways)"
+               : "wrapping OFF — click to wrap long lines";
+}
+function toggleWrap() {
+  localStorage.setItem(LS_WRAP, wrapOn() ? "0" : "1");
+  if (state.host) state.host.setWrap(wrapOn());
+  paintWrap();
 }
 
 function toggleRender() {
