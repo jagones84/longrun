@@ -6,6 +6,7 @@ const R = {};
 function _attr(...a) { return R._attr(...a); }
 function esc(...a) { return R.esc(...a); }
 function _showJobDetail(...a) { return R._showJobDetail(...a); }
+function _showJobThread(...a) { return R._showJobThread(...a); }
 
 // M3: function declaration (not const) — hoisted across the module graph, so cyclic importers never hit a TDZ on $.
 function $(id) { return document.getElementById(id); }
@@ -109,12 +110,54 @@ function _nodeIds(n) {
 function _wireJobChips(box, n) {
   if (!box) return;
   box.querySelectorAll(".jt-job").forEach(j => {
-    j.onclick = (e) => { e.stopPropagation(); if (j.dataset.job) _showJobDetail(j.dataset.job, n); };
+    j.onclick = (e) => { e.stopPropagation(); if (j.dataset.job) _showJobThread(j.dataset.job, n); };
   });
+}
+/* JAG-668 (operator: *"whenever a job number appears in the text, make it a clickable
+   link in any part of the code … clicking it must open that job — not the old
+   single-shot view but the thread"*): ONE linkifier for job numbers that appear as
+   PLAIN TEXT — chat messages, tool cards, job/reply banners. It rewrites `J17` and
+   `J17.4` into the SAME `.jt` chip `_nodeIds` already emits, so one click handler
+   (`_wireJobChips`) serves every surface and there is no second truth.
+
+   IDEMPOTENT and SAFE on already-escaped HTML: it skips anything inside a TAG
+   (attributes such as href, data- and class, and existing .jt-job spans) plus
+   <code>/<pre> blocks, because a job number inside a command or a diff is DATA the
+   operator may want to copy, not a link. Running it twice cannot double-wrap: the
+   skip test rejects text that is already inside a `.jt-job` chip.
+
+   It takes and returns HTML that has ALREADY been escaped by `esc()`, and only ever
+   emits `_attr`/`esc`-guarded output, so it adds no injection surface. */
+function _linkJobs(html) {
+  const src = String(html == null ? "" : html);
+  if (!src || !/J\d/.test(src)) return src;
+  let out = "", i = 0, inCode = 0;
+  // Walk TAG by TAG: text between tags is the only region we may rewrite, and a
+  // <code>/<pre> region is suppressed even between tags.
+  const tagRe = /<\/?([a-zA-Z][\w-]*)[^>]*>/g;
+  let m;
+  const _emitText = (txt) => {
+    if (inCode > 0) { out += txt; return; }
+    out += txt.replace(/\bJ\d+(?:\.\d+)?\b/g, (jid) =>
+      `<span class="jt jt-job" data-job="${_attr(_fullJ(jid))}" ` +
+      `style="color:var(--acc2);cursor:pointer;text-decoration:underline dotted" ` +
+      `title="${_attr("job " + _fullJ(jid) + " — click to open the job thread")}">${esc(jid)}</span>`);
+  };
+  while ((m = tagRe.exec(src)) !== null) {
+    _emitText(src.slice(i, m.index));
+    const name = String(m[1] || "").toLowerCase();
+    if (name === "code" || name === "pre") {
+      if (m[0][1] === "/") inCode = Math.max(0, inCode - 1); else inCode++;
+    }
+    out += m[0];
+    i = m.index + m[0].length;
+  }
+  _emitText(src.slice(i));
+  return out;
 }
 
 // M3: module exports
-export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId};
+export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId};
 
 // M3: globals for inline handlers / classic assets
 window.$ = $;
