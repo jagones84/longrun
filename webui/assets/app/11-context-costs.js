@@ -262,8 +262,10 @@ async function loadCtx() {
       bar.className = d.bar_hot ? "hot" : (state === "near" ? "near" : ""); }
     // JAG-359: the topbar ctx indicator is a small ring + % (red from 70% up); the
     // full "used / budget · %" string moves to the tooltip instead of the label.
-    const pct = (d.pct != null ? d.pct : 0);
-    _setCtxPct(pct);
+    // 2026-12-08: the RAIL row must draw the SAME arc as this ring, so the live value is
+    // the RAW percentage (`c.pct`) — the rounded `display.pct` is only the printed text.
+    const pct = (c.pct != null ? c.pct : 0);
+    _setCtxPct(pct, sid);
     _setCtxDisplay(d);   // 2026-11-20: the click-popover reads these same numbers
     // 2026-12-05 (operator: "gli indicatori di context non si aggiornano nella webui,
     // devo fare reload"): this used to repaint ONLY the composer ring. The rail's

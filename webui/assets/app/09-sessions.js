@@ -548,7 +548,14 @@ function _orgRankMap() {
    is the exception — it is the SAME chat the composer meters, so it carries the
    composer's LIVE number (`_ctxPct` from /api/context) instead of the row's
    snapshot. One chat, one number, everywhere. */
-let _ctxPct = null;
+let _ctxPct = null;        // the composer's live saturation ...
+let _ctxPctSid = null;     // ... and WHICH session it describes (never borrowed on a switch)
+/* 2026-12-08 (operator: *"non è lo stesso codice allineato con il cerchio della message
+   box"*): ONE saturation band for EVERY context ring — the composer's `#cmpCtx` and the
+   rail row's `.sess-ctx` colour by these SAME thresholds. Before, a rail ring below 70%
+   was the ACCENT colour, so one chat was green in the message box and amber in the left
+   panel at the SAME percentage. */
+function _ctxLvl(pct) { return pct >= 70 ? "hot" : (pct >= 50 ? "warn" : "ok"); }
 /* ONE ring geometry for every saturation circle in the app (the rail row's pill and the
    composer's `#cmpCtx`): a track + a fill whose dash offset is the UNUSED fraction.
    `attr` is the optional id attribute of the fill, so a live repaint can address it. */
@@ -563,7 +570,12 @@ function _ctxRingHtml(s) {
   // and the message box can never disagree about the selected chat. Every OTHER row
   // keeps its own /api/sessions snapshot (a stale live value from a row the operator
   // merely hovered was the JAG-431 defect this comment replaced).
-  if (s.id === sessionId && _ctxPct != null && isFinite(Number(_ctxPct))) {
+  // 2026-12-08: the live number is used ONLY for the session it was measured on
+  // (`_ctxPctSid`): adopting a fresh chat's id (`/api/chat/stream` names a new session)
+  // used to paint the NEW row with the PREVIOUS chat's saturation until its own
+  // /api/context answered.
+  if (s.id === sessionId && _ctxPctSid === s.id && _ctxPct != null
+      && isFinite(Number(_ctxPct))) {
     s = { ...s, ctx_pct: _ctxPct };
   }
   const _n = Number(s.ctx_pct);
@@ -575,7 +587,9 @@ function _ctxRingHtml(s) {
   // CLOSED before ` title=` — `<span class="pill meter title="context: …">` — so the
   // browser parsed every word of the tooltip as an attribute, the row grew to 32px and
   // the ring had no tooltip at all. Measured with CDP: `.sess` 32px, `.sess-ctx` 28px.
-  return '<span class="sess-ctx"><span class="pill meter' + (pct >= 70 ? " hot" : "")
+  // 2026-12-08: the band class is the composer's band (`_ctxLvl`), so both rings of the
+  // same chat are the same colour at the same percentage.
+  return '<span class="sess-ctx"><span class="pill meter ' + _ctxLvl(pct)
     + '" title="' + esc(tip) + '">'
     + '<svg class="mring" viewBox="0 0 36 36" aria-hidden="true">' + _ringCircles("", pct) + '</svg>'
     + '<b>' + Math.round(pct) + "%</b></span></span>";
@@ -602,7 +616,9 @@ function _setCmpRing(pct) {
     if (_cmpRing !== null) { el.hidden = true; el.innerHTML = ""; _cmpRing = null; _cmpRingLvl = null; }
     return;
   }
-  const lvl = p >= 70 ? "lvl-hot" : (p >= 50 ? "lvl-warn" : "lvl-ok");
+  // 2026-12-08: the SAME band rule as the rail row's ring (`_ctxLvl`), so the composer
+  // and the left panel can never colour one chat differently.
+  const lvl = "lvl-" + _ctxLvl(p);
   const shown = Math.round(p);
   if (_cmpRing === shown && _cmpRingLvl === lvl) return;   // nothing visible changed
   _cmpRing = shown;
@@ -1134,7 +1150,12 @@ Object.defineProperty(R, "_agents", { get: () => _agents });
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setCtxDisplay(v) { _ctxDisplay = v; return v; }
-function _setCtxPct(v) { _ctxPct = v; return v; }
+function _setCtxPct(v, sid) {
+  _ctxPct = v;
+  // 2026-12-08: the value carries its session, so a switch can never reuse it for another row.
+  _ctxPctSid = (v == null ? null : (sid || sessionId));
+  return v;
+}
 function _setForceExpandActive(v) { _forceExpandActive = v; return v; }
 
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher

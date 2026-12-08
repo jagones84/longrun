@@ -73,7 +73,13 @@
   .mring .mtrk { fill: none; stroke: var(--line-2); stroke-width: 4; }
   .mring .mfill { fill: none; stroke: var(--acc); stroke-width: 4; stroke-linecap: round;
     stroke-dasharray: 100 100; stroke-dashoffset: 100; transition: stroke-dashoffset .3s, stroke .3s; }
+  /* 2026-12-08 (operator): the rail ring's saturation bands are the COMPOSER's bands —
+     ok < 50, warn < 70, hot >= 70. Before, every rail ring below 70% was the ACCENT
+     colour, so the same chat read amber in the left panel and green in the message box. */
+  .pill.meter.ok .mfill { stroke: var(--ok); }
+  .pill.meter.warn .mfill { stroke: var(--warn); }
   .pill.meter.hot .mfill { stroke: var(--err); }
+  .pill.meter.warn b { color: var(--warn); }
   .pill.meter.hot b { color: var(--err); }
   /* 2026-11-21 (operator): the composer's own saturation ring — a tiny, NUMBERLESS
      circle to the LEFT of the model name, sharing the rail's ring geometry (`.mring`
