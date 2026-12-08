@@ -1,0 +1,1 @@
+ADOPTED (2026-12-08): the owner session 0e610d6e was idle and left this worktree DIRTY with a COMPLETE fix (the memory vector index moved off the boot path). Read the delta, confirmed it compiles and that its pin passes, then committed it as cc0d4abd and integrated. Root cause of the watchdog rollback evo/watchdog-failed-20261208-174522.
