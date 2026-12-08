@@ -1103,12 +1103,27 @@ async function _showJobThread(jid) {
   }).join("") : `<div class="remaining">no subjobs recorded</div>`;
   const comments = (j.comments || []).map(c => `<div class="threadrow">${esc(who((c && (c.by || c.agent)) || c))} — ${esc(String((c && (c.text || c.body)) || ""))}</div>`).join("");
   const products = (j.products || j.outputs || []).map(p => `<div class="threadrow">${esc(who(p))}</div>`).join("");
+  // JAG-669 (measured, CDP: `TypeError: (j.deps || []).join is not a function` at
+  // :1110): the record's `deps` is LEGITIMATELY an OBJECT — the API contract is
+  // {agent: [agents]} worker dependencies (orchestrate/jobs.py:877 keeps it a dict),
+  // so `.join` on it explodes ONLY at click time, leaving the panel on 'loading…'.
+  // ONE local formatter for the shape-polymorphic fields (deps, blocked_by, labels):
+  // array -> "a, b", map -> "k←[v]", scalar -> as-is. The server payload is NOT
+  // touched: the shape is correct and other consumers rely on it.
+  const shape = (v) => {
+    if (v === undefined || v === null || v === "") return "";
+    if (Array.isArray(v)) return v.map(String).join(", ");
+    if (typeof v === "object") return Object.entries(v)
+      .map(([k, d]) => k + "\u2190[" + (Array.isArray(d) ? d.map(String).join(",") : String(d)) + "]")
+      .join(", ");
+    return String(v);
+  };
   box.innerHTML =
     `<div class="threadhead"><b>job ${esc(parent)}</b> · ${esc(String(j.status || ""))}</div>` +
     row("aim", j.aim || j.goal) + row("coordinator", who(j.coordinator)) +
     row("workers", workers) + row("created", j.created) + row("ended", j.ended) +
-    row("deps", (j.deps || []).join(", ")) + row("blocked_by", (j.blocked_by || []).join(", ")) +
-    row("labels", (j.labels || []).join(", ")) + row("priority", j.priority) +
+    row("deps", shape(j.deps)) + row("blocked_by", shape(j.blocked_by)) +
+    row("labels", shape(j.labels)) + row("priority", j.priority) +
     row("cost", j.cost) + row("error", j.error) +
     `<div class="threadbody">` + subHtml + comments + products + `</div>` +
     `<div class="graphrow"><button class="ghost" id="jobGoControl">⇢ open ${esc(wantSub || parent)} in Control Jobs</button></div>`;
