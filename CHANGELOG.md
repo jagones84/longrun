@@ -4,10 +4,6 @@ All notable changes to Longrun are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-_Nothing yet — the work accumulated since `v1.2.0` is released as 1.3.0 below._
-
 ## [1.3.0] — 2026-12-08
 
 The fourth tagged release. **1174 commits** since `v1.2.0`, measured with
