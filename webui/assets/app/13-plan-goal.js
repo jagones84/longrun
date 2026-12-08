@@ -635,7 +635,19 @@ function planNodes(g) {
 function renderTaskList(host) {
   const box = host || $("csBody");
   if (!box) return;
-  const nodes = graph ? planNodes(graph) : [];
+  // JAG-640: when the CURRENT plan has no steps but the session graph still holds
+  // nodes, follow renderGraph's JAG-307 fallback — show the LATEST NON-EMPTY plan
+  // with a history note. Without it this pane read "no tasks in this session yet"
+  // while the strip label above it (fed by renderGraph's counts) said
+  // "4/5 tasks Completed": two surfaces on one graph, two answers.
+  let nodes = graph ? planNodes(graph) : [];
+  let historyNote = "";
+  if (!nodes.length && graph && (graph.nodes || []).length) {
+    const curP = (graph.plan != null) ? graph.plan : 0;
+    const maxP = Math.max.apply(null, graph.nodes.map(n => (n.plan == null ? 1 : n.plan)));
+    nodes = graph.nodes.filter(n => (n.plan == null ? 1 : n.plan) === maxP);
+    historyNote = "Current plan " + curP + " is empty; showing historical plan " + maxP + ".";
+  }
   box.innerHTML = "";
   if (!nodes.length) {
     const e = document.createElement("div");
@@ -643,6 +655,12 @@ function renderTaskList(host) {
     e.textContent = "no tasks in this session yet";
     box.appendChild(e);
     return;
+  }
+  if (historyNote) {
+    const hn = document.createElement("div");
+    hn.className = "cs-empty";
+    hn.textContent = historyNote;
+    box.appendChild(hn);
   }
   // The done/total COUNT lives in the strip's status label next to this icon (one
   // number, one place); the pane names the task in progress instead of repeating it.
