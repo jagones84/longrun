@@ -3593,10 +3593,21 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                        % created.get("error")})
         else:
             def _sj_hook(kind, spec):
+                # JAG-660: a BATCHED subagent is a Session-Job subjob, and its card used
+                # to carry only {sj,label,deps} — the operator could not read the AIM he
+                # handed the child, nor the role/model, while the single (non-batch)
+                # path has always carried it. The brief is the input of a delegation:
+                # name it in the call AND in the persisted card, exactly like
+                # `_apply_chat_subagent` does.
+                _brief = {"aim": str(spec.get("aim") or ""),
+                          "role": spec.get("role") or None,
+                          "model": spec.get("model") or None,
+                          "max_steps": spec.get("max_steps")}
                 if kind == "start":
                     on_event("tool.call", session=sess["id"], tool="subagent",
-                             args={"sj": spec.get("id"), "label": spec.get("label"),
-                                   "deps": spec.get("deps") or []}, inline=True)
+                             args=dict(_brief, sj=spec.get("id"),
+                                       label=spec.get("label"),
+                                       deps=spec.get("deps") or []), inline=True)
                     return
                 _ok = spec.get("status") == "done"
                 _out = str(spec.get("result") or spec.get("error") or "")[:4000]
@@ -3605,17 +3616,17 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                       spec.get("subagent_id"), _out)
                 on_event("tool.result", session=sess["id"], tool="subagent", ok=_ok,
                          exit_code=0 if _ok else 1, backend="subagent",
-                         args={"sj": spec.get("id"),
-                               "subagent_id": spec.get("subagent_id")},
+                         args=dict(_brief, sj=spec.get("id"),
+                                   subagent_id=spec.get("subagent_id")),
                          output=_out,
                          summary="subagent %s (%s): %s"
                                  % (spec.get("id"), spec.get("label") or "",
                                     "done" if _ok else "error"))
                 try:
                     persist_tool_card(sess, "subagent", _ok,
-                                      args={"sj": spec.get("id"),
-                                            "label": spec.get("label"),
-                                            "subagent_id": spec.get("subagent_id")},
+                                      args=dict(_brief, sj=spec.get("id"),
+                                                label=spec.get("label"),
+                                                subagent_id=spec.get("subagent_id")),
                                       result=_out, exit_code=0 if _ok else 1,
                                       backend="subagent", node=node, after=after)
                 except Exception:  # noqa: BLE001
