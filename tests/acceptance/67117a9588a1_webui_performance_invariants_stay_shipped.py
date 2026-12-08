@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""67117a9588a1 — the WebUI performance work must stay shipped, not drift back.
+
+WHY: 2026-12-08 the WebUI was optimized with measured wins (gzip −74%, HTTP/1.1
+keep-alive, Last-Modified/304 = 0 bytes on reload, boot DOM −31.6%, session-switch
+front-load ~31→~9 requests, scroll coalesced+passive). Each was a small edit that a
+later refactor can silently undo. This pin locks the INVARIANTS (the mechanism), not
+the numbers, so a regression is caught in the battery instead of by the operator.
+
+Run: python3 tests/acceptance/67117a9588a1_webui_performance_invariants_stay_shipped.py
+"""
+import glob
+import os
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name
+          + ((" :: " + str(detail)) if detail and not ok else ""))
+
+
+def _read(*parts):
+    with open(os.path.join(REPO, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+SPA = _read("webui", "index.html") + "\n" + "\n".join(
+    _read(p) for p in sorted(glob.glob(os.path.join(REPO, "webui", "assets", "app", "*.js"))))
+HTTPAPI = _read("src", "longrun", "core", "httpapi.py")
+APIV2 = _read("src", "longrun", "core", "api_v02.py")
+
+# ---- A: server — transport wins (compression, conditional GET, keep-alive) ----
+check("A1 text responses are gzip-compressed when the client accepts it",
+      "_is_compressible" in HTTPAPI and 'send_header("Content-Encoding", "gzip")' in HTTPAPI)
+check("A2 static assets send Last-Modified and answer If-Modified-Since with 304",
+      'send_header("Last-Modified", last_modified)' in HTTPAPI
+      and 'self._send(304' in HTTPAPI and 'If-Modified-Since' in HTTPAPI)
+check("A3 static assets revalidate (no-cache), API state stays no-store",
+      'cache_control="no-cache"' in HTTPAPI and 'cache_control="no-store"' in HTTPAPI)
+check("A4 HTTP/1.1 keep-alive is enabled",
+      'protocol_version = "HTTP/1.1"' in HTTPAPI)
+check("A5 the CSV export is framed with Content-Length (keep-alive-safe)",
+      'send_header("Content-Length", str(len(_csv)))' in APIV2)
+
+# ---- B: frontend — render/defer/coalesce/scroll wins -------------------------
+check("B1 the hidden Settings window builds no Skill rows until opened",
+      "if (_sw && _sw.hidden) return;" in SPA)
+check("B2 closing Settings reclaims the lazily-built Skill rows",
+      '_sl.innerHTML = ""' in SPA)
+check("B3 boot paints first: side panels fill one idle tick later",
+      "requestIdleCallback(_panels" in SPA)
+check("B4 a session switch defers the side panels (coalesced, sid-guarded)",
+      "function _loadSessionPanels(" in SPA and "_loadSessionPanels(s.id)" in SPA)
+check("B5 the cost panel render is trailing-coalesced",
+      "_scheduleCostRender" in SPA)
+check("B6 the panel-settle loop re-measures in <=2 frames, not 24",
+      "++n < 2" in SPA and "++n < 24" not in SPA)
+check("B7 status/approvals/running polls skip while the tab is hidden",
+      "_pollWhenVisible" in SPA)
+check("B8 the sessions-rail search is debounced, not reloaded per keystroke",
+      "setTimeout(loadSessions, 150)" in SPA)
+check("B9 the document scroll re-measure is passive and frame-coalesced",
+      '{ capture: true, passive: true }' in SPA and "document.addEventListener(\"scroll\", () => _scheduleJump()" in SPA)
+check("B10 heavy vendor (marked/purify) is deferred, not parser-blocking",
+      'defer src="/assets/vendor/marked.min.js"' in SPA)
+check("B11 no inline <script> blocks the browser at the end of <body> for vendor",
+      '<script src="/assets/vendor/marked.min.js"></script>' not in SPA)
+
+print("\n---")
+print("67117a9588a1: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
+sys.exit(0 if all(RESULTS) else 1)
