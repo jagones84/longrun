@@ -215,6 +215,12 @@ def context_summary(session_id=None, graph_key=None):
         todos = taskgraph.render_todos(g, compact=True)
         if todos:
             lines.append(todos)
+    # 2026-12-08: the ORIGINAL goal text rides the LAST USER TURN, not the
+    # transcript: compaction never rewrites this block (it is rebuilt from the
+    # goal record on every turn), so the objective cannot be summarized away.
+    goal_pin = _goal_pin_text(session_id or graph_key)
+    if goal_pin:
+        lines.append(goal_pin)
     goal_block = _goal_block(session_id or graph_key)
     if goal_block:
         lines.append(goal_block)
@@ -536,6 +542,48 @@ def _prose_recovery_note(answer, tries=1):
             '`self.tools {}`.' % (int(tries), snip[:240] or "(empty)"))
 
 
+#: How much of the operator's ORIGINAL goal text the pinned block carries.
+#: 2026-12-08 (operator: "why doesn't it resend the goal message to the context, it
+#: may have vanished from context after compactions... compactions shall save the
+#: goal also, not compact it, the original goal message, and resend the goal as the
+#: final step when saying to continue"). 1500 chars cut a real `/goal` prompt in the
+#: middle of its requirements, so the model kept working from a fragment while the
+#: summary block held only prose about it. The record already stores up to 8000
+#: (`goal.MAX_OBJECTIVE`); the block carries it whole.
+GOAL_PIN_CHARS = 8000
+
+
+def _goal_pin_text(session_id):
+    """The operator's ORIGINAL goal, verbatim, for re-sending on EVERY turn.
+
+    Compaction folds older turns into one leading summary block; the goal message
+    is a `user` turn and is therefore summarized away with everything else, so a
+    long goal survives only as whatever the summarizer chose to keep. The objective
+    is the ONE piece of the transcript that must never be compressed — everything
+    the harness measures the turn against (plan, evidence, acceptance command,
+    judge) is derived from it.
+
+    It rides `state_block` instead, which `user_turn_context` appends to the CURRENT
+    user message — the part of the prompt compaction never touches — so it is
+    rebuilt byte-identically every turn and cannot be summarized or dropped. One
+    copy, one owner, no second store: the text is the goal record's own
+    `objective` field.
+    """
+    try:
+        from longrun.plan import goal as goal_mod
+        rec = goal_mod.load(session_id) or {}
+    except Exception:  # noqa: BLE001 — context must never break a turn
+        return ""
+    if not rec:
+        return ""
+    text = str(rec.get("objective") or "").strip()
+    if not text:
+        return ""
+    return ("ORIGINAL GOAL (the operator's own words, unchanged and NOT a summary — "
+            "restated on every turn because compaction may have folded the message "
+            "that carried it):\n%s" % text[:GOAL_PIN_CHARS])
+
+
 def _goal_block(session_id):
     """The session GOAL plus the harness's last INDEPENDENT verdict (JAG-3).
 
@@ -559,7 +607,11 @@ def _goal_block(session_id):
     if not rec:
         return ""
     out = ["GOAL (the objective the operator set for this session):",
-           "- objective: %s" % str(rec.get("objective") or "")[:1500],
+           # 2026-12-08: full pin length, and labelled PINNED — the operator's
+           # complaint was that a long goal reached the model as a 1500-char stub.
+           # The `objective:` prefix stays literal: `ed0fc41bb5d0` H8a pins it.
+           "- objective: %s  [PINNED — re-sent every turn, never compacted]"
+           % str(rec.get("objective") or "")[:GOAL_PIN_CHARS],
            "- status: %s" % (st.get("effective_status") or rec.get("status") or "")]
     v = st.get("verification")
     if v:
@@ -1178,12 +1230,6 @@ def _decode_wire_tool(name):
         cand = ns + "." + action
         try:
             from longrun.tools import registry as _reg
-            # 2026-12-08: `known_tool_name`, not `cand in TOOL_SCHEMAS` — the dict
-            # carries only the static providers, so a promoted tool echoed in its
-            # wire spelling (`grep__search`) was never decoded back to `grep.search`
-            # and the call bounced. MCP `server__tool` names still do not decode:
-            # none of the three in-process providers registers them, which is the
-            # conservative behaviour this fallback promises.
             if _reg.known_tool_name(cand):
                 return cand
         except Exception:  # noqa: BLE001
@@ -1929,6 +1975,23 @@ def _close_todos_text(open_n, next_line):
             % (open_n, next_line))
 
 
+def _goal_resend_tail(session_id):
+    """The goal, verbatim, as the FINAL lines of a continue instruction.
+
+    2026-12-08 (operator: *"resent goal the final step when saying to continue"*).
+    A continuation used to say only "N task(s) are still OPEN" — an instruction
+    about the LIST, with the objective itself wherever the transcript happened to
+    leave it. After a compaction that is the summary's paraphrase, and after a
+    long turn it is dozens of messages back: the model is told to keep working
+    without being told what for. The last thing it reads before answering is the
+    goal, so the tail is where the goal belongs.
+
+    Empty ("") when the session has no goal, so an ordinary turn pays nothing.
+    """
+    pin = _goal_pin_text(session_id)
+    return ("\n\n" + pin) if pin else ""
+
+
 def _goal_recovery_nudge(sess: dict, stale: bool = False) -> str:
     """Keep an explicit goal active until its current plan has evidence."""
     graph = taskgraph.load(sess["id"]) or {}
@@ -1958,7 +2021,9 @@ def _goal_recovery_nudge(sess: dict, stale: bool = False) -> str:
             "\nThe last round made no progress. Change strategy; do not repeat the "
             "same response or tool call."
         )
-    return text
+    # 2026-12-08: the goal is the LAST thing this continuation says, so the model
+    # cannot keep working toward a list whose purpose it no longer holds.
+    return text + _goal_resend_tail(sess.get("id"))
 
 
 # JAG-88: per-session counter for offloaded observation files (001_, 002_, ...).
@@ -3606,10 +3671,21 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                        % created.get("error")})
         else:
             def _sj_hook(kind, spec):
+                # JAG-660: a BATCHED subagent is a Session-Job subjob, and its card used
+                # to carry only {sj,label,deps} — the operator could not read the AIM he
+                # handed the child, nor the role/model, while the single (non-batch)
+                # path has always carried it. The brief is the input of a delegation:
+                # name it in the call AND in the persisted card, exactly like
+                # `_apply_chat_subagent` does.
+                _brief = {"aim": str(spec.get("aim") or ""),
+                          "role": spec.get("role") or None,
+                          "model": spec.get("model") or None,
+                          "max_steps": spec.get("max_steps")}
                 if kind == "start":
                     on_event("tool.call", session=sess["id"], tool="subagent",
-                             args={"sj": spec.get("id"), "label": spec.get("label"),
-                                   "deps": spec.get("deps") or []}, inline=True)
+                             args=dict(_brief, sj=spec.get("id"),
+                                       label=spec.get("label"),
+                                       deps=spec.get("deps") or []), inline=True)
                     return
                 _ok = spec.get("status") == "done"
                 _out = str(spec.get("result") or spec.get("error") or "")[:4000]
@@ -3618,23 +3694,27 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                       spec.get("subagent_id"), _out)
                 on_event("tool.result", session=sess["id"], tool="subagent", ok=_ok,
                          exit_code=0 if _ok else 1, backend="subagent",
-                         args={"sj": spec.get("id"),
-                               "subagent_id": spec.get("subagent_id")},
+                         args=dict(_brief, sj=spec.get("id"),
+                                   subagent_id=spec.get("subagent_id")),
                          output=_out,
                          summary="subagent %s (%s): %s"
                                  % (spec.get("id"), spec.get("label") or "",
                                     "done" if _ok else "error"))
                 try:
                     persist_tool_card(sess, "subagent", _ok,
-                                      args={"sj": spec.get("id"),
-                                            "label": spec.get("label"),
-                                            "subagent_id": spec.get("subagent_id")},
+                                      args=dict(_brief, sj=spec.get("id"),
+                                                label=spec.get("label"),
+                                                subagent_id=spec.get("subagent_id")),
                                       result=_out, exit_code=0 if _ok else 1,
                                       backend="subagent", node=node, after=after)
                 except Exception:  # noqa: BLE001
                     pass
+            # JAG-662: pass THIS turn's emitter down, so a batched child's frames
+            # carry the session (httpapi.py:710 stamps it) and reach the live
+            # transcript instead of being dropped — the same wiring the single
+            # `subagent` path has always had (session=sess["id"], agent.py:2605).
             ran = _sj.run(sess["id"], created["job"], hook=_sj_hook,
-                          timeout=SUBAGENT_WAIT)
+                          timeout=SUBAGENT_WAIT, on_event=on_event)
             _got_ids = set()
             for s in ran.get("subjobs") or []:
                 _got_ids.add(str(s.get("id") or ""))
@@ -7087,8 +7167,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                          "'Harness state' at the end of your message). Work ONE step at a time: "
                          "mark the current step 'doing', do the work with a tool call, then mark "
                          "it 'done' with the concrete evidence via todo.update. Never redo a step "
-                         "already marked [x]. %s"
-                         % (len(_open), _next_open_line(sess)))
+                         "already marked [x]. %s%s"
+                         % (len(_open), _next_open_line(sess),
+                            # 2026-12-08: the objective closes the instruction, so a
+                            # continue never outlives the goal it serves.
+                            _goal_resend_tail(sess["id"])))
                 # 2026-12-05: independent steps are the ONE case where "one at a
                 # time" is the wrong shape — push the batch-of-subagents form once.
                 _indep = _independent_open_nodes(_open)

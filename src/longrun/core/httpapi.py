@@ -1181,6 +1181,14 @@ def telemetry_summary():
     return out
 
 
+# 2026-12-08: the meter's single-flight cache (see `context_status`). Bounded by the number of
+# (session, model) pairs a page asks about; a stale entry is overwritten, never grown.
+_CTX_CACHE = {}
+_CTX_LOCKS = {}
+_CTX_CACHE_LOCK = threading.Lock()
+_CTX_TTL = 2.0
+
+
 def context_status(session=None, model=None):
     """Token usage vs budget for a session (UI indicator + compaction evidence).
 
@@ -1192,8 +1200,34 @@ def context_status(session=None, model=None):
     compacted transcript + pending message) — what is really sent to the model —
     not just the stored transcript, which under-reported by ~18x because the
     system prompt (tool registry, skills, task list) dominates.
+
+    2026-12-08 (stress test, operator: "the app is overwhelmed"): this is a METER and the
+    WebUI asks for it for EVERY rail row plus the ring; measured on the operator's 1.8 MB
+    session, 8 IDENTICAL requests took p50 6.2 s because each one re-assembled the whole
+    transcript and the single GIL serialised them. A 2 s TTL alone is not enough — eight
+    simultaneous clients all miss it — so this is SINGLE-FLIGHT: the first caller computes,
+    the others WAIT for that result and read it. The compaction TRIGGER calls
+    `context_usage` directly, never through here, so a cache can never delay a real compaction.
     """
-    return context_usage(session, model=model)
+    key = (session or "", model or "")
+    now = time.time()
+    with _CTX_CACHE_LOCK:
+        hit = _CTX_CACHE.get(key)
+        if hit and hit[0] > now:
+            return dict(hit[1])
+        lock = _CTX_LOCKS.get(key)
+        if lock is None:
+            lock = _CTX_LOCKS[key] = threading.Lock()
+    with lock:
+        now = time.time()
+        with _CTX_CACHE_LOCK:
+            hit = _CTX_CACHE.get(key)
+            if hit and hit[0] > now:
+                return dict(hit[1])
+        out = context_usage(session, model=model)
+        with _CTX_CACHE_LOCK:
+            _CTX_CACHE[key] = (time.time() + _CTX_TTL, dict(out))
+        return out
 
 
 def resolve_ctx_model(sess, model=None):
@@ -1207,7 +1241,15 @@ def resolve_ctx_model(sess, model=None):
     """
     if model:
         return model
-    return (sess.get("model") if sess else None) or default_model()
+    # 2026-12-08: the fallback must be the model the TURN will use, not the catalogue
+    # default — the trigger (`prepare_session_for_turn`) and this meter otherwise disagreed
+    # whenever nothing pinned the session (operator: "why compacted at 121K?"): the turn ran
+    # on the routed chat model while the meter measured a different window. ONE source:
+    # `routing.turn_model`, the same call the chat worker makes.
+    try:
+        return routing.turn_model(sess, None) or default_model()
+    except Exception:  # noqa: BLE001 — the meter must never break a turn
+        return (sess.get("model") if sess else None) or default_model()
 
 
 def providers_catalog():

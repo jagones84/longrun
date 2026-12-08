@@ -3334,6 +3334,31 @@ def promoted_tools():
 KNOWN_NAMESPACES = _provider_namespaces()
 
 
+def static_known_tool(name):
+    """True when `name` is a tool one of the IN-PROCESS providers declares.
+
+    2026-12-08 (A79): the SAME root cause that shipped an empty prompt card for
+    `grep.search` also lived in every reader that tested membership against
+    `TOOL_SCHEMAS` — that dict holds only `_CANONICAL_SCHEMAS` + `LEGACY_SCHEMAS`,
+    while a PROMOTED tool (`src/longrun/tools/promoted/*.py`) and a Matrix tool are
+    declared in their own maps. Measured on the trunk: 28 of 28 promoted tools were
+    UNKNOWN to `agent._known_tool_name`, so the bare-name template dialect
+    (`<tool_call>grep.search<arg_key>args…`) bounced a REAL call as "not a valid
+    action" and `_decode_wire_tool` refused to map `grep__search` back.
+
+    `tool_spec` is deliberately NOT used here: it resolves the EXTERNAL (MCP)
+    catalogue, which SPAWNS servers, and this predicate sits on the parse path of
+    every model reply. Only the three providers that answer from memory are read.
+    Their discovery is cached by `matrix.discover_*`, so the call is cheap.
+
+    2026-12-08 harmonisation: A80 grew the SAME predicate under the name
+    `known_tool_name` (== `bool(local_schema(name))`). This spelling is kept and
+    DELEGATES, so the two branches land ONE truth instead of two name checks that
+    could drift apart.
+    """
+    return known_tool_name(name)
+
+
 def tool_names():
     """All known tools: canonical namespaced tools + promoted + Matrix + external MCP (+ legacy aliases)."""
     cfg_tools = set(load_config()["tools"])

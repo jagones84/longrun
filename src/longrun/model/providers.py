@@ -580,6 +580,14 @@ def reachable(provider):
     key = _endpoint_key(provider)
     if key is None:
         return None
+    # 2026-12-08 (operator): an offline run must not open a socket AT ALL — not
+    # even this 1 s TCP probe. `tests/battery.sh` exports LONGRUN_OFFLINE=1, and
+    # the catalogue's probe of the machine's real local router (127.0.0.1:8180,
+    # read from `config/providers.local.yaml`) is what reached a 57 GB model
+    # during a test sweep. Unknown (`None`) is already a legal answer, so the
+    # catalogue stays honest and nothing is dialled.
+    if _offline():
+        return None
     now = time.monotonic()
     with _REACH_LOCK:
         hit = _REACH.get(key)
@@ -771,6 +779,12 @@ def probe(spec, timeout=10):
         return {"ok": False, "provider": pid,
                 "error": "missing key: %s is not set in .env" % env}
     url = base + "/models"
+    # 2026-12-08 (operator): no network from an offline run — a reachability
+    # check is still a request, and a LOCAL base_url is the one that wakes a
+    # multi-GB model on this machine. The battery must stay unable to do that.
+    if _offline():
+        return {"ok": False, "provider": pid, "url": url,
+                "error": "offline: network probes are disabled (LONGRUN_OFFLINE=1)"}
     try:
         req = urllib.request.Request(url, headers=headers(p), method="GET")
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -815,6 +829,13 @@ def probe_model(ref, timeout=25):
     if ref == "@chat":
         return {"ok": False, "ref": ref,
                 "error": "@chat follows the active session model — pick a fixed ref to test it"}
+    # 2026-12-08 (operator): the "test this model" button is a REAL chat
+    # completion — the exact call that loads a local model and generates tokens.
+    # An offline process (every battery test) must never make it, so a sweep can
+    # never spin up the machine's local router again.
+    if _offline():
+        return {"ok": False, "ref": ref, "model": ref,
+                "error": "offline: the model probe is disabled (LONGRUN_OFFLINE=1)"}
     # 2026-11-05: a `rerank: true` entry answers /rerank, not /chat/completions.
     # The probe keeps the SAME contract (one real call; latency, or the reason it
     # failed) by scoring two documents, so the re-ranker picker gets the same
