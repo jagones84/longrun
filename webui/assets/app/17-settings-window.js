@@ -1206,7 +1206,49 @@ function genBar(surfaceId, opts) {
     const _f = field();
     if (_f) _f.addEventListener("input", _syncName);
   }
-  btn.onclick = () => runGenerate(surfaceId, field(), btn, st, opts.context, opts);
+  btn.onclick = () => {
+    // 2026-12-08 (operator): the COMPOSER generate is TWO STEPS — first click opens a
+    // small editor (the what-to-write box + a FORMAT selector: detailed / formal /
+    // concise / humouristic); the editor's OWN ✨ runs the SAME surface and writes the
+    // result into the composer. One generation route, one surface id; no second truth.
+    if (!opts.twoStep) { runGenerate(surfaceId, field(), btn, st, opts.context, opts); return; }
+    let host = document.getElementById("cmpTwoStep");
+    if (host) { host.remove(); return; }   // second click while open closes it
+    host = document.createElement("div");
+    host.id = "cmpTwoStep";
+    host.style.cssText = "margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)";
+    const ta = document.createElement("textarea");
+    ta.style.cssText = "width:100%;min-height:64px;font-size:12px;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt)";
+    ta.placeholder = "what do you want the message to say? (paste your notes; the ✨ writes the prompt)";
+    ta.value = (field() && field().value) || "";
+    const sel = document.createElement("select");
+    sel.setAttribute("aria-label", "prompt format");
+    sel.style.cssText = "margin:6px 0;padding:4px 6px;font-size:12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt)";
+    [["detailed", "detailed"], ["formal", "formal"], ["concise", "concise"],
+     ["humouristic", "humouristic"]].forEach(([v, n]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = n; sel.appendChild(o);
+    });
+    const _spark = document.createElement("button");
+    _spark.type = "button"; _spark.className = "ghost gen-spark";
+    _spark.innerHTML = SPARK_SVG;
+    _spark.title = "generate the message into the composer (this chat only)";
+    const _stat = document.createElement("span");
+    _stat.className = "gen-status"; _stat.setAttribute("role", "status");
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:6px";
+    row.append(sel, _spark, _stat);
+    host.append(ta, row);
+    const _inp = field();
+    // The editor's ✨: the SAME surface id, the context = what the operator wrote +
+    // the chosen format, and the result lands in THE COMPOSER field.
+    _spark.onclick = () => runGenerate(surfaceId, _inp, _spark, _stat,
+      () => Object.assign({}, (typeof opts.context === "function" ? opts.context() : opts.context) || {},
+        { instruction: ta.value, format: sel.value }),
+      Object.assign({}, opts, { twoStep: false }));
+    if (_inp && _inp.parentNode) _inp.parentNode.insertBefore(host, _inp);
+    else if (_inp) document.body.appendChild(host);
+    ta.focus();
+  };
   return bar;
 }
 /* One entry point for every surface: the registry decides WHICH control it gets. */
@@ -1316,7 +1358,11 @@ async function mountStaticSparkles() {
     // moved (#cmpSpark, inside the message box). The sidebar no longer mounts it.
     ["chat.prompt", "#inp", "#cmpSpark", null,
      "optimize what I typed — same intent, clearer and more complete",
-     "draft MY next message to the agent — it answers the agent's open question, it never writes the agent's words"],
+     "draft MY next message to the agent — it answers the agent's open question, it never writes the agent's words",
+     /* 2026-12-08 (operator): the composer generate is TWO STEPS — the first click
+        opens a small editor (textarea + format selector); the second, the editor's own
+        ✨, generates and writes the result into the composer. THIS chat prompt only. */,
+     true],
     ["goal.objective", "#goalEditBox", "#goalEditPanel .gb-editor-ft", ".gb-editor-hint",
      "reorganize this objective — same intent, one checkable outcome"],
     ["plan.input", "#planInp", "#planActs", null,
@@ -1324,13 +1370,13 @@ async function mountStaticSparkles() {
     ["memory.content", "#memContent", null, null, ""],
     ["kb.notebook", "#kbNewName", null, null, ""],
   ];
-  for (const [sid, fsel, hsel, bsel, filledTitle, emptyTitle] of pairs) {
+  for (const [sid, fsel, hsel, bsel, filledTitle, emptyTitle, twoStep] of pairs) {
     const f = document.querySelector(fsel);
     if (!f) continue;
     const host = hsel ? document.querySelector(hsel) : f.parentElement;
     if (!host) continue;
     mountSparkle(host, sid, { field: f, before: bsel || null, filledTitle: filledTitle || "",
-                              title: emptyTitle || "" });
+                              title: emptyTitle || "", twoStep: !!twoStep });
   }
 }
 /* JAG-536 W4: Settings > Orchestration — the blackboard and the swarm runner.
@@ -1626,8 +1672,8 @@ function subRenderRoles() {
     };
     row.appendChild(hd); row.appendChild(ta);
     // K-5: the ✨ of THIS role's brief — the context names the role and the other
-    // roles, so a draft never overlaps a sibling's job.
-    mountSparkle(row, "subagent.brief", { field: ta, context: () => ({ role: name }) });
+    // roles, so a draft never overlaps a sibling's job. 2026-12-08: moved BELOW the
+    // trigger box (ONE sparkle per card now drafts BOTH textboxes — see there).
     // 2026-12-06: the WHEN-TO-CALL line (the delegation router the caller reads),
     // with its own ✨. Editing it must not drop the brief or the tools scope.
     const tg = document.createElement("textarea");
@@ -1645,7 +1691,28 @@ function subRenderRoles() {
       subSaveSoon();
     };
     row.appendChild(tg);
-    mountSparkle(row, "subagent.trigger", { field: tg, context: () => ({ role: name }) });
+    // 2026-12-08 (operator: "why two buttons automate in the subagents panel? one shall
+    // make both the edits textboxes"): the role card mounted TWO sparkles (brief AND
+    // trigger), each with its own generation surface, so one click filled one box and
+    // the operator never knew which of the two to press. ONE button now drafts BOTH
+    // boxes: the `subagent.brief` surface carries the role's context either way, and
+    // the reply's `trigger` field (already part of the subagent draft contract,
+    // see subDraftAgent) fills the trigger line too.
+    mountSparkle(row, "subagent.brief", {
+      field: () => ta.value,
+      context: () => ({ role: name }),
+      onText: (text, st) => {
+        let o = null;
+        try { o = JSON.parse(String(text || "").trim()); } catch (e) { o = null; }
+        const _brief = o && String(o.brief || "").trim();
+        const _trig = o && String(o.trigger || "").trim();
+        if (_brief) ta.value = _brief;
+        if (_trig) tg.value = _trig;
+        // keep the SAME persistence the two inline editors use
+        if (_brief || _trig) { ta.oninput(); tg.oninput(); }
+        if (!_brief && !_trig && st) _genState(st, "warn", { title: "the draft carried no brief/trigger" });
+      },
+    });
     const scope = (_subRoles[name] && typeof _subRoles[name] === "object")
       ? (_subRoles[name].tools || []) : [];
     const sc = document.createElement("div"); sc.className = "remaining";

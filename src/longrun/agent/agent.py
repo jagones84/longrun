@@ -2858,6 +2858,9 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
                           backend="subagent", node=node, after=after)
         if ok:
             # The digest is capped; the durable child record is the full deliverable.
+            # 2026-12-08 (operator: "non vedo nessun hyperlink del job J133"): the path
+            # is CODE, which _linkJobs deliberately leaves copyable — a subagent has NO
+            # job id to link, so the record line stays as-is and says where to read.
             return ("Subagent %s finished (goal: %s).\nFull record: %s\nResult "
                     "(digest):\n%s"
                     % (sid, goal[:120], _sub.rec_path(sid), out[:4000]))
