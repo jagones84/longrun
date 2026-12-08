@@ -8,7 +8,7 @@ import { _resolveCitations, endStream, ensureAnswer } from './04-toolcards.js';
 import { _rawUrl, api } from './08-slash-send.js';
 import { confirmDelete } from './16-tools-panels.js';
 import { openPanel } from './18-inspector.js';
-import { _openFile, esc, openFile, _setOpenFile} from './19-knowledge-docs.js';
+import { _openFile, esc, openFile, openPreview, _setOpenFile} from './19-knowledge-docs.js';
 import { _diffPath, _editsBase, _short, loadEdits, _setDiffPath, _setEditsBase} from './20-git.js';
 
 async function approveDiff() {
@@ -74,8 +74,8 @@ async function undoEdits(path) { return rejectEdits(path); }
    only absolute ones. Code extensions are included too, so a generated script
    opens in the editor. The risky generic extensions (log, ini, cfg, env, …) are
    only linked when the path has a slash — avoids false hits like `console.log`. */
-const READABLE_EXT = "md|markdown|txt|rst|json|ya?ml|csv|tsv|log|pdf|html?|xml|ini|toml|cfg|conf|env|py|js|mjs|cjs|jsx|ts|tsx|sh|bash|ps1|sql|go|rs|java|rb|php|css|scss|png|jpe?g|gif|svg|webp|bmp|avif|ico|mp4|mp3|wav";
-const READABLE_BARE_EXT = "md|markdown|txt|rst|json|ya?ml|csv|tsv|pdf|html?|py|js|mjs|cjs|jsx|ts|tsx|sh|sql|go|rs|java|rb|php|css|scss|png|jpe?g|gif|svg|webp|bmp|avif|ico|mp4|mp3|wav";
+const READABLE_EXT = "md|markdown|txt|rst|json|ya?ml|csv|tsv|log|pdf|html?|xml|ini|toml|cfg|conf|env|py|js|mjs|cjs|jsx|ts|tsx|sh|bash|ps1|sql|go|rs|java|rb|php|css|scss|png|jpe?g|gif|svg|webp|bmp|avif|ico|mp4|webm|ogv|mov|m4v|mp3|wav";
+const READABLE_BARE_EXT = "md|markdown|txt|rst|json|ya?ml|csv|tsv|pdf|html?|py|js|mjs|cjs|jsx|ts|tsx|sh|sql|go|rs|java|rb|php|css|scss|png|jpe?g|gif|svg|webp|bmp|avif|ico|mp4|webm|ogv|mov|m4v|mp3|wav";
 const READABLE_RE = new RegExp(
   "(?:\\/|~\\/)[\\w.\\-\\/]*\\.(?:" + READABLE_EXT + ")" +
   "|(?:\\.{1,2}\\/)?(?:[\\w.\\-]+\\/)+[\\w.\\-]+\\.(?:" + READABLE_EXT + ")" +
@@ -99,6 +99,17 @@ function _isImage(u) {
   const s = String(u || "");
   const pathPart = s.split("#")[0].split("?")[0];
   return /\.(png|jpe?g|gif|svg|webp|bmp|avif|ico)$/i.test(pathPart);
+}
+/* 2026-12-09 (operator: "i want capable also of previewing videos in chat"): the SAME
+   inline box that shows a picture must PLAY a video. One question, one answer: the
+   inline builder, and the two places that mint the media link, ask this instead of
+   re-deriving an extension list each. The rule is `_isImage`'s: the extension sits on
+   the LAST PATH SEGMENT (a query/fragment after it is fine; one inside a query value is
+   not the resource). */
+function _isVideo(u) {
+  const s = String(u || "");
+  const pathPart = s.split("#")[0].split("?")[0];
+  return /\.(mp4|webm|ogv|ogg|mov|m4v)$/i.test(pathPart);
 }
 /* 2026-11-20 (operator): "se chiedo fammi vedere una foto X, me la fai vedere IN CHAT oltre
    che darmi il path". Preview every image the agent REFERENCED as a medium inline box;
@@ -169,23 +180,33 @@ function _promoteLinkedImages(root) {
 function _inlineImages(bubble) {
   if (!bubble) return;
   bubble.querySelectorAll(".chatimgs").forEach(e => e.remove());
-  const seen = new Set(), urls = [];
+  const seen = new Set(), items = [];
   bubble.querySelectorAll("a.imglink").forEach(a => {
     const u = a.dataset.u || "";
-    if (u && !seen.has(u)) { seen.add(u); urls.push(u); }
+    // 2026-12-09: the minting site tags a video (`dataset.k = "video"`); an image keeps
+    // the default. The builder needs the kind to pick `<video>` over `<img>`.
+    if (u && !seen.has(u)) { seen.add(u); items.push([a.dataset.k || "img", u]); }
   });
-  if (!urls.length) return;
+  if (!items.length) return;
   const box = document.createElement("div");
   box.className = "chatimgs";
-  urls.slice(0, 8).forEach(u => {
+  items.slice(0, 8).forEach(([kind, u]) => {
     const src = /^https?:\/\//i.test(u) ? u : _rawUrl(u);
     const cell = document.createElement("div");
-    cell.className = "chatimg"; cell.title = u + " — click to open";
-    const im = document.createElement("img");
-    im.loading = "lazy"; im.alt = u; im.src = src;
-    im.onerror = () => { cell.remove(); if (!box.children.length) box.remove(); };
-    cell.onclick = () => showImage(src);
-    cell.appendChild(im); box.appendChild(cell);
+    cell.className = "chatimg"; cell.title = u + (kind === "video" ? " — video" : " — click to open");
+    const drop = () => { cell.remove(); if (!box.children.length) box.remove(); };
+    let m;
+    if (kind === "video") {
+      m = document.createElement("video");
+      m.controls = true; m.preload = "metadata"; m.playsInline = true;
+    } else {
+      m = document.createElement("img");
+      m.loading = "lazy"; m.alt = u;
+      cell.onclick = () => showImage(src);
+    }
+    m.onerror = drop;
+    m.src = src;
+    cell.appendChild(m); box.appendChild(cell);
   });
   bubble.appendChild(box);
 }
@@ -339,6 +360,7 @@ function linkifyNodes(root, wantPreview) {
         // _wantPreview(nodes) is decided ONCE per bubble (the answer as a whole
         // asked for it) — not per match, so a marker anywhere lights the whole reply.
         if (_isImage(u) && wantPreview) { a.href = "#"; a.className = "imglink"; a.dataset.u = u; }
+        else if (_isVideo(u) && wantPreview) { a.href = "#"; a.className = "imglink"; a.dataset.u = u; a.dataset.k = "video"; }
         else { a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "weblink"; }
         a.textContent = u; frag.appendChild(a);
         last = m.index + u.length;
@@ -351,6 +373,7 @@ function linkifyNodes(root, wantPreview) {
         // build the raw URL themselves. Storing `_rawUrl(p)` here made `_inlineImages`
         // wrap it a SECOND time and the preview 404'd.
         if (_isImage(p) && wantPreview) { a.className = "imglink"; a.dataset.u = p; }
+        else if (_isVideo(p) && wantPreview) { a.className = "imglink"; a.dataset.u = p; a.dataset.k = "video"; }
         else { a.className = "filelink"; a.dataset.p = p; }
         a.textContent = p;
         frag.appendChild(a);
@@ -370,7 +393,13 @@ function linkifyNodes(root, wantPreview) {
   root.querySelectorAll("a.filelink").forEach(a =>
     a.onclick = e => { e.preventDefault(); openInEditor(a.dataset.p); });
   root.querySelectorAll("a.imglink").forEach(a =>
-    a.onclick = e => { e.preventDefault(); showImage(_rawUrl(a.dataset.u)); });
+    a.onclick = e => {
+      e.preventDefault();
+      // 2026-12-09: the link of a VIDEO opens the preview window (which plays it full
+      // size); an image keeps the lightbox. The literal call is unchanged for images.
+      if (a.dataset.k === "video") { openPreview(a.dataset.u); return; }
+      showImage(_rawUrl(a.dataset.u));
+    });
 }
 function linkifyFiles(bubble) { linkifyNodes(bubble, _previewRequested(bubble && bubble.dataset ? bubble.dataset.raw || "" : "")); }
 function linkifyAll() {
