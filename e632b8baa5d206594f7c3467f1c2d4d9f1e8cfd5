@@ -1,0 +1,7 @@
+DISCARDED 2026-12-08 (Architect/A1): this worktree holds a COMPLETE but UNCOMMITTED copy of the AGENTS.md section '## Closing a turn — be concise, and name the inefficiency you saw', written by A74 before its turn died on a PROVIDER REFUSAL ('The provider refused this request ... check the provider account and model access'), so nothing was ever committed here.
+
+The same requirement was re-dispatched and landed by A81 as commit 743e5721 on branch evo/rule-concise-and-proactive-2, merged into Experimental-Refactor @ 342288645a97 (pin 058093b3f0b1, 12/12 PASS).
+
+Before discarding I compared the two: `diff` of the section shows the SAME FIVE RULES in the SAME ORDER with the SAME POSITION (between '## Non-negotiables' and '## Parallel work'). The difference is wording only — A74's draft says 'The final message is read by a human in a hurry' / 'the tool calls that were WASTED' / 'a rule that is not enforceable'; the landed one says 'Lead with the verdict' / 'Name the wasted work' / 'a rule no one enforces'. Neither version carries a fact the other lacks, so there is NO unique content to salvage.
+
+This branch is therefore SUPERSEDED, not abandoned-because-unfinished: it is being deleted with its worktree, and the durable rule lives in AGENTS.md:67 on Experimental-Refactor. Recorded so a later agent does not re-derive whether A74's work was lost — it was not lost, it was duplicated and the duplicate was chosen for its tighter wording.
