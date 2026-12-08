@@ -6,6 +6,15 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+_Nothing yet — the work accumulated since `v1.2.0` is released as 1.3.0 below._
+
+## [1.3.0] — 2026-12-08
+
+The fourth tagged release. **1174 commits** since `v1.2.0`, measured with
+`git rev-list --count v1.2.0..v1.3.0` — the entries below were curated while the
+work was done (Keep a Changelog: Added / Changed / Fixed), newest on top, and this
+section is what the Changelog panel used to show as the `[Unreleased]` bucket.
+
 ### Changed
 - **A subagent's work is visible NESTED in the chat, and the TODO list is one compact strip (v1676).**
   A child run published `tool.call`/`agent.thought` with only `run=<child>` and no session, so the
