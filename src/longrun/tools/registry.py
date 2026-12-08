@@ -4057,16 +4057,31 @@ def openai_tools(limit=None, names=None):
     # required `pattern`: every first call failed exit=64. `tool_spec()` already
     # resolves the whole chain at :3379 (promoted, then Matrix); this card path must
     # use the SAME resolution, or the two views diverge again.
-    _prom = _mtx = None
+    _prom = _mtx = _ext = None
     for name in order:
         sch = TOOL_SCHEMAS.get(name)
         if sch is None:
             if _prom is None:
                 _prom = _promoted_tools()
                 _mtx = _matrix_tools()
+                _ext = _external_tools()
             _ent = _prom.get(name) or _mtx.get(name)
             if _ent:
                 sch = _ent.get("schema")
+            else:
+                # The THIRD source `tool_spec` already resolves (registry.py:3480): an
+                # external MCP tool (`<client>__<tool>`) exists ONLY in
+                # `_external_tools()`, so a two-source chain sent it an EMPTY card —
+                # no properties, no required — while the validator enforced its real
+                # contract. This test caught it on chrome-devtools/github (80 tools).
+                _e = _ext.get(name)
+                if _e:
+                    _ins = _e.get("inputSchema") or {}
+                    sch = {"description": _e.get("description", ""),
+                           "type": _ins.get("type", "object"),
+                           "properties": _ins.get("properties", {}),
+                           "required": _ins.get("required", []),
+                           "anyOf": _ins.get("anyOf", [])}
         sch = sch or {}
         props = {k: v for k, v in (sch.get("properties") or {}).items()
                  if not str(k).startswith("_")}
