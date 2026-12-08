@@ -3477,21 +3477,27 @@ def _access_class(name, origin=None):
         return None
 
 
-def resolved_schema(name, ext_snapshot=None, mtx_snapshot=None):
-    """(schema, prom_row, mtx_row, ext_row) for `name` across EVERY provider.
+def resolved_schema(name, ext_snapshot=None, mtx_snapshot=None, external=True):
+    """`(schema, promoted_row, matrix_row, external_row)` — the ONE provider chain.
 
-    2026-12-08: the ONE resolver. `openai_tools` and `tool_subject` used to read
-    `TOOL_SCHEMAS` directly, but that dict is built ONLY from `_CANONICAL_SCHEMAS`
-    + `LEGACY_SCHEMAS` — a PROMOTED tool (`tools/promoted/*.py`, e.g. `grep.search`)
-    lives in `_promoted_tools()` instead. Every promoted tool therefore got an EMPTY
-    prompt card (no description, no properties, no required) while the VALIDATOR,
-    which goes through `tool_spec`, knew `pattern` was required: the model could not
-    know what the tool needed and its first call failed exit=64. Resolution must
-    exist ONCE or the readers drift from the validator again.
+    2026-12-08 (A78): `TOOL_SCHEMAS` is assembled at IMPORT time from
+    `_CANONICAL_SCHEMAS` + `LEGACY_SCHEMAS` only, while a PROMOTED tool
+    (`src/longrun/tools/promoted/*.py`) and a Matrix tool live in their OWN maps.
+    Every reader that consulted the dict directly therefore knew LESS than the
+    validator (which goes through this chain) about a tool it was asked about:
+    measured on 587bca7d, 26 reachable tools are known to `tool_spec` and absent
+    from `TOOL_SCHEMAS` — `agent._known_tool_name` rejected 26 of them and
+    `_decode_wire_tool` could not decode 25, so a bare-name call to `grep.search`
+    bounced while `fs.read` was accepted. Resolution must exist ONCE, or the next
+    reader drifts from the validator again.
 
-    `schema` is {} when no provider knows the name (never None: every caller does
-    `.get` on it). A caller that must DISTINGUISH "unknown name" (tool_spec's
-    JAG-254 None) tests the three provider rows: all falsy == nobody knows it.
+    `schema` is None when NO provider knows `name`: callers coerce with `or {}`.
+    A caller that must distinguish "unknown" tests the three rows (all falsy).
+
+    `external=False` SKIPS the MCP catalogue on purpose. Building it spawns the
+    configured servers (`_external_tools` -> `mcp_client.start_all`), so a name
+    check on the message-parsing path must never imply it; every other provider
+    is a plain in-process lookup.
     """
     schema = TOOL_SCHEMAS.get(name)
     prom = None
@@ -3507,7 +3513,7 @@ def resolved_schema(name, ext_snapshot=None, mtx_snapshot=None):
         mtx = m_map.get(name) or (m_map.get(name + ".run") if "." not in name and "__" not in name else None)
         if mtx:
             schema = mtx.get("schema")
-    if schema is None:
+    if schema is None and external:
         ext = (ext_snapshot if ext_snapshot is not None else _external_tools()).get(name)
         if ext:
             ins = ext.get("inputSchema") or {}
@@ -4310,7 +4316,12 @@ _ENV_ASSIGN_RE = re.compile(
 
 def tool_subject(tool, args):
     """The string a policy regex is matched against for this action."""
-    spec = resolved_schema(tool)[0] or {}
+    # 2026-12-08 (A78): `subject`/`_subtool` are DECLARED SCHEMA KEYS, so reading
+    # them from `TOOL_SCHEMAS` alone meant a promoted/Matrix tool resolved NO key
+    # and its policy was matched against the whole JSON args instead of the
+    # intended field — a silent widening of what a `deny`/`allow` pattern sees.
+    # `external=False`: resolving an MCP subject must not spawn the servers.
+    spec = resolved_schema(tool, external=False)[0] or {}
     key = spec.get("subject")
     args = args or {}
     if tool in ("git", "git.run"):
