@@ -3366,18 +3366,28 @@ def _access_class(name, origin=None):
         return None
 
 
-def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
-    """Merged {name, enabled, approval, ...policy, schema} or None if unknown.
+def resolved_schema(name, ext_snapshot=None, mtx_snapshot=None):
+    """(schema, prom_row, mtx_row, ext_row) for `name` across EVERY provider.
 
-    `ext_snapshot` (optional) is a pre-fetched `_external_tools()` map so callers
-    that iterate many names use ONE consistent view (JAG-253).
+    2026-12-08: the ONE resolver. `openai_tools` and `tool_subject` used to read
+    `TOOL_SCHEMAS` directly, but that dict is built ONLY from `_CANONICAL_SCHEMAS`
+    + `LEGACY_SCHEMAS` — a PROMOTED tool (`tools/promoted/*.py`, e.g. `grep.search`)
+    lives in `_promoted_tools()` instead. Every promoted tool therefore got an EMPTY
+    prompt card (no description, no properties, no required) while the VALIDATOR,
+    which goes through `tool_spec`, knew `pattern` was required: the model could not
+    know what the tool needed and its first call failed exit=64. Resolution must
+    exist ONCE or the readers drift from the validator again.
+
+    `schema` is {} when no provider knows the name (never None: every caller does
+    `.get` on it). A caller that must DISTINGUISH "unknown name" (tool_spec's
+    JAG-254 None) tests the three provider rows: all falsy == nobody knows it.
     """
     schema = TOOL_SCHEMAS.get(name)
-    ext = None
-    mtx = None
     prom = None
-    pmap = _promoted_tools() if schema is None else {}
+    mtx = None
+    ext = None
     if schema is None:
+        pmap = _promoted_tools()
         prom = pmap.get(name) or (pmap.get(name + ".run") if "." not in name and "__" not in name else None)
         if prom:
             schema = prom.get("schema")
@@ -3395,6 +3405,16 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
                       "properties": ins.get("properties", {}),
                       "required": ins.get("required", []),
                       "anyOf": ins.get("anyOf", [])}
+    return (schema or {}), prom, mtx, ext
+
+
+def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
+    """Merged {name, enabled, approval, ...policy, schema} or None if unknown.
+
+    `ext_snapshot` (optional) is a pre-fetched `_external_tools()` map so callers
+    that iterate many names use ONE consistent view (JAG-253).
+    """
+    schema, prom, mtx, ext = resolved_schema(name, ext_snapshot, mtx_snapshot)
     tools_cfg = load_config()["tools"] or {}
     ns_entry = None
     if "." in name and "__" not in name:
@@ -3467,7 +3487,11 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
     # server is NOT connected has no schema — the tool does not exist. Return None
     # so a clone without pmcp never advertises (nor tries) a tool it lacks; the
     # entry only supplies policy for WHEN the tool is actually present.
-    if schema is None and ("__" in name or not entry):
+    # JAG-254 / 2026-12-08: `resolved_schema` normalises an unknown name to an
+    # EMPTY schema ({}), so the unknown test is the three provider rows — all
+    # falsy means NOBODY knows `name` and it must not be advertised (nor gated
+    # as a known-but-disabled tool) from a clone that lacks it.
+    if not (schema or prom or mtx or ext) and ("__" in name or not entry):
         return None
     if entry is None and ext:
         entry = {}  # external MCP default policy below
@@ -4050,7 +4074,9 @@ def openai_tools(limit=None, names=None):
         order += sorted(n for n in enabled if n not in _NATIVE_PRIORITY)
     out = []
     for name in order:
-        sch = TOOL_SCHEMAS.get(name) or {}
+        # 2026-12-08: resolve across EVERY provider (see `resolved_schema`) — reading
+        # `TOOL_SCHEMAS` here shipped an EMPTY card for every promoted tool.
+        sch = resolved_schema(name)[0]
         props = {k: v for k, v in (sch.get("properties") or {}).items()
                  if not str(k).startswith("_")}
         params = {"type": "object", "properties": props}
@@ -4149,7 +4175,7 @@ _ENV_ASSIGN_RE = re.compile(
 
 def tool_subject(tool, args):
     """The string a policy regex is matched against for this action."""
-    spec = TOOL_SCHEMAS.get(tool) or {}
+    spec = resolved_schema(tool)[0]
     key = spec.get("subject")
     args = args or {}
     if tool in ("git", "git.run"):
