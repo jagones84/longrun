@@ -26,7 +26,10 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-AGENT = os.path.join(ROOT, "src", "longrun", "agent", "agent.py")
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the rule is found wherever the split put it (2026-12-08).
+AGENT = _prompt_source.prompt_text()
 
 _fails = []
 
@@ -43,7 +46,7 @@ def _git(*args):
 
 
 def main():
-    src = open(AGENT, encoding="utf-8").read()
+    src = AGENT
     # The policy is a chain of adjacent string literals; join them before matching
     # prose, or the pin measures Python's line wrapping instead of the rule.
     flat = re.sub(r'"\s*\n\s*"', "", src)

@@ -37,7 +37,10 @@ def _spa_tmp(_root):
     return _p
 
 HTML = os.path.join(ROOT, "webui", "index.html")
-AGENT = os.path.join(ROOT, "src", "longrun", "agent", "agent.py")
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the rule is found wherever the split put it (2026-12-08).
+AGENT = _prompt_source.prompt_text()
 
 _fails = []
 
@@ -95,7 +98,7 @@ def main():
     # across source lines (`"... 'you can do "` + `"it yourself' ..."`). Read the file
     # and re-join the literals before matching prose, or the pin fails on Python's
     # line-wrapping rather than on the text.
-    agent = open(AGENT, encoding="utf-8").read()
+    agent = AGENT
     agent = re.sub(r'"\s*\n\s*"', "", agent)
     check("C1 the rule is in the prompt",
           "EVERYTHING the user asked, gets DONE" in agent)

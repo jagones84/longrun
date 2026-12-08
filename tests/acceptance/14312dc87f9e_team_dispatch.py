@@ -164,7 +164,10 @@ check("B4 a placeholder goal is refused (no teammate turn burned)",
       "placeholder" in res_e, res_e)
 
 # ---- C) the static wiring: prompt roster + loop branch + tool prompt ---------
-agent_src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the wiring AND the prose are still both visible.
+agent_src = _prompt_source.prompt_text()
 prompt_src = open(os.path.join(REPO, "src", "longrun", "model", "prompt.py"), encoding="utf-8").read()
 check("C1 the loop has the dispatch action branch",
       'act.get("action") == "dispatch"' in agent_src and "_apply_chat_dispatch(sess, act" in agent_src)

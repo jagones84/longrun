@@ -45,8 +45,10 @@ check("P1c different teammates map to different group keys",
       k1 is not None and k2 is not None and k1 != k2, (k1, k2))
 check("P1d address-less item gets no group key (never forced sequential)",
       _ag._dispatch_key({"action": "dispatch", "goal": "no address"}) is None)
-_SRC = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
-            encoding="utf-8").read()
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the loop AND the prose are still both visible.
+_SRC = _prompt_source.prompt_text()
 _seg = _SRC[_SRC.find("if dispatch_items:"):]
 _seg = _seg[:_seg.find('lines = ["Batch of')]
 check("P1e batch runs dispatch groups concurrently (pool), same group in order",

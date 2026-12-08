@@ -31,8 +31,11 @@ import tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REPOGIT = open(os.path.join(REPO, "src", "longrun", "core", "repogit.py"), encoding="utf-8").read()
 REGISTRY = open(os.path.join(REPO, "src", "longrun", "tools", "registry.py"), encoding="utf-8").read()
+import _prompt_source
 TOOLS = open(os.path.join(REPO, "src", "longrun", "tools", "tools.py"), encoding="utf-8").read()
-AGENT = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the prose is found wherever the split put it (2026-12-08).
+AGENT = _prompt_source.prompt_text()
 
 RESULTS = []
 

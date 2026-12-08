@@ -237,13 +237,22 @@ fi
 total=0
 pass=0
 fail=0
+# `fail` is a COUNT, not a flag (2026-12-08): `fail=1` in the else branch printed
+# "fail=1" for 30 red tests and for 1 alike, which is how an 18-test prose-pin
+# regression hid behind a summary that read like a single flake. FAILED names the
+# red tests (the summary's boolean), FAILURES_DIR keeps the per-test logs.
+FAILED=""
+FAILURES_DIR="$RDIR/failures"
+mkdir -p "$FAILURES_DIR"
 for rc in "$RES"/*.rc; do
   [ -e "$rc" ] || continue
   total=$((total + 1))
   if [ "$(cat "$rc")" = "0" ]; then
     pass=$((pass + 1))
   else
-    fail=1
+    fail=$((fail + 1))
+    FAILED="$FAILED $(basename "$rc" .rc)"
+    cp -f "${rc%.rc}.log" "$FAILURES_DIR/" 2>/dev/null || true
   fi
 done
 for lg in "$RES"/*.log; do
@@ -293,7 +302,9 @@ if [ "$fail" -eq 0 ]; then
     echo "=== battery: $pass/$total GREEN ==="
   fi
 else
-  echo "=== battery: $pass/$total (FAILURES — see above)$([ "$crashes" -gt 0 ] && echo " · $crashes CRASHED") ==="
+  echo "=== battery: $pass/$total FAIL=$fail$([ "$crashes" -gt 0 ] && echo " · $crashes CRASHED") ==="
+  echo "$FAILED" | tr ' ' '\n' | grep -v '^$' | head -20 | sed 's/^/  FAIL: /'
+  [ "$fail" -gt 20 ] && echo "  ... and $((fail - 20)) more (all names in tests/results/<run>/failures/)"
 fi
 LAST_FULL="$STAMP_DIR/battery-last-full.txt"
 if [ -f "$LAST_FULL" ]; then
