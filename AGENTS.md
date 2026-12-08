@@ -64,6 +64,26 @@ undefined name or type slip is caught in seconds (`pyproject.toml` owns the rule
   here (two copies drift). Idle-safety in code: `core/restart.py`; runbook `docs/OPERATIONS.md`.
 - **Reports to the operator** (proposals, rankings, diagrams) follow `docs/REPORTING.md`.
 
+## Parallel work — one worktree per unit of work
+
+- When a request contains TWO OR MORE parts that do not depend on each other, run them
+  IN PARALLEL, each in its own agent and its own linked git worktree
+  (`git worktree add <path> -b <branch> <base>`), never one after another. Serialising
+  independent parts wastes the operator's wall clock.
+- `<base>` is the checkout's OWN integration branch — READ it with
+  `git rev-parse --abbrev-ref HEAD`, or the branch the project's own config names; never
+  hardcode a branch name from another repository.
+- Every brief you hand to a worker demands: work in a linked worktree, COMMIT the delta on
+  that branch, and state the branch name and commit id in the reply. Prose is not a
+  deliverable.
+- The integrator verifies the COMMIT, not the message
+  (`git merge-base --is-ancestor <sha> <base>`), and merges ONE branch at a time with
+  `git merge --no-ff` from the shared checkout, never while another writer is mid-flight
+  in it.
+- Do NOT point at the MECHANICS: worktrees, conflicts, prune and the merge loop are the
+  `gitevolve` skill, which is the single source. This section states only the parallelism
+  duty.
+
 ## Source layout — by runtime role, not by subject
 
 Place a new module by its ROLE ("who may import it, and what can start it?"), in order:
