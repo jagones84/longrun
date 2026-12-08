@@ -249,8 +249,11 @@ check("F5 search without a query fails gracefully",
 # here, over the 57k cap from the accumulated clauses of the parallel writers). This
 # change's audited-merge / rebase-exception clause adds +481 (measured 59,384). Bound
 # follows the measured value + margin; it still fails a runaway dump.
-check("G1 composed system prompt stays near its measured baseline (<62k chars)",
-      len(sp) < 62000, "chars=%d" % len(sp))
+# 2026-12-08: the budget moved 62,000 -> 64,000 because the prompt gained the three delivery
+# clauses the operator demanded (read-only shared checkout + worktree add, commit-in-the-trunk
+# for a delegation, prune pair). Measured 62,329; margin ~1,700.
+check("G1 composed system prompt stays near its measured baseline (<64k chars)",
+      len(sp) < 64000, "chars=%d" % len(sp))
 _idx = skills.skills_context(max_chars=2600)
 check("G2 the always-on skills index is bounded", len(_idx) <= 2760, "len=%d" % len(_idx))
 _disabled_lines = [l for l in sp.splitlines() if "present but DISABLED" in l]
