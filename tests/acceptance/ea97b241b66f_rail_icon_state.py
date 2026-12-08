@@ -109,8 +109,13 @@ check("D1 the notebook door reads the visible Knowledge category",
       and "const on = !!(w && !w.hidden && cat && !cat.hidden);" in UI)
 check("D2 opening a settings category repaints it",
       "_paintKbSessionBtn();   // 2026-11-15: the notebook rail door follows this category" in UI)
+# 2026-12-08: closeSettings() also reclaims the lazily-built Skill rows and the
+# improvement nodes (idle DOM stays lean), so its body is no longer one line. The
+# contract this pins is unchanged: closing Settings repaints the notebook rail door.
 check("D3 closing Settings repaints it",
-      "function closeSettings() { settingsWin().hidden = true; _paintKbSessionBtn(); }" in UI)
+      "function closeSettings() {" in UI
+      and 'const _sl = $("skillsList"); if (_sl) _sl.innerHTML = "";' in UI
+      and "  _paintKbSessionBtn();\n}" in UI)
 
 # ---- E: no new channel ---------------------------------------------------------
 check("E1 no endpoint was invented for a visual state",
