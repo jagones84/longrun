@@ -1186,7 +1186,12 @@ def _known_tool_name(name):
     """
     try:
         from longrun.tools import registry as _reg
-        return str(name or "").strip() in _reg.TOOL_SCHEMAS
+        # 2026-12-08 (A79): was `in _reg.TOOL_SCHEMAS`, which holds ONLY the legacy
+        # canonical table — all 28 PROMOTED tools (grep.search among them) answered
+        # False, so the bare-name template dialect bounced a REAL call as "not a
+        # valid action". The shared predicate reads every in-process provider and
+        # still spawns no MCP server (it never touches `tool_spec`).
+        return _reg.static_known_tool(name)
     except Exception:  # noqa: BLE001 — a name check must never break the answer path
         return False
 
@@ -1223,7 +1228,11 @@ def _decode_wire_tool(name):
         cand = ns + "." + action
         try:
             from longrun.tools import registry as _reg
-            if cand in _reg.TOOL_SCHEMAS:
+            # 2026-12-08 (A79): a promoted tool is absent from `TOOL_SCHEMAS`, so the
+            # wire form `grep__search` — the exact spelling `openai_tools` emits —
+            # was never decoded back to `grep.search` and the call bounced. Same
+            # root cause, same shared predicate.
+            if _reg.static_known_tool(cand):
                 return cand
         except Exception:  # noqa: BLE001
             pass
