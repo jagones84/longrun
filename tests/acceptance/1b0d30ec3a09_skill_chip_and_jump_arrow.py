@@ -134,7 +134,7 @@ check("B8 geometry is read BEFORE any write (no write-then-read forced reflow)",
 # the fix). During replay there is nothing to scroll to yet, so scroll() must DEFER the
 # measure to the ONE coalesced frame after the build; only the live path may run it inline.
 _si = HTML.index("function scroll() {")
-_sc = HTML[_si:HTML.index("function _jumpLogToBottom()", _si)]
+_sc = HTML[_si:HTML.index("function _jumpLogToBottom(", _si)]
 check("B9 a history rebuild defers the measure (no per-item forced reflow)",
       "if (_historyReplaySession === sessionId) { _scheduleJump(); return; }" in _sc
       and "updateJump();" in _sc)
