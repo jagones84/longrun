@@ -95,12 +95,24 @@ check("B4 a chat_model row names provider + ref + availability",
 # `tests/acceptance/*.py` MINUS the explicit non-test modules (`NON_TESTS` in
 # `tests/battery.sh`: a shared fixture, a conftest) — the SAME rule the battery
 # enumerates with. Counting `v*.py` alone silently dropped every hashed test.
-# The SAME exclusion list the battery enumerates with (`NON_TESTS` in
-# `tests/battery.sh`). `_prompt_source` is the shared prose reader added by the
-# prompt split, a fixture and not a test: leaving it out of this set made the pin
-# count one file MORE than the battery runs and demand a badge the battery never
-# produces.
-_NON_TESTS = {"perf_multiagent_fixture", "conftest", "_prompt_source"}
+# 2026-12-08: this list was a HAND COPY of `tests/battery.sh`'s `NON_TESTS`,
+# and it had already drifted: `_prompt_source` (the shared prose reader added by
+# the prompt split) exists as `tests/acceptance/_prompt_source.py` but was named
+# only in the battery, so this pin counted 1341 files while the battery ran 1340
+# — C1/C2 were RED on a clean target and the README badge (1338) matched neither.
+# A second copy of a list is a second truth: the pin now READS the battery's own
+# assignment, so adding a fixture means editing `tests/battery.sh` once.
+def _battery_non_tests():
+    """The stems `tests/battery.sh` excludes, read from ITS `NON_TESTS=` line."""
+    path = os.path.join(REPO, "tests", "battery.sh")
+    with open(path, encoding="utf-8") as _f:
+        for _line in _f:
+            if _line.startswith("NON_TESTS="):
+                return set(_line.split("=", 1)[1].strip().strip('"').split())
+    raise AssertionError("tests/battery.sh has no NON_TESTS= line")
+
+
+_NON_TESTS = _battery_non_tests()
 _n = len([f for f in os.listdir(os.path.join(REPO, "tests", "acceptance"))
           if f.endswith(".py") and f[:-3] not in _NON_TESTS])
 _readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
