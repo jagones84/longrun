@@ -6133,7 +6133,10 @@ def _dsml_action(text):
         # JAG-534: no <invoke> at all. Either the call IS the JSON after the
         # marker (`<｜DSML｜ calls>[{"action":"todo.update",…}]`) or the
         # parameters hang directly off `<calls>`.
-        attrs, body, name = "", text, ""
+        # 2026-12-08: `name` was never read on this branch (ruff F841 kept the
+        # guardrail red at 307 > baseline 306); `attrs`/`body` are what `_dsml_one_invoke`
+        # consumes below.
+        attrs, body = "", text
         parsed = extract_json(text)
         candidates = [parsed] if isinstance(parsed, dict) else (
             parsed if isinstance(parsed, list) else [])
@@ -7143,6 +7146,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _kg_stop_reason = "budget"
             break
         iters += 1
+        # 2026-12-08: keep the live counters where a LATER `finish()` can find them
+        # even when the turn dies outside this loop's own accounting (the error path
+        # used to report "0 rounds · 0 steps"). In-memory only; no disk write.
+        try:
+            runmetrics.touch(sess["id"], iterations=iters,
+                             steps=_total_work_steps)
+        except Exception:  # noqa: BLE001 — a counter note must never break a turn
+            pass
         # JAG-164: the tool budget is PER keepgoing round, not per turn. Before
         # this the turn hard-stopped the moment `work_steps` hit `max_steps`
         # (8 real tool calls) — the loop exited, the forced-final path produced a
@@ -7353,6 +7364,27 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         "deliberation, no re-planning. State the value you already have, "
                         "or make ONE tool call.", "retry")
                 continue
+            # 2026-12-08: the exception behind a dead turn was DISCARDED — the
+            # operator got "The model request failed. Review its provider settings"
+            # and no traceback existed anywhere (session `architect`: an 8-minute
+            # resumed turn died this way). Record the truth on its own event; the
+            # operator-facing sentence stays the safe classified one.
+            try:
+                from longrun.core import diagnostics as _diag
+                _diag.record_failure(_e, sess.get("id"), where="chat.model",
+                                     run=getattr(trace, "id", None))
+            except Exception:  # noqa: BLE001 — a record must never mask the failure
+                pass
+            # Close the run ledger with the counters the turn ACTUALLY reached: the
+            # error path in `httpapi` passed none, so the UI reported "0 rounds ·
+            # 0 steps" for a turn that had run for minutes.
+            try:
+                runmetrics.finish(
+                    sess["id"], outcome="error", stop_reason="error",
+                    iterations=iters, steps=_total_work_steps,
+                    tokens=_total_prompt + _total_completion, model=model)
+            except Exception:  # noqa: BLE001 — bookkeeping must never mask the failure
+                pass
             raise
         finally:
             _phase(on_event, sess["id"], "idle")
@@ -8966,6 +8998,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _record_usage(latency_ms=int((time.time() - _t_model) * 1000),
                               status="failed",
                               error="%s: %s" % (type(_e).__name__, str(_e)[:160]))
+                # 2026-12-08: same blind spot as the main call — keep the exception.
+                try:
+                    from longrun.core import diagnostics as _diag
+                    _diag.record_failure(_e, sess.get("id"), where="chat.model.close",
+                                         run=getattr(trace, "id", None))
+                except Exception:  # noqa: BLE001 — a record must never mask the failure
+                    pass
+                try:
+                    runmetrics.finish(
+                        sess["id"], outcome="error", stop_reason="error",
+                        iterations=iters, steps=_total_work_steps,
+                        tokens=_total_prompt + _total_completion, model=model)
+                except Exception:  # noqa: BLE001 — bookkeeping must never mask the failure
+                    pass
                 raise
             finally:
                 _phase(on_event, sess["id"], "idle")

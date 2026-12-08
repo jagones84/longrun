@@ -2468,6 +2468,8 @@ class LocalApi:
         except Exception as e:  # noqa: BLE001
             # JAG-51: same contract as /api/chat — persist the error turn.
             from longrun.core import diagnostics
+            # 2026-12-08: keep the real exception (type + traceback) on its own event.
+            diagnostics.record_failure(e, sess["id"], where="chat.mcp")
             issue = diagnostics.report_model_failure(e, sess["id"], model, srv.publish)
             srv.ensure_reply_persisted(sess, mark, error=issue["message"], model=model)
             return {"session": sess["id"], "model": model, "error": issue["message"],

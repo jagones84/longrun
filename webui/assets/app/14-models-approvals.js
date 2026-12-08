@@ -744,9 +744,12 @@ async function restartService(sid) {
   try { _boot0 = _bootOf(await api("GET", "/api/build")); } catch (_) {}
   let r = {};
   try {
+    // 2026-12-08: `force` — the same-build guard refuses an AGENT restart that
+    // could load nothing (the running process already serves the checkout). A
+    // human pressing /restart wants a clean process, not a code reload.
     const j = await api("POST", "/api/tools/call",
       { tool: "harness", run_id: "ui-restart",
-        args: { action: "restart", reason: "operator /restart (webui)" } });
+        args: { action: "restart", reason: "operator /restart (webui)", force: true } });
     r = (j && j.result) || j || {};
   } catch (e) {
     if (_here) who("ai", "↻ restart **not delivered** — the request failed: " + e);
