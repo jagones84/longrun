@@ -94,7 +94,11 @@ check("2c the close LANDS on the first change (scroll, not just render)",
       "const first = body.querySelector(\".diffrow.r-add, .diffrow.r-del, .diffrow.r-chg\")" in HTML)
 check("2d the map is called from showDiff and reset on error",
       "_buildDiffMap();" in HTML
-      and 'if (o.error) { $("diffMap").hidden = true; return; }' in HTML)
+      # 2026-12-08: the reset guard widened from `if (o.error)` to
+      # `if (o.error || (secs && secs.length))` — the rail is also hidden when the diff
+      # has named sections (they render their own grid). The ERROR path (o.error) still
+      # hides the map and returns, so the intent is intact; follow the real guard.
+      and 'if (o.error || (secs && secs.length)) { $("diffMap").hidden = true; return; }' in HTML)
 
 # ---- 3: context-ring popover + compact -------------------------------------
 check("3a a ctx popover surface exists and is styled like the other popovers",

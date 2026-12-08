@@ -145,8 +145,14 @@ check("E1 the model menu renders the compaction bar",
 check("E2 selecting a model in compact mode pins the summarizer",
       "function chooseCompactionModel" in HTML
       and 'roles: { summarizer: { model: ref } }' in HTML, "")
+# 2026-12-08: the boot deferral split the top-level calls into two groups (critical
+# `loadSessions(); loadCtx(); loadSkills();` then an idle-tick `loadImprovement();
+# loadRole(); loadCompactionRef(); loadCosts();`). The compaction ref is STILL loaded at
+# boot — it just moved to the second group — so the pin follows the real call site instead
+# of the old adjacency with loadSkills().
 check("E3 the current compaction ref is loaded at boot",
-      "function loadCompactionRef" in HTML and "loadSkills(); loadCompactionRef();" in HTML, "")
+      "function loadCompactionRef" in HTML
+      and "loadImprovement(); loadRole(); loadCompactionRef();" in HTML, "")
 
 # --- F: pane toggles live in the TOPBAR (2026-11-08: the floating edge arrows are
 #     gone — the operator asked for Trae-style toggles "on top") --------------------

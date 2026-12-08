@@ -102,7 +102,10 @@ check("P6 the git window is already the screen on a phone",
       "#gitView { top: 0; left: 0; transform: none; width: 100vw; height: 100vh;" in UI)
 
 # --- 3. _openDiffView re-clamps the saved place, on a measurable box -----------
-open_body = body_of("_openDiffView", 1700)
+# 2026-12-08: the multi-file diff (`o.sections`) block grew the function, pushing the
+# re-clamp to ~1,736 chars and `_buildDiffMap()` to ~1,940 — past the old 1700 window.
+# The behaviour is unchanged; widen the window so the pin sees the real body.
+open_body = body_of("_openDiffView", 2200)
 check("P7 _openDiffView re-clamps the saved place now that the box is visible",
       '_winRestore($("diffView"), "sf_win_diff");' in open_body)
 check("P8 the re-clamp runs on the SAME storage key as the drag binding (one name)",
@@ -119,7 +122,9 @@ check("P10 the clamp happens AFTER unhiding (a hidden box measures 0 wide)",
       0 <= open_body.find('$("diffView").hidden = false;')
       < open_body.find('_winRestore($("diffView"), "sf_win_diff");'))
 check("P11 an error diff still resets the rail (no map to draw)",
-      'if (o.error) { $("diffMap").hidden = true; return; }' in open_body)
+      # 2026-12-08: the guard widened to also hide the rail for a MULTI-file diff
+      # (`secs`); the ERROR path still hides the map and returns — intent intact.
+      'if (o.error || (secs && secs.length)) { $("diffMap").hidden = true; return; }' in open_body)
 
 # --- 4. no regression: the window stays draggable on a desktop -----------------
 check("P12 the diff window is still in the drag binding table",
