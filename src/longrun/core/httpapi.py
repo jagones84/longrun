@@ -1721,14 +1721,31 @@ def prepare_session_for_turn(sess, model=None):
         # under the trigger with headroom; the system prompt is accounted for.
         target = int(usage["budget_tokens"] * rllm.AUTOCOMPACT_TARGET_PCT / 100.0)
         stats = compact_session(sess["id"], target, origin="auto")
-        publish("context.auto_compact", session=sess["id"],
-                pct=usage.get("pct"), threshold=rllm.AUTOCOMPACT_PCT,
-                target_pct=rllm.AUTOCOMPACT_TARGET_PCT,
-                before=stats.get("input_tokens"), after=stats.get("tokens_after"),
-                compacted=stats.get("compacted"), dropped=stats.get("dropped"),
-                # 2026-11-28: the SAME human marker the manual path carries, so the
-                # Telegram relay shows an auto compaction too (sync, no re-format).
-                marker=stats.get("marker"))
+        # 2026-12-08: only a compaction that ACTUALLY compacted may be announced as
+        # one. `compact_session` returns `compacted: 0` when a live Stop cancelled it
+        # (JAG-461) or when there was nothing to fold; this publish used to fire
+        # regardless, so `context.auto_compact` reported a success with
+        # `before: 0, after: 0` — measured on session `architect` at 10:56:19, id
+        # 5109444. A reader (the Telegram relay, the feed, an operator auditing why a
+        # session sits at 91%) then saw a compaction that never happened. The
+        # skipped case now says so, in its own kind.
+        if int(stats.get("compacted") or 0):
+            publish("context.auto_compact", session=sess["id"],
+                    pct=usage.get("pct"), threshold=rllm.AUTOCOMPACT_PCT,
+                    target_pct=rllm.AUTOCOMPACT_TARGET_PCT,
+                    before=stats.get("input_tokens"), after=stats.get("tokens_after"),
+                    compacted=stats.get("compacted"), dropped=stats.get("dropped"),
+                    # 2026-11-28: the SAME human marker the manual path carries, so the
+                    # Telegram relay shows an auto compaction too (sync, no re-format).
+                    marker=stats.get("marker"))
+        else:
+            publish("context.auto_compact_skipped", session=sess["id"],
+                    pct=usage.get("pct"), threshold=rllm.AUTOCOMPACT_PCT,
+                    target_pct=rllm.AUTOCOMPACT_TARGET_PCT,
+                    compacted=0, aborted=bool(stats.get("aborted")),
+                    reason=("a live Stop cancelled the compaction"
+                            if stats.get("aborted") else
+                            "nothing left to fold inside keep_recent"))
         sess = load_session(sess["id"]) or sess
         # P1 (N9): the compaction may FAIL to reach the target (a keep_recent
         # window full of huge turns cannot shrink further). Say so in the

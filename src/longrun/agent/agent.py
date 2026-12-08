@@ -5017,6 +5017,24 @@ def _delegated_review_text(state):
 _EFFORT_ARTEFACT = re.compile(r"`[^`\n]+`|\b[\w./-]+\.(?:json|csv|md|py|txt|xlsx|pdf|html|yaml|yml)\b", re.I)
 
 
+def _midturn_compact(sess, budget):
+    """Fold a turn's INHERITED transcript because it began over the trigger.
+
+    2026-12-08: `_trim_midturn` can only drop what THIS turn appended, so a turn
+    that STARTED over the trigger had nothing trimmable and stayed over it until
+    the next http request happened to arrive. Measured on session `architect`:
+    91% of the budget held for a whole 655 s / 7-round turn, compacted only at
+    10:57:10 when a job notice started a new turn. This runs the REAL compaction
+    (origin="auto", the same entry the turn-start path uses), so the trigger stops
+    depending on request timing. Returns the stats dict, {} on any failure.
+    """
+    try:
+        target = int(int(budget) * (float(_rllm.AUTOCOMPACT_TARGET_PCT) / 100.0))
+        return _server().compact_session(sess["id"], target, origin="auto") or {}
+    except Exception:  # noqa: BLE001 — a compaction never breaks a turn
+        return {}
+
+
 def _turn_effort(sess, message, goal_mode=False, autonomous=False, plan_only=False):
     """'full' or 'lite' — how much scaffolding THIS turn earns.
 
@@ -6720,7 +6738,19 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         (harness observations and earlier assistant tool-call echoes) while never
         touching the system prompt, the user's own turns, or the last few entries.
         Returns the number of dropped entries (0 when nothing was needed).
+
+        2026-12-08: the drop loop alone could never save a session that INHERITED
+        an oversized transcript. It only removes entries THIS turn appended (from
+        `_turn_base` on), so when the turn began already over the trigger there was
+        nothing trimmable and the loop returned 0 on its first round. Measured on
+        session `architect`: 91% of the model budget held for a whole 655 s / 7-round
+        turn, and `context.auto_compact` fired only when the NEXT http request
+        happened to arrive — a compaction that depends on when a request lands is not
+        a trigger. So when trimming cannot reach the limit, run the REAL compaction
+        here and adopt it, exactly as the manual `context.compact` path does
+        (`_sync_compacted_turn` below).
         """
+        nonlocal msgs, _turn_base, ctx_stats
         try:
             _budget = context_budget(model)
             if not _budget:
@@ -6770,6 +6800,30 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # dropping everything trimmable the context is still over the
             # trigger, leave a DURABLE reason in the transcript (a plain
             # observation note) so a later stop cannot hide the overflow.
+            # The drop loop only bought what THIS turn added; the inherited
+            # transcript is untouched by it. Compact it for real now, and only
+            # report an overflow when even that leaves the prompt over the limit.
+            if _used() > _limit and not is_aborted(sess["id"]):
+                try:
+                    _cstats = _midturn_compact(sess, _budget)
+                    if int((_cstats or {}).get("compacted") or 0):
+                        msgs, _turn_base, _new_ctx = _sync_compacted_turn(
+                            sess, msgs, _turn_base, message, tool_ctx, model,
+                            autonomous)
+                        if _new_ctx is not None:
+                            ctx_stats = _new_ctx
+                        _inject("[harness] auto-compacted mid-turn: %d -> %d tokens "
+                                "(%s -> %s messages) so this turn keeps room to "
+                                "answer. The oldest turns were merged into the "
+                                "leading summary block; the persistent task list is "
+                                "unaffected."
+                                % (int((_cstats or {}).get("input_tokens") or 0),
+                                   int((_cstats or {}).get("tokens_after") or 0),
+                                   (_cstats or {}).get("messages_before"),
+                                   (_cstats or {}).get("messages_after")),
+                                "observation")
+                except Exception:  # noqa: BLE001 — a compaction never breaks a turn
+                    pass
             if _used() > _limit and getattr(_rllm, "COMPACT_OVERFLOW_NOTE"):
                 _inject("[harness] context_overflow_after_compaction: this turn "
                         "exceeded the model window even after trimming %d older "
