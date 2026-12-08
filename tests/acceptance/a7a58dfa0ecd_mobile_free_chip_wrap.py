@@ -121,8 +121,15 @@ def media_block(query):
 
 coarse = media_block("(pointer:coarse)")
 check("C0 the coarse-pointer media block exists", bool(coarse))
-check("C3 coarse pointer: tag drops below the name (order)",
-      re.search(r"\.gitsc \.gitrepo-tag \{ order: 10", coarse) is not None)
+# 2026-12-08: the touch layout no longer sets `order: 10` on the tag. It achieves the SAME
+# visible result with a full-width `::after` break (order 1): the name (default order 0)
+# stays on line 1, the ordered badges (tag 2, branch 3) land on line 2 — the CSS comment
+# says it outright: "on TOUCH the tag drops BELOW the name … line 1 is `name · count` and
+# line 2 is exactly `tag · branch · ahead/behind`". Assert the shipped mechanism.
+check("C3 coarse pointer: tag drops below the name (full-width break before the ordered badges)",
+      re.search(r'\.gitsc \.gitrepo::after \{ content: ""; order: 1; flex: 0 0 100%', coarse) is not None
+      and re.search(r"\.gitsc \.gitrepo-tag \{[^}]*order: 2", html) is not None
+      and re.search(r"\.gitsc \.gitrepo-br \{[^}]*order: 3", html) is not None)
 check("C4 coarse pointer: the row wraps",
       re.search(r"\.gitsc \.gitrepo \{ flex-wrap: wrap", coarse) is not None)
 
