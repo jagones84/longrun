@@ -28,7 +28,7 @@ status → `create{name}` (worktree on `evo/<name>`; edit only inside) → test 
 ## Tool map
 
 - `evolve`: status · prepare (restore tag) · create · list · diff · commit · review · overlaps · plan · rebase (resolve:true leaves it OPEN; tags `merged/<name>`) · continue · abort · merge (audited `--no-ff`) · abandon · rollback · failure/ack-failure.
-- `git`: run (raw CLI) · status · log · diff · compare · branches · tags · worktrees · unmerged (added/missing) · notes · note_add · review · branch_create/delete/rename/switch · worktree_add/remove/prune/lock/unlock · tag_create/delete/push · fork · cherry_pick/revert/reset (writes ask approval).
+- `git`: run (raw CLI) · status · log · diff · compare · branches · tags · worktrees · unmerged (added/missing) · notes · note_add · salvage (recover a dead session's WIP: commit + note for review) · review · branch_create/delete/rename/switch · worktree_add/remove/prune/lock/unlock · tag_create/delete/push · fork · cherry_pick/revert/reset (writes ask approval).
 
 ## Who merges — VALUABLE · ALIGNED · NOT SUPERSEDED
 
@@ -70,7 +70,7 @@ The generic rules above apply to ANY codebase; `self:true` adds: target = this h
 
 ## Housekeeping — the sweep (no worktree left behind)
 
-At the START and END of a task (`git.worktrees` + `git.unmerged`), act one tree at a time: alive→hands off; dirty+dead→diff: complete→commit+integrate+prune, half→escalate; clean+merged→`worktree remove` + `branch -d` (after `--is-ancestor`); locked→`worktree unlock` first; detached→tag the commit before removal; phantom (dir gone)→`worktree prune` (metadata only; if MOVED, `git.run → worktree repair`). `remove` refuses on edits/untracked/lock/submodule — a SIGNAL, never force; `--force` PERMANENTLY deletes uncommitted changes; NEVER `rm -rf` a worktree; removing a worktree never deletes its branch (`-d` separately).
+At the START and END of a task (`git.worktrees` + `git.unmerged`), act one tree at a time: alive→hands off; dirty+dead→`git.salvage` (commit + note) then another agent reviews, half→escalate; clean+merged→`worktree remove` + `branch -d` (after `--is-ancestor`); locked→`worktree unlock` first; detached→tag the commit before removal; phantom (dir gone)→`worktree prune` (metadata only; if MOVED, `git.run → worktree repair`). `remove` refuses on edits/untracked/lock/submodule — a SIGNAL, never force; `--force` PERMANENTLY deletes uncommitted changes; NEVER `rm -rf` a worktree; removing a worktree never deletes its branch (`-d` separately).
 
 ## Boundaries
 
