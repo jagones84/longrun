@@ -19,7 +19,10 @@ BLOCK (exit 2, reason on stdout):
 ALLOW:
   * any READ; the `evolve` tool (it isolates by construction);
   * a command whose target is a LINKED worktree (`git -C <worktree> ...`, a path under
-    the worktrees root, or `repo`/`cwd` = a linked worktree).
+    the worktrees root, or `repo`/`cwd` = a linked worktree);
+  * a command with NO explicit target, when the caller's own cwd is a linked worktree
+    (the "main" root is the FIRST `git worktree list` entry, so what is "shared" does
+    not depend on where the agent stands).
 Fail-OPEN on an unparsable payload (never break an unrelated call), fail-CLOSED on a
 recognised dangerous one.
 """
@@ -50,9 +53,27 @@ def _norm(p):
     return os.path.realpath(os.path.expanduser(str(p))) if p else ""
 
 
-def _main_root(cwd):
+def _toplevel(cwd):
+    """The repo toplevel of `cwd` (the cwd itself when it is not in a repo)."""
     rc, out = _run_git(["rev-parse", "--show-toplevel"], cwd)
     return _norm(out) if rc == 0 and out else _norm(cwd)
+
+
+def _main_worktree(cwd):
+    """The SHARED checkout: the FIRST entry of `git worktree list`.
+
+    2026-12-08 (measured): the guard resolved the "main" root with
+    `rev-parse --show-toplevel`, so when an agent's cwd WAS a linked worktree the
+    worktree became "main" and every `git commit`/`checkout` inside it was BLOCKED —
+    the opposite of the documented ALLOW. `worktree list` always names the shared
+    checkout first, whatever the cwd, so the rule means the same in both places.
+    """
+    rc, out = _run_git(["worktree", "list", "--porcelain"], cwd)
+    if rc == 0:
+        for ln in out.splitlines():
+            if ln.startswith("worktree "):
+                return _norm(ln[len("worktree "):])
+    return _toplevel(cwd)
 
 
 def _linked_worktrees(main):
@@ -133,18 +154,20 @@ def _decide_op(target, sub, seg, main, linked):
     return 0
 
 
-def _guard_git(args, tool, main, linked):
+def _guard_git(args, tool, main, linked, here):
     verb = str(args.get("action") or "").strip()
     if not verb:
         verb = tool.split(".", 1)[1] if "." in tool else "run"
     if verb == "run":
         text = str(args.get("args") or "")
-        target_default = _norm(args.get("repo") or args.get("cwd") or main)
+        # The command's IMPLICIT target is where the caller stands, not the shared
+        # checkout: an agent whose cwd is its own worktree is allowed to write there.
+        target_default = _norm(args.get("repo") or args.get("cwd") or here)
         code = 0
         for target, sub, seg in _git_ops("git " + text):
             code = _decide_op(target or target_default, sub, seg, main, linked) or code
         return code
-    target = _norm(args.get("repo")) if args.get("repo") else main
+    target = _norm(args.get("repo")) if args.get("repo") else here
     if verb in DESTRUCTIVE_VERBS or (
             verb in ("branch_delete", "worktree_remove") and _truthy(args.get("force"))):
         if target != main and target in linked:
@@ -154,11 +177,11 @@ def _guard_git(args, tool, main, linked):
     return 0
 
 
-def _guard_shell(args, main, linked):
+def _guard_shell(args, main, linked, here):
     cmd = str(args.get("command") or "")
     code = 0
     for target, sub, seg in _git_ops(cmd):
-        code = _decide_op(target, sub, seg, main, linked) or code
+        code = _decide_op(target or here, sub, seg, main, linked) or code
     return code
 
 
@@ -172,11 +195,12 @@ def main():
     except Exception:  # noqa: BLE001 — fail-open on an unparsable payload
         return 0
     cwd = os.getcwd()
-    main_root = _main_root(cwd)
+    here = _toplevel(cwd)
+    main_root = _main_worktree(cwd)
     linked = _linked_worktrees(main_root)
     if base == "git":
-        return _guard_git(args, tool, main_root, linked)
-    return _guard_shell(args, main_root, linked)
+        return _guard_git(args, tool, main_root, linked, here)
+    return _guard_shell(args, main_root, linked, here)
 
 
 if __name__ == "__main__":

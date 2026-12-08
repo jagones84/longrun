@@ -433,11 +433,63 @@ def session_active(sid):
         return False
 
 
+def _pid_alive(pid):
+    """True when `pid` names a process that exists (EPERM counts as alive).
+
+    A liveness probe must never raise: an unparsable/absent pid is "not alive",
+    and a permission error means the process EXISTS but is not ours to signal.
+    """
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True     # EPERM and friends: the process exists, we may not signal it
+    return True
+
+
 def active_sessions():
-    """A fresh set of the session ids with a turn registered in flight."""
+    """A fresh set of the session ids with a turn in flight — in ANY process.
+
+    2026-12-08 (operator: *"se un WIP è in run da un agente va messo l'agente e lo
+    status run/idle … così si sa che magari due agenti stanno lavorando insieme"*):
+    `_ACTIVE_CHAT` is process memory, invisible outside the server. A CLI
+    (`forge.py worktrees`), a probe or a test therefore read an EMPTY set and
+    concluded "nobody works" while the server had turns in flight. The durable
+    mirror `inflight` is written at every turn start/end and names the WRITER's pid,
+    so it IS the cross-process answer: a record counts only while a process other
+    than this one is alive. A record left by a dead pid (crash before `recover()`)
+    is not a running turn, and this process's OWN records are stale by definition
+    when its in-memory registry is empty.
+    """
     try:
         with _ACTIVE_CHAT_LOCK:
-            return set(_ACTIVE_CHAT.keys())
+            mem = set(_ACTIVE_CHAT)
+        if mem:
+            return mem
+        try:
+            from longrun.core import inflight as _inflight
+            rec = _inflight.snapshot()
+        except Exception:  # noqa: BLE001 — no mirror means no cross-process answer
+            return mem
+        me = os.getpid()
+        out = set()
+        for sid, info in (rec or {}).items():
+            pid = (info or {}).get("pid")
+            try:
+                if pid is None or int(pid) == me:
+                    continue        # this process's own record: the memory above is the truth
+            except (TypeError, ValueError):
+                continue
+            if _pid_alive(pid):
+                out.add(str(sid))
+        return out
     except Exception:  # noqa: BLE001 — a liveness probe must never break a caller
         return set()
 
