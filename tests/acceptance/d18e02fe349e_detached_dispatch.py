@@ -168,7 +168,12 @@ check("E4 the tail starts at this subjob's own user message",
       _tail and _tail[0].get("content") == "mine", _tail)
 
 # ---- F) the prompts teach the new contract ---------------------------------
-AG = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
+# The prompt COPY is pinned here, and since 2026-12-08 the static prompt text
+# lives in `agent/prompts.py` (split out of the agent core) while `agent.py`
+# re-exports it. Read both, so the pin holds wherever the copy calls home.
+AG = "".join(open(os.path.join(REPO, "src", "longrun", "agent", _f),
+                  encoding="utf-8").read()
+             for _f in ("agent.py", "prompts.py"))
 check("F1 the dispatch prompt says DETACHED and names job.get",
       "It is DETACHED" in AG and "readable any time with job.get" in AG)
 check("F2 the prompt keeps the wait:true escape hatch",

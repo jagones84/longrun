@@ -623,8 +623,12 @@ check("J8d `goal` is a recognised harness action name",
       "goal" in _ag.HARNESS_ACTION_NAMES)
 
 # J9: the loop routes it, and the delegation contract teaches the distinction.
-_src_ag = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
-               encoding="utf-8").read()
+# The prompt COPY is pinned here, and since 2026-12-08 the static prompt text
+# lives in `agent/prompts.py` (split out of the agent core) while `agent.py`
+# re-exports it. Read both, so the pin holds wherever the copy calls home.
+_src_ag = "".join(open(os.path.join(REPO, "src", "longrun", "agent", _f),
+                       encoding="utf-8").read()
+                  for _f in ("agent.py", "prompts.py"))
 check("J9a the chat loop routes the top-level `goal` action",
       'act.get("action") == "goal"' in _src_ag
       and "_apply_chat_goal_action(" in _src_ag)
