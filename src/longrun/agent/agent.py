@@ -1179,21 +1179,19 @@ def _known_tool_name(name):
 
     The bare-name dialect below reads the tool name from markup that sits next to
     the model's prose, so it is accepted ONLY when the catalogue knows it: a stray
-    word must never be executed as a tool. Resolving through `tool_spec`/`catalog`
-    is out on purpose — they build the external (MCP) catalogue and spawn servers
-    from the parse path.
+    word must never be executed as a tool.
 
-    2026-12-08: the check used to be `name in _reg.TOOL_SCHEMAS`, and that dict is
-    built from `_CANONICAL_SCHEMAS` + `LEGACY_SCHEMAS` ONLY, so all 28 PROMOTED
-    tools (grep.search, graph.*, sysprobe.*, skilltemp.*, ruleaudit.*, cost.status,
-    chatroom.broadcast, diskrot.*) were refused in this dialect while the registry,
-    the card and the validator knew them: a model that echoed its own call as
-    `<tool_call>grep.search…` was told the tool did not exist and had to rediscover
-    it. `registry.known_tool_name` asks the three IN-PROCESS providers (no MCP).
+    2026-12-08 (A78): the check used to be `name in TOOL_SCHEMAS`, a table built at
+    IMPORT time from the canonical + legacy schemas alone — a PROMOTED tool lives in
+    its own map, so measured 26 reachable tools (`grep.search` among them) were
+    rejected here while the registry executes them, and a bare-name call to one
+    bounced as "not a valid action". `registry.resolved_schema(..., external=False)`
+    answers from ONE chain (static, promoted, Matrix) and, by `external=False`,
+    still never builds the MCP catalogue or spawns a server on the parse path.
     """
     try:
         from longrun.tools import registry as _reg
-        return _reg.known_tool_name(name)
+        return bool(_reg.resolved_schema(str(name or "").strip(), external=False)[0])
     except Exception:  # noqa: BLE001 — a name check must never break the answer path
         return False
 
@@ -1229,8 +1227,14 @@ def _decode_wire_tool(name):
         ns, _, action = n.partition("__")
         cand = ns + "." + action
         try:
+            # 2026-12-08 (A78): the same ONE chain the validator uses, without the
+            # MCP catalogue (`external=False`). Measured on 587bca7d: 25 of the 26
+            # reachable non-static tools — every promoted tool except `grep.search`,
+            # whose wire entry the card builder had already populated — failed this
+            # `cand in TOOL_SCHEMAS` test, so a model echoing `graph__plan` or
+            # `sysprobe__cpu` in its TEXTUAL json bounced while `fs__read` decoded.
             from longrun.tools import registry as _reg
-            if _reg.known_tool_name(cand):
+            if _reg.resolved_schema(cand, external=False)[0]:
                 return cand
         except Exception:  # noqa: BLE001
             pass
