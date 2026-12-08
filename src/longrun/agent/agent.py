@@ -3631,8 +3631,12 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                       backend="subagent", node=node, after=after)
                 except Exception:  # noqa: BLE001
                     pass
+            # JAG-662: pass THIS turn's emitter down, so a batched child's frames
+            # carry the session (httpapi.py:710 stamps it) and reach the live
+            # transcript instead of being dropped — the same wiring the single
+            # `subagent` path has always had (session=sess["id"], agent.py:2605).
             ran = _sj.run(sess["id"], created["job"], hook=_sj_hook,
-                          timeout=SUBAGENT_WAIT)
+                          timeout=SUBAGENT_WAIT, on_event=on_event)
             _got_ids = set()
             for s in ran.get("subjobs") or []:
                 _got_ids.add(str(s.get("id") or ""))
