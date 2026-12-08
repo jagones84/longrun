@@ -264,6 +264,15 @@ function updateJump() {
 function scroll() {
   const l = $("log");
   if (l && _stick && _historyReplaySession !== sessionId) l.scrollTop = l.scrollHeight;
+  // 2026-12-08: a history REBUILD appends ~130 items SYNCHRONOUSLY, and every who()/
+  // toolCard() calls scroll() -> updateJump(). updateJump() reads geometry, so that was a
+  // forced synchronous layout of the still-growing transcript once PER appended item —
+  // Chrome's ForcedReflow insight measured **214 ms inside updateJump during loadHistory**
+  // on the 768 KB chat. During replay there is nothing to scroll to yet (stick is off and
+  // loadHistory fixes the final position at its end), so defer the measure to the ONE
+  // coalesced frame after the build instead of one layout per item. The live path
+  // (_historyReplaySession === null) is unchanged.
+  if (_historyReplaySession === sessionId) { _scheduleJump(); return; }
   updateJump();
 }
 function _jumpLogToBottom() {
