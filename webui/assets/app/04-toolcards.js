@@ -885,12 +885,36 @@ function _restoreChatScrollState(sid) {
   if (top === null || !log) return false;
   const behavior = log.style.scrollBehavior;
   log.style.scrollBehavior = "auto";
-  log.scrollTop = Math.min(top, Math.max(0, log.scrollHeight - log.clientHeight));
-  requestAnimationFrame(() => {
+  // JAG-667: with `content-visibility: auto` the off-screen groups are height
+  // ESTIMATES until they are measured, so the FIRST write lands short and the
+  // height keeps GROWING for a few frames. Judging `_stick` from that half-laid
+  // geometry (the caller used to do `_setStick(_nearBottom())` synchronously) said
+  // "at the bottom" while the reader was mid-transcript, and the next appended
+  // item pinned the chat away from the restored position — the pointer the
+  // operator saw move on its own. The restore therefore OWNS the stick verdict:
+  // it is settled in the frame where the height is re-measured, and every frame
+  // where the height grew re-writes the saved position (the settle loop the pin
+  // loop uses) instead of leaving a short read as the saved truth.
+  let _lastH = -1, _n = 0, _quiet = 0;
+  const _settle = () => {
+    const _now = log.scrollHeight;
+    if (_now !== _lastH) {
+      // content still growing: keep the reader at the saved position and try again
+      log.scrollTop = Math.min(top, Math.max(0, _now - log.clientHeight));
+      _lastH = _now; _quiet = 0;
+    } else {
+      _quiet++;
+    }
+    if (_quiet < 3 && ++_n < 60) { requestAnimationFrame(_settle); return; }
     log.style.scrollBehavior = behavior;
-    if (sessionId === sid) _saveChatScrollState(sid, log.scrollTop);
+    if (sessionId === sid) {
+      _setStick(_nearBottom());          // verdict AFTER the height is real
+      _saveChatScrollState(sid, log.scrollTop);
+    }
     updateJump();
-  });
+  };
+  log.scrollTop = Math.min(top, Math.max(0, log.scrollHeight - log.clientHeight));
+  requestAnimationFrame(_settle);
   return true;
 }
 function _forgetChatScrollState(sid) {
