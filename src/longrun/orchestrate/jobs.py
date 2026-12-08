@@ -250,6 +250,35 @@ def _error_turn(text):
     return str(text or "").strip().startswith(prefix)
 
 
+def _fatal_turn(reason):
+    """True when a FAILED turn can never succeed on a retry (JAG-337 / 2026-12-08).
+
+    A provider REFUSAL is permanent: HTTP 403 means "authorised but forbidden"
+    (region, account policy, model access), and 400/401/404/405/409/422 belong to
+    the same class of contract failure. Retrying burns wall clock and tokens on an
+    attempt that CANNOT change outcome — measured on job J122 subjob J122.1
+    (agent A74, 48.2 s): both attempts died on the same 403.
+
+    The rule is NOT re-implemented here: `rllm.classify_retry` already publishes a
+    typed budget (disposition 'fatal' -> retries 0) and it reads the persisted TEXT
+    of the error turn, which is all this layer has — the exception died upstream.
+    Transient classes (5xx, timeout, connection reset) keep their full budget.
+    """
+    text = str(reason or "")
+    if not text:
+        return False
+    try:
+        from longrun.model import rllm
+        budget = rllm.classify_retry(text) or {}
+    except Exception:  # noqa: BLE001 — a classifier hiccup must never lose the work
+        return False
+    if budget.get("disposition") == "fatal" and int(budget.get("retries") or 0) == 0:
+        return True
+    # A persisted error turn carries the diagnostics code beside the message
+    # (`provider.request_forbidden`); it is fatal even if the text lost its 403.
+    return "provider.request_forbidden" in text or "provider.auth_rejected" in text
+
+
 def _error_reason(text):
     """The reason carried by an error turn (or '' when the text is not one)."""
     s = str(text or "").strip()
@@ -2179,6 +2208,12 @@ class JobRegistry:
         csid = self._coord_session(jid)
         if not csid:
             return
+        # 2026-12-08 (job J122.1; handoffs c1ab8b8d11/7c4ab351c7 at ts 1796764256):
+        # when the worker IS the coordinator the SAME chat received the note twice —
+        # once as "returning it", once as "it came back to you". One guard, after the
+        # worker note: there is no second chat to notify.
+        if csid == sid:
+            return
         head = ("\u21a9 %s (%s) could not finish subjob %s%s" %
                 (aid, status, sub_id or "-", " \u2014 retrying" if retry else " \u2014 BACK TO YOU"))
         record_handoff(jid, sub_id, csid, "%s\n%s" % (head, reason or "-"),
@@ -2230,6 +2265,7 @@ class JobRegistry:
                              {"status": "running", "started": round(time.time(), 3)})
         attempts = 1 + job_retries()
         cur, out, status, reason = msg, "", None, ""
+        fatal = False
         for attempt in range(1, attempts + 1):
             try:
                 out = self._run_agent(sid, cur, model=model, jid=jid,
@@ -2250,6 +2286,16 @@ class JobRegistry:
                         if steps:
                             reason = "%d open step(s): %s" % (len(steps), "; ".join(steps[:5]))
             if status == "DONE":
+                break
+            # 2026-12-08: a PERMANENT refusal ends the attempts HERE. Only transient
+            # classes (5xx / timeout / reset) reach the retry branch below; a fatal
+            # one would fail identically and is already classified.
+            if _fatal_turn(reason):
+                fatal = True
+                if sub_id:
+                    self._sub_update(jid, sub_id, {"status": "failed", "error": reason,
+                                                   "attempt": attempt})
+                self._log_escalation(jid, aid, sid, sub_id, status, reason, retry=False)
                 break
             if attempt < attempts:
                 if sub_id:
@@ -2274,7 +2320,10 @@ class JobRegistry:
         if sub_id:
             self._sub_update(jid, sub_id, {"status": "failed", "error": err,
                                            "result": out, "ended": round(time.time(), 3)})
-        self._log_escalation(jid, aid, sid, sub_id, status, err, retry=False)
+        if not fatal:
+            # A fatal refusal already logged its escalation when the loop broke —
+            # logging again here would double the note in the same chat.
+            self._log_escalation(jid, aid, sid, sub_id, status, err, retry=False)
 
 
 JOBS = JobRegistry()
