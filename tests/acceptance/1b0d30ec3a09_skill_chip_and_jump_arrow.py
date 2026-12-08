@@ -96,8 +96,10 @@ check("B3 a change of the log/chat box re-measures it (content growth, composer)
 check("B4 every chat re-render re-measures it",
       "updateJump();   // 1b0d30ec3a09: a re-render is also a reason to re-measure the arrow"
       in fn("function buildDotRail() {"))
-check("B5 the scroll listener still tracks the bottom pin",
-      '$("log").addEventListener("scroll"' in HTML and "_setStick(_nearBottom()); updateJump();" in HTML)
+# 2026-12-08: updateJump (geometry reads) is now coalesced to one measure per frame via
+# _scheduleJump on the log's own scroll too; the bottom-pin intent is unchanged.
+check("B5 the scroll listener still tracks the bottom pin (updateJump coalesced per frame)",
+      '$("log").addEventListener("scroll"' in HTML and "_setStick(_nearBottom()); _scheduleJump();" in HTML)
 # 2026-12-08: the capture listener now coalesces to one measurement per frame
 # (`_scheduleJump`) and is passive — the INTENT (any scroller in the page still
 # re-measures the arrow) is unchanged; it no longer forces a layout per scroll event.
