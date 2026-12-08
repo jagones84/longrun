@@ -39,7 +39,10 @@ class OrbitApp {
       // onGoTo: double-click / "View agent sheet" — open the agent's session.
       (a) => this.tac.gotoAgent(a),
       // onPrompt: edit its ROLE.md.
-      (a) => this.agents.openPrompt(a),
+      // 2026-12-08: unlike every sibling verb here, this one did NOT reveal the pane — in a
+      // single-panel/embedded frame the editor was built inside a `display:none` section, so
+      // "edit prompt" from the org chart looked dead. Show the Agents panel first.
+      (a) => { if (this.embedPanel) this.applyView("agents"); this.agents.openPrompt(a); },
       // onSelect: single click — sync the selection everywhere, open nothing.
       (a) => { if (this.agents && a) this.agents.focusAgent(a.session); },
       // onAgents: "Show in AGENTS" — a hosted single-panel frame switches the panel;
