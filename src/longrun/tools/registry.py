@@ -311,7 +311,9 @@ LEGACY_SCHEMAS = {
                         "checkouts `a`/`b`), `compare` (two checkouts/branches tip to tip, or a "
                         "SET via `refs` — every ref vs the line plus every PAIR, the multi-branch "
                         "view — with an optional reviewer analysis driven by `instructions`), "
-                        "`branches`, `tags`, `worktrees`, `review` (a SELECTION of commits by "
+                        "`branches`, `tags`, `worktrees`, `unmerged`, `conflicts` (a PAUSED "
+                        "merge/rebase/cherry-pick/revert: `in_progress`, files, `summary`), "
+                        "`review` (a SELECTION of commits by "
                         "`shas` from `log`: default = deterministic findings, `mode`='ai' adds a "
                         "reviewer overview, 'orient' returns an ordered reading plan), and the "
                         "LIFECYCLE writes: `branch_create`/`branch_delete`/`branch_rename`/"
@@ -332,6 +334,7 @@ LEGACY_SCHEMAS = {
             "action": {"type": "string",
                        "enum": ["run", "status", "log", "diff", "compare",
                                 "branches", "tags", "worktrees", "unmerged",
+                                "conflicts",
                                 "notes", "note_add", "review",
                                 "branch_create", "branch_delete", "branch_rename",
                                 "branch_switch", "worktree_add", "worktree_remove",
@@ -1435,6 +1438,7 @@ _SUBTOOL_FIELDS = {
         "tags": ["repo", "limit"],
         "worktrees": ["repo", "dirty"],
         "unmerged": ["repo", "base"],
+        "conflicts": ["repo"],
         "notes": ["repo", "target"],
         "note_add": ["repo", "target", "text", "replace"],
         "review": ["repo", "shas", "scope", "mode", "instructions", "messages", "model"],
@@ -1604,6 +1608,7 @@ _SUBTOOL_REQUIRED = {
     "git.run": ["args"], "git.review": [],
     "git.status": [], "git.log": [], "git.diff": [], "git.compare": [],
     "git.branches": [], "git.tags": [], "git.worktrees": [], "git.unmerged": [],
+    "git.conflicts": [],
     "git.notes": [], "git.note_add": ["target", "text"],
     # 2026-12-07: the lifecycle writes name the branch they act on (fork/prune
     # default: fork = the current HEAD, prune = every stale entry).
@@ -1792,6 +1797,13 @@ _SUBTOOL_GUIDANCE = {
         "so there is NOTHING to merge (superseded; `present` names those); a non-zero "
         "`missing` is how many added lines the base does NOT carry. Read it BEFORE "
         "claiming \"nothing left to merge\" or re-merging a duplicate."),
+    "git.conflicts": (
+        "The GitLens \"Conflicts Detected\" read: is a merge / rebase / cherry-pick / "
+        "revert PAUSED in this checkout (or a linked worktree — pass it as `repo`)? "
+        "Returns `in_progress`, `op`, the `unmerged` files, `count`, `branch`/`head` and a "
+        "one-line `summary`. Call it BEFORE working on a tree and when a branch/write "
+        "looks odd; a paused operation must be finished (harmonise both sides) or "
+        "aborted (`git.run` with `<op> --abort`), never left in silence."),
     "git.notes": (
         "The agent notes (ref `refs/notes/longrun`): with `target` (commit/branch/tag) the "
         "note on it; without it EVERY note with the branches that point at the annotated "
@@ -2465,6 +2477,7 @@ TOOL_EFFECTS = {
     "git.tags": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.worktrees": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.unmerged": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.conflicts": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.notes": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.note_add": {"effect": "write", "idempotent": False, "reads": ["repo"],
                      "writes": ["repo"]},

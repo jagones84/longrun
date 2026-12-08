@@ -3194,6 +3194,19 @@
     padding: 0 8px; font-size: 11px; color: var(--warn, var(--txt-2, var(--txt))); }
   .gitsc .git-unmerged-names { color: var(--muted); overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; }
+  /* 2026-12-08 (operator: GitLens' "Conflicts Detected"): a merge / rebase / cherry-pick
+     / revert left PAUSED is an ALERT at the top of its group — operation, unmerged
+     files and the one exit, never a state to discover later. */
+  .gitsc .git-conflict { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px;
+    padding: 6px 8px; border-radius: 6px; font-size: 11px; color: var(--err);
+    background: color-mix(in srgb, var(--err) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--err) 38%, transparent); }
+  .gitsc .git-conflict-ic { flex: 0 0 auto; }
+  .gitsc .git-conflict-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .gitsc .git-conflict-tx b { font-weight: 600; }
+  .gitsc .git-conflict-files { color: var(--muted); overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .gitsc .git-conflict-abort { flex: 0 0 auto; }
   /* 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
      lighter), its message is indented, and the checkout's own commit carries a grey

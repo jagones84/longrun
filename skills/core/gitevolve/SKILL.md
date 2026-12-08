@@ -52,7 +52,7 @@ The battery needs NO restart (it imports the modules from disk); a restart is fo
 
 ## Conflicts
 
-Merge the TARGET INTO the branch and harmonise, then land `--no-ff`. Rebase exception: `rebase{resolve:true}` (left OPEN, files named) → reconcile BOTH sides (no marker) → `continue` (refuses while markers remain) → test → review → merge; `abort` restores.
+Detect it FIRST: `git.conflicts` returns `in_progress`, `op`, the `unmerged` files and a one-line `summary` — the SAME read behind the Source panel's ALERT and the harness turn-start notice (a PAUSED tree is never a finished turn: finish or abort it, and say which). Merge the TARGET INTO the branch and harmonise, then land `--no-ff`. Rebase exception: `rebase{resolve:true}` (left OPEN, files named) → reconcile BOTH sides (no marker) → `continue` (refuses while markers remain) → test → review → merge; `abort` restores.
 
 ## Parallel rules
 

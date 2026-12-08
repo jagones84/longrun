@@ -7076,6 +7076,34 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # 2026-11-10: the dedupe state is the SESSION field (`sys_prompt_hash`), so a
     # restart no longer re-announces an unchanged prompt (see `publish_system_prompt`).
     publish_system_prompt(sess, msgs, on_event)
+    # 2026-12-08 (operator: GitLens' *"Conflicts Detected"*, and *"the harness has the
+    # obligation to send a message"*): a paused merge/rebase/cherry-pick/revert is a
+    # state the agent must never discover by accident or leave behind — the turn OPENS
+    # with it. ONE message per distinct state (same op/head/files never repeats), reset
+    # as soon as the operation is no longer in progress. The SAME `repogit.history_state`
+    # the Source panel and the `git.conflicts` tool read, so nothing can disagree.
+    try:
+        _cws = chat_workspace(sess) or ""
+        _ctop = None
+        if _cws and os.path.isdir(_cws):
+            from longrun.core import repogit as _rg
+            _ctop = _rg.toplevel(_cws)
+        if _ctop:
+            _cf = _rg.history_state(_ctop)
+            if _cf.get("in_progress"):
+                _csig = "%s|%s|%s" % (_cf.get("op"), _cf.get("head"),
+                                      ",".join(_cf.get("unmerged") or []))
+                if sess.get("git_conflict_seen") != _csig:
+                    sess["git_conflict_seen"] = _csig
+                    _inject("A git operation is PAUSED here: %s. A paused tree is never "
+                            "a finished turn: harmonise BOTH sides and continue "
+                            "(`<op> --continue`), or abort it (`<op> --abort`), and say "
+                            "in your summary which one you did." % _cf.get("summary"),
+                            "conflict")
+            else:
+                sess.pop("git_conflict_seen", None)
+    except Exception:  # noqa: BLE001 — a detection never breaks a turn
+        pass
     # JAG-170: buffer the live reasoning so each persisted tool card carries the
     # chain-of-thought that led to it — otherwise the COTs between tool calls
     # vanish on reload (they were only ever streamed, never stored).

@@ -1759,8 +1759,15 @@ async function loadGit() {
   }
   GIT_STATE.groups = await Promise.all(sel.map(async p => {
     const row = GIT_STATE.repos.find(x => x.path === p) || {};
-    const d = await api("GET", "/api/git/status?" + _gitQFor(sid, p));
-    return { path: p, name: row.name || p.split("/").pop() || p, st: d || {} };
+    const q = _gitQFor(sid, p);
+    // `history` is the paused-operation read (GitLens' "Conflicts Detected"): fetched
+    // WITH the status so the banner is part of the first paint, never a later probe.
+    const [d, h] = await Promise.all([
+      api("GET", "/api/git/status?" + q),
+      api("GET", "/api/git/history?" + q),
+    ]);
+    return { path: p, name: row.name || p.split("/").pop() || p, st: d || {},
+             hist: h || {} };
   }));
   GIT_STATE.status = (GIT_STATE.groups[0] || {}).st || {};
   GIT_STATE.at = Date.now();
@@ -1813,6 +1820,15 @@ function _gitGraphSignature() {
   })));
 }
 
+/* The paused-operation fingerprint. When it changes, the Changes section (whose ALERT
+   names it) must repaint; `_gitUpdateGraphBody` alone would leave a stale banner. */
+function _gitConflictSignature() {
+  return JSON.stringify((GIT_STATE.groups || []).map(g => {
+    const h = g.hist || {};
+    return [g.path, !!h.in_progress, h.op || "", h.summary || ""];
+  }));
+}
+
 function _gitGraphBody(graphGroups, multi) {
   if (!graphGroups.length) return '<div class="remaining">no repository selected</div>';
   return multi
@@ -1850,29 +1866,51 @@ async function _gitGraphAutoTick() {
   if (_gitGraphRefreshBusy || document.visibilityState !== "visible" || !_gitOpen()) return;
   const p = $("gitPanel");
   const graphSection = p && p.querySelector('.gsec[data-git-sec="graph"]');
-  if (!graphSection || !graphSection.open) return;
-  if ((GIT_STATE.groups || []).length > 1
-      && !graphSection.querySelector('details[data-git-sec^="graph|"][open]')) return;
   if (p.contains(document.activeElement)) return;
   const sid = encodeURIComponent(_gitSession());
   const groups = (GIT_STATE.groups || []).filter(g => (g.st || {}).is_repo);
   const paths = groups.map(g => g.path);
   if (!paths.length) return;
+  // Graph folded (or every per-repo block folded): the graph needs no refresh, but a
+  // PAUSED OPERATION is live state the Changes section must still show — refresh THAT
+  // alone and repaint only when it changes (GitLens' "Conflicts Detected" is never
+  // hidden behind a collapsed section).
+  const graphOpen = graphSection && graphSection.open
+    && (groups.length < 2
+        || !!graphSection.querySelector('details[data-git-sec^="graph|"][open]'));
+  if (!graphOpen) {
+    const before = _gitConflictSignature();
+    _gitGraphRefreshBusy = true;
+    try {
+      const fresh = await Promise.all(groups.map(g =>
+        api("GET", "/api/git/history?" + _gitQFor(sid, g.path))));
+      if (!_gitOpen()) return;
+      fresh.forEach((h, i) => { groups[i].hist = h || {}; });
+    } catch (e) {
+      return;
+    } finally {
+      _gitGraphRefreshBusy = false;
+    }
+    if (_gitConflictSignature() !== before) _gitRender();
+    return;
+  }
   const epoch = _gitGraphRefreshEpoch;
+  const conflictBefore = _gitConflictSignature();
   _gitGraphRefreshBusy = true;
   try {
     const fresh = await Promise.all(groups.map(async g => {
       const q = _gitQFor(sid, g.path);
-      const [st, log, tags] = await Promise.all([
+      const [st, log, tags, hist] = await Promise.all([
         api("GET", "/api/git/status?" + q),
         api("GET", "/api/git/log?" + q + "&limit=" + _GIT_PAGE),
         api("GET", "/api/git/tags?" + q),
+        api("GET", "/api/git/history?" + q),
       ]);
       if (!st || st.error || !st.is_repo || !log || !Array.isArray(log.commits)) {
         throw new Error("git graph refresh returned incomplete data");
       }
       return { path: g.path, st: st || {}, log: log || { commits: [], more: false },
-               tags: tags || { tags: [] } };
+               tags: tags || { tags: [] }, hist: hist || {} };
     }));
     if (epoch !== _gitGraphRefreshEpoch
         || sid !== encodeURIComponent(_gitSession())
@@ -1886,6 +1924,7 @@ async function _gitGraphAutoTick() {
       g.st = next.st;
       g.log = next.log;
       g.tags = next.tags;
+      g.hist = next.hist;
     });
     GIT_STATE.status = (GIT_STATE.groups[0] || {}).st || {};
     GIT_STATE.log = (GIT_STATE.groups[0] || {}).log || null;
@@ -1901,6 +1940,10 @@ async function _gitGraphAutoTick() {
       stat.removeAttribute("title");
     }
     _gitUpdateGraphBody();
+    // A paused operation appearing (or ending) changes the Changes section's ALERT,
+    // which lives outside the graph body — repaint the panel ONCE for that state change,
+    // never on every tick (a repaint mid-typing would steal the operator's focus).
+    if (_gitConflictSignature() !== conflictBefore) _gitRender();
   } catch (e) {
     // Keep the last known graph, but name a failed refresh instead of implying it is live.
     const stat = $("gitStat");
@@ -2395,6 +2438,7 @@ function _gitGroupHtml(g, multi) {
     + '" aria-label="more repository actions" title="more — stage all, discard all, copy this path, open the folder">'
     + _gitIcon("more") + "</button>"
     + "</div>"
+    + _gitConflictHtml(g)
     + '<div class="git-cbox">'
     + '<div class="git-msghd"><span class="git-cap">commit message</span>'
     + '<span class="u-f1"></span><span class="gitspark"></span></div>'
@@ -2420,6 +2464,28 @@ function _gitGroupHtml(g, multi) {
   html += '<div class="remaining git-scope" title="which repository this group reads">'
     + esc(st.root || repo) + (st.target === "fallback" ? " · harness checkout" : "") + "</div>";
   return html + "</div>";
+}
+/* GitLens' "Conflicts Detected", in the panel (2026-12-08, operator): a merge / rebase /
+   cherry-pick / revert PAUSED in this checkout is shown as an ALERT at the top of its
+   group — the operation, the unmerged files and the ONE exit — never a silent state to
+   discover later. `g.hist` is `/api/git/history`, the same `repogit.history_state` the
+   `git.conflicts` tool and the harness notice read. */
+function _gitConflictHtml(g) {
+  const h = (g && g.hist) || {};
+  if (!h.in_progress && !((g && g.st && g.st.conflicted) || []).length) return "";
+  const repo = (g && g.path) || "";
+  const all = h.unmerged || [];
+  const files = all.slice(0, 8);
+  return '<div class="git-conflict" role="alert">'
+    + '<span class="git-conflict-ic" aria-hidden="true">⚠</span>'
+    + '<span class="git-conflict-tx"><b>' + esc(h.summary || "a git operation is paused") + "</b>"
+    + (files.length ? '<span class="git-conflict-files">' + files.map(esc).join(" · ")
+        + (all.length > files.length ? " · +" + (all.length - files.length) : "") + "</span>" : "")
+    + "</span><span class=\"u-f1\"></span>"
+    + '<button class="ghost gita git-conflict-abort" data-git-conflict-abort="1" data-repo="'
+    + _attr(repo) + '" aria-label="abort the paused git operation" title="Abort — restore '
+    + 'the state before the operation (unmerged files are discarded)">Abort</button>'
+    + "</div>";
 }
 /* ONE nested disclosure inside a section — the per-repository "Changes" and the
    per-repository "Graph" of Trae's multi-repo view. Same open-state mechanism as
@@ -3510,6 +3576,10 @@ function _gitWire(p) {
     b.onclick = ev => { ev.stopPropagation(); fn(b.dataset.repo, b); };
   });
   wire("[data-git-reload]", () => loadGit());
+  // The paused-operation ALERT's ONE exit (GitLens' "Resolve Conflicts" is the agent's
+  // job; the pane offers the abort, exactly like a failed cherry-pick/revert).
+  wire("[data-git-conflict-abort]", (repo, b) => _gitHistoryConflict(repo,
+    ((_gitGroup(repo) || {}).hist || {}).summary));
   wire("[data-git-more]", repo => gitLoadMore(repo));
   wire("[data-git-sync]", repo => gitSyncChanges(repo));
   wire("[data-git-commit]", repo => gitCommit(repo));

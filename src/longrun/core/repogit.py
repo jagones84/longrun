@@ -3094,17 +3094,36 @@ def reset(repo, ref="HEAD~1", mode="mixed", force=False):
 def history_state(repo):
     """What history operation, if any, git left in progress — the abort affordance's input.
 
-    Read-only. `op` is `cherry-pick`, `revert`, `merge` or `rebase`, else `""`.
+    Read-only. `op` is `cherry-pick`, `revert`, `merge`, `rebase` or `""`. 2026-12-08
+    (operator: GitLens' *"Conflicts Detected"*): the SAME read now answers the whole
+    paused state — `in_progress`, the `unmerged` files, `count` and a one-line
+    `summary` — so the Source panel, the `git.conflicts` tool and the harness notice
+    all relay ONE detection instead of each re-deriving it. `--git-path` resolves the
+    marker inside a linked worktree too, so a conflicted worktree answers for itself.
     """
-    for op, marker in (("cherry-pick", "CHERRY_PICK_HEAD"),
-                       ("revert", "REVERT_HEAD"),
-                       ("merge", "MERGE_HEAD"),
-                       ("rebase", "rebase-merge"),
-                       ("rebase", "rebase-apply")):
+    op = ""
+    for name, marker in (("cherry-pick", "CHERRY_PICK_HEAD"),
+                         ("revert", "REVERT_HEAD"),
+                         ("merge", "MERGE_HEAD"),
+                         ("rebase", "rebase-merge"),
+                         ("rebase", "rebase-apply")):
         p = (_run(repo, ["rev-parse", "--git-path", marker])["out"] or "").strip()
         if p and os.path.exists(p if os.path.isabs(p) else os.path.join(repo, p)):
-            return {"ok": True, "op": op}
-    return {"ok": True, "op": ""}
+            op = name
+            break
+    un = (_run(repo, ["diff", "--name-only", "--diff-filter=U"]).get("out") or "")
+    files = sorted({ln.strip() for ln in un.splitlines() if ln.strip()})
+    branch = (_run(repo, ["rev-parse", "--abbrev-ref", "HEAD"]).get("out") or "").strip()
+    head = (_run(repo, ["rev-parse", "HEAD"]).get("out") or "").strip()[:12]
+    in_progress = bool(op) or bool(files)
+    if not in_progress:
+        summary = "no conflict in progress"
+    else:
+        shown = ", ".join(files[:8]) + ("…" if len(files) > 8 else "")
+        summary = "%s in progress on %s — %d unmerged file(s): %s" % (
+            op or "conflict", branch or "HEAD", len(files), shown or "(files already staged)")
+    return {"ok": True, "op": op, "in_progress": in_progress, "unmerged": files,
+            "count": len(files), "branch": branch, "head": head, "summary": summary}
 
 
 def history_abort(repo):

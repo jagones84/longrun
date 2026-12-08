@@ -5796,7 +5796,10 @@ def cmd_artifacts(args):
 _GIT_READ = {"repos": "/api/git/repos", "status": "/api/git/status",
              "diff": "/api/git/diff", "log": "/api/git/log",
              "branches": "/api/git/branches", "tags": "/api/git/tags",
-             "history": "/api/git/history"}
+             "history": "/api/git/history",
+             # 2026-12-08: the agent's `git.conflicts` verb, from the CLI — the SAME
+             # `/api/git/history` read (paused op + unmerged files + summary).
+             "conflicts": "/api/git/history"}
 _GIT_WRITE = {"stage": "api_git_stage", "discard": "api_git_discard",
               "commit": "api_git_commit", "amend": "api_git_amend",
               "switch": "api_git_switch", "fetch": "api_git_fetch",
@@ -7337,7 +7340,7 @@ def _build_parser():
         p.add_argument("--scope", choices=["journal", "workspace", "sessions"]); \
         p.add_argument("--workspace"); p.add_argument("--limit", type=int); \
         p.set_defaults(fn=cmd_artifacts)
-    p = sub.add_parser("git"); p.add_argument("action", choices=["repos", "status", "diff", "log", "branches", "tags", "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync", "branch-create", "branch-delete", "branch-rename", "worktree-add", "worktree-remove", "worktree-prune", "worktree-lock", "worktree-unlock", "tag-create", "tag-delete", "tag-push", "cherry-pick", "revert", "reset", "history", "history-abort", "fork"]); \
+    p = sub.add_parser("git"); p.add_argument("action", choices=["repos", "status", "diff", "log", "branches", "tags", "conflicts", "stage", "discard", "commit", "amend", "switch", "fetch", "pull", "push", "sync", "branch-create", "branch-delete", "branch-rename", "worktree-add", "worktree-remove", "worktree-prune", "worktree-lock", "worktree-unlock", "tag-create", "tag-delete", "tag-push", "cherry-pick", "revert", "reset", "history", "history-abort", "fork"]); \
         p.add_argument("paths", nargs="*", help="paths to stage/discard"); \
         p.add_argument("--session", help="session id or agent id (AX)"); \
         p.add_argument("--repo", help="the repository root (from `git repos`)"); \

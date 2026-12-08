@@ -276,7 +276,11 @@ WRITE_ACTS = {"stage", "discard", "commit", "amend", "switch", "fetch", "pull", 
               # commit (cherry-pick), undo one (revert), move the branch tip (reset), and
               # the abort of a conflicted pick/revert. Intended surface.
               "cherry-pick", "revert", "reset", "history-abort"}
-READ_ACTS = {"repos", "status", "diff", "log", "branches", "tags", "history"}
+READ_ACTS = {"repos", "status", "diff", "log", "branches", "tags", "history",
+             # 2026-12-08: the agent's `git.conflicts` verb (a PAUSED merge/rebase/
+             # cherry-pick/revert: files + summary), the SAME /api/git/history read —
+             # intended surface.
+             "conflicts"}
 
 if "git" in choices:
     gp = choices["git"]

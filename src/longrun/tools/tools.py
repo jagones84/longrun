@@ -1394,6 +1394,11 @@ def _git_structured(verb, args, run_id):
         # `repogit.unmerged_branches` the Source panel reads, same default (the
         # checkout's own branch), so the tool and the panel can never disagree.
         return repogit.unmerged_branches(root, args.get("base") or None)
+    if verb == "conflicts":
+        # 2026-12-08 (operator: GitLens' *"Conflicts Detected"*): is a merge / rebase /
+        # cherry-pick / revert PAUSED here, on which files, and the one-line summary to
+        # relay — the SAME `repogit.history_state` the panel and the harness notice read.
+        return repogit.history_state(root)
     if verb == "notes":
         # 2026-12-08: the agent notes under `refs/notes/longrun` — one target, or EVERY
         # note with the branches pointing at it, so a decision is discovered, not guessed.
