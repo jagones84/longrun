@@ -375,6 +375,58 @@ TOOL_QUERY_LIMIT = 12
 #: it. The index is the agent's discovery surface; a core tool must not disappear
 #: because a sibling namespace grew. Raised to keep the core head complete.
 TOOL_INDEX_LIMIT = 80
+
+#: How many hard-deny patterns a DISCOVERY entry lists. They are long regexes and the
+#: index is a contract preview, not a policy dump: a handful names the boundary class,
+#: and the single-tool reply (`self.tools {tool:'<name>'}`) carries the full list.
+TOOL_DENY_INDEX_MAX = 3
+
+
+def _deny_for(tool):
+    """The hard-deny patterns the classifier ENFORCES for `tool` (one source of truth).
+
+    Delegates to `registry._deny_patterns` — the same call `classify` and `deny_hit`
+    make — so discovery can never advertise a policy the gate does not apply, nor miss
+    one it does. Never raises: a discovery surface must survive a policy hiccup.
+    """
+    try:
+        from longrun.tools import registry as _reg
+        spec = _reg.tool_spec(str(tool)) or {}
+        return [str(p) for p in (_reg._deny_patterns(str(tool), spec) or []) if p]
+    except Exception:  # noqa: BLE001 — discovery must never break on a policy lookup
+        return []
+
+
+def _immutable_marker():
+    """The IMMUTABLE-ZONE marker, taken from the guard that produces the refusal.
+
+    `matrix_guard.NUCLEOUS_PROTECTED_REL` is the tuple the refusal reads (26 of the
+    measured 423 failures were `NUCLEOUS_PROTECTED`: a write to src/**, webui/**,
+    config/** or tests/** outside a worktree). Copying the paths here would make a
+    second truth that drifts, so discovery exposes only the LEVELS, computed from
+    that tuple in this tree.
+    """
+    try:
+        from longrun.tools import matrix_guard as _mg
+        rels = list(getattr(_mg, "NUCLEOUS_PROTECTED_REL", ()) or ())
+        if not rels:
+            return None
+        levels = sorted({str(r).split(os.sep)[0].split("/")[0] for r in rels if str(r)})
+        return {"level": "read-only in place",
+                "paths": levels,
+                "workaround": "edit inside an evolve worktree"}
+    except Exception:  # noqa: BLE001 — a marker must never break discovery
+        return None
+
+
+def _tool_hint(name, deny):
+    """The single-tool hint: the JSON envelope, plus the deny warning when one exists."""
+    base = ('`args` is ALWAYS a JSON OBJECT: {"action":"tool","tool":"%s",'
+            '"args":{...}}' % name)
+    if not deny:
+        return base
+    return (base + " — a call matching a `deny` pattern is REFUSED before it runs, "
+            "so craft the arguments to stay outside it")
 TOOL_DESC_CHARS = 160
 
 #: English function words a task phrase carries but a tool catalogue does not
@@ -478,6 +530,16 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
         required = list((t.get("inputSchema") or {}).get("required") or [])
         if required:
             entry["required"] = required
+        # 2026-12-08: the GUARDS, from sources that already exist — never a second copy.
+        # Measured cost of their absence (182 session files, 5981 tool cards, 423
+        # failures): 127 failures (30%) were POLICY BLOCKS the contract never declared
+        # — 74 `matches hard-deny pattern '<regex>'` (71 on shell.exec), 27
+        # permission_denied, 26 NUCLEOUS_PROTECTED — so an agent learned the boundary
+        # only by spending a call that was certain to fail. `deny` is the list the
+        # classifier itself enforces; it is capped because the patterns are long.
+        _deny = _deny_for(t.get("name"))
+        if _deny:
+            entry["deny"] = _deny[:TOOL_DENY_INDEX_MAX]
         index[t["name"]] = entry
     capped = False
     sem_used = False
@@ -524,8 +586,9 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
                 props, list(schema.get("required") or []),
                 list(schema.get("anyOf") or [])),
             "roots": spec.get("roots"),
-        }, "hint": ("`args` is ALWAYS a JSON OBJECT: {\"action\":\"tool\","
-                    "\"tool\":\"%s\",\"args\":{...}}" % want)}
+            "deny": _deny_for(want),
+            "immutable": _immutable_marker(),
+        }, "hint": _tool_hint(want, _deny_for(want))}
     if query:
         # cf2025b11c29: this used to require the WHOLE query string as a literal
         # substring of a name or a description, so `query:"job dispatch"` answered
