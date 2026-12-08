@@ -97,5 +97,16 @@ check("E3 the seed does NOT tell the agent to click/scrape the UI",
 check("E4 the seed POINTS at the built-in instead",
       "pinned by the built-in section of your prompt" in BODY)
 
+# ---- F. the operator-feedback closing rule lives in the SEED, not only in the
+# runtime file. 2026-12-08: the section was written live into
+# ~/.longrun/data/roles/architect.md by the operator's own instruction and never
+# mirrored into the seed, so a FRESH INSTALL and the `POST /api/roles/restore`
+# 'restore default' button would have DROPPED the rule (role_seeds.py seeds the
+# runtime ROLE.md FROM this file). These two checks are what makes that impossible.
+check("F1 the seed carries the operator-feedback heading",
+      "## ALWAYS close with operator feedback" in BODY)
+check("F2 the seed carries the closing-rule sentence verbatim",
+      "A turn that only reports 'done' is incomplete." in BODY)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
