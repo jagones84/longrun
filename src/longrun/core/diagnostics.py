@@ -915,6 +915,52 @@ def _error_body_text(error: BaseException, limit: int = 4096) -> str:
     return str(raw or "")[:limit]
 
 
+def _body_excerpt(raw: str, limit: int = 200) -> str:
+    """A REDACTED, TRUNCATED quote of the provider's own words, or "".
+
+    2026-12-08: the fixed advice for a 403 ("this is not a key problem, check the
+    account") is a GUESS, and the measured bodies contradict it: DeepSeek answered a
+    payload error in the body, OpenRouter answered `key rejected`. `_error_body_text()`
+    already read that body and threw it away, so the operator got a wrong hint and no
+    clue. This turns the body into a short excerpt that can ride the issue.
+
+    JSON bodies contribute `error.message` (their human sentence) only; anything else
+    contributes the leading text. Whatever comes back passes the SAME allow-list
+    redaction the file already uses for refs/labels, so a URL or a key in the body
+    cannot reach the operator. An absent/empty body yields "" — the caller adds
+    NOTHING, never an empty `(body: )` wrapper.
+    """
+    if not raw or not raw.strip():
+        return ""
+    text = ""
+    try:
+        doc = json.loads(raw)
+    except (ValueError, TypeError):
+        doc = None
+    if isinstance(doc, dict):
+        err = doc.get("error")
+        if isinstance(err, dict):
+            text = err.get("message") or err.get("detail") or ""
+        elif isinstance(err, str):
+            text = err
+        if not text:
+            text = doc.get("message") or doc.get("detail") or ""
+    if not isinstance(text, str) or not text.strip():
+        text = raw
+    # Collapse whitespace, then drop anything that looks like a credential or a URL:
+    # a body is provider-controlled text, so it is untrusted input.
+    text = " ".join(str(text).split())
+    text = re.sub(r"\bsk-[A-Za-z0-9._-]{6,}", "[key]", text)
+    text = re.sub(r"\bBearer\s+[A-Za-z0-9._-]{6,}", "Bearer [key]", text)
+    text = re.sub(r"\bhttps?://\S+", "[url]", text)
+    text = re.sub(r"\b[A-Za-z0-9._-]*(?:api[_-]?key|token|secret)[A-Za-z0-9._-]*"
+                  r"\s*[=:]\s*\S+", "[key]", text, flags=re.IGNORECASE)
+    text = text.strip()
+    if not text:
+        return ""
+    return text[:limit].rstrip()
+
+
 def classify_model_error(error: BaseException, model: str | None = None,
                          session: str | None = None) -> dict:
     """Map a provider exception to a stable message without returning its body or URL."""
@@ -928,9 +974,13 @@ def classify_model_error(error: BaseException, model: str | None = None,
         status = int(match.group(1)) if match else None
     reason = getattr(error, "reason", None)
     text = str(error).lower()
+    # 2026-12-08: the body's file object is CONSUMED by the first read, so it is
+    # read exactly ONCE here and shared by the quota markers and the excerpt.
+    # Reading it a second time for the excerpt answered "" (measured live).
+    body_text = _error_body_text(error) if status in (400, 401, 402, 403, 422) else ""
     if status in (401, 402, 403):
         # The quota markers live in the provider BODY, not in `str(HTTPError)`.
-        text += " " + _error_body_text(error).lower()
+        text += " " + body_text.lower()
     # Specific markers only: a bare "credit"/"billing"/"insufficient" also
     # appears in permission refusals ("insufficient permissions", "credit card
     # verification") that are NOT a quota. A 401 is ALWAYS the credential error;
@@ -962,6 +1012,15 @@ def classify_model_error(error: BaseException, model: str | None = None,
     else:
         code = "provider.request_failed"
     severity, title, message, action = _RUNTIME_MESSAGES[code]
+    # 2026-12-08: a non-quota refusal carries provider-controlled text that
+    # CONTRADICTS the fixed advice (measured: a payload error in a 403, `key rejected`
+    # in another). The excerpt goes into the MESSAGE the operator reads — not into a
+    # new issue field — because `781de7857709` pins that the raw body/URL never rides
+    # the issue payload. A quota refusal adds nothing: its message is already exact.
+    excerpt = (_body_excerpt(body_text)
+               if body_text and code != "provider.quota_exhausted" else "")
+    if excerpt:
+        message = "%s Provider said: \u201c%s\u201d" % (message, excerpt)
     provider = str(model or "").split(":", 1)[0]
     return _issue(code, severity, title, message,
                   provider if provider else "Model provider",
