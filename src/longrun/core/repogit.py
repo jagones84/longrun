@@ -365,6 +365,25 @@ def _owner_of(path, owners=None):
     return {"kind": "main", "session": ""}
 
 
+def _alive_for(sid, alive_sids, now, saw_runtime):
+    """Liveness of ONE session-owner: the runtime first, the file only without it.
+
+    2026-12-08 (operator: "perche dice che stai lavorando tu ma non sei in run?"):
+    `alive_sids` is what `events.active_sessions()` (the in-flight turns) says, and it
+    is AUTHORITATIVE even when it is EMPTY — nobody working means nobody working. The
+    old code let the session-file mtime override a runtime answer, but the turn that
+    READS the table keeps its own file warm: the probe created the evidence it
+    measured, so a session (worst case A1, which orchestrates and is always warm)
+    could never observe itself as idle and every WIP card it owned read "working".
+    `saw_runtime=False` (the caller could not reach `events`) falls back to the file
+    so the table still answers with the service down.
+    """
+    if saw_runtime:
+        return sid in (alive_sids or set())
+    sf = os.path.join(SESSIONS_DIR, str(sid or "") + ".json")
+    return bool(os.path.exists(sf) and (now - os.path.getmtime(sf)) < _WT_ALIVE_TTL)
+
+
 def worktrees_report(repo, target=None, alive_sids=None):
     """Every worktree with owner, liveness, dirtiness and drift — the OWNERSHIP table.
 
@@ -393,6 +412,14 @@ def worktrees_report(repo, target=None, alive_sids=None):
             alive_sids = events.active_sessions()
         except Exception:  # noqa: BLE001 — a liveness probe never breaks the table
             alive_sids = set()
+    # 2026-12-08 (operator: "perche dice che stai lavorando tu ma non sei in run?"):
+    # `alive_sids` is the RUNTIME answer and is AUTHORITATIVE even when it is EMPTY.
+    # The old code let the session-file mtime override it, but the READING turn keeps
+    # its own session file warm — the probe creates the evidence it measures, so a
+    # session could never observe itself as idle ("A1 - architect - working" while the
+    # harness was idle). The mtime stays as the fallback for the caller that CANNOT
+    # see the runtime (alive_sids is None).
+    _saw_runtime = alive_sids is not None
     alive_sids = {str(s) for s in (alive_sids or set())}
     now = time.time()
     owners = owners_load()          # one read per report, never one per row
@@ -407,12 +434,8 @@ def worktrees_report(repo, target=None, alive_sids=None):
                "alive": None, "orphan": None, "dirty": 0, "ahead": 0, "behind": 0, "age_min": None}
         if own["kind"] == "session":
             sid = own["session"]
-            if sid in alive_sids:
-                row["alive"] = True
-            else:
-                sf = os.path.join(SESSIONS_DIR, sid + ".json")
-                row["alive"] = bool(os.path.exists(sf)
-                                    and (now - os.path.getmtime(sf)) < _WT_ALIVE_TTL)
+            alive = _alive_for(sid, alive_sids, now, saw_runtime=_saw_runtime)
+            row["alive"] = alive
         r = _run(path, ["status", "--porcelain", "--untracked-files=all"])
         if r["ok"]:
             row["dirty"] = sum(1 for ln in (r["out"] or "").splitlines() if ln.strip())
@@ -478,6 +501,10 @@ def worktree_wip(repo, alive_sids=None):
             alive_sids = events.active_sessions()
         except Exception:  # noqa: BLE001 — a liveness probe never breaks the WIP list
             alive_sids = set()
+    # Same rule as `worktrees_report` (see `_alive_for`): the runtime answer wins even
+    # when it is EMPTY — the turn that reads this keeps its own session file warm, so
+    # the mtime may not resurrect a liveness the runtime just denied.
+    _saw_runtime = alive_sids is not None
     alive_sids = {str(s) for s in (alive_sids or set())}
     now = time.time()
     out = []
@@ -490,12 +517,8 @@ def worktree_wip(repo, alive_sids=None):
         own = _owner_of(path, owners)
         alive = None
         if own["kind"] == "session" and own["session"]:
-            sid = own["session"]
-            alive = sid in alive_sids
-            if not alive:
-                sf = os.path.join(SESSIONS_DIR, sid + ".json")
-                alive = bool(os.path.exists(sf)
-                             and (now - os.path.getmtime(sf)) < _WT_ALIVE_TTL)
+            alive = _alive_for(own["session"], alive_sids, now,
+                               saw_runtime=_saw_runtime)
         out.append({"path": path, "branch": w.get("branch") or "",
                     "head": str(w.get("head") or "")[:7],
                     "files": n, "dirty": n > 0, "main": i == 0,
