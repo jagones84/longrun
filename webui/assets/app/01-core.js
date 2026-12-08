@@ -155,9 +155,22 @@ function _linkJobs(html) {
   _emitText(src.slice(i));
   return out;
 }
+/* JAG-668b (operator: "il link non funziona non apre nulla"): a chip produced by
+   `_linkJobs` is DEAD unless something attaches the click handler. That wiring used
+   to live at each call site, so the ONE call site that forgot it (the assistant
+   markdown bubble, 21-diff-markdown.js) shipped unclickable chips that only LOOKED
+   like links. The rule is ONE place that both links and wires: `_linkJobsIn` writes
+   the linked HTML into the element and attaches `_wireJobChips` in the same breath.
+   A future call site cannot wire nothing. */
+function _linkJobsIn(el) {
+  if (!el) return el;
+  try { el.innerHTML = _linkJobs(el.innerHTML); } catch (e) {}
+  _wireJobChips(el);
+  return el;
+}
 
 // M3: module exports
-export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId};
+export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId};
 
 // M3: globals for inline handlers / classic assets
 window.$ = $;

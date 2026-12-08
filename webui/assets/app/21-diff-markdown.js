@@ -1,7 +1,7 @@
 /* JAG-275: approve from the diff modal = keep the file, clear the pending entry. */
 
 // M3: cross-module imports
-import { $, _linkJobs, curAns, sessionId } from './01-core.js';
+import { $, _linkJobsIn, curAns, sessionId } from './01-core.js';
 import { _alignElTop, cursorEl } from './02-chat-todos.js';
 import { scroll, who } from './03-pwa.js';
 import { _resolveCitations, endStream, ensureAnswer } from './04-toolcards.js';
@@ -297,7 +297,12 @@ function renderAnswerBubble(b) {
   // model wrote as plain prose becomes the same `.jt-job` chip the plan panel emits
   // (one click handler, one truth). `_linkJobs` is idempotent and skips href/data-,
   // <code>/<pre> and existing chips — a job id inside a command stays copyable data.
-  try { b.innerHTML = _linkJobs(b.innerHTML); } catch (e) {}
+  // JAG-668b (operator: *"il link non funziona non apre nulla"*): the chips were DEAD —
+  // `_linkJobs` creates the spans, but the click handler lives in `_wireJobChips`,
+  // which this call site never invoked, so `data-job` had no listener and clicking
+  // did nothing. `_linkJobsIn` links AND wires in one call, so this call site cannot
+  // forget the wiring again.
+  try { _linkJobsIn(b); } catch (e) {}
   decorateHtmlPreviews(b);
   // 2026-12-05 (operator: "non vedo l'immagine"): `marked` already turns a bare URL
   // into `<a href="…">`, and linkifyNodes REJECTS every text node under an `<a>` —
