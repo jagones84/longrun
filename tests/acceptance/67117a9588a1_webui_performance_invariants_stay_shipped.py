@@ -69,6 +69,10 @@ check("B10 heavy vendor (marked/purify) is deferred, not parser-blocking",
       'defer src="/assets/vendor/marked.min.js"' in SPA)
 check("B11 no inline <script> blocks the browser at the end of <body> for vendor",
       '<script src="/assets/vendor/marked.min.js"></script>' not in SPA)
+_imp = SPA[SPA.find("async function loadImprovement()"):]
+_imp = _imp[:_imp.find("\nfunction", 1)] if "\nfunction" in _imp[1:] else _imp
+check("B12 the ~391 KB improvement panel is not fetched while Settings is closed",
+      "async function loadImprovement()" in SPA and 'if (_sw && _sw.hidden) return;' in _imp)
 
 print("\n---")
 print("67117a9588a1: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
