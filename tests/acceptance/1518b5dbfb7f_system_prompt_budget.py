@@ -73,7 +73,12 @@ def check(name, ok, detail=""):
 # `RULES_POLICY` (which keeps only a pointer) so the NET growth is the completeness, not a
 # second copy. MEASURED assembled=59,196 (section total 58,766). Bound follows the measured
 # value + margin; it still fails a ~1.5x runaway dump.
-BUDGET = 61000
+# 2026-12-08 (housekeeping): 61k -> 63k — the mandatory skill gained the missing cases
+# (turn-end gate for a dirty worktree, one-task-one-experiment anti-duplicate, and the
+# SWEEP: remove vs prune vs unlock, `--force` = loss, detached = tag the commit first,
+# phantom metadata). MEASURED assembled=61,481 (section total 61,051). Bound follows the
+# measured value + margin; it still fails a ~1.5x runaway dump.
+BUDGET = 63000
 
 
 def render(sec, sess, ws):

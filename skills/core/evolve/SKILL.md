@@ -26,7 +26,7 @@ always: true
 5. `evolve{action:"review", name:"<name>"}` — model-free GitLens-level read (risk, blame, impact); fix what it flags.
 6. `evolve{action:"merge", name:"<name>"}` — lands on the target branch, tearing a restore tag FIRST. Or `evolve{action:"abandon", name}` if it failed.
 
-**Always commit your OWN work.** An uncommitted change is not delivered: `merge` takes ONLY committed work, and uncommitted edits show in NO ref. Commit on your branch before integrating. **A delegation is not delivery until its COMMIT is in the trunk**: after every delegated task check `git merge-base --is-ancestor <sha> Experimental-Refactor` (harness) or the target branch — a report, a diff or a chat message proves nothing.
+**Always commit your OWN work.** An uncommitted change is not delivered: `merge` takes ONLY committed work, and uncommitted edits show in NO ref. Commit on your branch before integrating. **A delegation is not delivery until its COMMIT is in the trunk**: after every delegated task check `git merge-base --is-ancestor <sha> Experimental-Refactor` (harness) or the target branch — a report, a diff or a chat message proves nothing. **A turn that OWNS a worktree must not END with it DIRTY and unaddressed**: commit the delta on its branch, or — if it is genuinely half-done — write a `git.note_add` saying what remains and flag it for the integrator. A silent dirty worktree at turn's end is a DEFECT (it is exactly how WIP cards pile up and work is lost).
 
 ## The tool map — `git.*` and `evolve.*`
 
@@ -62,6 +62,7 @@ ESCALATE instead of forcing a resolve that changes a contract, migration, permis
 ## Parallel rules — the anti-collision discipline
 
 - **One capability per branch**, SMALL (blast radius = few files, short diff). A UNIQUE `name` per caller; each gets its own worktree. Merge early and sequentially — every hour unmerged is divergence.
+- **One task = ONE experiment; never spawn a twin.** If a branch/worktree for the SAME task already exists (`evo/<task>`, or a session tree), REUSE it — or merge its delta — instead of creating another. `a78`/`a79`/`a81` for the same job is a DEFECT, not progress: it multiplies orphan worktrees and diverges.
 - **A new acceptance test takes a CONTENT-hash id** — `python3 scripts/new_test.py "<what it locks down>"` mints `<12hex>_<slug>.py` in `tests/acceptance/` (atomic claim, refuses an overwrite); never a sequential `vNNNN`.
 
 ## Commit only what the PRODUCT ships
@@ -75,6 +76,18 @@ Never force `location.reload()` when a service worker takes over or just to prov
 ## The harness itself (`self:true`) — separate target, separate rules
 
 Everything above is GENERIC (any workspace codebase). `self:true` adds harness-SPECIFIC facts: target = THIS harness (`src/longrun/**`, `webui/**`), gated by `approvals.allow_nucleous_write` (MODE ON/OFF from `status`; you can never enable it); merge branch `Experimental-Refactor`, `master` is the BACKUP branch and is OPERATOR-ONLY. A SELF source change with NO test change is REFUSED at merge; a SELF merge leaves the running code OLD until `harness{action:"restart"}`, whose ticket DEFERS the exit while another session has a turn in flight (never kill a teammate's turn) and resumes after boot — never force a page navigation. `src/longrun/watchdog.py` is HARD-LOCKED (no switch lifts it). Do not enable the switch, hand-edit the target branch, or delete a base tag (restore record). `merge` does NOT remove the branch: after a successful merge call `evolve{action:"abandon", name}` (base tag stays); never abandon an UNMERGED experiment.
+
+## Housekeeping — no worktree left behind (the sweep)
+
+Run the sweep at the START and END of any task; a clean inventory is part of "done". Enumerate with `git.worktrees` (+ `git.unmerged`), then act ONE tree at a time:
+- `alive:true` → HANDS OFF (in progress).
+- DIRTY + dead owner (`orphan:true`) → read the diff: complete → commit on its branch, integrate, prune; half-done → escalate with the diff. Never discard unread.
+- CLEAN + branch merged/superseded → prune: `git worktree remove <path>` then `git branch -d <branch>` (after `--is-ancestor`).
+- LOCKED (`worktree_lock`) → a lock outliving its purpose blocks cleanup: `git worktree unlock <path>` FIRST, then remove.
+- DETACHED (no branch) → its COMMIT is on no ref; if you may need it, `tag`/`branch` it (`evo/restore-*`) BEFORE removal — a tag saves COMMITS, NOT uncommitted files.
+- Phantom (directory gone but `git worktree list` still shows it) → `git worktree prune` clears the stale METADATA; it never inspects a surviving dirty dir and it is NOT branch cleanup.
+
+Rules the commands obey: `git worktree remove` retires the directory AND its metadata, and REFUSES when there are tracked edits, UNTRACKED files, a lock or a submodule — that refusal is a SIGNAL to inspect, never to force. `--force` PERMANENTLY deletes uncommitted changes. NEVER `rm -rf` a worktree (it orphans the record → phantom "branch already checked out" errors); if it happened, `worktree prune`. Removing a worktree NEVER deletes its branch — `git branch -d` is a separate step, only when the tip is merged.
 
 ## Boundaries (never cross)
 
