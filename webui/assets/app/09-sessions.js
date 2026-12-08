@@ -23,8 +23,9 @@ import { _DP, _activeTitle, _dpPaint, _dpPostAgent, _dpPostAgentsAction, _dpPost
 
 /* Perf (2026-12-08): a session switch used to fire ~31 requests up front. The transcript,
    the rail and the composer meter are what the operator waits for; the side panels (role,
-   rules, plan, costs, goal, bg strip, slash catalog, doc bar) can fill ONE idle tick later
-   without changing any outcome. Coalesced + sid-guarded: a newer switch cancels a stale fill.
+   rules, plan, costs, goal, bg strip, slash catalog) can fill ONE idle tick later without
+   changing any outcome. Coalesced + sid-guarded: a newer switch cancels a stale fill.
+   The plan/spec bar is NOT deferred — see selectSession (its reset must be synchronous).
 
    Measured 2026-12-08 (live trace on a 131-session store): the panel fan-out saturates the
    single-GIL server — `/api/approvals` 1.7 s, `/api/slash` 0.8 s, the graph 0.7 s when they
@@ -46,7 +47,6 @@ function _loadSessionPanels(sid) {
       if (sid !== sessionId) return;
       // Wave 2 — the rest, once wave 1 is already on the wire.
       safe(loadRules); safe(_loadBgJobs); safe(loadSlashCatalog);
-      safe(_docBarForget); safe(loadDocBar);
     }, 250);
   }, 30);
 }
@@ -89,7 +89,13 @@ function selectSession(s) {
   if (filesSec && filesSec.classList.contains("insp-open")) { loadEdits(); }
   refreshSendBtn();   // JAG-424: the button mirrors THIS session's running state
   _setGoalVerdictOpen(false);   // JAG-2: another session's open detail must not carry over
-  // (the side-panel fill is chained after loadHistory() above — see _loadSessionPanels)
+  /* a81b48468504: the plan/spec bar follows the session. Its reset is SYNCHRONOUS — a
+     previous session's bar (with ITS approve/reject) must not survive even one frame —
+     and the re-read is one request, so it stays in the switch's critical set instead of
+     the deferred panel fill. */
+  _docBarForget();
+  loadDocBar();       // a81b48468504: the plan/spec bar follows the session
+  // (the rest of the side-panel fill is chained after loadHistory() — see _loadSessionPanels)
   // 2026-11-11: a message left in this session's queue while it was busy is
   // delivered as soon as the operator is back on an IDLE session — it used to
   // wait for some future turn to end, which looked like the queue had swallowed
