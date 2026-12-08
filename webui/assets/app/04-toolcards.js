@@ -4,7 +4,7 @@
    to its raw name and a dot, so a new Matrix tool never breaks the row. */
 
 // M3: cross-module imports
-import { $, _attr, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs } from './01-core.js';
+import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs } from './01-core.js';
 import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope} from './02-chat-todos.js';
 import { scroll, updateJump, who } from './03-pwa.js';
 import { _turnDurLabel, flushThink } from './05-transcript.js';
@@ -13,7 +13,7 @@ import { loadHistory } from './10-session-actions.js';
 import { graph, _showJobThread } from './13-plan-goal.js';
 import { refreshSendBtn } from './15-feed.js';
 import { esc } from './19-knowledge-docs.js';
-import { _toolFilePath, showDiff } from './20-git.js';
+import { _attr, _toolFilePath, showDiff } from './20-git.js';
 import { _mdRaf, _readable, appendAnswer, openInEditor, renderAnswerBubble, _setMdRaf} from './21-diff-markdown.js';
 import { _growInp, _renderCmdChips } from './23-layout-boot.js';
 
