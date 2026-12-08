@@ -92,6 +92,21 @@ check("C3 the role verifies the commit, and integrates or escalates",
 check("C4 the role writes a note for a branch it leaves unmerged",
       "git.note_add" in ARCH)
 
+# ---- C5/C6. the integration branch is READ, never hardcoded ----------------
+# 2026-12-08 (operator: *"why all is warned about Experimental-Refactor is it hardcoded?
+# in a general codebase the main repo could be another — check that generalization"*): the
+# seed is the DEFAULT ROLE.md of EVERY architect/resident, so a literal branch name there
+# points a delegate in any OTHER project at a ref that does not exist. The name is an
+# EXAMPLE; the instruction must resolve the branch at runtime. Measured BEFORE the fix:
+# `merge-base --is-ancestor <sha>\n   Experimental-Refactor` — a hardcoded merge target.
+check("C5 the seed's ancestry check names a resolved <base>, not a literal branch",
+      "merge-base --is-ancestor <sha> <base>" in ARCH
+      and "merge-base --is-ancestor <sha>\n   Experimental-Refactor" not in ARCH)
+check("C6 the seed says HOW to resolve it (the checkout's branch, or the config)",
+      "rev-parse --abbrev-ref HEAD" in ARCH
+      and ("base_branch" in ARCH or "merge_branch" in ARCH)
+      and "the EXAMPLE, not the rule" in ARCH)
+
 # ---- D. one declared window per model id ----------------------------------
 if not PROVIDERS:
     print("SKIP D1/D2 local provider overlay absent (not applicable in a fresh clone)")

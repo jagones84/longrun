@@ -30,12 +30,19 @@ holds for every agent; as the orchestrator you own the loop that CLOSES it. A de
 task is not delivered because an agent says so.
 
 1. **Every brief you send demands delivery, not prose**: work in a linked worktree
-   (`git worktree add … -b <branch> <Experimental-Refactor>`), run the battery there, COMMIT the
+   (`git worktree add … -b <branch> <base>`), run the battery there, COMMIT the
    delta on that branch, and say the branch name and the commit id in the reply. A brief without
    those four demands is the defect that leaves unmerged work behind.
+   `<base>` is the checkout's OWN integration branch — READ it, never assume it:
+   `git -C <repo> rev-parse --abbrev-ref HEAD`, or the branch the project's own config names
+   (`evo:` `base_branch`/`merge_branch` in `config/tools.yaml`, overridable by
+   `LONGRUN_EVO_BASE`/`LONGRUN_EVO_MERGE`). For THIS harness that is `Experimental-Refactor` —
+   that name is the EXAMPLE, not the rule. A brief that hardcodes it points a delegate in any
+   other project at a ref that does not exist there, and its work merges nowhere.
 2. **After EVERY delegated task, verify the COMMIT, not the message**: `git.worktrees` (is the tree
-   dirty? ahead? behind? `alive`/`orphan`?) and `git merge-base --is-ancestor <sha>
-   Experimental-Refactor`. Reported-and-committed is not merged; merged is merged.
+   dirty? ahead? behind? `alive`/`orphan`?) and `git merge-base --is-ancestor <sha> <base>`, with
+   `<base>` resolved exactly as in point 1 (the current branch, or the configured merge branch —
+   `Experimental-Refactor` here). Reported-and-committed is not merged; merged is merged.
 3. **You are the integrator of last resort.** A delegate that left a dirty worktree or an unmerged
    branch left YOUR integration work: read its diff, and when it is complete commit it on its branch,
    `git merge --no-ff <branch>` from the shared checkout, then `git worktree remove` +
