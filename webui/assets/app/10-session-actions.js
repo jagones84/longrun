@@ -620,8 +620,14 @@ async function loadHistory() {
     _flushHistoryGraphEvents(_historySid);
   else if (sessionId !== _historySid) _historyGraphPending.clear();
   if (sessionId === _historySid) {
-    if (!_restoreChatScrollState(_historySid)) _jumpLogToBottom();
-    _setStick(_nearBottom());
+    // 2026-12-08: the jump now SETTLES the height (content-visibility makes off-screen
+    // groups an estimate) and reports when it is really at the bottom; only then is
+    // `_nearBottom()` meaningful, otherwise the short first write switched stick OFF.
+    if (!_restoreChatScrollState(_historySid)) {
+      _jumpLogToBottom(() => _setStick(true));
+    } else {
+      _setStick(_nearBottom());
+    }
     if (!$("chatSearchBar").hidden) _chatSearchApply(true);
   }
 }
