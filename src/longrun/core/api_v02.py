@@ -6171,6 +6171,11 @@ def git_log(qs=None) -> dict:
         # (from the worktree owner registry), so the graph says which agent is working
         # on which open branch — the info simultaneous agents need to avoid colliding.
         out["worktree_wip"] = repogit.worktree_wip(target["root"])
+        # 2026-12-08 (operator: *"se un WIP è in run da un agente va messo l'agente e lo
+        # status run/idle … e warning visibili nel source panel"*): the SAME list the
+        # harness relays — a DIRTY tree with no live/known owner must SPEAK in the panel,
+        # like a paused merge does.
+        out["wip_warnings"] = repogit.wip_warnings(out["worktree_wip"])
         # 2026-12-07 (operator: *"i rami non mergiati … che fine hanno fatto?"*): the
         # honest count of branches that still carry work NOT in the primary line, so
         # "0" reads as "everything is merged", never as "a branch vanished".
