@@ -6762,10 +6762,26 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the trim; the chars/4 sum stays only as the cold-session
                 # fallback. Sizing a budget with a proxy while the true number
                 # already sits in `_REAL_PROMPT_TOKENS` was a second truth.
+                #
+                # 2026-12-08 (the threshold never fired mid-turn): PREFERRING the
+                # router's number is only sound at TURN START, where it describes
+                # the prompt this turn inherits. `_record_usage` overwrites it AFTER
+                # a model call returns, so between two calls of the SAME turn the
+                # stored number describes the PREVIOUS request and cannot see the
+                # tool observations appended since — a 30k-token `fs.read` or a
+                # `shell.exec` dump was invisible to the guard. Before the first
+                # call of a turn it is not stale but EMPTY, so a resumed session
+                # reported 0 and the trigger could not be reached at all.
+                # The estimate is computed over the very list about to be sent and
+                # does include every appended entry, so the comparison takes the
+                # MAX: the router's number still wins when it is larger (JAG-86,
+                # its own tokenizer), and a stale or absent one can no longer make
+                # the prompt look smaller than what will be spent.
+                _est = sum(_ce.count_tokens(m.get("content")) for m in msgs)
                 _real = real_prompt_tokens(sess["id"])
-                if isinstance(_real, (int, float)) and _real > 0:
+                if isinstance(_real, (int, float)) and _real > _est:
                     return int(_real)
-                return sum(_ce.count_tokens(m.get("content")) for m in msgs)
+                return _est
 
             _limit = int(_budget * (float(_rllm.AUTOCOMPACT_PCT) / 100.0))
             if _used() <= _limit:
@@ -6834,6 +6850,35 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             return _dropped
         except Exception:  # noqa: BLE001 — trimming must never break a turn
             return 0
+
+    def _guard_window():
+        """Keep the prompt under the auto-compact trigger before ONE model call.
+
+        2026-12-08 (operator: "autocompaction is failing, is not working when the
+        threshold in session occurs"): the threshold guard was reachable from ONE
+        place — the keepgoing round boundary, inside `if work_steps >= max_steps`,
+        i.e. gated on TOOL-BUDGET EXHAUSTION. `max_steps` is 32 (config/tools.yaml
+        `chat_tool_steps`), so a turn could append a dozen large tool observations
+        and call the model at 91% of the window eleven times before the guard was
+        ever consulted: the trigger was a property of the budget counter, never of
+        the context. That is the same defect `_midturn_compact` fixed one layer
+        down, still present one layer up.
+
+        The guard belongs to the model CALL, which is the only place the window is
+        actually spent — so it runs before every one of them. `_trim_midturn` is
+        cheap when it is not needed (one token count, then `return 0`), and the
+        real compaction only starts once the prompt is over the trigger, so this
+        adds no model work to a healthy turn. Returns the number of dropped
+        entries; the operator-facing notice is injected here so both call sites
+        cannot drift apart.
+        """
+        _tr = _trim_midturn()
+        if _tr:
+            _inject("The harness trimmed %d older step(s) from this turn's context "
+                    "to stay inside the model window. Continue from your current "
+                    "step; the persistent task list is unaffected." % _tr,
+                    "observation")
+        return _tr
 
     # JAG-166/JAG-465: publish the assembled system prompt ONCE per session and
     # again only when it CHANGES — re-publishing the whole prompt on every user
@@ -7007,12 +7052,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # JAG-465: auto-compaction runs only at TURN START, so a long agentic turn
             # could climb past the trigger with nothing to stop it. Trim this turn's
             # oldest context between rounds and SAY SO, so the operator sees why.
-            _tr = _trim_midturn()
-            if _tr:
-                _inject("The harness trimmed %d older step(s) from this turn's context "
-                        "to stay inside the model window. Continue from your current "
-                        "step; the persistent task list is unaffected." % _tr,
-                        "observation")
+            _guard_window()
             on_event("plan.continuing", session=sess["id"], round=_kg_rounds,
                      open=len(_open), total=len(_nodes), difficulty=_diff_level)
             if _dec.get("reason") == "pivot_sync":
@@ -7095,6 +7135,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         small=_cascade.get("small"), large=model,
                         reason=_dec.get("reason"), signal=_dec.get("signal"),
                         value=_dec.get("value"), threshold=_dec.get("threshold"))
+        # 2026-12-08: the trigger is checked HERE, immediately before the prompt is
+        # spent, so it no longer depends on `work_steps >= max_steps` (the budget
+        # counter) or on when the next HTTP request happens to land. See
+        # `_guard_window`.
+        _guard_window()
         _phase(on_event, sess["id"], "model", model=model)
         _requested_model = model
         _advance_from = model if _reasoning_failover else None
