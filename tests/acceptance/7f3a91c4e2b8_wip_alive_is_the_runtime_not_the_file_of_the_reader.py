@@ -92,9 +92,18 @@ check("worktree_wip resolves session -> agent_id",
       '"agent_id"' in WIP and "_sid2aid" in WIP)
 
 # --- 5. one truth: the agents' tool answers like the panel ------------------
+# 2026-12-08 (fix 3435d396): the ORIGINAL pin asserted the buggy form
+# `_saw_runtime = alive_sids is not None` — the flag was computed BEFORE the default,
+# so a caller passing None (the panel) read "no runtime" and the mtime resurrected a
+# dead session ("A1 working" forever). The INTENDED rule, now written here, is: both
+# callers START at saw_runtime=True (the runtime spoke, even when it said "nobody") and
+# ONLY a FAILED runtime read flips it to False. Same two lines in both callers = one truth.
 check("worktrees_report applies the SAME rule (no second truth)",
-      "saw_runtime=_saw_runtime" in REPORT and "_saw_runtime = alive_sids is not None" in REPORT,
-      "git.worktrees (the tool agents call) must not answer differently from the panel")
+      "saw_runtime=_saw_runtime" in REPORT
+      and "_saw_runtime = True" in REPORT and "_saw_runtime = False" in REPORT
+      and "_saw_runtime = True" in WIP and "_saw_runtime = False" in WIP,
+      "git.worktrees (the tool agents call) must not answer differently from the panel: "
+      "both start TRUE and only a FAILED runtime read turns the file fallback on")
 
 failed = [i for i, ok in enumerate(results) if not ok]
 print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
