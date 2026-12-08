@@ -298,7 +298,9 @@ LEGACY_SCHEMAS = {
         "subject": "path",
     },
     "git": {
-        "description": ("Git, TWO shapes. `run` (default) is the raw CLI — "
+        "description": ("The git/evolve WORKFLOW is the mandatory `evolve` SKILL, always in "
+                        "your prompt — this schema names only the actions. Git, TWO shapes. "
+                        "`run` (default) is the raw CLI — "
                         '{"tool":"git.run","args":{"args":"status --short"}} — where `args` is the '
                         "required field (one plain string). Read-only forms are "
                         "auto-approved, push follows the tool's approval policy. The STRUCTURED "
@@ -1295,27 +1297,18 @@ LEGACY_SCHEMAS = {
     # `resolve:true` leaves it OPEN, `continue` finishes it once the agent reconciles the
     # files, `abort` gives up. `master`/`main` are operator-only.
     "evolve": {
-        "description": ("Evolve a codebase in ISOLATED git worktrees — the ONE packaged "
-                        "surface for changing code and merging it back safely. By default it "
+        "description": ("Evolve a codebase in ISOLATED git worktrees — the ONE control for "
+                        "the change loop (create -> edit -> commit -> review -> merge -> "
+                        "abandon), conflict HARMONISATION and the branch audit. By default it "
                         "acts on the ACTIVE WORKSPACE repo; `self:true` targets the harness "
-                        "ITSELF (longrun), gated in code by the operator switch "
-                        "`approvals.allow_nucleous_write`. `create` builds a worktree on "
-                        "branch `evo/<name>` off a tagged base commit; you edit INSIDE that "
-                        "tree; `commit` records the change with a RECOGNISABLE, structured "
-                        "message (`evo(<name>): …`); `review` reports the branch like GitLens "
-                        "(history, per-file diff, risk signals); `merge` lands it on the "
-                        "target branch after those checks (or `abandon`). A conflict is never "
-                        "abandoned: `rebase` with `resolve:true` leaves it OPEN in the worktree "
-                        "with the conflicting files named, `continue` verifies no markers "
-                        "remain and finishes the operation, `abort` gives up. Every agent — a "
-                        "session, a team member, a subagent — may run it: each gets its OWN "
-                        "worktree by using a unique `name`. `master`/`main` are operator-only; "
-                        "push is LOCAL unless the operator set their own fork. Actions: status "
-                        "| prepare | create | list | diff | commit | review | overlaps | plan "
-                        "| rebase | continue | abort | merge | abandon | rollback | failure | "
-                        "ack-failure. For many parallel experiments, `overlaps` shows which "
-                        "open branches touch the same files and `plan` gives a merge order; "
-                        "`rebase` re-attaches a branch left behind after another merge."),
+                        "ITSELF (gated by `approvals.allow_nucleous_write`). The COMPLETE "
+                        "workflow, the discipline (who merges, commit-your-own-work, notes, "
+                        "audited `--no-ff` vs rebase, ALIVE/STOPPED/DIRTY worktrees) and the "
+                        "`git.*`/`evolve.*` tool map live in the mandatory `evolve` SKILL, "
+                        "always in your prompt — follow it; this schema only names the "
+                        "actions. Actions: status | prepare | create | list | diff | commit | "
+                        "review | overlaps | plan | rebase | continue | abort | merge | "
+                        "abandon | rollback | failure | ack-failure."),
         "type": "object",
         "properties": {
             "action": {"type": "string",

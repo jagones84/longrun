@@ -53,6 +53,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 PROMPT_SOURCES = (
     os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
     os.path.join(REPO, "src", "longrun", "agent", "prompts.py"),
+    # 2026-12-08: the git/evolve workflow is the mandatory `evolve` skill (injected
+    # VERBATIM into the prompt). A prose pin asks "is this rule in the prompt the model
+    # receives"; with the text relocated into the skill, the source list must include it
+    # so a pin cannot go blind to a sentence that MOVED (same principle as the split).
+    os.path.join(REPO, "skills", "core", "evolve", "SKILL.md"),
 )
 
 #: The prose file on its own (a pin that wants ONLY the text can start here).

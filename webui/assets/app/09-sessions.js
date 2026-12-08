@@ -305,6 +305,7 @@ async function openSessMenu(row, s, ag, ev) {
     ? '<button data-a="release">Release agent</button>' : "";
   m.innerHTML = `${pinBtn}<button data-a="rename">Rename</button>`
     + '<button data-a="prompt">Edit prompt (ROLE.md)</button>'
+    + (isSys ? '<button data-a="role-restore">\u21ba Restore default prompt (ROLE.md)</button>' : '')
     + '<button data-a="teams">Teams…</button>'
     + '<button data-a="reports_to">Reports to…</button>'
     + '<button data-a="model">Model…</button>'
@@ -327,6 +328,7 @@ async function openSessMenu(row, s, ag, ev) {
     if (a === "pin") { _togglePin(s.id); }
     if (a === "org") { closeSessMenu(); _showAgentInOrganigram(s.id); return; }
     if (a === "prompt") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "prompt"); return; }
+    if (a === "role-restore") { closeSessMenu(); restoreRoleDefault(s.id); return; }
     if (a === "teams") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "teams"); return; }
     if (a === "reports_to") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "reports_to"); return; }
     if (a === "model") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "model"); return; }

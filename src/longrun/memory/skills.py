@@ -858,6 +858,40 @@ def skills_context(max_chars=2200):
     return out
 
 
+def mandatory_bodies():
+    """The FULL text of every CORE skill whose frontmatter declares `always: true`.
+
+    A MANDATORY skill is injected VERBATIM into the chat system prompt (see
+    `model/prompt.py::_provider_self_evolve`), so the model always has the procedure —
+    no discovery round-trip, and the prompt, the architect role and the tool
+    descriptions can then POINT at it instead of restating it (one source, no drift).
+
+    Only `skills/core/` is scanned: the first-party, tracked skills. A user's 200-skill
+    library adds nothing here (its skills load on demand via `skills.read`).
+    """
+    out = []
+    core = os.path.join(SKILLS_DIR, "core")
+    try:
+        names = sorted(os.listdir(core))
+    except OSError:
+        return ""
+    for name in names:
+        p = os.path.join(core, name, "SKILL.md")
+        if not os.path.isfile(p):
+            continue
+        try:
+            with open(p, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        fm = re.match(r"\A---\s*\n(.*?)\n---\s*\n", text, re.S)
+        if fm and re.search(r"^always:\s*true\s*$", fm.group(1), re.M):
+            body = text[fm.end():].strip()
+            if body:
+                out.append(body)
+    return "\n\n".join(out)
+
+
 _SKILL_STOP = {
     "the", "and", "for", "with", "you", "are", "not", "this", "that", "error",
     "failed", "unknown", "command", "tool", "run", "get", "set", "use", "using",

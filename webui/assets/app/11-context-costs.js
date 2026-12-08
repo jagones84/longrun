@@ -208,6 +208,19 @@ async function saveRuleSource(kind) {
   if (ok) loadRulesPanel();
 }
 
+/* The ONE "restore default ROLE.md" action, used by the session ⋮ menu (the Orbit
+   agents panel calls the SAME `/api/roles/restore` endpoint — no second truth). Only a
+   session whose repo ships a seed (the residents: architect, telegram) has a default;
+   the API refuses the rest with a clear reason, shown as a toast, never a silent wipe. */
+async function restoreRoleDefault(sid) {
+  if (!sid) { toast("open a session first"); return; }
+  let r = null;
+  try { r = await api("POST", "/api/roles/restore", { session: sid }); }
+  catch (e) { r = { ok: false, error: String(e) }; }
+  if (r && r.ok) { toast("ROLE.md restored to the shipped default"); loadRulesPanel(); }
+  else { toast("restore failed: " + ((r && r.error) || "no default for this session")); }
+}
+
 async function loadCtx() {
   if (!sessionId) { _setCtxOver(false); ctxNa("no session"); loadCtxItems(); return; }
   const sid = sessionId;   // JAG-214: guard against an out-of-order response

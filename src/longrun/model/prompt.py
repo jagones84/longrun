@@ -640,9 +640,21 @@ def _provider_self_evolve(sess, ws, ctx):
     """
     try:
         from longrun.core import evolution
-        return evolution.prompt_section_text(sess=sess, ws=ws)
+        base = evolution.prompt_section_text(sess=sess, ws=ws)
     except Exception:  # noqa: BLE001 — the prompt must never break on this block
-        return ""
+        base = ""
+    # The MANDATORY `evolve` skill (frontmatter `always: true`) is injected in FULL so
+    # the git/evolve procedure is ALWAYS in the prompt: the built-in `## Git workflow`
+    # pointer, the architect role and the tool descriptions all defer to it (one
+    # source). See `memory/skills.py::mandatory_bodies`.
+    try:
+        from longrun.memory import skills
+        body = skills.mandatory_bodies()
+    except Exception:  # noqa: BLE001
+        body = ""
+    if body:
+        base = (base + "\n\n" + body) if base else body
+    return base
 
 
 def _provider_skills(sess, ws, ctx):
