@@ -48,6 +48,11 @@ const _gitMselHas = () => false, GIT_STATE = {sha: ""};
 const _gitRepo = () => "/repo", _gitMergeGlyph = () => "<span></span>";
 const _gitAvatar = () => "", _gitAgo = () => "", _gitAbs = () => "";
 const _attr = x => String(x || ""), esc = _attr;
+// 2026-12-08: _gitGraphRow now also paints the git-note balloon (`_gitNoteMark`, the
+// agent-notes feature 3437f395). The probe tests LANE CONTINUITY, not notes, so stub it —
+// without it `render(...)` threw a ReferenceError and all three lane checks went red on
+// an empty result (the same class of crash c83220692a03 had).
+const _gitNoteMark = () => "";
 eval(grab("_gitHue")); eval(grab("_gitRefName")); eval(grab("_gitRefBranch"));
 eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
 const render = eval(join + "\n" + grab("_gitGraphRow") + "\n;_gitGraphRow");
