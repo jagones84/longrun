@@ -490,6 +490,19 @@ def extract_action_json(text):
 #: event JAG-534 described, one alphabet further.
 DSML_MARK = r"[|｜「」『』【】]{1,3}\s*DSML\s*[|｜「」『』【】]{1,3}"
 
+#: The CLOSING half of the envelope (`</｜｜DSML｜｜parameter>`): markup just like the
+#: opening tags, but the `</` between `<` and the marker made every rule above MISS it.
+#: Measured 2026-12-08 (session `architect`, turn `ccddcfe030f74dd394fe002841bbdc7b`):
+#: the model answered a prose line plus `{"action": "tool", "shell.exec"}` and only the
+#: CLOSING tags (`</｜｜DSML｜｜parameter>`, `</｜｜DSML｜｜invoke>`, `</｜｜DSML｜｜calls>`).
+#: `is_dsml`/`is_tool_markup`/`looks_like_json_action` were all False, so the harness
+#: accepted it as the model's PROSE ANSWER: the verifier judged the turn incomplete
+#: three times, the closing allowance ran out, and the turn stopped "⏸ Stopped while
+#: still working … 1 step(s) still open" with `stop_reason="incomplete"` — a REPAIRABLE
+#: malformed call reported to the operator as an unfinished answer. Prose cannot contain
+#: a `DSML` marker in angle brackets: it is always machine text.
+DSML_CLOSE = r"</\s*" + DSML_MARK
+
 #: Characters INVISIBLE to the reader but fatal to every tag regex: the DeepSeek V4
 #: build sprinkles a zero-width space INSIDE its own DSML marker
 #: (`<｜\u200bDSML｜ invoke …>` — measured 2026-11-29, Telegram session). `\s` never
@@ -507,8 +520,15 @@ def strip_invisible(text):
 
 
 def is_dsml(text):
-    """True when `text` carries the model's native (DSML) tool-call markup."""
-    return bool(re.search(r"<\s*" + DSML_MARK, strip_invisible(text), re.I))
+    """True when `text` carries the model's native (DSML) tool-call markup.
+
+    2026-12-08: an OPENING **or a CLOSING** marker counts (`DSML_CLOSE`). A reply that
+    carries only the closing half of the envelope is still machine text the model meant
+    as a call — accepting it as prose is what stopped the `architect` turn.
+    """
+    t = strip_invisible(text)
+    return bool(re.search(r"<\s*" + DSML_MARK, t, re.I)
+                or re.search(DSML_CLOSE, t, re.I))
 
 
 def is_tool_markup(text):
