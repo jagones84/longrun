@@ -96,6 +96,30 @@ _stuck = A._stuck_note("shell.exec", "exit=1", 2, 1, _hints)
 check("E3 the stuck note keeps its questions and names only real skills",
       "YOU ARE STUCK" in _stuck and "fs.write-shell.exec" not in _stuck, _stuck[:400])
 
+# ---- F) a hallucinated name is read through its ARGS, not its spelling ------
+# Measured 2026-12-08 (operator screenshot, session `architect`): the model read the
+# envelope's own `"tool"` KEY as a namespace and sent "tool__write" with a file's
+# {"path","content"} — exactly `fs.write`'s inputs. The note answered
+# "Did you mean: todo.write ?", a harness action that accepts neither key, so the
+# model burned four rounds (tool, tool__write, tool__get, tool__todo_update) on one file.
+_WRITE = {"action": "tool", "tool": "tool__write",
+          "args": {"path": "tests/acceptance/x.py", "content": "#!/usr/bin/env python3\n"}}
+_w = A._invalid_action_note(_WRITE)
+check("F1 the args name the tool the model meant (fs.write), not a spelling neighbour",
+      "`fs.write`" in _w and "Did you mean" not in _w, _w[:400])
+check("F2 the note says WHY the name was wrong: `tool` is the envelope KEY",
+      "ENVELOPE KEY" in _w, _w[:400])
+_g = A._invalid_action_note({"action": "tool", "tool": "tool__get",
+                             "args": {"agent": "A82"}})
+check("F3 the same reading works for another namespace (agent.get)",
+      "`agent.get`" in _g and "Did you mean" not in _g, _g[:400])
+_none = A._invalid_action_note({"action": "tool", "tool": "flurble",
+                                "args": {"zzz": 1}})
+check("F4 no tool is invented when neither the name nor the args decide one",
+      "Your args are" not in _none and "Did you mean" not in _none, _none[:400])
+check("F5 the discovery route is still offered there",
+      TUTORIAL in _none, _none[:400])
+
 print("---")
 passed = sum(RESULTS)
 print("%d/%d PASS" % (passed, len(RESULTS)))
