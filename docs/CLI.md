@@ -614,7 +614,7 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `git reset --ref R [--mode soft\|mixed\|hard] [--force]` | `POST /api/git/reset` |
 | `git history` / `git conflicts` | `GET /api/git/history` (any cherry-pick/revert/merge/rebase left mid-flight — `in_progress`, unmerged files, one-line `summary`) |
 | `git history-abort` | `POST /api/git/history` (abort the in-progress operation) |
-| `worktrees` | `git.worktrees` / `repogit.worktrees_report` — the ownership table (owner/liveness/dirty/drift), no server needed |
+| `worktrees` | `git.worktrees` / `repogit.worktrees_report` — the ownership table (owner/liveness/dirty/drift); liveness asks the server's `GET /api/chat/live`, then the durable turn record (`inflight`), so a CLI never reads "nobody works" while a turn is in flight |
 | `workspace show [--session SID]` | `GET /api/workspace` (the resolved folder + the global default) |
 | `workspace set PATH [--session SID]` | `POST /api/workspace {path}` (with `--session`: link to it; without: the global default) |
 | `fs ls [PATH] [--session SID]` / `fs dirs [PATH] [--session SID]` | `GET /api/fs/list` / `GET /api/fs/dirs` (the file tree's twin) |
