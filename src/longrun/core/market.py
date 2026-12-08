@@ -674,8 +674,16 @@ def _live_clients():
         return {}, False
 
 
-def installed():
-    items, _, _ = catalog()
+def installed(items=None):
+    """Installed records joined to the live catalogue.
+
+    `items` lets a caller that already built the catalogue hand it in: `catalog()`
+    normalises 20,050 rows (~105–230 ms measured), and `/api/slash` used to pay for it
+    TWICE per request — once here and once in `slash._live_catalog()`. One build,
+    passed down, is the same data with one normalisation.
+    """
+    if items is None:
+        items, _, _ = catalog()
     by_id = {i["id"]: i for i in items}
     clients, readable = _live_clients()
     records = _read_installed()

@@ -234,6 +234,7 @@ class AgentsView {
       '<textarea class="inp" name="agent-prompt" aria-label="agent prompt (ROLE.md)" data-p="role" placeholder="Role: API designer&#10;- answer only with the endpoint list and JSON schema">' + roleText + '</textarea>' +
       '<div class="row" style="margin-top:6px;gap:6px"><button class="btn primary" data-save="' + esc(a.session) + '">save prompt</button>' +
       '<button class="btn ghost" data-genrole="' + esc(a.session) + '" title="draft this ROLE.md with AI — the harness knows this agent\u2019s name, team, model and reporting line">✨ generate</button>' +
+      '<button class="btn ghost" data-restore="' + esc(a.session) + '" title="reset this ROLE.md to the default body the repo ships for this session">↺ restore default</button>' +
       '<span class="small muted" data-genrole-st=""></span>' +
       '<button class="btn ghost" data-close="1">close</button></div></td></tr>' : "";
     // b393ef4ac309: the row's three actions (open / clear / release) live in ONE ⋮ menu
@@ -523,6 +524,30 @@ class AgentsView {
       const r = await this.api.post("/api/roles", {session: sid, text});
       if (!r || !r.ok){ toast((r && r.error) || "save failed", "err"); return; }
       this.open = null; this.openText = null;
+      if (this.onChanged) this.onChanged();
+    }; });
+    // The DEFAULT a repo carries is a real state: a resident session starts from a
+    // seed body (`agent/role_seeds.py`), so an operator who edited it away can get
+    // that text back without hand-copying it. The restored body lands in the
+    // textarea — the operator still sees exactly what will be kept.
+    body.querySelectorAll("[data-restore]").forEach(b => { b.onclick = async () => {
+      const tr = b.closest("tr"), sid = b.dataset.restore;
+      const st = tr.querySelector("[data-genrole-st]");
+      b.disabled = true;
+      let r = {};
+      try { r = await this.api.post("/api/roles/restore", {session: sid}); }
+      catch (e){ r = { error: String(e) }; }
+      b.disabled = false;
+      if (!r || !r.ok){
+        // "no seed for this session" is an ANSWER, not a failure to hide.
+        genState(st, "warn", (r && r.error) || "restore failed");
+        return;
+      }
+      const got = await this.api.get("/api/roles?session=" + encodeURIComponent(sid));
+      const ta = tr.querySelector('textarea[data-p="role"]');
+      if (ta && got) ta.value = got.text || "";
+      this.openText = (got && got.text) || r.text || null;
+      genState(st, "ok", "default restored to ROLE.md (" + (r.bytes || 0) + " bytes)");
       if (this.onChanged) this.onChanged();
     }; });
     // K-5: the ✨ of this agent's ROLE.md. Same server surface as the Sessions tab
