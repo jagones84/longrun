@@ -1403,6 +1403,12 @@ function _rankSkills(skills, query) {
 function renderSkills() {
   const box = $("skillsList"), summary = $("skillsSummary");
   if (!box || !summary) return;
+  // Perf (2026-12-08): the Settings window is HIDDEN at boot, yet loadSkills() runs then
+  // and used to build 400+ skill rows (3k+ nodes) into it — ~71% of the page's DOM for a
+  // window nobody opened. Skip the DOM build while the window is closed; opening
+  // Settings ▸ Skills runs loadSkills() again, reaching here with the window visible.
+  const _sw = $("settingsWin");
+  if (_sw && _sw.hidden) return;
   const query = String(($("skillsFilter") && $("skillsFilter").value) || "").trim().toLowerCase();
   const ranked = _rankSkills(_skillsCache, query);
   const matches = ranked.map(x => x.s);
