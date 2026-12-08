@@ -1602,7 +1602,13 @@ function subRenderRoles() {
   box.innerHTML = names.length ? "" : '<div class="remaining">no roles yet — add one below</div>';
   names.forEach(name => {
     const row = document.createElement("div"); row.className = "u-mt6";
-    const del = document.createElement("button"); del.className = "ghost"; del.style.color = "var(--err)"; del.textContent = "✕";
+    // 2026-12-08 (operator, screenshot: "invisible buttons into the subagents settings
+    // panel"): the bare ✕ collapsed to nothing. `#settingsWin button.ghost` forces
+    // `height:28px; padding:0 10px`, and inside a flex row with no `flex:none` the
+    // glyph button was shrunk to a sliver — a control nobody can hit. Give it its own
+    // fixed square hit area and keep it out of the flex shrink.
+    const del = document.createElement("button"); del.className = "ghost sub-role-del";
+    del.style.color = "var(--err)"; del.textContent = "✕";
     del.title = "remove role"; del.onclick = () => { delete _subRoles[name]; subRenderRoles(); subSaveSoon(); };
     const hd = document.createElement("div"); hd.className = "u-df u-g6 u-aic";
     const nm = document.createElement("b"); nm.textContent = name; nm.style.flex = "1";
