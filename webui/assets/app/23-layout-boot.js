@@ -945,8 +945,10 @@ function _paintPaneState() {
 function _settleHandles() {
   _fitPanels();   // JAG-361: the panels must fit before the handles are glued
   updateJump();   // 2026-11-01: the jump control is measured from the log's bottom edge
+  // Two frames is enough to re-glue after a transition; the old 24-frame loop
+  // re-measured the whole shell on every resize/zoom for no extra accuracy.
   let n = 0;
-  const tick = () => { _paintPaneState(); if (++n < 24) requestAnimationFrame(tick); };
+  const tick = () => { _paintPaneState(); if (++n < 2) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
 }
 // 2026-11-08: ordinary buttons now — no shared border with the resize grip, no
@@ -982,7 +984,12 @@ $("palette-input").addEventListener("input", e => { _setPalHi(0); renderPalette(
 $("palette-input").addEventListener("keydown", paletteKey);
 $("palette").addEventListener("click", e => { if (e.target.id === "palette") closePalette(); });
 $("mcpJsonWin").addEventListener("click", e => { if (e.target.id === "mcpJsonWin") closeMcpJson(); });
-$("session-search").addEventListener("input", loadSessions);
+{ // debounce: rebuilding the whole rail on every keystroke janked the search box
+  let _ssT = null;
+  $("session-search").addEventListener("input", () => {
+    clearTimeout(_ssT); _ssT = setTimeout(loadSessions, 150);
+  });
+}
 { const _cfgText = $("cfgFileText"); if (_cfgText) _cfgText.addEventListener("input", _syncConfigFileSaveState); }
 document.addEventListener("DOMContentLoaded", _wireRunsPanel);   // M3: deferred (was a top-level call) — JAG-479: the running/unread popover reads real state and follows it
 document.addEventListener("DOMContentLoaded", _wireSessMenuClose);   // M3: deferred (was a top-level call) — 2026-11-16: one listener closes the session ⋮ menu (reopens cleanly)
@@ -1503,9 +1510,15 @@ document.addEventListener("visibilitychange", function () {
 
   attachIfRunning(sessionId);   // JAG-181: a refresh must not lose a running turn
 }); });   // M3: deferred (was a top-level call)
-setInterval(loadStatus, 5000);
-setInterval(loadApprovals, 4000);
-setInterval(loadRunning, 5000);   // JAG-536: the live running list, while it is visible
+// A hidden tab paints nothing: skip these polls while it is hidden and refresh once
+// when it becomes visible again (the SSE feed stays the fast path).
+const _pollWhenVisible = (fn) => () => { if (!document.hidden) fn(); };
+setInterval(_pollWhenVisible(loadStatus), 5000);
+setInterval(_pollWhenVisible(loadApprovals), 4000);
+setInterval(_pollWhenVisible(loadRunning), 5000);   // JAG-536: the live running list, while it is visible
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) { loadStatus(); loadApprovals(); loadRunning(); }
+});
 /* JAG-425 (#6): ONE delegated dispatcher drives every control converted out of an
    inline handler (static markup now carries data-call / data-change / data-key-fn).
    The target name is resolved on the global object and MUST be a function — no eval,
