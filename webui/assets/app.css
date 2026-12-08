@@ -2088,8 +2088,15 @@
   .pv-path:hover { color: var(--txt); }
   .pv-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex;
     flex-direction: column; align-items: stretch; }
-  .pv-body img.pv-img { max-width: 100%; max-height: 100%; margin: auto; display: block; }
-  .pv-body video, .pv-body audio { max-width: 100%; margin: auto; display: block; }
+  /* 2026-12-09 (operator: "the preview is deformed image"): `.pv-body` is a flex COLUMN
+     with `align-items: stretch`, so a replaced child (img/video) had its WIDTH stretched
+     to the whole body while `max-height: 100%` capped the height — a portrait picture
+     came out squashed wide. `align-self: center` opts OUT of the cross-axis stretch, so
+     the element keeps its intrinsic aspect ratio and only shrinks inside the caps. */
+  .pv-body img.pv-img { max-width: 100%; max-height: 100%; margin: auto; display: block;
+    align-self: center; width: auto; height: auto; object-fit: contain; }
+  .pv-body video, .pv-body audio { max-width: 100%; max-height: 100%; margin: auto;
+    display: block; align-self: center; }
   .pv-body iframe.pv-frame { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #fff; }
   .pv-body pre.pv-text { margin: 0; padding: 12px 14px; font-family: monospace; font-size: 11.5px;
     line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
@@ -2562,10 +2569,18 @@
     border-radius: 4px; background: var(--line-2); opacity: .85; pointer-events: none; }
   /* 2026-11-20 (operator): an image the agent SHOWS is previewed INLINE (a medium box),
      not only as a path link — clicking it opens the dedicated image window. */
-  .chatimgs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chatimgs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 8px; }
   .chatimg { display: block; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
     background: var(--bg2); cursor: zoom-in; }
-  .chatimg img { display: block; max-width: min(360px, 62vw); max-height: 260px; object-fit: contain; }
+  /* 2026-12-09 (operator: "i want capable also of previewing videos in chat"): the same
+     box shows a video, so the SAME size rule covers both media (a video gets native
+     controls; the element keeps its own aspect ratio inside the box).
+     2026-12-09 (operator: "the preview is a deformed image"): a markdown image
+     (`![alt](url)`) is emitted by `marked` as a BARE `<img>` the inline box never saw —
+     measured `object-fit: fill` with no cap, i.e. squashed to the bubble width. The one
+     rule now also covers `.bubble img`, so no medium in the transcript can deform. */
+  .chatimg img, .chatimg video, .bubble img { display: block; max-width: min(360px, 62vw);
+    max-height: 260px; object-fit: contain; }
   .diffhead, .diffrow { display: grid; grid-template-columns: 1fr 1fr; }
   .diffhead > span { display: grid; grid-template-columns: 4ch minmax(0,1fr); gap: 8px;
     padding: 4px 8px; background: var(--bg2); color: var(--dim);
@@ -3410,7 +3425,10 @@
     max-width: 92vw; max-height: 90vh; display: flex; flex-direction: column; gap: 8px;
     background: var(--menubg); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; }
   #imgView[hidden] { display: none; }
-  #imgView img { max-width: 88vw; max-height: 74vh; display: block; border-radius: 8px; }
+  /* 2026-12-09: `#imgView` is a flex COLUMN too — `align-self: center` keeps the
+     picture's aspect ratio instead of letting the cross-axis stretch widen it. */
+  #imgView img { max-width: 88vw; max-height: 74vh; display: block; border-radius: 8px;
+    align-self: center; width: auto; height: auto; object-fit: contain; }
   #imgView .cap { font-size: 11px; color: var(--dim); word-break: break-all; }
   /* JAG-127f: warning banner when the plan still has open steps at end of turn */
   .planwarn { border: 1px solid rgba(251,191,36,.45); background: rgba(251,191,36,.10);

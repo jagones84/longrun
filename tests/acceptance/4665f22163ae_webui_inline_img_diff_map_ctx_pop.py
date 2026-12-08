@@ -73,7 +73,9 @@ def check(name, ok, detail=""):
 
 # ---- 1: inline image preview ------------------------------------------------
 check("1a the inline-image box exists (css + builder)",
-      ".chatimgs {" in HTML and ".chatimg img {" in HTML and "function _inlineImages(" in HTML)
+      # 2026-12-09: the box also PLAYS a video, and a bare markdown image takes the same
+      # cap — the size rule is ONE selector list (`.chatimg img, .chatimg video, .bubble img`).
+      ".chatimgs {" in HTML and ".chatimg img, .chatimg video, .bubble img {" in HTML and "function _inlineImages(" in HTML)
 check("1b it reads the images the reply referenced and opens the image window",
       "a.imglink" in HTML and "showImage(src)" in HTML and "_rawUrl(u)" in HTML)
 # 2026-12-04: linkifyNodes took a wantPreview flag (the bubble decides ONCE whether
@@ -81,7 +83,11 @@ check("1b it reads the images the reply referenced and opens the image window",
 check("1c it is wired into the render path (live + reload)",
       "linkifyNodes(b, wantPreview);\n  _inlineImages(b);" in HTML)
 check("1d fail-safe: an unservable path does not render a broken box",
-      "im.onerror = () => { cell.remove();" in HTML)
+      # 2026-12-09: one builder now serves BOTH media, so the removal logic was hoisted
+      # into a single `drop` closure used by img and video alike (no second copy). The
+      # fail-safe is unchanged — the cell (and an empty box) still goes away on error.
+      "const drop = () => { cell.remove(); if (!box.children.length) box.remove(); };" in HTML
+      and "m.onerror = drop;" in HTML)
 
 # ---- 2: diff viewer lands on + maps the changes ----------------------------
 check("2a a change map is added to the diff modal",
