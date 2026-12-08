@@ -23,6 +23,11 @@
   if ((localStorage.getItem("sf_bold") || "0") === "1") document.documentElement.classList.add("bold-text");
 })();
 </script>
+<!-- Perf (2026-12-08): marked + DOMPurify are used only inside guarded render functions
+     (window.marked ? … : esc(raw)), never at module-eval, so they load deferred in <head>:
+     fetched in parallel during parse instead of blocking the parser at the end of <body>. -->
+<script defer src="/assets/vendor/marked.min.js"></script>
+<script defer src="/assets/vendor/purify.min.js"></script>
 </head>
 <body>
 <div id="firstRunBackdrop" class="smback" hidden></div>
@@ -1893,8 +1898,6 @@
 <script src="/assets/app/21-diff-markdown.js" type="module"></script>
 <script src="/assets/app/22-terminal-memory.js" type="module"></script>
 <script src="/assets/app/23-layout-boot.js" type="module"></script>
-<script src="/assets/vendor/marked.min.js"></script>
-<script src="/assets/vendor/purify.min.js"></script>
 <script type="module" src="/assets/editor.js"></script>
 <script type="module" src="/assets/viewer.js"></script>
 <script type="module" src="/assets/market.js"></script>
