@@ -33,11 +33,15 @@ with open(os.path.join(REPO, "webui", "assets", "app", "20-git.js"),
     UI = f.read()
 
 # --- 1. the server resolves session -> agent id ONCE per call -----------------
+# 2026-12-08: the resolution moved into the ONE helper `_session_agent_ids`, shared by
+# `worktree_wip` and `worktrees_report` (the panel and the agent tool must agree) — the
+# invariant is unchanged: one registry read per call, never per row.
 _wip = RG[RG.find("def worktree_wip"):
           RG.find("def workchanges")]
 check("server: `worktree_wip` resolves the registry once per call (not per row)",
-      "from longrun.agent import agents as _agents_reg" in _wip
-      and "_sid2aid.pop(\"\", None)" in _wip)
+      "def _session_agent_ids():" in RG
+      and "from longrun.agent import agents as _agents_reg" in RG
+      and "_sid2aid = _session_agent_ids()" in _wip)
 check("server: every WIP row carries `agent_id` (empty when the registry misses)",
       '"agent_id": (_sid2aid.get(str(own["session"] or "")) or "")' in _wip)
 

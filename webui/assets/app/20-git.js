@@ -3189,10 +3189,19 @@ function _gitGraphWcRow(wc, tip, width) {
       + '<span class="gitwc-dot' + (wc.alive === true ? " live" : "") + '" aria-hidden="true"></span>'
       + esc(whoTxt) + "</span>";
   } else if (wc.owner === "agent") {
-    who = '<span class="gitwc-owner" title="a linked agent worktree (no session in the owner registry)">agent</span>';
+    // An agent tree OUTSIDE the session registry: the id is unknown, and saying so is
+    // the honest answer (the tool reports `alive:null` for it — never "idle").
+    who = '<span class="gitwc-owner" title="a linked agent worktree (no session in the owner registry)">agent · unknown</span>';
   } else if (wc.main) {
     who = '<span class="gitwc-owner gitwc-owner-main" title="the primary operator checkout">main</span>';
   }
+  // 2026-12-08 (operator: *"warning visibili nel source panel … così come i merging
+  // errors/conflicts"*): a DIRTY tree with no live/known owner carries the SAME warning
+  // the harness relays — marked ON the card, not only in a header.
+  const warn = wc.warn
+    ? '<span class="gitwc-warn" role="alert" title="' + _attr(wc.warn)
+      + '" aria-label="' + _attr(wc.warn) + '">⚠</span>'
+    : "";
   return '<div class="gitgrow gitwc' + (clean ? " gitwc-clean" : "") + '" data-git-wc="' + _attr(wc.path || "") + '"'
     + ' role="button" tabindex="0"'
     + ' aria-label="' + _attr("working changes (WIP) in " + label + " — " + sub + " — show the Changes") + '"'
@@ -3202,7 +3211,7 @@ function _gitGraphWcRow(wc, tip, width) {
     + '<span class="gitgsub gitwc-label">WIP</span>'
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
     + _attr(label) + '">' + esc(label) + "</span></span>"
-    + '<span class="gitgmeta">' + sub + "</span>" + who
+    + '<span class="gitgmeta">' + sub + "</span>" + who + warn
     + "</span></div>";
 }
 function _gitGraphHtml(g) {
@@ -3326,7 +3335,18 @@ function _gitGraphHtml(g) {
       + ' <span class="git-unmerged-names">'
       + esc(unNames.slice(0, 4).join(" · ")) + "</span></div>"
     : "";
-  let html = bar + unLine + '<div class="git-graph">';
+  // 2026-12-08 (operator: *"warning visibili nel source panel … così come i merging
+  // errors/conflicts"*): a dirty worktree with NO live/known owner is a hazard the panel
+  // must SAY, not one the operator discovers later. Same list the harness relays.
+  const wipW = ((g.log || GIT_STATE.log || {}).wip_warnings) || [];
+  const wipLine = wipW.length
+    ? '<div class="git-wipwarn" role="alert" title="'
+      + _attr(wipW.map(w => w.summary).join(" · ")) + '">⚠ ' + wipW.length
+      + " worktree" + (wipW.length > 1 ? "s" : "") + " need attention"
+      + ' <span class="git-unmerged-names">' + esc((wipW[0] || {}).summary || "")
+      + "</span></div>"
+    : "";
+  let html = bar + unLine + wipLine + '<div class="git-graph">';
   // WIP cards whose tip is outside this window: render them at the TOP on the first
   // row's column, so every dirty worktree is represented (never an invisible WIP).
   if (wcLeft.length && lanes.rows.length) {

@@ -388,6 +388,55 @@ def _alive_for(sid, alive_sids, now, saw_runtime):
     return bool(os.path.exists(sf) and (now - os.path.getmtime(sf)) < _WT_ALIVE_TTL)
 
 
+def _session_agent_ids():
+    """session id -> agent id (`A<n>`) from the agent registry — ONE read per call.
+
+    2026-12-08 (operator: *"se un WIP è in run da un agente va messo l'agente"*): the
+    WIP badge and the `git.worktrees` table must name the SAME stable id, so the map is
+    built here once (never per row) and a registry miss degrades to "" — the session id
+    alone, never a blank badge.
+    """
+    try:
+        from longrun.agent import agents as _agents_reg
+        m = {str(a.get("session") or ""): str(a.get("id") or "")
+             for a in (_agents_reg.REGISTRY.list().get("agents") or [])}
+        m.pop("", None)
+        return m
+    except Exception:  # noqa: BLE001 — a registry read never breaks the table
+        return {}
+
+
+def wip_warnings(rows):
+    """VISIBLE warnings over worktree rows — the ONE list the panel and the harness relay.
+
+    2026-12-08 (operator: *"anche questo tool deve causare warning visibili nel source
+    panel e all'harness che manda messaggio, così come i merging errors/conflicts"*): a
+    DIRTY worktree nobody will finish is a hazard exactly like a paused merge, and it
+    must SPEAK instead of waiting to be discovered:
+      * `orphan-wip`  — uncommitted files and the session owner is NOT alive;
+      * `unowned-wip` — uncommitted files in a tree with NO session (detached/agent).
+    The operator's own MAIN checkout is never a warning (that dirt is theirs).
+    """
+    out = []
+    for r in rows or []:
+        if r.get("main") or not r.get("dirty"):
+            continue
+        who = r.get("branch") or "(detached)"
+        n = int(r.get("dirty") or 0)
+        if r.get("owner") == "session" and r.get("alive") is False:
+            out.append({"kind": "orphan-wip", "path": r.get("path") or "",
+                        "branch": r.get("branch") or "", "dirty": n,
+                        "owner": r.get("session") or "",
+                        "summary": "%s: %d uncommitted file(s) and NO live owner — "
+                                   "salvage or review before anyone prunes it" % (who, n)})
+        elif r.get("owner") != "session" and r.get("alive") is None:
+            out.append({"kind": "unowned-wip", "path": r.get("path") or "",
+                        "branch": r.get("branch") or "", "dirty": n, "owner": "",
+                        "summary": "%s: %d uncommitted file(s) with NO registered owner — "
+                                   "inspect before touching it" % (who, n)})
+    return out
+
+
 def worktrees_report(repo, target=None, alive_sids=None):
     """Every worktree with owner, liveness, dirtiness and drift — the OWNERSHIP table.
 
@@ -409,23 +458,22 @@ def worktrees_report(repo, target=None, alive_sids=None):
             if w.get("main") and w.get("branch"):
                 tg = w["branch"]
                 break
+    # 2026-12-08 (operator: "perche dice che stai lavorando tu ma non sei in run?"):
+    # `alive_sids` is the RUNTIME answer and is AUTHORITATIVE even when it is EMPTY —
+    # nobody working means nobody working. `saw_runtime` must be read BEFORE defaulting
+    # it, or the file-mtime fallback could never trigger (it always saw a set).
+    _saw_runtime = alive_sids is not None
     if alive_sids is None:
         try:
             from longrun.core import events
             alive_sids = events.active_sessions()
         except Exception:  # noqa: BLE001 — a liveness probe never breaks the table
             alive_sids = set()
-    # 2026-12-08 (operator: "perche dice che stai lavorando tu ma non sei in run?"):
-    # `alive_sids` is the RUNTIME answer and is AUTHORITATIVE even when it is EMPTY.
-    # The old code let the session-file mtime override it, but the READING turn keeps
-    # its own session file warm — the probe creates the evidence it measures, so a
-    # session could never observe itself as idle ("A1 - architect - working" while the
-    # harness was idle). The mtime stays as the fallback for the caller that CANNOT
-    # see the runtime (alive_sids is None).
-    _saw_runtime = alive_sids is not None
+            _saw_runtime = False   # runtime unreachable: the file is the best answer
     alive_sids = {str(s) for s in (alive_sids or set())}
     now = time.time()
     owners = owners_load()          # one read per report, never one per row
+    sid2aid = _session_agent_ids()  # one registry read per report, never per row
     rows = []
     for w in ws:
         path = w.get("path") or ""
@@ -434,6 +482,7 @@ def worktrees_report(repo, target=None, alive_sids=None):
         own = _owner_of(path, owners)
         row = {"path": path, "branch": w.get("branch") or "", "head": str(w.get("head") or "")[:7],
                "main": bool(w.get("main")), "owner": own["kind"], "session": own["session"],
+               "agent_id": (sid2aid.get(str(own["session"] or "")) or ""),
                "alive": None, "orphan": None, "dirty": 0, "ahead": 0, "behind": 0, "age_min": None}
         if own["kind"] == "session":
             sid = own["session"]
@@ -460,7 +509,14 @@ def worktrees_report(repo, target=None, alive_sids=None):
         if own["kind"] == "session":
             row["orphan"] = bool((row["dirty"] or row["ahead"]) and row["alive"] is not True)
         rows.append(row)
-    return {"ok": True, "target": tg, "worktrees": rows}
+    # The SAME list the panel shows and the harness relays: one computation, attached to
+    # each row (so the WIP card can mark itself) and returned whole (so the caller speaks).
+    warns = wip_warnings(rows)
+    by_path = {w["path"]: w for w in warns}
+    for r in rows:
+        r["warn"] = by_path.get(r["path"], {}).get("summary", "")
+    return {"ok": True, "target": tg, "worktrees": rows, "warnings": warns,
+            "warning": bool(warns)}
 
 
 def worktree_wip(repo, alive_sids=None):
@@ -485,28 +541,19 @@ def worktree_wip(repo, alive_sids=None):
     """
     import time
     owners = owners_load()
-    # 2026-12-08 (operator: the WIP cards named only the SESSION id, never the agent's
-    # stable `A<n>`): EV-30 makes every session an agent with an id in the registry
-    # (`agent/agents.py`), so the graph can name WHO the operator knows. Resolved ONCE
-    # per call (one registry read), never per row; a registry miss degrades to the
-    # session id alone — the old behaviour, never a blank badge.
-    try:
-        from longrun.agent import agents as _agents_reg
-        _sid2aid = {str(a.get("session") or ""): str(a.get("id") or "")
-                    for a in (_agents_reg.REGISTRY.list().get("agents") or [])}
-        _sid2aid.pop("", None)
-    except Exception:  # noqa: BLE001 — a registry read never breaks the WIP list
-        _sid2aid = {}
+    # The stable agent id comes from the ONE resolver `worktrees_report` also uses, so
+    # the WIP badge and the agent tool can never disagree on WHO owns a tree.
+    _sid2aid = _session_agent_ids()
+    # Same rule as `worktrees_report` (see `_alive_for`): `saw_runtime` is read BEFORE
+    # defaulting `alive_sids`, or the file-mtime fallback could never trigger.
+    _saw_runtime = alive_sids is not None
     if alive_sids is None:
         try:
             from longrun.core import events
             alive_sids = events.active_sessions()
         except Exception:  # noqa: BLE001 — a liveness probe never breaks the WIP list
             alive_sids = set()
-    # Same rule as `worktrees_report` (see `_alive_for`): the runtime answer wins even
-    # when it is EMPTY — the turn that reads this keeps its own session file warm, so
-    # the mtime may not resurrect a liveness the runtime just denied.
-    _saw_runtime = alive_sids is not None
+            _saw_runtime = False
     alive_sids = {str(s) for s in (alive_sids or set())}
     now = time.time()
     out = []
@@ -521,11 +568,15 @@ def worktree_wip(repo, alive_sids=None):
         if own["kind"] == "session" and own["session"]:
             alive = _alive_for(own["session"], alive_sids, now,
                                saw_runtime=_saw_runtime)
-        out.append({"path": path, "branch": w.get("branch") or "",
-                    "head": str(w.get("head") or "")[:7],
-                    "files": n, "dirty": n > 0, "main": i == 0,
-                    "owner": own["kind"], "session": own["session"], "alive": alive,
-                    "agent_id": (_sid2aid.get(str(own["session"] or "")) or "")})
+        row = {"path": path, "branch": w.get("branch") or "",
+               "head": str(w.get("head") or "")[:7],
+               "files": n, "dirty": n > 0, "main": i == 0,
+               "owner": own["kind"], "session": own["session"], "alive": alive,
+               "agent_id": (_sid2aid.get(str(own["session"] or "")) or "")}
+        # The card marks ITSELF with the SAME warning list the panel header and the
+        # harness use (`wip_warnings`), so a WIP nobody will finish is visible here.
+        row["warn"] = (wip_warnings([row]) or [{}])[0].get("summary", "")
+        out.append(row)
     return out
 
 

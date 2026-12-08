@@ -7167,6 +7167,28 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 sess.pop("git_conflict_seen", None)
     except Exception:  # noqa: BLE001 — a detection never breaks a turn
         pass
+    # 2026-12-08 (operator: *"anche sto tool deve causare warning visibili … all'harness
+    # che manda messaggio, così come i merging errors/conflicts"*): a DIRTY worktree with
+    # NO live/known owner is the same hazard — uncommitted work nobody will finish. The
+    # turn OPENS with it, once per state (`git_wip_seen`), reset when it is gone.
+    try:
+        _ww = []
+        if _ctop:
+            from longrun.core import repogit as _rgw
+            _ww = _rgw.worktrees_report(_ctop).get("warnings") or []
+        if _ww:
+            _wsig = "|".join(sorted(str(w.get("summary") or "") for w in _ww))
+            if sess.get("git_wip_seen") != _wsig:
+                sess["git_wip_seen"] = _wsig
+                _inject("Uncommitted work nobody will finish: %s. A worktree holds files "
+                        "no live owner will commit — salvage it (`git.salvage`) or review "
+                        "the diff before touching it; never prune a dirty tree."
+                        % " · ".join(str(w.get("summary") or "") for w in _ww[:4]),
+                        "wip-warning")
+        else:
+            sess.pop("git_wip_seen", None)
+    except Exception:  # noqa: BLE001 — a detection never breaks a turn
+        pass
     # JAG-170: buffer the live reasoning so each persisted tool card carries the
     # chain-of-thought that led to it — otherwise the COTs between tool calls
     # vanish on reload (they were only ever streamed, never stored).
