@@ -1087,6 +1087,17 @@ def merge(name, push=False):
            "restore": rp.get("tag"),
            "stdout": "integrated %r into %s @ %s (restore point %s)"
                      % (n, merge_branch, sha[:12], rp.get("tag"))}
+    # JAG-666: the ONE place a merge succeeds, so ONE event says the Source Control
+    # panel's durable view just changed. Without it the panel kept a stale
+    # "1 unmerged branch" on screen until a manual reload (measured 2026-12-08:
+    # `evolve.merge` of evo/seed-branch-generic, git already said 0). The panel
+    # subscribes to this kind on the existing /api/feed and refreshes itself.
+    try:
+        from longrun.core import events as _ev
+        _ev.publish("evolve.merge", name=n, branch=merge_branch,
+                    merge_commit=sha[:12])
+    except Exception:  # noqa: BLE001 — a UI event must never fail the merge
+        pass
     if push:
         rem = str(_cfg().get("remote") or "").strip()
         if not rem:

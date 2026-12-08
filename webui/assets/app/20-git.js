@@ -733,6 +733,23 @@ function _gitMsgKey(repo) {
 function _gitDraft(repo) {
   try { return localStorage.getItem(_gitMsgKey(repo)) || ""; } catch (e) { return ""; }
 }
+/* JAG-666: the panel's durable view changes when a branch merge lands, but nothing
+   told it — `loadGit()` ran only on clicks, panel switches and the manual reload
+   button, so a stale "1 unmerged branch" stayed on screen until F5 (measured live).
+   The merge now publishes `evolve.merge` on the existing feed; 15-feed.js forwards
+   the kind to THIS hook (15-feed already imports 20-git, so the dependency points
+   this way — no cycle). A burst (N merges in one tool call) must repaint once, not
+   N times: at most ONE refresh per 500 ms window, and only while the panel is open. */
+const _GIT_MERGE_DEBOUNCE_MS = 500;
+let _gitMergeTimer = null;
+function _gitMergeRefresh() {
+  if (_gitMergeTimer) return;            // a burst fires at most one load
+  _gitMergeTimer = setTimeout(() => {
+    _gitMergeTimer = null;
+    if (!_gitOpen()) return;             // an invisible panel repaints on next open
+    loadGit();
+  }, _GIT_MERGE_DEBOUNCE_MS);
+}
 /* Visible = the expanded window is open OR the inspector section is expanded. */
 function _gitOpen() {
   const sec = _inspSecOf("git");
@@ -4451,7 +4468,7 @@ async function gitOpenAllChanges(repo) {
 }
 
 // M3: module exports
-export { _sessOfAgentLabel, _wireObjectContextMenu, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
+export { _sessOfAgentLabel, _wireObjectContextMenu, _gitMergeRefresh, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_attr", { get: () => _attr });
