@@ -255,5 +255,36 @@ check("I11 the send button says a /command QUEUES while a turn runs (never steer
       # hint tells the truth about it instead of echoing the steer wording.
       "this command waits for the next turn — a /command is never steered into a running turn" in UI)
 
+# ---- J: the catalogue is built ONCE per request (2026-12-08) -------------------
+# Measured: `market.catalog()` normalises 20,050 rows in 105–230 ms, and `/api/slash`
+# called it TWICE (once through `installed()`, once through `_live_catalog()`), so a
+# boot/session-switch paid 322 ms on the single-GIL server. The map is now built once
+# and passed down; this counts the calls on the real code path.
+import tempfile as _tf  # noqa: E402
+_TMP = _tf.mkdtemp(prefix="sf-slash-one-")
+for _k, _v in {"LONGRUN_DATA_DIR": "d", "LONGRUN_CONFIG_DIR": "c",
+               "LONGRUN_SESSIONS_DIR": "s"}.items():
+    os.environ[_k] = os.path.join(_TMP, _v)
+sys.path.insert(0, os.path.join(REPO, "src"))
+from longrun.core import market as _mkt  # noqa: E402
+from longrun.core import slash as _slash  # noqa: E402
+
+_CALLS = {"n": 0}
+_real_catalog = _mkt.catalog
+
+
+def _counting_catalog():
+    _CALLS["n"] += 1
+    return _real_catalog()
+
+
+_mkt.catalog = _counting_catalog
+try:
+    _slash.plugins()
+finally:
+    _mkt.catalog = _real_catalog
+check("J1 plugins() builds the marketplace catalogue ONCE, not twice",
+      _CALLS["n"] == 1, _CALLS)
+
 print("\n---\nv1053: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
