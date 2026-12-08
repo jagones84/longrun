@@ -4040,9 +4040,24 @@ def openai_tools(limit=None, names=None):
     any tool not sent can still be reached on the text path.
     """
     try:
-        enabled = {t["name"] for t in catalog() if t.get("enabled", True)}
+        rows = catalog()
     except Exception:  # noqa: BLE001 — a catalogue hiccup must never break a turn
         return []
+    enabled = {t["name"] for t in rows if t.get("enabled", True)}
+    # 2026-12-08: the schema is read from the CATALOGUE ROW, not from `TOOL_SCHEMAS`.
+    # `TOOL_SCHEMAS` is assembled at import time from the legacy table alone, while the
+    # catalogue resolves each name through `tool_spec` — which also falls back to the
+    # Matrix-PROMOTED tools (`src/longrun/tools/promoted/*.py`). Reading the dict
+    # directly therefore sent an EMPTY card for a promoted tool that the catalogue AND
+    # the validator know completely: `grep.search` shipped `description="grep.search"`
+    # (11 chars), `properties={}` and NO `required`, while validation enforced
+    # `pattern` — so the model could not know the one field it had to send and every
+    # first call failed exit=64. `description` sits on the ROW (the catalogue publishes
+    # only the four schema keys inside `inputSchema`), so it is carried over too; one
+    # resolver now feeds both sides and they cannot disagree again.
+    schema_of = {t["name"]: dict(t.get("inputSchema") or {},
+                                  description=t.get("description") or "")
+                 for t in rows}
     if names is not None:
         order = [n for n in names if n in enabled]
     else:
@@ -4050,7 +4065,7 @@ def openai_tools(limit=None, names=None):
         order += sorted(n for n in enabled if n not in _NATIVE_PRIORITY)
     out = []
     for name in order:
-        sch = TOOL_SCHEMAS.get(name) or {}
+        sch = schema_of.get(name) or {}
         props = {k: v for k, v in (sch.get("properties") or {}).items()
                  if not str(k).startswith("_")}
         params = {"type": "object", "properties": props}
