@@ -4,7 +4,7 @@
    to its raw name and a dot, so a new Matrix tool never breaks the row. */
 
 // M3: cross-module imports
-import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns } from './01-core.js';
+import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs, _wireJobChips } from './01-core.js';
 import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope} from './02-chat-todos.js';
 import { _nearBottom, _setStick, scroll, updateJump, who } from './03-pwa.js';
 import { _turnDurLabel, flushThink } from './05-transcript.js';
@@ -755,7 +755,13 @@ function updateToolCard(data, root) {
   if ((tool === "dispatch" || tool === "job.create" || tool === "job.dispatch") &&
       data.ok !== false && !child && !card.querySelector(".jobsheet")) {
     const _sheet = _jobSheet(data.data || data.output || data.result);
-    if (_sheet) card.querySelector(".toolcard-body").appendChild(_sheet);
+    if (_sheet) {
+      card.querySelector(".toolcard-body").appendChild(_sheet);
+      // JAG-670: the sheet's OWN text fields (aim, coordinator, comments) can name
+      // OTHER jobs — linkify the whole sheet so those ids get the same chip, and the
+      // wiring is one call (a chip is dead unless _wireJobChips touches its box).
+      try { _sheet.innerHTML = _linkJobs(_sheet.innerHTML); _wireJobChips(_sheet); } catch (e) {}
+    }
   }
   // JAG-465: a `dispatch` card remembers the TEAMMATE's session — one click opens
   // their chat at the delegated message (the other half of the cross-chat link).
@@ -804,7 +810,21 @@ function updateToolCard(data, root) {
     // A web card already shows the hits as rows; the raw text stays available
     // behind the ✕/args toggle but must not duplicate the list.
     outEl.hidden = _hasWeb;
-    outEl.textContent = (body && !_hasWeb) ? ("output: " + String(body)) : "";
+    // JAG-670 (operator: "in your input to the delegated agent, in that agent's
+    // answer back to you"): the RESULT text of a delegation/job carries the job id —
+    // and jobs.py:1888 now ends the banner with a plain-prose 'Open the job thread:
+    // J<nn>.' so the id exists OUTSIDE any code span. A textContent write can never
+    // produce a chip, so for THESE tools the body is escaped THEN linkified (the same
+    // escape _linkJobs assumes; code spans inside stay copyable by design). Every
+    // other tool keeps the raw textContent write.
+    const _isJobText = tool === "subagent" || tool === "dispatch"
+      || tool.startsWith("job") || tool.startsWith("sj");
+    if (_isJobText && body && !_hasWeb) {
+      outEl.innerHTML = _linkJobs(esc("output: " + String(body)));
+      _wireJobChips(outEl);
+    } else {
+      outEl.textContent = (body && !_hasWeb) ? ("output: " + String(body)) : "";
+    }
   }
   // A failed web call is exactly the card the operator must SEE, so it opens.
   if (_hasWeb && data.ok === false) {
