@@ -619,6 +619,8 @@ function _jobSheet(payload) {
   if (typeof j === "string") { try { j = JSON.parse(j); } catch (e) { return null; } }
   if (!j || typeof j !== "object") return null;
   const rec = (j.job && typeof j.job === "object") ? j.job : j;
+  // A failed fetch answers `{error: "job not found"}` (404) — not a record.
+  if (!rec || rec.error) return null;
   const jid = String(rec.id || rec.job || rec.job_id || j.job_id || j.job || "");
   if (!/^J\d+/i.test(jid)) return null;
   const full = _fullJ(jid);
@@ -644,6 +646,33 @@ function _jobSheet(payload) {
     c.onclick = (e) => { e.stopPropagation(); _showJobThread(c.dataset.job); };
   });
   return el;
+}
+/* JAG-669b: a `dispatch` card carries NO job RECORD. Measured on disk — 53 dispatch
+   cards, 0 with a `data` key — and `data.result` is the banner PROSE ("Dispatched to
+   A91 … as job J140 — …"), which `_jobSheet` cannot parse, so the sheet never
+   rendered although its branch always fired. The id IS on the card, in
+   `data.args.job` (detached path, agent.py:3137), so the record comes from the SAME
+   `GET /api/jobs/<id>` `_showJobThread` renders: one payload shape, one renderer.
+   `card.dataset.jsheet` marks the fetch in flight, so the two events of ONE dispatch
+   (tool.call, then tool.result) can never fetch twice. */
+function _jobSheetInto(card, jid) {
+  if (!card || !jid || card.dataset.jsheet === jid) return;
+  card.dataset.jsheet = jid;
+  api("GET", "/api/jobs/" + encodeURIComponent(jid)).then(rec => {
+    const sh = _jobSheet(rec);
+    if (!sh) return;
+    const body = card.querySelector(".toolcard-body");
+    if (!body || body.querySelector(".jobsheet")) return;
+    body.appendChild(sh);
+    // JAG-670: the sheet's OWN text (aim, coordinator, comments) can name OTHER
+    // jobs — linkify the whole sheet so those ids get the same chip, wired in the
+    // same call (a chip is dead unless _wireJobChips touches its box).
+    try { sh.innerHTML = _linkJobs(sh.innerHTML); _wireJobChips(sh); } catch (e) {}
+  }).catch(err => {
+    // Never a silent hole: release the marker so a later update retries.
+    delete card.dataset.jsheet;
+    console.debug("jobsheet " + jid + " not rendered: " + err);
+  });
 }
 function toolCard(tool, args, opts) {
   opts = opts || {};
@@ -754,6 +783,14 @@ function updateToolCard(data, root) {
   // so the operator can jump back to that job at any time.
   if ((tool === "dispatch" || tool === "job.create" || tool === "job.dispatch") &&
       data.ok !== false && !child && !card.querySelector(".jobsheet")) {
+    // The DOCUMENTED location is `data.args.job` (detached dispatch, agent.py:3137);
+    // the `data.data || data.output || data.result` chain stays ONLY as the inline
+    // fallback, for a producer that already returns the record. Reading args FIRST
+    // is what makes the sheet appear at all — the result is prose, it parses to null.
+    const _a = _argsObj(data.args);
+    const _jid = /^J\d+/i.test(String(_a.job || _a.job_id || ""))
+      ? _fullJ(_a.job || _a.job_id) : "";
+    if (_jid) _jobSheetInto(card, _jid);
     const _sheet = _jobSheet(data.data || data.output || data.result);
     if (_sheet) {
       card.querySelector(".toolcard-body").appendChild(_sheet);
