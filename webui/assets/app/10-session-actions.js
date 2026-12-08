@@ -623,10 +623,14 @@ async function loadHistory() {
     // 2026-12-08: the jump now SETTLES the height (content-visibility makes off-screen
     // groups an estimate) and reports when it is really at the bottom; only then is
     // `_nearBottom()` meaningful, otherwise the short first write switched stick OFF.
+    // JAG-667: the RESTORE verdict moved INTO _restoreChatScrollState's settle loop:
+    // judging stick synchronously here read the half-laid (content-visibility)
+    // geometry and said "at the bottom" while the reader was mid-transcript, so the
+    // next appended item pinned the chat away from the restored position. The
+    // restore now reports the verdict when the height is real; nothing is decided
+    // here (a false restore still settles through _jumpLogToBottom).
     if (!_restoreChatScrollState(_historySid)) {
       _jumpLogToBottom(() => _setStick(true));
-    } else {
-      _setStick(_nearBottom());
     }
     if (!$("chatSearchBar").hidden) _chatSearchApply(true);
   }

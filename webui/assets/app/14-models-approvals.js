@@ -4,7 +4,7 @@
 // M3: cross-module imports
 import { $, _nodeIds, sessionId } from './01-core.js';
 import { _logAppend, _setRailBadge } from './02-chat-todos.js';
-import { scroll, who } from './03-pwa.js';
+import { updateJump, who } from './03-pwa.js';
 import { toast } from './06-composer.js';
 import { api, send } from './08-slash-send.js';
 import { _ctxCardHTML, _ctxDisplay, selectSession } from './09-sessions.js';
@@ -979,7 +979,7 @@ function approvalCard(d) {
   row.appendChild(ok); row.appendChild(no);
   bub.appendChild(title); bub.appendChild(sum); bub.appendChild(row); bub.appendChild(feedback);
   card.appendChild(whoEl); card.appendChild(bub);
-  _logAppend(card); scroll(); return card;
+  _logAppend(card); updateJump(); return card;
 }
 /* JAG-127f: at end of turn, if the persistent plan still has open steps, warn
  * (no auto-continue — the user resumes with the button). */
@@ -996,7 +996,7 @@ function planIncomplete(d) {
   const go = document.createElement("button"); go.className = "ghost"; go.textContent = "▶ continue";
   go.onclick = () => { go.disabled = true; go.textContent = "▶ resumed"; send("Continue: complete the open steps of the plan."); };
   row.appendChild(go); bub.appendChild(row);
-  card.appendChild(bub); _logAppend(card); scroll();
+  card.appendChild(bub); _logAppend(card); updateJump();
 }
 /* JAG-129B: il piano puo' proseguire da solo (round multipli) o fermarsi per
  * un motivo esplicito; la checklist viene renderizzata annidata (figli sotto
@@ -1183,7 +1183,19 @@ function improveCard(d) {
     else { ok.disabled = true; no.disabled = true; }
   }
   bub.appendChild(row); bub.appendChild(feedback);
-  card.appendChild(bub); _logAppend(card); scroll();
+  card.appendChild(bub);
+  // JAG-667: `_logAppend(card); scroll()` — the scroll() is the pin-to-bottom path
+  // (03-pwa.js:266, `if (_stick && _historyReplaySession !== sessionId) …`), so a
+  // proposal card that arrives while the reader is scrolled UP pulled the transcript
+  // to the end (the operator's flicker/pointer-jump complaint). The DOM append is
+  // legitimate work; the SCROLL decision is owned by the reader's position, which
+  // scroll() already evaluates — but during a history REPLAY stick is deliberately
+  // frozen, so an early card could flip the reader once replay ended. Do not force
+  // the frame's geometry here: append, then updateJump measures once (the same
+  // one-measure-per-frame rule the scroll handlers use). The reader at the bottom
+  // still follows the new card through _stick; a reader mid-transcript keeps their
+  // place.
+  _logAppend(card); updateJump();
 }
 
 /* JAG-447: the Improvement panel. PERSISTENT (loads from GET /api/improvement),
