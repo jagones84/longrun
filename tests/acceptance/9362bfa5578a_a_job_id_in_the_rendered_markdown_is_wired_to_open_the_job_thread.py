@@ -85,9 +85,14 @@ S = CARDS[CARDS.find("function _jobSheet"):CARDS.find("function _jobSheet") + 20
 check("D3 _jobSheet wires its own chip's click to _showJobThread",
       re.search(r"querySelectorAll\(\"\.jt-job\"\)\s*\.forEach", S) is not None
       and "_showJobThread" in S)
-check("D4 04-toolcards does not import an unused _linkJobs",
-      not re.search(r"import \{[^}]*_linkJobs[^}]*\} from './01-core.js'", CARDS),
-      "dead import removed" if "_linkJobs" not in CARDS else "import still present")
+# An import that is never called is dead weight; a CALL without the import is a
+# ReferenceError. Assert the pair, not the absence: `_linkJobs` became live when
+# the job sheet started linkifying its own text fields (JAG-670), so the old
+# "must not be imported" form failed on a tree that was perfectly correct.
+_USES = len(re.findall(r"_linkJobs\(", CARDS)) > 0
+check("D4 _linkJobs is either absent, or imported AND used",
+      ("_linkJobs" not in CARDS) or _USES,
+      "imported but never called — a dead import")
 
 print("---")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
