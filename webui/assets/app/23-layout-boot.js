@@ -1226,7 +1226,10 @@ $("inp").addEventListener("blur", () => { _draftSaveSoon(sessionId); _draftFlush
 /* JAG-116/JAG-458: track the bottom pin and save each session's reading position. */
 $("log").addEventListener("scroll", () => {
   const log = $("log");
-  _setStick(_nearBottom()); updateJump();
+  // 2026-12-08: the stick + reading-position save need the CURRENT scrollTop (sync, cheap),
+  // but updateJump() reads geometry (rects + scrollHeight) — coalesce that to ONE measure
+  // per frame via _scheduleJump instead of running it on every scroll event.
+  _setStick(_nearBottom()); _scheduleJump();
   if (_historyReplaySession !== sessionId) _saveChatScrollState(sessionId, log.scrollTop);
 }, { passive: true });
 /* 1b0d30ec3a09 (operator): "the arrow does not appear always, only if moving the wheel".
