@@ -22,6 +22,38 @@ _THINK_BLOCK = re.compile(
 _THINK_OPEN = re.compile(r"<(think|thinking|reasoning|analysis|thought)(?:\s[^>]*)?>", re.I)
 
 
+def action_args(value):
+    """The model's `args` as a mapping — a malformed shape becomes {} (never raises).
+
+    2026-12-08 (session `architect`, twice): the model emitted `"args": ["…"]` and
+    `dict(act["args"])` raised `ValueError: dictionary update sequence element #0
+    has length 1; 2 is required`, which killed a turn of 52 rounds and was then
+    reported as "The model request failed … review its provider settings" — a
+    MALFORMED CALL is not a transport failure. Handing back `{}` reaches the tool
+    gate as missing arguments, so the model gets the ordinary "required argument"
+    nudge and the turn continues.
+
+    A dict passes through; a JSON OBJECT string (weak models emit the blob as a
+    string) is decoded; a list contributes only its real `(k, v)` pairs; anything
+    else is `{}` — never an exception, never a guess at the caller's intent.
+    """
+    if isinstance(value, dict):
+        return dict(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = json.loads(value)
+        except (TypeError, ValueError):
+            return {}
+        return dict(parsed) if isinstance(parsed, dict) else {}
+    if isinstance(value, (list, tuple)):
+        out = {}
+        for item in value:
+            if isinstance(item, (list, tuple)) and len(item) == 2:
+                out[str(item[0])] = item[1]
+        return out
+    return {}
+
+
 def strip_think(text):
     """Split every `<think …>…</think>` block out of content.
 
