@@ -98,8 +98,11 @@ check("B4 every chat re-render re-measures it",
       in fn("function buildDotRail() {"))
 check("B5 the scroll listener still tracks the bottom pin",
       '$("log").addEventListener("scroll"' in HTML and "_setStick(_nearBottom()); updateJump();" in HTML)
-check("B6 any scroller in the page re-measures it (capture phase)",
-      'document.addEventListener("scroll", () => updateJump(), true);' in HTML)
+# 2026-12-08: the capture listener now coalesces to one measurement per frame
+# (`_scheduleJump`) and is passive — the INTENT (any scroller in the page still
+# re-measures the arrow) is unchanged; it no longer forces a layout per scroll event.
+check("B6 any scroller in the page re-measures it (capture, coalesced, passive)",
+      'document.addEventListener("scroll", () => _scheduleJump(), { capture: true, passive: true });' in HTML)
 check("B7 every DOM change re-measures it, coalesced to one frame",
       "function _scheduleJump()" in HTML
       and "new MutationObserver(_scheduleJump)" in HTML
