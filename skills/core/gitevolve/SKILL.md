@@ -36,7 +36,7 @@ You (or the Architect/lead as integrator of last resort) merge; the operator own
 
 ## Worktree state — ALIVE / STOPPED / DIRTY / DETACHED
 
-`git.worktrees` → owner, alive (in-flight turn or session file < 15 min; null = unknown), orphan (dead owner left work), dirty (count), ahead/behind, age. alive:true = hands off. alive:false/orphan:true = RECOVER via `git.salvage {path}`: it COMMITS the uncommitted work on that tree's OWN branch with a recovery message and attaches a NOTE (`reason`: the owner did not commit and may have died before finishing) so a DIFFERENT agent REVIEWS that commit before merge (`include_untracked:false` stages only tracked edits; a clean tree is refused). The RETRIEVING agent writes the note, never the dead one; half-done → escalate with the diff. Never discard unread WIP. alive:null = fix a COPY in your worktree. A branch ref is NOT the state — enumerate the WORKTREES. A merged branch with a DIRTY worktree is NOT dead: commit the new edits and merge the delta (`ahead:0` + dirty = work waiting to be committed). DETACHED = the commit is on no ref: tag/branch it (`evo/restore-*`) BEFORE removal (a tag saves commits, not uncommitted files).
+`git.worktrees` → owner, alive (in-flight turn or session file < 15 min; null = unknown), orphan (dead owner left work), dirty (count), ahead/behind, age. The owner comes from the OWNER REGISTRY (`data/worktree_owners.json`) and falls back to the PATH — ownership is read from DATA, not guessed from the folder name. alive:true = hands off. alive:false/orphan:true = ADOPT only if complete (read the diff first), else escalate with it — the WIP is RECOVERED first with `git.salvage {path}`, which COMMITS the uncommitted work on that tree's OWN branch with a recovery message and attaches a NOTE (`reason`: the owner did not commit and may have died before finishing) so a DIFFERENT agent REVIEWS that commit before merge (`include_untracked:false` stages only tracked edits; a clean tree is refused). The RETRIEVING agent writes the note, never the dead one; half-done → escalate with the diff. A repair that is COMPLETE and ALIGNED is integrated on its own branch (`git merge --no-ff`, never `-D`); never discard unread WIP. alive:null = fix a COPY in your worktree. A branch ref is NOT the state — enumerate the WORKTREES. A merged branch with a DIRTY worktree is NOT dead: commit the new edits and merge the delta (`ahead:0` + dirty = work waiting to be committed). DETACHED = the commit is on no ref: tag/branch it (`evo/restore-*`) BEFORE removal (a tag saves commits, not uncommitted files).
 
 ## UNMERGED = ancestry, not content
 
@@ -45,6 +45,10 @@ A rebase/cherry-pick lands the SAME change under NEW commits, so the branch read
 ## Notes — a shared decision, or it is lost
 
 Notes live in `refs/notes/longrun` (attach to an object, no commit rewrite, shared). `git.notes` (no target = all, with branches) / `{target}` reads one; read BEFORE touching a branch. WRITE with `git.note_add` (never a silent overwrite; pass `replace`). A decision another agent would re-derive is INCOMPLETE until it is a note — a silent decision is a defect, and a branch left unmerged without a `git.note_add` reason is a defect.
+
+## Battery vs live service (which restart)
+
+The battery needs NO restart (it imports the modules from disk); a restart is for the LIVE service only. Do it through the durable ticket `harness.restart`, which DEFERS while another session has a turn in flight — never kill a teammate's turn for a deploy.
 
 ## Conflicts
 

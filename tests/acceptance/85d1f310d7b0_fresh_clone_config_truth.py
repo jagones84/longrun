@@ -97,13 +97,12 @@ check("B4 a chat_model row names provider + ref + availability",
 # `tests/battery.sh`: a shared fixture, a conftest) — the SAME rule the battery
 # enumerates with. Counting `v*.py` alone silently dropped every hashed test.
 #
-# 2026-12-08: this test used to carry its OWN copy of that list (two names) while
-# `tests/battery.sh` had THREE in NON_TESTS plus a SLOW_TESTS skip set — three
-# different answers to one question (the test said 1343, README said 1338, the
-# battery ran 1334). A second copy of a rule IS the defect: the lists are now READ
-# from the battery's own source, so this test counts exactly what the battery runs
-# and cannot drift again. The README is then pinned to the number the battery runs,
-# which is the honest one: it is what a fresh clone actually executes.
+# 2026-12-08 HARMONISED: two intents, both kept. (a) A second copy of the exclusion
+# list IS the defect: `NON_TESTS`/`SLOW_TESTS` are READ from `tests/battery.sh`, the ONE
+# place they live, so adding a fixture means editing the battery once. (b) The count
+# must come from the REPOSITORY, not the disk: `os.listdir` let an UNTRACKED scratch
+# file in `tests/acceptance/` inflate the expected number and turn this pin red for
+# every agent while the shipped suite was unchanged. So: tracked files, battery's lists.
 _SH = open(os.path.join(REPO, "tests", "battery.sh"), encoding="utf-8").read()
 
 
@@ -115,10 +114,19 @@ def _sh_list(var):
 
 _NON_TESTS = _sh_list("NON_TESTS")
 _SLOW_TESTS = _sh_list("SLOW_TESTS")
-_n = len([f for f in os.listdir(os.path.join(REPO, "tests", "acceptance"))
-          if f.endswith(".py")
-          and f[:-3] not in _NON_TESTS
-          and f[:-3] not in _SLOW_TESTS])
+
+
+def _git_ls_tests():
+    """Every TRACKED `tests/acceptance/*.py` path — the suite the repository ships."""
+    import subprocess
+    out = subprocess.run(["git", "-C", REPO, "ls-files", "tests/acceptance"],
+                         capture_output=True, text=True)
+    return [p for p in (out.stdout or "").split() if p.endswith(".py")]
+
+
+_n = len([p for p in _git_ls_tests()
+          if p.split("/")[-1][:-3] not in _NON_TESTS
+          and p.split("/")[-1][:-3] not in _SLOW_TESTS])
 _readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
 _badge = "battery-%d%%2F%d%%20tests" % (_n, _n)
 check("C1 the README badge carries the REAL test count (%d)" % _n,

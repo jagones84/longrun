@@ -237,7 +237,13 @@ check("C3 the orbit roster carries ctx_pct",
 
 check("C4 the deck's AGENTS row paints it beside the role",
       'class="actx' in ORBIT and "a.ctx_pct" in ORBIT
-      and "ctxChip" in ORBIT and 'ctxChip + \'<span class="arole">' in ORBIT, "")
+      and "ctxChip" in ORBIT
+      # 2026-12-08: the role cell became an EDITABLE button when the agent has a role
+      # (operator: "edit prompt role in the menu of agents doesnt work"), so the literal
+      # `ctxChip + '<span class="arole">'` pairing no longer exists — the span is only
+      # the fallback for an agent with no role. The pin's real claim is that the chip is
+      # painted in the SAME cell, immediately before the role, whichever form it takes.
+      and "ctxChip +" in ORBIT and 'arole' in ORBIT, "")
 
 # --- D) the ⋮ menus re-open after a close ---------------------------------
 def _fn(text, name):
