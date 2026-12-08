@@ -17,6 +17,7 @@ server. Routes:
   DELETE /api/jobs/<id>         remove a job (refused while running)
   GET    /api/roles?session=    the session's ROLE.md (any session)
   POST   /api/roles             set {session, text} (empty text clears it)
+  POST   /api/roles/restore     set {session} -> the seed body THIS REPO carries
   DELETE /api/roles?session=    remove the session's ROLE.md
   POST   /api/teams/<tid>/reset    team bulk: reset every member session (chat+tasks)
   POST   /api/teams/<tid>/compact  team bulk: compact every member session
@@ -318,6 +319,12 @@ def handle(handler, method, path, qs, body):
         return _json(handler, 404, {"error": "unknown routines route"})
     if _is(path, "/api/roles"):   # JAG-294: per-session ROLE.md (any session)
         from longrun.orchestrate import roles as roles_mod
+        if path == "/api/roles/restore":   # reset the ROLE.md to the seed the repo carries
+            if method != "POST":
+                return _json(handler, 405, {"error": "use POST /api/roles/restore"})
+            data = _body(body)
+            res = roles_mod.restore_default(data.get("session"))
+            return _json(handler, 200 if res.get("ok") else 400, res)
         if method == "GET":
             sid = qs.get("session")
             if not sid:

@@ -87,6 +87,27 @@ def write(session_id, text):
                 "bytes": len(text.encode("utf-8"))}
 
 
+def restore_default(session_id):
+    """Reset a session's ROLE.md to the seed THIS REPO carries.
+
+    The body comes from `agent.role_seeds.seed_for_session` — the same lookup the
+    boot seed uses — so a restore can never write text the repo does not carry.
+    A session with NO seed is refused instead of being emptied: "there is no
+    default for this one" is a fact the UI must show, not a silent wipe.
+    """
+    if not session_id:
+        return {"ok": False, "error": "session required"}
+    from longrun.agent import role_seeds
+    body = role_seeds.seed_for_session(session_id)
+    if not body:
+        return {"ok": False, "session": session_id,
+                "error": "session %s has no seed in this repo to restore" % session_id}
+    res = write(session_id, body)
+    res["restored"] = True
+    res["bytes"] = len(body.encode("utf-8"))
+    return res
+
+
 def delete(session_id):
     """Remove a session's role file (a no-op when it has none)."""
     if not session_id:
