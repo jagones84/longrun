@@ -1881,6 +1881,11 @@ class JobRegistry:
             lines.append("Error: %s" % str(job.get("error"))[:300])
         lines.append('Full record: call job.get {"job":"%s"} — or read a worker\'s '
                      "chat with sessions.read." % jid)
+        # 2026-12-08 (operator: "non vedo nessun hyperlink del job J133"): the command
+        # above is a CODE span, which the WebUI's _linkJobs deliberately does NOT turn
+        # into a chip (a job id inside a command stays copyable data). The clickable
+        # link must be PLAIN PROSE next to it, so the chip is generated from THIS line.
+        lines.append("Open the job thread: %s." % jid)
         return "\n".join(lines)[:1800]
 
     @staticmethod
