@@ -77,6 +77,9 @@ _check_cs = SPA[SPA.find("function closeSettings()"):]
 _check_cs = _check_cs[:_check_cs.find("\n", _check_cs.find("_paintKbSessionBtn"))]
 check("B13 closing Settings also reclaims the improvement nodes",
       '"impRecords"' in _check_cs and '"impLedger"' in _check_cs)
+check("B14 the transcript's OWN scroll re-measure is frame-coalesced, not per event",
+      "_setStick(_nearBottom()); _scheduleJump();" in SPA
+      and "_setStick(_nearBottom()); updateJump();" not in SPA)
 
 print("\n---")
 print("67117a9588a1: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
