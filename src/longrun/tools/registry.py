@@ -298,7 +298,7 @@ LEGACY_SCHEMAS = {
         "subject": "path",
     },
     "git": {
-        "description": ("The git/evolve WORKFLOW is the mandatory `evolve` SKILL, always in "
+        "description": ("The git/evolve WORKFLOW is the mandatory `gitevolve` SKILL, always in "
                         "your prompt — this schema names only the actions. Git, TWO shapes. "
                         "`run` (default) is the raw CLI — "
                         '{"tool":"git.run","args":{"args":"status --short"}} — where `args` is the '
@@ -1304,7 +1304,7 @@ LEGACY_SCHEMAS = {
                         "ITSELF (gated by `approvals.allow_nucleous_write`). The COMPLETE "
                         "workflow, the discipline (who merges, commit-your-own-work, notes, "
                         "audited `--no-ff` vs rebase, ALIVE/STOPPED/DIRTY worktrees) and the "
-                        "`git.*`/`evolve.*` tool map live in the mandatory `evolve` SKILL, "
+                        "`git.*`/`evolve.*` tool map live in the mandatory `gitevolve` SKILL, "
                         "always in your prompt — follow it; this schema only names the "
                         "actions. Actions: status | prepare | create | list | diff | commit | "
                         "review | overlaps | plan | rebase | continue | abort | merge | "

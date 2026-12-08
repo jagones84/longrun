@@ -1428,7 +1428,7 @@ def prompt_section_text(sess=None, ws=None):
         "the pin. STATE = REFS + WORKING TREES: `ahead: 0` can still hold UNCOMMITTED "
         "edits, so a merged experiment with a DIRTY worktree is NOT dead; `merge` takes ONLY "
         "committed work.",
-        "- STRATEGY = the `evolve` skill, injected in FULL below this block — it is the ONE "\
+        "- STRATEGY = the `gitevolve` skill, injected in FULL below this block — it is the ONE "\
         "source for the git/evolve workflow, the tool map and every discipline (read it).",
         "- WEBUI: keep the active page; reload only on operator action. Use Chrome DevTools "
         "MCP for visual proof or say `not verified`.",
