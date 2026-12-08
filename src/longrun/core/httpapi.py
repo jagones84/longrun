@@ -4914,6 +4914,17 @@ def main():
     except Exception:  # noqa: BLE001
         pass
     try:
+        # 2026-12-08 (operator: "this shall never happen again"): the watchdog
+        # only sees `GET /` 200, so a WebUI-only breakage (dead ES imports, page
+        # blank, server healthy) needs its own DETECT-ONLY watch. No reset, no
+        # restart — it records `<state>/webui_failed.json` and the per-turn
+        # notice tells the Architect exactly which import broke. A failure here
+        # must never block the boot.
+        from longrun.core import webui_guard as _webui_guard
+        _webui_guard.start_async()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         server.serve_forever()
     finally:
         try:

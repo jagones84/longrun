@@ -4500,6 +4500,18 @@ def user_turn_context(session_id=None, sess=None, history=None):
             parts.append(_fail)
     except Exception:  # noqa: BLE001 — never break a turn over the record
         pass
+    # 2026-12-08 (operator: "this shall never happen again"): a WebUI-only
+    # breakage never rolls back (the server is up, the backend work is intact)
+    # but the Architect must still be TOLD which import broke the bundle, or
+    # the broken page sits until a human notices. Detect-only record, cleared
+    # on heal or via `evolve` action `ack-webuifailure`.
+    try:
+        from longrun.core import webui_guard as _wg
+        _wfail = _wg.failure_block()
+        if _wfail:
+            parts.append(_wfail)
+    except Exception:  # noqa: BLE001 — never break a turn over the record
+        pass
     # Round 168 (harness engineering, LangChain 2026-02-17): the session's FIRST
     # turn gets a small OBSERVED map of its workspace — root, top-level entries,
     # the project's own check. Discovery through `fs.read`/`shell` is error prone
