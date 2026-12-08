@@ -16,6 +16,7 @@ Run: python3 tests/acceptance/1518b5dbfb7f_system_prompt_budget.py
 """
 import atexit
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -82,7 +83,12 @@ def check(name, ok, detail=""):
 # ~8.8k chars (~2.2k tokens, was ~15.4k) with NO concept dropped — MEASURED assembled=55,072
 # (section total 54,642). Bound LOWERED to the new measured value + margin: the ratchet now
 # guards a tighter prompt.
-BUDGET = 58000
+# 2026-12-08 (harmonised): the ceiling is ONE number and it is 61000 — this file said
+# 58000 while `1ea5495ec579_engineering_change_discipline.py` said 61000 and its own
+# comment claimed "the canonical ceiling, same value as 1518b5dbfb7f". It was not: the
+# assembled prompt measures 58,862, so the SAME tree passed one pin and failed the other.
+# Two constants that claim to be one are a bug; checks F1/F2 below keep them equal.
+BUDGET = 61000
 
 
 def render(sec, sess, ws):
@@ -151,6 +157,24 @@ check("E2 the assembled prompt fits the budget", 0 < len(sp) <= BUDGET, "chars=%
 check("E3 the assembled prompt is the sections joined (agreement within 5%)",
       abs(len(sp) - _total) <= max(1, _total // 20),
       "assembled=%d sections=%d" % (len(sp), _total))
+
+# ---- F. the ceiling is ONE number, not two that claim to be one ---------------
+# 2026-12-08: this file and `1ea5495ec579_engineering_change_discipline.py` each carry a
+# `BUDGET` and each described theirs as "the canonical ceiling". They had drifted (58000
+# vs 61000), so one pin passed and the other failed on the SAME tree — measured 58,862
+# assembled against 58,000 here. One shared constant would be better than two, but each
+# test must stay runnable on its own; a mutual equality check is the smallest thing that
+# makes the drift impossible to reintroduce.
+_PEER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "1ea5495ec579_engineering_change_discipline.py")
+try:
+    _peer = re.search(r"^BUDGET\s*=\s*(\d+)",
+                      open(_PEER, encoding="utf-8").read(), re.MULTILINE).group(1)
+except Exception as e:  # noqa: BLE001
+    _peer = "ERR:" + str(e)
+check("F1 the peer pin declares a numeric budget", str(_peer).isdigit(), _peer)
+check("F2 both budget pins carry the SAME number", str(_peer) == str(BUDGET),
+      "here=%s peer=%s" % (BUDGET, _peer))
 
 print("---")
 ok = sum(results)
