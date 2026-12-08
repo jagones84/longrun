@@ -5,8 +5,8 @@ never duplicates the identity the built-in prompt already pins.
 WHY (2026-12-08, operator: *"why you do the work instead of delegating in parallel?
 fix your default role.md / pormpt … i put you with glm5 expensive model so you cannot
 do work, you shall organize and delegate with it"*, and *"hardcode pormpts architect
-from role.md no duplication"*).
-(`role.md` is the operator's own spelling of the role file, quoted verbatim — not a path this test reads.)
+from role.md no duplication"* — `role.md` there is his own spelling of the role file: no such file is cited or read by this test).
+
 The seed `role_seeds_data/architect.md` is the DEFAULT
 body handed to the architect and the telegram resident at boot
 (`role_seeds.py:seed_resident_roles`). It described the delivery loop but never stated
