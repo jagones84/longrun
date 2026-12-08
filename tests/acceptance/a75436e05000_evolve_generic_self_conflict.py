@@ -12,7 +12,7 @@ Pins:
   B  `resolve_target` : SELF is switch-gated, GENERIC targets a workspace repo and is not;
   C  a generic cycle END-TO-END (create -> commit -> merge) lands on the repo's own branch;
   D  a CONFLICT: rebase{resolve:true} leaves it open + names the file; `continue` refuses
-     while a marker remains; after harmonising it finishes; `abort` restores;
+     while a marker remains; after harmonising it finishes and TAGS `merged/<name>`; `abort` restores;
   E  the built-in prompt carries the GENERAL `## Git workflow` rule (operator's point 1)
      and the `evolve` section still renders MODE: ON/OFF.
 
@@ -154,6 +154,11 @@ try:
     cont = ev.continue_op("cf", self_flag=False, repo=repo)
     check("D3 continue finishes the rebase once harmonised",
           cont.get("ok") is True and cont.get("head"), cont)
+    # Operator 2026-12-08: a rebase linearises and HIDES the branch, so `evolve rebase`
+    # MUST leave a `merged/<name>` tag at the new tip — provenance never vanishes.
+    tag_sha = _git(repo, "rev-parse", "refs/tags/merged/cf").stdout.strip()
+    check("D6 the rebase auto-tags `merged/<name>` at the new tip",
+          bool(cont.get("head")) and tag_sha.startswith(str(cont.get("head"))), tag_sha)
     ev.merge("cf", self_flag=False, repo=repo)
     with open(os.path.join(repo, "f.txt")) as f:
         merged = f.read()

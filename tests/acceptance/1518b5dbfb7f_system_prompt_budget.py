@@ -62,7 +62,12 @@ def check(name, ok, detail=""):
 # clauses of the parallel writers). This change's audited-merge / rebase-exception clause
 # adds +481 (measured section 51,841 / assembled 52,271). Bound raised to the measured
 # value + margin; it still fails a ~1.5x runaway dump.
-BUDGET = 54000
+# 2026-12-08 (later): 54k -> 56k — the prompt grew on TWO fronts since the 54k bound:
+# the merge-discipline section moved into `prompts.py` and expanded (the concurrent
+# `049cd676` "worktree + merge discipline" commit), plus this session's NOTES-must and
+# `evolve rebase` auto-tag clarity. MEASURED assembled=54,179 (section total 53,749).
+# Bound follows the measured value + margin; it still fails a ~1.5x runaway dump.
+BUDGET = 56000
 
 
 def render(sec, sess, ws):

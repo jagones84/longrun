@@ -125,7 +125,11 @@ check("E4 the narrowest-layer rule survives", "NARROWEST" in POLICY)
 # accumulated `## Git workflow` clauses of the parallel writers, NOT from this change: the
 # audited-merge rebase-exception clause added 481 chars). Healed to measured + margin, the
 # cap follows; the operator's token concern is still honoured (this is the whole POLICY).
-check("F1 it stayed under 14.5k chars", len(POLICY) < 14500, "%d char" % len(POLICY))
+# 2026-12-08: the policy gained the operator-mandated delivery clauses (READ-ONLY shared
+# checkout + `git worktree add`, the prune pair, "a delegation is not delivery until its
+# COMMIT is in the trunk"). Measured 15,083; the cap follows with margin and still fails a
+# runaway dump of a whole rule file into the prompt.
+check("F1 it stayed under 15.6k chars", len(POLICY) < 15600, "%d char" % len(POLICY))
 # 2026-12-05: the cap moved 6000 -> 7000 because the layer map, the 6 principles,
 # the 3-part closing formula, the branch-prune commands AND the promotion-is-moving
 # rule all live here now. The last three arrived when the Matrix files were DELETED

@@ -2387,7 +2387,32 @@ class _NamespacedSchemasDict(dict):
 
 _CANONICAL_SCHEMAS = _build_canonical_schemas()
 TOOL_SCHEMAS = _NamespacedSchemasDict(_CANONICAL_SCHEMAS, LEGACY_SCHEMAS)
-KNOWN_NAMESPACES = frozenset(k.split(".", 1)[0] for k in TOOL_SCHEMAS.keys()) | frozenset(LEGACY_SCHEMAS.keys())
+# 2026-12-08: a namespace served ONLY by a PROMOTED provider was invisible here,
+# because `TOOL_SCHEMAS` carries the two STATIC providers alone: all ten of grep,
+# graph, sysprobe, skilltemp, ruleaudit, cost, chatroom, diskrot, test and
+# toolcontract were missing, so their tools were not "built-in" to anything asking
+# this set — `_builtin_tool_names` in core/matrix.py uses it to REFUSE a Matrix tool
+# colliding with a built-in, so the guard had a hole for every one of them. Promoted
+# tools ARE built-in (they live in src/longrun/tools/promoted/).
+def _provider_namespaces():
+    """Every namespace a NUCLEOUS provider serves: static, legacy and promoted.
+
+    Matrix is deliberately EXCLUDED — it is the zone the collision guard protects,
+    and folding it in would make every Matrix namespace collide with itself. An
+    external MCP name (`<client>__<tool>`) carries no dot: not a namespace here.
+    """
+    names = set(TOOL_SCHEMAS.keys()) | set(LEGACY_SCHEMAS.keys())
+    try:
+        names |= set(_promoted_tools().keys())
+    except Exception:  # noqa: BLE001 — the guard must never break the registry import
+        pass
+    return (frozenset(str(k).split(".", 1)[0] for k in names if "." in str(k))
+            | frozenset(LEGACY_SCHEMAS.keys()))
+
+
+# NOTE: assigned BELOW `_promoted_tools`, not here: the helper must not be CALLED
+# before the providers it reads exist, or the ImportError is swallowed by its
+# `except` and the promoted namespaces silently vanish (measured: 39 of 49).
 
 # Effect declarations (round 119, arXiv:2610.35981). A tool that declares what a
 # call DOES — its effect, whether it is idempotent, and the resources it reads and
@@ -3304,11 +3329,84 @@ def promoted_tools():
     return _promoted_tools()
 
 
+# 2026-12-08: assigned HERE, after `_promoted_tools` exists — a module-level call
+# above its providers silently lost every promoted namespace (39 of 49).
+KNOWN_NAMESPACES = _provider_namespaces()
+
+
+def static_known_tool(name):
+    """True when `name` is a tool one of the IN-PROCESS providers declares.
+
+    2026-12-08 (A79): the SAME root cause that shipped an empty prompt card for
+    `grep.search` also lived in every reader that tested membership against
+    `TOOL_SCHEMAS` — that dict holds only `_CANONICAL_SCHEMAS` + `LEGACY_SCHEMAS`,
+    while a PROMOTED tool (`src/longrun/tools/promoted/*.py`) and a Matrix tool are
+    declared in their own maps. Measured on the trunk: 28 of 28 promoted tools were
+    UNKNOWN to `agent._known_tool_name`, so the bare-name template dialect
+    (`<tool_call>grep.search<arg_key>args…`) bounced a REAL call as "not a valid
+    action" and `_decode_wire_tool` refused to map `grep__search` back.
+
+    `tool_spec` is deliberately NOT used here: it resolves the EXTERNAL (MCP)
+    catalogue, which SPAWNS servers, and this predicate sits on the parse path of
+    every model reply. Only the three providers that answer from memory are read.
+    Their discovery is cached by `matrix.discover_*`, so the call is cheap.
+
+    2026-12-08 harmonisation: A80 grew the SAME predicate under the name
+    `known_tool_name` (== `bool(local_schema(name))`). This spelling is kept and
+    DELEGATES, so the two branches land ONE truth instead of two name checks that
+    could drift apart.
+    """
+    return known_tool_name(name)
+
+
 def tool_names():
     """All known tools: canonical namespaced tools + promoted + Matrix + external MCP (+ legacy aliases)."""
     cfg_tools = set(load_config()["tools"])
     return sorted(cfg_tools | set(TOOL_SCHEMAS.keys()) | set(LEGACY_SCHEMAS.keys())
                   | set(_promoted_tools()) | set(_matrix_tools()) | set(_external_tools()))
+
+
+def local_schema(name):
+    """The schema for `name` from the three IN-PROCESS providers, or {}.
+
+    2026-12-08: `TOOL_SCHEMAS` is assembled at import time from `_CANONICAL_SCHEMAS`
+    + `LEGACY_SCHEMAS` alone (`TOOL_SCHEMAS = _NamespacedSchemasDict(...)` below), so
+    the 28 PROMOTED tools (`src/longrun/tools/promoted/*.py`: `grep.search`,
+    `graph.status`, `sysprobe.mem`, …) and every Matrix tool are ABSENT from it while
+    `catalog()` and the validator (`tool_spec`) know them completely. Every reader
+    that asked `TOOL_SCHEMAS` directly therefore saw a live tool as unknown: the
+    prompt card shipped an EMPTY envelope for `grep.search` (fixed in 1747d282),
+    `tool_subject` matched a policy against the wrong string, and the bare-name text
+    dialect in `agent._known_tool_name` refused the call outright. Resolution must
+    exist ONCE or the readers drift from the validator again.
+
+    `tool_names()` is NOT usable on these paths: it calls `_external_tools()`, which
+    STARTS every configured MCP client, so a name check on the parse path would spawn
+    servers. This resolver unions the three in-process providers only (measured 1 ms
+    warm, spawns nothing); the external MCP tier stays reachable through `tool_spec`
+    and `catalog`, the paths that legitimately pay for it.
+    """
+    n = str(name or "").strip()
+    if not n:
+        return {}
+    try:
+        sch = TOOL_SCHEMAS.get(n)
+        if sch is None:
+            prom = _promoted_tools().get(n)
+            if prom:
+                sch = prom.get("schema")
+        if sch is None:
+            mtx = _matrix_tools().get(n)
+            if mtx:
+                sch = mtx.get("schema")
+        return sch or {}
+    except Exception:  # noqa: BLE001 — a name check must never break the answer path
+        return {}
+
+
+def known_tool_name(name):
+    """True when any IN-PROCESS provider registers `name` (never spawns MCP)."""
+    return bool(local_schema(name))
 
 
 def orphan_policies():
@@ -4064,15 +4162,39 @@ def openai_tools(limit=None, names=None):
     any tool not sent can still be reached on the text path.
     """
     try:
-        enabled = {t["name"] for t in catalog() if t.get("enabled", True)}
+        rows = catalog()
     except Exception:  # noqa: BLE001 — a catalogue hiccup must never break a turn
         return []
+    enabled = {t["name"] for t in rows if t.get("enabled", True)}
+    # 2026-12-08: the schema is read from the CATALOGUE ROW, not from `TOOL_SCHEMAS`.
+    # `TOOL_SCHEMAS` is assembled at import time from the legacy table alone, while the
+    # catalogue resolves each name through `tool_spec` — which also falls back to the
+    # Matrix-PROMOTED tools (`src/longrun/tools/promoted/*.py`). Reading the dict
+    # directly therefore sent an EMPTY card for a promoted tool that the catalogue AND
+    # the validator know completely: `grep.search` shipped `description="grep.search"`
+    # (11 chars), `properties={}` and NO `required`, while validation enforced
+    # `pattern` — so the model could not know the one field it had to send and every
+    # first call failed exit=64. `description` sits on the ROW (the catalogue publishes
+    # only the four schema keys inside `inputSchema`), so it is carried over too; one
+    # resolver now feeds both sides and they cannot disagree again.
+    schema_of = {t["name"]: dict(t.get("inputSchema") or {},
+                                  description=t.get("description") or "")
+                 for t in rows}
     if names is not None:
         order = [n for n in names if n in enabled]
     else:
         order = [n for n in _NATIVE_PRIORITY if n in enabled]
         order += sorted(n for n in enabled if n not in _NATIVE_PRIORITY)
     out = []
+    # 2026-12-08 (A76): a PROMOTED tool (`src/longrun/tools/promoted/*.py`) has NO
+    # entry in TOOL_SCHEMAS — `_build_canonical_schemas()` walks LEGACY_SCHEMAS only —
+    # so this loop sent an EMPTY card (properties={}, no required) for 26 of the 28
+    # promoted tools while the validator (`diag.tools_report`, which resolves the
+    # promoted map) enforced their REAL contract. `grep.search` advertised nothing yet
+    # required `pattern`: every first call failed exit=64. `tool_spec()` already
+    # resolves the whole chain at :3379 (promoted, then Matrix); this card path must
+    # use the SAME resolution, or the two views diverge again.
+    _prom = _mtx = _ext = None
     for name in order:
         # 2026-12-08: resolve across EVERY provider (see `resolved_schema`) — reading
         # `TOOL_SCHEMAS` here shipped an EMPTY card for every promoted tool.

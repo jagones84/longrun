@@ -275,12 +275,29 @@ function scroll() {
   if (_historyReplaySession === sessionId) { _scheduleJump(); return; }
   updateJump();
 }
-function _jumpLogToBottom() {
+function _jumpLogToBottom(done) {
   const log = $("log"); if (!log) return;
   const behavior = log.style.scrollBehavior;
   log.style.scrollBehavior = "auto";
-  log.scrollTop = log.scrollHeight;
-  requestAnimationFrame(() => { log.style.scrollBehavior = behavior; updateJump(); });
+  // 2026-12-08: `content-visibility: auto` on the transcript groups (app.css) makes an
+  // OFF-SCREEN group's height an ESTIMATE (`contain-intrinsic-size`), so ONE write lands
+  // SHORT and the content then GROWS as the browser measures the groups below the viewport
+  // (measured on a reload: top 3821 of a real max 4403 — 582 px above the newest message).
+  // Writing to the current max always LOOKS "at the bottom" (the difference is 0 right after
+  // the write), so the probe is the HEIGHT: keep pinning while `scrollHeight` still changes,
+  // plus 3 quiet frames, capped at 60 (~1 s). No model of the content, no per-item work.
+  let n = 0, _quiet = 0, _h = -1;
+  const _pin = () => {
+    log.scrollTop = log.scrollHeight;
+    const _now = log.scrollHeight;
+    _quiet = _now === _h ? _quiet + 1 : 0;
+    _h = _now;
+    if (_quiet < 3 && ++n < 60) { requestAnimationFrame(_pin); return; }
+    log.style.scrollBehavior = behavior;
+    updateJump();
+    if (done) done();
+  };
+  _pin();
 }
 /* JAG-267/JAG-459: only operator-authored prompts get dots. Messages assigned by
  * another agent are displayed as delegated user turns, but are not user prompts. */

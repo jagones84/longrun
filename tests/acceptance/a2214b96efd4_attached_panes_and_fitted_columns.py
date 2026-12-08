@@ -85,9 +85,11 @@ check("B3 the menu item is 'edit prompt (ROLE.md)' and it calls the one opener",
       and "m.querySelector('[data-amenu=\"prompt\"]').onclick = () => { closePopover(); this.openPrompt(a); };" in ORBIT)
 check("B4 ONE implementation: AgentsView.openPrompt + togglePrompt (org menu delegates)",
       "openPrompt(a){" in ORBIT and "togglePrompt(sid){" in ORBIT
-      and "this.togglePrompt(a.session);" in ORBIT
+      and "if (this.open !== a.session) this.togglePrompt(a.session);" in ORBIT
       and "if (this.onPrompt) this.onPrompt(a);" in ORBIT
-      and "(a) => this.agents.openPrompt(a)" in ORBIT)
+      # 2026-12-08: the org door now REVEALS the Agents pane before delegating (it used to
+      # build the editor inside a hidden section in single-panel frames).
+      and "this.applyView(\"agents\"); this.agents.openPrompt(a);" in ORBIT)
 check("B5 the brief still opens through the SAME endpoint",
       '"/api/roles?session=" + encodeURIComponent(sid)' in ORBIT)
 
@@ -105,7 +107,10 @@ check("C3 the empty-prompt star is a 10px glyph with no margin",
 # space), they were not moved back into a column.
 check("C4 both marks ride the row's SECOND line (vertical space, not a column)",
       "const voidMark = voidP ?" in ORBIT
-      and '\'<span class="asub">\' + aiBadge + voidMark + ctxChip + \'<span class="arole">\'' in ORBIT)
+      # 2026-12-08: the role is a BUTTON on that same second line (it opens ROLE.md), so the
+      # assertion follows the mark chain and the arole class instead of the old inert span.
+      and "'<span class=\"asub\">' + aiBadge + voidMark + ctxChip +" in ORBIT
+      and 'class="linklike arole"' in ORBIT)
 
 # ---------------- D: the model column fits what it shows ----------------------
 check("D1 the cell shows the WHOLE model ref (no last-segment truncation)",
