@@ -86,8 +86,11 @@ check("A6 hover/focus read as interactive",
 
 # ---- B: the jump arrow follows the real scroll state ----------------------
 _uj = fn("function updateJump() {")
+# 2026-12-08: the same predicate, now computed from ONE batch of geometry reads
+# (`sh`/`ch`/`st`) instead of re-reading scrollHeight after a style write.
 check("B1 visibility is a STATE (overflow && not at the bottom)",
-      "b.hidden = !(l.scrollHeight - l.clientHeight > 80 && !_nearBottom());" in _uj)
+      "const show = (sh - ch > 80) && (sh - st - ch >= 48);" in _uj
+      and "b.hidden = !show;" in _uj)
 # 2026-12-08: the resize handler now SCHEDULES the measurement instead of running
 # updateJump inline — a window-edge drag fires many resizes per frame and updateJump
 # forces a layout. The INTENT (a resize re-measures the arrow) is unchanged.
@@ -96,9 +99,12 @@ check("B2 a resize re-measures it (coalesced to one frame)",
 check("B3 a change of the log/chat box re-measures it (content growth, composer)",
       "new ResizeObserver(() => updateJump())" in HTML
       and '_jro.observe($("log"))' in HTML)
-check("B4 every chat re-render re-measures it",
-      "updateJump();   // 1b0d30ec3a09: a re-render is also a reason to re-measure the arrow"
-      in fn("function buildDotRail() {"))
+# 2026-12-08: buildDotRail used to run updateJump() AND _scheduleJump(), so a history
+# rebuild paid TWO synchronous layouts of the fresh transcript (65 ms each, measured).
+# The scheduled call alone re-measures once the frame paints; the intent is unchanged.
+check("B4 every chat re-render re-measures it (one scheduled measure, no sync duplicate)",
+      "_scheduleJump();   // v883: the DOM changed" in fn("function buildDotRail() {")
+      and "updateJump();" not in fn("function buildDotRail() {"))
 # 2026-12-08: updateJump (geometry reads) is now coalesced to one measure per frame via
 # _scheduleJump on the log's own scroll too; the bottom-pin intent is unchanged.
 check("B5 the scroll listener still tracks the bottom pin (updateJump coalesced per frame)",
@@ -113,6 +119,14 @@ check("B7 every DOM change re-measures it, coalesced to one frame",
       and "new MutationObserver(_scheduleJump)" in HTML
       and "{ childList: true, subtree: true, characterData: true }" in HTML
       and "_scheduleJump();   // v883" in HTML)
+# 2026-12-08 (measured, Chrome DevTools trace): writing `b.style.bottom` before reading
+# the geometry invalidated layout, so the reads that followed forced a synchronous
+# reflow of the whole transcript (65 ms on a 12k-node chat). The function must READ all
+# geometry first and WRITE last: `_dotRailCur()` (the last reader) must precede
+# `b.style.bottom` (the first writer).
+check("B8 geometry is read BEFORE any write (no write-then-read forced reflow)",
+      _uj.index("_dotRailCur();   // reads the message rects")
+      < _uj.index("if (chat) b.style.bottom ="))
 
 print("---")
 passed = sum(results)

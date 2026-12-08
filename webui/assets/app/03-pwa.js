@@ -241,18 +241,25 @@ let _stick = true;
 function _nearBottom() { const l = $("log"); return !l || (l.scrollHeight - l.scrollTop - l.clientHeight) < 48; }
 function updateJump() {
   const b = $("jumpBtn"), l = $("log"); if (!b || !l) return;
+  // 2026-12-08: ALL geometry is READ before ANY write. The old order wrote
+  // `b.style.bottom` (invalidating layout) and only THEN read `scrollHeight` and the
+  // dot rail's per-message rects, so every call forced a synchronous layout of the
+  // whole transcript — measured 65 ms on a 12k-node chat, once per scroll frame and
+  // once per history rebuild. Same numbers, read-then-write, no forced reflow.
+  //
   // 2026-11-01: anchor the control ABOVE the conversation, not at a constant `bottom`.
   // `bottom:96px` on a phone landed inside the composer and on top of send/stop
   // (measured 390x844: button y 714..748 inside composer y 655..761, send 287..321) —
   // exactly what the operator saw. The log's own bottom edge is the only reference that
   // follows the composer as it grows (attachments, queue, slash menu).
   const chat = $("chat");
-  if (chat) {
-    const gap = chat.getBoundingClientRect().bottom - l.getBoundingClientRect().bottom;
-    b.style.bottom = Math.round((gap > 0 ? gap : 0) + 14) + "px";
-  }
-  b.hidden = !(l.scrollHeight - l.clientHeight > 80 && !_nearBottom());
-  _dotRailCur();
+  const gap = chat ? chat.getBoundingClientRect().bottom - l.getBoundingClientRect().bottom : 0;
+  const sh = l.scrollHeight, ch = l.clientHeight, st = l.scrollTop;
+  // _nearBottom() is (sh - st - ch) < 48; reuse the numbers just read.
+  const show = (sh - ch > 80) && (sh - st - ch >= 48);
+  _dotRailCur();   // reads the message rects, then toggles a class (paint only)
+  if (chat) b.style.bottom = Math.round((gap > 0 ? gap : 0) + 14) + "px";
+  b.hidden = !show;
 }
 function scroll() {
   const l = $("log");
@@ -277,7 +284,11 @@ function buildDotRail() {
   const msgs = _userMsgs();
   rail.innerHTML = "";
   rail.hidden = msgs.length < 2;
-  updateJump();   // 1b0d30ec3a09: a re-render is also a reason to re-measure the arrow
+  // 1b0d30ec3a09/v883: a re-render is also a reason to re-measure the arrow.
+  // 2026-12-08: it used to run updateJump() HERE and again on the next frame, so a
+  // history rebuild paid TWO synchronous layouts of the fresh 12k-node transcript
+  // (65 ms each). The scheduled call is the one that matters — it measures once the
+  // frame paints — so the synchronous duplicate is gone.
   _scheduleJump();   // v883: the DOM changed — re-measure once this frame paints
   msgs.forEach((m, i) => {
     const b = document.createElement("button");
