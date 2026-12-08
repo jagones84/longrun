@@ -87,8 +87,10 @@ check("A1 send() is async and asks /api/chat/live before deciding",
 check("A2 a live session is ATTACHED, so the queue/steer branch is the one that runs",
       "((live && live.active) || []).includes(sessionId)" in SEND
       and "attachTurn(sessionId, _resumeIdFor(sessionId));" in SEND)
+# 2026-12-08: the guard now ALSO holds when a COMPACTION runs (not a turn) —
+# 18f90caf7b0b; the branch is still the queue, and the steer endpoint still exists.
 check("A3 the queue branch is still guarded by the (now real) turn handle",
-      'if (turnSSE[sessionId]) {' in UI
+      'if (turnSSE[sessionId] || compactionActive(sessionId)) {' in UI
       and "enqueueMsg({ raw: _rawMsg, text: raw.replace(" in UI
       and 'api("POST", "/api/chat/steer"' in UI)
 
