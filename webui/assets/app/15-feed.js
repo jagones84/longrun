@@ -160,6 +160,35 @@ function compactBarClear(sid) {
   if (_cbTimer) { clearInterval(_cbTimer); _cbTimer = null; }
   _cbSince = 0;
 }
+/* 2026-12-08 (operator: *"i send message in msg box while compacting and it disappeared"*):
+   a COMPACTION makes the session busy, but it is NOT a turn — there is no `turnSSE`
+   handle for it, so `send()` used to take the normal path: it cleared the box and
+   opened a real turn on a session the compaction was about to rewrite, and what the
+   operator had typed was destroyed. The state lives BESIDE the turn state it belongs
+   with, and it is a COUNTER: two compactions can overlap (an auto one starting while a
+   manual one runs) and a boolean would be cleared by the first to finish. */
+let compactionBusy = {};   // sessionId -> count of compactions in flight
+function compactionBegin(sid) {
+  const s = sid || sessionId;
+  if (!s) return;
+  compactionBusy[s] = (compactionBusy[s] || 0) + 1;
+  refreshSendBtn();
+}
+/* The ONE door a finished compaction leaves through, and the point where "first the
+   compaction, THEN the message" happens: it also DRAINS this session's queue.
+   It tolerates an end with no matching begin (clamped at zero) on purpose: a compaction
+   started ANOTHER way — the Telegram channel, the `compact` tool, a job — reaches this
+   page only through the feed event below, so no counter was ever set for it here, and
+   its queue must still drain. */
+function compactionEnd(sid) {
+  const s = sid || sessionId;
+  if (!s) return;
+  const n = Math.max(0, (compactionBusy[s] || 0) - 1);
+  if (n > 0) compactionBusy[s] = n; else delete compactionBusy[s];
+  refreshSendBtn();
+  if (!compactionBusy[s]) flushQueue(s);
+}
+function compactionActive(sid) { return !!compactionBusy[sid || sessionId]; }
 function composerBusy() { return !!(sessionId && runningSessions[sessionId]); }
 function composerDraft() {
   const el = $("inp");
@@ -1164,7 +1193,10 @@ function connectFeed() {
       : (" · " + d.tokens_after + " tok");
     push(`🗜 compact (${d.origin || "auto"}): ${d.compacted} msgs · ${kind}${_sz}${org}`);
     // JAG-431q: loadHistory APPENDS to #log — clear first or the whole chat doubles.
-    $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadCtx(); });
+    $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadCtx();
+    // 2026-12-08: the compaction is OVER and the transcript has been repainted — the one
+    // safe moment to release the session and let a message typed meanwhile go out.
+    compactionEnd(d.session); });
   es.addEventListener("context.auto_compact", e => { const d = JSON.parse(e.data);
     if (d.session && sessionId && d.session !== sessionId) return;
     compactBarClear(d.session);
@@ -1172,7 +1204,11 @@ function connectFeed() {
       ? (" · " + _shortTok(d.before) + " \u2192 " + _shortTok(d.after) + " tok") : "";
     push(`🗜 auto-compact: trigger ${d.pct}% (target ${d.target_pct}%) · ${d.compacted} msgs${_sz}`);
     // JAG-431q: same — an AUTO-compaction used to duplicate the rendered chat.
-    $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadCtx(); });
+    $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadCtx();
+    // 2026-12-08: same door as the manual one. During an auto-compaction a TURN is
+    // already live (turnSSE is set by the send that started it), so the flush is a
+    // no-op there by its own guard — this is for a compaction nobody in this tab began.
+    compactionEnd(d.session); });
   es.addEventListener("session.cleared", e => { const d = JSON.parse(e.data);
     if (d.session) _forgetTodoOpenState(d.session);
     if (d.session) _forgetChatScrollState(d.session);
@@ -1290,7 +1326,7 @@ function openTab(name) {
 function closeAside() { _closeDrawers(); _setTabbarActive("chat"); }
 
 // M3: module exports
-export { turnSSE, _streamedDone, runningSessions, _runningEpoch, _runningSeen, namingSessions, _namingEpoch, _namingSeen, setNaming, _namingBtn, UNREAD_KEY, _loadUnread, _saveUnread, doneSessions, setRunning, reconcileRunning, _cbSince, _cbTimer, _ctxOver, _cbPaint, _statusBarShow, compactBarShow, compactBarClear, composerBusy, composerDraft, sendOrStop, refreshSendBtn, markDone, clearDone, updateDoneTitle, showDoneToast, _runsData, renderRuns, _runsRow, _renderRunsBody, _placeRunsPanel, openRunsPanel, closeRunsPanel, toggleRunsPanel, _wireRunsPanel, _lastFrame, _resumeIdFor, attachTurn, _resumeTurnFromFeed, attachIfRunning, reconcileTurn, settleLostStream, reconcileAllTurns, stopRun, _feedN, _turnChannels, _pendingTurnChannels, _turnChannel, _adoptTurnChannel, _dispatchTurnEvent, _TURN_FEED_KINDS, _rebuildOnFeedDone, _FEED_REFRESH, _feedReplay, _resyncDurable, loadRunning, _feedWatch, _buildWatchStarted, _orbitFeedSubscribers, _orbitFeedConnected, _isOrbitFrame, _orbitFeedBroadcast, _bridgeOrbitFeed, _startBuildWatch, connectFeed, _ctxT, loadCtxSoon, _MOBILE_TABS, _setTabbarActive, _closeDrawers, openTab, closeAside, _setCtxOver};
+export { turnSSE, _streamedDone, runningSessions, _runningEpoch, _runningSeen, namingSessions, _namingEpoch, _namingSeen, setNaming, _namingBtn, UNREAD_KEY, _loadUnread, _saveUnread, doneSessions, setRunning, reconcileRunning, _cbSince, _cbTimer, _ctxOver, _cbPaint, _statusBarShow, compactBarShow, compactBarClear, compactionBegin, compactionEnd, compactionActive, composerBusy, composerDraft, sendOrStop, refreshSendBtn, markDone, clearDone, updateDoneTitle, showDoneToast, _runsData, renderRuns, _runsRow, _renderRunsBody, _placeRunsPanel, openRunsPanel, closeRunsPanel, toggleRunsPanel, _wireRunsPanel, _lastFrame, _resumeIdFor, attachTurn, _resumeTurnFromFeed, attachIfRunning, reconcileTurn, settleLostStream, reconcileAllTurns, stopRun, _feedN, _turnChannels, _pendingTurnChannels, _turnChannel, _adoptTurnChannel, _dispatchTurnEvent, _TURN_FEED_KINDS, _rebuildOnFeedDone, _FEED_REFRESH, _feedReplay, _resyncDurable, loadRunning, _feedWatch, _buildWatchStarted, _orbitFeedSubscribers, _orbitFeedConnected, _isOrbitFrame, _orbitFeedBroadcast, _bridgeOrbitFeed, _startBuildWatch, connectFeed, _ctxT, loadCtxSoon, _MOBILE_TABS, _setTabbarActive, _closeDrawers, openTab, closeAside, _setCtxOver};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.

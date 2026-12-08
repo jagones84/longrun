@@ -15,7 +15,7 @@ import { _renderPendingCtxItems, costLive, loadCosts, loadCtx, loadRole } from '
 import { compactNow } from './12-settings.js';
 import { _commandTarget, _runDocCommand, applyGraphEvent, docUnlock, goalRec, goalVisible, graph, loadDocBar, loadGraph, loadPlan, setRun } from './13-plan-goal.js';
 import { currentModel, loadApprovals, openContextDetails, openModelMenu, openSessionStatus, planContinuing, planIncomplete, restartService } from './14-models-approvals.js';
-import { _adoptTurnChannel, _ctxOver, _lastFrame, _resumeIdFor, _statusBarShow, _streamedDone, _turnChannel, attachTurn, compactBarClear, compactBarShow, connectFeed, markDone, reconcileTurn, setRunning, settleLostStream, turnSSE } from './15-feed.js';
+import { _adoptTurnChannel, _ctxOver, _lastFrame, _resumeIdFor, _statusBarShow, _streamedDone, _turnChannel, attachTurn, compactBarClear, compactBarShow, connectFeed, compactionActive, markDone, reconcileTurn, setRunning, settleLostStream, turnSSE } from './15-feed.js';
 import { _skillsCache } from './16-tools-panels.js';
 import { _kbSyncCurrent, _pv, esc, openPreview } from './19-knowledge-docs.js';
 import { _attr, refreshEdits } from './20-git.js';
@@ -289,11 +289,11 @@ async function send(text, display, atts) {
     // A turn in flight owns this session's file; the document write must not race
     // it (the backend refuses too). Queue it like every other command: the next
     // idle flush re-enters this branch and runs it.
-    if (turnSSE[sessionId]) {
+    if (turnSSE[sessionId] || compactionActive(sessionId)) {
       enqueueMsg({ raw: raw, text: raw, atts: [] });
       inp.value = ""; if (inp.style) inp.style.height = ""; _renderCmdChips();
       _draftClear(sessionId);
-      toast("/" + _docKind + " queued — it runs when this turn finishes", "ok");
+      toast("/" + _docKind + " queued — it runs when the session is idle", "ok");
       return;
     }
     // 2026-11-10 rule, extended to document commands: only a send FROM the box
@@ -367,12 +367,22 @@ async function send(text, display, atts) {
   // JAG-127b: a turn is already streaming → never open a second SSE (that is
   // what silently fought the running one). Queue it (flushed on `done`), or the
   // user can press ⇢ on the chip to steer the live turn.
-  if (turnSSE[sessionId]) {
+  // 2026-12-08 (operator: *"i send message in msg box while compacting and it disappeared
+  // not good it s a sequential first compact then the message qeuqed"*): a COMPACTION is
+  // busy too. It is not a turn, so before this the message went out as a real turn on a
+  // session the compaction was rewriting (or as a STEER with no turn to steer, which the
+  // compaction's repaint then wiped from the screen) — and it was destroyed. It now takes
+  // the queue branch, which is the ONLY branch that never loses what the operator typed.
+  if (turnSSE[sessionId] || compactionActive(sessionId)) {
     // JAG-127b/c: the #qmode picker next to "send" decides queue vs steer.
     // 5955a8841bda: a STEER injects raw text into the running turn, where nothing resolves
     // a leading `/` — a command sent while a turn ran arrived as a plain string.
     // Commands are therefore always QUEUED: the next turn applies them.
-    if (!_isCmd && (localStorage.getItem("sf_qmode") || "queue") === "steer") {
+    // 2026-12-08: and a compaction is never steered — a steer needs a RUNNING TURN and a
+    // compaction has none, so `!compactionActive(sessionId)` is what stops a steer into
+    // the void.
+    if (!_isCmd && !compactionActive(sessionId)
+        && (localStorage.getItem("sf_qmode") || "queue") === "steer") {
       _pendingUserAdd(sessionId, (_splitAttBlock(_rawMsg).rest || "").trim());
       who("user", "🎯 steer: " + raw + _attNote);
       api("POST", "/api/chat/steer", { session: sessionId, message: _rawMsg }).catch(() => {});
@@ -382,6 +392,10 @@ async function send(text, display, atts) {
       // JAG-431r4: strip a leading `/goal` from the DISPLAY text — flushQueue calls
       // send(raw, text) and send() re-prepends "🎯 /goal ", which doubled the prefix.
       enqueueMsg({ raw: _rawMsg, text: raw.replace(/^\/goal[\s:]*/i, "").trim(), atts: _attSnap });
+      // 2026-12-08: told, not silent — "not disruptive" means the message waits its turn
+      // AND the operator can see that it does (the strip's count badge is the other half).
+      if (compactionActive(sessionId) && !turnSSE[sessionId])
+        toast("queued — sent when the compaction finishes", "ok");
     }
     inp.value = ""; if (inp.style) inp.style.height = ""; _renderCmdChips(); _draftClear(sessionId); return;
   }

@@ -91,7 +91,10 @@ check("A2 the queue/steer mode is ONE icon button with a two-item popup",
 check("A3 the popup writes the ONE stored value the send paths read",
       'localStorage.getItem("sf_qmode") || "queue"' in UI
       and 'localStorage.setItem("sf_qmode", it.dataset.qmode)' in UI
-      and '_isCmd && (localStorage.getItem("sf_qmode") || "queue") === "steer"' in UI, "")
+      # 2026-12-08: the steer test is now split by the compaction guard
+      # (!compactionActive(sid) — 18f90caf7b0b), so pin both halves.
+      and '_isCmd && !compactionActive(sessionId)' in UI
+      and '(localStorage.getItem("sf_qmode") || "queue") === "steer"' in UI, "")
 check("A4 the mode is a STATE glyph: one icon per mode, the hidden one takes no space",
       'id="qmodeIcoQueue"' in COMPOSER and 'id="qmodeIcoSteer"' in COMPOSER
       and "#composerBar .qmode-wrap svg[hidden] { display: none; }" in UI, "")
