@@ -1795,8 +1795,9 @@ _SUBTOOL_GUIDANCE = {
         "overrides the branch to compare against. Each `detail` row carries `added` and "
         "`missing`: `missing == 0` = a REBASE/cherry-pick already landed EVERY added line, "
         "so there is NOTHING to merge (superseded; `present` names those); a non-zero "
-        "`missing` is how many added lines the base does NOT carry. Read it BEFORE "
-        "claiming \"nothing left to merge\" or re-merging a duplicate."),
+        "`missing` is how many added lines the base does NOT carry. Each row also carries "
+        "`note` — the branch's note under `refs/notes/longrun` (WHY it stays unmerged). "
+        "Read it BEFORE claiming \"nothing left to merge\" or re-merging a duplicate."),
     "git.conflicts": (
         "The GitLens \"Conflicts Detected\" read: is a merge / rebase / cherry-pick / "
         "revert PAUSED in this checkout (or a linked worktree — pass it as `repo`)? "

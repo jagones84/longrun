@@ -3308,9 +3308,15 @@ function _gitGraphHtml(g) {
   ((un && un.detail) || []).forEach(d => { if (d && d.name) unBy[d.name] = d; });
   const unTip = unNames.map(nm => {
     const r = unBy[nm];
-    if (!r || r.missing == null) return nm;
-    return nm + (r.missing === 0 ? " (0 of " + r.added + " lines missing — fully applied)"
-      : " (" + r.missing + " of " + r.added + " lines not in " + unBase + ")");
+    let s = nm;
+    if (r && r.missing != null) {
+      s += (r.missing === 0 ? " (0 of " + r.added + " lines missing — fully applied)"
+        : " (" + r.missing + " of " + r.added + " lines not in " + unBase + ")");
+    }
+    // 2026-12-08 (operator: *"perché non sono stati etichettati con NOTE?"*): the note
+    // says WHY the branch stays unmerged — the reason travels with the count, one read.
+    if (r && r.note) s += " — " + String(r.note).slice(0, 240);
+    return s;
   }).join(", ");
   const unLine = unNames.length
     ? '<div class="git-unmerged" title="' + _attr("branches not reachable from " + unBase

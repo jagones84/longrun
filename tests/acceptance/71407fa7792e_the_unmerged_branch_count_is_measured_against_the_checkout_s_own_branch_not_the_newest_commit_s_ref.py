@@ -140,6 +140,18 @@ if shutil.which("git"):
               (by_name.get("evo/side") or {}).get("missing", 0) > 0
               and (by_name.get("evo/side") or {}).get("content_present") is False,
               str(d.get("detail")))
+
+        # --- E. EXECUTED: the REASON a branch stays unmerged travels WITH it (the note)
+        # 2026-12-08 (operator: *"perché non sono stati etichettati con NOTE?"*): an
+        # unmerged branch must carry the note that says why, and the SAME read answers it.
+        repogit.note_add(tmp, "evo/side",
+                         "KEPT UNMERGED: its line is the ONLY copy; review before merge.")
+        e = {r["name"]: r for r in (repogit.unmerged_branches(tmp).get("detail") or [])}
+        check("E1 the unmerged detail carries the branch's NOTE (the reason)",
+              "ONLY copy" in ((e.get("evo/side") or {}).get("note") or ""),
+              str(e.get("evo/side")))
+        check("E2 a branch with no note answers an empty note, never a crash",
+              (e.get("evo/dup") or {}).get("note") == "", str(e.get("evo/dup")))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 else:

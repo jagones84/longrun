@@ -583,10 +583,17 @@ def unmerged_branches(repo, primary=None):
     detail = []
     for nm in names:
         rep = branch_content_report(repo, base, nm)
-        row = {"name": nm, "added": None, "missing": None, "content_present": None}
+        row = {"name": nm, "added": None, "missing": None, "content_present": None,
+               # 2026-12-08 (operator: *"perché non sono stati etichettati con NOTE?"*):
+               # the REASON a branch stays unmerged travels WITH the branch in this same
+               # answer — the note under `refs/notes/longrun` on its tip. One read, so the
+               # panel/tool say WHY without a second call (gitevolve: an unmerged branch
+               # without a note is a defect).
+               "note": ""}
         if rep is not None:
             row.update(rep)
             row["content_present"] = rep["missing"] == 0
+        row["note"] = (notes(repo, nm).get("note") or "").strip()
         detail.append(row)
     return {"ok": r["ok"], "base": base, "branches": names, "detail": detail,
             "present": [d["name"] for d in detail if d["content_present"] is True]}
