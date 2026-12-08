@@ -231,8 +231,11 @@ check("E1 the bar markup exists with its three actions",
       and 'data-call="goalDelete"' in ui)
 check("E2 the bar reads the backend, not a client copy",
       'api("GET", "/api/goal?session="' in ui and "async function loadGoal(attempt)" in ui)
+# 2026-12-08: a session switch now defers the side-panel loads (incl. loadGoal) to one idle
+# tick via _loadSessionPanels — the bar still follows the session, just after the transcript
+# paints. INTENT unchanged (loadGoal runs on every switch), so the pin tracks the new home.
 check("E3 the bar follows the session and the end of a turn",
-      "loadGoal();         // G-1: the Active-goal bar follows the session" in ui
+      "safe(loadGoal)" in ui and "_loadSessionPanels(s.id)" in ui
       and ui.split('es.addEventListener("chat.done"')[1].split("});")[0].count("loadGoal()") == 1)
 check("E4 a refused goal turn is explained, not silently dropped",
       'es.addEventListener("goal.refused"' in ui and "this goal is paused" in ui)
