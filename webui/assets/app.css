@@ -4900,6 +4900,16 @@
     min-height: 34px; padding: 8px 10px; line-height: 1.45; resize: none; }
   #settingsWin button.ghost { height: 28px; padding: 0 10px; border-radius: 7px;
     font-size: 11.5px; }
+  /* 2026-12-08 (operator: "invisible buttons into the subagents settings panel"): a
+     glyph-only control has NO intrinsic width, so the flex row above shrank it to a
+     sliver and the 10px side padding left almost nothing to hit. A fixed square hit
+     area plus `flex:none` makes it a real control, and the ✕ keeps its --err colour
+     (set inline by subRenderRoles) instead of inheriting the ghost --dim. */
+  #settingsWin button.ghost.sub-role-del { flex: 0 0 auto; width: 28px; min-width: 28px;
+    padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px; line-height: 1; }
+  #settingsWin button.ghost.sub-role-del:hover { border-color: var(--err);
+    background: color-mix(in srgb, var(--err) 14%, transparent); }
   #settingsWin .sw-main code { font-family: var(--mono); font-size: 11px; }
   /* The key rows are the same card grammar — no per-row inline styles. */
   #settingsWin .keycard { display: grid; gap: 8px; }
