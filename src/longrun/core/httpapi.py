@@ -2876,8 +2876,11 @@ class Handler(BaseHTTPRequestHandler):
             "application/manifest+json", "application/xml", "image/svg+xml",
         )
 
-    def _send(self, code, obj, ctype="application/json"):
-        if isinstance(obj, bytes):
+    def _send(self, code, obj, ctype="application/json", cache_control="no-store",
+              last_modified=None, no_body=False):
+        if no_body:
+            body = b""
+        elif isinstance(obj, bytes):
             body = obj
         elif isinstance(obj, str):
             body = obj.encode("utf-8")
@@ -2893,7 +2896,7 @@ class Handler(BaseHTTPRequestHandler):
         # for remote/LAN clients and every JSON poll. A client that does not send
         # `Accept-Encoding: gzip` still gets the exact identity bytes (parity).
         gz = False
-        if (len(body) >= 1024
+        if (not no_body and len(body) >= 1024
                 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
                 and self._is_compressible(ctype)):
             try:
@@ -2909,11 +2912,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            if last_modified:
+                self.send_header("Last-Modified", last_modified)
             if gz:
                 self.send_header("Content-Encoding", "gzip")
                 self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache_control)
             # JAG-232: never let a browser re-sniff a declared type into HTML/JS.
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
@@ -2939,9 +2944,25 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with open(full, "rb") as f:
                 data = f.read()
+            mtime = os.path.getmtime(full)
         except (FileNotFoundError, IsADirectoryError, PermissionError):
             return self._send(404, {"error": "not found"})
-        return self._send(200, data, ctype=ASSET_CTYPES.get(ext, "application/octet-stream"))
+        # Conditional GET (2026-12-08): assets are immutable per build but the SPA is
+        # re-loaded often; `no-store` forced a full re-download every time. `Last-Modified`
+        # + a 304 lets an UNCHANGED asset cost ~0 bytes while a CHANGED one still returns
+        # 200 — nothing is ever served stale (revalidate every time, `no-cache`).
+        import email.utils as _eu
+        ctype = ASSET_CTYPES.get(ext, "application/octet-stream")
+        lm = _eu.formatdate(mtime, usegmt=True)
+        ims = self.headers.get("If-Modified-Since")
+        if ims:
+            try:
+                if int(mtime) <= int(_eu.parsedate_to_datetime(ims).timestamp()):
+                    return self._send(304, b"", ctype=ctype, cache_control="no-cache",
+                                      last_modified=lm, no_body=True)
+            except Exception:
+                pass
+        return self._send(200, data, ctype=ctype, cache_control="no-cache", last_modified=lm)
 
     def _content_length(self):
         """Content-Length as int, 0 on a malformed/missing header (JAG-229)."""
