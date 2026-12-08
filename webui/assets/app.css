@@ -4563,6 +4563,17 @@
   .tb-row.doing .tb-st { color: var(--warn); animation: thpulse 1.1s ease-in-out infinite; }
   .tb-row.blocked .tb-st { color: var(--err); }
   .tb-row.done .tb-lbl { color: var(--muted); text-decoration: line-through; }
+  /* 2026-12-08 (operator: "superseded is not declared into the task menu, only in the
+     original task todo panel"): the compact task menu had NO style for the two CLOSED
+     states it did not name, so a superseded/cancelled step showed the open glyph and
+     full-strength text — the menu contradicted the panel that owns the lifecycle. The
+     same closed treatment the other lists use (.task .st.superseded, .tctree
+     .st.superseded): the ⊘ glyph in the muted colour, the label struck through and
+     dimmed. */
+  .tb-row.superseded .tb-st, .tb-row.cancelled .tb-st { color: var(--dim); }
+  .tb-row.superseded .tb-lbl, .tb-row.cancelled .tb-lbl {
+    color: var(--muted); text-decoration: line-through; }
+  .tb-row.superseded .tb-lbl { opacity: .7; }
   .tb-lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; }
   .tb-step { flex: 0 0 auto; font-family: ui-monospace, monospace; font-size: 9.5px;
