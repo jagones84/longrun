@@ -7180,9 +7180,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _wsig = "|".join(sorted(str(w.get("summary") or "") for w in _ww))
             if sess.get("git_wip_seen") != _wsig:
                 sess["git_wip_seen"] = _wsig
-                _inject("Uncommitted work nobody will finish: %s. A worktree holds files "
-                        "no live owner will commit — salvage it (`git.salvage`) or review "
-                        "the diff before touching it; never prune a dirty tree."
+                _inject("Uncommitted work needs a decision: %s. A BRANCH tree holds "
+                        "files no live owner will commit — salvage it (`git.salvage`) or "
+                        "review the diff before touching it; a DETACHED scratch tree is "
+                        "removed (`git.worktree_remove`), never salvaged as someone's work. "
+                        "Never prune a dirty branch tree."
                         % " · ".join(str(w.get("summary") or "") for w in _ww[:4]),
                         "wip-warning")
         else:

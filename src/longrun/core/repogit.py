@@ -413,25 +413,41 @@ def wip_warnings(rows):
     panel e all'harness che manda messaggio, così come i merging errors/conflicts"*): a
     DIRTY worktree nobody will finish is a hazard exactly like a paused merge, and it
     must SPEAK instead of waiting to be discovered:
-      * `orphan-wip`  — uncommitted files and the session owner is NOT alive;
-      * `unowned-wip` — uncommitted files in a tree with NO session (detached/agent).
+      * `scratch-tree` — dirty DETACHED tree (no branch): a verification/throwaway
+        tree, NOT a branch's WIP — remove it, never "salvage" it as someone's work;
+      * `orphan-wip`   — uncommitted files and the session owner is NOT alive;
+      * `unowned-wip`  — uncommitted files in a branched tree with NO session owner.
     The operator's own MAIN checkout is never a warning (that dirt is theirs).
     """
     out = []
     for r in rows or []:
         if r.get("main") or not r.get("dirty"):
             continue
-        who = r.get("branch") or "(detached)"
         n = int(r.get("dirty") or 0)
+        branch = str(r.get("branch") or "").strip()
+        if not branch:
+            # 2026-12-08 (operator: *"verify-45eaec6b è un albero di verifica detached
+            # con un README modificato: non è WIP da salvare, è spazzatura"*): a
+            # detached tree has NO branch to merge into, so it can never be somebody's
+            # pending work — it is a scratch tree whose message must say so.
+            name = os.path.basename(str(r.get("path") or "").rstrip("/")) or "(detached)"
+            out.append({"kind": "scratch-tree", "path": r.get("path") or "",
+                        "branch": "", "dirty": n, "owner": r.get("session") or "",
+                        "summary": "%s: %d uncommitted file(s) on NO branch (detached) — a "
+                                   "scratch/verification tree, not a branch's WIP: remove it "
+                                   "(`git.worktree_remove`) if nothing here is worth keeping"
+                                   % (name, n)})
+            continue
+        who = branch
         if r.get("owner") == "session" and r.get("alive") is False:
             out.append({"kind": "orphan-wip", "path": r.get("path") or "",
-                        "branch": r.get("branch") or "", "dirty": n,
+                        "branch": branch, "dirty": n,
                         "owner": r.get("session") or "",
                         "summary": "%s: %d uncommitted file(s) and NO live owner — "
                                    "salvage or review before anyone prunes it" % (who, n)})
         elif r.get("owner") != "session" and r.get("alive") is None:
             out.append({"kind": "unowned-wip", "path": r.get("path") or "",
-                        "branch": r.get("branch") or "", "dirty": n, "owner": "",
+                        "branch": branch, "dirty": n, "owner": "",
                         "summary": "%s: %d uncommitted file(s) with NO registered owner — "
                                    "inspect before touching it" % (who, n)})
     return out

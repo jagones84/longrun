@@ -570,6 +570,7 @@ ROUTES = {
     "api_tasks":                    ("GET", "/api/tasks"),
     "api_tasks_patch":              ("PATCH", "/api/tasks"),
     "api_tasks_post":               ("POST", "/api/tasks"),
+    "api_chat_live":                ("GET", "/api/chat/live"),
     "api_teams":                    ("GET", "/api/teams"),
     "api_teams_post":               ("POST", "/api/teams"),
     "api_threads":                  ("GET", "/api/threads"),
@@ -626,22 +627,26 @@ def cmd_worktrees(_):
     2026-12-07): before touching a worktree it did not create, an agent must know WHO
     owns it and whether that owner is still alive. Shares ONE source with the agent
     tool `git.worktrees` (`repogit.worktrees_report`): owner (session/agent/main from
-    the path), alive (in-flight turn — read from the LIVE service via
-    `/api/tools/running` — else a session file touched < 15 min), dirty files,
-    ahead/behind vs the working branch and the tip's age. Read-only; the service being
-    down only drops the in-flight signal, the mtime fallback still answers.
+    the path), alive (in-flight turn — the SERVER's `/api/chat/live` answers which
+    sessions have a turn running; `/api/tools/running` names only running TOOL
+    calls, so it read "nobody works" while a turn was in flight), dirty files,
+    ahead/behind vs the working branch and the tip's age. Read-only; with the
+    service down the local durable mirror (`events.active_sessions`) answers, and
+    only if THAT fails does the session-file mtime take over.
     """
     from longrun.core import repogit
     from longrun.util.paths import REPO_ROOT
     alive = set()
     try:
-        d = req(*_route("api_tools_running"), timeout=10) or {}
-        for t in (d.get("tools") or d.get("running") or []):
-            sid = t.get("session") or t.get("session_id") or ""
-            if sid:
-                alive.add(sid)
-    except Exception:  # noqa: BLE001 — service down: fall back to session-file mtime
+        d = req(*_route("api_chat_live"), timeout=10) or {}
+        alive = {str(s) for s in (d.get("active") or []) if s}
+    except Exception:  # noqa: BLE001 — service down: ask the durable mirror locally
         alive = None
+        try:
+            from longrun.core import events as _ev
+            alive = _ev.active_sessions()
+        except Exception:  # noqa: BLE001 — last resort: session-file mtime
+            alive = None
     print(json.dumps(repogit.worktrees_report(str(REPO_ROOT), alive_sids=alive),
                      indent=2, ensure_ascii=False))
 
