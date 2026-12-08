@@ -1207,7 +1207,15 @@ def resolve_ctx_model(sess, model=None):
     """
     if model:
         return model
-    return (sess.get("model") if sess else None) or default_model()
+    # 2026-12-08: the fallback must be the model the TURN will use, not the catalogue
+    # default — the trigger (`prepare_session_for_turn`) and this meter otherwise disagreed
+    # whenever nothing pinned the session (operator: "why compacted at 121K?"): the turn ran
+    # on the routed chat model while the meter measured a different window. ONE source:
+    # `routing.turn_model`, the same call the chat worker makes.
+    try:
+        return routing.turn_model(sess, None) or default_model()
+    except Exception:  # noqa: BLE001 — the meter must never break a turn
+        return (sess.get("model") if sess else None) or default_model()
 
 
 def providers_catalog():
