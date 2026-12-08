@@ -59,13 +59,17 @@ check("A1 transcript groups skip off-screen layout (content-visibility: auto)",
 check("A2 the estimate is remembered, so the scrollbar cannot jump",
       "contain-intrinsic-size: auto" in CSS, CSS[-400:])
 
-# ---- B. the jump re-pins while short, and is bounded -----------------------
-check("B1 the jump loops while the container is still short",
-      "scrollHeight - log.scrollTop - log.clientHeight > 1" in JUMP, JUMP[:600])
-check("B2 the loop is bounded (no unbounded requestAnimationFrame)",
-      bool(re.search(r"\+{2}n\s*<\s*\d+", JUMP)), JUMP[:600])
+# ---- B. the jump re-pins while the height still grows, and is bounded ------
+# The FIRST version of this pin asserted "loop while the container is short" and the loop
+# could never run: writing `scrollTop = scrollHeight` makes the difference ZERO immediately,
+# while the content keeps growing afterwards (measured: top 3821 of a real max 4403). The
+# signal that actually moves is the HEIGHT, so the loop must watch `scrollHeight`.
+check("B1 the loop watches the HEIGHT, not 'am I short right now'",
+      "const _now = log.scrollHeight" in JUMP and "_quiet = _now === _h" in JUMP, JUMP[:700])
+check("B2 the loop is bounded (quiet frames + a hard cap, no unbounded rAF)",
+      bool(re.search(r"_quiet < 3 && \+\+n < \d+", JUMP)), JUMP[:700])
 check("B3 it writes the position every pass (the estimate grows as groups are measured)",
-      JUMP.count("log.scrollTop = log.scrollHeight") >= 1, JUMP[:600])
+      JUMP.count("log.scrollTop = log.scrollHeight") >= 1, JUMP[:700])
 
 # ---- C. completion is reported to the caller -------------------------------
 check("C1 the jump takes a completion callback", "function _jumpLogToBottom(done)" in PWA)

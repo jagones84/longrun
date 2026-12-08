@@ -281,18 +281,18 @@ function _jumpLogToBottom(done) {
   log.style.scrollBehavior = "auto";
   // 2026-12-08: `content-visibility: auto` on the transcript groups (app.css) makes an
   // OFF-SCREEN group's height an ESTIMATE (`contain-intrinsic-size`), so ONE write lands
-  // SHORT and the content then grows as the browser measures the groups above the
-  // viewport — measured on a reload: top 5553 of a real max 6285, i.e. 730 px below the
-  // newest message, and `_nearBottom()` then switched STICK OFF for the whole session.
-  // Re-pin while we are actually short (bounded to ~30 frames, no read when already at
-  // the bottom), then restore the behaviour and report completion.
-  let n = 0;
+  // SHORT and the content then GROWS as the browser measures the groups below the viewport
+  // (measured on a reload: top 3821 of a real max 4403 — 582 px above the newest message).
+  // Writing to the current max always LOOKS "at the bottom" (the difference is 0 right after
+  // the write), so the probe is the HEIGHT: keep pinning while `scrollHeight` still changes,
+  // plus 3 quiet frames, capped at 60 (~1 s). No model of the content, no per-item work.
+  let n = 0, _quiet = 0, _h = -1;
   const _pin = () => {
     log.scrollTop = log.scrollHeight;
-    if (log.scrollHeight - log.scrollTop - log.clientHeight > 1 && ++n < 30) {
-      requestAnimationFrame(_pin);
-      return;
-    }
+    const _now = log.scrollHeight;
+    _quiet = _now === _h ? _quiet + 1 : 0;
+    _h = _now;
+    if (_quiet < 3 && ++n < 60) { requestAnimationFrame(_pin); return; }
     log.style.scrollBehavior = behavior;
     updateJump();
     if (done) done();
