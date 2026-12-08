@@ -676,7 +676,14 @@ function renderTaskList(host) {
     b.type = "button";
     b.className = "tb-row " + st;
     b.dataset.id = n.id || "";
-    const glyph = st === "done" ? "✓" : st === "doing" ? "●" : st === "blocked" ? "!" : "○";
+    // 2026-12-08 (operator: "superseded is not declared into the task menu, only in
+    // the original task todo panel"): the glyph map here fell to the ELSE branch for
+    // every status it did not name, so a SUPERSEDED (or cancelled) step rendered the
+    // OPEN glyph "○" — the same mark a fresh todo carries — and the menu lied about
+    // the step's state. The original panel names every state (14-models-approvals.js:
+    // done ☑ / doing ◐ / blocked ✕ / cancelled ⊘ / superseded ⊘), so this compact
+    // list uses the SAME map; the CSS classes below do the rest.
+    const glyph = { done: "✓", doing: "●", blocked: "!", cancelled: "⊘", superseded: "⊘" }[st] || "○";
     b.innerHTML = '<span class="tb-st" aria-hidden="true">' + glyph + "</span>"
       + '<span class="tb-lbl">' + esc(String(n.label || n.title || n.id || "task")) + "</span>"
       + (n.id ? '<span class="tb-step">' + esc(String(n.id)) + "</span>" : "");
