@@ -1,0 +1,7 @@
+DISCARDED 2026-12-08 (Architect/A1): this branch carries ONE commit, a41b68ed, whose entire diff is a single new test file (95 insertions): tests/acceptance/b0be5fe0835e_the_job_thread_renders_because_every_helper_it_uses_is_imported.py.
+
+That file is ALREADY in Experimental-Refactor with byte-identical content — verified with `diff` between HEAD's copy and `git show evo/jobthread-esc:...` which printed no diff, and the pin passes 7/7 in HEAD. It arrived in main through the following commit (c73bc41e, evo/jobthread-deps-join), where A91 correctly carried it because it was still unmerged at that moment.
+
+So there is NO unique content here: nothing is lost by deleting this branch. The guard it encodes is not discarded — it is live and green in HEAD.
+
+WHY THE BRANCH EXISTED AT ALL, recorded so nobody re-derives it: I diagnosed the dead job-chip click as `esc is not defined` in _showJobThread and dispatched the fix as J132. A91 measured and DISPROVED that diagnosis (`esc` IS imported at 13-plan-goal.js:19 from 19-knowledge-docs.js), and instead of inventing a change wrote the guard that pins the real lesson: a helper used but not imported fails only at click time. The REAL bug was a separate TypeError — `(j.deps || []).join is not a function`, deps being the documented {agent: [agents]} map — fixed in c73bc41e. This branch is the correct disposition of a wrong hypothesis: keep the guard, drop the duplicate.
