@@ -1,7 +1,7 @@
 /* JAG-275: approve from the diff modal = keep the file, clear the pending entry. */
 
 // M3: cross-module imports
-import { $, curAns, sessionId } from './01-core.js';
+import { $, _linkJobs, curAns, sessionId } from './01-core.js';
 import { _alignElTop, cursorEl } from './02-chat-todos.js';
 import { scroll, who } from './03-pwa.js';
 import { _resolveCitations, endStream, ensureAnswer } from './04-toolcards.js';
@@ -292,6 +292,12 @@ function renderAnswerBubble(b) {
     ? (b.dataset.raw || "").replace(PREVIEW_MARK_G, "")
     : (b.dataset.raw || "");
   b.innerHTML = mdToHtml(body);
+  // JAG-668 (operator: *"whenever a job number appears in the text, make it a clickable
+  // link in any part of the code"*): ONE pass after the markdown, so a `J17` that the
+  // model wrote as plain prose becomes the same `.jt-job` chip the plan panel emits
+  // (one click handler, one truth). `_linkJobs` is idempotent and skips href/data-,
+  // <code>/<pre> and existing chips — a job id inside a command stays copyable data.
+  try { b.innerHTML = _linkJobs(b.innerHTML); } catch (e) {}
   decorateHtmlPreviews(b);
   // 2026-12-05 (operator: "non vedo l'immagine"): `marked` already turns a bare URL
   // into `<a href="…">`, and linkifyNodes REJECTS every text node under an `<a>` —

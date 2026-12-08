@@ -1057,6 +1057,66 @@ function showNodeDetail(n) {
    TEAM job (same GET /api/jobs/<id> the Control deck renders), not just the
    todo. Job and subjob are different entities: a subjob chip (J17.4) shows
    the parent job focused on that subjob's own row. */
+async function _showJobThread(jid) {
+  // JAG-668 (operator: *"clicking it must open that job — not the old single-shot
+  // view but the thread, so I can see what that job actually did"*): the SAME
+  // GET /api/jobs/<id> the deck renders, but shown as a THREAD — aim, coordinator,
+  // workers, every subjob with its status/todos, times, error, cost, comments and
+  // products — instead of the two-line summary `_showJobDetail` used to paint. The
+  // deck focus stays the EXISTING `_showJobInControl` (one implementation).
+  const box = $("taskDetail");
+  if (!box) return;
+  const full = _fullJ(jid);
+  const dot = full.indexOf(".");
+  const parent = dot < 0 ? full : full.slice(0, dot);
+  const wantSub = dot < 0 ? null : full;
+  box.innerHTML = `<div class="remaining">loading ${esc(parent)}…</div>`;
+  let j = null;
+  try { j = await api("GET", "/api/jobs/" + encodeURIComponent(parent)); } catch (e) { j = { error: String(e) }; }
+  if (!j || j.error || j.ok === false) {
+    box.innerHTML = `<div style="color:var(--err)">job ${esc(parent)} — ` +
+      esc((j && (j.error || j.message)) || "not found (deleted? the registry holds live jobs)") +
+      `</div>`;
+    return;
+  }
+  const row = (k, v) => (v === undefined || v === null || v === "")
+    ? "" : `<div class="threadrow"><b>${esc(k)}</b> ${esc(String(v))}</div>`;
+  const who = (x) => (x && typeof x === "object")
+    ? String(x.name || x.id || JSON.stringify(x)) : String(x == null ? "" : x);
+  const workers = Array.isArray(j.agents) ? j.agents.map(who).join(", ") : who(j.agents);
+  const subs = Object.entries(j.subjobs || {});
+  const subHtml = subs.length ? subs.map(([sid, s]) => {
+    s = s || {};
+    const todos = (s.todos || s.tasks || []);
+    const todoHtml = Array.isArray(todos) && todos.length
+      ? `<div class="threadsub">` + todos.map(t => `<div>· ${esc(String((t && (t.label || t.title)) || t || ""))}` +
+          (t && t.status ? ` <i>${esc(String(t.status))}</i>` : "") + `</div>`).join("") + `</div>` : "";
+    const mark = String(sid) === String(wantSub) ? " style=\"border-left-color:var(--acc2)\"" : "";
+    return `<div class="threadcard"${mark}><b>${esc(sid)}</b> · ${esc(String(s.status || "?"))}` +
+      (s.agent ? ` · agent ${esc(who(s.agent))}` : "") +
+      (s.assignment ? `<div class="remaining">tasked: ${esc(String(s.assignment).slice(0, 600))}</div>` : "") +
+      (s.result ? `<div>${esc(String(s.result).slice(0, 1200))}</div>` : "") +
+      (s.error ? `<div style="color:var(--err)">${esc(String(s.error).slice(0, 600))}</div>` : "") +
+      todoHtml +
+      (s.started ? `<div class="remaining">start ${esc(String(s.started))} · end ${esc(String(s.ended || "—"))}</div>` : "") +
+      `</div>`;
+  }).join("") : `<div class="remaining">no subjobs recorded</div>`;
+  const comments = (j.comments || []).map(c => `<div class="threadrow">${esc(who((c && (c.by || c.agent)) || c))} — ${esc(String((c && (c.text || c.body)) || ""))}</div>`).join("");
+  const products = (j.products || j.outputs || []).map(p => `<div class="threadrow">${esc(who(p))}</div>`).join("");
+  box.innerHTML =
+    `<div class="threadhead"><b>job ${esc(parent)}</b> · ${esc(String(j.status || ""))}</div>` +
+    row("aim", j.aim || j.goal) + row("coordinator", who(j.coordinator)) +
+    row("workers", workers) + row("created", j.created) + row("ended", j.ended) +
+    row("deps", (j.deps || []).join(", ")) + row("blocked_by", (j.blocked_by || []).join(", ")) +
+    row("labels", (j.labels || []).join(", ")) + row("priority", j.priority) +
+    row("cost", j.cost) + row("error", j.error) +
+    `<div class="threadbody">` + subHtml + comments + products + `</div>` +
+    `<div class="graphrow"><button class="ghost" id="jobGoControl">⇢ open ${esc(wantSub || parent)} in Control Jobs</button></div>`;
+  const go = $("jobGoControl");
+  if (go) go.onclick = () => _showJobInControl(wantSub || parent);
+}
+/* Kept for the todo-row bridge: `_wireJobChips` no longer uses it, but the RH plan
+   tree keeps a one-shot view reachable from a TODO row (no todo argument here). */
 async function _showJobDetail(jid, n) {
   n = n || {};
   const box = $("taskDetail");
@@ -1257,10 +1317,11 @@ async function resetPlan() {
    buttons for one store. One control: resetPlan(). */
 
 // M3: module exports
-export { loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
+export { loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _showJobThread, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_showJobDetail", { get: () => _showJobDetail });
+Object.defineProperty(R, "_showJobThread", { get: () => _showJobThread });
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.

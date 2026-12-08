@@ -4,13 +4,13 @@
    to its raw name and a dot, so a new Matrix tool never breaks the row. */
 
 // M3: cross-module imports
-import { $, curAns, curThink, sessionId, setCurThink, setCurAns} from './01-core.js';
+import { $, _attr, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs } from './01-core.js';
 import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope} from './02-chat-todos.js';
 import { scroll, updateJump, who } from './03-pwa.js';
 import { _turnDurLabel, flushThink } from './05-transcript.js';
 import { api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
-import { graph } from './13-plan-goal.js';
+import { graph, _showJobThread } from './13-plan-goal.js';
 import { refreshSendBtn } from './15-feed.js';
 import { esc } from './19-knowledge-docs.js';
 import { _toolFilePath, showDiff } from './20-git.js';
@@ -610,6 +610,41 @@ function _isChildFrame(d) {
   if (d.tool === "subagent" && args.subagent_id === sid) return false;
   return true;
 }
+/* JAG-669: the STRUCTURED JOB SHEET — values READ from the job record, layout written
+   in CODE (never by the model). Accepts whatever the server returned for a
+   dispatch/create: the record itself, or a payload that carries it under `job`.
+   Returns null when no job id can be found, so a failed card adds nothing. */
+function _jobSheet(payload) {
+  let j = payload;
+  if (typeof j === "string") { try { j = JSON.parse(j); } catch (e) { return null; } }
+  if (!j || typeof j !== "object") return null;
+  const rec = (j.job && typeof j.job === "object") ? j.job : j;
+  const jid = String(rec.id || rec.job || rec.job_id || j.job_id || j.job || "");
+  if (!/^J\d+/i.test(jid)) return null;
+  const full = _fullJ(jid);
+  const val = (x) => Array.isArray(x) ? x.join(", ") : (x == null ? "" : String(x));
+  const line = (k, v) => {
+    const s = val(v);
+    return s ? `<div class="jsrow"><b>${esc(k)}</b> ${esc(s)}</div>` : "";
+  };
+  const el = document.createElement("div");
+  el.className = "jobsheet";
+  el.innerHTML =
+    `<div class="jshead">job ` +
+    `<span class="jt jt-job" data-job="${_attr(full)}" ` +
+    `style="color:var(--acc2);font-size:10px;cursor:pointer;text-decoration:underline dotted" ` +
+    `title="${_attr("job " + full + " — click to open the job thread")}">${esc(full)}</span>` +
+    ` · ${esc(val(rec.status) || "created")}</div>` +
+    line("aim", rec.aim || rec.goal) + line("coordinator", rec.coordinator) +
+    line("workers", rec.agents || rec.workers) + line("created", rec.created) +
+    line("ended", rec.ended) + line("deps", rec.deps) +
+    line("blocked_by", rec.blocked_by) + line("labels", rec.labels) +
+    line("priority", rec.priority);
+  el.querySelectorAll(".jt-job").forEach(c => {
+    c.onclick = (e) => { e.stopPropagation(); _showJobThread(c.dataset.job); };
+  });
+  return el;
+}
 function toolCard(tool, args, opts) {
   opts = opts || {};
   const name = tool || "tool";
@@ -711,6 +746,17 @@ function updateToolCard(data, root) {
     }
   }
   // 2026-11-01: no text write — `ok`/`err` above already paints the .tc-ic pip.
+  // JAG-669 (operator: *"when a job is created the UI must show a card with every
+  // structured field"*): a `dispatch`/`job.create` result carries the job record the
+  // server just wrote — id, aim, coordinator, workers, status, deps, blocked_by,
+  // labels, priority. CODE lays it out (never the model's prose), every value is
+  // READ from the record, and the id is the SAME `.jt-job` chip as everywhere else,
+  // so the operator can jump back to that job at any time.
+  if ((tool === "dispatch" || tool === "job.create" || tool === "job.dispatch") &&
+      data.ok !== false && !child && !card.querySelector(".jobsheet")) {
+    const _sheet = _jobSheet(data.data || data.output || data.result);
+    if (_sheet) card.querySelector(".toolcard-body").appendChild(_sheet);
+  }
   // JAG-465: a `dispatch` card remembers the TEAMMATE's session — one click opens
   // their chat at the delegated message (the other half of the cross-chat link).
   {
