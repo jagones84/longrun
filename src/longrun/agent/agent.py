@@ -215,6 +215,12 @@ def context_summary(session_id=None, graph_key=None):
         todos = taskgraph.render_todos(g, compact=True)
         if todos:
             lines.append(todos)
+    # 2026-12-08: the ORIGINAL goal text rides the LAST USER TURN, not the
+    # transcript: compaction never rewrites this block (it is rebuilt from the
+    # goal record on every turn), so the objective cannot be summarized away.
+    goal_pin = _goal_pin_text(session_id or graph_key)
+    if goal_pin:
+        lines.append(goal_pin)
     goal_block = _goal_block(session_id or graph_key)
     if goal_block:
         lines.append(goal_block)
@@ -536,6 +542,48 @@ def _prose_recovery_note(answer, tries=1):
             '`self.tools {}`.' % (int(tries), snip[:240] or "(empty)"))
 
 
+#: How much of the operator's ORIGINAL goal text the pinned block carries.
+#: 2026-12-08 (operator: "why doesn't it resend the goal message to the context, it
+#: may have vanished from context after compactions... compactions shall save the
+#: goal also, not compact it, the original goal message, and resend the goal as the
+#: final step when saying to continue"). 1500 chars cut a real `/goal` prompt in the
+#: middle of its requirements, so the model kept working from a fragment while the
+#: summary block held only prose about it. The record already stores up to 8000
+#: (`goal.MAX_OBJECTIVE`); the block carries it whole.
+GOAL_PIN_CHARS = 8000
+
+
+def _goal_pin_text(session_id):
+    """The operator's ORIGINAL goal, verbatim, for re-sending on EVERY turn.
+
+    Compaction folds older turns into one leading summary block; the goal message
+    is a `user` turn and is therefore summarized away with everything else, so a
+    long goal survives only as whatever the summarizer chose to keep. The objective
+    is the ONE piece of the transcript that must never be compressed — everything
+    the harness measures the turn against (plan, evidence, acceptance command,
+    judge) is derived from it.
+
+    It rides `state_block` instead, which `user_turn_context` appends to the CURRENT
+    user message — the part of the prompt compaction never touches — so it is
+    rebuilt byte-identically every turn and cannot be summarized or dropped. One
+    copy, one owner, no second store: the text is the goal record's own
+    `objective` field.
+    """
+    try:
+        from longrun.plan import goal as goal_mod
+        rec = goal_mod.load(session_id) or {}
+    except Exception:  # noqa: BLE001 — context must never break a turn
+        return ""
+    if not rec:
+        return ""
+    text = str(rec.get("objective") or "").strip()
+    if not text:
+        return ""
+    return ("ORIGINAL GOAL (the operator's own words, unchanged and NOT a summary — "
+            "restated on every turn because compaction may have folded the message "
+            "that carried it):\n%s" % text[:GOAL_PIN_CHARS])
+
+
 def _goal_block(session_id):
     """The session GOAL plus the harness's last INDEPENDENT verdict (JAG-3).
 
@@ -559,7 +607,11 @@ def _goal_block(session_id):
     if not rec:
         return ""
     out = ["GOAL (the objective the operator set for this session):",
-           "- objective: %s" % str(rec.get("objective") or "")[:1500],
+           # 2026-12-08: full pin length, and labelled PINNED — the operator's
+           # complaint was that a long goal reached the model as a 1500-char stub.
+           # The `objective:` prefix stays literal: `ed0fc41bb5d0` H8a pins it.
+           "- objective: %s  [PINNED — re-sent every turn, never compacted]"
+           % str(rec.get("objective") or "")[:GOAL_PIN_CHARS],
            "- status: %s" % (st.get("effective_status") or rec.get("status") or "")]
     v = st.get("verification")
     if v:
@@ -1127,14 +1179,21 @@ def _known_tool_name(name):
 
     The bare-name dialect below reads the tool name from markup that sits next to
     the model's prose, so it is accepted ONLY when the catalogue knows it: a stray
-    word must never be executed as a tool. The check is the static schema table on
-    purpose — resolving a name through `tool_spec` would build the external (MCP)
-    catalogue and spawn servers from the parse path. Limit: a name that exists only
-    as an MCP / promoted tool keeps the old bounce.
+    word must never be executed as a tool. Resolving through `tool_spec`/`catalog`
+    is out on purpose — they build the external (MCP) catalogue and spawn servers
+    from the parse path.
+
+    2026-12-08: the check used to be `name in _reg.TOOL_SCHEMAS`, and that dict is
+    built from `_CANONICAL_SCHEMAS` + `LEGACY_SCHEMAS` ONLY, so all 28 PROMOTED
+    tools (grep.search, graph.*, sysprobe.*, skilltemp.*, ruleaudit.*, cost.status,
+    chatroom.broadcast, diskrot.*) were refused in this dialect while the registry,
+    the card and the validator knew them: a model that echoed its own call as
+    `<tool_call>grep.search…` was told the tool did not exist and had to rediscover
+    it. `registry.known_tool_name` asks the three IN-PROCESS providers (no MCP).
     """
     try:
         from longrun.tools import registry as _reg
-        return str(name or "").strip() in _reg.TOOL_SCHEMAS
+        return _reg.known_tool_name(name)
     except Exception:  # noqa: BLE001 — a name check must never break the answer path
         return False
 
@@ -1171,7 +1230,7 @@ def _decode_wire_tool(name):
         cand = ns + "." + action
         try:
             from longrun.tools import registry as _reg
-            if cand in _reg.TOOL_SCHEMAS:
+            if _reg.known_tool_name(cand):
                 return cand
         except Exception:  # noqa: BLE001
             pass
@@ -1406,6 +1465,11 @@ def _tool_near_misses(name, limit=6):
                  if t.get("name") and t.get("enabled", True)]
     except Exception:  # noqa: BLE001 — a rejection must never fail on the registry
         return []
+    # 2026-12-08 (operator screenshot): a HARNESS action is not in the registry
+    # catalogue, so a bounce for a todo name suggested `git.tag_create, job.create,
+    # team.create` — none of them a todo action. Offer the real destinations.
+    names += [n for n in ("todo.write", "todo.update", "todo.replan")
+              if n not in names]
     low = want.lower()
     hits = [n for n in names
             if n == want or n.lower() == low
@@ -1414,7 +1478,15 @@ def _tool_near_misses(name, limit=6):
     if not hits:
         import difflib
         hits = difflib.get_close_matches(want, names, n=limit, cutoff=0.6)
-    return sorted(hits)[:limit]
+    hits = sorted(hits)
+    # 2026-12-08: when the name is a TODO action, the three real harness actions
+    # are the answer — lead with them, never with a same-verb tool in another
+    # namespace (`git.tag_create` is not what `todo__create` meant).
+    if low.split(".")[0] in ("todo", "todos") \
+            or re.split(r"[._]+", low)[0] in ("todo", "todos"):
+        hits = ([n for n in hits if n.startswith("todo.")]
+                + [n for n in hits if not n.startswith("todo.")])
+    return hits[:limit]
 
 
 def _args_of_which_tool(act):
@@ -1916,6 +1988,23 @@ def _close_todos_text(open_n, next_line):
             % (open_n, next_line))
 
 
+def _goal_resend_tail(session_id):
+    """The goal, verbatim, as the FINAL lines of a continue instruction.
+
+    2026-12-08 (operator: *"resent goal the final step when saying to continue"*).
+    A continuation used to say only "N task(s) are still OPEN" — an instruction
+    about the LIST, with the objective itself wherever the transcript happened to
+    leave it. After a compaction that is the summary's paraphrase, and after a
+    long turn it is dozens of messages back: the model is told to keep working
+    without being told what for. The last thing it reads before answering is the
+    goal, so the tail is where the goal belongs.
+
+    Empty ("") when the session has no goal, so an ordinary turn pays nothing.
+    """
+    pin = _goal_pin_text(session_id)
+    return ("\n\n" + pin) if pin else ""
+
+
 def _goal_recovery_nudge(sess: dict, stale: bool = False) -> str:
     """Keep an explicit goal active until its current plan has evidence."""
     graph = taskgraph.load(sess["id"]) or {}
@@ -1945,7 +2034,9 @@ def _goal_recovery_nudge(sess: dict, stale: bool = False) -> str:
             "\nThe last round made no progress. Change strategy; do not repeat the "
             "same response or tool call."
         )
-    return text
+    # 2026-12-08: the goal is the LAST thing this continuation says, so the model
+    # cannot keep working toward a list whose purpose it no longer holds.
+    return text + _goal_resend_tail(sess.get("id"))
 
 
 # JAG-88: per-session counter for offloaded observation files (001_, 002_, ...).
@@ -3593,10 +3684,21 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                        % created.get("error")})
         else:
             def _sj_hook(kind, spec):
+                # JAG-660: a BATCHED subagent is a Session-Job subjob, and its card used
+                # to carry only {sj,label,deps} — the operator could not read the AIM he
+                # handed the child, nor the role/model, while the single (non-batch)
+                # path has always carried it. The brief is the input of a delegation:
+                # name it in the call AND in the persisted card, exactly like
+                # `_apply_chat_subagent` does.
+                _brief = {"aim": str(spec.get("aim") or ""),
+                          "role": spec.get("role") or None,
+                          "model": spec.get("model") or None,
+                          "max_steps": spec.get("max_steps")}
                 if kind == "start":
                     on_event("tool.call", session=sess["id"], tool="subagent",
-                             args={"sj": spec.get("id"), "label": spec.get("label"),
-                                   "deps": spec.get("deps") or []}, inline=True)
+                             args=dict(_brief, sj=spec.get("id"),
+                                       label=spec.get("label"),
+                                       deps=spec.get("deps") or []), inline=True)
                     return
                 _ok = spec.get("status") == "done"
                 _out = str(spec.get("result") or spec.get("error") or "")[:4000]
@@ -3605,23 +3707,27 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                       spec.get("subagent_id"), _out)
                 on_event("tool.result", session=sess["id"], tool="subagent", ok=_ok,
                          exit_code=0 if _ok else 1, backend="subagent",
-                         args={"sj": spec.get("id"),
-                               "subagent_id": spec.get("subagent_id")},
+                         args=dict(_brief, sj=spec.get("id"),
+                                   subagent_id=spec.get("subagent_id")),
                          output=_out,
                          summary="subagent %s (%s): %s"
                                  % (spec.get("id"), spec.get("label") or "",
                                     "done" if _ok else "error"))
                 try:
                     persist_tool_card(sess, "subagent", _ok,
-                                      args={"sj": spec.get("id"),
-                                            "label": spec.get("label"),
-                                            "subagent_id": spec.get("subagent_id")},
+                                      args=dict(_brief, sj=spec.get("id"),
+                                                label=spec.get("label"),
+                                                subagent_id=spec.get("subagent_id")),
                                       result=_out, exit_code=0 if _ok else 1,
                                       backend="subagent", node=node, after=after)
                 except Exception:  # noqa: BLE001
                     pass
+            # JAG-662: pass THIS turn's emitter down, so a batched child's frames
+            # carry the session (httpapi.py:710 stamps it) and reach the live
+            # transcript instead of being dropped — the same wiring the single
+            # `subagent` path has always had (session=sess["id"], agent.py:2605).
             ran = _sj.run(sess["id"], created["job"], hook=_sj_hook,
-                          timeout=SUBAGENT_WAIT)
+                          timeout=SUBAGENT_WAIT, on_event=on_event)
             _got_ids = set()
             for s in ran.get("subjobs") or []:
                 _got_ids.add(str(s.get("id") or ""))
@@ -4494,6 +4600,51 @@ _TODO_ACTION_ALIASES = {
     "todo__update": "todo.update",
     "todo__replan": "todo.replan",
 }
+
+# 2026-12-08 (operator screenshot, session `architect`): the table above holds the
+# wire/dotted spellings of the three canonical actions, but a model that wants to
+# CREATE the task list writes the verb of the OPERATION, not ours —
+# `{"action":"tool","tool":"todo__create","args":{"aim":…}}` (measured in 19 session
+# logs: `todo__create`, `todo_create`, `todo.create`). Every such call bounced as
+# "That was not a valid action", with "Did you mean: git.tag_create, job.create,
+# team.create ?" — none of them a todo action — and cost a whole model round-trip.
+# The NAMESPACE is the reliable signal, never one fixed verb: a `todo` action is ONE
+# of the three canonical actions, so resolve the verb FAMILY (this table) instead of
+# enumerating spellings. Same mechanism as `_TODO_ACTION_ALIASES`, no second path.
+_TODO_ACTION_VERBS = {
+    "write": "todo.write", "create": "todo.write", "add": "todo.write",
+    "set": "todo.write", "new": "todo.write", "make": "todo.write",
+    "update": "todo.update", "edit": "todo.update", "status": "todo.update",
+    "advance": "todo.update", "mark": "todo.update",
+    "close": "todo.update", "done": "todo.update", "complete": "todo.update",
+    "replan": "todo.replan", "revise": "todo.replan", "redo": "todo.replan",
+}
+
+
+def _harness_action_alias(name):
+    """The canonical harness action ANY spelling of it names, else "".
+
+    `todo__create` (wire), `todo.create` (dotted), `todo_create` and `create_todos`
+    (flat) are ONE request: write the task list. Resolve by NAMESPACE + VERB FAMILY
+    (`_TODO_ACTION_VERBS`), so a new synonym does not need a new string in the alias
+    table. A name outside the todo namespace, or inside it with a verb that is not
+    one of the three actions (`todo.list`, `todo.delete`), returns "" and keeps the
+    normal rejection — a hallucinated name is never invented into an action.
+    """
+    n = str(name or "").strip().lower()
+    if not n:
+        return ""
+    if n in _TODO_ACTION_ALIASES:
+        return _TODO_ACTION_ALIASES[n]
+    words = [w for w in re.split(r"[._]+", n) if w]
+    if not words or not (words[0] in ("todo", "todos")
+                         or words[-1] in ("todo", "todos")):
+        return ""
+    for w in words:
+        if w in _TODO_ACTION_VERBS:
+            return _TODO_ACTION_VERBS[w]
+    return ""
+
 
 HARNESS_ACTION_NAMES = ("todo.write", "todo.update", "todo.replan", "subagent",
                          "dispatch", "goal", "batch",
@@ -5602,6 +5753,10 @@ def normalize_action(act):
     # message it had just read (measured 2026-11-01). Coerce instead of rejecting.
     if a is None:
         _t = act.get("tool") or act.get("tool_name")
+        if isinstance(_t, str):
+            # 2026-12-08: `{"tool":"todo__create","args":{…}}` with no "action" is the
+            # same request in another spelling — resolve the harness alias family.
+            _t = _harness_action_alias(_t) or _t
         if isinstance(_t, str) and _t in HARNESS_ACTION_NAMES:
             act = dict(act, action="tool", tool=_t)
             a = "tool"
@@ -5626,6 +5781,12 @@ def normalize_action(act):
         # and catalogue checks below, so one spelling rule covers both dialects.
         if isinstance(name, str):
             name = _decode_wire_tool(name)
+            # 2026-12-08: a HARNESS action is not in the registry, so the wire decode
+            # above cannot reach it. Resolve its alias family here, in the SAME
+            # place, so `todo__create` / `todo.create` / `todo_create` reach
+            # `todo.write` instead of bouncing as "not a valid action".
+            if name not in HARNESS_ACTION_NAMES:
+                name = _harness_action_alias(name) or name
         # 2026-12-01 (session architect): the model wrapped its OWN valid call one
         # envelope too deep — `{"action":"tool","tool":"tool","args":{"action":
         # "shell.exec","args":{…}}}` — where the outer `tool` is the literal "tool"
@@ -5673,6 +5834,20 @@ def normalize_action(act):
             if k in act and k not in inner:
                 inner[k] = act[k]
         return inner
+    # 2026-12-08: the SAME envelope with a non-canonical spelling of the action
+    # (`{"action":"todo.create","args":{"todos":[…]},"thought":…}`) — unwrap it, then
+    # re-normalise so the inner action is canonical too.
+    _a_alias = _harness_action_alias(a) if isinstance(a, str) else ""
+    if _a_alias and a not in HARNESS_ACTION_NAMES \
+            and isinstance(act.get("args"), dict):
+        inner = dict(act["args"])
+        inner["action"] = _a_alias
+        for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
+                  "agent", "to",
+                  "model", "max_steps", "calls", "tool_calls"):
+            if k in act and k not in inner:
+                inner[k] = act[k]
+        return normalize_action(inner)
     if not a:
         if "todos" in act:
             return dict(act, action="todo.write")
@@ -5713,8 +5888,10 @@ def normalize_action(act):
             return dict(act, action="todo.update")
     # JAG-515: an explicit pre-namespace spelling (`write_todos`, ...) is honoured
     # but canonicalised, so the harness and the chat card always speak `todo.*`.
-    if a in _TODO_ACTION_ALIASES:
-        return dict(act, action=_TODO_ACTION_ALIASES[a])
+    # 2026-12-08: the resolver covers every spelling of the VERB FAMILY
+    # (`todo__create`, `todo_create`, `create_todos`, ...), not only the table.
+    if _a_alias:
+        return dict(act, action=_a_alias)
     return act
 
 
@@ -5849,10 +6026,13 @@ def _dsml_one_invoke(attrs, body):
         lead = re.sub(r"</?\s*(?:" + _DSML_MARK + r")?\s*[A-Za-z_][\w-]*\s*>",
                       "", lead).strip()
         inner = str(args.get("action") or "").strip()
-        if inner in HARNESS_ACTION_NAMES or inner in _TODO_ACTION_ALIASES:
+        # 2026-12-08: the SAME alias family, one dialect over — an invented wrapper
+        # naming `todo.create` must reach `todo.write`, not bounce.
+        _inner_alias = _harness_action_alias(inner)
+        if _inner_alias or inner in HARNESS_ACTION_NAMES:
             # `<invoke name="permission"><parameter name="action">todo.update<…`
             rest = {k: v for k, v in args.items() if k != "action"}
-            return dict(rest, action=_TODO_ACTION_ALIASES.get(inner, inner))
+            return dict(rest, action=_inner_alias or inner)
         if _hint_tool.strip():
             name = _hint_tool.strip()
             args.pop("tool", None)
@@ -6762,10 +6942,26 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the trim; the chars/4 sum stays only as the cold-session
                 # fallback. Sizing a budget with a proxy while the true number
                 # already sits in `_REAL_PROMPT_TOKENS` was a second truth.
+                #
+                # 2026-12-08 (the threshold never fired mid-turn): PREFERRING the
+                # router's number is only sound at TURN START, where it describes
+                # the prompt this turn inherits. `_record_usage` overwrites it AFTER
+                # a model call returns, so between two calls of the SAME turn the
+                # stored number describes the PREVIOUS request and cannot see the
+                # tool observations appended since — a 30k-token `fs.read` or a
+                # `shell.exec` dump was invisible to the guard. Before the first
+                # call of a turn it is not stale but EMPTY, so a resumed session
+                # reported 0 and the trigger could not be reached at all.
+                # The estimate is computed over the very list about to be sent and
+                # does include every appended entry, so the comparison takes the
+                # MAX: the router's number still wins when it is larger (JAG-86,
+                # its own tokenizer), and a stale or absent one can no longer make
+                # the prompt look smaller than what will be spent.
+                _est = sum(_ce.count_tokens(m.get("content")) for m in msgs)
                 _real = real_prompt_tokens(sess["id"])
-                if isinstance(_real, (int, float)) and _real > 0:
+                if isinstance(_real, (int, float)) and _real > _est:
                     return int(_real)
-                return sum(_ce.count_tokens(m.get("content")) for m in msgs)
+                return _est
 
             _limit = int(_budget * (float(_rllm.AUTOCOMPACT_PCT) / 100.0))
             if _used() <= _limit:
@@ -6834,6 +7030,35 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             return _dropped
         except Exception:  # noqa: BLE001 — trimming must never break a turn
             return 0
+
+    def _guard_window():
+        """Keep the prompt under the auto-compact trigger before ONE model call.
+
+        2026-12-08 (operator: "autocompaction is failing, is not working when the
+        threshold in session occurs"): the threshold guard was reachable from ONE
+        place — the keepgoing round boundary, inside `if work_steps >= max_steps`,
+        i.e. gated on TOOL-BUDGET EXHAUSTION. `max_steps` is 32 (config/tools.yaml
+        `chat_tool_steps`), so a turn could append a dozen large tool observations
+        and call the model at 91% of the window eleven times before the guard was
+        ever consulted: the trigger was a property of the budget counter, never of
+        the context. That is the same defect `_midturn_compact` fixed one layer
+        down, still present one layer up.
+
+        The guard belongs to the model CALL, which is the only place the window is
+        actually spent — so it runs before every one of them. `_trim_midturn` is
+        cheap when it is not needed (one token count, then `return 0`), and the
+        real compaction only starts once the prompt is over the trigger, so this
+        adds no model work to a healthy turn. Returns the number of dropped
+        entries; the operator-facing notice is injected here so both call sites
+        cannot drift apart.
+        """
+        _tr = _trim_midturn()
+        if _tr:
+            _inject("The harness trimmed %d older step(s) from this turn's context "
+                    "to stay inside the model window. Continue from your current "
+                    "step; the persistent task list is unaffected." % _tr,
+                    "observation")
+        return _tr
 
     # JAG-166/JAG-465: publish the assembled system prompt ONCE per session and
     # again only when it CHANGES — re-publishing the whole prompt on every user
@@ -7007,12 +7232,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # JAG-465: auto-compaction runs only at TURN START, so a long agentic turn
             # could climb past the trigger with nothing to stop it. Trim this turn's
             # oldest context between rounds and SAY SO, so the operator sees why.
-            _tr = _trim_midturn()
-            if _tr:
-                _inject("The harness trimmed %d older step(s) from this turn's context "
-                        "to stay inside the model window. Continue from your current "
-                        "step; the persistent task list is unaffected." % _tr,
-                        "observation")
+            _guard_window()
             on_event("plan.continuing", session=sess["id"], round=_kg_rounds,
                      open=len(_open), total=len(_nodes), difficulty=_diff_level)
             if _dec.get("reason") == "pivot_sync":
@@ -7034,8 +7254,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                          "'Harness state' at the end of your message). Work ONE step at a time: "
                          "mark the current step 'doing', do the work with a tool call, then mark "
                          "it 'done' with the concrete evidence via todo.update. Never redo a step "
-                         "already marked [x]. %s"
-                         % (len(_open), _next_open_line(sess)))
+                         "already marked [x]. %s%s"
+                         % (len(_open), _next_open_line(sess),
+                            # 2026-12-08: the objective closes the instruction, so a
+                            # continue never outlives the goal it serves.
+                            _goal_resend_tail(sess["id"])))
                 # 2026-12-05: independent steps are the ONE case where "one at a
                 # time" is the wrong shape — push the batch-of-subagents form once.
                 _indep = _independent_open_nodes(_open)
@@ -7095,6 +7318,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         small=_cascade.get("small"), large=model,
                         reason=_dec.get("reason"), signal=_dec.get("signal"),
                         value=_dec.get("value"), threshold=_dec.get("threshold"))
+        # 2026-12-08: the trigger is checked HERE, immediately before the prompt is
+        # spent, so it no longer depends on `work_steps >= max_steps` (the budget
+        # counter) or on when the next HTTP request happens to land. See
+        # `_guard_window`.
+        _guard_window()
         _phase(on_event, sess["id"], "model", model=model)
         _requested_model = model
         _advance_from = model if _reasoning_failover else None

@@ -584,6 +584,11 @@ TOOL_SCHEMAS = {
         },
         "required": ["nodes"],
         "approval": "auto",
+        # 2026-12-07 (operator): a graph is a COORDINATOR surface, not a tool for
+        # everyone. `delegation` is the origin whose gate IS the org chart: any agent
+        # with the dual-permission gate (check_dual_permission,
+        # architect.py:1754) — the same gate job.* already uses. Without this marker
+        # the tool lands in "Built-in" and every session is offered it.
         "_origin": "exclusive",
     },
     "graph.start": {

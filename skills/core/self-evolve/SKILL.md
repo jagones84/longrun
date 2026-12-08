@@ -51,8 +51,9 @@ enable it). The mechanics are the ONE tool `evolve` — never hand-run `git work
 When an experiment is BEHIND after another merge, bringing it up to date conflicts. Do NOT pick a
 side blindly. DEFAULT: merge the TARGET INTO the branch (`git -C <worktree> merge <target>`) and
 harmonise there, then land with an audited `merge --no-ff`. The `evolve` rebase helper below is the
-EXCEPTION (a PRIVATE branch, when rebase is clearly simpler) — and after a rebase you MUST tag the
-landing commit `merged/<branch>` so the branch does not vanish from the graph:
+EXCEPTION (a PRIVATE branch, when rebase is clearly simpler) — a rebase linearises and HIDES the
+branch, so `evolve{action:"rebase"}` TAGS `merged/<name>` automatically (a manual `git rebase` must
+tag it by hand) so the branch does not vanish from the graph:
 
 1. `evolve{action:"rebase", name:"<name>", resolve:true}` — the conflict is LEFT OPEN in
    the worktree and the conflicting files are named (a plain `merge`/`rebase` aborts).
@@ -100,8 +101,13 @@ intent survived — compare contracts and generated artifacts, and run the consu
 - **Merge one at a time with an AUDITED `--no-ff`; rebase only as the exception.** `evolve{action:"merge"}`
   already lands `merge --no-ff`, so the merge node shows WHAT entered and from WHERE (who/how many
   agents) and the branch stays visible in the graph. Rebase a PRIVATE branch only when it is clearly
-  simpler, and then TAG `merged/<branch>` so the branch does not vanish. After a merge the running code
-  is OLD until a SELF `harness{action:"restart"}`.
+  simpler; `evolve{action:"rebase"}` then tags `merged/<name>` AUTOMATICALLY so the branch does not
+  vanish (a manual `git rebase` must tag it by hand). After a merge the running code is OLD until a
+  SELF `harness{action:"restart"}`.
+- **A shared decision is a NOTE, or it is lost.** When you decide something another agent would
+  otherwise re-derive (why a branch stays unmerged, why an odd commit exists, a merged-but-kept
+  prototype), WRITE it with `git.note_add` under `refs/notes/longrun`; READ notes (`git.notes`)
+  before touching a branch. A silent decision is a defect.
 
 ## Boundaries (never cross)
 

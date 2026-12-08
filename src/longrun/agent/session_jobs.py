@@ -219,13 +219,20 @@ def _input_block(doc, spec):
 
 
 def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
-        cap=None, timeout=None):
+        cap=None, timeout=None, on_event=None):
     """Run (or resume) one SJ: parallel, dependency-ordered.
 
     ``hook(kind, spec)`` is called with ``kind`` in ``{"start", "done"}`` so the
     caller (the chat loop) can emit its cards without this module knowing about
     the chat. ``spawn_fn``/``collect_fn`` default to the real subagent layer and
     are injectable so the scheduler is testable without a model.
+
+    JAG-662: ``on_event`` is the PARENT's emitter. Without it a batched child
+    emitted `tool.call`/`agent.thought` with only `run=<child>` and no session, and
+    the live transcript DROPS every such frame (it paints frames carrying a
+    session) — so a batched subagent stayed a flat row in the chat while a single
+    subagent showed its nested activity. Passed through to `spawn`, which tags
+    each child frame with the child id + parent and sends it on this emitter.
 
     A subjob starts only when every dependency reached ``done``; a dependency
     that ended in ``error``/``blocked`` fails it as ``blocked`` with the reason
@@ -311,11 +318,17 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                 if hook:
                     hook("start", dict(spec, aim_prompt=aim))
                 try:
+                    # JAG-662: hand the child the PARENT's emitter. `spawn` tags each
+                    # child frame with its id + parent run, and the chat's own `_emit`
+                    # (httpapi.py:710) stamps `session`/`turn_id` on it — so the frame
+                    # reaches the live transcript instead of being dropped for carrying
+                    # no session (a batched child stayed a flat row with no activity).
                     spawned = spawn_fn(aim, parent_run_id=sid,
                                        max_steps=spec.get("max_steps") or _steps(None),
                                        model=spec.get("model"),
                                        depth=_depth(sid) + 1,
-                                       role=spec.get("role")) or {}
+                                       role=spec.get("role"),
+                                       on_event=on_event) or {}
                 except Exception as e:  # noqa: BLE001 — one item must not sink the SJ
                     spawned = {"subagent_id": None, "error": "spawn raised: %s" % str(e)[:200]}
                 sub_agent = spawned.get("subagent_id")

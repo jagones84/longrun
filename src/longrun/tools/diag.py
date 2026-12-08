@@ -375,6 +375,58 @@ TOOL_QUERY_LIMIT = 12
 #: it. The index is the agent's discovery surface; a core tool must not disappear
 #: because a sibling namespace grew. Raised to keep the core head complete.
 TOOL_INDEX_LIMIT = 80
+
+#: How many hard-deny patterns a DISCOVERY entry lists. They are long regexes and the
+#: index is a contract preview, not a policy dump: a handful names the boundary class,
+#: and the single-tool reply (`self.tools {tool:'<name>'}`) carries the full list.
+TOOL_DENY_INDEX_MAX = 3
+
+
+def _deny_for(tool):
+    """The hard-deny patterns the classifier ENFORCES for `tool` (one source of truth).
+
+    Delegates to `registry._deny_patterns` — the same call `classify` and `deny_hit`
+    make — so discovery can never advertise a policy the gate does not apply, nor miss
+    one it does. Never raises: a discovery surface must survive a policy hiccup.
+    """
+    try:
+        from longrun.tools import registry as _reg
+        spec = _reg.tool_spec(str(tool)) or {}
+        return [str(p) for p in (_reg._deny_patterns(str(tool), spec) or []) if p]
+    except Exception:  # noqa: BLE001 — discovery must never break on a policy lookup
+        return []
+
+
+def _immutable_marker():
+    """The IMMUTABLE-ZONE marker, taken from the guard that produces the refusal.
+
+    `matrix_guard.NUCLEOUS_PROTECTED_REL` is the tuple the refusal reads (26 of the
+    measured 423 failures were `NUCLEOUS_PROTECTED`: a write to src/**, webui/**,
+    config/** or tests/** outside a worktree). Copying the paths here would make a
+    second truth that drifts, so discovery exposes only the LEVELS, computed from
+    that tuple in this tree.
+    """
+    try:
+        from longrun.tools import matrix_guard as _mg
+        rels = list(getattr(_mg, "NUCLEOUS_PROTECTED_REL", ()) or ())
+        if not rels:
+            return None
+        levels = sorted({str(r).split(os.sep)[0].split("/")[0] for r in rels if str(r)})
+        return {"level": "read-only in place",
+                "paths": levels,
+                "workaround": "edit inside an evolve worktree"}
+    except Exception:  # noqa: BLE001 — a marker must never break discovery
+        return None
+
+
+def _tool_hint(name, deny):
+    """The single-tool hint: the JSON envelope, plus the deny warning when one exists."""
+    base = ('`args` is ALWAYS a JSON OBJECT: {"action":"tool","tool":"%s",'
+            '"args":{...}}' % name)
+    if not deny:
+        return base
+    return (base + " — a call matching a `deny` pattern is REFUSED before it runs, "
+            "so craft the arguments to stay outside it")
 TOOL_DESC_CHARS = 160
 
 #: English function words a task phrase carries but a tool catalogue does not
@@ -478,6 +530,16 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
         required = list((t.get("inputSchema") or {}).get("required") or [])
         if required:
             entry["required"] = required
+        # 2026-12-08: the GUARDS, from sources that already exist — never a second copy.
+        # Measured cost of their absence (182 session files, 5981 tool cards, 423
+        # failures): 127 failures (30%) were POLICY BLOCKS the contract never declared
+        # — 74 `matches hard-deny pattern '<regex>'` (71 on shell.exec), 27
+        # permission_denied, 26 NUCLEOUS_PROTECTED — so an agent learned the boundary
+        # only by spending a call that was certain to fail. `deny` is the list the
+        # classifier itself enforces; it is capped because the patterns are long.
+        _deny = _deny_for(t.get("name"))
+        if _deny:
+            entry["deny"] = _deny[:TOOL_DENY_INDEX_MAX]
         index[t["name"]] = entry
     capped = False
     sem_used = False
@@ -524,8 +586,9 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
                 props, list(schema.get("required") or []),
                 list(schema.get("anyOf") or [])),
             "roots": spec.get("roots"),
-        }, "hint": ("`args` is ALWAYS a JSON OBJECT: {\"action\":\"tool\","
-                    "\"tool\":\"%s\",\"args\":{...}}" % want)}
+            "deny": _deny_for(want),
+            "immutable": _immutable_marker(),
+        }, "hint": _tool_hint(want, _deny_for(want))}
     if query:
         # cf2025b11c29: this used to require the WHOLE query string as a literal
         # substring of a name or a description, so `query:"job dispatch"` answered
@@ -640,19 +703,20 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
             enabled = [n for n in enabled if n in index]
             capped = True
     if not query and len(index) > TOOL_INDEX_LIMIT:
-        # 2026-12-08 (A76): ALPHABETICAL meant a CORE tool fell out of discovery
-        # every time a namespace grew — the comment on TOOL_INDEX_LIMIT records
-        # `grep.search` dropping out at position 67 and a cap raised 60 -> 80 to
-        # buy it back, which the catalogue then outgrew again (246 names, cap 80:
-        # `grep.search` was absent from the index, so `self {action:'tools'}` could
-        # not name it and a model could not learn it exists). A core tool must be
-        # found by DESIGN, not by the alphabet: the head is the registry's own
-        # `_NATIVE_PRIORITY` order (the same list the native cards use), then the
-        # rest alphabetically. Growing the cap only postpones the same defect.
-        _pri = list(getattr(registry, "_NATIVE_PRIORITY", ()))
-        _head = [n for n in _pri if n in index]
-        _tail = sorted(n for n in index if n not in set(_head))
-        index = {n: index[n] for n in (_head + _tail)[:TOOL_INDEX_LIMIT]}
+        # 2026-12-08: the cap used to be a plain ALPHABETICAL slice, and that hid the
+        # tools the harness had just sent schemas for: measured on this tree, only 6 of
+        # the 23 CORE tools (`registry._NATIVE_PRIORITY`) survived — `fs.read`,
+        # `shell.exec`, `grep.search`, `web.search`, `memory.recall`, `skills.read`,
+        # `job.get` and 10 more were unreachable from the index, so a model that wanted
+        # `grep.search` found nothing and guessed a neighbour's vocabulary. A core tool
+        # must be found by DESIGN, not by the alphabet (A76 measured `grep.search`
+        # absent from a 246-name index under cap 80): growing the cap only postpones
+        # the same defect. The core list wins the budget FIRST (imported, never copied:
+        # one truth), the remaining slots stay alphabetical so the long tail is still
+        # browsable.
+        _core = [n for n in registry._NATIVE_PRIORITY if n in index]
+        _rest = sorted(n for n in index if n not in _core)
+        index = {n: index[n] for n in (_core + _rest)[:TOOL_INDEX_LIMIT]}
         capped = True
     out = {"ok": True, "count": len(native), "external_count": len(external),
            "native": sorted(native), "external": sorted(external),
@@ -670,9 +734,10 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
             out["capped"] = ("showing the %d best matches — narrow the words, or ask "
                              "for one tool by name" % TOOL_QUERY_LIMIT)
         else:
-            out["capped"] = ("showing %d of %d tools (core first, then alphabetical) — search the rest "
-                             "with self {action:'tools', query:'<words>'} or ask for one "
-                             "tool by name" % (len(index), total))
+            out["capped"] = ("showing %d of %d tools — the %d core tools are always "
+                             "shown, the rest alphabetical; search the others with "
+                             "self {action:'tools', query:'<words>'} or ask for one tool "
+                             "by name" % (len(index), total, len(_core)))
     out["hint"] = ("read a schema with self {action:'tools', tool:'<name>'} "
                    "BEFORE calling a tool you have not used in this session")
     if query and not native and not external:

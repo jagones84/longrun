@@ -53,9 +53,14 @@ def check(name, ok, detail=""):
 
 
 # ---- A: the two mid-turn notices stay exempt (the load-bearing pin) ---------
+# 2026-12-08: the trim notice moved into `_guard_window()` (autocompact-guard), so
+# its INDENTATION changed while its ARGUMENTS did not. Matching the literal with
+# its old leading spaces made this pin assert formatting instead of the contract
+# it exists for ("the notice is passed to _inject as an `observation`"). Compare on
+# whitespace-normalised source: the argument order is still pinned exactly.
+_FLAT = " ".join(SRC.split())
 check("A1 the mid-turn trim notice is an observation (the round needs it)",
-      'the persistent task list is unaffected." % _tr,\n'
-      '                        "observation")' in SRC)
+      'the persistent task list is unaffected." % _tr, "observation")' in _FLAT)
 check("A2 the compaction-overflow notice is an observation",
       '"list is unaffected." % (_dropped, _keep), "observation")' in SRC)
 check("A3 no notice was re-tagged 'context-note' by the audit",
