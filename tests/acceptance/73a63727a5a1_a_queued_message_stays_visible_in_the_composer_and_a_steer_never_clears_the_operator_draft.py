@@ -81,9 +81,15 @@ with open(Q, encoding="utf-8") as fh:
 flush = re.search(r"function flushQueue\(sid\) \{(.*?)\n\}", TR, re.DOTALL)
 check("B1 flushQueue is locatable", bool(flush))
 F = flush.group(1) if flush else ""
-check("B2 flushQueue re-sends WITHOUT clearing the composer",
-      "inp.value" not in F and "_draftClear" not in F,
-      "flush clears the box" if ("inp.value" in F or "_draftClear" in F) else "no clear")
+# The rule is about SOMEBODY ELSE'S draft, not about the flush never touching the box.
+# 2026-12-08 (operator: *"if i send the queued message it doesn't disappear from the
+# msg box"*): the text typed into the box and then queued STAYS there while it waits,
+# and MUST go away the moment the flush really sends it — so a flush may clear, but
+# only a box that still holds exactly that message. An unconditional wipe is the bug.
+check("B2 flushQueue clears ONLY a box holding exactly the flushed text",
+      ("inp.value" not in F and "_draftClear" not in F)
+      or ("_mine" in F and "_before" in F),
+      "flush wipes the composer without comparing what it holds")
 check("B3 flushQueue only sends when the session is idle and on screen",
       "sessionId !== s" in F and "turnSSE[s]" in F)
 
