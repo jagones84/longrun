@@ -1,0 +1,1 @@
+SUPERSEDED 2026-12-08 by A1: its ONLY file beyond the base is its own pin b9977c82c683, which ALREADY EXISTS in Experimental-Refactor and passes 10/10 there (re-run on the trunk after four merges landed). There is nothing left to merge: the guard it locks is live. Left in place, not deleted — the base tag evo/base-autocompact-per-model-call is the record.
