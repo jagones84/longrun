@@ -4162,8 +4162,40 @@ def openai_tools(limit=None, names=None):
         order = [n for n in _NATIVE_PRIORITY if n in enabled]
         order += sorted(n for n in enabled if n not in _NATIVE_PRIORITY)
     out = []
+    # 2026-12-08 (A76): a PROMOTED tool (`src/longrun/tools/promoted/*.py`) has NO
+    # entry in TOOL_SCHEMAS — `_build_canonical_schemas()` walks LEGACY_SCHEMAS only —
+    # so this loop sent an EMPTY card (properties={}, no required) for 26 of the 28
+    # promoted tools while the validator (`diag.tools_report`, which resolves the
+    # promoted map) enforced their REAL contract. `grep.search` advertised nothing yet
+    # required `pattern`: every first call failed exit=64. `tool_spec()` already
+    # resolves the whole chain at :3379 (promoted, then Matrix); this card path must
+    # use the SAME resolution, or the two views diverge again.
+    _prom = _mtx = _ext = None
     for name in order:
-        sch = schema_of.get(name) or {}
+        sch = TOOL_SCHEMAS.get(name)
+        if sch is None:
+            if _prom is None:
+                _prom = _promoted_tools()
+                _mtx = _matrix_tools()
+                _ext = _external_tools()
+            _ent = _prom.get(name) or _mtx.get(name)
+            if _ent:
+                sch = _ent.get("schema")
+            else:
+                # The THIRD source `tool_spec` already resolves (registry.py:3480): an
+                # external MCP tool (`<client>__<tool>`) exists ONLY in
+                # `_external_tools()`, so a two-source chain sent it an EMPTY card —
+                # no properties, no required — while the validator enforced its real
+                # contract. This test caught it on chrome-devtools/github (80 tools).
+                _e = _ext.get(name)
+                if _e:
+                    _ins = _e.get("inputSchema") or {}
+                    sch = {"description": _e.get("description", ""),
+                           "type": _ins.get("type", "object"),
+                           "properties": _ins.get("properties", {}),
+                           "required": _ins.get("required", []),
+                           "anyOf": _ins.get("anyOf", [])}
+        sch = sch or {}
         props = {k: v for k, v in (sch.get("properties") or {}).items()
                  if not str(k).startswith("_")}
         params = {"type": "object", "properties": props}

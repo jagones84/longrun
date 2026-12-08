@@ -708,9 +708,12 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
         # the 23 CORE tools (`registry._NATIVE_PRIORITY`) survived — `fs.read`,
         # `shell.exec`, `grep.search`, `web.search`, `memory.recall`, `skills.read`,
         # `job.get` and 10 more were unreachable from the index, so a model that wanted
-        # `grep.search` found nothing and guessed a neighbour's vocabulary. The core
-        # list wins the budget FIRST (imported, never copied: one truth), the remaining
-        # slots stay alphabetical so the long tail is still browsable.
+        # `grep.search` found nothing and guessed a neighbour's vocabulary. A core tool
+        # must be found by DESIGN, not by the alphabet (A76 measured `grep.search`
+        # absent from a 246-name index under cap 80): growing the cap only postpones
+        # the same defect. The core list wins the budget FIRST (imported, never copied:
+        # one truth), the remaining slots stay alphabetical so the long tail is still
+        # browsable.
         _core = [n for n in registry._NATIVE_PRIORITY if n in index]
         _rest = sorted(n for n in index if n not in _core)
         index = {n: index[n] for n in (_core + _rest)[:TOOL_INDEX_LIMIT]}
