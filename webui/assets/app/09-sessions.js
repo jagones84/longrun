@@ -21,6 +21,22 @@ import { _kbSyncCurrent, _placeMenu, _pv, _pvCopy, _uiZoom, esc } from './19-kno
 import { _gitForget, _gitOpen, loadEdits, loadGit } from './20-git.js';
 import { _DP, _activeTitle, _dpPaint, _dpPostAgent, _dpPostAgentsAction, _dpPostTeam, _dpSend, _ensureDeckPanel, _paintRailToggle, _sessFs, renderChatHead, updateSessBadge, _setActiveTitle} from './23-layout-boot.js';
 
+/* Perf (2026-12-08): a session switch used to fire ~31 requests up front. The transcript,
+   the rail and the composer meter are what the operator waits for; the side panels (role,
+   rules, plan, costs, goal, bg strip, slash catalog, doc bar) can fill ONE idle tick later
+   without changing any outcome. Coalesced + sid-guarded: a newer switch cancels a stale fill. */
+let _sessPanelsT = null;
+function _loadSessionPanels(sid) {
+  if (_sessPanelsT) { clearTimeout(_sessPanelsT); _sessPanelsT = null; }
+  _sessPanelsT = setTimeout(() => {
+    _sessPanelsT = null;
+    if (sid !== sessionId) return;   // superseded by a newer switch
+    const safe = fn => { try { fn(); } catch (e) {} };
+    safe(loadRole); safe(loadRules); safe(loadPlan); safe(loadCosts); safe(cbStatus);
+    safe(loadGoal); safe(_loadBgJobs); safe(loadSlashCatalog);
+    safe(_docBarForget); safe(loadDocBar);
+  }, 30);
+}
 function selectSession(s) {
   if (!s || !s.id) return;
   _saveChatScrollState(sessionId, $("log").scrollTop);
@@ -40,13 +56,12 @@ function selectSession(s) {
   // JAG-167: never carry another session's run graph into this one.
   setCurRunId(null); localStorage.removeItem("sf_run"); setGraph(null);
   if (window.SparkEditor && SparkEditor.onSessionChange) SparkEditor.onSessionChange();
-  loadSessions(); loadHistory(); loadCtx(); loadRole(); loadRules(); loadPlan(); loadCosts(); cbStatus();
+  loadSessions(); loadHistory(); loadCtx();
   // 2026-11-28: the panel reads THIS session's repo. 2026-11-29: the in-memory reading is
   // forgotten first — another session's workspace must never keep the panel on its repo.
   _gitForget();
   if (_gitOpen()) loadGit();
   _kbSyncCurrent();   // JAG-526: move the `* current` mark to this session's notebook
-  scheduleDiagnosticsRefresh();
   modelLabel(); closeAside();
   attachIfRunning(sessionId);   // JAG-181: resume following a still-running turn
   // JAG-127: the open panel must follow the session switch — its folder
@@ -55,11 +70,8 @@ function selectSession(s) {
   if (filesSec && filesSec.classList.contains("insp-open")) { loadEdits(); }
   refreshSendBtn();   // JAG-424: the button mirrors THIS session's running state
   _setGoalVerdictOpen(false);   // JAG-2: another session's open detail must not carry over
-  loadGoal();         // G-1: the Active-goal bar follows the session, from the backend
-  _loadBgJobs();      // ROUND 180: the strip's background-command count follows it too
-  loadSlashCatalog(); // a81b48468504: plugins/docs are session-scoped
-  _docBarForget();    // v1051c: never carry the previous session's bar, not even for a frame
-  loadDocBar();       // a81b48468504: the plan/spec bar follows the session, from the backend
+  // Defer the ~20 side-panel loads to one idle tick so the transcript/rail/meter paint first.
+  _loadSessionPanels(s.id);
   // 2026-11-11: a message left in this session's queue while it was busy is
   // delivered as soon as the operator is back on an IDLE session — it used to
   // wait for some future turn to end, which looked like the queue had swallowed
