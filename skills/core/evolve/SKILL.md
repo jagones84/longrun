@@ -85,7 +85,7 @@ Run the sweep at the START and END of any task; a clean inventory is part of "do
 - CLEAN + branch merged/superseded → prune: `git worktree remove <path>` then `git branch -d <branch>` (after `--is-ancestor`).
 - LOCKED (`worktree_lock`) → a lock outliving its purpose blocks cleanup: `git worktree unlock <path>` FIRST, then remove.
 - DETACHED (no branch) → its COMMIT is on no ref; if you may need it, `tag`/`branch` it (`evo/restore-*`) BEFORE removal — a tag saves COMMITS, NOT uncommitted files.
-- Phantom (directory gone but `git worktree list` still shows it) → `git worktree prune` clears the stale METADATA; it never inspects a surviving dirty dir and it is NOT branch cleanup.
+- Phantom (directory gone but `git worktree list` still shows it) → `git worktree prune` clears the stale METADATA; it never inspects a surviving dirty dir and it is NOT branch cleanup. If the directory was MOVED (not deleted), repair the link instead with `git.run` → `worktree repair <path>` — do NOT prune/delete it.
 
 Rules the commands obey: `git worktree remove` retires the directory AND its metadata, and REFUSES when there are tracked edits, UNTRACKED files, a lock or a submodule — that refusal is a SIGNAL to inspect, never to force. `--force` PERMANENTLY deletes uncommitted changes. NEVER `rm -rf` a worktree (it orphans the record → phantom "branch already checked out" errors); if it happened, `worktree prune`. Removing a worktree NEVER deletes its branch — `git branch -d` is a separate step, only when the tip is merged.
 
