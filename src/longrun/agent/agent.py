@@ -49,7 +49,7 @@ from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
                      persist_inject, persist_tool_card, save_plan, save_session,
                      save_tasks, append_report_audit)
 from longrun.util.textkit import (DSML_MARK, REDACTED_DSML, extract_action_json,
-                                  extract_json,
+                                  extract_json, action_args,
                                   is_dsml, is_tool_markup, json_value_end,
                                   mask_quotations, redact_dsml, strip_invisible,
                                   tail_json_spans)
@@ -2190,7 +2190,7 @@ def _chat_tool_call(act, av02):
         tool = act.get("action")
     if tool not in names:
         return None
-    args = dict(act.get("args") or {})
+    args = action_args(act.get("args"))
     for k in ("command", "path", "content", "url"):
         if k in act and k not in args:
             args[k] = act[k]
@@ -5810,7 +5810,7 @@ def normalize_action(act):
                         _out[_k] = act[_k]
                 return normalize_action(_out)
         if name in HARNESS_ACTION_NAMES:
-            inner = dict(act.get("args") or {})
+            inner = action_args(act.get("args"))
             inner["action"] = _TODO_ACTION_ALIASES.get(name, name)
             for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
                       "agent", "to",

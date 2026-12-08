@@ -40,6 +40,7 @@ import uuid
 
 from longrun.util.dataio import as_int as _int
 from longrun.util.fswrite import write_text  # 383b95642f8b: atomic editor Save
+from longrun.util.textkit import action_args  # 2026-12-08: a malformed `args` is {}
 from longrun.util.steering import clear_abort  # the abort inbox's public clear
 from longrun.tools import approvals
 from longrun.interop import mcp
@@ -2046,7 +2047,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
             # and killed the run at step 2 (live: SJ1.3, 2026-10-23). `thought`
             # fluctuates every turn and volatile timeouts must not defeat the guard.
             try:
-                norm_args = dict(act.get("args") or {})
+                norm_args = action_args(act.get("args"))
                 for k in ("command", "path", "url", "content"):
                     if k in act and k not in norm_args:
                         norm_args[k] = act[k]
@@ -2129,7 +2130,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
 
             if action == "tool":
                 tool = act.get("tool")
-                args = dict(act.get("args") or {})
+                args = action_args(act.get("args"))
                 for k in ("command", "path", "content", "url", "args"):
                     if k in act and k not in args:
                         args[k] = act[k]
