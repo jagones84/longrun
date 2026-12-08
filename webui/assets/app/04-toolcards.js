@@ -6,7 +6,7 @@
 // M3: cross-module imports
 import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs } from './01-core.js';
 import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope} from './02-chat-todos.js';
-import { scroll, updateJump, who } from './03-pwa.js';
+import { _nearBottom, _setStick, scroll, updateJump, who } from './03-pwa.js';
 import { _turnDurLabel, flushThink } from './05-transcript.js';
 import { api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
