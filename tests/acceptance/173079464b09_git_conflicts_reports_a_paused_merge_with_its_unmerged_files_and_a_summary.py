@@ -101,6 +101,24 @@ try:
     e = RG.history_state(repo)
     check("E1 abort clears in_progress", e.get("in_progress") is False, e)
     check("E2 abort clears the file list", e.get("unmerged") == [], e)
+
+    # F/G — the two CONSUMERS exist and use the same read (a static pin: the live
+    # panel render was proven with a real paused merge in the Source panel).
+    agent_src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
+                     encoding="utf-8").read()
+    check("F1 the harness opens a turn with the paused-operation notice",
+          "_rg.history_state(_ctop)" in agent_src
+          and "A git operation is PAUSED here" in agent_src, "")
+    check("F2 the notice is deduped per state and reset when resolved",
+          'sess.get("git_conflict_seen")' in agent_src
+          and 'sess.pop("git_conflict_seen", None)' in agent_src, "")
+    js = open(os.path.join(REPO, "webui", "assets", "app", "20-git.js"),
+              encoding="utf-8").read()
+    check("G1 the Source panel reads /api/git/history with the status",
+          "/api/git/history?" in js, "")
+    check("G2 the panel draws the paused state as an ALERT",
+          'class="git-conflict" role="alert"' in js
+          and "data-git-conflict-abort" in js, "")
 finally:
     shutil.rmtree(_TMP, ignore_errors=True)
 
