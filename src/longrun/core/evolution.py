@@ -1072,11 +1072,15 @@ def merge(name, push=False):
                "restore": rp.get("tag")}
         if files:
             out["conflicts"] = files
-            out["hint"] = ("the experiment is behind the moved integration branch — "
-                           "run evolve{action:'rebase', name:'%s', resolve:true} inside "
-                           "its worktree, harmonise the files, evolve{action:'continue', "
-                           "name:'%s'}, re-run the battery, then review and merge again"
-                           % (n, n))
+            _wt = _worktree_path(n)
+            out["hint"] = (
+                "the experiment is behind the moved integration branch. DEFAULT: bring it "
+                "up to date by MERGING the target INTO it — `git -C %s merge %s` — harmonise "
+                "the conflicts, commit inside the worktree, re-run the battery, then merge "
+                "again. REBASE is the EXCEPTION (a private branch, clearly simpler): "
+                "evolve{action:'rebase', name:'%s', resolve:true} → harmonise → "
+                "evolve{action:'continue', name:'%s'}, then review and merge."
+                % (_wt, merge_branch, n, n))
         return out
     sha = _head_sha()
     out = {"ok": True, "name": n, "branch": merge_branch, "merge_commit": sha[:12],
@@ -1418,11 +1422,13 @@ def prompt_section_text(sess=None, ws=None):
         "(refuses while markers remain) or `abort{name}`. Escalate instead of forcing a "
         "resolve that changes a contract/migration/permission/product behaviour.",
         "- PARALLEL: several callers run at once — a UNIQUE `name` each. Before merging "
-        "several call `overlaps` and `plan` (merge order); rebase a `behind` experiment, "
-        "then merge.",
+        "several call `overlaps` and `plan` (merge order); bring a `behind` experiment up "
+        "to date by MERGING the target INTO it (rebase only a PRIVATE branch, as the "
+        "exception, and tag `merged/<name>`), then merge.",
         "- PRUNE the dead, INTEGRATE the open: after `merge{name}` call `abandon{name}` "
         "(never abandon an UNMERGED one). Merge an open experiment ONLY when it is VALUABLE, "
-        "ALIGNED (`rebase` replays with NO conflict) and NOT SUPERSEDED (read the DIFF: when "
+        "ALIGNED (a trial `git merge --no-commit --no-ff` replays with NO conflict — do NOT "
+        "rebase to test that) and NOT SUPERSEDED (read the DIFF: when "
         "the target already does what your hunk does, DROP the hunk and land only the unique "
         "part) — else say why; a branch that reddens the suite is fixed, never by weakening "
         "the pin. STATE = REFS + WORKING TREES: `ahead: 0` can still hold UNCOMMITTED "
