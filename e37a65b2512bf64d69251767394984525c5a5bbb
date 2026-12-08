@@ -1,0 +1,1 @@
+SUPERSEDED 2026-12-08 by 47695b5e (merged 5e12ad8d): the uncommitted _guard_window()/_used() hunk in this worktree was adopted verbatim into evo/autocompact-guard and landed. Do not merge this branch again — it would be a second truth. Worktree is dirty only with that hunk.
