@@ -80,6 +80,15 @@ check("B13 closing Settings also reclaims the improvement nodes",
 check("B14 the transcript's OWN scroll re-measure is frame-coalesced, not per event",
       "_setStick(_nearBottom()); _scheduleJump();" in SPA
       and "_setStick(_nearBottom()); updateJump();" not in SPA)
+# 2026-12-08 (measured): firing the panel fan-out together with the history fetch made the
+# single-GIL server serve BOTH slowly (approvals 1.7 s, slash 0.8 s, graph 0.7 s, against
+# 40 ms idle). The fill now waits for loadHistory() to paint and runs in two waves, so the
+# transcript's request is never queued behind twenty side-panel handlers.
+check("B15 the switch's panel fill waits for the transcript and runs in two waves",
+      "loadHistory().then(() => {" in SPA
+      and "_loadSessionPanels(s.id);" in SPA
+      and "_sessPanelsT2 = setTimeout(" in SPA
+      and "loadSessions(); loadHistory(); loadCtx();" not in SPA)
 
 print("\n---")
 print("67117a9588a1: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
