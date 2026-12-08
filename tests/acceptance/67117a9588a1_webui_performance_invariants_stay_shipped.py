@@ -73,6 +73,10 @@ _imp = SPA[SPA.find("async function loadImprovement()"):]
 _imp = _imp[:_imp.find("\nfunction", 1)] if "\nfunction" in _imp[1:] else _imp
 check("B12 the ~391 KB improvement panel is not fetched while Settings is closed",
       "async function loadImprovement()" in SPA and 'if (_sw && _sw.hidden) return;' in _imp)
+_check_cs = SPA[SPA.find("function closeSettings()"):]
+_check_cs = _check_cs[:_check_cs.find("\n", _check_cs.find("_paintKbSessionBtn"))]
+check("B13 closing Settings also reclaims the improvement nodes",
+      '"impRecords"' in _check_cs and '"impLedger"' in _check_cs)
 
 print("\n---")
 print("67117a9588a1: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))

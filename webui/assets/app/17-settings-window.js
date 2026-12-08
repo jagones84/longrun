@@ -822,9 +822,12 @@ function openSettings(cat) {
 }
 function closeSettings() {
   settingsWin().hidden = true;
-  // Perf: reclaim the lazily-built Skill rows (~3k nodes) when the window closes; opening
-  // Settings ▸ Skills re-runs loadSkills() and rebuilds them. Keeps the idle DOM lean.
+  // Perf: reclaim the lazily-built panels (~3k Skill rows + ~1.6k improvement nodes) when the
+  // window closes; each rebuilds on open (Settings ▸ Skills / Improvement). Keeps idle DOM lean.
   const _sl = $("skillsList"); if (_sl) _sl.innerHTML = "";
+  ["impProps", "impRecords", "impLedger", "impHow", "impReview"].forEach(id => {
+    const el = $(id); if (el) el.innerHTML = "";
+  });
   _paintKbSessionBtn();
 }
 /* JAG-422: the ⚙ button toggles — a second click (or a click while it is open)
