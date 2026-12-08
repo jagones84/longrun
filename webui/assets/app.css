@@ -5122,3 +5122,16 @@
   @container rail (max-width: 249px) {
     aside .rail-head h2 .hd-name { display: none; }
   }
+
+/* 2026-12-08: a long stored transcript made the chat sluggish and stole input — measured
+   1.84 MB / 11,845 DOM nodes in ONE session (#log), the single heaviest part of the page.
+   `content-visibility: auto` lets the browser SKIP layout+paint of off-screen transcript
+   groups while keeping every node in the DOM (nothing is removed, no re-render, scroll
+   height stable via `contain-intrinsic-size: auto` which remembers each group's measured
+   size). Big transcript → cheap scroll/input, same content. */
+#log > .fgroup,
+#log > .tctree,
+#log > .msg {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
