@@ -1401,6 +1401,14 @@ def _git_structured(verb, args, run_id):
     if verb == "note_add":
         return repogit.note_add(root, args.get("target"), args.get("text"),
                                 replace=_b("replace"))
+    if verb == "salvage":
+        # 2026-12-08 (operator): recover the UNCOMMITTED work a NON-RUNNING session left in
+        # its worktree — commit it on that branch with a recovery message + a NOTE so
+        # ANOTHER agent reviews before merge (never a silent merge of unread WIP).
+        iu = _tri("include_untracked")
+        return repogit.salvage_worktree(root, args.get("path"),
+                                        reason=args.get("reason"),
+                                        include_untracked=True if iu is None else iu)
     # 2026-12-07: the branch/worktree LIFECYCLE writes — the SAME repogit backend
     # the Source panel drives, so the agent and the panel do ONE thing (never a
     # second implementation). These mutate refs/the working tree; `classify` asks

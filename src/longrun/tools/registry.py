@@ -320,8 +320,11 @@ LEGACY_SCHEMAS = {
                         "`cherry_pick`/`revert`/`reset`, "
                         "and `fork` (a new branch off `base` in a new linked worktree). `repo` "
                         "names the checkout (default: the session workspace) and is fenced to the "
-                        "tool's roots or a linked worktree of one. The lifecycle writes ASK for "
-                        "approval — they change refs, tags or the working tree."),
+                        "tool's roots or a linked worktree of one. `salvage` commits the "
+                        "UNCOMMITTED work a NON-RUNNING session left in a worktree (on its own "
+                        "branch) plus a note, so another agent reviews before merge. The "
+                        "lifecycle writes ASK for approval — they change refs, tags or the "
+                        "working tree."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
@@ -331,6 +334,7 @@ LEGACY_SCHEMAS = {
                                 "branch_create", "branch_delete", "branch_rename",
                                 "branch_switch", "worktree_add", "worktree_remove",
                                 "worktree_prune", "worktree_lock", "worktree_unlock",
+                                "salvage",
                                 "tag_create", "tag_delete", "tag_push", "fork",
                                 "cherry_pick", "revert", "reset"],
                        "default": "run"},
@@ -347,8 +351,8 @@ LEGACY_SCHEMAS = {
                                     "(default HEAD); unmerged: the branch to compare against "
                                     "(default: the checkout's own branch)"},
             "path": {"type": "string",
-                     "description": "diff: one file, repo-relative; worktree_add/fork/remove: the "
-                                    "worktree folder (absolute; default: the managed worktrees root)"},
+                     "description": "diff: one file, repo-relative; worktree_add/fork/remove/salvage: "
+                                    "the worktree folder (absolute; default: the managed worktrees root)"},
             "force": {"type": "boolean", "default": False,
                       "description": "branch_delete/worktree_remove: proceed even when it drops "
                                      "unmerged commits or uncommitted files (default false)"},
@@ -372,7 +376,11 @@ LEGACY_SCHEMAS = {
             "message": {"type": "string",
                         "description": "tag_create: the annotation — makes it an ANNOTATED tag"},
             "reason": {"type": "string",
-                       "description": "worktree_lock: why the tree is locked (shown by git)"},
+                       "description": "worktree_lock: why the tree is locked (shown by git); "
+                                      "salvage: the note's reason (why the WIP needs review)"},
+            "include_untracked": {"type": "boolean",
+                                  "description": "salvage: also stage UNTRACKED files so nothing "
+                                                 "is left behind (default true)"},
             "no_commit": {"type": "boolean", "default": False,
                           "description": "revert: stage the inverse without committing it"},
             "staged": {"type": "boolean", "default": False,
@@ -1436,6 +1444,7 @@ _SUBTOOL_FIELDS = {
         "worktree_prune": ["repo"],
         "worktree_lock": ["repo", "path", "reason"],
         "worktree_unlock": ["repo", "path"],
+        "salvage": ["repo", "path", "reason", "include_untracked"],
         "tag_create": ["repo", "name", "ref", "message", "force"],
         "tag_delete": ["repo", "name"],
         "tag_push": ["repo", "name"],
@@ -1599,6 +1608,7 @@ _SUBTOOL_REQUIRED = {
     # 2026-12-07: the tag lifecycle + worktree lock/unlock.
     "git.tag_create": ["name"], "git.tag_delete": ["name"], "git.tag_push": [],
     "git.worktree_lock": ["path"], "git.worktree_unlock": ["path"],
+    "git.salvage": ["path"],
     # 2026-12-07: the history actions (apply / undo / move the tip with one commit).
     "git.cherry_pick": ["sha"], "git.revert": ["sha"], "git.reset": ["ref"],
     # The evolve write verbs act on ONE named experiment / restore point.
@@ -1819,6 +1829,12 @@ _SUBTOOL_GUIDANCE = {
         "tree another tool drives survives a cleanup (`reason` is shown by git)."
     ),
     "git.worktree_unlock": "Unlock a LINKED worktree (`path`).",
+    "git.salvage": (
+        "Recover the UNCOMMITTED work a NON-RUNNING session left in the LINKED worktree at "
+        "`path`: commit it on that tree's OWN branch with a recovery message, then attach a "
+        "note (`reason`) so a DIFFERENT agent REVIEWS before merge. `include_untracked` "
+        "(default true) also stages untracked files. Refuses a clean tree."
+    ),
     "git.tag_create": (
         "Create a tag `name` at `ref` (default HEAD); `message` makes it ANNOTATED. "
         "Moving an existing tag is refused unless `force` (the answer says `exists`)."
@@ -2453,6 +2469,7 @@ TOOL_EFFECTS = {
     "git.worktree_prune": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.worktree_lock": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.worktree_unlock": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.salvage": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_create": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_delete": {"effect": "delete", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_push": {"effect": "external", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
@@ -2662,6 +2679,7 @@ _SUBTOOL_GATES = {
     "git.worktree_prune": "prunes stale worktree records",
     "git.worktree_lock": "locks a linked git worktree (git then refuses prune/remove)",
     "git.worktree_unlock": "unlocks a linked git worktree",
+    "git.salvage": "commits the uncommitted work of a worktree (a recovery commit another agent must review)",
     "git.tag_create": "creates a git tag",
     "git.tag_delete": "deletes a git tag",
     "git.tag_push": "pushes tag(s) to the remote",
