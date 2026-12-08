@@ -1,0 +1,7 @@
+A77 (hot-reload-check) verification of restore-default-prompt, 2026-12-08.
+
+PROVEN on THIS merged tree (not only on A75's worktree): driving orchestration.handle() with a throwaway LONGRUN_ROLES_DIR gives POST /api/roles/restore {architect|telegram} -> 200, ok, 6583 bytes, file written, text IDENTICAL to role_seeds.seed_for_session (one lookup, not a copy); a session with no seed -> 400 + NO file (never a silent wipe); GET -> 405; POST/GET /api/roles still 200. Gate 2bbf257b95b4 -> 8/8 PASS; node --check on webui/assets/orbit/03-agents.js OK.
+
+SHIPPED to the browser: the bundle the server serves already carries the button (curl /assets/orbit/03-agents.js | grep -c data-restore = 2), GET / = 200.
+
+NOT YET LIVE IN THE BACKEND: the running process started 10:24:38 while 7 src/longrun modules carry mtime 10:39-10:49 (prompts.py, role_seeds.py, orchestration.py, roles.py, agent.py, api_v02.py, approvals.py). /api/roles/restore therefore does not answer until harness.restart. The restart was NOT performed because A1/A74/A81/A91 had RUNNING turns; it is the one open item for A80. After the restart the operator needs a HARD reload (Ctrl+Shift+R) for the panel.
