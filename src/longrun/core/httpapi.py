@@ -2864,6 +2864,12 @@ class Handler(BaseHTTPRequestHandler):
     """
 
     server_version = "Longrun/" + VERSION
+    # HTTP/1.1 enables connection keep-alive: the SPA fires ~30 requests at boot and ~30 on
+    # a session switch, so reusing a handful of connections instead of opening a new TCP
+    # connection per request is a large win for LAN / phone / Tailscale clients. Every
+    # response is framed (`_send` sets Content-Length; SSE sends Connection: close; the CSV
+    # export sets Content-Length), so keep-alive cannot desync.
+    protocol_version = "HTTP/1.1"
 
     @staticmethod
     def _is_compressible(ctype):
