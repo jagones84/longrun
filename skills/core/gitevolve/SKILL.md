@@ -74,7 +74,7 @@ The generic rules above apply to ANY codebase; `self:true` adds: target = this h
 
 ## Housekeeping — the sweep (no worktree left behind)
 
-At the START and END of a task (`git.worktrees` + `git.unmerged`), act one tree at a time: alive→hands off; dirty+dead→`git.salvage` (commit + note) then another agent reviews, half→escalate; clean+merged→`worktree remove` + `branch -d` (after `--is-ancestor`); locked→`worktree unlock` first; detached→tag the commit before removal; phantom (dir gone)→`worktree prune` (metadata only; if MOVED, `git.run → worktree repair`). `remove` refuses on edits/untracked/lock/submodule — a SIGNAL, never force; `--force` PERMANENTLY deletes uncommitted changes; NEVER `rm -rf` a worktree; removing a worktree never deletes its branch (`-d` separately).
+**EVERY agent — not only the Architect — runs `git.sweep` at the START and END of a task**: housekeeping is everyone's duty, and it is ONE tool call. `git.sweep` PRUNES the CLEAN worktrees whose branch is already MERGED (`worktree remove` + `branch -d`) and NEVER touches the main checkout, a DIRTY tree, a LIVE owner, a LOCKED tree or an UNMERGED branch; `dry_run:true` previews. Only the EDGE CASES are handled by hand, one tree at a time: dirty+dead→`git.salvage` (commit + note) then another agent reviews, half→escalate; locked→`worktree unlock` first; detached→tag the commit before removal; phantom (dir gone)→`worktree prune` (metadata only; if MOVED, `git.run → worktree repair`). `remove` refuses on edits/untracked/lock/submodule — a SIGNAL, never force; `--force` PERMANENTLY deletes uncommitted changes; NEVER `rm -rf` a worktree; removing a worktree never deletes its branch (`-d` separately).
 
 ## Boundaries
 

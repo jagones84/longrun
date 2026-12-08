@@ -629,6 +629,79 @@ def note_add(repo, target, text, replace=False):
     return {"ok": True, "sha": sha, "ref": ref, "note": body}
 
 
+def _locked_worktrees(repo):
+    """The realpaths of worktrees git reports as LOCKED (a lock means "keep me")."""
+    r = _run(repo, ["worktree", "list", "--porcelain"])
+    if not r.get("ok"):
+        return set()
+    locked, cur = set(), None
+    for ln in (r.get("out") or "").splitlines():
+        if ln.startswith("worktree "):
+            cur = ln[len("worktree "):].strip()
+        elif ln.strip() == "locked" and cur:
+            locked.add(os.path.realpath(cur))
+    return locked
+
+
+def sweep_worktrees(repo, dry_run=False):
+    """HOUSEKEEPING — prune the CLEAN worktrees whose branch is already MERGED.
+
+    The gitevolve skill's `clean+merged -> git worktree remove + git branch -d`, as ONE
+    tool ANY agent can run at the end of a task (housekeeping is every agent's duty, not
+    the Architect's alone). Safety is BY CONSTRUCTION — it never touches the MAIN checkout,
+    a DIRTY tree, a LIVE owner, a LOCKED tree, or a branch whose tip is not an ancestor of
+    the checkout's own branch. `dry_run` previews (nothing is removed).
+    """
+    rep = worktrees_report(repo)
+    main = os.path.realpath(repo)
+    main_branch = ""
+    for w in worktrees(repo):
+        if w.get("main") and w.get("branch"):
+            main_branch = w["branch"]
+            break
+    locked = _locked_worktrees(repo)
+    removed, kept = [], []
+    for row in rep.get("worktrees") or []:
+        p = row.get("path") or ""
+        b = row.get("branch") or ""
+        tag = b or "(detached)"
+        if not p:
+            continue
+        if os.path.realpath(p) == main:
+            kept.append({"branch": tag, "why": "main checkout"})
+            continue
+        if os.path.realpath(p) in locked:
+            kept.append({"branch": tag, "why": "locked"})
+            continue
+        if int(row.get("dirty") or 0) > 0:
+            kept.append({"branch": tag, "why": "dirty %d" % int(row.get("dirty") or 0)})
+            continue
+        if row.get("alive") is True:
+            kept.append({"branch": tag, "why": "alive"})
+            continue
+        if b and main_branch and not _run(
+                repo, ["merge-base", "--is-ancestor", b, main_branch]).get("ok"):
+            kept.append({"branch": tag, "why": "unmerged"})
+            continue
+        if dry_run:
+            removed.append({"branch": tag, "path": p, "dry_run": True})
+            continue
+        r = _run(repo, ["worktree", "remove", p])
+        if not r.get("ok"):
+            kept.append({"branch": tag, "why": "remove failed: %s"
+                         % (r.get("err") or "").strip()[:80]})
+            continue
+        note = ""
+        if b:
+            rb = _run(repo, ["branch", "-d", b])
+            note = "branch -d ok" if rb.get("ok") else "branch kept"
+        removed.append({"branch": tag, "path": p, "result": note})
+    return {"ok": True, "main_branch": main_branch, "dry_run": bool(dry_run),
+            "removed": removed, "kept": kept,
+            "stdout": "swept %d, kept %d%s" % (len(removed), len(kept),
+                                               " (dry run)" if dry_run else "")}
+
+
 def salvage_worktree(repo, path, reason=None, include_untracked=True):
     """Recover the UNCOMMITTED work left in a NON-RUNNING session's worktree.
 

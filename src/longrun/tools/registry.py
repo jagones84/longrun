@@ -322,7 +322,9 @@ LEGACY_SCHEMAS = {
                         "names the checkout (default: the session workspace) and is fenced to the "
                         "tool's roots or a linked worktree of one. `salvage` commits the "
                         "UNCOMMITTED work a NON-RUNNING session left in a worktree (on its own "
-                        "branch) plus a note, so another agent reviews before merge. The "
+                        "branch) plus a note, so another agent reviews before merge. `sweep` "
+                        "PRUNES the CLEAN worktrees whose branch is already MERGED (housekeeping "
+                        "ANY agent may run at task end; `dry_run:true` previews). The "
                         "lifecycle writes ASK for approval — they change refs, tags or the "
                         "working tree."),
         "type": "object",
@@ -334,7 +336,7 @@ LEGACY_SCHEMAS = {
                                 "branch_create", "branch_delete", "branch_rename",
                                 "branch_switch", "worktree_add", "worktree_remove",
                                 "worktree_prune", "worktree_lock", "worktree_unlock",
-                                "salvage",
+                                "salvage", "sweep",
                                 "tag_create", "tag_delete", "tag_push", "fork",
                                 "cherry_pick", "revert", "reset"],
                        "default": "run"},
@@ -381,6 +383,9 @@ LEGACY_SCHEMAS = {
             "include_untracked": {"type": "boolean",
                                   "description": "salvage: also stage UNTRACKED files so nothing "
                                                  "is left behind (default true)"},
+            "dry_run": {"type": "boolean", "default": False,
+                        "description": "sweep: PREVIEW what would be pruned (dry run) without "
+                                       "removing anything"},
             "no_commit": {"type": "boolean", "default": False,
                           "description": "revert: stage the inverse without committing it"},
             "staged": {"type": "boolean", "default": False,
@@ -1445,6 +1450,7 @@ _SUBTOOL_FIELDS = {
         "worktree_lock": ["repo", "path", "reason"],
         "worktree_unlock": ["repo", "path"],
         "salvage": ["repo", "path", "reason", "include_untracked"],
+        "sweep": ["repo", "dry_run"],
         "tag_create": ["repo", "name", "ref", "message", "force"],
         "tag_delete": ["repo", "name"],
         "tag_push": ["repo", "name"],
@@ -1834,6 +1840,12 @@ _SUBTOOL_GUIDANCE = {
         "`path`: commit it on that tree's OWN branch with a recovery message, then attach a "
         "note (`reason`) so a DIFFERENT agent REVIEWS before merge. `include_untracked` "
         "(default true) also stages untracked files. Refuses a clean tree."
+    ),
+    "git.sweep": (
+        "Housekeeping ANY agent may run: PRUNE the CLEAN worktrees whose branch is already "
+        "MERGED into the checkout's own branch (`worktree remove` + `branch -d`) — never the "
+        "main checkout, a DIRTY tree, a LIVE owner, a LOCKED tree or an UNMERGED branch. "
+        "`dry_run:true` previews. Run it at the START and END of a task."
     ),
     "git.tag_create": (
         "Create a tag `name` at `ref` (default HEAD); `message` makes it ANNOTATED. "
@@ -2470,6 +2482,7 @@ TOOL_EFFECTS = {
     "git.worktree_lock": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.worktree_unlock": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.salvage": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
+    "git.sweep": {"effect": "delete", "idempotent": True, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_create": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_delete": {"effect": "delete", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_push": {"effect": "external", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
