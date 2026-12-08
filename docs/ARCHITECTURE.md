@@ -746,7 +746,10 @@ a `rebase` never counts a peer's already-merged work) — the intersecting PAIRS
 the shared files, and `behind_head`. `plan` turns that into a deterministic integration
 ORDER: disjoint experiments first, overlapping ones grouped in chains where only the
 smallest-diff branch merges as-is. When an experiment is left behind by another merge,
-`rebase{name}` re-attaches it to the moved HEAD. A conflict is HARMONISED, not
+`rebase{name}` re-attaches it to the moved HEAD and, because a rebase linearises (the
+branch would vanish from the graph), it also TAGs `merged/<name>` at the new tip
+(`_tag_merged`) so the provenance survives a later fast-forward; `continue` of a rebase
+re-tags it. A conflict is HARMONISED, not
 abandoned: `rebase{name, resolve:true}` leaves it OPEN in the worktree and names the
 files for the agent to reconcile (both intents + the common ancestor), then
 `evolve{action:'continue'}` refuses while a marker remains and finishes the operation,

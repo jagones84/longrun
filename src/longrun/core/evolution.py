@@ -1101,6 +1101,21 @@ def merge(name, push=False):
     return out
 
 
+def _tag_merged(name, sha):
+    """Best-effort provenance tag `merged/<name>` at `sha`.
+
+    A REBASE linearises a branch (and a later fast-forward makes its tip a mere
+    ancestor), so the graph stops drawing the branch — provenance vanishes. This tag
+    names WHERE it landed, so the branch stays findable after a rebase/ff: when the
+    branch is later merged/ff'd into the trunk the tag travels with the commit and is
+    drawn there. It NEVER fails the operation: a tag error (a namespace clash) is
+    ignored and the rebase result still stands.
+    """
+    if not sha:
+        return
+    _git(["tag", "-f", "merged/" + str(name), sha])
+
+
 @_targeted
 @_serialised
 def rebase(name, resolve=False):
@@ -1132,6 +1147,7 @@ def rebase(name, resolve=False):
     head = _head_sha()
     before = _head_sha(path)
     if before == head:
+        _tag_merged(n, before)
         return {"ok": True, "name": n, "up_to_date": True,
                 "stdout": "experiment %r is already on HEAD" % n}
     r = _git(["rebase", head], path)
@@ -1146,6 +1162,7 @@ def rebase(name, resolve=False):
                           "harmonise them in the worktree" % (n, path)) if files
                          else (r["err"] or "rebase failed")}
     after = _head_sha(path)
+    _tag_merged(n, after)
     return {"ok": True, "name": n, "branch": branch, "base": before[:12],
             "head": after[:12], "onto": head[:12],
             "stdout": ("rebased %r onto %s; re-run the battery INSIDE the worktree, then "
@@ -1189,6 +1206,8 @@ def continue_op(name):
             return _pending(n, path, files)
         return {"ok": False, "name": n, "error": r["err"] or ("%s --continue failed" % op)}
     head = _head_sha(path)
+    if op == "rebase":
+        _tag_merged(n, head)
     return {"ok": True, "name": n, "branch": EVO_PREFIX + n, "head": head[:12],
             "stdout": ("%s continued and finished (head %s) — re-run the battery INSIDE the "
                        "worktree, then evolve{action:'review'} and merge" % (op, head[:12]))}
