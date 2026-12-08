@@ -464,6 +464,29 @@ def list_unified(status=None, limit=100):
     return unified_bundle(status, limit)[0]
 
 
+#: `sid -> (stamp, row-or-None)` for `_document_records`. The inbox asks "does this
+#: session have a pending document?" for EVERY session, and `docs.status()` parses the
+#: whole session JSON (messages included) — 132 parses per poll, measured 610 ms idle
+#: and **2.3 s with four turns running** (2026-12-08: "running sessions make it heavy to
+#: change session"). A session file's (mtime, size) plus the document file's mtime is a
+#: content stamp: unchanged ⇒ the same row, so the scan parses only what moved.
+_DOC_ROWS = {}
+_DOC_ROWS_LOCK = threading.Lock()
+
+
+def _doc_stamp(sid, doc_path=""):
+    """`(sess_stamp, doc_mtime_ns)` or None when the session file is gone."""
+    try:
+        st = os.stat(os.path.join(paths.SESSIONS_DIR, str(sid) + ".json"))
+    except OSError:
+        return None
+    try:
+        dm = os.stat(str(doc_path)).st_mtime_ns if doc_path else 0
+    except OSError:
+        dm = 0
+    return ((st.st_mtime_ns, st.st_size), dm)
+
+
 def _document_records(status=None, sessions=None):
     """Plan/spec documents with an ACTIVE record, in the same inbox.
 
@@ -474,6 +497,10 @@ def _document_records(status=None, sessions=None):
     appear in the RH panel approval"*. One row per session with a document; the
     panel's approve/deny map to `docs.approve`/`docs.reject` (deny = reject).
     Never raises: a broken session file is simply not a row.
+
+    Rows are CACHED per session behind a content stamp (see `_doc_stamp`): a poll
+    re-parses only the sessions whose file changed, so the cost follows the number of
+    RUNNING turns instead of the number of stored sessions.
     """
     out = []
     if sessions is None:
@@ -486,78 +513,99 @@ def _document_records(status=None, sessions=None):
         from longrun.plan import docs as _docs
     except Exception:  # noqa: BLE001
         return out
+    live = set()
     for s in sessions:
         sid = str(s.get("id") or "")
         if not sid:
             continue
-        try:
-            st = _docs.status(sid) or {}
-        except Exception:  # noqa: BLE001
-            continue
-        a = st.get("active") or {}
-        if not a:
-            continue
-        kind = str(a.get("kind") or "plan")
-        doc_status = str(a.get("status") or "proposed")
-        # 2026-11-17 (operator): *"rejecting spec or plan into the approvals RH
-        # panel doesn't make the approval entity to disappear"*. A rejected
-        # document is NOT a decision waiting for anybody: it has no row here, not
-        # even as `decided`. The record itself stays on the session (the model is
-        # told "the operator REJECTED it" on the next turn), and the composer bar
-        # closes with it — an inbox is a list of open questions.
-        if doc_status == "rejected":
-            continue
-        implement = bool(a.get("implement"))
-        # Two decisions: the content (proposed → approved/rejected) and the
-        # implementation (approved → implement). Either one outstanding = pending.
-        # MIGRATION (2026-11-17): an `approved` record written BEFORE the second
-        # decision has no `decided_ts` — its gate was already released by the old
-        # `approve`, so it is DECIDED, not an outstanding ▶ (otherwise every old
-        # document reappears in the operator's inbox as a new task).
-        legacy = doc_status == "approved" and not implement and not a.get("decided_ts")
-        pending = (doc_status == "proposed") or (doc_status == "approved" and not implement
-                                                 and not legacy)
-        state = "pending" if pending else "decided"
-        if status and state != status:
-            continue
-        ts = a.get("ts")
-        if not ts:
-            try:
-                ts = os.path.getmtime(str(a.get("path") or ""))
-            except OSError:
-                ts = 0
-        out.append({
-            "id": "doc:" + sid,
-            "ts": ts,
-            "run_id": sid,
-            "session": sid,
-            "session_title": s.get("title") or "",
-            "tool": "docs.%s" % kind,
-            "args": {"session": sid},
-            "summary": "%s document · %s · %s"
-                       % (kind, a.get("title") or "(untitled)", a.get("rel_path") or a.get("path") or ""),
-            "status": state,
-            "doc_status": doc_status,
-            "implement": implement,
-            "can_implement": (doc_status == "approved" and not implement
-                              and not legacy and not a.get("stale")),
-            "path": a.get("path") or "",
-            # The row names the decision that is ACTUALLY open: for a proposed
-            # document it is the content, for an approved one it is ▶ (and reject
-            # withdraws it). One sentence with the wrong verb reads as a bug.
-            "reason": ("the plan/spec bar awaits your decision — approve the document, then ▶ to "
-                       "authorise the implementation (the file stays on disk)"
-                       if doc_status == "proposed" else
-                       "already approved — ▶ authorises the implementation; reject withdraws "
-                       "the document (the file stays on disk)"),
-            "decided_by": None if pending else "operator",
-            "decided_ts": a.get("decided_ts"),
-            "kind": "document",
-            "source": "document",
-            "can_approve": doc_status == "proposed" and not a.get("stale"),
-            "blocked_reason": ("the recorded file is missing on disk" if a.get("stale") else ""),
-        })
+        live.add(sid)
+        with _DOC_ROWS_LOCK:
+            cached = _DOC_ROWS.get(sid)
+        if cached is not None:
+            row = cached[1]
+            stamp = _doc_stamp(sid, (row or {}).get("path") or "")
+            if stamp is not None and stamp == cached[0]:
+                if row and (not status or row.get("status") == status):
+                    out.append(row)
+                continue
+        row = _document_row(sid, s, _docs)
+        with _DOC_ROWS_LOCK:
+            _DOC_ROWS[sid] = (_doc_stamp(sid, (row or {}).get("path") or ""), row)
+        if row and (not status or row.get("status") == status):
+            out.append(row)
+    with _DOC_ROWS_LOCK:
+        for _k in [k for k in _DOC_ROWS if k not in live]:
+            _DOC_ROWS.pop(_k, None)
     return out
+
+
+def _document_row(sid, s, _docs):
+    """One session's inbox row (or None). The ONLY place that reads `docs.status`."""
+    try:
+        st = _docs.status(sid) or {}
+    except Exception:  # noqa: BLE001
+        return None
+    a = st.get("active") or {}
+    if not a:
+        return None
+    kind = str(a.get("kind") or "plan")
+    doc_status = str(a.get("status") or "proposed")
+    # 2026-11-17 (operator): *"rejecting spec or plan into the approvals RH
+    # panel doesn't make the approval entity to disappear"*. A rejected
+    # document is NOT a decision waiting for anybody: it has no row here, not
+    # even as `decided`. The record itself stays on the session (the model is
+    # told "the operator REJECTED it" on the next turn), and the composer bar
+    # closes with it — an inbox is a list of open questions.
+    if doc_status == "rejected":
+        return None
+    implement = bool(a.get("implement"))
+    # Two decisions: the content (proposed → approved/rejected) and the
+    # implementation (approved → implement). Either one outstanding = pending.
+    # MIGRATION (2026-11-17): an `approved` record written BEFORE the second
+    # decision has no `decided_ts` — its gate was already released by the old
+    # `approve`, so it is DECIDED, not an outstanding ▶ (otherwise every old
+    # document reappears in the operator's inbox as a new task).
+    legacy = doc_status == "approved" and not implement and not a.get("decided_ts")
+    pending = (doc_status == "proposed") or (doc_status == "approved" and not implement
+                                             and not legacy)
+    state = "pending" if pending else "decided"
+    ts = a.get("ts")
+    if not ts:
+        try:
+            ts = os.path.getmtime(str(a.get("path") or ""))
+        except OSError:
+            ts = 0
+    return {
+        "id": "doc:" + sid,
+        "ts": ts,
+        "run_id": sid,
+        "session": sid,
+        "session_title": s.get("title") or "",
+        "tool": "docs.%s" % kind,
+        "args": {"session": sid},
+        "summary": "%s document · %s · %s"
+                   % (kind, a.get("title") or "(untitled)", a.get("rel_path") or a.get("path") or ""),
+        "status": state,
+        "doc_status": doc_status,
+        "implement": implement,
+        "can_implement": (doc_status == "approved" and not implement
+                          and not legacy and not a.get("stale")),
+        "path": a.get("path") or "",
+        # The row names the decision that is ACTUALLY open: for a proposed
+        # document it is the content, for an approved one it is ▶ (and reject
+        # withdraws it). One sentence with the wrong verb reads as a bug.
+        "reason": ("the plan/spec bar awaits your decision — approve the document, then ▶ to "
+                   "authorise the implementation (the file stays on disk)"
+                   if doc_status == "proposed" else
+                   "already approved — ▶ authorises the implementation; reject withdraws "
+                   "the document (the file stays on disk)"),
+        "decided_by": None if pending else "operator",
+        "decided_ts": a.get("decided_ts"),
+        "kind": "document",
+        "source": "document",
+        "can_approve": doc_status == "proposed" and not a.get("stale"),
+        "blocked_reason": ("the recorded file is missing on disk" if a.get("stale") else ""),
+    }
 
 
 def stats_unified():

@@ -109,5 +109,94 @@ check("C3 pending_total is the sum of its three parts",
       _st["pending_total"] == (_st["pending"] + _st["improvement_pending"]
                                + _st["documents_pending"]), _st)
 
+# ---- D: the per-session row cache (2026-12-08) ------------------------------
+# The inbox asks "does this session have a document?" for EVERY session; docs.status()
+# parses the whole session JSON. A content stamp (session mtime/size + the document
+# file's mtime) means a poll re-reads only what changed — so the cost follows the
+# RUNNING turns, not the stored sessions ("running sessions make switching heavy").
+import json as _json  # noqa: E402
+import time as _time  # noqa: E402
+
+_SDIR = os.environ["LONGRUN_SESSIONS_DIR"]
+os.makedirs(_SDIR, exist_ok=True)
+_DOC_PATH = os.path.join(TMP, "the-plan.md")
+
+
+def _write_doc(text="# plan\n"):
+    with open(_DOC_PATH, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def _write_sess(row):
+    with open(os.path.join(_SDIR, row["id"] + ".json"), "w", encoding="utf-8") as f:
+        _json.dump(row, f)
+
+
+_write_doc()
+_DOC_ROW = {"id": "sessdoc", "title": "Doc session", "workspace": TMP,
+            "plan": {"status": "proposed",
+                     "doc": {"kind": "plan", "title": "T", "path": _DOC_PATH,
+                             "rel_path": "the-plan.md", "ts": 123}}}
+_write_sess(_DOC_ROW)
+_DOC_SESSIONS = [{"id": "sessdoc", "title": "Doc session"}]
+approvals._DOC_ROWS.clear()
+
+_N = {"n": 0}
+_real_status2 = docs.status
+
+
+def _counting_status2(sid):
+    _N["n"] += 1
+    return _real_status2(sid)
+
+
+docs.status = _counting_status2
+_rows1 = approvals._document_records(None, _DOC_SESSIONS)
+_c1 = _N["n"]
+_rows2 = approvals._document_records(None, _DOC_SESSIONS)
+_c2 = _N["n"] - _c1
+check("D1 the first scan reads the session once", _c1 == 1, _c1)
+check("D2 an unchanged store is NOT re-read (stamp cache)", _c2 == 0, _c2)
+check("D3 the cache hit carries the same row", _rows1 == _rows2 and len(_rows1) == 1, _rows1)
+
+_before = _N["n"]
+_time.sleep(0.02)
+_write_sess(dict(_DOC_ROW, title="Doc session v2"))
+_DOC_SESSIONS_V2 = [{"id": "sessdoc", "title": "Doc session v2"}]
+_rows3 = approvals._document_records(None, _DOC_SESSIONS_V2)
+_c3 = _N["n"] - _before
+check("D4 a changed session file is re-read exactly once", _c3 == 1, _c3)
+check("D5 the re-read carries the fresh row",
+      bool(_rows3) and _rows3[0]["session_title"] == "Doc session v2", _rows3)
+
+_before = _N["n"]
+_time.sleep(0.02)
+_write_doc("# plan v2\n")
+approvals._document_records(None, _DOC_SESSIONS_V2)
+check("D6 a changed DOCUMENT file also invalidates the row", _N["n"] - _before == 1)
+
+os.remove(_DOC_PATH)
+_rows4 = approvals._document_records(None, _DOC_SESSIONS_V2)
+check("D7 a vanished document flips the row to blocked (stale)",
+      bool(_rows4) and _rows4[0]["blocked_reason"] != "", _rows4)
+docs.status = _real_status2
+
+# ---- E: docs.status parses the session ONCE --------------------------------
+_load = {"n": 0}
+_real_load = stores.load_session
+
+
+def _counting_load(sid):
+    _load["n"] += 1
+    return _real_load(sid)
+
+
+stores.load_session = _counting_load
+try:
+    docs.status("sessdoc")
+finally:
+    stores.load_session = _real_load
+check("E1 docs.status parses the session ONCE, not twice", _load["n"] == 1, _load)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
