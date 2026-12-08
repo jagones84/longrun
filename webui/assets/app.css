@@ -3561,6 +3561,23 @@
   /* 4b50df3777fb: Settings uses the rail's button size and padding rhythm — the window is a
      panel, not a landing page (was 14px body font with 8/14px padding). */
   #settingsWin button.ghost { font-size: 11px; padding: 4px 9px; border-radius: 8px; }
+  /* 2026-12-08 (operator: *"invisible buttons into the subagents settings panel"*):
+     the AI-draft (sparkle) control of this window was FRAMELESS by design
+     (`.gen-bar .gen-spark`: border 0, transparent background, a 15px glyph in
+     `--dim`), but `#settingsWin button.ghost` — an ID selector — outranks
+     `.gen-bar .gen-spark` and re-injected `padding: 4px 9px` into a box that is
+     only 24px wide. With `box-sizing: border-box` those 18px of horizontal
+     padding left a 6px content area for a 15px SVG: the glyph was clipped down to
+     a sliver and read as an invisible button. This restores the control's own
+     geometry AND raises the glyph to the text colour, exactly as the git panel
+     already does (`.gitsc .gen-bar .gen-spark`, below). ONE rule, so every
+     sparkle/action icon in Settings keeps a real hit area and a legible colour. */
+  #settingsWin .gen-bar .gen-spark, #settingsWin .gen-bar .gen-act {
+    width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0;
+    color: var(--txt); }
+  #settingsWin .gen-bar .gen-spark:hover, #settingsWin .gen-bar .gen-act:hover { color: var(--acc); }
+  #settingsWin .gen-bar .gen-spark svg { width: 16px; height: 16px; }
+  #settingsWin .gen-bar .gen-act svg { width: 14px; height: 14px; }
   #settingsWin .sw-main .sw-cat h2 { font-size: 11px; letter-spacing: .16em; color: var(--dim);
     margin: 16px 0 8px; text-transform: uppercase; }
   #settingsWin .sw-main .sw-cat h2:first-child { margin-top: 0; }
@@ -3803,6 +3820,23 @@
   #swMain .set-merged .hrow > div {
     flex: 1 1 220px; min-width: 180px; display: flex; flex-direction: column; gap: 3px;
   }
+  /* 2026-12-08 (operator: the Re-ranker block is *"very not compact, very space
+     consuming"*, unlike the other panels): this sheet's fields declared
+     `min-width: 180px` and the sheet lives in the RIGHT column of a `168px | 1fr`
+     `.mx-row`, so two fields could never share a line in a normal window and the
+     five re-ranker knobs alone became five stacked rows. Scoped to THIS sheet: a
+     dense auto-fit grid whose fields may shrink, so the knobs pair up per line and
+     the block keeps the height of a normal panel. Every OTHER merged sheet keeps
+     the breathing layout it was tuned for. */
+  #swMain .setFormsHost[data-for="rerank"] .hrow {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 6px 10px; align-items: start; }
+  #swMain .setFormsHost[data-for="rerank"] .hrow > div {
+    flex: none; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  #swMain .setFormsHost[data-for="rerank"] .hrow > div:has(> label > input[type="checkbox"]) {
+    grid-column: 1 / -1; }
+  #swMain .setFormsHost[data-for="rerank"] .set-foot { margin-top: 6px; }
   #swMain .set-merged .hrow > div > label { display: flex; flex-direction: column; gap: 3px; }
   #swMain .set-merged .hrow > div > label > span,
   #swMain .set-merged .hrow > div > label:not(:has(input)) { font-size: 10.5px; }
