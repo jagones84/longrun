@@ -1228,15 +1228,17 @@ $("log").addEventListener("scroll", () => {
   const log = $("log");
   _setStick(_nearBottom()); updateJump();
   if (_historyReplaySession !== sessionId) _saveChatScrollState(sessionId, log.scrollTop);
-});
+}, { passive: true });
 /* 1b0d30ec3a09 (operator): "the arrow does not appear always, only if moving the wheel".
    Its visibility IS a state — "this chat is not at the bottom" — so it is
    recomputed on a resize and on any change of the log's box, not only when a
    scroll event happens to fire. */
 window.addEventListener("resize", () => updateJump());
 /* v882: and on ANY scroll anywhere (capture) — the transcript is not always the
-   element that scrolls (a nested pane can own the gesture). */
-document.addEventListener("scroll", () => updateJump(), true);
+   element that scrolls (a nested pane can own the gesture). 2026-12-08: coalesce to
+   one measurement per frame (updateJump reads geometry) and make it passive, so a
+   scroll gesture no longer forces a layout on every event. */
+document.addEventListener("scroll", () => _scheduleJump(), { capture: true, passive: true });
 /* v883 (operator: "the arrow is not there when the scrollbar is not at the bottom").
    An IntersectionObserver only fires when the observed node's intersection CHANGES, so
    a state that was already stale when it was armed (a restored reading position, a
