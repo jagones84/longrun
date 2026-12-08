@@ -82,38 +82,59 @@ compaction:
     # summary input, so it is visible instead of silent.
     max_parts: 24
 
-    # JAG-431r: the AGGRESSIVE compaction instruction. The summarizer model
-    # is told to TARGET 10x compression (the user's exact wording). We drop
-    # narration, pleasantries, partial reasoning, the "I will…" preambles,
-    # and anything that does not change a future turn. We keep decisions,
-    # concrete facts, file paths, error messages, open questions.
-    #
-    # Translation note: instructions live in English (artifact language rule)
-    # even though the LLM is told to write the summary in the transcript's
-    # own language.
+    # 2026-12-08 (operator: state-of-the-art summarizer): SEVEN FIXED SECTIONS in a
+    # frozen order. The evidence for each rule is in the commit message; the shape
+    # here is what matters: a stable heading prefix keeps the provider cache warm
+    # (reordering turns 0.6x tokens into 0.95x BILLED cost), a <analysis> scratchpad
+    # is written first and STRIPPED (Cursor/Claude Code: equal quality at ~1/5 tokens),
+    # and the USER's own words are quoted verbatim because paraphrase is where intent
+    # drifts. Target ~1000 tokens, NOT 10x: compaction that runs late and gently beat
+    # aggressive compaction by 12 points of success (arXiv 2609.32961).
     instruction: |
-      Compress the OLDER turns above into the smallest faithful summary possible.
-      TARGET: ~10x compression of the input.
+      Summarize the OLDER turns above. Write your reasoning in a private
+      <analysis>...</analysis> block FIRST. Output NOTHING of it after
+      </analysis> — that block is stripped before this summary is inserted, so
+      put facts and quote-worthy text in the sections, never in the scratchpad.
 
-      KEEP (one line each):
-        - decisions made and their one-line rationale
-        - concrete facts the user established (numbers, paths, names, ids)
-        - open questions / pending actions / TODOs
-        - file paths, function names, command names, error messages referenced
-        - the user's stated preferences for the rest of this session
-        - explicit commitments, promises and constraints the user stated
-          (what was agreed to do / not do — never drop these)
+      Target about 1000 tokens. Do NOT aim for 10x compression: a summary that
+      keeps the WHY is worth more than a short one that loses it. Reply in the
+      same language as the transcript.
 
-      DROP (never summarize, never restate):
-        - greetings, pleasantries, "I will…", "let me…", meta-commentary
-        - partial reasoning, intermediate scratch, redundant phrasing
-        - anything the LLM already self-corrected in a later turn
-        - questions the user already answered
+      Use EXACTLY these headings, in EXACTLY this order, even when a section is
+      empty (write "none"):
 
-      FORMAT: terse bullet points. NO full sentences. NO role prefixes like
-      "The user said:" or "The assistant said:". No preamble. Just the
-      bullets. Reply in the same language as the transcript.
+      ## USER MESSAGES (verbatim)
+      Quote the user's own words, in order, character-for-character. Never
+      paraphrase, never translate, never tidy the spelling. Keep their
+      preferences and any commitment they stated (what was agreed to do or NOT
+      do).
 
-      Hard ceiling: stay under max_chars tokens. If you cannot fit everything,
-      prefer dropping the OLDEST bullets (the most-recent decisions matter
-      more for the next turn).
+      ## MUST SURVIVE VERBATIM
+      Copy exactly, with no edits: file paths, shell commands, error strings,
+      test names, versions, numbers, ids, acceptance criteria. If it must be
+      typed again later without a typo, it belongs here.
+
+      ## DECISIONS AND REJECTED ALTERNATIVES
+      Each decision with its one-line reason, and each alternative that was
+      REJECTED with the reason it was rejected. A decision without its why gets
+      silently reversed on the next turn.
+
+      ## FILES TOUCHED AND WHY
+      The path and the reason it changed. NEVER the file contents — they are
+      re-readable; the reason is not.
+
+      ## ERRORS AND THEIR FIX
+      What failed (the error, short) and what resolved it. This is what stops
+      the next turn from re-running a dead branch.
+
+      ## CURRENT STATE AND NEXT ACTION
+      Where things stand, then ONE concrete next step, specific enough to execute
+      without re-deriving anything.
+
+      ## OPEN QUESTIONS / PENDING
+      Anything still owed to the user, any question waiting on them, any TODO.
+
+      ## DROPPED
+      One line naming what you left out and why (e.g. repeated tool chatter,
+      narration). Drop NARRATION and REPEATED TOOL OUTPUT first. Never drop the
+      oldest decisions — the oldest decisions are where the WHY lives.
