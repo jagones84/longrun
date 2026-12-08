@@ -126,5 +126,15 @@ check("G2 the discipline section points at the LIVE delegation section",
       "## Choosing the delegation surface" in BODY
       and "generated from the LIVE org chart" in BODY)
 
+# ---- H. coordination + the restart fact the operator asked for. 2026-12-08:
+# "deliver parallel agents with coordinating them — even if they run in parallel shall
+# know exactly what to do, that's your job" and "sometimes the restart is needed to
+# make a fix effective after a modification".
+check("H1 the role COORDINATES parallel workers and serialises on overlap",
+      "You COORDINATE the parallel workers" in BODY and "SERIALISE" in BODY)
+check("H2 the Delivery section says a merge needs a restart, pointing at the built-in",
+      "harness.restart" in BODY and "reload" in BODY
+      and "ActiveEnterTimestamp" not in BODY)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
