@@ -1387,6 +1387,15 @@ def _ensure_resident_record(sid, title, stateless, undeletable):
             changed = True
     if changed:
         stores.save_session(sess)
+    # JAG-641: a fresh install gets a DEFAULT ROLE.md for the residents — the
+    # orchestrator discipline (decompose, delegate, verify at the source) must not
+    # live only in one machine's runtime data. NON-DESTRUCTIVE: fills ONLY an empty
+    # role; an operator/agent-written role is never touched (role_seeds contract).
+    try:
+        from longrun.agent import role_seeds
+        role_seeds.seed_session_role(sid)
+    except Exception:  # noqa: BLE001 — a seed must never stop the boot
+        pass
     return sess
 
 
