@@ -2872,10 +2872,12 @@ def handle(handler, method, path, qs, body):
         if path == "/api/sandbox":
             return _r(handler, 200, sandbox.probe(force=qs.get("force") == "1"))
         if path == "/api/approvals":
-            return _r(handler, 200, {
-                "approvals": approvals.list_unified(
-                    qs.get("status"), _int(qs.get("limit", 100), 100)),
-                "stats": approvals.stats_unified()})
+            # 2026-12-08: rows + stats from ONE scan of the session store. The two
+            # readers used to each walk all sessions twice (measured 610 ms/poll
+            # with 131 sessions); `unified_bundle` answers both in one pass.
+            _rows, _stats = approvals.unified_bundle(
+                qs.get("status"), _int(qs.get("limit", 100), 100))
+            return _r(handler, 200, {"approvals": _rows, "stats": _stats})
         if path.startswith("/api/approvals/"):
             rec = approvals.get_any(path.rsplit("/", 1)[-1])
             return _r(handler, 200, rec) if rec else _r(handler, 404, {"error": "approval not found"})

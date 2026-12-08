@@ -392,7 +392,7 @@ def _improvement_records(status=None):
     return [_improvement_view(p) for p in proposals if p.get("id")]
 
 
-def _session_titles():
+def _session_titles(sessions=None):
     """{session_id: title} for the live session store, or {} on any fault.
 
     Lets the inbox tie a TOOL-GATE approval to the session that asked for it. The
@@ -401,20 +401,35 @@ def _session_titles():
     (`run_xxx`) matches nothing and correctly stays session-less. The inbox is the
     ONE owner of this resolution — the WebUI, the CLI and `harness.status` just
     read the field, they never re-derive it.
+
+    `sessions` lets a caller that has ALREADY scanned the store hand the rows in
+    instead of paying a second scan (see `unified_bundle`).
     """
     try:
-        from longrun.memory import stores as _st
+        if sessions is None:
+            from longrun.memory import stores as _st
+            sessions = _st.list_sessions() or []
         return {str(s.get("id")): (s.get("title") or "")
-                for s in (_st.list_sessions() or []) if s.get("id")}
+                for s in sessions if s.get("id")}
     except Exception:  # noqa: BLE001 — a broken store must not empty the inbox
         return {}
 
 
-def list_unified(status=None, limit=100):
-    """The operator's single approval inbox: tool gates + improvement proposals
-    + plan/spec documents awaiting a decision."""
+def unified_bundle(status=None, limit=100):
+    """The inbox rows AND their stats from ONE scan of the session store.
+
+    2026-12-08 (measured, 131 sessions): `/api/approvals` called `list_unified` and
+    `stats_unified` back to back, and EACH walked every session twice
+    (`_session_titles` + `docs.status` per session) — 610 ms per poll/switch. One
+    scan answers both; the two public readers below keep their exact shapes.
+    """
+    try:
+        from longrun.memory import stores as _st
+        sessions = _st.list_sessions() or []
+    except Exception:  # noqa: BLE001 — a broken store is simply an empty inbox
+        sessions = []
     rows = list_all(None, 100000)
-    _sess = _session_titles()
+    _sess = _session_titles(sessions)
     for rec in rows:
         rec.setdefault("kind", "tool")
         rec.setdefault("source", "tool")
@@ -428,15 +443,28 @@ def list_unified(status=None, limit=100):
             if _rid and _rid in _sess:
                 rec["session"] = _rid
                 rec["session_title"] = _sess[_rid]
-    rows.extend(_improvement_records(status))
-    rows.extend(_document_records(status))
+    impro = _improvement_records(None)
+    docs_rows = _document_records(None, sessions)
+    rows.extend(impro)
+    rows.extend(docs_rows)
     if status:
         rows = [r for r in rows if r.get("status") == status]
     rows.sort(key=lambda r: r.get("ts") or 0, reverse=True)
-    return rows[:limit]
+    st = stats()
+    st["improvement_pending"] = sum(1 for r in impro if r.get("status") == "pending")
+    st["documents_pending"] = sum(1 for r in docs_rows if r.get("status") == "pending")
+    st["pending_total"] = (st.get("pending", 0) + st["improvement_pending"]
+                           + st["documents_pending"])
+    return rows[:limit], st
 
 
-def _document_records(status=None):
+def list_unified(status=None, limit=100):
+    """The operator's single approval inbox: tool gates + improvement proposals
+    + plan/spec documents awaiting a decision. One scan — see `unified_bundle`."""
+    return unified_bundle(status, limit)[0]
+
+
+def _document_records(status=None, sessions=None):
     """Plan/spec documents with an ACTIVE record, in the same inbox.
 
     Until 2026-11-16 the document decision lived ONLY in the bar above the
@@ -448,11 +476,12 @@ def _document_records(status=None):
     Never raises: a broken session file is simply not a row.
     """
     out = []
-    try:
-        from longrun.memory import stores as _st
-        sessions = _st.list_sessions() or []
-    except Exception:  # noqa: BLE001 — the inbox must survive a broken store
-        return out
+    if sessions is None:
+        try:
+            from longrun.memory import stores as _st
+            sessions = _st.list_sessions() or []
+        except Exception:  # noqa: BLE001 — the inbox must survive a broken store
+            return out
     try:
         from longrun.plan import docs as _docs
     except Exception:  # noqa: BLE001
@@ -532,14 +561,9 @@ def _document_records(status=None):
 
 
 def stats_unified():
-    """Tool-gate stats plus the improvement backlog and pending documents."""
-    out = stats()
-    impro = _improvement_records("pending")
-    docs_pending = _document_records("pending")
-    out["improvement_pending"] = len(impro)
-    out["documents_pending"] = len(docs_pending)
-    out["pending_total"] = out.get("pending", 0) + len(impro) + len(docs_pending)
-    return out
+    """Tool-gate stats plus the improvement backlog and pending documents.
+    One scan — see `unified_bundle`."""
+    return unified_bundle(None, 100000)[1]
 
 
 def get_any(aid):
