@@ -95,7 +95,12 @@ check("B4 a chat_model row names provider + ref + availability",
 # `tests/acceptance/*.py` MINUS the explicit non-test modules (`NON_TESTS` in
 # `tests/battery.sh`: a shared fixture, a conftest) — the SAME rule the battery
 # enumerates with. Counting `v*.py` alone silently dropped every hashed test.
-_NON_TESTS = {"perf_multiagent_fixture", "conftest"}
+# The SAME exclusion list the battery enumerates with (`NON_TESTS` in
+# `tests/battery.sh`). `_prompt_source` is the shared prose reader added by the
+# prompt split, a fixture and not a test: leaving it out of this set made the pin
+# count one file MORE than the battery runs and demand a badge the battery never
+# produces.
+_NON_TESTS = {"perf_multiagent_fixture", "conftest", "_prompt_source"}
 _n = len([f for f in os.listdir(os.path.join(REPO, "tests", "acceptance"))
           if f.endswith(".py") and f[:-3] not in _NON_TESTS])
 _readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
