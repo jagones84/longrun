@@ -1493,6 +1493,46 @@ def _tool_near_misses(name, limit=6):
     return hits[:limit]
 
 
+def _tool_by_args_and_name(raw, args):
+    """The enabled tool a hallucinated NAME most likely meant: its schema accepts
+    `args` AND its name shares a word with `raw`, else "".
+
+    2026-12-08 (operator screenshot, session `architect`): `tool__write` with
+    `{"path","content"}`. The ARGS alone are ambiguous — `improve.forge` accepts those
+    two keys as well, so the tightest-schema rule (`_args_of_which_tool`) answered with
+    the WRONG tool, and name similarity alone answered `todo.write`, which accepts
+    neither key. The two signals together are decisive: only `fs.write` accepts these
+    keys AND carries the word "write" the model used.
+    """
+    if not isinstance(args, dict) or not args or not raw:
+        return ""
+    try:
+        from longrun.tools import registry
+        rows = registry.catalog()
+    except Exception:  # noqa: BLE001 — a note must never fail on the registry
+        return ""
+    toks = {t for t in re.split(r"[^a-z0-9]+", str(raw).lower()) if t}
+    keys = set(args)
+    hits = []
+    for t in rows:
+        name = str(t.get("name") or "")
+        if not name or not t.get("enabled", True):
+            continue
+        try:
+            props = set(((registry.tool_spec(name) or {}).get("schema") or {})
+                        .get("properties") or {})
+        except Exception:  # noqa: BLE001
+            continue
+        if not props or not keys <= props:
+            continue
+        segs = {s for s in re.split(r"[^a-z0-9]+", name.lower()) if s}
+        if not (segs & toks):
+            continue
+        hits.append((len(props ^ keys), name))
+    hits.sort()
+    return hits[0][1] if hits else ""
+
+
 def _args_of_which_tool(act):
     """The ONE enabled tool whose input schema accepts exactly these keys, else "".
 
@@ -1548,7 +1588,30 @@ def _invalid_action_note(act, answer=""):
     ]
     if isinstance(act, dict):
         raw = act.get("tool") or act.get("tool_name") or act.get("action") or ""
-        if isinstance(raw, str):
+        _argv = act.get("args") if isinstance(act.get("args"), dict) else None
+        # 2026-12-08 (operator screenshot, session `architect`): a name-SIMILARITY guess
+        # that contradicts the emitted inputs is worse than no guess. The model sent
+        # `tool__write` with {"path","content"} — exactly `fs.write`'s inputs — and the
+        # note answered "Did you mean: todo.write ?", a harness action that takes no such
+        # thing. The ARGS are evidence of the intent; the spelling of a hallucinated name
+        # is not. When the args identify ONE tool, name it and drop the spelling guess.
+        # The first case is the measured one: the model read the envelope's `"tool"` KEY
+        # as a namespace and emitted `tool`, `tool__write`, `tool__get`, `tool__todo_update`
+        # — four rounds of "not a valid action" for one file it wanted to write.
+        _shape = _tool_by_args_and_name(raw, _argv) if _argv else ""
+        if isinstance(raw, str) and _shape:
+            if re.split(r"[._]+", raw)[0] in ("tool", "tools", "action"):
+                lines.append(
+                    '`%s` is not a tool name — `tool` is the ENVELOPE KEY, not a '
+                    "namespace. Your args are `%s`'s inputs: "
+                    '{"action":"tool","tool":"%s","args":{…}}.'
+                    % (raw, _shape, _shape))
+            else:
+                lines.append(
+                    '`%s` is not a tool. Your args are `%s`\'s inputs: '
+                    '{"action":"tool","tool":"%s","args":{…}}.'
+                    % (raw, _shape, _shape))
+        elif isinstance(raw, str):
             near = _tool_near_misses(raw)
             if near:
                 lines.append("Did you mean: %s ?" % ", ".join(near))

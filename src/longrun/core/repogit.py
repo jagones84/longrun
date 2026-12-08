@@ -22,6 +22,10 @@ import re
 import shutil
 import subprocess
 from longrun.core.git_analysis import (SEVERITIES, findings_from_json, messages_block, ask_reviewer, orient_from_json, compare_prompt)
+# 2026-12-08: `_alive_for` joins this to the session file, and it ran with the name
+# UNDEFINED (the only imports were local to two OTHER functions, so the liveness probe
+# raised NameError whenever it could not reach the runtime). ONE import at the top.
+from longrun.util.paths import SESSIONS_DIR
 
 #: One git call. `status` on a very large repo is the slowest thing the panel
 #: asks for; past this the answer is "timed out", never a hung HTTP request.
@@ -398,7 +402,6 @@ def worktrees_report(repo, target=None, alive_sids=None):
     the session-file mtime so the answer still works with the service down.
     """
     import time
-    from longrun.util.paths import SESSIONS_DIR
     ws = worktrees(repo)
     tg = str(target or "").strip()
     if not tg:
@@ -481,7 +484,6 @@ def worktree_wip(repo, alive_sids=None):
     service down.
     """
     import time
-    from longrun.util.paths import SESSIONS_DIR
     owners = owners_load()
     # 2026-12-08 (operator: the WIP cards named only the SESSION id, never the agent's
     # stable `A<n>`): EV-30 makes every session an agent with an id in the registry
