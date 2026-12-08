@@ -1,0 +1,1 @@
+SCRATCH TREE (2026-12-08): /tmp/lr-base-ae9c is a DETACHED verification worktree at this commit, holding one uncommitted README test-count edit. It is a throwaway verification base, NOT WIP: the directory lives in /tmp and is safe to remove (git worktree remove /tmp/lr-base-ae9c). Reported by the graph as kind=scratch-tree.
