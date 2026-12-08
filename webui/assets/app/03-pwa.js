@@ -383,14 +383,21 @@ function copyRulesPath(path) {
 }
 /* ROUND 177 (operator): *"gli orari … elimina tutto. la data va messa sulla sinistra e
    solo degli user messages e risposte dell'agente, non delle fasi intermedie"*. ONE
-   date-only stamp, from the server ts, at the LEFT of a message header; the tool and
-   thought rows carry no time at all (`_tsSpan` printed MM-DD HH:MM:SS on every row). */
+   stamp, from the server ts, at the LEFT of a message header; the tool and thought rows
+   carry no time at all (`_tsSpan` printed MM-DD HH:MM:SS on every row).
+   2026-12-09 (operator: *"manca l'orario … c'e solo la data, no l'orario preciso nella
+   timezone da cui si digita"*): the stamp was DATE-ONLY, so two turns of the same day
+   were indistinguishable. It now carries the wall clock too, rendered by `toLocale*`
+   with NO explicit timezone, i.e. the VIEWER's own zone — the one the operator is typing
+   from. `title` keeps the full localized string (seconds, zone name) for the exact
+   instant. The server ts stays seconds-since-epoch; only the rendering is local. */
 function _dateSpan(ts) {
   if (typeof ts !== "number" || !isFinite(ts)) return "";
   const d = new Date(ts * 1000);
   const p = n => String(n).padStart(2, "0");
   const day = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
-  return '<span class="mts" title="' + esc(d.toString()) + '">' + day + "</span>";
+  const clock = p(d.getHours()) + ":" + p(d.getMinutes());
+  return '<span class="mts" title="' + esc(d.toString()) + '">' + day + " " + clock + "</span>";
 }
 /* A live answer is created BEFORE its ts exists (`ensureAnswer`), so the stamp is
    applied when the server finalizes the turn. No-op when it is already there. */
