@@ -88,8 +88,11 @@ check("A6 hover/focus read as interactive",
 _uj = fn("function updateJump() {")
 check("B1 visibility is a STATE (overflow && not at the bottom)",
       "b.hidden = !(l.scrollHeight - l.clientHeight > 80 && !_nearBottom());" in _uj)
-check("B2 a resize re-measures it",
-      'window.addEventListener("resize", () => updateJump());' in HTML)
+# 2026-12-08: the resize handler now SCHEDULES the measurement instead of running
+# updateJump inline — a window-edge drag fires many resizes per frame and updateJump
+# forces a layout. The INTENT (a resize re-measures the arrow) is unchanged.
+check("B2 a resize re-measures it (coalesced to one frame)",
+      'window.addEventListener("resize", () => _scheduleJump());' in HTML)
 check("B3 a change of the log/chat box re-measures it (content growth, composer)",
       "new ResizeObserver(() => updateJump())" in HTML
       and '_jro.observe($("log"))' in HTML)
