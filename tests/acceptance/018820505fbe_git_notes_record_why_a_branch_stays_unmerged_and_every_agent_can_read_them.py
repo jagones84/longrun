@@ -64,9 +64,12 @@ check("C5 the notes-only ref is declared in ONE place",
       and '"refs/notes/" + NOTE_REF' in REPOGIT)
 
 # --- D. the Longrun prompt orders agents to read and write notes ----------------
+# 2026-12-08: the pin asked for "BEFORE touching it", but the prompt (measured on the
+# assembled text) says "read BEFORE touching a branch" — the duty is the same, the object
+# is spelled out. The literal moved, the rule did not: assert the shipped sentence.
 check("D1 the git-workflow prompt names the tools and the read-before-touch duty",
       "git.notes" in AGENT and "git.note_add" in AGENT
-      and "refs/notes/longrun" in AGENT and "BEFORE touching it" in AGENT)
+      and "refs/notes/longrun" in AGENT and "BEFORE touching a branch" in AGENT)
 
 # --- A/B. EXECUTED against a real repository ------------------------------------
 if shutil.which("git"):
