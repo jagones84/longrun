@@ -122,7 +122,10 @@ check("report: `target` defaults to the main worktree's branch",
 # exists; the tracked sources below are asserted unconditionally.
 RULE_PATH = os.path.join(REPO, ".trae/rules/git-workflows.md")
 RULE = read(".trae/rules/git-workflows.md") if os.path.exists(RULE_PATH) else ""
-AGENT = read("src/longrun/agent/agent.py")
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the rule is found wherever the split put it (2026-12-08).
+AGENT = _prompt_source.prompt_text()
 if RULE:
     check("rules: the ownership rule names the TOOL `git.worktrees` and the CLI",
           "`git.worktrees`" in RULE and "forge.py worktrees" in RULE

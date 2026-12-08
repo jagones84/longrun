@@ -20,6 +20,8 @@ from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO, "src"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _prompt_source  # the prose pins read the PROMPT, not a path
 
 results = []
 
@@ -227,7 +229,9 @@ with tempfile.TemporaryDirectory(prefix="lr-v1299-") as tmp:
         with open(os.path.join(REPO, "src", "longrun", *parts), encoding="utf-8") as f:
             return f.read()
 
-    policy_src = _src("agent", "agent.py")
+    # The prose lives in the PROMPT: ask for it, not for the file that used to
+    # hold it, or the pin measures the split instead of the rule (2026-12-08).
+    policy_src = _prompt_source.prompt_text()
     policy = policy_src[policy_src.find("RULES_POLICY = ("):
                         policy_src.find("\n)\n", policy_src.find("RULES_POLICY = ("))]
     check("F3 the rules-policy prompt names the workspace rules folder, not .trae",

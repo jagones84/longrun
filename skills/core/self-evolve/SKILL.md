@@ -48,8 +48,11 @@ enable it). The mechanics are the ONE tool `evolve` — never hand-run `git work
 
 ## Harmonising a conflict (never abandon a side)
 
-When an experiment is BEHIND after another merge, a plain merge conflicts. Do NOT pick a
-side blindly:
+When an experiment is BEHIND after another merge, bringing it up to date conflicts. Do NOT pick a
+side blindly. DEFAULT: merge the TARGET INTO the branch (`git -C <worktree> merge <target>`) and
+harmonise there, then land with an audited `merge --no-ff`. The `evolve` rebase helper below is the
+EXCEPTION (a PRIVATE branch, when rebase is clearly simpler) — and after a rebase you MUST tag the
+landing commit `merged/<branch>` so the branch does not vanish from the graph:
 
 1. `evolve{action:"rebase", name:"<name>", resolve:true}` — the conflict is LEFT OPEN in
    the worktree and the conflicting files are named (a plain `merge`/`rebase` aborts).
@@ -74,13 +77,16 @@ intent survived — compare contracts and generated artifacts, and run the consu
 - **Check BEFORE you merge many.** `evolve{action:"overlaps"}` lists which OPEN experiments
   touch the SAME files (`disjoint:true` ⇒ any order). `evolve{action:"plan"}` returns the
   merge ORDER: disjoint first; overlapping ones grouped in CHAINS, smallest diff first, the
-  rest `needs-rebase`. Merge, rebase the ones left behind, then merge again.
+  rest `needs-rebase`. Merge the aligned ones (audited `--no-ff`), bring the ones left behind up
+  to date — merge the target INTO the branch by default, or rebase only a PRIVATE branch when
+  clearly simpler — then merge again.
 - **A branch view is NOT the state — count the working trees.** A branch with 0 unmerged
   commits can still hold UNCOMMITTED edits that no ref shows. `status` gives each
   experiment's `path` and `ahead`/`behind`; `merge` takes ONLY committed work — `commit`
   first.
-- **Integrate only what is VALUABLE, ALIGNED and NOT SUPERSEDED.** Rebase onto the target
-  first (a replay with NO conflict = aligned), then read the DIFF. When the target already
+- **Integrate only what is VALUABLE, ALIGNED and NOT SUPERSEDED.** Prove it ALIGNED with a TRIAL
+  merge (a `--no-commit --no-ff` merge that replays with NO conflict, then `git merge --abort`) —
+  do NOT rebase to test that, it linearises and HIDES the branch. Then read the DIFF. When the target already
   does what your hunk does — as well or better — the hunk is SUPERSEDED: DROP it and land
   only the part that is still unique. A merged duplicate is a second truth, not a merge.
 - **A new acceptance test takes a CONTENT-hash id — never a sequential number.** Create it
@@ -91,8 +97,11 @@ intent survived — compare contracts and generated artifacts, and run the consu
   update an expectation only when the new behaviour is intended, and say why. Syntax-gate
   the merge: `python3 -m py_compile` on the changed Python, `node --check` on the changed
   WebUI script.
-- **Merge one at a time, rebase before each.** After a merge the running code is OLD until a
-  SELF `harness{action:"restart"}`.
+- **Merge one at a time with an AUDITED `--no-ff`; rebase only as the exception.** `evolve{action:"merge"}`
+  already lands `merge --no-ff`, so the merge node shows WHAT entered and from WHERE (who/how many
+  agents) and the branch stays visible in the graph. Rebase a PRIVATE branch only when it is clearly
+  simpler, and then TAG `merged/<branch>` so the branch does not vanish. After a merge the running code
+  is OLD until a SELF `harness{action:"restart"}`.
 
 ## Boundaries (never cross)
 

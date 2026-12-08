@@ -306,7 +306,9 @@ LEGACY_SCHEMAS = {
                         "backend (core/repogit.py), no shell string needed: `status` (branch, "
                         "ahead/behind, change rows), `log` (the history window; `skip` walks "
                         "older), `diff` (one file: working tree, `staged`, one `sha`, or between "
-                        "checkouts `a`/`b`), `compare` (two checkouts or branches tip to tip), "
+                        "checkouts `a`/`b`), `compare` (two checkouts/branches tip to tip, or a "
+                        "SET via `refs` — every ref vs the line plus every PAIR, the multi-branch "
+                        "view — with an optional reviewer analysis driven by `instructions`), "
                         "`branches`, `tags`, `worktrees`, `review` (a SELECTION of commits by "
                         "`shas` from `log`: default = deterministic findings, `mode`='ai' adds a "
                         "reviewer overview, 'orient' returns an ordered reading plan), and the "
@@ -322,7 +324,8 @@ LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["run", "status", "log", "diff", "compare",
-                                "branches", "tags", "worktrees", "review",
+                                "branches", "tags", "worktrees", "unmerged",
+                                "notes", "note_add", "review",
                                 "branch_create", "branch_delete", "branch_rename",
                                 "branch_switch", "worktree_add", "worktree_remove",
                                 "worktree_prune", "worktree_lock", "worktree_unlock",
@@ -339,7 +342,8 @@ LEGACY_SCHEMAS = {
                          "description": "branch_rename: the new branch name"},
             "base": {"type": "string",
                      "description": "branch_create/worktree_add/fork: the ref to start from "
-                                    "(default HEAD)"},
+                                    "(default HEAD); unmerged: the branch to compare against "
+                                    "(default: the checkout's own branch)"},
             "path": {"type": "string",
                      "description": "diff: one file, repo-relative; worktree_add/fork/remove: the "
                                     "worktree folder (absolute; default: the managed worktrees root)"},
@@ -349,6 +353,18 @@ LEGACY_SCHEMAS = {
             "create": {"type": "boolean",
                        "description": "branch_switch/worktree_add: create the branch when it does "
                                       "not exist (worktree_add default: create when missing)"},
+            "dirty": {"type": "boolean", "default": False,
+                      "description": "worktrees: only the trees holding UNCOMMITTED files "
+                                     "(work no ref shows — finish it before pruning)"},
+            "target": {"type": "string",
+                       "description": "notes: the commit/branch/tag to read (omit for ALL "
+                                      "notes); note_add: the commit/branch/tag to annotate"},
+            "text": {"type": "string",
+                     "description": "note_add: the note — a decision another agent must not "
+                                    "re-derive (why a branch stays unmerged, why a commit exists)"},
+            "replace": {"type": "boolean", "default": False,
+                        "description": "note_add: rewrite an existing note (default false "
+                                       "returns the current one and refuses)"},
             "ref": {"type": "string",
                     "description": "tag_create: the commit/branch/tag to tag (default HEAD)"},
             "message": {"type": "string",
@@ -366,6 +382,10 @@ LEGACY_SCHEMAS = {
             "b": {"type": "string", "description": "diff/compare: second checkout"},
             "aref": {"type": "string", "description": "compare: branch/ref of side a (default HEAD)"},
             "bref": {"type": "string", "description": "compare: branch/ref of side b"},
+            "refs": {"type": "array", "items": {"type": "string"},
+                     "description": "compare: TWO OR MORE refs of ONE repository to compare "
+                                    "together (each vs the checkout's own line, plus every "
+                                    "pair) — the multi-branch view"},
             "shas": {"type": "array", "items": {"type": "string"},
                      "description": "review: the SELECTION — commit shas from `log` "
                                     "(the range they span is reviewed)"},
@@ -375,14 +395,16 @@ LEGACY_SCHEMAS = {
             "mode": {"type": "string", "enum": ["review", "ai", "orient"], "default": "review",
                      "description": "review: deterministic findings (default), 'ai' adds a model "
                                     "overview, 'orient' returns an ordered reading plan; "
+                                    "compare: 'ai' adds a reviewer analysis over the comparison; "
                                     "reset: soft | mixed (default) | hard (see git.reset)"},
             "instructions": {"type": "string",
-                             "description": "review (ai/orient): what to focus on (one message)"},
+                             "description": "review/compare (ai/orient): what to focus on — one "
+                                            "message that refines the analysis"},
             "messages": {"type": "array", "items": {"type": "string"},
-                         "description": "review (ai/orient): ONE OR MORE instruction messages to "
-                                        "specialize the review — every message is applied"},
+                         "description": "review/compare (ai/orient): ONE OR MORE instruction "
+                                        "messages to specialize the analysis — every message is applied"},
             "model": {"type": "string",
-                      "description": "review (ai/orient): model override (default: the reviewer model)"},
+                      "description": "review/compare (ai/orient): model override (default: the reviewer model)"},
             "limit": {"type": "integer", "default": 0,
                       "description": "log/tags: window size (default: the tool's cap)"},
             "skip": {"type": "integer", "default": 0,
@@ -1399,10 +1421,14 @@ _SUBTOOL_FIELDS = {
         "status": ["repo"],
         "log": ["repo", "limit", "skip"],
         "diff": ["repo", "path", "staged", "sha", "a", "b"],
-        "compare": ["a", "b", "aref", "bref"],
+        "compare": ["a", "b", "aref", "bref", "refs", "base", "mode", "instructions",
+                    "messages", "model"],
         "branches": ["repo"],
         "tags": ["repo", "limit"],
-        "worktrees": ["repo"],
+        "worktrees": ["repo", "dirty"],
+        "unmerged": ["repo", "base"],
+        "notes": ["repo", "target"],
+        "note_add": ["repo", "target", "text", "replace"],
         "review": ["repo", "shas", "scope", "mode", "instructions", "messages", "model"],
         # 2026-12-07: the branch/worktree LIFECYCLE writes (the operator's "tutti i
         # comandi dai branch e worktree"). Each declares only the fields it reads.
@@ -1567,7 +1593,8 @@ _SUBTOOL_REQUIRED = {
     # take no shell string, and `review` must name its SELECTION.
     "git.run": ["args"], "git.review": [],
     "git.status": [], "git.log": [], "git.diff": [], "git.compare": [],
-    "git.branches": [], "git.tags": [], "git.worktrees": [],
+    "git.branches": [], "git.tags": [], "git.worktrees": [], "git.unmerged": [],
+    "git.notes": [], "git.note_add": ["target", "text"],
     # 2026-12-07: the lifecycle writes name the branch they act on (fork/prune
     # default: fork = the current HEAD, prune = every stale entry).
     "git.branch_create": ["name"], "git.branch_delete": ["name"],
@@ -1741,11 +1768,31 @@ _SUBTOOL_GUIDANCE = {
         "`alive` (in-flight turn or session touched <15 min; `null` = unknown), `orphan` "
         "(`true` = dead owner left uncommitted files or unmerged commits), `dirty` count, "
         "`ahead`/`behind` vs the target, tip `age_min`. The owner comes from the OWNER "
-        "REGISTRY (`data/worktree_owners.json`, written on create, dropped on remove) and "
+        "REGISTRY (`data/worktree_owners.json`) and "
         "falls back to the PATH. Read BEFORE touching a tree you did not create: "
         "`alive:true` = hands off; `orphan:true` = owner died, open the diff and ADOPT "
         "(commit + integrate) only if COMPLETE, else escalate; `alive:null` = untracked, "
-        "judge per case."),
+        "judge per case. `dirty:true` narrows the SAME table to the trees holding "
+        "UNCOMMITTED files."),
+    "git.unmerged": (
+        "The branches whose tip is NOT reachable from the checkout's own branch. `base` "
+        "overrides the branch to compare against. Each `detail` row carries `added` and "
+        "`missing`: `missing == 0` = a REBASE/cherry-pick already landed EVERY added line, "
+        "so there is NOTHING to merge (superseded; `present` names those); a non-zero "
+        "`missing` is how many added lines the base does NOT carry. Read it BEFORE "
+        "claiming \"nothing left to merge\" or re-merging a duplicate."),
+    "git.notes": (
+        "The agent notes (ref `refs/notes/longrun`): with `target` (commit/branch/tag) the "
+        "note on it; without it EVERY note with the branches that point at the annotated "
+        "commit, so a reason is found without knowing a sha. Read the note BEFORE touching "
+        "a branch or re-deriving why an object exists."),
+    "git.note_add": (
+        "Attach a note to `target` (commit/branch/tag/sha) — e.g. WHY a branch stays "
+        "unmerged. It rewrites NO commit (it moves `refs/notes/longrun`, shared by every "
+        "worktree and shown by `git log --notes=longrun`), is read by every agent, and an "
+        "existing note is never overwritten silently (the answer carries it and asks for "
+        "`replace:true`). Write one whenever you decide something another agent must not "
+        "re-derive."),
     "git.review": (
         "GitLens' review of a SELECTION (`shas` from `git.log`): deterministic "
         "findings by default; `mode`='ai' adds ONE reviewer overview with focus "
@@ -2340,7 +2387,32 @@ class _NamespacedSchemasDict(dict):
 
 _CANONICAL_SCHEMAS = _build_canonical_schemas()
 TOOL_SCHEMAS = _NamespacedSchemasDict(_CANONICAL_SCHEMAS, LEGACY_SCHEMAS)
-KNOWN_NAMESPACES = frozenset(k.split(".", 1)[0] for k in TOOL_SCHEMAS.keys()) | frozenset(LEGACY_SCHEMAS.keys())
+# 2026-12-08: a namespace served ONLY by a PROMOTED provider was invisible here,
+# because `TOOL_SCHEMAS` carries the two STATIC providers alone: all ten of grep,
+# graph, sysprobe, skilltemp, ruleaudit, cost, chatroom, diskrot, test and
+# toolcontract were missing, so their tools were not "built-in" to anything asking
+# this set — `_builtin_tool_names` in core/matrix.py uses it to REFUSE a Matrix tool
+# colliding with a built-in, so the guard had a hole for every one of them. Promoted
+# tools ARE built-in (they live in src/longrun/tools/promoted/).
+def _provider_namespaces():
+    """Every namespace a NUCLEOUS provider serves: static, legacy and promoted.
+
+    Matrix is deliberately EXCLUDED — it is the zone the collision guard protects,
+    and folding it in would make every Matrix namespace collide with itself. An
+    external MCP name (`<client>__<tool>`) carries no dot: not a namespace here.
+    """
+    names = set(TOOL_SCHEMAS.keys()) | set(LEGACY_SCHEMAS.keys())
+    try:
+        names |= set(_promoted_tools().keys())
+    except Exception:  # noqa: BLE001 — the guard must never break the registry import
+        pass
+    return (frozenset(str(k).split(".", 1)[0] for k in names if "." in str(k))
+            | frozenset(LEGACY_SCHEMAS.keys()))
+
+
+# NOTE: assigned BELOW `_promoted_tools`, not here: the helper must not be CALLED
+# before the providers it reads exist, or the ImportError is swallowed by its
+# `except` and the promoted namespaces silently vanish (measured: 39 of 49).
 
 # Effect declarations (round 119, arXiv:2610.35981). A tool that declares what a
 # call DOES — its effect, whether it is idempotent, and the resources it reads and
@@ -2369,6 +2441,10 @@ TOOL_EFFECTS = {
     "git.branches": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.tags": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     "git.worktrees": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.unmerged": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.notes": {"effect": "read", "idempotent": True, "reads": ["repo"]},
+    "git.note_add": {"effect": "write", "idempotent": False, "reads": ["repo"],
+                     "writes": ["repo"]},
     "git.review": {"effect": "read", "idempotent": True, "reads": ["repo"]},
     # 2026-12-07: the branch/worktree LIFECYCLE. `create`/`switch`/`add`/`fork` are
     # writes (a new ref, a new folder, or a moved working tree); `delete`/`remove`
@@ -2584,6 +2660,9 @@ _SUBTOOL_GATES = {
     "git.branch_rename": "renames a git branch",
     "git.branch_switch": "checks out another branch (moves the working tree)",
     "git.worktree_add": "creates a linked git worktree on disk",
+    # 2026-12-08: a note is a decision other agents must read, so writing one is a
+    # write (it moves `refs/notes/longrun`), like every other git write.
+    "git.note_add": "writes a note onto a commit or branch (readable by every agent)",
     "git.worktree_remove": "removes a linked git worktree folder",
     "git.worktree_prune": "prunes stale worktree records",
     "git.worktree_lock": "locks a linked git worktree (git then refuses prune/remove)",
@@ -2848,10 +2927,18 @@ def _diff_overlay(cfg, base_data):
             tools_diff[tname] = d
     if tools_diff:
         out["tools"] = tools_diff
-    for key in ("sandbox", "approvals", "runtime", "verifier", "bestofn",
-                "difficulty", "skills_miner", "reasoning", "evo", "language"):
+    # 2026-12-08: EVERY top-level section is persisted, not a hand-kept whitelist.
+    # The list used to stop at `language`, so a save of `context` (Turn budgets /
+    # Prompt caps) or `answer_cache` was merged in memory and then DROPPED from the
+    # overlay: it looked live until a restart, then the value was gone. A section is
+    # any top-level mapping other than `tools` (which has its own namespace diff).
+    for key, val in (cfg or {}).items():
+        if key == "tools" or not isinstance(val, dict):
+            continue
         e = eff.get(key) or {}
-        d = {k: v for k, v in (cfg.get(key) or {}).items() if e.get(k) != v}
+        if not isinstance(e, dict):
+            e = {}
+        d = {k: v for k, v in val.items() if e.get(k) != v}
         if d:
             out[key] = d
     return out
@@ -3232,11 +3319,94 @@ def _promoted_tools():
         return {}
 
 
+def promoted_tools():
+    """Public seam for the Matrix-promoted tools.
+
+    Other modules (the Architect exclusive-tool gate) must NOT reach
+    `registry._promoted_tools`; this reads the private helper AT CALL TIME, so a test
+    that stubs `_promoted_tools` still takes effect through here (encapsulation == 0).
+    """
+    return _promoted_tools()
+
+
+# 2026-12-08: assigned HERE, after `_promoted_tools` exists — a module-level call
+# above its providers silently lost every promoted namespace (39 of 49).
+KNOWN_NAMESPACES = _provider_namespaces()
+
+
+def static_known_tool(name):
+    """True when `name` is a tool one of the IN-PROCESS providers declares.
+
+    2026-12-08 (A79): the SAME root cause that shipped an empty prompt card for
+    `grep.search` also lived in every reader that tested membership against
+    `TOOL_SCHEMAS` — that dict holds only `_CANONICAL_SCHEMAS` + `LEGACY_SCHEMAS`,
+    while a PROMOTED tool (`src/longrun/tools/promoted/*.py`) and a Matrix tool are
+    declared in their own maps. Measured on the trunk: 28 of 28 promoted tools were
+    UNKNOWN to `agent._known_tool_name`, so the bare-name template dialect
+    (`<tool_call>grep.search<arg_key>args…`) bounced a REAL call as "not a valid
+    action" and `_decode_wire_tool` refused to map `grep__search` back.
+
+    `tool_spec` is deliberately NOT used here: it resolves the EXTERNAL (MCP)
+    catalogue, which SPAWNS servers, and this predicate sits on the parse path of
+    every model reply. Only the three providers that answer from memory are read.
+    Their discovery is cached by `matrix.discover_*`, so the call is cheap.
+
+    2026-12-08 harmonisation: A80 grew the SAME predicate under the name
+    `known_tool_name` (== `bool(local_schema(name))`). This spelling is kept and
+    DELEGATES, so the two branches land ONE truth instead of two name checks that
+    could drift apart.
+    """
+    return known_tool_name(name)
+
+
 def tool_names():
     """All known tools: canonical namespaced tools + promoted + Matrix + external MCP (+ legacy aliases)."""
     cfg_tools = set(load_config()["tools"])
     return sorted(cfg_tools | set(TOOL_SCHEMAS.keys()) | set(LEGACY_SCHEMAS.keys())
                   | set(_promoted_tools()) | set(_matrix_tools()) | set(_external_tools()))
+
+
+def local_schema(name):
+    """The schema for `name` from the three IN-PROCESS providers, or {}.
+
+    2026-12-08: `TOOL_SCHEMAS` is assembled at import time from `_CANONICAL_SCHEMAS`
+    + `LEGACY_SCHEMAS` alone (`TOOL_SCHEMAS = _NamespacedSchemasDict(...)` below), so
+    the 28 PROMOTED tools (`src/longrun/tools/promoted/*.py`: `grep.search`,
+    `graph.status`, `sysprobe.mem`, …) and every Matrix tool are ABSENT from it while
+    `catalog()` and the validator (`tool_spec`) know them completely. Every reader
+    that asked `TOOL_SCHEMAS` directly therefore saw a live tool as unknown: the
+    prompt card shipped an EMPTY envelope for `grep.search` (fixed in 1747d282),
+    `tool_subject` matched a policy against the wrong string, and the bare-name text
+    dialect in `agent._known_tool_name` refused the call outright. Resolution must
+    exist ONCE or the readers drift from the validator again.
+
+    `tool_names()` is NOT usable on these paths: it calls `_external_tools()`, which
+    STARTS every configured MCP client, so a name check on the parse path would spawn
+    servers. This resolver unions the three in-process providers only (measured 1 ms
+    warm, spawns nothing); the external MCP tier stays reachable through `tool_spec`
+    and `catalog`, the paths that legitimately pay for it.
+    """
+    n = str(name or "").strip()
+    if not n:
+        return {}
+    try:
+        sch = TOOL_SCHEMAS.get(n)
+        if sch is None:
+            prom = _promoted_tools().get(n)
+            if prom:
+                sch = prom.get("schema")
+        if sch is None:
+            mtx = _matrix_tools().get(n)
+            if mtx:
+                sch = mtx.get("schema")
+        return sch or {}
+    except Exception:  # noqa: BLE001 — a name check must never break the answer path
+        return {}
+
+
+def known_tool_name(name):
+    """True when any IN-PROCESS provider registers `name` (never spawns MCP)."""
+    return bool(local_schema(name))
 
 
 def orphan_policies():
@@ -3280,7 +3450,7 @@ def orphan_policies():
     return out
 
 
-def _access_class(name):
+def _access_class(name, origin=None):
     """The gate's own access class for a gated built-in tool (`architect.access_class`).
 
     Lazy import: `architect` imports this module inside its handlers, so a
@@ -3289,7 +3459,7 @@ def _access_class(name):
     """
     try:
         from longrun.agent import architect as _arch
-        return _arch.access_class(name)
+        return _arch.access_class(name, origin=origin)
     except Exception:  # noqa: BLE001 — the catalogue must survive a broken gate import
         return None
 
@@ -3413,7 +3583,8 @@ def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
         # 5146ea684a88: WHO may call it, in operator terms (`everyone` / `coordinator` /
         # `architect`), computed by the gate itself — the Tools panel renders this
         # instead of guessing from `origin`. None = a non-gated tool.
-        "access": (_access_class(name) if (is_exclusive or is_delegation) else None),
+        "access": (_access_class(name, (schema or {}).get("_origin"))
+                   if (is_exclusive or is_delegation) else None),
         # JAG-80: external MCP tools (the pmcp gateway) are OPT-IN. Shipping 26
         # gateway tools (23 of them approval-gated) into the chat prompt made the
         # model call `pmcp__gateway.request_capability` instead of its own
@@ -3967,9 +4138,24 @@ def openai_tools(limit=None, names=None):
     any tool not sent can still be reached on the text path.
     """
     try:
-        enabled = {t["name"] for t in catalog() if t.get("enabled", True)}
+        rows = catalog()
     except Exception:  # noqa: BLE001 — a catalogue hiccup must never break a turn
         return []
+    enabled = {t["name"] for t in rows if t.get("enabled", True)}
+    # 2026-12-08: the schema is read from the CATALOGUE ROW, not from `TOOL_SCHEMAS`.
+    # `TOOL_SCHEMAS` is assembled at import time from the legacy table alone, while the
+    # catalogue resolves each name through `tool_spec` — which also falls back to the
+    # Matrix-PROMOTED tools (`src/longrun/tools/promoted/*.py`). Reading the dict
+    # directly therefore sent an EMPTY card for a promoted tool that the catalogue AND
+    # the validator know completely: `grep.search` shipped `description="grep.search"`
+    # (11 chars), `properties={}` and NO `required`, while validation enforced
+    # `pattern` — so the model could not know the one field it had to send and every
+    # first call failed exit=64. `description` sits on the ROW (the catalogue publishes
+    # only the four schema keys inside `inputSchema`), so it is carried over too; one
+    # resolver now feeds both sides and they cannot disagree again.
+    schema_of = {t["name"]: dict(t.get("inputSchema") or {},
+                                  description=t.get("description") or "")
+                 for t in rows}
     if names is not None:
         order = [n for n in names if n in enabled]
     else:
@@ -3977,7 +4163,7 @@ def openai_tools(limit=None, names=None):
         order += sorted(n for n in enabled if n not in _NATIVE_PRIORITY)
     out = []
     for name in order:
-        sch = TOOL_SCHEMAS.get(name) or {}
+        sch = schema_of.get(name) or {}
         props = {k: v for k, v in (sch.get("properties") or {}).items()
                  if not str(k).startswith("_")}
         params = {"type": "object", "properties": props}
@@ -4076,7 +4262,10 @@ _ENV_ASSIGN_RE = re.compile(
 
 def tool_subject(tool, args):
     """The string a policy regex is matched against for this action."""
-    spec = TOOL_SCHEMAS.get(tool) or {}
+    # 2026-12-08: through the shared resolver — a promoted or Matrix tool has no
+    # entry in `TOOL_SCHEMAS`, so reading it directly dropped the tool's declared
+    # `subject` and the operator's policy was matched against the whole JSON blob.
+    spec = local_schema(tool)
     key = spec.get("subject")
     args = args or {}
     if tool in ("git", "git.run"):

@@ -820,7 +820,16 @@ function openSettings(cat) {
   const known = SETTINGS_CATS.some(([k]) => k === saved);
   settingsCategory(known ? saved : "models");
 }
-function closeSettings() { settingsWin().hidden = true; _paintKbSessionBtn(); }
+function closeSettings() {
+  settingsWin().hidden = true;
+  // Perf: reclaim the lazily-built panels (~3k Skill rows + ~1.6k improvement nodes) when the
+  // window closes; each rebuilds on open (Settings ▸ Skills / Improvement). Keeps idle DOM lean.
+  const _sl = $("skillsList"); if (_sl) _sl.innerHTML = "";
+  ["impProps", "impRecords", "impLedger", "impHow", "impReview"].forEach(id => {
+    const el = $(id); if (el) el.innerHTML = "";
+  });
+  _paintKbSessionBtn();
+}
 /* JAG-422: the ⚙ button toggles — a second click (or a click while it is open)
    closes the settings window instead of re-opening/re-focusing it. */
 function toggleSettings() {

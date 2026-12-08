@@ -77,8 +77,13 @@ srv_src += open(os.path.join(REPO, "src", "longrun", "agent/agent.py"),
                 encoding="utf-8").read()
 check("keepgoing injections stopped re-rendering the full list",
       "render_todos(taskgraph.load" not in srv_src)
-check("keepgoing injections use the open-only brief",
-      srv_src.count("_open_todo_brief(sess)[1]") >= 4,
+# 2026-12-08: `0017e54e` ("stop pasting the plan twice") DELIBERATELY dropped the brief
+# from the CONTINUE / close-todos texts (they now use `[0]` + `_next_open_line` and point
+# at Harness state) and kept it only in the TWO PIVOT texts ("the two PIVOT texts keep
+# their compact brief, deliberate, JAG-273"). So the intended count is 2, not the older
+# ≥4; the check above still guards the real defect (no full-list re-render).
+check("keepgoing/pivot injections use the open-only brief (pivots kept, no re-dump)",
+      srv_src.count("_open_todo_brief(sess)[1]") >= 2,
       str(srv_src.count("_open_todo_brief(sess)[1]")))
 
 # --- 3) cache-hit meter ------------------------------------------------------

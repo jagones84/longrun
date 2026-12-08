@@ -115,6 +115,26 @@ def _save(d):
     write_json(JOBS_FILE, d)
 
 
+def clear_coordinator(jid):
+    """Atomically clear a job's ``coordinator`` field — the graph tool's teardown seam.
+
+    The lock + read-modify-write stay OWNED here, so a promoted tool never reaches
+    `_LOCK`/`_load`/`_save` directly (encapsulation == 0). Re-reading under the lock
+    keeps a concurrent create from being lost. Returns ``{"ok": True, "job": <jid>}``
+    or ``{"ok": False, "error": ...}``; an IO failure propagates to the caller, which
+    turns it into a refusal.
+    """
+    jid = str(jid).strip()
+    with _LOCK:
+        d = _load()
+        job = (d.get("jobs") or {}).get(jid)
+        if not isinstance(job, dict):
+            return {"ok": False, "error": "job %s not found" % jid}
+        job["coordinator"] = ""
+        _save(d)
+    return {"ok": True, "job": jid}
+
+
 def _norm_jid(jid):
     """Normalise a job id for store lookup (670b74bf0bd6).
 

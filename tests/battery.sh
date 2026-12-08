@@ -60,6 +60,29 @@ export PROGRESS
 # Heavy tests skipped unless LONGRUN_BATTERY_FULL=1
 SLOW_TESTS="d5937b85b7b3_doc_ingest ac4700d1112f_codebase_index 03e8275521af_pdf_kb 77602c507182_knowledge_notebooks 1e14f39ffe7e_embed_providers 66f62d1807d3_research"
 
+# LOCAL MODELS ARE FORBIDDEN IN THIS BATTERY (operator, 2026-12-08).
+#
+# A test must never load, wake or talk to a LOCAL model. On this machine a local
+# model is a 57 GB Strata/Qwen pack behind `llm-router` (127.0.0.1:8180) read from
+# `config/providers.local.yaml`: touching it loads tens of GB of weights, spins the
+# GPU and makes the whole box sluggish — and a parallel sweep did exactly that
+# (dozens of /v1/chat/completions, 429s, 57.7 GB resident) while the operator saw
+# the GPU "working" with no chat running.
+#
+# Two layers enforce it:
+#   1. EVERY test runs with LONGRUN_OFFLINE=1 (see `_isolated_py`), and
+#      `longrun.model.providers` honours it in `reachable()`, `probe()` and
+#      `probe_model()` — an offline process opens NO socket and can NEVER make a
+#      chat completion, so a local model cannot be woken by construction.
+#   2. If a test genuinely NEEDS a real local model it is listed HERE and never
+#      run by the battery, full or targeted. Such work is a ONE-OFF done by hand
+#      in a scratch shell (LONGRUN_BATTERY_LOCAL=1 to override for that run), and
+#      then stopped — never part of the recurring gate.
+LOCAL_MODEL_TESTS=""
+
+# A local-model test is not "slow": it is out of scope for the gate. Kept as an
+# explicit list so the rule is auditable; add a stem here, not a silent skip.
+
 # NON-TEST modules living beside the tests (2026-12-07): the battery discovers
 # acceptance modules BY CONTENT (`tests/acceptance/*.py`), not by a `v*` prefix,
 # because a test ID is now a content-derived hash (`scripts/new_test.py`) instead
@@ -69,7 +92,7 @@ SLOW_TESTS="d5937b85b7b3_doc_ingest ac4700d1112f_codebase_index 03e8275521af_pdf
 # a directory the other writer has not written yet. A module in this folder that is
 # NOT a test (a shared fixture, a helper) is named HERE and never run as one;
 # adding a fixture means adding its stem.
-NON_TESTS="perf_multiagent_fixture conftest"
+NON_TESTS="perf_multiagent_fixture conftest _prompt_source"
 
 # UI GUARD (2026-11-09): commit `23d4528` brought real deck work in `orbit.html` but wrote
 # `webui/index.html` from a base OLDER than the approved UI, so the pane toggles, the
@@ -103,9 +126,21 @@ d4e47fcad01a_webui_script_balance 3203876b9031_webui_inline_js_parses"
 ONLY="${LONGRUN_BATTERY_TESTS:-}"
 LIST=""
 SKIP=0
+LM_SKIP=0
 if [ -n "$ONLY" ]; then
   MISSING=""
   for name in $ONLY; do
+    # Local models are forbidden in the battery: refuse a targeted request that
+    # points at such a test instead of quietly running (or silently dropping) it.
+    case " $LOCAL_MODEL_TESTS " in
+      *" $name "*)
+        if [ "${LONGRUN_BATTERY_LOCAL:-0}" != "1" ]; then
+          echo "=== battery: '$name' needs a LOCAL MODEL — forbidden in the battery. ==="
+          echo "    Do it ONCE by hand in scratch (LONGRUN_BATTERY_LOCAL=1 python3 tests/acceptance/$name.py), then stop."
+          exit 2
+        fi
+        ;;
+    esac
     t="tests/acceptance/$name.py"
     [ -f "$t" ] || { MISSING="$MISSING $name"; continue; }
     LIST="$LIST $t"
@@ -132,6 +167,13 @@ else
     case " $NON_TESTS " in
       *" $name "*) continue ;;
     esac
+    # Never part of the recurring gate (full or fast): see LOCAL_MODEL_TESTS above.
+    case " $LOCAL_MODEL_TESTS " in
+      *" $name "*)
+        LM_SKIP=$((LM_SKIP + 1))
+        continue
+        ;;
+    esac
     if [ "${LONGRUN_BATTERY_FULL:-0}" != "1" ]; then
       case " $SLOW_TESTS " in
         *" $name "*)
@@ -145,6 +187,10 @@ else
 fi
 
 # One isolated test run (its own throwaway data dirs).
+#
+# LONGRUN_OFFLINE=1 is the LOCAL-MODEL KILLSWITCH, not a hint: with it set,
+# `providers.reachable/probe/probe_model` refuse to open any socket, so no test
+# can reach (let alone load) the machine's local model router. See LOCAL_MODEL_TESTS.
 _isolated_py() {           # $1 = test path, $2 = dir; returns the test's exit code
   PYTHONPYCACHEPREFIX="$PYC" \
   LONGRUN_DATA_DIR="$2/data" \
@@ -237,13 +283,22 @@ fi
 total=0
 pass=0
 fail=0
+# `fail` is a COUNT, not a flag (2026-12-08): `fail=1` in the else branch printed
+# "fail=1" for 30 red tests and for 1 alike, which is how an 18-test prose-pin
+# regression hid behind a summary that read like a single flake. FAILED names the
+# red tests (the summary's boolean), FAILURES_DIR keeps the per-test logs.
+FAILED=""
+FAILURES_DIR="$RDIR/failures"
+mkdir -p "$FAILURES_DIR"
 for rc in "$RES"/*.rc; do
   [ -e "$rc" ] || continue
   total=$((total + 1))
   if [ "$(cat "$rc")" = "0" ]; then
     pass=$((pass + 1))
   else
-    fail=1
+    fail=$((fail + 1))
+    FAILED="$FAILED $(basename "$rc" .rc)"
+    cp -f "${rc%.rc}.log" "$FAILURES_DIR/" 2>/dev/null || true
   fi
 done
 for lg in "$RES"/*.log; do
@@ -287,13 +342,14 @@ cp -f "$RES"/*.log "$RDIR/failures/" 2>/dev/null || true
 printf '%s\n' "$RDIR" > "$STAMP_DIR/battery-last-results-dir.txt"
 
 if [ "$fail" -eq 0 ]; then
-  if [ "$SKIP" -gt 0 ]; then
-    echo "=== battery: $pass/$total GREEN ($SKIP heavy skipped — LONGRUN_BATTERY_FULL=1 to run) ==="
-  else
-    echo "=== battery: $pass/$total GREEN ==="
-  fi
+  NOTE=""
+  [ "$SKIP" -gt 0 ] && NOTE="$NOTE · $SKIP heavy skipped (LONGRUN_BATTERY_FULL=1 to run)"
+  [ "$LM_SKIP" -gt 0 ] && NOTE="$NOTE · $LM_SKIP local-model test(s) excluded"
+  echo "=== battery: $pass/$total GREEN$NOTE ==="
 else
-  echo "=== battery: $pass/$total (FAILURES — see above)$([ "$crashes" -gt 0 ] && echo " · $crashes CRASHED") ==="
+  echo "=== battery: $pass/$total FAIL=$fail$([ "$crashes" -gt 0 ] && echo " · $crashes CRASHED") ==="
+  echo "$FAILED" | tr ' ' '\n' | grep -v '^$' | head -20 | sed 's/^/  FAIL: /'
+  [ "$fail" -gt 20 ] && echo "  ... and $((fail - 20)) more (all names in tests/results/<run>/failures/)"
 fi
 LAST_FULL="$STAMP_DIR/battery-last-full.txt"
 if [ -f "$LAST_FULL" ]; then

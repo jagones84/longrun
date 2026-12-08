@@ -21,6 +21,35 @@ import { _kbSyncCurrent, _placeMenu, _pv, _pvCopy, _uiZoom, esc } from './19-kno
 import { _gitForget, _gitOpen, loadEdits, loadGit } from './20-git.js';
 import { _DP, _activeTitle, _dpPaint, _dpPostAgent, _dpPostAgentsAction, _dpPostTeam, _dpSend, _ensureDeckPanel, _paintRailToggle, _sessFs, renderChatHead, updateSessBadge, _setActiveTitle} from './23-layout-boot.js';
 
+/* Perf (2026-12-08): a session switch used to fire ~31 requests up front. The transcript,
+   the rail and the composer meter are what the operator waits for; the side panels (role,
+   rules, plan, costs, goal, bg strip, slash catalog) can fill ONE idle tick later without
+   changing any outcome. Coalesced + sid-guarded: a newer switch cancels a stale fill.
+   The plan/spec bar is NOT deferred — see selectSession (its reset must be synchronous).
+
+   Measured 2026-12-08 (live trace on a 131-session store): the panel fan-out saturates the
+   single-GIL server — `/api/approvals` 1.7 s, `/api/slash` 0.8 s, the graph 0.7 s when they
+   run together, against 40 ms for the transcript's own fetch when idle. So the fill now
+   starts AFTER the transcript's loadHistory() has painted (not on a bare timer) and runs in
+   two waves, which keeps the transcript's request first in line. */
+let _sessPanelsT = null, _sessPanelsT2 = null;
+function _loadSessionPanels(sid) {
+  if (_sessPanelsT) { clearTimeout(_sessPanelsT); _sessPanelsT = null; }
+  if (_sessPanelsT2) { clearTimeout(_sessPanelsT2); _sessPanelsT2 = null; }
+  const safe = fn => { try { fn(); } catch (e) {} };
+  _sessPanelsT = setTimeout(() => {
+    _sessPanelsT = null;
+    if (sid !== sessionId) return;   // superseded by a newer switch
+    // Wave 1 — read next to the transcript.
+    safe(loadRole); safe(loadPlan); safe(loadCosts); safe(cbStatus); safe(loadGoal);
+    _sessPanelsT2 = setTimeout(() => {
+      _sessPanelsT2 = null;
+      if (sid !== sessionId) return;
+      // Wave 2 — the rest, once wave 1 is already on the wire.
+      safe(loadRules); safe(_loadBgJobs); safe(loadSlashCatalog);
+    }, 250);
+  }, 30);
+}
 function selectSession(s) {
   if (!s || !s.id) return;
   _saveChatScrollState(sessionId, $("log").scrollTop);
@@ -40,13 +69,18 @@ function selectSession(s) {
   // JAG-167: never carry another session's run graph into this one.
   setCurRunId(null); localStorage.removeItem("sf_run"); setGraph(null);
   if (window.SparkEditor && SparkEditor.onSessionChange) SparkEditor.onSessionChange();
-  loadSessions(); loadHistory(); loadCtx(); loadRole(); loadRules(); loadPlan(); loadCosts(); cbStatus();
+  loadSessions(); loadCtx();
+  // Perf (2026-12-08): the side panels start only AFTER the transcript has painted, so the
+  // ~20-request fan-out can no longer queue ahead of the history fetch/build (the whole
+  // point of the waves above). A superseded switch is dropped by the sid guard.
+  loadHistory().then(() => {
+    if (sessionId === s.id) _loadSessionPanels(s.id);
+  }).catch(() => {});
   // 2026-11-28: the panel reads THIS session's repo. 2026-11-29: the in-memory reading is
   // forgotten first — another session's workspace must never keep the panel on its repo.
   _gitForget();
   if (_gitOpen()) loadGit();
   _kbSyncCurrent();   // JAG-526: move the `* current` mark to this session's notebook
-  scheduleDiagnosticsRefresh();
   modelLabel(); closeAside();
   attachIfRunning(sessionId);   // JAG-181: resume following a still-running turn
   // JAG-127: the open panel must follow the session switch — its folder
@@ -55,11 +89,13 @@ function selectSession(s) {
   if (filesSec && filesSec.classList.contains("insp-open")) { loadEdits(); }
   refreshSendBtn();   // JAG-424: the button mirrors THIS session's running state
   _setGoalVerdictOpen(false);   // JAG-2: another session's open detail must not carry over
-  loadGoal();         // G-1: the Active-goal bar follows the session, from the backend
-  _loadBgJobs();      // ROUND 180: the strip's background-command count follows it too
-  loadSlashCatalog(); // a81b48468504: plugins/docs are session-scoped
-  _docBarForget();    // v1051c: never carry the previous session's bar, not even for a frame
-  loadDocBar();       // a81b48468504: the plan/spec bar follows the session, from the backend
+  /* a81b48468504: the plan/spec bar follows the session. Its reset is SYNCHRONOUS — a
+     previous session's bar (with ITS approve/reject) must not survive even one frame —
+     and the re-read is one request, so it stays in the switch's critical set instead of
+     the deferred panel fill. */
+  _docBarForget();
+  loadDocBar();       // a81b48468504: the plan/spec bar follows the session
+  // (the rest of the side-panel fill is chained after loadHistory() — see _loadSessionPanels)
   // 2026-11-11: a message left in this session's queue while it was busy is
   // delivered as soon as the operator is back on an IDLE session — it used to
   // wait for some future turn to end, which looked like the queue had swallowed

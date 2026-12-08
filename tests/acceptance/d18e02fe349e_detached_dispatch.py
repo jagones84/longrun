@@ -168,7 +168,10 @@ check("E4 the tail starts at this subjob's own user message",
       _tail and _tail[0].get("content") == "mine", _tail)
 
 # ---- F) the prompts teach the new contract ---------------------------------
-AG = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the prose is found wherever the split put it (2026-12-08).
+AG = _prompt_source.prompt_text()
 check("F1 the dispatch prompt says DETACHED and names job.get",
       "It is DETACHED" in AG and "readable any time with job.get" in AG)
 check("F2 the prompt keeps the wait:true escape hatch",

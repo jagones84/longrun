@@ -27,8 +27,11 @@ Resolution order, identical to `runtime` (JAG-483):
 broken config file, never a second source: `d9ec5b4753bb` fails if a DEFAULTS key has no
 config row.
 
-Consumers bind the value once at import (module constants), so an edit needs the
-usual service restart — same contract as every other config block.
+Consumers bind the value once at import (module constants) because a turn reads it
+thousands of times. A Settings save would then be stale until a restart, so
+`refresh()` re-binds every such constant; `configfiles.refresh()` calls it right
+after a `tools.yaml` write. Saving a Turn-budgets / Prompt-caps card is therefore
+ACTIVE on the next turn — no restart.
 """
 import os
 
@@ -410,6 +413,69 @@ def limit_set(name, override=None):
     so the module never reads the env var itself — one chain, one reader.
     """
     return limit(name, override) != int(LIMITS_DEFAULTS[name])
+
+
+#: Every import-time binding of a `context:` limit: (module, attribute, reader, key).
+#: A module binds once at import (a budget must be cheap to read); after a Settings
+#: save the binding is stale unless it is re-read, which is exactly what `refresh()`
+#: does. Only the keys a Settings card exposes are listed — nothing else claims to be
+#: hot. `core/server.py` re-exports six of the agent's constants BY VALUE, so it is
+#: listed too: the facade must not show an old budget after a save.
+_BOUND = (
+    ("longrun.agent.agent", "CHAT_TOOL_MAX_STEPS", get, "chat_tool_steps"),
+    ("longrun.agent.agent", "CHAT_TOOL_MAX_ITERS", get, "chat_tool_iters"),
+    ("longrun.agent.agent", "PLAN_FIRST_STEPS", get, "plan_first_steps"),
+    ("longrun.agent.agent", "PLAN_ONLY_MAX_STEPS", get, "plan_tool_steps"),
+    ("longrun.agent.agent", "CHAT_CLOSE_ACTIONS", get, "chat_close_actions"),
+    ("longrun.agent.agent", "CHAT_MIDWORK_REARMS", get, "chat_midwork_rearms"),
+    ("longrun.agent.agent", "FANOUT_MAX_STEPS", get, "fanout_max_steps"),
+    ("longrun.agent.agent", "OPEN_TODO_BRIEF_LIMIT", get, "open_todo_brief_limit"),
+    ("longrun.agent.agent", "SUBAGENT_WAIT", get, "subagent_wait_secs"),
+    ("longrun.agent.agent", "CHAT_TOOL_OBS_LIMIT", get, "tool_obs_limit"),
+    ("longrun.agent.agent", "CHAT_OBS_FULL", get, "render_max"),
+    ("longrun.agent.agent", "_OFFLOAD_HEAD", get, "offload_head"),
+    ("longrun.agent.agent", "_OFFLOAD_TAIL", get, "offload_tail"),
+    ("longrun.core.server", "CHAT_TOOL_MAX_STEPS", get, "chat_tool_steps"),
+    ("longrun.core.server", "CHAT_TOOL_MAX_ITERS", get, "chat_tool_iters"),
+    ("longrun.core.server", "PLAN_ONLY_MAX_STEPS", get, "plan_tool_steps"),
+    ("longrun.core.server", "CHAT_TOOL_OBS_LIMIT", get, "tool_obs_limit"),
+    ("longrun.core.server", "SUBAGENT_WAIT", get, "subagent_wait_secs"),
+    ("longrun.core.server", "CHAT_OBS_FULL", get, "render_max"),
+    ("longrun.model.prompt", "_MEM_PROMPT_MAX", get, "memory_prompt_max_chars"),
+    ("longrun.model.prompt", "_MEM_ITEM_CHARS", get, "memory_item_chars"),
+    ("longrun.memory.rules", "MAX_BYTES", get, "rules_prompt_max_bytes"),
+    ("longrun.tools.term", "CAPTURE_MAX", get, "shell_capture_max"),
+    ("longrun.tools.sandbox", "MAX_OUTPUT_BYTES", get, "sandbox_max_output_bytes"),
+    ("longrun.agent.acceptance", "MAX_PREDICATES", get, "acceptance_max_predicates"),
+    ("longrun.agent.acceptance", "MAX_PREDICATE_LEN", get, "acceptance_max_predicate_len"),
+)
+
+
+def refresh():
+    """Re-bind every import-time constant that cached a config limit.
+
+    Called by `configfiles.refresh()` immediately after a `tools.yaml` write (a
+    Settings save, the raw editor, or the file watcher), so the new value is used by
+    the NEXT turn instead of after a service restart. Never raises: a module that
+    fails to import is skipped — a reload must never undo a save that succeeded.
+
+    Returns the list of `module.attribute` names updated, for the caller to log.
+    Only modules ALREADY imported are touched: one that is not loaded yet will read
+    the fresh value when it is imported, and importing the whole agent/server stack
+    to re-bind a constant would be a side effect a settings save must not have.
+    """
+    import sys
+    done = []
+    for modname, attr, reader, key in _BOUND:
+        mod = sys.modules.get(modname)
+        if mod is None:
+            continue
+        try:
+            setattr(mod, attr, reader(key))
+        except Exception:  # noqa: BLE001 — a reload must never break a save
+            continue
+        done.append(modname + "." + attr)
+    return done
 
 
 def _section(section, defaults, override=None):

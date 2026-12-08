@@ -335,15 +335,16 @@ SECTIONS = [
         # "Settings ▸ Harness" while the panel rendered NONE of its keys: the strength
         # of a turn could only be changed by hand-editing YAML. This card closes that
         # hole for the numbers that decide HOW MUCH WORK a turn may do.
-        # Binding: `agent.py` reads these at import (`CHAT_TOOL_MAX_STEPS = ctx_limits
-        # .get(...)`), so a change here is ACTIVE after `harness{action:'restart'}` —
-        # the card's help says so instead of pretending it is live.
+        # Binding: `agent.py` binds these at import (`CHAT_TOOL_MAX_STEPS = ctx_limits
+        # .get(...)`) because a turn reads them on every loop; `settings._save` calls
+        # `configfiles.refresh`, which re-binds them (`context_limits.refresh`), so a
+        # save is ACTIVE on the next turn — no restart.
         "file": "tools.yaml", "id": "turn_budgets", "panel": "harness",
         "title": "Turn budgets · per-round caps",
         "help": ("How much work ONE turn may do before the harness closes it. These are the "
                  "numbers that decide whether a research/audit turn can finish in one round "
-                 "or stops half-done. The agent loop binds them when the service starts, so "
-                 "a change applies after a restart (Harness ▸ restart)."),
+                 "or stops half-done. A save applies to the NEXT turn — the harness re-reads "
+                 "them when the file is saved, so no restart is needed."),
         "fields": [
             _f("context.chat_tool_steps", "real tool calls per round", "int", min=1, max=512,
                help="Tool calls a round may spend on REAL work. Too low and a multi-phase "
@@ -382,7 +383,8 @@ SECTIONS = [
         "title": "Prompt and output caps",
         "help": ("Caps on what enters the model's context and what a tool may return. Lower "
                  "them to spend less per turn and lose detail; raise them when a read or a "
-                 "command is being truncated before the part you need. Bound at service start."),
+                 "command is being truncated before the part you need. A save applies to "
+                 "the next turn — no restart."),
         "fields": [
             _f("context.tool_obs_limit", "tool observation cap (chars)", "int", min=500, max=200000,
                help="A tool observation longer than this is off-loaded to a file."),
@@ -954,6 +956,12 @@ def _save(name, clean):
         registry.save_config(cfg)
     else:
         raise ValueError("no writer for %s" % name)
+    # 2026-12-08 (operator: "dopo save ... subito deve essere attivo ... vale per
+    # ogni cosa in settings"): a write is not "persisted until restart". The ONE
+    # post-write hook re-reads the owning module(s) — including the import-time caps
+    # `context_limits.refresh` re-binds — so the NEXT turn already uses the new value.
+    from longrun.core import configfiles as _configfiles
+    _configfiles.refresh(name)
     return effective(name)
 
 

@@ -93,7 +93,10 @@ with open(os.path.join(REPO, "src", "longrun", "memory", "stores.py"), encoding=
 # A — the turn must not revert a choice made DURING it
 # ============================================================================
 check("A1 LIVE_OPERATOR_FIELDS names the fields an operator can change mid-run",
-      stores.LIVE_OPERATOR_FIELDS == ("model", "workspace"), stores.LIVE_OPERATOR_FIELDS)
+      # 2026-12-08: `title` was added as a live operator field (architect.py:3133 relies on
+      # it: "`title` is a live operator field (`stores.LIVE_OPERATOR_FIELDS`)"). The field
+      # set is a deliberate superset of the original two, so the pin follows the source.
+      stores.LIVE_OPERATOR_FIELDS == ("model", "workspace", "title"), stores.LIVE_OPERATOR_FIELDS)
 
 stores.save_session({"id": "sessA", "model": "old:model", "workspace": "/old/ws",
                      "messages": []})

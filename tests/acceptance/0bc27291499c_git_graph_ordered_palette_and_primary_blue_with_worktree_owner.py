@@ -199,5 +199,22 @@ if shutil.which("git"):
 else:
     print("SKIP git: not installed (the unmerged check cannot run here)")
 
+# --- E. agent NOTES reach the graph and open on hover (Excel's comment balloon) ---
+# 2026-12-08 (operator: *"le note le devo poter vedere dal grafico passando sopra col
+# mouse … come i commenti su excel, i balloon piccoli"*): the note must travel WITH the
+# graph payload, mark the commit, and open in the row's own hover card.
+check("E1 the graph payload carries the notes and stamps each commit's own",
+      'out["notes"] = {str(r.get("sha") or ""): (r.get("note") or "")' in API
+      and '_c["note"] = _n' in API)
+check("E2 the row renders the balloon marker only when the commit has a note",
+      "function _gitNoteMark(c) {" in SRC and "_gitNoteMark(c)" in SRC
+      and 'class="gitnote"' in SRC)
+check("E3 the hover card opens the note",
+      'const note = (c && c.note) || "";' in SRC
+      and 'class="gittip-note"' in SRC and "gittip-note-h" in SRC)
+check("E4 the marker and the card block are styled",
+      ".gitsc .gitnote {" in CSS and "#gitTip .gittip-note {" in CSS
+      and "#gitTip .gittip-note-h {" in CSS)
+
 print("\n%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

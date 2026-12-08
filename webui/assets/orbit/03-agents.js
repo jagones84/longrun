@@ -234,6 +234,7 @@ class AgentsView {
       '<textarea class="inp" name="agent-prompt" aria-label="agent prompt (ROLE.md)" data-p="role" placeholder="Role: API designer&#10;- answer only with the endpoint list and JSON schema">' + roleText + '</textarea>' +
       '<div class="row" style="margin-top:6px;gap:6px"><button class="btn primary" data-save="' + esc(a.session) + '">save prompt</button>' +
       '<button class="btn ghost" data-genrole="' + esc(a.session) + '" title="draft this ROLE.md with AI — the harness knows this agent\u2019s name, team, model and reporting line">✨ generate</button>' +
+      '<button class="btn ghost" data-restore="' + esc(a.session) + '" title="reset this ROLE.md to the default body the repo ships for this session">↺ restore default</button>' +
       '<span class="small muted" data-genrole-st=""></span>' +
       '<button class="btn ghost" data-close="1">close</button></div></td></tr>' : "";
     // b393ef4ac309: the row's three actions (open / clear / release) live in ONE ⋮ menu
@@ -261,7 +262,13 @@ class AgentsView {
       '<td class="aid"><span class="aidbox"><span class="rowgrip" title="drag to reorder this agent">⋮⋮</span>' + idCell + run + '</span></td>' +
       '<td class="acell">' +
         '<button type="button" class="linklike" data-aedit="name" data-sid="' + esc(a.session) + '" title="edit name and role" aria-label="edit name and role"><span class="aname">' + esc(a.name || "\u2014") + '</span></button>' +
-        '<span class="asub">' + aiBadge + voidMark + ctxChip + '<span class="arole">' + esc(a.role || "") + '</span>' +
+        '<span class="asub">' + aiBadge + voidMark + ctxChip +
+          (a.role
+            // 2026-12-08 (operator: "edit prompt role in the menu of agents doesnt work"):
+            // the role was INERT text while name/reports-to/model are all buttons. It now
+            // opens the same ROLE.md editor — one vocabulary, every cell opens its editor.
+            ? '<button type="button" class="linklike arole" data-aprompt="' + esc(a.session) + '" title="edit the agent\u2019s prompt (ROLE.md)" aria-label="edit prompt for ' + esc(a.name || a.session) + '">' + esc(a.role) + '</button>'
+            : '<span class="arole"></span>') +
           (a.trigger ? '<span class="atrig muted small" title="call when: ' + esc(a.trigger) + '">\u21B3 ' + esc(a.trigger.length > 60 ? a.trigger.slice(0, 60) + "\u2026" : a.trigger) + '</span>' : "") +
           '<button type="button" class="linklike rep" data-aedit="reports_to" data-sid="' + esc(a.session) + '" title="reports to ' + esc(a.reports_to || "nobody") + '" aria-label="edit reports to">' + esc(repLabel) + '</button></span>' +
       '</td>' +
@@ -337,15 +344,33 @@ class AgentsView {
      the SAME `openPrompt`, so both doors behave identically. */
   openPrompt(a){
     if (!a) return;
-    const row = document.querySelector('#agBody tr[data-sid="' + a.session + '"]');
-    if (!row) return;
+    let row = document.querySelector('#agBody tr[data-sid="' + a.session + '"]');
+    if (!row){
+      // 2026-12-08 (operator: "edit prompt role in the menu of agents doesnt work"):
+      // the table only carries the agents the CURRENT filter kept, so an agent outside the
+      // selected team (or hidden by "hide empty") had NO row and this returned in silence.
+      // Clear the TWO filters that can hide it (the shared FilterSort panel owns the state)
+      // and let the app rebuild; only then admit it is unreachable.
+      const app = window.__orbitApp;
+      try { if (app && app.fs) app.fs.set({ team: "ALL", hideEmpty: false }); } catch (_) {}
+      row = document.querySelector('#agBody tr[data-sid="' + a.session + '"]');
+      if (!row){
+        try { console.warn("[agents] no row for", a.session, "- not in the rendered table"); } catch (_) {}
+        return;
+      }
+    }
     // JAG-431r4: team groups start COLLAPSED (JAG-424e), so the brief row is hidden
     // and "edit prompt" appeared to do nothing. Expand the group that owns it first.
+    // 2026-12-08: the handler is bound to `.grp-toggle` (below), while this clicked the
+    // `.grp-h` WRAPPER — a click bubbles UP, never down, so the group never opened and
+    // the editor stayed inside `tr[hidden]{display:none}`. Click the control, not its box.
     const grp = row.dataset.grp;
     const head = [...document.querySelectorAll("#agBody tr.grp-head")].find(tr => tr.getAttribute("data-grp") === grp);
-    const h = head && head.querySelector(".grp-h");
+    const h = head && head.querySelector(".grp-toggle");
     if (h && row.hidden) h.click();
-    this.togglePrompt(a.session);
+    // OPEN, never toggle: a second "edit prompt" (the natural reaction when the first
+    // click looked dead) used to CLOSE the editor with no feedback.
+    if (this.open !== a.session) this.togglePrompt(a.session);
     const again = document.querySelector('#agBody tr[data-sid="' + a.session + '"]');
     if (again){ try { again.scrollIntoView({block: "center"}); } catch (_) {} }
   }
@@ -516,6 +541,13 @@ class AgentsView {
       const a = this.agents.find(x => x.session === b.dataset.sid);
       if (a) this.openTeamPicker(ev, a);
     }; });
+    // 2026-12-08: the role label is a button too (same door as the ⋮ menu item).
+    body.querySelectorAll("[data-aprompt]").forEach(b => { b.onclick = (ev) => {
+      if (window.DragSort && DragSort.consumeClick(ev)) return;
+      ev.stopPropagation();
+      const a = this.agents.find(x => x.session === b.dataset.aprompt);
+      if (a) this.openPrompt(a);
+    }; });
     body.querySelectorAll("[data-close]").forEach(b => { b.onclick = () => { this.open = null; this.openText = null; this.render(null, null); }; });
     body.querySelectorAll("[data-save]").forEach(b => { b.onclick = async () => {
       const tr = b.closest("tr"), sid = b.dataset.save;
@@ -523,6 +555,30 @@ class AgentsView {
       const r = await this.api.post("/api/roles", {session: sid, text});
       if (!r || !r.ok){ toast((r && r.error) || "save failed", "err"); return; }
       this.open = null; this.openText = null;
+      if (this.onChanged) this.onChanged();
+    }; });
+    // The DEFAULT a repo carries is a real state: a resident session starts from a
+    // seed body (`agent/role_seeds.py`), so an operator who edited it away can get
+    // that text back without hand-copying it. The restored body lands in the
+    // textarea — the operator still sees exactly what will be kept.
+    body.querySelectorAll("[data-restore]").forEach(b => { b.onclick = async () => {
+      const tr = b.closest("tr"), sid = b.dataset.restore;
+      const st = tr.querySelector("[data-genrole-st]");
+      b.disabled = true;
+      let r = {};
+      try { r = await this.api.post("/api/roles/restore", {session: sid}); }
+      catch (e){ r = { error: String(e) }; }
+      b.disabled = false;
+      if (!r || !r.ok){
+        // "no seed for this session" is an ANSWER, not a failure to hide.
+        genState(st, "warn", (r && r.error) || "restore failed");
+        return;
+      }
+      const got = await this.api.get("/api/roles?session=" + encodeURIComponent(sid));
+      const ta = tr.querySelector('textarea[data-p="role"]');
+      if (ta && got) ta.value = got.text || "";
+      this.openText = (got && got.text) || r.text || null;
+      genState(st, "ok", "default restored to ROLE.md (" + (r.bytes || 0) + " bytes)");
       if (this.onChanged) this.onChanged();
     }; });
     // K-5: the ✨ of this agent's ROLE.md. Same server surface as the Sessions tab

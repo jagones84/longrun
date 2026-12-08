@@ -241,30 +241,63 @@ let _stick = true;
 function _nearBottom() { const l = $("log"); return !l || (l.scrollHeight - l.scrollTop - l.clientHeight) < 48; }
 function updateJump() {
   const b = $("jumpBtn"), l = $("log"); if (!b || !l) return;
+  // 2026-12-08: ALL geometry is READ before ANY write. The old order wrote
+  // `b.style.bottom` (invalidating layout) and only THEN read `scrollHeight` and the
+  // dot rail's per-message rects, so every call forced a synchronous layout of the
+  // whole transcript — measured 65 ms on a 12k-node chat, once per scroll frame and
+  // once per history rebuild. Same numbers, read-then-write, no forced reflow.
+  //
   // 2026-11-01: anchor the control ABOVE the conversation, not at a constant `bottom`.
   // `bottom:96px` on a phone landed inside the composer and on top of send/stop
   // (measured 390x844: button y 714..748 inside composer y 655..761, send 287..321) —
   // exactly what the operator saw. The log's own bottom edge is the only reference that
   // follows the composer as it grows (attachments, queue, slash menu).
   const chat = $("chat");
-  if (chat) {
-    const gap = chat.getBoundingClientRect().bottom - l.getBoundingClientRect().bottom;
-    b.style.bottom = Math.round((gap > 0 ? gap : 0) + 14) + "px";
-  }
-  b.hidden = !(l.scrollHeight - l.clientHeight > 80 && !_nearBottom());
-  _dotRailCur();
+  const gap = chat ? chat.getBoundingClientRect().bottom - l.getBoundingClientRect().bottom : 0;
+  const sh = l.scrollHeight, ch = l.clientHeight, st = l.scrollTop;
+  // _nearBottom() is (sh - st - ch) < 48; reuse the numbers just read.
+  const show = (sh - ch > 80) && (sh - st - ch >= 48);
+  _dotRailCur();   // reads the message rects, then toggles a class (paint only)
+  if (chat) b.style.bottom = Math.round((gap > 0 ? gap : 0) + 14) + "px";
+  b.hidden = !show;
 }
 function scroll() {
   const l = $("log");
   if (l && _stick && _historyReplaySession !== sessionId) l.scrollTop = l.scrollHeight;
+  // 2026-12-08: a history REBUILD appends ~130 items SYNCHRONOUSLY, and every who()/
+  // toolCard() calls scroll() -> updateJump(). updateJump() reads geometry, so that was a
+  // forced synchronous layout of the still-growing transcript once PER appended item —
+  // Chrome's ForcedReflow insight measured **214 ms inside updateJump during loadHistory**
+  // on the 768 KB chat. During replay there is nothing to scroll to yet (stick is off and
+  // loadHistory fixes the final position at its end), so defer the measure to the ONE
+  // coalesced frame after the build instead of one layout per item. The live path
+  // (_historyReplaySession === null) is unchanged.
+  if (_historyReplaySession === sessionId) { _scheduleJump(); return; }
   updateJump();
 }
-function _jumpLogToBottom() {
+function _jumpLogToBottom(done) {
   const log = $("log"); if (!log) return;
   const behavior = log.style.scrollBehavior;
   log.style.scrollBehavior = "auto";
-  log.scrollTop = log.scrollHeight;
-  requestAnimationFrame(() => { log.style.scrollBehavior = behavior; updateJump(); });
+  // 2026-12-08: `content-visibility: auto` on the transcript groups (app.css) makes an
+  // OFF-SCREEN group's height an ESTIMATE (`contain-intrinsic-size`), so ONE write lands
+  // SHORT and the content then GROWS as the browser measures the groups below the viewport
+  // (measured on a reload: top 3821 of a real max 4403 — 582 px above the newest message).
+  // Writing to the current max always LOOKS "at the bottom" (the difference is 0 right after
+  // the write), so the probe is the HEIGHT: keep pinning while `scrollHeight` still changes,
+  // plus 3 quiet frames, capped at 60 (~1 s). No model of the content, no per-item work.
+  let n = 0, _quiet = 0, _h = -1;
+  const _pin = () => {
+    log.scrollTop = log.scrollHeight;
+    const _now = log.scrollHeight;
+    _quiet = _now === _h ? _quiet + 1 : 0;
+    _h = _now;
+    if (_quiet < 3 && ++n < 60) { requestAnimationFrame(_pin); return; }
+    log.style.scrollBehavior = behavior;
+    updateJump();
+    if (done) done();
+  };
+  _pin();
 }
 /* JAG-267/JAG-459: only operator-authored prompts get dots. Messages assigned by
  * another agent are displayed as delegated user turns, but are not user prompts. */
@@ -277,7 +310,11 @@ function buildDotRail() {
   const msgs = _userMsgs();
   rail.innerHTML = "";
   rail.hidden = msgs.length < 2;
-  updateJump();   // 1b0d30ec3a09: a re-render is also a reason to re-measure the arrow
+  // 1b0d30ec3a09/v883: a re-render is also a reason to re-measure the arrow.
+  // 2026-12-08: it used to run updateJump() HERE and again on the next frame, so a
+  // history rebuild paid TWO synchronous layouts of the fresh 12k-node transcript
+  // (65 ms each). The scheduled call is the one that matters — it measures once the
+  // frame paints — so the synchronous duplicate is gone.
   _scheduleJump();   // v883: the DOM changed — re-measure once this frame paints
   msgs.forEach((m, i) => {
     const b = document.createElement("button");

@@ -2872,10 +2872,12 @@ def handle(handler, method, path, qs, body):
         if path == "/api/sandbox":
             return _r(handler, 200, sandbox.probe(force=qs.get("force") == "1"))
         if path == "/api/approvals":
-            return _r(handler, 200, {
-                "approvals": approvals.list_unified(
-                    qs.get("status"), _int(qs.get("limit", 100), 100)),
-                "stats": approvals.stats_unified()})
+            # 2026-12-08: rows + stats from ONE scan of the session store. The two
+            # readers used to each walk all sessions twice (measured 610 ms/poll
+            # with 131 sessions); `unified_bundle` answers both in one pass.
+            _rows, _stats = approvals.unified_bundle(
+                qs.get("status"), _int(qs.get("limit", 100), 100))
+            return _r(handler, 200, {"approvals": _rows, "stats": _stats})
         if path.startswith("/api/approvals/"):
             rec = approvals.get_any(path.rsplit("/", 1)[-1])
             return _r(handler, 200, rec) if rec else _r(handler, 404, {"error": "approval not found"})
@@ -3190,6 +3192,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_compare(qs))
         if path == "/api/git/review":  # Source Control: review a commit selection
             return _r(handler, 200, git_review(qs))
+        if path == "/api/git/live":  # Source Control: the persisted analysis (cross-device)
+            return _r(handler, 200, git_live(qs))
         if path == "/api/git/log":  # Source Control: the history window
             return _r(handler, 200, git_log(qs))
         if path == "/api/git/branches":  # Source Control: the branch picker
@@ -3249,12 +3253,16 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, _cl.aggregate(qs.get("scope"), qs.get("scope_id")))
         if path == "/api/embedding/costs.csv":
             from longrun.memory import costlog as _cl
+            _csv = _cl.export_csv().encode("utf-8")
             handler.send_response(200)
             handler.send_header("Content-Type", "text/csv; charset=utf-8")
             handler.send_header("Content-Disposition",
                                 "attachment; filename=embedding-costs.csv")
+            # Content-Length is required for HTTP/1.1 keep-alive framing (otherwise the
+            # client cannot tell where this body ends and the next response begins).
+            handler.send_header("Content-Length", str(len(_csv)))
             handler.end_headers()
-            handler.wfile.write(_cl.export_csv().encode("utf-8"))
+            handler.wfile.write(_csv)
             return True
 
         return False
@@ -3380,6 +3388,10 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_sync(body))
         if path == "/api/git/review":  # Source Control: LLM review of a selection (Review Diff)
             return _r(handler, 200, git_review_ai(body))
+        if path == "/api/git/compare":  # Source Control: reviewer analysis over a comparison
+            return _r(handler, 200, git_compare_ai(body))
+        if path == "/api/git/live":  # Source Control: persist / drop the analysis on the server
+            return _r(handler, 200, git_live_save(body))
         if path == "/api/costs/refresh":  # JAG-355/JAG-527: cloud cache + official provider table
             from longrun.model import costs
             return _r(handler, 200, costs.refresh_prices())
@@ -5983,6 +5995,16 @@ def git_compare(qs=None) -> dict:
     """
     from longrun.core import repogit
     q = qs or {}
+    # 2026-12-08 (operator: *"una specie di compare multirami? … tra i tre rami e
+    # l'ultimo corrente"*): `refs` (comma list) compares a SET of refs of ONE
+    # repository — each vs the checkout's own line plus every pair — the multi-branch
+    # view. Without `refs` the two-side compare (`a`/`b`, `aref`/`bref`) is unchanged.
+    refs = [s.strip() for s in (q.get("refs") or "").split(",") if s.strip()]
+    if refs:
+        target = _git_target(q.get("session"), q.get("repo") or q.get("a"))
+        if not target.get("is_repo"):
+            return {"ok": False, "error": target.get("error") or "not a repository"}
+        return repogit.compare_refs(target["root"], refs, base=q.get("base") or None)
     ta = _git_target(q.get("session"), q.get("a"))
     tb = _git_target(q.get("session"), q.get("b"))
     if not ta.get("is_repo"):
@@ -5991,6 +6013,72 @@ def git_compare(qs=None) -> dict:
         return {"ok": False, "error": tb.get("error") or "second checkout is not a repository"}
     return repogit.compare(ta["root"], tb["root"],
                            ref_a=q.get("aref"), ref_b=q.get("bref"))
+
+
+def git_compare_ai(body) -> dict:
+    """POST /api/git/compare {session, repo|a|b, refs?, aref?, bref?, instructions?, model?}.
+
+    The operator's MESSAGE over a comparison (GitLens' instructions box on Compare):
+    the deterministic comparison runs first — `refs` (2+) for the multi-branch set, or
+    `aref`/`bref` for two branches/checkouts — then ONE `reviewer` call reads it with
+    the operator's messages applied and answers an overview plus findings. `repo`/`a`
+    pass the SAME fence every panel read uses; a model miss is DATA (`ai_error`), never
+    a 500 — the comparison itself still answers.
+    """
+    from longrun.core import repogit
+    b = body or {}
+    instr = b.get("messages") if b.get("messages") is not None else b.get("instructions")
+    raw = b.get("refs")
+    refs = raw if isinstance(raw, list) else str(raw or "").split(",")
+    refs = [str(r).strip() for r in refs if str(r).strip()]
+    if refs:
+        target = _git_target(b.get("session"), b.get("repo") or b.get("a"))
+        if not target.get("is_repo"):
+            return {"ok": False, "error": target.get("error") or "not a repository"}
+        return repogit.compare_ai(target["root"], refs=refs, instructions=instr,
+                                  model=b.get("model"))
+    ta = _git_target(b.get("session"), b.get("a") or b.get("repo"))
+    if not ta.get("is_repo"):
+        return {"ok": False, "error": ta.get("error") or "not a repository"}
+    tb = _git_target(b.get("session"), b.get("b")) if b.get("b") else ta
+    if not tb.get("is_repo"):
+        return {"ok": False, "error": tb.get("error") or "not a repository"}
+    return repogit.compare_ai(ta["root"], repo_b=tb["root"],
+                              ref_a=b.get("aref") or None, ref_b=b.get("bref") or None,
+                              instructions=instr, model=b.get("model"))
+
+
+def git_live(qs=None) -> dict:
+    """GET /api/git/live?session=&repo= — the panel's persisted analysis for a repository.
+
+    2026-12-08 (operator: the analysis must reopen after the browser is CLOSED, i.e. be
+    retrievable from another device): the review + comparison are stored on the SERVER
+    per repository (`git_analysis.live_load`), outside the repo tree. `repo` passes the SAME
+    workspace fence as every panel read, so a browser cannot read another tree's state.
+    """
+    from longrun.core import git_analysis
+    q = qs or {}
+    target = _git_target(q.get("session"), q.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    return git_analysis.live_load(target["root"])
+
+
+def git_live_save(body) -> dict:
+    """POST /api/git/live {session, repo, blob | clear:true} — persist / drop the analysis.
+
+    The server side of the Source panel's analysis lifecycle: `blob` stores the review +
+    comparison for `repo` (atomic write, capped); `clear:true` is the panel's ✕. Same
+    workspace fence; a malformed body is DATA, never a 500.
+    """
+    from longrun.core import git_analysis
+    b = body or {}
+    target = _git_target(b.get("session"), b.get("repo"))
+    if not target.get("is_repo"):
+        return {"ok": False, "error": target.get("error") or "not a git repository"}
+    if b.get("clear"):
+        return git_analysis.live_clear(target["root"])
+    return git_analysis.live_save(target["root"], b.get("blob"))
 
 
 def git_review(qs=None) -> dict:
@@ -6084,10 +6172,30 @@ def git_log(qs=None) -> dict:
         # honest count of branches that still carry work NOT in the primary line, so
         # "0" reads as "everything is merged", never as "a branch vanished".
         if is_main:
-            prim = ((out.get("commits") or [{}])[0].get("refs") or [])
-            prim = next((str(r).replace("HEAD -> ", "") for r in prim
-                         if not str(r).startswith("tag: ")), "")
-            out["unmerged"] = repogit.unmerged_branches(target["root"], prim or None)
+            # 2026-12-08 (operator: the panel read "8 unmerged branches" right after a
+            # commit landed on `evo/graph-exclusive-origin`): the base used to be taken
+            # from the FIRST commit's refs, so whichever branch owned the NEWEST commit
+            # became the comparison point — every other branch, the checked-out trunk
+            # included, then read as "unmerged". The base is the CHECKOUT's own branch,
+            # and that rule lives in `repogit.unmerged_branches` (default), the ONE
+            # source the `git.unmerged` tool reads too. Pass nothing here.
+            out["unmerged"] = repogit.unmerged_branches(target["root"])
+        # 2026-12-08 (operator: *"le note le devo poter vedere dal grafico passando
+        # sopra col mouse … come i commenti su Excel, i balloon piccoli"*): the agent
+        # notes travel WITH the graph payload, so the panel can mark a commit and open
+        # the note on hover. `notes` is the whole map (a branch tip may sit outside the
+        # window); every commit IN the window also carries its `note`, so the row and
+        # the hover card need no second lookup. ONE source: `repogit.notes`.
+        try:
+            _notes = repogit.notes(target["root"])
+            out["notes"] = {str(r.get("sha") or ""): (r.get("note") or "")
+                            for r in (_notes.get("notes") or []) if r.get("sha")}
+        except Exception:  # noqa: BLE001 — notes never break the graph
+            out["notes"] = {}
+        for _c in (out.get("commits") or []):
+            _n = (out["notes"] or {}).get(str(_c.get("sha") or ""))
+            if _n:
+                _c["note"] = _n
     return out
 
 

@@ -334,6 +334,32 @@ def _provider_role(sess, ws, ctx):
                         _lbl += " — call when: %s" % _tr
                     _lines.append("%s- %s \u2014 %s"
                                   % ("  " * (_depth.get(_x, 1) - 1), _x, _lbl))
+                graph_tools = ""
+                try:
+                    from longrun.agent import architect as _arch
+                    if _arch.session_has_access(sid):
+                        graph_tools = (
+                            "\nGRAPH TOOLS (`graph.*`) — for work with a SHAPE, not for one "
+                            "turn. `dispatch` does NOT create agents and cannot express "
+                            "'the third waits for the first two'; `graph.*` does both, and "
+                            "authors a whole dependency DAG in one call: graph.plan "
+                            "{nodes:[{id,kind:'agent'|'team',job,agent?,role?,worktree?}],"
+                            "edges:[[from,to],...]} authors and VALIDATES the plan (a cycle, "
+                            "a self-edge or an unknown endpoint is refused) WITHOUT starting "
+                            "anything; graph.start {id} founds an agent per node that did "
+                            "not name an existing one (`agent:'A59'` REUSES it — no new "
+                            "agent), each reporting to you; graph.dispatch {id,aim} creates "
+                            "AND runs ONE job with the nodes as workers and the edges as "
+                            "the dependency map (stage_only:true to stage without running); "
+                            "graph.status {id} reads the plan back; graph.cleanup {id} "
+                            "undoes a test by deleting the agents it FOUNDED (never a reused "
+                            "one, never one with reports of its own). WHEN TO CHOOSE: one "
+                            "task, one teammate -> dispatch; several agents whose ORDER "
+                            "matters, or agents that must be created on the fly -> graph; "
+                            "several INDEPENDENT dispatches in one batch still work when "
+                            "nothing depends on anything.\n")
+                except Exception:  # noqa: BLE001 — prompt assembly must stay fail-open
+                    pass
                 out += ("\n\n## Your team (org chart \u2014 rebuilt from live state every turn)\n"
                         "You are an ORCHESTRATOR. Everyone below is in your org; the "
                         "entries WITHOUT an indent are your DIRECT reports, the indented "
@@ -359,7 +385,8 @@ def _provider_role(sess, ws, ctx):
                         "independent subtask, and several in the SAME turn (a `batch`) "
                         "when they do not depend on each other, so the team works in "
                         "parallel.\n"
-                        "WORKSPACE: each teammate runs in ITS OWN folder. Re-root the "
+                        + graph_tools
+                        + "WORKSPACE: each teammate runs in ITS OWN folder. Re-root the "
                         "team ONLY when those folders are actually wrong for this task, "
                         "and give the PROJECT folder the task lives in "
                         '({"tool":"workspace.set","args":{"agent":"<A-id>",'
@@ -741,4 +768,3 @@ _PROVIDERS = {
     "self-evolve": _provider_self_evolve,
     "skills": _provider_skills,
 }
-

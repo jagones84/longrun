@@ -83,8 +83,9 @@ def _session(session):
         return None, sid
 
 
-def _workspace(session):
-    sess, _sid = _session(session)
+def _workspace(session, sess=None):
+    if sess is None:
+        sess, _sid = _session(session)
     ws = str((sess or {}).get("workspace") or "").strip()
     if not ws:
         try:
@@ -95,9 +96,15 @@ def _workspace(session):
     return os.path.abspath(os.path.expanduser(ws)) if ws else ""
 
 
-def _root(session):
-    """The documents root, boundary-checked against the session workspace."""
-    ws = _workspace(session)
+def _root(session, sess=None):
+    """The documents root, boundary-checked against the session workspace.
+
+    2026-12-08: `sess` lets a caller that ALREADY loaded the session hand it in —
+    `status()` used to parse the same session JSON twice (once for the plan, once
+    inside `config_view` → `_root` → `_workspace`), and the approvals inbox calls it
+    for every session on every poll.
+    """
+    ws = _workspace(session, sess)
     if not ws:
         raise ValueError("this session has no workspace")
     cfg = load_config()
@@ -121,16 +128,16 @@ def spec_dir(session):
     return os.path.join(_root(session), load_config()["specs"])
 
 
-def config_view(session=""):
+def config_view(session="", sess=None):
     """`GET /api/slash` sees this: absolute paths when a workspace exists."""
     cfg = load_config()
     out = {"root": cfg["root"], "plans": cfg["plans"], "specs": cfg["specs"],
            "rel_root": cfg["root"], "max_bytes": cfg["max_bytes"]}
     try:
-        base = _root(session)
+        base = _root(session, sess)
         out.update(root=base, plans=os.path.join(base, cfg["plans"]),
                    specs=os.path.join(base, cfg["specs"]),
-                   workspace=_workspace(session))
+                   workspace=_workspace(session, sess))
     except Exception as exc:  # noqa: BLE001 \u2014 the menu still works without a session
         out["error"] = str(exc)
     return out
@@ -535,6 +542,12 @@ def _safe_rel(path, sid):
 # --------------------------------------------------------------------- status --
 
 def status(session):
+    """One session's plan/document state.
+
+    The session is parsed ONCE: it is handed to `config_view`, which used to load the
+    same file again. The approvals inbox calls this for every session on every poll, so
+    that second parse was half of the inbox's cost (2026-12-08).
+    """
     sess, sid = _session(session)
     if not sess:
         raise ValueError("unknown session: %s" % (session or ""))
@@ -542,7 +555,7 @@ def status(session):
     doc = plan.get("doc") if isinstance(plan.get("doc"), dict) else None
     out = {"ok": True, "session": sid, "plan_mode": bool(sess.get("plan_mode")),
            "status": plan.get("status") or "", "active": None,
-           "docs": config_view(sid)}
+           "docs": config_view(sid, sess)}
     if doc:
         path = str(doc.get("path") or "")
         exists = bool(path and os.path.isfile(path))

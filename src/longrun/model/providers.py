@@ -34,6 +34,23 @@ DEFAULTS = {"version": "1", "env_files": [".env"],
 _cache = {"ts": None, "cfg": None}
 _env_loaded = False
 
+
+def _invalidate():
+    """Drop every cache DERIVED from the provider config.
+
+    `_cache` is the merged file config; `_LOCAL_CTX` is a local server's live model
+    roster (kept 600 s) and `_REACH` the TCP reachability verdicts (30 s). Clearing
+    all three is what makes a provider saved in Settings ACTIVE on the next read: a
+    new/edited `base_url` or model list is never answered from a stale roster or a
+    stale "unreachable" probe. Every mutator and `reload()` goes through here.
+    """
+    _cache.update(ts=None, cfg=None)
+    with _LOCAL_CTX_LOCK:
+        _LOCAL_CTX.clear()
+        _LOCAL_CTX_TS.clear()
+    with _REACH_LOCK:
+        _REACH.clear()
+
 # JAG-426-fix: the metadata refreshes below run in background threads and do
 # network I/O (`urlopen` -> SSL -> libcrypto). A daemon thread still executing
 # inside libcrypto when the interpreter unloads its shared libraries (`_dl_fini`
@@ -352,7 +369,7 @@ def upsert_provider(spec):
             continue
         cur[k] = [dict(m) for m in v] if k == "models" else v
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "id": pid, "config": LOCAL_CONFIG}
 
 
@@ -370,7 +387,7 @@ def remove_provider(pid):
     elif cur is not None:
         doc["providers"] = [p for p in doc["providers"] if p is not cur]
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "id": pid, "disabled": in_base}
 
 
@@ -398,7 +415,7 @@ def add_model(pid, model_id, context_length=None):
             return {"ok": False, "error": "context_length must be an integer"}
     cur["models"].append(entry)
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "id": pid, "model": mid}
 
 
@@ -422,7 +439,7 @@ def remove_model(pid, model_id):
     if in_base:
         cur["models"].append({"id": mid, "disabled": True})
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "id": pid, "model": mid}
 
 
@@ -435,14 +452,14 @@ def set_default(ref):
     doc = _local_doc()
     doc["default"] = ref
     _write_local(doc)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return {"ok": True, "default": ref}
 
 
 def reload():
     """Drop caches and re-read providers config + .env (hot reload)."""
     load_env(reload=True)
-    _cache.update(ts=None, cfg=None)
+    _invalidate()
     return load(reload=True)
 
 
@@ -562,6 +579,14 @@ def reachable(provider):
     """
     key = _endpoint_key(provider)
     if key is None:
+        return None
+    # 2026-12-08 (operator): an offline run must not open a socket AT ALL — not
+    # even this 1 s TCP probe. `tests/battery.sh` exports LONGRUN_OFFLINE=1, and
+    # the catalogue's probe of the machine's real local router (127.0.0.1:8180,
+    # read from `config/providers.local.yaml`) is what reached a 57 GB model
+    # during a test sweep. Unknown (`None`) is already a legal answer, so the
+    # catalogue stays honest and nothing is dialled.
+    if _offline():
         return None
     now = time.monotonic()
     with _REACH_LOCK:
@@ -754,6 +779,12 @@ def probe(spec, timeout=10):
         return {"ok": False, "provider": pid,
                 "error": "missing key: %s is not set in .env" % env}
     url = base + "/models"
+    # 2026-12-08 (operator): no network from an offline run — a reachability
+    # check is still a request, and a LOCAL base_url is the one that wakes a
+    # multi-GB model on this machine. The battery must stay unable to do that.
+    if _offline():
+        return {"ok": False, "provider": pid, "url": url,
+                "error": "offline: network probes are disabled (LONGRUN_OFFLINE=1)"}
     try:
         req = urllib.request.Request(url, headers=headers(p), method="GET")
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -798,6 +829,13 @@ def probe_model(ref, timeout=25):
     if ref == "@chat":
         return {"ok": False, "ref": ref,
                 "error": "@chat follows the active session model — pick a fixed ref to test it"}
+    # 2026-12-08 (operator): the "test this model" button is a REAL chat
+    # completion — the exact call that loads a local model and generates tokens.
+    # An offline process (every battery test) must never make it, so a sweep can
+    # never spin up the machine's local router again.
+    if _offline():
+        return {"ok": False, "ref": ref, "model": ref,
+                "error": "offline: the model probe is disabled (LONGRUN_OFFLINE=1)"}
     # 2026-11-05: a `rerank: true` entry answers /rerank, not /chat/completions.
     # The probe keeps the SAME contract (one real call; latency, or the reason it
     # failed) by scoring two documents, so the re-ranker picker gets the same
@@ -1172,4 +1210,3 @@ def catalog(loaded_aliases=None):
         })
     return {"providers": out, "default": default_ref(),
             "count": sum(len(p["models"]) for p in out)}   # chat models only
-

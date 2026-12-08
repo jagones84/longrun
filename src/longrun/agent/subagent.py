@@ -421,6 +421,24 @@ def _verdict(result):
     err = ""
     if status == "done" and term not in ("", "completed"):
         err = "subagent truncated: termination=%s" % term
+    # JAG-661: the running harness REQUIRES every agent to state its verdict in the
+    # FIRST line ("Say DONE or NOT DONE explicitly in the first line"), and a child
+    # honours it — so a summary that opens with NOT DONE is the child's own report
+    # that the work is unfinished, whatever the run's status/termination say. Live
+    # case (sub_b340179983.json, 2026-12-08): status=done, termination=completed,
+    # ok=True, summary 'NOT DONE — step budget exhausted with only the first
+    # (preparatory) change landed' — the delegation was reported a SUCCESS while the
+    # child said it had not finished. Trust the declaration, not the exit code.
+    if ok:
+        _first = ""
+        for _line in str(result.get("summary") or "").splitlines():
+            _line = _line.strip().lstrip("*#\u2022 \t").strip()
+            if _line:
+                _first = _line.upper()
+                break
+        if _first.startswith("NOT DONE"):
+            ok = False
+            err = "subagent reported NOT DONE: %s" % _first[:200]
     return ok, err
 
 

@@ -181,8 +181,13 @@ try:
     rendered = P.render_sections() or ""
     check("E1 the built-in prompt carries the general `## Git workflow` rule",
           "## Git workflow" in rendered and "HARMONISE" in rendered)
-    check("E2 the prompt states the isolate/rebase/merge-one-at-a-time rule",
-          "Merge ONE branch at a time" in rendered or "merge ONE branch at a" in rendered)
+    # 2026-12-08 (operator: the NORM is an AUDITED controlled merge, not fy: "se vedere i
+    # rami mi costa inefficienza … la norma sarebbe il merge controllato da audit"): the
+    # prompt now states an audited `--no-ff` merge as the default and REBASE as the
+    # exception (tag `merged/<branch>`), replacing the old "rebase onto the target" wording.
+    check("E2 the prompt states the audited-merge / isolate discipline (--no-ff, rebase exception)",
+          "Integrate ONE branch at a time" in rendered and "git merge --no-ff" in rendered
+          and "REBASE is the EXCEPTION" in rendered)
     check("E5 the built-in rule states the one-writer / dirty-tree discipline",
           "ONE writer per checkout" in rendered and "another writer" in rendered
           and "ISOLATE in a linked worktree" in rendered)

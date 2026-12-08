@@ -1181,6 +1181,14 @@ def telemetry_summary():
     return out
 
 
+# 2026-12-08: the meter's single-flight cache (see `context_status`). Bounded by the number of
+# (session, model) pairs a page asks about; a stale entry is overwritten, never grown.
+_CTX_CACHE = {}
+_CTX_LOCKS = {}
+_CTX_CACHE_LOCK = threading.Lock()
+_CTX_TTL = 2.0
+
+
 def context_status(session=None, model=None):
     """Token usage vs budget for a session (UI indicator + compaction evidence).
 
@@ -1192,8 +1200,34 @@ def context_status(session=None, model=None):
     compacted transcript + pending message) — what is really sent to the model —
     not just the stored transcript, which under-reported by ~18x because the
     system prompt (tool registry, skills, task list) dominates.
+
+    2026-12-08 (stress test, operator: "the app is overwhelmed"): this is a METER and the
+    WebUI asks for it for EVERY rail row plus the ring; measured on the operator's 1.8 MB
+    session, 8 IDENTICAL requests took p50 6.2 s because each one re-assembled the whole
+    transcript and the single GIL serialised them. A 2 s TTL alone is not enough — eight
+    simultaneous clients all miss it — so this is SINGLE-FLIGHT: the first caller computes,
+    the others WAIT for that result and read it. The compaction TRIGGER calls
+    `context_usage` directly, never through here, so a cache can never delay a real compaction.
     """
-    return context_usage(session, model=model)
+    key = (session or "", model or "")
+    now = time.time()
+    with _CTX_CACHE_LOCK:
+        hit = _CTX_CACHE.get(key)
+        if hit and hit[0] > now:
+            return dict(hit[1])
+        lock = _CTX_LOCKS.get(key)
+        if lock is None:
+            lock = _CTX_LOCKS[key] = threading.Lock()
+    with lock:
+        now = time.time()
+        with _CTX_CACHE_LOCK:
+            hit = _CTX_CACHE.get(key)
+            if hit and hit[0] > now:
+                return dict(hit[1])
+        out = context_usage(session, model=model)
+        with _CTX_CACHE_LOCK:
+            _CTX_CACHE[key] = (time.time() + _CTX_TTL, dict(out))
+        return out
 
 
 def resolve_ctx_model(sess, model=None):
@@ -1207,7 +1241,15 @@ def resolve_ctx_model(sess, model=None):
     """
     if model:
         return model
-    return (sess.get("model") if sess else None) or default_model()
+    # 2026-12-08: the fallback must be the model the TURN will use, not the catalogue
+    # default — the trigger (`prepare_session_for_turn`) and this meter otherwise disagreed
+    # whenever nothing pinned the session (operator: "why compacted at 121K?"): the turn ran
+    # on the routed chat model while the meter measured a different window. ONE source:
+    # `routing.turn_model`, the same call the chat worker makes.
+    try:
+        return routing.turn_model(sess, None) or default_model()
+    except Exception:  # noqa: BLE001 — the meter must never break a turn
+        return (sess.get("model") if sess else None) or default_model()
 
 
 def providers_catalog():
@@ -1721,14 +1763,31 @@ def prepare_session_for_turn(sess, model=None):
         # under the trigger with headroom; the system prompt is accounted for.
         target = int(usage["budget_tokens"] * rllm.AUTOCOMPACT_TARGET_PCT / 100.0)
         stats = compact_session(sess["id"], target, origin="auto")
-        publish("context.auto_compact", session=sess["id"],
-                pct=usage.get("pct"), threshold=rllm.AUTOCOMPACT_PCT,
-                target_pct=rllm.AUTOCOMPACT_TARGET_PCT,
-                before=stats.get("input_tokens"), after=stats.get("tokens_after"),
-                compacted=stats.get("compacted"), dropped=stats.get("dropped"),
-                # 2026-11-28: the SAME human marker the manual path carries, so the
-                # Telegram relay shows an auto compaction too (sync, no re-format).
-                marker=stats.get("marker"))
+        # 2026-12-08: only a compaction that ACTUALLY compacted may be announced as
+        # one. `compact_session` returns `compacted: 0` when a live Stop cancelled it
+        # (JAG-461) or when there was nothing to fold; this publish used to fire
+        # regardless, so `context.auto_compact` reported a success with
+        # `before: 0, after: 0` — measured on session `architect` at 10:56:19, id
+        # 5109444. A reader (the Telegram relay, the feed, an operator auditing why a
+        # session sits at 91%) then saw a compaction that never happened. The
+        # skipped case now says so, in its own kind.
+        if int(stats.get("compacted") or 0):
+            publish("context.auto_compact", session=sess["id"],
+                    pct=usage.get("pct"), threshold=rllm.AUTOCOMPACT_PCT,
+                    target_pct=rllm.AUTOCOMPACT_TARGET_PCT,
+                    before=stats.get("input_tokens"), after=stats.get("tokens_after"),
+                    compacted=stats.get("compacted"), dropped=stats.get("dropped"),
+                    # 2026-11-28: the SAME human marker the manual path carries, so the
+                    # Telegram relay shows an auto compaction too (sync, no re-format).
+                    marker=stats.get("marker"))
+        else:
+            publish("context.auto_compact_skipped", session=sess["id"],
+                    pct=usage.get("pct"), threshold=rllm.AUTOCOMPACT_PCT,
+                    target_pct=rllm.AUTOCOMPACT_TARGET_PCT,
+                    compacted=0, aborted=bool(stats.get("aborted")),
+                    reason=("a live Stop cancelled the compaction"
+                            if stats.get("aborted") else
+                            "nothing left to fold inside keep_recent"))
         sess = load_session(sess["id"]) or sess
         # P1 (N9): the compaction may FAIL to reach the target (a keep_recent
         # window full of huge turns cannot shrink further). Say so in the
@@ -2864,9 +2923,29 @@ class Handler(BaseHTTPRequestHandler):
     """
 
     server_version = "Longrun/" + VERSION
+    # HTTP/1.1 enables connection keep-alive: the SPA fires ~30 requests at boot and ~30 on
+    # a session switch, so reusing a handful of connections instead of opening a new TCP
+    # connection per request is a large win for LAN / phone / Tailscale clients. Every
+    # response is framed (`_send` sets Content-Length; SSE sends Connection: close; the CSV
+    # export sets Content-Length), so keep-alive cannot desync.
+    protocol_version = "HTTP/1.1"
 
-    def _send(self, code, obj, ctype="application/json"):
-        if isinstance(obj, bytes):
+    @staticmethod
+    def _is_compressible(ctype):
+        """Text-ish payloads worth gzipping (never images / already-compressed blobs)."""
+        ct = (ctype or "").split(";")[0].strip().lower()
+        if ct.startswith("text/"):
+            return True
+        return ct in (
+            "application/json", "application/javascript", "application/x-javascript",
+            "application/manifest+json", "application/xml", "image/svg+xml",
+        )
+
+    def _send(self, code, obj, ctype="application/json", cache_control="no-store",
+              last_modified=None, no_body=False):
+        if no_body:
+            body = b""
+        elif isinstance(obj, bytes):
             body = obj
         elif isinstance(obj, str):
             body = obj.encode("utf-8")
@@ -2877,14 +2956,34 @@ class Handler(BaseHTTPRequestHandler):
             # that closed the socket with NO response (live repro:
             # GET /api/subagent?id=<unknown> when the store returns None).
             body = json.dumps(obj, indent=2, ensure_ascii=False).encode("utf-8")
+        # Transparent gzip for text payloads when the client advertises it. The webui
+        # ships ~3.6 MB of unminified HTML/CSS/JS; compression cuts that on the wire
+        # for remote/LAN clients and every JSON poll. A client that does not send
+        # `Accept-Encoding: gzip` still gets the exact identity bytes (parity).
+        gz = False
+        if (not no_body and len(body) >= 1024
+                and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+                and self._is_compressible(ctype)):
+            try:
+                import gzip as _gzip
+                packed = _gzip.compress(body, 6)
+                if len(packed) < len(body):
+                    body, gz = packed, True
+            except Exception:
+                gz = False
         # JAG-208 (v208): a client that disconnects mid-response must never raise
         # an unhandled BrokenPipeError/ConnectionResetError (it floods the log and
         # is indistinguishable from a real crash under abuse). Swallow it.
         try:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            if last_modified:
+                self.send_header("Last-Modified", last_modified)
+            if gz:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache_control)
             # JAG-232: never let a browser re-sniff a declared type into HTML/JS.
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
@@ -2910,9 +3009,25 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with open(full, "rb") as f:
                 data = f.read()
+            mtime = os.path.getmtime(full)
         except (FileNotFoundError, IsADirectoryError, PermissionError):
             return self._send(404, {"error": "not found"})
-        return self._send(200, data, ctype=ASSET_CTYPES.get(ext, "application/octet-stream"))
+        # Conditional GET (2026-12-08): assets are immutable per build but the SPA is
+        # re-loaded often; `no-store` forced a full re-download every time. `Last-Modified`
+        # + a 304 lets an UNCHANGED asset cost ~0 bytes while a CHANGED one still returns
+        # 200 — nothing is ever served stale (revalidate every time, `no-cache`).
+        import email.utils as _eu
+        ctype = ASSET_CTYPES.get(ext, "application/octet-stream")
+        lm = _eu.formatdate(mtime, usegmt=True)
+        ims = self.headers.get("If-Modified-Since")
+        if ims:
+            try:
+                if int(mtime) <= int(_eu.parsedate_to_datetime(ims).timestamp()):
+                    return self._send(304, b"", ctype=ctype, cache_control="no-cache",
+                                      last_modified=lm, no_body=True)
+            except Exception:
+                pass
+        return self._send(200, data, ctype=ctype, cache_control="no-cache", last_modified=lm)
 
     def _content_length(self):
         """Content-Length as int, 0 on a malformed/missing header (JAG-229)."""

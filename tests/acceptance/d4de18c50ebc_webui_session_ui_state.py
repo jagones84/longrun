@@ -80,13 +80,16 @@ check("2c stale entries are pruned only from a valid sessions response",
 # History reconstruction should not smoothly scroll for every replayed item.
 check("3a scrolling is suppressed for the session being replayed",
       '_historyReplaySession === sessionId' in html)
+# 2026-12-08: `_jumpLogToBottom` now takes a completion callback and RE-PINS while the
+# container is short — `content-visibility: auto` turns an off-screen group's height into an
+# estimate, so one write landed ~730 px above the newest message and switched stick OFF.
 check("3b the completed replay jumps to the bottom with smooth scrolling disabled",
-      'function _jumpLogToBottom()' in html
+      'function _jumpLogToBottom(done)' in html
       and 'log.style.scrollBehavior = "auto"' in html
-      and '_jumpLogToBottom();' in html)
+      and '_jumpLogToBottom(() => _setStick(true))' in html)
 check("3c replay restoration is finalized after the historical DOM is built",
       '_historyReplaySession = null;' in html
-      and 'if (!_restoreChatScrollState(_historySid)) _jumpLogToBottom();' in html)
+      and 'if (!_restoreChatScrollState(_historySid)) {' in html)
 check("3d compaction/system summaries replay as a labelled card, never an AI bubble",
       'if (m.role === "system")' in html and 't: "s", v: m' in html
       and 'inject_kind: "compacted history"' in html
@@ -109,7 +112,8 @@ check("4d switching sessions saves outgoing viewport before changing session id"
       and _session_change >= 0 and _outgoing_save < _session_change)
 check("4e history restores saved viewport and jumps to bottom only without saved state",
       'function _restoreChatScrollState(sid)' in html
-      and 'if (!_restoreChatScrollState(_historySid)) _jumpLogToBottom();' in html)
+      and 'if (!_restoreChatScrollState(_historySid)) {' in html
+      and '_setStick(_nearBottom());' in html)
 check("4f deleted sessions lose their saved viewport state",
       '_forgetChatScrollState(d.session)' in html)
 check("4g clearing and stale-session cleanup remove saved viewport state",

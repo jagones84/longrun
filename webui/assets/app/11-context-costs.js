@@ -623,6 +623,13 @@ async function ctxPreview() {
     out.append(d);
   });
 }
+// A turn emits many usage events; rebuilding the whole cost panel on each one janked
+// the panel. Coalesce the render (trailing 150 ms so the last event still paints).
+let _costRenderT = null;
+function _scheduleCostRender() {
+  if (_costRenderT != null) return;
+  _costRenderT = setTimeout(() => { _costRenderT = null; renderCosts(); }, 150);
+}
 function costLive(call) {
   if (!call) return;
   if (!_cost) _cost = { calls: 0, tokens_in: 0, tokens_out: 0, cached: 0,
@@ -645,7 +652,7 @@ function costLive(call) {
   _cost.priced_calls = call.priced_calls != null
     ? call.priced_calls : (_cost.priced_calls || 0) + (call.usd != null ? 1 : 0);
   _cost.recent = [call].concat(_cost.recent || []).slice(0, 60);
-  renderCosts();
+  _scheduleCostRender();
 }
 if ($("costRefresh")) $("costRefresh").onclick = async () => {
   const b = $("costRefresh"); const t = b.textContent;

@@ -53,10 +53,17 @@ _VERBS = {
     "git.status": ["repo"],
     "git.log": ["repo", "limit", "skip"],
     "git.diff": ["repo", "path", "staged", "sha", "a", "b"],
-    "git.compare": ["a", "b", "aref", "bref"],
+    # 2026-12-08: `refs`/`base` add the MULTI-ref compare (each ref vs the line +
+    # every pair) and `instructions`/`messages`/`mode`/`model` add the reviewer over
+    # the comparison — the operator's "specie di compare multirami" with a message.
+    "git.compare": ["a", "b", "aref", "bref", "refs", "base", "mode", "instructions",
+                    "messages", "model"],
     "git.branches": ["repo"],
     "git.tags": ["repo", "limit"],
-    "git.worktrees": ["repo"],
+    # 2026-12-08: `dirty` narrows worktrees to the trees holding uncommitted files
+    # (this expectation was ALREADY stale at the base commit `4ce06d2b`, where
+    # `worktrees` already carried `dirty`).
+    "git.worktrees": ["repo", "dirty"],
     "git.review": ["repo", "shas", "scope", "mode", "instructions", "messages", "model"],
 }
 for name, fields in _VERBS.items():

@@ -53,6 +53,7 @@ const GIT_STATE = {sha: ""};
 const _gitRepo = () => "/repo";
 const _gitMergeGlyph = () => '<span class="merge"></span>';
 const _gitAvatar = () => '<span class="avatar"></span>';
+const _gitNoteMark = () => "";
 const _gitAgo = () => "";
 const _gitAbs = () => "";
 const _attr = x => String(x || "");

@@ -175,7 +175,10 @@ check("E3 owner_register with no session (or no path) records nothing",
       G.owner_register(agent_wt, "") is False and G.owner_register("", SID) is False)
 
 # ── F · the PROMPT names the registry (operator: add it to the git prompts) ─
-AGENT = read("src/longrun/agent/agent.py")
+import _prompt_source  # noqa: E402 — prose pins
+# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
+# + prompts.py, so the rule is found wherever the split put it (2026-12-08).
+AGENT = _prompt_source.prompt_text()
 REG = read("src/longrun/tools/registry.py")
 AGENT_LOW = AGENT.lower()
 DESC = REG.split('"git.worktrees": (')[1][:1200].lower()

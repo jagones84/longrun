@@ -1315,12 +1315,35 @@ def _git_structured(verb, args, run_id):
         return str(v).strip().lower() in ("1", "true", "yes", "on")
 
     if verb == "compare":
+        # `refs` (2+) compares a SET of refs of ONE repository (GitLens' Search &
+        # Compare, N-up): each vs the checkout's own line plus every PAIR. Plain
+        # `a`/`b` still compares two checkouts (or two branches of one). The
+        # operator's `instructions`/`messages` (or `mode:"ai"`) add ONE reviewer
+        # analysis OVER the comparison — the message refines the analysis.
+        instr = (args.get("messages") if args.get("messages") is not None
+                 else args.get("instructions"))
+        ai = bool(instr) or str(args.get("mode") or "").strip().lower() == "ai"
+        if args.get("refs"):
+            raw = args.get("refs")
+            refs = raw if isinstance(raw, list) else str(raw or "").split(",")
+            refs = [str(r).strip() for r in refs if str(r).strip()]
+            root, err = _fence(args.get("repo") or args.get("a"))
+            if err:
+                return err
+            if ai:
+                return repogit.compare_ai(root, refs=refs, instructions=instr,
+                                          model=args.get("model"))
+            return repogit.compare_refs(root, refs, base=args.get("base") or None)
         ra, err = _fence(args.get("a"))
         if err:
             return err
         rb, err = _fence(args.get("b"))
         if err:
             return err
+        if ai:
+            return repogit.compare_ai(ra, repo_b=rb, ref_a=args.get("aref") or None,
+                                      ref_b=args.get("bref") or None,
+                                      instructions=instr, model=args.get("model"))
         return repogit.compare(ra, rb, ref_a=args.get("aref"), ref_b=args.get("bref"))
 
     root, err = _fence(args.get("repo"))
@@ -1357,8 +1380,27 @@ def _git_structured(verb, args, run_id):
         except Exception:  # noqa: BLE001 — liveness is best-effort, never fatal
             _alive = None
         rep = repogit.worktrees_report(root, alive_sids=_alive)
+        # 2026-12-08 (operator: *"i sporchi (non committati localmente) … voglio vedere
+        # … ed avere come tool usabile dagli agenti"*): `dirty:true` narrows the SAME
+        # table to the trees holding UNCOMMITTED files — work no ref shows, so it must
+        # be seen and finished before the tree is pruned. No second implementation.
+        if _b("dirty"):
+            rep["worktrees"] = [w for w in rep["worktrees"] if w.get("dirty")]
+            rep["dirty_only"] = True
         rep["root"] = root
         return rep
+    if verb == "unmerged":
+        # 2026-12-08: the branches carrying work NOT in the checkout's line — the SAME
+        # `repogit.unmerged_branches` the Source panel reads, same default (the
+        # checkout's own branch), so the tool and the panel can never disagree.
+        return repogit.unmerged_branches(root, args.get("base") or None)
+    if verb == "notes":
+        # 2026-12-08: the agent notes under `refs/notes/longrun` — one target, or EVERY
+        # note with the branches pointing at it, so a decision is discovered, not guessed.
+        return repogit.notes(root, args.get("target") or None)
+    if verb == "note_add":
+        return repogit.note_add(root, args.get("target"), args.get("text"),
+                                replace=_b("replace"))
     # 2026-12-07: the branch/worktree LIFECYCLE writes — the SAME repogit backend
     # the Source panel drives, so the agent and the panel do ONE thing (never a
     # second implementation). These mutate refs/the working tree; `classify` asks
@@ -5294,9 +5336,37 @@ def _matrix(args, run_id):
 
 
 def _gated_tool(tool, args, run_id=None):
-    """Run one GATED tool (`_origin` exclusive or delegation) through its gate."""
+    """Run one GATED tool (`_origin` exclusive or delegation) through its gate.
+
+    A tool PROMOTED from Matrix into `src/longrun/tools/promoted/` carries its
+    schema-owned `_origin` (exclusive or delegation), so the registry routes it
+    HERE — but the Architect dispatcher's `_SUBTOOL_MAP` is a
+    hardcoded map that only knows the hand-written tools (`agent.*`, `job.*`, ...). A
+    promoted tool therefore answered `unknown exclusive tool` (exit 127) although the
+    registry advertised it, the file imported cleanly and `discover_promoted_tools()`
+    listed it. The gate ran; the handler was missing.
+
+    The gate still runs FIRST for both classes; when the Architect dispatcher does not
+    know the NAME, the call falls through to the promoted-tool executor — the substrate
+    the promotion itself created. The unknown-tool error is preserved when neither side
+    knows the tool.
+    """
     from longrun.agent import architect as _lra
     res = _lra.execute(tool, args, run_id=run_id)
+    if res.get("exit_code") != 127:          # known handler, or a real denial
+        res.setdefault("backend", "host")
+        res.setdefault("sandboxed", False)
+        return res
+    try:
+        from longrun.core import matrix as _mtx
+        pmap = _mtx.discover_promoted_tools()
+        if tool in pmap or (tool + ".run") in pmap:
+            res = _mtx.execute_promoted_tool(tool, args, run_id=run_id)
+            res.setdefault("backend", "host")
+            res.setdefault("sandboxed", False)
+            return res
+    except Exception:  # noqa: BLE001 — the promoted path is an addition, not a dependency
+        pass
     res.setdefault("backend", "host")
     res.setdefault("sandboxed", False)
     return res

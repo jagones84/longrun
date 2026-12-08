@@ -569,6 +569,13 @@ function closeDiff() {
 const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log: null,
                     sha: null, shaRepo: null, files: null, tags: null, bySha: {}, graphStamp: "",
                     cmp: "", compare: null,
+                    // 2026-12-08 (operator: *"una specie di compare multirami? … tra i
+                    // tre rami e l'ultimo corrente"*): `cmpRefs` is the SET of refs the
+                    // multi-ref compare is built from (the two-step `cmp` above stays for
+                    // the pair). `cmpBusy` rings the ✨ while the reviewer reads.
+                    // `cmpInstr` is the message that refines the comparison, kept so a
+                    // reload does not drop what was typed (`_gitLiveSave`).
+                    cmpRefs: [], cmpBusy: false, cmpInstr: "",
                     msel: [], mAnchor: "", review: null, rfHidden: {},
                     revBusy: false, revInstr: "",
                     // 2026-12-07 (operator: *"nella review la barra review devo poter
@@ -608,6 +615,116 @@ const _GIT_GRAPH_REFRESH_MS = 30000;
 let _gitGraphRefreshTimer = null, _gitGraphRefreshBusy = false, _gitGraphRefreshEpoch = 0;
 
 function _gitSession() { return sessionId || ""; }
+
+/* ── the ANALYSIS lifecycle — review + comparison survive a reload AND another device ─
+   2026-12-08 (operator: *"se faccio refresh o restart si perde NO si deve perdere…
+   avevo fatto fior fior di analisi e persa per un refresh pagina… si deve aprire il
+   pannello analysis… sempre collassabile così lo ritroviamo"*, then *"si"* to storing it
+   on the SERVER so it reopens after the browser is closed and is reachable from another
+   device). In GitLens a review session and its Search & Compare results are PINNED state
+   that survives a webview reload. Here `GIT_STATE` lived only in memory, so a refresh
+   started empty. The whole analysis blob — review, comparison, the stacked AI runs, the
+   Orient plan, the reading position, viewed/excluded marks and the typed instructions —
+   is written ONCE per render from the SAME in-memory state, to TWO places:
+     1. `localStorage` (per SESSION) — instant, same device;
+     2. the SERVER, per REPO (`/api/git/live`) — so another browser/device that opens the
+        same repository gets it back, even after this browser was closed.
+   `_gitLiveHydrate` picks the NEWER of the two on load (`saved_at`). Only an explicit ✕
+   clears it; the back arrow LEAVES the reader and keeps the review as its own
+   collapsible section, so it is never lost on a mis-click. */
+function _gitLiveKey() { return "sf_git_live:" + (sessionId || "default"); }
+let _gitLivePrev = "", _gitLivePrevKey = "", _gitLivePushTimer = null;
+/* The server copy is debounced (typing/render must not flood it) and best-effort: a
+   failed push never blocks the panel (the localStorage copy still holds it). */
+function _gitLivePush(repo, s) {
+  if (!repo) return;
+  try { clearTimeout(_gitLivePushTimer); } catch (e) {}
+  _gitLivePushTimer = setTimeout(() => {
+    let blob = null; try { blob = JSON.parse(s); } catch (e) { return; }
+    try { api("POST", "/api/git/live", _gitBody({ blob: blob }, repo)).catch(() => {}); }
+    catch (e) {}
+  }, 800);
+}
+function _gitLiveSave() {
+  const rv = GIT_STATE.review, cmp = GIT_STATE.compare;
+  if (!rv && !cmp) return;   // nothing to persist — NEVER wipe a stored analysis
+  const obj = {
+    review: rv || null, compare: cmp || null,
+    reviewRuns: (GIT_STATE.reviewRuns || []).slice(0, 8),
+    plan: GIT_STATE.plan || null, readPath: GIT_STATE.readPath || "",
+    reviewView: !!GIT_STATE.reviewView,
+    viewed: GIT_STATE.viewed || {}, excluded: GIT_STATE.excluded || {},
+    instr: GIT_STATE.revInstr || "", cmpInstr: GIT_STATE.cmpInstr || "",
+  };
+  let body = "";
+  try { body = JSON.stringify(obj); } catch (e) { return; }
+  const key = _gitLiveKey();
+  if (body === _gitLivePrev && key === _gitLivePrevKey) return;  // nothing changed
+  _gitLivePrev = body; _gitLivePrevKey = key;
+  obj.saved_at = Date.now();
+  let s = ""; try { s = JSON.stringify(obj); } catch (e) { return; }
+  try { localStorage.setItem(key, s); } catch (e) {}
+  _gitLivePush((rv && rv.repo) || (cmp && cmp.repo) || _gitRepo(), s);
+}
+function _gitLiveApply(o) {
+  if (!o) return;
+  if (o.review && o.review.ok) { GIT_STATE.review = o.review; GIT_STATE.open["review"] = true; }
+  if (o.compare && o.compare.ok) { GIT_STATE.compare = o.compare; GIT_STATE.open["compare"] = true; }
+  GIT_STATE.reviewRuns = o.reviewRuns || [];
+  GIT_STATE.plan = o.plan || null;
+  GIT_STATE.readPath = o.readPath || "";
+  if (o.viewed && typeof o.viewed === "object") GIT_STATE.viewed = o.viewed;
+  if (o.excluded && typeof o.excluded === "object") GIT_STATE.excluded = o.excluded;
+  if (typeof o.instr === "string") GIT_STATE.revInstr = o.instr;
+  if (typeof o.cmpInstr === "string") GIT_STATE.cmpInstr = o.cmpInstr;
+  GIT_STATE.reviewView = !!o.reviewView && !!(o.review && o.review.ok);
+}
+/* Same device, instant: the localStorage copy. */
+function _gitLiveRestore() {
+  try { _gitLiveApply(JSON.parse(localStorage.getItem(_gitLiveKey()) || "null")); } catch (e) {}
+}
+/* The full restore: take the NEWER of the localStorage copy and the SERVER copy, so a
+   device that never saw this analysis (or a browser that was closed) still gets it back. */
+async function _gitLiveHydrate(repo) {
+  let local = null, srv = null;
+  try { local = JSON.parse(localStorage.getItem(_gitLiveKey()) || "null"); } catch (e) {}
+  try {
+    const q = await api("GET", "/api/git/live?session=" + encodeURIComponent(_gitSession())
+      + "&repo=" + encodeURIComponent(repo || _gitRepo()));
+    if (q && q.ok && q.blob) srv = q.blob;
+  } catch (e) {}
+  const pick = (srv && (!local || (srv.saved_at || 0) > (local.saved_at || 0))) ? srv : local;
+  if (!pick) return;
+  _gitLiveApply(pick);
+  try { localStorage.setItem(_gitLiveKey(), JSON.stringify(pick)); } catch (e) {}
+  _gitLivePrev = "";   // let the next render re-establish the signature
+}
+/* Clear ONE part (or all) of the persisted analysis — only the explicit ✕ controls
+   call it, so "close" is the one and only thing that ever drops it (both copies). */
+function _gitLiveClear(what) {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(_gitLiveKey()) || "null"); } catch (e) { o = null; }
+  const repo = (o && o.review && o.review.repo) || (o && o.compare && o.compare.repo)
+    || (GIT_STATE.review && GIT_STATE.review.repo)
+    || (GIT_STATE.compare && GIT_STATE.compare.repo) || _gitRepo();
+  if (o) {
+    if (what === "review" || what === "all") {
+      o.review = null; o.reviewRuns = []; o.plan = null; o.readPath = "";
+      o.viewed = {}; o.excluded = {}; o.reviewView = false;
+    }
+    if (what === "compare" || what === "all") o.compare = null;
+    try {
+      if (!o.review && !o.compare) localStorage.removeItem(_gitLiveKey());
+      else localStorage.setItem(_gitLiveKey(), JSON.stringify(o));
+    } catch (e) {}
+  }
+  if (!repo) return;
+  if (!o || (!o.review && !o.compare)) {
+    try { api("POST", "/api/git/live", _gitBody({ clear: true }, repo)).catch(() => {}); } catch (e) {}
+  } else {
+    _gitLivePush(repo, JSON.stringify(o));
+  }
+}
 function _gitMsgKey(repo) {
   const g = _gitGroup(repo);
   const root = (g && g.st && g.st.root) || repo || "default";
@@ -668,7 +785,7 @@ function _gitForget() {
   GIT_STATE.groups = []; GIT_STATE.status = null; GIT_STATE.sha = null;
   GIT_STATE.shaRepo = null; GIT_STATE.files = null; GIT_STATE.log = null;
   GIT_STATE.tags = null; GIT_STATE.bySha = {}; GIT_STATE.at = 0;
-  GIT_STATE.cmp = ""; GIT_STATE.compare = null;
+  GIT_STATE.cmp = ""; GIT_STATE.compare = null; GIT_STATE.cmpRefs = []; GIT_STATE.cmpInstr = "";
   GIT_STATE.msel = []; GIT_STATE.mAnchor = ""; GIT_STATE.review = null;
   GIT_STATE.rfHidden = {}; GIT_STATE.revBusy = false; GIT_STATE.revInstr = "";
   GIT_STATE.reviewRuns = [];
@@ -786,6 +903,90 @@ async function gitPickBranchCompare(anchor, repo) {
   _openCtx(r.left, r.bottom + 4, "compare: " + _short(repo), items);
 }
 function _gitQ(sid) { return _gitQFor(sid, _gitRepo()); }
+
+/* ── MULTI-ref compare (GitLens' Search & Compare, N-up) ──────────────────────
+   2026-12-08 (operator: *"non c'è un tool compare … una specie di compare multirami?
+   … tra i tre rami e l'ultimo corrente? … non so se ha senso a tre oppure va fatto due
+   a due"*). GitLens compares TWO refs at a time; this answers the SET: tick any number
+   of branches, then compare them together — each ref vs the checkout's own line plus
+   every PAIR (both readings at once). The set lives in `GIT_STATE.cmpRefs`; the menu is
+   its own picker, and a tick re-opens it in place. The reviewer (✨) can then read the
+   comparison with the operator's message (`gitCompareAI`). */
+function _gitCmpRefs() { return GIT_STATE.cmpRefs || []; }
+function _gitCmpRefHas(ref) { return _gitCmpRefs().indexOf(ref) >= 0; }
+function _gitCmpRefToggle(ref) {
+  const cur = _gitCmpRefs().slice(), at = cur.indexOf(ref);
+  if (at >= 0) cur.splice(at, 1); else cur.push(ref);
+  GIT_STATE.cmpRefs = cur;
+}
+async function gitCompareRefs(repo, refs) {
+  repo = repo || _gitRepo();
+  refs = (refs || _gitCmpRefs()).slice();
+  if (refs.length < 2) { toast("pick at least two refs to compare"); return; }
+  let d = null;
+  try {
+    d = await api("GET", "/api/git/compare?session=" + encodeURIComponent(_gitSession())
+      + "&repo=" + encodeURIComponent(repo) + "&refs=" + encodeURIComponent(refs.join(",")));
+  } catch (e) { d = { ok: false, error: "the compare request failed" }; }
+  if (!d || d.ok === false) { toast((d && d.error) || "cannot compare these refs"); _gitRender(); return; }
+  GIT_STATE.compare = d;
+  GIT_STATE.open["compare"] = true;
+  _gitRender();
+  const np = (d.pairs || []).length;
+  toast("comparing " + (d.refs || []).length + " refs · " + np + " pair" + (np === 1 ? "" : "s"));
+}
+/* The reviewer over the SAME set (GitLens' instructions box on Compare): the
+   comparison is re-read with the operator's one-per-line messages applied. */
+async function gitCompareAI(repo, refs) {
+  const cmp = GIT_STATE.compare || {};
+  repo = repo || (cmp.repo) || _gitRepo();
+  refs = (refs || (cmp.refs || []).map(r => r.ref)).slice();
+  if (GIT_STATE.cmpBusy || refs.length < 2) { if (refs.length < 2) toast("start a compare first"); return; }
+  const box = _gitPanel() && _gitPanel().querySelector(".gitcmp-instr");
+  if (box) GIT_STATE.cmpInstr = box.value || "";   // keep it across the busy re-render
+  const msgs = String(GIT_STATE.cmpInstr || "").split("\n").map(s => s.trim()).filter(Boolean);
+  GIT_STATE.cmpBusy = true;
+  GIT_STATE.open["compare"] = true;
+  _gitRender();
+  let d = null;
+  try {
+    d = await api("POST", "/api/git/compare", _gitBody({ session: _gitSession(), repo: repo,
+                                                         refs: refs, messages: msgs }));
+  } catch (e) { d = { ok: false, error: "the compare request failed" }; }
+  GIT_STATE.cmpBusy = false;
+  if (!d || d.ok === false) {
+    toast((d && d.error) || "the comparison failed"); _gitRender(); return;
+  }
+  GIT_STATE.compare = d;
+  _gitRender();
+  const n = (d.findings || []).length;
+  toast(d.ai_error ? ("compare analysis: " + d.ai_error)
+    : ("compare analysis — " + n + " finding" + (n === 1 ? "" : "s")));
+}
+/* The multi-select menu: the checkout's branches as a checklist, the running
+   selection at the top (Compare / Clear), each tick re-opening the menu in place. */
+async function gitRepoMultiCompareMenu(anchor, repo) {
+  repo = repo || _gitRepo();
+  let d = null;
+  try { d = await api("GET", "/api/git/branches?"
+    + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
+  catch (e) { d = null; }
+  const picked = _gitCmpRefs();
+  const items = [];
+  if (picked.length >= 2) items.push({ ic: "⇄", label: "compare the " + picked.length + " selected refs",
+    act: () => gitCompareRefs(repo, picked) });
+  const branches = (d && !d.error && d.ok !== false) ? (d.branches || []) : [];
+  branches.forEach(b => items.push({
+    ic: _gitCmpRefHas(b.name) ? "☑" : "☐",
+    label: b.name + (b.current ? "   (current)" : ""),
+    act: () => { _gitCmpRefToggle(b.name); gitRepoMultiCompareMenu(anchor, repo); },
+  }));
+  if (picked.length) items.push({ ic: "✕", label: "clear the selection",
+    act: () => { GIT_STATE.cmpRefs = []; gitRepoMultiCompareMenu(anchor, repo); } });
+  if (!items.length) { toast("no branch to compare in " + _short(repo)); return; }
+  const r = anchor.getBoundingClientRect();
+  _openCtx(r.left, r.bottom + 4, "compare several refs in " + _short(repo), items);
+}
 
 /* ── commit SELECTION + REVIEW (GitLens' Review Changes) ──────────────────────
    2026-12-04 (operator: *"con ctrl+click … selezioni più commit uno per uno … e
@@ -1016,13 +1217,6 @@ function gitReviewInRepo() {
   inp.focus();
   toast("the review brief is in the message box — press Enter to send it to the agent");
 }
-function _gitReviewExit() {
-  GIT_STATE.reviewView = false;
-  GIT_STATE.review = null;
-  GIT_STATE.plan = null;
-  GIT_STATE.readPath = "";
-  _gitRender();
-}
 function _gitReviewToggleView(path, on) {
   const rv = GIT_STATE.review; if (!rv) return;
   const seen = GIT_STATE.viewed || (GIT_STATE.viewed = {});
@@ -1158,9 +1352,16 @@ function gitCopySelection() {
    composer so the operator reads it and presses Enter. */
 function _gitReviewBrief(rv, findings, withAsk) {
   const s = rv.scope || {};
-  let out = "Code review findings — " + _short(rv.repo) + " " + (s.range || "")
-    + " (" + ((rv.summary || {}).commits || 0) + " commits, "
-    + ((rv.summary || {}).files || 0) + " files)"
+  // ONE brief for both readers: a REVIEW (scope/commits/files) and a multi-ref
+  // COMPARISON (refs/base) — the same findings shape, so the header adapts.
+  const refs = rv.refs || [];
+  const head = refs.length
+    ? "Branch comparison — " + _short(rv.repo) + " " + refs.map(r => r.ref).join(", ")
+      + (rv.base ? " (base " + rv.base + ")" : "")
+    : "Code review findings — " + _short(rv.repo) + " " + (s.range || "")
+      + " (" + ((rv.summary || {}).commits || 0) + " commits, "
+      + ((rv.summary || {}).files || 0) + " files)";
+  let out = head
     + (rv.mode === "ai" && rv.model ? " [AI reviewer: " + rv.model + "]" : "") + "\n";
   if (rv.overview) out += "\n" + rv.overview + "\n";
   out += "\n";
@@ -1274,75 +1475,6 @@ function _gitReviewChecksHtml(rv) {
     + '<span class="gitchk-n">' + (c.hits ? c.hits : "clean") + "</span></div>").join("");
   return '<details class="gitrev-chk"><summary>' + esc(line) + "</summary>" + rows + "</details>";
 }
-function _gitReviewHtml(rv) {
-  const s = rv.scope || {}, sm = rv.summary || {};
-  const vis = _gitVisibleFindings(rv);
-  const hidden = (rv.findings || []).length - vis.length;
-  const ai = rv.mode === "ai";
-  let html = '<div class="gitrev"><div class="gitrev-top">'
-    + '<span class="gitrev-range" title="the reviewed range">' + esc(s.range || "") + "</span>"
-    + (ai ? '<span class="gitrev-ai" title="findings reasoned by the AI reviewer">AI</span>' : "")
-    + '<span class="u-f1"></span>'
-    + '<span class="remaining">' + (sm.commits || 0) + " commits · " + (sm.files || 0)
-    + " files · <span class='a'>+" + (sm.add || 0) + "</span> <span class='d'>−" + (sm.del || 0) + "</span></span>"
-    + '<button class="ghost gita" data-git-review-address="1" aria-label="address all findings with the agent"'
-    + ' title="put every finding in the message box, for the agent">Address all</button>'
-    + '<button class="ghost gita" data-git-review-copy="1" aria-label="copy all findings" title="copy all findings">⧉</button>'
-    + '<button class="ghost gita" data-git-review-save="1" aria-label="save the findings to a file" title="save the findings to a Markdown file">⤓</button>'
-    + '<button class="ghost gita" data-git-review-clear="1" aria-label="close the review" title="close the review">✕</button>'
-    + "</div>";
-  html += '<div class="gitrev-cnt">'
-    + '<span class="gitsev sev-critical">' + (sm.critical || 0) + " critical</span>"
-    + '<span class="gitsev sev-warning">' + (sm.warning || 0) + " warning</span>"
-    + '<span class="gitsev sev-suggestion">' + (sm.suggestion || 0) + " suggestion</span>"
-    + "</div>";
-  // The rule checklist: what ran, and what each check found. A clean answer is a
-  // RESULT, not an empty pane (the operator's "does this button do anything?").
-  html += _gitReviewChecksHtml(rv);
-  // The AI header: the reviewer's OVERVIEW and the instructions box (GitLens' "Review
-  // Diff") — a free-text note plus the model chip, with ✨ to run again over the SAME
-  // selection. The box appears only once an AI pass has run, so it never duplicates
-  // the toolbar's trigger.
-  if (ai) {
-    if (rv.overview) html += '<div class="gitrev-ov">' + esc(rv.overview) + "</div>";
-    html += '<div class="gitrev-run">'
-      + '<textarea class="gitrev-instr" data-gitrev-instr="1" rows="2" spellcheck="false"'
-      + ' placeholder="instructions for the reviewer — one message per line (optional)"'
-      + ' aria-label="AI review instructions, one message per line"></textarea>'
-      + '<span class="u-f1"></span>'
-      + (rv.model ? '<span class="gitrev-model" title="the model that ran this review">' + esc(rv.model) + "</span>" : "")
-      + '<button class="ghost gita" data-gitrev-run="1" aria-label="run the AI review again with these instructions"'
-      + ' title="run the AI review again with these instructions">✨</button>'
-      + "</div>";
-    if (rv.ai_error) html += '<div class="gitrev-err">AI pass: ' + esc(rv.ai_error) + "</div>";
-  }
-  if (!vis.length) {
-    html += '<div class="remaining">' + (hidden ? "every finding is dismissed" : "no findings — the reviewed range looks clean") + "</div>";
-    // 2026-12-04: a clean RULE review is the moment to offer the deeper reader — the
-    // next step is one click, on the SAME selection, instead of a hidden second button.
-    if (!ai) {
-      html += '<div class="gitrev-next">'
-        + '<span class="remaining">the rules only catch mechanical slips — the reviewer '
-        + "reads the diff and reasons about it</span>"
-        + '<button class="ghost gita gitmsel-ai" data-git-review-ai="1" data-repo="'
-        + _attr(rv.repo || _gitRepo()) + '" aria-label="run the AI review over the same selection"'
-        + ' title="AI review — the reviewer reads the diff and reasons about it">✨ AI Review</button>'
-        + "</div>";
-    }
-  } else {
-    const groups = ai ? _gitReviewGroups(rv, vis) : [{ name: "", findings: vis }];
-    html += groups.map(g => {
-      const head = (ai && g.name) ? '<div class="gitfoc">' + esc(g.name) + "</div>" : "";
-      return head + g.findings.map(f => _gitFindingHtml(f)).join("");
-    }).join("");
-  }
-  if (hidden) {
-    html += '<button class="ghost gita gitrev-reopen" data-git-review-reopen="1"'
-      + ' aria-label="reopen dismissed findings" title="reopen dismissed findings">'
-      + hidden + " dismissed · reopen</button>";
-  }
-  return html + "</div>";
-}
 /* ── the GitLens-shaped review view (right panel) ──────────────────────────────
    2026-12-06. The checklist is grouped by COMMIT (subject + description + its
    files); each file has a viewed checkbox, an exclusion, its change counts and a
@@ -1451,24 +1583,26 @@ function _gitReviewViewHtml(rv) {
   const baseSh = s.base ? String(s.base).slice(0, 7) : "(root)";
   const tipSh = s.tip ? String(s.tip).slice(0, 7) : "?";
   let html = '<div class="gitrv"><div class="gitrv-head">'
-    + '<button class="ghost gita gitrv-back" data-git-review-exit="1"'
-    + ' aria-label="close the review and return to Source Control" title="close the review">←</button>'
-    + '<div class="gitrv-titles"><div class="gitrv-title">Reviewing Comparison</div>'
-    + '<div class="gitrv-scope" title="' + _attr((s.range || "") + " · "
+    + '<span class="gitrv-scope" title="' + _attr((s.range || "") + " · "
       + (sm.commits || 0) + " commits") + '">'
     + '<span class="gitrv-sha">' + esc(baseSh) + '</span>'
     + '<span class="gitrv-dots" aria-hidden="true">..</span>'
-    + '<span class="gitrv-sha">' + esc(tipSh) + "</span></div></div>"
+    + '<span class="gitrv-sha">' + esc(tipSh) + "</span></span>"
     + '<span class="u-f1"></span>'
     + '<span class="gitrv-prog" id="gitvProg">' + counts.done + "/" + counts.total
     + " viewed</span>"
     + '<span class="gitrv-open" id="gitvOpen">' + counts.open + " finding"
-    + (counts.open === 1 ? "" : "s") + " open</span></div>";
+    + (counts.open === 1 ? "" : "s") + " open</span>"
+    + '<button class="ghost gita" data-git-review-clear="1"'
+    + ' aria-label="close the review and reset it" title="close the review (reset)">✕</button></div>'
+    // The rule checks that actually ran — kept so the section still PROVES the
+    // deterministic pass ran, not only the AI reader.
+    + _gitReviewChecksHtml(rv);
   // 2026-12-07 (operator: *"messaggi o piu' AI review"*): every "Review Diff" run is
   // kept so several AI reviews over the SAME selection can be stacked and compared.
   const runs = GIT_STATE.reviewRuns || [];
   if (runs.length) {
-    html += '<details class="gitrv-airuns"' + (runs.length > 1 ? " open" : "") + ">"
+    html += '<details class="gitrv-airuns" open>'
       + '<summary class="gitrv-airuns-h"><span class="gitrv-airuns-t">AI reviews</span>'
       + '<span class="gitrv-airuns-n">' + runs.length + "</span></summary>";
     runs.forEach((run, i) => {
@@ -1616,6 +1750,13 @@ async function loadGit() {
   GIT_STATE.sel = sel; GIT_STATE.repo = sel[0] || "";
   try { localStorage.setItem(_gitSelKey(), JSON.stringify(sel)); } catch (e) {}
   try { localStorage.setItem(_gitRepoKey(), GIT_STATE.repo); } catch (e) {}
+  // Bring the ANALYSIS (review + comparison) back — from LOCAL storage instantly, and
+  // from the SERVER when this device never had it (browser closed / another device).
+  // Only when memory is empty, so a background graph refresh never clobbers live state.
+  if (!GIT_STATE.review && !GIT_STATE.compare) {
+    _gitLiveRestore();
+    if (!GIT_STATE.review && !GIT_STATE.compare) await _gitLiveHydrate(GIT_STATE.repo);
+  }
   GIT_STATE.groups = await Promise.all(sel.map(async p => {
     const row = GIT_STATE.repos.find(x => x.path === p) || {};
     const d = await api("GET", "/api/git/status?" + _gitQFor(sid, p));
@@ -1949,8 +2090,14 @@ async function gitRepoCompareMenu(anchor, repo) {
     + _gitQFor(encodeURIComponent(_gitSession()), repo)); }
   catch (e) { d = null; }
   const now = _gitCmpSame(GIT_STATE.cmp, repo, "");
-  const items = [{ ic: now ? "●" : "○", label: "this checkout   " + _short(repo),
-    act: () => gitPickCompare(repo) }];
+  const items = [
+    // The N-up door (2026-12-08): tick SEVERAL branches and compare them together,
+    // beside the two-step pair below. Same menu plumbing, one more entry.
+    { ic: "⇄", label: "compare several refs…" + (_gitCmpRefs().length
+        ? "   (" + _gitCmpRefs().length + " selected)" : ""),
+      act: () => gitRepoMultiCompareMenu(anchor, repo) },
+    { ic: now ? "●" : "○", label: "this checkout   " + _short(repo),
+      act: () => gitPickCompare(repo) }];
   ((d && !d.error && d.ok !== false) ? (d.branches || []) : []).forEach(b => items.push({
     ic: _gitCmpSame(GIT_STATE.cmp, repo, b.name) ? "●" : "○",
     label: b.name + (b.current ? "   (current)" : ""),
@@ -1959,9 +2106,94 @@ async function gitRepoCompareMenu(anchor, repo) {
   const r = anchor.getBoundingClientRect();
   _openCtx(r.left, r.bottom + 4, "compare: " + _short(repo), items);
 }
+/* The MULTI-ref comparison body (GitLens' Search & Compare, N-up): the refs vs the
+   base, then EVERY pair with its differing files, then — when the reviewer (✨) ran —
+   the overview and the findings grouped by focus area, drawn with the SAME finding
+   anatomy the review uses. The instructions box is the operator's message (one line =
+   one message) that refines the analysis. */
+function _gitCompareRefsHtml(cmp) {
+  const refs = cmp.refs || [], pairs = cmp.pairs || [];
+  const shaOf = {}; refs.forEach(r => { shaOf[r.ref] = r.sha || ""; });
+  const ab = r => {
+    const a = r.ahead, b = r.behind;
+    if (a == null && b == null) return "";
+    return (a ? "↑" + a : "") + (b ? " ↓" + b : "");
+  };
+  let html = '<div class="gitcmp gitcmp-multi"><div class="git-cap">'
+    + '<span class="gitcmp-multi-n">' + refs.length + " refs</span>"
+    + (cmp.base ? '<span class="gitcmp-base" title="the line every ref is measured against">vs '
+        + esc(cmp.base) + "</span>" : "")
+    + '<span class="u-f1"></span>'
+    + '<button class="ghost gita" data-git-cmp-clear="1" aria-label="close the comparison"'
+    + ' title="close the comparison">✕</button></div>'
+    + '<div class="gitcmp-refs">'
+    + refs.map(r => '<div class="gitcmp-ref">'
+      + '<span class="gitcmp-ref-n">' + esc(r.ref) + "</span>"
+      + '<span class="gitcmp-ref-s">' + esc(String(r.short || "").slice(0, 7)) + "</span>"
+      + '<span class="u-f1"></span>'
+      + '<span class="gitcmp-ref-ab">' + esc(ab(r)) + "</span></div>").join("")
+    + "</div>";
+  if ((cmp.unknown || []).length) {
+    html += '<div class="remaining">unknown refs: ' + esc((cmp.unknown || []).join(", ")) + "</div>";
+  }
+  pairs.forEach(p => {
+    const same = p.same, files = p.files || [];
+    html += '<div class="gitcmp-pair"><div class="gitcmp-pair-h">'
+      + esc(p.a) + " ↔ " + esc(p.b) + " — "
+      + (same ? "identical" : ((p.ahead || 0) + " ahead, " + (p.behind || 0) + " behind"))
+      + "</div>";
+    if (same) { html += "</div>"; return; }
+    html += files.length ? files.map(f => {
+      const path = String(f.path || ""), i = path.lastIndexOf("/");
+      return '<div class="gitrow" data-git-cmp-pdiff="' + _attr(path) + '"'
+        + ' data-a="' + _attr(shaOf[p.a] || "") + '" data-b="' + _attr(shaOf[p.b] || "") + '"'
+        + ' role="button" tabindex="0" aria-label="'
+        + _attr(path + " — diff " + p.a + " vs " + p.b) + '">'
+        + _gitChip(f.status || "M")
+        + '<span class="gitname">' + esc(i >= 0 ? path.slice(i + 1) : path) + "</span>"
+        + (i >= 0 ? '<span class="gitdir">' + esc(path.slice(0, i)) + "</span>" : "")
+        + '<span class="u-f1"></span>'
+        + (f.binary ? '<span class="gitstat">binary</span>'
+          : '<span class="gitstat"><span class="a">+' + (f.add || 0) + "</span> <span class='d'>−"
+            + (f.del || 0) + "</span></span>")
+        + "</div>";
+    }).join("") : '<div class="remaining">no file differs</div>';
+    if (p.truncated) {
+      html += '<div class="remaining">the list is capped at ' + files.length + " files</div>";
+    }
+    html += "</div>";
+  });
+  html += '<div class="gitcmp-run">'
+    + '<textarea class="gitcmp-instr" rows="2" spellcheck="false"'
+    + ' placeholder="message to refine the analysis — one per line (optional)"'
+    + ' aria-label="instructions for the comparison reviewer, one per line">'
+    + esc(GIT_STATE.cmpInstr || "") + "</textarea>"
+    + '<span class="u-f1"></span>'
+    + (cmp.model ? '<span class="gitrev-model" title="the model that read this comparison">'
+      + esc(cmp.model) + "</span>" : "")
+    + '<button class="ghost gita' + (GIT_STATE.cmpBusy ? " busy" : "")
+    + '" data-git-cmp-run="1" aria-label="analyse this comparison with the reviewer"'
+    + ' title="analyse this comparison with the reviewer — your message refines it">'
+    + (GIT_STATE.cmpBusy ? '<span class="gitbusyring"></span>' : "✨") + "</button>"
+    + "</div>";
+  if (cmp.mode === "ai") {
+    if (cmp.overview) html += '<div class="gitrev-ov">' + esc(cmp.overview) + "</div>";
+    if (cmp.ai_error) html += '<div class="gitrev-err">AI pass: ' + esc(cmp.ai_error) + "</div>";
+    const vis = cmp.findings || [];
+    if (vis.length) {
+      html += _gitReviewGroups(cmp, vis).map(g =>
+        (g.name ? '<div class="gitfoc">' + esc(g.name) + "</div>" : "")
+        + g.findings.map(f => _gitFindingHtml(f)).join("")).join("");
+    } else if (!cmp.ai_error) {
+      html += '<div class="remaining">the reviewer flagged nothing in this comparison</div>';
+    }
+  }
+  return html + "</div>";
+}
 /* The comparison's own body: the two tips and one row per differing file. A row
    opens the file's diff between the two commits through `/api/git/diff?a=&b=`. */
 function _gitCompareHtml(cmp) {
+  if (cmp.refs) return _gitCompareRefsHtml(cmp);
   const a = cmp.a || {}, b = cmp.b || {};
   const label = x => (x.branch || x.name || "?") + (x.sha ? " · " + String(x.sha).slice(0, 7) : "");
   let html = '<div class="gitcmp"><div class="git-cap">'
@@ -2198,24 +2430,20 @@ function _gitFilesHtml(repo, lists, n) {
   return _gitDisclosure("files|" + repo, "Changes", n, body);
 }
 function _gitRender() {
+  // Persist the analysis from the state the caller just set (mutations assign then
+  // render), so a reload/refresh can never lose it — see `_gitLiveSave`.
+  _gitLiveSave();
   _gitTipHide();
   const p = _gitPanel();
   const st = GIT_STATE.status || {};
   const groups = GIT_STATE.groups || [];
   const repos = GIT_STATE.repos || [];
-  // 2026-12-06 (GitLens' details panel SWITCHES to "Reviewing Comparison"): while
-  // a review is open the panel draws the review view INSTEAD of Changes /
-  // Repositories / Graph. The back arrow returns to the panel; the selection and
-  // the review's viewed marks stay in GIT_STATE.
-  const rv0 = GIT_STATE.review;
-  if (GIT_STATE.reviewView && rv0 && rv0.ok) {
-    p.innerHTML = _gitReviewViewHtml(rv0);
-    _gitWire(p);
-    _gitWireReview(p);
-    const wscope = $("gitWinScope");
-    if (wscope) wscope.textContent = ((rv0.scope || {}).range || "");
-    return;
-  }
+  // 2026-12-08 (operator: *"perché review fa sparire gli altri? graph, changes tutti i
+  // menu collassabili dentro source panel? review non può essere un menu addizionale
+  // semplicemente sempre visibile? chiudendolo con X che lo resetta a valori
+  // nominali"*): the review is NO LONGER a takeover mode. It is ONE more collapsible
+  // section beside Changes / Repositories / Compare / Graph (see below), so opening a
+  // review never hides the rest, and its ✕ resets it to nominal.
   if (!groups.length && !repos.length && !st.is_repo) {
     p.innerHTML = '<div class="remaining">'
       + esc(st.error || "no git repository in this workspace") + "</div>";
@@ -2243,18 +2471,21 @@ function _gitRender() {
   // panel's one `sf_git_sec` state (open by default).
   const cmp = GIT_STATE.compare;
   if (cmp && cmp.ok) {
-    html += _gitSecHtml("compare",
-      "Compare · " + (cmp.a.branch || cmp.a.name) + " ↔ " + (cmp.b.branch || cmp.b.name),
-      (cmp.files || []).length, _gitCompareHtml(cmp));
+    const cmpLabel = cmp.refs
+      ? (cmp.refs.length + " refs ↔ " + (cmp.base || ""))
+      : ((cmp.a.branch || cmp.a.name) + " ↔ " + (cmp.b.branch || cmp.b.name));
+    const cmpN = cmp.refs ? (cmp.pairs || []).length : (cmp.files || []).length;
+    html += _gitSecHtml("compare", "Compare · " + cmpLabel, cmpN, _gitCompareHtml(cmp));
   }
-  // The Review section exists only while a review is loaded (GitLens' "Reviewing
-  // Changes" panel): its header names the range and the finding count, the body holds
-  // the severity tally and one row per finding — each addressable to the agent.
+  // The Review section: ONE more collapsible section (no takeover) — the RICH reader
+  // (checklist, viewed marks, Orient plan, findings, instructions) is its body, so the
+  // operator keeps the reader AND the other sections. The header count is the open
+  // findings; the ✕ inside resets it. `reviewView` is legacy and no longer gates this.
   const rv = GIT_STATE.review;
   if (rv && rv.ok) {
     const vis = _gitVisibleFindings(rv);
     html += _gitSecHtml("review", "Review · " + vis.length + " finding" + (vis.length === 1 ? "" : "s"),
-                        vis.length ? vis.length : "", _gitReviewHtml(rv));
+                        vis.length ? vis.length : "", _gitReviewViewHtml(rv));
   }
   // ONE graph per TICKED repository, each its own collapsible block (Trae's
   // multi-repo view). A single checkout keeps the plain list — no needless level.
@@ -2266,9 +2497,17 @@ function _gitRender() {
   // Enter re-runs the AI pass over the SAME repository the review belongs to.
   Array.from(p.querySelectorAll("[data-gitrev-instr]")).forEach(inp => {
     inp.value = GIT_STATE.revInstr || "";
-    inp.oninput = () => { GIT_STATE.revInstr = inp.value; };
+    inp.oninput = () => { GIT_STATE.revInstr = inp.value; _gitLiveSave(); };
     inp.onkeydown = ev => {
       if (ev.key === "Enter") { ev.preventDefault(); gitReviewAI(((GIT_STATE.review || {}).repo) || undefined); }
+    };
+  });
+  // The comparison's message box: keep what is typed in `GIT_STATE.cmpInstr` (and
+  // persisted) so a reload does not drop it either.
+  Array.from(p.querySelectorAll(".gitcmp-instr")).forEach(ta => {
+    ta.oninput = () => { GIT_STATE.cmpInstr = ta.value; _gitLiveSave(); };
+    ta.onkeydown = ev => {
+      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); gitCompareAI(); }
     };
   });
   const scope = $("gitWinScope");
@@ -2297,6 +2536,10 @@ function _gitRender() {
     });
   });
   _gitWire(p);
+  // The review is a normal section now: wire its reader buttons (viewed / excluded /
+  // nav / Orient / Review in Repo) plus the shared summary actions — exactly what the
+  // old takeover wired, so the section behaves identically without hiding anything.
+  _gitWireReview(p);
 }
 /* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
    on which branch maybe? high contrast colours"): a branch owns a colour, like
@@ -2612,6 +2855,18 @@ function _gitGraphDayRow(label, row, width) {
   return '<div class="gitgday" aria-hidden="true"><span class="gitgchev"></span>' + svg
     + '<span class="gitgdayt">' + esc(label) + "</span></div>";
 }
+/* The Excel-style comment balloon: a tiny marker on a commit that carries an agent NOTE
+   (`refs/notes/longrun`, delivered on the commit as `note`). Its text opens on hover in
+   the SAME card the row already shows (`_gitTipShow`), and `title` is the fallback for a
+   keyboard focus or any path where the card cannot open. No note → no marker. */
+function _gitNoteMark(c) {
+  const n = (c && c.note) || "";
+  if (!n) return "";
+  return '<span class="gitnote" title="' + _attr(n)
+    + '" aria-label="' + _attr("note: " + n) + '">'
+    + '<svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">'
+    + '<path d="M2 3h12v8H8l-3.5 3.2V11H2z"/></svg></span>';
+}
 function _gitGraphRow(row, width, repo) {
   const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
   const col = j => _gitLaneHue(row, j);
@@ -2704,7 +2959,11 @@ function _gitGraphRow(row, width, repo) {
     + '<span class="gitgb">'
     + '<span class="gitgl1">'
     + (isMerge ? _gitMergeGlyph() : _gitAvatar(c.author))
-    + '<span class="gitgsub">' + esc(c.subject || "") + "</span></span>"
+    + '<span class="gitgsub">' + esc(c.subject || "") + "</span>"
+    // 2026-12-08 (operator: *"i balloon piccoli che se passo sopra si apre la nota"*):
+    // Excel's cell comment — a small balloon beside the row whose text opens on hover in
+    // the row's own card (`_gitTipShow`). `title` is the fallback when no card opens.
+    + _gitNoteMark(c) + "</span>"
     + '<span class="gitgl2">' + refs
     + (isHead ? '<span class="githead" title="HEAD — the commit this checkout is on">HEAD</span>' : "")
     + '<span class="u-f1"></span>'
@@ -2942,10 +3201,28 @@ function _gitGraphHtml(g) {
   // a branch that still carries work.
   const un = (g.log || GIT_STATE.log || {}).unmerged;
   const unNames = (un && un.branches) || [];
+  const unBase = (un && un.base) || "HEAD";
+  // 2026-12-08 (operator: *"possibile che tutti quei commit unmerged siano già nel
+  // Experimental-Refactor? non ci credo"*): "unmerged" is ANCESTRY, so a branch whose
+  // content a REBASE already landed reads "unmerged" forever with NOTHING to merge. The
+  // server answers, per branch, `missing` = how many of its added lines the base does
+  // NOT have; the line names the fully-applied ones, the tooltip carries each count, so
+  // "superseded" and "real work" are never confused.
+  const unSup = (un && un.present) || [];
+  const unBy = {};
+  ((un && un.detail) || []).forEach(d => { if (d && d.name) unBy[d.name] = d; });
+  const unTip = unNames.map(nm => {
+    const r = unBy[nm];
+    if (!r || r.missing == null) return nm;
+    return nm + (r.missing === 0 ? " (0 of " + r.added + " lines missing — fully applied)"
+      : " (" + r.missing + " of " + r.added + " lines not in " + unBase + ")");
+  }).join(", ");
   const unLine = unNames.length
-    ? '<div class="git-unmerged" title="' + _attr("branches not reachable from " + (un.base || "HEAD")
-        + ": " + unNames.join(", ")) + '">⬦ ' + unNames.length + " unmerged branch"
-      + (unNames.length > 1 ? "es" : "") + ' <span class="git-unmerged-names">'
+    ? '<div class="git-unmerged" title="' + _attr("branches not reachable from " + unBase
+        + ": " + unTip) + '">⬦ ' + unNames.length + " unmerged branch"
+      + (unNames.length > 1 ? "es" : "") + " vs " + esc(unBase)
+      + (unSup.length ? " · " + unSup.length + " superseded" : "")
+      + ' <span class="git-unmerged-names">'
       + esc(unNames.slice(0, 4).join(" · ")) + "</span></div>"
     : "";
   let html = bar + unLine + '<div class="git-graph">';
@@ -3100,6 +3377,9 @@ function _gitTipShow(ev, row) {
   const subjEl = row.querySelector(".gitgsub");
   const subject = (c && c.subject) || (subjEl && subjEl.textContent) || sha;
   const body = (c && c.body) || "";
+  // The agent NOTE on this commit (set by the server from `refs/notes/longrun`), shown
+  // in the card — the Excel comment balloon the operator asked to open on hover.
+  const note = (c && c.note) || "";
   const author = (c && c.author) || "";
   const iso = (c && c.date) || "";
   const short = (c && c.short) || (sha ? sha.slice(0, 7) : "");
@@ -3128,6 +3408,8 @@ function _gitTipShow(ev, row) {
       '<div class="gittip-head">' + head + "</div>"
     + '<div class="gittip-sub">' + esc(subject) + "</div>"
     + (body ? '<div class="gittip-body">' + esc(body) + "</div>" : "")
+    + (note ? '<div class="gittip-note"><span class="gittip-note-h">note</span>'
+        + esc(note) + "</div>" : "")
     + (refs ? '<div class="gittip-refs">' + refs + "</div>" : "")
     + (short ? '<div class="gittip-foot"><code>' + esc(short) + "</code></div>" : "");
   t.hidden = false;
@@ -3229,7 +3511,12 @@ function _gitWire(p) {
   });
   on("[data-git-msel-copy]", () => gitCopySelection());
   on("[data-git-msel-clear]", () => _gitMselClear());
-  on("[data-git-review-clear]", () => { GIT_STATE.review = null; _gitRender(); });
+  on("[data-git-review-clear]", () => {
+    // The ✕ is the ONE deliberate close: drop the review (and its persisted copy).
+    GIT_STATE.review = null; GIT_STATE.reviewView = false;
+    GIT_STATE.plan = null; GIT_STATE.readPath = "";
+    _gitLiveClear("review"); _gitRender();
+  });
   // Re-run the AI review with the instructions box's text (GitLens' instructions box).
   on("[data-gitrev-run]", () => gitReviewAI(((GIT_STATE.review || {}).repo) || undefined));
   on("[data-git-review-reopen]", () => { GIT_STATE.rfHidden = {}; _gitRender(); });
@@ -3243,7 +3530,10 @@ function _gitWire(p) {
     if (rv) _gitAddressFindings(rv, _gitVisibleFindings(rv));
   });
   const findOf = b => {
-    const rv = GIT_STATE.review;
+    // A finding lives in the REVIEW, or — for the reviewer's reading of a COMPARISON
+    // — in `GIT_STATE.compare` (same anatomy, same actions).
+    const rv = GIT_STATE.review
+      || ((GIT_STATE.compare && GIT_STATE.compare.mode === "ai") ? GIT_STATE.compare : null);
     const id = b.dataset.gitRfCopy || b.dataset.gitRfAddress || b.dataset.gitRfDismiss || "";
     return { rv: rv, f: rv && (rv.findings || []).find(x => x.id === id) };
   };
@@ -3266,7 +3556,7 @@ function _gitWire(p) {
     b.onclick = ev => { ev.stopPropagation(); gitRepoCompareMenu(b, b.dataset.gitCmp); };
   });
   Array.from(p.querySelectorAll("[data-git-cmp-clear]")).forEach(b => {
-    b.onclick = ev => { ev.stopPropagation(); GIT_STATE.compare = null; _gitRender(); };
+    b.onclick = ev => { ev.stopPropagation(); GIT_STATE.compare = null; _gitLiveClear("compare"); _gitRender(); };
   });
   Array.from(p.querySelectorAll("[data-git-cdiff]")).forEach(row => {
     const cmp = GIT_STATE.compare || {};
@@ -3280,6 +3570,17 @@ function _gitWire(p) {
       if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
     };
   });
+  // The MULTI-ref pair rows: each opens its file's diff between THAT pair's commits
+  // (the pair's two shas ride on the row), through the SAME diff window.
+  Array.from(p.querySelectorAll("[data-git-cmp-pdiff]")).forEach(row => {
+    const root = (GIT_STATE.compare || {}).repo;
+    const open = () => gitShowDiff(row.dataset.gitCmpPdiff, false, undefined,
+                                   root, row.dataset.a, row.dataset.b);
+    row.onclick = open;
+    row.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } };
+  });
+  // The reviewer over the comparison (✨) — the operator's message refines it.
+  on("[data-git-cmp-run]", () => gitCompareAI());
   Array.from(p.querySelectorAll(".gitrow[data-path]")).forEach(row => {
     const path = row.dataset.path, kind = row.dataset.kind, repo = row.dataset.repo;
     const open = () => gitShowDiff(path, kind === "staged", undefined, repo);
@@ -3417,7 +3718,6 @@ function _gitWireReview(p) {
   const on = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
     b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); fn(b); };
   });
-  on("[data-git-review-exit]", () => _gitReviewExit());
   on("[data-git-review-orient]", () => gitReviewOrient(rv.repo || undefined));
   on("[data-git-review-repo]", () => gitReviewInRepo());
   on("[data-gitv-all]", () => {
@@ -4030,7 +4330,7 @@ async function gitOpenAllChanges(repo) {
 }
 
 // M3: module exports
-export { _sessOfAgentLabel, _wireObjectContextMenu, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewExit, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
+export { _sessOfAgentLabel, _wireObjectContextMenu, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_attr", { get: () => _attr });

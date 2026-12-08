@@ -27,6 +27,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import repogit as G          # noqa: E402
+from longrun.core import git_analysis as GA  # split 2026-12-08: moved helpers
 
 UI = open(os.path.join(REPO, "webui", "assets", "app", "20-git.js"),
           encoding="utf-8").read()
@@ -47,16 +48,16 @@ def check(name, ok, detail=""):
 
 # --- 1. _as_messages: str (multi-line) and list normalise to a list of messages -----
 check("norm: a multi-line STRING becomes one message per non-empty line",
-      G._as_messages("focus on security\n\n  check error handling  \n") ==
+      GA.as_messages("focus on security\n\n  check error handling  \n") ==
       ["focus on security", "check error handling"])
 check("norm: an explicit LIST is filtered (blank entries dropped)",
-      G._as_messages(["  keep it minimal ", "", "no typo"]) == ["keep it minimal", "no typo"])
+      GA.as_messages(["  keep it minimal ", "", "no typo"]) == ["keep it minimal", "no typo"])
 check("norm: empty / falsy gives no messages",
-      G._as_messages(None) == [] and G._as_messages("") == [] and G._as_messages([]) == [])
+      GA.as_messages(None) == [] and GA.as_messages("") == [] and GA.as_messages([]) == [])
 check("norm: a single-line string is exactly one message",
-      G._as_messages("just review the auth flow") == ["just review the auth flow"])
+      GA.as_messages("just review the auth flow") == ["just review the auth flow"])
 check("norm: each message is capped to 1000 chars",
-      len(G._as_messages("x" * 5000)[0]) == 1000)
+      len(GA.as_messages("x" * 5000)[0]) == 1000)
 
 # --- 2. the prompts render EVERY message, numbered --------------------------------
 _base = {"scope": {"range": "abc..def"}, "commits": [], "files": []}
