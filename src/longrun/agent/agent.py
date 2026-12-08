@@ -1641,6 +1641,54 @@ def _invalid_action_note(act, answer=""):
     return "\n".join(lines)
 
 
+def _empty_call_note(tool, args, act=None):
+    """The retry for a tool call that carries NO payload for a tool that NEEDS one.
+
+    Measured 2026-12-08 over 6,625 tool cards (434 failures): 62 were
+    argument-contract rejections, and 25 of those were calls that arrived with an
+    EMPTY `args` object — every one on a small/flash model. They were dispatched
+    anyway, failed the schema pre-dispatch, and were painted as a red
+    `python.run input {}` card plus "Tool … FAILED — do not report it as done".
+    The operator read that as a harness bug ("i cant see any tool call or err"),
+    and each one costs a full model round-trip. A call with no payload for a tool
+    whose schema REQUIRES one can never succeed, so it is a malformed ACTION, not
+    a tool result.
+
+    Returns "" when the call is not that case, so the caller dispatches normally:
+    a tool with NO required arguments really may be called with `{}` (`self.tools`,
+    `self.info`), and an unknown/promoted/MCP name is left to dispatch, which owns
+    the real reason.
+    """
+    if not isinstance(args, dict) or args:
+        return ""
+    try:
+        from longrun.tools import registry as _reg
+        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
+        required = [str(a) for a in (sch.get("required") or [])]
+    except Exception:  # noqa: BLE001 — a note must never break a turn
+        return ""
+    if not required:
+        return ""
+    props = sch.get("properties") or {}
+
+    def _typ(name):
+        return (props.get(name) or {}).get("type") or "value"
+
+    _err = act.get("args_error") if isinstance(act, dict) else ""
+    if isinstance(_err, str) and _err.strip():
+        why = ("its arguments arrived MALFORMED/TRUNCATED and could not be parsed "
+               "(%s…)" % _err.strip()[:200])
+    else:
+        why = "it carried NO arguments"
+    return (
+        "You called `%s` but %s, so NOTHING was executed — the harness never "
+        "invents or reuses a payload. It REQUIRES %s. Emit the call again with "
+        'the arguments: {"action":"tool","tool":"%s","args":{%s}}.'
+        % (tool, why,
+           ", ".join("`%s` (%s)" % (n, _typ(n)) for n in required),
+           tool, ", ".join('"%s": <%s>' % (n, _typ(n)) for n in required)))
+
+
 # JAG-384: the announcement is often NOT the first sentence. Observed live: the
 # turn goal "…non cambiare nulla proponi solo" got the reply "No: **non l'ho ancora
 # provata sulla codebase**. …\n\nDa ora procedo **in sola lettura**: analizzo e
@@ -3674,6 +3722,14 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                         % json.dumps(it, ensure_ascii=False, default=str)[:200])
             return {"tool": _nm, "ok": False, "obs": _why}
         tool, args = tc
+        # 2026-12-08: same rule as the single-call lane — an empty call for a tool
+        # with REQUIRED arguments is a malformed action, never a failed tool. No
+        # tool.call card, no execution; the batch's own observation carries the fix.
+        _empty_note = _empty_call_note(tool, args, it)
+        if _empty_note:
+            on_event("tool.empty_args", session=sess["id"], tool=tool, streak=0,
+                     malformed=bool(isinstance(it, dict) and it.get("args_error")))
+            return {"tool": tool, "ok": False, "obs": _empty_note}
         _raw_tool = tool
         tool = _card_tool_name(_raw_tool, args)   # JAG-535: one tool, one name in the card
         # HD-4: capture the call's event id so its result can name it (`caused_by`).
@@ -5882,7 +5938,14 @@ def normalize_action(act):
                     inner[k] = act[k]
             return inner
         if name:
-            return {"action": "tool", "tool": name, "args": act.get("args") or {}}
+            _out = {"action": "tool", "tool": name, "args": act.get("args") or {}}
+            # 2026-12-08: a native call whose arguments blob did not parse carries the
+            # evidence here (`rllm._native_calls_action`). Keep it, so the chat loop's
+            # empty-call gate can say "the arguments were malformed", not "you sent
+            # nothing" — the two are different failures with different recoveries.
+            if isinstance(act.get("args_error"), str) and act["args_error"]:
+                _out["args_error"] = act["args_error"][:400]
+            return _out
         return act
     # 2026-11-29 (session b7329cccf94c, agent A54): the SAME conflation, one shape
     # over — a weak model writes a KNOWN harness action in the tool envelope with the
@@ -6694,6 +6757,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # unknown action / a bare promise). Without a cap it burned the whole iteration
     # budget. Stop after a few consecutive invalid turns with a clear reason.
     _invalid_streak = 0
+    # 2026-12-08: consecutive calls that arrived with NO payload for a tool that
+    # REQUIRES one. They are not executed (see `_empty_call_note`); the count is the
+    # model-quality signal the cascade escalates on, exactly like an invalid reply.
+    _empty_streak = 0
     # …and the LAST rejected reply, so the stop message (and the operator) can see
     # WHAT the model kept failing to say instead of a bare reason code.
     _last_rejected = ""
@@ -7438,7 +7505,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 "escalated": False,
                 "failure_streak": _fail_streak,
                 "same_obs": max(_same_obs_n.values() or [0]),
-                "invalid_streak": _invalid_streak,
+                "invalid_streak": max(_invalid_streak, _empty_streak),
                 "wall_seconds": time.time() - _cascade_started,
             }, _cascade)
             if _dec.get("escalate"):
@@ -8100,6 +8167,31 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 work_steps += 1
                 _total_work_steps += 1
                 continue
+            # 2026-12-08: a call with NO payload for a tool that REQUIRES one cannot
+            # succeed. It is a malformed ACTION, not a tool result: do NOT dispatch and
+            # do NOT paint a failed tool card — the tool never ran (measured: 25 such
+            # calls, each a red `python.run input {}` card plus a wasted round-trip).
+            _empty_note = _empty_call_note(tool, args, act)
+            if _empty_note:
+                _empty_streak += 1
+                msgs.append({"role": "assistant", "content": answer})
+                on_event("tool.empty_args", session=sess["id"], tool=tool,
+                         streak=_empty_streak,
+                         malformed=bool(isinstance(act, dict) and act.get("args_error")))
+                if _empty_streak > 1:
+                    # A byte-identical note is not re-sent (`inject_repeat_decision`),
+                    # so the repeat counter is what makes attempt 2 visible at all.
+                    _empty_note += ("\n(Repeated %d times this turn: an empty call "
+                                    "cannot run — change the call or answer in plain "
+                                    "prose.)" % _empty_streak)
+                _inject(_empty_note, "retry")
+                # The round WAS spent, so it consumes the step budget (the loop is
+                # bounded by `work_steps >= max_steps`) — but it is NOT work: keep
+                # `_total_work_steps` untouched, or a done-claim could cite a call
+                # that never ran as evidence.
+                work_steps += 1
+                continue
+            _empty_streak = 0
             # JAG-183: HARD anti-loop guard. An IDENTICAL call that already FAILED
             # is NOT executed again: it burned the step budget and led to a resigned
             # stop (v176: 3x `adb ... input tap` -> exit 1 -> "mi fermo"). We refuse
