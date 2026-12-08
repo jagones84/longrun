@@ -38,4 +38,13 @@
 #     matcher: "^fs\\.write$"
 #     command: "python3 scripts/format_if_needed.py"
 #     timeout_secs: 60
-hooks: []
+hooks:
+  # 2026-12-08 (operator): ENFORCE the gitevolve discipline instead of trusting prose.
+  # PreToolUse exit 2 BLOCKS the call (the Claude-Code contract). Rule enforced: the
+  # SHARED checkout is READ-ONLY for agents — a git WRITE must go through a linked
+  # worktree (`git -C <worktree> …`) or the `evolve` tool. Reads, linked-worktree
+  # targets and `evolve.*` are allowed; the guard fail-opens on an unparsable payload.
+  - event: PreToolUse
+    matcher: '^(git|shell)(\..+)?$'
+    command: "python3 scripts/hooks/guard_git.py"
+    timeout_secs: 10

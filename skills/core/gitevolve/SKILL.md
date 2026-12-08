@@ -11,7 +11,7 @@ always: true
 
 ## Git workflow — one writer, audited merges
 
-- **ONE writer per checkout.** The shared checkout is READ-ONLY for agents: if the shared tree is DIRTY and not from you, another writer owns it — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. Worktree: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> $(git -C <main> rev-parse Experimental-Refactor)`.
+- **ONE writer per checkout.** The shared checkout is READ-ONLY for agents: if the shared tree is DIRTY and not from you, another writer owns it — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. Worktree: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> $(git -C <main> rev-parse Experimental-Refactor)`. **This is ENFORCED, not advised**: a PreToolUse hook (`scripts/hooks/guard_git.py`) BLOCKS (exit 2) any `git commit/add/reset/checkout/switch/clean/stash` on the shared checkout and any `push` to main/master — target a linked worktree (`git -C <worktree> …`) or use `evolve`.
 - **Integrate ONE branch at a time** with an AUDITED `merge --no-ff <branch>` from the main path (records when/from-where/by-which branch). Re-read `git -C <main> rev-parse --abbrev-ref HEAD` before merging (another writer may have moved the tree); after, HEAD = `origin/Experimental-Refactor`.
 - **REBASE is the EXCEPTION** (PRIVATE branch, clearly simpler): it hides the branch, so it MUST tag `merged/<name>` (`evolve{action:'rebase'}` does it; a manual `git rebase` must). Never rebase `Experimental-Refactor`/`master`.
 - **HARMONISE any conflict**: both intents + the common ancestor; no marker, no dropped side; prove with tests; escalate a contract/migration/permission change.
