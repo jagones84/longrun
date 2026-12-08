@@ -3066,8 +3066,17 @@ function _gitGraphWcRow(wc, tip, width) {
   // so only the `curves` half was ever visible; both are dropped for honesty.)
   const full = once((tip.up || []).concat([tip.lane], tip.incoming || []));
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
+  // 2026-12-08 (operator: the lanes around a WIP card turn MULTI-COLOURED): a
+  // converging lane keeps the hue it had ABOVE the tip (`tip.inHues`), the same
+  // rule the commit row and the day header already apply — `col(j)` re-read the
+  // CURRENT column hue, and a freed column is re-born by a different branch
+  // below the merge, so the card above repainted the converging line in the NEW
+  // branch's colour right where it met the trunk.
+  const sat = {};
+  (tip.incoming || []).forEach(j => { sat[j] = 1; });
+  const hueOf = j => (sat[j] && tip.inHues && tip.inHues[j] != null) ? tip.inHues[j] : col(j);
   full.forEach(j => {
-    svg += '<line class="gl gl-' + col(j) + '" x1="' + cx(j) + '" y1="0"'
+    svg += '<line class="gl gl-' + hueOf(j) + '" x1="' + cx(j) + '" y1="0"'
       + ' x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   // short connector from the branch line to the offset node ("a destra", not on it)
