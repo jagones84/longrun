@@ -1236,7 +1236,10 @@ $("log").addEventListener("scroll", () => {
    Its visibility IS a state — "this chat is not at the bottom" — so it is
    recomputed on a resize and on any change of the log's box, not only when a
    scroll event happens to fire. */
-window.addEventListener("resize", () => updateJump());
+// 2026-12-08: a resize can fire several times per frame (a drag of the window edge),
+// and updateJump reads rects + scrollHeight (a forced layout). Same one-measure-per-frame
+// rule as the scroll handlers: schedule, do not measure on the event.
+window.addEventListener("resize", () => _scheduleJump());
 /* v882: and on ANY scroll anywhere (capture) — the transcript is not always the
    element that scrolls (a nested pane can own the gesture). 2026-12-08: coalesce to
    one measurement per frame (updateJump reads geometry) and make it passive, so a
