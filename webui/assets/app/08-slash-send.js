@@ -397,7 +397,16 @@ async function send(text, display, atts) {
       if (compactionActive(sessionId) && !turnSSE[sessionId])
         toast("queued — sent when the compaction finishes", "ok");
     }
-    inp.value = ""; if (inp.style) inp.style.height = ""; _renderCmdChips(); _draftClear(sessionId); return;
+    // 2026-12-08 (operator: *"if i put a message in queue and an agent steer to you back
+    // my message gets lost temporally from the bar above msg box … or is it sent but
+    // queued? (but if queued still shall remain in msg box?)"*): the text was NEVER
+    // lost — `enqueueMsg` above already pushed it into the durable queue and rendered
+    // its chip — but this line wiped the composer and its draft, so the bar went empty
+    // and looked like the message had vanished. A queued message stays VISIBLE in the
+    // box (and in the queue strip's chip + count) until the operator clears it, and the
+    // steer branch above never writes the input at all. A send that FAILED is a
+    // different path (`send()` keeps the draft, which is the only copy left).
+    return;
   }
   let msg = raw;
   // 2026-12-04: `/preview on|off` flips the session-wide default. Images are
