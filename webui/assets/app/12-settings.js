@@ -11,7 +11,7 @@ import { api } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
 import { loadCtx } from './11-context-costs.js';
 import { _commandTarget } from './13-plan-goal.js';
-import { compactBarClear, compactBarShow } from './15-feed.js';
+import { compactBarClear, compactBarShow, compactionBegin, compactionEnd } from './15-feed.js';
 import { applyMcpJson, saveProvider, uiConfirm } from './16-tools-panels.js';
 import { SETTINGS_GEN, mountSparkle, settingsSyncFromBackend } from './17-settings-window.js';
 import { esc } from './19-knowledge-docs.js';
@@ -675,30 +675,41 @@ async function compactNow(sid) {
   // 2026-11-08: the chat row is shown for the WHOLE request — the POST returns only
   // when the server has finished compacting, so the row is the real run, not a timer.
   compactBarShow(S, "compacting context");
+  // 2026-12-08 (operator: *"i send message in msg box while compacting and it disappeared"*):
+  // from here until the repaint below finishes, this session is BUSY but has no TURN —
+  // the composer must queue instead of sending. Bracketed, so every exit path releases it.
+  compactionBegin(S);
   let r = {};
   try { r = await api("POST", "/api/context/compact", { session: S }); }
   finally {
     compactBarClear(S);
     if (btn) { btn.textContent = "compact"; btn.classList.remove("busy"); }
   }
-  // JAG-461: Stop aborts a running compaction server-side -> the transcript is
-  // UNCHANGED. Say so instead of pretending a compaction happened.
-  if (r && r.aborted) { toast("compaction aborted — context unchanged", "warn"); return; }
-  if (r && r.error) { toast(r.error, "err"); return; }
-  if (!r || !r.compacted) { toast("nothing to compact in this session", "warn"); return; }
-  const kind = r.summary === "llm" ? ("llm:" + (r.summarizer || "?"))
-    : (r.summary === "extractive" ? "local fallback (summarizer model unavailable)"
-       : (r.summary || "—"));
-  // 2026-11-29 (operator): the outcome shows the ENTITY of the compaction, not only the
-  // message count — "10k → 2k tokens" from the SAME numbers the marker/header use.
-  const _sz = (typeof r.tokens_before === "number")
-    ? (" · " + _shortTok(r.tokens_before) + " \u2192 " + _shortTok(r.tokens_after) + " tokens") : "";
-  toast("🗜 compacted " + r.compacted + " message(s)" + _sz + " · " + kind,
-        r.summary === "extractive" ? "warn" : "ok");
-  // The visible proof is the persisted `compact` card replayed from the transcript.
-  // A switch during the request owns a DIFFERENT view: never wipe it.
-  if (S !== sessionId) return;
-  $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadCtx();
+  try {
+    // JAG-461: Stop aborts a running compaction server-side -> the transcript is
+    // UNCHANGED. Say so instead of pretending a compaction happened.
+    if (r && r.aborted) { toast("compaction aborted — context unchanged", "warn"); return; }
+    if (r && r.error) { toast(r.error, "err"); return; }
+    if (!r || !r.compacted) { toast("nothing to compact in this session", "warn"); return; }
+    const kind = r.summary === "llm" ? ("llm:" + (r.summarizer || "?"))
+      : (r.summary === "extractive" ? "local fallback (summarizer model unavailable)"
+         : (r.summary || "—"));
+    // 2026-11-29 (operator): the outcome shows the ENTITY of the compaction, not only the
+    // message count — "10k → 2k tokens" from the SAME numbers the marker/header use.
+    const _sz = (typeof r.tokens_before === "number")
+      ? (" · " + _shortTok(r.tokens_before) + " \u2192 " + _shortTok(r.tokens_after) + " tokens") : "";
+    toast("🗜 compacted " + r.compacted + " message(s)" + _sz + " · " + kind,
+          r.summary === "extractive" ? "warn" : "ok");
+    // The visible proof is the persisted `compact` card replayed from the transcript.
+    // A switch during the request owns a DIFFERENT view: never wipe it.
+    if (S !== sessionId) return;
+    $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadCtx();
+  } finally {
+    // 2026-12-08: the LAST thing, AFTER the repaint — releasing the flag is what drains
+    // the queue, and a flush started before the wipe above would have its own new turn's
+    // bubble erased by it ("first compact, THEN the message").
+    compactionEnd(S);
+  }
 }
 
 /* ---- plan / tasks ---- */

@@ -1262,9 +1262,29 @@ def stats():
 
 
 def init():
-    """Load the vector index at startup."""
+    """Load the vector index now (synchronous, for a caller that wants it)."""
     _rebuild_index()
 
 
-# auto-init
-init()
+def warm_async():
+    """Build the vector index in the BACKGROUND, off the boot path.
+
+    2026-12-08 (boot-failure repair): this module used to call `init()` at IMPORT
+    time. The server imports it before it binds :8790, so every boot paid the whole
+    embedding-model load — measured on this host at 12.9 s in
+    `sentence_transformers` (the `Loading weights` line in the unit journal) — and
+    `GET /` answered only after ~14 s. The watchdog's health grace is 15 s, so a
+    HEALTHY commit (`206d1027`) was rolled back as a boot failure. Nothing at import
+    time needs the index: `semantic_query` treats `None` as "not built yet" and
+    rebuilds on demand, and `stats()` reports `vector_index: false` meanwhile — so the
+    warm-up moves to a daemon thread started AFTER the port is bound.
+    """
+    def _work():
+        try:
+            _rebuild_index()
+        except Exception:  # noqa: BLE001 — a warm-up must never kill the process
+            pass
+
+    t = threading.Thread(target=_work, name="memory.warm", daemon=True)
+    t.start()
+    return t

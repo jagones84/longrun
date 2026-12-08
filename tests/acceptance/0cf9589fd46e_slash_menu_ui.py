@@ -119,7 +119,10 @@ check("D1 send() intercepts /plan and /spec before /goal",
 check("D2 the queue still owns a NON-document command sent while a turn runs",
       # v1051b: /plan and /spec are decided FIRST — a live turn or a stuck
       # Knowledge ingest swallowed them silently ("/spec does nothing").
-      UI.index("if (turnSSE[sessionId]) {") < UI.index(r'if (/^\/goal\b/i.test(msg))'))
+      # 2026-12-08: the doc-command queue branch also takes a compaction
+      # (18f90caf7b0b); it must still precede the /goal handling.
+      UI.index("if (turnSSE[sessionId] || compactionActive(sessionId)) {")
+      < UI.index(r'if (/^\/goal\b/i.test(msg))'))
 check("D3 an empty /plan keeps the text and says why",
       'toast("type the request after /" + _docKind, "warn"); return;' in UI)
 check("D4 the call goes to the document endpoint, never to the chat stream",
@@ -225,7 +228,8 @@ check("H7 open and remove are SIBLING buttons (no nested interactive control)",
 
 # ------------------------------- I: the exceptions of autonomous session usage
 check("I1 a document command sent while a turn runs is QUEUED, not dropped",
-      "if (turnSSE[sessionId]) {\n      enqueueMsg({ raw: raw, text: raw, atts: [] });" in UI
+      # 2026-12-08: the busy test also holds during a COMPACTION (18f90caf7b0b).
+      "if (turnSSE[sessionId] || compactionActive(sessionId)) {\n      enqueueMsg({ raw: raw, text: raw, atts: [] });" in UI
       and 'toast("/" + _docKind + " queued' in UI)
 check("I2 /unlock refuses mid-turn, exactly like the disabled ⏏",
       'toast("a turn is running — /unlock when it finishes", "warn"); return null;' in UI)

@@ -122,8 +122,11 @@ src = _read_spa(REPO)
 check("C1 the rail tracks naming PER session", "let namingSessions = Object.create(null);" in src)
 check("C2 the row paints it from the event",
       'es.addEventListener("threads.naming"' in src and "setNaming(d.session" in src)
+# 2026-12-08: the steer guard gained `!compactionActive(sid)` (18f90caf7b0b) — a
+# compaction is busy with NO turn, so a steer has even less to steer into.
 check("C3 a command is never steered into a running turn",
-      "!_isCmd && (localStorage.getItem(\"sf_qmode\")" in src)
+      "!_isCmd && !compactionActive(sessionId)" in src
+      and '(localStorage.getItem("sf_qmode") || "queue") === "steer"' in src)
 check("C4 a command keeps position 0 (attachments go after it)",
       "_isCmd ? raw + \"\\n\\n\" + _attBlock" in src)
 check("C5 the rail marker is per session, not a global busy flag",

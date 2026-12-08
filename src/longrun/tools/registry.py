@@ -311,7 +311,11 @@ LEGACY_SCHEMAS = {
                         "checkouts `a`/`b`), `compare` (two checkouts/branches tip to tip, or a "
                         "SET via `refs` — every ref vs the line plus every PAIR, the multi-branch "
                         "view — with an optional reviewer analysis driven by `instructions`), "
-                        "`branches`, `tags`, `worktrees`, `unmerged`, `conflicts` (a PAUSED "
+                        "`branches`, `tags`, `worktrees` (per tree: `owner`, `agent_id`, the "
+                        "ONE `owner_label` the Source panel shows — `A82 \\u00b7 probe-ab \\u00b7 "
+                        "working|idle`, `main`, `external \\u00b7 superpowers`, `scratch "
+                        "(detached)` — plus `owner_source` (registry/path/none), `alive`, "
+                        "`orphan`, `dirty`, drift), `unmerged`, `conflicts` (a PAUSED "
                         "merge/rebase/cherry-pick/revert: `in_progress`, files, `summary`), "
                         "`review` (a SELECTION of commits by "
                         "`shas` from `log`: default = deterministic findings, `mode`='ai' adds a "
@@ -1780,16 +1784,15 @@ _SUBTOOL_GUIDANCE = {
     "git.branches": "Every branch of one checkout with its tip and upstream.",
     "git.tags": "Every tag of one checkout (`limit`).",
     "git.worktrees": (
-        "Every linked worktree with its OWNERSHIP row: `owner` (session/agent/main), "
-        "`alive` (in-flight turn or session touched <15 min; `null` = unknown), `orphan` "
-        "(`true` = dead owner left uncommitted files or unmerged commits), `dirty` count, "
-        "`ahead`/`behind` vs the target, tip `age_min`. The owner comes from the OWNER "
-        "REGISTRY (`data/worktree_owners.json`) and "
-        "falls back to the PATH. Read BEFORE touching a tree you did not create: "
-        "`alive:true` = hands off; `orphan:true` = owner died, open the diff and ADOPT "
-        "(commit + integrate) only if COMPLETE, else escalate; `alive:null` = untracked, "
-        "judge per case. `dirty:true` narrows the SAME table to the trees holding "
-        "UNCOMMITTED files."),
+        "Every linked worktree with its OWNERSHIP row: `owner`, the stable `agent_id` "
+        "(`A<n>`), `alive` (in-flight turn or session touched <15 min; `null` = unknown), "
+        "`orphan` (dead owner left uncommitted files or unmerged commits), `dirty` count, "
+        "`ahead`/`behind`, tip `age_min`, `warn`. The report also carries `warnings` — "
+        "DIRTY trees with NO live/known owner (`orphan-wip`/`unowned-wip`), the same list "
+        "the Source panel shows. The owner comes from the OWNER REGISTRY "
+        "(`data/worktree_owners.json`), falling back to the PATH. Read BEFORE touching a "
+        "tree you did not create: `alive:true` = hands off; `orphan:true` = review the diff, "
+        "ADOPT only if COMPLETE, else escalate."),
     "git.unmerged": (
         "The branches whose tip is NOT reachable from the checkout's own branch. `base` "
         "overrides the branch to compare against. Each `detail` row carries `added` and "
@@ -2496,7 +2499,7 @@ TOOL_EFFECTS = {
     "git.worktree_lock": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.worktree_unlock": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.salvage": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
-    "git.sweep": {"effect": "delete", "idempotent": True, "reads": ["repo"], "writes": ["repo"]},
+    "git.sweep": {"effect": "delete", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_create": {"effect": "write", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_delete": {"effect": "delete", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},
     "git.tag_push": {"effect": "external", "idempotent": False, "reads": ["repo"], "writes": ["repo"]},

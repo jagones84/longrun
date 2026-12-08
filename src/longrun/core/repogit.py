@@ -350,23 +350,54 @@ def _owner_of(path, owners=None):
 
     Harness experiments live in `.longrun/data/evo-worktrees/<session-id>/<branch>`,
     agent ones in `~/.config/superpowers/worktrees/<project>/<branch>`; anything else
-    is the operator's own checkout. Session ids are 12 hex chars (see stores.py).
+    is an EXTERNAL linked tree — only the PRIMARY checkout is `main` (the caller
+    corrects that with the row's own `main` flag: a `/tmp` worktree is not the
+    operator's checkout, and reading it as `main` left it with no owner at all).
 
     The registry (`owners_load`) is the ONE source that names the session of an
     `agent` worktree: its path carries the project, not the opener. The regex stays
     as the fallback, so a tree created before the registry existed — or by a tool
     outside the harness — is still attributed instead of reading as unknown.
+    `source` says WHERE the answer came from (`registry` / `path` / `none`), so an
+    agent can tell a recorded owner from a path guess.
     """
     real = os.path.realpath(str(path or ""))
     sid = str((owners or {}).get(real) or "").strip()
     if sid:
-        return {"kind": "session", "session": sid}
+        return {"kind": "session", "session": sid, "source": "registry"}
     m = re.search(r"evo-worktrees/([0-9a-fA-F]+)/", str(path or ""))
     if m:
-        return {"kind": "session", "session": m.group(1)}
+        return {"kind": "session", "session": m.group(1), "source": "path"}
     if "/superpowers/worktrees/" in str(path or ""):
-        return {"kind": "agent", "session": ""}
-    return {"kind": "main", "session": ""}
+        return {"kind": "agent", "session": "", "source": "path"}
+    return {"kind": "main", "session": "", "source": "none"}
+
+
+def _owner_label(kind, session, agent_id, alive, branch, path):
+    """The ONE short owner chip both the panel and the agent tools display.
+
+    2026-12-08 (operator: *"agent unknown … totally broken everything in that chart —
+    can you do professionally"*): the card said `agent · unknown` for any tree the
+    registry never saw, and a `/tmp` worktree (mis-read as `main`) carried NO chip at
+    all. `unknown` is not a label: every row now states WHO (A<n> · session, the
+    operator, a superpowers IDE worktree, or a detached scratch tree) and, for a
+    session, whether its turn is in flight. Built here, once, so the graph and
+    `git.worktrees` cannot disagree.
+    """
+    if kind == "session":
+        who = (str(agent_id or "") + " · " if agent_id else "") + str(session or "")[:8]
+        if alive is True:
+            return who + " · working"
+        if alive is False:
+            return who + " · idle"
+        return who or "session"
+    if kind == "main":
+        return "main"
+    if not str(branch or "").strip():
+        return "scratch (detached)"
+    if "/superpowers/worktrees/" in str(path or ""):
+        return "external · superpowers"
+    return "external"
 
 
 def _alive_for(sid, alive_sids, now, saw_runtime):
@@ -386,6 +417,71 @@ def _alive_for(sid, alive_sids, now, saw_runtime):
         return sid in (alive_sids or set())
     sf = os.path.join(SESSIONS_DIR, str(sid or "") + ".json")
     return bool(os.path.exists(sf) and (now - os.path.getmtime(sf)) < _WT_ALIVE_TTL)
+
+
+def _session_agent_ids():
+    """session id -> agent id (`A<n>`) from the agent registry — ONE read per call.
+
+    2026-12-08 (operator: *"se un WIP è in run da un agente va messo l'agente"*): the
+    WIP badge and the `git.worktrees` table must name the SAME stable id, so the map is
+    built here once (never per row) and a registry miss degrades to "" — the session id
+    alone, never a blank badge.
+    """
+    try:
+        from longrun.agent import agents as _agents_reg
+        m = {str(a.get("session") or ""): str(a.get("id") or "")
+             for a in (_agents_reg.REGISTRY.list().get("agents") or [])}
+        m.pop("", None)
+        return m
+    except Exception:  # noqa: BLE001 — a registry read never breaks the table
+        return {}
+
+
+def wip_warnings(rows):
+    """VISIBLE warnings over worktree rows — the ONE list the panel and the harness relay.
+
+    2026-12-08 (operator: *"anche questo tool deve causare warning visibili nel source
+    panel e all'harness che manda messaggio, così come i merging errors/conflicts"*): a
+    DIRTY worktree nobody will finish is a hazard exactly like a paused merge, and it
+    must SPEAK instead of waiting to be discovered:
+      * `scratch-tree` — dirty DETACHED tree (no branch): a verification/throwaway
+        tree, NOT a branch's WIP — remove it, never "salvage" it as someone's work;
+      * `orphan-wip`   — uncommitted files and the session owner is NOT alive;
+      * `unowned-wip`  — uncommitted files in a branched tree with NO session owner.
+    The operator's own MAIN checkout is never a warning (that dirt is theirs).
+    """
+    out = []
+    for r in rows or []:
+        if r.get("main") or not r.get("dirty"):
+            continue
+        n = int(r.get("dirty") or 0)
+        branch = str(r.get("branch") or "").strip()
+        if not branch:
+            # 2026-12-08 (operator: *"verify-45eaec6b è un albero di verifica detached
+            # con un README modificato: non è WIP da salvare, è spazzatura"*): a
+            # detached tree has NO branch to merge into, so it can never be somebody's
+            # pending work — it is a scratch tree whose message must say so.
+            name = os.path.basename(str(r.get("path") or "").rstrip("/")) or "(detached)"
+            out.append({"kind": "scratch-tree", "path": r.get("path") or "",
+                        "branch": "", "dirty": n, "owner": r.get("session") or "",
+                        "summary": "%s: %d uncommitted file(s) on NO branch (detached) — a "
+                                   "scratch/verification tree, not a branch's WIP: remove it "
+                                   "(`git.worktree_remove`) if nothing here is worth keeping"
+                                   % (name, n)})
+            continue
+        who = branch
+        if r.get("owner") == "session" and r.get("alive") is False:
+            out.append({"kind": "orphan-wip", "path": r.get("path") or "",
+                        "branch": branch, "dirty": n,
+                        "owner": r.get("session") or "",
+                        "summary": "%s: %d uncommitted file(s) and NO live owner — "
+                                   "salvage or review before anyone prunes it" % (who, n)})
+        elif r.get("owner") != "session" and r.get("alive") is None:
+            out.append({"kind": "unowned-wip", "path": r.get("path") or "",
+                        "branch": branch, "dirty": n, "owner": "",
+                        "summary": "%s: %d uncommitted file(s) with NO registered owner — "
+                                   "inspect before touching it" % (who, n)})
+    return out
 
 
 def worktrees_report(repo, target=None, alive_sids=None):
@@ -409,36 +505,45 @@ def worktrees_report(repo, target=None, alive_sids=None):
             if w.get("main") and w.get("branch"):
                 tg = w["branch"]
                 break
+    # 2026-12-08 (operator: "perche dice che stai lavorando tu ma non sei in run?"):
+    # `alive_sids` is the RUNTIME answer and is AUTHORITATIVE even when it is EMPTY —
+    # nobody working means nobody working. The flag starts TRUE: only a runtime read
+    # that actually FAILED turns it off (then the file mtime is the best answer). Reading
+    # it after the default, or leaving it False on a successful read, let the warm
+    # session file resurrect a liveness the runtime had just denied.
+    _saw_runtime = True
     if alive_sids is None:
         try:
             from longrun.core import events
             alive_sids = events.active_sessions()
         except Exception:  # noqa: BLE001 — a liveness probe never breaks the table
             alive_sids = set()
-    # 2026-12-08 (operator: "perche dice che stai lavorando tu ma non sei in run?"):
-    # `alive_sids` is the RUNTIME answer and is AUTHORITATIVE even when it is EMPTY.
-    # The old code let the session-file mtime override it, but the READING turn keeps
-    # its own session file warm — the probe creates the evidence it measures, so a
-    # session could never observe itself as idle ("A1 - architect - working" while the
-    # harness was idle). The mtime stays as the fallback for the caller that CANNOT
-    # see the runtime (alive_sids is None).
-    _saw_runtime = alive_sids is not None
+            _saw_runtime = False   # runtime unreachable: the file is the best answer
     alive_sids = {str(s) for s in (alive_sids or set())}
     now = time.time()
     owners = owners_load()          # one read per report, never one per row
+    sid2aid = _session_agent_ids()  # one registry read per report, never per row
     rows = []
     for w in ws:
         path = w.get("path") or ""
         if not path:
             continue
         own = _owner_of(path, owners)
+        # Only the PRIMARY checkout is `main`; any other unattributed linked tree is an
+        # EXTERNAL agent tree (a `/tmp` worktree is not the operator's checkout).
+        if own["kind"] == "main" and not w.get("main"):
+            own = {"kind": "agent", "session": "", "source": "none"}
         row = {"path": path, "branch": w.get("branch") or "", "head": str(w.get("head") or "")[:7],
                "main": bool(w.get("main")), "owner": own["kind"], "session": own["session"],
+               "agent_id": (sid2aid.get(str(own["session"] or "")) or ""),
+               "owner_source": own.get("source") or "none",
                "alive": None, "orphan": None, "dirty": 0, "ahead": 0, "behind": 0, "age_min": None}
         if own["kind"] == "session":
             sid = own["session"]
             alive = _alive_for(sid, alive_sids, now, saw_runtime=_saw_runtime)
             row["alive"] = alive
+        row["owner_label"] = _owner_label(own["kind"], own["session"], row["agent_id"],
+                                          row["alive"], row["branch"], path)
         r = _run(path, ["status", "--porcelain", "--untracked-files=all"])
         if r["ok"]:
             row["dirty"] = sum(1 for ln in (r["out"] or "").splitlines() if ln.strip())
@@ -460,7 +565,14 @@ def worktrees_report(repo, target=None, alive_sids=None):
         if own["kind"] == "session":
             row["orphan"] = bool((row["dirty"] or row["ahead"]) and row["alive"] is not True)
         rows.append(row)
-    return {"ok": True, "target": tg, "worktrees": rows}
+    # The SAME list the panel shows and the harness relays: one computation, attached to
+    # each row (so the WIP card can mark itself) and returned whole (so the caller speaks).
+    warns = wip_warnings(rows)
+    by_path = {w["path"]: w for w in warns}
+    for r in rows:
+        r["warn"] = by_path.get(r["path"], {}).get("summary", "")
+    return {"ok": True, "target": tg, "worktrees": rows, "warnings": warns,
+            "warning": bool(warns)}
 
 
 def worktree_wip(repo, alive_sids=None):
@@ -485,28 +597,19 @@ def worktree_wip(repo, alive_sids=None):
     """
     import time
     owners = owners_load()
-    # 2026-12-08 (operator: the WIP cards named only the SESSION id, never the agent's
-    # stable `A<n>`): EV-30 makes every session an agent with an id in the registry
-    # (`agent/agents.py`), so the graph can name WHO the operator knows. Resolved ONCE
-    # per call (one registry read), never per row; a registry miss degrades to the
-    # session id alone — the old behaviour, never a blank badge.
-    try:
-        from longrun.agent import agents as _agents_reg
-        _sid2aid = {str(a.get("session") or ""): str(a.get("id") or "")
-                    for a in (_agents_reg.REGISTRY.list().get("agents") or [])}
-        _sid2aid.pop("", None)
-    except Exception:  # noqa: BLE001 — a registry read never breaks the WIP list
-        _sid2aid = {}
+    # The stable agent id comes from the ONE resolver `worktrees_report` also uses, so
+    # the WIP badge and the agent tool can never disagree on WHO owns a tree.
+    _sid2aid = _session_agent_ids()
+    # Same rule as `worktrees_report` (see `_alive_for`): the flag starts TRUE and only
+    # a FAILED runtime read turns it off — a successful EMPTY answer is authoritative.
+    _saw_runtime = True
     if alive_sids is None:
         try:
             from longrun.core import events
             alive_sids = events.active_sessions()
         except Exception:  # noqa: BLE001 — a liveness probe never breaks the WIP list
             alive_sids = set()
-    # Same rule as `worktrees_report` (see `_alive_for`): the runtime answer wins even
-    # when it is EMPTY — the turn that reads this keeps its own session file warm, so
-    # the mtime may not resurrect a liveness the runtime just denied.
-    _saw_runtime = alive_sids is not None
+            _saw_runtime = False
     alive_sids = {str(s) for s in (alive_sids or set())}
     now = time.time()
     out = []
@@ -517,15 +620,24 @@ def worktree_wip(repo, alive_sids=None):
         r = _run(path, ["status", "--porcelain=v1", "--untracked-files=all"])
         n = len([ln for ln in (r.get("out") or "").splitlines() if ln.strip()]) if r["ok"] else 0
         own = _owner_of(path, owners)
+        if own["kind"] == "main" and i != 0:
+            own = {"kind": "agent", "session": "", "source": "none"}
         alive = None
         if own["kind"] == "session" and own["session"]:
             alive = _alive_for(own["session"], alive_sids, now,
                                saw_runtime=_saw_runtime)
-        out.append({"path": path, "branch": w.get("branch") or "",
-                    "head": str(w.get("head") or "")[:7],
-                    "files": n, "dirty": n > 0, "main": i == 0,
-                    "owner": own["kind"], "session": own["session"], "alive": alive,
-                    "agent_id": (_sid2aid.get(str(own["session"] or "")) or "")})
+        row = {"path": path, "branch": w.get("branch") or "",
+               "head": str(w.get("head") or "")[:7],
+               "files": n, "dirty": n > 0, "main": i == 0,
+               "owner": own["kind"], "session": own["session"], "alive": alive,
+               "agent_id": (_sid2aid.get(str(own["session"] or "")) or "")}
+        row["owner_source"] = own.get("source") or "none"
+        row["owner_label"] = _owner_label(own["kind"], own["session"], row["agent_id"],
+                                          alive, row["branch"], path)
+        # The card marks ITSELF with the SAME warning list the panel header and the
+        # harness use (`wip_warnings`), so a WIP nobody will finish is visible here.
+        row["warn"] = (wip_warnings([row]) or [{}])[0].get("summary", "")
+        out.append(row)
     return out
 
 
