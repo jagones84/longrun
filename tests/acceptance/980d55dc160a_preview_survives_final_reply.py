@@ -95,6 +95,10 @@ PARTS = [
     grab("function _previewRequested(text)", "_previewRequested"),
     grab("function _carryPreviewRequest(prevRaw, nextRaw)", "_carryPreviewRequest"),
     grab("function _isImage(u)", "_isImage"),
+    # 2026-12-09: the inline box also plays a video, and `linkifyNodes` now asks
+    # `_isVideo` at its minting sites — the harness must extract it too, or a video
+    # link would throw here instead of being graded.
+    grab("function _isVideo(u)", "_isVideo"),
     grab("function _promoteLinkedImages(root)", "_promoteLinkedImages"),
     grab("function _inlineImages(bubble)", "_inlineImages"),
     grab("function _markdownFilePath(href)", "_markdownFilePath"),
