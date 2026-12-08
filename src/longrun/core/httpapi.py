@@ -68,7 +68,8 @@ from longrun.core import events  # design decoupling: the runtime registry's pub
 # state) — imported from `memory.stores` directly, never through the server facade.
 from longrun.memory.stores import (DELETED_SESSIONS, deleted_lock, ensure_dirs,
                                    forget_session_state, persist_tombstones,
-                                   purge_session_artifacts, set_session_model, valid_sid)
+                                   purge_session_artifacts, remember_ctx, session_stamp,
+                                   set_session_model, valid_sid)
 from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
@@ -1233,7 +1234,16 @@ def context_status(session=None, model=None):
             hit = _CTX_CACHE.get(key)
             if hit and hit[0] > now:
                 return dict(hit[1])
+        # 2026-12-08 (operator: *"leaving the session changes the value"*): a live read is
+        # also stored as the rail row's snapshot for THIS file version — one number for
+        # the composer ring and the left panel. The stamp is read BEFORE the compute, so a
+        # transcript written while we measure invalidates it (never mislabels a new file).
+        _stamp = session_stamp(session)
         out = context_usage(session, model=model)
+        try:
+            remember_ctx(session, out, _stamp)
+        except Exception:  # noqa: BLE001 — a meter must never fail on its own bookkeeping
+            pass
         with _CTX_CACHE_LOCK:
             _CTX_CACHE[key] = (time.time() + _CTX_TTL, dict(out))
         return out

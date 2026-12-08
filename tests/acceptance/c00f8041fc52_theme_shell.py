@@ -74,7 +74,10 @@ check("B1 the composer context control is a ring; the inspector shows its percen
       'class="cmp-ctx" id="cmpCtx"' in HTML and 'class="mring"' in HTML
       and '<span id="ctxPct" class="ctxpct">' in HTML, "")
 check("B2 the composer ring uses model-aware 50% and 70% colour bands",
-      'const lvl = p >= 70 ? "lvl-hot" : (p >= 50 ? "lvl-warn" : "lvl-ok")' in HTML
+      # 2026-12-08: the thresholds moved into ONE `_ctxLvl` shared by the rail ring and the
+      # composer ring (the rail stayed accent below 70%). The 50/70 bands are unchanged.
+      'pct >= 70 ? "hot" : (pct >= 50 ? "warn" : "ok")' in HTML
+      and 'const lvl = "lvl-" + _ctxLvl(p);' in HTML
       and "function _setCmpRing(pct)" in HTML
       and "function _ringCircles(attr, pct)" in HTML, "")
 check("B3 the ctx CSS turns the ring AND the % red when hot",

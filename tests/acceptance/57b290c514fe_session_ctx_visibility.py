@@ -214,7 +214,9 @@ check("C1b the rail meter is compact and cannot add a line to the row",
       and '${jid}${_ctxRingHtml(s)}<span class="n">${_sessAgeText(s)}</span>' in HTML, "")
 check("C1b2 the ring's class attribute is CLOSED before its title (a missing quote made "
       "the tooltip words bogus attributes and grew the row)",
-      '<span class="pill meter\' + (pct >= 70 ? " hot" : "")\n    + \'" title="\' + esc(tip)' in HTML, "")
+      # 2026-12-08: the band class now comes from the ONE `_ctxLvl` shared with the composer
+      # ring (it used to be `hot` only at 70%); the attribute is still closed before title=.
+      '<span class="pill meter \' + _ctxLvl(pct)\n    + \'" title="\' + esc(tip)' in HTML, "")
 check("C1c one name, no message count, the ring beside the A-id",
       "function _sessAgeText(" in HTML and "_sessCountText" not in HTML
       and '${s.messages} msg${age}' not in HTML and "${s.messages}·" not in HTML

@@ -894,6 +894,47 @@ def _ctx_backfill_request(sid, stamp=None):
         _CTX_BACKFILL_Q.put((sid, stamp))
 
 
+def session_stamp(sid):
+    """The (mtime_ns, size) version of a session transcript, or None.
+
+    The SAME tuple `list_sessions` compares a cached saturation against. Read it BEFORE
+    a measurement is computed: a transcript write that lands while we measure must
+    INVALIDATE the reading (stored stamp older than the file ⇒ the row recomputes)
+    instead of letting an old number wear a new file version.
+    """
+    if not sid or not valid_sid(sid):
+        return None
+    try:
+        st = os.stat(os.path.join(SESSIONS_DIR, str(sid) + ".json"))
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def remember_ctx(sid, reading, stamp=None):
+    """Record a live `/api/context` reading as this session's rail snapshot.
+
+    2026-12-08 (operator: *"leaving the session changes the value, why?"*): the composer
+    ring read `/api/context` LIVE while the rail row re-used its last BACKFILL — the same
+    function computed at two different times, so the left panel changed number the moment
+    focus left the chat. A live read is now the row's snapshot for THAT file version, so
+    the rail row and the composer ring agree; a later transcript write invalidates it and
+    the backfill recomputes (the stamp check in `list_sessions` still owns freshness).
+    """
+    if not sid or not isinstance(reading, dict) or not reading.get("available"):
+        return
+    if stamp is None:
+        stamp = session_stamp(sid)
+    if not stamp:
+        return
+    with _CTX_BACKFILL_LOCK:
+        _CTX_BACKFILL[sid] = {"pct": reading.get("pct"),
+                              "tokens_used": reading.get("tokens_used"),
+                              "budget_tokens": reading.get("budget_tokens"),
+                              "stamp": stamp}
+        _CTX_BACKFILL_TRIED[sid] = stamp
+
+
 
 def _session_summary_row(s):
     if not isinstance(s, dict) or not s.get("id"):
