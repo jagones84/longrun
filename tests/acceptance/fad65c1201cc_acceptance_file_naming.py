@@ -24,7 +24,7 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # The battery's own NON_TESTS (tests/battery.sh): shared modules, not tests.
-NON_TESTS = {"perf_multiagent_fixture", "conftest"}
+NON_TESTS = {"perf_multiagent_fixture", "conftest", "_prompt_source"}
 ID = re.compile(r"^([0-9a-f]{12})_[a-z0-9_]+\.py$")
 
 results = []

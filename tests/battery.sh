@@ -69,7 +69,7 @@ SLOW_TESTS="d5937b85b7b3_doc_ingest ac4700d1112f_codebase_index 03e8275521af_pdf
 # a directory the other writer has not written yet. A module in this folder that is
 # NOT a test (a shared fixture, a helper) is named HERE and never run as one;
 # adding a fixture means adding its stem.
-NON_TESTS="perf_multiagent_fixture conftest"
+NON_TESTS="perf_multiagent_fixture conftest _prompt_source"
 
 # UI GUARD (2026-11-09): commit `23d4528` brought real deck work in `orbit.html` but wrote
 # `webui/index.html` from a base OLDER than the approved UI, so the pane toggles, the
