@@ -149,9 +149,14 @@ check("C2 the MAIN graph shows EVERY worktree's card (anchored to its own branch
       "return isMainGraph ? true : p === repo;" in UI
       and "wcByHead[String(row.c.short" in UI)
 _wc = UI[UI.index("function _gitGraphWcRow"):UI.index("function _gitGraphHtml")]
-check("C3 the WIP row renders a live/idle OWNER badge (session id + state)",
-      'class="gitwc-owner"' in _wc and "gitwc-dot" in _wc
-      and 'wc.alive === true ? "working"' in _wc)
+# 2026-12-08: the live/idle text moved into the server label (`repogit._owner_label`)
+# — the row renders `wc.owner_label` and keeps the live dot; the state still comes
+# from `alive === true`, so the badge says "working" only for a turn in flight.
+check("C3 the WIP row renders the OWNER badge from the server label (live dot kept)",
+      "gitwc-owner" in _wc and "gitwc-dot" in _wc
+      and "esc(ownerLab)" in _wc
+      and 'wc.alive === true ? " live"' in _wc
+      and "· working" in REPOGIT)
 check("C4 css: the owner badge, its live dot and the main marker are styled",
       ".gitsc .gitwc-owner {" in CSS and ".gitsc .gitwc-dot.live {" in CSS
       and ".gitsc .gitwc-owner-main {" in CSS)
