@@ -40,7 +40,7 @@ You — or, in an org, the Architect/lead as integrator of last resort — merge
 
 ## Is a worktree ALIVE, STOPPED, or DIRTY? (who worked, did they stop)
 
-`git.worktrees` answers, per worktree: `owner` (session/agent/main), `alive` (in-flight turn, else a session file touched < 15 min; `null` = unknown), `orphan` (`true` = a DEAD owner left work), `dirty` (uncommitted count), `ahead`/`behind`, `age_min`. DECIDE: `alive:true` = HANDS OFF (in progress); `alive:false`/`orphan:true` = the owner died — read the diff and ADOPT it ONLY if complete (commit on its branch, integrate, prune, never `-D`), else escalate with the diff; `alive:null` = unknown — fix a COPY in your worktree. A branch ref is NOT the state: enumerate the WORKTREES. A merged branch with a DIRTY worktree is NOT dead — commit the new edits and merge the delta; `ahead:0` with a dirty tree is work waiting to be committed.
+`git.worktrees` answers, per worktree: `owner` (session/agent/main), `alive` (in-flight turn, else a session file touched < 15 min; `null` = unknown), `orphan` (`true` = a DEAD owner left work), `dirty` (uncommitted count), `ahead`/`behind`, `age_min`. The owner comes from the OWNER REGISTRY (`data/worktree_owners.json`) and falls back to the PATH — so an agent reads ownership from DATA, not from the folder name. DECIDE: `alive:true` = HANDS OFF (in progress); `alive:false`/`orphan:true` = the owner died — read the diff and ADOPT it ONLY if complete (commit on its branch, integrate, prune, never `-D`), else escalate with the diff; `alive:null` = unknown — fix a COPY in your worktree. A branch ref is NOT the state: enumerate the WORKTREES. A merged branch with a DIRTY worktree is NOT dead — commit the new edits and merge the delta; `ahead:0` with a dirty tree is work waiting to be committed.
 
 ## 'UNMERGED' is ANCESTRY, not content
 
@@ -49,6 +49,10 @@ A REBASE or CHERRY-PICK lands the SAME change under NEW commits, so the ORIGIN b
 ## Notes — a shared decision, or it is lost
 
 A decision about a branch is a judgement no later agent can recover, so it must live IN the repo (`refs/notes/longrun`: attach to an OBJECT, rewrite no commit, shared by every worktree). Read a branch's notes BEFORE touching it: `git.notes` (no `target`) lists EVERY note with the branches that point at it; `git.notes {target:"<branch|commit>"}` reads one. WRITE with `git.note_add` (`target`, `text`, optional `replace`); an existing note is never overwritten silently (pass `replace:true`). A decision another agent would re-derive (why a branch stays unmerged, why an odd commit exists, a merged-but-kept prototype, which hunk was dropped as superseded) is INCOMPLETE until it is a note — a silent decision is a defect, and a branch left unmerged without a `git.note_add` reason is a defect.
+
+## Battery vs live service (which restart)
+
+The battery needs NO restart (it imports the modules from disk); a restart is for the LIVE service only. Do it through the durable ticket `harness.restart`, which DEFERS while another session has a turn in flight — never kill a teammate's turn for a deploy.
 
 ## Harmonising a conflict (never abandon a side)
 

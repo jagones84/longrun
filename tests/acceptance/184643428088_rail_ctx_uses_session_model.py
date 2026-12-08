@@ -59,12 +59,19 @@ def check(name, ok, detail=""):
 WIDE, NARROW, DEF = "fake:wide", "fake:narrow", "fake:default"
 WIN = {WIDE: 1048576, NARROW: 262144, DEF: 524288}
 
-_orig = (P.context_length, rllm.ctx_limits.limit_set, httpapi.default_model)
+_orig = (P.context_length, rllm.ctx_limits.limit_set, httpapi.default_model,
+         httpapi.routing.turn_model)
 try:
     # deterministic: declared windows, no flat budget, no router, no network
     P.context_length = lambda alias: WIN.get(alias or "", 0)
     rllm.ctx_limits.limit_set = lambda key: False   # force the model-aware branch
     httpapi.default_model = lambda: DEF
+    # 2026-12-08: `resolve_ctx_model` asks `routing.turn_model(sess, None)` FIRST (the
+    # model the TURN will run on, so the meter and the autocompaction trigger cannot
+    # disagree) and only then `default_model()`. Stubbing `default_model` alone left the
+    # earlier link answering, so D1 read None for a session that pins no model. Stub BOTH
+    # links of the one chain: no session model -> the routing answer -> the default.
+    httpapi.routing.turn_model = lambda sess, model=None: (sess or {}).get("model") or None
 
     server.save_session({"id": "rail1", "model": WIDE, "created": 1.0,
                          "messages": [{"role": "user", "content": "hello"}]})
@@ -105,7 +112,8 @@ try:
     check("E1 the backfill worker calls context_usage(sid) with no model",
           "context_usage(sid)" in src, src[:160])
 finally:
-    P.context_length, rllm.ctx_limits.limit_set, httpapi.default_model = _orig
+    (P.context_length, rllm.ctx_limits.limit_set, httpapi.default_model,
+     httpapi.routing.turn_model) = _orig
 
 print("---")
 ok = sum(results)

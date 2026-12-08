@@ -108,14 +108,16 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # 2026-12-06 (21ebc16e1cdf): 48000 -> 50000 — the new `subagents` prompt section (roles
 # with their WHEN-TO-CALL triggers) is an intended ~1.2k addition; the ceiling
 # still fails a runaway dump.
-# 2026-12-08: 50000 -> 54000. The assembled prompt was ALREADY over 50k on the base
-# commit (measured 52,390; the largest section is `rules-policy` at ~13.9k). This pin was
-# pre-existing red, not a regression from any one change; per the repo rule a budget pin
-# that is already red on the base is healed to its MEASURED value + margin with a dated
-# comment, so it keeps catching a SUDDEN dump instead of sitting permanently red. A real
-# reduction of the prompt is a separate task, not a silent ceiling change.
-check("E3 the whole prompt still fits the 54000-char budget",
-      _total <= 54000, "total=%d" % _total)
+# 2026-12-08 (5260616d): 54000 -> 61000. Commit 5260616d made the git/evolve workflow a
+# MANDATORY skill injected verbatim into every prompt (frontmatter `always: true`), so the
+# assembled prompt grew to 58,867 measured here — over the old 54000 ceiling. The SAME
+# change raised the canonical budget in 1518b5dbfb7f_system_prompt_budget.py to BUDGET =
+# 61000; this pin now uses that ONE number instead of keeping a second, smaller truth that
+# goes red every time the prompt legitimately grows. The ceiling still fails a SUDDEN
+# dump. A real reduction of the prompt stays a separate task, never a silent ceiling bump.
+BUDGET = 61000  # the canonical ceiling, same value as 1518b5dbfb7f
+check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
+      _total <= BUDGET, "total=%d" % _total)
 
 print("\n---")
 ok = sum(results)
