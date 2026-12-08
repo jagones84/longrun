@@ -1444,6 +1444,11 @@ async function draftAct(path, action, slot) {
 async function loadImprovement() {
   const props = $("impProps"), ledgerBox = $("impLedger"), mem = $("impMemory"), recs = $("impRecords");
   if (!props) return;
+  // Perf (2026-12-08): the whole improvement panel lives in the (hidden) Settings window, and its
+  // payload is ~391 KB + ~1.6k ledger nodes. Skip the fetch+render while the window is closed;
+  // opening Settings ▸ Improvement re-calls loadImprovement() with the window visible (one home).
+  const _sw = $("settingsWin");
+  if (_sw && _sw.hidden) return;
   let d;
   try { d = await api("GET", "/api/improvement"); }
   catch (e) { if (mem) mem.textContent = "error: " + e; return; }
