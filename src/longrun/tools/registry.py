@@ -3405,7 +3405,7 @@ def resolved_schema(name, ext_snapshot=None, mtx_snapshot=None):
                       "properties": ins.get("properties", {}),
                       "required": ins.get("required", []),
                       "anyOf": ins.get("anyOf", [])}
-    return (schema or {}), prom, mtx, ext
+    return schema, prom, mtx, ext
 
 
 def tool_spec(name, ext_snapshot=None, mtx_snapshot=None):
@@ -4076,7 +4076,7 @@ def openai_tools(limit=None, names=None):
     for name in order:
         # 2026-12-08: resolve across EVERY provider (see `resolved_schema`) — reading
         # `TOOL_SCHEMAS` here shipped an EMPTY card for every promoted tool.
-        sch = resolved_schema(name)[0]
+        sch = resolved_schema(name)[0] or {}
         props = {k: v for k, v in (sch.get("properties") or {}).items()
                  if not str(k).startswith("_")}
         params = {"type": "object", "properties": props}
@@ -4175,7 +4175,7 @@ _ENV_ASSIGN_RE = re.compile(
 
 def tool_subject(tool, args):
     """The string a policy regex is matched against for this action."""
-    spec = resolved_schema(tool)[0]
+    spec = resolved_schema(tool)[0] or {}
     key = spec.get("subject")
     args = args or {}
     if tool in ("git", "git.run"):
