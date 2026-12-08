@@ -359,6 +359,10 @@ function _gitAvatar(n) { return '<span class="gitgav gitidicon"></span>'; }
 function _gitMergeGlyph() { return ""; }
 function _gitAgo() { return ""; }
 function _gitAbs() { return ""; }
+// 2026-12-08: _gitGraphRow now also paints the git-note balloon (`_gitNoteMark`, the
+// agent-notes feature 3437f395); the probe tests LANES, not notes, so stub it — without
+// it every lane check died on a ReferenceError (`_gitNoteMark is not defined`).
+function _gitNoteMark() { return ""; }
 eval(grab("_gitHue"));
 eval(grab("_gitRefName"));
 eval(grab("_gitRefBranch"));
