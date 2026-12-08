@@ -127,6 +127,17 @@ check("B7 every DOM change re-measures it, coalesced to one frame",
 check("B8 geometry is read BEFORE any write (no write-then-read forced reflow)",
       _uj.index("_dotRailCur();   // reads the message rects")
       < _uj.index("if (chat) b.style.bottom ="))
+# 2026-12-08 (measured, Chrome DevTools ForcedReflow trace): a history REBUILD appends
+# ~130 items in one SYNCHRONOUS loop, and every who()/toolCard() calls scroll(), which ran
+# updateJump() inline — a forced synchronous layout of the still-growing transcript ONCE
+# PER ITEM (214 ms inside updateJump on the 768 KB chat; whole reflow 224 ms -> 33 ms after
+# the fix). During replay there is nothing to scroll to yet, so scroll() must DEFER the
+# measure to the ONE coalesced frame after the build; only the live path may run it inline.
+_si = HTML.index("function scroll() {")
+_sc = HTML[_si:HTML.index("function _jumpLogToBottom()", _si)]
+check("B9 a history rebuild defers the measure (no per-item forced reflow)",
+      "if (_historyReplaySession === sessionId) { _scheduleJump(); return; }" in _sc
+      and "updateJump();" in _sc)
 
 print("---")
 passed = sum(results)
