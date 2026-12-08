@@ -616,6 +616,53 @@ def note_add(repo, target, text, replace=False):
     return {"ok": True, "sha": sha, "ref": ref, "note": body}
 
 
+def salvage_worktree(repo, path, reason=None, include_untracked=True):
+    """Recover the UNCOMMITTED work left in a NON-RUNNING session's worktree.
+
+    A dead/stopped agent can leave a worktree DIRTY: work no ref shows, invisible to
+    every branch, and LOST by pruning. The RETRIEVING agent commits it on the tree's OWN
+    branch with a recognisable RECOVERY message and attaches a NOTE (`reason`) so a
+    DIFFERENT agent REVIEWS before merge — never a silent merge of unread WIP.
+
+    Refuses a CLEAN tree (nothing to recover) and a `path` that is not a LINKED worktree
+    of `repo` (the main checkout is never salvaged — isolate first). `include_untracked`
+    (default true) also stages untracked files so nothing is left behind. The commit uses
+    a fixed recovery identity, so it works even when the worktree has no git user set.
+    """
+    real = _linked_worktree(repo, path)
+    if not real:
+        return {"ok": False,
+                "error": "not a linked worktree of this repository: %s" % (path,)}
+    porc = _run(real, ["status", "--porcelain"])
+    if not porc.get("ok"):
+        return {"ok": False, "error": porc.get("err") or "git status failed"}
+    rows = [ln for ln in (porc.get("out") or "").splitlines() if ln.strip()]
+    if not rows:
+        return {"ok": True, "recovered": False, "clean": True, "path": real,
+                "stdout": "nothing to recover: the worktree is clean"}
+    head = (_run(real, ["rev-parse", "--abbrev-ref", "HEAD"]).get("out") or "").strip()
+    branch = head or "detached"
+    add = _run(real, ["add", "-A"] if include_untracked else ["add", "-u"])
+    if not add.get("ok"):
+        return {"ok": False, "path": real, "error": add.get("err") or "git add failed"}
+    msg = ("recover(%s): uncommitted WIP of a NON-RUNNING session — needs review before merge"
+           % branch)
+    c = _run(real, ["-c", "user.name=longrun-recovery", "-c", "user.email=recovery@longrun",
+                    "commit", "-m", msg])
+    if not c.get("ok"):
+        return {"ok": False, "path": real, "error": c.get("err") or "git commit failed"}
+    sha = (_run(real, ["rev-parse", "HEAD"]).get("out") or "").strip()
+    note = (str(reason or "").strip()
+            or ("Recovered UNCOMMITTED WIP from a non-running session: the owner did not "
+                "commit its work (it may have died before completion). A DIFFERENT agent "
+                "must REVIEW this commit before merge."))
+    nres = note_add(repo, sha, note)
+    return {"ok": True, "recovered": True, "path": real, "branch": branch,
+            "commit": sha[:12], "sha": sha, "files": len(rows),
+            "note_written": bool(nres.get("ok")),
+            "note": note, "note_error": None if nres.get("ok") else nres.get("error")}
+
+
 def notes(repo, target=None):
     """Read the agent notes: ONE target (a commit/branch) or EVERY note in the repo.
 
