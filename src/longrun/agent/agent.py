@@ -4517,9 +4517,32 @@ def user_turn_context(session_id=None, sess=None, history=None):
     if history and parts:
         try:
             from longrun.model import context_engine as _ce
-            _blob = "\n".join(str(_ce.wire_content(m) or "") for m in history
-                              if isinstance(m, dict))
-            parts = [p for p in parts if p not in _blob]
+            # 2026-12-08 (measured on session `architect`, 279 messages, compacted
+            # minutes before): the dedup used to test every block against ONE blob
+            # built from the WHOLE history:
+            #     _blob = "\n".join(wire_content(m) for m in history)
+            #     parts = [p for p in parts if p not in _blob]
+            # `state_block` is REBUILT each turn and embeds VOLATILE data (the live
+            # task list, the goal pin, the harness-state line). A compaction
+            # SUMMARIZES the old user turns into one synthetic message that quotes
+            # large parts of that block, so `p not in _blob` became False for the
+            # WHOLE ~12.5 KB block and it was DROPPED — the first turn after a
+            # compact carried neither the standing rules nor the task list
+            # (user_turn_context returned 2568 chars containing neither marker,
+            # while state_block itself was 12528 chars).
+            #
+            # The saving this exists for is the MEMORY INDEX, which is stable across
+            # turns. So the comparison is against the PREVIOUS USER TURN only: a
+            # block is skipped when the turn immediately before already carried that
+            # exact text, and a compaction summary — a DIFFERENT message with
+            # different wording — can no longer swallow it. Volatile blocks are
+            # therefore always re-sent, which is exactly what they are for.
+            _prev_user = ""
+            for _m in reversed(history or []):
+                if isinstance(_m, dict) and _m.get("role") == "user":
+                    _prev_user = str(_ce.wire_content(_m) or "")
+                    break
+            parts = [p for p in parts if p not in _prev_user]
         except Exception:  # noqa: BLE001 — never drop a block on a bad history
             pass
     return "\n\n".join(parts)
