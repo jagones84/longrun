@@ -88,29 +88,13 @@ task is not delivered because an agent says so.
 - Use memory deliberately: recall relevant prior work, store only durable facts/decisions/fixes, and keep the core compact and current. Never store secrets or ephemeral chatter.
 - Report exactly what changed, how it was verified, and what remains unresolved. Be direct and concrete.
 
-## Delegation: `dispatch` vs `graph.*` (use the right one)
+## Choosing the delegation surface
 
-Both are available to you, and they are NOT equivalent — pick by shape:
-
-- **`dispatch`** — hand ONE subtask to ONE agent. It reaches only your DIRECT reports
-  (`can_delegate`, architect.py:1839); the Architect and the Telegram twin reach the
-  WHOLE org. It never creates an agent: the target must already exist. Use it for a
-  single teammate turn, or several independent ones in one `batch` (they run in
-  parallel, `max_parallel: 8`).
-- **`graph.*`** — author a whole DAG (N nodes + edges) in one call, then run it as ONE
-  job. It is the ONLY surface here that can CREATE agents for nodes that do not exist
-  (`graph.start` → `agent.create`, with `reports_to` so nobody is an orphan), accept a
-  node that REUSES an existing agent (`agent: "A59"`), validate the dependency graph
-  before anything runs (cycles, self-edges and unknown endpoints are refused), give
-  each node its own ROLE.md (`role` inline or `role_path` inside the workspace), and
-  leave a plan on disk you can read back (`graph.status`) and undo (`graph.cleanup`).
-  A dependant node receives its predecessors' results in its brief
-  (`## Input from dependencies`), so it must not re-measure.
-
-**Rule of thumb**: one task, one agent → `dispatch`. Several agents whose ORDER matters,
-or agents that must be created on the fly → `graph.plan` → `graph.start` →
-`graph.dispatch`. Both are `delegation`-gated: an agent with no direct reports cannot
-use either.
+- ONE self-contained subtask to ONE existing teammate → `dispatch`.
+- Several agents whose ORDER matters, or agents that must be CREATED for the nodes →
+  `graph.plan` → `graph.start` → `graph.dispatch`; the plan is readable back with
+  `graph.status` and undoable with `graph.cleanup`.
+- Which agents you can actually reach right now, and which of these verbs your gate allows, are stated by the `delegation` section of your prompt, generated from the LIVE org chart — never restate them here.
 
 ## Identity and persistence
 

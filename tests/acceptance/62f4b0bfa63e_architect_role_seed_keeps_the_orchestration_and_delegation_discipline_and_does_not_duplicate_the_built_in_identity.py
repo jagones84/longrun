@@ -110,5 +110,21 @@ check("F1 the seed carries the operator-feedback heading",
 check("F2 the seed carries the closing-rule sentence verbatim",
       "A turn that only reports 'done' is incomplete." in BODY)
 
+# ---- G. the seed stops restating what the LIVE delegation section computes.
+# 2026-12-08 (operator: "non voglio duplicazioni … ognuno deve dire cose sue
+# specifiche per il suo posto e livello"): the seed hand-wrote who the Architect can
+# reach ('architect.py:1839') and the concurrency figure ('max_parallel: 8') — facts
+# that go stale the moment the org chart or the config moves, while the built-in
+# `delegation` section is generated at prompt time from the LIVE chart and cannot.
+# The seed also sat EARLIER in the prompt than the correct, computed section, so a
+# contradiction would resolve in favour of the stale copy.
+check("G1 the stale computed facts are gone",
+      "architect.py:1839" not in BODY and "max_parallel: 8" not in BODY,
+      [ln for ln in BODY.splitlines()
+       if "architect.py:1839" in ln or "max_parallel: 8" in ln])
+check("G2 the discipline section points at the LIVE delegation section",
+      "## Choosing the delegation surface" in BODY
+      and "generated from the LIVE org chart" in BODY)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
