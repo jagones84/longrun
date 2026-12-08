@@ -820,7 +820,13 @@ function openSettings(cat) {
   const known = SETTINGS_CATS.some(([k]) => k === saved);
   settingsCategory(known ? saved : "models");
 }
-function closeSettings() { settingsWin().hidden = true; _paintKbSessionBtn(); }
+function closeSettings() {
+  settingsWin().hidden = true;
+  // Perf: reclaim the lazily-built Skill rows (~3k nodes) when the window closes; opening
+  // Settings ▸ Skills re-runs loadSkills() and rebuilds them. Keeps the idle DOM lean.
+  const _sl = $("skillsList"); if (_sl) _sl.innerHTML = "";
+  _paintKbSessionBtn();
+}
 /* JAG-422: the ⚙ button toggles — a second click (or a click while it is open)
    closes the settings window instead of re-opening/re-focusing it. */
 function toggleSettings() {
