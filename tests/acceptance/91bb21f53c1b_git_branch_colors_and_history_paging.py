@@ -167,7 +167,11 @@ check("ui: one page constant, used by the first fetch AND the next page",
       and '"&limit=" + _GIT_PAGE + "&skip=" + drawn' in UI)
 check("ui: `gitLoadMore` appends, re-reads `more`, and never assumes it",
       "async function gitLoadMore(repo)" in UI
-      and "(g.log.commits || []).concat(page)" in UI
+      # 2026-12-08 (operator: "load more doesnt work"): HEAD advances between pages, so
+      # `skip=drawn` can land inside drawn commits — the append DEDUPES by sha, never a
+      # plain concat that repeats rows and drops others.
+      and "(g.log.commits || []).concat(fresh)" in UI
+      and "seen.has(c.sha)" in UI
       and "g.log.more = !!(d && d.more);" in UI)
 check("ui: the footer button exists and is wired",
       'class="git-more" data-git-more="' in UI
