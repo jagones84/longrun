@@ -25,6 +25,20 @@ requester's OWN turn is excluded: a self-restart still exits at once, and its
 ticket resumes it. Measured defect this fixes: a parallel `telegram` merge-restart
 killed the architect's in-flight turn three times (ledger 2026-12-04 23:15/23:22/23:27).
 
+The request is REFUSED when it could not load anything (2026-12-08). Measured
+defect: the `architect` session scheduled a restart to load its merges, was
+deferred (other turns running), and after 30 min the bound FORCED the exit —
+killing every live turn. Boot resumed it, and the resumed turn asked again for
+the SAME merges, so the loop restarted the whole service every 30 minutes
+(ledger: 11 `harness.restart_scheduled` in one afternoon). A restart whose only
+purpose is loading code is pointless when the running process already serves the
+checkout: `schedule_restart` compares the SERVED version (`longrun.__version__`,
+computed at import) with the CURRENT one (`longrun._derive_version`) and refuses
+when they are equal AND clean (a `-dirty` tree always passes — the string cannot
+tell WHICH file changed). `force=True` bypasses it, and
+`runtime.restart_refuse_same_build: false` (or `LONGRUN_RESTART_SAME_BUILD=0`)
+turns the guard off for a host that wants the old behaviour.
+
 Nothing here may break a turn: every write is best-effort.
 """
 import json
@@ -83,6 +97,37 @@ def _idle_wait_secs():
         return float(DEFAULT_IDLE_WAIT)
 
 
+def _refuse_same_build():
+    """Does a restart whose build is unchanged get refused? (#docstring 2026-12-08)"""
+    env = os.environ.get("LONGRUN_RESTART_SAME_BUILD")
+    if env not in (None, ""):
+        return str(env).strip().lower() not in ("0", "false", "no", "off")
+    try:
+        from longrun.tools import registry
+        rt = (registry.load_config() or {}).get("runtime") or {}
+        return bool(rt.get("restart_refuse_same_build", True))
+    except Exception:  # noqa: BLE001 — a config read must never block a restart
+        return True
+
+
+def _versions():
+    """(served, current) — equal means the running process already serves the tree.
+
+    `served` was computed when the process imported the package; `current` is the
+    same derivation run NOW, so it follows the checkout (HEAD + `-dirty`). Both
+    come from ONE function (`longrun._derive_version`), never a second spelling.
+    """
+    try:
+        import longrun
+        served = str(getattr(longrun, "__version__", "") or "")
+        derive = getattr(longrun, "_derive_version", None)
+        current = (str(derive(getattr(longrun, "_BASE", None))) if callable(derive)
+                   else "")
+        return served, current
+    except Exception:  # noqa: BLE001 — a probe must never block a restart
+        return "", ""
+
+
 def _others_running(session_id):
     """The sessions with a turn in flight NOW, minus the requester.
 
@@ -136,9 +181,32 @@ def _deferred_restart(path, sid, wait_secs):
     _arm_exit()
 
 
-def schedule_restart(session_id=None, reason="", data_dir=None, dry_run=False):
-    """Write a durable session continuation ticket and restart WHEN IT IS SAFE."""
+def schedule_restart(session_id=None, reason="", data_dir=None, dry_run=False,
+                     force=False):
+    """Write a durable session continuation ticket and restart WHEN IT IS SAFE.
+
+    `force=True` is for a restart that is NOT about loading code (a human asking
+    for it, a wedged process): it bypasses the same-build guard, never the
+    idle-safe one.
+    """
     sid = str(session_id or "").strip()
+    # A DRY RUN is a rehearsal of the ticket, never an exit: it is not guarded (it
+    # can neither restart nor load anything), so `dry_run:true` keeps its contract.
+    if not force and not dry_run and _refuse_same_build():
+        served, current = _versions()
+        # A DIRTY tree is never refused: ".dirty" names the same HEAD no matter WHAT
+        # was edited, so an agent that changed a tracked file after boot needs the
+        # restart and the version string cannot prove it is pointless.
+        if served and served == current and not served.endswith(".dirty"):
+            why = ("nothing to load: the running service already serves %s — the "
+                   "checkout has not changed since this process started. Pass "
+                   "force:true only for a restart that is not about loading code."
+                   % served)
+            _ledger("harness.restart_refused", session=sid,
+                    reason=str(reason or "Harness restart").strip()[:300],
+                    served=served)
+            return {"ok": False, "refused": "same_build", "served": served,
+                    "error": why}
     ticket = {
         "session_id": sid,
         "reason": str(reason or "Harness restart").strip()[:300],

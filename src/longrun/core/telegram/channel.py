@@ -1319,7 +1319,10 @@ def _run_ui(action, message=""):
             return _fmt_status(sid)
         if action == "restart":
             from longrun.core import restart
-            res = restart.schedule_restart(session_id=sid, reason="telegram /restart") or {}
+            # A human pressed it: the same-build guard is about AGENT restarts that
+            # could load nothing, not about an operator asking for a clean process.
+            res = restart.schedule_restart(session_id=sid, reason="telegram /restart",
+                                           force=True) or {}
             return "🔄 restart %s." % ("accepted" if res.get("ok", True) else "refused")
         if action == "unlock":
             from longrun.plan import docs

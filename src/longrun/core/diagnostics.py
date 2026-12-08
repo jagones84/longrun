@@ -969,6 +969,62 @@ def classify_model_error(error: BaseException, model: str | None = None,
                   session=session, model=model, occurred_at=time.time())
 
 
+def _scrub(text, limit=800):
+    """Truncate + remove the operator's secret VALUES and URL userinfo (2026-12-08)."""
+    try:
+        out = " ".join(str(text or "").split())
+    except Exception:  # noqa: BLE001
+        return ""
+    try:
+        from longrun.tools.tools import secret_values
+        for value in secret_values():
+            if value and value in out:
+                out = out.replace(value, "[redacted-secret]")
+    except Exception:  # noqa: BLE001 — a scrubber must survive a broken store
+        pass
+    out = re.sub(r"(?i)\b(https?|ftps?)://[^/\s@]+@", r"\1://[redacted]@", out)
+    # A query string is where a URL-borne credential lives (`?token=…`): the
+    # value is never part of a diagnosis.
+    out = re.sub(r"(?i)([?&](?:token|api_key|apikey|key|secret|password)=)[^&\s]+",
+                 r"\1[redacted]", out)
+    return out[:limit]
+
+
+def record_failure(error, session=None, where="turn", run=None):
+    """Record the REAL exception behind a failed turn (2026-12-08).
+
+    The operator-facing message must stay safe and stable (`classify_model_error` +
+    its `75d513532094` pins), so the classification publishes a fixed sentence and
+    the traceback was DISCARDED — measured 2026-12-08: the `architect` turn died on
+    `provider.request_failed` ("review its provider settings") and NOTHING anywhere
+    named the exception, which made the incident undiagnosable. This event carries
+    the exception TYPE, a scrubbed one-line message and the traceback tail, so the
+    next occurrence answers "what happened" from the event store alone.
+
+    `where` names the site (`chat.model`, `chat.stream`, `chat.mcp`). Never raises:
+    a failure record is additive to the failure itself.
+    """
+    try:
+        import traceback as _tb
+        from longrun.core.events import publish
+        name = type(error).__name__ or "error"
+        try:
+            tb = _scrub(_tb.format_exc()[-6000:], 6000)
+        except Exception:  # noqa: BLE001 — formatted only inside an except block
+            tb = ""
+        fields = {"what": str(where or "turn"), "error_type": name,
+                  "error": _scrub(error), "traceback": tb}
+        safe_session = _safe_session(session)
+        if safe_session:
+            fields["session"] = safe_session
+        if run:
+            fields["run"] = str(run)
+        publish("turn.failure", **fields)
+        return {"type": name, "where": where, "session": safe_session}
+    except Exception:  # noqa: BLE001 — recording must never break the failure path
+        return None
+
+
 def report_model_failure(error: BaseException, session: str | None,
                          model: str | None,
                          publisher: Callable[..., object]) -> dict:

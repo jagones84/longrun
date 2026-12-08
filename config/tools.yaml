@@ -144,6 +144,13 @@ runtime:
   # self-restart exits at once and its ticket resumes it). 0 = never defer (old
   # behaviour). Env `LONGRUN_RESTART_IDLE_WAIT` overrides it (tests).
   restart_idle_wait_secs: 1800
+  # 2026-12-08: a restart whose only purpose is loading code is REFUSED when the
+  # running process already serves the checkout (served `longrun.__version__` ==
+  # the current derivation, both clean). Measured defect: the architect session
+  # re-requested the SAME load after every boot, so the service restarted every 30
+  # minutes and killed the live turns. `force:true` (a restart that is not about
+  # loading code) bypasses it. Env `LONGRUN_RESTART_SAME_BUILD=0` overrides (tests).
+  restart_refuse_same_build: true
   # I-1: how many unexecutable replies in a row the harness RETRIES before it
   # switches strategy (one bounded self-check round, then plain prose) instead of
   # ending the turn. It is a safety valve, not a stop: the goal stays open and
