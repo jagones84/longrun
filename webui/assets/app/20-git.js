@@ -3113,9 +3113,15 @@ function _gitGraphWcRow(wc, tip, width) {
   let who = "";
   if (wc.owner === "session" && wc.session) {
     const st = wc.alive === true ? "working" : (wc.alive === false ? "idle" : "unknown");
-    who = '<span class="gitwc-owner" title="' + _attr("owner: session " + wc.session + " (" + st + ")") + '">'
+    // 2026-12-08 (operator: the WIP cards named only the SESSION id, never the agent's
+    // stable `A<n>`): the server resolves session -> agent id from the registry
+    // (`agent_id` on every `worktree_wip` row), so the badge names WHO the operator
+    // knows first, the session id after; the tooltip keeps the full session id.
+    const aid = String(wc.agent_id || "");
+    const whoTxt = (aid ? aid + " · " : "") + String(wc.session).slice(0, 8) + " · " + st;
+    who = '<span class="gitwc-owner" title="' + _attr("owner: " + (aid ? aid + " (" + st + ")" : "session " + wc.session + " (" + st + ")")) + '">'
       + '<span class="gitwc-dot' + (wc.alive === true ? " live" : "") + '" aria-hidden="true"></span>'
-      + esc(String(wc.session).slice(0, 8)) + " · " + st + "</span>";
+      + esc(whoTxt) + "</span>";
   } else if (wc.owner === "agent") {
     who = '<span class="gitwc-owner" title="a linked agent worktree (no session in the owner registry)">agent</span>';
   } else if (wc.main) {

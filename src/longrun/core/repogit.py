@@ -460,6 +460,18 @@ def worktree_wip(repo, alive_sids=None):
     import time
     from longrun.util.paths import SESSIONS_DIR
     owners = owners_load()
+    # 2026-12-08 (operator: the WIP cards named only the SESSION id, never the agent's
+    # stable `A<n>`): EV-30 makes every session an agent with an id in the registry
+    # (`agent/agents.py`), so the graph can name WHO the operator knows. Resolved ONCE
+    # per call (one registry read), never per row; a registry miss degrades to the
+    # session id alone — the old behaviour, never a blank badge.
+    try:
+        from longrun.agent import agents as _agents_reg
+        _sid2aid = {str(a.get("session") or ""): str(a.get("id") or "")
+                    for a in (_agents_reg.REGISTRY.list().get("agents") or [])}
+        _sid2aid.pop("", None)
+    except Exception:  # noqa: BLE001 — a registry read never breaks the WIP list
+        _sid2aid = {}
     if alive_sids is None:
         try:
             from longrun.core import events
@@ -487,7 +499,8 @@ def worktree_wip(repo, alive_sids=None):
         out.append({"path": path, "branch": w.get("branch") or "",
                     "head": str(w.get("head") or "")[:7],
                     "files": n, "dirty": n > 0, "main": i == 0,
-                    "owner": own["kind"], "session": own["session"], "alive": alive})
+                    "owner": own["kind"], "session": own["session"], "alive": alive,
+                    "agent_id": (_sid2aid.get(str(own["session"] or "")) or "")})
     return out
 
 
