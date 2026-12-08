@@ -137,8 +137,14 @@ else:
           "the two rule-text checks are skipped here and run in the main checkout")
 check("rules: the battery-needs-no-restart / restart-the-live-service rule exists",
       "battery needs NO restart" in AGENT or "battery does NOT need a restart" in RULE)
-check("agent prompt: the tool and the decide-don't-wait rule are aligned",
-      "git.worktrees" in AGENT and "never wait forever" in AGENT)
+# 2026-12-08: the old claim asked for the literal "never wait forever", a phrase that
+# appears NOWHERE in the tree (measured: 0 hits in src/, skills/, config/, tests/ and in
+# the assembled prompt) — so it described a rule that was never written and sat red for
+# every agent. The prompt's REAL rule beside the tool is the decision it asks for: an
+# alive owner is hands-off, a dead one is ADOPTED only when complete, else escalated.
+# This asserts the sentence that actually ships, not a phrase nobody wrote.
+check("agent prompt: the tool and the ADOPT-vs-escalate rule are aligned",
+      "git.worktrees" in AGENT and "ADOPT only if complete" in AGENT)
 
 failed = [i for i, ok in enumerate(results) if not ok]
 print("\n%d/%d checks passed" % (len(results) - len(failed), len(results)))
