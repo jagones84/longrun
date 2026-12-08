@@ -35,7 +35,7 @@ import _prompt_source  # noqa: E402 — prose pins
 # + prompts.py, so the rule is found wherever the split put it (2026-12-08).
 AGENT = _prompt_source.prompt_text()
 EVOLVE = read("src", "longrun", "core", "evolution.py")
-EVOLVE_SKILL = read("skills", "core", "evolve", "SKILL.md")
+EVOLVE_SKILL = read("skills", "core", "gitevolve", "SKILL.md")
 
 check("a new worker waits instead of taking over an active page",
       "self.skipWaiting()" not in SW and "self.clients.claim()" not in SW)

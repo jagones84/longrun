@@ -1458,7 +1458,8 @@ def handle_ext_http(handler, method, path, qs=None, body=None, repo_root=None):
     return True
 
 
-def schedule_restart(session_id=None, reason="", repo_root=None, dry_run=False):
+def schedule_restart(session_id=None, reason="", repo_root=None, dry_run=False,
+                     force=False):
     """DEPRECATED shim — the harness restart lives in `longrun.core.restart`.
 
     2026-11-15: `restart` is a harness lifecycle action, not a Matrix artifact
@@ -1468,7 +1469,7 @@ def schedule_restart(session_id=None, reason="", repo_root=None, dry_run=False):
     """
     from longrun.core import restart as _restart
     return _restart.schedule_restart(session_id=session_id, reason=reason,
-                                     dry_run=dry_run)
+                                     dry_run=dry_run, force=force)
 
 
 def consume_resume_ticket(repo_root=None):

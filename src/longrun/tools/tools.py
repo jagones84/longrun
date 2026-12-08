@@ -5192,6 +5192,10 @@ def _harness(args, run_id):
             session_id=sid,
             reason=(args or {}).get("reason") or "",
             dry_run=bool((args or {}).get("dry_run", False)),
+            # 2026-12-08: a restart that loads NOTHING is refused (the running
+            # service already serves the checkout). `force` is for a restart that
+            # is not about loading code — it never bypasses the idle-safe wait.
+            force=bool((args or {}).get("force", False)),
         )
     return {"ok": False, "error": "unknown harness action %r" % action}
 

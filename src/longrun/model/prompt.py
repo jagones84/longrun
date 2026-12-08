@@ -643,7 +643,7 @@ def _provider_self_evolve(sess, ws, ctx):
         base = evolution.prompt_section_text(sess=sess, ws=ws)
     except Exception:  # noqa: BLE001 — the prompt must never break on this block
         base = ""
-    # The MANDATORY `evolve` skill (frontmatter `always: true`) is injected in FULL so
+    # The MANDATORY `gitevolve` skill (frontmatter `always: true`) is injected in FULL so
     # the git/evolve procedure is ALWAYS in the prompt: the built-in `## Git workflow`
     # pointer, the architect role and the tool descriptions all defer to it (one
     # source). See `memory/skills.py::mandatory_bodies`.

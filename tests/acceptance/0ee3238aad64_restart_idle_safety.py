@@ -36,6 +36,10 @@ DATA = os.path.join(TMP, "data")
 os.makedirs(DATA, exist_ok=True)
 os.environ["LONGRUN_DATA_DIR"] = DATA
 os.environ["LONGRUN_RESTART_IDLE_WAIT"] = "1800"
+# 2026-12-08: this file's subject is the IDLE-SAFE wait, not the (new) same-build
+# guard: the test process serves the same checkout, so the guard would refuse every
+# request below. It is exercised by its own test; here it is switched off.
+os.environ["LONGRUN_RESTART_SAME_BUILD"] = "0"
 sys.path.insert(0, SRC)
 
 from longrun.core import inflight, restart   # noqa: E402

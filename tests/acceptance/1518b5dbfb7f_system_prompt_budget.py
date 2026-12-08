@@ -68,12 +68,21 @@ def check(name, ok, detail=""):
 # `evolve rebase` auto-tag clarity. MEASURED assembled=54,179 (section total 53,749).
 # Bound follows the measured value + margin; it still fails a ~1.5x runaway dump.
 # 2026-12-08 (centralisation): 56k -> 61k — the git/evolve workflow is now ONE source, the
-# mandatory `evolve` skill (`skills/core/evolve/SKILL.md`, frontmatter `always: true`),
+# mandatory `gitevolve` skill (`skills/core/gitevolve/SKILL.md`, frontmatter `always: true`),
 # injected IN FULL into the system prompt; the duplicate text was removed from
 # `RULES_POLICY` (which keeps only a pointer) so the NET growth is the completeness, not a
 # second copy. MEASURED assembled=59,196 (section total 58,766). Bound follows the measured
 # value + margin; it still fails a ~1.5x runaway dump.
-BUDGET = 61000
+# 2026-12-08 (housekeeping): 61k -> 63k — the mandatory skill gained the missing cases
+# (turn-end gate for a dirty worktree, one-task-one-experiment anti-duplicate, and the
+# SWEEP: remove vs prune vs unlock, `--force` = loss, detached = tag the commit first,
+# phantom metadata). MEASURED assembled=61,481 (section total 61,051). Bound follows the
+# measured value + margin; it still fails a ~1.5x runaway dump.
+# 2026-12-08 (compression): renamed the skill `evolve` -> `gitevolve` and compressed it to
+# ~8.8k chars (~2.2k tokens, was ~15.4k) with NO concept dropped — MEASURED assembled=55,072
+# (section total 54,642). Bound LOWERED to the new measured value + margin: the ratchet now
+# guards a tighter prompt.
+BUDGET = 58000
 
 
 def render(sec, sess, ws):

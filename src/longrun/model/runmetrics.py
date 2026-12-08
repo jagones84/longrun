@@ -16,6 +16,12 @@ from longrun.util.paths import REPO_ROOT as REPO
 RUNS_DIR = os.environ.get("LONGRUN_RUNS_DIR", os.path.join(paths.DATA_DIR, "runs"))
 _START = {}
 _LOCK = threading.Lock()
+#: Live counters of the turn IN FLIGHT (2026-12-08): `start()` writes zeros, and a
+#: turn that DIES mid-work used to be closed by the error path of `httpapi` with the
+#: defaults, so the operator read "turn took 8m 07s · 0 rounds · 0 steps" for a turn
+#: that had run ~100 steps. `touch()` is an in-memory note (no disk write) that
+#: `finish()` reads when the caller does not pass its own numbers.
+_LIVE = {}
 
 
 def path(key):
@@ -95,7 +101,26 @@ def start(key, model=None):
     return rec
 
 
-def finish(key, outcome="done", stop_reason=None, iterations=0, steps=0, tokens=0,
+def touch(key, **fields):
+    """Keep the IN-FLIGHT counters in memory for a later `finish()` (no disk write).
+
+    Called once per loop iteration by the chat turn, so an error path that does not
+    know the counters still closes the record with the REAL rounds/steps instead of
+    the `start()` zeros. Best-effort: bookkeeping must never break a turn.
+    """
+    try:
+        with _LOCK:
+            if len(_LIVE) > 512:
+                _LIVE.pop(next(iter(_LIVE)), None)
+            rec = _LIVE.setdefault(key, {})
+            rec.update({k: v for k, v in fields.items() if v is not None})
+        return True
+    except Exception:  # noqa: BLE001 — a counter note is never a gate
+        return False
+
+
+def finish(key, outcome="done", stop_reason=None, iterations=None, steps=None,
+           tokens=None,
            prompt_tokens=0, completion_tokens=0, model=None, difficulty=None,
            error=None, code=None, usd=None, duration_s=None):
     """Close a run record. `duration_s` lets the CALLER own the clock.
@@ -104,13 +129,30 @@ def finish(key, outcome="done", stop_reason=None, iterations=0, steps=0, tokens=
     the same number must feed the ledger — otherwise the summary and `data/runs/`
     could report two different times for one turn. Absent, the wall clock from
     `start()` is used (unchanged behaviour for every other caller).
+
+    2026-12-08: `iterations`/`steps`/`tokens` default to None = "the caller does not
+    know" → the value `touch()` recorded for the live turn is kept (else the record's
+    own value). An error path therefore never zeroes what the turn really did.
     """
     rec = get(key)
     if not rec:
         rec = start(key)
+    with _LOCK:
+        live = dict(_LIVE.pop(key, {}) or {})
+
+    def _pick(name, given):
+        if given is not None:
+            return int(given)
+        try:
+            return int(live.get(name, rec.get(name) or 0))
+        except (TypeError, ValueError):
+            return 0
+
     now = round(time.time(), 3)
-    rec.update({"ended": now, "iterations": int(iterations), "steps": int(steps),
-                "tokens": int(tokens),
+    rec.update({"ended": now,
+                "iterations": _pick("iterations", iterations),
+                "steps": _pick("steps", steps),
+                "tokens": _pick("tokens", tokens),
                 "prompt_tokens": int(prompt_tokens),
                 "completion_tokens": int(completion_tokens),
                 "outcome": outcome, "stop_reason": stop_reason,

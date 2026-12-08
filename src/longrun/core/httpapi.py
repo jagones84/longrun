@@ -848,6 +848,15 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
             _worker_failed = True
             # JAG-51: a failed stream must still leave a trace in the session —
             # persist the explicit assistant error turn, then tell the client.
+            # 2026-12-08: a failure OUTSIDE the model call (a harness bug) used to be
+            # reduced to the same "review your provider settings" sentence with NO
+            # traceback anywhere. Record the real exception first, on its own event.
+            try:
+                from longrun.core import diagnostics as _diag
+                _diag.record_failure(e, sess["id"], where="chat.stream",
+                                     run=getattr(trace, "id", None))
+            except Exception:  # noqa: BLE001 — a record must never mask the failure
+                pass
             issue = _chat_failure_issue(e, sess["id"], target)
             ensure_reply_persisted(sess, since, error=issue["message"], model=target)
             try:
@@ -3955,6 +3964,12 @@ class Handler(BaseHTTPRequestHandler):
                     # JAG-51: persist an explicit assistant error turn *before* the
                     # 502 — the user message must never stay orphaned.
                     failed_model = locals().get("_tm") or body.get("model")
+                    try:
+                        from longrun.core import diagnostics as _diag
+                        _diag.record_failure(e, sess["id"], where="chat.sync",
+                                             run=getattr(trace, "id", None))
+                    except Exception:  # noqa: BLE001 — a record must never mask it
+                        pass
                     issue = _chat_failure_issue(e, sess["id"], failed_model)
                     ensure_reply_persisted(sess, mark, error=issue["message"],
                                            model=failed_model)

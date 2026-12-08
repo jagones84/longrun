@@ -49,11 +49,11 @@ def _read(path, root=REPO):
         return _f.read()
 
 
-# 2026-12-08: the git/evolve discipline moved into the mandatory `evolve` skill (injected
+# 2026-12-08: the git/evolve discipline moved into the mandatory `gitevolve` skill (injected
 # VERBATIM into the prompt) — read the skill TOO, so the pin measures "is the rule in the
 # prompt the model receives", not which file holds it.
 PROMPTS = (_read("src/longrun/agent/prompts.py")
-           + _read("skills/core/evolve/SKILL.md"))
+           + _read("skills/core/gitevolve/SKILL.md"))
 ARCH = _read("src/longrun/agent/role_seeds_data/architect.md")
 AGENTS_JS = _read("webui/assets/orbit/03-agents.js")
 APP_JS = _read("webui/assets/orbit/09-app.js")

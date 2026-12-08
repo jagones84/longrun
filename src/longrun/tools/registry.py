@@ -298,7 +298,7 @@ LEGACY_SCHEMAS = {
         "subject": "path",
     },
     "git": {
-        "description": ("The git/evolve WORKFLOW is the mandatory `evolve` SKILL, always in "
+        "description": ("The git/evolve WORKFLOW is the mandatory `gitevolve` SKILL, always in "
                         "your prompt — this schema names only the actions. Git, TWO shapes. "
                         "`run` (default) is the raw CLI — "
                         '{"tool":"git.run","args":{"args":"status --short"}} — where `args` is the '
@@ -1284,6 +1284,8 @@ LEGACY_SCHEMAS = {
             "reason": {"type": "string", "description": "why the restart is needed"},
             "dry_run": {"type": "boolean", "default": False,
                         "description": "return the ticket a real restart would write and do not exit"},
+            "force": {"type": "boolean", "default": False,
+                      "description": "restart even when the running process already serves the checkout (not a code load; the idle-safe wait still applies)"},
         },
         "required": [],
         "subject": "action",
@@ -1304,7 +1306,7 @@ LEGACY_SCHEMAS = {
                         "ITSELF (gated by `approvals.allow_nucleous_write`). The COMPLETE "
                         "workflow, the discipline (who merges, commit-your-own-work, notes, "
                         "audited `--no-ff` vs rebase, ALIVE/STOPPED/DIRTY worktrees) and the "
-                        "`git.*`/`evolve.*` tool map live in the mandatory `evolve` SKILL, "
+                        "`git.*`/`evolve.*` tool map live in the mandatory `gitevolve` SKILL, "
                         "always in your prompt — follow it; this schema only names the "
                         "actions. Actions: status | prepare | create | list | diff | commit | "
                         "review | overlaps | plan | rebase | continue | abort | merge | "
@@ -1553,7 +1555,7 @@ _SUBTOOL_FIELDS = {
         "load_module": ["name"],
     },
     "harness": {
-        "restart": ["session", "reason", "dry_run"],
+        "restart": ["session", "reason", "dry_run", "force"],
         "status": ["session"],
         "graph": [],
         "docsguard": [],
@@ -2160,14 +2162,14 @@ _SUBTOOL_GUIDANCE = {
     # 2026-11-15: this row had no guidance, so the UI showed the whole Matrix
     # suite description (scaffold/remove/git/...) on a plain harness restart.
     "harness.restart": (
-        "Restart the Longrun harness itself — not a Matrix-only operation and not "
-        "the same as `systemctl restart`: it writes a durable resume ticket for "
-        "`session` (default: the calling turn's session), exits, and the service "
-        "manager (`Restart=always`) brings the process back; boot then resumes the "
-        "interrupted turn. Every RUNNING turn in every session dies with the "
-        "process, so use it only for a change hotload cannot apply (promoted "
-        "Nucleous code). `dry_run=true` returns the ticket a real restart would "
-        "write and leaves no pending resume behind."
+        "Restart the Longrun harness itself (not `systemctl restart`): write a "
+        "durable resume ticket for `session` (default: this turn), exit, and the "
+        "service manager brings the process back; boot resumes the interrupted "
+        "turn. Every running turn dies with it, so use it only for a change "
+        "hotload cannot apply. A restart that could load NOTHING is REFUSED "
+        "(`refused:\"same_build\"` when the process already serves the checkout): "
+        "do not retry it; `force:true` is only for a restart that is not about "
+        "loading code. `dry_run=true` returns the ticket and leaves no resume."
     ),
     "harness.status": (
         "Report EVERYTHING about one session in a single deterministic, read-only "

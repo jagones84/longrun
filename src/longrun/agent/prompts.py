@@ -178,7 +178,7 @@ RULES_POLICY = (
     "- **Closing a dead branch**: prune is decided by a printed table, never by memory "
     "(`git merge-base --is-ancestor <b> HEAD` true, the worktree CLEAN, never `-D`); "
     "`ahead 0` alone does not mean finished — uncommitted edits show in no ref, only in "
-    "the working tree (full rule: the `evolve` skill).\n"
+    "the working tree (full rule: the `gitevolve` skill).\n"
     "- **Promotion means MOVING, not copying.** When a rule from a narrower layer is "
     "promoted into this prompt (or into `AGENTS.md`), the original file is DELETED in the "
     "same change. Two copies of one rule are a bug: they drift, and the agent then obeys "
@@ -189,7 +189,7 @@ RULES_POLICY = (
     "`git merge --no-ff`, REBASE is the EXCEPTION (a private branch only; it tags "
     "`merged/<name>`), HARMONISE conflicts, always commit your OWN work, the `git.*`/"
     "`evolve.*` tool map, telling an ALIVE vs STOPPED vs DIRTY worktree, notes/labels and "
-    "product-only commits — lives in the mandatory `evolve` skill injected lower in this "
+    "product-only commits — lives in the mandatory `gitevolve` skill injected lower in this "
     "prompt (it applies to ANY workspace codebase; `self:true` is the harness). Read it "
     "and follow it; it is the ONE source, this is only the pointer.\n"
 )

@@ -756,7 +756,7 @@ files for the agent to reconcile (both intents + the common ancestor), then
 and `evolve{action:'abort'}` gives up; a plain `rebase`/`merge` still aborts and NAMES
 the files. A branch with nothing pending leaves the plan. The strategy itself (one
 capability per branch, small blast radius, check overlaps/plan before merging, restart
-discipline, never `master`) is the mandatory `evolve` skill (`skills/core/evolve/`,
+discipline, never `master`) is the mandatory `gitevolve` skill (`skills/core/gitevolve/`,
 frontmatter `always: true`), injected verbatim into every system prompt — the single
 source the built-in `## Git workflow` pointer, the `architect.md` role and the `git`/
 `evolve` tool descriptions defer to.
@@ -787,7 +787,7 @@ the target resolver `resolve_target` + the conflict actions `continue`/`abort` +
 prompt text), the `evolve` tool
 (`status`/`prepare`/`create`/`list`/`diff`/`commit`/`review`/`overlaps`/`plan`/
 `rebase`/`continue`/`abort`/`merge`/`abandon`/`rollback`; `config/tools.yaml`
-`tools.evolve` row; the STRATEGY is the mandatory `evolve` skill under `skills/core/`,
+`tools.evolve` row; the STRATEGY is the mandatory `gitevolve` skill under `skills/core/`,
 injected in full), the `evo:`
 config block (worktrees root, branches, remote — a LISTED section: `registry`
 `DEFAULT_CONFIG` + `_merge_into`, or the block is silently dropped), the
