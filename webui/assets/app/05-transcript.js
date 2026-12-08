@@ -11,7 +11,7 @@
 import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _freeClose, _freeGroup, _freeN, _logAppend, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setFreeGroup, _setFreeN, _setNowLast} from './02-chat-todos.js';
 import { _stampWho, buildDotRail, scroll, who } from './03-pwa.js';
-import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnHeadEl, _turnT0, _turnTimer, ensureThink, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
+import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnHeadEl, _turnT0, _turnTimer, ensureThink, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
 import { toast } from './06-composer.js';
 import { _openAttachment, api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
@@ -574,10 +574,37 @@ function flushQueue(sid) {
   if (!q.length) return;
   const it = _qNorm(q.shift()); _qSave(s); renderQueue();
   if (it.raw) {
+    // 2026-12-08 (operator: *"if i send the queued message it doesn't disappear from
+    // the msg box!!!! error very severe"*): while the message WAITED, its text stayed
+    // in the box on purpose (a queued message must remain visible — 2555bbad), but
+    // `send()` only clears the box's VALUE and clears the DRAFT solely when
+    // `text === undefined` (08-slash-send.js:452) — which a flushed item never is. So
+    // the saved draft survived and put the text straight back: it looked unsent. The
+    // composer releases the message HERE, the moment it leaves the queue for the
+    // transcript. Only a box that still carries EXACTLY this text is emptied —
+    // anything typed since the enqueue belongs to the operator.
+    const inp = $("inp");
+    const _before = inp ? String(inp.value || "") : "";
+    const _mine = !!inp && !!_before.trim()
+      && _before.trim() === String(it.text || "").trim();
+    if (_mine) {
+      inp.value = "";
+      if (inp.style) inp.style.height = "";
+      try { refreshSendBtn(); } catch (e) {}
+      _draftClear(s);
+    }
     // JAG-431r4b: `send(it.raw, it.text)` keeps the visible bubble and the
     // model-facing payload separate; `it.atts` carries the queue's attachment
     // snapshot so a flushed item still shows 📎 chips/note.
-    send(it.raw, it.text, it.atts);
+    const p = send(it.raw, it.text, it.atts);
+    // A flush that FAILS must not eat the message: the item is back at the FRONT of
+    // the queue (its own place) and, when this box carried it, back in the box too.
+    if (p && typeof p.catch === "function") p.catch(err => {
+      const qq = _q(s); qq.unshift({ raw: it.raw, text: it.text, atts: it.atts });
+      _qSave(s); renderQueue();
+      if (_mine && inp) { inp.value = _before; _draftSaveSoon(s); }
+      console.debug("flushQueue: send failed, message restored: " + err);
+    });
   }
 }
 
