@@ -460,9 +460,11 @@ def worktrees_report(repo, target=None, alive_sids=None):
                 break
     # 2026-12-08 (operator: "perche dice che stai lavorando tu ma non sei in run?"):
     # `alive_sids` is the RUNTIME answer and is AUTHORITATIVE even when it is EMPTY —
-    # nobody working means nobody working. `saw_runtime` must be read BEFORE defaulting
-    # it, or the file-mtime fallback could never trigger (it always saw a set).
-    _saw_runtime = alive_sids is not None
+    # nobody working means nobody working. The flag starts TRUE: only a runtime read
+    # that actually FAILED turns it off (then the file mtime is the best answer). Reading
+    # it after the default, or leaving it False on a successful read, let the warm
+    # session file resurrect a liveness the runtime had just denied.
+    _saw_runtime = True
     if alive_sids is None:
         try:
             from longrun.core import events
@@ -544,9 +546,9 @@ def worktree_wip(repo, alive_sids=None):
     # The stable agent id comes from the ONE resolver `worktrees_report` also uses, so
     # the WIP badge and the agent tool can never disagree on WHO owns a tree.
     _sid2aid = _session_agent_ids()
-    # Same rule as `worktrees_report` (see `_alive_for`): `saw_runtime` is read BEFORE
-    # defaulting `alive_sids`, or the file-mtime fallback could never trigger.
-    _saw_runtime = alive_sids is not None
+    # Same rule as `worktrees_report` (see `_alive_for`): the flag starts TRUE and only
+    # a FAILED runtime read turns it off — a successful EMPTY answer is authoritative.
+    _saw_runtime = True
     if alive_sids is None:
         try:
             from longrun.core import events

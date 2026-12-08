@@ -129,6 +129,28 @@ check("C3 the harness OPENS a turn with the warning, deduped and reset",
       "_rgw.worktrees_report(_ctop)" in agent and '"wip-warning"' in agent
       and 'sess.pop("git_wip_seen", None)' in agent, "")
 
+# --- D. the LIVE path (alive_sids=None) must TRUST an EMPTY runtime, not a warm file --
+# Measured 2026-12-08: `_saw_runtime` was computed before defaulting and left False on a
+# SUCCESSFUL runtime read, so the panel (which passes None) fell back to the session-file
+# mtime and still read "A1 · architect · working" with nobody in a turn.
+_rgsrc = open(os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
+              encoding="utf-8").read()
+
+
+def _runtime_flags(fn_name, next_name):
+    seg = _rgsrc[_rgsrc.find("def " + fn_name):_rgsrc.find("def " + next_name)]
+    return seg
+
+
+_wrep = _runtime_flags("worktrees_report", "worktree_wip")
+_wwip = _runtime_flags("worktree_wip", "workchanges")
+for label, seg in (("worktrees_report", _wrep), ("worktree_wip", _wwip)):
+    t = seg.find("_saw_runtime = True")
+    n = seg.find("if alive_sids is None")
+    f = seg.find("_saw_runtime = False")
+    check("D1 %s: the runtime flag starts TRUE and only a FAILED read turns it off"
+          % label, t >= 0 and n > t and f > n, (t, n, f))
+
 ok = sum(RESULTS)
 print("\n%d/%d PASS" % (ok, len(RESULTS)))
 sys.exit(0 if ok == len(RESULTS) else 1)
