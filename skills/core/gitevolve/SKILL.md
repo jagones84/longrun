@@ -11,7 +11,7 @@ always: true
 
 ## Git workflow — one writer, audited merges
 
-- **ONE writer per checkout.** The shared checkout is READ-ONLY for agents: if the shared tree is DIRTY and not from you, another writer owns it — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. Worktree: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> $(git -C <main> rev-parse Experimental-Refactor)`.
+- **ONE writer per checkout.** The shared checkout is READ-ONLY for agents: if the shared tree is DIRTY and not from you, another writer owns it — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. Worktree: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> $(git -C <main> rev-parse Experimental-Refactor)`. **This is ENFORCED, not advised**: a PreToolUse hook (`scripts/hooks/guard_git.py`) BLOCKS (exit 2) any `git commit/add/reset/checkout/switch/clean/stash` on the shared checkout and any `push` to main/master — target a linked worktree (`git -C <worktree> …`) or use `evolve`.
 - **Integrate ONE branch at a time** with an AUDITED `merge --no-ff <branch>` from the main path (records when/from-where/by-which branch). Re-read `git -C <main> rev-parse --abbrev-ref HEAD` before merging (another writer may have moved the tree); after, HEAD = `origin/Experimental-Refactor`.
 - **REBASE is the EXCEPTION** (PRIVATE branch, clearly simpler): it hides the branch, so it MUST tag `merged/<name>` (`evolve{action:'rebase'}` does it; a manual `git rebase` must). Never rebase `Experimental-Refactor`/`master`.
 - **HARMONISE any conflict**: both intents + the common ancestor; no marker, no dropped side; prove with tests; escalate a contract/migration/permission change.
@@ -28,7 +28,7 @@ status → `create{name}` (worktree on `evo/<name>`; edit only inside) → test 
 ## Tool map
 
 - `evolve`: status · prepare (restore tag) · create · list · diff · commit · review · overlaps · plan · rebase (resolve:true leaves it OPEN; tags `merged/<name>`) · continue · abort · merge (audited `--no-ff`) · abandon · rollback · failure/ack-failure.
-- `git`: run (raw CLI) · status · log · diff · compare · branches · tags · worktrees · unmerged (added/missing) · notes · note_add · review · branch_create/delete/rename/switch · worktree_add/remove/prune/lock/unlock · tag_create/delete/push · fork · cherry_pick/revert/reset (writes ask approval).
+- `git`: run (raw CLI) · status · log · diff · compare · branches · tags · worktrees · unmerged (added/missing) · notes · note_add · salvage (recover a dead session's WIP: commit + note for review) · review · branch_create/delete/rename/switch · worktree_add/remove/prune/lock/unlock · tag_create/delete/push · fork · cherry_pick/revert/reset (writes ask approval).
 
 ## Who merges — VALUABLE · ALIGNED · NOT SUPERSEDED
 
@@ -36,7 +36,7 @@ You (or the Architect/lead as integrator of last resort) merge; the operator own
 
 ## Worktree state — ALIVE / STOPPED / DIRTY / DETACHED
 
-`git.worktrees` → owner, alive (in-flight turn or session file < 15 min; null = unknown), orphan (dead owner left work), dirty (count), ahead/behind, age. The owner comes from the OWNER REGISTRY (`data/worktree_owners.json`) and falls back to the PATH — ownership is read from DATA, not guessed from the folder name. alive:true = hands off. alive:false/orphan:true = read the diff, ADOPT only if complete (commit on its branch, integrate, prune, never `-D`), else escalate. alive:null = fix a COPY in your worktree. A branch ref is NOT the state — enumerate the WORKTREES. A merged branch with a DIRTY worktree is NOT dead: commit the new edits and merge the delta (`ahead:0` + dirty = work waiting to be committed). DETACHED = the commit is on no ref: tag/branch it (`evo/restore-*`) BEFORE removal (a tag saves commits, not uncommitted files).
+`git.worktrees` → owner, alive (in-flight turn or session file < 15 min; null = unknown), orphan (dead owner left work), dirty (count), ahead/behind, age. The owner comes from the OWNER REGISTRY (`data/worktree_owners.json`) and falls back to the PATH — ownership is read from DATA, not guessed from the folder name. alive:true = hands off. alive:false/orphan:true = ADOPT only if complete (read the diff first), else escalate with it — the WIP is RECOVERED first with `git.salvage {path}`, which COMMITS the uncommitted work on that tree's OWN branch with a recovery message and attaches a NOTE (`reason`: the owner did not commit and may have died before finishing) so a DIFFERENT agent REVIEWS that commit before merge (`include_untracked:false` stages only tracked edits; a clean tree is refused). The RETRIEVING agent writes the note, never the dead one; half-done → escalate with the diff. A repair that is COMPLETE and ALIGNED is integrated on its own branch (`git merge --no-ff`, never `-D`); never discard unread WIP. alive:null = fix a COPY in your worktree. A branch ref is NOT the state — enumerate the WORKTREES. A merged branch with a DIRTY worktree is NOT dead: commit the new edits and merge the delta (`ahead:0` + dirty = work waiting to be committed). DETACHED = the commit is on no ref: tag/branch it (`evo/restore-*`) BEFORE removal (a tag saves commits, not uncommitted files).
 
 ## UNMERGED = ancestry, not content
 
@@ -74,7 +74,7 @@ The generic rules above apply to ANY codebase; `self:true` adds: target = this h
 
 ## Housekeeping — the sweep (no worktree left behind)
 
-At the START and END of a task (`git.worktrees` + `git.unmerged`), act one tree at a time: alive→hands off; dirty+dead→diff: complete→commit+integrate+prune, half→escalate; clean+merged→`worktree remove` + `branch -d` (after `--is-ancestor`); locked→`worktree unlock` first; detached→tag the commit before removal; phantom (dir gone)→`worktree prune` (metadata only; if MOVED, `git.run → worktree repair`). `remove` refuses on edits/untracked/lock/submodule — a SIGNAL, never force; `--force` PERMANENTLY deletes uncommitted changes; NEVER `rm -rf` a worktree; removing a worktree never deletes its branch (`-d` separately).
+At the START and END of a task (`git.worktrees` + `git.unmerged`), act one tree at a time: alive→hands off; dirty+dead→`git.salvage` (commit + note) then another agent reviews, half→escalate; clean+merged→`worktree remove` + `branch -d` (after `--is-ancestor`); locked→`worktree unlock` first; detached→tag the commit before removal; phantom (dir gone)→`worktree prune` (metadata only; if MOVED, `git.run → worktree repair`). `remove` refuses on edits/untracked/lock/submodule — a SIGNAL, never force; `--force` PERMANENTLY deletes uncommitted changes; NEVER `rm -rf` a worktree; removing a worktree never deletes its branch (`-d` separately).
 
 ## Boundaries
 

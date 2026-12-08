@@ -32,6 +32,7 @@ Deterministic, offline: reads the source and calls the real functions. No model.
 Run: python3 tests/acceptance/30050f9555b8_harness_notice_kind.py
 """
 import os
+import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -53,16 +54,17 @@ def check(name, ok, detail=""):
 
 
 # ---- A: the two mid-turn notices stay exempt (the load-bearing pin) ---------
-# 2026-12-08: the trim notice moved into `_guard_window()` (autocompact-guard), so
-# its INDENTATION changed while its ARGUMENTS did not. Matching the literal with
-# its old leading spaces made this pin assert formatting instead of the contract
-# it exists for ("the notice is passed to _inject as an `observation`"). Compare on
-# whitespace-normalised source: the argument order is still pinned exactly.
-_FLAT = " ".join(SRC.split())
+# 2026-12-08: this pin used to spell the source with its INDENTATION baked in (24
+# spaces before "observation"). A merge de-indented the block to 20 spaces and the
+# pin went red while the behaviour was intact — an indentation pin protects nothing
+# and breaks on every reindent. It now matches the SEQUENCE (notice text + the tag
+# that follows it) against whitespace-normalised source, so it still binds THAT
+# notice to ITS tag (never a bare 'observation in SRC'), and the indentation is free.
+_SRC_NORM = re.sub(r"\s+", " ", SRC)
 check("A1 the mid-turn trim notice is an observation (the round needs it)",
-      'the persistent task list is unaffected." % _tr, "observation")' in _FLAT)
+      'the persistent task list is unaffected." % _tr, "observation")' in _SRC_NORM)
 check("A2 the compaction-overflow notice is an observation",
-      '"list is unaffected." % (_dropped, _keep), "observation")' in SRC)
+      '"list is unaffected." % (_dropped, _keep), "observation")' in _SRC_NORM)
 check("A3 no notice was re-tagged 'context-note' by the audit",
       '"context-note"' not in SRC, SRC.count('"context-note"'))
 

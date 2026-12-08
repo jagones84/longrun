@@ -1939,6 +1939,13 @@ function _gitUpdateGraphBody() {
     }
   }
   body.innerHTML = _gitGraphBody(graphGroups, multi);
+  // 2026-12-08 (operator: "load more doesnt work"): the in-place paint replaces the
+  // graph's nodes, so EVERY handler `_gitWire` attached to the old nodes died — the
+  // "load 40 more commits" button (and commit rows, WIP cards, tag buttons) went dead
+  // after the first 30-second tick that changed the data. Re-wire the SAME pair
+  // `_gitRender` uses; the tip state and the scroll anchor below stay untouched.
+  _gitWire(p);
+  _gitWireReview(p);
   if (anchorSha && scrollHost) {
     const next = body.querySelector('.gitgrow[data-sha="' + anchorSha + '"]');
     if (next) scrollHost.scrollTop += next.getBoundingClientRect().top - anchorTop;
@@ -1960,7 +1967,14 @@ async function gitLoadMore(repo) {
     const d = await api("GET", "/api/git/log?" + _gitQFor(_gitSession(), g.path)
       + "&limit=" + _GIT_PAGE + "&skip=" + drawn);
     const page = ((d || {}).commits) || [];
-    g.log.commits = (g.log.commits || []).concat(page);
+    // 2026-12-08 (operator: "load more doesnt work"): HEAD advances between pages, so
+    // `skip=drawn` can land INSIDE commits already on screen — a plain concat repeated
+    // rows and silently dropped others. Dedupe by sha keeps the drawn ones and appends
+    // only what is genuinely new, so the pages tile exactly (the server's `more` is
+    // still the only signal for the next page).
+    const seen = new Set((g.log.commits || []).map(c => c && c.sha));
+    const fresh = page.filter(c => c && c.sha && !seen.has(c.sha));
+    g.log.commits = (g.log.commits || []).concat(fresh);
     g.log.more = !!(d && d.more);
     if (!GIT_STATE.bySha) GIT_STATE.bySha = {};
     page.forEach(c => { if (c && c.sha) GIT_STATE.bySha[c.sha] = c; });
@@ -3099,9 +3113,15 @@ function _gitGraphWcRow(wc, tip, width) {
   let who = "";
   if (wc.owner === "session" && wc.session) {
     const st = wc.alive === true ? "working" : (wc.alive === false ? "idle" : "unknown");
-    who = '<span class="gitwc-owner" title="' + _attr("owner: session " + wc.session + " (" + st + ")") + '">'
+    // 2026-12-08 (operator: the WIP cards named only the SESSION id, never the agent's
+    // stable `A<n>`): the server resolves session -> agent id from the registry
+    // (`agent_id` on every `worktree_wip` row), so the badge names WHO the operator
+    // knows first, the session id after; the tooltip keeps the full session id.
+    const aid = String(wc.agent_id || "");
+    const whoTxt = (aid ? aid + " · " : "") + String(wc.session).slice(0, 8) + " · " + st;
+    who = '<span class="gitwc-owner" title="' + _attr("owner: " + (aid ? aid + " (" + st + ")" : "session " + wc.session + " (" + st + ")")) + '">'
       + '<span class="gitwc-dot' + (wc.alive === true ? " live" : "") + '" aria-hidden="true"></span>'
-      + esc(String(wc.session).slice(0, 8)) + " · " + st + "</span>";
+      + esc(whoTxt) + "</span>";
   } else if (wc.owner === "agent") {
     who = '<span class="gitwc-owner" title="a linked agent worktree (no session in the owner registry)">agent</span>';
   } else if (wc.main) {

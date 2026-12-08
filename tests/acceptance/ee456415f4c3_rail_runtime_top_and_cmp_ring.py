@@ -84,7 +84,10 @@ check("B3 three colour bands: green / amber / red",
       ".cmp-ctx.lvl-ok .mfill { stroke: var(--ok); }" in UI
       and ".cmp-ctx.lvl-warn .mfill { stroke: var(--warn); }" in UI
       and ".cmp-ctx.lvl-hot .mfill { stroke: var(--err); }" in UI
-      and 'p >= 70 ? "lvl-hot" : (p >= 50 ? "lvl-warn" : "lvl-ok")' in UI)
+      # 2026-12-08: the thresholds moved into ONE `_ctxLvl`, shared with the rail ring, so
+      # the two rings of one chat cannot sit in different bands. Same 50/70 bands.
+      and 'pct >= 70 ? "hot" : (pct >= 50 ? "warn" : "ok")' in UI
+      and 'const lvl = "lvl-" + _ctxLvl(p);' in UI)
 check("B4 it reads the SAME number as the rail meter (no second source)",
       # M3 turned the cross-module writers into setters: the painter is fed
       # `_ctxPct` (the rail's number) and cleared with null; there is no second

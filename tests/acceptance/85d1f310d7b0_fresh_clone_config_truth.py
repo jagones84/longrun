@@ -23,6 +23,7 @@ Deterministic: isolated dirs, a DEAD router port, no model, no network.
 Run: python3 tests/acceptance/85d1f310d7b0_fresh_clone_config_truth.py
 """
 import os
+import re
 import sys
 import tempfile
 
@@ -95,12 +96,24 @@ check("B4 a chat_model row names provider + ref + availability",
 # `tests/acceptance/*.py` MINUS the explicit non-test modules (`NON_TESTS` in
 # `tests/battery.sh`: a shared fixture, a conftest) — the SAME rule the battery
 # enumerates with. Counting `v*.py` alone silently dropped every hashed test.
-# The SAME exclusion list the battery enumerates with (`NON_TESTS` in
-# `tests/battery.sh`). `_prompt_source` is the shared prose reader added by the
-# prompt split, a fixture and not a test: leaving it out of this set made the pin
-# count one file MORE than the battery runs and demand a badge the battery never
-# produces.
-_NON_TESTS = {"perf_multiagent_fixture", "conftest", "_prompt_source"}
+#
+# 2026-12-08 HARMONISED: two intents, both kept. (a) A second copy of the exclusion
+# list IS the defect: `NON_TESTS`/`SLOW_TESTS` are READ from `tests/battery.sh`, the ONE
+# place they live, so adding a fixture means editing the battery once. (b) The count
+# must come from the REPOSITORY, not the disk: `os.listdir` let an UNTRACKED scratch
+# file in `tests/acceptance/` inflate the expected number and turn this pin red for
+# every agent while the shipped suite was unchanged. So: tracked files, battery's lists.
+_SH = open(os.path.join(REPO, "tests", "battery.sh"), encoding="utf-8").read()
+
+
+def _sh_list(var):
+    """The names in a `VAR="a b c"` assignment in tests/battery.sh."""
+    m = re.search(r'^%s="([^"]*)"' % var, _SH, re.MULTILINE)
+    return set(m.group(1).split()) if m else set()
+
+
+_NON_TESTS = _sh_list("NON_TESTS")
+_SLOW_TESTS = _sh_list("SLOW_TESTS")
 
 
 def _git_ls_tests():
@@ -109,12 +122,11 @@ def _git_ls_tests():
     out = subprocess.run(["git", "-C", REPO, "ls-files", "tests/acceptance"],
                          capture_output=True, text=True)
     return [p for p in (out.stdout or "").split() if p.endswith(".py")]
-# 2026-12-08: the count came from `os.listdir`, so an UNTRACKED scratch file sitting in
-# tests/acceptance (106a5842fc5f_help.py on a dev checkout) inflated the expected number
-# and turned this pin red for every agent while the shipped suite was unchanged. The
-# badge promises what the REPOSITORY carries, so the count comes from `git ls-files`.
+
+
 _n = len([p for p in _git_ls_tests()
-          if p.endswith(".py") and p.split("/")[-1][:-3] not in _NON_TESTS])
+          if p.split("/")[-1][:-3] not in _NON_TESTS
+          and p.split("/")[-1][:-3] not in _SLOW_TESTS])
 _readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
 _badge = "battery-%d%%2F%d%%20tests" % (_n, _n)
 check("C1 the README badge carries the REAL test count (%d)" % _n,

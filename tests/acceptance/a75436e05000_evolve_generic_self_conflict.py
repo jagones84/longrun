@@ -138,6 +138,13 @@ try:
     with open(os.path.join(repo, "f.txt"), "w") as f:
         f.write("mainline side\n")
     _git(repo, "commit", "-aqm", "mainline edit")
+    # Operator 2026-12-08: a `merge` conflict must send the agent to the DEFAULT remedy —
+    # merge the target INTO the branch — with REBASE as the EXCEPTION, never "rebase first".
+    mc = ev.merge("cf", self_flag=False, repo=repo)
+    _h = mc.get("hint") or ""
+    check("D0 a merge conflict hint sends you to MERGE the target in (rebase is the exception)",
+          mc.get("ok") is False and "MERGING the target INTO it" in _h
+          and "REBASE is the EXCEPTION" in _h, mc.get("error") or _h)
     rb = ev.rebase("cf", resolve=True, self_flag=False, repo=repo)
     check("D1 rebase{resolve:true} leaves the conflict OPEN and names the file",
           rb.get("ok") is False and rb.get("pending") is True

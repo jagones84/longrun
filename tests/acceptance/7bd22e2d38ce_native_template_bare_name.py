@@ -113,8 +113,16 @@ check("C2 a built-in name is known, a made-up one is not",
       and not A._known_tool_name("nonsense.word"))
 src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
 fn = src[src.find("def _known_tool_name"):src.find("def _argkv_action")]
-check("C3 the name check reads the static schema table (no MCP spawn in the parse path)",
-      "_reg.TOOL_SCHEMAS" in fn and "_reg.tool_spec" not in fn, fn[:200])
+# 2026-12-08 (A78): C3 used to pin the IMPLEMENTATION TEXT (`_reg.TOOL_SCHEMAS` in
+# fn). The invariant it exists for is the COST, not the literal: a name check on the
+# parse path must not build the MCP catalogue and spawn servers. Reading
+# `TOOL_SCHEMAS` alone satisfied the text while breaking the invariant it stands for
+# (it rejected 26 promoted tools the registry executes, `grep.search` among them), so
+# the check now pins the CONTRACT `registry.resolved_schema(..., external=False)` —
+# the one chain that knows promoted/Matrix tools and still cannot touch MCP.
+check("C3 the name check resolves in-process only (no MCP spawn in the parse path)",
+      "resolved_schema" in fn and "external=False" in fn
+      and "_reg.tool_spec" not in fn and "_external_tools" not in fn, fn[:200])
 
 print("\n---\nv1137: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
