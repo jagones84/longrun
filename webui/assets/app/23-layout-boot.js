@@ -1381,13 +1381,22 @@ function bindSessionFilter() {
 document.addEventListener("DOMContentLoaded", bindSessionFilter);
 
 function _refreshPageData({ history = true, draft = false } = {}) {
-  loadSessions(); loadPlan(); loadGraph(); loadStatus(); loadModels(); loadApprovals();
-  loadImprovement(); loadCtx(); loadRole();
+  // Chat-critical first: the rail, transcript, meter, live feed and the composer's slash
+  // cache load before the side panels — the boot fan-out used to race the first paint the
+  // same way a session switch did (measured 2026-12-08). Every loader below still runs, one
+  // idle tick later, so nothing is dropped; only the order changes.
+  loadSessions(); loadCtx(); loadSkills();
   if (history) loadHistory();
-  connectFeed(); loadSkills(); loadCompactionRef(); loadCosts(); loadRules(); cbStatus();
-  loadIndexCfg(); loadDiagnostics(); _syncAttachmentBusyUI(); refreshSendBtn();
+  connectFeed();
+  _syncAttachmentBusyUI(); refreshSendBtn();
   if (draft) _draftRestore(sessionId);
-  loadSlashCatalog(); loadDocBar();
+  const _panels = () => {
+    loadPlan(); loadGraph(); loadStatus(); loadModels(); loadApprovals();
+    loadImprovement(); loadRole(); loadCompactionRef(); loadCosts();
+    loadRules(); cbStatus(); loadIndexCfg(); loadDiagnostics(); loadSlashCatalog(); loadDocBar();
+  };
+  if (window.requestIdleCallback) requestIdleCallback(_panels, { timeout: 300 });
+  else setTimeout(_panels, 0);
 }
 
 document.addEventListener("DOMContentLoaded", () => { ensureToken().then(() => {
