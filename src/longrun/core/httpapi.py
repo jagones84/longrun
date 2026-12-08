@@ -4853,6 +4853,17 @@ def main():
         _autoidx.start_for_sessions()
     except Exception:  # noqa: BLE001 — indexing is best-effort
         pass
+    try:
+        # 2026-12-08 (boot-failure repair): the memory vector index used to be built at
+        # IMPORT time (`memory.init()` at the end of the module), i.e. before the port
+        # was even bound: a boot paid 12.9 s of sentence-transformers weight loading and
+        # `GET /` answered at ~14 s, past the watchdog's 15 s grace — a HEALTHY commit
+        # was rolled back. It is now warmed here, AFTER the port is serving, in a
+        # daemon thread; nothing on the boot path waits for it.
+        from longrun.memory import memory as _memory_warm
+        _memory_warm.warm_async()
+    except Exception:  # noqa: BLE001 — a warm-up must never stop the boot
+        pass
     print("Longrun v%s on http://%s:%d  (router: %s)" % (
         VERSION, args.host, args.port, ROUTER_BASE), flush=True)
     if args.host == "0.0.0.0":
