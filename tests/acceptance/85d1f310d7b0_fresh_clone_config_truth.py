@@ -101,8 +101,20 @@ check("B4 a chat_model row names provider + ref + availability",
 # count one file MORE than the battery runs and demand a badge the battery never
 # produces.
 _NON_TESTS = {"perf_multiagent_fixture", "conftest", "_prompt_source"}
-_n = len([f for f in os.listdir(os.path.join(REPO, "tests", "acceptance"))
-          if f.endswith(".py") and f[:-3] not in _NON_TESTS])
+
+
+def _git_ls_tests():
+    """Every TRACKED `tests/acceptance/*.py` path — the suite the repository ships."""
+    import subprocess
+    out = subprocess.run(["git", "-C", REPO, "ls-files", "tests/acceptance"],
+                         capture_output=True, text=True)
+    return [p for p in (out.stdout or "").split() if p.endswith(".py")]
+# 2026-12-08: the count came from `os.listdir`, so an UNTRACKED scratch file sitting in
+# tests/acceptance (106a5842fc5f_help.py on a dev checkout) inflated the expected number
+# and turned this pin red for every agent while the shipped suite was unchanged. The
+# badge promises what the REPOSITORY carries, so the count comes from `git ls-files`.
+_n = len([p for p in _git_ls_tests()
+          if p.endswith(".py") and p.split("/")[-1][:-3] not in _NON_TESTS])
 _readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
 _badge = "battery-%d%%2F%d%%20tests" % (_n, _n)
 check("C1 the README badge carries the REAL test count (%d)" % _n,
