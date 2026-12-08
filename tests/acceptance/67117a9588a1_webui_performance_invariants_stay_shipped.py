@@ -89,6 +89,15 @@ check("B15 the switch's panel fill waits for the transcript and runs in two wave
       and "_loadSessionPanels(s.id);" in SPA
       and "_sessPanelsT2 = setTimeout(" in SPA
       and "loadSessions(); loadHistory(); loadCtx();" not in SPA)
+# 2026-12-08 (measured): loadHistory awaited history -> graph -> thread-titles ONE AFTER
+# ANOTHER (~40 + 43 + threads ms each). They are independent, so the switch now STARTS all
+# three together and awaits them in consumption order; re-serialising costs ~80 ms a switch.
+check("B16 the switch's independent fetches start together (history/graph/titles)",
+      'const _pHist = api("GET", "/api/history?session="' in SPA
+      and 'const _pGraph = api("GET", "/api/sessions/" + encodeURIComponent(_historySid) + "/graph")' in SPA
+      and 'const _pTitles = loadThreadTitles(_historySid);' in SPA
+      and 'const s = await _pHist;' in SPA
+      and 'const s = await api("GET", "/api/history?session="' not in SPA)
 
 print("\n---")
 print("67117a9588a1: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))

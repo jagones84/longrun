@@ -400,7 +400,14 @@ async function loadHistory() {
   // the clear now runs in `_paintHistoryStart()` right before the first paint.
   _setHistoryReplaySession(_historySid);
   _setStick(false);  // replay silently; jump once after rebuilding instead of scrolling per item
-  const s = await api("GET", "/api/history?session=" + encodeURIComponent(_historySid));
+  // 2026-12-08: the switch's three fetches are INDEPENDENT (history, graph, free-group
+  // titles) and used to run one after another (~40 + 43 + threads ms). Start them
+  // together and await in the order the code consumes them — the side-effect order below
+  // is unchanged, and every one is generation-guarded by _stale() as before.
+  const _pHist = api("GET", "/api/history?session=" + encodeURIComponent(_historySid));
+  const _pGraph = api("GET", "/api/sessions/" + encodeURIComponent(_historySid) + "/graph").catch(() => null);
+  const _pTitles = loadThreadTitles(_historySid);
+  const s = await _pHist;
   if (_stale()) return;
   if (s && s.error) {
     // JAG-189: the active session no longer exists (deleted elsewhere): drop it
@@ -418,13 +425,13 @@ async function loadHistory() {
   // the item is nested inside it, so a reload looks like the live turn and
   // nothing written in chat can ever be lost.
   let g = null;
-  try { g = await api("GET", "/api/sessions/" + encodeURIComponent(_historySid) + "/graph"); } catch (e) { g = null; }
+  try { g = await _pGraph; } catch (e) { g = null; }
   if (_stale()) return;
   const nodes = (g && g.nodes) || [];
   if (nodes.length) setGraph(g);
   // JAG-431j: load the free-group titles BEFORE the rebuild so each Free.N group is
   // labelled correctly as it is created.
-  await loadThreadTitles(_historySid);
+  await _pTitles;
   if (_stale()) return;
   // JAG-194: include every plan's nodes in byId so the transcript still resolves
   // cards that referenced an older plan's ids; the ACTIVE node is current-plan only.
