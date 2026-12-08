@@ -789,6 +789,7 @@ are aliases of the same verbs.
 | GET | `/api/voice/status` | `voice status` |
 | GET | `/api/tools` | `tools ls` |
 | GET | `/api/tools/running` | `tools running` |
+| GET | `/api/chat/live` | `worktrees` (liveness), `watch` — the server's answer to "is a turn in flight" |
 | GET | `/api/hooks` | `hooks` |
 | GET | `/api/sandbox` | `sandbox` |
 | GET | `/api/approvals` | `approvals ls` |
