@@ -359,11 +359,35 @@ async function micToggle() {
   const mic = $("micBtn");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!window.isSecureContext) {
-    // JAG-417: one click = voice. Probe the TLS port the server already serves;
-    // navigate only when the certificate is trusted HERE, so a fresh browser can
-    // never be parked on a certificate interstitial ("the page is blocked").
-    if (await voiceHttpsReachable()) { location.assign(voiceSecureUrl("voice=1")); return; }
-    voiceHelp("Voice input is blocked on an insecure origin.");
+    /* 2026-12-09 (operator: "il microfono non funziona, ne inglese ne italiano").
+       MEASURED in a real browser (chrome-devtools MCP): on `http://192.168.1.37:8790`
+       the page reports isSecureContext=false and `navigator.mediaDevices` is
+       UNDEFINED, while the SAME page on `https://192.168.1.37:8791` reports
+       isSecureContext=true with getUserMedia present and the mic really starts.
+       The old branch gated the navigation behind `voiceHttpsReachable()`, a no-cors
+       fetch to the TLS port: it REJECTS on an untrusted handshake — which is exactly
+       the state of the self-signed certificate BEFORE the operator has accepted it
+       once. So the probe was false, the navigation never happened, and the click
+       ended in a wall of prose. Console on that click: net::ERR_CERT_AUTHORITY_INVALID.
+       A self-signed certificate is accepted by a TOP-LEVEL NAVIGATION (the browser
+       shows its interstitial and the operator clicks through once); a background
+       fetch can never accept it. So the navigation IS the acceptance step and must
+       happen even when the probe fails. `voiceSecureUrl` carries the token and the
+       session, so auth survives the origin change.
+       The loop guard: if we already sent this tab to the secure origin and came back
+       still insecure (the operator dismissed the interstitial), do NOT navigate again
+       — explain instead, so the mic click can never bounce forever. */
+    const _target = voiceSecureUrl("voice=1");
+    let _tried = false;
+    try { _tried = sessionStorage.getItem("lr.voiceNav") === _target; } catch (e) {}
+    if (_target && !_tried) {
+      try { sessionStorage.setItem("lr.voiceNav", _target); } catch (e) {}
+      location.assign(_target);
+      return;
+    }
+    voiceHelp(_tried
+      ? "The secure version did not open — accept the certificate warning to use the mic."
+      : "Voice input is blocked on an insecure origin.");
     return;
   }
   if (!SR) {
