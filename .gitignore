@@ -202,6 +202,13 @@ docs/diagrams/*
 # only git stops seeing them.
 .longrun/
 
+# VSCode-open reading benches (see third-parties/README.md): full clones live
+# here, are never committed, and stay out of every worktree status.
+third-parties/vscode/
+third-parties/vscodium/
+third-parties/openvscode-server/
+third-parties/positron/
+
 # OS / editor cruft (never share a machine's local state).
 .DS_Store
 Thumbs.db
