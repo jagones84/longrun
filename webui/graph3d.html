@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- graph3d.html — the standalone 3D codebase map deck.
+
+     Same pattern as orbit.html / console.html: a self-contained page the server
+     serves at its own route, so the map can be opened in its OWN TAB (the
+     operator's second entry point) without loading the whole SPA. It loads the
+     panel module directly — that module imports nothing, so this page needs no
+     module graph and no build step.
+
+     The token comes from the same place every surface reads it: localStorage
+     "sf_token", or ?token= on the first visit (which the module then persists). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Longrun · 3D codebase map</title>
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+  html, body { height: 100%; margin: 0; background: var(--bg, #0d1117); color: var(--fg, #e2e9f4); }
+  #deck { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<div id="deck"></div>
+<script type="module">
+import { graph3dMount } from "/assets/app/24-graph3d.js";
+graph3dMount(document.getElementById("deck"), {});
+</script>
+</body>
+</html>

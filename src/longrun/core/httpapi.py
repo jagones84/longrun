@@ -3174,6 +3174,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_asset(path[len("/assets/"):])
         if orbit_page(self, path):   # JAG-285: optional beta shell (public)
             return
+        if path in ("/graph3d", "/graph3d.html"):
+            # 2026-12-10: the 3D codebase map's own deck page — the SAME pattern as
+            # /console and /orbit: a self-contained shell served at its own route so
+            # the map can open in its OWN TAB without loading the whole SPA. The page
+            # holds no secrets; the data it fetches underneath stays auth-gated.
+            try:
+                with open(os.path.join(WEBUI_DIR, "graph3d.html"), "r", encoding="utf-8") as f:
+                    return self._send(200, f.read(), ctype="text/html; charset=utf-8")
+            except FileNotFoundError:
+                return self._send(404, {"error": "graph3d deck missing"})
         if path in ("/console", "/console.html", "/deck"):
             # JAG-209: the Command Deck SHELL is public (it holds no secrets); the
             # data it fetches underneath stays auth-gated. This avoids putting the
