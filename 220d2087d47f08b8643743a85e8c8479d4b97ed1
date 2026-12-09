@@ -1,0 +1,1 @@
+fix/retry-firstline (220d2087): opener names WHO (unknown tool X / harness-needs-payload / bare-args); strip covers double-underscore remainder (the ACTUAL emission default.git__worktrees). Transcript audit proved adjacency (msgs 29-35) — scannability was the defect. Pin 18/18; battery 52/53, only red pre-existing webui 0c32eebf40df. Restarted, / = 200.
