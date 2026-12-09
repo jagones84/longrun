@@ -1300,6 +1300,17 @@ async function loadHarnessCycle() {
   const isolation = d.isolation || {};
   const ready = d.enabled && isolation.available === true;
   st.textContent = ready ? "· ready" : "· unavailable";
+  // 2026-12-10: the session box and `dry run` only produce a record and an (empty)
+  // library read while the production probe cannot start, so they are disabled
+  // instead of inviting a click that cannot mean anything. The state line explains.
+  const ctlIn = $("hcSession"), ctlDry = $("hcDryRun"), why = $("hcWhy");
+  if (ctlIn) ctlIn.hidden = !ready;
+  if (ctlDry) ctlDry.hidden = !ready;
+  if (why) {
+    why.textContent = ready ? "" :
+      "session + dry run are disabled until the production probe is ready: a dry run " +
+      "only records the session and reads the library (nothing here is adopted).";
+  }
   const sum = $("hcSummary");
   const cfg = d.config || {};
   // A value the backend did not send is never rendered as "undefined".
@@ -1439,6 +1450,75 @@ async function draftAct(path, action, slot) {
         ? "approval raised · decide it in Inspector ▸ Approvals"
         : ("refused · " + String(res.error || (j && j.reason) || st || "").slice(0, 110)));
   }
+}
+/* 2026-12-10: the repair lane had NO operator action. The register is read-only,
+   and only an explicit tool call drafts a repair or records the commit that closed
+   one, so the panel showed 41 drafts with 0 ever resolved and no way to move any.
+   Both buttons are the agent's own tool calls (one implementation, never a copy). */
+async function draftRepairsNow() {
+  const msg = $("impRepairMsg");
+  if (msg) msg.textContent = "drafting…";
+  let j = null;
+  try {
+    j = await api("POST", "/api/tools/call", {tool: "improve", run_id: "ui-repairs",
+      args: {action: "repairs", limit: 8, min_severity: "warning"}});
+  } catch (e) { if (msg) msg.textContent = "error: " + e; return; }
+  const r = (j && j.result) || {};
+  const st = String((j && j.status) || "");
+  if (msg) {
+    if (!r.ok) {
+      msg.textContent = "refused · " + String(r.error || (j && j.reason) || st || "no answer").slice(0, 120);
+    } else {
+      const w = (r.written || []).length, rf = (r.refreshed || []).length;
+      msg.textContent = (w || rf)
+        ? ("drafted " + w + " · refreshed " + rf + " · " + (r.severity || "warning") + " floor")
+        : ((r.skipped || []).length
+          ? ("no new draft — " + r.skipped.length + " issue(s) already have one")
+          : ("no issue at or above " + (r.severity || "warning")));
+    }
+  }
+  if (r.ok) setTimeout(loadImprovement, 400);
+}
+async function repairMarkFixed(issue, slot) {
+  const raw = await uiAsk({
+    title: "mark " + issue + " fixed",
+    hint: "The commit that applied the fix. Add the moment after it when it is not now — "
+      + "the draft's class is counted only in sessions written AFTER that moment.\n"
+      + "e.g.  abc1234  or  abc1234 2026-12-09 18:00",
+    placeholder: "commit sha [ISO date/time]",
+  });
+  if (!raw) return;
+  const m = String(raw).trim().match(/^(\S+)(?:\s+(.+))?$/);
+  if (!m) return;
+  if (slot) slot.textContent = "recording…";
+  let j = null;
+  try {
+    j = await api("POST", "/api/tools/call", {tool: "improve", run_id: "ui-repair-fixed",
+      args: {action: "repair-fixed", issue: issue, commit: m[1], when: m[2] || ""}});
+  } catch (e) { if (slot) slot.textContent = "error: " + e; return; }
+  const r = (j && j.result) || {};
+  if (slot) {
+    slot.textContent = r.ok
+      ? String(r.stdout || ("recorded at " + String((r.fix || {}).commit || ""))).slice(0, 180)
+      : ("refused · " + String(r.error || (j && j.reason) || (j && j.status) || "").slice(0, 120));
+  }
+  if (r.ok) setTimeout(loadImprovement, 500);
+}
+async function discardDraft(path, name, slot) {
+  if (!await confirmDelete("discard the draft " + (name || "") +
+      "? It is moved to proposals/_discarded and kept, never deleted.")) return;
+  if (slot) slot.textContent = "discarding…";
+  let j = null;
+  try {
+    j = await api("POST", "/api/tools/call", {tool: "improve", run_id: "ui-discard",
+      args: {action: "discard", path: path}});
+  } catch (e) { if (slot) slot.textContent = "error: " + e; return; }
+  const r = (j && j.result) || {};
+  if (slot) {
+    slot.textContent = r.ok ? ("discarded · moved out of the store")
+      : ("refused · " + String(r.error || (j && j.reason) || (j && j.status) || "").slice(0, 120));
+  }
+  if (r.ok) setTimeout(loadImprovement, 400);
 }
 async function loadImprovement() {
   const props = $("impProps"), ledgerBox = $("impLedger"), mem = $("impMemory"), recs = $("impRecords");
@@ -1685,6 +1765,14 @@ async function loadImprovement() {
         if (!x.matrix_tool && !notCap) {
           acts.appendChild(mk("forge", "forge", "turn this sequence into a tested Matrix tool (approval-gated)"));
         }
+        // 2026-12-10: the only way OUT. It MOVES the draft (never deletes it), so
+        // the store stops counting material nobody asked for.
+        const db = document.createElement("button");
+        db.className = "ghost"; db.textContent = "discard";
+        db.title = "move this draft out of the store (kept under proposals/_discarded — never deleted)";
+        db.onclick = (e) => { e.preventDefault(); e.stopPropagation();
+                              discardDraft(x.path, x.name, slot); };
+        acts.appendChild(db);
         acts.appendChild(slot);
         row.appendChild(acts);
         box.appendChild(row);
@@ -1785,6 +1873,20 @@ async function loadImprovement() {
           "</span> <b>" + esc(s.issue || "") + '</b> <span class="remaining">' +
           esc(String(s.tool || "?")) + " · " + esc(String(s.family || "?")) + " · " +
           esc(ev) + fix + "</span>";
+        // 2026-12-10: closing the loop used to have no operator door. Only an
+        // UNFIXED draft can be closed; a fixed one already carries its commit.
+        if (st === "proposed" && s.issue) {
+          const acts = document.createElement("div");
+          acts.className = "u-df u-g6 u-aic u-mt6";
+          const slot = document.createElement("span"); slot.className = "remaining";
+          const b = document.createElement("button");
+          b.className = "ghost"; b.textContent = "mark fixed";
+          b.title = "record the commit that applied this repair (real improve.repair-fixed call)";
+          b.onclick = (e) => { e.preventDefault(); e.stopPropagation();
+                               repairMarkFixed(s.issue, slot); };
+          acts.appendChild(b); acts.appendChild(slot);
+          row.appendChild(acts);
+        }
         box.appendChild(row);
       });
       det.appendChild(box); repBox.appendChild(det);
@@ -1933,4 +2035,4 @@ function _setSessList(v) { _sessList = v; return v; }
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { approvalsClear, copyDiagnostics, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });
+Object.assign(window, { approvalsClear, copyDiagnostics, draftRepairsNow, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });

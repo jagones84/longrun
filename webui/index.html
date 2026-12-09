@@ -934,8 +934,9 @@
           <div class="u-df u-g6 u-aic u-mt8 u-fww">
             <input aria-label="session id to learn from" id="hcSession" class="inp u-f1 u-p610 u-fs12" placeholder="session id to learn from…">
             <button class="ghost" data-call="loadHarnessCycle" title="reload the cycle state (real backend)">↻ refresh</button>
-            <button class="ghost" data-call="runHarnessDryRun" title="record + library hits only: no model, no probe">dry run</button>
+            <button class="ghost" id="hcDryRun" data-call="runHarnessDryRun" title="record + library hits only: no model, no probe">dry run</button>
           </div>
+          <div class="remaining u-mt6" id="hcWhy"></div>
           <div class="remaining u-mt6" id="hcLast"></div>
         </details>
         <details class="card" id="impHowBox">
@@ -969,7 +970,8 @@
         <details class="card" id="impDraftsBox">
           <summary class="set-t u-ptr" title="Machine-mined tool sequences. A draft is MATERIAL: it becomes a proposal only when someone states what it accomplishes, then verify -> promote installs it under skills/created.">Skill drafts <span id="impDraftCount" class="remaining"></span></summary>
           <div class="remaining u-mt6">Mined from repeated tool sequences. A draft is not a proposal and not an installed skill —
-            say what it accomplishes, verify it in the sandbox, then promote it. <b>Nothing here is installed.</b></div>
+            say what it accomplishes, verify it in the sandbox, then promote it. <b>Nothing here is installed.</b>
+            A draft nobody wants can be discarded: it is moved to <code>proposals/_discarded/</code>, never deleted.</div>
           <div id="impDrafts" class="u-mt6"></div>
         </details>
         <!-- Round 42: the register the AGENT reads, on the operator's surface:
@@ -989,10 +991,16 @@
              unobserved. Material only: the panel applies nothing. -->
         <details class="card" id="impRepairsBox">
           <summary class="set-t u-ptr" title="One draft per measured failure issue, with the commit that answered it and the number of sessions and run records written after it.">Failure repairs <span id="impRepairCount" class="remaining"></span></summary>
-          <div class="remaining u-mt6">The register drafts an issue at or above warning, with its remedy and the check that proves it.
+          <div class="remaining u-mt6">Drafting is an explicit step: the button below calls the same
+            <code>improve.repairs</code> tool the agent uses (drafts only, nothing runs). A draft carries its remedy and
+            the check that proves it; <b>mark fixed</b> records the commit that answered it.
             <b>resolved</b> = none of its class in the sessions and run records after the fix; <b>still open</b> = N in M;
             <b>unobserved</b> = no session or run after the fix, so nothing is claimed; <b>stale</b> = the register no
             longer produces this id, kept as a record and not counted as open. Nothing here is applied by the panel.</div>
+          <div class="u-df u-g6 u-aic u-mt8 u-fww">
+            <button class="ghost" data-call="draftRepairsNow" title="turn the failure register into repair drafts (real improve.repairs tool call; drafts only)">draft repairs from the register</button>
+            <span class="remaining" id="impRepairMsg" role="status" aria-live="polite"></span>
+          </div>
           <div id="impRepairs" class="u-mt6"></div>
         </details>
         <!-- EV-20: a forged Matrix tool that was never used after it landed is

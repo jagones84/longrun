@@ -3472,13 +3472,14 @@ def _improve(args, run_id=None):
       - evolve           -> stage 2: draft -> synth -> verify in sandbox ->
                             archive (only if green, write-gate);
       - verify           -> run the check of a proposal (`path`);
-      - promote          -> archive a verified proposal (`path`).
+      - promote          -> archive a verified proposal (`path`);
+      - discard          -> move ONE draft out of the store (`path`).
     """
     from longrun.util import improve
     args = args or {}
     scope = str(args.get("scope", "")).strip()
     action = str(args.get("action", "propose") or "propose").strip()
-    if action in ("mine", "evolve", "verify", "promote", "forge", "abstract"):
+    if action in ("mine", "evolve", "verify", "promote", "forge", "abstract", "discard"):
         scope = "mine"
     content = str(args.get("content", "")).strip()
     # Round 14: is the improvement LEDGER itself intact? The chain proves the rows
@@ -3735,6 +3736,18 @@ def _improve(args, run_id=None):
             res = skills_miner.promote(path, supersede=bool(args.get("supersede")))
             if res.get("ok"):
                 _pub("improve.archived", name=res.get("name"), rel=res.get("rel"))
+            return res
+        if action == "discard":
+            # 2026-12-10: the store grew without a way OUT (192 drafts, 2 archived
+            # skills). A discard MOVES the folder under `<proposals>/_discarded`,
+            # so `list_drafts` stops counting it and nothing is deleted.
+            if not path:
+                return {"ok": False, "error": "path required for action=discard"}
+            if not _inside_proposals(path):
+                return {"ok": False,
+                        "error": "discard path must be under %s" % proposals_root}
+            res = improve.discard_draft(path)
+            _pub("improve.discard", name=res.get("name") or "", ok=bool(res.get("ok")))
             return res
         if action == "forge":
             # EV-11: the mining lane's executive arm — a replayable draft becomes a

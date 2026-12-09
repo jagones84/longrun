@@ -996,7 +996,8 @@ LEGACY_SCHEMAS = {
                         "measured issue (evidence, remedy and the check that proves "
                         "it) — it drafts only and changes nothing; repair-fixed "
                         "records the commit that applied a drafted repair, so the "
-                        "next read says resolved or still open; capability reports "
+                        "next read says resolved or still open; discard MOVES one "
+                        "mined draft out of the store (never deletes it); capability reports "
                         "which promotions NO outside benchmark has measured yet; "
                         "measure attaches one external measurement to a promotion "
                         "(value = the number, reference = the published run)."),
@@ -1004,7 +1005,7 @@ LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["propose", "mine", "evolve", "verify", "promote",
-                                "forge", "abstract", "review", "scan", "ledger",
+                                "forge", "abstract", "discard", "review", "scan", "ledger",
                                 "repairs", "repair-fixed", "capability", "measure"],
                        "default": "propose"},
             "scope": {"type": "string",
@@ -1539,6 +1540,8 @@ _SUBTOOL_FIELDS = {
         "forge": ["path", "name", "content"],
         # EV-22: the abstraction step (name the capability a repeat IS).
         "abstract": ["path"],
+        # 2026-12-10: the draft store's exit — moves it out, never deletes it.
+        "discard": ["path"],
         "review": ["limit", "model"],
         # E-5: scan reads the operator's sessions and proposes routines.
         "scan": ["limit", "model", "agent"],
@@ -1676,6 +1679,9 @@ _SUBTOOL_REQUIRED = {
     "improve.forge": ["path"],
     # EV-22: the abstraction step reads the same draft folder forge does.
     "improve.abstract": ["path"],
+    # 2026-12-10: discard reads the draft folder, not `scope` (the same
+    # fallback trap as `improve.repairs`).
+    "improve.discard": ["path"],
     "improve.review": [],
     # C3: scan does not read `scope`; inheriting improve's namespace requirement
     # advertised a meaningless argument.
@@ -2108,6 +2114,12 @@ _SUBTOOL_GUIDANCE = {
         "one model call returns compact/name/goal/why/confidence, records it on "
         "the draft, and a `compact: false` verdict means the repeat is a habit, "
         "not a capability — do not forge it."
+    ),
+    "improve.discard": (
+        "Move ONE mined draft (`path`) OUT of the draft store into "
+        "`<proposals>/_discarded/` — it is never deleted, and `list_drafts` stops "
+        "counting it. Refused for an archived (installed) draft: retire the skill "
+        "in the skills tree instead."
     ),
     "improve.review": (
         "LLM-audit the whole backlog (proposals + distilled lessons) against the "
