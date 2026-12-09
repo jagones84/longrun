@@ -12,6 +12,7 @@ This pin drives the REAL handler with `forge.req` stubbed and reads the LIVE par
 so it bites on behaviour, not source shape:
 
   A  `cmd_webhooks` round-trips: ls / new (body build) / rm / deliveries (+?limit) / rotate
+     / enable|disable (re-post the stored inlet with `enabled` flipped, no rotate)
   B  a missing id on the id-taking verbs is exit 2 + a JSON error, never a silent no-op
   C  the parser declares the subcommand, its actions, flag set and `--mode` choices
   D  the routes are declared once in `forge.ROUTES` (ADR-0006) and served by api_v02
@@ -117,8 +118,29 @@ o, code, calls = run(Args(action="rotate", value="ghpush"))
 check("A9 `rotate` hits POST .../rotate",
       call_of(calls, "POST", "/api/webhooks/ghpush/rotate") is not None, calls)
 
+# 2026-12-09: the panel's pause/enable button is a CLI verb too. There is no
+# dedicated route — `disable` reads the stored inlet from `ls` and re-posts it
+# with only `enabled` flipped, so the secret and every other field survive.
+_STORED = {"ok": True, "hooks": [{
+    "id": "ghpush", "agent": "A5", "aim": "triage me", "mode": "triage",
+    "event_field": "action", "match_any": ["opened"], "enabled": True,
+    "secret_set": True, "secret_tail": "abcd"}]}
+o, code, calls = run(Args(action="disable", value="ghpush"),
+                     routes={("GET", "/api/webhooks"): _STORED})
+b = (call_of(calls, "POST", "/api/webhooks") or {}).get("body") or {}
+check("A10 `disable` re-posts the stored inlet with enabled=False and no rotate",
+      b.get("id") == "ghpush" and b.get("enabled") is False and b.get("agent") == "A5"
+      and b.get("mode") == "triage" and b.get("match_any") == ["opened"]
+      and "rotate" not in b, (b, code))
+
+o, code, calls = run(Args(action="enable", value="missing"),
+                     routes={("GET", "/api/webhooks"): {"ok": True, "hooks": []}})
+check("A11 `enable` on an unknown id exits 1 and posts nothing",
+      code == 1 and call_of(calls, "POST", "/api/webhooks") is None and "error" in o,
+      (code, calls, o[:120]))
+
 # ---------------------------------------------- B: the missing-id guard family ----
-for act in ("new", "rm", "deliveries", "rotate"):
+for act in ("new", "rm", "deliveries", "rotate", "enable", "disable"):
     o, code, calls = run(Args(action=act, value=None))
     check("B1 `%s` without an id exits 2 and makes no request" % act,
           code == 2 and not calls and "error" in o, (code, calls, o[:80]))
@@ -135,8 +157,8 @@ if "webhooks" in choices:
     for a in wp._actions:
         if a.choices and not a.option_strings:
             acts = set(a.choices)
-    check("C2 actions are ls/new/rm/deliveries/rotate",
-          acts == {"ls", "new", "rm", "deliveries", "rotate"}, acts)
+    check("C2 actions are ls/new/rm/deliveries/rotate/enable/disable",
+          acts == {"ls", "new", "rm", "deliveries", "rotate", "enable", "disable"}, acts)
     opts = {o for a in wp._actions for o in a.option_strings}
     check("C3 the flag set is complete",
           {"--agent", "--aim", "--mode", "--event-field", "--match-any",
@@ -172,7 +194,8 @@ check("E1 the usage block documents the `webhooks` subcommand",
 cli_doc = open(os.path.join(REPO, "docs", "CLI.md"), encoding="utf-8").read()
 check("E2 docs/CLI.md lists the webhook verbs",
       all(v in cli_doc for v in ("webhooks ls", "webhooks new", "webhooks rm",
-                                 "webhooks deliveries", "webhooks rotate")))
+                                 "webhooks deliveries", "webhooks rotate",
+                                 "webhooks enable", "webhooks disable")))
 check("E3 docs/CLI.md §3 lists the webhook routes",
       all(r in cli_doc for r in ("`/api/webhooks`", "`/api/webhooks/<id>/rotate`")))
 

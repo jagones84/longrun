@@ -565,6 +565,7 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `webhooks rm ID` | `DELETE /api/webhooks/<id>` |
 | `webhooks deliveries ID [--limit N]` | `GET /api/webhooks/<id>/deliveries` |
 | `webhooks rotate ID` | `POST /api/webhooks/<id>/rotate` |
+| `webhooks enable ID` / `webhooks disable ID` | `POST /api/webhooks` (the panel's pause/enable: the stored inlet is re-posted with `enabled` flipped) |
 | `teams ls` | `GET /api/teams` |
 | `teams get TID` | `GET /api/teams/<id>` |
 | `teams new "name" [--symbol S] [--color C] [--description D]` | `POST /api/teams` |
@@ -891,7 +892,7 @@ are aliases of the same verbs.
 | POST | `/api/routines` `/api/routines/<id>/<action>` | `routines new` / `routines enable\|disable` |
 | DELETE | `/api/routines/<id>` | `routines rm` |
 | GET | `/api/webhooks` | `webhooks ls` |
-| POST | `/api/webhooks` | `webhooks new` |
+| POST | `/api/webhooks` | `webhooks new` / `webhooks enable\|disable` |
 | DELETE | `/api/webhooks/<id>` | `webhooks rm` |
 | GET | `/api/webhooks/<id>/deliveries` | `webhooks deliveries` |
 | POST | `/api/webhooks/<id>/rotate` | `webhooks rotate` |
