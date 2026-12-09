@@ -1820,6 +1820,21 @@ def _empty_call_note(tool, args, act=None):
            tool, ", ".join('"%s": <%s>' % (n, _typ(n)) for n in required)))
 
 
+def _empty_missing_names(tool):
+    """The REQUIRED arg names of a tool as `` `a`, `b` `` — for the repeat one-liner.
+
+    The full `_empty_call_note` (with types and the exact template) is given on the
+    FIRST identical empty call; repeats only need the names. Never raises.
+    """
+    try:
+        from longrun.tools import registry as _reg
+        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
+        req = [str(a) for a in (sch.get("required") or [])]
+    except Exception:  # noqa: BLE001
+        req = []
+    return ", ".join("`%s`" % n for n in req) if req else "its required payload"
+
+
 # JAG-384: the announcement is often NOT the first sentence. Observed live: the
 # turn goal "…non cambiare nulla proponi solo" got the reply "No: **non l'ho ancora
 # provata sulla codebase**. …\n\nDa ora procedo **in sola lettura**: analizzo e
@@ -7005,6 +7020,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # REQUIRES one. They are not executed (see `_empty_call_note`); the count is the
     # model-quality signal the cascade escalates on, exactly like an invalid reply.
     _empty_streak = 0
+    # 2026-12-09 (session `architect`, 8 identical `evolve.merge {}` retries):
+    # `_empty_streak` resets on ANY non-empty call, so fail → success → fail →
+    # success keeps it at 1 forever and the full note re-sends byte-identically
+    # until the step budget dies. This counts IDENTICAL empty calls per tool and
+    # is NEVER reset by unrelated successes — only by that tool arriving WITH a
+    # payload (the model complied). Repeats get a one-liner, not the full note.
+    _empty_counts = {}
     # …and the LAST rejected reply, so the stop message (and the operator) can see
     # WHAT the model kept failing to say instead of a bare reason code.
     _last_rejected = ""
@@ -8418,17 +8440,30 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _empty_note = _empty_call_note(tool, args, act)
             if _empty_note:
                 _empty_streak += 1
+                _empty_counts[tool] = _empty_counts.get(tool, 0) + 1
                 msgs.append({"role": "assistant", "content": answer})
                 on_event("tool.empty_args", session=sess["id"], tool=tool,
                          streak=_empty_streak,
                          malformed=bool(isinstance(act, dict) and act.get("args_error")))
-                if _empty_streak > 1:
-                    # A byte-identical note is not re-sent (`inject_repeat_decision`),
-                    # so the repeat counter is what makes attempt 2 visible at all.
-                    _empty_note += ("\n(Repeated %d times this turn: an empty call "
-                                    "cannot run — change the call or answer in plain "
-                                    "prose.)" % _empty_streak)
-                _inject(_empty_note, "retry")
+                if _empty_counts[tool] > 1:
+                    # The full note (with the exact template) was already given on
+                    # the FIRST identical empty call this turn — it is still in
+                    # context above. Re-sending it byte-identically teaches nothing
+                    # and burns ~400 chars per round until the step budget dies
+                    # (measured 2026-12-09: 8 identical `evolve.merge {}` notes).
+                    # A one-liner names the repeat; the count never resets on
+                    # unrelated successes, so alternating loops escalate too.
+                    _req0 = _empty_missing_names(tool)
+                    _inject(("`%s` again with no %s (empty call #%d this turn) — "
+                             "the required payload was spelled out above and is not "
+                             "repeated; supply it, or answer in plain prose.")
+                            % (tool, _req0, _empty_counts[tool]), "retry")
+                else:
+                    if _empty_streak > 1:
+                        _empty_note += ("\n(Repeated %d times this turn: an empty call "
+                                        "cannot run — change the call or answer in plain "
+                                        "prose.)" % _empty_streak)
+                    _inject(_empty_note, "retry")
                 # The round WAS spent, so it consumes the step budget (the loop is
                 # bounded by `work_steps >= max_steps`) — but it is NOT work: keep
                 # `_total_work_steps` untouched, or a done-claim could cite a call
@@ -8436,6 +8471,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 work_steps += 1
                 continue
             _empty_streak = 0
+            _empty_counts.pop(tool, None)
             # JAG-183: HARD anti-loop guard. An IDENTICAL call that already FAILED
             # is NOT executed again: it burned the step budget and led to a resigned
             # stop (v176: 3x `adb ... input tap` -> exit 1 -> "mi fermo"). We refuse
