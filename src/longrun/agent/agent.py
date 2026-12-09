@@ -1238,6 +1238,26 @@ def _decode_wire_tool(name):
                 return cand
         except Exception:  # noqa: BLE001
             pass
+        # 2026-12-09 (session `architect`, agent A98 screenshot): the model glued
+        # the envelope KEY onto the wire name — `tool__shell__exec` for the
+        # `shell.exec` it had JUST run, with EMPTY args (it also dropped the
+        # payload). Same `tool`-as-namespace family measured 2026-12-08
+        # (`tool__write`, `tool__get` — handled by the args-evidence branch when
+        # args are present), but here args are `{}` so nothing identifies the tool
+        # except the remainder. Strip the envelope key and decode the rest with
+        # this same function (it owns the map + structural + dotted branches, so
+        # `shell__exec` -> `shell.exec` while `write` stays `write`). Recursion
+        # terminates: the remainder is strictly shorter, and anything that does
+        # not resolve is returned unchanged below. The empty payload then gets its
+        # OWN precise retry from the empty-call gate (`shell.exec REQUIRES
+        # command`) instead of today's "unknown tool + go read the registry".
+        if ns == "tool":
+            try:
+                _dec = _decode_wire_tool(action)
+                if _dec and _dec != action:
+                    return _dec
+            except Exception:  # noqa: BLE001
+                pass
     if "." in n:
         # 2026-12-09 (session `architect`, screenshot): the model emitted
         # `default.git__worktrees` (double underscore: an MCP-client-style

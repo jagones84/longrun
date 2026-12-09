@@ -104,6 +104,26 @@ check("R8 empty/blank names pass through",
       A._decode_wire_tool("") == "" and A._decode_wire_tool(None) == "",
       "blank handling")
 
+# ---- I: envelope key glued onto the wire name (A98 screenshot) ----
+# 2026-12-09 (session `architect`, agent A98): `tool__shell__exec` with `{}` for
+# the `shell.exec` just run — name mangled AND payload dropped. Decoding the
+# name lets the empty-call gate name the missing payload precisely.
+check("I1 tool__shell__exec strips to shell.exec",
+      A._decode_wire_tool("tool__shell__exec") == "shell.exec",
+      A._decode_wire_tool("tool__shell__exec"))
+_norm3 = A.normalize_action({"action": "tool", "tool": "tool__shell__exec",
+                             "args": {}})
+check("I2 the parse lane delivers shell.exec with its (empty) args",
+      _norm3 == {"action": "tool", "tool": "shell.exec", "args": {}}, _norm3)
+_en = A._empty_call_note("shell.exec", {}, _norm3)
+check("I3 the empty gate then names the missing REQUIRED payload, not a guess",
+      "REQUIRES `command`" in _en and "NOTHING was executed" in _en,
+      _en[:200])
+for _keep in ("tool__write", "tool__get", "tool__todo_update",
+              "tool__flurble", "tool"):
+    check("I4 %s keeps its old meaning (args-evidence branch owns it)" % _keep,
+          A._decode_wire_tool(_keep) == _keep, A._decode_wire_tool(_keep))
+
 print("---")
 passed = sum(RESULTS)
 print("%d/%d PASS" % (passed, len(RESULTS)))
