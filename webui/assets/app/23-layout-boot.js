@@ -391,7 +391,11 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
   bind(corner, true);
 })();
 /* Drag the window by its head (2026-11-16): a press on the title/blank area moves
-   it; a press on a tab, the Control button or × still clicks that control. */
+   it; a press on a tab, the Control button or × still clicks that control.
+   evo/webui-panels: the Agents/Jobs window is a FLOATING window, never an anchored
+   dock — it drags at every viewport width (no smallOff lock) and keeps the place
+   the operator put it. The default spawn (no saved geometry) is still the rail
+   anchor via _dpAnchor, so it appears in the correct location on first open. */
 (function _dpDrag() {
   const el = $("panelView"), head = el && el.querySelector(".pv-head");
   if (!el || !head) return;
@@ -400,7 +404,7 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
   // height in layout px), which is why `save` is off here: a second shape in the same
   // localStorage key would be a second truth.
   dragify(head, el, "sf_panel_geo", {
-    smallOff: true, save: false,
+    save: false,
     onEnd: (b) => {
       const z = _dpZoom();
       _dpGeoSave(parseFloat(b.style.left) || 0, parseFloat(b.style.top) || 0,
@@ -408,9 +412,32 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
     },
   });
 })();
+/* evo/webui-panels: a resize never re-anchors a dragged window — it only pulls the
+   current box back into view. A never-moved window (no saved geometry) still gets
+   the rail-anchored default spawn via _dpAnchor. */
+function _dpClampOnly() {
+  const el = $("panelView");
+  if (!el || el.hidden) return;
+  const z = _dpZoom();
+  const vw = window.innerWidth / z, vh = window.innerHeight / z;
+  const w = Math.min(Math.max(320, el.offsetWidth / z), Math.max(320, vw - 8));
+  const h = Math.min(Math.max(200, el.offsetHeight / z), Math.max(200, vh - 8));
+  const curL = parseFloat(el.style.left), curT = parseFloat(el.style.top);
+  if (!isFinite(curL) || !isFinite(curT)) { _dpAnchor(); return; }
+  const left = Math.max(0, Math.min(curL, Math.max(0, vw - w)));
+  const top = Math.max(0, Math.min(curT, Math.max(0, vh - h)));
+  el.style.left = left + "px";
+  el.style.top = top + "px";
+  el.style.width = w + "px";
+  el.style.height = h + "px";
+}
 window.addEventListener("resize", () => {
   const el = $("panelView");
-  if (el && !el.hidden) { _dpAnchor(); _dpPaint(_DP.panel); }
+  if (!el || el.hidden) return;
+  const geo = _dpGeoGet();
+  if (geo && isFinite(geo.left) && isFinite(geo.top)) _dpClampOnly();
+  else _dpAnchor();
+  _dpPaint(_DP.panel);
 });
 document.addEventListener("keydown", (e) => {
   const el = $("panelView");

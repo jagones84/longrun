@@ -1612,8 +1612,18 @@ async function loadProviders() {
       const test = document.createElement("button"); test.className = "ghost"; test.textContent = "test";
       test.title = "probe this provider now (GET /models with its key) and report OK or the reason";
       test.onclick = async () => {
-        $("provResult").textContent = p.id + " · testing…";
-        $("provResult").textContent = p.id + " · " + (await _provTestText(p.id));
+        /* evo/webui-panels: the verdict line now lives below the list (always
+           visible) and the probe can never leave it on "testing…" — a fetch
+           throw used to skip the second write, so the click read as dead. */
+        test.disabled = true;
+        try {
+          $("provResult").textContent = p.id + " · testing…";
+          $("provResult").textContent = p.id + " · " + (await _provTestText(p.id));
+        } catch (e) {
+          $("provResult").textContent = p.id + " · FAIL · " + String((e && e.message) || e);
+        } finally {
+          test.disabled = false;
+        }
       };
       const edit = document.createElement("button"); edit.className = "ghost"; edit.textContent = "✎";
       edit.title = "edit this provider — loads it into the form above the list";
@@ -1624,9 +1634,13 @@ async function loadProviders() {
       del.setAttribute("aria-label", "remove provider " + p.id);
       del.onclick = async () => {
         if (!(await confirmDelete("remove provider '" + p.id + "'?"))) return;
-        const r = await api("DELETE", "/api/providers?id=" + encodeURIComponent(p.id));
-        $("provResult").textContent = r.error ? ("error: " + r.error) : ("removed: " + p.id);
-        loadProviders();
+        try {
+          const r = await api("DELETE", "/api/providers?id=" + encodeURIComponent(p.id));
+          $("provResult").textContent = r.error ? ("error: " + r.error) : ("removed: " + p.id);
+          loadProviders();
+        } catch (e) {
+          $("provResult").textContent = "error: " + String((e && e.message) || e);
+        }
       };
       head.append(caret, dot, name, test, edit, del);
       // JAG-398: providers start COLLAPSED — click the row to reveal its models.
@@ -1642,17 +1656,25 @@ async function loadProviders() {
         const setdef = document.createElement("button"); setdef.className = "ghost"; setdef.textContent = "★";
         setdef.title = "set as default";
         setdef.onclick = async () => {
-          const r = await api("POST", "/api/providers/default", { ref: m.ref });
-          $("provResult").textContent = r.error ? ("error: " + r.error) : ("default: " + m.ref);
-          loadProviders();
+          try {
+            const r = await api("POST", "/api/providers/default", { ref: m.ref });
+            $("provResult").textContent = r.error ? ("error: " + r.error) : ("default: " + m.ref);
+            loadProviders();
+          } catch (e) {
+            $("provResult").textContent = "error: " + String((e && e.message) || e);
+          }
         };
         const rmdel = document.createElement("button"); rmdel.className = "ghost"; rmdel.textContent = "✕";
         rmdel.title = "remove model";
         rmdel.onclick = async () => {
-          const r = await api("DELETE", "/api/providers/models?provider=" +
-            encodeURIComponent(p.id) + "&model=" + encodeURIComponent(m.id));
-          $("provResult").textContent = r.error ? ("error: " + r.error) : ("model removed: " + m.id);
-          loadProviders();
+          try {
+            const r = await api("DELETE", "/api/providers/models?provider=" +
+              encodeURIComponent(p.id) + "&model=" + encodeURIComponent(m.id));
+            $("provResult").textContent = r.error ? ("error: " + r.error) : ("model removed: " + m.id);
+            loadProviders();
+          } catch (e) {
+            $("provResult").textContent = "error: " + String((e && e.message) || e);
+          }
         };
         ml.append(mid, setdef, rmdel);
         modelsBox.appendChild(ml);
@@ -1917,11 +1939,16 @@ async function saveProvider() {
   }
 }
 /* v654: the ONE line the provider tester prints, used by the save path and by
-   the per-provider button, so both read the same. */
+   the per-provider button, so both read the same. Never throws — a probe that
+   threw used to leave the button on "testing…" (no result in the WebUI). */
 async function _provTestText(id) {
-  const t = await api("POST", "/api/providers/test", { id });
-  return t && t.ok ? _probeVerdict(true, (t.models || 0) + " models")
-    : _probeVerdict(false, "", (t && t.error) || "no answer");
+  try {
+    const t = await api("POST", "/api/providers/test", { id });
+    return t && t.ok ? _probeVerdict(true, (t.models || 0) + " models")
+      : _probeVerdict(false, "", (t && t.error) || "no answer");
+  } catch (e) {
+    return _probeVerdict(false, "", String((e && e.message) || e));
+  }
 }
 /* v655: ONE test button for every LLM picker in Settings ▸ Models, next to the
    embedding test — one builder, one handler, three mounts (no duplicated wiring).
@@ -1937,9 +1964,14 @@ function _llmTestBtn(getRef, out) {
     const ref = getRef();
     if (!ref) { out.textContent = "no model selected"; return; }
     b.disabled = true;
-    out.textContent = _modelShort(ref) + " · testing…";
-    out.textContent = _modelShort(ref) + " · " + (await _modelTestText(ref));
-    b.disabled = false;
+    try {
+      out.textContent = _modelShort(ref) + " · testing…";
+      out.textContent = _modelShort(ref) + " · " + (await _modelTestText(ref));
+    } catch (e) {
+      out.textContent = _modelShort(ref) + " · FAIL · " + String((e && e.message) || e);
+    } finally {
+      b.disabled = false;
+    }
   };
   return b;
 }
@@ -1949,9 +1981,13 @@ function _probeVerdict(ok, okText, errText) {
   return ok ? ("OK · " + okText) : ("FAIL · " + (errText || "no answer"));
 }
 async function _modelTestText(ref) {
-  const t = await api("POST", "/api/models/test", { ref });
-  return t && t.ok ? _probeVerdict(true, ((t.latency_ms || 0) / 1000).toFixed(1) + "s")
-    : _probeVerdict(false, "", (t && t.error) || "no answer");
+  try {
+    const t = await api("POST", "/api/models/test", { ref });
+    return t && t.ok ? _probeVerdict(true, ((t.latency_ms || 0) / 1000).toFixed(1) + "s")
+      : _probeVerdict(false, "", (t && t.error) || "no answer");
+  } catch (e) {
+    return _probeVerdict(false, "", String((e && e.message) || e));
+  }
 }
 function initLlmTestBtns() {
   ["compactionModel", "architectModel", "researchModelSettings"].forEach(id => {
