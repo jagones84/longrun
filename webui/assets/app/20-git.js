@@ -3240,10 +3240,21 @@ function _gitGraphWcRow(wc, tip, width) {
   let who = "";
   if (ownerLab) {
     const srcTxt = String(wc.owner_source || "");
-    const hint = _GIT_OWNER_HINT[ownerLab] || "";
+    // 2026-12-09 (operator: *"nella codebase deve apparire il nome dell'agente, no
+    // external superpowers"*): a worktree created OUTSIDE the harness ledger now gets
+    // its owner RECOVERED from the durable turn records, so the chip names the agent
+    // (`AX · telegram`, `A91 · 9afc469e`) instead of the path. The tooltip says where
+    // the name came from and lists EVERY other session that worked there.
+    const hint = _GIT_OWNER_HINT[ownerLab]
+      || (srcTxt === "recovered"
+        ? "owner RECOVERED from the durable turn records — the worktree was created "
+          + "outside the harness ledger, so the agent is read from the event log and "
+          + "the edit journal, not from a recorded row"
+        : "");
     const tipTxt = "owner: " + ownerLab + (hint ? " — " + hint : "")
       + (srcTxt ? " [" + srcTxt + "]" : "")
       + (wc.session ? " · session " + wc.session : "")
+      + (wc.owner_others ? "\nalso worked here: " + wc.owner_others : "")
       + (wc.path ? "\n" + wc.path : "");
     who = '<span class="gitwc-owner' + (wc.main ? " gitwc-owner-main" : "")
       + '" title="' + _attr(tipTxt) + '">'

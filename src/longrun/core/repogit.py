@@ -309,6 +309,157 @@ def owners_load():
     return _owners_read()
 
 
+#: The RECOVERY cache. A worktree created OUTSIDE the harness ledger has no registry
+#: row, but its owner is still in the DURABLE turn records, and reading them is ~0.5s
+#: — so the answer is cached per process for a short TTL (the Source panel refreshes
+#: often; the worktree set does not change between two refreshes).
+_RECOVER_TTL = 60.0
+_RECOVER_CACHE = {"ts": 0.0, "fp": None, "map": {}}
+
+
+def _mentions(blob, real):
+    """Does `blob` name the worktree at `real`? Component-exact, never a prefix.
+
+    `evo-wip-card-mobile` is a PREFIX of `evo-wip-card-mobile-2`, so a plain
+    substring test attributed the second tree's sessions to the first. The path must
+    end at a component boundary (`/`, a quote, a space, a newline, end of text) — and
+    a bare `<path>-2` must NOT match. The path is quoted in JSON and bare in tool
+    output, so the boundary is "any char that cannot continue a path component".
+    """
+    return re.search(re.escape(real) + r"(?![-A-Za-z0-9_])", blob) is not None
+
+
+def _events_index(paths):
+    """`realpath -> [(ts, session)]` for worktrees a session's TOOL CALL acted on.
+
+    The harness publishes every tool call WITH the `session` that made it, so a call
+    whose ARGS name a worktree proves that session worked there — the record a raw
+    `git worktree add` never wrote. The match is on the ARGS, never the whole row: a
+    `git worktree list` prints EVERY path in its OUTPUT, and matching that attributed
+    every tree to every session that ever listed them.
+    """
+    out = {}
+    try:
+        from longrun.core import events as _ev
+        db = getattr(_ev, "DB_PATH", "") or ""
+    except Exception:  # noqa: BLE001 — no event log means nothing to recover
+        return out
+    if not db or not os.path.isfile(db):
+        return out
+    import sqlite3
+    # The SQL filter IS the paths under recovery (escaped): a hard-coded
+    # `%/worktrees/%` missed every worktree at any other path (`/tmp/x`), and the
+    # candidate set is tiny, so one LIKE per path keeps the scan cheap and exact.
+    pats = ["%" + p.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            for p in paths]
+    where = " or ".join(["data like ? escape '\\'"] * len(pats))
+    con = None
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
+        for ts, data in con.execute(
+                "select ts, data from events where kind='tool.call' and (%s) "
+                "order by ts asc" % where, pats):
+            try:
+                d = json.loads(str(data or ""))
+            except Exception:  # noqa: BLE001
+                continue
+            if not isinstance(d, dict):
+                continue
+            sid = str(d.get("session") or "").strip()
+            if not sid:
+                continue
+            args = json.dumps(d.get("args") or {}, ensure_ascii=False)
+            for real in paths:
+                if _mentions(args, real):
+                    out.setdefault(real, []).append((float(ts or 0), sid))
+    except Exception:  # noqa: BLE001 — a locked or corrupt DB never breaks the table
+        return out
+    finally:
+        try:
+            if con is not None:
+                con.close()
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def _edits_index(paths):
+    """`realpath -> [(ts, session)]` from the EDIT JOURNAL (`data/edits/<key>.json`).
+
+    One row per file the harness changed, keyed by the session that changed it, with
+    the file's own `path` — so a path INSIDE a worktree names its worker. The second
+    durable source: the event log is capped, the journal keeps the older history.
+    """
+    out = {}
+    try:
+        from longrun.tools import edits as _edits
+        d = _edits._dir()
+    except Exception:  # noqa: BLE001
+        return out
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return out
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        sid = name[:-5]
+        try:
+            with open(os.path.join(d, name), encoding="utf-8") as fh:
+                rows = json.load(fh)
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(rows, list):
+            continue
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            p = str(r.get("path") or "")
+            for real in paths:
+                if p == real or p.startswith(real + os.sep):
+                    out.setdefault(real, []).append((float(r.get("ts") or 0), sid))
+    return out
+
+
+def _recover_owners(paths):
+    """Recover WHO owned a worktree the registry never saw — from the DURABLE records.
+
+    2026-12-09 (operator: *"non è vero, external superpowers è un wt isolato ma non
+    c'è il nome dell'agente longrun che se n'è occupato … nella codebase deve apparire
+    il nome dell'agente"*): a worktree created OUTSIDE the harness (`git worktree add`
+    run by hand, or by an editor skill) carried no registry row, so the panel said
+    `trae · worktree` while a REAL Longrun session had worked in it. The turn is not
+    lost — the harness records it twice (the event log and the edit journal) — so the
+    owner is read from DATA, never guessed from a branch name.
+
+    Returns `{realpath: [session, ...]}` ordered by first activity (the creator
+    first); every session that ACTED in the tree is kept, so the tooltip can name all
+    of them. An unknown tree keeps its honest fallback label.
+    """
+    reals = [os.path.realpath(p) for p in (paths or []) if str(p or "").strip()]
+    if not reals:
+        return {}
+    import time
+    fp = tuple(sorted(set(reals)))
+    now = time.time()
+    if _RECOVER_CACHE["fp"] == fp and (now - _RECOVER_CACHE["ts"]) < _RECOVER_TTL:
+        return _RECOVER_CACHE["map"]
+    merged = _events_index(fp)
+    for real, rows in _edits_index(fp).items():
+        merged.setdefault(real, []).extend(rows)
+    out = {}
+    for real, rows in merged.items():
+        seen, order = set(), []
+        for _ts, sid in sorted(rows, key=lambda x: x[0]):
+            if sid and sid not in seen:
+                seen.add(sid)
+                order.append(sid)
+        if order:
+            out[real] = order
+    _RECOVER_CACHE.update({"ts": now, "fp": fp, "map": out})
+    return out
+
+
 def owner_register(path, session):
     """Record `path -> session` for a worktree just created. Never fatal, never raises.
 
@@ -345,8 +496,8 @@ def owner_forget(path):
         return _owners_write(data)
 
 
-def _owner_of(path, owners=None):
-    """Who owns a worktree: the REGISTRY first, then its PATH.
+def _owner_of(path, owners=None, recovered=None):
+    """Who owns a worktree: the REGISTRY, then the DURABLE RECORDS, then its PATH.
 
     Harness experiments live in `.longrun/data/evo-worktrees/<session-id>/<branch>`,
     agent ones in `~/.config/superpowers/worktrees/<project>/<branch>`; anything else
@@ -355,16 +506,24 @@ def _owner_of(path, owners=None):
     operator's checkout, and reading it as `main` left it with no owner at all).
 
     The registry (`owners_load`) is the ONE source that names the session of an
-    `agent` worktree: its path carries the project, not the opener. The regex stays
-    as the fallback, so a tree created before the registry existed — or by a tool
-    outside the harness — is still attributed instead of reading as unknown.
-    `source` says WHERE the answer came from (`registry` / `path` / `none`), so an
-    agent can tell a recorded owner from a path guess.
+    `agent` worktree: its path carries the project, not the opener. A tree the registry
+    never saw is then recovered from the DURABLE turn records (`recovered`, see
+    `_recover_owners`) — the session that actually WORKED in it — and only if THAT is
+    empty does the regex / the superpowers root answer. `source` says WHERE the answer
+    came from (`registry` / `recovered` / `path` / `none`), so an agent can tell a
+    recorded owner from a recovered one from a path guess.
     """
     real = os.path.realpath(str(path or ""))
     sid = str((owners or {}).get(real) or "").strip()
     if sid:
         return {"kind": "session", "session": sid, "source": "registry"}
+    rec = [s for s in ((recovered or {}).get(real) or []) if s]
+    if rec:
+        # A tree the ledger never saw, but the durable turn records DID: the session
+        # that acted in it is its owner; the others ride along for the tooltip (the
+        # operator asked for EVERY agent that worked there).
+        return {"kind": "session", "session": rec[0], "source": "recovered",
+                "also": rec[1:]}
     m = re.search(r"evo-worktrees/([0-9a-fA-F]+)/", str(path or ""))
     if m:
         return {"kind": "session", "session": m.group(1), "source": "path"}
@@ -409,6 +568,20 @@ def _owner_label(kind, session, agent_id, alive, branch, path):
     if "/superpowers/worktrees/" in str(path or ""):
         return "trae · worktree"
     return "unregistered worktree"
+
+
+def _owner_others(also, sid2aid):
+    """`A91 · 9afc469e · A1 · architec` for the OTHER workers — the tooltip's list.
+
+    2026-12-09 (operator: *"se più hanno lavorato, tracciali tutti"*): when more than
+    one session worked in a recovered tree, the chip names the creator and this string
+    names the rest, built with the SAME agent-id map the chip uses.
+    """
+    out = []
+    for sid in (also or []):
+        aid = str((sid2aid or {}).get(str(sid)) or "")
+        out.append((aid + " · " if aid else "") + str(sid)[:8])
+    return " · ".join(out)
 
 
 def _alive_for(sid, alive_sids, now, saw_runtime):
@@ -534,12 +707,20 @@ def worktrees_report(repo, target=None, alive_sids=None):
     now = time.time()
     owners = owners_load()          # one read per report, never one per row
     sid2aid = _session_agent_ids()  # one registry read per report, never per row
+    # Worktrees the registry never saw (a raw `git worktree add`): recover their owner
+    # from the durable turn records, ONCE for the whole report. The PRIMARY CHECKOUT is
+    # excluded (it is the FIRST entry of `git worktree list`, the same rule the git
+    # rules state) — `main` is never an agent's, and its path appears in nearly every
+    # session's events, so recovering it would list the whole fleet.
+    recovered = _recover_owners(
+        [w.get("path") for i, w in enumerate(ws)
+         if i and w.get("path") and os.path.realpath(w.get("path")) not in owners])
     rows = []
     for w in ws:
         path = w.get("path") or ""
         if not path:
             continue
-        own = _owner_of(path, owners)
+        own = _owner_of(path, owners, recovered)
         # Only the PRIMARY checkout is `main`; any other unattributed linked tree is an
         # EXTERNAL agent tree (a `/tmp` worktree is not the operator's checkout).
         if own["kind"] == "main" and not w.get("main"):
@@ -548,6 +729,7 @@ def worktrees_report(repo, target=None, alive_sids=None):
                "main": bool(w.get("main")), "owner": own["kind"], "session": own["session"],
                "agent_id": (sid2aid.get(str(own["session"] or "")) or ""),
                "owner_source": own.get("source") or "none",
+               "owner_others": _owner_others(own.get("also"), sid2aid),
                "alive": None, "orphan": None, "dirty": 0, "ahead": 0, "behind": 0, "age_min": None}
         if own["kind"] == "session":
             sid = own["session"]
@@ -623,14 +805,21 @@ def worktree_wip(repo, alive_sids=None):
             _saw_runtime = False
     alive_sids = {str(s) for s in (alive_sids or set())}
     now = time.time()
+    ws = worktrees(repo)
+    # The SAME recovery `worktrees_report` runs (one scan, cached): a tree the registry
+    # never saw is attributed to the session that actually worked in it. The primary
+    # checkout (index 0) is excluded — `main` is never an agent's.
+    recovered = _recover_owners(
+        [w.get("path") for i, w in enumerate(ws)
+         if i and w.get("path") and os.path.realpath(w.get("path")) not in owners])
     out = []
-    for i, w in enumerate(worktrees(repo)):
+    for i, w in enumerate(ws):
         path = w.get("path") or ""
         if not path or not os.path.isdir(path):
             continue
         r = _run(path, ["status", "--porcelain=v1", "--untracked-files=all"])
         n = len([ln for ln in (r.get("out") or "").splitlines() if ln.strip()]) if r["ok"] else 0
-        own = _owner_of(path, owners)
+        own = _owner_of(path, owners, recovered)
         if own["kind"] == "main" and i != 0:
             own = {"kind": "agent", "session": "", "source": "none"}
         alive = None
@@ -641,7 +830,8 @@ def worktree_wip(repo, alive_sids=None):
                "head": str(w.get("head") or "")[:7],
                "files": n, "dirty": n > 0, "main": i == 0,
                "owner": own["kind"], "session": own["session"], "alive": alive,
-               "agent_id": (_sid2aid.get(str(own["session"] or "")) or "")}
+               "agent_id": (_sid2aid.get(str(own["session"] or "")) or ""),
+               "owner_others": _owner_others(own.get("also"), _sid2aid)}
         row["owner_source"] = own.get("source") or "none"
         row["owner_label"] = _owner_label(own["kind"], own["session"], row["agent_id"],
                                           alive, row["branch"], path)
