@@ -320,6 +320,21 @@ def _fatigue(records):
     }
 
 
+def _clip_reason(reason, limit=500):
+    """Clip a stored reason on a WORD boundary, through the owner's helper.
+
+    2026-12-08: a record written before `improve.clip` existed (or by another
+    caller) can still carry the old mid-word cut (`... Thre`). The inbox asks the
+    OWNER of the cap (`util.improve.clip`) instead of repeating the arithmetic, and
+    falls back to the raw text if that import ever fails — a listing must render.
+    """
+    try:
+        from longrun.util import improve as _imp
+        return _imp.clip(reason, limit)
+    except Exception:  # noqa: BLE001 — a broken import must not empty the inbox
+        return str(reason or "")
+
+
 def _improvement_view(proposal):
     """Shape one improvement proposal as an approval-queue entry.
 
@@ -357,19 +372,34 @@ def _improvement_view(proposal):
             _derr = ""
         if _derr:
             blocked = "this proposal cannot be applied: %s — deny it" % _derr
+    # 2026-12-08: the row said `improve.registry`, which is NOT a verb the harness
+    # has — the scope is `registry` and the DECISION is `improve.decide`
+    # (`util/improve.py:decide`, reached by `POST /api/approvals/<id>`). The label
+    # now names the call that actually settles this row.
+    # `impact` is the ONE actionable line: what approving CHANGES, computed from the
+    # same `live - remove + add` arithmetic `apply_delta` uses (`registry.delta_impact`).
+    try:
+        from longrun.tools import registry as _reg_impact
+        impact = _reg_impact.delta_impact(delta) if delta else {}
+    except Exception:  # noqa: BLE001 — the inbox must render, never crash
+        impact = {}
     return {
         "id": "imp:" + pid,
         "ts": proposal.get("ts"),
         "run_id": None,
-        "tool": "improve.%s" % scope,
+        "tool": "improve.decide",
         "args": {"proposal": pid, "scope": scope},
         "delta": delta,
+        "impact": impact,
         # The full proposal text, so the operator can read what they decide on
         # (the 200-char summary is a headline, not the whole case).
         "detail": str(proposal.get("content") or "")[:4000],
         "summary": str(proposal.get("content") or "")[:200],
         "status": status,
-        "reason": proposal.get("reason") or "",
+        # 2026-12-08: the reason already travelled through `improve.clip` at
+        # submission; clip again so a record written BEFORE that fix (or by another
+        # caller) can never show a word cut in half.
+        "reason": _clip_reason(proposal.get("reason") or ""),
         "decided_by": None if status == "pending" else "operator",
         "decided_ts": None,
         "kind": "improvement",

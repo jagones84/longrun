@@ -169,8 +169,82 @@ function _linkJobsIn(el) {
   return el;
 }
 
+/* Approval-card decomposition (2026-12-08). The card the operator saw printed the
+   SAME string three times — `what` (= summary = headline+reason), a `change:` line
+   repeating the headline, and a `reason:` line repeating the reason — and cut the
+   reason mid-word (`... Thre`). Two rules fix it, both mechanical:
+     1. each fact is rendered by EXACTLY ONE line (intent / change / impact / reason);
+     2. a reason that only repeats the change is DROPPED, not printed twice.
+   The decomposition is a PURE function of the payload, so it lives in this
+   import-free leaf module and is unit-testable without a browser (the acceptance
+   test imports this file under a DOM stub and asserts the rendered markup). */
+function _sameFact(a, b) {
+  const norm = s => String(s == null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase();
+  const x = norm(a), y = norm(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  // The stored `summary` is `headline — reason`, so the reason is CONTAINED in it,
+  // not a PREFIX of it — a prefix test alone never matched and the reason printed
+  // twice, which is the duplication the operator read. Containment either way, with
+  // a floor so a very short reason cannot swallow every line it is compared to.
+  const short = x.length <= y.length ? x : y;
+  const long = x.length <= y.length ? y : x;
+  return short.length >= 24 && long.indexOf(short) !== -1;
+}
+function approvalChangeText(a) {
+  const dl = (a && a.delta) || {};
+  if (!dl || !dl.field) return "";
+  const bits = [];
+  const add = (dl.add || []).length, rem = (dl.remove || []).length;
+  if (add) bits.push("add " + add + " rule(s)");
+  if (rem) bits.push("remove " + rem + " rule(s)");
+  if (dl.value !== undefined && dl.value !== null) bits.push("value " + JSON.stringify(dl.value));
+  return dl.target + "." + dl.field + " — " + (bits.join(" · ") || "no change");
+}
+function approvalCardParts(a) {
+  const d = a || {};
+  const change = approvalChangeText(d);
+  const intent = String(d.summary || "").trim();
+  // The reason is shown ONLY when it adds information the intent and the change do
+  // not already carry. `summary` is `content[:200]` = headline + reason, so the
+  // stored reason is a PREFIX of it on every optimizer proposal — printing it again
+  // was the duplication the operator read twice.
+  const reason = String(d.reason || "").trim();
+  const keepReason = !!reason && !_sameFact(reason, intent) && !_sameFact(reason, change);
+  return {
+    kind: d.kind === "improvement" ? "improvement" : "tool",
+    tool: String(d.tool || ""),
+    id: String(d.id || ""),
+    intent: intent || "no description recorded",
+    change: change,
+    impact: String((d.impact || {}).summary || ""),
+    reason: keepReason ? reason : "",
+    detail: String(d.detail || ""),
+  };
+}
+
+function approvalCardHTML(a, escFn) {
+  const P = approvalCardParts(a);
+  const E = typeof escFn === "function" ? escFn : (s => String(s == null ? "" : s));
+  const extra = [
+    P.reason ? "reason: " + P.reason : "",
+    a && a.draft && a.summary ? "draft: " + a.draft : ""
+  ].filter(Boolean).join(" · ");
+  const detail = String((a && a.detail) || "");
+  const more = (detail && detail.length > String((a && a.summary) || "").length)
+    ? '<details style="font-size:11px;color:var(--dim);margin-top:4px"><summary style="cursor:pointer">full text</summary>' +
+      '<div style="white-space:pre-wrap;word-break:break-all;margin-top:4px">' + E(detail) + "</div></details>"
+    : "";
+  return `<div style="font-size:11px;color:var(--dim)">${E(P.kind)} · ${E(P.tool)} · ${E(P.id)}</div>
+      <div style="margin:4px 0;white-space:pre-wrap;word-break:break-all">${E(P.intent)}</div>` +
+    (P.change ? `<div style="margin:4px 0;font-size:11px;color:var(--warn,#b26a00);white-space:pre-wrap;word-break:break-all">${E("change: " + P.change)}</div>` : "") +
+    (P.impact ? `<div style="margin:4px 0;font-size:11px;color:var(--warn,#b26a00);white-space:pre-wrap;word-break:break-all">${E(P.impact)}</div>` : "") +
+    (extra ? `<div style="font-size:11px;color:var(--dim);white-space:pre-wrap;word-break:break-all">${E(extra)}</div>` : "") +
+    more;
+}
+
 // M3: module exports
-export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId};
+export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId, approvalChangeText, approvalCardParts, approvalCardHTML};
 
 // M3: globals for inline handlers / classic assets
 window.$ = $;
