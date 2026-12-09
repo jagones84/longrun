@@ -3186,7 +3186,7 @@
      stretch the border across the whole row, which is not "the frame wraps ONLY the
      text" and not the card the operator asked for. It may still SHRINK (`1`) so a
      long branch name ellipsises inside the row instead of overflowing it. */
-  .gitsc .gitwcbox { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto;
+  .gitsc .gitwcbox { display: inline-flex; align-items: center; gap: 3px; flex: 0 1 auto;
     min-width: 0; height: 32px; padding: 0 10px; box-sizing: border-box;
     border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));
@@ -3235,6 +3235,13 @@
     padding: 4px 8px; border-radius: 6px; font-size: 11px; color: var(--err);
     background: color-mix(in srgb, var(--err) 10%, transparent);
     border: 1px solid color-mix(in srgb, var(--err) 30%, transparent); }
+  /* 2026-12-09 (operator, phone screenshot: *"non va bene lo spacing dei nomi dopo WIP"*):
+     the box used ONE 8px gap for all five children, so `WIP` read as its own item
+     floating away from the branch chip it NAMES. The pair is now tight (`gap: 3px`,
+     above) and the trailing GROUPS keep their air with a margin, so the rhythm after
+     the branch name is unchanged while `WIP` stays attached to it. */
+  .gitsc .gitwcbox > .gitgmeta,
+  .gitsc .gitwcbox > .gitwc-owner { margin-left: 5px; }
   .gitsc .git-wipwarn .git-unmerged-names { min-width: 0; }
   .gitsc .gitwc-warn { flex: 0 0 auto; margin-left: 6px; color: var(--err);
     font-size: 12px; }
@@ -3309,6 +3316,21 @@
   @media (max-width: 640px) {
     .gitsc .gitrow { min-height: 0; padding: 5px 6px; align-items: flex-start; }
     .gitsc .gitgrow { padding: 4px; align-items: flex-start; }
+    /* 2026-12-09 (operator, phone screenshot: *"disc lines only in mobile"*): the rule
+       above turns EVERY graph row to `align-items: flex-start` — right for a commit
+       subject that wraps, WRONG for the 32px WIP card inside a 44px lane row: the card
+       pinned to the TOP while `_gitGraphWcRow` draws its connector at mid = 22px, so
+       the dotted node met thin air and the lane read as a CUT/dashed line. Only a
+       phone hit it, because the desktop row is centred. The WIP card stays CENTRED. */
+    .gitsc .git-graph > .gitgrow.gitwc { align-items: center; }
+    /* 2026-12-09 (operator, phone screenshot: *"non va bene lo spacing dei nomi dopo
+       WIP"*): a phone has ~360px of card, not 900 — the 5px group margin of the desktop
+       rule plus the owner chip's own border/padding ran `N changed` and the owner past
+       the box. One tighter step HERE, never a hidden owner: the tree still SAYS whose
+       it is, it just spends 2px instead of 5px between the groups. */
+    .gitsc .gitwcbox { gap: 2px; }
+    .gitsc .gitwcbox > .gitgmeta,
+    .gitsc .gitwcbox > .gitwc-owner { margin-left: 3px; }
     .gitsc .gitgrow .gitname {
       white-space: normal; overflow: visible; text-overflow: clip;
       line-height: 1.35; word-break: break-word;
