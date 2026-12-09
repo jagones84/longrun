@@ -18,6 +18,10 @@ Contract: the compact menu uses the SAME glyph map as the original panel (cancel
 and superseded get the closed mark), and the CSS carries the closed treatment (muted
 glyph, struck, dimmed label) for BOTH states. The map must stay IN SYNC with the
 panel's own map — a new status added there must be named here too.
+2026-12-10 (operator: no squares, symbols only, one map for both): the two maps
+were FOLDED into one — PLAN_MARK/PLAN_WHY in 13-plan-goal.js, read by both
+renderTaskList AND taskTree. Stronger than sync: a second copy cannot drift
+because it cannot exist. A1/A2/C1 below pin the single map, not the old copies.
 
 Deterministic: static contract on webui/assets/app/13-plan-goal.js and
 webui/assets/app.css. No server, model or network.
@@ -39,24 +43,23 @@ def main():
         css = f.read()
     problems = []
 
-    # --- the glyph map inside renderTaskList ---------------------------------------
+    # --- the strip reads the SINGLE shared map (no local copy) ------------------
+    # 2026-12-10: the local map was folded into PLAN_MARK — pin the read, not a copy.
     i = js.find("function renderTaskList")
     j = js.find("function _taskGo", i)
     body = js[i:j] if i >= 0 and j > i else ""
     if not body:
         problems.append("A0 renderTaskList not found in 13-plan-goal.js")
     else:
-        m = re.search(r"const glyph = \{([^}]*)\}", body)
-        if not m:
-            problems.append("A1 renderTaskList has no glyph MAP — the ternary chain is "
-                            "back, and every unnamed status renders the open glyph")
-        else:
-            for st in ("done", "doing", "blocked", "cancelled", "superseded"):
-                if st not in m.group(1):
-                    problems.append("A2 the glyph map does not name '%s' — that status "
-                                    "falls back to the open glyph again" % st)
-        if "cancelled: \"\\u2298\"" in body or 'cancelled: "\u2298"' in body:
-            pass  # the closed mark is present either way
+        if "PLAN_MARK[st]" not in body:
+            problems.append("A1 renderTaskList does not read the shared PLAN_MARK — "
+                            "a second map is back, and the two surfaces can drift again")
+        for st in ("done", "doing", "blocked", "cancelled", "superseded"):
+            if st not in js.split("const PLAN_MARK")[1].split("}")[0]:
+                problems.append("A2 the shared map does not name '%s'" % st)
+        if "const glyph = {" in body:
+            problems.append("A3 a local glyph map is back inside renderTaskList — "
+                            "the single map must be the only one")
 
     # --- the CSS carries the closed treatment for both states -----------------------
     for cls in ("superseded", "cancelled"):
@@ -70,13 +73,19 @@ def main():
     if not (m and "line-through" in m.group(1)):
         problems.append("B3 the superseded label is not struck through")
 
-    # --- the reference map (the panel that owns the lifecycle) is still there -------
+    # --- the RH panel reads the same single map (no local copy) ------------------
+    # 2026-12-10: both maps folded into PLAN_MARK — pin the shared read.
     with open(os.path.join(REPO, "webui", "assets", "app", "14-models-approvals.js"),
               encoding="utf-8") as f:
         ref = f.read()
-    if "superseded: \"\\u2298\"" not in ref and 'superseded: "\u2298"' not in ref:
-        problems.append("C1 the reference map in 14-models-approvals.js lost its "
-                        "superseded mark — the two surfaces drifted apart")
+    if "PLAN_MARK" not in ref:
+        problems.append("C1 taskTree does not read the shared PLAN_MARK — the two "
+                        "surfaces drifted apart")
+    _seg = ref.split("function taskTree")[1].split("function ")[0] \
+        if "function taskTree" in ref else ""
+    if "todo: \"" in _seg or "{ todo:" in _seg:
+        problems.append("C2 a local glyph copy is back inside taskTree — the single "
+                        "map must be the only one")
 
     if problems:
         for p in problems:

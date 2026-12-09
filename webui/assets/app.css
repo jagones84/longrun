@@ -389,6 +389,17 @@
   @media (prefers-reduced-motion: reduce) { .task.live .st.doing { animation: none; } }
   .task .st.cancelled { color: var(--dim); text-decoration: line-through; }
   .task .st.superseded { color: var(--dim); text-decoration: line-through; opacity: .7; }
+  /* 2026-12-10 (operator: no square checkboxes, symbols only, and the SAME
+     colours both surfaces): the row glyph lives in its own .tmark and wears the
+     status colour — the SAME tokens the strip's glyph wears (.tb-row.* .tb-st):
+     dim = todo/cancelled/superseded, warn = doing, ok = done, err = blocked.
+     One meaning, one colour, both lists. */
+  .task .tmark { font-weight: 700; }
+  .task[data-st="todo"] .tmark { color: var(--dim); }
+  .task[data-st="doing"] .tmark { color: var(--warn); }
+  .task[data-st="done"] .tmark { color: var(--ok); }
+  .task[data-st="blocked"] .tmark { color: var(--err); }
+  .task[data-st="cancelled"] .tmark, .task[data-st="superseded"] .tmark { color: var(--dim); }
   .task .dep { font-size: 9px; color: var(--dim); }
   .task .ev { font-size: 9px; color: var(--ok); }
   /* axe (2026-11-07): the node-id chips are DATA, and `--acc2` is a decorative accent —
@@ -2467,8 +2478,13 @@
        2026-12-10 third pass (operator: still not enough room for future icons):
        1px inside a section, 0/2px between (the hairline stays, the air goes), 2px
        at the top, 2px at the foot. Still no button shrinks — ~30px freed is one
-       more icon of room. */
-    #toolsBar { padding-top: 2px; }
+       more icon of room.
+       2026-12-10 fourth pass (operator: reduce further, room for future icons):
+       buttons 30→28px on the phone rail (desktop keeps 30px; 28px still clears
+       the 24px target floor) and the top air 2→1px. ~50px freed in total — about
+       one and a half icons — and the column still scrolls as backstop. */
+    #toolsBar { padding-top: 1px; }
+    #toolsBar button { width: 28px; height: 28px; }
     #toolsBar .tb-mid { gap: 1px; }
     #toolsBar .tb-sec { gap: 1px; }
     #toolsBar .tb-sec + .tb-sec { margin-top: 0; padding-top: 2px; }
@@ -3521,6 +3537,18 @@
   @media (max-width: 720px) {
     #gitView { top: 0; left: 0; transform: none; width: 100vw; height: 100vh;
       max-height: 100vh; border-radius: 0; }
+  }
+  /* 2026-12-10 (operator: the Source Control view is terrible in mobile mode):
+     at low width stack what was side-by-side, one below the other. The top bar
+     wraps with the branch picker on its own line; file rows wrap their meta
+     under the name; the compare diff collapses to one column. Desktop untouched. */
+  @media (max-width: 700px) {
+    .gitsc { gap: 6px; font-size: 11.5px; }
+    .gitsc .git-top { flex-wrap: wrap; row-gap: 4px; }
+    .gitsc .git-branch { flex: 1 1 100%; max-width: 100%; }
+    .gitsc .gitrow { flex-wrap: wrap; row-gap: 1px; }
+    .gitsc .gitdir { flex: 1 1 100%; }
+    .diffhead, .diffrow { grid-template-columns: 1fr; }
   }
   /* JAG-127e: in-app image preview — clicking an image URL in a reply opens it
    * in a separate overlay instead of doing nothing. */
