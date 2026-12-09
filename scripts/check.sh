@@ -5,6 +5,11 @@
 #   bash scripts/check.sh --fast           # syntax + lint + design (skips the slow mypy)
 #   bash scripts/check.sh --require-tools  # a missing ruff/mypy is a failure (CI)
 #
+# It also keeps README's published test count TRUE ([8/8]): the number is DERIVED
+# from the tracked suite, so a hand-typed literal drifts on every merge that adds a
+# test (measured 2026-12-09: 1372 -> 1395 -> 1396 in one day). tests/badge_sync.py
+# writes it; this step fails the guardrail while it is stale.
+#
 # It is a RATCHET, not a plain lint. The tree carries a known number of findings
 # (scripts/guardrail-baseline.txt), so a fatal lint would be red on day one and get
 # ignored; the guardrail instead fails only when a count INCREASES. A NEW unused
@@ -139,6 +144,16 @@ if [ "$FAIL" = 0 ]; then
   ratchet "[5/7] design  " scripts/count_private_imports.py private_imports "private cross-module imports"
   ratchet "[6/7] encaps  " scripts/count_private_attrs.py private_attrs "private cross-module attribute reaches"
   ratchet "[7/7] cohesion" scripts/count_god_units.py god_units "oversized modules+functions"
+fi
+
+# 8) the README test count — a DERIVED number, so it is written, not typed
+if [ "$FAIL" = 0 ]; then
+  if python3 tests/badge_sync.py --check >/dev/null 2>&1; then
+    echo "[8/8] badge    : OK ($(python3 tests/badge_sync.py --check 2>/dev/null | head -1))"
+  else
+    echo "[8/8] badge    : FAIL (README count is stale — run: python3 tests/badge_sync.py)"
+    FAIL=1
+  fi
 fi
 
 echo "---------------------------------------------------------------"
