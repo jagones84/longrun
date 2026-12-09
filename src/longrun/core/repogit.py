@@ -383,6 +383,17 @@ def _owner_label(kind, session, agent_id, alive, branch, path):
     operator, a superpowers IDE worktree, or a detached scratch tree) and, for a
     session, whether its turn is in flight. Built here, once, so the graph and
     `git.worktrees` cannot disagree.
+
+    2026-12-09 (operator: *"what does it mean that shitty `main`, `external ·
+    superpowers`? who are they? … the agent name shall be clear … is it trae (you)?"*):
+    the two bare chips NAMED NOTHING. `main` collided with a BRANCH name (the row's
+    branch chip already shows `Experimental-Refactor`), and `external` read as a third
+    party when it is the agent's OWN isolation root (a tree with no `evo/base-*` tag,
+    i.e. a raw `git worktree add` the harness ledger never saw). Every chip now answers
+    WHO in plain words: `main checkout` (the primary worktree = the operator's own tree,
+    never an agent), `trae · worktree` (an `agent` tree under the superpowers root — the
+    Trae agent's isolation area), `unregistered worktree` (any other linked tree with no
+    recorded session).
     """
     if kind == "session":
         who = (str(agent_id or "") + " · " if agent_id else "") + str(session or "")[:8]
@@ -392,12 +403,12 @@ def _owner_label(kind, session, agent_id, alive, branch, path):
             return who + " · idle"
         return who or "session"
     if kind == "main":
-        return "main"
+        return "main checkout"
     if not str(branch or "").strip():
         return "scratch (detached)"
     if "/superpowers/worktrees/" in str(path or ""):
-        return "external · superpowers"
-    return "external"
+        return "trae · worktree"
+    return "unregistered worktree"
 
 
 def _alive_for(sid, alive_sids, now, saw_runtime):

@@ -3169,6 +3169,21 @@ function _gitCommitFilesHtml(repo, row, width) {
    to the RIGHT of its own branch line (offset `_GIT_NODE_OFF`) with a short horizontal
    connector, NOT centred on the line: the branch lane stays a clean continuous vertical,
    the node is a marker "a destra" of it — never threaded onto the line. */
+/* 2026-12-09 (operator: *"what does it mean that shitty `main`, `external ·
+   superpowers`? … is it trae (you)?"*): the two bare chips named nothing, so each
+   owner label now carries a plain-words explanation in its tooltip — WHO the chip is
+   and WHY, in the same vocabulary the server builder (`repogit._owner_label`) uses. */
+const _GIT_OWNER_HINT = {
+  "main checkout": "the primary worktree (repo root) — the trunk everyone merges into; "
+    + "uncommitted files here are the OPERATOR's own, not an agent's",
+  "trae · worktree": "an agent's isolation worktree created OUTSIDE the harness ledger "
+    + "(a raw `git worktree add`, no `evo/base-*` tag) — the superpowers root the Trae "
+    + "agent uses; no session is recorded for it",
+  "unregistered worktree": "a linked worktree created outside the harness — no session "
+    + "registered for it",
+  "scratch (detached)": "a branchless (detached) worktree — a scratch/verification tree, "
+    + "NOT a branch's WIP",
+};
 function _gitGraphWcRow(wc, tip, width) {
   const h = _GIT_ROW_H, mid = h / 2, OFF = 12;
   const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
@@ -3216,16 +3231,20 @@ function _gitGraphWcRow(wc, tip, width) {
   const sub = clean ? "no changes" : (n + " changed");
   // 2026-12-08 (operator: *"agent unknown … totally broken everything in that chart —
   // can you do professionally"*): the SERVER builds the ONE owner chip the agent tools
-  // also return (`owner_label`): `A82 · probe-ab · working|idle`, `main`,
-  // `external · superpowers` (an IDE worktree the registry never saw) or
-  // `scratch (detached)`. No branch of this renderer may print `unknown`: a tree we
-  // cannot attribute SAYS what it is, and where the answer came from (`owner_source`).
+  // also return (`owner_label`): `A82 · probe-ab · working|idle`, `main checkout`,
+  // `trae · worktree` (an agent tree the registry never saw) or `scratch (detached)`.
+  // No branch of this renderer may print `unknown`: a tree we cannot attribute SAYS
+  // what it is (`_GIT_OWNER_HINT` spells it out on hover), plus where the answer came
+  // from (`owner_source`) and the exact PATH.
   const ownerLab = String(wc.owner_label || "");
   let who = "";
   if (ownerLab) {
     const srcTxt = String(wc.owner_source || "");
-    const tipTxt = "owner: " + ownerLab + (srcTxt ? " (" + srcTxt + ")" : "")
-      + (wc.session ? " · session " + wc.session : "");
+    const hint = _GIT_OWNER_HINT[ownerLab] || "";
+    const tipTxt = "owner: " + ownerLab + (hint ? " — " + hint : "")
+      + (srcTxt ? " [" + srcTxt + "]" : "")
+      + (wc.session ? " · session " + wc.session : "")
+      + (wc.path ? "\n" + wc.path : "");
     who = '<span class="gitwc-owner' + (wc.main ? " gitwc-owner-main" : "")
       + '" title="' + _attr(tipTxt) + '">'
       + (wc.owner === "session"
