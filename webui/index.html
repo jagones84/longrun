@@ -500,12 +500,11 @@
           <div id="modelMenu" hidden></div>
           </div>
           <!-- 2026-12-09 (operator: "se parlo inglese usa l'inglese, se parlo italiano l'italiano"):
-               ONE language control for BOTH capture paths. `auto` (the default) lets
-               whisper detect — measured correct on a full Italian AND English sentence;
-               `it`/`en` are explicit. It replaced a per-path `navigator.language` guess
-               that forced the WRONG language on a bilingual operator. -->
-          <select id="sttLang" class="ghost stt-lang" title="voice input language — auto lets whisper detect" aria-label="voice input language">
-            <option value="auto">auto</option>
+               ONE language control for BOTH capture paths (2026-12-10: `auto`
+               REMOVED — it never worked: whisper guesses wrong on short clips
+               and the browser recognizer cannot detect at all). Values it/en
+               only, defaulting to the browser locale, remembered per browser. -->
+          <select id="sttLang" class="ghost stt-lang" title="voice input language" aria-label="voice input language">
             <option value="it">it</option>
             <option value="en">en</option>
           </select>

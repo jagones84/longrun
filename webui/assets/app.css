@@ -1655,9 +1655,11 @@
     width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%;
     font-size: 19px; justify-content: center; margin-right: 2px; }
   /* 2026-12-09: the voice-language control sits beside the mic. Compact and quiet —
-     it is a setting, not an action, so it never competes with the mic for the eye. */
+     it is a setting, not an action, so it never competes with the mic for the eye.
+     2026-12-10: with `auto` gone the longest option is two chars (it/en), so the
+     floor drops from 52px — horizontal space in the composer is scarce. */
   #composerBar .cb-right > #sttLang.stt-lang {
-    height: 26px; min-width: 52px; padding: 0 4px; border-radius: 8px;
+    height: 26px; min-width: 0; width: auto; max-width: 50px; padding: 0 2px 0 4px; border-radius: 8px;
     font-size: 11px; color: var(--dim); background: var(--panel2);
     border: 1px solid var(--line-2); cursor: pointer; }
   #composerBar .cb-right > #sttLang.stt-lang:hover { color: var(--txt); border-color: var(--acc); }

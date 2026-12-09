@@ -1861,12 +1861,28 @@ class JobRegistry:
     @staticmethod
     def _notice_text(job):
         """The completion message a job sends to its assigner (bounded, one block)."""
+        def _clip(text, limit):
+            """Clip a digest at a word boundary with an ellipsis marker.
+
+            2026-12-10 (operator: the BOSS digest ended mid-word — "raw ca" — so it
+            read as a different message than the worker's chat): a hard slice cuts
+            words, hiding that the line IS a truncated digest of a longer result.
+            Cut at the last space and mark it, so the notice stays coherent with
+            the full record in job.get. The longest-vs-last selection is intended
+            (JAG-303: the deliverable beats a trailing harness summary); only the
+            CUT is fixed here.
+            """
+            text = str(text or "")
+            if len(text) <= limit:
+                return text
+            cut = text[:limit].rsplit(" ", 1)[0].rstrip()
+            return (cut or text[:limit].rstrip()) + "…"
         jid = job.get("id") or "?"
         status = str(job.get("status") or "")
         head = ("[tasks] job %s FINISHED — status: %s" % (jid, status)
                 if status in ("done", "partial")
                 else "[tasks] job %s ENDED — status: %s" % (jid, status))
-        lines = [head, "Aim: %s" % aim_of(job)[:200]]
+        lines = [head, "Aim: %s" % _clip(aim_of(job), 200)]
         failed = [str(a) for a in (job.get("failed_subjobs") or [])]
         if failed:
             lines.append("Workers that did NOT deliver: %s" % ", ".join(failed[:8]))
@@ -1876,9 +1892,9 @@ class JobRegistry:
                 continue
             body = str(run.get("result") or run.get("error") or "")
             if body:
-                lines.append("%s (%s): %s" % (aid, run.get("state"), body[:600]))
+                lines.append("%s (%s): %s" % (aid, run.get("state"), _clip(body, 600)))
         if job.get("error"):
-            lines.append("Error: %s" % str(job.get("error"))[:300])
+            lines.append("Error: %s" % _clip(str(job.get("error")), 300))
         lines.append('Full record: call job.get {"job":"%s"} — or read a worker\'s '
                      "chat with sessions.read." % jid)
         # 2026-12-08 (operator: "non vedo nessun hyperlink del job J133"): the command

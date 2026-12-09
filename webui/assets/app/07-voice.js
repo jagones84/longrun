@@ -28,25 +28,26 @@ function _micPaint() {
             "; needs a microphone + permission; stops after 3s of silence";
 }
 /* 2026-12-09 (operator: "se parlo inglese usa l'inglese, se parlo italiano l'italiano").
-   ONE language control for BOTH capture paths. `auto` (the default) sends NOTHING to
-   whisper, which then detects — measured correct on a full Italian sentence AND on an
-   English one. `it`/`en` are explicit. The browser recognizer has no auto-detect, so in
-   `auto` mode only it falls back to the browser locale: a fallback, never the source.
-   Remembered per browser. */
+   2026-12-10 (operator: auto-detect does NOT work — remove it): `auto` sent NOTHING
+   and let whisper guess, which is wrong on short clips (2s usually falls back to
+   English), and the browser recognizer has NO auto-detect at all, so `auto` could
+   never work on that path either. ONE language control for BOTH capture paths,
+   values `it`/`en` only, defaulting to the browser locale. Whisper always gets an
+   explicit language. Remembered per browser. */
 function _sttLang() {
   try {
-    const v = localStorage.getItem("lr.sttLang") || "auto";
-    return (v === "it" || v === "en") ? v : "auto";
-  } catch (e) { return "auto"; }
+    const v = localStorage.getItem("lr.sttLang");
+    if (v === "it" || v === "en") return v;
+  } catch (e) {}
+  try {
+    return String(navigator.language || "").toLowerCase().startsWith("it") ? "it" : "en";
+  } catch (e) { return "en"; }
 }
-/* The X-STT-Lang value: `auto` is sent as "" so whisper detects instead of being told. */
-function _sttLangHeader() { const v = _sttLang(); return v === "auto" ? "" : v; }
-/* The tag for the browser recognizer: explicit when chosen, else the browser locale. */
+/* The X-STT-Lang value: always explicit now (no auto to send as ""). */
+function _sttLangHeader() { return _sttLang(); }
+/* The tag for the browser recognizer: explicit, from the same control. */
 function _sttRecLang() {
-  const v = _sttLang();
-  if (v === "it") return "it-IT";
-  if (v === "en") return "en-US";
-  return navigator.language || "en-US";
+  return _sttLang() === "it" ? "it-IT" : "en-US";
 }
 // JAG-416: after this much silence with no new speech, the mic closes by itself.
 const VOICE_SILENCE_MS = 3000;
@@ -321,7 +322,7 @@ async function _sttFallbackStop() {
       method: "POST",
       // 2026-12-05: WITHOUT the bearer this answered 401 and the error body read as a
       // transcription. 2026-12-09: the language comes from the ONE control, not from
-      // `navigator.language`; `auto` sends "" so whisper detects.
+      // `navigator.language` (2026-12-10: always explicit it/en — no auto).
       headers: Object.assign({ "Content-Type": "audio/wav", "X-STT-Lang": _sttLangHeader() },
                             authHeaders()),
       body: blob,
@@ -455,14 +456,13 @@ $("micBtn").onclick = micToggle;
 
 /* 2026-12-09: the ONE voice-language control. It applies to BOTH paths the moment it
    changes (the recognizer reads it on start, the uploads on send) and is remembered
-   per browser, so `auto` is the default on a fresh one. */
+   per browser; a fresh browser starts on the browser locale (it/en). */
 const _langSel = $("sttLang");
 if (_langSel) {
   try { _langSel.value = _sttLang(); } catch (e) {}
   _langSel.onchange = () => {
     try { localStorage.setItem("lr.sttLang", _langSel.value); } catch (e) {}
-    who("ai", "🎙 voice language: " + _langSel.value +
-        (_langSel.value === "auto" ? " (whisper detects)" : ""));
+    who("ai", "🎙 voice language: " + _langSel.value);
   };
 }
 
@@ -857,10 +857,10 @@ function _liveFinishUtterance(st) {
   // then threw on `j.text` of an error body and the trailing .catch() swallowed it.
   // The operator's speech was transcribed for nobody: the VAD worked, the audio was
   // captured, the upload was REJECTED. Send the bearer, and make failure VISIBLE.
-  // 2026-12-05 (operator): "se parlo inglese deve usare l'inglese". The browser knows
-  // the operator's language; whisper does not, and on a short phrase its auto-detect
-  // falls back to English. Send the tag explicitly so an Italian phrase is not
-  // transcribed as English-sounding text.
+  // 2026-12-05 (operator): "se parlo inglese deve usare l'inglese". Send the tag
+  // explicitly (it/en from the ONE control) so an Italian phrase is not
+  // transcribed as English-sounding text — whisper auto-detect falls back to
+  // English on short phrases, so it is never relied on.
   const _lang = _sttLangHeader();
   fetch("/api/voice/stt" + qs, {
     method: "POST",

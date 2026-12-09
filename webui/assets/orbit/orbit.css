@@ -486,6 +486,11 @@
     color:var(--acc);font-size:14px;display:inline-flex;align-items:center;justify-content:center}
   .btn.gen-only:hover{background:var(--hover);border:0}
   .btn.gen-only:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+  /* evo/voice-agent-dispatch (operator: the automate button is too small): the
+     Agents-header automate control is a NAMED button like its ＋ agent / ＋ team
+     siblings — a 30px frameless glyph was too small to find and read. The tag
+     (class, id, aria-label) is unchanged, only the label and this box are new. */
+  #lraAutoBtn{width:auto;min-width:0;padding:0 10px;gap:6px;font-size:12px;font-weight:600}
   /* 11eb9c7b0bfe: same fold vocabulary as the WebUI rails — chevrons apart = expanded. */
   .fold-tg svg{display:block;transition:transform .15s ease}
   .fold-tg.is-open svg{transform:rotate(180deg)}
