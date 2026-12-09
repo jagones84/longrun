@@ -1447,8 +1447,12 @@ function bindSessionFilter() {
   if (!btn || !cb || !window.FilterSort) return;
   _sessFs = FilterSort.mount({
     key: "sessions", button: btn, host: document.body, panelId: "fsPanelSessions",
+    // projmenu-groupsort: the group-sort button opens the SAME panel — the
+    // shared groups row inside it is the upper-level filter.
+    button2: $("railGroupBtn"),
     ids: { team: "sessTeam", sort: "sessSort", dir: "sessDir",
-           hideEmpty: "sessHideEmpty", running: "sessRunning" },
+           hideEmpty: "sessHideEmpty", running: "sessRunning",
+           gsort: "sessGsort", gsdir: "sessGsdir" },
     teams: _sessTeamOptions,
     onChange: (st) => { cb.checked = !!st.hideEmpty; loadSessions(); _dpPushFilter(); }
   });

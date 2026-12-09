@@ -309,6 +309,16 @@
                   stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
           </svg>
         </button>
+        <!-- projmenu-groupsort: the UPPER level gets its own button beside the row
+             filter — it opens the SAME shared panel (webui/assets/filtersort.js),
+             which now carries a groups row next to the sort row. -->
+        <button type="button" class="rail-btn rail-toggle" id="railGroupBtn" aria-pressed="false"
+                title="sort team and project groups" aria-label="sort team and project groups">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false">
+            <path d="M5 2.5v9M3 9.5l2 2 2-2M11 13.5v-9M9 6.5l2-2 2 2" fill="none"
+                  stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
         <input aria-label="hide empty" type="checkbox" id="hide-empty" hidden>
         <!-- sessions-project-view: ONE switch for the rail's grouping — teams or
              projects (workspaces). Same toolbar, same ghost treatment. -->
