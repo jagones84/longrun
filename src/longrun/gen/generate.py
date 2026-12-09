@@ -130,15 +130,54 @@ def _rules(extra):
 
 
 def _agent(extra):
-    """The agent this ROLE.md belongs to: identity, team, reporting line, current prompt."""
+    """The agent this ROLE.md belongs to: identity, team, reporting line, current prompt.
+
+    2026-12-10: the `agent.trigger` surface (the team's ✨ button) promises the
+    agent's team in its context — and a trigger draft that cannot see the
+    CURRENT trigger or the SIBLINGS' triggers will restate or collide with
+    them (the trigger is the delegation router). So the gatherer ships all
+    three: `trigger` (this agent's line, "" when none), `teams` (names), and
+    `sibling_triggers` (same `reports_to`, this agent excluded, clipped).
+    """
     sid = str((extra or {}).get("agent") or (extra or {}).get("session") or "")
     out = {}
     try:
         from longrun.agent import agents as agents_mod
         rec = agents_mod.REGISTRY.get(sid) or {}
+        aid = rec.get("id") or sid
         out["agent"] = {"id": sid, "name": rec.get("name"), "role": rec.get("role"),
                         "model": rec.get("model"),
-                        "reports_to": rec.get("reports_to")}
+                        "reports_to": rec.get("reports_to"),
+                        "trigger": rec.get("trigger") or ""}
+        try:
+            tids = agents_mod.AgentRegistry.teams_for(aid)
+            names = []
+            if tids:
+                from longrun.orchestrate import teams as teams_mod
+                for tid in tids:
+                    t = teams_mod.REGISTRY.get(tid) or {}
+                    if t.get("name"):
+                        names.append(t["name"])
+            out["teams"] = names
+        except Exception:  # noqa: BLE001
+            out.setdefault("teams", [])
+        try:
+            mgr = rec.get("reports_to")
+            sibs = []
+            if mgr:
+                pool = (agents_mod.REGISTRY.list() or {}).get("agents", [])
+                for a in pool:
+                    if a.get("id") == aid or a.get("reports_to") != mgr:
+                        continue
+                    trig = " ".join(str(a.get("trigger") or "").split())
+                    if trig:
+                        sibs.append({"name": a.get("name") or a.get("id"),
+                                   "trigger": trig[:160]})
+                    if len(sibs) >= 8:
+                        break
+            out["sibling_triggers"] = sibs
+        except Exception:  # noqa: BLE001
+            out.setdefault("sibling_triggers", [])
     except Exception:  # noqa: BLE001
         pass
     try:
