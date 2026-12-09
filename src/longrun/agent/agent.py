@@ -1238,6 +1238,29 @@ def _decode_wire_tool(name):
                 return cand
         except Exception:  # noqa: BLE001
             pass
+    if "." in n:
+        # 2026-12-09 (session `architect`, screenshot): the model emitted
+        # `default.git_worktrees` — a FOREIGN leading segment (an MCP-client-style
+        # qualifier it had seen) dotted onto the real `git.worktrees`, which it had
+        # JUST resolved via `self.tools`. The verdict was right (no such tool) and the
+        # "Did you mean: git.worktrees ?" guess was right too — yet the model
+        # re-emitted the identical bad name, burning TWO round-trips for a call the
+        # harness could have run as-is. A leading segment carries no intent when the
+        # REMAINDER names the tool: strip it when — and ONLY when — the remainder
+        # resolves through the same validator chain as above. Never inventing:
+        # `default.git_worktrees` -> `git.worktrees` runs, `default.flurble` still
+        # bounces, and an MCP `server__tool` (no dot) never reaches this branch.
+        _rest = n.partition(".")[2]
+        if _rest:
+            try:
+                from longrun.tools import registry as _reg
+                for _cand in (_rest, _rest.replace("_", "."),
+                              _reg.canonical_tool_name(_rest)):
+                    if _cand and _cand != n \
+                            and _reg.resolved_schema(_cand, external=False)[0]:
+                        return _cand
+            except Exception:  # noqa: BLE001
+                pass
     return n
 
 
