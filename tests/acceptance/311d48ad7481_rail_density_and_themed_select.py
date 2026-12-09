@@ -104,14 +104,21 @@ def rule(selector, text):
 
 
 # ---- A: the Sessions rail ---------------------------------------------------
+# INTENT CHANGE 2026-12-09 (operator: rows vibrate on hover + too compact):
+# A1 2026-11-22 locked padding:0 / 16px floor / margin:0 for max density; the
+# operator now asks for a breath of air (1px padding, 18px floor, 1px gap).
+# A2/A3 2026-11-22 locked display:none -> inline-block; that display flip is
+# exactly what made the hovered row grow and reflow under the cursor, so the
+# chip now reserves its slot with visibility (no width change on hover).
 SESS = rule(".sess", UI)
-check("A1 the row has NO vertical padding, a 16px floor and no bottom gap (32px → 16px measured 2026-11-29)",
-      "padding: 0 8px;" in SESS and "min-height: 16px;" in SESS
-      and "margin-bottom: 0;" in SESS, SESS[:160])
-check("A2 the agent id is NOT printed on every row",
-      "display: none;" in rule(".sess .jid", UI))
-check("A3 it appears on hover and when the row holds the focus",
-      ".sess:hover .jid, .sess:focus-within .jid { display: inline-block; }" in UI)
+check("A1 the row breathes slightly: 1px vertical padding, 18px floor, 1px gap (INTENT CHANGE 2026-12-09: operator asked for air, was padding:0/16px/0)",
+      "padding: 1px 8px;" in SESS and "min-height: 18px;" in SESS
+      and "margin-bottom: 1px;" in SESS, SESS[:160])
+check("A2 the agent id reserves its slot instead of display:none (INTENT CHANGE 2026-12-09: display flip vibrated the row, visibility holds the width)",
+      "visibility: hidden;" in rule(".sess .jid", UI)
+      and "display: none;" not in rule(".sess .jid", UI))
+check("A3 it appears on hover and when the row holds the focus (visibility flip, no display flip)",
+      ".sess:hover .jid, .sess:focus-within .jid { display: inline-block; visibility: visible;" in UI)
 check("A4 the row tooltip still carries the id (a hidden chip hides nothing)",
       '(ag && _anum ? ("agent A" + _anum) : "")' in UI)
 check("A5 the organigram door survives in the row menu",

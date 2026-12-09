@@ -497,9 +497,9 @@
      rispetto ai teams"* and *"the vertical spacing!! more compact"*): the row font is 12px
      — BELOW the chat body (12.5px) — line-height 1.12 and NO bottom margin, so the rail is
      the densest list on screen; its height is the ctx-ring floor, not padding. */
-  .sess { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 7px; padding: 0 8px;
-    border-radius: var(--r-sm); border: 1px solid transparent; margin-bottom: 0; cursor: pointer;
-    line-height: 1.15; min-height: 16px; }
+  .sess { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 7px; padding: 1px 8px;
+    border-radius: var(--r-sm); border: 1px solid transparent; margin-bottom: 1px; cursor: pointer;
+    line-height: 1.28; min-height: 18px; }
   .sess:hover { background: var(--hover); }
   .sess.active { border-color: color-mix(in srgb, var(--acc) 55%, transparent); background: var(--sel); }
   /* 5955a8841bda: a BACKGROUND naming job for THIS chat (bookkeeping, not a turn). Same
@@ -610,7 +610,7 @@
      three times (operator: "devono essere synced ... per questa tipologia di
      schifezze"). The row now lands in the FIRST group that claims it, in
      priority order: Pinned → No team → teams. */
-  .sgroup { margin: 3px 0 5px; }
+  .sgroup { margin: 4px 0 6px; }
   .sgroup-h { display: flex; align-items: center; gap: 6px; padding: 4px 8px;
     border-radius: 8px; cursor: pointer; user-select: none; font-size: 10.5px;
     font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
@@ -697,9 +697,12 @@
     background: var(--hover); border: 1px solid var(--line);
     border-radius: 6px; padding: 1px 5px; cursor: pointer;
     /* ROUND 175: hidden until asked for (hover or focus inside the row). It is a
-       shortcut to the organigram, not information the list needs on every line. */
-    display: none; }
-  .sess:hover .jid, .sess:focus-within .jid { display: inline-block; }
+       shortcut to the organigram, not information the list needs on every line.
+       Visibility (not display) reserves the slot so the row NEVER changes width
+       on hover — display:none->inline-block made rows jump/vibrate as the mouse
+       moved down the rail. */
+    display: inline-block; visibility: hidden; pointer-events: none; }
+  .sess:hover .jid, .sess:focus-within .jid { display: inline-block; visibility: visible; pointer-events: auto; }
   /* AGENTS-panel parity: an EMPTY ROLE.md is a real state and stays visible. */
   .sess .req { color: var(--warn, var(--acc)); font-size: 11px; flex-shrink: 0;
     line-height: 1; }
