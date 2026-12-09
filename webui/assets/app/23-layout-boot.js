@@ -809,7 +809,7 @@ function _toggleMobileDrawer(side) {
     const active = document.querySelector("#tabbar button.active");
     const activeName = active && active.dataset.tab;
     const tab = side === "left" ? "sessions"
-      : (["tasks", "context", "feed"].includes(activeName) ? activeName : "context");
+      : (["tasks", "context", "git", "feed"].includes(activeName) ? activeName : "context");
     _setTabbarActive(tab);
     const backdrop = $("backdrop");
     if (backdrop) backdrop.classList.add("show");

@@ -72,12 +72,12 @@ check("the popover marks the choice with a check",
 check("the popover opens left like the more menu",
       bool(re.search(r"#langMenu\s*\{[^}]*right\s*:\s*calc\(100%", APP_CSS)))
 
-# 2. mobile rail: compact gaps, buttons untouched.
+# 2. mobile rail: compact gaps, buttons untouched. Third pass 2026-12-10: 1px.
 _mob = APP_CSS
 check("mobile rail compacts the section gap",
-      bool(re.search(r"#toolsBar \.tb-sec\s*\{\s*gap\s*:\s*2px", _mob)))
+      bool(re.search(r"#toolsBar \.tb-sec\s*\{\s*gap\s*:\s*1px", _mob)))
 check("mobile rail compacts the mid gap",
-      bool(re.search(r"#toolsBar \.tb-mid\s*\{\s*gap\s*:\s*2px", _mob)))
+      bool(re.search(r"#toolsBar \.tb-mid\s*\{\s*gap\s*:\s*1px", _mob)))
 check("mobile buttons stay 30px touch targets",
       "width: 30px; height: 30px" in APP_CSS)
 check("the cluster scrolls so every icon stays reachable",

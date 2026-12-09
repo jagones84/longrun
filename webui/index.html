@@ -519,6 +519,11 @@
       <button data-tab="sessions" data-call="openTab" data-args='["sessions"]' aria-label="sessions"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12.4 9 4.5 9-4.5"/></svg><span>sessions</span></button>
       <button data-tab="tasks" data-call="openTab" data-args='["tasks"]' aria-label="tasks"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.6 6 1.3 1.3L7.4 4.7"/><path d="m3.6 12 1.3 1.3 2.5-2.6"/><path d="m3.6 18 1.3 1.3 2.5-2.6"/></svg><span>tasks</span></button>
       <button data-tab="context" data-call="openTab" data-args='["context"]' aria-label="context"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20h17"/><path d="M7 20v-6M12 20V7.5M17 20v-9.5"/></svg><span>context</span></button>
+      <!-- 2026-12-10 (operator: the mobile bottom bar shall also carry the GIT source
+           panel icon): one more tab, same 20px anatomy — the branch glyph is the one
+           the rail jump already uses (twin surfaces, one icon). It opens the right
+           drawer focused on Source Control, like tasks opens it on Plan. -->
+      <button data-tab="git" data-call="openTab" data-args='["git"]' aria-label="git"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="6" r="2.2"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="17.5" cy="9" r="2.2"/><path d="M6.5 8.2v7.6M8.7 6h6.6a2.2 2.2 0 0 1 2.2 2.2v.6"/></svg><span>git</span></button>
       <button data-tab="feed" data-call="openTab" data-args='["feed"]' aria-label="feed"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.7 8.7a4.7 4.7 0 0 0 0 6.6M15.3 15.3a4.7 4.7 0 0 0 0-6.6M5.7 5.7a9 9 0 0 0 0 12.6M18.3 18.3a9 9 0 0 0 0-12.6"/></svg><span>feed</span></button>
     </div>
   </div>
@@ -558,27 +563,21 @@
             title="open this session's knowledge notebook (Settings ▸ Knowledge)"
             aria-label="open this session's knowledge notebook"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v14.5H6.5A2.5 2.5 0 0 0 4 20V5.5Z"/><path d="M4 20a2.5 2.5 0 0 1 2.5-2.5H20V21H6.5A2.5 2.5 0 0 1 4 20Z"/></svg></button>
     </div>
-    <!-- 2026-11-14 (operator: "terminal and feed group just above then the other"):
-         the Inspector jumps come straight after the session objects, then the runtime
-         panels, then the chat group.
-         a7231e0c1e17/64dc10710223: each icon points at ONE Inspector section and TOGGLES it —
-         collapse if open, expand (and centre) if collapsed. Two groups: the PANEL
-         jumps, and the RUNTIME panels (terminal, feed) on their own, because they are
-         not what the right column is about. Both lists are built from the REAL
-         sections at runtime (`_buildInspJump`), so they follow your drag order and
-         cannot drift; Approvals/Workspace keep their own badged buttons. -->
-    <div class="tb-sec" id="inspJump" role="group" aria-label="inspector sections"></div>
+    <!-- 2026-12-10 (operator: "is the order and grouping weird? propose and fix"):
+         the rail now reads runtime | objects | chat | panel jumps. The chat group
+         moved ABOVE the jumps: on a short screen the mid column scrolls and the
+         BOTTOM is what falls off first — the chat controls (reload, reveal, fold,
+         thoughts, title, plan) are touched while writing, the jumps are occasional
+         navigation, so the jumps scroll off first. Runtime stays first (2026-11-21),
+         objects second (most tapped), foot last (pinned, never scrolls). -->
     <!-- 2026-11-07 (operator): section 3 — the CHAT controls (how the transcript is
          read). 2026-11-14 (operator): *"shift the group relevant to chat session (the
          one with autogenerate below) … move all that group below. terminal and feed
-         group just above"* — the group now sits LAST, nearest the composer, because it
-         is what you touch while writing a message; the Inspector jumps and the runtime
-         panels moved above it. The PLAN toggle is its neighbour of the ✨
-         (see _buildInspJump): collapsing the plan is a frequent act. -->
+         group just above"*. 2026-12-10: moved above the jumps (see above) — the plan
+         toggle rides here (see _buildInspJump): collapsing the plan is a frequent act. -->
     <!-- 64dc10710223 (operator: "the one impacting the chat session shall be put together as
          collapse the todos … the one relevant to RH panel together"). Group 2 is the
-         CHAT's own controls; the ✨ (optimize the draft) now rides here instead of the
-         foot, because it acts on the text you are about to send. -->
+         CHAT's own controls. -->
     <div class="tb-sec" id="chatViewSec">
     <button class="ghost" type="button" id="chatReloadBtn"
             title="refresh this chat and rebuild its transcript in chronological order"
@@ -590,6 +589,16 @@
     <button class="ghost" data-tree-thoughts data-call="toggleThoughts" title="show every thought block" aria-label="show every thought block"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 12C4.6 7.6 8.1 5.4 12 5.4s7.4 2.2 9.4 6.6c-2 4.4-5.5 6.6-9.4 6.6S4.6 16.4 2.6 12Z"/><circle cx="12" cy="12" r="2.6"/><path class="ic-slash" d="M3.4 3.4 20.6 20.6"/></svg></button>
     <button class="ghost" data-tree-todos data-call="nameThreads" title="name every untitled Free.* group with one LLM subroutine (the chat model; no step limit)" aria-label="title the free thread groups"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0l-7.2-7.2A2 2 0 0 1 2.8 12V4.2A1.2 1.2 0 0 1 4 3h7.8a2 2 0 0 1 1.4.6l7.4 7.4a2 2 0 0 1 0 2.4Z"/><circle cx="7.6" cy="7.6" r="1.2" fill="currentColor" stroke="none"/></svg></button>
     </div>
+    <!-- 2026-11-14 (operator: "terminal and feed group just above then the other"):
+         the Inspector jumps come after the chat group now (2026-12-10: they scroll
+         off first on a short screen — they are navigation, not writing tools).
+         a7231e0c1e17/64dc10710223: each icon points at ONE Inspector section and TOGGLES it —
+         collapse if open, expand (and centre) if collapsed. The RUNTIME panels
+         (terminal, feed) stay on their own above, because they are
+         not what the right column is about. Both lists are built from the REAL
+         sections at runtime (`_buildInspJump`), so they follow your drag order and
+         cannot drift; Approvals/Workspace keep their own badged buttons. -->
+    <div class="tb-sec" id="inspJump" role="group" aria-label="inspector sections"></div>
     </div>
     <!-- RH-27 (operator, 2026-11-03): the rail's FOOT pins the composer-level controls
          level with the send button.

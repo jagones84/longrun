@@ -10,7 +10,7 @@ import { api, send } from './08-slash-send.js';
 import { _ctxCardHTML, _ctxDisplay, selectSession } from './09-sessions.js';
 import { _ctxHost, _isum, loadCtx, loadCtxItems, renderCtxItems, _setCtxHost} from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
-import { _commandTarget, goalVisible, loadDocBar } from './13-plan-goal.js';
+import { _commandTarget, goalVisible, loadDocBar, PLAN_MARK, PLAN_WHY } from './13-plan-goal.js';
 import { connectFeed } from './15-feed.js';
 import { confirmDelete, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { _winRestore, dragify, loadRouting, openSettings, scheduleDiagnosticsRefresh } from './17-settings-window.js';
@@ -1014,16 +1014,14 @@ function taskTree(nodes) {
     const p = (n.parent && ids.has(n.parent)) ? n.parent : "_root";
     (byParent[p] ||= []).push(n);
   });
-  // JAG-307: `superseded` is a CLOSED state too — without a mark it fell back to
-  // "☐" and a long-closed step looked still-open.
-  const mark = { todo: "☐", doing: "◐", done: "☑", blocked: "✕", cancelled: "⊘", superseded: "⊘" };
+  // 2026-12-10: ONE plan map for both surfaces (defined in 13-plan-goal.js, read
+  // here AND by the strip's renderTaskList) — no second copy. The old local copy
+  // drifted from the strip's copy once; now a state can never render two glyphs.
+  const mark = PLAN_MARK;
   // bba0f231393d: the six states are the whole lifecycle; a row says which one it is in
   // words, and the hover says what that word MEANS (the operator cannot be
   // expected to reconstruct it from the glyph).
-  const ST_WHY = { todo: "open, not started", doing: "in progress (one step at a time)",
-                   done: "closed with evidence", blocked: "open, waiting on something",
-                   cancelled: "closed without a reason",
-                   superseded: "abandoned, reason recorded" };
+  const ST_WHY = PLAN_WHY;
   const one = (n, depth) => {
     // JAG-462: `deps` is model-authored data — it MUST be escaped like every sibling
     // field (id via _attr, label/evidence via esc). It was interpolated raw, so a dep
