@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """ef9a10b65065 — ONE language control, for BOTH capture paths, NO auto.
 
-2026-12-10 INTENT CHANGE (operator: auto-detect does NOT work — remove it).
-`auto` sent NOTHING and let whisper guess: wrong on short clips (2s usually
-falls back to English), and the browser recognizer has NO auto-detect at all,
-so `auto` could never work on that path either. The control is it/en only and
-defaults to the browser locale; whisper always gets an explicit language. The
-old auto expectations below were updated for this INTENDED change, not weakened
-to land a branch: A2 now pins that auto is GONE, A5 pins the locale default.
+2026-12-10 INTENT CHANGE (operator: the it/en control belongs in the sidebar,
+above the three dots, as an icon opening a lang menu). The composer select is
+GONE — the rail FOOT carries a globe (#langBtn) with it/en in its popover
+(#langMenu). Same ONE reader, same memory; only the surface moved. A1–A4 below
+were updated for this INTENDED change, not weakened to land a branch.
 """
 import os
 import re
@@ -73,17 +71,19 @@ http = open(HTTP, encoding="utf-8").read() if os.path.isfile(HTTP) else ""
 # A. the control exists, offers it/en ONLY (auto removed 2026-12-10), and
 #    DEFAULTS TO THE BROWSER LOCALE
 # =====================================================================
-check("A1 the composer carries a language control", 'id="sttLang"' in ui)
-# scope to the control itself: other selects (model origin, tool approvals) have
-# their own unrelated `auto` values.
+check("A1 the rail foot carries the language icon (above the three dots)",
+      'id="langBtn"' in ui and 'id="langMenu"' in ui)
+check("A1b the composer select is gone (its space belongs to the message box)",
+      '<select id="sttLang"' not in ui)
+# scope to the popover itself: other menus have their own unrelated options.
 _stt = ""
-_m = re.search(r'<select id="sttLang".*?</select>', ui, re.S)
+_m = re.search(r'<div id="langMenu".*?</div>', ui, re.S)
 if _m:
     _stt = _m.group(0)
 check("A2 auto is GONE from the voice menu (it never worked)",
-      bool(_stt) and '<option value="auto"' not in _stt)
-check("A3 it offers it", '<option value="it"' in _stt)
-check("A4 it offers en", '<option value="en"' in _stt)
+      bool(_stt) and 'auto' not in _stt)
+check("A3 it offers it", 'data-lang="it"' in _stt)
+check("A4 it offers en", 'data-lang="en"' in _stt)
 _fn = ""
 _fi = code.find("function _sttLang()")
 if _fi >= 0:

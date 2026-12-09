@@ -34,7 +34,18 @@ async function loadPaletteDynamic() {
     const d = await api("GET", "/api/sessions");
     (d.sessions || []).slice(0, 40).forEach(s => dyn.push({
       label: "session \u25B8 " + (s.title || s.id),
-      run: () => selectSession(s),
+      // 2026-12-10 (operator: "the search icon doesn't go to sessions when I click
+      // sessions"): a bare selectSession(s) left the operator on the page the
+      // palette was opened from (market/control) with no chat and no LH selection —
+      // a click that "does nothing". A palette session pick is the SAME gesture as
+      // a rail row click: back to the chat, switch the session, then reveal + flash
+      // its LH row. Each step is guarded — a throw must never strand the operator.
+      run: () => {
+        try { _closeDrawers(); } catch (e) {}
+        try { _setTabbarActive("chat"); } catch (e) {}
+        selectSession(s);
+        try { revealActiveSession(); } catch (e) {}
+      },
     }));
   } catch (e) { /* best effort */ }
   _setPalDyn(dyn);

@@ -114,8 +114,11 @@ check("A5 on a phone collapsing the last open section closes the inspector drawe
       and '&& !document.querySelector("#inspector section.insp-open")) {' in UI
       and '_toggleMobileDrawer("right");' in UI)
 check("A6 the mobile rail tightens its tiers (operator: reduce the spacing)",
-      "#toolsBar .tb-mid { gap: 4px; }" in UI
-      and "#toolsBar .tb-sec + .tb-sec { margin-top: 4px; padding-top: 6px; }" in UI)
+      # 2026-12-10 second pass (operator: not all icons fit, compact the space
+      # between them): 2px in a section, 2/4px between, 4px at the top. The 30px
+      # buttons never shrink — only the air goes. Updated for the INTENDED change.
+      "#toolsBar .tb-mid { gap: 2px; }" in UI
+      and "#toolsBar .tb-sec + .tb-sec { margin-top: 2px; padding-top: 4px; }" in UI)
 
 # ---------------- B: four groups, each by what it acts on -------------------
 check("B1 the rail reads runtime | objects | panel jumps | chat (chat is last, f62f8a082369)",
