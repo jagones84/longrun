@@ -2874,6 +2874,29 @@ function _gitAvatar(name) {
     '<img class="gitav-img" src="' + _attr(src) + '" alt="" loading="lazy"'
     + ' referrerpolicy="no-referrer" onerror="this.remove()"></span>');
 }
+/* WHO wrote a commit — the WORKER, not the human's git name (2026-12-09, operator:
+   *"accanto a ogni cazzo di WIP o COMMIT … ci compare il codice dell'agente A1,A2..AN
+   … voglio sapere quale agente longrun o che app esterna ha fatto il lavoro, esempio
+   trae, vscode, claude code se lasciano traccia"*). The SERVER resolves it
+   (`repogit._actor_of`, returned as `commit.actor`): an `Agent:`/`Generated-by:`/
+   `Assisted-by:`/`Co-authored-by:` trailer first, else the identity table
+   (`trae-solo-agent <solo-agent@trae.ai>` -> Trae). `kind` gives the colour, the
+   tooltip says WHICH layer answered, and an `unknown` actor renders NOTHING — a row
+   never claims a worker it cannot prove. */
+const _ACTOR_KIND = {
+  agent: "longrun agent", app: "external app", person: "person",
+  harness: "the harness", unknown: "no trace",
+};
+function _gitActorChip(a) {
+  if (!a || !a.label || (a.kind || "unknown") === "unknown") return "";
+  const tip = "who: " + a.label + " — " + (_ACTOR_KIND[a.kind] || a.kind)
+    + (a.trailer ? " · signed `" + a.trailer + "`" : "")
+    + (a.source ? " · via " + a.source : "")
+    + (a.github ? " · github.com/" + a.github : "");
+  return '<span class="gitgactor gitgactor-' + esc(String(a.kind || "unknown"))
+    + '" title="' + _attr(tip) + '" data-actor-kind="' + _attr(String(a.kind || "")) + '">'
+    + esc(String(a.label)) + "</span>";
+}
 /* GitLens groups the graph by DAY with a sticky label ("Today", "Yesterday", the
    date). The header is its own row and must not cut the rails: it repaints the
    columns the NEXT row carries, top to bottom. */
@@ -3061,7 +3084,7 @@ function _gitGraphRow(row, width, repo) {
     // Excel's cell comment — a small balloon beside the row whose text opens on hover in
     // the row's own card (`_gitTipShow`). `title` is the fallback when no card opens.
     + _gitNoteMark(c) + "</span>"
-    + '<span class="gitgl2">' + refs
+    + '<span class="gitgl2">' + _gitActorChip(c.actor) + refs
     + (isHead ? '<span class="githead" title="HEAD — the commit this checkout is on">HEAD</span>' : "")
     + '<span class="u-f1"></span>'
     + '<span class="gitgmeta">' + esc(String(c.short || "").slice(0, 8))
