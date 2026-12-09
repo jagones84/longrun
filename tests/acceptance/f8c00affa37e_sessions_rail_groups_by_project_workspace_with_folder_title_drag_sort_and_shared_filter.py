@@ -56,6 +56,18 @@ check("view choice persists in this browser",
 check("switch paints its pressed state on every render",
       '_paintSessView()' in SESS)
 
+# 2b. two checkouts sharing a folder title stay two buckets (measured live:
+#     MyRepos/jevarium + Repositories/jevarium). The name stays the folder
+#     title, parent-qualified only on collision; the full path rides the tooltip.
+check("shared folder titles qualify with the parent",
+      'function _projDisplay(key, keys)' in SESS
+      and 'parent + "/" + base' in SESS)
+check("headers and funnel use the qualified name",
+      '_pname' in SESS and '_pdn' in BOOT
+      and '_projDisplay' in BOOT)
+check("full workspace path rides in the header tooltip",
+      'g.proj.slice(2)' in SESS)
+
 # 3. project headers are team headers: same .sgroup anatomy, same chev/gsym/gname
 #    count line, same no-duplicate first claim, No project below Pinned like teams.
 check("project headers use the same .sgroup anatomy as teams",
