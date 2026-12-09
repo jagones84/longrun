@@ -2316,7 +2316,7 @@ def _agent_update(args):
         return {
             "ok": False,
             "error": "nothing to update — pass at least one of "
-                     "name/role/reports_to/model/workspace/daily_budget",
+                     "name/role/reports_to/model/workspace/daily_budget/trigger",
         }
     # A workspace is a two-store value: the org record AND the session (the
     # runtime authority `rules.resolve_workspace`). `designate` only writes the

@@ -375,9 +375,11 @@ _GENERATE_PROMPTS = {
     "agent.trigger": (
         "You write the WHEN-TO-CALL line of ONE team agent: the work its manager "
         "should delegate to it (it is the delegation router the manager reads in "
-        "its org chart). The context gives the agent's name, role, team and the "
+        "its org chart). The context gives the agent's name, role, team, its "
+        "current trigger, the sibling agents with their triggers, and the "
         "head of its ROLE.md. One sentence, under 25 words, starting with 'Use "
-        "for…' — trigger conditions, not a capability list." + _BARE
+        "for…' — trigger conditions, not a capability list, and never "
+        "overlapping a sibling's trigger." + _BARE
     ),
     "subagent.new": (
         "You design ONE NEW subagent role for this harness. The context lists every "
