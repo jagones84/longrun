@@ -210,7 +210,7 @@ check("G1 no prompt/source still hardcodes a `max_steps` of 4",
       not re.search(r'"max_steps"\s*:\s*4\b', _AG + _API + _SUB))
 check("G2 the chat prompt points the child budget at config/subagents.yaml",
       "config/subagents.yaml" in AG.CHAT_TOOL_PROMPT
-      and "leave `max_steps` out" in AG.CHAT_TOOL_PROMPT)
+      and "omit `max_steps` for the full budget" in AG.CHAT_TOOL_PROMPT)
 
 # --------------------- H: the surfaces name WHAT was delegated, not just "Delegated"
 # A subagent carries its brief as `aim`, so the card must show it — otherwise the

@@ -1249,93 +1249,41 @@ def tool_context():
     """
     lines = [
         "## Tool discovery — read before you call",
-        "The tools are NOT listed here on purpose: the registry depends on this "
-        "config and would go stale in a prompt. SEARCH it instead of guessing:",
-        '- `self.tools {query:"<words>"}` → the KEYWORD rank: every tool whose NAME '
-        "or one-line DESCRIPTION matches those words, best match first. Add "
-        "semantic:true for the HYBRID rank (the same words embedded against the "
-        "same text — used only when the embed backend is already warm, so a search "
-        "never loads it; semantic:false is keyword-only). Use your task's own "
-        "words (\"read a file\", \"run a command\", \"search the web\").",
-        '- `self.tools {}` → a compact index (name, required args, one-line '
-        "description), alphabetical and capped when the registry is large; the "
-        "reply says how many were hidden. Use a query to reach the rest.",
-        '- `self.tools {tool:"<name>"}` → that tool\'s FULL input contract: every '
-        "property, its type, its default, which ones are REQUIRED, and a valid "
-        "example call. Read it BEFORE the first call of a tool you have not used in "
-        "this session — the schema is authoritative, your memory is not.",
-        # 2026-11-24 (operator): ONE search across every library — tools, MCP,
-        # skills and plugins — without listing any of them here.
-        '- `self.tools {query:"<words>", scope:"all"}` → ONE ranked answer across '
-        "tools, MCP, skills and plugins (each row names its `kind` and the call "
-        'that opens it); scope:"skills" or scope:"plugins" narrows the same search '
-        "to one library. Tools and skills rank HYBRID when the embed backend is "
-        "warm; the MCP gateway's `catalog_search` and the plugin scan are "
-        "keyword-only by their own contract.",
-        # 2026-11-07: the FIVE core tools are stable enough to spell out here, and
-        # not doing so cost a lookup round-trip on almost every task (ladder r1:
-        # `self.tools {query:"write file"}` before a two-byte fs.write; LHB: 14 such
-        # calls over 8 tasks). This is a signature line, NOT the registry dump
-        # JAG-513b removed: the long tail is still searched, never listed.
-        "Core tools — always enabled; their REQUIRED args, so no lookup is needed: "
+        "Tools are NOT listed here (registry depends on config and would go stale). SEARCH, never guess:",
+        '- `self.tools {query:"<words>"}` → KEYWORD rank over NAME+DESCRIPTION, best first (semantic:true = HYBRID when backend warm, else keyword-only).',
+        '- `self.tools {}` → compact index (name, required args, one line), capped; reply says hidden count.',
+        '- `self.tools {tool:"<name>"}` → FULL input contract (types, defaults, REQUIRED, one example). Read BEFORE first use — schema is authoritative.',
+        '- `self.tools {query:"<words>", scope:"all"}` → ONE rank across tools, MCP, skills, plugins (`kind` + opening call); scope:"skills"|"plugins" narrows it.',
+        "Core tools — always on, REQUIRED args inline so no lookup: "
         '`fs.read {path}` · `fs.write {path, content}` · '
         '`fs.edit {path, search, replace}` · `shell.exec {command}` · '
         "`python.run {code}` · `self.tools {query|tool}`.",
-        # 2026-12-09 (operator: *"add the harness and sessions tools namespaces"* to
-        # the hardcoded prompt list): both are enabled by default and take NO required
-        # args, yet were reachable ONLY by a SEARCH — an agent that did not know the
-        # names never found them (the architect dispatched jobs then had no idea it
-        # could `sessions list` / `harness.status` to see a peer's run/idle state).
-        # Name them here; the long tail is still searched, never listed.
-        "Service tools — always on, no required args (actions in braces): "
+        "Service tools — always on, no required args: "
         "`sessions {list|read|send|wait}` · "
         "`harness {status|restart|graph|docsguard}`.",
-        "The REGISTRY is the only allowlist: a name that is not a registered tool "
-        "(or is disabled) cannot be called. Never invent a name and never guess an "
-        "argument:",
+        "Teams are NEVER hardcoded: discover live roster with `agent.list` / `team.list` / `self.tools`, then dispatch only listed A-ids.",
+        "REGISTRY is the only allowlist: unregistered/disabled names cannot run. Never invent names/args:",
         "`args` is ALWAYS one JSON object — never positional, never "
-        "`key=value`, never a JSON string:",
-        "Put tool fields directly inside that object; never nest another "
-        "`args` object.",
+        "`key=value`, never a JSON string. Put fields directly inside it; "
+        "never nest another `args` object.",
         '  {"action":"tool","tool":"fs.read","args":{"path":"src/foo.py",'
         '"start_line":1,"end_line":60}}',
-        "One call per turn is the default. INDEPENDENT calls (none needs "
-        "another's output) MAY go together — the harness runs them "
-        "CONCURRENTLY:",
+        "One call per turn; INDEPENDENT calls MAY batch (run CONCURRENTLY):",
         '  {"action":"batch","calls":[{"tool":"fs.read","args":{"path":"a.py"}},'
         '{"tool":"fs.read","args":{"path":"b.py"}}]}',
-        "Each item of `calls` is a FULL action — a tool call, "
+        "Each `calls` item is FULL: tool call, "
         '{"action":"subagent","aim":"..."}, or '
-        '{"action":"dispatch","agent":"<A-id>","aim":"..."}. At most '
-        "`runtime.max_parallel_tools` tools run at once (config/tools.yaml); subagents are "
-        "capped by `max_parallel` (config/subagents.yaml). A dispatch is DETACHED: it returns "
-        "a job id at once and the teammate's reply arrives back as a message when the job ends "
-        '(read it with job.get); add "wait":true to get the reply inside this turn. Dispatch '
-        "items run grouped per teammate (different concurrently, same sequentially) — never a "
-        "spawn on the subagent budget. A subagent's step budget is CONFIGURED "
-        "(`max_steps`): omit it for the full budget; a tool-using child needs "
-        "max_steps>=3. `job.*` belongs to a COORDINATOR: it runs dependency-wave "
-        "jobs over its own subtree; a session with nobody below it, or a name outside that "
-        "subtree, gets permission_denied (exit 126, even on FULL). Never batch an "
-        "approval-gated mutation with a read that depends on it.",
-        "A SUBAGENT item may declare ORDER: the whole batch becomes one in-chat Session Job "
-        "(SJ<n>) — never dispatched, never a team job — inspectable with `self.sj`. "
-        "`label` names the item; `deps` lists the labels that must FINISH "
-        "first, and the item then receives their output under `## Input from dependencies` "
-        '(`input_from:"<label>"` takes just one). Items with no `deps` start together, which '
-        "is faster.",
-        # 2026-11-25: a call SHAPE, not only prose — the concrete example pins what
-        # `label`/`deps` look like in a batch (548eb41276ba F5; it had been dropped in a reflow).
-        # Kept to one line: the always-on block is capped at 4 200 chars (4f9fe2c20d79 A3d).
+        '{"action":"dispatch","agent":"<A-id>","aim":"..."}. Caps: '
+        "`runtime.max_parallel_tools` (tools.yaml), `max_parallel` (subagents.yaml). A dispatch is DETACHED: it returns "
+        "a job id at once and the teammate's reply arrives later as a message "
+        '(read it with job.get); add "wait":true for the reply inside this turn. Dispatch '
+        "items group per teammate (different concurrently, same sequentially). Child needs max_steps>=3 "
+        "(omitted = full). `job.*` = COORDINATOR over own subtree only (outside = permission_denied 126, even FULL). Never batch a gated mutation with its dependent read.",
+        'Ordered subagents: one Session Job (SJ<n>, `self.sj`); `label`+`deps` order items (output under `## Input from dependencies`; `input_from:"<label>"` = one). No `deps` = together.',
         'Shape: {"label":"write","deps":["data"]} runs after {"label":"data"}.',
-        # 2026-11-24 (operator): the per-namespace COUNT list is gone — a catalogue
-        # of what exists is a list, and a list goes stale. Discovery stays a RECIPE.
-        "A NAMESPACE IS NOT A TOOL — `grep` is only a PREFIX and is not callable; "
-        "the callable name is a MEMBER (`grep.search`). Resolve the member with "
-        "`self.tools {query:...}` before calling.",
-        "Managed MCP tools are reached through the gateway's own discovery calls: "
-        "`pmcp__gateway.catalog_search` -> `pmcp__gateway.describe` -> "
-        "`pmcp__gateway.invoke`.",
+        "A NAMESPACE IS NOT A TOOL — callable name is MEMBER (<ns>.<subtool>). Resolve via `self.tools {query:...}`.",
+        "MCP via gateway: "
+        "`pmcp__gateway.catalog_search` -> describe -> invoke.",
     ]
     return "\n".join(lines)
 

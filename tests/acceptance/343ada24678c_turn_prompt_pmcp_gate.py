@@ -100,7 +100,8 @@ MC.get_manager = lambda: _Mgr(RuntimeError("manager exploded"))
 p = A.system_prompt()
 check("D2 a raising manager never breaks the prompt",
       BLOCK not in p and p.startswith(A.SYSTEM_PROMPT), p[-200:])
-check("D3 the base prompt survives every shape", "You are Longrun" in p, p[:120])
+check("D3 the base prompt survives every shape",
+      "Longrun is the reasoning core" in p, p[:120])
 
 print("=== 343ada24678c: %d/%d PASS ===" % (sum(1 for r in results if r), len(results)))
 sys.exit(0 if all(results) else 1)

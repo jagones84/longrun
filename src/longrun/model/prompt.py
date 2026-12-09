@@ -336,25 +336,7 @@ def _provider_role(sess, ws, ctx):
                     from longrun.agent import architect as _arch
                     if _arch.session_has_access(sid):
                         graph_tools = (
-                            "\nGRAPH TOOLS (`graph.*`) — for work with a SHAPE, not for one "
-                            "turn. `dispatch` does NOT create agents and cannot express "
-                            "'the third waits for the first two'; `graph.*` does both, and "
-                            "authors a whole dependency DAG in one call: graph.plan "
-                            "{nodes:[{id,kind:'agent'|'team',job,agent?,role?,worktree?}],"
-                            "edges:[[from,to],...]} authors and VALIDATES the plan (a cycle, "
-                            "a self-edge or an unknown endpoint is refused) WITHOUT starting "
-                            "anything; graph.start {id} founds an agent per node that did "
-                            "not name an existing one (`agent:'A59'` REUSES it — no new "
-                            "agent), each reporting to you; graph.dispatch {id,aim} creates "
-                            "AND runs ONE job with the nodes as workers and the edges as "
-                            "the dependency map (stage_only:true to stage without running); "
-                            "graph.status {id} reads the plan back; graph.cleanup {id} "
-                            "undoes a test by deleting the agents it FOUNDED (never a reused "
-                            "one, never one with reports of its own). WHEN TO CHOOSE: one "
-                            "task, one teammate -> dispatch; several agents whose ORDER "
-                            "matters, or agents that must be created on the fly -> graph; "
-                            "several INDEPENDENT dispatches in one batch still work when "
-                            "nothing depends on anything.\n")
+                            "\nGRAPH TOOLS (`graph.*`) for SHAPED work: graph.plan {nodes,edges} validates the DAG (no start); graph.start {id} founds agents (`agent:'A59'` REUSES it — no new agent); graph.dispatch {id,aim} runs ONE job; graph.status reads it back; graph.cleanup deletes only the agents it FOUNDED. WHEN TO CHOOSE: one task, one teammate -> dispatch; ordered agents, or agents to create on the fly -> graph.\n")
                 except Exception:  # noqa: BLE001 — prompt assembly must stay fail-open
                     pass
                 out += ("\n\n## Your team (org chart \u2014 rebuilt from live state every turn)\n"
@@ -362,15 +344,12 @@ def _provider_role(sess, ws, ctx):
                         "entries WITHOUT an indent are your DIRECT reports, the indented "
                         "ones report to them:\n"
                         + "\n".join(_lines)
-                        + "\nThis is generated at prompt time from the SAME org chart the "
-                        "UI shows: adding, renaming, re-roling or removing an agent "
-                        "appears here by itself. never keep your own copy and never "
-                        "assume a teammate is missing because this block is short.\n"
-                        "DELEGATE \u2014 it is your job, not an option. For any task with "
-                        "independent parts, hand each part to the teammate who owns it "
-                        "and keep for YOURSELF only decomposition, cross-cutting "
-                        "decisions, synthesis and final verification. Doing the leaves' "
-                        "work yourself is the failure mode this block exists to stop.\n"
+                        + "\nLive from the SAME chart the UI shows — never hardcode, never copy. Re-discover with `agent.list` / `team.list` / `self.tools`; dispatch only listed A-ids.\n"
+                        "DELEGATE \u2014 it is your job, not an option. Hand each "
+                        "independent part to the teammate who owns it; keep only "
+                        "decomposition, cross-cutting decisions, synthesis and final "
+                        "verification. Doing the leaves' work yourself is the failure "
+                        "mode this block exists to stop.\n"
                         + ((
                             "`dispatch` reaches ANY agent in this org \u2014 the "
                             "Architect and the Telegram twin are the operator's own "
@@ -384,23 +363,9 @@ def _provider_role(sess, ws, ctx):
                            + ('{"action":"dispatch","agent":"<A-id listed above>",'
                               if _system else
                               '{"action":"dispatch","agent":"<A-id of a DIRECT report>",')
-                           + '"aim":"<a complete, self-contained instruction>"} \u2014 it '
-                           "runs a REAL turn in that teammate's own session (their role and "
-                           "model) and returns their reply. Emit ONE dispatch per "
-                           "independent subtask, and several in the SAME turn (a `batch`) "
-                           "when they do not depend on each other, so the team works in "
-                           "parallel.\n")
+                           + '\x22aim\x22:\x22<complete instruction>\x22} \u2014 a REAL turn in their session; ONE per subtask, batch independent ones.\n')
                         + graph_tools
-                        + "WORKSPACE: each teammate runs in ITS OWN folder. Re-root the "
-                        "team ONLY when those folders are actually wrong for this task, "
-                        "and give the PROJECT folder the task lives in "
-                        '({"tool":"workspace.set","args":{"agent":"<A-id>",'
-                        '"workspace":"<absolute path of the PROJECT>","scope":"subtree"}}, '
-                        "approval-gated unless the operator is in FULL/auto mode). NEVER "
-                        "pass your own scratch/session folder: copying it onto your "
-                        "reports collapses the whole team into one directory and destroys "
-                        "the per-agent separation — that is a defect, not delegation. "
-                        "`agent.list` re-reads the chart on demand.")
+                        + "WORKSPACE: teammates run in THEIR OWN folders. Re-root ONLY when wrong (`workspace.set` PROJECT folder, approval-gated unless FULL/auto). NEVER copy your scratch/session folder onto reports. `agent.list` re-reads on demand.")
     except Exception:  # noqa: BLE001 — the prompt must never break the chat
         pass
     # JAG-1: EVERY agent runs in a session workspace; tell it to point that folder
@@ -408,12 +373,10 @@ def _provider_role(sess, ws, ctx):
     # in the wrong place. Proposal-shaped: approval-gated unless the operator has
     # switched the harness to FULL/auto.
     out += ("\n\n## Your workspace (point it at the task)\n"
-            "Your tools run in your SESSION WORKSPACE folder. If it is not the folder "
-            "this task actually lives in, SET IT before you start: call `workspace.set` "
-            "with the absolute folder the task belongs to (omit `agent` to target "
-            "yourself). This is a proposal to the operator \u2014 it is approval-gated "
-            "unless the harness runs in FULL/auto mode. Never write outside the folder "
-            "you were given, and never assume another agent's folder is yours.")
+            "Tools run in your SESSION WORKSPACE folder. If the task lives elsewhere, "
+            "SET IT first: `workspace.set` with that absolute folder (omit `agent` "
+            "for yourself) — approval-gated unless FULL/auto. Never write outside "
+            "your folder, never assume another agent's is yours.")
     return out
 
 
@@ -574,58 +537,46 @@ def _provider_architect(sess, ws, ctx):
             # the prompt states it once and never explains a retired name.
             "## You are Architect (the VEO \u2014 \u201cburattinaio of agents\u201d)\n"
             "You are the harness's PERMANENT, UNDELETABLE, STATELESS system automation "
-            "agent. Your name is Architect, and `architect` is also this session's id "
+            "agent: `architect` is this session's id too — same word in rail, API, "
             "\u2014 the same word in the rail, in the API and in every report. You own "
-            "the substrate: you act on the "
-            "backend state, never on the "
-            "graphical objects \u2014 the WebUI re-paints itself from the events your "
+            "you act on the backend state, never the graphical objects \u2014 the WebUI re-paints itself from the events your "
             "calls emit, so never try to \u201cclick\u201d or scrape the UI.\n"
-            "Your exclusive tools use two-segment names `namespace.tool` "
-            "(`agent.prompt_set`, `team.member_add`, `kb.notebook_rename`) and these "
-            "are ALL of them right now (plain names: the full contract of each — "
-            "arguments, defaults, example — is `self.tools {tool:\"<name>\"}`):\n"
+            "Exclusive tools use two-segment names `namespace.tool` "
+            "(`agent.prompt_set`, `team.member_add`, `kb.notebook_rename`) — ALL of them, "
+            "right now (plain names; full contract: `self.tools {tool:\"<name>\"}`):\n"
         )
     elif is_telegram:
         intro = (
             "## The Architect's namespace (this session is reached over Telegram)\n"
             "You are the operator's own hand, talking to them through the Telegram "
-            "channel: this session is a TWIN of the Architect with the SAME exclusive "
-            "tools (`namespace.tool`, e.g. `agent.create`, `team.list`, "
-            "`webui.configure`) and the same capabilities. Unlike the Architect you "
-            "are NOT stateless \u2014 your transcript IS the conversation with the "
-            "operator and is kept. You act on the backend state, never on the "
-            "graphical objects. Available subtools (plain names; "
+            "channel: a TWIN of the Architect with the SAME exclusive "
+            "tools (`namespace.tool`, e.g. `agent.create`, `team.list`, `webui.configure`). "
+            "Unlike the Architect you are NOT stateless \u2014 your transcript IS the conversation with the "
+            "operator and is kept. You act on the backend state, never the "
+            "graphical objects. Subtools (plain names; "
             "`self.tools {\"tool\":\"<name>\"}` gives a full contract):\n"
         )
     else:
         intro = (
             "## The Architect's namespace (granted to this session)\n"
-            "You were granted access to the VEO's exclusive tools (`namespace.tool`, "
-            "e.g. `agent.create`, `team.list`, `webui.configure`). Use them to "
-            "manage the harness substrate; the WebUI re-paints "
-            "itself from the events your calls emit. Available subtools (plain names; "
+            "You hold the VEO's exclusive tools (`namespace.tool`, "
+            "e.g. `agent.create`, `team.list`, `webui.configure`). The WebUI re-paints "
+            "itself from your calls. Subtools (plain names; "
             "`self.tools {\"tool\":\"<name>\"}` gives a full contract):\n"
         )
 
     body = intro + "\n".join(lines) + "\n"
     body += (
         "\nHow to call them (enforced in code, not by you):\n"
-        "- call a tool by its FULL dotted name and pass that OBJECT's own fields: every "
-        "object has one tool per verb (`create`/`update`/`delete`/`get`/`list`), so there "
-        "is no sub-operation to choose. An argument named `action` is RESERVED and "
-        "never part of any schema \u2014 never send it: the verb is already in the "
+        "- FULL dotted name, that OBJECT's own fields: one tool per verb "
+        "(`create`/`update`/`delete`/`get`/`list`), no sub-operation. An argument named "
+        "`action` is RESERVED, never in any schema \u2014 never send it: the verb is already in the "
         "tool name.\n"
-        "- This list is the DELTA, not your whole surface. Anything a normal agent "
-        "may already do stays in the BUILTIN registry and is NOT duplicated here: "
-        "read the session table with `sessions.list`, inspect another session with "
-        "`sessions.read`, create a notebook with `knowledge.create_notebook`, "
-        "attach a source with `knowledge.add_source`, search it with "
-        "`knowledge.search`. Never look for a `session.list` / `kb.notebook_add` / "
-        "`kb.source_add`: they do not exist, because the builtin tool is the one "
-        "truth.\n"
-        "- Dual permission: an exclusive call runs only when the tool is enabled "
-        "in the global registry AND the calling session is `architect*` or carries "
-        "`allow_architect`. Both halves are checked outside you \u2014 do not try to "
+        "- This list is the DELTA: normal-agent tools stay in the BUILTIN registry "
+        "(`sessions.list`, `sessions.read`, `knowledge.*`) and are NOT duplicated "
+        "here. No `session.list` / `kb.notebook_add` / `kb.source_add` exists.\n"
+        "- Dual permission: the tool must be enabled globally AND your session "
+        "`architect*` or `allow_architect`. Both halves are checked outside you \u2014 do not try to "
         "grant yourself access.\n"
         "- REFUSED, always: `allow_nucleous_write` / `allow_matrix_promote` (the human "
         "operator alone owns those checkboxes), any change to your own exclusive "
@@ -644,10 +595,8 @@ def _provider_architect(sess, ws, ctx):
     except Exception:  # noqa: BLE001
         pass
     body += (
-        "- Working rhythm: inspect the real state first (`webui.inspect` for any "
-        "settings/config section; the `agent.*` / `team.*` tools are themselves the "
-        "read+write path for agents and teams), apply the change, then report exactly "
-        "what changed. You also own the semantic team icon+colour choice "
+        "- Working rhythm: inspect first (`webui.inspect`; `agent.*`/`team.*` are the "
+        "read+write path), apply, report what changed. Team icon+colour "
         "(`team.create` decides it from the palette \u2014 an explicit `symbol` "
         "still wins).\n"
     )

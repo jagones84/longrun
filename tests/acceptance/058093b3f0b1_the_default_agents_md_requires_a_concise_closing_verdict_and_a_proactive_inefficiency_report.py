@@ -68,7 +68,7 @@ check("D2 a finding plus its fix is called a deliverable",
 check("E1 token efficiency is stated as part of the job",
       "token" in SECTION.lower())
 check("E2 it forbids re-running a command whose result you have",
-      "never run twice" in SECTION.lower())
+      "never re-run a command whose result you already hold" in SECTION.lower())
 check("F0 the section never hides an unfixed defect",
       "open item" in SECTION.lower())
 

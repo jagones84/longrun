@@ -105,10 +105,13 @@ check("A3 every builtin that replaced an exclusive copy still exists and is NOT 
 _prompt = open(os.path.join(REPO, "src", "longrun", "model", "prompt.py"),
                encoding="utf-8").read()
 check("A4 the architect prompt points at the builtin that now owns each verb",
-      "are ALL of them right now" in _prompt
-      and "sessions.list" in _prompt and "knowledge.create_notebook" in _prompt
-      and "knowledge.add_source" in _prompt
-      and "they do not exist" in _prompt)
+      # The DELTA paragraph names the BUILTIN owner of every removed duplicate:
+      # `sessions.list` owns session.list, `knowledge.*` owns kb.notebook_add /
+      # kb.source_add — and it states the two names do not exist any more.
+      "stay in the BUILTIN registry" in _prompt
+      and "`sessions.list`" in _prompt and "`knowledge.*`" in _prompt
+      and "`action` is RESERVED" in _prompt
+      and "No `session.list` / `kb.notebook_add` / `kb.source_add` exists" in _prompt)
 
 # --- B: the look-alike names are different substrates, not duplicates --------
 GROUPS = {
