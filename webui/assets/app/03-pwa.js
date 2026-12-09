@@ -7,7 +7,7 @@
  * decides nothing). */
 
 // M3: cross-module imports
-import { $, TOKEN, sessionId, setSessionId, setTOKEN} from './01-core.js';
+import { $, TOKEN, sessionId, setSessionId, setTOKEN, _linkJobsIn} from './01-core.js';
 import { _activeNodeId, _activeScope, _alignChatNodeTop, _freeAppend, _freeClose, _logAppend, _whoLink, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
 import { _historyReplaySession, _turnStart, ensureAnswer } from './04-toolcards.js';
 import { copyText, toast } from './06-composer.js';
@@ -413,6 +413,25 @@ function _stampWho(el, ts) {
    never look like the operator asked it directly). The per-message copy button survives,
    revealed on hover, so the new line costs no vertical space when nobody is looking. */
 function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
+  // 2026-12-09 (operator screenshot: a JOB-COMPLETION NOTICE rendered as HIS OWN
+  // message). The harness already marks every synthetic turn with `HARNESS_MARK`
+  // ("[harness] ", agent.py:979) — the SAME prefix the model is told to read as
+  // harness context. A user-role message carrying it was NOT typed by the operator:
+  // render it as a NOTICE line (the `.hnote` the model-fallback notice already
+  // uses), never as a `YOU` bubble. ONE branch here covers BOTH the live feed and
+  // the reload, because both paint user turns through this function.
+  const _raw = String(text == null ? "" : text);
+  if (role === "user" && _raw.startsWith("[harness] ")) {
+    const n = document.createElement("div");
+    n.className = "hnote";
+    n.setAttribute("role", "status");
+    const body = _raw.slice("[harness] ".length);
+    n.textContent = "⚙ " + body;
+    _logAppend(n);
+    _linkJobsIn(n);
+    scroll();
+    return n;
+  }
   const d = document.createElement("div");
   d.className = "msg " + (role === "user" ? "user" : "ai") + (sender ? " deleg" : "");
   // v1.6.3 (JAG-55): per-message copy button — the transcript is selectable too,

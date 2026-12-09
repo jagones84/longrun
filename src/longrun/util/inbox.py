@@ -16,6 +16,8 @@ dispatch answers "busy": a lost wake-up is the defect this module exists to
 prevent. Nothing here raises, and the result says which branch ran so the caller
 can report it instead of guessing.
 """
+import threading
+import time
 
 
 def deliver(sess_id, text, from_session=None):
@@ -43,14 +45,44 @@ def deliver(sess_id, text, from_session=None):
         return {"ok": False, "mode": "", "session": sid, "messages": 0,
                 "error": "no such session: %s" % sid}
     before = len(sess.get("messages") or [])
-    if _busy(sid):
+    if _busy(sid) or _recent_turn(sid):
         return _queue(sid, body, before)
     res = _turn(sid, body, before)
     if res.get("mode") == "busy":
         # Lost the race between the probe and the dispatch: queue instead of
         # dropping the message.
         return _queue(sid, body, before)
+    if res.get("ok"):
+        _mark_turn(sid)
     return res
+
+
+# 2026-12-09 (operator: "la webui flickera, si aggiorna"): N job notices that
+# arrive TOGETHER used to cost N turns — one `deliver` per finished job, each
+# starting its own turn in the assigner's session, so three jobs finishing in the
+# same second repainted the chat three times. A notice is not an operator
+# instruction that must be answered the instant it lands: it is a status report,
+# and the ONE turn it starts drains every notice queued behind it. So a delivery
+# that finds a turn ALREADY in flight (or one started a moment ago, before
+# `turn_active` has registered it) is QUEUED with `steering.push_steer` instead of
+# starting a second turn; the loop injects the queued text at its next boundary.
+# The marker closes the race the busy probe cannot: `_turn` returns before the
+# turn's worker thread has called `turn_begin`, so a second notice arriving in
+# that window would otherwise start a second turn.
+_RECENT_TURN: dict = {}   # sid -> monotonic timestamp of the last started turn
+_RECENT_TURN_WINDOW = 3.0  # seconds; long enough to cover the dispatch hand-off
+_RECENT_TURN_LOCK = threading.Lock()
+
+
+def _mark_turn(sid):
+    with _RECENT_TURN_LOCK:
+        _RECENT_TURN[sid] = time.monotonic()
+
+
+def _recent_turn(sid):
+    with _RECENT_TURN_LOCK:
+        at = _RECENT_TURN.get(sid)
+    return bool(at) and (time.monotonic() - at) < _RECENT_TURN_WINDOW
 
 
 def _busy(sid):

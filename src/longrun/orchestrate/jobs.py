@@ -1860,13 +1860,32 @@ class JobRegistry:
 
     @staticmethod
     def _notice_text(job):
-        """The completion message a job sends to its assigner (bounded, one block)."""
+        """The completion message a job sends to its assigner (bounded, one block).
+
+        2026-12-09 (operator screenshot: a machine notice rendered as HIS OWN
+        message): the block is authored by the harness, so it opens with the ONE
+        marker the harness already uses for synthetic turns (`HARNESS_MARK`,
+        agent.py:979 — `[harness] `). The SPA turns that prefix into a NOTICE
+        instead of a `YOU` bubble, and the model reads it as harness context
+        (prompts.py:356) rather than as an operator instruction.
+
+        The literal `job.get {"job":…}` command was DROPPED: a command in prose
+        is copyable data nobody types, and its CODE span is exactly what
+        `_linkJobsIn` refuses to chip. The ONE actionable reference is the plain
+        prose line, and it is emitted BEFORE the per-worker digests so the
+        `[:1800]` slice can never cut the only clickable thing (measured: 14 of
+        113 finished jobs lost it when it sat last).
+        """
         jid = job.get("id") or "?"
         status = str(job.get("status") or "")
         head = ("[tasks] job %s FINISHED — status: %s" % (jid, status)
                 if status in ("done", "partial")
                 else "[tasks] job %s ENDED — status: %s" % (jid, status))
-        lines = [head, "Aim: %s" % aim_of(job)[:200]]
+        # HARNESS_MARK, inlined (importing agent.py from here would be a cycle).
+        lines = ["[harness] " + head, "Aim: %s" % aim_of(job)[:200]]
+        # The ONE plain-prose reference, EARLY: `_linkJobsIn` chips it, and no
+        # worker digest below can push it past the slice.
+        lines.append("Open the job thread: %s." % jid)
         failed = [str(a) for a in (job.get("failed_subjobs") or [])]
         if failed:
             lines.append("Workers that did NOT deliver: %s" % ", ".join(failed[:8]))
@@ -1879,13 +1898,6 @@ class JobRegistry:
                 lines.append("%s (%s): %s" % (aid, run.get("state"), body[:600]))
         if job.get("error"):
             lines.append("Error: %s" % str(job.get("error"))[:300])
-        lines.append('Full record: call job.get {"job":"%s"} — or read a worker\'s '
-                     "chat with sessions.read." % jid)
-        # 2026-12-08 (operator: "non vedo nessun hyperlink del job J133"): the command
-        # above is a CODE span, which the WebUI's _linkJobs deliberately does NOT turn
-        # into a chip (a job id inside a command stays copyable data). The clickable
-        # link must be PLAIN PROSE next to it, so the chip is generated from THIS line.
-        lines.append("Open the job thread: %s." % jid)
         return "\n".join(lines)[:1800]
 
     @staticmethod

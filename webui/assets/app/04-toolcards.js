@@ -53,6 +53,21 @@ function _argsObj(args) {
 function _toolArgsText(tool, args) {
   const t = String(tool || "");
   const a = _argsObj(args);
+  // 2026-12-09 (operator: a batched delegation rendered as ONE escaped
+  // `input: {"calls":[…]}` blob): a `batch` card had NO branch here, so every
+  // delegation inside it was invisible. The batch payload IS a list of the SAME
+  // items the `dispatch`/`subagent` branch already knows how to read, so each
+  // member is rendered by that ONE formatter — never a second one.
+  if (t === "batch") {
+    const items = Array.isArray(a.calls) ? a.calls : (Array.isArray(a.tool_calls) ? a.tool_calls : []);
+    const rows = items.map((it, i) => {
+      const o = _argsObj(it);
+      const sub = String(o.tool || o.action || "call").trim();
+      const inner = _toolArgsText(sub, o.args != null ? o.args : o);
+      return (i + 1) + ". " + sub + "\n" + inner;
+    });
+    return rows.length ? rows.join("\n\n") : "input: " + JSON.stringify(args);
+  }
   if (t === "dispatch" || t === "subagent") {
     const rows = [];
     const to = String(a.agent || a.name || "").trim();

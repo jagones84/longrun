@@ -904,15 +904,33 @@ def status(subagent_id=None):
                     return None
                 return {
                     "id": rec.get("id"),
-                    "goal": str(rec.get("goal") or "")[:120],
+                    # 2026-12-09 (operator: the subagent surface shows neither the
+                    # aim nor the reply): the durable record HAS both — `goal` is
+                    # the brief the child was given and `summary` is what it
+                    # answered. The reader used to cut the aim at 120 chars and
+                    # drop the reply entirely, so a panel fed from here could show
+                    # neither. `steps` is an INT in the record (not a list), so it
+                    # is coerced here, once, instead of at every renderer.
+                    "goal": str(rec.get("goal") or ""),
+                    "summary": str(rec.get("summary") or ""),
+                    "steps": int(rec.get("steps") or 0),
+                    "termination": rec.get("termination"),
                     "state": rec.get("status") or "unknown",
                     "done": rec.get("status") not in (None, "running"),
                     "created": rec.get("created"),
                     "from_disk": True,
                 }
+            # 2026-12-09: same fields as the from-disk branch — the aim in full
+            # and the reply when the child has one, so the panel shows the SAME
+            # thing live and after a restart. The live entry keeps them under
+            # `result` (the durable record flattens them), so read BOTH shapes.
+            _res = e.get("result") or {}
             return {
                 "id": e["id"],
-                "goal": e["goal"][:120],
+                "goal": str(e.get("goal") or ""),
+                "summary": str(_res.get("summary") or ""),
+                "steps": int(_res.get("steps") or len(_res.get("trace") or [])),
+                "termination": _res.get("termination"),
                 "state": e["state"].status if e["state"] else "unknown",
                 "done": e["done"].is_set(),
                 "created": e["created"],
