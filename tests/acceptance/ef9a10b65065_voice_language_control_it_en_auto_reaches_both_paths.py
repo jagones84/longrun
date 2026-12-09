@@ -1,23 +1,13 @@
 #!/usr/bin/env python3
-"""ef9a10b65065 — ONE language control, for BOTH capture paths, defaulting to `auto`.
+"""ef9a10b65065 — ONE language control, for BOTH capture paths, NO auto.
 
-THE CASE (measured 2026-12-09). Both capture paths derived the language from
-`navigator.language`:
-
-  * the browser recognizer: `_rec.lang = navigator.language || "en-US"`;
-  * the whisper upload: `X-STT-Lang: (navigator.language || "it").slice(0, 2)`.
-
-Speak English on an Italian browser (or the reverse) and the WRONG language is forced
-into whisper — which is exactly the "neither English nor Italian works" report. Measured
-on the fixed server: whisper with NO language handles a full Italian sentence correctly,
-and so does an explicit `it` / `en`.
-
-THE FIX. ONE control (`#sttLang`, values `auto`/`it`/`en`, remembered per browser) feeds
-both paths. `auto` sends NOTHING to whisper so it detects; `it`/`en` are explicit. The
-browser recognizer has no auto-detect, so only in `auto` mode does the browser locale
-pick its tag — as a fallback, never as the source.
-
-Run: python tests/acceptance/ef9a10b65065_voice_language_control_it_en_auto_reaches_both_paths.py
+2026-12-10 INTENT CHANGE (operator: auto-detect does NOT work — remove it).
+`auto` sent NOTHING and let whisper guess: wrong on short clips (2s usually
+falls back to English), and the browser recognizer has NO auto-detect at all,
+so `auto` could never work on that path either. The control is it/en only and
+defaults to the browser locale; whisper always gets an explicit language. The
+old auto expectations below were updated for this INTENDED change, not weakened
+to land a branch: A2 now pins that auto is GONE, A5 pins the locale default.
 """
 import os
 import re
@@ -80,15 +70,27 @@ src = open(VOICE, encoding="utf-8").read() if os.path.isfile(VOICE) else ""
 http = open(HTTP, encoding="utf-8").read() if os.path.isfile(HTTP) else ""
 
 # =====================================================================
-# A. the control exists, offers auto/it/en, and DEFAULTS TO AUTO
+# A. the control exists, offers it/en ONLY (auto removed 2026-12-10), and
+#    DEFAULTS TO THE BROWSER LOCALE
 # =====================================================================
 check("A1 the composer carries a language control", 'id="sttLang"' in ui)
-check("A2 it offers auto", re.search(r'<option value="auto"', ui) is not None)
-check("A3 it offers it", re.search(r'<option value="it"', ui) is not None)
-check("A4 it offers en", re.search(r'<option value="en"', ui) is not None)
-check("A5 auto is the DEFAULT (first option / stored fallback)",
-      re.search(r'_sttLang\(\)[\s\S]{0,200}?\|\| "auto"', ui) is not None
-      or 'localStorage.getItem("lr.sttLang") || "auto"' in ui)
+# scope to the control itself: other selects (model origin, tool approvals) have
+# their own unrelated `auto` values.
+_stt = ""
+_m = re.search(r'<select id="sttLang".*?</select>', ui, re.S)
+if _m:
+    _stt = _m.group(0)
+check("A2 auto is GONE from the voice menu (it never worked)",
+      bool(_stt) and '<option value="auto"' not in _stt)
+check("A3 it offers it", '<option value="it"' in _stt)
+check("A4 it offers en", '<option value="en"' in _stt)
+_fn = ""
+_fi = code.find("function _sttLang()")
+if _fi >= 0:
+    _fn = code[_fi:(_fi + 900)]
+check("A5 the DEFAULT is the browser locale (it when Italian, else en)",
+      bool(_fn) and 'startsWith("it")' in _fn
+      and '"auto"' not in _fn, _fn[:160])
 check("A6 the choice is remembered per browser", 'lr.sttLang' in ui)
 
 # =====================================================================
@@ -99,7 +101,7 @@ check("B2 the whisper upload asks it", "_sttLangHeader()" in ui)
 check("B3 the browser recognizer asks it", "_sttRecLang()" in ui)
 check("B4 the recognizer no longer takes its language from navigator alone",
       "_rec.lang = navigator.language" not in ui)
-check("B5 navigator.language survives ONLY as the auto fallback",
+check("B5 navigator.language survives ONLY as the default picker (no auto fallback)",
       code.count("navigator.language") == 1, code.count("navigator.language"))
 
 # The upload header must carry the control's value, not a sliced browser locale.
