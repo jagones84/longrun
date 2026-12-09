@@ -499,6 +499,16 @@
           <button class="ghost model-btn" id="model-btn" title="choose the LLM for this chat"><span class="mname">model</span> <span class="mc">▾</span></button>
           <div id="modelMenu" hidden></div>
           </div>
+          <!-- 2026-12-09 (operator: "se parlo inglese usa l'inglese, se parlo italiano l'italiano"):
+               ONE language control for BOTH capture paths. `auto` (the default) lets
+               whisper detect — measured correct on a full Italian AND English sentence;
+               `it`/`en` are explicit. It replaced a per-path `navigator.language` guess
+               that forced the WRONG language on a bilingual operator. -->
+          <select id="sttLang" class="ghost stt-lang" title="voice input language — auto lets whisper detect" aria-label="voice input language">
+            <option value="auto">auto</option>
+            <option value="it">it</option>
+            <option value="en">en</option>
+          </select>
           <button class="ghost" id="micBtn" title="voice input (Alt+X) — browser speech-to-text (Chrome/Edge; needs a microphone + permission); stops after 3s of silence" aria-label="voice input"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14.5a3.2 3.2 0 0 0 3.2-3.2V6.2a3.2 3.2 0 0 0-6.4 0v5.1A3.2 3.2 0 0 0 12 14.5Z"/><path d="M6.4 11.2a5.6 5.6 0 0 0 11.2 0"/><path d="M12 16.8V20"/></svg></button>
           <button class="ghost" id="speakBtn" type="button" title="speak every new reply aloud (uses a voice installed on the server; the chat works without one)" aria-label="speak replies aloud" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3l4 3.5V6L7 9.5H4Z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
           <button id="sendBtn" data-call="sendOrStop" title="send (Enter — Shift+Enter for a newline)" aria-label="send">↑</button>        </div>

@@ -12,6 +12,42 @@ import { runningSessions } from './15-feed.js';
 import { esc } from './19-knowledge-docs.js';
 
 let _rec = null, _recOn = false;
+/* 2026-12-09 (operator: "il microfono non funziona, ne inglese ne italiano"). WHICH
+   capture path is live is now part of the mic's OWN state. The operator reported "the
+   mic does nothing" twice and the cause differed each time (no Web Speech API, a
+   refused upload, a wrong language), so a silent no-op is the defect this prevents:
+   the button carries the live engine in `data-path` and says it in its tooltip. */
+let _micPath = "";          // "" | "browser" | "whisper"
+function _micPaint() {
+  const b = $("micBtn");
+  if (!b) return;
+  if (_micPath) b.dataset.path = _micPath; else delete b.dataset.path;
+  const label = _micPath === "browser" ? "browser recognizer"
+              : _micPath === "whisper" ? "local whisper (server)" : "not started";
+  b.title = "voice input (Alt+X) — " + label +
+            "; needs a microphone + permission; stops after 3s of silence";
+}
+/* 2026-12-09 (operator: "se parlo inglese usa l'inglese, se parlo italiano l'italiano").
+   ONE language control for BOTH capture paths. `auto` (the default) sends NOTHING to
+   whisper, which then detects — measured correct on a full Italian sentence AND on an
+   English one. `it`/`en` are explicit. The browser recognizer has no auto-detect, so in
+   `auto` mode only it falls back to the browser locale: a fallback, never the source.
+   Remembered per browser. */
+function _sttLang() {
+  try {
+    const v = localStorage.getItem("lr.sttLang") || "auto";
+    return (v === "it" || v === "en") ? v : "auto";
+  } catch (e) { return "auto"; }
+}
+/* The X-STT-Lang value: `auto` is sent as "" so whisper detects instead of being told. */
+function _sttLangHeader() { const v = _sttLang(); return v === "auto" ? "" : v; }
+/* The tag for the browser recognizer: explicit when chosen, else the browser locale. */
+function _sttRecLang() {
+  const v = _sttLang();
+  if (v === "it") return "it-IT";
+  if (v === "en") return "en-US";
+  return navigator.language || "en-US";
+}
 // JAG-416: after this much silence with no new speech, the mic closes by itself.
 const VOICE_SILENCE_MS = 3000;
 /* JAG-417: voice must START, not be explained. The Web Speech API exists only in
@@ -82,8 +118,14 @@ function voiceHelp(reason) {
       'background:rgba(124,140,255,.2);color:var(--txt);cursor:pointer;font:inherit;font-weight:600">' +
       'Open the secure version →</button><span style="color:var(--dim)">one click: accept the certificate ' +
       'once and 🎙 starts there</span></div>');
+    /* 2026-12-09: state the REAL reason, not a vague one. On a plain-HTTP page the
+       browser does not merely refuse the permission — it hides
+       `navigator.mediaDevices` entirely (MDN: "in insecure contexts, navigator.mediaDevices
+       is undefined"), so NO page on this origin can capture audio, this one included.
+       That is why the only honest route is the secure origin, offered as one click. */
     rows.push("This page is served over plain HTTP (<code>" + esc(location.origin) +
-      "</code>). Browsers only allow the microphone on <b>HTTPS</b> or <b>localhost</b>, so it is blocked here.");
+      "</code>). On a plain-HTTP page the browser hides <code>navigator.mediaDevices</code> " +
+      "entirely, so no page on this origin can capture audio — a browser rule, not a server bug.");
     const _tlsPort = (location.port ? (Number(location.port) + 1) : 443);
     rows.push("<b>Option A — automatic HTTPS (recommended):</b> the server also listens over TLS " +
       "(self-signed, generated automatically). Open <code>https://" + esc(location.hostname) + ":" + _tlsPort +
@@ -95,7 +137,12 @@ function voiceHelp(reason) {
     rows.push("<b>Option C — Chrome/Edge flag:</b> open <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, add <code>" +
       esc(location.origin) + "</code>, set <b>Enabled</b>, then relaunch the browser.");
   } else if (!SR) {
-    rows.push("This browser has no <b>Web Speech API</b>. Use desktop <b>Chrome</b> or <b>Edge</b>.");
+    /* 2026-12-09: this used to say "use Chrome or Edge" — but the local whisper
+       recorder needs NO browser STT, so voice works here too. Telling the operator to
+       change browser when a working path exists is the dead end this branch removes. */
+    rows.push("This browser has no <b>Web Speech API</b> (Firefox, or a Chrome build without it). " +
+      "Voice still works: the mic records locally and <b>whisper on the server</b> transcribes it — " +
+      "no browser speech service is involved. Click the 🎙.");
   }
   if (secure && SR) {
     rows.push("When you click the mic, the browser asks for permission the first time. Grant it from the address-bar padlock icon (→ Microphone → Allow). It needs a real microphone on the machine running the browser.");
@@ -139,6 +186,7 @@ function _abortDictation() {
   try { _rec = null; } catch (e) {}
   try { _recOn = false; } catch (e) {}
   const _mic = $("micBtn"); if (_mic) _mic.classList.remove("rec");
+  try { _micPath = ""; _micPaint(); } catch (e) {}
   // (2) the whisper fallback recorder — CAPTURE-ONLY teardown. Calling the full
   // `_sttFallbackStop` would POST the buffered audio of a message that has ALREADY
   // been sent and then write the transcript back: the exact bug this fixes. The
@@ -165,6 +213,9 @@ let _sttRec = null;
 async function _sttFallback(why) {
   const mic = $("micBtn");
   if (_sttRec) { _sttFallbackStop(); return; }
+  /* 2026-12-09: this path needs NO browser STT — which is exactly why a browser
+     without the Web Speech API can still have a microphone. Say so on the button. */
+  _micPath = "whisper"; _micPaint();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -239,13 +290,12 @@ async function _sttFallbackStop() {
   inp.placeholder = "transcribing…";
   try {
     const qs = authQS() ? "?" + authQS() : "";
-    const _fbLang = (navigator.language || "it").slice(0, 2).toLowerCase();
     const res = await fetch("/api/voice/stt" + qs, {
       method: "POST",
-      // 2026-12-05: WITHOUT the bearer this answered 401 and the error body was read as
-      // a transcription. Same defect live mode had. The language tag goes too, so an
-      // Italian phrase is not transcribed as English-sounding text.
-      headers: Object.assign({ "Content-Type": "audio/wav", "X-STT-Lang": _fbLang },
+      // 2026-12-05: WITHOUT the bearer this answered 401 and the error body read as a
+      // transcription. 2026-12-09: the language comes from the ONE control, not from
+      // `navigator.language`; `auto` sends "" so whisper detects.
+      headers: Object.assign({ "Content-Type": "audio/wav", "X-STT-Lang": _sttLangHeader() },
                             authHeaders()),
       body: blob,
     });
@@ -289,11 +339,19 @@ async function micToggle() {
     voiceHelp("Voice input is blocked on an insecure origin.");
     return;
   }
-  if (!SR) { voiceHelp("The browser Speech API is not available."); return; }
+  if (!SR) {
+    /* 2026-12-09: this used to print "The browser Speech API is not available." and
+       RETURN — no voice at all, while the LOCAL whisper recorder sat one branch away
+       and needs no browser STT. A dead end next to a working path is the defect. */
+    who("ai", "🎙 this browser has no Web Speech API — using the LOCAL whisper recorder instead.");
+    _sttFallback("no-web-speech-api");
+    return;
+  }
   if (_recOn) { _recSilenceStop(); return; }
   try {
     _rec = new SR();
-    _rec.lang = navigator.language || "en-US";
+    _micPath = "browser"; _micPaint();
+    _rec.lang = _sttRecLang();
     _rec.continuous = true; _rec.interimResults = true;
     const inp = $("inp"); let base = inp.value ? inp.value.replace(/\s*$/, " ") : "";
     let _recEpoch = _sendEpoch;   // 2026-12-05: re-baseline if a Send happens mid-recognition
@@ -343,6 +401,19 @@ async function micToggle() {
   } catch (e) { _recOn = false; if (mic) mic.classList.remove("rec"); voiceHelp("Could not start voice input."); }
 }
 $("micBtn").onclick = micToggle;
+
+/* 2026-12-09: the ONE voice-language control. It applies to BOTH paths the moment it
+   changes (the recognizer reads it on start, the uploads on send) and is remembered
+   per browser, so `auto` is the default on a fresh one. */
+const _langSel = $("sttLang");
+if (_langSel) {
+  try { _langSel.value = _sttLang(); } catch (e) {}
+  _langSel.onchange = () => {
+    try { localStorage.setItem("lr.sttLang", _langSel.value); } catch (e) {}
+    who("ai", "🎙 voice language: " + _langSel.value +
+        (_langSel.value === "auto" ? " (whisper detects)" : ""));
+  };
+}
 
 /* 2026-12-05 (operator): speak the answer aloud, optionally. A toggle in the composer,
    OFF by default, remembered per browser. The voice lives on the SERVER, so this needs
@@ -739,7 +810,7 @@ function _liveFinishUtterance(st) {
   // the operator's language; whisper does not, and on a short phrase its auto-detect
   // falls back to English. Send the tag explicitly so an Italian phrase is not
   // transcribed as English-sounding text.
-  const _lang = (navigator.language || "it").slice(0, 2).toLowerCase();
+  const _lang = _sttLangHeader();
   fetch("/api/voice/stt" + qs, {
     method: "POST",
     headers: Object.assign({ "Content-Type": "audio/wav", "X-STT-Lang": _lang },
@@ -828,7 +899,7 @@ if ($("speakBtn")) {
 }
 
 // M3: module exports
-export { _rec, _recOn, VOICE_SILENCE_MS, voiceTlsOrigin, voiceSecureUrl, voiceHttpsReachable, voiceUpgrade, voiceHelp, closeVoiceHelp, _recSilence, _recSilenceStop, _abortDictation, _sttRec, _sttFallback, _sttSilence, _sttTimer, _sendEpoch, _sttFallbackStopCapture, _sttFallbackStop, micToggle, _speakOn, _speakInfo, _speakPaint, _speakInit, _speakText, _speaking, _stopSpeaking, _speakLastAnswer, _liveOn, _live, LIVE_SPEECH_RMS, LIVE_START_FRAMES, LIVE_FLOOR_RMS, LIVE_GATE_RATIO, LIVE_CALIB_MS, LIVE_END_MS, LIVE_MAX_MS, LIVE_MIN_MS, LIVE_ECHO_MULT, LIVE_ECHO_FRAMES, LIVE_ECHO_GRACE_MS, _liveBtn, _livePaint, _liveRms, _encodeWav, _liveStart, _liveStop, _liveFrame, _liveTurnRunning, _liveFinishUtterance, _bumpSendEpoch};
+export { _micPath, _micPaint, _sttLang, _sttLangHeader, _sttRecLang, _rec, _recOn, VOICE_SILENCE_MS, voiceTlsOrigin, voiceSecureUrl, voiceHttpsReachable, voiceUpgrade, voiceHelp, closeVoiceHelp, _recSilence, _recSilenceStop, _abortDictation, _sttRec, _sttFallback, _sttSilence, _sttTimer, _sendEpoch, _sttFallbackStopCapture, _sttFallbackStop, micToggle, _speakOn, _speakInfo, _speakPaint, _speakInit, _speakText, _speaking, _stopSpeaking, _speakLastAnswer, _liveOn, _live, LIVE_SPEECH_RMS, LIVE_START_FRAMES, LIVE_FLOOR_RMS, LIVE_GATE_RATIO, LIVE_CALIB_MS, LIVE_END_MS, LIVE_MAX_MS, LIVE_MIN_MS, LIVE_ECHO_MULT, LIVE_ECHO_FRAMES, LIVE_ECHO_GRACE_MS, _liveBtn, _livePaint, _liveRms, _encodeWav, _liveStart, _liveStop, _liveFrame, _liveTurnRunning, _liveFinishUtterance, _bumpSendEpoch};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
