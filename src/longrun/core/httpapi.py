@@ -2606,12 +2606,26 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     except Exception:  # noqa: BLE001 — a brief must never block a compaction
         pass
     sess["messages"] = msgs
+    # 2026-12-10 (operator: a compacted session kept showing its pre-compaction
+    # saturation — 66% for a transcript compacted to ~2% — until clicked): the
+    # turn-end `sess["ctx"]` snapshot describes the transcript that was just
+    # folded away. Drop it with the old transcript (the row builder also refuses
+    # a snapshot older than the compaction record, which heals files compacted
+    # by older code), and forget the in-memory snapshot so the next rail list
+    # recomputes instead of serving the old number. Same family as the
+    # `forget_real_tokens` just below: no pre-compaction number may survive.
+    sess.pop("ctx", None)
     save_session(sess)
     # JAG-104: the cached "real" prompt size belongs to the turn BEFORE the
     # compaction; keeping it made /api/context report the OLD number, so the ctx
     # meter did not move and the button looked like a no-op even though the
     # transcript had shrunk. Drop it so the meter falls back to the fresh estimate.
     forget_real_tokens(session)
+    try:
+        from longrun.memory import stores as _stores_ctx
+        _stores_ctx.forget_ctx(session)
+    except Exception:  # noqa: BLE001 — bookkeeping must never fail a compaction
+        pass
     stats.update({"session": session, "budget_tokens": budget,
                   "transcript_room": room,
                   "summarizer": meta.get("model"),

@@ -935,6 +935,24 @@ def remember_ctx(sid, reading, stamp=None):
         _CTX_BACKFILL_TRIED[sid] = stamp
 
 
+def forget_ctx(sid):
+    """Drop a session's rail snapshot so the next list recomputes it.
+
+    2026-12-10 (operator: a compacted session kept showing its pre-compaction
+    saturation — e.g. 66% for a transcript compacted to ~2% — until the session
+    was clicked): `compact_session` shrinks the transcript but left both the
+    persisted `sess["ctx"]` and this in-memory snapshot at the old number, so
+    every rail row served the lie — worst after a restart, when this dict is
+    empty and the row falls back to the stale file value. Forgetting forces the
+    honest path: no number until the backfill measures the new transcript.
+    """
+    if not sid:
+        return
+    with _CTX_BACKFILL_LOCK:
+        _CTX_BACKFILL.pop(sid, None)
+        _CTX_BACKFILL_TRIED.pop(sid, None)
+
+
 
 def _session_summary_row(s):
     if not isinstance(s, dict) or not s.get("id"):
@@ -951,7 +969,23 @@ def _session_summary_row(s):
     # webui even if not the active one". The turn records what the router really sent on
     # its last request (`sess["ctx"]`), so every row carries its own saturation; None —
     # never a fabricated 0 — when the session has not run yet.
+    # 2026-12-10 (operator: a compacted session showed 66% for a transcript that
+    # measured 2% until clicked): a turn-end snapshot written BEFORE a later
+    # compaction describes a transcript that no longer exists. The compaction
+    # record carries its own `ts`, so a snapshot older than it is dropped HERE —
+    # the single choke point every row passes through — and the row honestly
+    # carries None (the rail's hidden placeholder) until the backfill measures
+    # the new transcript. This also heals files compacted by older code, whose
+    # stale `ctx` was never cleared at compaction time.
     ctx = s.get("ctx") if isinstance(s.get("ctx"), dict) else {}
+    try:
+        _cmp = s.get("compaction") if isinstance(s.get("compaction"), dict) else {}
+        _cmp_ts = float(_cmp.get("ts") or 0)
+        _ctx_at = float((ctx or {}).get("at") or 0)
+        if ctx and _cmp_ts and (not _ctx_at or _cmp_ts > _ctx_at):
+            ctx = {}
+    except (TypeError, ValueError):
+        pass
     return {
         "id": s["id"],
         "title": s.get("title", ""),
@@ -1028,9 +1062,12 @@ def list_sessions():
                     pass
             elif row["id"] not in _active:
                 # ONE snapshot per session: the same `context_usage` the selected chat
-                # reads, recomputed when the transcript's file version changes. A stale
-                # persisted turn-end number (e.g. written before a compaction) is only a
-                # fallback while that refresh is in flight.
+                # reads, recomputed when the transcript's file version changes. The
+                # row's persisted turn-end number rides along until that refresh
+                # lands — EXCEPT when a compaction ran after it was written (the
+                # row builder already dropped that stale snapshot, see
+                # `_session_summary_row`): then the row carries NO number and the
+                # rail renders its hidden placeholder instead of the lie.
                 with _CTX_BACKFILL_LOCK:
                     _bf = _CTX_BACKFILL.get(row["id"])
                 if _bf and (not _bf.get("stamp") or _bf.get("stamp") == stamp):
