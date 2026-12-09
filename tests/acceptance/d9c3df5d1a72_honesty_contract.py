@@ -82,7 +82,7 @@ check("B4 a contradiction must name BOTH requirements",
       "both conflicting requirements" in LOW)
 check("B5 forbids an invented source", "never invent a source" in LOW)
 check("B6 the harness checks that a cited path exists",
-      "path you cite exists" in LOW)
+      "every cited path must exist" in LOW)
 check("B7 forbids satisfying only one side of a contradiction",
       "one side of a contradiction" in LOW)
 check("B8 blocking never excuses work that can be done",
