@@ -89,8 +89,12 @@ def member_aid(reg, ref):
 
 def _member_row(reg, aid):
     a = reg.by_id(aid) or {}
+    # 2026-12-10: the WHEN-TO-CALL trigger rides with the team roster too — a
+    # boss reading its team (not just the org subtree) gets the same delegation
+    # router line the prompt block carries. Missing/empty stays absent (None).
     return {"id": aid, "name": a.get("name") or aid, "session": a.get("session"),
-            "role": a.get("role"), "reports_to": a.get("reports_to")}
+            "role": a.get("role"), "reports_to": a.get("reports_to"),
+            "trigger": a.get("trigger") or None}
 
 
 def _team_payload(t, reg):

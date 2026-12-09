@@ -159,5 +159,15 @@ eff2, _ = sub.bind_authority(["fs.read"], None)
 check("F3 unscoped role under a scoped parent inherits the parent grant",
       eff2 == ["fs.read"], repr(eff2))
 
+# G — the TEAM roster carries the trigger too (2026-12-10: a boss reading its
+# team, not just the org subtree, gets the same delegation-router line)
+agents_mod.REGISTRY.designate("sid-rep-1",
+                              trigger="Use for API design and schema changes.")
+from longrun.orchestrate import orchestration as orch_mod  # noqa: E402
+_prow = orch_mod._member_row(agents_mod.REGISTRY, rep["agent"]["id"])
+check("G1 team member row carries the trigger",
+      _prow.get("trigger") == "Use for API design and schema changes.",
+      repr(_prow))
+
 print("RESULT %d/%d" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
