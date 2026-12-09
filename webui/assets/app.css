@@ -1826,9 +1826,15 @@
     border-bottom-right-radius: var(--r, 12px); }
   #panelView .pv-grip:hover { background: linear-gradient(135deg, transparent 50%, var(--acc) 50%); }
   @media (max-width: 900px) {
-    #panelView { left: 0 !important; top: 0 !important; border-radius: 0; z-index: 30;
-      width: calc(100vw / var(--zoom, 1)) !important;
-      height: calc(100dvh / var(--zoom, 1)) !important; }
+    /* evo/webui-panels: the Agents/Jobs window stays FLOATING at every width —
+       the old left:0!important/top:0!important dock beat dragify's inline
+       left/top (an !important stylesheet wins over inline style), so the window
+       could never be moved and read as "anchored". The default spawn is still
+       the rail anchor (see _dpAnchor); once dragged it keeps its place. */
+    #panelView { border-radius: 12px; z-index: 30;
+      left: 8px; right: 8px; top: 60px;
+      width: auto; max-width: none;
+      height: calc(100dvh / var(--zoom, 1) - 76px); max-height: none; }
     #panelView .pv-resize { display: none; }
     #panelView .pv-grip { display: none; }
     #panelView .pv-scope { display: none; }

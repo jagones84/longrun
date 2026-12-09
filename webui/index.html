@@ -1509,13 +1509,17 @@
             <input aria-label="provider models" id="provModels" class="inp u-w100 u-p610 u-fs12 u-mt6" placeholder="models (comma-separated; id or id:context_length)">
             <label class="remaining u-df u-g6 u-aic u-mt6"><input type="checkbox" id="provLocal"> local (no key)</label>
             <button class="ghost config-save u-mt8" data-call="saveProvider" disabled title="no changes to save">save provider</button>
-            <div id="provResult" class="remaining u-mt6" role="status" aria-live="polite"></div>
             <div id="provAuthRecovery" class="remaining u-mt8" role="alert" hidden>
               <div id="provAuthMessage">Provider was not saved. Longrun rejected this browser token. Enter the active server token in Settings → Keys, save it, then return to Models and save this provider again.</div>
               <button class="ghost u-mt6" data-call="openSettings" data-args='["keys"]'>open Keys →</button>
             </div>
           </details>
           <div id="provList" class="u-mt8"></div>
+          <!-- evo/webui-panels: the probe verdict lives OUTSIDE the collapsed
+               editor — the test/edit/delete buttons sit in the list above, and a
+               result hidden inside a closed <details> read as "the buttons give
+               no results". One visible status line for every provider action. -->
+          <div id="provResult" class="remaining u-mt6" role="status" aria-live="polite"></div>
         </div>
       </div>
       <div class="sw-cat" data-cat="subagents" hidden>

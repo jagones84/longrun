@@ -53,19 +53,23 @@
    pages load this file, so the deck's "assign to…" and the WebUI's settings selects
    are the same surface. */
 .ts-pop {
-  position: fixed; z-index: 10000; min-width: 150px; max-width: min(420px, calc(100vw - 16px));
+  position: fixed; z-index: 10000; min-width: 150px; max-width: min(420px, calc(100vw / var(--zoom, 1) - 16px));
   max-height: min(52vh, 340px); overflow: auto; padding: 4px;
   background: var(--menubg, var(--panel2, #171b23)); color: var(--txt, #e7e9ee);
   border: 1px solid var(--line-2, var(--line, #2d323b)); border-radius: 10px;
   box-shadow: 0 18px 48px rgba(0, 0, 0, .46);
-  font-size: calc(12.5px * var(--zoom, 1));
+  /* evo/webui-panels: the popup lives INSIDE the zoomed tree, so the page zoom
+     already scales it visually — multiplying the font by var(--zoom) counted the
+     zoom twice (12.5px * 1.25 => ~19px visual vs the 12px parent panel). Keep the
+     menu at the parent's 12px; the browser zoom does the visual scaling. */
+  font-size: 12px;
   overscroll-behavior: contain;
   /* ROUND 184: a long roster (the deck's 98 assignees) must be draggable with a finger
      without the page behind taking the gesture. */
   touch-action: pan-y; -webkit-overflow-scrolling: touch;
 }
 .ts-opt {
-  padding: calc(6px * var(--zoom, 1)) calc(9px * var(--zoom, 1)); border-radius: 7px;
+  padding: 6px 9px; border-radius: 7px;
   cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   color: var(--txt, #e7e9ee);
   /* ROUND 184: a drag over the labels must scroll the list, never start a text range. */
@@ -88,14 +92,14 @@
 }
 .ts-search {
   display: block; width: 100%; box-sizing: border-box;
-  height: calc(30px * var(--zoom, 1)); padding: 0 calc(9px * var(--zoom, 1));
+  height: 30px; padding: 0 9px;
   border: 1px solid var(--line-2, var(--line, #2d323b)); border-radius: 7px;
   background: var(--panel, #12151b); color: var(--txt, #e7e9ee);
-  font-family: inherit; font-size: calc(12.5px * var(--zoom, 1));
+  font-family: inherit; font-size: 12px;
 }
 .ts-search:focus { outline: 2px solid var(--acc, #cf8a4a); outline-offset: 1px; }
 .ts-search::placeholder { color: var(--dim, #98a0ae); }
-.ts-empty { padding: 8px 9px; color: var(--dim, #98a0ae); font-size: calc(12px * var(--zoom, 1)); }
+.ts-empty { padding: 8px 9px; color: var(--dim, #98a0ae); font-size: 12px; }
 .ts-opt[hidden] { display: none; }
 
 /* A phone gets the same sheet as the FilterSort panel and the model picker: bottom-
@@ -105,9 +109,10 @@
   .ts-pop.sheet {
     left: 8px !important; right: 8px; width: auto; min-width: 0; max-width: none;
     top: auto !important; bottom: 8px; max-height: 58vh; border-radius: 12px;
-    padding: 6px; font-size: 14px;
+    padding: 6px; font-size: 13px;
   }
-  .ts-pop.sheet .ts-opt { padding: 11px 12px; font-size: 14px; border-radius: 9px; }
-  /* the filter is a finger target on a phone too (round 185) */
-  .ts-pop.sheet .ts-search { height: 40px; padding: 0 12px; font-size: 14px; }
+  .ts-pop.sheet .ts-opt { padding: 9px 10px; font-size: 13px; border-radius: 9px; }
+  /* the filter is a finger target on a phone too (round 185) — 36px matches the
+     FilterSort phone row so the menu never dwarfs its parent panel. */
+  .ts-pop.sheet .ts-search { height: 36px; padding: 0 10px; font-size: 13px; }
 }
