@@ -13,7 +13,7 @@ import { _syncAttachmentBusyUI } from './05-transcript.js';
 import { _slashPluginOnly, _slashPluginsOnly, _slashSkillsOnly, attachFiles, copyText, toast, _setSlashSkillsOnly, _setSlashPluginsOnly, _setSlashPluginOnly} from './06-composer.js';
 import { micToggle, voiceUpgrade } from './07-voice.js';
 import { SLASH_BY_ID, _slashEntry, api, loadSlashCatalog, send } from './08-slash-send.js';
-import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _paintSessView} from './09-sessions.js';
+import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _paintSessView} from './09-sessions.js';
 import { closeDirPicker, closeNewSess, createNewSession, loadHistory, newSession, reloadChat, rewindToTodo } from './10-session-actions.js';
 import { loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { _syncConfigFileSaveState } from './12-settings.js';
@@ -1416,9 +1416,10 @@ function _sessTeamOptions() {
       });
       const rows = [{ id: "ALL", label: "ALL projects" },
         { id: "__noproj__", label: "No project" + (seen.has("__noproj__") ? " (" + seen.get("__noproj__") + ")" : "") }];
-      [...seen.keys()].filter(k => k !== "__noproj__")
-        .sort((a, b) => String(_projNameOf(a)).localeCompare(String(_projNameOf(b))))
-        .forEach(k => rows.push({ id: k, label: "📁 " + _projNameOf(k) + " (" + seen.get(k) + ")" }));
+      const _pkl = [...seen.keys()].filter(k => k !== "__noproj__");
+      const _pdn = k => _projDisplay(k, _pkl);
+      _pkl.sort((a, b) => String(_pdn(a)).localeCompare(String(_pdn(b))))
+        .forEach(k => rows.push({ id: k, label: "📁 " + _pdn(k) + " (" + seen.get(k) + ")" }));
       return rows;
     }
   } catch (e) {}

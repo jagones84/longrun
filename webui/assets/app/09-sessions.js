@@ -210,6 +210,20 @@ function _projNameOf(key) {
   const raw = String(key || "").startsWith("p:") ? String(key).slice(2) : String(key || "");
   return String(raw).split(/[\\/]+/).filter(Boolean).pop() || raw || "No project";
 }
+/* Two checkouts can share a folder title (measured: MyRepos/jevarium +
+   Repositories/jevarium). The name stays the folder title, but on a collision it
+   is qualified with its parent (`MyRepos/jevarium`), so two buckets never read
+   as one. `keys` is the full key list for the collision test. */
+function _projDisplay(key, keys) {
+  if (key === "__noproj__") return "No project";
+  const base = _projNameOf(key);
+  const clash = (keys || []).filter(k => k !== key && _projNameOf(k) === base).length > 0;
+  if (!clash) return base;
+  const raw = String(key).startsWith("p:") ? String(key).slice(2) : String(key);
+  const parts = String(raw).split(/[\\/]+/).filter(Boolean);
+  const parent = parts.length > 1 ? parts[parts.length - 2] : "";
+  return parent ? parent + "/" + base : base;
+}
 function _projOrderLoad() {
   try { const v = JSON.parse(localStorage.getItem("lr.projOrder") || "[]");
     return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; }
@@ -1159,13 +1173,17 @@ async function _loadSessionsOnce() {
       _pstoredFor("__pinned__"), s => s.id, _sessSort, true);
     pinGroup.forEach(s => _drawn.add(s.id));
     if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: "📌", name: "Pinned", col: "var(--warn)", sessions: pinGroup });
-    // One bucket per workspace; the NAME is the folder title, never the full path.
+    // One bucket per workspace; the NAME is the folder title, never the full path —
+    // parent-qualified only when two workspaces share a title (_projDisplay).
     const _seenProj = new Map();
     _all.forEach(s => { const k = _projKeyOf(s);
       if (!_seenProj.has(k)) _seenProj.set(k, { key: k, name: _projNameOf(k), all: [] });
       _seenProj.get(k).all.push(s); });
+    const _pkeys = [..._seenProj.keys()];
+    const _pname = k => _projDisplay(k, _pkeys);
+    _seenProj.forEach(p => { p.name = _pname(p.key); });
     const _projKeys = _sidebarOrdered(
-      [..._seenProj.keys()].map(k => ({ id: k, name: _projNameOf(k) })),
+      _pkeys.map(k => ({ id: k, name: _pname(k) })),
       _manual ? _projOrderLoad() : [], t => t.id,
       (a, b) => String(a.name || "").localeCompare(String(b.name || ""))).map(t => t.id);
     _projOrderBase = _projKeys.slice();
@@ -1197,7 +1215,10 @@ async function _loadSessionsOnce() {
       if (g.col) sec.style.setProperty("--tcol", g.col);
       const head = document.createElement("div");
       head.className = "sgroup-h";
-      head.title = (isCol ? "Expand " : "Collapse ") + g.name;
+      // The full workspace path rides in the tooltip, so a parent-qualified name
+      // can always be traced back to its checkout.
+      head.title = (isCol ? "Expand " : "Collapse ") + g.name
+        + (g.proj && g.proj.startsWith("p:") ? " — " + g.proj.slice(2) : "");
       // The header markup is the team header's — chev, symbol, name, count — so a
       // project reads as a team does. No ⋮: team bulk actions belong to teams.
       head.innerHTML = `<span class="chev">${isCol ? "▸" : "▾"}</span>`
@@ -1369,7 +1390,7 @@ async function _loadSessionsOnce() {
 }
 
 // M3: module exports
-export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
+export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
 
 // M3: registry for 01-core (leaf module) — getter keeps the binding live.
 Object.defineProperty(R, "_agents", { get: () => _agents });
