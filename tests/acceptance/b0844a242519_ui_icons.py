@@ -80,9 +80,11 @@ TOOLSBAR = ui[ui.index('<aside id="toolsBar"'):]
 TOOLSBAR = TOOLSBAR[:TOOLSBAR.index("</aside>")]
 
 # ---- A. the bottom tab bar ----------------------------------------------------
-check("A1 five tabs, each an icon plus a label",
-      TABBAR.count("<button data-tab=") == 5 and TABBAR.count("<svg") == 5
-      and TABBAR.count("<span>") == 5)
+check("A1 six tabs, each an icon plus a label",
+      # 2026-12-10 INTENT CHANGE (operator: phone bar carries Source Control too):
+      # chat · sessions · tasks · context · git · feed. Updated, not weakened.
+      TABBAR.count("<button data-tab=") == 6 and TABBAR.count("<svg") == 6
+      and TABBAR.count("<span>") == 6)
 check("A2 no colour emoji left in the tab bar",
       not re.search("[💬🗂✅📊📡]", TABBAR), "")
 # RH-21 (ccf0b0e, 2026-11-03) gave the tab button a SECOND declaration: the landscape

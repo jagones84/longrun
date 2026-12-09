@@ -2463,12 +2463,16 @@
        between them"): a second pass — 2px inside a section, 2/4px between, 4px at
        the top. The 30px BUTTONS never shrink (touch targets); only the air between
        them goes. The cluster already scrolls (`.tb-mid`), so a short screen still
-       reaches every icon. */
-    #toolsBar { padding-top: 4px; }
-    #toolsBar .tb-mid { gap: 2px; }
-    #toolsBar .tb-sec { gap: 2px; }
-    #toolsBar .tb-sec + .tb-sec { margin-top: 2px; padding-top: 4px; }
-    #toolsBar .tb-foot { gap: 2px; padding-top: 4px; }
+       reaches every icon.
+       2026-12-10 third pass (operator: still not enough room for future icons):
+       1px inside a section, 0/2px between (the hairline stays, the air goes), 2px
+       at the top, 2px at the foot. Still no button shrinks — ~30px freed is one
+       more icon of room. */
+    #toolsBar { padding-top: 2px; }
+    #toolsBar .tb-mid { gap: 1px; }
+    #toolsBar .tb-sec { gap: 1px; }
+    #toolsBar .tb-sec + .tb-sec { margin-top: 0; padding-top: 2px; }
+    #toolsBar .tb-foot { gap: 1px; padding-top: 2px; }
   }
   /* JAG-358: the sessions drawer must cover the SAME range the fixed #aside uses
      (<=900) — it stopped at 820, so between 821-900 the left arrow toggled a class
