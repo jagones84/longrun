@@ -4,7 +4,6 @@ Both backends are optional and auto-detected; nothing here runs unless the
 /api/voice routes are hit. Extracted from ``server.py`` (JAG-373).
 """
 import os
-import uuid
 
 from longrun.core.events import publish
 from longrun.util import paths
@@ -83,6 +82,27 @@ def _whisper_style(bin_path):
     return style
 
 
+def _tts_status():
+    """The TTS half of the status, from the ONE catalogue that discovers the packs.
+
+    2026-12-09 (measured): this used to read ONLY `LONGRUN_SHERPA_TTS_MODEL`, so a
+    machine with two installed Piper packs reported `available: false, model: ""`
+    while `tts_voices.list_voices()` answered `enabled: true` with both of them. Two
+    sources of truth for one question — and the UI greyed out a voice that worked.
+    The catalogue owns discovery; this only RESHAPES it for the status contract.
+    """
+    try:
+        from longrun.util import tts_voices
+        cat = tts_voices.list_voices()
+    except Exception:  # noqa: BLE001 — a broken catalogue must not break the status
+        return {"backend": "sherpa-onnx", "model": "", "voices": [], "available": False}
+    voices = cat.get("voices") or []
+    return {"backend": "sherpa-onnx",
+            "model": (voices[0]["id"] if voices else ""),
+            "voices": [v["id"] for v in voices],
+            "available": bool(cat.get("enabled"))}
+
+
 def voice_status():
     """Detect whisper.cpp / openai-whisper and sherpa-onnx availability (evidence-based)."""
     import shutil
@@ -93,14 +113,7 @@ def voice_status():
            "style": _whisper_style(bin_path) if bin_found else None,
            "model": model,
            "available": bin_found and bool(model)}
-    tts = {"backend": "sherpa-onnx", "model": SHERPA_TTS_MODEL, "available": False}
-    if SHERPA_TTS_MODEL:
-        try:
-            import sherpa_onnx  # noqa: F401
-            tts["available"] = True
-        except ImportError:
-            pass
-    return {"stt": stt, "tts": tts}
+    return {"stt": stt, "tts": _tts_status()}
 
 
 def _detect_lang():
@@ -126,7 +139,13 @@ def voice_stt(wav_path, language=""):
     """
     if not wav_path or not os.path.isfile(wav_path):
         return {"error": "wav path required"}
-    lang = (language or "").strip() or _detect_lang()
+    # 2026-12-09: the UI's language control sends the literal `auto` when it wants
+    # detection. Treat it as "no language" so whisper detects, instead of handing the
+    # engine a word it cannot resolve.
+    lang = (language or "").strip()
+    if lang.lower() == "auto":
+        lang = ""
+    lang = lang or _detect_lang()
     bin_path = resolve_bin()
     model = resolve_model()
     if not model:
@@ -183,32 +202,20 @@ def voice_stt(wav_path, language=""):
 
 def voice_tts(text):
     """Synthesize speech with sherpa-onnx (VITS/piper) to a wav in data/.
-    Returns {path, file, seconds} or {error}."""
+    Returns {path, file, seconds} or {error}.
+
+    2026-12-09: this used to gate on `LONGRUN_SHERPA_TTS_MODEL` and build its OWN
+    sherpa config, so a machine with packs discovered on disk but no env var answered
+    "TTS model not configured" while the catalogue offered both voices — the same two
+    sources of truth as the status. The catalogue owns discovery AND synthesis; this
+    keeps only the {path, file, seconds} contract the routes and the CLI speak.
+    """
     if not text.strip():
         return {"error": "text required"}
-    if not SHERPA_TTS_MODEL or not os.path.isfile(SHERPA_TTS_MODEL):
-        return {"error": "TTS model not configured (LONGRUN_SHERPA_TTS_MODEL)"}
-    try:
-        import sherpa_onnx
-        import soundfile as sf
-        mdir = os.path.dirname(SHERPA_TTS_MODEL)
-        tokens = os.path.join(mdir, "tokens.txt")
-        espeak = os.path.join(mdir, "espeak-ng-data")
-        vits = sherpa_onnx.OfflineTtsVitsModelConfig(
-            model=SHERPA_TTS_MODEL, tokens=tokens,
-            data_dir=espeak if os.path.isdir(espeak) else "")
-        cfg = sherpa_onnx.OfflineTtsConfig(
-            model=sherpa_onnx.OfflineTtsModelConfig(vits=vits, num_threads=2),
-            rule_fsts="", max_num_sentences=0)
-        tts = sherpa_onnx.OfflineTts(cfg)
-        audio = tts.generate(text)
-        os.makedirs(DATA_DIR, exist_ok=True)
-        fname = "tts-%s.wav" % uuid.uuid4().hex[:8]
-        path = os.path.join(DATA_DIR, fname)
-        sf.write(path, audio.samples, audio.sample_rate)
-        publish("voice.tts", chars=len(text), path=fname)
-        return {"path": path, "file": fname,
-                "seconds": round(len(audio.samples) / max(audio.sample_rate, 1), 2)}
-    except Exception as e:
-        return {"error": str(e)}
+    from longrun.util import tts_voices
+    r = tts_voices.synthesise(text, "", DATA_DIR)
+    if not r.get("ok"):
+        return {"error": r.get("error") or "TTS failed"}
+    publish("voice.tts", chars=len(text), path=r.get("file"))
+    return {"path": r["path"], "file": r["file"], "seconds": r["seconds"]}
 

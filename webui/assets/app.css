@@ -1654,6 +1654,17 @@
   #composerBar .cb-right > #micBtn {
     width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%;
     font-size: 19px; justify-content: center; margin-right: 2px; }
+  /* 2026-12-09: the voice-language control sits beside the mic. Compact and quiet —
+     it is a setting, not an action, so it never competes with the mic for the eye. */
+  #composerBar .cb-right > #sttLang.stt-lang {
+    height: 26px; min-width: 52px; padding: 0 4px; border-radius: 8px;
+    font-size: 11px; color: var(--dim); background: var(--panel2);
+    border: 1px solid var(--line-2); cursor: pointer; }
+  #composerBar .cb-right > #sttLang.stt-lang:hover { color: var(--txt); border-color: var(--acc); }
+  /* The mic's OWN state says WHICH path is live (2026-12-09): a silent no-op was the
+     defect, so the engine is visible on the button, not buried in a tooltip. */
+  #micBtn[data-path="whisper"] { box-shadow: inset 0 0 0 1px var(--acc2); }
+  #micBtn[data-path="browser"] { box-shadow: inset 0 0 0 1px var(--ok); }
   #composerBar .cb-right > #micBtn.rec { color: #fff; }
   /* 2026-12-05 (operator: "se clicco sull'icona col sonoro non capisco se e accesa"):
      the reply-voice toggle showed its state by TINTING THE ICON, which on a dark bar
