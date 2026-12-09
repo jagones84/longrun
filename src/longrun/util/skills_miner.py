@@ -1077,6 +1077,38 @@ FAMILY_FIX = {
 }
 
 
+#: WHO can act on a failure FAMILY (2026-12-10). The register used to treat every
+#: class as a harness defect, so a "repair" draft asked for a commit even where the
+#: remedy is a hint to the model or a policy answer. Measured live: the three drafts
+#: that recorded a commit still counted 21/12/7 occurrences of their class in the 191
+#: sessions written after the fix — a commit cannot prove a model-owned class left.
+#: One axis, read by the register, the panel and the repair drafts.
+FAMILY_OWNER = {
+    "permission": "policy",       # the policy denies it; guidance, not breakage
+    "gate": "policy",             # a plan/approval gate doing its job
+    "timeout": "harness",         # the harness owns the background=true hint
+    "not-found": "harness",       # the harness names the paths that DO exist
+    "missing-argument": "model",  # re-read the tool's schema
+    "nonzero-exit": "model",      # read stderr and correct the command
+    "tool-error": "model",
+    "syntax": "model",
+    "no-change": "model",
+}
+OWNERS = ("harness", "model", "policy")
+
+#: What each owner means to a reader who is about to "close" a draft.
+OWNER_MEANING = {
+    "harness": "the harness can change the contract or the hint; the commit is evidence",
+    "model": "the agent's own call — a prompt/schema hint changes this, a commit alone does not prove it",
+    "policy": "a policy answer, not a fault — there is no repair to close",
+}
+
+
+def failure_owner(family):
+    """Who can act on a failure family: harness | model | policy."""
+    return FAMILY_OWNER.get(str(family or ""), "model")
+
+
 #: Families whose needles are specific enough to search the WHOLE error text.
 #: Measured 2026-11-18: "timeout" also lives inside a tool's schema listing
 #: (`Arg types: {'command': str, 'timeout_secs': int}`) and pulled 19
@@ -1537,6 +1569,7 @@ def failure_candidates(path=None, limit=10, min_count=1, include_sessions=False,
                      "source": ("both" if in_runs and in_sessions else
                                 "sessions" if in_sessions else "runs"),
                      "family": family,
+                     "owner": failure_owner(family),
                      "severity": severity_for(family, v["count"], v["sessions"],
                                               v.get("repeats", 0)),
                      "action": action, "check": check,
@@ -1636,6 +1669,10 @@ def _issues_from(rows):
                     # Round 32: one predicate, not a `family in (...)` test at every
                     # consumer — the register and the renderers must agree.
                     "refusal": is_refusal(g["family"]),
+                    # 2026-12-10: who can act, so a policy answer is not drafted
+                    # as a harness repair and a model mistake is not "fixed" by a
+                    # commit that changed nothing the model reads.
+                    "owner": failure_owner(g["family"]),
                     "runs": g["runs"],
                     "source": ("both" if "both" in g["source"] else
                                "sessions" if "sessions" in g["source"] else "runs"),
@@ -1724,10 +1761,12 @@ def _repair_md(prop):
                 ) if ags else (
         "**Who:** no agent row names these sessions — the org chart has no mapping "
         "for them, and no attribution is invented.\n\n")
+    owner = failure_owner(prop.get("family"))
     return (
         "# Repair: %s · %s\n\n"
         "**Severity:** %s — **%s** %s(s)%s %s "
         "(source: %s).\n\n"
+        "**Owner:** %s — %s.\n\n"
         "%s"
         "%s"
         "%s"
@@ -1741,7 +1780,8 @@ def _repair_md(prop):
         "%s"
         % (prop.get("tool"), prop.get("family"),
            prop.get("severity"), prop.get("count"), kind, units, where,
-           prop.get("source"), who_line, window, retried, recovery, rows,
+           prop.get("source"), owner, OWNER_MEANING.get(owner, ""),
+           who_line, window, retried, recovery, rows,
            ("```\n%s\n```\n\n" % samples) if samples else "",
            prop.get("action") or "(no remedy recorded)",
            ("Run `%s` after the fix; it is the test that proves this family of "
@@ -1821,7 +1861,7 @@ _REPAIR_EVIDENCE_KEYS = ("family", "severity", "count", "sessions",
                          "from_sessions", "from_runs", "repeats", "retry_rate",
                          "recovered", "recovery_rate", "refusal", "runs",
                          "source", "classes", "samples", "agents", "action",
-                         "check")
+                         "check", "owner")
 
 
 def _repair_evidence(name, iss, since):

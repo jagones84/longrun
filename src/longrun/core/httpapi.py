@@ -2936,9 +2936,9 @@ def improvement_failures(limit=8):
     except Exception:  # noqa: BLE001 — an unreadable store is data, not a crash
         return {"issues": [], "sessions": 0, "runs": 0, "since": None,
                 "checks": {}}
-    keys = ("id", "tool", "family", "severity", "count", "unresolved", "sessions",
-            "recovered", "recovery_rate", "refusal", "from_sessions", "from_runs",
-            "agents", "action", "check")
+    keys = ("id", "tool", "family", "owner", "severity", "count", "unresolved",
+            "sessions", "recovered", "recovery_rate", "refusal", "from_sessions",
+            "from_runs", "agents", "action", "check")
     issues = [{k: i.get(k) for k in keys} for i in (rep.get("issues") or [])[:limit]]
     return {"issues": issues, "sessions": int(rep.get("sessions") or 0),
             "runs": int(rep.get("runs") or 0), "since": rep.get("since"),
@@ -2963,10 +2963,19 @@ def improvement_repairs():
     except Exception:  # noqa: BLE001 — an unreadable folder is data, not a crash
         return {"states": [], "total": 0, "open": 0, "sessions": 0, "runs": 0}
     states = [s for s in (rep.get("states") or []) if isinstance(s, dict)]
+    # 2026-12-10: a POLICY family has no repair to close, so it is not open work.
+    # The owner travels on every row (one mapping: skills_miner.failure_owner).
+    for s in states:
+        s["owner"] = skills_miner.failure_owner(s.get("family"))
     return {"states": states, "total": len(states),
             # `open` is a draft nobody has closed yet; a fix with no session after
             # it is `unobserved`, which is not open work — it is waiting for data.
-            "open": sum(1 for s in states if s.get("status") == "proposed"),
+            "open": sum(1 for s in states if s.get("status") == "proposed"
+                        and s.get("owner") != "policy"),
+            # A refusal is a policy answer, not a fault: counted apart so `open`
+            # never asks a reader to repair a wall.
+            "policy": sum(1 for s in states if s.get("status") == "proposed"
+                          and s.get("owner") == "policy"),
             # Round 62: a draft whose class left the register is kept as a record
             # but is not work — counted apart so `open` never includes it.
             "stale": sum(1 for s in states if s.get("status") == "stale"),
@@ -3480,6 +3489,8 @@ class Handler(BaseHTTPRequestHandler):
                 "config": {
                     "importance_threshold": improve_mod.IMPORTANCE_THRESHOLD,
                     "ledger_max": improve_mod.LEDGER_MAX,
+                    # 2026-12-10: mining stops above the cap (the panel says so).
+                    "draft_cap": improve_mod.DRAFT_CAP,
                     "auto_kinds": auto_kinds,
                     "origins": list(improve_mod.ORIGINS),
                 },

@@ -1299,10 +1299,14 @@ LEGACY_SCHEMAS = {
                         "census of the execution graphs the architect's tools leave (agents, "
                         "teams, jobs + subjobs) — as a bounded card with a capped frontier. "
                         "`docsguard` re-resolves every link and heading anchor of the tracked "
-                        "docs (README, AGENTS.md, docs/, .github/) and returns the findings."),
+                        "docs (README, AGENTS.md, docs/, .github/) and returns the findings. "
+                        "`health` is the harness's own read-only health: gate yield, the "
+                        "cycle's readiness, the failure register, the draft/repair stores and "
+                        "the audit ledger's verdict."),
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": ["restart", "status", "graph", "docsguard"],
+            "action": {"type": "string",
+                       "enum": ["restart", "status", "graph", "docsguard", "health"],
                        "default": "restart"},
             "session": {"type": "string",
                         "description": "the session to report (status) or to continue after the restart (restart; default: the calling turn's session)"},
@@ -1590,6 +1594,8 @@ _SUBTOOL_FIELDS = {
         "status": ["session"],
         "graph": [],
         "docsguard": [],
+        # 2026-12-10: the harness's own health — reads only, no arguments.
+        "health": [],
     },
     # 2026-12-05: each subtool advertises exactly the fields its handler reads. `self` +
     # `repo` are on EVERY row — the target selectors the handler reads for all actions.
@@ -2265,6 +2271,14 @@ _SUBTOOL_GUIDANCE = {
         "`stale-absolute`, with file and line) or `clean` + counts. Fenced code and "
         "inline examples are skipped. Read-only: run it after editing a doc; on a "
         "finding, fix the link, never delete the sentence."
+    ),
+    "harness.health": (
+        "Report the HARNESS's own health in one read-only call: gate yield (which "
+        "gate fires and how often real work followed), the recursive cycle's "
+        "readiness and last run, the failure register's top issues with their owner "
+        "(harness | model | policy), the skill-draft store against its cap, the "
+        "repair drafts (open / policy / stale) and the audit ledger's verdict. No "
+        "arguments; nothing is written."
     ),
     # R2 (2026-11-15): one actionable line per canonical action. Before this
     # block 43 of the 90 multi-action tools had no row and fell back to the

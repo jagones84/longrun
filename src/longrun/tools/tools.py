@@ -5262,14 +5262,103 @@ def _harness_docsguard():
             "findings_total": len(findings), "findings": findings[:50]}
 
 
+def _harness_health():
+    """The harness's OWN health as one read-only answer (2026-12-10).
+
+    The Improvement panel showed gate yield, the failure register, the ledger
+    verdict and the cycle's readiness, but the AGENT had no single read for them:
+    `self.trace` and `harness.status` are per-session, and the cycle is
+    operator-only. This is the view the loop can consult BEFORE it decides what to
+    improve. Fail-open: a broken store yields its key with an error, never a crash.
+    """
+    out = {"ok": True}
+    # 1) gate yield + cycle readiness (one owner: harness.cycle)
+    try:
+        from longrun.harness import cycle as _cycle
+        c = _cycle.status()
+        iso = c.get("isolation") or {}
+        out["cycle"] = {"enabled": bool(c.get("enabled")),
+                        "ready": bool(c.get("ready")),
+                        "reason": iso.get("reason") or "",
+                        "library": (c.get("library") or {}).get("entries") or 0,
+                        "last": (c.get("last") or {}).get("status"),
+                        "last_ts": (c.get("last") or {}).get("ts")}
+        out["gates"] = c.get("gates") or {}
+    except Exception as e:  # noqa: BLE001 — a health read must not fail the turn
+        out["cycle"] = {"error": "%s: %s" % (type(e).__name__, e)}
+        out["gates"] = {}
+    # 2) the failure register the agent acts on (top rows, compact)
+    try:
+        from longrun.util import skills_miner as _se
+        reg = _se.failure_candidates(limit=3, include_sessions=True)
+        out["failures"] = {
+            "sessions": reg.get("sessions"), "runs": reg.get("runs"),
+            "checks": reg.get("checks") or {},
+            "issues": [{k: i.get(k) for k in
+                        ("id", "tool", "family", "owner", "severity", "count",
+                         "unresolved", "check")}
+                       for i in (reg.get("issues") or [])[:3]],
+        }
+    except Exception as e:  # noqa: BLE001
+        out["failures"] = {"error": "%s: %s" % (type(e).__name__, e)}
+    # 3) the two improvement stores
+    try:
+        from longrun.util import improve as _imp
+        out["drafts"] = {"total": int(_imp.list_drafts(limit=1).get("total") or 0),
+                         "cap": _imp.DRAFT_CAP}
+    except Exception as e:  # noqa: BLE001
+        out["drafts"] = {"error": "%s: %s" % (type(e).__name__, e)}
+    try:
+        from longrun.util import improve as _imp
+        from longrun.util import skills_miner as _se
+        st = _se.repair_states(os.path.join(_imp.PROPOSAL_DIR, "repairs"))
+        states = [s for s in st.get("states") or [] if isinstance(s, dict)]
+        for s in states:
+            s["owner"] = _se.failure_owner(s.get("family"))
+        out["repairs"] = {
+            "total": len(states),
+            # A policy answer is not open work: the panel and this read agree.
+            "open": sum(1 for s in states if s.get("status") == "proposed"
+                        and s.get("owner") != "policy"),
+            "policy": sum(1 for s in states if s.get("status") == "proposed"
+                          and s.get("owner") == "policy"),
+            "stale": sum(1 for s in states if s.get("status") == "stale"),
+        }
+    except Exception as e:  # noqa: BLE001
+        out["repairs"] = {"error": "%s: %s" % (type(e).__name__, e)}
+    # 4) the ledger's own verdict
+    try:
+        from longrun.util import improve as _imp
+        out["ledger"] = _imp.verify_ledger().get("code")
+    except Exception as e:  # noqa: BLE001
+        out["ledger"] = "unavailable: %s" % e
+    f = out.get("failures") or {}
+    r = out.get("repairs") or {}
+    d = out.get("drafts") or {}
+    g = out.get("gates") or {}
+    cy = out.get("cycle") or {}
+    out["stdout"] = (
+        "health: gates %sd/%d kind(s) · register %d issue(s) · "
+        "repairs %s open/%s policy · drafts %s/%s · ledger %s · cycle %s%s"
+        % (int(g.get("days") or 0), len(g.get("kinds") or []),
+           len(f.get("issues") or []), r.get("open", "?"), r.get("policy", "?"),
+           d.get("total", "?"), d.get("cap", "?"), out.get("ledger"),
+           "ready" if cy.get("ready") else "unavailable",
+           (" (" + str(cy.get("reason")) + ")") if cy.get("reason") else ""))
+    return out
+
+
 def _harness(args, run_id):
-    """Harness lifecycle actions (`harness.restart`, `.status`, `.graph`, `.docsguard`).
+    """Harness lifecycle actions (`harness.restart`, `.status`, `.graph`, `.docsguard`,
+    `.health`).
 
     2026-11-15: `restart` moved here from the Matrix suite. It kills the whole
     process, so it is a harness action, not a Matrix artifact operation.
     2026-11-21: `status` joins it — the ONE read-only report about a session.
     2026-11-24: `graph` joins it — the ONE topology census (round 170).
     2026-11-28: `docsguard` joins it — the tracked docs' links/anchors, read-only.
+    2026-12-10: `health` joins it — the harness's own gate yield, register, stores
+    and ledger verdict, which had no agent-facing read.
     """
     from longrun.core import restart
     action = str((args or {}).get("action") or "restart").strip().lower()
@@ -5277,6 +5366,8 @@ def _harness(args, run_id):
         return _harness_docsguard()
     if action == "graph":
         return _harness_graph()
+    if action == "health":
+        return _harness_health()
     if action in ("status", "info"):
         sid = str((args or {}).get("session") or run_id or "").strip()
         return _harness_status(sid)
