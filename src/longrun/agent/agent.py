@@ -1240,21 +1240,24 @@ def _decode_wire_tool(name):
             pass
     if "." in n:
         # 2026-12-09 (session `architect`, screenshot): the model emitted
-        # `default.git_worktrees` — a FOREIGN leading segment (an MCP-client-style
-        # qualifier it had seen) dotted onto the real `git.worktrees`, which it had
-        # JUST resolved via `self.tools`. The verdict was right (no such tool) and the
+        # `default.git__worktrees` (double underscore: an MCP-client-style
+        # qualifier it had seen, dotted onto the NATIVE wire spelling) — and the
+        # single-underscore variant `default.git_worktrees` on other turns. Both
+        # name the real `git.worktrees`, which it had JUST resolved via
+        # `self.tools`. The verdict was right (no such tool) and the
         # "Did you mean: git.worktrees ?" guess was right too — yet the model
-        # re-emitted the identical bad name, burning TWO round-trips for a call the
-        # harness could have run as-is. A leading segment carries no intent when the
-        # REMAINDER names the tool: strip it when — and ONLY when — the remainder
-        # resolves through the same validator chain as above. Never inventing:
-        # `default.git_worktrees` -> `git.worktrees` runs, `default.flurble` still
-        # bounces, and an MCP `server__tool` (no dot) never reaches this branch.
+        # re-emitted the identical bad name, burning THREE round-trips for a call
+        # the harness could have run as-is. A leading segment carries no intent when
+        # the REMAINDER names the tool: strip it when — and ONLY when — the
+        # remainder resolves through the same validator chain as above. Never
+        # inventing: `default.flurble` still bounces, and an MCP `server__tool`
+        # (no dot) never reaches this branch.
         _rest = n.partition(".")[2]
         if _rest:
             try:
                 from longrun.tools import registry as _reg
-                for _cand in (_rest, _rest.replace("_", "."),
+                for _cand in (_rest, _rest.replace("__", "."),
+                              _rest.replace("_", "."),
                               _reg.canonical_tool_name(_rest)):
                     if _cand and _cand != n \
                             and _reg.resolved_schema(_cand, external=False)[0]:
@@ -1603,8 +1606,30 @@ def _invalid_action_note(act, answer=""):
         snip = json.dumps(act, ensure_ascii=False)[:220]
     except Exception:  # noqa: BLE001
         snip = redact_dsml(str(act if act is not None else answer))[:220]
+    # 2026-12-09 (operator: "the retry shall name WHICH tool was called wrong"):
+    # the opening line buried the offender inside a JSON snippet, so after a few
+    # turns no human scanning the chat could match a retry to its call — an
+    # invalid call never earns a tool card (nothing ran), so the quote is its only
+    # record. Lead with the WHO and the WHY in plain words; the snippet stays as
+    # the exact record. All downstream pins match on the
+    # "That was not a valid action" prefix, which is unchanged.
+    _who = ""
+    if isinstance(act, dict):
+        _raw0 = act.get("tool") or act.get("tool_name") or act.get("action") or ""
+        if isinstance(_raw0, str) and _raw0.strip():
+            try:
+                _is_harness = _raw0.strip() in HARNESS_ACTION_NAMES
+            except Exception:  # noqa: BLE001
+                _is_harness = False
+            if _is_harness:
+                _who = (': "%s" is a harness action, not a tool — it needs '
+                        "its payload" % _raw0.strip()[:80])
+            else:
+                _who = ': unknown tool "%s"' % _raw0.strip()[:80]
+        else:
+            _who = ": no tool named (bare arguments, no envelope)"
     lines = [
-        "That was not a valid action. You emitted: " + snip,
+        "That was not a valid action%s. You emitted: " % _who + snip,
         'Emit either {"action":"tool","tool":"<name>","args":{...}} for a real '
         "tool, a top-level harness action (todo.write / todo.update / "
         "todo.replan), or answer the user in plain prose (no JSON).",

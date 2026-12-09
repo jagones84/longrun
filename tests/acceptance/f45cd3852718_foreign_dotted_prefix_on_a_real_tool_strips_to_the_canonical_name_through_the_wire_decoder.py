@@ -47,6 +47,35 @@ check("G3 the parse lane delivers the canonical tool call (no retry)",
 _lane = A.extract_action('{"action":"tool","tool":"default.git_worktrees","args":{}}')
 check("G4 the extract lane delivers it too",
       isinstance(_lane, dict) and _lane.get("tool") == "git.worktrees", _lane)
+check("G5 the ACTUAL emission (double underscore, MCP client + wire spelling)",
+      A._decode_wire_tool("default.git__worktrees") == "git.worktrees",
+      A._decode_wire_tool("default.git__worktrees"))
+_lane2 = A.normalize_action({"action": "tool", "tool": "default.git__worktrees",
+                             "args": {}})
+check("G6 the parse lane delivers the double-underscore form too (no retry)",
+      _lane2 == {"action": "tool", "tool": "git.worktrees", "args": {}}, _lane2)
+
+# ---- H: the retry first line names WHICH tool failed ----------------------
+# 2026-12-09 (operator: "the retry shall name WHICH tool was called wrong"):
+# an invalid call earns no tool card, so the quote is its only record — the
+# opener must carry the WHO in plain words, not buried JSON.
+_h1 = A._invalid_action_note({"action": "tool",
+                              "tool": "default.git__worktrees", "args": {}})
+check("H1 the opener names the exact bad tool",
+      _h1.splitlines()[0].startswith(
+          'That was not a valid action: unknown tool "default.git__worktrees".'),
+      _h1.splitlines()[0][:120])
+_h2 = A._invalid_action_note({"action": "web"})
+check("H2 an action-spelled attempt names it too",
+      'unknown tool "web"' in _h2.splitlines()[0], _h2.splitlines()[0][:100])
+_h3 = A._invalid_action_note({"path": "/tmp/x.py", "edits": []})
+check("H3 a bare argument object says so (no tool named)",
+      "no tool named (bare arguments, no envelope)" in _h3.splitlines()[0],
+      _h3.splitlines()[0][:100])
+check("H4 the legacy prefix survives (downstream pins match on it)",
+      all(n.splitlines()[0].startswith("That was not a valid action")
+          for n in (_h1, _h2, _h3, A._invalid_action_note(None, "x"))),
+      "prefix changed")
 
 # ---- R: never inventing, never touching what resolves ----
 check("R1 an unknown remainder still bounces (default.flurble untouched)",
