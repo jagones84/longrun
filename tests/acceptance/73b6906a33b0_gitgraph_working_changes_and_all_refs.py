@@ -331,6 +331,10 @@ const _GIT_DOT_R = 4;
 const esc = s => String(s), _attr = s => String(s);
 eval(grab("_gitHue"));
 eval(grab("_gitLaneHue"));
+// 2026-12-09: the card also calls `_gitLifecycleChip` (the branch-life chip), so the
+// probe must load it or `_gitGraphWcRow` throws. It is self-contained; `wc.lifecycle`
+// is absent here, so it returns "" and the geometry below is unchanged.
+eval(grab("_gitLifecycleChip"));
 eval(grab("_gitGraphWcRow"));
 // EVERY lane kind a real tip can carry: `up` and the converging `incoming` exist at
 // the TOP of the tip row (full height, continuous across the boundary); `down` and

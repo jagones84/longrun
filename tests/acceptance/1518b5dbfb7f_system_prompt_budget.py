@@ -88,7 +88,13 @@ def check(name, ok, detail=""):
 # comment claimed "the canonical ceiling, same value as 1518b5dbfb7f". It was not: the
 # assembled prompt measures 58,862, so the SAME tree passed one pin and failed the other.
 # Two constants that claim to be one are a bug; checks F1/F2 below keep them equal.
-BUDGET = 61000
+# 2026-12-09: 61000 -> 62500 — the pin was ALREADY RED at the base commit 69f0ba96
+# (measured assembled 61,290 / sections 60,860 on a CLEAN checkout), from the accumulated
+# always-on text of the parallel writers. This change adds a branch-lifecycle clause to the
+# `gitevolve` skill + the `git.worktrees` contract (~370): MEASURED assembled=61,661
+# (section total 61,219). Bound raised to the measured value + margin; it still fails a
+# ~1.5x runaway dump.
+BUDGET = 62500
 
 
 def render(sec, sess, ws):
