@@ -57,6 +57,12 @@ After=longrun.service
 [Service]
 Type=oneshot
 Environment=LONGRUN_WD_REPO=$REPO
+# LONGRUN_WD_GRACE must OUTLAST the harness's own cold boot or a healthy build gets
+# rolled back. Measured 2026-12-09: the boot took 21s (github MCP 16s + chrome-devtools
+# spawn) while the shipped default was 15s, so a tick at 21:24:03 declared DEAD a
+# service that came up at 21:24:03 and reset a commit that boots fine. 40s still
+# catches a real failure inside one timer tick (60s), with margin to spare.
+Environment=LONGRUN_WD_GRACE=40
 ExecStart=$PY $WATCHDOG
 EOF
 
