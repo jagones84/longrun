@@ -29,6 +29,7 @@ def _read(*parts):
 
 
 SESS = _read("webui", "assets", "app", "09-sessions.js")
+BOOT = _read("webui", "assets", "app", "23-layout-boot.js")
 _THEME_IDS = ("indigo", "dark", "midnight", "forest", "sand", "sepia",
                "celestial", "sakura", "haze", "kinpaku", "instrument",
                "verdigris")
@@ -90,6 +91,20 @@ check("T5 four light themes (sand, celestial, sakura, kinpaku)",
       str(CSS.count("color-scheme: light")))
 check("T6 impeccable provenance is recorded",
       "kinpaku-tokens.css" in CSS)
+
+# --- S: agent scratch is one collapsed bucket, never a fake project ------------
+# 2026-12-10: the committed scratch bucket drew twice (generic project loop did
+# not skip it) and the funnel knew nothing of it. These pin the repair.
+check("S1 scratch is recognised by path suffix, never a hardcoded user",
+      "function _isScratchWs" in SESS and "/.longrun/workspaces/" in SESS)
+check("S2 the generic project loop skips the scratch bucket",
+      'if (k === "__scratch__") return;' in SESS)
+check("S3 the bucket rides after the projects as Agent scratch",
+      'name: "Agent scratch"' in SESS and "symbol: \"◧\"" in SESS)
+check("S4 the funnel offers ONE scratch row, never per-path rows",
+      '"__scratch__"' in BOOT and "Agent scratch (" in BOOT)
+check("S5 the scratch helper is exported and imported, not a dead local",
+      "_isScratchWs," in SESS and "_isScratchWs," in BOOT)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

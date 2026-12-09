@@ -1206,7 +1206,7 @@ async function _loadSessionsOnce() {
     let open = _openGroups();
     if (open === null) {   // first run: everything collapsed except the active session's project
       const me0 = sessionId ? _all.find(s => s.id === sessionId) : null;
-      open = sessionId ? [me0 ? _projKeyOf(me0) : "__noproj__"] : [];
+      open = sessionId ? [me0 ? (_isScratchWs(me0.workspace) ? "__scratch__" : _projKeyOf(me0)) : "__noproj__"] : [];
       _setOpenGroups(open);
     }
     // In PROJECT view the shared `team` slot carries a project key (TRAE parity:
@@ -1219,7 +1219,7 @@ async function _loadSessionsOnce() {
     }
     if (_forceExpandActive && sessionId) {
       const me = _all.find(s => s.id === sessionId);
-      const actGroups = me ? [_projKeyOf(me)] : ["__noproj__"];
+      const actGroups = me ? [(_isScratchWs(me.workspace) ? "__scratch__" : _projKeyOf(me))] : ["__noproj__"];
       const missing = actGroups.filter(k => open.indexOf(k) < 0);
       if (missing.length) { open = open.concat(missing); _setOpenGroups(open); }
       _forceExpandActive = false;
@@ -1274,6 +1274,7 @@ async function _loadSessionsOnce() {
     }
     _projKeys.forEach(k => {
       if (k === "__noproj__") return;   // placed above, below Pinned
+      if (k === "__scratch__") return; // 2026-12-10: the dedicated bucket below
       if (scoped && k !== _scopeKey) return;   // one scope = one group
       const p = _seenProj.get(k); if (!p) return;
       const ss = onlyVisible(p.all.filter(s => !_drawn.has(s.id)).sort(_sessSort));
@@ -1285,10 +1286,15 @@ async function _loadSessionsOnce() {
     // `__scratch__` is never in `open`, so the group is born collapsed. The name,
     // the ◧ symbol and the dim column say "scratch", never a fake project.
     if (_seenProj.has("__scratch__")) {
-      const p = _seenProj.get("__scratch__");
-      const ss = onlyVisible(p.all.filter(s => !_drawn.has(s.id)).sort(_sessSort));
-      ss.forEach(s => _drawn.add(s.id));
-      if (ss.length) groups.push({ key: "__scratch__", symbol: "◧", name: "Agent scratch", col: "var(--dim)", sessions: ss });
+      // 2026-12-10: like every group, the bucket hides under a foreign scope and
+      // opens when it IS the scope (the funnel offers it as one row).
+      if (scoped && _scopeKey !== "__scratch__") { /* hidden under this scope */ }
+      else {
+        const p = _seenProj.get("__scratch__");
+        const ss = onlyVisible(p.all.filter(s => !_drawn.has(s.id)).sort(_sessSort));
+        ss.forEach(s => _drawn.add(s.id));
+        if (ss.length || _scopeKey === "__scratch__") groups.push({ key: "__scratch__", symbol: "◧", name: "Agent scratch", col: "var(--dim)", sessions: ss });
+      }
     }
     _lastGroupKeys = groups.map(g => g.key);
     groups.forEach(g => {
@@ -1488,7 +1494,7 @@ async function _loadSessionsOnce() {
 }
 
 // M3: module exports
-export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, openProjMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
+export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, openProjMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
 
 // M3: registry for 01-core (leaf module) — getter keeps the binding live.
 Object.defineProperty(R, "_agents", { get: () => _agents });
