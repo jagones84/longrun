@@ -6,6 +6,12 @@ worktree paths as links; the operator reported 'iperlink che non funzionano'.
 
 2026-12-10: battery-runnable (the battery runs `python3 <file>`, not pytest): the
 `src` bootstrap and a `__main__` block, so the pin actually executes in the gate.
+
+2026-12 (compressed prompt): the rule is now one sentence instead of three — the
+prompt says a path must be `relative to the workspace ... or absolute`, that
+outside-workspace files `render as dead text`, and that the remedy is to `name them
+without a link, or copy them into the workspace first`. Same law, same regression
+covered; the pin asserts the sentence that now carries it, never a deleted phrase.
 """
 import os
 import sys
@@ -17,15 +23,18 @@ from longrun.agent.prompts import CHAT_TOOL_PROMPT
 
 def test_prompt_forbids_linking_outside_workspace_paths():
     # The rule that was missing: an absolute path is openable ONLY inside the workspace.
-    assert "INSIDE THE SESSION WORKSPACE" in CHAT_TOOL_PROMPT
-    assert "renders as dead text" in CHAT_TOOL_PROMPT
+    assert "give a path the UI can OPEN" in CHAT_TOOL_PROMPT
+    assert "render as dead text" in CHAT_TOOL_PROMPT
+    # The remedy must be stated, else the model has no compliant alternative.
+    assert "name them without a link" in CHAT_TOOL_PROMPT
+    assert "copy them into the workspace" in CHAT_TOOL_PROMPT
 
 
 def test_prompt_still_allows_workspace_relative_and_absolute():
-    # The original intent must survive: both forms are valid, a file:// URL is not.
-    assert "relative to your workspace" in CHAT_TOOL_PROMPT
+    # The original intent must survive: both forms are valid, a file:// URL is not,
+    # and a RELATIVE path is relative to THE workspace (never to another folder).
+    assert "relative to the workspace" in CHAT_TOOL_PROMPT
     assert "never a `file://` URL" in CHAT_TOOL_PROMPT
-    assert "never a path relative to some other folder" in CHAT_TOOL_PROMPT
 
 
 if __name__ == "__main__":

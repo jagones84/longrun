@@ -136,7 +136,14 @@ else:
     print("NOTE .trae/rules/git-workflows.md is absent (gitignored, never in a worktree) — "
           "the two rule-text checks are skipped here and run in the main checkout")
 check("rules: the battery-needs-no-restart / restart-the-live-service rule exists",
-      "battery needs NO restart" in AGENT or "battery does NOT need a restart" in RULE)
+      # 2026-12 (compressed prompt): the rule is now stated as the DISTINCTION that
+      # matters — `webui/**` is disk-served (a click-to-reload, NO restart), while
+      # `src/**`/`config/**` DO need the live service restarted via `harness.restart`.
+      # Same intent as the old "battery needs NO restart" pair: a test/battery-only
+      # change never restarts the service, a code/config change always does.
+      "disk-served (click-to-reload)" in AGENT
+      and "`src/**`/`config/**` need restart" in AGENT
+      and "`harness.restart`" in AGENT)
 # 2026-12-08: the old claim asked for the literal "never wait forever", a phrase that
 # appears NOWHERE in the tree (measured: 0 hits in src/, skills/, config/, tests/ and in
 # the assembled prompt) — so it described a rule that was never written and sat red for

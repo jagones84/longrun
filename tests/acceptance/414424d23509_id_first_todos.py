@@ -94,12 +94,13 @@ check("a string dep resolves by node id",
 
 # --- the contract taught to the model is id-first ----------------------------
 check("CHAT_TOOL_PROMPT teaches the node id",
-      "address each step by its STABLE id" in S.CHAT_TOOL_PROMPT
+      "each step by its STABLE id" in S.CHAT_TOOL_PROMPT
       and '"id":"<node id' in S.CHAT_TOOL_PROMPT)
 check("CHAT_TOOL_PROMPT keeps index as a fallback",
-      "fallback" in S.CHAT_TOOL_PROMPT and "index" in S.CHAT_TOOL_PROMPT)
+      "id is preferred" in S.CHAT_TOOL_PROMPT
+      and "0-based `index` still works" in S.CHAT_TOOL_PROMPT)
 check("TASK_POLICY closes 'superseded' by id with a REQUIRED reason",
-      "by its id" in S.TASK_POLICY and "REQUIRED" in S.TASK_POLICY
+      "it by id with a SPECIFIC" in S.TASK_POLICY and "REQUIRED" in S.TASK_POLICY
       and '"id":"<node id>"' in S.TASK_POLICY)
 _piv = _pivot_sync_text(1, "L")
 check("the pivot reminder is id-first + REQUIRED",
