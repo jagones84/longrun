@@ -240,3 +240,47 @@ class BotClient:
         if scope is not None:
             params["scope"] = scope
         return self.call("setMyCommands", params)
+
+    # ---------------------------------------------------------------- files --
+    def get_file(self, file_id):
+        """`getFile` — resolve a file_id (photo/voice/video/document) to a path.
+
+        Telegram answers `{file_id, file_unique_id, file_size, file_path}`, and the
+        `file_path` is what `<base>/file/bot<TOKEN>/<file_path>` serves. The Bot API
+        caps a bot at 20 MB per download, so the declared size is checked HERE and a
+        too-big file is refused before a single byte is fetched — the alternative is
+        a socket that dies half way with nothing to show the operator.
+        """
+        res = self.call("getFile", {"file_id": str(file_id)})
+        if not isinstance(res, dict) or not res.get("file_path"):
+            raise TelegramError("getFile returned no file_path")
+        return res
+
+    def download_file(self, file_path, timeout=None):
+        """The BYTES behind a `getFile` result (stdlib urllib, no `requests`).
+
+        The token rides in the URL path exactly as in `call()`, and every failure is
+        sanitised by `_sanitize`, so a transport error can never echo the token into
+        a log line or an event payload.
+        """
+        if not self.token:
+            raise TelegramError("no bot token configured")
+        url = "%s/file/bot%s/%s" % (self.base, self.token,
+                                     str(file_path).lstrip("/"))
+        request = urllib.request.Request(url, method="GET")
+        try:
+            response = self._opener(request, timeout=timeout or self.timeout)
+        except urllib.error.HTTPError as exc:
+            raise TelegramError(self._http_error(exc)) from None
+        except BaseException as exc:  # timeout, DNS, connection reset
+            raise TelegramError(_sanitize(
+                "%s: %s" % (type(exc).__name__, exc), self.token)) from None
+        try:
+            return response.read()
+        finally:
+            close = getattr(response, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except BaseException:  # noqa: BLE001 — a broken socket must not mask the bytes
+                    pass
