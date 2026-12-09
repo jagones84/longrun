@@ -4236,10 +4236,10 @@
        (#d9d1c0) read grey-beige; the new ground is a deeper dune pastel with
        more yellow saturation, bronze accents, AA text kept. */
     --bg: #c9b68f; --panel: #d8c8a6; --panel2: #d0bfa0;
-    --line: #9d8560; --txt: #2f2b23; --dim: #514739;
+    --line: #9d8560; --txt: #2f2b23; --dim: #4f4536;
     --acc: #7a4e22; --acc2: #6e5c36; --ok: #2f6b45; --warn: #6e4c07; --err: #8f3527;
     --accent: #7a4e22; --you: #3a5a7c; --info: #2f6b72;
-    --bg-2: #d0bfa0; --bg-3: #c4b28b; --line-2: #8f7752; --ink: #322e25; --muted: #514739;
+    --bg-2: #d0bfa0; --bg-3: #c4b28b; --line-2: #8f7752; --ink: #322e25; --muted: #4f4536;
     --bg2: #d0bfa0; --grad-a: #d3c3a3; --grad-b: #c9b68f; --hdr: #d8c8a6;
     --aside: #c9b68f; --composer: #d8c8a6;
     --hover: rgba(80,62,36,.10); --sel: rgba(122,78,34,.16);
@@ -4294,10 +4294,10 @@
     /* 2026-12-10 (operator: more pastel AND darker): powder blue deepened to a
        clear sky pastel — more saturation, deeper ground, AA kept. */
     --bg: #bccfe6; --panel: #cfdcee; --panel2: #c4d2e6;
-    --line: #8ba2c0; --txt: #1f2c3d; --dim: #43566d;
+    --line: #8ba2c0; --txt: #1f2c3d; --dim: #3d4f63;
     --acc: #2c587f; --acc2: #3c6d99; --ok: #1c6443; --warn: #645006; --err: #8a2c1c;
     --accent: #2c587f; --you: #2f5c7a; --info: #27707d;
-    --bg-2: #c4d2e6; --bg-3: #b6c8e0; --line-2: #7b93b3; --ink: #26374a; --muted: #43566d;
+    --bg-2: #c4d2e6; --bg-3: #b6c8e0; --line-2: #7b93b3; --ink: #26374a; --muted: #3d4f63;
     --bg2: #c4d2e6; --grad-a: #c9d7ea; --grad-b: #bccfe6; --hdr: #cfdcee;
     --aside: #bccfe6; --composer: #cfdcee;
     --hover: rgba(44,88,127,.10); --sel: rgba(44,88,127,.16);
@@ -4358,10 +4358,10 @@
   }
   html[data-theme="instrument"] {
     --bg: #1b1b1e; --panel: #232327; --panel2: #28282e;
-    --line: #35353c; --txt: #ece9e2; --dim: #a39e93;
+    --line: #35353c; --txt: #ece9e2; --dim: #aca79e;
     --acc: #d4af5a; --acc2: #7fb8a8; --ok: #6fc79b; --warn: #d9a441; --err: #e0837f;
     --accent: #d4af5a; --you: #b6c6db; --info: #7fb8c4;
-    --bg-2: #232327; --bg-3: #2a2a30; --line-2: #42424a; --ink: #d8d5cd; --muted: #948f83;
+    --bg-2: #232327; --bg-3: #2a2a30; --line-2: #42424a; --ink: #d8d5cd; --muted: #aca79e;
     --bg2: #232327; --grad-a: #242429; --grad-b: #1b1b1e; --hdr: #232327;
     --aside: #1b1b1e; --composer: #232327;
     --hover: rgba(255,255,255,.05); --sel: rgba(212,175,90,.16);
