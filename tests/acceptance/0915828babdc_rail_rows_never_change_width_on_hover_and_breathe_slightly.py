@@ -50,8 +50,13 @@ check("V1 jid never uses display:none",
       "display: none" not in jid_body and "display:none" not in jid_body,
       jid_body[:160])
 check("V1 jid anchors right of the fixed right cluster",
-      re.search(r"right:\s*calc\(95px\s*\+\s*3ch\)", jid_body) is not None,
+      re.search(r"right:\s*calc\(95px\s*\+\s*5ch\)", jid_body) is not None,
       jid_body[:200])
+
+m_pct = re.search(r"\.sess-ctx\s+\.pill\.meter\s+b\s*\{([^}]*)\}", css)
+check("P1 pct number box fits the widest content (min-width 5ch holds 100%)",
+      bool(m_pct) and "min-width: 5ch" in m_pct.group(1),
+      m_pct.group(1)[:160] if m_pct else "")
 
 m_hov = re.search(
     r"\.sess:hover\s+\.jid\s*,\s*\.sess:focus-within\s+\.jid\s*\{([^}]*)\}",
