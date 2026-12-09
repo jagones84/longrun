@@ -1157,6 +1157,64 @@ async function _showJobThread(jid) {
   const go = $("jobGoControl");
   if (go) go.onclick = () => _showJobInControl(wantSub || parent);
 }
+/* 2026-12-10 (operator: "on mouse above show the whole job text and metadata,
+   assignments etcetera"): ONE delegated hover for every `.jt-job` chip on the
+   page — transcript, tool cards, rail, terminal, plan rows. The first hover
+   fetches the SAME GET /api/jobs/<id> the thread renders and caches a compact
+   multi-line summary as the chip's title; later hovers cost nothing. A failed
+   fetch keeps the static title instead of flashing an error. */
+const _jobTipCache = new Map(), _jobTipFlight = new Set();
+function _jobTipText(full, j) {
+  const cut = (s, n) => { s = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+  const who = (x) => (x && typeof x === "object") ? String(x.name || x.id || "") : String(x == null ? "" : x);
+  const dot = full.indexOf(".");
+  const parent = dot < 0 ? full : full.slice(0, dot);
+  const lines = [parent + " · " + String(j.status || "?")];
+  if (j.aim || j.goal) lines.push("aim: " + cut(j.aim || j.goal, 140));
+  const workers = Array.isArray(j.agents) ? j.agents.map(who).filter(Boolean) : [];
+  lines.push("coordinator: " + (who(j.coordinator) || "—") + " · workers: " + (workers.join(", ") || "—"));
+  const subs = j.subjobs || {};
+  if (dot >= 0) {
+    const key = Object.keys(subs).find(k => k === full || String(k).endsWith(full)) || null;
+    const s = key ? subs[key] : null;
+    if (s) {
+      lines.push(full + " · " + String(s.status || "?") + (s.agent ? " · " + who(s.agent) : ""));
+      if (s.assignment) lines.push("tasked: " + cut(s.assignment, 160));
+      if (s.result) lines.push("result: " + cut(s.result, 160));
+      if (s.error) lines.push("error: " + cut(s.error, 120));
+    } else lines.push(full + " · subjob not recorded (parent " + parent + " has " + Object.keys(subs).length + ")");
+  } else {
+    lines.push(Object.keys(subs).length + " subjob(s): " +
+      Object.entries(subs).slice(0, 4).map(([k, s]) => k + "=" + String((s && s.status) || "?")).join(", "));
+  }
+  if (j.created || j.ended) lines.push("created: " + (j.created || "—") + " · ended: " + (j.ended || "—"));
+  return lines.join("\n");
+}
+async function _fillJobTip(el) {
+  const full = _fullJ(el.dataset.job);
+  if (_jobTipCache.has(full)) { el.title = _jobTipCache.get(full); el.dataset.jtip = "1"; return; }
+  if (_jobTipFlight.has(full)) return;
+  _jobTipFlight.add(full);
+  try {
+    const parent = full.split(".")[0];
+    const j = await api("GET", "/api/jobs/" + encodeURIComponent(parent));
+    if (j && !j.error && j.ok !== false) {
+      const text = _jobTipText(full, j);
+      _jobTipCache.set(full, text);
+      if (el.isConnected) { el.title = text; el.dataset.jtip = "1"; }
+    }
+  } catch (_) { /* keep the static title */ }
+  _jobTipFlight.delete(full);
+}
+if (typeof window !== "undefined" && !window.__jobTipDelegated) {
+  window.__jobTipDelegated = true;
+  const _jobTipHover = (e) => {
+    const t = e.target && e.target.closest ? e.target.closest(".jt-job") : null;
+    if (t && t.dataset && t.dataset.job && !t.dataset.jtip) _fillJobTip(t);
+  };
+  document.addEventListener("mouseover", _jobTipHover);
+  document.addEventListener("focusin", _jobTipHover);
+}
 /* Kept for the todo-row bridge: `_wireJobChips` no longer uses it, but the RH plan
    tree keeps a one-shot view reachable from a TODO row (no todo argument here). */
 async function _showJobDetail(jid, n) {
