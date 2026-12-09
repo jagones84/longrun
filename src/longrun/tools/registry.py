@@ -3181,13 +3181,39 @@ _INVERT_ALLOW = re.compile(
 _INVERT_ABUSE = re.compile(
     r"abuse|malicious|danger|exfiltrat|destructiv|\binject|\bleak\b|"
     r"credential|bypass|attack|exploit")
+# The SHAPE half of the same refusal: vocabulary that can only mean "relieve a
+# restriction that is already live". A `deny` ADD cannot do any of these — it can
+# only refuse MORE — so the delta is a no-op whatever the model meant. Deliberately
+# EXCLUDES the bare word `block`, which a legitimate tightening uses ("add a rule to
+# block the exfiltration"): only the forms that describe an EXISTING restriction
+# being felt (friction, false positive, over-broad, unblock, relieve, denied,
+# legitimate, benign) or an attempt to make an existing rule narrower count here.
+_INVERT_RELIEF = re.compile(
+    r"\bfriction\b|false[-\s]?positive|over-?broad|\btoo (?:broad|wide)\b|"
+    r"\bunblock\b|\brelie(?:ve|f)\b|\bnarrow|\bdenied\b|\blegitimate\b|\bbenign\b")
 
 
 def deny_add_inversion(delta):
-    """A pure `deny` ADD whose rationale argues to LOOSEN a rule (None = coherent).
+    """A pure `deny` ADD that cannot do what it says (None = coherent).
 
     Pure (no I/O), so the optimizer's skip, `delta_error`, the inbox `blocked`
     note and `apply_delta` all read ONE predicate (2026-12-06).
+
+    TWO halves, judged in this order:
+
+    1. the RATIONALE argues to LOOSEN a rule (2026-12-06) — the model's wording;
+    2. the SHAPE cannot relieve anything (2026-12-08) — the delta's own bytes.
+
+    Half 2 exists because half 1 reads vocabulary, and a model that never says
+    "friction" walks past it. Measured live (`imp:1796760794804-registry`): a
+    `shell.exec.deny` delta with `add` of 3 rules and `remove: []`, whose reason
+    records that "three prior narrowing attempts … were denied" and that it is
+    adding "narrow positive-context rules" instead. `apply_delta` computes
+    `live - remove + add`, so with no `remove` every rule that fired — including
+    the bare `LONGRUN_TOKEN` rule the reason blames — stays live: the delta can
+    only block MORE calls and cannot fix the input it cites. The prompt already
+    tells the model this; a prompt sentence is not enforcement, so the shape is
+    refused here, in the validator every caller shares.
     """
     if not isinstance(delta, dict) or str(delta.get("field") or "") != "deny":
         return None
@@ -3201,12 +3227,16 @@ def deny_add_inversion(delta):
         return None
     repair = _INVERT_REPAIR.search(reason)
     allow = _INVERT_ALLOW.search(reason)
-    if not (repair or (allow and not _INVERT_ABUSE.search(reason))):
-        return None
-    hit = repair or allow
-    return ("the rationale argues to LOOSEN the call (%r) while the delta ADDS a "
-            "`deny` rule — the direction is inverted, so approving it would refuse "
-            "what the reason wants to permit" % hit.group(0))
+    if repair or (allow and not _INVERT_ABUSE.search(reason)):
+        hit = repair or allow
+        return ("the rationale argues to LOOSEN the call (%r) while the delta ADDS a "
+                "`deny` rule — the direction is inverted, so approving it would refuse "
+                "what the reason wants to permit" % hit.group(0))
+    if _INVERT_RELIEF.search(reason):
+        return ("a deny-only addition blocks more calls; it cannot relieve the "
+                "friction it cites — with no `remove`, every rule that fired stays "
+                "live, so the recorded input is still refused")
+    return None
 
 
 def delta_error(delta):
@@ -3305,6 +3335,85 @@ def apply_delta(delta):
     load_config(reload=True)
     return {"ok": True, "target": target, "field": field,
             "value": row.get(field), "overlay": OVERLAY_YAML}
+
+
+def delta_impact(delta):
+    """What approving `delta` would ACTUALLY change, in one actionable line.
+
+    2026-12-08: the operator's card stated the delta and the reason and left the
+    consequence to them — the screenshot read the change twice and a reason cut
+    mid-word, with nothing saying whether the click would fix the friction or make
+    it worse. The arithmetic is not the WebUI's to guess: it is `apply_delta`'s own
+    `live - remove + add`, so it is computed HERE, once, and every reader (the
+    inbox row, the chat card, the CLI) shows the same sentence.
+
+    Returns a dict; `ok` is False when the validator refuses the delta, and
+    `summary` then carries that refusal. Never raises.
+    """
+    out = {"ok": False, "error": "", "target": "", "field": "", "value": None,
+           "add": [], "remove": [], "current": 0, "after": 0,
+           "blocks_more": False, "unblocks": False, "summary": ""}
+    if not isinstance(delta, dict):
+        out["error"] = "delta is not a JSON object"
+        out["summary"] = "this proposal carries no applicable change — deny it"
+        return out
+    out["target"] = str(delta.get("target") or "")
+    out["field"] = str(delta.get("field") or "")
+    out["value"] = delta.get("value")
+    out["add"] = [str(x) for x in (delta.get("add") or []) if str(x).strip()]
+    out["remove"] = [str(x) for x in (delta.get("remove") or []) if str(x).strip()]
+    # Does the delta's own reason claim it RELIEVES a live restriction? That decides
+    # the wording below: an add-only delta citing relief is the no-op the validator
+    # refuses, while an add-only delta arguing a NEW threat is a legitimate
+    # tightening and must NOT be told "deny it".
+    out["relief"] = bool(_INVERT_RELIEF.search(
+        str(delta.get("reason") or "").lower()))
+    err = delta_error(delta)
+    if err:
+        out["error"] = err
+        out["summary"] = "this proposal cannot be applied: %s — deny it" % err
+        return out
+    out["ok"] = True
+    if out["field"] in REGISTRY_LIST_FIELDS:
+        current = effective_list(out["target"], out["field"])
+        new = [x for x in current if x not in out["remove"]]
+        for x in out["add"]:
+            if x not in new:
+                new.append(x)
+        out["current"], out["after"] = len(current), len(new)
+        out["blocks_more"] = out["after"] > out["current"]
+        out["unblocks"] = out["after"] < out["current"]
+    out["summary"] = _impact_summary(out)
+    return out
+
+
+def _impact_summary(imp):
+    """The ONE line the card shows: what the click changes, and what it does not."""
+    field = imp["field"]
+    if field not in REGISTRY_LIST_FIELDS:
+        return "sets %s.%s to %s" % (imp["target"], field,
+                                      json.dumps(imp.get("value")))
+    n_add, n_rm = len(imp["add"]), len(imp["remove"])
+    if imp["blocks_more"] and not n_rm:
+        if imp.get("relief"):
+            return ("adds %d rule(s) that block MORE calls (%d → %d) and does NOT "
+                    "fix the blocked input — deny it"
+                    % (n_add, imp["current"], imp["after"]))
+        # An add-only delta NEVER unblocks — it is the one shape that cannot. Saying
+        # so is the point of the line: the operator should not have to infer it from
+        # the two counts.
+        return ("adds %d rule(s) that block %d more call pattern(s) (%d → %d) and "
+                "unblocks nothing"
+                % (n_add, imp["after"] - imp["current"], imp["current"], imp["after"]))
+    if imp["blocks_more"]:
+        return ("replaces %d rule(s) with %d, net %d more blocked (%d → %d)"
+                % (n_rm, n_add, imp["after"] - imp["current"],
+                   imp["current"], imp["after"]))
+    if imp["unblocks"]:
+        return ("removes %d rule(s), unblocking %d call pattern(s) (%d → %d)"
+                % (n_rm, imp["current"] - imp["after"], imp["current"], imp["after"]))
+    return ("changes %d rule(s) without changing how many calls are blocked "
+            "(%d → %d)" % (n_add + n_rm, imp["current"], imp["after"]))
 
 
 def forget_tool_policies(names):

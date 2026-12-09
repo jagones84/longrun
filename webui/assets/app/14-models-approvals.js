@@ -2,7 +2,7 @@
    persisted in localStorage (ref = "<provider>:<model>"). */
 
 // M3: cross-module imports
-import { $, _nodeIds, sessionId } from './01-core.js';
+import { $, _nodeIds, sessionId, approvalCardHTML } from './01-core.js';
 import { _logAppend, _setRailBadge } from './02-chat-todos.js';
 import { updateJump, who } from './03-pwa.js';
 import { toast } from './06-composer.js';
@@ -832,35 +832,19 @@ async function loadApprovals() {
   if (!pend.length) { box.innerHTML = ""; return; }   // 2e1155cf286a: the header summary says `none`
   pend.forEach(a => {
     const d = document.createElement("div"); d.className = "card";
+    // 2026-12-08 (operator's screenshot): the card printed the SAME string three
+    // times — `what` (= summary = headline+reason), a `change:` line repeating the
+    // headline, a `reason:` line repeating the reason — and cut the reason mid-word
+    // (`... Thre`). The markup is now a PURE function of the payload
+    // (`approvalCardHTML`, 01-core.js): ONE line per fact, the reason dropped when it
+    // only repeats the intent or the change, and `impact` — the line that answers
+    // "what does clicking this actually DO" — computed server-side by
+    // `registry.delta_impact` from the same `live - remove + add` arithmetic
+    // `apply_delta` uses, so the card never asks the operator to do the reasoning.
+    // Rendering through the shared function is what makes the acceptance test
+    // exercise the SHIPPED markup instead of a copy of it.
     const kind = a.kind === "improvement" ? "improvement" : "tool";
-    // 19dd19c1c905: the row must say WHAT is being decided. A proposal with an empty
-    // `summary` rendered as a blank card with two buttons — the operator asked
-    // "la lista di approve senza scrivere COSA devo approvare?".
-    const what = String(a.summary || "").trim() ||
-      (a.draft ? "install the drafted skill: " + a.draft : "no description recorded");
-    const extra = [
-      a.reason ? "reason: " + a.reason : "",
-      a.draft && a.summary ? "draft: " + a.draft : ""
-    ].filter(Boolean).join(" · ");
-    // 2026-11-17: an improvement that CHANGES the registry must say what changes.
-    // Before, the row showed a 200-character headline of a whole-list replacement,
-    // so the only way to know what a click would do was to read the proposal file.
-    const dl = a.delta || {};
-    const dlTxt = dl && dl.field
-      ? "change: " + dl.target + "." + dl.field
-        + ((dl.add || []).length ? " · add " + dl.add.join(", ") : "")
-        + ((dl.remove || []).length ? " · remove " + dl.remove.join(", ") : "")
-        + (dl.value !== undefined ? " · value " + JSON.stringify(dl.value) : "")
-      : "";
-    const more = (a.detail && a.detail.length > String(a.summary || "").length)
-      ? '<details style="font-size:11px;color:var(--dim);margin-top:4px"><summary style="cursor:pointer">full text</summary>' +
-        '<div style="white-space:pre-wrap;word-break:break-all;margin-top:4px">' + esc(a.detail) + "</div></details>"
-      : "";
-    d.innerHTML = `<div style="font-size:11px;color:var(--dim)">${esc(kind)} · ${esc(a.tool)} · ${esc(a.id)}</div>
-      <div style="margin:4px 0;white-space:pre-wrap;word-break:break-all">${esc(what)}</div>` +
-      (dlTxt ? `<div style="margin:4px 0;font-size:11px;color:var(--warn,#b26a00);white-space:pre-wrap;word-break:break-all">${esc(dlTxt)}</div>` : "") +
-      (extra ? `<div style="font-size:11px;color:var(--dim);white-space:pre-wrap;word-break:break-all">${esc(extra)}</div>` : "") +
-      more;
+    d.innerHTML = approvalCardHTML(a, esc);
     // 2026-11-21 (operator): a decision belongs to the SESSION that is waiting on it, so
     // the row NAMES that session and jumps to it ("approvals open … the specific session
     // where approval is placed"). A tool gate carries `run_id`; a plan/spec document

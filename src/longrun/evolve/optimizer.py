@@ -1146,6 +1146,20 @@ def _submit(delta, evidence, sid):
     """
     try:
         from longrun.util import improve as _improve
+        # 2026-12-08: `_submit` is the function that WRITES, so it re-asks the
+        # registry owner before writing. `run()` already skips a refused delta, but
+        # a caller reaching `_submit` directly must not be able to register one the
+        # validator would refuse — and the refusal is LOGGED here, so a rejected
+        # proposal is auditable instead of silently absent.
+        try:
+            from longrun.tools import registry as _reg
+            _err = _reg.delta_error(delta)
+        except Exception:  # noqa: BLE001 — no validator is no refusal (fail-open)
+            _err = ""
+        if _err:
+            _log_run(sid, {"skip": True, "reason": _err, "delta": delta,
+                           "stage": "submit", "origin": "optimizer"})
+            return None
         # Round 77: a completing model (deepseek-chat) returned a valid delta with
         # NO `reason` key, which would have shown the operator a dangling "— " in
         # the inbox. The fallback says what is true instead of leaving a blank.
@@ -1159,8 +1173,11 @@ def _submit(delta, evidence, sid):
         for key in ("failure_mode", "outcome_change", "reproduces"):
             if ev.get(key) is not None:
                 exp[key] = ev[key]
+        # 2026-12-08: the cut is the SHARED word-boundary helper (`improve.clip`),
+        # not a second `[:500]` — the reason used to end mid-word (`... Thre`) and the
+        # card printed that broken tail as the sentence.
         rec = _improve.propose(
-            "registry", content, reason=why[:500],
+            "registry", content, reason=_improve.clip(why, 500),
             origin="optimizer", delta=delta, experiment=exp)
         # I-4 (2026-11-23): stamp the delta IDENTITY on the durable ledger so the
         # pruner's memory survives `clear_decided` (which deletes the proposal

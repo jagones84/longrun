@@ -936,6 +936,30 @@ def list_forged():
                 "tools": [], "count": 0, "unused": 0}
 
 
+def clip(text, limit=500):
+    """Truncate `text` at a WORD boundary, with an explicit marker ('' = as-is).
+
+    2026-12-08 (operator's screenshot): `reason=why[:500]` cut the live proposal's
+    reason mid-word — the card showed `... Thre` — and printed that broken tail as
+    if it were the sentence. A hard slice is not a summary, it is a corrupted
+    string: the reader cannot tell a cut from the model's own typo.
+
+    The cut falls on the last whitespace before `limit` (only when that boundary is
+    past the halfway mark, so a long unbroken token is still bounded) and the result
+    SAYS it was cut, so a reader knows more exists — the full text stays behind the
+    card's `▶ full text` disclosure. The returned string never exceeds `limit`.
+    """
+    s = str(text if text is not None else "")
+    if len(s) <= limit:
+        return s
+    marker = " […"
+    head = s[:max(0, limit - len(marker) - 1)]
+    cut = head.rfind(" ")
+    if cut > limit // 2:
+        head = head[:cut]
+    return head.rstrip() + marker + "]"
+
+
 def propose(scope, content, reason="", target_path="", ws=None, origin="agent",
             experiment=None, artifacts=None, delta=None):
     """Register a PROPOSAL (writes nothing definitive).
@@ -963,7 +987,7 @@ def propose(scope, content, reason="", target_path="", ws=None, origin="agent",
     os.makedirs(PROPOSAL_DIR, exist_ok=True)
     pid = "%d-%s" % (int(time.time() * 1000), scope)
     rec = {"id": pid, "ts": time.time(), "scope": scope,
-           "content": str(content)[:8000], "reason": str(reason)[:500],
+           "content": str(content)[:8000], "reason": clip(reason, 500),
            "target_path": target_path, "status": "pending", "ws": ws,
            "origin": str(origin or "agent")}
     if experiment is not None:
