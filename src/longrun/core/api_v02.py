@@ -1281,6 +1281,15 @@ def tool_context():
         '`fs.read {path}` · `fs.write {path, content}` · '
         '`fs.edit {path, search, replace}` · `shell.exec {command}` · '
         "`python.run {code}` · `self.tools {query|tool}`.",
+        # 2026-12-09 (operator: *"add the harness and sessions tools namespaces"* to
+        # the hardcoded prompt list): both are enabled by default and take NO required
+        # args, yet were reachable ONLY by a SEARCH — an agent that did not know the
+        # names never found them (the architect dispatched jobs then had no idea it
+        # could `sessions list` / `harness.status` to see a peer's run/idle state).
+        # Name them here; the long tail is still searched, never listed.
+        "Service tools — always on, no required args (actions in braces): "
+        "`sessions {list|read|send|wait}` · "
+        "`harness {status|restart|graph|docsguard}`.",
         "The REGISTRY is the only allowlist: a name that is not a registered tool "
         "(or is disabled) cannot be called. Never invent a name and never guess an "
         "argument:",
