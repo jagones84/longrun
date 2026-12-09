@@ -1,0 +1,1 @@
+fix/emptycall-repeat-cap (5845982f): 8 identical evolve.merge {} retries with streak stuck at 1 — _empty_streak resets on ANY success. Per-tool _empty_counts (cleared only by that tool arriving WITH payload); repeat 2+ gets a ~150-char one-liner, full note only once. Pin 48a3f3183862 8/8; battery 52/52 GREEN. Restart 23:41:45 CET (quiet tree), / = 200, live decode verified.
