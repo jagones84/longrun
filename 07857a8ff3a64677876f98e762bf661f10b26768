@@ -1,0 +1,1 @@
+fix/wire-prefix-strip (07857a8f): default.git_worktrees -> git.worktrees via _decode_wire_tool prefix strip (remainder must resolve, MCP/harness untouched). ONE place, all lanes. Pin f45cd3852718 12/12; battery 52/53, only red = pre-existing webui 0c32eebf40df. Restarted, / = 200.
