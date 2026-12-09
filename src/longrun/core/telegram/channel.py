@@ -28,8 +28,10 @@ import collections
 import html
 import json
 import logging
+import mimetypes
 import os
 import re
+import subprocess
 import tempfile
 import threading
 import time
@@ -448,6 +450,14 @@ def _handle_update(update):
         with _prompts_lock:
             _prompts.pop(chat_id, None)
         return _answer_prompt(chat_id, pend, text.strip(), msg.get("message_id"))
+    # 2026-12-08 (operator: "if I send an audio, image, or video from Telegram to
+    # you, you do nothing"): `text`/`caption` is ALL this used to read, so a photo
+    # or a voice note WITHOUT a caption fell through the `return` below and the
+    # operator's media vanished silently. Media is now ingested first and the turn
+    # is started from what it produced (the transcript, the caption, or both).
+    if _media_of(msg):
+        _spawn_worker(lambda: _ingest_media(chat_id, msg, text))
+        return
     if not text.strip():
         return
     _dispatch(chat_id, text, msg.get("message_id"))
@@ -584,6 +594,166 @@ def _dispatch(chat_id, text, msg_id):
 
 def _spawn_worker(fn):
     threading.Thread(target=fn, name="tg-work", daemon=True).start()
+
+
+# ------------------------------------------------------ incoming media ------
+#: Telegram keys that carry a FILE, and the last-resort extension for each. A
+#: photo is not one file but an ARRAY of resized copies (ascending size), so it is
+#: handled separately below; every other key is a single file object.
+_MEDIA_KEYS = ("photo", "voice", "audio", "video", "video_note", "document",
+               "animation", "sticker")
+#: The Bot API refuses a `getFile` download above 20 MB; checking the DECLARED
+#: size first means the refusal happens before a socket is opened.
+_MEDIA_MAX_BYTES = 20 * 1024 * 1024
+
+
+def _media_of(msg):
+    """The media descriptors in `msg` as `{file_id, kind, name, mime, duration}`.
+
+    Telegram sends at most ONE of these keys per message, but extracting them in
+    one place is what lets `_handle_update` ask 'is there media?' with a single
+    call instead of growing an `if` per kind. A photo contributes its LARGEST
+    copy (`val[-1]`), never the 90px thumbnail.
+    """
+    out = []
+    for key in _MEDIA_KEYS:
+        val = msg.get(key)
+        if not val:
+            continue
+        if key == "photo":
+            if isinstance(val, list) and val:
+                best = val[-1] if isinstance(val[-1], dict) else {}
+                if best.get("file_id"):
+                    out.append({"file_id": best["file_id"], "kind": "photo",
+                                "name": "photo-%s.jpg" % (
+                                    best.get("file_unique_id") or "tg"),
+                                "mime": "image/jpeg"})
+            continue
+        if not isinstance(val, dict) or not val.get("file_id"):
+            continue
+        mime = str(val.get("mime_type") or "")
+        name = str(val.get("file_name") or "")
+        if not name:
+            ext = (mimetypes.guess_extension(mime) if mime else "") or ""
+            if not ext:
+                ext = {"voice": ".oga", "video_note": ".mp4",
+                       "photo": ".jpg"}.get(key, ".bin")
+            name = "%s-%s%s" % (key, val.get("file_unique_id") or "tg", ext)
+        out.append({"file_id": val["file_id"], "kind": key, "name": name,
+                    "mime": mime, "duration": val.get("duration")})
+    return out
+
+
+def _store_media(desc):
+    """Download ONE Telegram file and persist it EXACTLY like the composer does.
+
+    The persistence is NOT re-implemented: `api_v02.attach_save` is the single
+    owner of `DATA_DIR/attachments/<session>/` (filename sanitising, timestamp
+    dedupe, the indexable/visual verdict), so a Telegram upload and a WebUI upload
+    land in the same folder under the same rules — one truth, no second copy.
+    """
+    from longrun.core import api_v02
+    try:
+        info = _client.get_file(desc["file_id"])
+    except Exception as e:  # noqa: BLE001 — one bad file must not kill the turn
+        return {"error": "getFile: %s" % str(e)[:160]}
+    declared = int(info.get("file_size") or 0)
+    if declared > _MEDIA_MAX_BYTES:
+        return {"error": "file too large (%d > %d bytes)"
+                         % (declared, _MEDIA_MAX_BYTES)}
+    try:
+        blob = _client.download_file(info["file_path"])
+    except Exception as e:  # noqa: BLE001
+        return {"error": "download: %s" % str(e)[:160]}
+    res = api_v02.attach_save(blob, name=desc["name"], session=binding.SESSION_ID)
+    if not res.get("ok"):
+        return {"error": res.get("error") or "could not persist the attachment"}
+    return res
+
+
+def _transcribe(path):
+    """Speech -> text through the SAME `voice_stt` the /api/voice/stt route uses.
+
+    whisper reads WAV and a Telegram voice note is OGG/Opus, so the conversion
+    happens here with the `ffmpeg` the voice feature already requires. A missing
+    ffmpeg or a dead model degrades to 'no transcript' — never to 'no message'.
+    """
+    from longrun.util import voice
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            wav = os.path.join(td, "in.wav")
+            proc = subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-i", path,
+                 "-ar", "16000", "-ac", "1", wav],
+                capture_output=True, text=True, timeout=120)
+            if proc.returncode != 0 or not os.path.isfile(wav):
+                return {"error": (proc.stderr or "ffmpeg failed").strip()[:200]}
+            return voice.voice_stt(wav)
+    except Exception as e:  # noqa: BLE001
+        return {"error": str(e)[:200]}
+
+
+def _attachment_preamble(paths):
+    """The SAME block the composer builds — a second shape would be a second truth.
+
+    `httpapi` reads it for the Context panel (`^The user attached the following`,
+    then `^- file: <abs path>`) and `agent._extract_image_paths` (JAG-417) reads
+    the SAME lines to attach real pixels to a vision model. Reproducing the format
+    verbatim is what makes an image actually reach the model; inventing a nicer
+    one here would silently disable both.
+    """
+    if not paths:
+        return ""
+    return ("The user attached the following \u2014 read/consider them FIRST:\n"
+            + "\n".join("- file: " + p for p in paths))
+
+
+def _is_audio(desc):
+    """Does this attachment carry SPEECH worth transcribing? (a video does not)."""
+    if desc["kind"] in ("voice", "video_note", "audio"):
+        return True
+    return str(desc.get("mime") or "").startswith("audio/")
+
+
+def _ingest_media(chat_id, msg, caption):
+    """Store every attachment on `msg`, transcribe the speech, start ONE turn.
+
+    Runs on a worker thread (`_spawn_worker`): a download plus a whisper pass costs
+    seconds and the long-poll loop must keep polling. Whatever happens, the turn
+    is started — an attachment nobody could read still becomes a harness note, so
+    the operator is told instead of being met with silence.
+    """
+    descs = _media_of(msg)
+    paths, transcripts, errors = [], [], []
+    for d in descs:
+        stored = _store_media(d)
+        if stored.get("error"):
+            errors.append("%s: %s" % (d["kind"], stored["error"]))
+            continue
+        paths.append(stored["path"])
+        if _is_audio(d):
+            tr = _transcribe(stored["path"])
+            text = str(tr.get("text") or "").strip()
+            if text:
+                transcripts.append(text)
+            else:
+                errors.append("%s: no transcript (%s)"
+                              % (d["kind"], tr.get("error") or "silent"))
+    parts = []
+    if transcripts:
+        parts.append("\n".join(transcripts))
+    if caption.strip():
+        parts.append(caption.strip())
+    if errors:
+        parts.append("[harness] %d attachment(s) could not be read: %s"
+                     % (len(errors), "; ".join(errors)))
+    body = "\n\n".join(parts).strip()
+    pre = _attachment_preamble(paths)
+    message = (body + "\n\n" + pre).strip() if pre else body
+    if not message:
+        message = ("[harness] %d attachment(s) arrived but none could be read: %s"
+                   % (len(descs), "; ".join(errors) or "unknown"))
+    _dispatch(chat_id, message, msg.get("message_id"))
 
 
 # ---------------------------------------------------- Telegram-only commands --
