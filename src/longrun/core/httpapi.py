@@ -459,6 +459,45 @@ def _goal_end(sess, goal_mode):
         return None
 
 
+def _redeliver_stranded_steers(sess):
+    """Never strand a steer: if the turn ended with UNCONSUMED steers, run them.
+
+    2026-12-09 (session `architect`, live): a steer is drained ONLY at a loop
+    boundary (`agent.drain_steer`). A turn that was BLOCKED inside a long tool (a
+    `sleep`-poll `shell.exec` running 11 min) and then interrupted by Stop ends
+    BEFORE that boundary, so the operator's steer — and any job-completion notice
+    queued behind it — stayed in the in-memory inbox FOREVER: nothing restarts a
+    turn to drain it, so the message was persisted and shown but never acted on
+    (measured: three "stop …" steers + two job notices, zero reply). Here, once the
+    turn has RELEASED its lock, we deliver the stranded texts as ONE fresh turn and
+    drop the duplicate folded copy, so exactly one message survives and it runs.
+
+    Loss-safe and bounded: it does nothing while another turn is active, and a
+    delivery that fails RE-QUEUES the words instead of dropping them. It does NOT
+    rewrite the transcript (that would race the dispatch's own save): the folded
+    copy already shown stays, the freshly started turn carries the same words as
+    its LATEST message, and `drop_log_texts` stops any FUTURE re-fold.
+    """
+    sid = str((sess or {}).get("id") or "")
+    if not sid:
+        return
+    try:
+        if events.turn_active(sid):
+            return
+        from longrun.util import steering as _st, inbox as _inbox
+        texts = [str(t) for t in (_st.take_stranded(sid) or []) if str(t).strip()]
+        if not texts:
+            return
+        res = _inbox.deliver(sid, "\n\n".join(texts))
+        if not res.get("ok"):
+            for t in texts:   # loss-safe: never swallow the operator's words
+                _st.push_steer(sid, t)
+            return
+        _st.drop_log_texts(sid, texts)
+    except Exception:  # noqa: BLE001 — a re-delivery must never break turn teardown
+        pass
+
+
 def _continue_goal_after_turn(sess, goal_mode, result=None, failed=False):
     """Continue the OUTER goal loop after this worker has released its turn lock.
 
@@ -928,6 +967,11 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                         if goal_mode:
                             _continue_goal_after_turn(
                                 sess, True, result=goal_reply, failed=_worker_failed)
+                        # 2026-12-09: a steer/notice stranded by this turn must run.
+                        try:
+                            _redeliver_stranded_steers(sess)
+                        except Exception:  # noqa: BLE001
+                            pass
 
     t = threading.Thread(target=worker, daemon=True)
     try:
@@ -4010,6 +4054,11 @@ class Handler(BaseHTTPRequestHandler):
                     _continue_goal_after_turn(
                         sess, _goal_mode, result=_goal_reply,
                         failed=(_goal_mode and _goal_reply is None))
+                    # 2026-12-09: a steer/notice stranded by this turn must run.
+                    try:
+                        _redeliver_stranded_steers(sess)
+                    except Exception:  # noqa: BLE001
+                        pass
                 # JAG-431r4b: the sync path still called finish_run_graph() here, which
                 # force-closes EVERY open node with fabricated "run completed" evidence —
                 # exactly the JAG-63 bug the streaming path forbids (see the comment at
@@ -4027,6 +4076,27 @@ class Handler(BaseHTTPRequestHandler):
             text = body.get("message") or qs.get("message", "")
             if not sid or not text:
                 return self._send(400, {"error": "session and message required"})
+            # 2026-12-09 (operator, live: "i steered but get no response"). A steer
+            # used to be QUEUED unconditionally. With NO turn running (an idle
+            # session, or one whose turn had just been interrupted) the in-memory
+            # queue is never drained by any loop, so the message was persisted and
+            # shown in the transcript yet reached NOBODY. The delivery rule is the
+            # SAME one `sessions.send` and the job notices use (`util.inbox.deliver`):
+            # BUSY -> queue it for the running loop; IDLE -> start a real turn. So a
+            # steer to an idle session is now an ordinary message that actually runs.
+            if not events.turn_active(sid):
+                from longrun.util import inbox as _inbox
+                res = _inbox.deliver(sid, text)
+                if res.get("ok"):
+                    _tid = _new_steer_id()
+                    publish("chat.user", session=sid, text=text, id=_tid,
+                            steer=(str(res.get("mode") or "") == "steer"))
+                    return self._send(200, {"ok": True,
+                                            "mode": str(res.get("mode") or ""),
+                                            "queued": int(res.get("queue_depth") or 0),
+                                            "id": _tid})
+                _err = str(res.get("error") or "steer could not be delivered")
+                return self._send(404 if "no such session" in _err else 400, {"error": _err})
             # JAG-796: a steer is the operator's OWN MESSAGE, not a hidden nudge.
             # It used to reach the transcript only when (and if) the running turn
             # drained it — so a turn blocked inside a dispatch hid it for up to an

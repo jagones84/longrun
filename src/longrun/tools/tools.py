@@ -327,6 +327,22 @@ def _shell_hinted(args, run_id):
     return res
 
 
+# 2026-12-09 (operator, live: "i steered but get no response" while an 11-minute
+# poll ran): a FOREGROUND wait/poll loop makes the turn deaf to steer/Stop for its
+# whole `timeout_secs`, because the agent loop drains steers only at a boundary
+# BETWEEN tool calls. Such a loop is clamped to a short wait; if it needs longer the
+# model must background it (`background:true`) and poll with {action:"status"}. A
+# build with no `sleep`, or a bare short `sleep`, is untouched.
+_WAIT_POLL_CAP_SECS = 120
+_WAIT_POLL_RE = re.compile(r"\b(for|while|until|seq)\b")
+
+
+def _looks_like_wait_poll(cmd):
+    """True for a foreground wait/poll LOOP (`for/while/until/seq` + `sleep`)."""
+    s = str(cmd or "")
+    return "sleep" in s and bool(_WAIT_POLL_RE.search(s))
+
+
 def _shell(args, run_id):
     """Run a command, or manage the session terminal.
 
@@ -422,6 +438,27 @@ def _shell(args, run_id):
                 "background mode is host execution; this session is LOCKED to the "
                 "sandbox")}
         return bgjobs.start(command, cwd=cwd or os.getcwd(), session=sid)
+    # 2026-12-09: a foreground WAIT/POLL loop is clamped to a short wait so it can
+    # never make the turn deaf to steer/Stop for minutes (see _WAIT_POLL_CAP_SECS).
+    _wait_capped = False
+    if _looks_like_wait_poll(command):
+        try:
+            _asked = int(args.get("timeout_secs")) if args.get("timeout_secs") is not None else None
+        except (TypeError, ValueError):
+            _asked = None
+        if _asked is None or _asked > _WAIT_POLL_CAP_SECS:
+            args = dict(args, timeout_secs=_WAIT_POLL_CAP_SECS)
+            _wait_capped = True
+
+    def _cap_hint(res):
+        if _wait_capped and isinstance(res, dict) and res.get("timed_out"):
+            res["hint"] = (
+                "this foreground wait/poll loop hit the %ds foreground cap (a long "
+                "foreground call blocks steering and Stop while it runs). For a longer "
+                "wait use `background:true`, then poll with {action:\"status\", job:<id>}."
+                % _WAIT_POLL_CAP_SECS)
+        return res
+
     # JAG-2.9: run in the session's persistent terminal when the command would hit
     # the host anyway — the panel and the agent then share ONE shell.
     # P3 trust: a `locked` session must never touch the host terminal, even
@@ -464,7 +501,7 @@ def _shell(args, run_id):
             # created, and reporting it reads as if its state had survived.
             res["reset"] = True
             res["workspace"] = cwd or os.getcwd()
-        return res
+        return _cap_hint(res)
     # Deny-only, never revert: what passes the gate runs untouched, and no
     # whole-tree diff runs afterwards (it could not attribute a concurrent
     # edit to this command and destroyed legitimate work).
@@ -472,7 +509,7 @@ def _shell(args, run_id):
                       timeout=args.get("timeout_secs"),
                       workspace=cwd, trust=_trust)
     res["ok"] = res.get("exit_code") == 0
-    return res
+    return _cap_hint(res)
 
 
 # --------------------------------------------------- JAG-426 baseline tools ---
