@@ -213,13 +213,25 @@ function _dpAnchor() {
   h = Math.max(240, Math.min(h, vh - 8));
   let left = (geo && typeof geo.left === "number") ? geo.left : defLeft;
   let top = (geo && typeof geo.top === "number") ? geo.top : defTop;
-  // A window dragged (or a screen since resized) out of reach is pulled back in.
-  left = Math.max(0, Math.min(left, Math.max(0, vw - w)));
-  top = Math.max(0, Math.min(top, Math.max(0, vh - h)));
+  // 2026-12-10 (operator: FULLY free): a tucked window is a placed window — a
+  // reload must restore it where the operator put it, not yank it back. Same
+  // grab-strip clamp as the drag, so the place always stays reachable.
+  const _c = _dpFreeClamp(left, top, w, h, vw, vh);
+  left = _c.left; top = _c.top;
   el.style.left = left + "px";
   el.style.top = top + "px";
   el.style.width = w + "px";
   el.style.height = h + "px";
+}
+/* 2026-12-10 (operator: the floating Jobs window is FULLY free): the shared
+   grab-strip clamp — the window may sit anywhere, even mostly off screen, but
+   a 48px strip always stays in view so it can never be lost. */
+function _dpFreeClamp(left, top, w, h, vw, vh) {
+  const GRAB = 48;
+  return {
+    left: Math.max(GRAB - w, Math.min(left, vw - GRAB)),
+    top: Math.max(GRAB - h, Math.min(top, vh - GRAB)),
+  };
 }
 function _dpRailState(panel) {
   [["railAgents", "agents"], ["railJobs", "jobs"], ["railOrg", "org"], ["railConst", "const"]]
@@ -416,6 +428,9 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
   // localStorage key would be a second truth.
   dragify(head, el, "sf_panel_geo", {
     save: false,
+    // 2026-12-10 (operator: FULLY free): the Jobs window drags anywhere — top
+    // edge, corners, mostly off screen — with only a grab strip kept in view.
+    free: true,
     onEnd: (b) => {
       const z = _dpZoom();
       _dpGeoSave(parseFloat(b.style.left) || 0, parseFloat(b.style.top) || 0,
@@ -425,7 +440,9 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
 })();
 /* evo/webui-panels: a resize never re-anchors a dragged window — it only pulls the
    current box back into view. A never-moved window (no saved geometry) still gets
-   the rail-anchored default spawn via _dpAnchor. */
+   the rail-anchored default spawn via _dpAnchor. 2026-12-10 (operator: FULLY
+   free): the pull-back keeps only the grab strip (same _dpFreeClamp as the
+   drag), so a deliberately tucked window survives a viewport resize. */
 function _dpClampOnly() {
   const el = $("panelView");
   if (!el || el.hidden) return;
@@ -435,10 +452,9 @@ function _dpClampOnly() {
   const h = Math.min(Math.max(200, el.offsetHeight / z), Math.max(200, vh - 8));
   const curL = parseFloat(el.style.left), curT = parseFloat(el.style.top);
   if (!isFinite(curL) || !isFinite(curT)) { _dpAnchor(); return; }
-  const left = Math.max(0, Math.min(curL, Math.max(0, vw - w)));
-  const top = Math.max(0, Math.min(curT, Math.max(0, vh - h)));
-  el.style.left = left + "px";
-  el.style.top = top + "px";
+  const _c = _dpFreeClamp(curL, curT, w, h, vw, vh);
+  el.style.left = _c.left + "px";
+  el.style.top = _c.top + "px";
   el.style.width = w + "px";
   el.style.height = h + "px";
 }
