@@ -743,7 +743,15 @@ function _ctxRingHtml(s) {
   }
   const _n = Number(s.ctx_pct);
   const pct = (s.ctx_pct == null || !isFinite(_n)) ? null : _n;
-  if (pct == null) return "";
+  if (pct == null) {
+    // 2026-12-10 (operator: the rings still do not line up): a row WITHOUT a
+    // ring used to render NO slot, so its age jumped left and the rings above
+    // and below it lost their column. The placeholder is the SAME geometry
+    // (ring + 3ch number) but hidden, so every row holds the same column.
+    return '<span class="sess-ctx empty" aria-hidden="true"><span class="pill meter ok">'
+      + '<svg class="mring" viewBox="0 0 36 36" aria-hidden="true">' + _ringCircles("", 0) + '</svg>'
+      + '<b>' + "\u00a0\u00a0" + "%</b></span></span>";
+  }
   const tip = "context: " + pct + "% of the budget (" + (s.ctx_tokens || "?") + " / "
     + (s.ctx_budget || "?") + " tokens)";
   // 2026-11-29 (operator, round 2 on the rail density): the class attribute was never

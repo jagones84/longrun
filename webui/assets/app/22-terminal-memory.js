@@ -2,7 +2,7 @@
    processes. Shell tabs keep state; bgjob tabs tail their own process log. */
 
 // M3: cross-module imports
-import { $, TOKEN, sessionId } from './01-core.js';
+import { $, TOKEN, sessionId, _linkJobs, _wireJobChips } from './01-core.js';
 import { _q } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { api } from './08-slash-send.js';
@@ -94,7 +94,12 @@ function _termLine(text, cls) {
   const log = $("termLog"); if (!log) return null;
   const d = document.createElement("div");
   if (cls) d.className = cls;
-  d.textContent = String(text == null ? "" : text).replace(/\n$/, "");
+  const clean = String(text == null ? "" : text).replace(/\n$/, "");
+  // 2026-12-10 (operator: a job id in the terminal log must open the job like
+  // everywhere else): linkify J-ids instead of dead text. esc() first, exactly
+  // the input _linkJobs assumes; lines without a J-id keep the textContent write.
+  if (/J\d/.test(clean)) { d.innerHTML = _linkJobs(esc(clean)); _wireJobChips(d); }
+  else d.textContent = clean;
   log.appendChild(d); log.scrollTop = log.scrollHeight;
   return d;
 }

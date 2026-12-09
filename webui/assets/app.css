@@ -123,6 +123,10 @@
      rail meter is a 13px ring + a 9px number — NO padding, border or background. The
      exact token counts stay in the tooltip; the ring turns red from 70%. */
   .sess-ctx { margin-left: 3px; flex: 0 0 auto; display: inline-flex; align-items: center; }
+  /* 2026-12-10 (operator: rings still not aligned): a ringless row renders a
+     placeholder with the SAME geometry but hidden — visibility keeps the slot,
+     so the age column never jumps left. */
+  .sess-ctx.empty { visibility: hidden; }
   .sess-ctx .pill.meter { gap: 2px; padding: 0; margin: 0; border: 0; background: transparent;
     font-size: 10.5px; line-height: 1; height: 14px; color: var(--dim); }
   .sess-ctx .mring { width: 13px; height: 13px; }
