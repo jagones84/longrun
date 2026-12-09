@@ -128,7 +128,10 @@ check("D1 every place that empties the composer clears its draft",
       # a new path that empties the box without clearing its draft still fails here.
       # 08754c896234 adds the EIGHTH: `/preview on|off` empties the box and answers locally,
       # so it is another exit that must clear the draft like every other.
-      UI.count("_draftClear(") == 9
+      # 2026-12-09: +2 handoff sites — the busy branch releases the box AND its
+      # draft on BOTH legs (steer inject + queue) at handoff, so a sent message
+      # never comes back via the draft.
+      UI.count("_draftClear(") == 11
       and "_draftClear(turnSession)" in UI and "_draftClear(S)" in UI,
       "%d sites" % UI.count("_draftClear("))
 check("D2 only a send FROM the box clears it (a flushed queue item must not delete the draft)",

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""73a63727a5a1 — a queued message stays visible; a steer never clears the draft.
+"""73a63727a5a1 — a handed-off message leaves the composer.
+
+2026-12-09 INTENT CHANGE (operator: sent steer/queue text must leave the box):
+the 2026-12-08 keep-visible rule is SUPERSEDED — the queue strip's chip + count
+(and the steer bubble) are the reminders. Updated for this INTENDED change.
 
 Operator (2026-12-08), verbatim: "if i put a message in queue and an agent steer to
 you back my message gets lost temporally from the bar above msg box but it has not
@@ -15,10 +19,11 @@ the queue — exactly the "my message gets lost from the bar" symptom. The answe
 his question is therefore: SENT + QUEUED, not lost.
 
 Three rules pinned here, as text on the shipped JS (no browser):
-  A. queuing does NOT clear the composer draft, and the busy branch has no
-     unconditional `inp.value` wipe;
+  A. handoff clears the composer AND its draft, on BOTH legs (queue + steer);
+     the durable queue and the steer POST are the surviving copies;
   B. a flush of a queued item never clears somebody else's draft;
-  C. a STEER never touches the composer.
+  C. a STEER releases the box at handoff (the bubble is its record); only the
+     chip ⇢ path (steerQueued) never touches the box, which may hold new text.
 
 The busy branch is delimited by its own condition and the `return` that closes it at
 that indentation, so an inner `return` (the steer sub-branch) cannot truncate it.
@@ -55,24 +60,31 @@ end = SRC.find("\n    return;\n  }", start)
 check("A1 the busy (queue/steer) branch is locatable", start >= 0 and end > start)
 B = SRC[start:end] if (start >= 0 and end > start) else ""
 
-# ---- A. queuing does NOT wipe the composer --------------------------------
+# ---- A. handoff clears the composer (queue leg AND steer leg) ------------
+# 2026-12-09: supersedes the keep-visible rule — the chip + count (queue) and
+# the bubble (steer) are the reminders; the draft is dropped so it can never
+# put the text back.
 check("A2 the branch really queues the message (so it is NOT lost)",
       "enqueueMsg(" in B, "enqueueMsg present" if "enqueueMsg(" in B else "ABSENT")
 _dc = re.findall(r"_draftClear\(", B)
-check("A3 queuing does NOT clear the composer draft", not _dc,
-      ("%d _draftClear call(s) in the busy branch" % len(_dc)) if _dc else "draft kept")
+check("A3 handoff clears the composer draft (queue + steer legs)",
+      len(_dc) >= 2,
+      ("%d _draftClear call(s) in the busy branch" % len(_dc)) if len(_dc) < 2 else "draft released on both legs")
 _wipe = re.findall(r'inp\.value\s*=\s*""', B)
-check("A4 no unconditional `inp.value = \"\"` wipe inside the busy branch", not _wipe,
-      ("%d wipe(s) found" % len(_wipe)) if _wipe else "no wipe")
+check("A4 the busy branch releases the box on handoff",
+      len(_wipe) >= 2,
+      ("%d wipe(s) found" % len(_wipe)) if len(_wipe) < 2 else "box released on both legs")
 
-# ---- C. a STEER never touches the composer --------------------------------
+# ---- C. a STEER releases the box; only the chip ⇢ path leaves it alone ------
 check("C1 the steer sub-branch posts to /api/chat/steer",
       '/api/chat/steer' in B, "steer post present" if '/api/chat/steer' in B else "ABSENT")
 _steer = B.find('/api/chat/steer')
-_seg = B[_steer:] if _steer >= 0 else ""
-check("C2 the steer path writes no composer state at all",
-      bool(_seg) and not re.search(r'inp\.value|_draftClear|_renderCmdChips', _seg),
-      "steer touches the composer" if re.search(r'inp\.value|_draftClear', _seg) else "steer leaves the box alone")
+_else = B.find("} else {", _steer) if _steer >= 0 else -1
+_seg = B[_steer:_else] if (_steer >= 0 and _else > _steer) else ""
+check("C2 the steer handoff releases the box (the bubble is its record)",
+      bool(_seg) and re.search(r'inp\.value\s*=\s*""', _seg) is not None
+      and "_draftClear(" in _seg,
+      "steer leaves the text in the box" if not re.search(r'inp\.value', _seg or "") else "steer releases the box")
 
 # ---- B. a flush of a queued item never clears somebody else's draft -------
 Q = os.path.join(REPO, "webui", "assets", "app", "05-transcript.js")
