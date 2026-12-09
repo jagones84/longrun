@@ -6016,6 +6016,30 @@ def normalize_action(act):
             if k in act and k not in inner:
                 inner[k] = act[k]
         return normalize_action(inner)
+    # 2026-12-08 (session ba060b19a59b, msg 150 — agent A98, deepseek-flash): the
+    # tool NAME written where the ACTION key belongs — `{"action":"fs.edit",
+    # "args":{…}}`. The chat loop still executed it (`_chat_tool_call` accepts
+    # `action` in registry names), but the normaliser returned the dict UNCHANGED,
+    # so every consumer that speaks only the canonical envelope (the job/subagent
+    # loop, reply selection, the near-miss message) saw a non-tool action. A known
+    # tool name in the `action` slot IS the call: rebuild the canonical envelope,
+    # exactly the coercion `_argkv_action` and the `{"tool":…}`-without-action
+    # branch above already make for their dialects. Conservative: only a name the
+    # live catalogue knows (same ONE chain `_known_tool_name` reads, MCP servers
+    # never spawned on the parse path); an unknown or harness action is untouched.
+    if isinstance(a, str) and a not in HARNESS_ACTION_NAMES and not _a_alias \
+            and act.get("tool") is None and act.get("tool_name") is None:
+        try:
+            from longrun.tools import registry as _reg
+            if _reg.resolved_schema(a, external=False)[0]:
+                _out = {"action": "tool", "tool": a,
+                        "args": act.get("args") if isinstance(act.get("args"), dict) else {}}
+                for _k in ("thought", "note"):
+                    if isinstance(act.get(_k), str) and act[_k].strip():
+                        _out[_k] = act[_k]
+                return _out
+        except Exception:  # noqa: BLE001 — a name check must never break the answer path
+            pass
     if not a:
         if "todos" in act:
             return dict(act, action="todo.write")
