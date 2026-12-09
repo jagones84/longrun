@@ -127,12 +127,27 @@ def _git_ls_tests():
 _n = len([p for p in _git_ls_tests()
           if p.split("/")[-1][:-3] not in _NON_TESTS
           and p.split("/")[-1][:-3] not in _SLOW_TESTS])
+
+# 2026-12-09: the count is now COMPUTED BY THE WRITER, not here. `tests/badge_sync.py`
+# owns the definition (battery's own NON_TESTS/SLOW_TESTS + the TRACKED suite) and
+# rewrites README's badge + prose from it; this pin reads THAT module's number, so a
+# stale badge has exactly ONE fix and the two cannot drift into a third definition.
+# The count above stays as an INDEPENDENT cross-check: if badge_sync and this file
+# ever disagree about the suite, C0 goes red before C1 can bless a wrong number.
+import sys as _sys
+_sys.path.insert(0, os.path.join(REPO, "tests"))
+import badge_sync as _bs  # noqa: E402 — path set above, repo module
+
+_n_bs = _bs.count_tests(REPO)
+check("C0 badge_sync counts the SAME suite this pin does (%d)" % _n, _n_bs == _n,
+      "badge_sync=%d pin=%d" % (_n_bs, _n))
 _readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
-_badge = "battery-%d%%2F%d%%20tests" % (_n, _n)
-check("C1 the README badge carries the REAL test count (%d)" % _n,
-      _badge in _readme, _badge)
+_badge = "battery-%d%%2F%d%%20tests" % (_n_bs, _n_bs)
+check("C1 the README badge carries the REAL test count (%d)" % _n_bs,
+      _badge in _readme, "%s — fix: python3 tests/badge_sync.py" % _badge)
 check("C2 the README prose carries the SAME real count",
-      "The suite is %d/%d tests" % (_n, _n) in _readme)
+      "The suite is %d/%d tests" % (_n_bs, _n_bs) in _readme,
+      "fix: python3 tests/badge_sync.py")
 
 print("\n---")
 ok = sum(results)
