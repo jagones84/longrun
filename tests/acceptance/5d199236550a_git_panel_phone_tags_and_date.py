@@ -117,7 +117,10 @@ check("B5 ... but a real branch name still keeps a legible floor (max-width: 40v
 # ---- C. a CLICKED commit prints its own date ------------------------------
 check("C1 the opened commit prints a when/author line",
       "gitcwhen" in UI and "_gitCommitFilesHtml" in UI)
-_m = re.search(r"function _gitCommitFilesHtml\(repo\) \{(.*?)\n\}", UI, re.S)
+# 2026-12-09: the renderer now also receives the row + lane width, so the block
+# can paint the lanes the commit continues through its file list. The CLAIMS
+# below are unchanged; the extractor accepts the extended signature.
+_m = re.search(r"function _gitCommitFilesHtml\(repo(?:, row, width)?\) \{(.*?)\n\}", UI, re.S)
 _body = _m.group(1) if _m else ""
 check("C2 that line reads the commit from the server's own record (`bySha`)",
       "GIT_STATE.bySha" in _body and "rec.date" in _body, _body.strip()[:120])

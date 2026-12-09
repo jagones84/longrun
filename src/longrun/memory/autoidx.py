@@ -62,12 +62,19 @@ def _loop(ws, stop, slot):
             took = time.monotonic() - t0
             counts = {"files": (res or {}).get("files"),
                       "chunks": (res or {}).get("chunks"),
-                      "embedded": (res or {}).get("embedded")}
+                      "embedded": (res or {}).get("embedded"),
+                      "embed_error": (res or {}).get("embed_error")}
             slot["last"] = {"at": time.time(), "duration_s": round(took, 2),
                             **counts}
             _announce(ws, counts, res or {}, slot)
-            # Back off when the tree is quiet; a real edit costs one extra pass.
-            interval = POLL_MAX_S if took < 0.25 else POLL_MIN_S
+            # 2026-12-09: a pass whose EMBEDDINGS failed is not "quiet". Retrying a
+            # refused provider every 10 s hammers it and makes the panel flicker;
+            # back off to the ceiling until a pass actually embeds something.
+            if (res or {}).get("embed_error"):
+                interval = POLL_MAX_S
+            else:
+                # Back off when the tree is quiet; a real edit costs one extra pass.
+                interval = POLL_MAX_S if took < 0.25 else POLL_MIN_S
         except Exception as e:  # noqa: BLE001 — indexing must never kill the thread
             slot["last"] = {"at": time.time(), "error": "%s: %s" % (type(e).__name__, e)}
             interval = POLL_MAX_S

@@ -336,6 +336,10 @@ def _int_arg(qs, key, default):
 def _chat_failure_issue(error, session, model):
     """Publish only a safe classification of a failed model request."""
     from longrun.core import diagnostics
+    # 2026-12-09: `stream_with_fallback` annotates the exception with the alias
+    # that actually failed last. Prefer it over the routed/session model, so the
+    # error names the provider that refused instead of a fallback that did not.
+    model = getattr(error, "failed_model", None) or model
     return diagnostics.report_model_failure(error, session, model, publish)
 
 

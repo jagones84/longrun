@@ -3062,7 +3062,14 @@
   }
   /* A commit row opens its files NESTED under it (one level of indentation). */
   .gitsc .gitgchev { width: 9px; font-size: 9px; color: var(--muted); flex: 0 0 auto; }
-  .gitsc .gitcfiles { margin: 0 0 4px 18px; padding-left: 8px;
+  /* 2026-12-09: the expanded commit's file block is BETWEEN two graph rows. It
+     now paints the lanes the commit continues in a left gutter, so opening a
+     commit no longer cuts every line for the block's height. */
+  .gitsc .gitcfiles { margin: 0 0 4px 0; padding-left: 0; border-left: 0;
+    display: flex; align-items: stretch; }
+  .gitsc .gitcfgut { flex: 0 0 auto; display: block; }
+  .gitsc .gitcflanes { display: block; height: 100%; }
+  .gitsc .gitcfin { flex: 1 1 auto; min-width: 0; margin-left: 8px; padding-left: 8px;
     border-left: 1px solid var(--line-2); }
   .gitsc .gitcfiles .gitrow { min-height: 22px; }
   .gitsc .git-scope { font-family: var(--mono); font-size: 10.5px; color: var(--muted);

@@ -202,8 +202,10 @@ pins = [
      'p.classList.contains("wide")'),
     ("the graph is not hidden outside the wide window",
      ".gitsc .git-graph { display: none; }"),
+    # 2026-12-09: the call also passes the row + lane width so the expanded block
+    # paints the continuous lanes. The claim (files expand UNDER the row) stands.
     ("a commit expands its files UNDER the row",
-     "row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h"),
+     "_gitCommitFilesHtml(repo, row, lanes.width)"),
     ("the files block is nested", 'class="gitcfiles"'),
     ("a file row opens the diff", "data-git-cfile="),
     ("a commit row is keyboard reachable", 'row.onkeydown = ev =>'),
