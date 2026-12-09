@@ -1804,14 +1804,17 @@ _SUBTOOL_GUIDANCE = {
     "git.tags": "Every tag of one checkout (`limit`).",
     "git.worktrees": (
         "Every linked worktree with its OWNERSHIP row: `owner`, the stable `agent_id` "
-        "(`A<n>`), `alive` (in-flight turn or session touched <15 min; `null` = unknown), "
+        "(`A<n>`), `alive` (the owner SESSION has a turn in flight — anywhere, not "
+        "necessarily in that tree — else a session file touched <15 min; `null` = unknown), "
         "`orphan` (dead owner left uncommitted files or unmerged commits), `dirty` count, "
         "`ahead`/`behind`, tip `age_min`, `warn`. The report also carries `warnings` — "
-        "DIRTY trees with NO live/known owner (`orphan-wip`/`unowned-wip`), the same list "
+        "DIRTY trees with NO live/known owner (`orphan-wip`/`unowned-wip`) plus `phantom-dir` "
+        "folders in the worktree root git never listed (dead leftovers; advisory only, "
+        "sweep cannot delete them — also in `phantom_dirs`), the same list "
         "the Source panel shows. The owner comes from the OWNER REGISTRY "
         "(`data/worktree_owners.json`), falling back to the PATH. Read BEFORE touching a "
-        "tree you did not create: `alive:true` = hands off; `orphan:true` = review the diff, "
-        "ADOPT only if COMPLETE, else escalate."),
+        "tree you did not create: `alive:true` with pending work (dirty/unmerged) = hands off; "
+        "`orphan:true` = review the diff, ADOPT only if COMPLETE, else escalate."),
     "git.unmerged": (
         "The branches whose tip is NOT reachable from the checkout's own branch. `base` "
         "overrides the branch to compare against. Each `detail` row carries `added` and "
@@ -1879,8 +1882,10 @@ _SUBTOOL_GUIDANCE = {
     "git.sweep": (
         "Housekeeping ANY agent may run: PRUNE the CLEAN worktrees whose branch is already "
         "MERGED into the checkout's own branch (`worktree remove` + `branch -d`) — never the "
-        "main checkout, a DIRTY tree, a LIVE owner, a LOCKED tree or an UNMERGED branch. "
-        "`dry_run:true` previews. Run it at the START and END of a task."
+        "main checkout, a DIRTY tree, a LOCKED tree, an UNMERGED branch, or a DETACHED tree "
+        "with a live owner. A clean MERGED tip is pruned even when its session still has a "
+        "turn in flight elsewhere (`alive` names the session, not the tree; the removal "
+        "records `was_alive`). `dry_run:true` previews. Run it at the START and END of a task."
     ),
     "git.tag_create": (
         "Create a tag `name` at `ref` (default HEAD); `message` makes it ANNOTATED. "

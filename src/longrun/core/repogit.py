@@ -844,6 +844,57 @@ def wip_warnings(rows):
     return out
 
 
+def _phantom_dirs(repo, known_paths):
+    """Folders in the worktree root git does NOT know — the invisible residue.
+
+    2026-12-10 (a dead `evo-compaction-sota` folder sat in the worktree root: not a
+    valid repo, so `git worktree list` never named it, and no warning spoke): the
+    agent worktree root (`worktree_root(repo)`) is a DEDICATED folder — every subfolder
+    in it should be a linked worktree of `repo`. One that git does not list is either
+    a failed/removed worktree's leftover or something stored in the wrong place, and
+    it is invisible to every other tool. This scan names it; it never deletes: removal
+    is the operator's call (a phantom is not a worktree, so `worktree remove` cannot
+    take it).
+    """
+    try:
+        root = worktree_root(repo)
+    except Exception:  # noqa: BLE001 — no root means nothing to scan
+        return []
+    if not root or not os.path.isdir(root):
+        return []
+    try:
+        known = {os.path.realpath(p) for p in (known_paths or []) if str(p or "").strip()}
+    except Exception:  # noqa: BLE001
+        known = set()
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return []
+    out = []
+    for n in sorted(names):
+        if not n or n.startswith("."):
+            continue
+        p = os.path.join(root, n)
+        try:
+            if not os.path.isdir(p):
+                continue
+        except OSError:
+            continue
+        try:
+            rp = os.path.realpath(p)
+        except OSError:
+            continue
+        if rp in known:
+            continue
+        out.append({"path": rp,
+                    "summary": "%s: a folder in the worktree root git does not list "
+                               "— a dead worktree's leftover or a misplaced folder: "
+                               "inspect it, then remove or move it by hand "
+                               "(sweep cannot take it: it is not a linked worktree)"
+                               % n})
+    return out
+
+
 def worktrees_report(repo, target=None, alive_sids=None):
     """Every worktree with owner, liveness, dirtiness and drift — the OWNERSHIP table.
 
@@ -948,8 +999,16 @@ def worktrees_report(repo, target=None, alive_sids=None):
     by_path = {w["path"]: w for w in warns}
     for r in rows:
         r["warn"] = by_path.get(r["path"], {}).get("summary", "")
+    # Folders in the worktree root git never listed (a failed `worktree add`'s leftover,
+    # something stored in the wrong place): invisible to `worktree list`, so they are
+    # named here instead of rotting silently. Advisory only — sweep never deletes them.
+    phantoms = _phantom_dirs(repo, [w.get("path") for w in ws])
+    for ph in phantoms:
+        warns.append({"kind": "phantom-dir", "path": ph["path"],
+                      "branch": "", "dirty": 0, "owner": "",
+                      "summary": ph["summary"]})
     return {"ok": True, "target": tg, "worktrees": rows, "warnings": warns,
-            "warning": bool(warns)}
+            "warning": bool(warns), "phantom_dirs": [p["path"] for p in phantoms]}
 
 
 def worktree_wip(repo, alive_sids=None):
@@ -1188,8 +1247,17 @@ def sweep_worktrees(repo, dry_run=False):
     The gitevolve skill's `clean+merged -> git worktree remove + git branch -d`, as ONE
     tool ANY agent can run at the end of a task (housekeeping is every agent's duty, not
     the Architect's alone). Safety is BY CONSTRUCTION — it never touches the MAIN checkout,
-    a DIRTY tree, a LIVE owner, a LOCKED tree, or a branch whose tip is not an ancestor of
-    the checkout's own branch. `dry_run` previews (nothing is removed).
+    a DIRTY tree, a LOCKED tree, a branch whose tip is not an ancestor of
+    the checkout's own branch, or a DETACHED tree with a live owner. `dry_run` previews
+    (nothing is removed).
+
+    2026-12-10 (`alive` is the SESSION, not the TREE): `alive` answers whether the owner
+    session has a turn in flight ANYWHERE — including the very session that is running
+    this sweep. A clean tree whose branch tip is already merged holds nothing to lose
+    (`branch -d` refuses an unmerged tip, `worktree remove` refuses dirt/a lock at
+    remove time), so it is pruned even with a live owner; the removal records
+    `was_alive` for transparency. Only a DETACHED tree (no branch to judge merged) or
+    an UNMERGED branch stays protected by a live owner.
     """
     rep = worktrees_report(repo)
     main = os.path.realpath(repo)
@@ -1215,15 +1283,21 @@ def sweep_worktrees(repo, dry_run=False):
         if int(row.get("dirty") or 0) > 0:
             kept.append({"branch": tag, "why": "dirty %d" % int(row.get("dirty") or 0)})
             continue
-        if row.get("alive") is True:
+        merged_ok = True
+        if b and main_branch:
+            merged_ok = bool(_run(
+                repo, ["merge-base", "--is-ancestor", b, main_branch]).get("ok"))
+            if not merged_ok:
+                kept.append({"branch": tag, "why": "unmerged"})
+                continue
+        if row.get("alive") is True and (not b or not merged_ok):
             kept.append({"branch": tag, "why": "alive"})
             continue
-        if b and main_branch and not _run(
-                repo, ["merge-base", "--is-ancestor", b, main_branch]).get("ok"):
-            kept.append({"branch": tag, "why": "unmerged"})
-            continue
         if dry_run:
-            removed.append({"branch": tag, "path": p, "dry_run": True})
+            entry = {"branch": tag, "path": p, "dry_run": True}
+            if row.get("alive") is True:
+                entry["was_alive"] = True
+            removed.append(entry)
             continue
         r = _run(repo, ["worktree", "remove", p])
         if not r.get("ok"):
@@ -1234,7 +1308,10 @@ def sweep_worktrees(repo, dry_run=False):
         if b:
             rb = _run(repo, ["branch", "-d", b])
             note = "branch -d ok" if rb.get("ok") else "branch kept"
-        removed.append({"branch": tag, "path": p, "result": note})
+        entry = {"branch": tag, "path": p, "result": note}
+        if row.get("alive") is True:
+            entry["was_alive"] = True
+        removed.append(entry)
     return {"ok": True, "main_branch": main_branch, "dry_run": bool(dry_run),
             "removed": removed, "kept": kept,
             "stdout": "swept %d, kept %d%s" % (len(removed), len(kept),
