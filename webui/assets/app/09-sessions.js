@@ -761,9 +761,9 @@ function _ctxRingHtml(s) {
   // 2026-12-08: the band class is the composer's band (`_ctxLvl`), so both rings of the
   // same chat are the same colour at the same percentage.
   // 2026-12-10 (operator: too much air between ring and number): the number
-  // is LEFT-aligned in its fixed 5ch box and hugs the ring — no NBSP pad,
+  // is LEFT-aligned in its fixed 4ch box and hugs the ring — no NBSP pad,
   // a leading space would only push the digits away again. The BOX (not the
-  // pad) is what holds the ring column: every value 0-100% fits in 5ch.
+  // pad) is what holds the ring column: every value 0-99% fits in 4ch.
   return '<span class="sess-ctx"><span class="pill meter ' + _ctxLvl(pct)
     + '" title="' + esc(tip) + '">'
     + '<svg class="mring" viewBox="0 0 36 36" aria-hidden="true">' + _ringCircles("", pct) + '</svg>'
