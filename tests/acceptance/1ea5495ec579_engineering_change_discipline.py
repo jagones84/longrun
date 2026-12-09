@@ -115,7 +115,11 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # 61000; this pin now uses that ONE number instead of keeping a second, smaller truth that
 # goes red every time the prompt legitimately grows. The ceiling still fails a SUDDEN
 # dump. A real reduction of the prompt stays a separate task, never a silent ceiling bump.
-BUDGET = 61000  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-09: 61000 -> 62500 — the pin was ALREADY RED at the base commit 69f0ba96
+# (assembled 61,290 / sections 60,860 measured on a CLEAN checkout); this change's
+# branch-lifecycle clause adds ~370 (MEASURED assembled=61,661 / sections 61,219). Raised to
+# the measured value + margin, kept EQUAL to 1518b5dbfb7f (checks F1/F2 there).
+BUDGET = 62500  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 

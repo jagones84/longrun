@@ -3239,6 +3239,18 @@
   .gitsc .gitwc-dot { width: 6px; height: 6px; border-radius: 50%;
     background: var(--muted); flex: 0 0 auto; }
   .gitsc .gitwc-dot.live { background: var(--ok); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 30%, transparent); }
+  /* 2026-12-09 (operator: *"accanto a ogni cazzo di WIP o COMMIT … ci compare il codice
+     dell'agente … è una trackhistory … un ciclo di vita da gestire"*): the WIP card's
+     branch LIFE as a chip — who CREATED it + its state (`merged` / `N commits` /
+     `open`), with the WHOLE timeline (created / worked / committed / merged) in the
+     tooltip. Muted while open, accent-green once merged. May shrink, never overflow. */
+  .gitsc .gitwc-life { flex: 0 1 auto; min-width: 0; font-size: 9px; font-weight: 600;
+    padding: 1px 6px; border-radius: 6px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; color: var(--txt-2, var(--txt));
+    border: 1px solid color-mix(in srgb, var(--line-2) 80%, transparent); }
+  .gitsc .gitwc-life.merged { color: var(--ok);
+    border-color: color-mix(in srgb, var(--ok) 45%, var(--line-2));
+    background: color-mix(in srgb, var(--ok) 8%, transparent); }
   /* The honest "N unmerged" line: when a fast-forward leaves nothing unmerged the
      line is absent; when branches still carry work it names them, so "0 lanes" reads
      as "all merged", never as a lost branch. */
@@ -3271,7 +3283,8 @@
      above) and the trailing GROUPS keep their air with a margin, so the rhythm after
      the branch name is unchanged while `WIP` stays attached to it. */
   .gitsc .gitwcbox > .gitgmeta,
-  .gitsc .gitwcbox > .gitwc-owner { margin-left: 5px; }
+  .gitsc .gitwcbox > .gitwc-owner,
+  .gitsc .gitwcbox > .gitwc-life { margin-left: 5px; }
   .gitsc .git-wipwarn .git-unmerged-names { min-width: 0; }
   .gitsc .gitwc-warn { flex: 0 0 auto; margin-left: 6px; color: var(--err);
     font-size: 12px; }
@@ -3376,7 +3389,8 @@
        it is, it just spends 2px instead of 5px between the groups. */
     .gitsc .gitwcbox { gap: 2px; }
     .gitsc .gitwcbox > .gitgmeta,
-    .gitsc .gitwcbox > .gitwc-owner { margin-left: 3px; }
+    .gitsc .gitwcbox > .gitwc-owner,
+    .gitsc .gitwcbox > .gitwc-life { margin-left: 3px; }
     .gitsc .gitgrow .gitname {
       white-space: normal; overflow: visible; text-overflow: clip;
       line-height: 1.35; word-break: break-word;
