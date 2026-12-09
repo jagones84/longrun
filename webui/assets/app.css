@@ -1654,15 +1654,8 @@
   #composerBar .cb-right > #micBtn {
     width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%;
     font-size: 19px; justify-content: center; margin-right: 2px; }
-  /* 2026-12-09: the voice-language control sits beside the mic. Compact and quiet —
-     it is a setting, not an action, so it never competes with the mic for the eye.
-     2026-12-10: with `auto` gone the longest option is two chars (it/en), so the
-     floor drops from 52px — horizontal space in the composer is scarce. */
-  #composerBar .cb-right > #sttLang.stt-lang {
-    height: 26px; min-width: 0; width: auto; max-width: 50px; padding: 0 2px 0 4px; border-radius: 8px;
-    font-size: 11px; color: var(--dim); background: var(--panel2);
-    border: 1px solid var(--line-2); cursor: pointer; }
-  #composerBar .cb-right > #sttLang.stt-lang:hover { color: var(--txt); border-color: var(--acc); }
+  /* 2026-12-10: the voice-language control left the composer for the rail FOOT
+     (#langBtn) — no select lives here anymore, so no rule may target one. */
   /* The mic's OWN state says WHICH path is live (2026-12-09): a silent no-op was the
      defect, so the engine is visible on the button, not buried in a tooltip. */
   #micBtn[data-path="whisper"] { box-shadow: inset 0 0 0 1px var(--acc2); }
@@ -1714,9 +1707,12 @@
      popover opens to the LEFT of its own button. The queue/steer popup stays in the
      composer and opens UP, like every other composer menu. */
   #toolsBar .more-wrap { position: relative; display: flex; }
-  #moreMenu, #qmodeMenu { position: absolute; min-width: 178px; padding: 4px; z-index: 60;
+  #moreMenu, #langMenu, #qmodeMenu { position: absolute; min-width: 178px; padding: 4px; z-index: 60;
     background: var(--menubg); }
   #moreMenu { right: calc(100% + 10px); bottom: 0; }
+  /* 2026-12-10: the voice-language popover opens LEFT of its own foot icon,
+     exactly like the ⋯ menu below it — one column, no second row. */
+  #langMenu { right: calc(100% + 10px); bottom: 0; min-width: 150px; }
   #qmodeMenu { left: 0; bottom: calc(100% + 8px); min-width: 132px; }
   /* JAG-396: no see-through menus — these popups use .card, force them opaque. */
   #slashMenu, #qmodeMenu { background: var(--menubg); }
@@ -1751,12 +1747,15 @@
     border-top: 1px solid var(--line); background: var(--menubg); font-size: 10px;
     color: var(--dim); }
   #slashMenu .slashempty { padding: 12px 10px; font-size: 11px; color: var(--dim); }
-  #moreMenu .mi, #qmodeMenu .mi { display: flex; align-items: center; gap: 8px; width: 100%;
+  #moreMenu .mi, #langMenu .mi, #qmodeMenu .mi { display: flex; align-items: center; gap: 8px; width: 100%;
     height: auto; min-height: 0; text-align: left; padding: 8px 10px; border: 0;
     border-radius: 8px; background: transparent; color: var(--txt); font-size: 12px;
     font-weight: 500; justify-content: flex-start; white-space: nowrap; }
-  #moreMenu .mi svg, #qmodeMenu .mi svg { flex: 0 0 auto; color: var(--dim); }
-  #moreMenu .mi:hover, #qmodeMenu .mi:hover { background: var(--hover); }
+  #moreMenu .mi svg, #langMenu .mi svg, #qmodeMenu .mi svg { flex: 0 0 auto; color: var(--dim); }
+  #moreMenu .mi:hover, #langMenu .mi:hover, #qmodeMenu .mi:hover { background: var(--hover); }
+  /* the chosen language is a STATE, so it is a glyph, not a second colour */
+  #langMenu .mi::after { content: ""; margin-left: auto; color: var(--acc); }
+  #langMenu .mi[aria-checked="true"]::after { content: "✓"; }
   /* the chosen delivery mode is a STATE, so it is a glyph, not a second colour */
   #qmodeMenu .mi::after { content: ""; margin-left: auto; color: var(--acc); }
   #qmodeMenu .mi[aria-checked="true"]::after { content: "✓"; }
@@ -2459,12 +2458,17 @@
     body.show-right #resize-right.active { background: var(--accent); }
     /* 2026-11-08 (operator): "in mobile view sidebar is too high reduce the spacing
        between" — on a phone the rail is a strip, so its tiers breathe less: 4px inside
-       a section, 4/6px between sections, 6px at the top. Desktop keeps its rhythm. */
-    #toolsBar { padding-top: 6px; }
-    #toolsBar .tb-mid { gap: 4px; }
-    #toolsBar .tb-sec { gap: 4px; }
-    #toolsBar .tb-sec + .tb-sec { margin-top: 4px; padding-top: 6px; }
-    #toolsBar .tb-foot { gap: 4px; padding-top: 6px; }
+       a section, 4/6px between sections, 6px at the top. Desktop keeps its rhythm.
+       2026-12-10 (operator: "in mobile mode not all icons enter, compact the space
+       between them"): a second pass — 2px inside a section, 2/4px between, 4px at
+       the top. The 30px BUTTONS never shrink (touch targets); only the air between
+       them goes. The cluster already scrolls (`.tb-mid`), so a short screen still
+       reaches every icon. */
+    #toolsBar { padding-top: 4px; }
+    #toolsBar .tb-mid { gap: 2px; }
+    #toolsBar .tb-sec { gap: 2px; }
+    #toolsBar .tb-sec + .tb-sec { margin-top: 2px; padding-top: 4px; }
+    #toolsBar .tb-foot { gap: 2px; padding-top: 4px; }
   }
   /* JAG-358: the sessions drawer must cover the SAME range the fixed #aside uses
      (<=900) — it stopped at 820, so between 821-900 the left arrow toggled a class
@@ -4760,7 +4764,7 @@
   #inpWrap #inp { flex: 1 1 auto; }
 
   /* --- menus, dialogs, settings ---------------------------------------- */
-  #plusMenu, #moreMenu, #qmodeMenu, #modelMenu, .smodal, #newSessDlg, #rwDlg, #dirPicker,
+  #plusMenu, #moreMenu, #langMenu, #qmodeMenu, #modelMenu, .smodal, #newSessDlg, #rwDlg, #dirPicker,
   #diffView, #imgView, #mcpJsonWin .mj-card {
     background: var(--menubg); border: 1px solid var(--line-2);
     border-radius: 12px; box-shadow: var(--shadow-2); }

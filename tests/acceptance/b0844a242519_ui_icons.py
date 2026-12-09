@@ -108,13 +108,19 @@ check("B1 every rail control is an SVG (9 session/view controls + the 3 menu row
       # left it for the topbar): 6 session controls + 3 tree controls + ⋯ + 3 menu
       # rows = 13, and every one of them is an SVG (the menu's rows used to carry a
       # colour emoji).
-      TOOLSBAR.count("<button") == 13 and TOOLSBAR.count("<svg") == 13)
+      # 2026-12-10 INTENT CHANGE (operator: it/en above the three dots as an icon):
+      # +1 globe icon button (SVG, rail anatomy) and +2 language menu rows. The rows
+      # are TEXT — the same pattern as the composer's delivery-mode rows (steer/queue
+      # carry no icon either, marked ✓ when chosen) — so buttons are 16, SVGs 14.
+      # Updated for this INTENDED change, not weakened: no emoji, no text glyph.
+      TOOLSBAR.count("<button") == 16 and TOOLSBAR.count("<svg") == 14)
 check("B2 no colour emoji and no box-drawing glyph left in the rail",
       not re.search("[📖🎯🧠🏷⊞⊟↻]", TOOLSBAR), "")
 check("B3 the painted diagonal bar is gone (the icon carries the meaning)",
       "#toolsBar button.slashed" not in ui and 'class="ghost slashed"' not in ui)
 check("B4 each rail control keeps its accessible name",
-      len(re.findall(r"<button[^>]*>", TOOLSBAR)) == 13
+      # 2026-12-10: 13 -> 16 with the globe button + its two it/en rows (same change).
+      len(re.findall(r"<button[^>]*>", TOOLSBAR)) == 16
       and all("aria-label=" in b and "title=" in b
               for b in re.findall(r"<button[^>]*>", TOOLSBAR)))
 

@@ -454,16 +454,62 @@ async function micToggle() {
 }
 $("micBtn").onclick = micToggle;
 
-/* 2026-12-09: the ONE voice-language control. It applies to BOTH paths the moment it
-   changes (the recognizer reads it on start, the uploads on send) and is remembered
-   per browser; a fresh browser starts on the browser locale (it/en). */
-const _langSel = $("sttLang");
-if (_langSel) {
-  try { _langSel.value = _sttLang(); } catch (e) {}
-  _langSel.onchange = () => {
-    try { localStorage.setItem("lr.sttLang", _langSel.value); } catch (e) {}
-    who("ai", "🎙 voice language: " + _langSel.value);
-  };
+/* 2026-12-10 (operator: the it/en control belongs in the sidebar, above the ⋯, as
+   an icon opening a lang menu): the composer select is GONE — the rail FOOT carries
+   a globe (#langBtn) with it/en in its popover (#langMenu). Same ONE control for
+   both paths, same `lr.sttLang` memory; only the surface moved. The button's name
+   always carries the current value, the menu marks it with a ✓. */
+function _langPaint() {
+  const cur = _sttLang();
+  const b = $("langBtn");
+  if (b) {
+    b.setAttribute("aria-label", "voice input language: " + cur + " — change");
+    b.title = "voice input language: " + cur + " — click to change";
+  }
+  const m = $("langMenu");
+  if (m) m.querySelectorAll("[data-lang]").forEach(o =>
+    o.setAttribute("aria-checked", o.dataset.lang === cur ? "true" : "false"));
+}
+function _langSet(v) {
+  if (v !== "it" && v !== "en") return;
+  try { localStorage.setItem("lr.sttLang", v); } catch (e) {}
+  _langPaint();
+  who("ai", "🎙 voice language: " + v);
+}
+function _langToggle(e) {
+  if (e) { try { e.stopPropagation(); } catch (_) {} }
+  const m = $("langMenu"), b = $("langBtn");
+  if (!m || !b) return;
+  const open = m.hidden;
+  try { $("moreMenu").hidden = true; $("moreBtn").setAttribute("aria-expanded", "false"); } catch (_) {}
+  m.hidden = !open;
+  b.setAttribute("aria-expanded", String(open));
+  if (open && !m._langBound) {
+    m._langBound = true;
+    m.querySelectorAll("[data-lang]").forEach(o => {
+      o.onclick = (ev) => {
+        if (ev) { try { ev.stopPropagation(); } catch (_) {} }
+        m.hidden = true; b.setAttribute("aria-expanded", "false");
+        _langSet(o.dataset.lang);
+      };
+    });
+  }
+}
+if ($("langBtn")) {
+  _langPaint();
+  $("langBtn").onclick = _langToggle;
+  document.addEventListener("click", (e) => {
+    const m = $("langMenu");
+    if (m && !m.hidden && !(e.target.closest && e.target.closest("#langMenu"))
+        && !(e.target.closest && e.target.closest("#langBtn"))) {
+      m.hidden = true; const b = $("langBtn"); if (b) b.setAttribute("aria-expanded", "false");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const m = $("langMenu");
+    if (m && !m.hidden) { m.hidden = true; const b = $("langBtn"); if (b) b.setAttribute("aria-expanded", "false"); }
+  });
 }
 
 /* 2026-12-05 (operator): speak the answer aloud, optionally. A toggle in the composer,

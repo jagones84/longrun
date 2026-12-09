@@ -52,7 +52,10 @@ function _loadSessionPanels(sid) {
 }
 function selectSession(s) {
   if (!s || !s.id) return;
-  _saveChatScrollState(sessionId, $("log").scrollTop);
+  // 2026-12-10: the palette can fire this from a sub-view where the chat column is
+  // not laid out — a missing #log used to throw on .scrollTop and abort the whole
+  // switch, which read as "click does nothing". Guard it; the switch must survive.
+  try { const _log = $("log"); if (_log) _saveChatScrollState(sessionId, _log.scrollTop); } catch (e) {}
   const _fromSid = sessionId;   // 2026-11-10: the unsent text moves with its session
   const _changedSession = sessionId !== s.id;
   setSessionId(s.id); localStorage.setItem("sf_session", sessionId);

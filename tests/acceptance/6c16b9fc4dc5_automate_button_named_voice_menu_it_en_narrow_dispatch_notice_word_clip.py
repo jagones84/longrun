@@ -9,6 +9,9 @@ WHY (operator 2026-12-10, four reports in one batch):
      recognizer cannot detect at all) — removed; it/en only, locale default.
   3. The lang menu was as wide as its longest option (`auto`); with it/en only
      plus a 50px cap it stays narrow in a scarce composer row.
+     2026-12-10 SUPERSEDED by the rail move (operator: it/en above the three
+     dots as an icon): the composer select is gone, so the width cap with it —
+     the checks below pin the rail popover instead.
   4. The TO BOSS dispatch digest ended mid-word ("raw ca"), reading as a different
      message than the delegated chat. Per-run lines are longest-prose digests by
      intent (JAG-303); the CUT is now at a word boundary with a … marker.
@@ -68,23 +71,32 @@ check("team editor edits name/symbol/color/description",
           'fld("name"', 'data-f="symbol"', 'data-f="color"',
           'data-f="description"')), "openTeamEdit fields")
 
-# 2+3. voice menu: it/en only, locale default, narrow.
-_m = re.search(r'<select id="sttLang".*?</select>', INDEX, re.S)
+# 2+3. voice menu: it/en only in the rail-foot popover, locale default, composer free.
+# 2026-12-10 INTENT CHANGE (operator: it/en belongs in the sidebar above the
+# three dots as an icon): the composer select is GONE; the rail FOOT carries a
+# globe (#langBtn) with it/en in its popover. Updated for the INTENDED move.
+_m = re.search(r'<div id="langMenu".*?</div>', INDEX, re.S)
 _stt = _m.group(0) if _m else ""
-check("voice menu has no auto option", "<option value=\"auto\"" not in _stt, _stt[:200])
+check("voice menu has no auto option", "auto" not in _stt, _stt[:200])
 check("voice menu offers it+en",
-      '<option value="it"' in _stt and '<option value="en"' in _stt)
+      'data-lang="it"' in _stt and 'data-lang="en"' in _stt)
+check("voice icon sits above the three dots in the rail foot",
+      'id="langBtn"' in INDEX
+      and INDEX.find('id="langBtn"') < INDEX.find('id="moreBtn"'))
+check("composer select is gone (row space freed)",
+      '<select id="sttLang"' not in INDEX)
 _fi = VOICE.find("function _sttLang()")
 _fn = VOICE[_fi:(_fi + 900)] if _fi >= 0 else ""
 check("voice default is the browser locale, never auto",
       'startsWith("it")' in _fn and '"auto"' not in _fn, _fn[:160])
 check("whisper header is always an explicit language",
       "function _sttLangHeader() { return _sttLang(); }" in VOICE)
-_m2 = re.search(r"#sttLang\.stt-lang\s*\{([^}]*)\}", APP_CSS)
+_m2 = re.search(r"#langMenu\s*\{([^}]*)\}", APP_CSS)
 _css = _m2.group(1) if _m2 else ""
-check("lang menu has no 52px floor", "min-width: 52px" not in _css, _css[:160])
-check("lang menu is capped narrow (<=56px)",
-      re.search(r"max-width\s*:\s*5\dpx", _css) is not None, _css[:160])
+check("lang popover opens left of its rail icon",
+      "right" in _css and "calc(100%" in _css, _css[:160])
+check("lang popover shares the menu card surface",
+      "langMenu" in APP_CSS and ".mi[aria-checked" in APP_CSS)
 
 # 4. dispatch notice: word-boundary clips with marker, selection intent kept.
 check("notice clips per-run bodies at a word boundary",

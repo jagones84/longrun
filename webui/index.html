@@ -499,15 +499,12 @@
           <button class="ghost model-btn" id="model-btn" title="choose the LLM for this chat"><span class="mname">model</span> <span class="mc">▾</span></button>
           <div id="modelMenu" hidden></div>
           </div>
-          <!-- 2026-12-09 (operator: "se parlo inglese usa l'inglese, se parlo italiano l'italiano"):
-               ONE language control for BOTH capture paths (2026-12-10: `auto`
-               REMOVED — it never worked: whisper guesses wrong on short clips
-               and the browser recognizer cannot detect at all). Values it/en
-               only, defaulting to the browser locale, remembered per browser. -->
-          <select id="sttLang" class="ghost stt-lang" title="voice input language" aria-label="voice input language">
-            <option value="it">it</option>
-            <option value="en">en</option>
-          </select>
+          <!-- 2026-12-10 (operator: "the it/en shall be put elsewhere, above the three
+               dots in the sidebar as an icon that opens the lang menu"): the
+               voice-language control LEFT the composer for the tool rail's FOOT —
+               the row's width belongs to the message box. It is a rail icon now
+               (globe, the rail's 17px stroke-1.8 anatomy); it/en lives in its
+               popover, opening left like the ⋯ menu below it. -->
           <button class="ghost" id="micBtn" title="voice input (Alt+X) — browser speech-to-text (Chrome/Edge; needs a microphone + permission); stops after 3s of silence" aria-label="voice input"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14.5a3.2 3.2 0 0 0 3.2-3.2V6.2a3.2 3.2 0 0 0-6.4 0v5.1A3.2 3.2 0 0 0 12 14.5Z"/><path d="M6.4 11.2a5.6 5.6 0 0 0 11.2 0"/><path d="M12 16.8V20"/></svg></button>
           <button class="ghost" id="speakBtn" type="button" title="speak every new reply aloud (uses a voice installed on the server; the chat works without one)" aria-label="speak replies aloud" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3l4 3.5V6L7 9.5H4Z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
           <button id="sendBtn" data-call="sendOrStop" title="send (Enter — Shift+Enter for a newline)" aria-label="send">↑</button>        </div>
@@ -604,6 +601,17 @@
          group, where the draft it rewrites lives. The settings gear left the foot for
          the topbar ("il gear di settings mettilo in ALTO nella GUI"). -->
     <div class="tb-foot">
+      <!-- 2026-12-10 (operator): the voice language sits ABOVE the ⋯ as its own
+           rail icon — a globe in the rail's anatomy — with it/en in its popover.
+           The foot keeps ONE column: icon, then the ⋯ group below it. -->
+      <div class="more-wrap">
+        <button class="ghost" id="langBtn" title="voice input language"
+                aria-haspopup="true" aria-expanded="false" aria-label="voice input language"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2"/><path d="M12 3.4c2.5 2.3 3.8 5.2 3.8 8.6s-1.3 6.3-3.8 8.6c-2.5-2.3-3.8-5.2-3.8-8.6s1.3-6.3 3.8-8.6Z"/></svg></button>
+        <div id="langMenu" class="card" hidden role="menu" aria-label="voice input language">
+          <button class="ghost mi" data-lang="it" role="menuitemradio" aria-checked="false" aria-label="italiano" title="italiano — voice input in Italian">it · italiano</button>
+          <button class="ghost mi" data-lang="en" role="menuitemradio" aria-checked="false" aria-label="english" title="english — voice input in English">en · english</button>
+        </div>
+      </div>
       <div class="more-wrap">
         <button class="ghost" id="moreBtn" title="more actions: compact · reset · new session"
                 aria-haspopup="true" aria-expanded="false" aria-label="more actions"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><circle cx="5.2" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.8" cy="12" r="1.6"/></svg></button>
