@@ -1956,7 +1956,7 @@ def delegation_section(sess):
         "- `job.dispatch {job}` — run in waves (real calls). `job.wake` releases YOUR blocked jobs.\n"
         "- `job.get` · `job.list` — read; `job.update` edits while idle; `job.comment` notes thread; `job.delete` removes (approval).\n"
         "- ORDER: `blocked_by` waits JOB on JOB; `deps` orders WORKERS inside one. Prefer ONE job with `blocked_by` over sequential dispatches.\n"
-        "- SCOPE: ONLY own subtree — %s. Outside = refused (126). Hand-off: another team's LEAD as `coordinator` with workers inside its subtree (you keep `assigned_by`); bare member refused.\n"
+        "- SCOPE: ONLY own subtree — %s. Outside = refused (126); a grant does not widen it. Hand-off: another team's LEAD as `coordinator` with workers inside its subtree (you keep `assigned_by`); bare member refused.\n"
         "- Verbs now: %s.\n"
         # 2026-12-01 (session 777378644e9c, "Studio Director"): a boss asked to reset
         # its team read `agents.json` with a shell script because NOTHING told it that
