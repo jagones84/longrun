@@ -27,6 +27,9 @@ class AgentsView {
     // f853eef9ef04: sort key AND direction come from the shared filter panel; the page keeps
     // only the value it applies (no second list of modes here).
     this.sort = "leader"; this.dir = "asc";
+    // projmenu-groupsort: the UPPER level has its own shared key (the group spec in
+    // filtersort.js), read the same way — the value only, the spec lives there.
+    this.gsort = "manual"; this.gdir = "asc";
     this.closed = new Set(); this._groupIds = [];
     // ec021d5524a9: row order shares the Sessions sidebar store (GET/PATCH
     // /api/sidebar/order, kind "session") through the shared DragSort engine
@@ -45,8 +48,18 @@ class AgentsView {
     this._seen = new Set(); this.focusSid = null;
     // f853eef9ef04: set by OrbitApp — a row drop switches the shared sort to "manual".
     this.onManualOrder = null;
+    // projmenu-groupsort: set by OrbitApp — a header drop switches the shared group sort.
+    this.onManualGroupOrder = null;
     // JAG-2.9: set by OrbitApp — mirrors a row selection into the org chart node.
     this.onHighlight = null; }
+  /* projmenu-groupsort: the metric object the shared group comparator reads —
+     same shape the rail builds for its team/project headers, no second spec. */
+  _gmetric(g){
+    let recent = 0, count = 0;
+    (g.ms || []).forEach(a => { count++;
+      const u = Number(a.updated) || 0; if (u > recent) recent = u; });
+    return {name: g.name || g.id, recent, count};
+  }
   teamById(id){ return (this.teams || []).find(t => t.id === id); }
   render(tree, models, running, teams, roster, pool){
     if (tree) this.agents = tree.agents || [];
@@ -83,9 +96,18 @@ class AgentsView {
     // f3f81935554b: the groups THEMSELVES follow the shared team order (same store
     // the Sessions sidebar team labels write) — "__none__" and stray buckets
     // are not teams, so they keep their relative place after ranked teams.
+    // projmenu-groupsort: the upper level sorts through the SHARED group comparator
+    // (FilterSort.groupCmp) — team name / latest member update / member rows — the
+    // same spec the Sessions rail reads for its team AND project headers. Manual
+    // keeps the stored drag order (today's behaviour); any other key reorders the
+    // headers while the drag still wins the moment the operator grabs one.
     if (window.DragSort) {
-      const ordered = DragSort.orderByIds(groups, this._order.teams || [],
-        g => g.id, null, null);
+      const _gm = (this.gsort || "manual") === "manual";
+      const _gc = window.FilterSort ? FilterSort.groupCmp(this.gsort || "manual", this.gdir || "asc") : null;
+      const ordered = DragSort.orderByIds(groups, _gm ? (this._order.teams || []) : [],
+        g => g.id,
+        (_gm || !_gc) ? null : ((a, b) => _gc(this._gmetric(a), this._gmetric(b))),
+        null);
       groups.length = 0;
       ordered.forEach(g => groups.push(g));
     }
@@ -703,7 +725,9 @@ class AgentsView {
           const teamsOnly = (arr) => (arr || []).filter(id => !!this.teamById(id));
           const base = teamsOnly(this._teamBase);
           const next = DragSort.moveItem(base, cid, targetId, after);
-          if (next.some((x, i) => x !== base[i])) this._persistTeamOrder(next);
+          // projmenu-groupsort: a header drop IS an upper-level order choice — the
+          // shared group sort switches to manual first, like a row drop does for rows.
+          if (next.some((x, i) => x !== base[i])) { if (this.onManualGroupOrder) this.onManualGroupOrder(); this._persistTeamOrder(next); }
         }
       });
     });

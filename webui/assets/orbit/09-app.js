@@ -93,8 +93,12 @@ class OrbitApp {
     // The panel owns the state; the board only reads it back, so no second truth.
     this.fs = window.FilterSort ? FilterSort.mount({
       key: "agents", button: $("agFilterBtn"), host: document.body, panelId: "fsPanelAgents",
+      // projmenu-groupsort: the group-sort button opens the SAME panel — the shared
+      // groups row inside it orders the team headers here exactly like in the rail.
+      button2: $("agGroupBtn"),
       ids: { team: "teamSel", sort: "agSort", dir: "agDir",
-             hideEmpty: "agHideEmpty", running: "agRunning" },
+             hideEmpty: "agHideEmpty", running: "agRunning",
+             gsort: "agGsort", gsdir: "agGsdir" },
       defaults: { sort: "leader", dir: "asc" },
       // A guest frame must not rewrite the Control tab's persisted filter.
       noPersist: !!this.embedPanel,
@@ -103,12 +107,14 @@ class OrbitApp {
         const teamChanged = this.team !== st.team;
         this.team = st.team;
         this.agents.sort = st.sort; this.agents.dir = st.dir;
+        this.agents.gsort = st.gsort; this.agents.gdir = st.gdir;
         if (teamChanged) { this.tac.data = null; this.tac.focus = null; }
         this.refresh();
       }
     }) : null;
     if (this.fs) {
       this.agents.sort = this.fs.get().sort; this.agents.dir = this.fs.get().dir;
+      this.agents.gsort = this.fs.get().gsort; this.agents.gdir = this.fs.get().gdir;
       // The window is opened FOR one session: show it even when the deck's saved
       // filter would hide it. In-memory only — Control's stored filter is untouched.
       if (this.embedPanel) {
@@ -121,6 +127,12 @@ class OrbitApp {
       this.agents.onManualOrder = () => {
         if (this.fs.get().sort !== "manual") this.fs.setSilent({ sort: "manual" });
         this.agents.sort = "manual";
+      };
+      // projmenu-groupsort: a header drop does the same on the UPPER level — the
+      // shared group sort switches to manual, never a second rule.
+      this.agents.onManualGroupOrder = () => {
+        if (this.fs.get().gsort !== "manual") this.fs.setSilent({ gsort: "manual" });
+        this.agents.gsort = "manual";
       };
     }
     $("jobCreate").onclick = () => this.createJob();

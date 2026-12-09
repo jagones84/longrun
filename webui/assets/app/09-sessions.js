@@ -8,7 +8,7 @@ import { _draftSwap, _forgetChatScrollState, _pruneChatScrollState, _pruneDraftS
 import { _resetChatTree, _syncAttachmentBusyUI, flushQueue, renderQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { api, loadSlashCatalog } from './08-slash-send.js';
-import { loadHistory, openRewindDlg } from './10-session-actions.js';
+import { loadHistory, newSession, newSessionIn, openRewindDlg } from './10-session-actions.js';
 import { ctxNa, loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
 import { _docBarForget, _goalVerdictOpen, _showAgentInOrganigram, curRunId, graph, loadDocBar, loadGoal, loadPlan, setCurRunId, setGraph, _setGoalVerdictOpen} from './13-plan-goal.js';
@@ -270,6 +270,9 @@ function _bindSidebarDrag(label, kind, id, group, container) {
         const next = DragSort.moveItem(_projOrderBase, cid, targetId, after);
         if (next.some((x, i) => x !== _projOrderBase[i])) {
           if (_sessFs && _sessFs.get().sort !== "manual") _sessFs.setSilent({ sort: "manual" });
+          // projmenu-groupsort: a dragged PROJECT header is an upper-level order
+          // choice — the shared group sort switches to manual with it.
+          if (_sessFs && _sessFs.get().gsort !== "manual") _sessFs.setSilent({ gsort: "manual" });
           _projOrderSave(next);
           _announceSidebarOrder("Project order saved in this browser.");
           loadSessions();
@@ -333,6 +336,9 @@ function _bindSidebarDrag(label, kind, id, group, container) {
         // "manual (drag order)" first, or the active sort would re-place the row on
         // the next render and the drag would look ignored.
         if (_sessFs && _sessFs.get().sort !== "manual") _sessFs.setSilent({ sort: "manual" });
+        // projmenu-groupsort: a dragged TEAM header is an upper-level order choice —
+        // the shared group sort switches to manual with it.
+        if (kind === "team" && _sessFs && _sessFs.get().gsort !== "manual") _sessFs.setSilent({ gsort: "manual" });
         _persistSidebarOrder(kind, group, next);
       }
     }
@@ -586,6 +592,33 @@ function openTeamMenu(head, g, ev) {
           + " and their agents?\n\nThe REAL delete: every chat, task list and agent record in scope goes. Jobs and routines that name them are scrubbed; an agent with reports re-points them to nobody. This cannot be undone."))) return;
       await (none ? _noTeamBulk("delete-sessions") : _teamBulk(tid, "delete-sessions"));
     }
+  };
+}
+/* The project rail menu: the SAME body-level popover shape as the team ⋮, with
+   project actions only. "New session agent" opens the ONE new-session dialog —
+   no second dialog — with the folder preset AND locked to this project's
+   workspace (newSessionIn); the No-project bucket opens it unlocked. */
+function openProjMenu(head, g, ev) {
+  // Same toggle gesture as the team kebab and the session ⋮.
+  if (_sessMenuFor === head && document.querySelector(".sess-menu")) { closeSessMenu(); return; }
+  closeSessMenu();
+  _sessMenuFor = head;
+  const ws = (g.proj && g.proj.startsWith("p:")) ? g.proj.slice(2) : "";
+  const m = document.createElement("div");
+  m.className = "sess-menu";
+  m.innerHTML = '<button data-a="newsess">＋ New session agent…</button>'
+    + (ws ? '<button data-a="copy">⧉ Copy workspace path</button>' : "");
+  document.body.appendChild(m);
+  const _kb = head.querySelector(".gkebab") || head;
+  const _kr = _kb.getBoundingClientRect();
+  if (ev && typeof ev.clientX === "number") _placeMenu(m, ev.clientX, ev.clientY, false);
+  else _placeMenu(m, _kr.right, _kr.bottom + 4, true);
+  m.onclick = async (e) => {
+    const a = e.target.dataset && e.target.dataset.a;
+    if (!a) return;
+    closeSessMenu();
+    if (a === "newsess") { if (ws) newSessionIn(ws); else newSession(); return; }
+    if (a === "copy" && ws) { _pvCopy(ws); return; }
   };
 }
 async function _teamBulk(tid, action) {
@@ -1128,9 +1161,22 @@ async function _loadSessionsOnce() {
   // was a group dragged once kept that old order and looked untouched by the sort.
   const _manual = fs.sort === "manual";
   const _stored = (g) => (_manual ? (_sidebarOrder.sessions[g] || []) : []);
+  // projmenu-groupsort: the upper level sorts through the SHARED group comparator
+  // (FilterSort.groupCmp) — metrics over each header's sessions. Manual keeps the
+  // stored drag order (today's behaviour); any other key reorders the headers while
+  // the drag still wins the moment the operator grabs one.
+  const _manualG = !window.FilterSort || (fs.gsort || "manual") === "manual";
+  const _gcmp = window.FilterSort ? FilterSort.groupCmp(fs.gsort || "manual", fs.gdir || "asc") : null;
+  const _teamMetric = {};
+  Object.values(_teamsById).forEach(t => { _teamMetric[t.id] = { name: t.name || t.id, recent: 0, count: 0 }; });
+  _all.forEach(s => { teamsOf(s).forEach(tid => { const m = _teamMetric[tid]; if (!m) return;
+    m.count++; if ((s.updated || 0) > m.recent) m.recent = s.updated || 0; }); });
   const teams = _sidebarOrdered(
     Object.values(_teamsById).sort((a, b) => (a.n || 0) - (b.n || 0)),
-    _sidebarOrder.teams, t => t.id);
+    _manualG ? _sidebarOrder.teams : [],
+    t => t.id,
+    (_manualG || !_gcmp) ? undefined
+      : ((a, b) => _gcmp(_teamMetric[a.id] || {}, _teamMetric[b.id] || {})));
   _teamOrderBase = teams.map(t => t.id);
   _sessionOrderBase = {};
 
@@ -1182,10 +1228,18 @@ async function _loadSessionsOnce() {
     const _pkeys = [..._seenProj.keys()];
     const _pname = k => _projDisplay(k, _pkeys);
     _seenProj.forEach(p => { p.name = _pname(p.key); });
+    // projmenu-groupsort: project headers take the same shared ordering — stored
+    // drag order under manual, the group's metrics (folder title / latest member
+    // update / member rows) under any other key.
+    const _pmetric = {};
+    _seenProj.forEach((p, k) => { let r = 0;
+      (p.all || []).forEach(s => { if ((s.updated || 0) > r) r = s.updated || 0; });
+      _pmetric[k] = { name: p.name, recent: r, count: (p.all || []).length }; });
     const _projKeys = _sidebarOrdered(
       _pkeys.map(k => ({ id: k, name: _pname(k) })),
-      _manual ? _projOrderLoad() : [], t => t.id,
-      (a, b) => String(a.name || "").localeCompare(String(b.name || ""))).map(t => t.id);
+      _manualG ? _projOrderLoad() : [], t => t.id,
+      (_manualG || !_gcmp) ? ((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+        : ((a, b) => _gcmp(_pmetric[a.id] || {}, _pmetric[b.id] || {}))).map(t => t.id);
     _projOrderBase = _projKeys.slice();
     _seenProj.forEach((p, k) => { p.all.sort(_sessSort);
       _projSessionOrderBase[k] = _sidebarOrdered(p.all, _pstoredFor(k),
@@ -1220,14 +1274,27 @@ async function _loadSessionsOnce() {
       head.title = (isCol ? "Expand " : "Collapse ") + g.name
         + (g.proj && g.proj.startsWith("p:") ? " — " + g.proj.slice(2) : "");
       // The header markup is the team header's — chev, symbol, name, count — so a
-      // project reads as a team does. No ⋮: team bulk actions belong to teams.
+      // project reads as a team does. The ⋮ is the project's own menu (new session
+      // agent locked to this workspace, copy path) — team bulk actions live on teams.
       head.innerHTML = `<span class="chev">${isCol ? "▸" : "▾"}</span>`
         + `<span class="gsym">${esc(g.symbol)}</span>`
         + `<span class="gname">${esc(g.name)}</span>`
-        + `<span class="gcount">${g.sessions.length}</span>`;
+        + `<span class="gcount">${g.sessions.length}</span>`
+        + (g.key === "__noproj__"
+          ? '<button class="gkebab" aria-label="no-project actions" aria-haspopup="menu" title="no-project actions — new session">⋮</button>'
+          : (g.proj ? '<button class="gkebab" aria-label="project actions" aria-haspopup="menu" title="project actions — new session agent, copy path">⋮</button>' : ""));
       head.onclick = e => {
         if (DragSort.consumeClick(e)) return;
+        // The header kebab owns its click — it must not toggle the group.
+        if (e.target.closest && e.target.closest(".gkebab")) { openProjMenu(head, g); return; }
         _toggleGroup(g.key);
+      };
+      // Right-click on the project header opens the SAME ⋮ menu.
+      head.oncontextmenu = e => {
+        if (e.target.closest && e.target.closest("input, textarea, [contenteditable], a")) return;
+        e.preventDefault();
+        openProjMenu(head, g, e);
+        return false;
       };
       sec.appendChild(head);
       // Bind AFTER the header is attached (same rule as teams).
@@ -1390,7 +1457,7 @@ async function _loadSessionsOnce() {
 }
 
 // M3: module exports
-export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
+export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, openProjMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
 
 // M3: registry for 01-core (leaf module) — getter keeps the binding live.
 Object.defineProperty(R, "_agents", { get: () => _agents });

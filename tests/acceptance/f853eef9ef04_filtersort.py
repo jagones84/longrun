@@ -112,6 +112,9 @@ check("A1 both pages load the one module and its one stylesheet",
 check("A2 the panel markup exists only in the module",
       'data-fs="team"' in JS and 'data-fs="sort"' in JS and 'data-fs="dir"' in JS
       and 'data-fs="hideEmpty"' in JS and 'data-fs="running"' in JS
+      # INTENT CHANGE 2026-12-10 (projmenu-groupsort): the upper level gets its own
+      # row in the SAME panel — groups key + direction, still module-owned.
+      and 'data-fs="gsort"' in JS and 'data-fs="gsdir"' in JS
       and "data-fs=" not in UI and "data-fs=" not in ORBIT)
 check("A3 the sort-mode labels exist only in the module",
       "latest update" in JS
@@ -155,13 +158,18 @@ check("B5 the stored drag order is a SORT MODE, not a silent override",
       and "s => s.id, _sessSort, true)" in UI)
 
 # ---- C. Control AGENTS table ---------------------------------------------------
-check("C1 the Control toolbar carries ONE icon, not two labelled selects",
-      'id="agFilterBtn"' in ORBIT
+# INTENT CHANGE 2026-12-10 (projmenu-groupsort): the Control toolbar carries TWO
+# icons — the row filter and the upper-level group sort — opening the SAME panel.
+# One panel, one state family, two doors; the labelled selects stay gone.
+check("C1 the Control toolbar carries TWO icons for ONE panel, not labelled selects",
+      'id="agFilterBtn"' in ORBIT and 'id="agGroupBtn"' in ORBIT
+      and 'button2: $("agGroupBtn")' in ORBIT
       and 'id="teamSel"' not in ORBIT and 'id="agSort"' not in ORBIT
       and '<span class="lbl">scope</span>' not in ORBIT
       and '<span class="lbl">sort</span>' not in ORBIT)
 check("C2 the panel still generates #teamSel / #agSort (existing readers intact)",
       'team: "teamSel", sort: "agSort", dir: "agDir"' in ORBIT
+      and 'gsort: "agGsort", gsdir: "agGsdir"' in ORBIT
       and '$("teamSel")' not in ORBIT and '$("agSort")' not in ORBIT)
 check("C3 the board reads the panel state (no local mode list, no local defaults)",
       'key: "agents", button: $("agFilterBtn")' in ORBIT
@@ -201,6 +209,31 @@ check("E4 dropping a row switches BOTH pages to the manual mode",
       '_sessFs.setSilent({ sort: "manual" })' in UI
       and 'this.fs.setSilent({ sort: "manual" })' in ORBIT
       and "if (this.onManualOrder) this.onManualOrder();" in ORBIT)
+
+# ---- F. the upper level sorts through the shared group comparator ------------
+# Operator 2026-12-10: the row filter never reordered the team/project headers.
+# The module owns GROUP_SORTS + groupCmp; both pages map their headers to
+# {name, recent, count} metrics and sort with it. A header drop switches the
+# group key to manual, exactly like a row drop does for rows.
+check("F1 the module owns the header spec and the ONE header comparator",
+      "GROUP_SORTS" in JS and "groupCmp: groupCmp" in JS
+      and "manual (drag order)" in JS
+      and "function groupCmp(key, dir)" in JS
+      and "GROUP_SORTS" not in UI and "GROUP_SORTS" not in ORBIT
+      and "function groupCmp" not in UI and "function groupCmp" not in ORBIT)
+check("F2 the rail orders team AND project headers through it",
+      "FilterSort.groupCmp(" in UI
+      and "_manualG" in UI and "_teamMetric" in UI and "_pmetric" in UI)
+check("F3 the deck orders its team headers through it",
+      "FilterSort.groupCmp(" in ORBIT
+      and "_gmetric" in ORBIT and "this.gsort" in ORBIT)
+check("F4 a header drop switches BOTH pages to the manual group mode",
+      '_sessFs.setSilent({ gsort: "manual" })' in UI
+      and 'this.fs.setSilent({ gsort: "manual" })' in ORBIT
+      and "if (this.onManualGroupOrder) this.onManualGroupOrder();" in ORBIT)
+check("F5 the second button opens the same panel on both pages",
+      'id="railGroupBtn"' in UI and 'button2: $("railGroupBtn")' in UI
+      and 'id="agGroupBtn"' in ORBIT and 'button2: $("agGroupBtn")' in ORBIT)
 
 print("\nv752: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
