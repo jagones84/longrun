@@ -923,8 +923,18 @@ function dragify(handle, box, key, opts) {
     try { handle.setPointerCapture(e.pointerId); } catch (_) {}
     const move = ev => {
       const vw = window.innerWidth / z, vh = window.innerHeight / z;
-      const left = Math.max(0, Math.min(l0 + (ev.clientX - x0) / z, Math.max(0, vw - w)));
-      const top = Math.max(0, Math.min(t0 + (ev.clientY - y0) / z, Math.max(0, vh - h)));
+      // 2026-12-10 (operator: the floating Jobs window shall be FULLY free):
+      // `free:true` keeps only a grab strip in view instead of the whole box,
+      // so the window can be pushed anywhere — top edge, corners, mostly off
+      // screen — and still always be grabbed back. Default windows keep the
+      // old full-containment clamp.
+      const GRAB = 48;
+      const left = opts.free
+        ? Math.max(GRAB - w, Math.min(l0 + (ev.clientX - x0) / z, vw - GRAB))
+        : Math.max(0, Math.min(l0 + (ev.clientX - x0) / z, Math.max(0, vw - w)));
+      const top = opts.free
+        ? Math.max(GRAB - h, Math.min(t0 + (ev.clientY - y0) / z, vh - GRAB))
+        : Math.max(0, Math.min(t0 + (ev.clientY - y0) / z, Math.max(0, vh - h)));
       box.style.left = left + "px";
       box.style.top = top + "px";
     };
