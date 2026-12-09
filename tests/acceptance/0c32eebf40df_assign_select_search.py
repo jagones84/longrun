@@ -111,8 +111,11 @@ check("F2 the field wears the page tokens, never a hard-coded white",
 check("F3 the hidden rows really are gone (the `vis` truth is painted too)",
       ".ts-opt[hidden] { display: none; }" in CSS)
 _SHEET = between(CSS, "@media (max-width: 640px) {", "}\n\n/* A phone gets")
-check("G1 a phone gets a 40px filter field",
-      ".ts-pop.sheet .ts-search { height: 40px;" in CSS)
+# 2026-12-10 (healed stale pin — was red on base since dc98f86b): that commit
+# deliberately set the sheet field to 36px to match the FilterSort phone row
+# (see the css comment); 40px is the old truth. A finger target stays (>=36px).
+check("G1 a phone gets a 36px filter field (matches the phone row)",
+      ".ts-pop.sheet .ts-search { height: 36px;" in CSS)
 
 print("---\nv1268: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 raise SystemExit(0 if all(RESULTS) else 1)

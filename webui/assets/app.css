@@ -1837,7 +1837,7 @@
   #panelView[hidden] { display: none; }
   #panelView .pv-head { display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
     padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--panel2, var(--panel));
-    cursor: grab; }
+    cursor: grab; touch-action: none; }
   /* 2026-11-16 (operator): the window is moved by hand from its head, not only
      resized; a drag on a button/tab still clicks that control. */
   #panelView .pv-head.dragging { cursor: grabbing; user-select: none; }
@@ -1863,10 +1863,10 @@
   #panelView .pv-head > button:hover { color: var(--txt); border-color: var(--line-2); }
   #panelView #panelFrame { flex: 1 1 auto; width: 100%; border: 0; display: block; background: var(--bg); }
   #panelView .pv-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 8px;
-    cursor: col-resize; z-index: 2; }
+    cursor: col-resize; z-index: 2; touch-action: none; }
   #panelView .pv-resize:hover { background: linear-gradient(90deg, transparent, var(--acc)); opacity: .35; }
   #panelView .pv-grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px;
-    cursor: nwse-resize; z-index: 3;
+    cursor: nwse-resize; z-index: 3; touch-action: none;
     background: linear-gradient(135deg, transparent 50%, var(--line-2) 50%);
     border-bottom-right-radius: var(--r, 12px); }
   #panelView .pv-grip:hover { background: linear-gradient(135deg, transparent 50%, var(--acc) 50%); }
@@ -1880,8 +1880,10 @@
       left: 8px; right: 8px; top: 60px;
       width: auto; max-width: none;
       height: calc(100dvh / var(--zoom, 1) - 76px); max-height: none; }
-    #panelView .pv-resize { display: none; }
-    #panelView .pv-grip { display: none; }
+    /* evo/panel-drag: the resize handles stay live at every width — hiding them
+       on a narrow screen left the window neither movable-by-grip nor resizable,
+       and the head is the only move target there. The scope label stays hidden
+       to save room; the drag still starts from the head's free strip. */
     #panelView .pv-scope { display: none; }
   }
   @media (prefers-reduced-motion: reduce) { #panelView, #panelView * { transition: none !important; } }

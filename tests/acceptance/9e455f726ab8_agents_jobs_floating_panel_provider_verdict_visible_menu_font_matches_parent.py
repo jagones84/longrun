@@ -84,6 +84,18 @@ check("default spawn still anchors via _dpAnchor",
       "_dpAnchor()" in BOOT and "defLeft" in BOOT)
 check("panel has close button + Esc",
       'id="pvClose"' in HTML and "_closeDeckPanel" in BOOT)
+# evo/panel-drag: resizable at every width, draggable by touch.
+m_pvhead = re.search(r"#panelView\s+\.pv-head\s*\{(.*?)\}", APP_CSS, re.S)
+check("panel head drag works by touch (touch-action none)",
+      bool(m_pvhead) and "touch-action: none" in m_pvhead.group(1),
+      m_pvhead.group(1)[:200] if m_pvhead else "no #panelView .pv-head rule")
+check("resize edge stays live on narrow screens",
+      "#panelView .pv-resize { display: none" not in APP_CSS)
+check("resize grip stays live on narrow screens",
+      "#panelView .pv-grip { display: none" not in APP_CSS)
+m_handles = re.search(r"#panelView\s+\.pv-resize\s*\{(.*?)\}", APP_CSS, re.S)
+check("resize edge drag works by touch (touch-action none)",
+      bool(m_handles) and "touch-action: none" in m_handles.group(1))
 
 # 3. Provider verdict is always visible and never sticks on testing…
 m_details = re.search(r'<details id="provCard">(.*?)</details>', HTML, re.S)
