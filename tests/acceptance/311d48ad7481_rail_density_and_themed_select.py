@@ -111,8 +111,8 @@ def rule(selector, text):
 # exactly what made the hovered row grow and reflow under the cursor, so the
 # chip now reserves its slot with visibility (no width change on hover).
 SESS = rule(".sess", UI)
-check("A1 the row breathes slightly: 1px vertical padding, 18px floor, 1px gap, cluster glued to the edge (INTENT CHANGE 2026-12-10: operator asked for air, was padding:0/16px/0; then for zero air on the right, was pad-right 8px / gap 7px)",
-      "padding: 1px 2px 1px 8px;" in SESS and "gap: 0 2px;" in SESS
+check("A1 the row breathes slightly: 1px vertical padding, 18px floor, 1px gap, cluster compact but off the edge (INTENT CHANGE 2026-12-10: operator asked for air, was padding:0/16px/0; then for zero air on the right, was pad-right 8px / gap 7px; then the age-over-dots defect forced the kebab back in-flow, was pad-right 2px with floating kebab)",
+      "padding: 1px 4px 1px 8px;" in SESS and "gap: 0 2px;" in SESS
       and "min-height: 18px;" in SESS
       and "margin-bottom: 1px;" in SESS, SESS[:200])
 check("A2 the agent id reserves its slot instead of display:none (INTENT CHANGE 2026-12-09: display flip vibrated the row, visibility holds the width)",
