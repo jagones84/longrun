@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""4130e8e93e71 — the composer empties when the QUEUED message is really sent.
+"""4130e8e93e71 — the composer empties when the message is handed off.
 
 Operator, verbatim: *"if i send the queued message it doesn't disappear from the
 msg box!!!! error very severe fix it!"*
 
 The rule has three halves and this pin asserts all three, as text on the shipped JS:
 
-  A. WHILE QUEUED, THE TEXT STAYS VISIBLE. `send()`'s busy branch enqueues and
-     returns WITHOUT wiping the box (2555bbad). It must not come back.
+  A. ON HANDOFF, THE BOX IS RELEASED. `send()`'s busy branch enqueues (or steers)
+     and then clears the box AND its draft. 2026-12-09 INTENT CHANGE (operator:
+     "sending message to the chat doesnt make it disappear in the msg box!
+     steer and queue. fix"): the old A ("while queued the text stays visible",
+     2555bbad) is SUPERSEDED — the queue strip's chip + count badge (and the
+     steer bubble) are the visible reminders, so the box no longer duplicates
+     them. Updated for this INTENDED change, not weakened to land a branch.
   B. ON A SUCCESSFUL FLUSH, THE COMPOSER IS RELEASED. `flushQueue` sends the item
      with `send(it.raw, it.text, it.atts)`; `send()` clears the box's VALUE but its
      DRAFT only when `text === undefined` (08-slash-send.js:452) — a flushed item
@@ -61,17 +66,33 @@ TR_JS = read("05-transcript.js")
 SEND = fn_body(SEND_JS, "async function send(text, display, atts)")
 FLUSH = fn_body(TR_JS, "function flushQueue(sid)")
 
-# ---- A: a QUEUED message stays visible in the box ----------------------------
+# ---- A: the box is released ON HANDOFF (enqueue or steer) ----------------
+# 2026-12-09 INTENT CHANGE supersedes 2555bbad keep-visible: the queue strip's
+# chip + count (and the steer bubble) are the reminders; the box is freed for
+# the next message the moment the current one is handed off. The durable queue
+# (localStorage) and the steer POST are the surviving copies; the draft is
+# dropped so it can never put the text back (the 2026-12-08 severe bug).
 # The SAME guard opens the `/plan` branch earlier in send(); the queue/steer
-# decision is the LAST one, and its slice ends at the line the branch falls through to.
+# decision is the LAST one.
 _B = SEND.rfind("if (turnSSE[sessionId] || compactionActive(sessionId)")
 _E = SEND.find("let msg = raw;", _B) if _B >= 0 else -1
 BUSY = SEND[_B:_E] if (_B >= 0 and _E > _B) else ""
 check("A1 the busy branch is still there (queue/steer decision)", bool(BUSY))
 check("A2 the busy branch enqueues the message", "enqueueMsg(" in BUSY)
-check("A3 the busy branch never wipes the box (2555bbad kept)",
-      'inp.value = ""' not in BUSY and "_draftClear(" not in BUSY,
-      "a clear came back into the queued branch")
+check("A3 the queue branch clears the box right after enqueue",
+      BUSY.find('inp.value = ""', BUSY.find("enqueueMsg(")) > BUSY.find("enqueueMsg(") > -1,
+      "the box must be released once the queue owns the message")
+check("A4 the queue branch drops the draft too (else it restores the text)",
+      BUSY.count("_draftClear(") >= 1, BUSY.count("_draftClear("))
+check("A5 the steer branch clears the box as well (fire-and-forget steer)",
+      '/api/chat/steer' in BUSY
+      and BUSY.find('/api/chat/steer') < BUSY.find('inp.value = ""'),
+      "a steered message must leave the box like a queued one")
+_SQ = TR_JS.find("function steerQueued")
+_FQ = TR_JS.find("function flushQueue(sid)", _SQ if _SQ >= 0 else 0)
+_SQB = TR_JS[_SQ:_FQ] if (_SQ >= 0 and _FQ > _SQ) else ""
+check("A6 steerQueued (chip ⇢) leaves the box alone — the box may hold new text",
+      bool(_SQB) and "inp.value" not in _SQB and "api(" in _SQB)
 
 # ---- B: a successful flush RELEASES the composer ----------------------------
 check("B1 flushQueue still sends the item",

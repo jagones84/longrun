@@ -386,6 +386,13 @@ async function send(text, display, atts) {
       _pendingUserAdd(sessionId, (_splitAttBlock(_rawMsg).rest || "").trim());
       who("user", "🎯 steer: " + raw + _attNote);
       api("POST", "/api/chat/steer", { session: sessionId, message: _rawMsg }).catch(() => {});
+      // 2026-12-09 (operator: a sent steer/queued message must leave the box —
+      // the bubble + the queue strip already show it): release the composer the
+      // moment the message is handed off. The durable queue (enqueueMsg) and the
+      // steer POST are the copies that survive; the draft is dropped so it can
+      // never put the text back (the 2026-12-08 severe flush bug).
+      inp.value = ""; if (inp.style) inp.style.height = ""; _renderCmdChips();
+      _draftClear(sessionId);
     } else {
       // JAG-364: keep the user text + the attachment snapshot so the queue chip
       // can show WHAT is attached (raw is what the model will receive).
@@ -396,16 +403,18 @@ async function send(text, display, atts) {
       // AND the operator can see that it does (the strip's count badge is the other half).
       if (compactionActive(sessionId) && !turnSSE[sessionId])
         toast("queued — sent when the compaction finishes", "ok");
+      // 2026-12-09: same release as the steer branch — the chip + count badge say
+      // it is queued, so the box must be free for the next message.
+      inp.value = ""; if (inp.style) inp.style.height = ""; _renderCmdChips();
+      _draftClear(sessionId);
     }
-    // 2026-12-08 (operator: *"if i put a message in queue and an agent steer to you back
-    // my message gets lost temporally from the bar above msg box … or is it sent but
-    // queued? (but if queued still shall remain in msg box?)"*): the text was NEVER
-    // lost — `enqueueMsg` above already pushed it into the durable queue and rendered
-    // its chip — but this line wiped the composer and its draft, so the bar went empty
-    // and looked like the message had vanished. A queued message stays VISIBLE in the
-    // box (and in the queue strip's chip + count) until the operator clears it, and the
-    // steer branch above never writes the input at all. A send that FAILED is a
-    // different path (`send()` keeps the draft, which is the only copy left).
+    // 2026-12-08 (operator: queued text must not be lost): the text was NEVER
+    // lost — `enqueueMsg` above pushed it into the durable queue and rendered
+    // its chip. 2026-12-09 (operator: a sent message must leave the box): the
+    // composer is released right above, on BOTH branches — the queue strip's
+    // chip + count (and the steer bubble) are the visible reminders, so the box
+    // no longer duplicates them. A send that FAILED is a different path
+    // (`send()` keeps the draft, which is the only copy left).
     return;
   }
   let msg = raw;
