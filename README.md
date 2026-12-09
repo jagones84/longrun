@@ -594,7 +594,11 @@ matching job's final reply or failure.
 The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
+<<<<<<< HEAD
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1408/1408 tests
+=======
 scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1409/1409 tests
+>>>>>>> Experimental-Refactor
 — every acceptance file under `tests/acceptance/` that the battery actually runs is
 counted (the shared fixture, the conftest, `_prompt_source` and the six heavy
 indexing/document-ingestion tests are excluded by name in `tests/battery.sh`, the ONE
