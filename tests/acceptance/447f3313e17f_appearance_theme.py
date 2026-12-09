@@ -88,24 +88,32 @@ def check(name, ok, detail=""):
 
 
 # --- A: themes ---------------------------------------------------------------
-check("A1 nine themes defined (English names)",
+# 2026-12-10 INTENT CHANGE (operator: darker sand/celestial/sakura + 3 new
+# impeccable-inspired themes): 9 -> 12 themes; sand/celestial/sakura grounds
+# deepened; kinpaku/instrument/verdigris added.
+check("A1 twelve themes defined (English names)",
       all(s in HTML for s in ('id: "indigo"', 'id: "dark"', 'id: "midnight"',
                               'id: "forest"', 'id: "sand"', 'id: "sepia"',
-                              'id: "celestial"', 'id: "sakura"', 'id: "haze"')), "")
+                              'id: "celestial"', 'id: "sakura"', 'id: "haze"',
+                              'id: "kinpaku"', 'id: "instrument"',
+                              'id: "verdigris"')), "")
 check("A2 no Italian theme name remains",
       "Sabbia" not in HTML and "sabbia" not in HTML, "")
 check("A3 a real token block per theme",
       all(s in HTML for s in ('html[data-theme="dark"]', 'html[data-theme="midnight"]',
                               'html[data-theme="forest"]', 'html[data-theme="sand"]',
                               'html[data-theme="sepia"]', 'html[data-theme="celestial"]',
-                              'html[data-theme="sakura"]', 'html[data-theme="haze"]')), "")
-check("A4 Sand is creamier (lower luminance than the old near-white)",
-      # 2026-10-31: the paper palette was rebuilt; sand stays a cream paper.
-      "--bg: #d9d1c0" in HTML and "#e7d9bd" not in HTML, "")
+                              'html[data-theme="sakura"]', 'html[data-theme="haze"]',
+                              'html[data-theme="kinpaku"]',
+                              'html[data-theme="instrument"]',
+                              'html[data-theme="verdigris"]')), "")
+check("A4 Sand is a deeper dune pastel (no longer the old grey-beige)",
+      # 2026-12-10 INTENT CHANGE: --bg #d9d1c0 -> #c9b68f.
+      "--bg: #c9b68f" in HTML and "--bg: #d9d1c0" not in HTML, "")
 check("A5 Sand and Sepia are no longer identical",
-      "--bg: #d9d1c0" in HTML and "--bg: #16120c" in HTML, "")
-check("A6 three light themes (Sand + Celestial + Sakura)",
-      HTML.count("color-scheme: light") == 3, str(HTML.count("color-scheme: light")))
+      "--bg: #c9b68f" in HTML and "--bg: #16120c" in HTML, "")
+check("A6 four light themes (Sand + Celestial + Sakura + Kinpaku)",
+      HTML.count("color-scheme: light") == 4, str(HTML.count("color-scheme: light")))
 
 # --- B: Appearance settings + persistence -----------------------------------
 check("B1 an Appearance settings category exists",
@@ -189,9 +197,8 @@ check("F7 an ordinary button needs no press guard",
 check("G1 the composer background is token-driven",
       "--composer:" in HTML and "#composer { background: var(--composer); }" in HTML, "")
 check("G2 Sand gives the composer a light background; dark themes stay dark",
-      # 2026-10-31: the palettes were rebuilt on the graphite system; the contract
-      # (sand = light composer, sepia = dark composer) is unchanged.
-      "--composer: #e6dfcf" in HTML and "--composer: #221c14" in HTML, "")
+      # 2026-12-10 INTENT CHANGE: sand composer #e6dfcf -> #d8c8a6.
+      "--composer: #d8c8a6" in HTML and "--composer: #221c14" in HTML, "")
 
 # --- H: the deck is renamed Control (top-level tabs) ------------------------
 check("H1 the WebUI has top-level Sessions + Control tabs",
@@ -207,11 +214,14 @@ check("H3 the API fallback page says Control",
       "Control beta" in API, "")
 
 # --- I: Bridge is themed too ------------------------------------------------
+# 2026-12-10 INTENT CHANGE: + kinpaku/instrument/verdigris mirror blocks.
 check("I1 Bridge carries the per-theme token override blocks",
       all(s in ORBIT for s in ('html[data-theme="sand"]', 'html[data-theme="midnight"]',
                                'html[data-theme="forest"]', 'html[data-theme="sepia"]',
                                'html[data-theme="celestial"]', 'html[data-theme="sakura"]',
-                               'html[data-theme="haze"]')), "")
+                               'html[data-theme="haze"]', 'html[data-theme="kinpaku"]',
+                               'html[data-theme="instrument"]',
+                               'html[data-theme="verdigris"]')), "")
 check("I2 Bridge re-points its hardcoded dark bits at tokens",
       ".cbody{background:var(--cbody)}" in ORBIT and ".cnode text{fill:var(--linktext)}" in ORBIT, "")
 
@@ -261,8 +271,9 @@ check("K7 the toggle thresholds match the CSS overlays (900 / 1100)",
 # right inspector rail. A translucent --aside let the chat bleed through the panel
 # (the user reported the right rail as "transparent"). Every theme must use a SOLID
 # colour for the token — no alpha channel — so the panels read as real surfaces.
+# 2026-12-10 INTENT CHANGE: 9 -> 12 solid panel tokens (3 new themes).
 check("L1 the panel token is a solid colour (no alpha) in every theme",
-      "--aside: rgba(" not in HTML and HTML.count("--aside: #") == 9,
+      "--aside: rgba(" not in HTML and HTML.count("--aside: #") == 12,
       str(HTML.count("--aside: #")))
 check("L2 both panels paint from that token",
       "aside { background: var(--aside); }" in HTML, "")

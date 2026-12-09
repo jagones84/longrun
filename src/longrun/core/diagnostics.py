@@ -125,10 +125,12 @@ def _issue(code: str, severity: str, title: str, message: str,
         out["file"] = _safe_label(file)
     if field:
         out["field"] = _safe_label(field)
-    if panel and panel in ("keys", "models", "subagents", "tools", "sandbox", "mcp",
-                           "skills", "rules", "knowledge", "compaction", "hooks",
-                           "harness", "config", "appearance", "diagnostics",
-                           "improvement", "info", "channels"):
+    if panel and panel in ("keys", "models", "subagents", "orchestrate", "tools",
+                           "permissions", "sandbox", "mcp", "connectors",
+                           "channels", "commands", "skills", "rules",
+                           "knowledge", "compaction", "improvement", "hooks",
+                           "webhooks", "harness", "config", "market",
+                           "appearance", "diagnostics", "info"):
         out["panel"] = panel
     if occurred_at is not None:
         try:

@@ -13,7 +13,7 @@ import { _syncAttachmentBusyUI } from './05-transcript.js';
 import { _slashPluginOnly, _slashPluginsOnly, _slashSkillsOnly, attachFiles, copyText, toast, _setSlashSkillsOnly, _setSlashPluginsOnly, _setSlashPluginOnly} from './06-composer.js';
 import { micToggle, voiceUpgrade } from './07-voice.js';
 import { SLASH_BY_ID, _slashEntry, api, loadSlashCatalog, send } from './08-slash-send.js';
-import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _paintSessView} from './09-sessions.js';
+import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _paintSessView} from './09-sessions.js';
 import { closeDirPicker, closeNewSess, createNewSession, loadHistory, newSession, reloadChat, rewindToTodo } from './10-session-actions.js';
 import { loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { _syncConfigFileSaveState } from './12-settings.js';
@@ -1410,12 +1410,16 @@ function _sessTeamOptions() {
   try {
     if (typeof _sessGroupBy === "function" && _sessGroupBy() === "projects") {
       const seen = new Map();
+      let nScratch = 0;
       (_sessList || []).forEach(s => {
+        // 2026-12-10: scratch workspaces are ONE funnel row, never per-path rows.
+        if (_isScratchWs(s.workspace)) { nScratch++; return; }
         const k = _projKeyOf(s);
         seen.set(k, (seen.get(k) || 0) + 1);
       });
       const rows = [{ id: "ALL", label: "ALL projects" },
-        { id: "__noproj__", label: "No project" + (seen.has("__noproj__") ? " (" + seen.get("__noproj__") + ")" : "") }];
+        { id: "__noproj__", label: "No project" + (seen.has("__noproj__") ? " (" + seen.get("__noproj__") + ")" : "") },
+        ...(nScratch ? [{ id: "__scratch__", label: "◧ Agent scratch (" + nScratch + ")" }] : [])];
       const _pkl = [...seen.keys()].filter(k => k !== "__noproj__");
       const _pdn = k => _projDisplay(k, _pkl);
       _pkl.sort((a, b) => String(_pdn(a)).localeCompare(String(_pdn(b))))
