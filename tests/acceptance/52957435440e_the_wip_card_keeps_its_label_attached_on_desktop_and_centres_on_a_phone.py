@@ -39,18 +39,45 @@ def rule(selector):
     return m.group(1) if m else ""
 
 
-def phone():
+def phone(marker="gitwcbox"):
     """The `@media (max-width: 640px)` block that carries the GRAPH-ROW rules.
 
     `app.css` has MANY 640px blocks (the transcript, the filter sheet, the source
     panel…) and the first one has nothing to do with the graph: matching only the
     media HEADER picked the transcript's block and the three graph checks went red
     against CSS that was in fact correct. The block is identified by its CONTENT.
+
+    2026-12-09: the body is delimited by BALANCED BRACES, not by a `\\n  }`
+    lookahead. The old terminator ended the block at the first closing brace that
+    happened to sit on a two-space line, so adding ONE rule inside the block moved
+    that point and the extractor returned a TRUNCATED body — the four checks below
+    went red against CSS that was correct (a pin that breaks on an unrelated edit is
+    the same defect this file already fixed once, at the top).
     """
-    for m in re.finditer(r"@media \(max-width: 640px\) \{(.*?)\n  \}", CSS, re.S):
-        if ".gitwc" in m.group(1):
-            return m.group(1)
-    return ""
+    head = "@media (max-width: 640px) {"
+    i = 0
+    while True:
+        i = CSS.find(head, i)
+        if i < 0:
+            return ""
+        depth, j = 1, i + len(head)
+        while j < len(CSS) and depth:
+            if CSS[j] == "{":
+                depth += 1
+            elif CSS[j] == "}":
+                depth -= 1
+            j += 1
+        body = CSS[i + len(head):j - 1]
+        # 2026-12-09: identify the block by what its RULES target, not by a
+        # `.gitwc` SUBSTRING — the ref-chip block names `.gitwc-label` in one
+        # rule, and the WIP-CARD block (`.gitwcbox`, the rules the checks below
+        # read) lives in the NEXT media block. The substring picked the wrong
+        # block and B1/B2/D1/D3 went red against CSS that was correct. The
+        # marker is a PARAMETER: the ref-chip block (`.gitgsub`, E2) is found
+        # with the same extractor, never re-implemented.
+        if marker in body:
+            return body
+        i = j
 
 
 # ---- A: the label is ATTACHED to the chip it names --------------------------
@@ -78,9 +105,9 @@ check("B0 the phone media block was found (the pin is not vacuous)", bool(_ph),
       "%d chars" % len(_ph))
 check("B1 the phone block still rags the ordinary graph rows to the top",
       re.search(r"\.gitsc \.gitgrow \{[^}]*align-items: flex-start", _ph) is not None,
-      "the rule this fix must NOT break")
+      "the rule this fix must NOT break (it shares the body with padding: 4px)")
 check("B2 the WIP row is centred again on a phone",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitwc \{[^}]*align-items: center", _ph)
+      re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitwc \{ align-items: center", _ph)
       is not None,
       "without this the 32px card pins to the top of the 44px row and the "
       "connector at mid=22px misses it")
@@ -102,8 +129,35 @@ check("D3 the phone group margin still exists (the rhythm survives the narrowing
       re.search(r"\.gitsc \.gitwcbox > \.gitgmeta,\s*\n\s*\.gitsc \.gitwcbox > \.gitwc-owner "
                 r"\{ margin-left: \d+px", _ph) is not None)
 
+# ---- E: the LABEL itself never stretches (the second operator report) -----
+# 2026-12-09 (operator, second phone screenshot: *"ancora sbagliati entrambi"*): the
+# label is `<span class="gitgsub gitwc-label">WIP</span>` — it carries the SUBJECT
+# class, so the phone rule `.gitgsub { flex: 1 1 25%; min-width: 33% }` stretched the
+# WORD "WIP" to a third of the card. The gap was never the visible problem: an
+# invisible 33%-wide label pushed the branch chip away. Tightening the box gap could
+# not fix it, which is exactly why the first attempt changed nothing on screen.
+check("E1 the WIP label hugs its own text (it does NOT inherit the subject's flex)",
+      re.search(r"\.gitgrow\.gitwc \.gitwc-label \{[^}]*flex: 0 0 auto", _ph) is not None,
+      "without this the phone subject rule stretches the word WIP to min-width: 33%")
+check("E2 ...and that wins on a phone, where the subject rule lives",
+      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgsub \{ flex: 1 1 25%",
+                phone("gitgsub { flex: 1 1 25%")) is not None,
+      "the stretch rule lives in the REF-CHIP 640 block; the override's selector "
+      "(.gitgrow.gitwc .gitwc-label) is more specific and wins the cascade")
+
+# ---- F: every graph row is EXACTLY the lane height (the dashed-line cause) --
+# 2026-12-09 (operator, second phone screenshot: *"disc lines only in mobile"*): the
+# lane SVG is 44px tall (`_GIT_ROW_H`) and the row CLIPS it. Only `.gitg2` and
+# `.gitwc` forced that height, so a SHORTER row cut its own lane at the real bottom
+# edge while the next row started 44px lower — a seam that reads as a dashed line.
+# Desktop hid it (two-line rows); a phone renders single-line rows and exposed it.
+_all_rows = re.search(r"\.gitsc \.git-graph > \.gitgrow \{ height: 44px; \}", CSS)
+check("F1 EVERY graph row carries the lane height (no row can clip its own lane)",
+      _all_rows is not None,
+      "the seam between a short row and the next one is the dashed line the operator saw")
+
 print()
 if _fail:
-    print("%d/%d FAILED" % (len(_fail), len(_fail) + 14))
+    print("%d/%d FAILED" % (len(_fail), len(_fail) + 17))
     sys.exit(1)
-print("14/14 PASS")
+print("17/17 PASS")
