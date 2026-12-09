@@ -4,12 +4,18 @@
 WHY: moving the mouse down the sessions rail made rows jump/vibrate — the
 .jid pill flipped display:none -> inline-block on :hover, so the hovered row
 grew and reflowed under the cursor. Rows were also packed edge-to-edge
-(padding 0, margin 0, line-height 1.15).
+(padding 0, margin 0, line-height 1.15). Follow-up 2026-12-10: hiding the chip
+with visibility was NOT enough — only SOME rows carry an A-id, so any in-flow
+slot, hidden or not, pushes those rows' rings left of everyone else's and the
+circles never line up. The chip is now OUT OF FLOW (absolute, floating over
+the row on hover) and the age/kebab columns are fixed px boxes, so nothing
+left of the ring varies any more.
 
 Locked here:
-  * V1 .sess .jid reserves its slot (visibility:hidden, never display:none)
-    so the row keeps its width whether or not the pill is shown;
+  * V1 .sess .jid is position:absolute (never in flow, never display:none)
+    anchored right of the fixed right cluster;
   * V2 :hover/:focus-within only flips visibility -> visible (no display flip);
+  * J1/J2 the age (.n 30px) and kebab (.menu-btn 22px) columns are fixed boxes;
   * S1 rows breathe slightly: padding-block >= 1px, margin-bottom >= 1px,
     line-height >= 1.25, min-height >= 18px — still compact, not edge-to-edge;
   * S2 team groups keep a small separation (margin 4px 0 6px).
@@ -38,11 +44,14 @@ css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 m_jid = re.search(r"\.sess\s+\.jid\s*\{([^}]*)\}", css)
 check("V1 jid rule exists", bool(m_jid))
 jid_body = m_jid.group(1) if m_jid else ""
-check("V1 jid reserves slot via visibility:hidden",
-      "visibility" in jid_body and "hidden" in jid_body, jid_body[:160])
+check("V1 jid is OUT OF FLOW (absolute) so it can never shift the ring column",
+      "position" in jid_body and "absolute" in jid_body, jid_body[:200])
 check("V1 jid never uses display:none",
       "display: none" not in jid_body and "display:none" not in jid_body,
       jid_body[:160])
+check("V1 jid anchors right of the fixed right cluster",
+      re.search(r"right:\s*calc\(95px\s*\+\s*3ch\)", jid_body) is not None,
+      jid_body[:200])
 
 m_hov = re.search(
     r"\.sess:hover\s+\.jid\s*,\s*\.sess:focus-within\s+\.jid\s*\{([^}]*)\}",
@@ -52,6 +61,16 @@ hov_body = m_hov.group(1) if m_hov else ""
 check("V2 hover only flips visibility (no display change)",
       "visible" in hov_body and "display" not in hov_body.replace("display: inline-block", ""),
       hov_body[:160])
+
+m_n = re.search(r"\.sess\s+\.n\s*\{([^}]*)\}", css)
+check("J1 age column is a fixed box (width 30px, right aligned)",
+      bool(m_n) and "width: 30px" in m_n.group(1)
+      and "text-align: right" in m_n.group(1),
+      m_n.group(1)[:160] if m_n else "")
+m_mb = re.search(r"\.sess\s+\.menu-btn\s*\{([^}]*)\}", css)
+check("J2 kebab column is a fixed box (width 22px)",
+      bool(m_mb) and "width: 22px" in m_mb.group(1),
+      m_mb.group(1)[:160] if m_mb else "")
 
 m_sess = re.search(r"\.sess\s*\{([^}]*)\}", css)
 check("S1 sess rule exists", bool(m_sess))
