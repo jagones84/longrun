@@ -760,13 +760,14 @@ function _ctxRingHtml(s) {
   // the ring had no tooltip at all. Measured with CDP: `.sess` 32px, `.sess-ctx` 28px.
   // 2026-12-08: the band class is the composer's band (`_ctxLvl`), so both rings of the
   // same chat are the same colour at the same percentage.
-  // 2026-12-10 (operator: justify the rail): the number is space-padded to two
-  // digits (" 2%" reads in the same 3ch right-aligned box as "20%"), so the ring
-  // starts at the same column on every row. \u00a0 survives HTML collapsing.
+  // 2026-12-10 (operator: too much air between ring and number): the number
+  // is LEFT-aligned in its fixed 4ch box and hugs the ring — no NBSP pad,
+  // a leading space would only push the digits away again. The BOX (not the
+  // pad) is what holds the ring column: every value 0-99% fits in 4ch.
   return '<span class="sess-ctx"><span class="pill meter ' + _ctxLvl(pct)
     + '" title="' + esc(tip) + '">'
     + '<svg class="mring" viewBox="0 0 36 36" aria-hidden="true">' + _ringCircles("", pct) + '</svg>'
-    + '<b>' + String(Math.round(pct)).padStart(2, "\u00a0") + "%</b></span></span>";
+    + '<b>' + String(Math.round(pct)) + "%</b></span></span>";
 }
 /* The composer's numberless ring beside the model name.
 
