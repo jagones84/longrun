@@ -94,7 +94,13 @@ def check(name, ok, detail=""):
 # `gitevolve` skill + the `git.worktrees` contract (~370): MEASURED assembled=61,661
 # (section total 61,219). Bound raised to the measured value + margin; it still fails a
 # ~1.5x runaway dump.
-BUDGET = 62500
+# 2026-12-10 (evo/prompt-halve-autodiscover): 62500 -> 46000 — the prompt was
+# compressed with NO function loss (MEASURED assembled=43958 / sections 43517 on a
+# clean tmp workspace): tool-discovery recipe, evolution loop, team/delegation
+# blocks, gitevolve skill and AGENTS.md trimmed of duplication; teams NEVER
+# hardcoded (live `agent.list`/`team.list`/`self.tools` discovery). Bound follows
+# the measured value + margin; it still fails a ~1.5x runaway dump.
+BUDGET = 46000
 
 
 def render(sec, sess, ws):

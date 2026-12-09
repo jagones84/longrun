@@ -441,12 +441,9 @@ def rules_prompt_block(max_bytes=None, ws=None):
         return head + (body if body else "_(no rules set here yet)_")
 
     intro = ("## Rules on disk (global + project)\n"
-             "Your standing rules — their text is ALREADY LOADED below, so you do NOT "
-             "need to open these files (read them only if you intend to edit). GLOBAL "
-             "rules apply to EVERY project, broadest first: the harness default "
-             "`AGENTS.md`, then the user's `Global_rules.md` when it exists. PROJECT "
-             "rules come ONLY from the workspace `.longrun/rules/` folder (every `.md` "
-             "whose always-apply switch is on, the default) and win on conflict.\n"
+             "Standing rules, ALREADY LOADED below (open files only to edit). GLOBAL "
+             "`AGENTS.md` then `Global_rules.md` (every project); PROJECT "
+             "`.longrun/rules/` (this workspace, wins on conflict).\n"
              "- GLOBAL harness default: %s\n"
              "- GLOBAL user rules (optional, may not exist): %s\n"
              "- PROJECT folder (the only project source): %s\n"

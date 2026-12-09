@@ -336,15 +336,7 @@ def _provider_role(sess, ws, ctx):
                     from longrun.agent import architect as _arch
                     if _arch.session_has_access(sid):
                         graph_tools = (
-                            "\nGRAPH TOOLS (`graph.*`) — for work with a SHAPE. "
-                            "graph.plan {nodes,edges} authors and VALIDATES the DAG "
-                            "WITHOUT starting anything; graph.start {id} founds an "
-                            "agent per new node (`agent:'A59'` REUSES it — no new "
-                            "agent); graph.dispatch {id,aim} creates AND runs ONE "
-                            "job from the plan; graph.status {id} reads it back; "
-                            "graph.cleanup {id} deletes only the agents it FOUNDED. "
-                            "WHEN TO CHOOSE: one task, one teammate -> dispatch; "
-                            "ordered agents, or agents to create on the fly -> graph.\n")
+                            "\nGRAPH TOOLS (`graph.*`) for SHAPED work: graph.plan {nodes,edges} validates the DAG (no start); graph.start {id} founds agents (`agent:'A59'` REUSES it — no new agent); graph.dispatch {id,aim} runs ONE job; graph.status reads it back; graph.cleanup deletes only the agents it FOUNDED. WHEN TO CHOOSE: one task, one teammate -> dispatch; ordered agents, or agents to create on the fly -> graph.\n")
                 except Exception:  # noqa: BLE001 — prompt assembly must stay fail-open
                     pass
                 out += ("\n\n## Your team (org chart \u2014 rebuilt from live state every turn)\n"
@@ -371,7 +363,7 @@ def _provider_role(sess, ws, ctx):
                            + ('{"action":"dispatch","agent":"<A-id listed above>",'
                               if _system else
                               '{"action":"dispatch","agent":"<A-id of a DIRECT report>",')
-                           + '"aim":"<complete instruction>"} — a REAL turn in their session; ONE per subtask, batch independent ones.\n")
+                           + '\x22aim\x22:\x22<complete instruction>\x22} \u2014 a REAL turn in their session; ONE per subtask, batch independent ones.\n')
                         + graph_tools
                         + "WORKSPACE: teammates run in THEIR OWN folders. Re-root ONLY when wrong (`workspace.set` PROJECT folder, approval-gated unless FULL/auto). NEVER copy your scratch/session folder onto reports. `agent.list` re-reads on demand.")
     except Exception:  # noqa: BLE001 — the prompt must never break the chat

@@ -1250,7 +1250,7 @@ def tool_context():
     lines = [
         "## Tool discovery — read before you call",
         "Tools are NOT listed here (registry depends on config and would go stale). SEARCH, never guess:",
-        '- `self.tools {query:"<words>"}` → keyword rank over NAME+DESCRIPTION, best first (semantic:true = HYBRID when backend warm, else keyword-only).',
+        '- `self.tools {query:"<words>"}` → KEYWORD rank over NAME+DESCRIPTION, best first (semantic:true = HYBRID when backend warm, else keyword-only).',
         '- `self.tools {}` → compact index (name, required args, one line), capped; reply says hidden count.',
         '- `self.tools {tool:"<name>"}` → FULL input contract (types, defaults, REQUIRED, one example). Read BEFORE first use — schema is authoritative.',
         '- `self.tools {query:"<words>", scope:"all"}` → ONE rank across tools, MCP, skills, plugins (`kind` + opening call); scope:"skills"|"plugins" narrows it.',
@@ -1274,7 +1274,11 @@ def tool_context():
         "Each `calls` item is FULL: tool call, "
         '{"action":"subagent","aim":"..."}, or '
         '{"action":"dispatch","agent":"<A-id>","aim":"..."}. Caps: '
-        "`runtime.max_parallel_tools` (tools.yaml), `max_parallel` (subagents.yaml). Dispatch is DETACHED (job id now, reply via job.get; \"wait\":true for in-turn reply; group per teammate). Child needs max_steps>=3 (omitted = full). `job.*` = COORDINATOR over own subtree only (outside = permission_denied 126, even FULL). Never batch a gated mutation with its dependent read.",
+        "`runtime.max_parallel_tools` (tools.yaml), `max_parallel` (subagents.yaml). A dispatch is DETACHED: it returns "
+        "a job id at once and the teammate's reply arrives later as a message "
+        '(read it with job.get); add "wait":true for the reply inside this turn. Dispatch '
+        "items group per teammate (different concurrently, same sequentially). Child needs max_steps>=3 "
+        "(omitted = full). `job.*` = COORDINATOR over own subtree only (outside = permission_denied 126, even FULL). Never batch a gated mutation with its dependent read.",
         'Ordered subagents: one Session Job (SJ<n>, `self.sj`); `label`+`deps` order items (output under `## Input from dependencies`; `input_from:"<label>"` = one). No `deps` = together.',
         'Shape: {"label":"write","deps":["data"]} runs after {"label":"data"}.',
         "A NAMESPACE IS NOT A TOOL — callable name is MEMBER (<ns>.<subtool>). Resolve via `self.tools {query:...}`.",

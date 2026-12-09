@@ -1952,35 +1952,18 @@ def delegation_section(sess):
         "## Your team jobs (`job.*`)\n"
         "%d teammate(s) report to you, so dependent TEAM JOBS are yours — no "
         "operator grant needed, at every level for its own subtree. Never hardcode the roster: the team list below is live; re-read it with agent.list / team.list / self.tools (self:true = harness) — dispatch only A-ids listed there.\n"
-        "- `job.create {aim, agents?, coordinator?, deps?, blocked_by?}` — CREATE "
-        "a job (runs only on dispatch). `aim` is the brief; `agents` = EXACTLY "
-        "those workers, or your whole subtree when omitted (`coordinator` "
-        "defaults to you).\n"
-        "- `job.dispatch {job}` — run it in dependency waves (real model calls). "
-        "`job.wake` releases YOUR blocked jobs whose blockers finished.\n"
-        "- `job.get {job}` · `job.list` — read. `job.update {job, …}` edits in "
-        "place while idle; `job.comment {job, text}` notes the thread; "
-        "`job.delete {job}` removes one (asks approval).\n"
-        "- ORDER: `blocked_by: [\"<job id>\", …]` waits one JOB on another; "
-        "`deps: {agent: [agents]}` orders WORKERS inside one job. Prefer ONE job "
-        "with `blocked_by` over sequential dispatches — the dependency (and its "
-        "failure) is then managed, not improvised.\n"
-        "- SCOPE: ONLY agents inside your own subtree — %s. Outside is refused "
-        "(exit 126); a Teamorg grant does not widen this. ONE hand-off: name "
-        "another team's LEAD as `coordinator`, every worker inside that lead's "
-        "subtree — you keep the job (`assigned_by`), a bare member is refused.\n"
-        "- Available verbs now: %s.\n"
+        "- `job.create {aim, agents?, coordinator?, deps?, blocked_by?}` — CREATE (runs on dispatch; `agents` = exactly those workers, else whole subtree; `coordinator` defaults to you).\n"
+        "- `job.dispatch {job}` — run in waves (real calls). `job.wake` releases YOUR blocked jobs.\n"
+        "- `job.get` · `job.list` — read; `job.update` edits while idle; `job.comment` notes thread; `job.delete` removes (approval).\n"
+        "- ORDER: `blocked_by` waits JOB on JOB; `deps` orders WORKERS inside one. Prefer ONE job with `blocked_by` over sequential dispatches.\n"
+        "- SCOPE: ONLY own subtree — %s. Outside = refused (126). Hand-off: another team's LEAD as `coordinator` with workers inside its subtree (you keep `assigned_by`); bare member refused.\n"
+        "- Verbs now: %s.\n"
         # 2026-12-01 (session 777378644e9c, "Studio Director"): a boss asked to reset
         # its team read `agents.json` with a shell script because NOTHING told it that
         # the org-read tools exist. `agent.list` is read-only ("everyone") but was named
         # only to the Architect, so a coordinator never learned it. Name them HERE, in
         # the section that already lists the team and the `job.*` verbs.
-        "- YOUR TEAM, GROUND TRUTH (read-only, every session — no grant): "
-        "`agent.list` → the live org tree (id, role, manager, session); "
-        "`agent.get {agent}` → one record; `team.list`/`team.get` → teams. "
-        "Reset a teammate's chat with `sessions.reset {session:\"<A-id>\"}` — your "
-        "reporting line may reset its own subtree (irreversible); one call per "
-        "teammate, batched in ONE turn.\n"
+        "- TEAM GROUND TRUTH (read-only, no grant): `agent.list` → live org tree; `agent.get` → record; `team.list`/`team.get` → teams. Reset via `sessions.reset {session:\"<A-id>\"}` (own subtree only, irreversible; one call per teammate, batch in ONE turn).\n"
         % (len(reports), shown or "none", ", ".join("`%s`" % t for t in sorted(tools)))
     )
 

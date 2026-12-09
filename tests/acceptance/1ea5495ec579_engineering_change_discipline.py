@@ -119,7 +119,9 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # (assembled 61,290 / sections 60,860 measured on a CLEAN checkout); this change's
 # branch-lifecycle clause adds ~370 (MEASURED assembled=61,661 / sections 61,219). Raised to
 # the measured value + margin, kept EQUAL to 1518b5dbfb7f (checks F1/F2 there).
-BUDGET = 62500  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-10 (evo/prompt-halve-autodiscover): 62500 -> 46000, same compression as
+# 1518b5dbfb7f (MEASURED total=43517). Kept EQUAL (checks F1/F2 there).
+BUDGET = 46000  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 

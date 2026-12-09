@@ -95,7 +95,10 @@ check("A3d the block is COMPACT and free of a member catalogue",
       # that did not know the names never found them). The compact two-line
       # "Service tools" addition measures 4326 (was 4182); the bound follows the
       # measured value + margin and still fails a runaway dump.
-      len(tctx) < 4480, "%d chars" % len(tctx))
+      # 2026-12-10 (evo/prompt-halve-autodiscover): recipe compressed 4326 ->
+      # 2611 with NO contract loss (same core+service lists, same schema pointers,
+      # same pinned sentences); teams NEVER hardcoded (live discovery line).
+      len(tctx) < 3000, "%d chars" % len(tctx))
 # 2026-11-24: the namespace map is GONE (a count catalogue is a list); the RECIPE
 # must still be there — `self.tools {query}` and the MCP gateway calls.
 check("A3d2 discovery stays a RECIPE (self.tools + MCP gateway), never a list",
