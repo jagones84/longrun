@@ -39,16 +39,25 @@ ORBIT = _read("webui", "assets", "orbit", "orbit.css")
 DIAG = _read("src", "longrun", "core", "diagnostics.py")
 
 # --- R: rail justification (pct + age fixed columns) -------------------------
-check("R1 pct is NBSP-padded to two digits",
-      '.padStart(2, "\\u00a0")' in SESS)
+# INTENT CHANGE 2026-12-10 (operator: too much air between ring and number):
+# R1 the NBSP two-digit pad is GONE — the number is left-aligned in its box
+# and hugs the ring, so a leading space would only push digits away again.
+# R3 the box is min-width 5ch (fits 0-100%, the 4.1px two-digit split measured
+# live via CDP rects is what 3ch caused) and LEFT-aligned for compactness;
+# the BOX holds the ring column, not the pad. R4 the age is a fixed 30px box
+# (was min-width 3ch; same column, exact px so the float anchor is exact).
+check("R1 pct is rendered bare, no NBSP pad (INTENT CHANGE 2026-12-10: left-aligned number hugs the ring)",
+      '.padStart(2, "\\u00a0")' not in SESS
+      and 'String(Math.round(pct)) + "%' in SESS)
 check("R2 short ages are NBSP-padded",
       'return "\\u00a0" + raw' in SESS)
-check("R3 the pct number is a fixed right-aligned tabular box",
-      "min-width: 3ch" in CSS and ".sess-ctx .pill.meter b" in CSS
-      and "font-variant-numeric: tabular-nums" in CSS)
-check("R4 the age is a fixed right-aligned tabular box",
+check("R3 the pct number is a fixed LEFT-aligned tabular box (INTENT CHANGE 2026-12-10: 5ch holds 100%, left hugs ring)",
+      "min-width: 5ch" in CSS and ".sess-ctx .pill.meter b" in CSS
+      and "font-variant-numeric: tabular-nums" in CSS
+      and "min-width: 5ch; text-align: left;" in CSS)
+check("R4 the age is a fixed right-aligned tabular box (INTENT CHANGE 2026-12-10: 30px px box, was 3ch)",
       ".sess .n { margin-left: auto" in CSS
-      and "display: inline-block; min-width: 3ch; text-align: right;" in CSS)
+      and "display: inline-block; width: 30px; text-align: right;" in CSS)
 
 # --- D: diagnostics ----------------------------------------------------------
 check("D1 no dead self-open: stale-build card copies the restart command",
