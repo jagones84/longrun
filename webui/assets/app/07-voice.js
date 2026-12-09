@@ -927,6 +927,10 @@ function _liveFinishUtterance(st) {
     if (_liveTurnRunning()) {
       // The operator talked over a running answer: the new words STEER that turn, and
       // the queue shows them as a steer so the transcript matches what happened.
+      // Deliberate exception to the box steer (which INTERRUPTS since 2026-12-09):
+      // dictation appends to the answer being spoken over — interrupting on every
+      // utterance would kill the turn the operator is talking to. Change only if
+      // the operator asks for interrupt-on-speech.
       api("POST", "/api/chat/steer", { session: sessionId, message: text }).catch(() => {});
     } else {
       send(text);

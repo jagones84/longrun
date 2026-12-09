@@ -1091,7 +1091,7 @@ function _qmodePaint() {
   const steer = m === "steer";
   b.setAttribute("aria-label", "delivery mode: " + m + " — click to choose queue or steer");
   b.title = steer
-    ? "delivery mode: STEER — a message typed while a turn runs is injected into it now"
+    ? "delivery mode: STEER — a message typed while a turn runs interrupts it and goes next"
     : "delivery mode: QUEUE — a message typed while a turn runs waits and becomes the next turn";
   const q = $("qmodeIcoQueue"), s = $("qmodeIcoSteer");
   if (q) q.hidden = steer;
