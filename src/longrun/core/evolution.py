@@ -1419,58 +1419,32 @@ def prompt_section_text(sess=None, ws=None):
             "Change code in an isolated worktree, prove it, harmonise conflicts, then "
             "merge — never edit a shared checkout in place.\n")
     generic = [
-        "- ONE tool, `evolve`. Loop: `status` -> `create{name}` -> edit INSIDE the "
-        "returned worktree -> run the tests THERE -> `commit{name, summary, changes, why}` "
-        "-> `review{name}` -> `merge{name}` (or `abandon{name}`). Target = your OWN "
-        "workspace repo, or an explicit `repo:<path>` (ANY checkout); `evolve{self:true}` "
-        "= the harness ITSELF.",
-        "- `commit` writes the ONE structured message (`evo(<name>): <summary>` + "
-        "`Changes:` + `Why:`); `merge` REFUSES any other tip. `review` is a model-free "
-        "GitLens-level read: run it BEFORE you merge.",
-        "- CONFLICTS ARE HARMONISED, never abandoned: `rebase{name, resolve:true}` leaves "
-        "the conflict OPEN in the worktree and names the files; reconcile each (keep BOTH "
-        "intents, use the common ancestor, never drop a side), then `continue{name}` "
-        "(refuses while markers remain) or `abort{name}`. Escalate instead of forcing a "
-        "resolve that changes a contract/migration/permission/product behaviour.",
-        "- PARALLEL: several callers run at once — a UNIQUE `name` each. Before merging "
-        "several call `overlaps` and `plan` (merge order); bring a `behind` experiment up "
-        "to date by MERGING the target INTO it (rebase only a PRIVATE branch, as the "
-        "exception, and tag `merged/<name>`), then merge.",
-        "- PRUNE the dead, INTEGRATE the open: after `merge{name}` call `abandon{name}` "
-        "(never abandon an UNMERGED one). Merge an open experiment ONLY when it is VALUABLE, "
-        "ALIGNED (a trial `git merge --no-commit --no-ff` replays with NO conflict — do NOT "
-        "rebase to test that) and NOT SUPERSEDED (read the DIFF: when "
-        "the target already does what your hunk does, DROP the hunk and land only the unique "
-        "part) — else say why; a branch that reddens the suite is fixed, never by weakening "
-        "the pin. STATE = REFS + WORKING TREES: `ahead: 0` can still hold UNCOMMITTED "
-        "edits, so a merged experiment with a DIRTY worktree is NOT dead; `merge` takes ONLY "
-        "committed work.",
-        "- STRATEGY = the `gitevolve` skill, injected in FULL below this block — it is the ONE "\
-        "source for the git/evolve workflow, the tool map and every discipline (read it).",
-        "- WEBUI: keep the active page; reload only on operator action. Use Chrome DevTools "
-        "MCP for visual proof or say `not verified`.",
+        "- ONE tool, `evolve`: `status` -> `create{name}` -> edit+test INSIDE worktree -> "
+        "`commit{name, summary, changes, why}` (`evo(<name>): <summary>`+`Changes:`+`Why:`; other tips REFUSED) "
+        "-> `review{name}` (BEFORE merge) -> `merge{name}` (or `abandon{name}`). Target = workspace repo (or `repo:<path>`); `self:true` = harness. SELF source change with NO test change is refused.",
+        "- CONFLICTS ARE HARMONISED: `rebase{name, resolve:true}` leaves OPEN with files named; reconcile both intents via common ancestor, `continue{name}` (refuses on markers) or `abort{name}`. Escalate contract/migration/permission/product-behaviour resolves.",
+        "- PARALLEL: UNIQUE `name` per caller; `overlaps`+`plan` before multi-merge; `behind` experiment: MERGE target INTO it (rebase PRIVATE only, then tag `merged/<name>`). INTEGRATE open only when VALUABLE+ALIGNED (trial `git merge --no-commit --no-ff` clean, never rebase to test)+NOT SUPERSEDED (DROP duplicated hunk). Red suite fixed on branch, never by weakening pin. `ahead:0` can hide UNCOMMITTED edits; `merge` takes ONLY committed work.",
+        "- STRATEGY = `gitevolve` skill below (ONE source: tool map + disciplines). WEBUI: keep active page; visual proof via Chrome DevTools MCP or `not verified`.",
     ]
     if flag:
         personal = [
             "- **MODE: ON (self-evolution).** `evolve{self:true}` may rewrite the harness "
-            "ITSELF (`src/longrun/**`, `webui/**`) — ONLY inside an isolated git worktree, "
+            "ITSELF (`src/longrun/**`, `webui/**`) — ONLY in an isolated worktree, "
             "never in place. The switch being ON IS the operator's authorization: when a "
-            "needed change lives there, START the `evolve` loop YOURSELF — never ask the "
-            "operator to unblock you, never report such a change as blocked. (The Matrix "
-            "zone `src/Matrix/` stays additive and live.)",
-            "- `self:true` merges onto `%s` (add `push:true` to publish to the operator's "
-            "OWN fork — NEVER the shared upstream: this repository is cloneable, so "
-            "experiments stay LOCAL); `master` is OPERATOR-ONLY. After a merge the running "
-            "code is still OLD until `harness{action:'restart'}` loads it. SELF worktrees "
+            "needed change lives there, START the `evolve` loop YOURSELF — never ask to "
+            "be unblocked, never report it as blocked. (`src/Matrix/` stays additive.)",
+            "- `self:true` merges onto `%s` (`push:true` only to the operator's "
+            "OWN fork — NEVER shared upstream); `master` is OPERATOR-ONLY. After a merge "
+            "the code is OLD until `harness{action:'restart'}`. SELF worktrees "
             "root = `%s`."
             % (str(_cfg_self().get("merge_branch")), str(_cfg_self().get("worktrees_root"))),
         ]
     else:
         personal = [
-            "- **MODE: OFF (self-evolution).** `evolve{self:true}` is LOCKED — you may "
-            "self-evolve only inside `src/Matrix/` and the Matrix runtime dir. The operator "
-            "alone owns the switch (`%s`, Settings > Tools & approvals); do not try to "
-            "enable it, ask them if a change needs `src/longrun/**` or `webui/**`." % _FLAG,
+            "- **MODE: OFF (self-evolution).** `evolve{self:true}` is LOCKED — only "
+            "`src/Matrix/` and the Matrix runtime dir. The operator "
+            "alone owns the switch (`%s`, Settings > Tools & approvals); do not enable it, "
+            "ask them if a change needs `src/longrun/**` or `webui/**`." % _FLAG,
         ]
     lines = [head] + generic + personal
     try:
