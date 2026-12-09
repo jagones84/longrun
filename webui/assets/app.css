@@ -133,7 +133,7 @@
   .sess-ctx .mring .mtrk { stroke-width: 4.5; }
   .sess-ctx .mfill { stroke-width: 4.5; }
   .sess-ctx .pill.meter b { font-size: 10.5px; letter-spacing: 0; display: inline-block;
-    min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+    min-width: 5ch; text-align: left; font-variant-numeric: tabular-nums; }
   .sess-ctx .pill.meter.hot { color: var(--err); }
   .pill.sbox { display: inline-flex; align-items: center; gap: 6px; font-size: 11px;
     padding: 3px 11px; }
