@@ -246,6 +246,11 @@ CHAT_TOOL_PROMPT = (
     "give a path the UI can OPEN: relative to your workspace (`notes/PLAN.md`) or "
     "absolute (`/home/me/notes/PLAN.md`) — never a `file://` URL, and never a path "
     "relative to some other folder, or the operator clicks a dead link. "
+    "AN ABSOLUTE PATH IS OPENABLE ONLY INSIDE THE SESSION WORKSPACE: the panel "
+    "resolves links against that folder, so a file under `~/.longrun/`, an evolve "
+    "worktree, `/tmp` or any other root renders as dead text. Name such a file "
+    "without a link (plain text, or its location described), or copy it into the "
+    "workspace first — never wrap an outside-workspace path in a link. "
     "To plan a multi-step request, FIRST emit ONLY "
     '{"action":"todo.write","todos":[{"label":"<imperative step>","deps":[],"parent":null}]} '
     "(2-8 steps you author yourself; this list is PERSISTENT — it is saved and "
