@@ -2289,16 +2289,38 @@ def _fit_batch_observations(results, limit, offload):
 def _chat_tool_call(act, av02):
     """Accept the canonical {"action":"tool","tool":X,"args":{...}} and the
     model's frequent variant {"action":X,"args":{...}} when X is a real tool
-    name. Returns (tool, args) or None."""
+    name. Returns (tool, args) or None.
+
+    2026-12-09 (architect, BATCH lane): `normalize_action` decodes the provider
+    WIRE spelling `ns__action` -> `ns.action` for the TOP-LEVEL call, but a
+    `batch` item never reaches that normaliser — `_apply_chat_batch` hands it
+    straight to this function. A model that has SEEN the native tool list echoes
+    the wire form back (`job__dispatch`, `evolve__create`, `harness__status`),
+    and the name check missed it, so the item bounced as "batch item is not a
+    valid tool call" and cost a whole model round-trip (measured: 3 wire names
+    over 10 batch items, plus a live `job__dispatch` pair in session architect).
+    Decode HERE — the ONE place both the single-call lane and the batch lane
+    resolve a tool — so ONE spelling rule covers both dialects, exactly as the
+    top-level path already does. The decode is conservative: `_decode_wire_tool`
+    rewrites only a name the live catalogue resolves, so an MCP `server__tool`
+    is never invented into a real tool."""
     if not isinstance(act, dict):
         return None
     try:
         names = set(av02.registry.tool_names())
     except Exception:  # noqa: BLE001
         return None
-    tool = act.get("tool")
-    if tool not in names and act.get("action") in names:
-        tool = act.get("action")
+
+    def _wire(name):
+        # A name the catalogue already knows is returned untouched; otherwise
+        # the `ns__action` wire form is decoded (never a hallucination).
+        if not isinstance(name, str) or name in names:
+            return name
+        return _decode_wire_tool(name)
+
+    tool = _wire(act.get("tool"))
+    if tool not in names:
+        tool = _wire(act.get("action"))
     if tool not in names:
         return None
     args = action_args(act.get("args"))

@@ -81,6 +81,11 @@ function grabExpr(name) {
 }
 eval(grab("_gitHue")); eval(grab("_gitRefName")); eval(grab("_gitRefBranch"));
 eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
+// 2026-12-09: `_gitGraphWcRow` now also calls `_gitLifecycleChip` (the branch-life
+// chip). Eval the REAL function (it is self-contained: esc/_attr/Date only) so the
+// renderer executes exactly as shipped — `wc.lifecycle` is absent here, so it
+// returns "", and the lane under test is unaffected.
+eval(grab("_gitLifecycleChip"));
 eval(grab("_gitGraphWcRow"));
 // The renderer's DOM-free helpers: escape/attribute with the same semantics as the
 // module's own (the rendered class attribute is ASCII, so identity is fine here).
