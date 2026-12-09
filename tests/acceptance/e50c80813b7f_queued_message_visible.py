@@ -134,9 +134,11 @@ check("A6 presence is tested by CONTAINment (a steer renders its label)",
       "return bubs.some(b => b.indexOf(t) >= 0);" in HTML)
 
 # --- B: the durable feed is the second writer --------------------------------
+# 2026-12-09: the live bubble now renders the CLEAN text + attachment chips (the
+# raw "- file:" preamble is never painted), so the pin follows that contract.
 check("B1 the feed renders `chat.user` for the OPEN session",
-      "if (!_userBubblePresent(clean || d.text))" in FEED
-      and "who(\"user\", clean || d.text, null, d.sender" in FEED)
+      "const _sp = _splitAttBlock(String(d.text || \"\"));" in FEED
+      and "const _un = who(\"user\", clean, null, d.sender" in FEED)
 check("B2 the feed renders `chat.steer` with its label",
       'es.addEventListener("chat.steer"' in FEED and "who(\"user\", \"🎯 steer: \" + t);" in FEED)
 check("B3 it still follows a turn it did not start",
