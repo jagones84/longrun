@@ -310,6 +310,14 @@
           </svg>
         </button>
         <input aria-label="hide empty" type="checkbox" id="hide-empty" hidden>
+        <!-- sessions-project-view: ONE switch for the rail's grouping — teams or
+             projects (workspaces). Same toolbar, same ghost treatment. -->
+        <span class="seg" role="group" aria-label="group sessions by">
+          <button type="button" id="railViewTeams" class="seg-b" aria-pressed="true"
+                  title="group sessions by team">teams</button>
+          <button type="button" id="railViewProjects" class="seg-b" aria-pressed="false"
+                  title="group sessions by project (workspace)">projects</button>
+        </span>
       </div>
       <div id="railSearchRow" class="rail-search" hidden>
         <input id="session-search" class="inp" placeholder="search sessions…" aria-label="search sessions">

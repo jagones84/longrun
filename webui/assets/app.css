@@ -341,6 +341,16 @@
   aside .rail-tools .rail-toggle[aria-pressed="true"] svg path { fill: currentColor; }
   aside .rail-tools .runs-bar { width: auto; margin: 0; padding: 3px 8px; flex: 1 1 auto; }
   aside .rail-tools .runs-bar .rb-caret { margin-left: 0; }
+  /* sessions-project-view: the teams/projects switch — one segmented ghost pair in
+     the same toolbar, same tokens as the rail buttons. */
+  aside .rail-tools .seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line);
+    border-radius: 7px; overflow: hidden; }
+  aside .rail-tools .seg-b { border: 0; background: transparent; color: var(--dim);
+    font-size: 10.5px; line-height: 1; padding: 6px 7px; cursor: pointer; }
+  aside .rail-tools .seg-b + .seg-b { border-left: 1px solid var(--line); }
+  aside .rail-tools .seg-b:hover { color: var(--txt); }
+  aside .rail-tools .seg-b[aria-pressed="true"] { color: var(--acc);
+    background: color-mix(in srgb, var(--acc) 14%, transparent); }
   aside .rail-search { flex: 0 0 auto; }
   /* 1ff7d486083f: ONLY the list scrolls. The header + tools stay put, so revealing a
      session (🎯 / Jobs → session) can never scroll the ▲/▼ tools and the filters
