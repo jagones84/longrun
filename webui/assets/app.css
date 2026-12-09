@@ -128,7 +128,8 @@
   .sess-ctx .mring { width: 13px; height: 13px; }
   .sess-ctx .mring .mtrk { stroke-width: 4.5; }
   .sess-ctx .mfill { stroke-width: 4.5; }
-  .sess-ctx .pill.meter b { font-size: 10.5px; letter-spacing: 0; }
+  .sess-ctx .pill.meter b { font-size: 10.5px; letter-spacing: 0; display: inline-block;
+    min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
   .sess-ctx .pill.meter.hot { color: var(--err); }
   .pill.sbox { display: inline-flex; align-items: center; gap: 6px; font-size: 11px;
     padding: 3px 11px; }
@@ -581,7 +582,9 @@
   @media (prefers-reduced-motion: reduce) { .sess.running::before, .sess.done::before,
     .runs-bar .rb-dot, .rp-row.run .rp-ic::before { animation: none; } }
   .sess .t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
-  .sess .n { margin-left: auto; color: var(--dim); font-size: 11px; letter-spacing: .02em; }
+  .sess .n { margin-left: auto; color: var(--dim); font-size: 11px; letter-spacing: .02em;
+    display: inline-block; min-width: 3ch; text-align: right;
+    font-variant-numeric: tabular-nums; flex: 0 0 auto; }
   .sess .ws { font-size: 12px; flex-shrink: 0; opacity: .85; }
   /* 2026-11-16 (operator): the per-row team symbol is gone — the sticky group header
      states the team, so repeating its glyph on every row only cost width. */
@@ -4196,7 +4199,7 @@
   .bubble.md-content img { max-width: 100%; border-radius: 8px; }
   .bubble .artprev { margin-top: 6px; }
   .bubble .artprev iframe { width: 100%; height: 320px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
-  /* ==== theme system: graphite (default) · dark · midnight · sand · sepia · forest · celestial · sakura · haze ==== */
+  /* ==== theme system: graphite (default) · dark · midnight · sand · sepia · forest · celestial · sakura · haze · kinpaku · instrument · verdigris ==== */
   /* 2026-10-31: every theme is rebuilt on the same discipline — neutral surfaces,
      one signal colour, no glows. Ids are unchanged (they are persisted in
      localStorage and pinned by the acceptance tests). */
@@ -4229,19 +4232,20 @@
     color-scheme: dark;
   }
   html[data-theme="sand"] {
-    /* JAG-425 (#10): the sand theme is a LIGHT paper surface; text and accents are
-       tuned to clear WCAG AA (4.5:1) on the panel background. */
-    --bg: #d9d1c0; --panel: #e6dfcf; --panel2: #ded5c3;
-    --line: #b4a992; --txt: #2f2b23; --dim: #574f3f;
-    --acc: #8a5a2b; --acc2: #7d6a3f; --ok: #2f6b45; --warn: #7a5408; --err: #96382a;
-    --accent: #8a5a2b; --you: #3f5c7e; --info: #356b78;
-    --bg-2: #ded5c3; --bg-3: #d4c9b3; --line-2: #a2967c; --ink: #332e25; --muted: #574f3f;
-    --bg2: #ded5c3; --grad-a: #e2dbcb; --grad-b: #d9d1c0; --hdr: #e6dfcf;
-    --aside: #d9d1c0; --composer: #e6dfcf;
-    --hover: rgba(90,72,44,.08); --sel: rgba(138,90,43,.14);
-    --hl: rgba(138,90,43,.18); --menubg: #e6dfcf;
-    --menuline: #a2967c; --chipbg: rgba(90,72,44,.08);
-    --chipbd: #b4a992; --scroll: #a2967c;
+    /* 2026-12-10 (operator: sand darker, more sand-like pastel): the old paper
+       (#d9d1c0) read grey-beige; the new ground is a deeper dune pastel with
+       more yellow saturation, bronze accents, AA text kept. */
+    --bg: #c9b68f; --panel: #d8c8a6; --panel2: #d0bfa0;
+    --line: #9d8560; --txt: #2f2b23; --dim: #514739;
+    --acc: #7a4e22; --acc2: #6e5c36; --ok: #2f6b45; --warn: #6e4c07; --err: #8f3527;
+    --accent: #7a4e22; --you: #3a5a7c; --info: #2f6b72;
+    --bg-2: #d0bfa0; --bg-3: #c4b28b; --line-2: #8f7752; --ink: #322e25; --muted: #514739;
+    --bg2: #d0bfa0; --grad-a: #d3c3a3; --grad-b: #c9b68f; --hdr: #d8c8a6;
+    --aside: #c9b68f; --composer: #d8c8a6;
+    --hover: rgba(80,62,36,.10); --sel: rgba(122,78,34,.16);
+    --hl: rgba(122,78,34,.20); --menubg: #d8c8a6;
+    --menuline: #8f7752; --chipbg: rgba(80,62,36,.10);
+    --chipbd: #9d8560; --scroll: #8f7752;
     color-scheme: light;
   }
   html[data-theme="midnight"] {
@@ -4287,33 +4291,35 @@
     color-scheme: dark;
   }
   html[data-theme="celestial"] {
-    /* Pastel sky-blue daylight eye-saver: powder-blue paper, near-black slate text. */
-    --bg: #dfe6ef; --panel: #eaf0f7; --panel2: #e2e9f2;
-    --line: #b6c3d3; --txt: #24303f; --dim: #4e5f74;
-    --acc: #3b6a9a; --acc2: #4d7fb5; --ok: #1f6b45; --warn: #6b4d08; --err: #8f2f1e;
-    --accent: #3b6a9a; --you: #37688f; --info: #2f7f8f;
-    --bg-2: #e2e9f2; --bg-3: #d8e1ec; --line-2: #a6b6c9; --ink: #2b3747; --muted: #4e5f74;
-    --bg2: #e2e9f2; --grad-a: #e5ecf4; --grad-b: #dfe6ef; --hdr: #eaf0f7;
-    --aside: #dfe6ef; --composer: #eaf0f7;
-    --hover: rgba(59,106,154,.08); --sel: rgba(59,106,154,.14);
-    --hl: rgba(59,106,154,.18); --menubg: #eaf0f7;
-    --menuline: #a6b6c9; --chipbg: rgba(59,106,154,.08);
-    --chipbd: #b6c3d3; --scroll: #a6b6c9;
+    /* 2026-12-10 (operator: more pastel AND darker): powder blue deepened to a
+       clear sky pastel — more saturation, deeper ground, AA kept. */
+    --bg: #bccfe6; --panel: #cfdcee; --panel2: #c4d2e6;
+    --line: #8ba2c0; --txt: #1f2c3d; --dim: #43566d;
+    --acc: #2c587f; --acc2: #3c6d99; --ok: #1c6443; --warn: #645006; --err: #8a2c1c;
+    --accent: #2c587f; --you: #2f5c7a; --info: #27707d;
+    --bg-2: #c4d2e6; --bg-3: #b6c8e0; --line-2: #7b93b3; --ink: #26374a; --muted: #43566d;
+    --bg2: #c4d2e6; --grad-a: #c9d7ea; --grad-b: #bccfe6; --hdr: #cfdcee;
+    --aside: #bccfe6; --composer: #cfdcee;
+    --hover: rgba(44,88,127,.10); --sel: rgba(44,88,127,.16);
+    --hl: rgba(44,88,127,.20); --menubg: #cfdcee;
+    --menuline: #7b93b3; --chipbg: rgba(44,88,127,.10);
+    --chipbd: #8ba2c0; --scroll: #7b93b3;
     color-scheme: light;
   }
   html[data-theme="sakura"] {
-    /* Pastel cherry-blossom daylight eye-saver: muted blossom paper, deep warm text. */
-    --bg: #ece0e3; --panel: #f4eaec; --panel2: #ecdfe2;
-    --line: #cdaeb6; --txt: #3b2c30; --dim: #6b4d55;
-    --acc: #9d5573; --acc2: #8f5f6e; --ok: #2f6b45; --warn: #6b4d08; --err: #8f2f1e;
-    --accent: #9d5573; --you: #5a6e9c; --info: #4d7f7a;
-    --bg-2: #ecdfe2; --bg-3: #e3d3d7; --line-2: #bd9ba4; --ink: #433237; --muted: #6b4d55;
-    --bg2: #ecdfe2; --grad-a: #f0e5e8; --grad-b: #ece0e3; --hdr: #f4eaec;
-    --aside: #ece0e3; --composer: #f4eaec;
-    --hover: rgba(157,85,115,.08); --sel: rgba(157,85,115,.14);
-    --hl: rgba(157,85,115,.18); --menubg: #f4eaec;
-    --menuline: #bd9ba4; --chipbg: rgba(157,85,115,.08);
-    --chipbd: #cdaeb6; --scroll: #bd9ba4;
+    /* 2026-12-10 (operator: more pastel AND darker): blossom deepened to a clear
+       cherry pastel — more saturation, deeper ground, AA kept. */
+    --bg: #dfbcca; --panel: #eccfd8; --panel2: #e3c3cf;
+    --line: #b3879a; --txt: #38272c; --dim: #644650;
+    --acc: #87425f; --acc2: #7e5566; --ok: #2a6442; --warn: #645006; --err: #8a2c1c;
+    --accent: #87425f; --you: #4f648e; --info: #3f7a74;
+    --bg-2: #e3c3cf; --bg-3: #d7b3c0; --line-2: #a17587; --ink: #402e34; --muted: #644650;
+    --bg2: #e3c3cf; --grad-a: #e6c8d3; --grad-b: #dfbcca; --hdr: #eccfd8;
+    --aside: #dfbcca; --composer: #eccfd8;
+    --hover: rgba(135,66,95,.10); --sel: rgba(135,66,95,.16);
+    --hl: rgba(135,66,95,.20); --menubg: #eccfd8;
+    --menuline: #a17587; --chipbg: rgba(135,66,95,.10);
+    --chipbd: #b3879a; --scroll: #a17587;
     color-scheme: light;
   }
   html[data-theme="haze"] {
@@ -4331,10 +4337,57 @@
     --chipbd: #3f4857; --scroll: #4a5464;
     color-scheme: dark;
   }
-  /* The three LIGHT themes (sand, celestial, sakura): the same six hues, deepened so a
+  /* 2026-12-10 (operator: three more themes, impeccable-inspired): Kinpaku is the
+     impeccable paper (neutral ground, gold mark, patina state — gold never carries
+     text); Instrument is its dark device surface (gold signals on graphite);
+     Verdigris is deep patina green for night calm. Tokens read from
+     third-parties/impeccable/ui/component-review/vendor/kinpaku-tokens.css. */
+  html[data-theme="kinpaku"] {
+    --bg: #efe9db; --panel: #f7f3ea; --panel2: #f0ebdd;
+    --line: #cfc3a8; --txt: #2b2620; --dim: #6b5f45;
+    --acc: #8a6d2b; --acc2: #2f6f64; --ok: #2f6f64; --warn: #8a5a17; --err: #a83a2a;
+    --accent: #8a6d2b; --you: #2f5b74; --info: #2f6f64;
+    --bg-2: #f0ebdd; --bg-3: #e6ddc8; --line-2: #bfae87; --ink: #33302a; --muted: #6b5f45;
+    --bg2: #f0ebdd; --grad-a: #f3efe4; --grad-b: #efe9db; --hdr: #f7f3ea;
+    --aside: #efe9db; --composer: #f7f3ea;
+    --hover: rgba(110,90,40,.08); --sel: rgba(138,109,43,.14);
+    --hl: rgba(138,109,43,.18); --menubg: #f7f3ea;
+    --menuline: #bfae87; --chipbg: rgba(110,90,40,.08);
+    --chipbd: #cfc3a8; --scroll: #bfae87;
+    color-scheme: light;
+  }
+  html[data-theme="instrument"] {
+    --bg: #1b1b1e; --panel: #232327; --panel2: #28282e;
+    --line: #35353c; --txt: #ece9e2; --dim: #a39e93;
+    --acc: #d4af5a; --acc2: #7fb8a8; --ok: #6fc79b; --warn: #d9a441; --err: #e0837f;
+    --accent: #d4af5a; --you: #b6c6db; --info: #7fb8c4;
+    --bg-2: #232327; --bg-3: #2a2a30; --line-2: #42424a; --ink: #d8d5cd; --muted: #948f83;
+    --bg2: #232327; --grad-a: #242429; --grad-b: #1b1b1e; --hdr: #232327;
+    --aside: #1b1b1e; --composer: #232327;
+    --hover: rgba(255,255,255,.05); --sel: rgba(212,175,90,.16);
+    --hl: rgba(212,175,90,.22); --menubg: #232327;
+    --menuline: #42424a; --chipbg: rgba(212,175,90,.10);
+    --chipbd: #42424a; --scroll: #4a4a53;
+    color-scheme: dark;
+  }
+  html[data-theme="verdigris"] {
+    --bg: #0f1714; --panel: #16211d; --panel2: #1b2823;
+    --line: #28423a; --txt: #d9e8e1; --dim: #93a89b;
+    --acc: #7fb8a8; --acc2: #9ccfae; --ok: #5fbf8a; --warn: #d9b45c; --err: #dd7d6b;
+    --accent: #7fb8a8; --you: #a9c9d8; --info: #7fc4c8;
+    --bg-2: #16211d; --bg-3: #1d2c26; --line-2: #334e44; --ink: #cbdcd3; --muted: #8aa294;
+    --bg2: #16211d; --grad-a: #192622; --grad-b: #0f1714; --hdr: #16211d;
+    --aside: #0f1714; --composer: #16211d;
+    --hover: rgba(255,255,255,.045); --sel: rgba(127,184,168,.16);
+    --hl: rgba(127,184,168,.22); --menubg: #16211d;
+    --menuline: #334e44; --chipbg: rgba(127,184,168,.10);
+    --chipbd: #334e44; --scroll: #3d5a4e;
+    color-scheme: dark;
+  }
+  /* The FOUR LIGHT themes (sand, celestial, sakura, kinpaku): the same six hues, deepened so a
      lane, its dot and its ref chip stay readable on paper surfaces (≥ 4.5:1). One rule
-     for all three keeps a single source for the light palette. */
-  html[data-theme="sand"], html[data-theme="celestial"], html[data-theme="sakura"] {
+     for all four keeps a single source for the light palette. */
+  html[data-theme="sand"], html[data-theme="celestial"], html[data-theme="sakura"], html[data-theme="kinpaku"] {
     --br0: #1a54b0; --br1: #a81f63; --br2: #7d4b00;
     --br3: #086349; --br4: #6a3fc0; --br5: #a02f22;
   }

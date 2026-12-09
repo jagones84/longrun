@@ -205,6 +205,13 @@ function _projKeyOf(s) {
   const w = String((s && s.workspace) || "").trim();
   return w ? "p:" + w : "__noproj__";
 }
+/* 2026-12-08 (operator: agent scratch folders read as fake projects): every session
+   whose workspace lives under `~/.longrun/workspaces/<slug>` is a per-agent SCRATCH
+   folder, not a project. Recognised by the path SUFFIX `/.longrun/workspaces/` —
+   never by hardcoding a user name — so the check travels with any machine. */
+function _isScratchWs(w) {
+  return String(w || "").indexOf("/.longrun/workspaces/") >= 0;
+}
 function _projNameOf(key) {
   if (key === "__noproj__") return "No project";
   const raw = String(key || "").startsWith("p:") ? String(key).slice(2) : String(key || "");
@@ -745,10 +752,13 @@ function _ctxRingHtml(s) {
   // the ring had no tooltip at all. Measured with CDP: `.sess` 32px, `.sess-ctx` 28px.
   // 2026-12-08: the band class is the composer's band (`_ctxLvl`), so both rings of the
   // same chat are the same colour at the same percentage.
+  // 2026-12-10 (operator: justify the rail): the number is space-padded to two
+  // digits (" 2%" reads in the same 3ch right-aligned box as "20%"), so the ring
+  // starts at the same column on every row. \u00a0 survives HTML collapsing.
   return '<span class="sess-ctx"><span class="pill meter ' + _ctxLvl(pct)
     + '" title="' + esc(tip) + '">'
     + '<svg class="mring" viewBox="0 0 36 36" aria-hidden="true">' + _ringCircles("", pct) + '</svg>'
-    + '<b>' + Math.round(pct) + "%</b></span></span>";
+    + '<b>' + String(Math.round(pct)).padStart(2, "\u00a0") + "%</b></span></span>";
 }
 /* The composer's numberless ring beside the model name.
 
@@ -888,8 +898,14 @@ document.addEventListener("click", e => {
    "4h", "2d"); the full sentence ("215 messages · last used 46 min") stays in the
    row's tooltip, so nothing is lost. */
 function _sessAgeText(s) {
-  return String(s.age || "").trim().toLowerCase()
+  // 2026-12-10 (operator: justify the rail): a 2-char age ("4h","1d") must take the
+  // SAME width as a 3-char one ("20h","46m") so the ctx ring starts at the same
+  // column on every row. CSS gives .n a 3ch right-aligned box; the NBSP pad keeps
+  // the column even where the CSS is overridden. "now" stays unpadded (a word).
+  const raw = String(s.age || "").trim().toLowerCase()
     .replace(/\s+/g, "").replace(/min$/, "m");
+  if (/^[0-9][hdm]$/.test(raw)) return "\u00a0" + raw;
+  return raw;
 }
 /* One rail row for a session. Called once PER GROUP the session belongs to. */
 function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
@@ -1222,9 +1238,14 @@ async function _loadSessionsOnce() {
     // One bucket per workspace; the NAME is the folder title, never the full path —
     // parent-qualified only when two workspaces share a title (_projDisplay).
     const _seenProj = new Map();
-    _all.forEach(s => { const k = _projKeyOf(s);
+    _all.forEach(s => {
+      // 2026-12-08 (operator): agent scratch workspaces are ONE collapsed bucket —
+      // they never create a per-path project bucket and never fall into "No project"
+      // (a scratch session HAS a workspace; only a workspace-less one goes there).
+      const k = _isScratchWs(s.workspace) ? "__scratch__" : _projKeyOf(s);
       if (!_seenProj.has(k)) _seenProj.set(k, { key: k, name: _projNameOf(k), all: [] });
-      _seenProj.get(k).all.push(s); });
+      _seenProj.get(k).all.push(s);
+    });
     const _pkeys = [..._seenProj.keys()];
     const _pname = k => _projDisplay(k, _pkeys);
     _seenProj.forEach(p => { p.name = _pname(p.key); });
@@ -1259,6 +1280,16 @@ async function _loadSessionsOnce() {
       ss.forEach(s => _drawn.add(s.id));
       if (ss.length || k === _scopeKey) groups.push({ key: k, symbol: "📁", name: p.name, proj: k, col: "var(--acc)", sessions: ss });
     });
+    // 2026-12-08 (operator): the scratch bucket rides AFTER the real projects —
+    // it is the rail's overflow drawer, not a workspace. Collapsed by default:
+    // `__scratch__` is never in `open`, so the group is born collapsed. The name,
+    // the ◧ symbol and the dim column say "scratch", never a fake project.
+    if (_seenProj.has("__scratch__")) {
+      const p = _seenProj.get("__scratch__");
+      const ss = onlyVisible(p.all.filter(s => !_drawn.has(s.id)).sort(_sessSort));
+      ss.forEach(s => _drawn.add(s.id));
+      if (ss.length) groups.push({ key: "__scratch__", symbol: "◧", name: "Agent scratch", col: "var(--dim)", sessions: ss });
+    }
     _lastGroupKeys = groups.map(g => g.key);
     groups.forEach(g => {
       const isCol = open.indexOf(g.key) < 0;
