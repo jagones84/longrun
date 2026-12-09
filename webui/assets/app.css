@@ -501,7 +501,7 @@
      rispetto ai teams"* and *"the vertical spacing!! more compact"*): the row font is 12px
      — BELOW the chat body (12.5px) — line-height 1.12 and NO bottom margin, so the rail is
      the densest list on screen; its height is the ctx-ring floor, not padding. */
-  .sess { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 2px; padding: 1px 2px 1px 8px;
+  .sess { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 2px; padding: 1px 4px 1px 8px;
     border-radius: var(--r-sm); border: 1px solid transparent; margin-bottom: 1px; cursor: pointer;
     line-height: 1.28; min-height: 18px; }
   .sess:hover { background: var(--hover); }
@@ -596,12 +596,12 @@
   .sess .pin { font-size: 11px; flex-shrink: 0; opacity: .95; }
   .sess.pinned .t { font-weight: 600; }
   .sess .menu-btn { color: var(--dim); font-size: 12px; line-height: 1; padding: 0; text-align: center; border-radius: 6px; opacity: 0;
-    /* 2026-12-10 (operator: the age shall sit at the very edge): the kebab is
-       OUT OF FLOW — it floats over the age's right end only while the row is
-       hovered or its menu is open, so it costs zero width and the age is the
-       last in-flow element, 2px from the row edge. .sess is relative. */
-    position: absolute; top: 50%; transform: translateY(-50%); right: 2px;
-    width: 16px; z-index: 8; }
+    /* 2026-12-10 (operator: the age written over the three dots hid them): the
+       kebab is back IN FLOW after the age (the old version) — it reserves its
+       14px slot with opacity, so hover never moves the row and the age text can
+       never cover the dots. The age is no longer the last in-flow element: 4px
+       row pad + the 14px slot keep the dots visible. Gaps stay 2px, total low. */
+    flex: 0 0 auto; width: 14px; }
   .sess:hover .menu-btn, .sess.menu-open .menu-btn { opacity: .8; }
   .sess .menu-btn:hover { opacity: 1; background: var(--hover); }
   /* 2026-11-16 (operator): the menu is a BODY-level fixed popover. As an absolutely
@@ -714,10 +714,10 @@
        and the ring. Only SOME rows have an A-id, so any in-flow slot, hidden
        or not, pushes those rows' rings left of everyone else's. Absolute,
        nothing left of the ring varies any more: every ring starts at the same
-       column. Anchored right of the fixed right cluster (pad 2 + age 24 +
-       gap 2 + ring 13+2+4ch + 4 air); .sess is relative. */
+       column. Anchored right of the fixed right cluster (pad 4 + kebab 14 +
+       gap 2 + age 24 + gap 2 + ring 13+2+4ch + 4 air); .sess is relative. */
     position: absolute; top: 50%; transform: translateY(-50%);
-    right: calc(47px + 4ch);
+    right: calc(65px + 4ch);
     display: inline-block; visibility: hidden; pointer-events: none; }
   .sess:hover .jid, .sess:focus-within .jid { display: inline-block; visibility: visible; pointer-events: auto; }
   /* AGENTS-panel parity: an EMPTY ROLE.md is a real state and stays visible. */
