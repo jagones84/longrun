@@ -75,6 +75,7 @@ const SHELL = ["/", "/orbit", "/assets/app.css",
                "/assets/app/19-knowledge-docs.js", "/assets/app/20-git.js",
                "/assets/app/21-diff-markdown.js", "/assets/app/22-terminal-memory.js",
                "/assets/app/23-layout-boot.js",
+               "/assets/app/24-graph3d.js",
                "/assets/dragsort.js",
                // M4: the orbit deck is modular now — cache its assets so the
                // installed app keeps the same offline parity "/orbit" had when

@@ -1957,6 +1957,10 @@
 <script src="/assets/app/21-diff-markdown.js" type="module"></script>
 <script src="/assets/app/22-terminal-memory.js" type="module"></script>
 <script src="/assets/app/23-layout-boot.js" type="module"></script>
+<!-- 24-graph3d: the 3D codebase map. Loaded LAST so it can bind the codebase
+     section's context menu after every panel has rendered; the module imports
+     nothing, so it adds no ordering constraint to the graph above. -->
+<script src="/assets/app/24-graph3d.js" type="module"></script>
 <script type="module" src="/assets/editor.js"></script>
 <script type="module" src="/assets/viewer.js"></script>
 <script type="module" src="/assets/market.js"></script>
