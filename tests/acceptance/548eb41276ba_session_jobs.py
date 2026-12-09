@@ -293,8 +293,11 @@ check("F4 deleting a session drops its SJ ledger and its subagent records",
       "session_jobs.path_for(sid)" in stores_src
       and "subagent_mod.purge_parent(sid)" in stores_src)
 check("F5 the prompt teaches label/deps/input_from (and no invented order)",
-      "`label` names the item" in api_src
-      and "Input from dependencies" in api_src and '"deps":["data"]' in api_src)
+      "`label`+`deps` order items" in api_src
+      and "## Input from dependencies" in api_src
+      and '`input_from:"<label>"` = one' in api_src
+      and '"deps":["data"]' in api_src
+      and "No `deps` = together" in api_src)
 
 print("---")
 print("%d/%d PASS" % (sum(checks), len(checks)))
