@@ -322,20 +322,24 @@ class AgentsView {
         '<span class="lbl" style="padding:0">reports to</span>' +
         '<select class="inp" data-aedit-f="reports_to">' + ropts + '</select></form>';
     } else {
-      form = '<form onsubmit="return false" style="display:flex;flex-direction:column;gap:5px;padding:4px 2px;min-width:270px;white-space:normal">' +
+      form = '<form onsubmit="return false" style="display:flex;flex-direction:column;gap:5px;padding:4px 2px;min-width:340px;white-space:normal">' +
         '<span class="lbl" style="padding:0">name</span>' +
         '<input class="inp" data-aedit-f="name" value="' + esc(a.name || "") + '" aria-label="agent name">' +
         '<span class="lbl" style="padding:0">role</span>' +
-        '<input class="inp" data-aedit-f="role" value="' + esc(a.role || "") + '" aria-label="agent role">' +
+        // 2026-12-10 (operator: the prompt boxes are tiny single-line inputs — a
+        // long prompt needs a text editor): role and when-to-call are resizable
+        // multi-line editors, not fixed one-line inputs. `commit` and the ✨
+        // draft both use `.value`, so they work unchanged on textareas.
+        '<textarea class="inp" data-aedit-f="role" rows="3" aria-label="agent role" style="font:inherit;line-height:1.4;resize:vertical;min-height:52px">' + esc(a.role || "") + '</textarea>' +
         // 2026-12-06: the WHEN-TO-CALL line (the delegation router the manager
         // reads in its org chart) — with its own ✨ (surface `agent.trigger`).
         '<span class="lbl" style="padding:0" title="one sentence — the scenarios a manager should delegate to this agent">when to call</span>' +
-        '<div style="display:flex;gap:5px;align-items:center">' +
-        '<input class="inp" data-aedit-f="trigger" value="' + esc(a.trigger || "") + '" placeholder="Use for …" aria-label="when to call this agent" style="flex:1">' +
+        '<div style="display:flex;gap:5px;align-items:flex-start">' +
+        '<textarea class="inp" data-aedit-f="trigger" rows="3" placeholder="Use for …" aria-label="when to call this agent" style="flex:1;font:inherit;line-height:1.4;resize:vertical;min-height:52px">' + esc(a.trigger || "") + '</textarea>' +
         '<button class="btn ghost mini" data-aedit-gentrig type="button" title="draft the when-to-call line with AI — it reads this agent\u2019s name, role and ROLE.md">✨</button></div>' +
         '<div style="display:flex;justify-content:flex-end;margin-top:4px"><button class="btn primary" data-aedit-save type="button">save</button></div></form>';
     }
-    const m = openPopover(ev, form, {w: 300, h: kind === "name" ? 250 : 150});
+    const m = openPopover(ev, form, {w: 380, h: kind === "name" ? 340 : 150});
     // ✨ drafts the trigger INTO the field; the operator still presses save.
     const genT = m.querySelector('[data-aedit-gentrig]');
     if (genT) genT.onclick = async () => {
