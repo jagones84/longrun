@@ -53,6 +53,9 @@ const _attr = x => String(x || ""), esc = _attr;
 // without it `render(...)` threw a ReferenceError and all three lane checks went red on
 // an empty result (the same class of crash c83220692a03 had).
 const _gitNoteMark = () => "";
+// 2026-12-09: the row also paints the WORKER chip (`_gitActorChip`); this probe renders
+// LANES, so stub it — without it every check dies on a ReferenceError.
+const _gitActorChip = () => "";
 eval(grab("_gitHue")); eval(grab("_gitRefName")); eval(grab("_gitRefBranch"));
 eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
 const render = eval(join + "\n" + grab("_gitGraphRow") + "\n;_gitGraphRow");

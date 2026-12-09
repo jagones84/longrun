@@ -219,6 +219,26 @@ async function _sttFallback(why) {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    /* 2026-12-09 (operator: "il microfono non funziona, ne inglese ne italiano").
+       MEASURED by running THIS function against a fake AudioContext: with the context
+       SUSPENDED `onaudioprocess` never fires — 0 frames, so the silence counter never
+       grows, the silence timer never trips, `_sttFallbackStop` is never reached and
+       NOTHING is reported. The ring lights up and the operator speaks into a deaf
+       microphone: the exact "nothing happens" symptom. `getUserMedia` is awaited
+       above, so the click's user gesture is already spent and the browser is free to
+       hand back a suspended context — the same trap `_liveStart` documents.
+       Resume it, then PROVE it runs before promising anything. */
+    if (ctx.state === "suspended") {
+      try { await ctx.resume(); } catch (e) {}
+    }
+    if (ctx.state !== "running") {
+      try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+      try { ctx.close(); } catch (e) {}
+      _micPath = ""; _micPaint();
+      voiceHelp("Could not start the microphone: the audio context stayed " + ctx.state +
+                ". Click the mic once more — the browser needs a click to start audio.");
+      return;
+    }
     const src = ctx.createMediaStreamSource(stream);
     const node = ctx.createScriptProcessor(4096, 1, 1);
     const chunks = [];
@@ -282,7 +302,14 @@ async function _sttFallbackStop() {
   let total = 0; r.chunks.forEach((c) => { total += c.length; });
   const all = new Float32Array(total);
   let o = 0; r.chunks.forEach((c) => { all.set(c, o); o += c.length; });
-  if (total < rate * 0.2) return;
+  /* 2026-12-09: this early return was SILENT — a clip under 200 ms ended the whole
+     capture with nothing in the box and nothing on screen, indistinguishable from a
+     dead feature. Say how much was heard. */
+  if (total < rate * 0.2) {
+    who("ai", "🎙 heard " + Math.round(total / rate * 1000) +
+              " ms — too short to transcribe. Hold the thought a moment longer.");
+    return;
+  }
   const blob = _encodeWav(all, rate);
   const inp = $("inp");
   const was = inp.value;

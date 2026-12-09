@@ -3178,6 +3178,15 @@
     border-radius: 50%; object-fit: cover; background: var(--hover); }
   .gitsc .gitgavm { background: none; border-color: transparent; }
   .gitsc .gitgau { color: var(--muted); font-family: inherit; }
+  /* 2026-12-09: the WORKER chip beside a commit (which agent, or which outside app,
+     wrote it — `repogit._actor_of`). One colour per KIND so a long history is
+     readable at a glance: a Longrun agent, an outside app, the operator. */
+  .gitsc .gitgactor { flex: 0 0 auto; font-size: 9px; font-weight: 700; padding: 0 5px;
+    border-radius: 7px; white-space: nowrap; line-height: 14px;
+    border: 1px solid var(--line); color: var(--muted); }
+  .gitsc .gitgactor-agent { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+  .gitsc .gitgactor-app { color: var(--warn, #d68a2e); border-color: color-mix(in srgb, var(--warn, #d68a2e) 45%, var(--line)); }
+  .gitsc .gitgactor-harness { color: var(--accent, #4a90d9); border-color: color-mix(in srgb, var(--accent, #4a90d9) 45%, var(--line)); }
   .gitsc .gitgtime { color: var(--dim); }
   .gitsc .gitgday { display: flex; align-items: center; gap: 8px; height: 22px;
     padding: 0 4px; color: var(--muted); font-size: 10px; font-weight: 700;

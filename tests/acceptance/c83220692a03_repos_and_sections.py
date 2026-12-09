@@ -365,6 +365,9 @@ function _gitAbs() { return ""; }
 // agent-notes feature 3437f395); the probe tests LANES, not notes, so stub it — without
 // it every lane check died on a ReferenceError (`_gitNoteMark is not defined`).
 function _gitNoteMark() { return ""; }
+// 2026-12-09: the row now also paints the WORKER chip (`_gitActorChip`); the probe
+// tests LANES, not attribution, so stub it — the same fix `_gitNoteMark` needed.
+function _gitActorChip() { return ""; }
 eval(grab("_gitHue"));
 eval(grab("_gitRefName"));
 eval(grab("_gitRefBranch"));

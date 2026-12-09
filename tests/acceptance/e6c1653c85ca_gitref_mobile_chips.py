@@ -128,7 +128,7 @@ check("E1 the subject stays elastic and ellipsized (it is the least critical lab
 # 2026-12-07: the chips moved to the SECOND line (GitLens), so they follow the
 # two-line block instead of the subject; they are still emitted by the same row.
 check("E2 the markup still emits the chips in the row (now on the meta line)",
-      bool(re.search(r'class="gitgsub".*?class="gitgl2">\' \+ refs', UI, re.S)))
+      bool(re.search(r'class="gitgsub".*?class="gitgl2">\' \+ .*?refs', UI, re.S)))
 
 failed = [i for i, ok in enumerate(results) if not ok]
 print("\nv1534: %d/%d PASS" % (len(results) - len(failed), len(results)))
