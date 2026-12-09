@@ -122,7 +122,7 @@ if shutil.which("git"):
               det_row.get("owner_label") == "scratch (detached)", det_row)
         check("B5 every row carries owner_label + owner_source",
               all(r.get("owner_label") and r.get("owner_source") in
-                  ("registry", "path", "none") for r in rep["worktrees"]),
+                  ("registry", "recovered", "path", "none") for r in rep["worktrees"]),
               [(r.get("branch"), r.get("owner_label"), r.get("owner_source"))
                for r in rep["worktrees"]])
         wip = {os.path.realpath(r["path"]): r for r in RG.worktree_wip(repo)}
