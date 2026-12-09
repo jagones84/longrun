@@ -4625,10 +4625,22 @@ def _sessions(args, run_id):
                 else " | ctx=%s%% (%s/%s tok)" % (r.get("ctx_pct"),
                                                   r.get("ctx_tokens") or "?",
                                                   r.get("ctx_budget") or "?"))
+        # 2026-12-09 (operator): RUNNING alone hid the stuck state — a session that
+        # is NOT running yet still holds undelivered instructions. Show the backlog.
+        try:
+            from longrun.util import steering as _steer_list
+            _pend = _steer_list.pending_count(r.get("id"))
+        except Exception:  # noqa: BLE001
+            _pend = 0
+        if r.get("running"):
+            _state = " | RUNNING"
+        elif _pend:
+            _state = " | PENDING:%d (idle, no turn draining)" % _pend
+        else:
+            _state = ""
         lines.append("  %s | %s | msgs=%s | model=%s%s | %s%s"
                      % (_addr, (r.get("title") or "")[:48], r.get("messages"),
-                        _model, _ctx, r.get("age") or "",
-                        " | RUNNING" if r.get("running") else ""))
+                        _model, _ctx, r.get("age") or "", _state))
     body = "\n".join(lines) or "  (none)"
     # 2026-12-02 (session 777378644e9c): the header prints the FULL count while only
     # `limit` rows follow, so a caller could not tell it was truncated (30 of 127).
@@ -5136,6 +5148,20 @@ def _harness_status(sid):
     except Exception:  # noqa: BLE001
         out["running"] = None
 
+    # ---- pending INBOUND that no turn is draining (the "stuck" signal) ----
+    # 2026-12-09 (operator): `running` alone could not tell a CLEANLY idle session
+    # from one that is idle yet still HOLDS undelivered instructions (a steer /
+    # job-completion notice queued while a turn was blocked). That backlog is what
+    # left `architect`'s n175 open with no reply. Expose it so any agent can see it.
+    try:
+        from longrun.util import steering as _steer
+        _pending = _steer.pending_count(sid)
+    except Exception:  # noqa: BLE001
+        _pending = None
+    out["inbound"] = {"pending_steers": _pending}
+    out["state"] = ("running" if out.get("running")
+                    else ("idle+pending" if _pending else "idle"))
+
     # ---- the org identity: agent id, reports-to, teams, role ----
     try:
         from longrun.agent import agents as _agents
@@ -5177,11 +5203,12 @@ def _harness_status(sid):
               if _cur.get("curated") is not None else "?")
     out["stdout"] = (
         "status[%s] %s | model=%s | ctx %s/%s (%.1f%%) | msgs=%d | plan open=%d/%d "
-        "| approvals=%d | curated=%s | running=%s"
+        "| approvals=%d | curated=%s | state=%s | pending=%s"
         % (sid, (out["identity"].get("title") or "untitled"),
            out["identity"].get("model") or "?", _u, _b, float(_p or 0),
            out["identity"]["messages"], plan["open"], plan["nodes"],
-           out["approvals"].get("pending_here", 0), _cur_s, bool(out.get("running"))))
+           out["approvals"].get("pending_here", 0), _cur_s, out.get("state"),
+           (out.get("inbound") or {}).get("pending_steers")))
     return out
 
 

@@ -54,6 +54,21 @@ def has_steer(sess_id):
         return bool(STEER_INBOX.get(sess_id))
 
 
+def pending_count(sess_id):
+    """How many steering messages are queued but NOT yet drained (peek).
+
+    2026-12-09 (operator: *"cannot the architect … determine the RUN IDLE status
+    of each session?"*): `sessions list` and `harness.status` reported `running`
+    but NOT "this session is idle yet HOLDS undelivered instructions" — the exact
+    stuck state in which a job-completion notice / steer sat in the inbox while no
+    turn drained it. This read-only count lets ANY agent (architect, Telegram, a
+    coordinator) see the difference between a cleanly idle session (0) and one that
+    is idle with a backlog (N > 0) that still needs a turn.
+    """
+    with _steer_lock:
+        return len(STEER_INBOX.get(sess_id) or [])
+
+
 def take_stranded(sess_id):
     """Pop the UNCONSUMED steers for `sess_id`; return their texts (list[str]).
 
