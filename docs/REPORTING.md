@@ -160,6 +160,19 @@ the code runs, the number looks plausible, and the mechanism is not the one the 
 Prevent it with a claim-level test and a fidelity ledger, not with a whole-paper "it runs" check.
 ([7][9]; see §11.)
 
+### 2.3 Walk test for run folders (borrowed from ICM, docs-only)
+
+Every research run folder must pass the walk test: an agent with no memory orients, acts, and
+reports status from the files alone — entry index at the folder root, dated artifacts in month
+folders, no flat dumps. If it cannot, restructure before the report ships. No orchestration code
+changes; this pins only the folder contract.
+
+### 2.4 Quote check against the source (borrowed from ICM, docs-only)
+
+Every verbatim quote in a report is checked against the source bytes before sending — source id +
+page/line, exact wording, `[ASR unclear]` never guessed for transcripts. A quote that cannot be
+re-found is dropped or marked `not verified`. This enforces §6.4, it does not replace it.
+
 ---
 
 ## 3. Phase 1 and 2 — Gap analysis and codebase study
