@@ -341,6 +341,16 @@
   aside .rail-tools .rail-toggle[aria-pressed="true"] svg path { fill: currentColor; }
   aside .rail-tools .runs-bar { width: auto; margin: 0; padding: 3px 8px; flex: 1 1 auto; }
   aside .rail-tools .runs-bar .rb-caret { margin-left: 0; }
+  /* sessions-project-view: the teams/projects switch — one segmented ghost pair in
+     the same toolbar, same tokens as the rail buttons. */
+  aside .rail-tools .seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line);
+    border-radius: 7px; overflow: hidden; }
+  aside .rail-tools .seg-b { border: 0; background: transparent; color: var(--dim);
+    font-size: 10.5px; line-height: 1; padding: 6px 7px; cursor: pointer; }
+  aside .rail-tools .seg-b + .seg-b { border-left: 1px solid var(--line); }
+  aside .rail-tools .seg-b:hover { color: var(--txt); }
+  aside .rail-tools .seg-b[aria-pressed="true"] { color: var(--acc);
+    background: color-mix(in srgb, var(--acc) 14%, transparent); }
   aside .rail-search { flex: 0 0 auto; }
   /* 1ff7d486083f: ONLY the list scrolls. The header + tools stay put, so revealing a
      session (🎯 / Jobs → session) can never scroll the ▲/▼ tools and the filters
@@ -389,6 +399,17 @@
   @media (prefers-reduced-motion: reduce) { .task.live .st.doing { animation: none; } }
   .task .st.cancelled { color: var(--dim); text-decoration: line-through; }
   .task .st.superseded { color: var(--dim); text-decoration: line-through; opacity: .7; }
+  /* 2026-12-10 (operator: no square checkboxes, symbols only, and the SAME
+     colours both surfaces): the row glyph lives in its own .tmark and wears the
+     status colour — the SAME tokens the strip's glyph wears (.tb-row.* .tb-st):
+     dim = todo/cancelled/superseded, warn = doing, ok = done, err = blocked.
+     One meaning, one colour, both lists. */
+  .task .tmark { font-weight: 700; }
+  .task[data-st="todo"] .tmark { color: var(--dim); }
+  .task[data-st="doing"] .tmark { color: var(--warn); }
+  .task[data-st="done"] .tmark { color: var(--ok); }
+  .task[data-st="blocked"] .tmark { color: var(--err); }
+  .task[data-st="cancelled"] .tmark, .task[data-st="superseded"] .tmark { color: var(--dim); }
   .task .dep { font-size: 9px; color: var(--dim); }
   .task .ev { font-size: 9px; color: var(--ok); }
   /* axe (2026-11-07): the node-id chips are DATA, and `--acc2` is a decorative accent —
@@ -1654,13 +1675,8 @@
   #composerBar .cb-right > #micBtn {
     width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%;
     font-size: 19px; justify-content: center; margin-right: 2px; }
-  /* 2026-12-09: the voice-language control sits beside the mic. Compact and quiet —
-     it is a setting, not an action, so it never competes with the mic for the eye. */
-  #composerBar .cb-right > #sttLang.stt-lang {
-    height: 26px; min-width: 52px; padding: 0 4px; border-radius: 8px;
-    font-size: 11px; color: var(--dim); background: var(--panel2);
-    border: 1px solid var(--line-2); cursor: pointer; }
-  #composerBar .cb-right > #sttLang.stt-lang:hover { color: var(--txt); border-color: var(--acc); }
+  /* 2026-12-10: the voice-language control left the composer for the rail FOOT
+     (#langBtn) — no select lives here anymore, so no rule may target one. */
   /* The mic's OWN state says WHICH path is live (2026-12-09): a silent no-op was the
      defect, so the engine is visible on the button, not buried in a tooltip. */
   #micBtn[data-path="whisper"] { box-shadow: inset 0 0 0 1px var(--acc2); }
@@ -1712,9 +1728,12 @@
      popover opens to the LEFT of its own button. The queue/steer popup stays in the
      composer and opens UP, like every other composer menu. */
   #toolsBar .more-wrap { position: relative; display: flex; }
-  #moreMenu, #qmodeMenu { position: absolute; min-width: 178px; padding: 4px; z-index: 60;
+  #moreMenu, #langMenu, #qmodeMenu { position: absolute; min-width: 178px; padding: 4px; z-index: 60;
     background: var(--menubg); }
   #moreMenu { right: calc(100% + 10px); bottom: 0; }
+  /* 2026-12-10: the voice-language popover opens LEFT of its own foot icon,
+     exactly like the ⋯ menu below it — one column, no second row. */
+  #langMenu { right: calc(100% + 10px); bottom: 0; min-width: 150px; }
   #qmodeMenu { left: 0; bottom: calc(100% + 8px); min-width: 132px; }
   /* JAG-396: no see-through menus — these popups use .card, force them opaque. */
   #slashMenu, #qmodeMenu { background: var(--menubg); }
@@ -1749,12 +1768,15 @@
     border-top: 1px solid var(--line); background: var(--menubg); font-size: 10px;
     color: var(--dim); }
   #slashMenu .slashempty { padding: 12px 10px; font-size: 11px; color: var(--dim); }
-  #moreMenu .mi, #qmodeMenu .mi { display: flex; align-items: center; gap: 8px; width: 100%;
+  #moreMenu .mi, #langMenu .mi, #qmodeMenu .mi { display: flex; align-items: center; gap: 8px; width: 100%;
     height: auto; min-height: 0; text-align: left; padding: 8px 10px; border: 0;
     border-radius: 8px; background: transparent; color: var(--txt); font-size: 12px;
     font-weight: 500; justify-content: flex-start; white-space: nowrap; }
-  #moreMenu .mi svg, #qmodeMenu .mi svg { flex: 0 0 auto; color: var(--dim); }
-  #moreMenu .mi:hover, #qmodeMenu .mi:hover { background: var(--hover); }
+  #moreMenu .mi svg, #langMenu .mi svg, #qmodeMenu .mi svg { flex: 0 0 auto; color: var(--dim); }
+  #moreMenu .mi:hover, #langMenu .mi:hover, #qmodeMenu .mi:hover { background: var(--hover); }
+  /* the chosen language is a STATE, so it is a glyph, not a second colour */
+  #langMenu .mi::after { content: ""; margin-left: auto; color: var(--acc); }
+  #langMenu .mi[aria-checked="true"]::after { content: "✓"; }
   /* the chosen delivery mode is a STATE, so it is a glyph, not a second colour */
   #qmodeMenu .mi::after { content: ""; margin-left: auto; color: var(--acc); }
   #qmodeMenu .mi[aria-checked="true"]::after { content: "✓"; }
@@ -1826,9 +1848,15 @@
     border-bottom-right-radius: var(--r, 12px); }
   #panelView .pv-grip:hover { background: linear-gradient(135deg, transparent 50%, var(--acc) 50%); }
   @media (max-width: 900px) {
-    #panelView { left: 0 !important; top: 0 !important; border-radius: 0; z-index: 30;
-      width: calc(100vw / var(--zoom, 1)) !important;
-      height: calc(100dvh / var(--zoom, 1)) !important; }
+    /* evo/webui-panels: the Agents/Jobs window stays FLOATING at every width —
+       the old left:0!important/top:0!important dock beat dragify's inline
+       left/top (an !important stylesheet wins over inline style), so the window
+       could never be moved and read as "anchored". The default spawn is still
+       the rail anchor (see _dpAnchor); once dragged it keeps its place. */
+    #panelView { border-radius: 12px; z-index: 30;
+      left: 8px; right: 8px; top: 60px;
+      width: auto; max-width: none;
+      height: calc(100dvh / var(--zoom, 1) - 76px); max-height: none; }
     #panelView .pv-resize { display: none; }
     #panelView .pv-grip { display: none; }
     #panelView .pv-scope { display: none; }
@@ -2451,12 +2479,26 @@
     body.show-right #resize-right.active { background: var(--accent); }
     /* 2026-11-08 (operator): "in mobile view sidebar is too high reduce the spacing
        between" — on a phone the rail is a strip, so its tiers breathe less: 4px inside
-       a section, 4/6px between sections, 6px at the top. Desktop keeps its rhythm. */
-    #toolsBar { padding-top: 6px; }
-    #toolsBar .tb-mid { gap: 4px; }
-    #toolsBar .tb-sec { gap: 4px; }
-    #toolsBar .tb-sec + .tb-sec { margin-top: 4px; padding-top: 6px; }
-    #toolsBar .tb-foot { gap: 4px; padding-top: 6px; }
+       a section, 4/6px between sections, 6px at the top. Desktop keeps its rhythm.
+       2026-12-10 (operator: "in mobile mode not all icons enter, compact the space
+       between them"): a second pass — 2px inside a section, 2/4px between, 4px at
+       the top. The 30px BUTTONS never shrink (touch targets); only the air between
+       them goes. The cluster already scrolls (`.tb-mid`), so a short screen still
+       reaches every icon.
+       2026-12-10 third pass (operator: still not enough room for future icons):
+       1px inside a section, 0/2px between (the hairline stays, the air goes), 2px
+       at the top, 2px at the foot. Still no button shrinks — ~30px freed is one
+       more icon of room.
+       2026-12-10 fourth pass (operator: reduce further, room for future icons):
+       buttons 30→28px on the phone rail (desktop keeps 30px; 28px still clears
+       the 24px target floor) and the top air 2→1px. ~50px freed in total — about
+       one and a half icons — and the column still scrolls as backstop. */
+    #toolsBar { padding-top: 1px; }
+    #toolsBar button { width: 28px; height: 28px; }
+    #toolsBar .tb-mid { gap: 1px; }
+    #toolsBar .tb-sec { gap: 1px; }
+    #toolsBar .tb-sec + .tb-sec { margin-top: 0; padding-top: 2px; }
+    #toolsBar .tb-foot { gap: 1px; padding-top: 2px; }
   }
   /* JAG-358: the sessions drawer must cover the SAME range the fixed #aside uses
      (<=900) — it stopped at 820, so between 821-900 the left arrow toggled a class
@@ -3239,6 +3281,18 @@
   .gitsc .gitwc-dot { width: 6px; height: 6px; border-radius: 50%;
     background: var(--muted); flex: 0 0 auto; }
   .gitsc .gitwc-dot.live { background: var(--ok); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 30%, transparent); }
+  /* 2026-12-09 (operator: *"accanto a ogni cazzo di WIP o COMMIT … ci compare il codice
+     dell'agente … è una trackhistory … un ciclo di vita da gestire"*): the WIP card's
+     branch LIFE as a chip — who CREATED it + its state (`merged` / `N commits` /
+     `open`), with the WHOLE timeline (created / worked / committed / merged) in the
+     tooltip. Muted while open, accent-green once merged. May shrink, never overflow. */
+  .gitsc .gitwc-life { flex: 0 1 auto; min-width: 0; font-size: 9px; font-weight: 600;
+    padding: 1px 6px; border-radius: 6px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; color: var(--txt-2, var(--txt));
+    border: 1px solid color-mix(in srgb, var(--line-2) 80%, transparent); }
+  .gitsc .gitwc-life.merged { color: var(--ok);
+    border-color: color-mix(in srgb, var(--ok) 45%, var(--line-2));
+    background: color-mix(in srgb, var(--ok) 8%, transparent); }
   /* The honest "N unmerged" line: when a fast-forward leaves nothing unmerged the
      line is absent; when branches still carry work it names them, so "0 lanes" reads
      as "all merged", never as a lost branch. */
@@ -3271,7 +3325,8 @@
      above) and the trailing GROUPS keep their air with a margin, so the rhythm after
      the branch name is unchanged while `WIP` stays attached to it. */
   .gitsc .gitwcbox > .gitgmeta,
-  .gitsc .gitwcbox > .gitwc-owner { margin-left: 5px; }
+  .gitsc .gitwcbox > .gitwc-owner,
+  .gitsc .gitwcbox > .gitwc-life { margin-left: 5px; }
   .gitsc .git-wipwarn .git-unmerged-names { min-width: 0; }
   .gitsc .gitwc-warn { flex: 0 0 auto; margin-left: 6px; color: var(--err);
     font-size: 12px; }
@@ -3376,7 +3431,8 @@
        it is, it just spends 2px instead of 5px between the groups. */
     .gitsc .gitwcbox { gap: 2px; }
     .gitsc .gitwcbox > .gitgmeta,
-    .gitsc .gitwcbox > .gitwc-owner { margin-left: 3px; }
+    .gitsc .gitwcbox > .gitwc-owner,
+    .gitsc .gitwcbox > .gitwc-life { margin-left: 3px; }
     .gitsc .gitgrow .gitname {
       white-space: normal; overflow: visible; text-overflow: clip;
       line-height: 1.35; word-break: break-word;
@@ -3491,6 +3547,18 @@
   @media (max-width: 720px) {
     #gitView { top: 0; left: 0; transform: none; width: 100vw; height: 100vh;
       max-height: 100vh; border-radius: 0; }
+  }
+  /* 2026-12-10 (operator: the Source Control view is terrible in mobile mode):
+     at low width stack what was side-by-side, one below the other. The top bar
+     wraps with the branch picker on its own line; file rows wrap their meta
+     under the name; the compare diff collapses to one column. Desktop untouched. */
+  @media (max-width: 700px) {
+    .gitsc { gap: 6px; font-size: 11.5px; }
+    .gitsc .git-top { flex-wrap: wrap; row-gap: 4px; }
+    .gitsc .git-branch { flex: 1 1 100%; max-width: 100%; }
+    .gitsc .gitrow { flex-wrap: wrap; row-gap: 1px; }
+    .gitsc .gitdir { flex: 1 1 100%; }
+    .diffhead, .diffrow { grid-template-columns: 1fr; }
   }
   /* JAG-127e: in-app image preview — clicking an image URL in a reply opens it
    * in a separate overlay instead of doing nothing. */
@@ -4738,7 +4806,7 @@
   #inpWrap #inp { flex: 1 1 auto; }
 
   /* --- menus, dialogs, settings ---------------------------------------- */
-  #plusMenu, #moreMenu, #qmodeMenu, #modelMenu, .smodal, #newSessDlg, #rwDlg, #dirPicker,
+  #plusMenu, #moreMenu, #langMenu, #qmodeMenu, #modelMenu, .smodal, #newSessDlg, #rwDlg, #dirPicker,
   #diffView, #imgView, #mcpJsonWin .mj-card {
     background: var(--menubg); border: 1px solid var(--line-2);
     border-radius: 12px; box-shadow: var(--shadow-2); }

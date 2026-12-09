@@ -51,6 +51,13 @@ _TOOLCALL_THRESHOLD = 5
 # is recorded in the ledger but no lesson is distilled.
 IMPORTANCE_THRESHOLD = 5
 
+#: 2026-12-10: the draft store held 192 entries against 2 archived skills. Mining
+#: adds material on every high-signal turn and nothing drained it, so the operator
+#: got a backlog nobody can read. Above the cap `mine_once` writes no new draft and
+#: records why: the loop slows down instead of piling up. The store's exit is
+#: `improve.discard`, so the cap is a brake, not a dead end.
+DRAFT_CAP = 200
+
 # JAG-447: the audit ledger — an append-only changelog of everything the
 # self-improvement loop did on its own (proposals opened, memories distilled,
 # skills mined, proposals decided). It is the answer to "what changed, and was
@@ -920,6 +927,51 @@ def list_drafts(limit=50):
     return {"drafts": rows[:cap], "total": total, "unreadable": unreadable}
 
 
+def discard_draft(path):
+    """Move ONE mined draft OUT of the store — never delete it.
+
+    2026-12-10: the store held 192 drafts against 2 archived skills: mining adds
+    material on every high-signal turn and the panel offered only verify/promote/
+    name/forge, so a draft nobody wants could never leave. `_discarded` lives
+    under the proposals root, NOT under `DRAFT_DIR`, so `list_drafts` stops
+    counting it while the bytes stay recoverable. An ARCHIVED draft is refused:
+    it is an installed skill, and the skill is retired from the skills tree, not
+    from the draft store.
+    """
+    src = os.path.realpath(str(path or "").strip())
+    root = os.path.realpath(DRAFT_DIR)
+    if not src or os.path.dirname(src) != root:
+        return {"ok": False, "error": "discard path must be a draft folder under %s" % root}
+    if not os.path.isdir(src):
+        return {"ok": False, "error": "no such draft folder: %s" % src}
+    try:
+        with open(os.path.join(src, "proposal.json"), encoding="utf-8") as f:
+            rec = json.load(f)
+    except (OSError, ValueError):
+        return {"ok": False, "error": "not a draft folder (no readable proposal.json)"}
+    if not isinstance(rec, dict):
+        return {"ok": False, "error": "not a draft folder (proposal.json is not an object)"}
+    if str(rec.get("status") or "") == "archived":
+        return {"ok": False, "error": "this draft is archived (installed); retire the skill "
+                                      "in the skills tree instead"}
+    out = os.path.join(PROPOSAL_DIR, "_discarded")
+    name = os.path.basename(src)
+    try:
+        os.makedirs(out, exist_ok=True)
+        dest = os.path.join(out, name)
+        if os.path.exists(dest):
+            dest = os.path.join(out, "%s-%d" % (name, int(time.time())))
+        os.replace(src, dest)
+    except OSError as e:  # noqa: BLE001 — a refused move is data, not a crash
+        return {"ok": False, "error": "cannot move the draft: %s" % e}
+    try:
+        ledger_add("discard", origin="user", name=str(rec.get("name") or name),
+                   path=os.path.relpath(dest, REPO))
+    except Exception:  # noqa: BLE001 — the move happened; a ledger hiccup must not undo it
+        pass
+    return {"ok": True, "name": str(rec.get("name") or name), "moved_to": dest}
+
+
 def list_forged():
     """Forged Matrix tools, with whether each was used AFTER it landed (EV-20).
 
@@ -1394,6 +1446,17 @@ def mine_once(note="", evolve=False):
         # 2a1814818420: sweep before mining, for BOTH callers (tool and end-of-turn pass).
         sweep_drafts()
         if not evolve:
+            # 2026-12-10: the brake. A draft-only pass above the cap writes
+            # nothing and says so in the ledger; `evolve` is exempt because its
+            # verify+archive step drains the store it fills.
+            total = int(list_drafts(limit=1).get("total") or 0)
+            if total >= DRAFT_CAP:
+                try:
+                    ledger_add("mine_capped", origin="mining",
+                               drafts=total, cap=DRAFT_CAP)
+                except Exception:  # noqa: BLE001 — a ledger hiccup must not mine anyway
+                    pass
+                return []
             return skills_miner.mine_history(out, note=note) or []
         return [r["rel"] for r in evolve_once(note) if r["rel"]]
     except Exception:  # noqa: BLE001 — mining must never break a turn

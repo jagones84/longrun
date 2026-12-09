@@ -52,6 +52,7 @@ Usage:
                           | routines run RID | routines enable|disable|rm RID
   python3 forge.py webhooks ls | webhooks new <id> --agent AX [--mode run|observe|triage] [--aim "scope"]
                           | webhooks rm <id> | webhooks deliveries <id> [--limit N] | webhooks rotate <id>
+                          | webhooks enable|disable <id>
   python3 forge.py teams ls | teams new "name" [--symbol S --color C] | teams get TID
                           | teams add|remove TID --agent AX | teams models TID [--lead M --member M --slots N]
                           | teams rm TID | teams bulk TID reset|compact|drop-old-plans|delete-sessions
@@ -526,6 +527,8 @@ ROUTES = {
     "api_knowledge_notebooks":      ("GET", "/api/knowledge/notebooks"),
     "api_knowledge_notebooks_post": ("POST", "/api/knowledge/notebooks"),
     "api_knowledge_research":       ("POST", "/api/knowledge/research"),
+    "api_knowledge_read":           ("GET", "/api/knowledge/read"),
+    "api_knowledge_search":         ("POST", "/api/knowledge/search"),
     "api_knowledge_sources":        ("POST", "/api/knowledge/sources"),
     "api_knowledge_status":         ("GET", "/api/knowledge/status"),
     "api_market_import_remote":     ("POST", "/api/market/import-remote"),
@@ -6297,6 +6300,28 @@ def cmd_webhooks(args):
             sys.exit(2)
         print(json.dumps(req("POST", "/api/webhooks/" + args.value + "/rotate", {}),
                          indent=2, ensure_ascii=False))
+    elif args.action in ("enable", "disable"):
+        # The panel's pause/enable button, from the CLI. There is no dedicated
+        # route: `POST /api/webhooks` is an upsert, so the stored inlet is read
+        # first and posted back with only `enabled` changed (no secrets, no
+        # rotation — an existing hook keeps its secret).
+        if not args.value:
+            print(json.dumps({"ok": False, "error": "webhooks %s needs an id" % args.action},
+                             ensure_ascii=False))
+            sys.exit(2)
+        listing = req(*_route("api_webhooks")) or {}
+        hook = next((h for h in (listing.get("hooks") or [])
+                     if str(h.get("id")) == args.value), None)
+        if not hook:
+            print(json.dumps({"ok": False, "error": "hook not found: %s" % args.value},
+                             ensure_ascii=False))
+            sys.exit(1)
+        body = {"id": hook.get("id"), "agent": hook.get("agent") or "",
+                "aim": hook.get("aim") or "", "mode": hook.get("mode") or "run",
+                "event_field": hook.get("event_field") or "event",
+                "match_any": hook.get("match_any") or [],
+                "enabled": args.action == "enable"}
+        print(json.dumps(req(*_route("api_webhooks_post"), body), indent=2, ensure_ascii=False))
 
 
 def cmd_teams(args):
@@ -7393,7 +7418,7 @@ def _build_parser():
         p.add_argument("value", nargs="?"); p.add_argument("--name"); p.add_argument("--role"); \
         p.add_argument("--model"); p.add_argument("--reports-to"); p.set_defaults(fn=cmd_agents)
     p = sub.add_parser("routines"); p.add_argument("action", choices=["ls", "new", "rm", "run", "enable", "disable"]); p.add_argument("value", nargs="?"); p.add_argument("--agent"); p.add_argument("--every", type=int, default=3600); p.add_argument("--cron", help="5-field cron (min hour day/month month day/week) — overrides --every"); p.set_defaults(fn=cmd_routines)
-    p = sub.add_parser("webhooks"); p.add_argument("action", choices=["ls", "new", "rm", "deliveries", "rotate"]); \
+    p = sub.add_parser("webhooks"); p.add_argument("action", choices=["ls", "new", "rm", "deliveries", "rotate", "enable", "disable"]); \
         p.add_argument("value", nargs="?", help="hook id"); p.add_argument("--agent", help="org agent A<number> or session id"); \
         p.add_argument("--aim", help="the pre-bound brief (run/observe; optional standing scope for triage)"); \
         p.add_argument("--mode", choices=["run", "observe", "triage"]); \

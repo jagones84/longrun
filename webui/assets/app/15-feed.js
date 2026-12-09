@@ -1330,12 +1330,15 @@ function loadCtxSoon() { clearTimeout(_ctxT); _ctxT = setTimeout(loadCtx, 300); 
    backdrop dimmed the screen, but `[data-col="sessions"]{display:none}` (mobile base)
    still won because only `body.show-left #aside` re-shows the drawer — so the drawer
    never appeared and the resize grip (also gated on `body.show-left`) never existed.
-   `sessions` -> left drawer; `tasks`/`context`/`feed` -> right inspector drawer with
+   `sessions` -> left drawer; `tasks`/`context`/`git`/`feed` -> right inspector drawer with
    the matching section focused; a second tap on the active tab (or `chat`) closes. */
 const _MOBILE_TABS = {
   sessions: { side: "left" },
   tasks:    { side: "right", insp: "plan" },
   context:  { side: "right", insp: "context" },
+  // 2026-12-10 (operator): the phone bar carries Source Control too — `git`
+  // passes through focusInsp unchanged, no inspector change needed.
+  git:      { side: "right", insp: "git" },
   feed:     { side: "right", insp: "feed" },
 };
 function _setTabbarActive(name) {

@@ -116,11 +116,15 @@ check("C1 the message really lands in the durable per-session queue",
 # a plain "first clear in send()" comparison matched the wrong one and could never
 # pass; the invariant is that the box still holds the text when the queue item —
 # the only copy that survives — is created.
+# 2026-12-09: the queue leg is the `else` after the steer `if` — the steer leg has
+# its OWN handoff clear now (a steered message leaves the box at handoff), which
+# must not count against the queue leg. Slice from the `else`, not the guard.
 _ENQ = SEND.find("enqueueMsg({ raw: _rawMsg")
 _BUSY = SEND.rfind("if (turnSSE[sessionId]", 0, _ENQ)
+_ELSE = SEND.rfind("} else {", 0, _ENQ)
 check("C2 the box is cleared only AFTER the item is queued",
-      _ENQ > 0 and _BUSY > 0
-      and 'inp.value = ""' not in SEND[_BUSY:_ENQ]
+      _ENQ > 0 and _BUSY > 0 and _ELSE > _BUSY
+      and 'inp.value = ""' not in SEND[_ELSE:_ENQ]
       and SEND.find('inp.value = ""', _ENQ) > _ENQ,
       "the box must still hold the message when the queue item is created")
 check("C3 the operator is told it will run after the compaction",

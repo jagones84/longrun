@@ -87,17 +87,24 @@ check("A0 the card rule exists (the pin is not vacuous)", bool(_box), _box.strip
 check("A1 the card has a TIGHT gap, not the old uniform 8px",
       bool(_gap) and int(_gap.group(1)) <= 4, _gap.group(0) if _gap else "no gap")
 
-_margin = re.search(r"\.gitsc \.gitwcbox > \.gitgmeta,\s*\n?\s*"
-                    r"\.gitsc \.gitwcbox > \.gitwc-owner \{([^}]*)\}", CSS)
+# 2026-12-09: the trailing-group rule now lists THREE selectors (`.gitgmeta`,
+# `.gitwc-owner`, and the new `.gitwc-life` branch-life chip). The INTENT is unchanged —
+# the trailing GROUPS get `margin-left` — so the match reads the whole selector list
+# (up to the body brace) and only requires `.gitwc-owner` to be among them, instead of
+# hard-coding a two-selector list that a legitimate new group breaks.
+_msel = re.search(r"((?:\.gitsc \.gitwcbox > \.gitwc?[a-z-]+,\s*)+\.gitsc \.gitwcbox "
+                  r"> \.gitwc-[a-z-]+)\s*\{([^}]*)\}", CSS)
+_mbody = _msel.group(2) if _msel else ""
 check("A2 the trailing GROUPS get their own air (margin-left), not the label",
-      bool(_margin) and "margin-left" in (_margin.group(1) if _margin else ""),
-      (_margin.group(1).strip() if _margin else "rule missing"))
+      bool(_msel) and ".gitwc-owner" in (_msel.group(1) if _msel else "")
+      and "margin-left" in _mbody,
+      (_mbody.strip() if _msel else "rule missing"))
 
 # The rhythm must be TWO steps: tight inside the label pair, wider between groups.
 check("A3 the gap is SMALLER than the group margin (two distinct rhythms)",
-      bool(_gap) and bool(re.search(r"margin-left:\s*(\d+)px", _margin.group(1) if _margin else ""))
+      bool(_gap) and bool(re.search(r"margin-left:\s*(\d+)px", _mbody))
       and int(_gap.group(1)) < int(re.search(r"margin-left:\s*(\d+)px",
-                                              _margin.group(1) if _margin else "margin-left: 0px").group(1)))
+                                              _mbody or "margin-left: 0px").group(1)))
 
 # ---- B: the card stays CENTRED inside its lane row on a phone --------------
 _ph = phone()
@@ -126,8 +133,8 @@ check("D1 the phone block narrows the card gap further",
 check("D2 ...and the owner chip is NEVER hidden on a phone (the tree still says whose)",
       re.search(r"\.gitwc-owner \{[^}]*display: none", _ph) is None)
 check("D3 the phone group margin still exists (the rhythm survives the narrowing)",
-      re.search(r"\.gitsc \.gitwcbox > \.gitgmeta,\s*\n\s*\.gitsc \.gitwcbox > \.gitwc-owner "
-                r"\{ margin-left: \d+px", _ph) is not None)
+      re.search(r"\.gitsc \.gitwcbox > \.gitgmeta,[^{}]*\{ margin-left: \d+px", _ph)
+      is not None)
 
 # ---- E: the LABEL itself never stretches (the second operator report) -----
 # 2026-12-09 (operator, second phone screenshot: *"ancora sbagliati entrambi"*): the

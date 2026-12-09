@@ -28,25 +28,26 @@ function _micPaint() {
             "; needs a microphone + permission; stops after 3s of silence";
 }
 /* 2026-12-09 (operator: "se parlo inglese usa l'inglese, se parlo italiano l'italiano").
-   ONE language control for BOTH capture paths. `auto` (the default) sends NOTHING to
-   whisper, which then detects — measured correct on a full Italian sentence AND on an
-   English one. `it`/`en` are explicit. The browser recognizer has no auto-detect, so in
-   `auto` mode only it falls back to the browser locale: a fallback, never the source.
-   Remembered per browser. */
+   2026-12-10 (operator: auto-detect does NOT work — remove it): `auto` sent NOTHING
+   and let whisper guess, which is wrong on short clips (2s usually falls back to
+   English), and the browser recognizer has NO auto-detect at all, so `auto` could
+   never work on that path either. ONE language control for BOTH capture paths,
+   values `it`/`en` only, defaulting to the browser locale. Whisper always gets an
+   explicit language. Remembered per browser. */
 function _sttLang() {
   try {
-    const v = localStorage.getItem("lr.sttLang") || "auto";
-    return (v === "it" || v === "en") ? v : "auto";
-  } catch (e) { return "auto"; }
+    const v = localStorage.getItem("lr.sttLang");
+    if (v === "it" || v === "en") return v;
+  } catch (e) {}
+  try {
+    return String(navigator.language || "").toLowerCase().startsWith("it") ? "it" : "en";
+  } catch (e) { return "en"; }
 }
-/* The X-STT-Lang value: `auto` is sent as "" so whisper detects instead of being told. */
-function _sttLangHeader() { const v = _sttLang(); return v === "auto" ? "" : v; }
-/* The tag for the browser recognizer: explicit when chosen, else the browser locale. */
+/* The X-STT-Lang value: always explicit now (no auto to send as ""). */
+function _sttLangHeader() { return _sttLang(); }
+/* The tag for the browser recognizer: explicit, from the same control. */
 function _sttRecLang() {
-  const v = _sttLang();
-  if (v === "it") return "it-IT";
-  if (v === "en") return "en-US";
-  return navigator.language || "en-US";
+  return _sttLang() === "it" ? "it-IT" : "en-US";
 }
 // JAG-416: after this much silence with no new speech, the mic closes by itself.
 const VOICE_SILENCE_MS = 3000;
@@ -321,7 +322,7 @@ async function _sttFallbackStop() {
       method: "POST",
       // 2026-12-05: WITHOUT the bearer this answered 401 and the error body read as a
       // transcription. 2026-12-09: the language comes from the ONE control, not from
-      // `navigator.language`; `auto` sends "" so whisper detects.
+      // `navigator.language` (2026-12-10: always explicit it/en — no auto).
       headers: Object.assign({ "Content-Type": "audio/wav", "X-STT-Lang": _sttLangHeader() },
                             authHeaders()),
       body: blob,
@@ -359,11 +360,35 @@ async function micToggle() {
   const mic = $("micBtn");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!window.isSecureContext) {
-    // JAG-417: one click = voice. Probe the TLS port the server already serves;
-    // navigate only when the certificate is trusted HERE, so a fresh browser can
-    // never be parked on a certificate interstitial ("the page is blocked").
-    if (await voiceHttpsReachable()) { location.assign(voiceSecureUrl("voice=1")); return; }
-    voiceHelp("Voice input is blocked on an insecure origin.");
+    /* 2026-12-09 (operator: "il microfono non funziona, ne inglese ne italiano").
+       MEASURED in a real browser (chrome-devtools MCP): on `http://192.168.1.37:8790`
+       the page reports isSecureContext=false and `navigator.mediaDevices` is
+       UNDEFINED, while the SAME page on `https://192.168.1.37:8791` reports
+       isSecureContext=true with getUserMedia present and the mic really starts.
+       The old branch gated the navigation behind `voiceHttpsReachable()`, a no-cors
+       fetch to the TLS port: it REJECTS on an untrusted handshake — which is exactly
+       the state of the self-signed certificate BEFORE the operator has accepted it
+       once. So the probe was false, the navigation never happened, and the click
+       ended in a wall of prose. Console on that click: net::ERR_CERT_AUTHORITY_INVALID.
+       A self-signed certificate is accepted by a TOP-LEVEL NAVIGATION (the browser
+       shows its interstitial and the operator clicks through once); a background
+       fetch can never accept it. So the navigation IS the acceptance step and must
+       happen even when the probe fails. `voiceSecureUrl` carries the token and the
+       session, so auth survives the origin change.
+       The loop guard: if we already sent this tab to the secure origin and came back
+       still insecure (the operator dismissed the interstitial), do NOT navigate again
+       — explain instead, so the mic click can never bounce forever. */
+    const _target = voiceSecureUrl("voice=1");
+    let _tried = false;
+    try { _tried = sessionStorage.getItem("lr.voiceNav") === _target; } catch (e) {}
+    if (_target && !_tried) {
+      try { sessionStorage.setItem("lr.voiceNav", _target); } catch (e) {}
+      location.assign(_target);
+      return;
+    }
+    voiceHelp(_tried
+      ? "The secure version did not open — accept the certificate warning to use the mic."
+      : "Voice input is blocked on an insecure origin.");
     return;
   }
   if (!SR) {
@@ -429,17 +454,62 @@ async function micToggle() {
 }
 $("micBtn").onclick = micToggle;
 
-/* 2026-12-09: the ONE voice-language control. It applies to BOTH paths the moment it
-   changes (the recognizer reads it on start, the uploads on send) and is remembered
-   per browser, so `auto` is the default on a fresh one. */
-const _langSel = $("sttLang");
-if (_langSel) {
-  try { _langSel.value = _sttLang(); } catch (e) {}
-  _langSel.onchange = () => {
-    try { localStorage.setItem("lr.sttLang", _langSel.value); } catch (e) {}
-    who("ai", "🎙 voice language: " + _langSel.value +
-        (_langSel.value === "auto" ? " (whisper detects)" : ""));
-  };
+/* 2026-12-10 (operator: the it/en control belongs in the sidebar, above the ⋯, as
+   an icon opening a lang menu): the composer select is GONE — the rail FOOT carries
+   a globe (#langBtn) with it/en in its popover (#langMenu). Same ONE control for
+   both paths, same `lr.sttLang` memory; only the surface moved. The button's name
+   always carries the current value, the menu marks it with a ✓. */
+function _langPaint() {
+  const cur = _sttLang();
+  const b = $("langBtn");
+  if (b) {
+    b.setAttribute("aria-label", "voice input language: " + cur + " — change");
+    b.title = "voice input language: " + cur + " — click to change";
+  }
+  const m = $("langMenu");
+  if (m) m.querySelectorAll("[data-lang]").forEach(o =>
+    o.setAttribute("aria-checked", o.dataset.lang === cur ? "true" : "false"));
+}
+function _langSet(v) {
+  if (v !== "it" && v !== "en") return;
+  try { localStorage.setItem("lr.sttLang", v); } catch (e) {}
+  _langPaint();
+  who("ai", "🎙 voice language: " + v);
+}
+function _langToggle(e) {
+  if (e) { try { e.stopPropagation(); } catch (_) {} }
+  const m = $("langMenu"), b = $("langBtn");
+  if (!m || !b) return;
+  const open = m.hidden;
+  try { $("moreMenu").hidden = true; $("moreBtn").setAttribute("aria-expanded", "false"); } catch (_) {}
+  m.hidden = !open;
+  b.setAttribute("aria-expanded", String(open));
+  if (open && !m._langBound) {
+    m._langBound = true;
+    m.querySelectorAll("[data-lang]").forEach(o => {
+      o.onclick = (ev) => {
+        if (ev) { try { ev.stopPropagation(); } catch (_) {} }
+        m.hidden = true; b.setAttribute("aria-expanded", "false");
+        _langSet(o.dataset.lang);
+      };
+    });
+  }
+}
+if ($("langBtn")) {
+  _langPaint();
+  $("langBtn").onclick = _langToggle;
+  document.addEventListener("click", (e) => {
+    const m = $("langMenu");
+    if (m && !m.hidden && !(e.target.closest && e.target.closest("#langMenu"))
+        && !(e.target.closest && e.target.closest("#langBtn"))) {
+      m.hidden = true; const b = $("langBtn"); if (b) b.setAttribute("aria-expanded", "false");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const m = $("langMenu");
+    if (m && !m.hidden) { m.hidden = true; const b = $("langBtn"); if (b) b.setAttribute("aria-expanded", "false"); }
+  });
 }
 
 /* 2026-12-05 (operator): speak the answer aloud, optionally. A toggle in the composer,
@@ -833,10 +903,10 @@ function _liveFinishUtterance(st) {
   // then threw on `j.text` of an error body and the trailing .catch() swallowed it.
   // The operator's speech was transcribed for nobody: the VAD worked, the audio was
   // captured, the upload was REJECTED. Send the bearer, and make failure VISIBLE.
-  // 2026-12-05 (operator): "se parlo inglese deve usare l'inglese". The browser knows
-  // the operator's language; whisper does not, and on a short phrase its auto-detect
-  // falls back to English. Send the tag explicitly so an Italian phrase is not
-  // transcribed as English-sounding text.
+  // 2026-12-05 (operator): "se parlo inglese deve usare l'inglese". Send the tag
+  // explicitly (it/en from the ONE control) so an Italian phrase is not
+  // transcribed as English-sounding text — whisper auto-detect falls back to
+  // English on short phrases, so it is never relied on.
   const _lang = _sttLangHeader();
   fetch("/api/voice/stt" + qs, {
     method: "POST",

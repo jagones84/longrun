@@ -632,6 +632,31 @@ function planNodes(g) {
    opens this pane in #csBody — the separate #todoBar row (own icon, own chevron,
    own ✕, own dropup) duplicated the same plan and is gone. It renders the SAME
    `graph` the RH Plan panel renders; that panel is untouched. */
+/* 2026-12-10 (operator: coalesce the RH Plan list and this strip list into ONE,
+   no duplicated code — a hybrid: compact as the strip, with the panel's
+   functions): both surfaces render the same lifecycle from the same `graph`,
+   but each carried its OWN glyph map — two truths that already drifted once
+   (superseded rendered as the open ○ here). PLAN_MARK/PLAN_WHY is the SINGLE
+   map (14-models-approvals.js taskTree reads the same object); _planTitle is
+   the single hover text — label · status — what it means — plus the recorded
+   reason, i.e. the RH justification on mouse move. The surfaces keep their own anatomy (RH div + detail pane + footer links, strip button
+   + jump) and the lifecycle actions stay in the ONE detail (graphNodeAction) —
+   only the meaning is shared, never copied.
+   2026-12-10 (operator: no square checkboxes, symbols only, both surfaces, same
+   colours): the map is ○●✓!⊘⊘ — no box ever held the mark, so a step can never
+   read as a checkbox again. The strip glyphs already wore status colours; the RH
+   glyph gets them through `.task[data-st] .tmark` below (same tokens). */
+const PLAN_MARK = { todo: "○", doing: "●", done: "✓", blocked: "!", cancelled: "⊘", superseded: "⊘" };
+const PLAN_WHY = { todo: "open, not started", doing: "in progress (one step at a time)",
+  done: "closed with evidence", blocked: "open, waiting on something",
+  cancelled: "closed without a reason", superseded: "abandoned, reason recorded" };
+function _planTitle(n) {
+  n = n || {};
+  const st = n.status || "todo";
+  let t = String(n.label || n.title || n.id || "task") + " · " + st + " — " + (PLAN_WHY[st] || "");
+  if (n.reason) t += " · reason: " + String(n.reason);
+  return t;
+}
 function renderTaskList(host) {
   const box = host || $("csBody");
   if (!box) return;
@@ -676,19 +701,21 @@ function renderTaskList(host) {
     b.type = "button";
     b.className = "tb-row " + st;
     b.dataset.id = n.id || "";
-    // 2026-12-08 (operator: "superseded is not declared into the task menu, only in
-    // the original task todo panel"): the glyph map here fell to the ELSE branch for
-    // every status it did not name, so a SUPERSEDED (or cancelled) step rendered the
-    // OPEN glyph "○" — the same mark a fresh todo carries — and the menu lied about
-    // the step's state. The original panel names every state (14-models-approvals.js:
-    // done ☑ / doing ◐ / blocked ✕ / cancelled ⊘ / superseded ⊘), so this compact
-    // list uses the SAME map; the CSS classes below do the rest.
-    const glyph = { done: "✓", doing: "●", blocked: "!", cancelled: "⊘", superseded: "⊘" }[st] || "○";
+    // 2026-12-10: the glyph AND the hover come from the SINGLE plan map above —
+    // no second map here (the old ✓●!⊘⊘○ copy drifted on superseded). The title
+    // carries the recorded reason: the RH panel's justification, on mouse move.
+    // Right-click jumps to the constellation on this node: the RH footer link's
+    // power, without duplicating its footer.
+    const glyph = PLAN_MARK[st] || "○";
     b.innerHTML = '<span class="tb-st" aria-hidden="true">' + glyph + "</span>"
       + '<span class="tb-lbl">' + esc(String(n.label || n.title || n.id || "task")) + "</span>"
       + (n.id ? '<span class="tb-step">' + esc(String(n.id)) + "</span>" : "");
-    b.title = String(n.label || n.title || n.id || "") + " · " + st;
+    b.title = _planTitle(n);
     b.onclick = () => _taskGo(n.id);
+    b.oncontextmenu = (e) => {
+      try { e.preventDefault(); } catch (_) {}
+      _lastPlanNode = n.id; _showInConstellation(n);
+    };
     box.appendChild(b);
   });
 }
@@ -1332,7 +1359,7 @@ async function resetPlan() {
    buttons for one store. One control: resetPlan(). */
 
 // M3: module exports
-export { loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _showJobThread, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
+export { PLAN_MARK, PLAN_WHY, _planTitle, loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _showJobThread, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_showJobDetail", { get: () => _showJobDetail });

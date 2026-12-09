@@ -34,7 +34,30 @@ async function newSession() {
   $("nsWs").value = ws;
   $("newSessDlg").hidden = false; $("nsBackdrop").hidden = false; $("nsTitle").focus();
 }
-function closeNewSess() { $("newSessDlg").hidden = true; $("nsBackdrop").hidden = true; }
+function closeNewSess() {
+  $("newSessDlg").hidden = true; $("nsBackdrop").hidden = true;
+  // projmenu-groupsort: a project-locked dialog must not leak its lock — the
+  // next plain "+ new session" gets an editable folder again.
+  _nsLockWs = null;
+  const _inp = $("nsWs"), _br = $("nsBrowse");
+  if (_inp) { _inp.disabled = false; _inp.title = ""; }
+  if (_br) _br.disabled = false;
+}
+/* projmenu-groupsort: the project ⋮ "New session agent" — the ONE new-session
+   dialog, no second copy, with the folder preset AND locked to that project's
+   workspace. Creation still flows through createNewSession (same path, same
+   validation); the lock only removes the choice. */
+let _nsLockWs = null;
+async function newSessionIn(ws) {
+  _nsLockWs = ws || null;
+  await newSession();
+  if (_nsLockWs) {
+    const _inp = $("nsWs"), _br = $("nsBrowse");
+    if (_inp) { _inp.value = _nsLockWs; _inp.disabled = true;
+      _inp.title = "locked to this project — open a plain new session to choose another folder"; }
+    if (_br) _br.disabled = true;
+  }
+}
 /* JAG-426: rewind surface — pick one of the session's user-message anchors and
    restore the plan/tasks/transcript + the files the HARNESS wrote back to just
    BEFORE that message. The user's own hand-edits are never touched. */
@@ -637,9 +660,9 @@ async function loadHistory() {
 }
 
 // M3: module exports
-export { newSession, closeNewSess, openRewindDlg, closeRewindDlg, _rwSid, loadCheckpoints, cpCreate, cpRollback, cpDelete, cpPrune, doRewind, rewindToTodo, createSession, createNewSession, newChat, resetChat, _dirState, _dirTarget, _dirOpts, _dirCtl, _bindDirSearch, _browserRow, openDirPicker, closeDirPicker, loadDirs, dirUp, dirNewToggle, createDir, pickCurrentDir, reloadChat, _paintHistoryStart, loadHistory };
+export { newSession, newSessionIn, closeNewSess, openRewindDlg, closeRewindDlg, _rwSid, loadCheckpoints, cpCreate, cpRollback, cpDelete, cpPrune, doRewind, rewindToTodo, createSession, createNewSession, newChat, resetChat, _dirState, _dirTarget, _dirOpts, _dirCtl, _bindDirSearch, _browserRow, openDirPicker, closeDirPicker, loadDirs, dirUp, dirNewToggle, createDir, pickCurrentDir, reloadChat, _paintHistoryStart, loadHistory };
 
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { closeDirPicker, closeNewSess, closeRewindDlg, cpCreate, cpPrune, createDir, createNewSession, dirNewToggle, dirUp, newSession, openDirPicker, pickCurrentDir });
+Object.assign(window, { closeDirPicker, closeNewSess, closeRewindDlg, cpCreate, cpPrune, createDir, createNewSession, dirNewToggle, dirUp, newSession, newSessionIn, openDirPicker, pickCurrentDir });

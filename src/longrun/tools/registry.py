@@ -317,7 +317,9 @@ LEGACY_SCHEMAS = {
                         "working|idle`, `main checkout`, `trae \\u00b7 worktree`, `unregistered "
                         "worktree`, `scratch (detached)` — plus `owner_source` "
                         "(registry/recovered/path/none), `owner_others`, `alive`, "
-                        "`orphan`, `dirty`, drift), `unmerged`, `conflicts` (a PAUSED "
+                        "`orphan`, `dirty`, drift, and each branch's `lifecycle` = WHO "
+                        "created it, worked in it, committed and merged it), `unmerged`, "
+                        "`conflicts` (a PAUSED "
                         "merge/rebase/cherry-pick/revert: `in_progress`, files, `summary`), "
                         "`review` (a SELECTION of commits by "
                         "`shas` from `log`: default = deterministic findings, `mode`='ai' adds a "
@@ -994,7 +996,8 @@ LEGACY_SCHEMAS = {
                         "measured issue (evidence, remedy and the check that proves "
                         "it) — it drafts only and changes nothing; repair-fixed "
                         "records the commit that applied a drafted repair, so the "
-                        "next read says resolved or still open; capability reports "
+                        "next read says resolved or still open; discard MOVES one "
+                        "mined draft out of the store (never deletes it); capability reports "
                         "which promotions NO outside benchmark has measured yet; "
                         "measure attaches one external measurement to a promotion "
                         "(value = the number, reference = the published run)."),
@@ -1002,7 +1005,7 @@ LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["propose", "mine", "evolve", "verify", "promote",
-                                "forge", "abstract", "review", "scan", "ledger",
+                                "forge", "abstract", "discard", "review", "scan", "ledger",
                                 "repairs", "repair-fixed", "capability", "measure"],
                        "default": "propose"},
             "scope": {"type": "string",
@@ -1296,10 +1299,14 @@ LEGACY_SCHEMAS = {
                         "census of the execution graphs the architect's tools leave (agents, "
                         "teams, jobs + subjobs) — as a bounded card with a capped frontier. "
                         "`docsguard` re-resolves every link and heading anchor of the tracked "
-                        "docs (README, AGENTS.md, docs/, .github/) and returns the findings."),
+                        "docs (README, AGENTS.md, docs/, .github/) and returns the findings. "
+                        "`health` is the harness's own read-only health: gate yield, the "
+                        "cycle's readiness, the failure register, the draft/repair stores and "
+                        "the audit ledger's verdict."),
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": ["restart", "status", "graph", "docsguard"],
+            "action": {"type": "string",
+                       "enum": ["restart", "status", "graph", "docsguard", "health"],
                        "default": "restart"},
             "session": {"type": "string",
                         "description": "the session to report (status) or to continue after the restart (restart; default: the calling turn's session)"},
@@ -1537,6 +1544,8 @@ _SUBTOOL_FIELDS = {
         "forge": ["path", "name", "content"],
         # EV-22: the abstraction step (name the capability a repeat IS).
         "abstract": ["path"],
+        # 2026-12-10: the draft store's exit — moves it out, never deletes it.
+        "discard": ["path"],
         "review": ["limit", "model"],
         # E-5: scan reads the operator's sessions and proposes routines.
         "scan": ["limit", "model", "agent"],
@@ -1585,6 +1594,8 @@ _SUBTOOL_FIELDS = {
         "status": ["session"],
         "graph": [],
         "docsguard": [],
+        # 2026-12-10: the harness's own health — reads only, no arguments.
+        "health": [],
     },
     # 2026-12-05: each subtool advertises exactly the fields its handler reads. `self` +
     # `repo` are on EVERY row — the target selectors the handler reads for all actions.
@@ -1674,6 +1685,9 @@ _SUBTOOL_REQUIRED = {
     "improve.forge": ["path"],
     # EV-22: the abstraction step reads the same draft folder forge does.
     "improve.abstract": ["path"],
+    # 2026-12-10: discard reads the draft folder, not `scope` (the same
+    # fallback trap as `improve.repairs`).
+    "improve.discard": ["path"],
     "improve.review": [],
     # C3: scan does not read `scope`; inheriting improve's namespace requirement
     # advertised a meaningless argument.
@@ -2107,6 +2121,12 @@ _SUBTOOL_GUIDANCE = {
         "the draft, and a `compact: false` verdict means the repeat is a habit, "
         "not a capability — do not forge it."
     ),
+    "improve.discard": (
+        "Move ONE mined draft (`path`) OUT of the draft store into "
+        "`<proposals>/_discarded/` — it is never deleted, and `list_drafts` stops "
+        "counting it. Refused for an archived (installed) draft: retire the skill "
+        "in the skills tree instead."
+    ),
     "improve.review": (
         "LLM-audit the whole backlog (proposals + distilled lessons) against the "
         "current code: keep / implemented / obsolete / update / conflict. "
@@ -2251,6 +2271,14 @@ _SUBTOOL_GUIDANCE = {
         "`stale-absolute`, with file and line) or `clean` + counts. Fenced code and "
         "inline examples are skipped. Read-only: run it after editing a doc; on a "
         "finding, fix the link, never delete the sentence."
+    ),
+    "harness.health": (
+        "Report the HARNESS's own health in one read-only call: gate yield (which "
+        "gate fires and how often real work followed), the recursive cycle's "
+        "readiness and last run, the failure register's top issues with their owner "
+        "(harness | model | policy), the skill-draft store against its cap, the "
+        "repair drafts (open / policy / stale) and the audit ledger's verdict. No "
+        "arguments; nothing is written."
     ),
     # R2 (2026-11-15): one actionable line per canonical action. Before this
     # block 43 of the 90 multi-action tools had no row and fell back to the

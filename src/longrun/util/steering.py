@@ -54,6 +54,65 @@ def has_steer(sess_id):
         return bool(STEER_INBOX.get(sess_id))
 
 
+def pending_count(sess_id):
+    """How many steering messages are queued but NOT yet drained (peek).
+
+    2026-12-09 (operator: *"cannot the architect … determine the RUN IDLE status
+    of each session?"*): `sessions list` and `harness.status` reported `running`
+    but NOT "this session is idle yet HOLDS undelivered instructions" — the exact
+    stuck state in which a job-completion notice / steer sat in the inbox while no
+    turn drained it. This read-only count lets ANY agent (architect, Telegram, a
+    coordinator) see the difference between a cleanly idle session (0) and one that
+    is idle with a backlog (N > 0) that still needs a turn.
+    """
+    with _steer_lock:
+        return len(STEER_INBOX.get(sess_id) or [])
+
+
+def take_stranded(sess_id):
+    """Pop the UNCONSUMED steers for `sess_id`; return their texts (list[str]).
+
+    2026-12-09 (session `architect`): a steer is drained ONLY at a loop boundary
+    (`agent.drain_steer`). When the turn was blocked inside a long tool and then
+    ended (Stop / interrupt) BEFORE that boundary, the queued steer is stranded:
+    the durable log shows it in the transcript, but nothing ever feeds it to the
+    model and no turn is running to drain it. The caller (the turn-end supervisor)
+    pops the inbox here, re-delivers the texts as a real turn, and only THEN calls
+    `drop_log_texts` — so a failed re-delivery can re-queue instead of losing the
+    operator's words.
+    """
+    with _steer_lock:
+        return STEER_INBOX.pop(sess_id, [])
+
+
+def drop_log_texts(sess_id, texts):
+    """Drop re-delivered steer texts from the durable log (one entry per text).
+
+    After `take_stranded` + a successful re-delivery, the same words are already
+    a REAL user message of the new turn; leaving them in `STEER_LOG` would make
+    `stores.adopt_live_steers` fold a SECOND copy into the transcript on the next
+    save. One text == one entry, so two identical steers still keep two records
+    unless both are dropped here.
+    """
+    want = [str(t) for t in (texts or [])]
+    if not want:
+        return
+    with _steer_log_lock:
+        recs = STEER_LOG.get(sess_id) or []
+        drop = list(want)
+        kept = []
+        for r in recs:
+            t = str(r.get("text") or "")
+            if t in drop:
+                drop.remove(t)
+                continue
+            kept.append(r)
+        if kept:
+            STEER_LOG[sess_id] = kept
+        else:
+            STEER_LOG.pop(sess_id, None)
+
+
 # JAG-796: the DURABLE side of a steer. STEER_INBOX above dies with the process
 # and is only drained at a loop boundary, so a steer typed while the turn was
 # blocked inside a dispatch (up to an hour) had NO trace anywhere: the operator's

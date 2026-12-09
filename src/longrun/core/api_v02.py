@@ -1281,6 +1281,15 @@ def tool_context():
         '`fs.read {path}` · `fs.write {path, content}` · '
         '`fs.edit {path, search, replace}` · `shell.exec {command}` · '
         "`python.run {code}` · `self.tools {query|tool}`.",
+        # 2026-12-09 (operator: *"add the harness and sessions tools namespaces"* to
+        # the hardcoded prompt list): both are enabled by default and take NO required
+        # args, yet were reachable ONLY by a SEARCH — an agent that did not know the
+        # names never found them (the architect dispatched jobs then had no idea it
+        # could `sessions list` / `harness.status` to see a peer's run/idle state).
+        # Name them here; the long tail is still searched, never listed.
+        "Service tools — always on, no required args (actions in braces): "
+        "`sessions {list|read|send|wait}` · "
+        "`harness {status|restart|graph|docsguard}`.",
         "The REGISTRY is the only allowlist: a name that is not a registered tool "
         "(or is disabled) cannot be called. Never invent a name and never guess an "
         "argument:",
@@ -3228,6 +3237,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, knowledge_files(qs))
         if path == "/api/knowledge/search":
             return _r(handler, 200, knowledge_search(qs))
+        if path == "/api/knowledge/read":
+            return _r(handler, 200, knowledge_read(qs))
         # JAG-403b: inspect the active research LLM + catalogue (GET)
         if path == "/api/research/model":
             from longrun.research import researchcfg as _rc
@@ -3454,7 +3465,9 @@ def handle(handler, method, path, qs, body):
         if path == "/api/knowledge/import":
             from longrun.memory import knowledge as _kb
             b = body or {}
-            return _r(handler, 200, _kb.import_candidates(b.get("notebook"), b.get("urls") or b.get("refs")))
+            return _r(handler, 200, _kb.import_candidates(
+                b.get("notebook"), b.get("urls") or b.get("refs"),
+                session_id=b.get("session_id") or b.get("session") or None))
         if path == "/api/knowledge/clear":
             from longrun.memory import knowledge as _kb
             return _r(handler, 200, _kb.clear())
@@ -6935,7 +6948,24 @@ def knowledge_search(src):
     from longrun.memory import knowledge as _kb
     return _kb.search(src.get("q") or src.get("query"), src.get("notebook"),
                       _int(src.get("k", 8), 8), src.get("kind"),
-                      session=src.get("session") or None)
+                      session=src.get("session") or None,
+                      include_text=False)
+
+
+def knowledge_read(qs):
+    """GET /api/knowledge/read — full text of one indexed source (panel parity
+    with the knowledge.read_source agent tool). Params: source|ref, notebook?, session?."""
+    from longrun.memory import knowledge as _kb
+    q = qs or {}
+    try:
+        max_chars = int(q.get("max_chars") or 20000)
+    except (TypeError, ValueError):
+        max_chars = 20000
+    max_chars = max(1000, min(100000, max_chars))
+    return _kb.read_source(q.get("source") or q.get("ref") or "",
+                           notebook=q.get("notebook") or None,
+                           session=q.get("session") or None,
+                           max_chars=max_chars)
 
 
 def knowledge_notebook_action(body):
@@ -6955,9 +6985,11 @@ def knowledge_source_action(body):
     if body.get("remove") or body.get("source"):
         return _kb.remove_source(body.get("remove") or body.get("source"))
     if body.get("text"):
-        return _kb.add_text(body.get("notebook"), body.get("title"), body.get("text"))
+        return _kb.add_text(body.get("notebook"), body.get("title"), body.get("text"),
+                            session_id=body.get("session_id") or body.get("session") or None)
     res = _kb.add_sources(body.get("notebook"),
-                          body.get("refs") or body.get("ref") or body.get("url") or body.get("path") or "")
+                          body.get("refs") or body.get("ref") or body.get("url") or body.get("path") or "",
+                          session_id=body.get("session_id") or body.get("session") or None)
     _publish("knowledge.docs", ok=bool(res.get("ok")), added=res.get("added"))
     return res
 

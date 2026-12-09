@@ -459,6 +459,45 @@ def _goal_end(sess, goal_mode):
         return None
 
 
+def _redeliver_stranded_steers(sess):
+    """Never strand a steer: if the turn ended with UNCONSUMED steers, run them.
+
+    2026-12-09 (session `architect`, live): a steer is drained ONLY at a loop
+    boundary (`agent.drain_steer`). A turn that was BLOCKED inside a long tool (a
+    `sleep`-poll `shell.exec` running 11 min) and then interrupted by Stop ends
+    BEFORE that boundary, so the operator's steer — and any job-completion notice
+    queued behind it — stayed in the in-memory inbox FOREVER: nothing restarts a
+    turn to drain it, so the message was persisted and shown but never acted on
+    (measured: three "stop …" steers + two job notices, zero reply). Here, once the
+    turn has RELEASED its lock, we deliver the stranded texts as ONE fresh turn and
+    drop the duplicate folded copy, so exactly one message survives and it runs.
+
+    Loss-safe and bounded: it does nothing while another turn is active, and a
+    delivery that fails RE-QUEUES the words instead of dropping them. It does NOT
+    rewrite the transcript (that would race the dispatch's own save): the folded
+    copy already shown stays, the freshly started turn carries the same words as
+    its LATEST message, and `drop_log_texts` stops any FUTURE re-fold.
+    """
+    sid = str((sess or {}).get("id") or "")
+    if not sid:
+        return
+    try:
+        if events.turn_active(sid):
+            return
+        from longrun.util import steering as _st, inbox as _inbox
+        texts = [str(t) for t in (_st.take_stranded(sid) or []) if str(t).strip()]
+        if not texts:
+            return
+        res = _inbox.deliver(sid, "\n\n".join(texts))
+        if not res.get("ok"):
+            for t in texts:   # loss-safe: never swallow the operator's words
+                _st.push_steer(sid, t)
+            return
+        _st.drop_log_texts(sid, texts)
+    except Exception:  # noqa: BLE001 — a re-delivery must never break turn teardown
+        pass
+
+
 def _continue_goal_after_turn(sess, goal_mode, result=None, failed=False):
     """Continue the OUTER goal loop after this worker has released its turn lock.
 
@@ -928,6 +967,11 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                         if goal_mode:
                             _continue_goal_after_turn(
                                 sess, True, result=goal_reply, failed=_worker_failed)
+                        # 2026-12-09: a steer/notice stranded by this turn must run.
+                        try:
+                            _redeliver_stranded_steers(sess)
+                        except Exception:  # noqa: BLE001
+                            pass
 
     t = threading.Thread(target=worker, daemon=True)
     try:
@@ -2892,9 +2936,9 @@ def improvement_failures(limit=8):
     except Exception:  # noqa: BLE001 — an unreadable store is data, not a crash
         return {"issues": [], "sessions": 0, "runs": 0, "since": None,
                 "checks": {}}
-    keys = ("id", "tool", "family", "severity", "count", "unresolved", "sessions",
-            "recovered", "recovery_rate", "refusal", "from_sessions", "from_runs",
-            "agents", "action", "check")
+    keys = ("id", "tool", "family", "owner", "severity", "count", "unresolved",
+            "sessions", "recovered", "recovery_rate", "refusal", "from_sessions",
+            "from_runs", "agents", "action", "check")
     issues = [{k: i.get(k) for k in keys} for i in (rep.get("issues") or [])[:limit]]
     return {"issues": issues, "sessions": int(rep.get("sessions") or 0),
             "runs": int(rep.get("runs") or 0), "since": rep.get("since"),
@@ -2919,10 +2963,19 @@ def improvement_repairs():
     except Exception:  # noqa: BLE001 — an unreadable folder is data, not a crash
         return {"states": [], "total": 0, "open": 0, "sessions": 0, "runs": 0}
     states = [s for s in (rep.get("states") or []) if isinstance(s, dict)]
+    # 2026-12-10: a POLICY family has no repair to close, so it is not open work.
+    # The owner travels on every row (one mapping: skills_miner.failure_owner).
+    for s in states:
+        s["owner"] = skills_miner.failure_owner(s.get("family"))
     return {"states": states, "total": len(states),
             # `open` is a draft nobody has closed yet; a fix with no session after
             # it is `unobserved`, which is not open work — it is waiting for data.
-            "open": sum(1 for s in states if s.get("status") == "proposed"),
+            "open": sum(1 for s in states if s.get("status") == "proposed"
+                        and s.get("owner") != "policy"),
+            # A refusal is a policy answer, not a fault: counted apart so `open`
+            # never asks a reader to repair a wall.
+            "policy": sum(1 for s in states if s.get("status") == "proposed"
+                          and s.get("owner") == "policy"),
             # Round 62: a draft whose class left the register is kept as a record
             # but is not work — counted apart so `open` never includes it.
             "stale": sum(1 for s in states if s.get("status") == "stale"),
@@ -3178,6 +3231,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "webui missing"})
         if path == "/api/setup/status":
             return self._send(200, {"ok": True, "first_run": first_run_setup_available()})
+        # 2026-12-10 (operator: http.fetch 401 on /api/selfcheck): PUBLIC
+        # diagnostic — the payload carries no secrets (version, model aliases,
+        # router reachability, latencies, token_configured bool), so a tool
+        # without the bearer can still prove the chat path is healthy.
+        # Precedent: /api/setup/status above is public for the same reason.
+        if path == "/api/selfcheck":
+            llm = qs.get("llm", "1").lower() not in ("0", "false", "no")
+            return self._send(200, selfcheck_payload(
+                host=getattr(self.server, "host", "127.0.0.1"),
+                port=getattr(self.server, "port", 8790), llm_probe=llm))
         if not check_auth(self.headers, qs):
             return self._send(401, {"error": "unauthorized"})
         from longrun.core import sidebar_order as _sidebar_order
@@ -3274,11 +3337,7 @@ class Handler(BaseHTTPRequestHandler):
             # CLI `forge.py telegram status`). Never raises.
             from longrun.core import telegram as _tg
             return self._send(200, _tg.status())
-        if path == "/api/selfcheck":
-            llm = qs.get("llm", "1").lower() not in ("0", "false", "no")
-            return self._send(200, selfcheck_payload(
-                host=getattr(self.server, "host", "127.0.0.1"),
-                port=getattr(self.server, "port", 8790), llm_probe=llm))
+        # 2026-12-10: /api/selfcheck moved PUBLIC before the auth gate — see note there.
         if path == "/api/feed":
             since = _int_arg(qs, "since", 0)
             # keep-alive is a /api/feed-only privilege (v0.6.1, JAG-48)
@@ -3436,6 +3495,8 @@ class Handler(BaseHTTPRequestHandler):
                 "config": {
                     "importance_threshold": improve_mod.IMPORTANCE_THRESHOLD,
                     "ledger_max": improve_mod.LEDGER_MAX,
+                    # 2026-12-10: mining stops above the cap (the panel says so).
+                    "draft_cap": improve_mod.DRAFT_CAP,
                     "auto_kinds": auto_kinds,
                     "origins": list(improve_mod.ORIGINS),
                 },
@@ -4010,6 +4071,11 @@ class Handler(BaseHTTPRequestHandler):
                     _continue_goal_after_turn(
                         sess, _goal_mode, result=_goal_reply,
                         failed=(_goal_mode and _goal_reply is None))
+                    # 2026-12-09: a steer/notice stranded by this turn must run.
+                    try:
+                        _redeliver_stranded_steers(sess)
+                    except Exception:  # noqa: BLE001
+                        pass
                 # JAG-431r4b: the sync path still called finish_run_graph() here, which
                 # force-closes EVERY open node with fabricated "run completed" evidence —
                 # exactly the JAG-63 bug the streaming path forbids (see the comment at
@@ -4027,6 +4093,27 @@ class Handler(BaseHTTPRequestHandler):
             text = body.get("message") or qs.get("message", "")
             if not sid or not text:
                 return self._send(400, {"error": "session and message required"})
+            # 2026-12-09 (operator, live: "i steered but get no response"). A steer
+            # used to be QUEUED unconditionally. With NO turn running (an idle
+            # session, or one whose turn had just been interrupted) the in-memory
+            # queue is never drained by any loop, so the message was persisted and
+            # shown in the transcript yet reached NOBODY. The delivery rule is the
+            # SAME one `sessions.send` and the job notices use (`util.inbox.deliver`):
+            # BUSY -> queue it for the running loop; IDLE -> start a real turn. So a
+            # steer to an idle session is now an ordinary message that actually runs.
+            if not events.turn_active(sid):
+                from longrun.util import inbox as _inbox
+                res = _inbox.deliver(sid, text)
+                if res.get("ok"):
+                    _tid = _new_steer_id()
+                    publish("chat.user", session=sid, text=text, id=_tid,
+                            steer=(str(res.get("mode") or "") == "steer"))
+                    return self._send(200, {"ok": True,
+                                            "mode": str(res.get("mode") or ""),
+                                            "queued": int(res.get("queue_depth") or 0),
+                                            "id": _tid})
+                _err = str(res.get("error") or "steer could not be delivered")
+                return self._send(404 if "no such session" in _err else 400, {"error": _err})
             # JAG-796: a steer is the operator's OWN MESSAGE, not a hidden nudge.
             # It used to reach the transcript only when (and if) the running turn
             # drained it — so a turn blocked inside a dispatch hid it for up to an

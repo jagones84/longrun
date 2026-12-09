@@ -13,12 +13,12 @@ import { _syncAttachmentBusyUI } from './05-transcript.js';
 import { _slashPluginOnly, _slashPluginsOnly, _slashSkillsOnly, attachFiles, copyText, toast, _setSlashSkillsOnly, _setSlashPluginsOnly, _setSlashPluginOnly} from './06-composer.js';
 import { micToggle, voiceUpgrade } from './07-voice.js';
 import { SLASH_BY_ID, _slashEntry, api, loadSlashCatalog, send } from './08-slash-send.js';
-import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive} from './09-sessions.js';
+import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _paintSessView} from './09-sessions.js';
 import { closeDirPicker, closeNewSess, createNewSession, loadHistory, newSession, reloadChat, rewindToTodo } from './10-session-actions.js';
 import { loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { _syncConfigFileSaveState } from './12-settings.js';
 import { _focusPlanNode, _lastPlanNode, graph, loadDocBar, loadGoal, loadGraph, loadPlan, planNodes, showConstellation } from './13-plan-goal.js';
-import { _sessPath, _sessTitle, loadApprovals, loadCompactionRef, loadImprovement, loadModels, loadStatus } from './14-models-approvals.js';
+import { _sessPath, _sessTitle, _sessList, loadApprovals, loadCompactionRef, loadImprovement, loadModels, loadStatus } from './14-models-approvals.js';
 import { _closeDrawers, _setTabbarActive, _wireRunsPanel, attachIfRunning, composerBusy, connectFeed, loadRunning, reconcileRunning, refreshSendBtn, stopRun } from './15-feed.js';
 import { _paintSlashHi, _placeSlashMenu, _restoreProviderDraft, _skillsCache, _slashHi, _slashItems, closeMcpJson, loadRules, loadSkills, openSkillInEditor, skillsAutocomplete, _setSlashHi} from './16-tools-panels.js';
 import { closeSettings, dragify, loadDiagnostics, mountStaticSparkles, settingsWin, toggleSettings } from './17-settings-window.js';
@@ -34,7 +34,18 @@ async function loadPaletteDynamic() {
     const d = await api("GET", "/api/sessions");
     (d.sessions || []).slice(0, 40).forEach(s => dyn.push({
       label: "session \u25B8 " + (s.title || s.id),
-      run: () => selectSession(s),
+      // 2026-12-10 (operator: "the search icon doesn't go to sessions when I click
+      // sessions"): a bare selectSession(s) left the operator on the page the
+      // palette was opened from (market/control) with no chat and no LH selection —
+      // a click that "does nothing". A palette session pick is the SAME gesture as
+      // a rail row click: back to the chat, switch the session, then reveal + flash
+      // its LH row. Each step is guarded — a throw must never strand the operator.
+      run: () => {
+        try { _closeDrawers(); } catch (e) {}
+        try { _setTabbarActive("chat"); } catch (e) {}
+        selectSession(s);
+        try { revealActiveSession(); } catch (e) {}
+      },
     }));
   } catch (e) { /* best effort */ }
   _setPalDyn(dyn);
@@ -391,7 +402,11 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
   bind(corner, true);
 })();
 /* Drag the window by its head (2026-11-16): a press on the title/blank area moves
-   it; a press on a tab, the Control button or × still clicks that control. */
+   it; a press on a tab, the Control button or × still clicks that control.
+   evo/webui-panels: the Agents/Jobs window is a FLOATING window, never an anchored
+   dock — it drags at every viewport width (no smallOff lock) and keeps the place
+   the operator put it. The default spawn (no saved geometry) is still the rail
+   anchor via _dpAnchor, so it appears in the correct location on first open. */
 (function _dpDrag() {
   const el = $("panelView"), head = el && el.querySelector(".pv-head");
   if (!el || !head) return;
@@ -400,7 +415,7 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
   // height in layout px), which is why `save` is off here: a second shape in the same
   // localStorage key would be a second truth.
   dragify(head, el, "sf_panel_geo", {
-    smallOff: true, save: false,
+    save: false,
     onEnd: (b) => {
       const z = _dpZoom();
       _dpGeoSave(parseFloat(b.style.left) || 0, parseFloat(b.style.top) || 0,
@@ -408,9 +423,32 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
     },
   });
 })();
+/* evo/webui-panels: a resize never re-anchors a dragged window — it only pulls the
+   current box back into view. A never-moved window (no saved geometry) still gets
+   the rail-anchored default spawn via _dpAnchor. */
+function _dpClampOnly() {
+  const el = $("panelView");
+  if (!el || el.hidden) return;
+  const z = _dpZoom();
+  const vw = window.innerWidth / z, vh = window.innerHeight / z;
+  const w = Math.min(Math.max(320, el.offsetWidth / z), Math.max(320, vw - 8));
+  const h = Math.min(Math.max(200, el.offsetHeight / z), Math.max(200, vh - 8));
+  const curL = parseFloat(el.style.left), curT = parseFloat(el.style.top);
+  if (!isFinite(curL) || !isFinite(curT)) { _dpAnchor(); return; }
+  const left = Math.max(0, Math.min(curL, Math.max(0, vw - w)));
+  const top = Math.max(0, Math.min(curT, Math.max(0, vh - h)));
+  el.style.left = left + "px";
+  el.style.top = top + "px";
+  el.style.width = w + "px";
+  el.style.height = h + "px";
+}
 window.addEventListener("resize", () => {
   const el = $("panelView");
-  if (el && !el.hidden) { _dpAnchor(); _dpPaint(_DP.panel); }
+  if (!el || el.hidden) return;
+  const geo = _dpGeoGet();
+  if (geo && isFinite(geo.left) && isFinite(geo.top)) _dpClampOnly();
+  else _dpAnchor();
+  _dpPaint(_DP.panel);
 });
 document.addEventListener("keydown", (e) => {
   const el = $("panelView");
@@ -771,7 +809,7 @@ function _toggleMobileDrawer(side) {
     const active = document.querySelector("#tabbar button.active");
     const activeName = active && active.dataset.tab;
     const tab = side === "left" ? "sessions"
-      : (["tasks", "context", "feed"].includes(activeName) ? activeName : "context");
+      : (["tasks", "context", "git", "feed"].includes(activeName) ? activeName : "context");
     _setTabbarActive(tab);
     const backdrop = $("backdrop");
     if (backdrop) backdrop.classList.add("show");
@@ -1367,17 +1405,54 @@ let _sessFs = null;
 function _sessTeamOptions() {
   // 2026-11-22: the option SPEC is the shared module's (`FilterSort.teamOptions`), the
   // same one the deck's AGENTS table renders — the rail supplies its own team list only.
+  // sessions-project-view: in PROJECT view the SAME dropdown scopes projects
+  // (folder titles + counts), because the render reads the same `team` slot.
+  try {
+    if (typeof _sessGroupBy === "function" && _sessGroupBy() === "projects") {
+      const seen = new Map();
+      (_sessList || []).forEach(s => {
+        const k = _projKeyOf(s);
+        seen.set(k, (seen.get(k) || 0) + 1);
+      });
+      const rows = [{ id: "ALL", label: "ALL projects" },
+        { id: "__noproj__", label: "No project" + (seen.has("__noproj__") ? " (" + seen.get("__noproj__") + ")" : "") }];
+      const _pkl = [...seen.keys()].filter(k => k !== "__noproj__");
+      const _pdn = k => _projDisplay(k, _pkl);
+      _pkl.sort((a, b) => String(_pdn(a)).localeCompare(String(_pdn(b))))
+        .forEach(k => rows.push({ id: k, label: "📁 " + _pdn(k) + " (" + seen.get(k) + ")" }));
+      return rows;
+    }
+  } catch (e) {}
   return window.FilterSort
     ? FilterSort.teamOptions(Object.values(_teamsById))
     : [{ id: "ALL", label: "ALL teams" }, { id: "__none__", label: "No team" }];
+}
+/* sessions-project-view: the teams/projects switch — one persisted choice, the
+   funnel re-reads its options for the new view, the rail re-renders. */
+function bindSessView() {
+  const t = $("railViewTeams"), p = $("railViewProjects");
+  if (!t || !p) return;
+  const pick = v => {
+    _setSessGroupBy(v);
+    try { _paintSessView(); } catch (e) {}
+    if (_sessFs) _sessFs.refreshTeams();
+    loadSessions();
+  };
+  t.addEventListener("click", () => pick("teams"));
+  p.addEventListener("click", () => pick("projects"));
+  try { _paintSessView(); } catch (e) {}
 }
 function bindSessionFilter() {
   const btn = $("hideEmptyBtn"), cb = $("hide-empty");
   if (!btn || !cb || !window.FilterSort) return;
   _sessFs = FilterSort.mount({
     key: "sessions", button: btn, host: document.body, panelId: "fsPanelSessions",
+    // projmenu-groupsort: the group-sort button opens the SAME panel — the
+    // shared groups row inside it is the upper-level filter.
+    button2: $("railGroupBtn"),
     ids: { team: "sessTeam", sort: "sessSort", dir: "sessDir",
-           hideEmpty: "sessHideEmpty", running: "sessRunning" },
+           hideEmpty: "sessHideEmpty", running: "sessRunning",
+           gsort: "sessGsort", gsdir: "sessGsdir" },
     teams: _sessTeamOptions,
     onChange: (st) => { cb.checked = !!st.hideEmpty; loadSessions(); _dpPushFilter(); }
   });
@@ -1385,6 +1460,8 @@ function bindSessionFilter() {
 }
 // M3: deferred (was an IIFE) — reads 09-sessions lets (_teamsById…) still in TDZ while this module evaluates.
 document.addEventListener("DOMContentLoaded", bindSessionFilter);
+// sessions-project-view: the teams/projects switch wires on boot, same gate.
+document.addEventListener("DOMContentLoaded", bindSessView);
 
 function _refreshPageData({ history = true, draft = false } = {}) {
   // Chat-critical first: the rail, transcript, meter, live feed and the composer's slash

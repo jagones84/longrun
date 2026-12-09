@@ -90,7 +90,12 @@ check("A3d the block is COMPACT and free of a member catalogue",
       # counts), which is what pushed this to 4003. The cap guards against a
       # member catalogue (the old dump was >10k chars), so it carries headroom
       # for a few more namespaces rather than being a byte target.
-      len(tctx) < 4200, "%d chars" % len(tctx))
+      # 2026-12-09: the operator asked to NAME the `sessions` and `harness`
+      # namespaces in the hardcoded prompt list (they were search-only, so an agent
+      # that did not know the names never found them). The compact two-line
+      # "Service tools" addition measures 4326 (was 4182); the bound follows the
+      # measured value + margin and still fails a runaway dump.
+      len(tctx) < 4480, "%d chars" % len(tctx))
 # 2026-11-24: the namespace map is GONE (a count catalogue is a list); the RECIPE
 # must still be there — `self.tools {query}` and the MCP gateway calls.
 check("A3d2 discovery stays a RECIPE (self.tools + MCP gateway), never a list",

@@ -114,22 +114,30 @@ check("A5 on a phone collapsing the last open section closes the inspector drawe
       and '&& !document.querySelector("#inspector section.insp-open")) {' in UI
       and '_toggleMobileDrawer("right");' in UI)
 check("A6 the mobile rail tightens its tiers (operator: reduce the spacing)",
-      "#toolsBar .tb-mid { gap: 4px; }" in UI
-      and "#toolsBar .tb-sec + .tb-sec { margin-top: 4px; padding-top: 6px; }" in UI)
+      # 2026-12-10 second pass (operator: not all icons fit, compact the space
+      # between them): 2px in a section, 2/4px between, 4px at the top. The 30px
+      # buttons never shrink — only the air goes. Updated for the INTENDED change.
+      # 2026-12-10 third pass (operator: still not enough, room for future icons):
+      # 1px in a section, 0/2px between, 2px at the top. Same intent, tighter.
+      "#toolsBar .tb-mid { gap: 1px; }" in UI
+      and "#toolsBar .tb-sec + .tb-sec { margin-top: 0; padding-top: 2px; }" in UI)
 
 # ---------------- B: four groups, each by what it acts on -------------------
-check("B1 the rail reads runtime | objects | panel jumps | chat (chat is last, f62f8a082369)",
+check("B1 the rail reads runtime | objects | chat | panel jumps (jumps scroll off first)",
       # 2026-11-14 (operator): *"shift the group relevant to chat session (the one with
       # autogenerate below) … move all that group below. terminal and feed group just
-      # above then the other"* — four groups, each by what it acts on, but the CHAT
-      # group is now the bottom-most (nearest the composer).
+      # above then the other"* — four groups, each by what it acts on.
       # 2026-11-21 (operator): *"the feed and terminal icon in the sidebar shall be placed
       # on the very top of the sidebar"* — the RUNTIME group moved to the top.
+      # 2026-12-10 INTENT CHANGE (operator: judge the order yourself): the chat group
+      # moved ABOVE the jumps — on a short screen the mid column scrolls and the
+      # bottom falls off first; chat controls are touched while writing, jumps are
+      # occasional navigation. Updated for this INTENDED change, not weakened.
       RAIL.count('class="tb-sec"') == 4
       and RAIL.index('id="inspJumpRuntime"') < RAIL.index('id="dockBtn"')
-      and RAIL.index('id="kbSessionBtn"') < RAIL.index('id="inspJump"')
-      and RAIL.index('id="inspJump"') < RAIL.index('id="chatViewSec"')
-      and RAIL.index('id="chatViewSec"') < RAIL.index('class="tb-foot"'))
+      and RAIL.index('id="kbSessionBtn"') < RAIL.index('id="chatViewSec"')
+      and RAIL.index('id="chatViewSec"') < RAIL.index('id="inspJump"')
+      and RAIL.index('id="inspJump"') < RAIL.index('class="tb-foot"'))
 check("B2 feed and terminal are their OWN group, not panel jumps",
       'const INSP_JUMP_RUNTIME = ["terminal", "feed"];' in UI
       and "(INSP_JUMP_RUNTIME.indexOf(key) >= 0 ? runt : main).appendChild(b);" in UI)

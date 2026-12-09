@@ -40,7 +40,20 @@
        (the panel shows it), so the row just moved stays where it was put. */
     {id: "manual", label: "manual (drag order)", dir: "asc"}
   ];
-  var DEFAULTS = {sort: "updated", dir: "desc", team: "ALL", hideEmpty: false, running: false};
+  var DEFAULTS = {sort: "updated", dir: "desc", team: "ALL", hideEmpty: false, running: false,
+                gsort: "manual", gdir: "asc"};
+  /* GROUP_SORTS — the UPPER level: the team / project group headers, not the rows.
+     The rail's old behaviour is the default (`manual`: the stored drag order, else
+     the server order), so a second filter that only reorders headers changes nothing
+     until the operator picks name / activity / size. `recent` = the newest member
+     update inside the group, `count` = member rows. The deck's AGENTS table reads
+     the SAME spec for its team headers — one truth, no second list of modes. */
+  var GROUP_SORTS = [
+    {id: "manual", label: "manual (drag order)", dir: "asc"},
+    {id: "name", label: "group name (A\u2192Z)", dir: "asc"},
+    {id: "recent", label: "latest activity", dir: "desc"},
+    {id: "count", label: "most rows", dir: "desc"}
+  ];
   var KEYPREFIX = "longrun.fs.";
   var memory = {};   // key -> state (survives a storage failure)
 
@@ -49,12 +62,34 @@
     return "asc";
   }
 
+  function groupNaturalDir(id) {
+    for (var i = 0; i < GROUP_SORTS.length; i++) if (GROUP_SORTS[i].id === id) return GROUP_SORTS[i].dir;
+    return "asc";
+  }
+
+  /* groupCmp(key, dir) — the ONE header comparator. Pages map their groups to
+     metric objects {name, recent, count} and sort with this; a drag switches the
+     key to `manual` (stored order wins) exactly like the row sort does. */
+  function groupCmp(key, dir) {
+    var mul = dir === "asc" ? 1 : -1;
+    var txt = function (x, y) { return String(x == null ? "" : x).localeCompare(String(y == null ? "" : y)); };
+    var num = function (x) { var n = Number(x); return isFinite(n) ? n : -1; };
+    return function (a, b) {
+      a = a || {}; b = b || {};
+      if (key === "name") return txt(a.name, b.name) * mul;
+      if (key === "recent") return (num(a.recent) - num(b.recent)) * mul;
+      if (key === "count") return (num(a.count) - num(b.count)) * mul;
+      return 0;   // manual: the stored drag order decides, never this fallback
+    };
+  }
+
   function load(key, seed) {
     var base = {};
     Object.keys(DEFAULTS).forEach(function (k) { base[k] = DEFAULTS[k]; });
     Object.keys(seed || {}).forEach(function (k) { if (seed[k] !== undefined) base[k] = seed[k]; });
     var st = {sort: base.sort, dir: base.dir, team: base.team,
-              hideEmpty: base.hideEmpty, running: base.running};
+              hideEmpty: base.hideEmpty, running: base.running,
+              gsort: base.gsort, gdir: base.gdir};
     try {
       var raw = localStorage.getItem(KEYPREFIX + key);
       if (raw) {
@@ -64,6 +99,8 @@
         if (typeof got.team === "string") st.team = got.team;
         st.hideEmpty = got.hideEmpty === true;
         st.running = got.running === true;
+        if (typeof got.gsort === "string" && GROUP_SORTS.some(function (s) { return s.id === got.gsort; })) st.gsort = got.gsort;
+        if (got.gdir === "asc" || got.gdir === "desc") st.gdir = got.gdir;
       }
     } catch (e) { /* private mode / corrupt value: fall back to the defaults */ }
     memory[key] = st;
@@ -112,6 +149,12 @@
         "</select>" +
         '<button type="button" class="fs-dir" id="' + ids.dir + '" data-fs="dir" aria-pressed="false" ' +
         'aria-label="sort direction" title="descending">\u2193</button></div>' +
+      '<div class="fs-row"><span class="fs-l">groups</span>' +
+        '<select class="inp fs-inp" id="' + ids.gsort + '" data-fs="gsort" aria-label="groups" title="order of the team / project group headers">' +
+          GROUP_SORTS.map(function (s) { return '<option value="' + s.id + '">' + esc(s.label) + "</option>"; }).join("") +
+        "</select>" +
+        '<button type="button" class="fs-dir" id="' + ids.gsdir + '" data-fs="gsdir" aria-pressed="false" ' +
+        'aria-label="group sort direction" title="ascending">\u2191</button></div>' +
       '<div class="fs-row fs-toggles">' +
         '<label class="fs-chk" title="hide the rows with no content yet (no messages / no prompt)">' +
           '<input type="checkbox" id="' + ids.hideEmpty + '" data-fs="hideEmpty"> hide empty</label>' +
@@ -148,9 +191,13 @@
     if (!btn) return null;
     var host = opts.host || document.body;
     var ids = {team: "fsTeam", sort: "fsSort", dir: "fsDir",
-               hideEmpty: "fsHideEmpty", running: "fsRunning"};
+               hideEmpty: "fsHideEmpty", running: "fsRunning",
+               gsort: "fsGsort", gsdir: "fsGsdir"};
     Object.keys(opts.ids || {}).forEach(function (k) { ids[k] = opts.ids[k]; });
     var st = load(key, opts.defaults);
+    /* button2 opens the SAME panel — the rail's group-sort button and the deck's
+       sit beside their row-filter button and share one popup, never two. */
+    var btn2 = opts.button2 || null;
 
     var pop = document.createElement("div");
     pop.className = "fs-pop";
@@ -166,8 +213,11 @@
     var dirBtn = pop.querySelector('[data-fs="dir"]');
     var hideCb = pop.querySelector('[data-fs="hideEmpty"]');
     var runCb = pop.querySelector('[data-fs="running"]');
+    var gsortSel = pop.querySelector('[data-fs="gsort"]');
+    var gsdirBtn = pop.querySelector('[data-fs="gsdir"]');
 
     btn.setAttribute("aria-haspopup", "dialog");
+    if (btn2) btn2.setAttribute("aria-haspopup", "dialog");
     /* ROUND 175: no `aria-controls` on this button. It named the dialog by id and axe's
        `aria-valid-attr-value` reported a CRITICAL incomplete on every run — while the
        panel was closed the idref had no node, and while open axe still could not resolve
@@ -178,6 +228,9 @@
       return st.team !== DEFAULTS.team || st.hideEmpty || st.running ||
              st.sort !== DEFAULTS.sort || st.dir !== DEFAULTS.dir;
     }
+    function gdirty() {
+      return st.gsort !== DEFAULTS.gsort || st.gdir !== DEFAULTS.gdir;
+    }
     function paint() {
       dirBtn.textContent = st.dir === "asc" ? "\u2191" : "\u2193";
       dirBtn.setAttribute("aria-pressed", st.dir === "asc" ? "true" : "false");
@@ -187,7 +240,14 @@
       sortSel.value = st.sort;
       hideCb.checked = !!st.hideEmpty;
       runCb.checked = !!st.running;
+      gsdirBtn.textContent = st.gdir === "asc" ? "\u2191" : "\u2193";
+      gsdirBtn.setAttribute("aria-pressed", st.gdir === "asc" ? "true" : "false");
+      gsdirBtn.setAttribute("aria-label", st.gdir === "asc" ? "group sort direction: ascending" : "group sort direction: descending");
+      gsdirBtn.title = st.gdir === "asc" ? "ascending \u2014 click for descending"
+                                        : "descending \u2014 click for ascending";
+      gsortSel.value = st.gsort;
       btn.setAttribute("aria-pressed", dirty() ? "true" : "false");
+      if (btn2) btn2.setAttribute("aria-pressed", gdirty() ? "true" : "false");
     }
     /* clamp=true: the caller knows the real team list (a data refresh), so an
        unknown stored team falls back to ALL. clamp=false: teams may not be
@@ -224,28 +284,43 @@
     dirBtn.onclick = function () { st.dir = st.dir === "asc" ? "desc" : "asc"; commit(); };
     hideCb.onchange = function () { st.hideEmpty = hideCb.checked; commit(); };
     runCb.onchange = function () { st.running = runCb.checked; commit(); };
+    gsortSel.onchange = function () {
+      st.gsort = gsortSel.value;
+      st.gdir = groupNaturalDir(st.gsort);   // a new key starts in its natural direction
+      commit();
+    };
+    gsdirBtn.onclick = function () { st.gdir = st.gdir === "asc" ? "desc" : "asc"; commit(); };
 
+    var lastAnchor = null;
     function place() {
       var z = pageZoom();
-      var r = btn.getBoundingClientRect();
+      var anchor = lastAnchor || btn;
+      var r = anchor.getBoundingClientRect();
       var vw = window.innerWidth / z, vh = window.innerHeight / z;
       var pw = pop.offsetWidth, ph = pop.offsetHeight;
       pop.style.left = Math.max(8, Math.min(r.left / z, vw - pw - 8)) + "px";
       pop.style.top = Math.max(8, Math.min(r.bottom / z + 4, vh - ph - 8)) + "px";
     }
-    function open(on) {
+    function open(on, anchor) {
+      if (anchor) lastAnchor = anchor;
       pop.hidden = !on;
       btn.setAttribute("aria-expanded", on ? "true" : "false");
+      if (btn2) btn2.setAttribute("aria-expanded", on ? "true" : "false");
       if (on) { fillTeams(true); place(); }
     }
     btn.addEventListener("click", function (e) {
       e.stopPropagation();
-      open(pop.hidden);
+      open(pop.hidden, btn);
+    });
+    if (btn2) btn2.addEventListener("click", function (e) {
+      e.stopPropagation();
+      open(pop.hidden, btn2);
     });
     pop.addEventListener("click", function (e) { e.stopPropagation(); });
     document.addEventListener("pointerdown", function (e) {
       if (pop.hidden) return;
       if (pop.contains(e.target) || btn.contains(e.target)) return;
+      if (btn2 && btn2.contains(e.target)) return;
       open(false);
     });
     document.addEventListener("keydown", function (e) {
@@ -269,8 +344,9 @@
     };
   }
 
-  window.FilterSort = {SORTS: SORTS, DEFAULTS: DEFAULTS, load: load, get: get, save: save,
-                       mount: mount, teamOptions: teamOptions};
+  window.FilterSort = {SORTS: SORTS, GROUP_SORTS: GROUP_SORTS, DEFAULTS: DEFAULTS,
+                       load: load, get: get, save: save,
+                       mount: mount, teamOptions: teamOptions, groupCmp: groupCmp};
 
   /* ------------------------------------------------------------------ *
    * ThemedSelect — ONE themed popup for EVERY native <select>.

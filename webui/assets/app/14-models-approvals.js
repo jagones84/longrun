@@ -10,7 +10,7 @@ import { api, send } from './08-slash-send.js';
 import { _ctxCardHTML, _ctxDisplay, selectSession } from './09-sessions.js';
 import { _ctxHost, _isum, loadCtx, loadCtxItems, renderCtxItems, _setCtxHost} from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
-import { _commandTarget, goalVisible, loadDocBar } from './13-plan-goal.js';
+import { _commandTarget, goalVisible, loadDocBar, PLAN_MARK, PLAN_WHY } from './13-plan-goal.js';
 import { connectFeed } from './15-feed.js';
 import { confirmDelete, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { _winRestore, dragify, loadRouting, openSettings, scheduleDiagnosticsRefresh } from './17-settings-window.js';
@@ -1014,16 +1014,14 @@ function taskTree(nodes) {
     const p = (n.parent && ids.has(n.parent)) ? n.parent : "_root";
     (byParent[p] ||= []).push(n);
   });
-  // JAG-307: `superseded` is a CLOSED state too — without a mark it fell back to
-  // "☐" and a long-closed step looked still-open.
-  const mark = { todo: "☐", doing: "◐", done: "☑", blocked: "✕", cancelled: "⊘", superseded: "⊘" };
+  // 2026-12-10: ONE plan map for both surfaces (defined in 13-plan-goal.js, read
+  // here AND by the strip's renderTaskList) — no second copy. The old local copy
+  // drifted from the strip's copy once; now a state can never render two glyphs.
+  const mark = PLAN_MARK;
   // bba0f231393d: the six states are the whole lifecycle; a row says which one it is in
   // words, and the hover says what that word MEANS (the operator cannot be
   // expected to reconstruct it from the glyph).
-  const ST_WHY = { todo: "open, not started", doing: "in progress (one step at a time)",
-                   done: "closed with evidence", blocked: "open, waiting on something",
-                   cancelled: "closed without a reason",
-                   superseded: "abandoned, reason recorded" };
+  const ST_WHY = PLAN_WHY;
   const one = (n, depth) => {
     // JAG-462: `deps` is model-authored data — it MUST be escaped like every sibling
     // field (id via _attr, label/evidence via esc). It was interpolated raw, so a dep
@@ -1050,8 +1048,8 @@ function taskTree(nodes) {
     // two-line stack (meta above, label below, ⚠ on a third line) cost ~68px per todo.
     const meta = `<span class="st ${n.status}" title="${_attr(ST_WHY[n.status] || "")}">${n.status}</span>${ids}${ev}` +
       `<button class="task-rw" data-rw="${_attr(n.id)}" title="rewind to just before this todo — undo it and everything done after" aria-label="rewind to before this todo">⏮</button>`;
-    const body = `<span class="tlabel">${mark[n.status] || "☐"} ${esc(n.label)}</span>${deps}`;
-    return `<div class="task" data-id="${_attr(n.id)}" style="margin-left:${depth * 14}px">` +
+    const body = `<span class="tlabel"><span class="tmark" aria-hidden="true">${mark[n.status] || "○"}</span> ${esc(n.label)}</span>${deps}`;
+    return `<div class="task" data-id="${_attr(n.id)}" data-st="${_attr(n.status || "todo")}" style="margin-left:${depth * 14}px">` +
       `<span class="tmain">${body}</span><span class="tmeta">${meta}</span></div>`;
   };
   const seen = new Set();
@@ -1300,6 +1298,17 @@ async function loadHarnessCycle() {
   const isolation = d.isolation || {};
   const ready = d.enabled && isolation.available === true;
   st.textContent = ready ? "· ready" : "· unavailable";
+  // 2026-12-10: the session box and `dry run` only produce a record and an (empty)
+  // library read while the production probe cannot start, so they are disabled
+  // instead of inviting a click that cannot mean anything. The state line explains.
+  const ctlIn = $("hcSession"), ctlDry = $("hcDryRun"), why = $("hcWhy");
+  if (ctlIn) ctlIn.hidden = !ready;
+  if (ctlDry) ctlDry.hidden = !ready;
+  if (why) {
+    why.textContent = ready ? "" :
+      "session + dry run are disabled until the production probe is ready: a dry run " +
+      "only records the session and reads the library (nothing here is adopted).";
+  }
   const sum = $("hcSummary");
   const cfg = d.config || {};
   // A value the backend did not send is never rendered as "undefined".
@@ -1439,6 +1448,75 @@ async function draftAct(path, action, slot) {
         ? "approval raised · decide it in Inspector ▸ Approvals"
         : ("refused · " + String(res.error || (j && j.reason) || st || "").slice(0, 110)));
   }
+}
+/* 2026-12-10: the repair lane had NO operator action. The register is read-only,
+   and only an explicit tool call drafts a repair or records the commit that closed
+   one, so the panel showed 41 drafts with 0 ever resolved and no way to move any.
+   Both buttons are the agent's own tool calls (one implementation, never a copy). */
+async function draftRepairsNow() {
+  const msg = $("impRepairMsg");
+  if (msg) msg.textContent = "drafting…";
+  let j = null;
+  try {
+    j = await api("POST", "/api/tools/call", {tool: "improve", run_id: "ui-repairs",
+      args: {action: "repairs", limit: 8, min_severity: "warning"}});
+  } catch (e) { if (msg) msg.textContent = "error: " + e; return; }
+  const r = (j && j.result) || {};
+  const st = String((j && j.status) || "");
+  if (msg) {
+    if (!r.ok) {
+      msg.textContent = "refused · " + String(r.error || (j && j.reason) || st || "no answer").slice(0, 120);
+    } else {
+      const w = (r.written || []).length, rf = (r.refreshed || []).length;
+      msg.textContent = (w || rf)
+        ? ("drafted " + w + " · refreshed " + rf + " · " + (r.severity || "warning") + " floor")
+        : ((r.skipped || []).length
+          ? ("no new draft — " + r.skipped.length + " issue(s) already have one")
+          : ("no issue at or above " + (r.severity || "warning")));
+    }
+  }
+  if (r.ok) setTimeout(loadImprovement, 400);
+}
+async function repairMarkFixed(issue, slot) {
+  const raw = await uiAsk({
+    title: "mark " + issue + " fixed",
+    hint: "The commit that applied the fix. Add the moment after it when it is not now — "
+      + "the draft's class is counted only in sessions written AFTER that moment.\n"
+      + "e.g.  abc1234  or  abc1234 2026-12-09 18:00",
+    placeholder: "commit sha [ISO date/time]",
+  });
+  if (!raw) return;
+  const m = String(raw).trim().match(/^(\S+)(?:\s+(.+))?$/);
+  if (!m) return;
+  if (slot) slot.textContent = "recording…";
+  let j = null;
+  try {
+    j = await api("POST", "/api/tools/call", {tool: "improve", run_id: "ui-repair-fixed",
+      args: {action: "repair-fixed", issue: issue, commit: m[1], when: m[2] || ""}});
+  } catch (e) { if (slot) slot.textContent = "error: " + e; return; }
+  const r = (j && j.result) || {};
+  if (slot) {
+    slot.textContent = r.ok
+      ? String(r.stdout || ("recorded at " + String((r.fix || {}).commit || ""))).slice(0, 180)
+      : ("refused · " + String(r.error || (j && j.reason) || (j && j.status) || "").slice(0, 120));
+  }
+  if (r.ok) setTimeout(loadImprovement, 500);
+}
+async function discardDraft(path, name, slot) {
+  if (!await confirmDelete("discard the draft " + (name || "") +
+      "? It is moved to proposals/_discarded and kept, never deleted.")) return;
+  if (slot) slot.textContent = "discarding…";
+  let j = null;
+  try {
+    j = await api("POST", "/api/tools/call", {tool: "improve", run_id: "ui-discard",
+      args: {action: "discard", path: path}});
+  } catch (e) { if (slot) slot.textContent = "error: " + e; return; }
+  const r = (j && j.result) || {};
+  if (slot) {
+    slot.textContent = r.ok ? ("discarded · moved out of the store")
+      : ("refused · " + String(r.error || (j && j.reason) || (j && j.status) || "").slice(0, 120));
+  }
+  if (r.ok) setTimeout(loadImprovement, 400);
 }
 async function loadImprovement() {
   const props = $("impProps"), ledgerBox = $("impLedger"), mem = $("impMemory"), recs = $("impRecords");
@@ -1629,6 +1707,14 @@ async function loadImprovement() {
   const draftsBox = $("impDrafts"), draftCnt = $("impDraftCount");
   const drafts = d.drafts || [];
   if (draftCnt) draftCnt.textContent = "(" + (d.drafts_total || drafts.length) + ")";
+  // 2026-12-10: the cap is enforced by the backend (improve.mine_once); say it so
+  // the operator knows why the store stops growing instead of reading it as a bug.
+  const capEl = $("impDraftCap"), capN = Number((d.config || {}).draft_cap || 0);
+  if (capEl) {
+    capEl.textContent = capN
+      ? (" · mining pauses at " + capN + " drafts (" + (d.drafts_total || drafts.length) + " now)")
+      : "";
+  }
   if (draftsBox) {
     draftsBox.innerHTML = "";
     if (!drafts.length) {
@@ -1685,6 +1771,14 @@ async function loadImprovement() {
         if (!x.matrix_tool && !notCap) {
           acts.appendChild(mk("forge", "forge", "turn this sequence into a tested Matrix tool (approval-gated)"));
         }
+        // 2026-12-10: the only way OUT. It MOVES the draft (never deletes it), so
+        // the store stops counting material nobody asked for.
+        const db = document.createElement("button");
+        db.className = "ghost"; db.textContent = "discard";
+        db.title = "move this draft out of the store (kept under proposals/_discarded — never deleted)";
+        db.onclick = (e) => { e.preventDefault(); e.stopPropagation();
+                              discardDraft(x.path, x.name, slot); };
+        acts.appendChild(db);
         acts.appendChild(slot);
         row.appendChild(acts);
         box.appendChild(row);
@@ -1734,6 +1828,7 @@ async function loadImprovement() {
           '" aria-label="' + esc(sev) + '">' + esc(sev.slice(0, 1).toUpperCase()) +
           "</span> <b>" + esc(String(i.tool || "?")) + " · " + esc(String(i.family || "?")) +
           '</b> <span class="remaining">' + c + " failure(s) · " + un + " unresolved" +
+          (i.owner ? " · owner " + esc(String(i.owner)) : "") +
           (who ? " · who: " + who : "") + (i.check ? " · check " + esc(String(i.check)) : "") +
           " — " + esc(String(i.action || "")) + "</span>";
         box.appendChild(row);
@@ -1745,7 +1840,10 @@ async function loadImprovement() {
     const done = repairs.filter(x => x.status === "resolved").length;
     const staleN = repairs.filter(x => x.status === "stale").length;
     repCnt.textContent = repairs.length
-      ? "(" + (repD.open || 0) + " open · " + done + " resolved · " +
+      ? "(" + (repD.open || 0) + " open"
+        // 2026-12-10: a policy refusal is not open work — counted apart.
+        + (repD.policy ? " · " + repD.policy + " policy" : "")
+        + " · " + done + " resolved · " +
         (staleN ? staleN + " stale · " : "") + repairs.length + ")"
       : "";
   }
@@ -1771,7 +1869,12 @@ async function loadImprovement() {
         // run records is judged there too, so "0 in 3 sessions" alone can be false.
         const nr = Number(s.runs_since || 0);
         const win = nr ? (n + " session(s) + " + nr + " run record(s)") : (n + " session(s)");
-        const ev = st === "stale" ? "no class at this id any more — kept as a record"
+        // 2026-12-10: a policy refusal has no repair to close, so "no commit
+        // recorded" would read as missing work. Say what it is.
+        const pol = String(s.owner || "") === "policy";
+        const ev = (pol && st === "proposed")
+          ? "policy answer — not a fault; no repair to close"
+          : st === "stale" ? "no class at this id any more — kept as a record"
           : st === "proposed" ? "no commit recorded"
           : st === "unobserved" ? "no session or run after the fix — nothing claimed"
           : st === "resolved" ? "0 in " + win + " after the fix"
@@ -1783,8 +1886,24 @@ async function loadImprovement() {
         row.innerHTML = '<span title="' + esc((word[st] || st) + " — " + ev) +
           '" aria-label="' + esc(word[st] || st) + '">' + (glyph[st] || "·") +
           "</span> <b>" + esc(s.issue || "") + '</b> <span class="remaining">' +
-          esc(String(s.tool || "?")) + " · " + esc(String(s.family || "?")) + " · " +
+          esc(String(s.tool || "?")) + " · " + esc(String(s.family || "?")) +
+          (s.owner ? " · " + esc(String(s.owner)) : "") + " · " +
           esc(ev) + fix + "</span>";
+        // 2026-12-10: closing the loop used to have no operator door. Only an
+        // UNFIXED draft can be closed; a fixed one already carries its commit,
+        // and a policy refusal has nothing to close.
+        if (st === "proposed" && s.issue && !pol) {
+          const acts = document.createElement("div");
+          acts.className = "u-df u-g6 u-aic u-mt6";
+          const slot = document.createElement("span"); slot.className = "remaining";
+          const b = document.createElement("button");
+          b.className = "ghost"; b.textContent = "mark fixed";
+          b.title = "record the commit that applied this repair (real improve.repair-fixed call)";
+          b.onclick = (e) => { e.preventDefault(); e.stopPropagation();
+                               repairMarkFixed(s.issue, slot); };
+          acts.appendChild(b); acts.appendChild(slot);
+          row.appendChild(acts);
+        }
         box.appendChild(row);
       });
       det.appendChild(box); repBox.appendChild(det);
@@ -1933,4 +2052,4 @@ function _setSessList(v) { _sessList = v; return v; }
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { approvalsClear, copyDiagnostics, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });
+Object.assign(window, { approvalsClear, copyDiagnostics, draftRepairsNow, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });

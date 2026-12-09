@@ -1876,13 +1876,29 @@ class JobRegistry:
         `[:1800]` slice can never cut the only clickable thing (measured: 14 of
         113 finished jobs lost it when it sat last).
         """
+        def _clip(text, limit):
+            """Clip a digest at a word boundary with an ellipsis marker.
+
+            2026-12-10 (operator: the BOSS digest ended mid-word — "raw ca" — so it
+            read as a different message than the worker's chat): a hard slice cuts
+            words, hiding that the line IS a truncated digest of a longer result.
+            Cut at the last space and mark it, so the notice stays coherent with
+            the full record in job.get. The longest-vs-last selection is intended
+            (JAG-303: the deliverable beats a trailing harness summary); only the
+            CUT is fixed here.
+            """
+            text = str(text or "")
+            if len(text) <= limit:
+                return text
+            cut = text[:limit].rsplit(" ", 1)[0].rstrip()
+            return (cut or text[:limit].rstrip()) + "…"
         jid = job.get("id") or "?"
         status = str(job.get("status") or "")
         head = ("[tasks] job %s FINISHED — status: %s" % (jid, status)
                 if status in ("done", "partial")
                 else "[tasks] job %s ENDED — status: %s" % (jid, status))
         # HARNESS_MARK, inlined (importing agent.py from here would be a cycle).
-        lines = ["[harness] " + head, "Aim: %s" % aim_of(job)[:200]]
+        lines = ["[harness] " + head, "Aim: %s" % _clip(aim_of(job), 200)]
         # The ONE plain-prose reference, EARLY: `_linkJobsIn` chips it, and no
         # worker digest below can push it past the slice.
         lines.append("Open the job thread: %s." % jid)
@@ -1895,9 +1911,9 @@ class JobRegistry:
                 continue
             body = str(run.get("result") or run.get("error") or "")
             if body:
-                lines.append("%s (%s): %s" % (aid, run.get("state"), body[:600]))
+                lines.append("%s (%s): %s" % (aid, run.get("state"), _clip(body, 600)))
         if job.get("error"):
-            lines.append("Error: %s" % str(job.get("error"))[:300])
+            lines.append("Error: %s" % _clip(str(job.get("error")), 300))
         return "\n".join(lines)[:1800]
 
     @staticmethod

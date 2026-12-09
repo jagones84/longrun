@@ -327,6 +327,22 @@ def _shell_hinted(args, run_id):
     return res
 
 
+# 2026-12-09 (operator, live: "i steered but get no response" while an 11-minute
+# poll ran): a FOREGROUND wait/poll loop makes the turn deaf to steer/Stop for its
+# whole `timeout_secs`, because the agent loop drains steers only at a boundary
+# BETWEEN tool calls. Such a loop is clamped to a short wait; if it needs longer the
+# model must background it (`background:true`) and poll with {action:"status"}. A
+# build with no `sleep`, or a bare short `sleep`, is untouched.
+_WAIT_POLL_CAP_SECS = 120
+_WAIT_POLL_RE = re.compile(r"\b(for|while|until|seq)\b")
+
+
+def _looks_like_wait_poll(cmd):
+    """True for a foreground wait/poll LOOP (`for/while/until/seq` + `sleep`)."""
+    s = str(cmd or "")
+    return "sleep" in s and bool(_WAIT_POLL_RE.search(s))
+
+
 def _shell(args, run_id):
     """Run a command, or manage the session terminal.
 
@@ -422,6 +438,27 @@ def _shell(args, run_id):
                 "background mode is host execution; this session is LOCKED to the "
                 "sandbox")}
         return bgjobs.start(command, cwd=cwd or os.getcwd(), session=sid)
+    # 2026-12-09: a foreground WAIT/POLL loop is clamped to a short wait so it can
+    # never make the turn deaf to steer/Stop for minutes (see _WAIT_POLL_CAP_SECS).
+    _wait_capped = False
+    if _looks_like_wait_poll(command):
+        try:
+            _asked = int(args.get("timeout_secs")) if args.get("timeout_secs") is not None else None
+        except (TypeError, ValueError):
+            _asked = None
+        if _asked is None or _asked > _WAIT_POLL_CAP_SECS:
+            args = dict(args, timeout_secs=_WAIT_POLL_CAP_SECS)
+            _wait_capped = True
+
+    def _cap_hint(res):
+        if _wait_capped and isinstance(res, dict) and res.get("timed_out"):
+            res["hint"] = (
+                "this foreground wait/poll loop hit the %ds foreground cap (a long "
+                "foreground call blocks steering and Stop while it runs). For a longer "
+                "wait use `background:true`, then poll with {action:\"status\", job:<id>}."
+                % _WAIT_POLL_CAP_SECS)
+        return res
+
     # JAG-2.9: run in the session's persistent terminal when the command would hit
     # the host anyway — the panel and the agent then share ONE shell.
     # P3 trust: a `locked` session must never touch the host terminal, even
@@ -464,7 +501,7 @@ def _shell(args, run_id):
             # created, and reporting it reads as if its state had survived.
             res["reset"] = True
             res["workspace"] = cwd or os.getcwd()
-        return res
+        return _cap_hint(res)
     # Deny-only, never revert: what passes the gate runs untouched, and no
     # whole-tree diff runs afterwards (it could not attribute a concurrent
     # edit to this command and destroyed legitimate work).
@@ -472,7 +509,7 @@ def _shell(args, run_id):
                       timeout=args.get("timeout_secs"),
                       workspace=cwd, trust=_trust)
     res["ok"] = res.get("exit_code") == 0
-    return res
+    return _cap_hint(res)
 
 
 # --------------------------------------------------- JAG-426 baseline tools ---
@@ -3435,13 +3472,14 @@ def _improve(args, run_id=None):
       - evolve           -> stage 2: draft -> synth -> verify in sandbox ->
                             archive (only if green, write-gate);
       - verify           -> run the check of a proposal (`path`);
-      - promote          -> archive a verified proposal (`path`).
+      - promote          -> archive a verified proposal (`path`);
+      - discard          -> move ONE draft out of the store (`path`).
     """
     from longrun.util import improve
     args = args or {}
     scope = str(args.get("scope", "")).strip()
     action = str(args.get("action", "propose") or "propose").strip()
-    if action in ("mine", "evolve", "verify", "promote", "forge", "abstract"):
+    if action in ("mine", "evolve", "verify", "promote", "forge", "abstract", "discard"):
         scope = "mine"
     content = str(args.get("content", "")).strip()
     # Round 14: is the improvement LEDGER itself intact? The chain proves the rows
@@ -3698,6 +3736,18 @@ def _improve(args, run_id=None):
             res = skills_miner.promote(path, supersede=bool(args.get("supersede")))
             if res.get("ok"):
                 _pub("improve.archived", name=res.get("name"), rel=res.get("rel"))
+            return res
+        if action == "discard":
+            # 2026-12-10: the store grew without a way OUT (192 drafts, 2 archived
+            # skills). A discard MOVES the folder under `<proposals>/_discarded`,
+            # so `list_drafts` stops counting it and nothing is deleted.
+            if not path:
+                return {"ok": False, "error": "path required for action=discard"}
+            if not _inside_proposals(path):
+                return {"ok": False,
+                        "error": "discard path must be under %s" % proposals_root}
+            res = improve.discard_draft(path)
+            _pub("improve.discard", name=res.get("name") or "", ok=bool(res.get("ok")))
             return res
         if action == "forge":
             # EV-11: the mining lane's executive arm — a replayable draft becomes a
@@ -4588,10 +4638,22 @@ def _sessions(args, run_id):
                 else " | ctx=%s%% (%s/%s tok)" % (r.get("ctx_pct"),
                                                   r.get("ctx_tokens") or "?",
                                                   r.get("ctx_budget") or "?"))
+        # 2026-12-09 (operator): RUNNING alone hid the stuck state — a session that
+        # is NOT running yet still holds undelivered instructions. Show the backlog.
+        try:
+            from longrun.util import steering as _steer_list
+            _pend = _steer_list.pending_count(r.get("id"))
+        except Exception:  # noqa: BLE001
+            _pend = 0
+        if r.get("running"):
+            _state = " | RUNNING"
+        elif _pend:
+            _state = " | PENDING:%d (idle, no turn draining)" % _pend
+        else:
+            _state = ""
         lines.append("  %s | %s | msgs=%s | model=%s%s | %s%s"
                      % (_addr, (r.get("title") or "")[:48], r.get("messages"),
-                        _model, _ctx, r.get("age") or "",
-                        " | RUNNING" if r.get("running") else ""))
+                        _model, _ctx, r.get("age") or "", _state))
     body = "\n".join(lines) or "  (none)"
     # 2026-12-02 (session 777378644e9c): the header prints the FULL count while only
     # `limit` rows follow, so a caller could not tell it was truncated (30 of 127).
@@ -5099,6 +5161,20 @@ def _harness_status(sid):
     except Exception:  # noqa: BLE001
         out["running"] = None
 
+    # ---- pending INBOUND that no turn is draining (the "stuck" signal) ----
+    # 2026-12-09 (operator): `running` alone could not tell a CLEANLY idle session
+    # from one that is idle yet still HOLDS undelivered instructions (a steer /
+    # job-completion notice queued while a turn was blocked). That backlog is what
+    # left `architect`'s n175 open with no reply. Expose it so any agent can see it.
+    try:
+        from longrun.util import steering as _steer
+        _pending = _steer.pending_count(sid)
+    except Exception:  # noqa: BLE001
+        _pending = None
+    out["inbound"] = {"pending_steers": _pending}
+    out["state"] = ("running" if out.get("running")
+                    else ("idle+pending" if _pending else "idle"))
+
     # ---- the org identity: agent id, reports-to, teams, role ----
     try:
         from longrun.agent import agents as _agents
@@ -5140,11 +5216,12 @@ def _harness_status(sid):
               if _cur.get("curated") is not None else "?")
     out["stdout"] = (
         "status[%s] %s | model=%s | ctx %s/%s (%.1f%%) | msgs=%d | plan open=%d/%d "
-        "| approvals=%d | curated=%s | running=%s"
+        "| approvals=%d | curated=%s | state=%s | pending=%s"
         % (sid, (out["identity"].get("title") or "untitled"),
            out["identity"].get("model") or "?", _u, _b, float(_p or 0),
            out["identity"]["messages"], plan["open"], plan["nodes"],
-           out["approvals"].get("pending_here", 0), _cur_s, bool(out.get("running"))))
+           out["approvals"].get("pending_here", 0), _cur_s, out.get("state"),
+           (out.get("inbound") or {}).get("pending_steers")))
     return out
 
 
@@ -5185,14 +5262,103 @@ def _harness_docsguard():
             "findings_total": len(findings), "findings": findings[:50]}
 
 
+def _harness_health():
+    """The harness's OWN health as one read-only answer (2026-12-10).
+
+    The Improvement panel showed gate yield, the failure register, the ledger
+    verdict and the cycle's readiness, but the AGENT had no single read for them:
+    `self.trace` and `harness.status` are per-session, and the cycle is
+    operator-only. This is the view the loop can consult BEFORE it decides what to
+    improve. Fail-open: a broken store yields its key with an error, never a crash.
+    """
+    out = {"ok": True}
+    # 1) gate yield + cycle readiness (one owner: harness.cycle)
+    try:
+        from longrun.harness import cycle as _cycle
+        c = _cycle.status()
+        iso = c.get("isolation") or {}
+        out["cycle"] = {"enabled": bool(c.get("enabled")),
+                        "ready": bool(c.get("ready")),
+                        "reason": iso.get("reason") or "",
+                        "library": (c.get("library") or {}).get("entries") or 0,
+                        "last": (c.get("last") or {}).get("status"),
+                        "last_ts": (c.get("last") or {}).get("ts")}
+        out["gates"] = c.get("gates") or {}
+    except Exception as e:  # noqa: BLE001 — a health read must not fail the turn
+        out["cycle"] = {"error": "%s: %s" % (type(e).__name__, e)}
+        out["gates"] = {}
+    # 2) the failure register the agent acts on (top rows, compact)
+    try:
+        from longrun.util import skills_miner as _se
+        reg = _se.failure_candidates(limit=3, include_sessions=True)
+        out["failures"] = {
+            "sessions": reg.get("sessions"), "runs": reg.get("runs"),
+            "checks": reg.get("checks") or {},
+            "issues": [{k: i.get(k) for k in
+                        ("id", "tool", "family", "owner", "severity", "count",
+                         "unresolved", "check")}
+                       for i in (reg.get("issues") or [])[:3]],
+        }
+    except Exception as e:  # noqa: BLE001
+        out["failures"] = {"error": "%s: %s" % (type(e).__name__, e)}
+    # 3) the two improvement stores
+    try:
+        from longrun.util import improve as _imp
+        out["drafts"] = {"total": int(_imp.list_drafts(limit=1).get("total") or 0),
+                         "cap": _imp.DRAFT_CAP}
+    except Exception as e:  # noqa: BLE001
+        out["drafts"] = {"error": "%s: %s" % (type(e).__name__, e)}
+    try:
+        from longrun.util import improve as _imp
+        from longrun.util import skills_miner as _se
+        st = _se.repair_states(os.path.join(_imp.PROPOSAL_DIR, "repairs"))
+        states = [s for s in st.get("states") or [] if isinstance(s, dict)]
+        for s in states:
+            s["owner"] = _se.failure_owner(s.get("family"))
+        out["repairs"] = {
+            "total": len(states),
+            # A policy answer is not open work: the panel and this read agree.
+            "open": sum(1 for s in states if s.get("status") == "proposed"
+                        and s.get("owner") != "policy"),
+            "policy": sum(1 for s in states if s.get("status") == "proposed"
+                          and s.get("owner") == "policy"),
+            "stale": sum(1 for s in states if s.get("status") == "stale"),
+        }
+    except Exception as e:  # noqa: BLE001
+        out["repairs"] = {"error": "%s: %s" % (type(e).__name__, e)}
+    # 4) the ledger's own verdict
+    try:
+        from longrun.util import improve as _imp
+        out["ledger"] = _imp.verify_ledger().get("code")
+    except Exception as e:  # noqa: BLE001
+        out["ledger"] = "unavailable: %s" % e
+    f = out.get("failures") or {}
+    r = out.get("repairs") or {}
+    d = out.get("drafts") or {}
+    g = out.get("gates") or {}
+    cy = out.get("cycle") or {}
+    out["stdout"] = (
+        "health: gates %sd/%d kind(s) · register %d issue(s) · "
+        "repairs %s open/%s policy · drafts %s/%s · ledger %s · cycle %s%s"
+        % (int(g.get("days") or 0), len(g.get("kinds") or []),
+           len(f.get("issues") or []), r.get("open", "?"), r.get("policy", "?"),
+           d.get("total", "?"), d.get("cap", "?"), out.get("ledger"),
+           "ready" if cy.get("ready") else "unavailable",
+           (" (" + str(cy.get("reason")) + ")") if cy.get("reason") else ""))
+    return out
+
+
 def _harness(args, run_id):
-    """Harness lifecycle actions (`harness.restart`, `.status`, `.graph`, `.docsguard`).
+    """Harness lifecycle actions (`harness.restart`, `.status`, `.graph`, `.docsguard`,
+    `.health`).
 
     2026-11-15: `restart` moved here from the Matrix suite. It kills the whole
     process, so it is a harness action, not a Matrix artifact operation.
     2026-11-21: `status` joins it — the ONE read-only report about a session.
     2026-11-24: `graph` joins it — the ONE topology census (round 170).
     2026-11-28: `docsguard` joins it — the tracked docs' links/anchors, read-only.
+    2026-12-10: `health` joins it — the harness's own gate yield, register, stores
+    and ledger verdict, which had no agent-facing read.
     """
     from longrun.core import restart
     action = str((args or {}).get("action") or "restart").strip().lower()
@@ -5200,6 +5366,8 @@ def _harness(args, run_id):
         return _harness_docsguard()
     if action == "graph":
         return _harness_graph()
+    if action == "health":
+        return _harness_health()
     if action in ("status", "info"):
         sid = str((args or {}).get("session") or run_id or "").strip()
         return _harness_status(sid)

@@ -36,6 +36,7 @@ for _key in ("CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR", "EDITS_DIR",
     os.environ["LONGRUN_" + _key] = os.path.join(TMP, _key)
     os.makedirs(os.environ["LONGRUN_" + _key], exist_ok=True)
 os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
+os.environ["LONGRUN_TEAMS_FILE"] = os.path.join(TMP, "teams.json")
 
 # A/C: a DETERMINISTIC roles fixture (the shipped yaml is checked separately).
 _FIX = os.path.join(TMP, "subagents.yaml")
@@ -158,6 +159,50 @@ check("F2 unrestricted parent + unscoped role -> unrestricted child", eff is Non
 eff2, _ = sub.bind_authority(["fs.read"], None)
 check("F3 unscoped role under a scoped parent inherits the parent grant",
       eff2 == ["fs.read"], repr(eff2))
+
+# G — the TEAM roster carries the trigger too (2026-12-10: a boss reading its
+# team, not just the org subtree, gets the same delegation-router line)
+agents_mod.REGISTRY.designate("sid-rep-1",
+                              trigger="Use for API design and schema changes.")
+from longrun.orchestrate import orchestration as orch_mod  # noqa: E402
+_prow = orch_mod._member_row(agents_mod.REGISTRY, rep["agent"]["id"])
+check("G1 team member row carries the trigger",
+      _prow.get("trigger") == "Use for API design and schema changes.",
+      repr(_prow))
+
+# H — every edit door reaches the trigger (2026-12-10: architect tool,
+# telegram twin (system access) and the team's ✨ draft button)
+_h_team = None
+try:
+    from longrun.orchestrate import teams as teams_mod  # noqa: E402
+    _ht = teams_mod.REGISTRY.create("Probe Team")
+    _h_team = (_ht.get("team") or {}).get("id")
+    if _h_team:
+        teams_mod.REGISTRY.add_member(_h_team, rep["agent"]["id"])
+except Exception:  # noqa: BLE001
+    pass
+rep2 = agents_mod.REGISTRY.designate(
+    "sid-rep-2", name="Worker2", kind="team", reports_to=mgr["agent"]["id"],
+    trigger="Use for docs and changelog edits.")
+_ctx = gen_mod.context_for(a_trig, {"agent": "sid-rep-1"})
+check("H1 ✨ context carries the current trigger",
+      "API design and schema changes" in str((_ctx.get("agent") or {}).get("trigger")),
+      repr(_ctx.get("agent")))
+check("H2 ✨ context names the team",
+      "Probe Team" in str(_ctx.get("teams")), repr(_ctx.get("teams")))
+check("H3 ✨ context lists the sibling trigger",
+      "docs and changelog" in str(_ctx.get("sibling_triggers")),
+      repr(_ctx.get("sibling_triggers")))
+_up = arch._agent_update({"agent": "sid-rep-1",
+                          "trigger": "Use for API reviews."})
+check("H4 agent.update edits the trigger alone",
+      _up.get("ok") and (agents_mod.REGISTRY.get("sid-rep-1") or {}).get("trigger")
+      == "Use for API reviews.", repr(_up))
+_empty = arch._agent_update({"agent": "sid-rep-1"})
+check("H5 the empty-update error names trigger",
+      "trigger" in str(_empty.get("error") or ""), repr(_empty))
+check("H6 the telegram twin holds exclusive-tool access",
+      arch.session_has_access(arch.TELEGRAM_SESSION_ID) is True)
 
 print("RESULT %d/%d" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

@@ -584,6 +584,182 @@ def _owner_others(also, sid2aid):
     return " · ".join(out)
 
 
+# --------------------------------------------------------------------- lifecycle
+
+def _branch_added_commits(repo, target, branch, cap=80, merged_sha=""):
+    """The commits `branch` CONTRIBUTED, oldest first, each with its `actor`.
+
+    Three cases, in order: an unmerged branch is `target..branch`; an already-MERGED
+    branch contributes nothing to `target..branch` (it is an ancestor), so its commits
+    come from the merge itself (`<merge>^1..<merge>^2` — exactly what the merge
+    brought in); with neither, there is nothing to report.
+    """
+    rng = ""
+    if target:
+        probe = _run(repo, ["rev-list", "--count", "%s..%s" % (target, branch)])
+        if probe["ok"] and (probe["out"] or "").strip() not in ("", "0"):
+            rng = "%s..%s" % (target, branch)
+    if not rng and merged_sha:
+        rng = "%s^1..%s^2" % (merged_sha, merged_sha)
+    out = []
+    if not rng:
+        return out
+    r = _run(repo, ["log", "--reverse", "-n", str(int(cap)),
+                    "--format=%H%x1f%ct%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%s%x1f%b%x1e", rng])
+    if not r["ok"]:
+        return out
+    for rec in (r["out"] or "").split("\x1e"):
+        bits = rec.strip("\n").split("\x1f")
+        if len(bits) < 7:
+            continue
+        sha, ts, an, ae, cn, ce, subj = bits[:7]
+        body = bits[7] if len(bits) > 7 else ""
+        out.append({"sha": sha[:9], "ts": float(ts or 0), "subject": subj,
+                    "actor": _actor_of(an, ae, cn, ce, body)})
+    return out
+
+
+def _target_branch(ws):
+    """The branch of the PRIMARY checkout (`ws[0]`) — the merge target of a report."""
+    for w in (ws or []):
+        if w.get("main") and w.get("branch"):
+            return str(w["branch"])
+    return ""
+
+
+def _merges_of(repo, target, cap=400):
+    """The merges on `target`, newest first, each with its `actor` — ONE scan per report.
+
+    `merge(evo): integrate <name> into …` (ours) and git's own `Merge branch '<name>'`
+    both name the branch in the MESSAGE, so a whole report pays this scan once and
+    matches every branch against it instead of walking the ancestry graph per branch.
+    """
+    out = []
+    if not target:
+        return out
+    r = _run(repo, ["log", target, "-n", str(int(cap)), "--merges",
+                    "--format=%H%x1f%ct%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%s%x1f%b%x1e"])
+    if not r["ok"]:
+        return out
+    for rec in (r["out"] or "").split("\x1e"):
+        bits = rec.strip("\n").split("\x1f")
+        if len(bits) < 7:
+            continue
+        sha, ts, an, ae, cn, ce, subj = bits[:7]
+        body = bits[7] if len(bits) > 7 else ""
+        out.append({"sha": sha[:9], "ts": float(ts or 0), "subject": subj,
+                    "actor": _actor_of(an, ae, cn, ce, body)})
+    return out
+
+
+def _merge_in(merges, name):
+    """The merge that integrated a branch called `name`, or None.
+
+    Component-exact, never a prefix (`_mentions`' rule): `wip-card-mobile` must NOT
+    claim the merge of `wip-card-mobile-2`, which a plain substring test did — the
+    graph then marked the wrong branch "merged" with another branch's merge commit.
+    """
+    if not name:
+        return None
+    pat = re.compile(r"(?<![-A-Za-z0-9_/])" + re.escape(name) + r"(?![-A-Za-z0-9_])")
+    for m in (merges or []):
+        if pat.search(m.get("subject") or ""):
+            return m
+    return None
+
+
+def _committed_by(commits):
+    """`[{label, kind, count, last_ts}]` — the distinct workers of a commit list."""
+    agg = {}
+    for c in commits:
+        a = c.get("actor") or {}
+        key = (str(a.get("label") or ""), str(a.get("kind") or "unknown"))
+        row = agg.setdefault(key, {"label": key[0], "kind": key[1], "count": 0,
+                                   "last_ts": 0.0})
+        row["count"] += 1
+        row["last_ts"] = max(row["last_ts"], float(c.get("ts") or 0))
+    return sorted(agg.values(), key=lambda r: -r["count"])
+
+
+def branch_lifecycle(repo, branch, target=None, recovered=None, merges=None):
+    """The LIFE of one branch — WHO created it, worked in it, committed, merged.
+
+    2026-12-09 (operator: *"è una trackhistory … un ciclo di vita da gestire che vive
+    insieme agli agenti … chi fa un worktree, chi lo ha creato e committato, quali
+    agenti ci hanno lavorato"*): one answer, built from the durable records only —
+    the branch's OWN commits (each with its `actor`: trailer / git identity, also for a
+    branch that is ALREADY merged, read from the merge), the merge that integrated it,
+    and the recovered sessions that actually worked in its worktree. Nothing is
+    guessed; a layer with no record contributes nothing rather than a name.
+
+    `recovered` is the map `worktree_wip`/`worktrees_report` already computed, so a
+    report pays the durable scan ONCE instead of once per branch. `events` is the
+    timeline the panel renders, oldest first.
+
+    The primary checkout is never given a `worked`/`created` history: it is the
+    operator's trunk, not a branch an agent opened.
+    """
+    b = str(branch or "").strip()
+    if not b:
+        return {"ok": False, "error": "no branch"}
+    tg = str(target or "").strip()
+    ws = worktrees(repo)
+    if not tg:
+        for w in ws:
+            if w.get("main") and w.get("branch"):
+                tg = w["branch"]
+                break
+    sid2aid = _session_agent_ids()
+    name = b.split("/", 1)[-1] if "/" in b else b
+    merged = _merge_in(merges if isinstance(merges, list) else _merges_of(repo, tg), name)
+    own_path, own_main = "", False
+    for w in ws:
+        if str(w.get("branch") or "") == b and w.get("path"):
+            own_path, own_main = w["path"], bool(w.get("main"))
+            break
+    commits = ([] if (own_main or b == tg)
+               else _branch_added_commits(repo, tg, b,
+                                          merged_sha=(merged or {}).get("sha", "")))
+    worked = []
+    if own_path and not own_main:
+        rec = recovered if isinstance(recovered, dict) else _recover_owners([own_path])
+        for sid in (rec or {}).get(os.path.realpath(own_path), []):
+            # A real timestamp when we have one (the session file's mtime is its last
+            # activity), else 0 — a worked event carries WHO, and a fake order is worse
+            # than an honest zero.
+            sf = os.path.join(SESSIONS_DIR, str(sid) + ".json")
+            ts = os.path.getmtime(sf) if os.path.exists(sf) else 0.0
+            worked.append({"session": sid, "ts": ts,
+                           "label": _owner_others([sid], sid2aid) or str(sid)[:8]})
+    created = None
+    if commits:
+        c0 = commits[0]
+        created = {"ts": c0["ts"], "sha": c0["sha"], "subject": c0["subject"],
+                   "actor": c0["actor"]}
+    committed = _committed_by(commits)
+    events = []
+    if created:
+        events.append({"ts": created["ts"], "kind": "created",
+                       "label": (created["actor"] or {}).get("label", ""),
+                       "who_kind": (created["actor"] or {}).get("kind", "unknown"),
+                       "detail": created["subject"]})
+    for m in committed:
+        events.append({"ts": m["last_ts"], "kind": "committed", "label": m["label"],
+                       "who_kind": m["kind"], "detail": "%d commit(s)" % m["count"]})
+    for wk in worked:
+        events.append({"ts": wk.get("ts") or 0.0, "kind": "worked", "label": wk["label"],
+                       "who_kind": "agent", "detail": "session " + wk["session"]})
+    if merged:
+        events.append({"ts": merged["ts"], "kind": "merged",
+                       "label": (merged["actor"] or {}).get("label", ""),
+                       "who_kind": (merged["actor"] or {}).get("kind", "unknown"),
+                       "detail": merged["subject"]})
+    events.sort(key=lambda e: float(e.get("ts") or 0))
+    return {"ok": True, "branch": b, "target": tg, "commits": len(commits),
+            "created": created, "worked": worked, "committed": committed,
+            "merged": merged, "events": events}
+
+
 def _alive_for(sid, alive_sids, now, saw_runtime):
     """Liveness of ONE session-owner: the runtime first, the file only without it.
 
@@ -715,6 +891,9 @@ def worktrees_report(repo, target=None, alive_sids=None):
     recovered = _recover_owners(
         [w.get("path") for i, w in enumerate(ws)
          if i and w.get("path") and os.path.realpath(w.get("path")) not in owners])
+    # ONE merge scan for the whole report: every branch's `merged` event is matched
+    # against it, so a report pays it once instead of once per branch.
+    _merges = _merges_of(repo, tg)
     rows = []
     for w in ws:
         path = w.get("path") or ""
@@ -737,6 +916,11 @@ def worktrees_report(repo, target=None, alive_sids=None):
             row["alive"] = alive
         row["owner_label"] = _owner_label(own["kind"], own["session"], row["agent_id"],
                                           row["alive"], row["branch"], path)
+        # The branch's LIFE (created / worked / committed / merged) — the SAME answer
+        # the Source panel's WIP card shows, so the graph and `git.worktrees` agree.
+        if not row["main"] and row["branch"] and row["branch"] != tg:
+            row["lifecycle"] = branch_lifecycle(repo, row["branch"], target=tg,
+                                                recovered=recovered, merges=_merges)
         r = _run(path, ["status", "--porcelain", "--untracked-files=all"])
         if r["ok"]:
             row["dirty"] = sum(1 for ln in (r["out"] or "").splitlines() if ln.strip())
@@ -813,6 +997,10 @@ def worktree_wip(repo, alive_sids=None):
         [w.get("path") for i, w in enumerate(ws)
          if i and w.get("path") and os.path.realpath(w.get("path")) not in owners])
     out = []
+    _tg = _target_branch(ws)
+    # ONE merge scan for the whole report: every branch's `merged` event is matched
+    # against it, so a report pays it once instead of once per branch.
+    _merges = _merges_of(repo, _tg)
     for i, w in enumerate(ws):
         path = w.get("path") or ""
         if not path or not os.path.isdir(path):
@@ -835,6 +1023,12 @@ def worktree_wip(repo, alive_sids=None):
         row["owner_source"] = own.get("source") or "none"
         row["owner_label"] = _owner_label(own["kind"], own["session"], row["agent_id"],
                                           alive, row["branch"], path)
+        # The LIFE of the branch (who created it / worked in it / committed / merged):
+        # the compact chip the card shows and the full timeline its tooltip opens. Only
+        # for a REAL branch — the operator's trunk has no lifecycle of its own.
+        if i and row["branch"] and row["branch"] != _tg:
+            row["lifecycle"] = branch_lifecycle(repo, row["branch"], target=_tg,
+                                                recovered=recovered, merges=_merges)
         # The card marks ITSELF with the SAME warning list the panel header and the
         # harness use (`wip_warnings`), so a WIP nobody will finish is visible here.
         row["warn"] = (wip_warnings([row]) or [{}])[0].get("summary", "")

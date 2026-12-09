@@ -2897,6 +2897,35 @@ function _gitActorChip(a) {
     + '" title="' + _attr(tip) + '" data-actor-kind="' + _attr(String(a.kind || "")) + '">'
     + esc(String(a.label)) + "</span>";
 }
+/* 2026-12-09 (operator: *"accanto a ogni cazzo di WIP o COMMIT … ci compare il codice
+   dell'agente … è una trackhistory … un ciclo di vita da gestire che vive insieme agli
+   agenti"*): the WIP card's OWN LIFE — who CREATED the branch, who WORKED in its
+   worktree, who COMMITTED, and the merge that closed it. The SERVER builds it
+   (`repogit.branch_lifecycle`, returned as `row.lifecycle`) from the durable records
+   only, so the chip shows a fact and the tooltip opens the full timeline. A branch
+   with no record contributes nothing — the chip is ABSENT, never an invented name. */
+function _gitLifecycleChip(lc) {
+  lc = lc || {};
+  const ev = lc.events || [];
+  if (!lc.ok || !ev.length) return "";
+  const created = ((lc.created || {}).actor || {});
+  const worked = lc.worked || [];
+  const n = lc.commits || 0;
+  const who = created.label || (worked[0] && worked[0].label) || "";
+  const state = lc.merged ? "merged"
+    : (n ? (n + " commit" + (n === 1 ? "" : "s")) : "open");
+  const text = (who ? who + " · " : "") + state;
+  const when = t => { try { return new Date(t * 1000).toLocaleDateString(); } catch (e) { return ""; } };
+  const lines = ["lifecycle of " + (lc.branch || "")
+    + "  (target " + (lc.target || "") + ")"];
+  ev.forEach(e => {
+    lines.push("  " + e.kind + (e.ts ? " [" + when(e.ts) + "]" : "")
+      + " · " + (e.label || "—") + (e.detail ? " — " + e.detail : ""));
+  });
+  return '<span class="gitwc-life' + (lc.merged ? " merged" : " open")
+    + '" title="' + _attr(lines.join("\n")) + '" data-life-branch="' + _attr(lc.branch || "") + '">'
+    + esc(text) + "</span>";
+}
 /* GitLens groups the graph by DAY with a sticky label ("Today", "Yesterday", the
    date). The header is its own row and must not cut the rails: it repaints the
    columns the NEXT row carries, top to bottom. */
@@ -3302,7 +3331,8 @@ function _gitGraphWcRow(wc, tip, width) {
     + '<span class="gitgsub gitwc-label">WIP</span>'
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
     + _attr(label) + '">' + esc(label) + "</span></span>"
-    + '<span class="gitgmeta">' + sub + "</span>" + who + warn
+    + '<span class="gitgmeta">' + sub + "</span>" + who
+    + _gitLifecycleChip(wc.lifecycle) + warn
     + "</span></div>";
 }
 function _gitGraphHtml(g) {
