@@ -3231,6 +3231,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "webui missing"})
         if path == "/api/setup/status":
             return self._send(200, {"ok": True, "first_run": first_run_setup_available()})
+        # 2026-12-10 (operator: http.fetch 401 on /api/selfcheck): PUBLIC
+        # diagnostic — the payload carries no secrets (version, model aliases,
+        # router reachability, latencies, token_configured bool), so a tool
+        # without the bearer can still prove the chat path is healthy.
+        # Precedent: /api/setup/status above is public for the same reason.
+        if path == "/api/selfcheck":
+            llm = qs.get("llm", "1").lower() not in ("0", "false", "no")
+            return self._send(200, selfcheck_payload(
+                host=getattr(self.server, "host", "127.0.0.1"),
+                port=getattr(self.server, "port", 8790), llm_probe=llm))
         if not check_auth(self.headers, qs):
             return self._send(401, {"error": "unauthorized"})
         from longrun.core import sidebar_order as _sidebar_order
@@ -3327,11 +3337,7 @@ class Handler(BaseHTTPRequestHandler):
             # CLI `forge.py telegram status`). Never raises.
             from longrun.core import telegram as _tg
             return self._send(200, _tg.status())
-        if path == "/api/selfcheck":
-            llm = qs.get("llm", "1").lower() not in ("0", "false", "no")
-            return self._send(200, selfcheck_payload(
-                host=getattr(self.server, "host", "127.0.0.1"),
-                port=getattr(self.server, "port", 8790), llm_probe=llm))
+        # 2026-12-10: /api/selfcheck moved PUBLIC before the auth gate — see note there.
         if path == "/api/feed":
             since = _int_arg(qs, "since", 0)
             # keep-alive is a /api/feed-only privilege (v0.6.1, JAG-48)
