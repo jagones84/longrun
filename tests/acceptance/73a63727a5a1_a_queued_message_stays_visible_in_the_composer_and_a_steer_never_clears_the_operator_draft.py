@@ -20,7 +20,7 @@ his question is therefore: SENT + QUEUED, not lost.
 
 Three rules pinned here, as text on the shipped JS (no browser):
   A. handoff clears the composer AND its draft, on BOTH legs (queue + steer);
-     the durable queue and the steer POST are the surviving copies;
+     the durable queue (steerNow fronts it and aborts) is the surviving copy;
   B. a flush of a queued item never clears somebody else's draft;
   C. a STEER releases the box at handoff (the bubble is its record); only the
      chip ⇢ path (steerQueued) never touches the box, which may hold new text.
@@ -75,10 +75,14 @@ check("A4 the busy branch releases the box on handoff",
       len(_wipe) >= 2,
       ("%d wipe(s) found" % len(_wipe)) if len(_wipe) < 2 else "box released on both legs")
 
-# ---- C. a STEER releases the box; only the chip ⇢ path leaves it alone ------
-check("C1 the steer sub-branch posts to /api/chat/steer",
-      '/api/chat/steer' in B, "steer post present" if '/api/chat/steer' in B else "ABSENT")
-_steer = B.find('/api/chat/steer')
+# ---- C. a STEER releases the box; only the chip ⇢ path leaves it alone ----
+# INTENT CHANGE 2026-12-09 (operator: steer interrupts and takes over): the
+# steer sub-branch fronts the queue and aborts (steerNow) instead of posting
+# an inject. The box release is unchanged. Updated, not weakened.
+_steer = B.find('steerNow(')
+check("C1 the steer sub-branch fronts the queue and aborts (no inject post)",
+      _steer >= 0 and '/api/chat/steer' not in B,
+      "steerNow present" if _steer >= 0 else "ABSENT")
 _else = B.find("} else {", _steer) if _steer >= 0 else -1
 _seg = B[_steer:_else] if (_steer >= 0 and _else > _steer) else ""
 check("C2 the steer handoff releases the box (the bubble is its record)",

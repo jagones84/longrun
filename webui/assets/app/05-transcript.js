@@ -469,6 +469,17 @@ function _qSave(sid) {
   } catch (e) { /* quota / private mode: the in-memory queue still works */ }
 }
 function enqueueMsg(m) { _q().push(m); _qSave(); renderQueue(); }
+/* steer INTERRUPTS the running turn and takes over; queue (enqueueMsg) waits for
+   the natural turn end. The message jumps to the FRONT of this session's queue
+   and the turn is aborted — the abort's `done` runs the same flush every turn
+   end runs, so the new request starts as the next turn with no race and nothing
+   ever lost (offline/abort-failed: it simply waits in the queue). */
+function steerNow(m) {
+  const it = _qNorm(m);
+  const q = _q(); q.unshift(it); _qSave(); renderQueue();
+  api("POST", "/api/chat/abort", { session: sessionId }).catch(() => {});
+  return it;
+}
 /* JAG-364: a queued message is now {raw,text,atts} — `raw` is what the model gets
    (the attachment block + the text), `text` is what the user typed, `atts` the
    attachment snapshot. A bare string (older code paths) is tolerated. */
@@ -521,7 +532,7 @@ function renderQueue() {
     ed.title = "edit this queued message — it returns to the message box (with its attachments), no second editor";
     ed.onclick = () => editQueued(i);
     const st = document.createElement("button"); st.className = "ghost"; st.textContent = "⇢";
-    st.title = "steer into the running turn now";
+    st.title = "interrupt the running turn — this message goes next";
     st.onclick = () => steerQueued(i);
     const x = document.createElement("button"); x.className = "ghost"; x.textContent = "×";
     x.title = "remove from queue";
@@ -561,9 +572,9 @@ function steerQueued(i) {
   // chips kept their render-time indexes and the NEXT click spliced/sent the WRONG
   // message. Always re-render after the splice.
   renderQueue();
-  const mk = _attMark(it.atts);
-  who("user", "🎯 steer: " + it.text + (mk ? "  " + mk.text : ""));
-  api("POST", "/api/chat/steer", { session: sessionId, message: it.raw }).catch(() => {});
+  const done = steerNow(it);
+  const mk = _attMark(done.atts);
+  who("user", "🎯 steer: " + done.text + (mk ? "  " + mk.text : ""));
 }
 function flushQueue(sid) {
   // JAG-174: never flush a message queued in session A into session B — only the
@@ -704,7 +715,7 @@ function _attachBlock() {
 }
 
 // M3: module exports
-export { _pendingUser, _pendingUserAdd, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
+export { _pendingUser, _pendingUserAdd, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, steerNow, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.

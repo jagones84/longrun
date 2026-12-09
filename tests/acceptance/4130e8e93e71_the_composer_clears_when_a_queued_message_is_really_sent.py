@@ -70,8 +70,8 @@ FLUSH = fn_body(TR_JS, "function flushQueue(sid)")
 # 2026-12-09 INTENT CHANGE supersedes 2555bbad keep-visible: the queue strip's
 # chip + count (and the steer bubble) are the reminders; the box is freed for
 # the next message the moment the current one is handed off. The durable queue
-# (localStorage) and the steer POST are the surviving copies; the draft is
-# dropped so it can never put the text back (the 2026-12-08 severe bug).
+# (localStorage; steerNow fronts it and aborts) is the surviving copy; the draft
+# is dropped so it can never put the text back (the 2026-12-08 severe bug).
 # The SAME guard opens the `/plan` branch earlier in send(); the queue/steer
 # decision is the LAST one.
 _B = SEND.rfind("if (turnSSE[sessionId] || compactionActive(sessionId)")
@@ -84,15 +84,18 @@ check("A3 the queue branch clears the box right after enqueue",
       "the box must be released once the queue owns the message")
 check("A4 the queue branch drops the draft too (else it restores the text)",
       BUSY.count("_draftClear(") >= 1, BUSY.count("_draftClear("))
-check("A5 the steer branch clears the box as well (fire-and-forget steer)",
-      '/api/chat/steer' in BUSY
-      and BUSY.find('/api/chat/steer') < BUSY.find('inp.value = ""'),
+check("A5 the steer branch interrupts: front of queue + abort before the box clears",
+      # INTENT CHANGE 2026-12-09 (operator: steer interrupts and takes over): the
+      # fire-and-forget inject POST is replaced by steerNow (front + abort); the
+      # box still clears right after handoff. Updated, not weakened.
+      'steerNow({ raw: _rawMsg' in BUSY
+      and BUSY.find('steerNow(') < BUSY.find('inp.value = ""'),
       "a steered message must leave the box like a queued one")
 _SQ = TR_JS.find("function steerQueued")
 _FQ = TR_JS.find("function flushQueue(sid)", _SQ if _SQ >= 0 else 0)
 _SQB = TR_JS[_SQ:_FQ] if (_SQ >= 0 and _FQ > _SQ) else ""
-check("A6 steerQueued (chip ⇢) leaves the box alone — the box may hold new text",
-      bool(_SQB) and "inp.value" not in _SQB and "api(" in _SQB)
+check("A6 steerQueued (chip ⇢) interrupts through the same door, box untouched",
+      bool(_SQB) and "inp.value" not in _SQB and "steerNow(it)" in _SQB)
 
 # ---- B: a successful flush RELEASES the composer ----------------------------
 check("B1 flushQueue still sends the item",

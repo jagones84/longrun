@@ -233,9 +233,9 @@ function refreshSendBtn() {
   b.title = busy
     ? (draft
         ? (isCmd
-            ? "this command waits for the next turn — a /command is never steered into a running turn (Enter) · Esc stops the turn"
+            ? "this command waits for the next turn — a /command is never steered (Enter) · Esc stops the turn"
             : (mode === "steer"
-                ? "steer this prompt into the running turn (Enter) · Esc stops the turn"
+                ? "interrupt the running turn and send this prompt next (Enter) · Esc stops the turn"
                 : "queue this prompt — sent when the turn ends (Enter) · Esc stops the turn"))
         : ("stop agent / chat (■) · "
            + (qn ? qn + " queued — Enter adds another" : "type to queue or steer")))

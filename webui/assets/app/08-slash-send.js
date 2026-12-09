@@ -7,7 +7,7 @@ import { $, curAns, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSess
 import { _activeNodeId, _activeScope, _atNode, _nowLast, _sysInjectEl, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveScope, _setActiveNodeId, _setNowLast, _setSysInjectEl} from './02-chat-todos.js';
 import { authHeaders, authQS, scroll, who } from './03-pwa.js';
 import { _draftClear, _historySeq, _isChildFrame, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
-import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, _setAttachments} from './05-transcript.js';
+import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, steerNow, _setAttachments} from './05-transcript.js';
 import { openPluginMenu, openSkillMenu, toast } from './06-composer.js';
 import { _abortDictation, _sendEpoch, _speakLastAnswer, _bumpSendEpoch} from './07-voice.js';
 import { loadHistory, newChat, resetChat } from './10-session-actions.js';
@@ -385,11 +385,14 @@ async function send(text, display, atts) {
         && (localStorage.getItem("sf_qmode") || "queue") === "steer") {
       _pendingUserAdd(sessionId, (_splitAttBlock(_rawMsg).rest || "").trim());
       who("user", "🎯 steer: " + raw + _attNote);
-      api("POST", "/api/chat/steer", { session: sessionId, message: _rawMsg }).catch(() => {});
+      // steer INTERRUPTS the working turn and switches to this request: front of
+      // the queue + abort; the abort's `done` starts it as the next turn. The old
+      // inject-into-the-turn POST is gone — queue (below) is what waits.
+      steerNow({ raw: _rawMsg, text: raw, atts: _attSnap });
       // 2026-12-09 (operator: a sent steer/queued message must leave the box —
       // the bubble + the queue strip already show it): release the composer the
-      // moment the message is handed off. The durable queue (enqueueMsg) and the
-      // steer POST are the copies that survive; the draft is dropped so it can
+      // moment the message is handed off. The durable queue (steerNow unshifts
+      // into it) is the copy that survives; the draft is dropped so it can
       // never put the text back (the 2026-12-08 severe flush bug).
       inp.value = ""; if (inp.style) inp.style.height = ""; _renderCmdChips();
       _draftClear(sessionId);
