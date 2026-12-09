@@ -116,6 +116,10 @@ check("A7 losing the busy race still queues (no lost wake-up)",
       r.get("mode") == "steer" and len(steers) == 1, (r, steers))
 busy["answer_busy"] = False
 busy["fail"] = True
+# The coalescing window (inbox._RECENT_TURN) is still open from A4's turn: a
+# delivery inside it is QUEUED by design, so close it before proving that a
+# turn start that FAILS is still an explicit error, not a silent drop.
+inbox._RECENT_TURN.clear()
 r = inbox.deliver("sess_peer", "boom")
 check("A8 a failed turn start is an explicit error, not a silent drop",
       r.get("ok") is False and "boom" in r.get("error", ""), r)
@@ -161,8 +165,8 @@ check("C2 a finished job delivers exactly ONE notice to the assigner",
 text = deliveries[0][1] if deliveries else ""
 check("C3 the notice names the job, its status and the worker's result",
       jid in text and "done" in text and "the parser is done" in text, text[:200])
-check("C4 the notice points at the full record (job.get), never a dead end",
-      "job.get" in text and jid in text, text[-120:])
+check("C4 the notice points at the full record with a chip-able prose line, never a dead end",
+      ("Open the job thread: %s" % jid) in text and "job.get" not in text, text[-120:])
 check("C5 the notice is bounded", len(text) <= 1800, len(text))
 job = J.JOBS.get(jid) or {}
 check("C6 the delivery outcome is recorded on the job",
