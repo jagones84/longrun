@@ -39,16 +39,24 @@ ORBIT = _read("webui", "assets", "orbit", "orbit.css")
 DIAG = _read("src", "longrun", "core", "diagnostics.py")
 
 # --- R: rail justification (pct + age fixed columns) -------------------------
-check("R1 pct is NBSP-padded to two digits",
-      '.padStart(2, "\\u00a0")' in SESS)
+# INTENT CHANGE 2026-12-10 (operator: columns glued to the edge, no air):
+# R1 the NBSP two-digit pad is GONE — the number is left-aligned in its box
+# and hugs the ring, so a leading space would only push digits away again.
+# R3 the box is min-width 4ch (fits 0-99%) and LEFT-aligned; the BOX holds the
+# ring column, not the pad. R4 the age is a fixed 24px box at 2px from the
+# row edge (was min-width 3ch, then 30px; same column, exact px).
+check("R1 pct is rendered bare, no NBSP pad (INTENT CHANGE 2026-12-10: left-aligned number hugs the ring)",
+      '.padStart(2, "\\u00a0")' not in SESS
+      and 'String(Math.round(pct)) + "%' in SESS)
 check("R2 short ages are NBSP-padded",
       'return "\\u00a0" + raw' in SESS)
-check("R3 the pct number is a fixed right-aligned tabular box",
-      "min-width: 3ch" in CSS and ".sess-ctx .pill.meter b" in CSS
-      and "font-variant-numeric: tabular-nums" in CSS)
-check("R4 the age is a fixed right-aligned tabular box",
+check("R3 the pct number is a fixed LEFT-aligned tabular box (INTENT CHANGE 2026-12-10: 4ch box, left hugs ring)",
+      "min-width: 4ch" in CSS and ".sess-ctx .pill.meter b" in CSS
+      and "font-variant-numeric: tabular-nums" in CSS
+      and "min-width: 4ch; text-align: left;" in CSS)
+check("R4 the age is a fixed right-aligned tabular box at the edge (INTENT CHANGE 2026-12-10: 24px box)",
       ".sess .n { margin-left: auto" in CSS
-      and "display: inline-block; min-width: 3ch; text-align: right;" in CSS)
+      and "display: inline-block; width: 24px; text-align: right;" in CSS)
 
 # --- D: diagnostics ----------------------------------------------------------
 check("D1 no dead self-open: stale-build card copies the restart command",

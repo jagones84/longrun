@@ -15,7 +15,9 @@ Locked here:
   * V1 .sess .jid is position:absolute (never in flow, never display:none)
     anchored right of the fixed right cluster;
   * V2 :hover/:focus-within only flips visibility -> visible (no display flip);
-  * J1/J2 the age (.n 30px) and kebab (.menu-btn 22px) columns are fixed boxes;
+  * J1/J2/J3 the age (.n 24px) sits 2px from the row edge, the kebab floats
+    over the edge (zero in-flow width), the row packs with 2px gaps —
+    operator 2026-12-10: columns glued, no air;
   * S1 rows breathe slightly: padding-block >= 1px, margin-bottom >= 1px,
     line-height >= 1.25, min-height >= 18px — still compact, not edge-to-edge;
   * S2 team groups keep a small separation (margin 4px 0 6px).
@@ -50,8 +52,16 @@ check("V1 jid never uses display:none",
       "display: none" not in jid_body and "display:none" not in jid_body,
       jid_body[:160])
 check("V1 jid anchors right of the fixed right cluster",
-      re.search(r"right:\s*calc\(95px\s*\+\s*3ch\)", jid_body) is not None,
+      re.search(r"right:\s*calc\(47px\s*\+\s*4ch\)", jid_body) is not None,
       jid_body[:200])
+
+m_pct = re.search(r"\.sess-ctx\s+\.pill\.meter\s+b\s*\{([^}]*)\}", css)
+check("P1 pct number box fits 0-99% (min-width 4ch; a 100% row may push its own ring ~3px, accepted for compactness)",
+      bool(m_pct) and "min-width: 4ch" in m_pct.group(1),
+      m_pct.group(1)[:160] if m_pct else "")
+check("P2 the number hugs the ring (left aligned, no leading pad)",
+      bool(m_pct) and "text-align: left" in m_pct.group(1),
+      m_pct.group(1)[:160] if m_pct else "")
 
 m_hov = re.search(
     r"\.sess:hover\s+\.jid\s*,\s*\.sess:focus-within\s+\.jid\s*\{([^}]*)\}",
@@ -63,18 +73,21 @@ check("V2 hover only flips visibility (no display change)",
       hov_body[:160])
 
 m_n = re.search(r"\.sess\s+\.n\s*\{([^}]*)\}", css)
-check("J1 age column is a fixed box (width 30px, right aligned)",
-      bool(m_n) and "width: 30px" in m_n.group(1)
+check("J1 age column is a fixed box at the edge (width 24px, right aligned)",
+      bool(m_n) and "width: 24px" in m_n.group(1)
       and "text-align: right" in m_n.group(1),
       m_n.group(1)[:160] if m_n else "")
 m_mb = re.search(r"\.sess\s+\.menu-btn\s*\{([^}]*)\}", css)
-check("J2 kebab column is a fixed box (width 22px)",
-      bool(m_mb) and "width: 22px" in m_mb.group(1),
-      m_mb.group(1)[:160] if m_mb else "")
-
+check("J2 kebab floats over the edge (absolute, right 2px, zero in-flow width)",
+      bool(m_mb) and "position: absolute" in m_mb.group(1)
+      and "right: 2px" in m_mb.group(1),
+      m_mb.group(1)[:200] if m_mb else "")
 m_sess = re.search(r"\.sess\s*\{([^}]*)\}", css)
 check("S1 sess rule exists", bool(m_sess))
 sess_body = m_sess.group(1) if m_sess else ""
+check("J3 the row packs its cluster to the edge (pad right 2px, 2px gaps)",
+      "padding: 1px 2px 1px 8px;" in sess_body and "gap: 0 2px;" in sess_body,
+      sess_body[:160])
 check("S1 rows breathe: padding-block >= 1px",
       re.search(r"padding:\s*1px", sess_body) is not None, sess_body[:160])
 check("S1 rows breathe: margin-bottom >= 1px",
