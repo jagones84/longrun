@@ -301,24 +301,20 @@ def _provider_role(sess, ws, ctx):
     # rooted in the folder the task actually lives in.
     try:
         from longrun.agent import agents as _ag
-        _rec = (_ag.REGISTRY.get(sid) if sid else None) or {}
-        _aid = _rec.get("id")
+        _aid, _scope_aid, _desc, _direct, _system = org_roster(sid)
         if _aid:
             _all = _ag.REGISTRY.list().get("agents", [])
             _by_id = {x.get("id"): x for x in _all}
-            _sub = _ag.REGISTRY.subtree(_aid)     # EVERY level below, cycle-safe
-            _desc = [x for x in _sub if x != _aid]
-            _direct = [x for x in (_ag.REGISTRY.team_of(_aid) or []) if x != _aid]
             if not _desc and _direct:
                 _desc = list(_direct)
             if _desc:
                 # Indent by org depth so a nested manager reads as a nested manager.
-                _depth, _cur, _seen = {}, _aid, set()
+                _depth, _cur, _seen = {}, _scope_aid, set()
                 for _x in _desc:
                     _d, _walk, _guard = 1, _x, 0
                     while _guard < 64:
                         _p = (_by_id.get(_walk) or {}).get("reports_to")
-                        if not _p or _p == _aid or _p in _seen:
+                        if not _p or _p == _scope_aid or _p in _seen:
                             break
                         _d += 1; _walk = _p; _guard += 1
                     _depth[_x] = _d
@@ -374,17 +370,25 @@ def _provider_role(sess, ws, ctx):
                         "and keep for YOURSELF only decomposition, cross-cutting "
                         "decisions, synthesis and final verification. Doing the leaves' "
                         "work yourself is the failure mode this block exists to stop.\n"
-                        "`dispatch` reaches your DIRECT reports ONLY. To reach an agent "
-                        "nested deeper, dispatch to the report that owns it and tell "
-                        "THAT report to delegate in turn \u2014 the chain of command is "
-                        "the org chart, not a shortcut. Emit "
-                        '{"action":"dispatch","agent":"<A-id of a DIRECT report>",'
-                        '"aim":"<a complete, self-contained instruction>"} \u2014 it '
-                        "runs a REAL turn in that teammate's own session (their role and "
-                        "model) and returns their reply. Emit ONE dispatch per "
-                        "independent subtask, and several in the SAME turn (a `batch`) "
-                        "when they do not depend on each other, so the team works in "
-                        "parallel.\n"
+                        + ((
+                            "`dispatch` reaches ANY agent in this org \u2014 the "
+                            "Architect and the Telegram twin are the operator's own "
+                            "hand: name any A-id listed here, never yourself. "
+                            if _system else
+                            "`dispatch` reaches your DIRECT reports ONLY. To reach "
+                            "an agent nested deeper, dispatch to the report that owns "
+                            "it and tell THAT report to delegate in turn \u2014 the "
+                            "chain of command is the org chart, not a shortcut. ")
+                           + "Emit "
+                           + ('{"action":"dispatch","agent":"<A-id listed above>",'
+                              if _system else
+                              '{"action":"dispatch","agent":"<A-id of a DIRECT report>",')
+                           + '"aim":"<a complete, self-contained instruction>"} \u2014 it '
+                           "runs a REAL turn in that teammate's own session (their role and "
+                           "model) and returns their reply. Emit ONE dispatch per "
+                           "independent subtask, and several in the SAME turn (a `batch`) "
+                           "when they do not depend on each other, so the team works in "
+                           "parallel.\n")
                         + graph_tools
                         + "WORKSPACE: each teammate runs in ITS OWN folder. Re-root the "
                         "team ONLY when those folders are actually wrong for this task, "
@@ -493,6 +497,41 @@ def _architect_tool_lines():
         return []
     return ["- `%s`" % t.get("name")
             for t in sorted(rows, key=lambda r: str(r.get("name")))]
+
+
+def org_roster(sid):
+    """(aid, scope_root, members, direct, is_system) for the delegation block.
+
+    2026-12-09 (operator): "rendili identici … a parte il delta di Telegram …
+    entrambi possono usare dispatch o graph." The Architect and the Telegram twin
+    are ONE hand (`SYSTEM_SESSIONS`), so the twin must read the Architect's LIVE
+    org — not its own empty subtree. Before this helper `subtree('AX')` was just
+    ['AX'], the whole "Your team" block was OMITTED from the Telegram prompt, and
+    the model had no roster to dispatch to (while `can_delegate` already let the
+    twin reach the whole org). Every normal agent still reads its own subtree.
+    """
+    from longrun.agent import agents as _ag
+    from longrun.agent import architect as _arch
+    rec = (_ag.REGISTRY.get(sid) if sid else None) or {}
+    aid = rec.get("id")
+    if not aid:
+        return None, None, [], [], False
+    system = bool(_arch.is_system_session(sid) or str(sid or "").startswith(
+        _arch.ARCHITECT_SESSION_ID + "_"))
+    scope = aid
+    if system:
+        root = _ag.REGISTRY.get(_arch.ARCHITECT_SESSION_ID) or {}
+        scope = root.get("id") or aid
+    sub = _ag.REGISTRY.subtree(scope)
+    # The roster is the org AROUND the caller, never the caller and never the
+    # scope root (the Architect cannot dispatch to itself; the twin sees exactly
+    # the Architect's list, not an extra A1 entry).
+    members = [x for x in sub if x not in (aid, scope)]
+    direct = [x for x in (_ag.REGISTRY.team_of(scope) or [])
+              if x not in (aid, scope)]
+    if not members and direct:
+        members = list(direct)
+    return aid, scope, members, direct, system
 
 
 def _provider_architect(sess, ws, ctx):
