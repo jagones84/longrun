@@ -1,7 +1,24 @@
+/* 2026-12-09 (operator: "media in the msg box and send queue is reported only as a
+   path at the moment of actual sending … it must not differ between web app and
+   Telegram"): a caption-less media turn has EMPTY clean text, so the old
+   `_userBubblePresent(clean || d.text)` check fell through to the RAW model
+   preamble ("- file: /path") and painted paths. The live `chat.user` echo now
+   renders the same clean text + chips as a reload. For the empty-text case the
+   duplicate probe must match the CHIP PATHS, because `_userBubblePresent("")`
+   is always true. */
+function _userAttachmentsPresent(atts) {
+  const paths = (atts || []).map(a => String((a && a.value) || "")
+    .replace(/^file:\s*/, "").trim()).filter(Boolean);
+  if (!paths.length) return false;
+  const chips = [...document.querySelectorAll("#log .chatatt")];
+  return paths.every(p => chips.some(c => c.dataset.path === p));
+}
+
 /* JAG-168: a chat turn belongs to ONE session. `turnSSE` maps each session to
    its live EventSource and `runningSessions` marks the busy ones, so switching
    to another session never aborts a turn nor paints its output into the wrong
    log — every session runs independently in parallel. */
+
 
 // M3: cross-module imports
 import { $, feedSince, sessionId, setFeedSince} from './01-core.js';
@@ -10,7 +27,7 @@ import { authQS, who } from './03-pwa.js';
 import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _turnEnd, endStream } from './04-toolcards.js';
 import { _applyFinalReply, _attachmentPending, _q, _resetChatTree, _userBubblePresent, flushQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
-import { _bindRenderStream, _splitAttBlock, api, send } from './08-slash-send.js';
+import { _bindRenderStream, _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
 import { _agentNum, _agents, _sidebarOrder, loadAgents, loadSessions, openSessMenu, selectSession } from './09-sessions.js';
 import { loadHistory, reloadChat } from './10-session-actions.js';
 import { _isum, loadCtx, loadRulesPanel } from './11-context-costs.js';
@@ -1087,9 +1104,24 @@ function connectFeed() {
     push("💬 user: " + (d.text || "").slice(0, 60));
     if (!d.session || d.session !== sessionId) return;
     if (!d.steer) {
-      const clean = (_splitAttBlock(String(d.text || "")).rest || "").trim();
-      if (!_userBubblePresent(clean || d.text))
-        who("user", clean || d.text, null, d.sender, d.subjob, null, d.sender_session);
+      // 2026-12-09: the live bubble must be the SAME shape a reload builds: clean
+      // text + the clickable attachment chips. A caption-less media message has
+      // empty text, so it must NOT fall back to the raw "- file: /path" preamble.
+      const _sp = _splitAttBlock(String(d.text || ""));
+      const clean = (_sp.rest || "").trim();
+      const already = _sp.atts.length
+        ? (clean ? _userBubblePresent(clean) : _userAttachmentsPresent(_sp.atts))
+        : _userBubblePresent(clean || d.text);
+      if (!already) {
+        const _un = who("user", clean, null, d.sender, d.subjob, null, d.sender_session);
+        if (_sp.atts.length && _un) {
+          const _ub = _un.querySelector && _un.querySelector(".bubble");
+          if (_ub) {
+            _ub.insertAdjacentHTML("beforeend", _attachmentChips(_sp.atts));
+            _bindAttachmentChips(_ub);
+          }
+        }
+      }
     }
     attachIfRunning(sessionId);
   });
