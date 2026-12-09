@@ -120,9 +120,15 @@ check("C4 every repaint of the queue repaints the badge",
       and 'async function _loadBgJobs() {' in UI and "_csPaint();   // label + the count on the bg icon" in UI)
 
 # ---- D: meanings + many items -------------------------------------------
-check("D1 steer posts the message into the RUNNING turn (no new turn)",
-      'api("POST", "/api/chat/steer", { session: sessionId, message: _rawMsg })' in UI
-      and 'who("user", "\U0001f3af steer: " + raw + _attNote);' in UI)
+# INTENT CHANGE 2026-12-09 (operator: steer interrupts the working turn and
+# switches to the new request): the steer branch no longer injects into the
+# running turn — it fronts the queue (steerNow) and aborts it, and the abort's
+# `done` starts the message as the next turn. The echo stays; the inject POST
+# is gone. Updated for this INTENDED change, not weakened to land a branch.
+check("D1 steer interrupts the turn and takes over (front + abort, no inject)",
+      'steerNow({ raw: _rawMsg' in SEND
+      and 'who("user", "\U0001f3af steer: " + raw + _attNote);' in SEND
+      and '/api/chat/steer' not in SEND)
 check("D2 queue keeps the raw text + the attachment snapshot and accumulates",
       "_q().push(m);" in UI and "function enqueueMsg(m)" in UI
       and "const q = _q(s);" in fn(UI, "flushQueue"))
