@@ -63,6 +63,7 @@ SECTIONS = [
     {"id": "matrix",        "order": 62, "kind": "dynamic"},
     {"id": "self-evolve",   "order": 63, "kind": "dynamic"},
     {"id": "skills",        "order": 65, "kind": "dynamic"},
+    {"id": "commands",      "order": 66, "kind": "dynamic"},
 ]
 
 # static sections whose defaults live in server.py (lazy import: no cycles)
@@ -709,6 +710,36 @@ def _provider_skills(sess, ws, ctx):
         return ""
 
 
+def _provider_commands(sess, ws, ctx):
+    """Operator-defined /commands as a bounded index + expansion rule.
+
+    Custom commands live in data/commands.yaml and were previously a
+    composer-only macro (expanded client-side, invisible to the model). The
+    index below makes them discoverable; apply_skill_slash() expands the token
+    server-side so the agent sees the prompt prose even when the user types
+    /name. Empty store = empty section (no prompt cost)."""
+    try:
+        from longrun.core import commands as _cmd
+        rows = (_cmd.list_commands() or {}).get("commands") or []
+    except Exception:  # noqa: BLE001
+        return ""
+    if not rows:
+        return ""
+    lines = []
+    for r in rows:
+        name = str(r.get("name") or "").strip()
+        if not name:
+            continue
+        desc = " ".join(str(r.get("description") or "").split())[:120]
+        aliases = [a for a in (r.get("aliases") or []) if a]
+        alias_txt = (" (aliases: %s)" % ", ".join("/" + a for a in aliases[:5])) if aliases else ""
+        lines.append("- /%s%s%s" % (name, alias_txt, (" — " + desc) if desc else ""))
+    body = "\n".join(lines)[:2000]
+    return ("## Custom commands (operator-defined, type /name to invoke)\n"
+            + body +
+            "\nTyping /name expands to the stored prompt before the turn runs.")
+
+
 # JAG-447: the memory section injected into every prompt is a BOUNDED INDEX, not
 # a dump. Each line is truncated and the whole block is capped, so accumulated
 # memory can never balloon the system prompt (the model recalls more on demand
@@ -818,4 +849,5 @@ _PROVIDERS = {
     "matrix": _provider_matrix,
     "self-evolve": _provider_self_evolve,
     "skills": _provider_skills,
+    "commands": _provider_commands,
 }

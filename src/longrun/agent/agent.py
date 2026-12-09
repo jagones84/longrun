@@ -4287,6 +4287,10 @@ def apply_skill_slash(message):
     a81b48468504: `/plugin:<name>` resolves to the installed plugin's bounded manifest
     (name, description, members and paths), so the whole plugin can be called
     without flooding the context with every member SKILL.md.
+
+    Custom /commands (data/commands.yaml) expand the same way: the token is
+    consumed and the stored prompt is prepended as a COMMAND ACTIVATION block,
+    so the composer macro and the agent see the same prose.
     """
     if not message or "/" not in message:
         return message
@@ -4315,6 +4319,25 @@ def apply_skill_slash(message):
                 plug_blocks.add(key)
                 found.append({"plugin_block": block})   # ordered with skills
             return "\n" if m.group(1) == "\n" else ""
+        # Operator-defined /commands first: same token space as skills, but the
+        # store is the single owner (core/commands). Aliases resolve too.
+        try:
+            from longrun.core import commands as _cmds
+            entry = _cmds.get(token)
+            if entry is None:
+                for row in ((_cmds.list_commands() or {}).get("commands") or []):
+                    aliases = [str(a).lower() for a in (row.get("aliases") or [])]
+                    if low in aliases and str(row.get("name") or "").strip().lower():
+                        entry = row
+                        break
+            if entry:
+                key = "cmd:" + str(entry.get("name") or low).lower()
+                if key not in seen:
+                    seen.add(key)
+                    found.append({"command": entry})
+                return "\n" if m.group(1) == "\n" else ""
+        except Exception:  # noqa: BLE001 — commands must never break a turn
+            pass
         try:
             sk = skills_mod.get_skill(token)   # case-insensitive (SL-6)
         except Exception:  # noqa: BLE001
@@ -4336,6 +4359,12 @@ def apply_skill_slash(message):
     for sk in found:
         if sk.get("plugin_block"):
             blocks.append(sk["plugin_block"])
+            continue
+        if sk.get("command"):
+            entry = sk["command"]
+            prompt = str(entry.get("prompt") or "")[:8192]
+            blocks.append("COMMAND ACTIVATION — '/%s' (operator-defined; follow these instructions for this turn)\n\n"
+                          "%s" % (entry.get("name") or "command", prompt))
             continue
         body = (sk.get("content") or "")[:20000]
         rel = sk.get("path") or ""

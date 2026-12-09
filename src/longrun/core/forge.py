@@ -527,6 +527,8 @@ ROUTES = {
     "api_knowledge_notebooks":      ("GET", "/api/knowledge/notebooks"),
     "api_knowledge_notebooks_post": ("POST", "/api/knowledge/notebooks"),
     "api_knowledge_research":       ("POST", "/api/knowledge/research"),
+    "api_knowledge_read":           ("GET", "/api/knowledge/read"),
+    "api_knowledge_search":         ("POST", "/api/knowledge/search"),
     "api_knowledge_sources":        ("POST", "/api/knowledge/sources"),
     "api_knowledge_status":         ("GET", "/api/knowledge/status"),
     "api_market_import_remote":     ("POST", "/api/market/import-remote"),
