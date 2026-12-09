@@ -1707,6 +1707,14 @@ async function loadImprovement() {
   const draftsBox = $("impDrafts"), draftCnt = $("impDraftCount");
   const drafts = d.drafts || [];
   if (draftCnt) draftCnt.textContent = "(" + (d.drafts_total || drafts.length) + ")";
+  // 2026-12-10: the cap is enforced by the backend (improve.mine_once); say it so
+  // the operator knows why the store stops growing instead of reading it as a bug.
+  const capEl = $("impDraftCap"), capN = Number((d.config || {}).draft_cap || 0);
+  if (capEl) {
+    capEl.textContent = capN
+      ? (" · mining pauses at " + capN + " drafts (" + (d.drafts_total || drafts.length) + " now)")
+      : "";
+  }
   if (draftsBox) {
     draftsBox.innerHTML = "";
     if (!drafts.length) {
@@ -1820,6 +1828,7 @@ async function loadImprovement() {
           '" aria-label="' + esc(sev) + '">' + esc(sev.slice(0, 1).toUpperCase()) +
           "</span> <b>" + esc(String(i.tool || "?")) + " · " + esc(String(i.family || "?")) +
           '</b> <span class="remaining">' + c + " failure(s) · " + un + " unresolved" +
+          (i.owner ? " · owner " + esc(String(i.owner)) : "") +
           (who ? " · who: " + who : "") + (i.check ? " · check " + esc(String(i.check)) : "") +
           " — " + esc(String(i.action || "")) + "</span>";
         box.appendChild(row);
@@ -1831,7 +1840,10 @@ async function loadImprovement() {
     const done = repairs.filter(x => x.status === "resolved").length;
     const staleN = repairs.filter(x => x.status === "stale").length;
     repCnt.textContent = repairs.length
-      ? "(" + (repD.open || 0) + " open · " + done + " resolved · " +
+      ? "(" + (repD.open || 0) + " open"
+        // 2026-12-10: a policy refusal is not open work — counted apart.
+        + (repD.policy ? " · " + repD.policy + " policy" : "")
+        + " · " + done + " resolved · " +
         (staleN ? staleN + " stale · " : "") + repairs.length + ")"
       : "";
   }
@@ -1857,7 +1869,12 @@ async function loadImprovement() {
         // run records is judged there too, so "0 in 3 sessions" alone can be false.
         const nr = Number(s.runs_since || 0);
         const win = nr ? (n + " session(s) + " + nr + " run record(s)") : (n + " session(s)");
-        const ev = st === "stale" ? "no class at this id any more — kept as a record"
+        // 2026-12-10: a policy refusal has no repair to close, so "no commit
+        // recorded" would read as missing work. Say what it is.
+        const pol = String(s.owner || "") === "policy";
+        const ev = (pol && st === "proposed")
+          ? "policy answer — not a fault; no repair to close"
+          : st === "stale" ? "no class at this id any more — kept as a record"
           : st === "proposed" ? "no commit recorded"
           : st === "unobserved" ? "no session or run after the fix — nothing claimed"
           : st === "resolved" ? "0 in " + win + " after the fix"
@@ -1869,11 +1886,13 @@ async function loadImprovement() {
         row.innerHTML = '<span title="' + esc((word[st] || st) + " — " + ev) +
           '" aria-label="' + esc(word[st] || st) + '">' + (glyph[st] || "·") +
           "</span> <b>" + esc(s.issue || "") + '</b> <span class="remaining">' +
-          esc(String(s.tool || "?")) + " · " + esc(String(s.family || "?")) + " · " +
+          esc(String(s.tool || "?")) + " · " + esc(String(s.family || "?")) +
+          (s.owner ? " · " + esc(String(s.owner)) : "") + " · " +
           esc(ev) + fix + "</span>";
         // 2026-12-10: closing the loop used to have no operator door. Only an
-        // UNFIXED draft can be closed; a fixed one already carries its commit.
-        if (st === "proposed" && s.issue) {
+        // UNFIXED draft can be closed; a fixed one already carries its commit,
+        // and a policy refusal has nothing to close.
+        if (st === "proposed" && s.issue && !pol) {
           const acts = document.createElement("div");
           acts.className = "u-df u-g6 u-aic u-mt6";
           const slot = document.createElement("span"); slot.className = "remaining";

@@ -980,7 +980,8 @@
           <summary class="set-t u-ptr" title="Machine-mined tool sequences. A draft is MATERIAL: it becomes a proposal only when someone states what it accomplishes, then verify -> promote installs it under skills/created.">Skill drafts <span id="impDraftCount" class="remaining"></span></summary>
           <div class="remaining u-mt6">Mined from repeated tool sequences. A draft is not a proposal and not an installed skill —
             say what it accomplishes, verify it in the sandbox, then promote it. <b>Nothing here is installed.</b>
-            A draft nobody wants can be discarded: it is moved to <code>proposals/_discarded/</code>, never deleted.</div>
+            A draft nobody wants can be discarded: it is moved to <code>proposals/_discarded/</code>, never deleted.
+            <span id="impDraftCap"></span></div>
           <div id="impDrafts" class="u-mt6"></div>
         </details>
         <!-- Round 42: the register the AGENT reads, on the operator's surface:
@@ -1005,7 +1006,9 @@
             the check that proves it; <b>mark fixed</b> records the commit that answered it.
             <b>resolved</b> = none of its class in the sessions and run records after the fix; <b>still open</b> = N in M;
             <b>unobserved</b> = no session or run after the fix, so nothing is claimed; <b>stale</b> = the register no
-            longer produces this id, kept as a record and not counted as open. Nothing here is applied by the panel.</div>
+            longer produces this id, kept as a record and not counted as open. <b>Owner</b> names who can act:
+            <b>harness</b> (the commit is evidence), <b>model</b> (a hint changes it, a commit alone does not prove it),
+            <b>policy</b> (a refusal, not a fault — no repair to close). Nothing here is applied by the panel.</div>
           <div class="u-df u-g6 u-aic u-mt8 u-fww">
             <button class="ghost" data-call="draftRepairsNow" title="turn the failure register into repair drafts (real improve.repairs tool call; drafts only)">draft repairs from the register</button>
             <span class="remaining" id="impRepairMsg" role="status" aria-live="polite"></span>
