@@ -1354,7 +1354,14 @@ def _ensure_resident_record(sid, title, stateless, undeletable):
     sess = stores.load_session(sid)
     changed = False
     if not isinstance(sess, dict):
-        ws = os.path.join(paths.WORKSPACES_DIR, sid)
+        # 2026-12-09 (operator: "il workspace tuo che sei la sessione telegram
+        # deve essere di default longrun a meno che non venga modificato a
+        # posteriori, come l architect"): a RESIDENT's default workspace is the
+        # harness's OWN repo — the folder the Architect already runs in — not a
+        # generated `WORKSPACES_DIR/<sid>` scratch folder. It stays a DEFAULT,
+        # never a pin: `agent.update`/`set_workspace` moves the session and this
+        # function does not overwrite that choice (see the repair branch below).
+        ws = paths.REPO_ROOT
         try:
             os.makedirs(ws, exist_ok=True)
         except OSError:
@@ -1375,6 +1382,12 @@ def _ensure_resident_record(sid, title, stateless, undeletable):
         stores.ensure_agent(sess)   # EV-30: the singleton session is an agent too
         changed = True
     else:
+        # A resident still sitting on the OLD generated default was never
+        # customised, so the new default moves it. Any OTHER folder is the
+        # operator's explicit choice and is left untouched.
+        if str(sess.get("workspace") or "") == os.path.join(paths.WORKSPACES_DIR, sid):
+            sess["workspace"] = paths.REPO_ROOT
+            changed = True
         for k, v in (("system", True), ("undeletable", bool(undeletable)),
                      ("stateless", bool(stateless)), ("allow_architect", True)):
             if sess.get(k) is not v:

@@ -38,8 +38,16 @@ from longrun.agent import role_seeds, architect as LRA  # noqa: E402
 
 # --- A: the seed body exists in the REPO (works on a fresh clone) ------------
 body = role_seeds.seed_body("architect.md")
-check("A1 the repo carries a non-empty architect seed body",
-      len(body) > 500 and "Architect" in body, len(body))
+# 2026-12-09: this check used to demand the literal word "Architect" in the
+# body. That pinned the seed to ONE agent while `RESIDENTS` hands the SAME body
+# to BOTH residents (role_seeds.py:27-28), so the Telegram twin's default
+# ROLE.md told it "You are Architect" — a false identity the operator asked to
+# remove ("il workspace ... come l architect ... verifica che i tuoi prompt sono
+# gli stessi dell architect incluso role.md di default"). The intent was never
+# the proper noun: it is a NON-EMPTY body that still states the ROLE. The
+# agent-agnostic wording is pinned by f1f996417112 C3/C6.
+check("A1 the repo carries a non-empty role seed body that names the role",
+      len(body) > 500 and "ORCHESTRATOR" in body.upper(), len(body))
 check("A2 the seed body does not hard-code one machine's agent code",
       "(A1)" not in body and "(AX)" not in body, body[:80])
 
