@@ -37,9 +37,9 @@ import os
 import sys
 import tempfile
 
-# A window the test can straddle. The assembled system prompt is ~16k tokens on
-# its own, so the pinned budget leaves a real band between "under the trigger"
-# and "over it" for the seeded transcript below.
+# A window the test can straddle. The assembled system prompt is ~17.5k tokens on
+# its own (measured 2026-12-09), so the pinned budget leaves a real band between
+# "under the trigger" and "over it" for the seeded transcript below.
 os.environ["LONGRUN_CONTEXT_BUDGET"] = "60000"
 os.environ["LONGRUN_CHAT_TOOL_ITERS"] = "8"
 os.environ["LONGRUN_CHAT_TOOL_STEPS"] = "64"
@@ -133,13 +133,17 @@ A._turn_verify_verdict = lambda *a, **k: {"ok": True, "missing": []}
 A.CHAT_CLOSE_ACTIONS = 0
 
 # ---- A/B. the turn INHERITS an oversized transcript -> it compacts ----------
-# 170000 chars ~= 42500 tokens of inherited transcript, which with the ~16k-token
-# system prompt lands the FIRST prompt at ~58.5k: OVER the 43200 trigger but UNDER
-# the 60000 budget. That band is the whole point — `context_engine.build` compacts
-# against the FULL budget, so a prompt between the trigger and the budget reaches
-# the model unshrunk and only the guard under test can catch it. `stale_real=1500`
-# is the blindness the old rule had: it trusted the previous request's number.
-_msg, _ = run_turn("v-b9977-A", 170000, stale_real=1500)
+# 2026-12-09 (healed pin): this used to seed 170000 chars (~42500 tokens) on the
+# assumption that the assembled system prompt was ~16k tokens. It has grown to
+# ~17.5k (measured: 69998 chars on the main checkout), so 42500+17504 = 60004
+# landed FOUR tokens over the 60000 budget — the context engine then dropped the
+# whole transcript BEFORE the guard under test could run, and the pin flipped red
+# in any deep worktree path (the prompt embeds the repo path ~4x). 140000 chars
+# (~35000 tokens) puts the first prompt at ~52.5k: still OVER the 43200 trigger
+# and ~7.5k UNDER the budget, which is the band this test exists to straddle.
+# `stale_real=1500` is the blindness the old rule had: it trusted the previous
+# request's number.
+_msg, _ = run_turn("v-b9977-A", 140000, stale_real=1500)
 check("A1 a turn that INHERITS an over-trigger transcript compacts before it starts",
       len(COMPACTED) >= 1, (COMPACTED, SEEN_WINDOW))
 check("A2 the compaction goes through the REAL auto entry (origin=auto)",
