@@ -639,11 +639,14 @@ function planNodes(g) {
    (superseded rendered as the open ○ here). PLAN_MARK/PLAN_WHY is the SINGLE
    map (14-models-approvals.js taskTree reads the same object); _planTitle is
    the single hover text — label · status — what it means — plus the recorded
-   reason, i.e. the RH justification on mouse move. The surfaces keep their own
-   anatomy (RH div + detail pane + footer links, strip button + jump) and the
-   lifecycle actions stay in the ONE detail (graphNodeAction) — only the meaning
-   is shared, never copied. */
-const PLAN_MARK = { todo: "☐", doing: "◐", done: "☑", blocked: "✕", cancelled: "⊘", superseded: "⊘" };
+   reason, i.e. the RH justification on mouse move. The surfaces keep their own anatomy (RH div + detail pane + footer links, strip button
+   + jump) and the lifecycle actions stay in the ONE detail (graphNodeAction) —
+   only the meaning is shared, never copied.
+   2026-12-10 (operator: no square checkboxes, symbols only, both surfaces, same
+   colours): the map is ○●✓!⊘⊘ — no box ever held the mark, so a step can never
+   read as a checkbox again. The strip glyphs already wore status colours; the RH
+   glyph gets them through `.task[data-st] .tmark` below (same tokens). */
+const PLAN_MARK = { todo: "○", doing: "●", done: "✓", blocked: "!", cancelled: "⊘", superseded: "⊘" };
 const PLAN_WHY = { todo: "open, not started", doing: "in progress (one step at a time)",
   done: "closed with evidence", blocked: "open, waiting on something",
   cancelled: "closed without a reason", superseded: "abandoned, reason recorded" };
@@ -703,7 +706,7 @@ function renderTaskList(host) {
     // carries the recorded reason: the RH panel's justification, on mouse move.
     // Right-click jumps to the constellation on this node: the RH footer link's
     // power, without duplicating its footer.
-    const glyph = PLAN_MARK[st] || "☐";
+    const glyph = PLAN_MARK[st] || "○";
     b.innerHTML = '<span class="tb-st" aria-hidden="true">' + glyph + "</span>"
       + '<span class="tb-lbl">' + esc(String(n.label || n.title || n.id || "task")) + "</span>"
       + (n.id ? '<span class="tb-step">' + esc(String(n.id)) + "</span>" : "");
