@@ -54,6 +54,9 @@ const _gitRepo = () => "/repo";
 const _gitMergeGlyph = () => '<span class="merge"></span>';
 const _gitAvatar = () => '<span class="avatar"></span>';
 const _gitNoteMark = () => "";
+// 2026-12-09: the row also paints the WORKER chip (`_gitActorChip`, `repogit._actor_of`);
+// this probe renders LANES, so stub it — without it every check dies on a ReferenceError.
+const _gitActorChip = () => "";
 const _gitAgo = () => "";
 const _gitAbs = () => "";
 const _attr = x => String(x || "");

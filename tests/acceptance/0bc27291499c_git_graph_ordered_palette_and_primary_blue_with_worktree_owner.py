@@ -144,7 +144,7 @@ else:
 check("C1 `worktree_wip` carries owner/session/alive from the worktree owner registry",
       "def worktree_wip(repo, alive_sids=None):" in REPOGIT
       and '"owner": own["kind"], "session": own["session"], "alive": alive' in REPOGIT
-      and "own = _owner_of(path, owners)" in REPOGIT)
+      and "own = _owner_of(path, owners, recovered)" in REPOGIT)
 check("C2 the MAIN graph shows EVERY worktree's card (anchored to its own branch)",
       "return isMainGraph ? true : p === repo;" in UI
       and "wcByHead[String(row.c.short" in UI)
