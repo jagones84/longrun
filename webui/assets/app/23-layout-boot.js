@@ -13,12 +13,12 @@ import { _syncAttachmentBusyUI } from './05-transcript.js';
 import { _slashPluginOnly, _slashPluginsOnly, _slashSkillsOnly, attachFiles, copyText, toast, _setSlashSkillsOnly, _setSlashPluginsOnly, _setSlashPluginOnly} from './06-composer.js';
 import { micToggle, voiceUpgrade } from './07-voice.js';
 import { SLASH_BY_ID, _slashEntry, api, loadSlashCatalog, send } from './08-slash-send.js';
-import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive} from './09-sessions.js';
+import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _paintSessView} from './09-sessions.js';
 import { closeDirPicker, closeNewSess, createNewSession, loadHistory, newSession, reloadChat, rewindToTodo } from './10-session-actions.js';
 import { loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { _syncConfigFileSaveState } from './12-settings.js';
 import { _focusPlanNode, _lastPlanNode, graph, loadDocBar, loadGoal, loadGraph, loadPlan, planNodes, showConstellation } from './13-plan-goal.js';
-import { _sessPath, _sessTitle, loadApprovals, loadCompactionRef, loadImprovement, loadModels, loadStatus } from './14-models-approvals.js';
+import { _sessPath, _sessTitle, _sessList, loadApprovals, loadCompactionRef, loadImprovement, loadModels, loadStatus } from './14-models-approvals.js';
 import { _closeDrawers, _setTabbarActive, _wireRunsPanel, attachIfRunning, composerBusy, connectFeed, loadRunning, reconcileRunning, refreshSendBtn, stopRun } from './15-feed.js';
 import { _paintSlashHi, _placeSlashMenu, _restoreProviderDraft, _skillsCache, _slashHi, _slashItems, closeMcpJson, loadRules, loadSkills, openSkillInEditor, skillsAutocomplete, _setSlashHi} from './16-tools-panels.js';
 import { closeSettings, dragify, loadDiagnostics, mountStaticSparkles, settingsWin, toggleSettings } from './17-settings-window.js';
@@ -1405,9 +1405,41 @@ let _sessFs = null;
 function _sessTeamOptions() {
   // 2026-11-22: the option SPEC is the shared module's (`FilterSort.teamOptions`), the
   // same one the deck's AGENTS table renders — the rail supplies its own team list only.
+  // sessions-project-view: in PROJECT view the SAME dropdown scopes projects
+  // (folder titles + counts), because the render reads the same `team` slot.
+  try {
+    if (typeof _sessGroupBy === "function" && _sessGroupBy() === "projects") {
+      const seen = new Map();
+      (_sessList || []).forEach(s => {
+        const k = _projKeyOf(s);
+        seen.set(k, (seen.get(k) || 0) + 1);
+      });
+      const rows = [{ id: "ALL", label: "ALL projects" },
+        { id: "__noproj__", label: "No project" + (seen.has("__noproj__") ? " (" + seen.get("__noproj__") + ")" : "") }];
+      [...seen.keys()].filter(k => k !== "__noproj__")
+        .sort((a, b) => String(_projNameOf(a)).localeCompare(String(_projNameOf(b))))
+        .forEach(k => rows.push({ id: k, label: "📁 " + _projNameOf(k) + " (" + seen.get(k) + ")" }));
+      return rows;
+    }
+  } catch (e) {}
   return window.FilterSort
     ? FilterSort.teamOptions(Object.values(_teamsById))
     : [{ id: "ALL", label: "ALL teams" }, { id: "__none__", label: "No team" }];
+}
+/* sessions-project-view: the teams/projects switch — one persisted choice, the
+   funnel re-reads its options for the new view, the rail re-renders. */
+function bindSessView() {
+  const t = $("railViewTeams"), p = $("railViewProjects");
+  if (!t || !p) return;
+  const pick = v => {
+    _setSessGroupBy(v);
+    try { _paintSessView(); } catch (e) {}
+    if (_sessFs) _sessFs.refreshTeams();
+    loadSessions();
+  };
+  t.addEventListener("click", () => pick("teams"));
+  p.addEventListener("click", () => pick("projects"));
+  try { _paintSessView(); } catch (e) {}
 }
 function bindSessionFilter() {
   const btn = $("hideEmptyBtn"), cb = $("hide-empty");
@@ -1423,6 +1455,8 @@ function bindSessionFilter() {
 }
 // M3: deferred (was an IIFE) — reads 09-sessions lets (_teamsById…) still in TDZ while this module evaluates.
 document.addEventListener("DOMContentLoaded", bindSessionFilter);
+// sessions-project-view: the teams/projects switch wires on boot, same gate.
+document.addEventListener("DOMContentLoaded", bindSessView);
 
 function _refreshPageData({ history = true, draft = false } = {}) {
   // Chat-critical first: the rail, transcript, meter, live feed and the composer's slash
