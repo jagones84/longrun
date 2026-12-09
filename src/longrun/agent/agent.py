@@ -1478,7 +1478,7 @@ def _tool_near_misses(name, limit=6):
     hits = [n for n in names
             if n == want or n.lower() == low
             or n.split(".")[0] == low or n.split(".")[-1] == low
-            or n.split(".")[0] == n.split(".")[0] and n.startswith(low + ".")]
+            or n.startswith(low + ".")]
     if not hits:
         import difflib
         hits = difflib.get_close_matches(want, names, n=limit, cutoff=0.6)
@@ -1586,6 +1586,7 @@ def _invalid_action_note(act, answer=""):
         "tool, a top-level harness action (todo.write / todo.update / "
         "todo.replan), or answer the user in plain prose (no JSON).",
     ]
+    _same_ns_hit = ""
     if isinstance(act, dict):
         raw = act.get("tool") or act.get("tool_name") or act.get("action") or ""
         _argv = act.get("args") if isinstance(act.get("args"), dict) else None
@@ -1614,7 +1615,69 @@ def _invalid_action_note(act, answer=""):
         elif isinstance(raw, str):
             near = _tool_near_misses(raw)
             if near:
-                lines.append("Did you mean: %s ?" % ", ".join(near))
+                # Same-namespace hallucination (measured 2026-12-09, session
+                # `architect`, screenshot): the model sent `shell.acceptance`
+                # with `{"path": "tests/acceptance/….py"}` right after running
+                # the same file via `shell.exec`. `shell.exec` IS the closest
+                # name, but "Did you mean: shell.exec ?" alone does not say HOW:
+                # `shell.exec` needs `{"command": …}`, not `{"path": …}`, so the
+                # model burns a second round (often a registry lookup) to learn
+                # what one line could have taught. Name the namespace's real
+                # members, give the exact envelope, and call out the arg mismatch
+                # — then skip the generic registry tutorial below (the tool IS
+                # identified, cf. the bare-args precedent): one actionable retry
+                # instead of two round-trips.
+                _ns = str(raw).split(".")[0].lower() if "." in str(raw) else ""
+                _same = [n for n in near
+                         if str(n).split(".", 1)[0].lower() == _ns] if _ns else []
+                if _same:
+                    _target = str(_same[0])
+                    try:
+                        from longrun.tools import registry as _reg_ns
+                        _tool_names = {str(t.get("name") or "")
+                                       for t in _reg_ns.catalog()
+                                       if t.get("name") and t.get("enabled", True)}
+                        if _target not in _tool_names:
+                            # A harness-action namespace (`todo.*`): the real
+                            # destinations are actions, not tools — keep the old
+                            # "Did you mean" + tutorial contract (pinned by
+                            # 7a6a9437e03e F1/F2).
+                            raise KeyError(_target)
+                        _spec = (_reg_ns.tool_spec(_target) or {}).get("schema") or {}
+                        _props = set(_spec.get("properties") or {})
+                        _req = [str(r) for r in (_spec.get("required") or [])]
+                        _members = sorted({
+                            str(t.get("name") or "") for t in _reg_ns.catalog()
+                            if str(t.get("name") or "").startswith(_ns + ".")
+                            and t.get("enabled", True)})[:6]
+                    except Exception:  # noqa: BLE001
+                        # Not a real tool namespace (harness actions like
+                        # `todo.*`, or a registry failure): keep the old
+                        # contract — the near-miss list + tutorial below.
+                        lines.append("Did you mean: %s ?" % ", ".join(near))
+                    else:
+                        _tmpl = ('{"action":"tool","tool":"%s","args":{%s}}'
+                                 % (_target, ", ".join('"%s": <…>' % r for r in _req)
+                                    if _req else '{"action":"tool","tool":"%s","args":{…}}'
+                                    % _target))
+                        _line = ('`%s` does not exist. The `%s` namespace has only: %s. '
+                                 'Emit %s.' % (raw, _ns, ", ".join("`%s`" % m
+                                                                    for m in _members) or
+                                                ("`%s`" % _target), _tmpl))
+                        if isinstance(_argv, dict) and _argv and _props \
+                                and not set(_argv) <= _props:
+                            _line += (' Your {%s} are NOT `%s`\'s inputs.'
+                                      % (", ".join(sorted(str(k) for k in _argv)),
+                                         _target))
+                            if _target == "shell.exec" and str(
+                                    (_argv or {}).get("path") or "").endswith(".py"):
+                                _line += (' To run a Python file: {"action":"tool",'
+                                          '"tool":"shell.exec","args":{"command":'
+                                          '"python3 %s"}}.' % str(_argv.get("path")))
+                        lines.append(_line)
+                        _same_ns_hit = _target
+                else:
+                    lines.append("Did you mean: %s ?" % ", ".join(near))
     # Measured live 2026-11-02 (session 777378644e9c): the model emitted
     # `{"action":"tool","shell":"x"}` twice inside one turn — it put the tool name in a
     # KEY and expected the value to be the argument. A generic rejection costs a whole
@@ -1631,7 +1694,7 @@ def _invalid_action_note(act, answer=""):
             'Those are the ARGUMENTS of `%s`, sent with no envelope. Wrap them in '
             'ONE call: {"action":"tool","tool":"%s","args":<that object>}.'
             % (_args_tool, _args_tool))
-    else:
+    elif not _same_ns_hit:
         lines.append(
             "Do not guess a name or an argument — read the registry: "
             '`self.tools {query:"<words>"}` lists the tools matching those words with '

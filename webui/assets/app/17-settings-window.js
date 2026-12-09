@@ -48,16 +48,22 @@ const THEMES = [
     sw: "linear-gradient(120deg,#081019,#111e2d 58%,#7fa6cc)", t: "#dbe3ec", a: "#7fa6cc" },
   { id: "forest", name: "Forest", desc: "Deep muted green — calm focus",
     sw: "linear-gradient(120deg,#141d18,#0d1310 58%,#7fb694)", t: "#dde8e0", a: "#7fb694" },
-  { id: "sand", name: "Sand", desc: "Warm cream, low glare — soft daylight",
-    sw: "linear-gradient(120deg,#e2dbcb,#d9d1c0 58%,#8a5a2b)", t: "#2f2b23", a: "#8a5a2b" },
+  { id: "sand", name: "Sand", desc: "Deep warm dune sand — soft daylight focus",
+    sw: "linear-gradient(120deg,#d8c8a6,#c9b68f 58%,#7a4e22)", t: "#2f2b23", a: "#7a4e22" },
   { id: "sepia", name: "Sepia", desc: "Dark warm amber — night reading",
     sw: "linear-gradient(120deg,#2a2218,#16120c 58%,#c89a63)", t: "#e9dcc6", a: "#c89a63" },
-  { id: "celestial", name: "Celestial", desc: "Pastel sky blue — soft daylight eye-saver",
-    sw: "linear-gradient(120deg,#e5ecf4,#dfe6ef 58%,#3b6a9a)", t: "#24303f", a: "#3b6a9a" },
-  { id: "sakura", name: "Sakura", desc: "Pastel cherry blossom — warm soft daylight",
-    sw: "linear-gradient(120deg,#f0e5e8,#ece0e3 58%,#9d5573)", t: "#3b2c30", a: "#9d5573" },
+  { id: "celestial", name: "Celestial", desc: "Deep pastel sky blue — calm daylight",
+    sw: "linear-gradient(120deg,#cfdcee,#bccfe6 58%,#2c587f)", t: "#1f2c3d", a: "#2c587f" },
+  { id: "sakura", name: "Sakura", desc: "Deep pastel cherry blossom — warm daylight",
+    sw: "linear-gradient(120deg,#eccfd8,#dfbcca 58%,#87425f)", t: "#38272c", a: "#87425f" },
   { id: "haze", name: "Haze", desc: "Muted lavender-grey — night eye-saver",
     sw: "linear-gradient(120deg,#262d38,#1a1f27 58%,#a9b6cd)", t: "#d6dee8", a: "#a9b6cd" },
+  { id: "kinpaku", name: "Kinpaku", desc: "Impeccable paper, gold line, patina signals",
+    sw: "linear-gradient(120deg,#f7f3ea,#efe9db 58%,#8a6d2b)", t: "#2b2620", a: "#8a6d2b" },
+  { id: "instrument", name: "Instrument", desc: "Dark device surface — gold signals",
+    sw: "linear-gradient(120deg,#28282e,#1b1b1e 58%,#d4af5a)", t: "#ece9e2", a: "#d4af5a" },
+  { id: "verdigris", name: "Verdigris", desc: "Deep patina green — night calm",
+    sw: "linear-gradient(120deg,#1b2823,#0f1714 58%,#7fb8a8)", t: "#d9e8e1", a: "#7fb8a8" },
 ];
 function renderThemeGrid() {
   const g = $("themeGrid"); if (!g) return;
@@ -131,9 +137,25 @@ function renderDiagnostics(report) {
   }
   const labels = { keys: "Open Keys", models: "Open Models",
     config: "Open Config files", rules: "Open Rules" };
-  issues.forEach(issue => {
+  // 2026-12-10 (operator: separate bugs from warnings): the backend already returns
+  // errors first, but the panel must not depend on that — sort here (stable) and
+  // print one subhead per non-empty severity so errors and warnings never mix.
+  const rank = { error: 0, warning: 1, info: 2 };
+  const ordered = issues.map((issue, i) => [issue, i]).sort((a, b) =>
+    (rank[a[0].severity] ?? 1) - (rank[b[0].severity] ?? 1) || a[1] - b[1]
+  ).map(([issue]) => issue);
+  let lastGroup = "";
+  ordered.forEach(issue => {
     const severity = ["error", "warning", "info"].includes(issue.severity)
       ? issue.severity : "warning";
+    if (severity !== lastGroup) {
+      lastGroup = severity;
+      const sub = document.createElement("div");
+      sub.className = "remaining u-mt8 diag-group";
+      sub.textContent = severity === "error" ? "Errors — fix first"
+        : severity === "warning" ? "Warnings" : "Info";
+      box.appendChild(sub);
+    }
     const card = document.createElement("article");
     card.className = "card diag-issue " + severity;
     const head = document.createElement("div");
@@ -157,7 +179,10 @@ function renderDiagnostics(report) {
     if (issue.file || issue.field) {
       const where = document.createElement("div");
       where.className = "remaining u-mt4";
-      where.textContent = (issue.file ? "File: config/" + issue.file : "")
+      // 2026-12-10: a service-freshness file is REPO-relative (src/…, webui/…),
+      // not a config file — prefixing "config/" printed "File: config/tools.py".
+      const _svc = String(issue.source || "").startsWith("service:");
+      where.textContent = (issue.file ? "File: " + (_svc ? "" : "config/") + issue.file : "")
         + (issue.field ? (issue.file ? " · " : "") + "Field: " + issue.field : "");
       card.appendChild(where);
     }
@@ -175,11 +200,28 @@ function renderDiagnostics(report) {
     }
     const panelCat = issue.panel && SETTINGS_CATS.some(([k]) => k === issue.panel)
       ? issue.panel : null;
-    if (panelCat) {
+    if (panelCat && panelCat !== "diagnostics") {
       const action = document.createElement("button");
       action.className = "ghost u-mt8";
       action.textContent = "Open " + panelLabel(panelCat);
       action.addEventListener("click", () => openSettings(panelCat));
+      card.appendChild(action);
+    } else if (panelCat === "diagnostics") {
+      // 2026-12-10 (operator: "open diagnostic do nothing"): this card lives ON the
+      // Diagnostics panel, so "Open Diagnostics" re-opened the same panel — a dead
+      // button. The fix for a stale build is a restart, so offer THAT instead.
+      const action = document.createElement("button");
+      action.className = "ghost u-mt8";
+      action.textContent = "Copy restart command";
+      action.title = "copy `systemctl --user restart longrun`, then reload the page";
+      action.addEventListener("click", () => {
+        const cmd = "systemctl --user restart longrun";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(cmd).then(
+            () => toast("restart command copied — run it, then reload the page"),
+            () => toast(cmd));
+        } else { toast(cmd); }
+      });
       card.appendChild(action);
     } else if (labels[issue.action]) {
       const action = document.createElement("button");

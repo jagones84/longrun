@@ -72,7 +72,7 @@ Generic rules apply anywhere; `self:true` adds: target `src/longrun/**`,`webui/*
 
 ## Housekeeping — sweep
 
-**Run `git.sweep` at START and END** (`dry_run:true` previews). PRUNES only CLEAN+MERGED — never main checkout, DIRTY, LIVE owner, LOCKED, or UNMERGED. `worktree prune` drops METADATA of gone dirs only. By hand, one tree at a time: dirty+dead → `salvage` + note; half-done → escalate; locked → unlock; detached → tag first; phantom (dir gone) → prune. `remove` refuses on edits/untracked/lock/submodule — a SIGNAL; `--force` deletes uncommitted changes forever; NEVER `rm -rf`; removing a tree never deletes its branch.
+**EVERY agent runs `git.sweep` at START and END** (`dry_run:true` previews). TWO prunes, NOT the same: **`git.sweep`** removes CLEAN+MERGED trees and their branches; **`git.worktree_prune`** drops METADATA of gone dirs only. `git.sweep` PRUNES only CLEAN+MERGED — never main checkout, DIRTY, LIVE owner, LOCKED, UNMERGED, or a DETACHED tree with a live owner; a clean MERGED tip is pruned even when its session has a turn in flight elsewhere (`alive` names the session, not the tree; removal records `was_alive`). `git.worktrees` also reports `phantom-dir` folders git never listed (dead leftovers; advisory — inspect, then remove or move by hand, never `rm -rf` an unverified tree). By hand, one tree at a time: dirty+dead → `salvage` + note; half-done → escalate; locked → unlock; detached → tag first; phantom (dir gone) → prune (metadata only; if MOVED, `git.run → worktree repair`). `remove` refuses on edits/untracked/lock/submodule — a SIGNAL; `--force` deletes uncommitted changes forever; NEVER `rm -rf`; removing a tree never deletes its branch.
 
 ## Boundaries
 

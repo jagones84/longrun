@@ -1453,7 +1453,9 @@ def _git_structured(verb, args, run_id):
                                         include_untracked=True if iu is None else iu)
     if verb == "sweep":
         # 2026-12-08: housekeeping as ONE tool ANY agent may run — prune the CLEAN worktrees
-        # whose branch is already MERGED (never main/dirty/alive/locked/unmerged).
+        # whose branch is already MERGED (never main/dirty/locked/unmerged, never a
+        # DETACHED tree with a live owner; a clean MERGED tip is pruned even when its
+        # session has a turn in flight elsewhere — `alive` names the session, not the tree).
         return repogit.sweep_worktrees(root, dry_run=_b("dry_run"))
     # 2026-12-07: the branch/worktree LIFECYCLE writes — the SAME repogit backend
     # the Source panel drives, so the agent and the panel do ONE thing (never a

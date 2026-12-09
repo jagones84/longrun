@@ -2135,10 +2135,22 @@ def _resolve_session_strict(ref):
     return None, None
 
 
-def _ensure_agent_workspace(name, explicit_ws=None):
-    """Create or validate a dedicated workspace folder for an agent."""
+def _ensure_agent_workspace(name, explicit_ws=None, mgr_ws=None):
+    """Create or validate a workspace folder for an agent.
+
+    WORKSPACE = PROJECT (operator, 2026-12-09): every agent of a project shares the
+    project's folder, and `paths.WORKSPACES_DIR/<slug>` is NOT a project — it is the
+    scratch area that made 20 fake projects appear in the rail out of 151 agents.
+    So when the caller names NO workspace, the agent INHERITS its manager's, provided
+    that manager sits in a real project folder (anything OUTSIDE WORKSPACES_DIR).
+    Otherwise the old per-agent scratch folder is still the answer: a manager who is
+    himself on a scratch folder has no project to hand down.
+    """
     if explicit_ws:
         p = os.path.abspath(os.path.expanduser(str(explicit_ws).strip()))
+    elif mgr_ws and not os.path.abspath(os.path.expanduser(str(mgr_ws).strip())).startswith(
+            os.path.abspath(paths.WORKSPACES_DIR) + os.sep):
+        p = os.path.abspath(os.path.expanduser(str(mgr_ws).strip()))
     else:
         slug = safe_id(str(name or "agent").lower(), default="agent", max_len=48)
         p = os.path.join(paths.WORKSPACES_DIR, slug)
@@ -2162,7 +2174,17 @@ def _agent_create(args):
         return {"ok": False, "error": "name required"}
     # If an agent with this name already exists, update it idempotently
     existing_sid, existing_ag = _resolve_agent_session(name)
-    ws = _ensure_agent_workspace(name, args.get("workspace"))
+    # WORKSPACE = PROJECT (2026-12-09): resolve the manager BEFORE the workspace, so an
+    # agent created without an explicit one inherits its manager's project folder
+    # instead of minting another `WORKSPACES_DIR/<slug>` scratch project.
+    reports_to = args.get("reports_to")
+    _mgr = None
+    if reports_to:
+        _, _mgr = _resolve_agent_session(reports_to)
+        if _mgr:
+            reports_to = _mgr.get("id")
+    ws = _ensure_agent_workspace(name, args.get("workspace"),
+                                 (_mgr or {}).get("workspace"))
     model = str(args.get("model") or "").strip()
     if not model or model.lower() == "auto":
         model = pick_cheap_remote_model()
@@ -2180,11 +2202,6 @@ def _agent_create(args):
         stores.save_session(sess)
 
     role = str(args.get("role") or "").strip()[:80] or "specialist"
-    reports_to = args.get("reports_to")
-    if reports_to:
-        _, mgr = _resolve_agent_session(reports_to)
-        if mgr:
-            reports_to = mgr.get("id")
     des = agents_mod.REGISTRY.designate(
         sid,
         name=name,

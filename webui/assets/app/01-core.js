@@ -110,8 +110,23 @@ function _nodeIds(n) {
 function _wireJobChips(box, n) {
   if (!box) return;
   box.querySelectorAll(".jt-job").forEach(j => {
+    j.dataset.jwired = "1";
     j.onclick = (e) => { e.stopPropagation(); if (j.dataset.job) _showJobThread(j.dataset.job, n); };
   });
+}
+/* 2026-12-10 (operator: "clicking the hyperlinked job id anywhere shall open the
+   job panel"): the per-box wiring above covers every call site that remembers to
+   wire — this document-level net covers the ones that forget. A chip that was
+   Wired carries data-jwired and keeps its own handler; ONLY an unwired chip
+   reaches the net, so a click can never open the thread twice. */
+if (typeof window !== "undefined" && !window.__jobClickNet) {
+  window.__jobClickNet = true;
+  document.addEventListener("click", (e) => {
+    const t = e.target && e.target.closest ? e.target.closest(".jt-job") : null;
+    if (!t || !t.dataset || !t.dataset.job || t.dataset.jwired) return;
+    e.stopPropagation();
+    _showJobThread(t.dataset.job);
+  }, true);
 }
 /* JAG-668 (operator: *"whenever a job number appears in the text, make it a clickable
    link in any part of the code … clicking it must open that job — not the old
