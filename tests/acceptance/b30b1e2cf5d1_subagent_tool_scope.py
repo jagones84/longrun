@@ -100,10 +100,16 @@ def _roles_probe(roles):
 check("A1 an unknown role is unrestricted", SUB.role_tools("no-such-role") is None)
 check("A2 a role without a `tools` key is unrestricted (coder)",
       SUB.role_tools("coder") is None, SUB.role_tools("coder"))
-_rs = SUB.role_tools("researcher")
-check("A3 the shipped researcher role is scoped, read-only",
-      isinstance(_rs, list) and "fs.read" in _rs and "fs.write" not in _rs
-      and "shell" not in _rs, _rs)
+_rs_shipped = SUB.role_tools("researcher")
+check("A3 the shipped researcher role is unrestricted (operator 2026-12-10: full = no limits)",
+      _rs_shipped is None, _rs_shipped)
+# The mechanism pins below still need A scoped role to probe against: use the
+# HISTORIC shipped scope as the synthetic probe (the gate itself is unchanged —
+# only the shipped config stopped carrying a whitelist).
+_rs = ["fs.read"]
+_SUB_REAL_CACHE = getattr(SUB.load_cfg, "_cache", None)
+SUB.load_cfg._cache = {"roles": {"researcher": {"brief": "probe", "tools": list(_rs)},
+                                 "coder": {"brief": "unrestricted role"}}}
 _p = _roles_probe({"strrole": {"brief": "b", "tools": "fs.read"},
                    "emptyrole": {"brief": "b", "tools": []},
                    "legacyrole": "do the legacy thing"})

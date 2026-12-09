@@ -19,6 +19,9 @@ max_steps: 32
 # call. Exact names ("fs.read") or a whole namespace ("fs" = every fs.* tool).
 # NO `tools` key = unrestricted (the pre-I-1 behaviour), so a role that was never
 # scoped keeps working exactly as before.
+# 2026-12-10 (operator: "full = no limits"): researcher/reviewer whitelists
+# REMOVED — every role is now unrestricted, like coder/editor. The briefs still
+# state the read-only convention, but the gate no longer enforces it.
 roles:
   researcher:
     brief: 'Investigate a question against primary sources. Return a compact, cited
@@ -31,24 +34,6 @@ roles:
       literature lookups that need cited answers.
 
       '
-    # read-only: no writer, no shell, no memory/skill mutation.
-    tools:
-    - fs.read
-    - glob
-    - grep.search
-    - diff
-    - index
-    - knowledge
-    - chapters
-    - skills
-    - web
-    - http
-    - git
-    - context
-    - self.info
-    - self.tools
-    - sessions.list
-    - sessions.read
   coder:
     brief: 'Implement a small, self-contained code change. Report the exact files
       touched and the commands you ran. Do NOT touch unrelated files.
@@ -67,23 +52,6 @@ roles:
       checks before a change is called done.
 
       '
-    tools:
-    - fs.read
-    - glob
-    - grep.search
-    - diff
-    - index
-    - knowledge
-    - chapters
-    - skills
-    - web
-    - http
-    - git
-    - context
-    - self.info
-    - self.tools
-    - sessions.list
-    - sessions.read
   # RH-24: written by the Subagents ✨ (AI draft) and kept — the store form the panel
   # uses for a role without a tool scope. 2026-12-06: dict form with `trigger`.
   editor:
