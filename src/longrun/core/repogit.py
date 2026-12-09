@@ -2842,6 +2842,112 @@ def commit_scope(repo):
 
 # ------------------------------------------------------------------------ log
 
+#: The ONE table that NAMES a worker git cannot: a fragment of the committing identity
+#: (`name <email>`, lowercased) -> (label, kind, github login). Longrun's own agents are
+#: named by the `Agent:` TRAILER; this table is for the OUTSIDE apps and the operator,
+#: whose only signature is the git identity they committed under. Measured 2026-12-09:
+#: `trae-solo-agent <solo-agent@trae.ai>` (COMMITTER) = Trae, `Crush Engineer <crush@…>`
+#: = Crush, `Pi Research Lead <pi@sparkforge.local>`, `longrun <agent@longrun.local>`.
+#:
+#: Overridable from `data/actors.json` (a list of `["fragment","label","kind","github"]`
+#: rows), so a NEW outside app is a DATA edit and never a code change.
+_ACTOR_TABLE = (
+    ("solo-agent@trae.ai", "Trae", "app", ""),
+    ("trae-solo-agent", "Trae", "app", ""),
+    ("crush@", "Crush", "app", ""),
+    ("pi@sparkforge.local", "Pi Research Lead", "agent", ""),
+    ("agent@longrun.local", "Longrun", "harness", ""),
+    ("longrun@local", "Longrun", "harness", ""),
+    ("jagones84", "jagones84", "person", "jagones84"),
+    ("alabard84@hotmail.com", "jagones84", "person", "jagones84"),
+    ("alabar84@hotmail.com", "jagones84", "person", "jagones84"),
+)
+
+#: `<id>+<login>@users.noreply.github.com` — the ONLY author email GitHub maps back to
+#: an account (a private/unknown address renders no profile), so it is read FIRST.
+_NOREPLY = re.compile(r"(?:\d+\+)?([A-Za-z0-9][A-Za-z0-9-]*)@users\.noreply\.github\.com",
+                      re.I)
+
+#: The trailers a worker SIGNS its work with (the RFC-822 footer `git
+#: interpret-trailers` parses). `Agent:` is Longrun's own; the other three are the
+#: convention the industry converged on — `Co-authored-by:` is GitHub's (it renders the
+#: avatar), `Generated-by:`/`Assisted-by:` name the TOOL. Most specific first.
+_TRAILER_KEYS = ("agent", "generated-by", "assisted-by", "co-authored-by")
+
+
+def _actor_rows():
+    """The identity table — `data/actors.json` prepended to the shipped default."""
+    rows = list(_ACTOR_TABLE)
+    try:
+        from longrun.util.paths import DATA_DIR
+        with open(os.path.join(DATA_DIR, "actors.json"), encoding="utf-8") as fh:
+            extra = json.load(fh)
+        for r in (extra or []):
+            if isinstance(r, list) and len(r) >= 3:
+                rows.insert(0, tuple(str(x) for x in r[:4]))
+    except Exception:  # noqa: BLE001 — a bad/absent override never breaks the graph
+        pass
+    return rows
+
+
+def _trailers(body):
+    """`{key: value}` from a commit message, `git interpret-trailers` style.
+
+    Only `Key: value` lines with a SHORT key count (a bullet `* foo: bar` or a URL is
+    not a trailer), and a following indented line folds into the previous value.
+    """
+    out, cur = {}, None
+    for raw in (body or "").splitlines():
+        line = raw.rstrip()
+        m = re.match(r"^([A-Za-z][A-Za-z0-9-]{1,24}):\s*(\S.*)$", line)
+        if m:
+            cur = m.group(1).lower()
+            out[cur] = m.group(2).strip()
+        elif cur and line[:1] in (" ", "\t") and line.strip():
+            out[cur] = (out[cur] + " " + line.strip()).strip()
+        elif line:
+            cur = None
+    return out
+
+
+def _actor_of(author, author_email, committer, committer_email, body):
+    """WHO wrote this commit — an explicit trailer, else the committing identity.
+
+    Returns `{label, kind, app, github, source, trailer}`; `kind` is
+    `agent`/`app`/`person`/`harness`/`unknown` and `source` says WHICH layer answered
+    (`trailer` = the worker signed itself, `identity` = the git identity table,
+    `none` = no trace, so the caller shows nothing rather than a guess).
+    """
+    tr = _trailers(body)
+    for key in _TRAILER_KEYS:
+        val = " ".join(str(tr.get(key) or "").split())
+        if not val:
+            continue
+        kind = "agent" if key == "agent" else "app"
+        return {"label": val[:60], "kind": kind, "app": (val if kind == "app" else "")[:40],
+                "github": "", "source": "trailer", "trailer": key}
+    for who, email in ((committer, committer_email), (author, author_email)):
+        m = _NOREPLY.search(str(email or ""))
+        if m:
+            return {"label": m.group(1), "kind": "person", "app": "", "github": m.group(1),
+                    "source": "identity", "trailer": ""}
+        ident = ("%s <%s>" % (who or "", email or "")).strip().lower()
+        if not ident:
+            continue
+        for row in _actor_rows():
+            frag = str(row[0] or "").lower()
+            if frag and frag in ident:
+                label = str(row[1] or who or "")
+                kind = str(row[2] or "person")
+                gh = str(row[3]) if len(row) > 3 and row[3] else label
+                return {"label": label, "kind": kind,
+                        "app": (label if kind == "app" else ""), "github": gh,
+                        "source": "identity", "trailer": ""}
+    who = " ".join(str(author or "").split())[:60]
+    return {"label": who, "kind": "unknown", "app": "", "github": who,
+            "source": "none", "trailer": ""}
+
+
 def log(repo, limit=MAX_LOG, skip=0, refs=False):
     """The last `limit` commits after `skip`, with their parents and FULL message.
 
@@ -2869,7 +2975,8 @@ def log(repo, limit=MAX_LOG, skip=0, refs=False):
         argv += ["--branches", "--remotes"]
     if s:
         argv += ["--skip", str(s)]
-    argv.append("--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%aI%x1f%s%x1f%D%x1f%b%x1e")
+    argv.append("--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%cn%x1f%ce"
+                "%x1f%aI%x1f%s%x1f%D%x1f%b%x1e")
     r = _run(repo, argv)
     if not r["ok"]:
         text = (r["err"] or "") + (r["out"] or "")
@@ -2879,16 +2986,22 @@ def log(repo, limit=MAX_LOG, skip=0, refs=False):
     commits = []
     for rec in (r["out"] or "").split("\x1e"):
         bits = rec.strip("\n").split("\x1f")
-        if len(bits) < 7:
+        if len(bits) < 10:
             continue
-        sha, short, parents, author, date, subject, refs = bits[:7]
-        body = (bits[7] if len(bits) > 7 else "").strip("\n")
+        sha, short, parents, author, author_em, committer, committer_em, date, \
+            subject, refs = bits[:10]
+        body = (bits[10] if len(bits) > 10 else "").strip("\n")
         commits.append({
             "sha": sha, "short": short,
             "parents": [p[:7] for p in parents.split() if p],
             "author": author, "date": date, "subject": subject,
             "refs": [t.strip() for t in refs.split(",") if t.strip()],
             "body": body[:2000],
+            # WHO made it: the `Agent:` trailer, the git identity table, or nothing —
+            # the SAME resolver the agent tool `git.log` returns, so the graph and the
+            # tool cannot disagree (2026-12-09: the operator asked for the worker's
+            # code/APP name beside every commit, not only the human's git name).
+            "actor": _actor_of(author, author_em, committer, committer_em, body),
         })
     more = len(commits) > n
     return {"ok": True, "commits": commits[:n], "skip": s, "more": more}
@@ -2957,11 +3070,43 @@ def discard(repo, paths):
     return _result(repo, {"ok": True, "restored": restored, "removed": removed})
 
 
+def _commit_actor(repo):
+    """WHO is committing — the owner of THIS worktree, read from DATA.
+
+    The registry first (a row recorded when the worktree was created), then the durable
+    recovery (`_recover_owners`: the session that last worked in it). This is how a
+    commit made by an agent gets its `Agent:` trailer even when the agent never named
+    itself — and the operator's own checkout resolves to "" (it has no owner), so a
+    human commit is never stamped with an agent.
+    """
+    real = os.path.realpath(str(repo or ""))
+    sid = str(_owners_read().get(real) or "").strip()
+    if not sid:
+        sids = (_recover_owners([repo]) or {}).get(real) or []
+        sid = sids[-1] if sids else ""        # the LATEST worker is the one committing
+    if not sid:
+        return ""
+    aid = str(_session_agent_ids().get(sid) or "")
+    return ((aid + " · ") if aid else "") + sid[:8]
+
+
 def commit(repo, message):
-    """Commit the index. The message goes in on STDIN — never through a shell."""
+    """Commit the index. The message goes in on STDIN — never through a shell.
+
+    2026-12-09 (operator: *"voglio sapere quale agente longrun o che app esterna ha
+    fatto il lavoro"*): the message gains an `Agent:` TRAILER naming the worker, taken
+    from the OWNER of this worktree. One rule, one place — the panel can then say WHO
+    made every commit without trusting a model to remember to write it. An explicit
+    `Agent:` in the caller's message always wins, and a worktree with no owner (the
+    operator's checkout) adds nothing.
+    """
     msg = str(message or "").strip()
     if not msg:
         return {"ok": False, "error": "empty commit message"}
+    if not _trailers(msg).get("agent"):
+        who = _commit_actor(repo)
+        if who:
+            msg = msg.rstrip() + "\n\nAgent: " + who
     r = _run(repo, ["commit", "-F", "-"], stdin=msg + "\n")
     text = (r["err"] or "") + "\n" + (r["out"] or "")
     if not r["ok"]:
