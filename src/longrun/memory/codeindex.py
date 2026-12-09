@@ -190,8 +190,19 @@ def build(ws: str, force: bool = False,
                             "embedding", files=file_count, scanned_files=scanned,
                             chunks=chunk_count, embedded=done, total_embeddings=total))
                     if embedded_now < len(rows):
+                        # 2026-12-09 (operator: "the build leaves an error but the
+                        # panel never says why"): the count alone hid the provider's
+                        # own reason (403/key limit, timeout, bad payload). Carry it.
+                        reason = ""
+                        try:
+                            from longrun.model import embed as _embed
+                            reason = _embed.last_error()
+                        except Exception:  # noqa: BLE001 — a label must not break the build
+                            reason = ""
                         embed_err = "Embedding incomplete: %d of %d chunks completed" % (
                             embedded_now, len(rows))
+                        if reason:
+                            embed_err += " \u2014 " + reason
                 except Exception as e:  # noqa: BLE001
                     embed_err = "%s: %s" % (type(e).__name__, e)
             else:

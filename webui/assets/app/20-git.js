@@ -3104,10 +3104,34 @@ function _gitToSyncHtml(st, repo) {
 /* The files of the clicked commit, nested UNDER its graph row (Trae's rule: the
    commit opens its files, a file opens the diff panel). ONE block — the graph is
    its only mount. */
-function _gitCommitFilesHtml(repo) {
+function _gitCommitFilesHtml(repo, row, width) {
   const sha = GIT_STATE.sha;
   if (!sha) return "";
   const files = GIT_STATE.files || [];
+  // 2026-12-09 (operator: "the lines are discontinuous"): this block is inserted
+  // BETWEEN the selected commit and the next graph row, and it carried no lane —
+  // so opening a commit cut every line for the block's whole height. Paint the
+  // lanes the row continues (down + curves) in a full-height gutter on the left;
+  // the files then start where the commit's own text starts.
+  let laneGut = "";
+  if (row && width) {
+    const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
+    const h = _GIT_ROW_H;
+    const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+    const seen = {};
+    const lanes2 = (row.down || []).concat(row.curves || []).filter(j => {
+      if (seen[j]) return false;
+      seen[j] = 1;
+      return true;
+    });
+    let s = '<svg class="gitg gitcflanes" width="' + w + '" height="100%" viewBox="0 0 '
+      + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true">';
+    lanes2.forEach(j => {
+      s += '<line class="gl gl-' + _gitLaneHue(row, j) + '" x1="' + cx(j)
+        + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
+    });
+    laneGut = '<span class="gitcfgut">' + s + "</svg></span>";
+  }
   // 2026-12-05 (operator: "I read 'c***' where is the commit date … how am I supposed
   // to know when a commit was made … clicking on the commit must show the date"):
   // clicking a commit opens THIS block, so this block is where the
@@ -3120,7 +3144,8 @@ function _gitCommitFilesHtml(repo) {
     + (whenAbs ? ' · committed ' + esc(whenAbs) : ' · the server reported no date for this commit')
     + (whenRel ? ' (' + esc(whenRel) + ')' : '')
     + (rec.author ? ' · ' + esc(rec.author) : '') + "</div>";
-  let html = '<div class="gitcfiles">' + cwhen + '<div class="git-cap">files · ' + files.length + "</div>";
+  let html = '<div class="gitcfiles">' + laneGut + '<div class="gitcfin">' + cwhen
+    + '<div class="git-cap">files · ' + files.length + "</div>";
   html += files.length ? files.map(f => {
     const p2 = String(f.path || ""), i2 = p2.lastIndexOf("/");
     return '<div class="gitrow" data-repo="' + _attr(repo || _gitRepo()) + '">'
@@ -3131,7 +3156,7 @@ function _gitCommitFilesHtml(repo) {
       + '<span class="u-f1"></span><span class="gitstat"><span class="a">+' + (f.add || 0)
       + '</span> <span class="d">−' + (f.del || 0) + "</span></span></div>";
   }).join("") : '<div class="remaining">no file metadata for this commit</div>';
-  return html + "</div>";
+  return html + "</div></div>";
 }
 /* GitLens' "Working Changes" (WIP) node: a dotted circle above a worktree's tip
    commit, one per worktree (Multi-WIP). 2026-12-07 (operator: *"il ramo WIP è
@@ -3388,7 +3413,8 @@ function _gitGraphHtml(g) {
       paintRow = Object.assign({}, row, { up: (row.up || []).concat([row.lane]) });
     }
     const h = _gitGraphRow(paintRow, lanes.width, repo);
-    html += row.c.sha === GIT_STATE.sha ? h + _gitCommitFilesHtml(repo) : h;
+    html += row.c.sha === GIT_STATE.sha
+      ? h + _gitCommitFilesHtml(repo, row, lanes.width) : h;
   });
   // A commit clicked in the to-sync list (an outgoing/incoming row) is not in the
   // returned window: its files still open, at the end of the list — never nowhere.

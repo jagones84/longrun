@@ -16,6 +16,8 @@ optionally ``cost_usd`` (the EXACT USD cost reported by OpenRouter in
 embedding cost log.
 """
 import json
+import threading
+import urllib.error
 import urllib.request
 
 # Offered in the Models settings dropdown (OpenRouter's embedding catalogue).
@@ -27,6 +29,37 @@ SUGGESTED = [
     "openrouter:google/gemini-embedding-001",
 ]
 TIMEOUT = 30
+
+# 2026-12-09 (operator: "the build leaves an error but says only '0 of 4810'"):
+# every provider failure used to vanish into `return None`, so the index could
+# not say WHY it embedded nothing. Keep the last reason per thread (the indexer
+# embeds on its own worker), and let the caller publish it with the count.
+_LAST = threading.local()
+
+
+def _set_error(message):
+    _LAST.error = message
+
+
+def last_error():
+    """Why the last batch produced no vectors — '' when it succeeded."""
+    return str(getattr(_LAST, "error", "") or "")
+
+
+def _body_excerpt(raw, limit=160):
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw or "")
+    text = " ".join(text.split())
+    try:
+        doc = json.loads(text)
+        err = doc.get("error") if isinstance(doc, dict) else None
+        if isinstance(err, dict):
+            text = str(err.get("message") or err.get("detail") or text)
+        elif isinstance(err, str):
+            text = err
+    except Exception:  # noqa: BLE001 — a non-JSON body is still useful text
+        pass
+    text = text.replace("https://", "[url]").replace("http://", "[url]")
+    return text[:limit].strip()
 
 
 def model_ref():
@@ -44,10 +77,19 @@ def _post(url, headers, model, texts, timeout):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8", "replace"))
-    except Exception:  # noqa: BLE001
+    except urllib.error.HTTPError as e:
+        try:
+            raw = e.read(600)
+        except Exception:  # noqa: BLE001 — a body-less HTTPError still has a code
+            raw = b""
+        _set_error("HTTP %s%s" % (e.code, (": " + _body_excerpt(raw)) if raw else ""))
+        return None
+    except Exception as e:  # noqa: BLE001
+        _set_error("%s: %s" % (type(e).__name__, str(e)[:160]))
         return None
     items = data.get("data")
     if not isinstance(items, list):
+        _set_error("embedding endpoint returned no `data` list")
         return None
     out = [None] * len(texts)
     for it in items:
@@ -61,6 +103,8 @@ def _post(url, headers, model, texts, timeout):
         if isinstance(vec, list) and 0 <= i < len(out):
             out[i] = [float(x) for x in vec]
     if any(v is None for v in out):
+        _set_error("embedding endpoint returned %d of %d vectors"
+                   % (sum(1 for v in out if v is not None), len(out)))
         return None
     usage = data.get("usage") or {}
     if not isinstance(usage, dict):
@@ -71,6 +115,7 @@ def _post(url, headers, model, texts, timeout):
         "cost_usd": (float(usage["cost"]) if isinstance(usage.get("cost"),
                                                        (int, float)) else None),
     }
+    _set_error(None)
     return out, out_usage
 
 
@@ -81,6 +126,7 @@ def embed_texts(texts, model=None, timeout=TIMEOUT):
     ``usage`` dict carries ``tokens`` and (for OpenRouter) the EXACT ``cost_usd``.
     """
     texts = [t for t in (texts or []) if isinstance(t, str) and t.strip()]
+    _set_error(None)
     if not texts:
         return [], {"tokens": 0, "cost_usd": None}
     ref = (model if model is not None else model_ref()) or ""
@@ -107,7 +153,9 @@ def embed_texts(texts, model=None, timeout=TIMEOUT):
                     "default", texts, timeout)
         if out is not None:
             return out
-    return None, {"tokens": 0, "cost_usd": None}
+    reason = last_error() or "no embeddings endpoint answered"
+    _set_error(reason)
+    return None, {"tokens": 0, "cost_usd": None, "error": reason}
 
 
 def probe(model=None, timeout=TIMEOUT):

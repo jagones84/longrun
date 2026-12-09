@@ -166,6 +166,15 @@ def _short_err_text(err, limit=120):
         if callable(_read):
             try:
                 raw = _read()
+                # 2026-12-09 (measured: a 403 "Key limit exceeded (total limit)"
+                # was reported as "not a key problem"): reading the body CONSUMES
+                # it, so the classifier downstream saw only "HTTP Error 403:
+                # Forbidden" and missed every quota marker. Keep the bytes on the
+                # exception — `diagnostics._error_body_text` reads `.body` first.
+                try:
+                    setattr(err, "body", raw)
+                except Exception:  # noqa: BLE001 — best effort, never break the label
+                    pass
                 text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
             except Exception:  # noqa: BLE001 — a consumed/absent body is fine
                 text = ""
@@ -186,6 +195,8 @@ def _short_err_text(err, limit=120):
         except Exception:  # noqa: BLE001 — the scrubber must survive a broken store
             pass
         text = re.sub(r"(?i)\b(https?|ftps?)://[^/\s@]+@", r"\1://[redacted]@", text)
+        # A provider body can name a URL; the label is an audit line, not a link.
+        text = re.sub(r"(?i)\bhttps?://\S+", "[url]", text)
         return text[:limit].strip()
     except Exception:  # noqa: BLE001
         return ""
@@ -360,6 +371,15 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
         publish("model.failover", role=role, failed=alias,
                 error=fail_reason or None,
                 next_model=chain[i + 1] if i + 1 < len(chain) else None)
+    # 2026-12-09: the turn's final error was attributed to the SESSION's model
+    # even when the last failing call was a different fallback (live: DeepSeek
+    # was named while the 403 came from OpenRouter). Carry the real alias on the
+    # exception, so the operator-facing issue names the provider that refused.
+    if last_err is not None:
+        try:
+            last_err.failed_model = alias
+        except Exception:  # noqa: BLE001 — an annotation must never mask the error
+            pass
     raise last_err if last_err else RuntimeError("no router model available")
 
 

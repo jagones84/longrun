@@ -698,6 +698,10 @@ async function cbStatus() {
     // 67f6ac7fc0bd: "auto-index …" and the freshness verdict are ONE line — two separate
     // lines said almost the same thing ("no watcher" then "no re-index needed").
     const fr = s.freshness || null;
+    // 2026-12-09 (operator: "the panel says no re-index needed while it also says
+    // Embedding incomplete"): freshness answers FILES, never VECTORS. A complete
+    // file walk with 4 810 chunks unembedded is NOT fresh; say what is pending.
+    const pending = Math.max(0, chunks - embedded);
     let freshHtml = "";
     if (fr) {
       if (fr.stale) {
@@ -705,6 +709,10 @@ async function cbStatus() {
         freshHtml = ' \u00b7 <span class="cb-stale">\u26a0 ' +
           esc(fr.reason || (count(n) + (n === 1 ? " file is" : " files are") + " newer than the index")) +
           " \u00b7 press build to re-index</span>";
+      } else if (pending > 0) {
+        freshHtml = ' \u00b7 <span class="cb-stale">\u26a0 ' + count(pending) +
+          " vector" + (pending === 1 ? "" : "s") +
+          " pending \u00b7 the auto pass retries (reason above)</span>";
       } else {
         // A warm watcher is proof enough (it just walked the tree), so no scan happened.
         const how = fr.source === "watcher"

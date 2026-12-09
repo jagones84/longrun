@@ -1621,6 +1621,19 @@ def _fmt_status(sid):
     agent = str(ag.get("id") or "—")
     if ag.get("name"):
         agent += " · " + str(ag["name"])
+    # 2026-12-09 (operator: "il system prompt non ti è mai arrivato?"): the
+    # channel hides the system inject on purpose (it is re-sent every turn, not a
+    # chat message), so `/status` must PROVE it exists: the persisted prompt's
+    # size and digest, read from the session the turn builder uses.
+    try:
+        from longrun.memory import stores as _stores
+        _sess = _stores.load_session(sid) or {}
+    except Exception:  # noqa: BLE001 — a status read must never fail
+        _sess = {}
+    _sysinj = [i for i in (_sess.get("injects") or [])
+               if isinstance(i, dict) and i.get("kind") == "system"]
+    _syslen = len(str(_sysinj[-1].get("text") or "")) if _sysinj else 0
+    _syshash = str(_sess.get("sys_prompt_hash") or "")
     lines = [
         "%s <b>%s</b>  %s" % ("🟢" if out.get("running") else "⚪", _esc(sid),
                               "<i>running</i>" if out.get("running") else "<i>idle</i>"),
@@ -1628,6 +1641,9 @@ def _fmt_status(sid):
         "<b>agent</b>  <code>%s</code>" % _esc(agent),
         "<b>model</b>  <code>%s</code>" % _esc(idn.get("model")
                                                or svc.get("default_model") or "(default)"),
+        "<b>system prompt</b>  <code>%s</code>"
+        % (("%s chars · %s" % (_syslen, _syshash[:8])) if _syslen
+           else "not recorded on this session yet"),
         "<b>messages</b>  <code>%s</code>" % _n(idn.get("messages")),
         "<b>context</b>  <code>%s</code>" % _esc(ctx_line),
         "<b>headroom</b>  <code>%s tokens</code>" % _n(ctx.get("remaining_tokens")),
@@ -1642,6 +1658,15 @@ def _fmt_status(sid):
 
 # ---------------------------------------------------------- turns (FIFO) ------
 def _enqueue(chat_id, message, mode, msg_id):
+    # 2026-12-09 (operator: "i send from telegram and nothing happens, no error"):
+    # a message typed behind a live reply used to disappear into the deque with
+    # NO feedback. Say it is queued, so a wedged reply is visible instead of
+    # silent. The channel still serialises turns (one live reply at a time).
+    if _live.get("obj") is not None:
+        try:
+            _notify(chat_id, "\u23f3 queued behind the running turn")
+        except Exception:  # noqa: BLE001 — a notice must never break dispatch
+            pass
     _pending.append((chat_id, message, mode, msg_id))
     _pump()
 
@@ -1651,7 +1676,14 @@ def _pump():
     if not _pump_lock.acquire(blocking=False):
         return
     try:
-        if _live.get("obj") is not None or not _pending:
+        live = _live.get("obj")
+        # Defensive: a reply already finalised must never hold the queue. `finish`
+        # clears it, but a failure path that marked `done` without clearing (a
+        # listener exception) would otherwise wedge every later message forever.
+        if live is not None and getattr(live, "done", False):
+            _live["obj"] = None
+            live = None
+        if live is not None or not _pending:
             return
         chat_id, message, mode, msg_id = _pending.popleft()
         _start_turn(chat_id, message, mode, msg_id)
@@ -1668,8 +1700,27 @@ def _start_turn(chat_id, message, mode, msg_id):
         pass
     live = _Live(chat_id)
     _live["obj"] = live
+    # 2026-12-09 (operator: "the desktop webui is not blocked, only telegram"):
+    # a turn that dies BEFORE `chat.done` (a provider refusal, a stream error, a
+    # harness bug) used to leave this reply object alive forever: the typing
+    # heartbeat kept pulsing and `_pump` refused every later message. `on_finish`
+    # is called on EVERY worker exit, so it is the one guarantee that the live
+    # reply is released even when the error event is lost.
+    def _finished(status):
+        if status == "finished" or getattr(live, "done", False):
+            return
+        try:
+            live.finish("\u26a0\ufe0f error: the turn failed before it could answer. "
+                        "The session kept the error \u2014 send a new message to retry.")
+        except Exception:  # noqa: BLE001 — a finish must never mask the worker exit
+            log.exception("telegram: could not finish the failed live reply")
+        finally:
+            if _live.get("obj") is live:
+                _live["obj"] = None
+            _pump()
     try:
-        res = httpapi.start_session_turn(binding.SESSION_ID, message, mode=mode)
+        res = httpapi.start_session_turn(binding.SESSION_ID, message, mode=mode,
+                                         on_finish=_finished)
     except Exception as exc:  # noqa: BLE001
         live.finish("⚠️ could not start the turn: %s" % exc)
         return
@@ -1766,6 +1817,31 @@ def _on_event(event):
                     live.finish()
                 except Exception:  # noqa: BLE001 — a listener is swallowed upstream
                     log.exception("telegram: finish() failed for %s", sid)
+                finally:
+                    # A rendering failure must still release the FIFO + the
+                    # typing heartbeat; otherwise one bad Markdown edit wedges
+                    # every later message (the very failure this fix closes).
+                    if _live.get("obj") is live:
+                        _live["obj"] = None
+                    _pump()
+            return
+        if kind == "chat.error":
+            # 2026-12-09 (operator: "send from telegram does nothing, no error"):
+            # a FAILED turn publishes `chat.error`, never `chat.done` (the detached
+            # worker runs `turn_end(publish_done=False)`), so this event is the
+            # only terminal frame Telegram gets. Without finishing here the live
+            # reply — and the typing heartbeat and the FIFO — stayed alive forever.
+            live = _live.get("obj")
+            if live is not None:
+                try:
+                    live.finish("\u26a0\ufe0f error: %s"
+                                % (event.get("error") or "the turn failed"))
+                except Exception:  # noqa: BLE001 — a listener must never raise
+                    log.exception("telegram: finish() failed on chat.error for %s", sid)
+                finally:
+                    if _live.get("obj") is live:
+                        _live["obj"] = None
+                    _pump()
             return
         if kind == "harness.inject":
             live = _live.get("obj")
@@ -2093,7 +2169,7 @@ class _Live:
             elif i == last:
                 self._send_html(foot)
             self._send_or_edit_html(i, text, part)
-        _live["obj"] = None
+        _live["obj"] = None if _live.get("obj") is self else _live.get("obj")
         self._open_cards = {}
         _pump()
 
