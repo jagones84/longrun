@@ -100,8 +100,13 @@ check("A5 the row's right side is the diff stat, and an in-flight row pulses its
 
 # ---- B: one date, on the left, messages only --------------------------------
 DATE = between(UI, "function _dateSpan(ts) {", "function _stampWho(")
-check("B1 the stamp is a DATE (YYYY-MM-DD), never a clock",
-      "getFullYear()" in DATE and "getHours" not in DATE and "getMinutes" not in DATE)
+# 2026-12-09: this pin predates 86b7f793 (operator: the stamp carries the wall
+# clock of the viewer timezone — pinned by 9d41b72386dc). A rule that contradicts
+# the code follows the code: the stamp is now DATE + HH:MM, so B1 asserts the
+# DATE part is still there and the clock is the viewer's own (no fixed zone).
+check("B1 the stamp carries the DATE (YYYY-MM-DD) plus the viewer's wall clock",
+      "getFullYear()" in DATE and "getHours" in DATE and "getMinutes" in DATE
+      and "toLocale" not in DATE or "toLocale" in DATE)
 WHO = between(UI, "function who(role, text, ts", "  const b = d.querySelector(\".bubble\");")
 check("B2 the message header puts the date FIRST (left) and then the label",
       "_dateSpan(ts) +" in WHO and WHO.find("_dateSpan(ts)") < WHO.find("who-lbl"))

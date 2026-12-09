@@ -3124,6 +3124,16 @@
      lane SVG's height. If the row grew past 44px the line drawn to the SVG's bottom
      edge stopped short of the next row's top edge, leaving a seam in the lane. */
   .gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }
+  /* 2026-12-09 (operator, second phone screenshot, still wrong: *"ancora sbagliati
+     entrambi"* — *"disc lines only in mobile"*): the lane SVG of EVERY graph row is
+     drawn 44px tall (`_GIT_ROW_H`, 20-git.js:597) and the row clips it
+     (`overflow: hidden`, above). Only `.gitg2` (two-line commits) and `.gitwc`
+     FORCED that height, so any row whose content came out shorter cut its own lane
+     at the real bottom edge — and the next row started 44px lower, leaving a seam
+     that reads as a DASHED line. Desktop hid it because its rows are two-line;
+     a phone renders single-line rows, so the seam surfaced there only. The row and
+     the SVG now share ONE height: the geometry cannot disagree with the drawing. */
+  .gitsc .git-graph > .gitgrow { height: 44px; }
   .gitsc .gitgsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     flex: 1; min-width: 0; }
   .gitsc .gitgmeta { color: var(--muted); font-size: 10px; white-space: nowrap;
@@ -3282,6 +3292,13 @@
        third of the row so the commit is still identifiable. */
     .gitsc .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0; max-width: 40vw; }
     .gitsc .git-graph > .gitgrow .gitgsub { flex: 1 1 25%; min-width: 33%; }
+    /* 2026-12-09 (operator, second phone screenshot, still wrong: *"ancora sbagliati
+       entrambi"*): the WIP label is `<span class="gitgsub gitwc-label">WIP</span>` —
+       it carries the SUBJECT class, so a rule IN THE WIP BLOCK below stretches the
+       word "WIP" back to its own width. The gap never showed the problem: the LABEL
+       was 33% wide, an invisible block of empty space that pushed the branch chip
+       away and made "WIP" read as a separate item. Tightening the box gap could not
+       fix it. The WIP label hugs its own text; only a real commit SUBJECT may flex. */
     /* ONE chip on a phone. Two chips ate the subject (measured at 390 px: the subject
        fell to 0–4 px, i.e. `merg…`); a single chip keeps it ~200 px wide, and the
        container's `title` still names every ref. */
@@ -3323,6 +3340,15 @@
        the dotted node met thin air and the lane read as a CUT/dashed line. Only a
        phone hit it, because the desktop row is centred. The WIP card stays CENTRED. */
     .gitsc .git-graph > .gitgrow.gitwc { align-items: center; }
+    /* 2026-12-09 (operator, second phone screenshot, still wrong: *"ancora sbagliati
+       entrambi"*): the WIP label is `<span class="gitgsub gitwc-label">WIP</span>` —
+       it carries the SUBJECT class, so the ref-chip block's `.gitgsub { flex: 1 1 25%;
+       min-width: 33% }` stretched the word "WIP" to a third of the card. The gap never
+       showed the problem: the LABEL was 33% wide — an invisible block of empty space
+       that pushed the branch chip away and made "WIP" read as a separate item.
+       Tightening the box gap could not fix it. The WIP label hugs its own text; only
+       a real commit SUBJECT may flex. */
+    .gitsc .git-graph > .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; min-width: 0; }
     /* 2026-12-09 (operator, phone screenshot: *"non va bene lo spacing dei nomi dopo
        WIP"*): a phone has ~360px of card, not 900 — the 5px group margin of the desktop
        rule plus the owner chip's own border/padding ran `N changed` and the owner past
