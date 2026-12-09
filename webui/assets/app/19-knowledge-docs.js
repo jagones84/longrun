@@ -442,7 +442,7 @@ async function kbAddSource() {
   if (!refs) return;
   const box = $("kbSources"); if (box) box.innerHTML = '<div class="remaining">fetching…</div>';
   try {
-    const r = await api("POST", "/api/knowledge/sources", { notebook: kbState.notebook, refs: refs });
+    const r = await api("POST", "/api/knowledge/sources", { notebook: kbState.notebook, refs: refs, session: sessionId || undefined });
     if (r && r.error) { if (box) box.innerHTML = '<div class="remaining">error: ' + esc(r.error) + "</div>"; return; }
     if ($("kbRefs")) $("kbRefs").value = "";
     kbLoadSources(); kbStatus();
@@ -530,7 +530,7 @@ async function kbImport() {
   if (!urls.length) return;
   const box = $("kbCandidates"); if (box) box.innerHTML = '<div class="remaining">importing ' + urls.length + "…</div>";
   try {
-    const r = await api("POST", "/api/knowledge/import", { notebook: kbState.notebook, urls: urls });
+    const r = await api("POST", "/api/knowledge/import", { notebook: kbState.notebook, urls: urls, session: sessionId || undefined });
     if (box) box.innerHTML = '<div class="remaining">imported ' + ((r && r.added) || 0) + " / " + urls.length + "</div>";
     kbLoadSources(); kbStatus();
   } catch (e) { if (box) box.innerHTML = '<div class="remaining">error: ' + esc(String(e)) + "</div>"; }
@@ -541,19 +541,41 @@ async function kbSearch() {
   if (!q) { if (box) box.innerHTML = ""; return; }
   if (box) box.innerHTML = '<div class="remaining">searching…</div>';
   try {
-    const r = await api("POST", "/api/knowledge/search", { q: q, notebook: kbState.notebook, k: 12 });
+    const r = await api("POST", "/api/knowledge/search", { q: q, notebook: kbState.notebook, k: 12, session: sessionId || undefined });
     const rows = r.results || [];
     box.innerHTML = rows.length
-      ? ('<div class="remaining" style="margin-bottom:4px">' + esc(r.mode || "bm25") + " · " + rows.length + " hits</div>" +
-         rows.map(x => '<div class="ctxitem kbopen" data-ref="' + _attr(x.ref || x.path) + '">' +
+      ? ('<div class="remaining" style="margin-bottom:4px">' + esc(r.mode || "bm25") + " · " + rows.length + " hits · click a hit for full text</div>" +
+         rows.map(x => '<div class="ctxitem kbopen" data-ref="' + _attr(x.ref || x.path) + '" data-title="' + _attr(x.title || "") + '">' +
            "<b>" + esc(x.title || x.ref || _short(x.path)) + ":" + (x.start || "") + "</b>" +
            '</div><div class="remaining" style="margin:0 0 6px 4px">' +
            esc((x.snippet || "").replace(/\n/g, " ").slice(0, 220)) + "</div>").join(""))
       : '<div class="remaining">no matches</div>';
     box.querySelectorAll(".kbopen").forEach(el =>
-      el.onclick = () => _kbOpenRef(el.getAttribute("data-ref")));
+      el.onclick = () => _kbOpenChunk(el.getAttribute("data-ref"), el.getAttribute("data-title")));
   } catch (e) { if (box) box.innerHTML = '<div class="remaining">error: ' + esc(String(e)) + "</div>"; }
 }
+async function _kbOpenChunk(ref, title) {
+  if (!ref) return;
+  try {
+    const r = await api("GET", "/api/knowledge/read?source=" + encodeURIComponent(ref) +
+      "&notebook=" + encodeURIComponent(kbState.notebook) +
+      (sessionId ? "&session=" + encodeURIComponent(sessionId) : ""));
+    if (r && r.ok && (r.text || r.content)) {
+      if (typeof toast === "function") toast((title || ref || "source") + " — full text loaded", "ok");
+      const box = $("kbResults");
+      if (box) {
+        const full = String(r.text || r.content || "");
+        const pre = document.createElement("div");
+        pre.style.cssText = "white-space:pre-wrap;font-size:11px;margin:0 0 10px 4px;max-height:300px;overflow:auto;border-left:2px solid var(--acc);padding-left:8px";
+        pre.textContent = full.slice(0, 20000);
+        el_anchor(box, pre);
+      }
+      return;
+    }
+    _kbOpenRef(ref);
+  } catch (e) { _kbOpenRef(ref); }
+}
+function el_anchor(box, node) { if (box && box.firstChild) box.insertBefore(node, box.firstChild); else if (box) box.appendChild(node); }
 async function kbClear() {
   // JAG-403e: nuking the WHOLE knowledge base ALWAYS asks (never suppressed by
   // the "don't ask again" flag).
