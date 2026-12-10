@@ -2404,6 +2404,22 @@ def offload_observation(sess, tool, text, tail=None):
     dec = _obs.decisive_block(clean)
     if dec:
         ref += "Decisive lines (kept in full):\n%s\n" % dec
+    # 2026-12-11: the SAME output is ALSO appended verbatim to the session's lossless
+    # history log (`stores.append_history_log`), and `context action=grep` searches
+    # that log with a regex in ONE call (index-free, arXiv:2611.25123). The note used
+    # to name ONLY the fs.read window walk, so locating one line in a big output cost
+    # N round-trips when a single search would do. Gated on the log's per-entry cap:
+    # above it the log truncates and the file is the only complete copy, so naming
+    # grep would over-promise.
+    try:
+        from longrun.memory.stores import HISTORY_LOG_ENTRY_MAX as _log_cap
+        if n <= int(_log_cap):
+            ref += ("To FIND a line instead of reading it all, ONE call searches this "
+                    "session's history log, which holds this output verbatim: "
+                    '{"action":"tool","tool":"context","args":{"action":"grep",'
+                    '"pattern":"<regex>"}} — add "count":true to only count matches.\n')
+    except Exception:  # noqa: BLE001 — a recovery hint must never kill the turn
+        pass
     return ref + tail
 
 

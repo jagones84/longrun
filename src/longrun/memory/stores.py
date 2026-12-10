@@ -1761,13 +1761,22 @@ def history_log_path(sid):
     return os.path.join(SESSIONS_DIR, "%s.log" % sid)
 
 
+#: Per-entry cap for the lossless history log. The log is the lossless copy of a
+#: big tool output the model may still need to SEARCH later (`context action=grep`);
+#: above this cap the entry is cut and the `data/offload/<sid>/` file is the only
+#: complete copy. `agent.offload_observation` reads THIS constant to decide whether
+#: to offer the grep recovery path, so the cap has ONE source and cannot drift.
+HISTORY_LOG_ENTRY_MAX = 200000
+
+
 def append_history_log(sess, role, text, kind="message"):
     """Append one interaction to the session's lossless history log.
 
     Called from the three persistence points (message, tool card, harness
     inject), so every interaction the model saw is recoverable. Bounded per
-    entry (200 KB, the offload ceiling) and fail-open: a logging failure must
-    never lose the turn. Returns the path, or "" when nothing was written.
+    entry (`HISTORY_LOG_ENTRY_MAX`, the offload ceiling) and fail-open: a logging
+    failure must never lose the turn. Returns the path, or "" when nothing was
+    written.
     """
     try:
         sid = str((sess or {}).get("id") or "")
@@ -1775,8 +1784,9 @@ def append_history_log(sess, role, text, kind="message"):
         if not path:
             return ""
         body = str(text or "")
-        if len(body) > 200000:
-            body = body[:200000] + "\n… [log entry truncated at 200000 chars]"
+        if len(body) > HISTORY_LOG_ENTRY_MAX:
+            body = (body[:HISTORY_LOG_ENTRY_MAX]
+                    + "\n… [log entry truncated at %d chars]" % HISTORY_LOG_ENTRY_MAX)
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         ensure_dirs()
         with open(path, "a", encoding="utf-8") as fh:
