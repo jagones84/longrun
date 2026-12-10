@@ -34,19 +34,86 @@ def resolve_bin():
     return WHISPER_BIN
 
 
+def cuda_available():
+    """True when a CUDA device can actually run whisper here.
+
+    2026-12-09 (measured): the warm worker already resolves `device=auto` to CUDA on
+    this box (torch 2.14.1+cu130, `torch.cuda.is_available() == True`) and answers in
+    0.10-0.18 s/utterance, so a much larger model is affordable. The probe is done on
+    the WHISPER venv's interpreter when available (that is the one that matters) and
+    degrades to a `torch` import in-process otherwise. Never raises: no torch, no GPU
+    or a broken driver all answer False, which only costs accuracy, never voice.
+    """
+    try:
+        import torch  # type: ignore
+        return bool(torch.cuda.is_available())
+    except Exception:
+        pass
+    py = _whisper_python()
+    if not py:
+        return False
+    import subprocess as sp
+    try:
+        r = sp.run([py, "-c", "import torch;print(int(torch.cuda.is_available()))"],
+                   capture_output=True, text=True, timeout=60)
+        return r.stdout.strip() == "1"
+    except Exception:
+        return False
+
+
+def _whisper_python():
+    """The interpreter that owns the whisper package, or '' — the same resolution
+    `stt_worker._venv_python` uses, kept here so the model CHOICE and the model LOAD
+    agree on which interpreter is being asked about the GPU."""
+    try:
+        from longrun.util import stt_worker
+        return stt_worker.whisper_python()
+    except Exception:
+        return ""
+
+
+# 2026-12-09: THE default model, ONE owner for the whole voice path.
+# MEASURED: the cache holds small.pt (483617219 B, ~244M) AND large-v3-turbo.pt
+# (1617941637 B, ~809M); the GPU answers in 0.10-0.18 s/utterance, so the old
+# "smallest useful first" choice bought latency nobody needed and paid for it in
+# accuracy — the operator's own report ("whisper cannot understand me"). `small`
+# stays the fallback for a CPU-only machine, where the bigger model would be slow.
+_GPU_MODEL = "large-v3-turbo"
+_CPU_MODEL = "small"
+
+
+def default_model_name(cuda=None):
+    """The default whisper model NAME, chosen by hardware. ONE source of truth.
+
+    2026-12-09: this used to exist TWICE — here as an ordered cache list whose first
+    hit was `small.pt`, and again in `stt_worker.py` as `a.model or "small"`. Two
+    copies of one default drift silently. `stt_worker` now READS this function.
+    """
+    if cuda is None:
+        cuda = cuda_available()
+    return _GPU_MODEL if cuda else _CPU_MODEL
+
+
 def resolve_model():
     """The whisper weights to use, or '' when there is nothing to run.
 
     2026-12-04: an empty LONGRUN_WHISPER_MODEL made `voice_stt` answer "model not
     configured" even though the machine had six models on disk. Fall back to the
-    standard openai-whisper cache, smallest useful first, so voice works out of the
-    box and `small` keeps the stop-to-text latency sane.
+    standard openai-whisper cache.
+    2026-12-09: the fallback is no longer "smallest useful first" — it is
+    `default_model_name()`, the ONE owner: `large-v3-turbo` on CUDA, `small` on CPU.
+    An explicit LONGRUN_WHISPER_MODEL still wins outright.
     """
     if WHISPER_MODEL:
         return _whisper_model_arg()
     cache = os.path.expanduser(os.environ.get("WHISPER_CACHE", "~/.cache/whisper"))
-    for name in ("small.pt", "base.pt", "medium.pt", "tiny.pt", "large-v3-turbo.pt",
-                 "large-v3.pt"):
+    preferred = default_model_name()
+    # The preferred model first, then the rest of the cache as a graceful ladder, so a
+    # machine missing the big weights still has voice instead of "model not configured".
+    order = [preferred + ".pt"] + [n + ".pt" for n in
+             ("large-v3-turbo", "medium", "small", "base", "tiny", "large-v3")
+             if n != preferred]
+    for name in order:
         cand = os.path.join(cache, name)
         if os.path.isfile(cand):
             return cand
@@ -116,15 +183,45 @@ def voice_status():
     return {"stt": stt, "tts": _tts_status()}
 
 
+# 2026-12-09: the language an Italian operator gets when NOTHING says otherwise.
+# MEASURED: openai-whisper with no language on a ~2 s clip auto-detects and usually
+# answers ENGLISH, so an Italian sentence came back as English-looking gibberish —
+# the operator's "non capisce, ne italiano ne inglese". Detection is still available,
+# but only when the UI literally asks for it (`auto`).
+_DEFAULT_LANG = "it"
+
+
 def _detect_lang():
-    """The language to hand whisper when the caller does not say.
+    """The operator's STANDING language choice (LONGRUN_STT_LANG), or ''.
 
     2026-12-05: pinned HERE rather than left to whisper's own auto-detect, which on a
     short utterance defaults to English and returns English-ish text for Italian
-    speech. LONGRUN_STT_LANG is the operator's standing choice; without it we return
-    "" and whisper auto-detects, which is right on long audio.
+    speech. Kept as the env reader; `resolve_language` is the ONE rule that decides.
     """
     return os.environ.get("LONGRUN_STT_LANG", "").strip()
+
+
+def resolve_language(ui_value=None, env=None):
+    """The ONE language rule for the whole voice path. Never guesses by omission.
+
+    Precedence, highest first:
+      1. an EXPLICIT code from the UI (`it`, `en`, …) — the operator said so;
+      2. the UI literal `auto` — detection, but only because it was ASKED for;
+      3. LONGRUN_STT_LANG — the operator's standing choice;
+      4. the pinned default (`it`).
+
+    2026-12-09 (operator: "whisper non capisce, ne italiano ne inglese"). The old rule
+    collapsed (3) and (4) into "" — i.e. DETECT — so a short Italian phrase was handed
+    to whisper with no language and came back English. An omitted language is not a
+    request to detect; it is a request for the operator's language.
+    """
+    v = (ui_value or "").strip()
+    if v and v.lower() != "auto":
+        return v.lower()
+    if v.lower() == "auto":
+        return ""          # explicit opt-in to detection
+    env = os.environ if env is None else env
+    return (env.get("LONGRUN_STT_LANG", "") or "").strip() or _DEFAULT_LANG
 
 
 def voice_stt(wav_path, language=""):
@@ -139,13 +236,11 @@ def voice_stt(wav_path, language=""):
     """
     if not wav_path or not os.path.isfile(wav_path):
         return {"error": "wav path required"}
-    # 2026-12-09: the UI's language control sends the literal `auto` when it wants
-    # detection. Treat it as "no language" so whisper detects, instead of handing the
-    # engine a word it cannot resolve.
-    lang = (language or "").strip()
-    if lang.lower() == "auto":
-        lang = ""
-    lang = lang or _detect_lang()
+    # 2026-12-09: ONE rule decides the language (`resolve_language`). The UI's `auto`
+    # still means "detect", but an OMITTED language now pins the operator's language
+    # instead of silently asking whisper to detect — which on a 2 s Italian clip
+    # answered English.
+    lang = resolve_language(language)
     bin_path = resolve_bin()
     model = resolve_model()
     if not model:

@@ -96,7 +96,10 @@ check("B2 it passes it to the transcriber", "voice_stt(tmp, _lang)" in http)
 check("C1 voice_stt takes a language argument",
       re.search(r"def voice_stt\(wav_path, language=\"\"\)", voice) is not None)
 check("C2 an explicit code wins over the default",
-      'language or ""' in voice and "_detect_lang()" in voice)
+      # 2026-12-09: the rule moved into ONE owner, `resolve_language()`, which
+      # `voice_stt` now calls. The intent is unchanged — an explicit code wins — so
+      # this pins the new owner instead of the old inline expression.
+      "resolve_language(language)" in voice and "def resolve_language(" in voice)
 check("C3 openai-whisper style gets --language", '"--language", lang' in voice)
 check("C4 whisper.cpp style gets -l", '"-l", lang' in voice)
 check("C5 each style only adds the flag WHEN a language is known",
