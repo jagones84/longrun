@@ -121,7 +121,9 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # the measured value + margin, kept EQUAL to 1518b5dbfb7f (checks F1/F2 there).
 # 2026-12-10 (evo/prompt-halve-autodiscover): 62500 -> 46000, same compression as
 # 1518b5dbfb7f (MEASURED total=43517). Kept EQUAL (checks F1/F2 there).
-BUDGET = 46000  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-11: 46000 -> 51000, same rise as 1518b5dbfb7f (MEASURED total=48,327).
+# Kept EQUAL (checks F1/F2 there).
+BUDGET = 51000  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 

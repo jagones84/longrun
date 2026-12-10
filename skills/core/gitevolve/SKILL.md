@@ -1,6 +1,6 @@
 ---
 name: gitevolve
-description: "The ONE git + evolve workflow for ANY codebase (default) and the harness itself (`self:true`). Detect-first isolated worktrees (never nest, submodule guard); placed + ignored worktree dirs; sandbox fallback; setup + clean baseline; audited `--no-ff` vs REBASE-exception (+`merged/<name>`); HARMONISE conflicts; `git.*`/`evolve.*` map; ALIVE/DIRTY/DETACHED worktrees; notes; product-only commits; sweep. Triggers: gitevolve, git, worktree, branch, merge, rebase, conflict, harmonise, unmerged, note, commit, cleanup, prune."
+description: "The ONE git + evolve workflow for ANY codebase (default) and the harness itself (`self:true`). Detect-first isolated worktrees (never nest, submodule guard); placed + ignored worktree dirs; sandbox fallback; setup + clean baseline; audited `--no-ff` vs REBASE-exception (+`merged/<name>`); HARMONISE conflicts; `git.*`/`evolve.*` map; ALIVE/DIRTY/DETACHED worktrees; a DIRTY trunk is NEVER rebased/cleaned (isolate from the committed HEAD); no uncommitted worktree left behind; notes; product-only commits; sweep; authorised to STOP a run-away session. Triggers: gitevolve, git, worktree, branch, merge, rebase, conflict, harmonise, unmerged, dirty main, dirty trunk, uncommitted worktree, stop session, note, commit, cleanup, prune."
 origin: longrun
 always: true
 ---
@@ -11,7 +11,7 @@ always: true
 
 ## Git workflow — one writer, audited merges
 
-- **ONE writer per checkout.** The shared checkout is READ-ONLY for agents: DIRTY tree you did not make = another writer — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. Worktree: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> <base>`. Hook `scripts/hooks/guard_git.py` (exit 2) blocks commit/add/reset/checkout/switch/clean/stash on the shared checkout and any push to main/master — run `git -C <worktree> …` or `evolve`.
+- **ONE writer per checkout.** The shared checkout is READ-ONLY for agents: DIRTY tree you did not make = another writer — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. **A DIRTY trunk (`main`/`master`/the integration branch) is NEVER yours to clean or rebase**: `rebase`/`stash`/`clean`/`reset --hard`/`checkout --` on it rewrite or hide the other writer's work (the guard blocks them, exit 2). The recovery is to ISOLATE from the COMMITTED base, which is always clean — `git worktree add <path> -b <branch> HEAD` (or `origin/<branch>`); the dirty files stay with their owner and are NOT carried into your worktree. Never "clean the trunk to get a base", never rebase the trunk to make it match — isolate, always. Worktree: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> <base>`. Hook `scripts/hooks/guard_git.py` (exit 2) blocks commit/add/reset/checkout/switch/clean/stash on the shared checkout and any push to main/master — run `git -C <worktree> …` or `evolve`.
 - **Detect first — never nest.** Before creating anything, compare `GIT_DIR=$(cd "$(git rev-parse --git-dir)" 2>/dev/null && pwd -P)` with `GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)`: equal = normal checkout (create one worktree); different = already inside a linked worktree (work there, do NOT nest another). Submodule guard: a non-empty `git rev-parse --show-superproject-working-tree` means a submodule, not isolation — treat as a normal checkout. (Superpowers `using-git-worktrees` Step 0, digested here so the procedure runs without it installed.)
 - **Where the worktree lives.** Explicit operator preference wins. Otherwise: existing project-local `.worktrees/` (preferred) or `worktrees/`, then the existing global `~/.config/superpowers/worktrees/<project>/` (backward compat — this harness's default), else `.worktrees/` at the project root. A project-local directory MUST be ignored before the first worktree (`git check-ignore -q .worktrees` — if empty, add it to `.gitignore` and commit that first); a global directory needs no verification. Never let worktree contents pollute another checkout's `git status`.
 - **Sandbox fallback.** If `git worktree add` fails with a permission/sandbox denial, say so and work in the current directory instead — then run setup and the baseline suite in place before touching code.
@@ -28,6 +28,8 @@ status → `create{name}` (`evo/<name>`; edit only inside) → test INSIDE → `
 ## Commit your own work + TURN-END gate
 
 `merge` takes ONLY committed work. **A delegation is not delivery until its COMMIT is in the trunk** (`git merge-base --is-ancestor <sha> <target>`). **A turn that OWNS a worktree must not END DIRTY**: commit, or `git.note_add` what remains + flag it — silent dirty tree at turn end is a DEFECT.
+
+**No uncommitted worktree left behind — enumerate at START and END.** `git.worktrees` lists every tree with `dirty` + `alive`: a `dirty:true` tree with a LIVE owner (`alive:true`) is work in progress — hands off; a `dirty:true` tree with NO live owner is RETRIEVABLE work — `salvage` (+ `note_add` why) BEFORE any prune, never prune/ignore it. State the dirty-tree count you found vs the count at end; a tree that was dirty at START and still dirty at END with no note is a defect you left behind.
 
 ## Tool map
 
@@ -53,6 +55,10 @@ Notes live in `refs/notes/longrun` (no rewrite, shared). `git.notes` / `{target}
 ## Battery vs live service
 
 Battery needs NO restart (imports from disk); restart is for LIVE service only, via durable `harness.restart` (DEFERS while another turn in flight — never kill a teammate's turn).
+
+## Breaking a loop — STOPPING a run-away session (authorised)
+
+A turn that LOOPS — repeating the same call/arg, re-deriving what a note already answers, or fighting the same dirty checkout for minutes — costs more than it can deliver. When a provably-stuck/looping session blocks a correct result you ARE authorised to stop it: abort its run (`POST /api/agent/control {runId, action:'abort'}` / `POST /api/chat/abort`, naming the session; `control abort` on the CLI), when reachable. Order: (1) leave it alone; (2) fix a COPY in YOUR worktree, never mutate theirs; (3) `harness.restart` — ALLOWED and safe, it DEFERS an in-flight turn and never kills it; (4) LAST RESORT the abort above, only for a PROVEN loop. Never kill a healthy teammate turn (AGENTS.md): say why, name the session, and leave a `git.note_add` so the reason outlives the run.
 
 ## Conflicts
 

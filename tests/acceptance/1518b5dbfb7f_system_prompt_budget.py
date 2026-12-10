@@ -100,7 +100,13 @@ def check(name, ok, detail=""):
 # blocks, gitevolve skill and AGENTS.md trimmed of duplication; teams NEVER
 # hardcoded (live `agent.list`/`team.list`/`self.tools` discovery). Bound follows
 # the measured value + margin; it still fails a ~1.5x runaway dump.
-BUDGET = 46000
+# 2026-12-11: 46000 -> 51000 — the pin was ALREADY RED at the base commit (MEASURED
+# sections=46,206 on a clean shared checkout, over the 46000 ceiling, from the
+# accumulated always-on text of the parallel writers). This change's gitevolve clauses
+# (a DIRTY trunk is never rebased/cleaned; no uncommitted worktree left behind;
+# stopping a run-away session) add ~2.1k: MEASURED sections=48,327 / assembled=48,756.
+# Bound raised to the measured value + margin; kept EQUAL to 1ea5495ec579 (checks F1/F2).
+BUDGET = 51000
 
 
 def render(sec, sess, ws):
