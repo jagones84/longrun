@@ -306,7 +306,7 @@ def handle(handler, method, path, qs, body):
                     aim=(data.get("aim") if data.get("aim") is not None else data.get("goal")),
                     every_seconds=data.get("every_seconds"), enabled=data.get("enabled"),
                     model=data.get("model"), disabled=data.get("disabled"),
-                    cron=data.get("cron")))
+                    cron=data.get("cron"), name=data.get("name")))
             data = _body(body)
             # 43d9654c1039: pass `enabled` through as-given (no `True` default here) — a
             # `True` default in the route overruled the `disabled:true` spelling.
@@ -317,7 +317,8 @@ def handle(handler, method, path, qs, body):
                 (data.get("aim") if data.get("aim") is not None else data.get("goal")),
                 data.get("every_seconds"),
                 enabled=data.get("enabled"), model=data.get("model"),
-                disabled=data.get("disabled"), cron=data.get("cron")))
+                disabled=data.get("disabled"), cron=data.get("cron"),
+                name=data.get("name")))
         if method == "DELETE":
             return _json(handler, 200, rr.delete(path[len("/api/routines/"):].split("/")[0]))
         return _json(handler, 404, {"error": "unknown routines route"})

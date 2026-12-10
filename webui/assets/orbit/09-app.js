@@ -151,7 +151,7 @@ class OrbitApp {
     // the operator still presses create. `genExtra` sends the live object identity so
     // the draft is written for THIS team/agent, not for a generic one.
     const genExtra = (sid) => {
-      if (sid === "routine.goal") return { agent: ($("rtAgent") || {}).value || "" };
+      if (sid === "routine.goal") return {};
       if (sid === "job.goal") {
         const sel = $("jobTo"), o = sel && sel.selectedOptions && sel.selectedOptions[0];
         return { name: (o && o.textContent) || "", job: "new" };
@@ -1019,6 +1019,8 @@ class OrbitApp {
     // of the panel head to restate what the NO TEAM group and the prompt asterisk show.
     if (fTree) this.lastAgents = fTree.agents || [];
     this.agents.scope = team;
+    // feat/automation-task-dialog: the task modal picks agent + model itself.
+    try { this.routines.setLookups(pool, list); } catch (_) {}
     if (fTree) this.agents.render(fTree, list, running, tms ? tms.teams : null, designated, pool);
     if (dTree) this.org.render(dTree);
     if (this.scopeSession) {

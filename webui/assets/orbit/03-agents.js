@@ -142,7 +142,7 @@ class AgentsView {
     // DESIGNATED agents — a plain session has no A-id to schedule yet.
     const withId = this.agents.filter(a => a.id);
     fillSelect($("jobTo"), withId, "assign to…");
-    fillSelect($("rtAgent"), withId, "agent…");
+    if ($("rtAgent")) fillSelect($("rtAgent"), withId, "agent…");
     this._applyFocus();
     this._fitModelCol();
   }
