@@ -186,18 +186,10 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
 
     <div class="col">
     <section class="panel" data-panel="routines">
-      <h2>Routines <span class="n" id="routineCount">—</span></h2>
-      <div class="pad" style="border-bottom:1px solid var(--line)">
-        <textarea class="inp" id="rtGoal" aria-label="routine aim" placeholder="routine aim — the agent re-runs it on a cadence…" style="min-height:46px;max-height:110px;resize:vertical"></textarea>
-        <div class="row" style="gap:6px;margin-top:6px">
-          <select class="inp" id="rtAgent" aria-label="routine agent"><option value="">agent…</option></select>
-          <input class="inp" id="rtEvery" aria-label="routine interval in seconds" type="number" min="30" value="300" title="every N seconds" style="max-width:100px">
-          <input class="inp" id="rtCron" aria-label="routine cron cadence" placeholder="cron: m h dom mon dow" title="a 5-field cron (min hour day/month month day/week) — overrides the interval" style="max-width:160px">
-          <button class="btn" id="rtCreate">＋ add</button>
-          <button type="button" class="btn ghost" data-genfield="routine.goal" data-gen-target="#rtGoal" data-genstatus="routine.goal" title="draft this routine with AI — it writes the aim AND picks the agent to fire it, from the agents this panel offers">✨</button>
-          <span class="small muted" data-genstatus="routine.goal"></span>
-        </div>
-      </div>
+      <h2>Routines <span class="n" id="routineCount">—</span>
+        <span class="ctools">
+          <button class="btn mini" id="rtCreate" title="new automation task — opens the Edit Automation Task dialog">＋ new</button>
+        </span></h2>
       <div class="scroll" id="routines" style="max-height:22vh"></div>
     </section>
 

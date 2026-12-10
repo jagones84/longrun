@@ -158,8 +158,17 @@ class OrbitApp {
     const _cands = (sel) => sel ? [...sel.options].filter(o => o.value)
       .map(o => ({ id: o.value, label: o.textContent })) : [];
     const genExtra = (sid) => {
-      if (sid === "routine.goal") return { agent: ($("rtAgent") || {}).value || "",
-                                           candidates: _cands($("rtAgent")) };
+      // feat/automation-task-dialog harmonisation: the routine aim + agent picker moved
+      // from the inline bar (`#rtGoal`/`#rtAgent`) into the Edit Automation Task modal
+      // (`.rt-aim`/`.rt-agent`). The trunk's "generate the assignee too" intent still
+      // holds, so the modal select is the ONE source and the old inline ids stay as a
+      // fallback for any deck built before the modal. Reading only the inline ids here
+      // silently degraded the draft to an aim with no agent.
+      if (sid === "routine.goal") {
+        const sel = document.querySelector(".rt-agent") || $("rtAgent");
+        const o = sel && sel.selectedOptions && sel.selectedOptions[0];
+        return { name: (o && o.textContent) || "", candidates: _cands(sel) };
+      }
       if (sid === "job.goal") {
         const sel = $("jobTo"), o = sel && sel.selectedOptions && sel.selectedOptions[0];
         return { name: (o && o.textContent) || "", job: "new", candidates: _cands(sel) };
@@ -178,9 +187,13 @@ class OrbitApp {
       const isRt = (sid === "routine.goal");
       const goalText = d.goal ? String(d.goal) : "";
       const pick = d[isRt ? "agent" : "assignee"] ? String(d[isRt ? "agent" : "assignee"]) : "";
-      const gEl = $(isRt ? "rtGoal" : "jobGoal");
+      const gEl = isRt
+        ? (document.querySelector(".rt-aim") || $("rtGoal"))
+        : $("jobGoal");
       if (gEl && goalText) gEl.value = goalText;
-      const sel = $(isRt ? "rtAgent" : "jobTo");
+      const sel = isRt
+        ? (document.querySelector(".rt-agent") || $("rtAgent"))
+        : $("jobTo");
       const okPick = !!(sel && pick && [...sel.options].some(o => o.value === pick));
       if (okPick) sel.value = pick;
       return !!(goalText || okPick);
@@ -1052,6 +1065,8 @@ class OrbitApp {
     // of the panel head to restate what the NO TEAM group and the prompt asterisk show.
     if (fTree) this.lastAgents = fTree.agents || [];
     this.agents.scope = team;
+    // feat/automation-task-dialog: the task modal picks agent + model itself.
+    try { this.routines.setLookups(pool, list); } catch (_) {}
     if (fTree) this.agents.render(fTree, list, running, tms ? tms.teams : null, designated, pool);
     if (dTree) this.org.render(dTree);
     if (this.scopeSession) {

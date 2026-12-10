@@ -2304,6 +2304,12 @@ def _goal_recovery_nudge(sess: dict, stale: bool = False) -> str:
 _OFFLOAD_SEQ = {}
 _OFFLOAD_HEAD = ctx_limits.get("offload_head")
 _OFFLOAD_TAIL = ctx_limits.get("offload_tail")
+# 2026-12-11: the read-back window bounds are CONFIG values (no literal in Python).
+# `_OFFLOAD_WIN_MAX` is generous on purpose (operator: "i dont like tight limits") —
+# the window is already sized to FIT `tool_obs_limit` at the payload's own line
+# density, so a higher ceiling only means FEWER read-back round trips.
+_OFFLOAD_WIN_MIN = ctx_limits.get("offload_window_min")
+_OFFLOAD_WIN_MAX = ctx_limits.get("offload_window_max")
 
 
 def _clean_offload(text):
@@ -2379,9 +2385,10 @@ def offload_observation(sess, tool, text, tail=None):
     # Measured 2026-12-06 on this repo: a fixed 400-line window is 13 005 chars of
     # `agent.py` against a `context.tool_obs_limit` of 6000, so two consecutive
     # read-backs were each re-offloaded. The density of THIS payload is known
-    # here, so the window is derived from it instead of guessed.
+    # here, so the window is derived from it instead of guessed. The two bounds are
+    # `context.offload_window_min`/`_max` (config, WebUI-settable) — no literal.
     _density = max(1, int(round(float(n) / max(1, lines))))
-    _window = max(20, min(400, (CHAT_TOOL_OBS_LIMIT or 6000) // _density))
+    _window = max(_OFFLOAD_WIN_MIN, min(_OFFLOAD_WIN_MAX, CHAT_TOOL_OBS_LIMIT // _density))
     # Round 108 (arXiv:2611.19056): a head+tail preview can hide the only
     # decisive line — an `ERROR:`/`exit=1` in the middle of a build log — and the
     # model then reports success it never observed. The old preview shape is

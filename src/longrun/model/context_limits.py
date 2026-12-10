@@ -49,6 +49,11 @@ DEFAULTS = {
     # config default, settable live from the WebUI. `stores.HISTORY_LOG_ENTRY_MAX`
     # reads this; `agent.offload_observation` gates its grep hint on it.
     "history_log_max": 200000,
+    # 2026-12-11 (operator: "i dont like tight limits"): the off-load read-back
+    # window bounds were literals (20/400) in `agent.py`. Now config values; the
+    # max ships generous because the window already fits `tool_obs_limit` by density.
+    "offload_window_min": 20,
+    "offload_window_max": 2000,
     "reference_max_chars": 4000,
     "reference_role_max_chars": 1200,
     "skills_prompt_max_chars": 2600,
@@ -95,6 +100,8 @@ ENV = {
     "tool_obs_limit": "LONGRUN_TOOL_OBS_LIMIT",
     "render_max": "LONGRUN_OFFLOAD_MAX",
     "history_log_max": "LONGRUN_HISTORY_LOG_MAX",
+    "offload_window_min": "LONGRUN_OFFLOAD_WINDOW_MIN",
+    "offload_window_max": "LONGRUN_OFFLOAD_WINDOW_MAX",
     "rules_prompt_max_bytes": "LONGRUN_RULES_MAX",
     "shell_capture_max": "LONGRUN_SHELL_CAPTURE_MAX",
     "fs_read_max_bytes": "LONGRUN_FS_READ_MAX",
@@ -442,6 +449,8 @@ _BOUND = (
     ("longrun.agent.agent", "_OFFLOAD_HEAD", get, "offload_head"),
     ("longrun.agent.agent", "_OFFLOAD_TAIL", get, "offload_tail"),
     ("longrun.memory.stores", "HISTORY_LOG_ENTRY_MAX", get, "history_log_max"),
+    ("longrun.agent.agent", "_OFFLOAD_WIN_MIN", get, "offload_window_min"),
+    ("longrun.agent.agent", "_OFFLOAD_WIN_MAX", get, "offload_window_max"),
     ("longrun.core.server", "CHAT_TOOL_MAX_STEPS", get, "chat_tool_steps"),
     ("longrun.core.server", "CHAT_TOOL_MAX_ITERS", get, "chat_tool_iters"),
     ("longrun.core.server", "PLAN_ONLY_MAX_STEPS", get, "plan_tool_steps"),

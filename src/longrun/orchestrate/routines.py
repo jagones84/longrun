@@ -55,6 +55,10 @@ def readable_routine(rec):
     out = dict(rec)
     out["aim"] = aim_of(rec)
     out.pop("goal", None)
+    # feat/automation-task-dialog (Trae parity): a human task name for the
+    # Edit Automation Task modal. Old rows predate it — default to "".
+    if not isinstance(out.get("name"), str):
+        out["name"] = str(out.get("name") or "") if out.get("name") else ""
     return out
 
 
@@ -244,7 +248,7 @@ class RoutineRegistry:
         return round(ts + int(rec.get("every_seconds") or MIN_EVERY), 3)
 
     def create(self, agent, aim, every_seconds=None, enabled=None, model=None, disabled=None,
-               cron=None):
+               cron=None, name=None):
         ok, aid = _canonical_agent(agent)
         if not ok:
             return {"ok": False, "error": aid}
@@ -277,6 +281,7 @@ class RoutineRegistry:
             d["seq"] += 1
             now = time.time()
             rec = {"id": "R%d" % d["seq"], "n": d["seq"], "agent": aid, "aim": aim,
+                   "name": str(name or "").strip()[:80],
                    "model": model, "every_seconds": every, "cron": cron, "enabled": on,
                    "created": round(now, 3), "last_run": None, "next_run": 0.0, "runs": 0}
             rec["next_run"] = self._next_run(rec, now)
@@ -285,7 +290,7 @@ class RoutineRegistry:
         return {"ok": True, "routine": rec}
 
     def update(self, rid, agent=None, aim=None, every_seconds=None, enabled=None,
-               model=None, disabled=None, cron=None):
+               model=None, disabled=None, cron=None, name=None):
         """JAG-536: edit a routine in place. Only the fields passed are touched, so
         the deck can re-target the agent, rewrite the aim, change the cadence or
         flip the switch without delete-then-recreate (which lost ``runs``/``last_run``
@@ -294,10 +299,10 @@ class RoutineRegistry:
         # 43d9654c1039: an unknown key (or an empty patch) used to answer ok=True and change
         # NOTHING — a silent no-op (operator: "routines.update no-op silenzioso").
         # Say what is acceptable instead.
-        if all(v is None for v in (agent, aim, every_seconds, enabled, disabled, model, cron)):
+        if all(v is None for v in (agent, aim, every_seconds, enabled, disabled, model, cron, name)):
             return {"ok": False,
                     "error": ("nothing to update — pass at least one of: agent, aim, "
-                              "every_seconds, cron, enabled (or disabled), model")}
+                              "every_seconds, cron, enabled (or disabled), model, name")}
         with _LOCK:
             d = _load()
             rec = d["routines"].get(rid)
@@ -349,6 +354,8 @@ class RoutineRegistry:
                     rec["next_run"] = self._next_run(rec, time.time())
             if model is not None:
                 rec["model"] = str(model).strip() or None
+            if name is not None:
+                rec["name"] = str(name).strip()[:80]
             _save(d)
             return {"ok": True, "routine": rec}
 

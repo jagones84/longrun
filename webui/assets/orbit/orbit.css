@@ -1008,3 +1008,30 @@
   @media (prefers-reduced-motion: reduce){
     .cnode.focusring circle,.job.focusring,.runrow.focusring,.clink.focusring{animation:none}
   }
+/* feat/automation-task-dialog: Trae-parity Edit Automation Task modal. */
+.rt-ovl{z-index:200}
+.rt-dlg{width:min(94vw,640px);max-width:640px;padding:0;overflow:hidden}
+.rt-hd{display:flex;align-items:center;gap:8px;padding:14px 18px 0}
+.rt-hd b{flex:1;font-size:15px}
+.rt-hd-right{display:inline-flex;align-items:center;gap:10px}
+.rt-link{border:0;background:none;color:var(--dim);font-size:12px;cursor:pointer;padding:2px 4px}
+.rt-link:hover{color:var(--txt);text-decoration:underline}
+.rt-dlg .rt-hist{padding:6px 18px 0}
+.rt-dlg .rt-lbl{display:block;padding:12px 18px 6px;font-size:12px;color:var(--txt);font-weight:600}
+.rt-dlg .rt-name{width:calc(100% - 36px);margin:0 18px}
+.rt-trig{display:flex;gap:8px;padding:0 18px}
+.rt-trig .rt-preset{flex:1 1 auto;min-width:0}
+.rt-trig .rt-time{flex:0 0 130px}
+.rt-trig .rt-dow{flex:0 0 84px}
+.rt-trig .rt-dom{flex:0 0 76px}
+.rt-cronrow,.rt-cronrow2{display:flex;gap:8px;align-items:center;padding:8px 18px 0}
+.rt-dlg .rt-aim{width:calc(100% - 36px);margin:0 18px;min-height:190px;max-height:38vh;resize:vertical;line-height:1.5}
+.rt-foot{display:flex;gap:8px;align-items:center;padding:14px 18px 16px;border-top:1px solid var(--line);margin-top:14px}
+.rt-foot .rt-agent{flex:1 1 auto;min-width:0}
+.rt-foot .rt-model{flex:0 1 220px;min-width:0}
+.rt-foot .sp{flex:0 0 auto}
+@media (max-width:640px){
+  .rt-trig{flex-wrap:wrap}
+  .rt-foot{flex-wrap:wrap}
+  .rt-foot .rt-model{flex:1 1 100%}
+}
