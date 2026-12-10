@@ -461,6 +461,15 @@ let _cost = null;
 let _costOpen = {};   // JAG-403f: run id -> expanded (survives the live re-render)
 function _usd(v) { return v == null ? "\u2014" : ("$" + (v < 0.01 ? v.toFixed(4) : v.toFixed(2))); }
 function _shortModel(m) { m = String(m || "?"); return m.length > 26 ? "\u2026" + m.slice(-25) : m; }
+/* 2026-12-10 (operator: *"nella scheda su budget vorrei vedere che agente ho
+   chiamato … e con che LLM"*): the CALLER of a cost row. A row written by a
+   subagent carries `role` (the name from Settings ▸ Subagents, recorded at spawn
+   time); a main-turn row carries none and is shown as `main`. The list is never
+   hardcoded here — it is whatever the ledger holds. */
+function _costRole(r) {
+  const role = String((r && r.role) || "").trim();
+  return role || "main";
+}
 function _hhmmss(ts) { try { return new Date((ts || 0) * 1000).toLocaleTimeString(); } catch (e) { return ""; } }
 /* JAG-403g: the one-line summary beside an inspector tab (see #inspector .ihd-s). */
 function _isum(id, text, cls) {
@@ -483,7 +492,14 @@ function _costCallsHtml(calls) {
       ? '<span class="ct">' + (r.latency_ms >= 1000
         ? (r.latency_ms / 1000).toFixed(1) + "s" : r.latency_ms + "ms") + "</span>"
       : "";
+    // The role rides BESIDE the model, in the panel's own `.ct` vocabulary: the
+    // operator asked for exactly this pair (which agent · which LLM) on one row.
+    const role = _costRole(r);
+    const roleTag = '<span class="ct cr" title="' +
+      _attr(role === "main" ? "the main turn (no subagent role)"
+                            : "subagent role: " + role) + '">' + esc(role) + "</span>";
     return '<div class="costrow"><span class="cm" title="' + _attr(r.model || "") + '">' + esc(_shortModel(r.model)) + "</span>" +
+      roleTag +
       '<span class="ct">' + esc(_hhmmss(r.ts)) + "</span>" +
       '<span class="ct">in ' + _fmtTok(r.prompt) + " \u2192 out " + _fmtTok(r.completion) + "</span>" +
       ((r.cached || r.cache_write) ? '<span class="ct">' + _fmtTok(r.cached) + " cached \u00b7 "
@@ -499,6 +515,11 @@ function _costRunHtml(g) {
   const open = !!_costOpen[g.key];
   const n = g.calls.length;
   const models = [...new Set(g.calls.map(r => _shortModel(r.model)))];
+  // A run's caller is unambiguous in practice (one role spawns one run), so the
+  // header names it when every call agrees — the collapsed row then answers
+  // "which agent" without expanding.
+  const roles = [...new Set(g.calls.map(_costRole))];
+  const roleTxt = roles.length === 1 ? roles[0] : (roles.length + " agents");
   const mtxt = g.key === "~norun"
     ? "older calls (no run id)"
     : (models.length === 1 ? models[0] : (models.length + " models"));
@@ -510,6 +531,7 @@ function _costRunHtml(g) {
     '<div class="runhd" data-k="' + _attr(g.key) + '" title="' + (open ? "collapse" : "expand") + ' this run \u00b7 ' + _attr(mtxt) + '">' +
       '<span class="caret">' + (open ? "\u25be" : "\u25b8") + "</span>" +
       '<span class="rt">' + esc(_hhmmss(g.ts)) + "</span>" +
+      '<span class="rm cr" title="which agent ran this turn">' + esc(roleTxt) + "</span>" +
       '<span class="rm">' + esc(mtxt) + "</span>" +
       '<span class="rn">' + n + " call" + (n === 1 ? "" : "s") + unp + fail + "</span>" +
       '<span class="cu">' + money + "</span>" +
@@ -578,8 +600,27 @@ function renderCosts() {
     g.calls.push(r);
     if (r.usd == null) g.unpriced++; else g.usd = (g.usd || 0) + r.usd;
   });
-  box.innerHTML = groups.map(_costRunHtml).join("");
-  box.querySelectorAll(".runhd").forEach(h => { h.onclick = () => { _costOpen[h.dataset.k] = !_costOpen[h.dataset.k]; renderCosts(); }; });
+  // 2026-12-10: the per-AGENT breakdown — role · calls · cost — so the operator
+  // sees at a glance which subagent he called and what it cost, without expanding
+  // every run. The roles come from the LEDGER (`by_role`), never a hardcoded list,
+  // so a role added in Settings ▸ Subagents appears here by itself. It is rendered
+  // with the panel's own `.runrow`/`.runhd`/`.rn`/`.cu` vocabulary: no second
+  // visual language. Hidden when there is only the main turn (nothing to compare).
+  const roles = Object.entries(c.by_role || {});
+  const roleBlock = roles.length > 1
+    ? '<div class="costroles"><div class="runhd costrolehd"><span class="rt">by agent</span>' +
+      '<span class="rn">' + roles.length + " agent" + (roles.length === 1 ? "" : "s") + "</span></div>" +
+      roles.sort((a, b) => (b[1].calls || 0) - (a[1].calls || 0)).map(([name, r]) =>
+        '<div class="runrow costrole"><div class="runhd">' +
+        '<span class="rm cr">' + esc(name) + "</span>" +
+        '<span class="rn">' + (r.calls || 0) + " call" + ((r.calls || 0) === 1 ? "" : "s") +
+          (r.unknown ? ' <span class="rn">\u00b7 ' + r.unknown + " unpriced</span>" : "") +
+          (r.failed ? ' <span class="rn">\u00b7 ' + r.failed + " failed</span>" : "") + "</span>" +
+        '<span class="cu">' + (r.usd ? _usd(r.usd) : "\u2014") + "</span></div></div>").join("") +
+      "</div>"
+    : "";
+  box.innerHTML = roleBlock + groups.map(_costRunHtml).join("");
+  box.querySelectorAll(".runhd").forEach(h => { if (h.classList.contains("costrolehd")) return; h.onclick = () => { _costOpen[h.dataset.k] = !_costOpen[h.dataset.k]; renderCosts(); }; });
 }
 async function loadCosts() {
   if (!sessionId) { _cost = null; renderCosts(); return; }

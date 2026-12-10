@@ -5600,3 +5600,37 @@
   }
   .g3d-q { flex-basis: 120px; }
 }
+
+/* ---- Cost panel: the CALLER (subagent role) beside the model ----
+   2026-12-10 (operator: *"nella scheda su budget vorrei vedere che agente ho
+   chiamato … e con che LLM"*). The role is a LABEL, not a second visual language:
+   it reuses the panel's existing `.runhd`/`.runrow`/`.rn`/`.cu` markup and only
+   needs to read as a distinct, quiet chip so the eye can group by agent. */
+.costrow .cr,
+.runhd .cr {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border: 1px solid var(--line, #232a36);
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--dim, #8b98ad);
+  white-space: nowrap;
+}
+/* The main turn is the default case: it must not compete with a real role name. */
+.costrow .cr[title^="the main turn"],
+.runhd .cr[title^="the main turn"] {
+  opacity: 0.55;
+}
+.costroles {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line, #232a36);
+}
+.costroles .costrolehd {
+  cursor: default;
+  color: var(--dim, #8b98ad);
+}
+.costroles .costrole .runhd {
+  cursor: default;
+}
