@@ -4309,6 +4309,37 @@ def cmd_teammate(args):
     _emit(teammate_eval, out)
 
 
+def cmd_evalsbaseline(args):
+    """Evals baseline gate (Harness AI Evals, Nov 2026): 0 pass / 1 regression / 2 config error."""
+    from longrun.harness.checks import evals_baseline
+    from longrun.util import paths
+    if args.action == "dimensions":
+        _emit(evals_baseline, evals_baseline.dimensions())
+        return
+    doc = _load_doc(args, "evals-baseline check|update FILE.json")
+    if args.action == "update":
+        base = None
+        try:
+            with open(os.path.join(paths.REPO_ROOT, "eval", "baseline.json"), encoding="utf-8") as fh:
+                base = json.load(fh)
+        except (OSError, ValueError):
+            base = None
+        _emit(evals_baseline, evals_baseline.update_baseline(base, doc.get("record") or doc))
+        return
+    baseline = None
+    try:
+        with open(os.path.join(paths.REPO_ROOT, "eval", "baseline.json"), encoding="utf-8") as fh:
+            baseline = json.load(fh)
+    except (OSError, ValueError) as e:
+        _emit(evals_baseline, {"format": evals_baseline.FORMAT, "verdict": "config-error",
+                              "reason": "config-error: cannot read eval/baseline.json: %s" % e,
+                              "exit": evals_baseline.EXIT_CONFIG_ERROR},
+              codes=lambda o: o.get("exit", 2))
+        return
+    _emit(evals_baseline, evals_baseline.compare(baseline, doc.get("record") or doc),
+          codes=lambda o: o.get("exit", 2))
+
+
 def cmd_museprincipals(args):
     """Round 159 (arXiv:2604.08567): one context, many principals, explicit rules."""
     from longrun.harness.checks import principal_policy
@@ -7228,6 +7259,10 @@ def _build_parser():
                                           "audit", "advise"]); \
         p.add_argument("file", nargs="?", help="JSON: {record} or {profile}"); \
         p.set_defaults(fn=cmd_teammate)
+    p = sub.add_parser("evals-baseline"); \
+        p.add_argument("action", choices=["dimensions", "check", "update"]); \
+        p.add_argument("file", nargs="?", help="JSON: {record} or {scores}"); \
+        p.set_defaults(fn=cmd_evalsbaseline)
     p = sub.add_parser("museprincipals"); \
         p.add_argument("action", choices=["principals", "precedence", "access",
                                           "selection", "privacy_utility", "meeting",
