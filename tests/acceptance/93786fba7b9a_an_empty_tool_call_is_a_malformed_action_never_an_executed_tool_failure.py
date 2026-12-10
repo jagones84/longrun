@@ -116,7 +116,7 @@ check("F3 the gate uses it", "MALFORMED/TRUNCATED" in
 # ---- G: both lanes gate BEFORE the tool.call card -------------------------
 _src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
             encoding="utf-8").read()
-_single_gate = _src.find("_empty_note = _empty_call_note(tool, args, act)")
+_single_gate = _src.find("_empty_note = _empty_call_note(tool, args, act")
 _batch_gate = _src.find("_empty_note = _empty_call_note(tool, args, it)")
 _batch_card = _src.find('_call_ev = on_event("tool.call"', 0)
 _single_card = _src.find('_call_ev = on_event("tool.call"', _single_gate)
