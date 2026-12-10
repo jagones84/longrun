@@ -1196,7 +1196,24 @@
   .toolcard .tc-substat.starting { color: var(--warn); border-color: var(--warn); }
   .toolcard .tc-substat.done { color: var(--ok); border-color: var(--ok); }
   .toolcard .tc-substat.err { color: var(--err); border-color: var(--err); }
-  .toolcard.subagent.expanded .toolcard-body { max-height: none; overflow: visible; resize: none; }
+  /* 2026-12-11 (operator: *"devo poter collassare anche gli output degli agenti"*):
+     the override used to REMOVE the scroll container (`max-height: none`), so N
+     children grew an unbounded wall. The card still gets more room than a normal
+     card, but it stays a bounded, scrollable column — a folded child can never push
+     the transcript off screen. */
+  .toolcard.subagent.expanded .toolcard-body { max-height: 60vh; overflow: auto; resize: none; }
+  /* One disclosure per CHILD card (arguments / output) and per child prose. Same
+     rhythm as `.subgroup`; nothing here restyles the existing card. */
+  .tcfold { margin: 1px 0; }
+  .tcfold > summary, .subprose-fold > summary { list-style: none; cursor: pointer;
+    font-size: 11px; color: var(--dim); min-height: 22px; display: flex; align-items: center; }
+  .tcfold > summary::-webkit-details-marker, .subprose-fold > summary::-webkit-details-marker { display: none; }
+  .tcfold > summary::before, .subprose-fold > summary::before { content: "▸"; font-size: 9px;
+    width: 9px; flex: 0 0 auto; display: inline-block; transition: transform .12s; }
+  .tcfold[open] > summary::before, .subprose-fold[open] > summary::before { transform: rotate(90deg); }
+  .subprose-fold { margin: 1px 0; }
+  .subprose-fold[open] > summary { color: var(--muted); }
+  .toolcard .subfold { flex: 0 0 auto; padding: 0 4px; font-size: 12px; line-height: 18px; }
   .subagent-kids { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 2px 6px;
     padding-left: 10px; border-left: 1px dotted var(--rail-line); min-width: 0; }
   .subagent-kids:empty { display: none; }

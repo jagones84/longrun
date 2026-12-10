@@ -447,7 +447,12 @@ const _SUB_LABEL = {
 };
 function _subBind(card, sid, expand) {
   if (!card || !sid) return null;
-  if (expand === undefined) expand = true;
+  // 2026-12-11 (operator: *"nella scheda dei sottogenti non posso collassare i tools
+  // degli agenti che usano e espandere/collassare, quindi viene un casino"*): the
+  // default was `true`, so EVERY bind forced the card open and `toggleTool` had
+  // nothing left to fold. A bind is not a decision to expand — the caller states it
+  // (the live path passes true, the reload path passes whether this card owned the child).
+  if (expand === undefined) expand = false;
   const body = card.querySelector(".toolcard-body");
   if (!body) return null;
   let kids = body.querySelector(".subagent-kids");
@@ -461,7 +466,7 @@ function _subBind(card, sid, expand) {
   card.classList.add("subagent");
   if (expand) card.classList.add("expanded");
   const tg = card.querySelector(".tc-toggle");
-  if (tg) tg.setAttribute("aria-expanded", String(expand));
+  if (tg) tg.setAttribute("aria-expanded", String(!!expand));
   let chip = card.querySelector(".tc-substat");
   if (!chip) {
     chip = document.createElement("span");
@@ -469,6 +474,26 @@ function _subBind(card, sid, expand) {
     chip.textContent = "working";
     const head = card.querySelector(".toolcard-head");
     if (head) head.appendChild(chip);
+  }
+  // 2026-12-11: ONE fold control per CARD (never per bind — `_subBind` runs again on
+  // every child frame), scoped to this card's own subtree so it can never fold a
+  // sibling card in the transcript.
+  if (!card.querySelector(".subfold")) {
+    const fold = document.createElement("button");
+    fold.type = "button";
+    fold.className = "ghost tc-action subfold";
+    fold.textContent = "\u229f";
+    fold.title = "collapse or expand everything inside this subagent card";
+    const _h = card.querySelector(".toolcard-head");
+    if (_h) _h.appendChild(fold);
+    fold.onclick = (e) => {
+      e.stopPropagation();
+      const collapse = card.dataset.folded !== "1";
+      card.dataset.folded = collapse ? "1" : "0";
+      fold.textContent = collapse ? "\u229e" : "\u229f";
+      card.querySelectorAll(".subgroup, .subtrace, .tcfold, .subprose-fold")
+        .forEach(d => { if ("open" in d) d.open = !collapse; });
+    };
   }
   const st = SUB_STATE[sid] || { sid: sid, seq: 0, done: false };
   st.card = card; st.kids = kids; st.chip = chip;
@@ -490,7 +515,9 @@ function _subGroup(st) {
   if (st.group) return st.group;
   const det = document.createElement("details");
   det.className = "subgroup";
-  det.open = true;
+  // The RUNNING activity stays open (it is what the operator is watching); earlier
+  // runs are already folded by `_subDone` and the card-level fold-all below.
+  det.open = !st.done;
   det.innerHTML = '<summary class="subgroup-h"><span class="subgroup-chev" aria-hidden="true">▸</span>'
     + '<span class="subgroup-t">Activity</span></summary><div class="subgroup-b"></div>';
   if (st.lastGroup) st.lastGroup.open = false;
@@ -529,9 +556,15 @@ function _subProse(st, text, cls) {
   const t = String(text || "").trim();
   if (!st || !t) return;
   st.group = null;                 // prose ends the current activity run
-  const el = document.createElement("div");
-  el.className = "subprose" + (cls ? " " + cls : "");
-  el.textContent = t.length > 1400 ? t.slice(0, 1400) + "…" : t;
+  // 2026-12-11: the child's prose/observation is OUTPUT — a <details> (the house
+  // pattern here, `_subGroup` already uses it), CLOSED by default, so it folds away
+  // instead of lengthening the card. The `.subprose` node keeps its class and styling.
+  const el = document.createElement("details");
+  el.className = "subprose-fold" + (cls ? " " + cls : "");
+  el.innerHTML = '<summary class="subprose-h">'
+    + (cls === "obs" ? "observation" : "prose") + '</summary>'
+    + '<div class="subprose' + (cls ? " " + cls : "") + '"></div>';
+  el.querySelector(".subprose").textContent = t.length > 1400 ? t.slice(0, 1400) + "…" : t;
   st.kids.appendChild(el);
 }
 /* A REFRESH rebuilds the parent card from the durable transcript and the child's
@@ -700,7 +733,16 @@ function toolCard(tool, args, opts) {
     `<div class="toolcard-head"><button type="button" class="tc-toggle" aria-expanded="false" aria-controls="${id}">` +
     `<span class="tc-ic" aria-hidden="true">${ui.icon}</span>` +
     `<span class="tc-name">${_toolNameHTML(ui)}</span><span class="tc-stat"></span></button></div>` +
-    `<div class="toolcard-body" id="${id}"><div class="webhits"></div><pre class="tc-args"></pre><pre class="tc-out"></pre></div></div>`;
+    `<div class="toolcard-body" id="${id}"><div class="webhits"></div>` +
+    // 2026-12-11 (operator: *"devo poter collassare anche gli output degli agenti"*):
+    // a CHILD card's arguments and output fold SEPARATELY and start CLOSED, so N
+    // children no longer paint one wall of text. A top-level card keeps the two plain
+    // <pre> it always had — same markup, same styling, no redesign.
+    (opts.child
+      ? `<details class="tcfold tcargs-fold"><summary class="tcfold-h">arguments</summary><pre class="tc-args"></pre></details>` +
+        `<details class="tcfold tcout-fold"><summary class="tcfold-h">output</summary><pre class="tc-out"></pre></details>`
+      : `<pre class="tc-args"></pre><pre class="tc-out"></pre>`) +
+    `</div></div>`;
   const d = wrap.firstElementChild;
   _wireToolName(d, name, args);
   // JAG-425 (#1): the header toggles the card — make it a real keyboard-accessible
