@@ -37,6 +37,8 @@ Usage:
   python3 forge.py harness [GROUP]      # every per-paper group: actions + where its JSON goes
   python3 forge.py docsguard            # the tracked docs' links + anchors (local, no server)
   python3 forge.py skills stale | skills value FILE.json | skills repair FILE.json --map old=new
+  python3 forge.py harness-audit audit FILE.json   # the per-paper harness audit doc
+  python3 forge.py evals-baseline check|update FILE.json   # the eval-baseline doc
   python3 forge.py approvals audit [FILE.json]   # no FILE: the live approval store
   python3 forge.py routing show | routing update '{"chat":"qwen"}'
   python3 forge.py eval tasks | eval run [--task ID] [--model ALIAS] [--max-steps N] [--no-save]

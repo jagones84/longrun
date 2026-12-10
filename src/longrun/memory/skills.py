@@ -966,6 +966,42 @@ def skills_context(max_chars=2200):
     return out
 
 
+def matching_skills_block(message, limit=3):
+    """The installed skills that MATCH this user message — a per-turn TRIGGER.
+
+    2026-12-11 (operator: *"autonomamente le skill non le usano quando devono"*):
+    a pointer that only SAYS "search before improvising" is a suggestion the model
+    routinely skips. Modern harnesses SURFACE the relevant skills instead of hoping
+    the model searches (Google Harness² — already cited by the trigger-cue audit
+    below: "every skill needs a WHEN"). This runs the SAME `search_skills` ranker
+    over the CURRENT message and names the top hits with their one-line WHEN, so the
+    model sees the match WITHOUT a discovery round-trip.
+
+    It rides the CURRENT user turn (`agent.user_turn_context`), never the system
+    prompt: the system prompt + committed transcript stay byte-stable for the
+    prefix cache. Only the CORE skills are injected in full (`mandatory_bodies`,
+    `always: true`) — a `category == "core"` hit is skipped here, never duplicated.
+    Returns "" when nothing scores: no noise, no cost.
+    """
+    try:
+        hits = search_skills(message, limit=max(1, int(limit)) + 2) or []
+    except Exception:  # noqa: BLE001 — a prompt block must never break a turn
+        return ""
+    rows = []
+    for h in hits:
+        if not h.get("name") or not h.get("score") or h.get("category") == "core":
+            continue
+        desc = " ".join(str(h.get("description") or h.get("title") or "").split())
+        rows.append("- `%s` — %s" % (h["name"], desc[:180]))
+        if len(rows) >= limit:
+            break
+    if not rows:
+        return ""
+    return ("## Skills matching THIS request — read and FOLLOW the fitting one; if none "
+            "applies, say so explicitly (`skills` {\"action\":\"read\",\"name\":\"…\"})\n"
+            + "\n".join(rows))
+
+
 def mandatory_bodies():
     """The FULL text of every CORE skill whose frontmatter declares `always: true`.
 

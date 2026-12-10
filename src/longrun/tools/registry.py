@@ -691,6 +691,14 @@ LEGACY_SCHEMAS = {
                         "delivering the text twice. Continue other work. action=wait with that id "
                         "waits for the peer turn to finish and returns its reply; "
                         "action=read can inspect the live transcript meanwhile. "
+                        "action=goal -> give the target a DURABLE objective: it "
+                        "delivers `/goal <objective>` into that session, so its next "
+                        "turn runs the same evidence-backed goal loop the operator's "
+                        "/goal command starts (objective|message|text + session|to). "
+                        "action=stop -> HARD abort the target's LIVE run immediately "
+                        "(its in-flight turn and any background run of that session): "
+                        "a coordinator may stop any agent below it, any level down; "
+                        "never upward-sideways. "
                         "action=compact / action=reset -> free a session's context. "
                         "action=card -> dereference ONE recorded tool call by the "
                         "#handle the compacted manifest prints. "
@@ -720,7 +728,8 @@ LEGACY_SCHEMAS = {
         "type": "object",
         "properties": {
             "action": {"type": "string",
-                       "enum": ["list", "read", "send", "wait", "compact", "reset",
+                       "enum": ["list", "read", "send", "wait", "goal", "stop",
+                                "compact", "reset",
                                 "card", "counterfactual", "model_counterfactual",
                                 "counterfactual_chain"],
                        "default": "list"},
@@ -735,7 +744,11 @@ LEGACY_SCHEMAS = {
             "message": {"type": "string",
                         "description": "text delivered to the peer (action=send)"},
             "text": {"type": "string",
-                     "description": "alias for message (action=send)"},
+                     "description": "alias for message (action=send|goal)"},
+            "objective": {"type": "string",
+                          "description": ("action=goal: the durable objective text "
+                                          "delivered as `/goal <objective>` to the "
+                                          "target (alias for message)")},
             "force": {"type": "boolean", "default": False,
                       "description": ("action=compact only: compact even below the "
                                       "policy threshold. Use it when the operator "
@@ -1500,6 +1513,8 @@ _SUBTOOL_FIELDS = {
     "sessions": {
         "list": ["query", "limit"], "read": ["session", "limit", "tail"],
         "send": ["session", "to", "message", "text", "idempotency_key"],
+        "goal": ["session", "to", "objective", "message", "text"],
+        "stop": ["session", "to"],
         "wait": ["message_id", "timeout_secs"],
         "compact": ["session", "to", "force"],
         "reset": ["session", "to"],
@@ -1659,6 +1674,7 @@ _SUBTOOL_REQUIRED = {
     "docs.plan": ["prompt"], "docs.spec": ["prompt"],
     "sessions.read": ["session"],
     "sessions.wait": ["message_id"],
+    "sessions.stop": ["session"],
     # Round 16: both act on ONE recorded call, so the handle is not optional.
     "sessions.card": ["session", "handle"],
     "sessions.counterfactual": ["session", "handle", "change"],
@@ -1732,6 +1748,12 @@ _SUBTOOL_ANY_OF = {
     "sessions.send": [
         {"required": ["session", "message"]}, {"required": ["session", "text"]},
         {"required": ["to", "message"]}, {"required": ["to", "text"]},
+    ],
+    "sessions.goal": [
+        {"required": ["session", "objective"]}, {"required": ["session", "message"]},
+        {"required": ["session", "text"]},
+        {"required": ["to", "objective"]}, {"required": ["to", "message"]},
+        {"required": ["to", "text"]},
     ],
     # 2026-11-16: `query` and `queries` (and `url`/`urls`) are alternatives, not
     # both required — the canonical schema used to demand `query`, so a batched
@@ -2071,6 +2093,22 @@ _SUBTOOL_GUIDANCE = {
         "a retry safe: the same key to the same peer returns the original `message_id` "
         "with `idempotent=true` and delivers nothing twice."
     ),
+    "sessions.goal": (
+        "Give `session` (or `to`) a durable objective: it delivers `/goal <objective>` "
+        "(or `message`/`text`) into that session, so the target's next turn runs the "
+        "same evidence-backed goal loop the operator's `/goal` command starts. A "
+        "running peer is steered; an idle peer starts a goal turn. Use it to hand a "
+        "subordinate a LONG, verifiable task ('run until the plan is evidence-backed "
+        "complete') instead of a one-shot `send`."
+    ),
+    "sessions.stop": (
+        "HARD abort the target's LIVE run now: `session` (or `to`) names the agent, "
+        "and BOTH its in-flight chat turn and every background run it owns are "
+        "aborted. A coordinator may stop any agent BELOW it in the reporting line at "
+        "any depth; never upward or sideways (permission = the reporting line). "
+        "Reserve for a proven stuck/looping delegate — a soft `send` (steer) is the "
+        "first resort."
+    ),
     "sessions.wait": (
         "Wait for a message sent by `sessions.send` to finish. Pass its exact "
         "`message_id`; returns the peer's last assistant reply when the turn ends. "
@@ -2314,6 +2352,8 @@ _SUBTOOL_GUIDANCE = {
     "sessions.read": "Read one session's full transcript in order — messages carry their `#N` index (the address `model_counterfactual` takes); `session` required, `limit`/`tail` bound it.",
     "sessions.compact": "Compact one session now; `session` (or `to`) selects it, `force=true` only when the operator explicitly asked to compact early.",
     "sessions.reset": "Clear one session's transcript and start it fresh; `session` (or `to`) is required. Destructive and irreversible.",
+    "sessions.goal": "Give a target agent a durable objective: it delivers `/goal <objective>` into that session so its next turn runs the evidence-backed goal loop; `session`(or `to`) + `objective`(or `message`/`text`).",
+    "sessions.stop": "HARD abort the target agent's live run (in-flight turn + its background runs) immediately; a coordinator may stop any agent below it, never upward-sideways; `session`(or `to`) required.",
     "chapters.list": "List this session's thread groups in order with ids, ranges, previews and justifications; optional `session`.",
     "chapters.untitled": "List free groups missing a title (ids plus previews) so you can title them; optional `session` and `limit`.",
     "chapters.read": "Read one thread group by `id`; optional `session`.",
@@ -2579,6 +2619,8 @@ TOOL_EFFECTS = {
     "context.grep": {"effect": "read", "idempotent": True, "reads": ["session", "file"]},
     "context.count": {"effect": "read", "idempotent": True, "reads": ["session", "file"]},
     "sessions.send": {"effect": "external", "idempotent": False, "writes": ["session"]},
+    "sessions.goal": {"effect": "external", "idempotent": False, "writes": ["session"]},
+    "sessions.stop": {"effect": "external", "idempotent": False, "writes": ["session"]},
     "agent.delete": {"effect": "delete", "idempotent": False,
                      "reads": ["agent"], "writes": ["agent"]},
     "skills.read": {"effect": "read", "idempotent": True, "reads": ["skill"]},

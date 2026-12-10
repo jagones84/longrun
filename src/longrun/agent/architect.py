@@ -1354,9 +1354,9 @@ def _ensure_resident_record(sid, title, stateless, undeletable):
     sess = stores.load_session(sid)
     changed = False
     if not isinstance(sess, dict):
-        # 2026-12-09 (operator: "il workspace tuo che sei la sessione telegram
-        # deve essere di default longrun a meno che non venga modificato a
-        # posteriori, come l architect"): a RESIDENT's default workspace is the
+        # 2026-12-09 (operator: a resident session's default workspace must be
+        # longrun unless changed afterwards, like the architect's): a RESIDENT's
+        # default workspace is the
         # harness's OWN repo — the folder the Architect already runs in — not a
         # generated `WORKSPACES_DIR/<sid>` scratch folder. It stays a DEFAULT,
         # never a pin: `agent.update`/`set_workspace` moves the session and this

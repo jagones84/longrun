@@ -4,6 +4,14 @@ All notable changes to Longrun are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **The Paperclip adapter (`integrations/paperclip`).** Longrun runs as an executable arm
+  for the Paperclip control plane: a TypeScript adapter package that registers the harness,
+  executes the assigned work and reports the result back. Install and configuration live in
+  `integrations/paperclip/README.md`.
+
 ## [1.3.1] — 2026-12-11
 
 The fifth tagged release. A **portability** patch: no machine-specific absolute path

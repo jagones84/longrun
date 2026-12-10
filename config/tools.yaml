@@ -780,7 +780,7 @@ tools:
       # design, and the read/checker verbs (`status`/`health`/`events`/`harness`/
       # `docsguard`/…) stay open. `tests/acceptance/ed1e37a4b26d_cli_control_deny.py` RATCHETS
       # this: every non-Round parser verb not in its READ allow-list must be denied here.
-      - pattern: "\\bforge\\.py\\b\\s+(?:acp|agent|agents|approvals|architect|blackboard|chat|checkpoints|context|control|costs|docs|edits|embedding|eval|fs|git|goal|hooks|improve|index|jobs|knowledge|market|mcp|memory|meta|models|paperclip-bot|plan|providers|research|roles|routines|routing|rules|runs|sessions|setup|subagent|swarm|tasks|teams|telegram|tools|voice|webhooks|workspace)\\b"
+      - pattern: "\\bforge\\.py\\b\\s+(?:acp|agent|agents|approvals|architect|blackboard|chat|checkpoints|context|control|costs|docs|edits|embedding|eval|evals-baseline|fs|git|goal|harness-audit|hooks|improve|index|jobs|knowledge|market|mcp|memory|meta|models|paperclip-bot|plan|providers|research|roles|routines|routing|rules|runs|sessions|setup|subagent|swarm|tasks|teams|telegram|tools|voice|webhooks|workspace)\\b"
         proof: ed1e37a4b26d_cli_control_deny
         why: "the CLI is the OPERATOR's control client — running it from a tool call reaches the same control plane the rules above deny around the gate; use the tool itself (fs.*, docs, self.*, goal, memory, sessions.*), never the CLI"
       # 2026-11-18 (trace tampering arXiv:2609.30266 + instrument evasion

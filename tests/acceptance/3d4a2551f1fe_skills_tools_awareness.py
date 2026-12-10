@@ -138,6 +138,21 @@ bad = tools.execute("skills", {"action": "search"})
 check("F5 search without a query fails gracefully",
       isinstance(bad, dict) and bad.get("ok") is False, str(bad)[:80])
 
+# ---- F6/F7: the per-turn TRIGGER surfaces the matching skill (2026-12-11) ----
+check("F6 the matching block surfaces the relevant skill for a request",
+      "dgx-spark-setup" in skills.matching_skills_block("how do I connect a dgx spark box"),
+      skills.matching_skills_block("how do I connect a dgx spark box")[:120])
+check("F7 the matching block is empty when nothing matches (no noise)",
+      skills.matching_skills_block("zzzz qqqq wwww") == "")
+
+# ---- F8: the trigger block actually RIDES the CURRENT user turn (integration) --
+from longrun.agent import agent as _AG  # noqa: E402
+_utc = _AG.user_turn_context(session_id="s-f8", sess={"workspace": tmp},
+                             history=[{"role": "user",
+                                       "content": "how do I connect a dgx spark box"}])
+check("F8 the matching block rides the CURRENT user turn",
+      "Skills matching THIS request" in _utc and "dgx-spark-setup" in _utc, _utc[:160])
+
 # ---- G: prompt budget — no truncated dump, no disabled-tools wall (JAG-202) ----
 # JAG-350: the registry gained a native tool (`sessions`), so the ceiling moved
 # from 17k to 18k. JAG-401 added the `knowledge` tool (GLOBAL notebooks + web

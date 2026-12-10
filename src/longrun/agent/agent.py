@@ -4734,6 +4734,19 @@ def _inject_vision_blocks(msgs, model):
     return msgs
 
 
+def _last_user_text(history):
+    """The most recent USER message text in `history` (a str, or a content-block list)."""
+    for m in reversed(list(history or [])):
+        if not isinstance(m, dict) or m.get("role") != "user":
+            continue
+        c = m.get("content")
+        if isinstance(c, str):
+            return c
+        if isinstance(c, list):
+            return " ".join(str(b.get("text") or "") for b in c if isinstance(b, dict))
+    return ""
+
+
 def user_turn_context(session_id=None, sess=None, history=None):
     """The per-turn blocks that ride the CURRENT user message, in send order.
 
@@ -4758,6 +4771,19 @@ def user_turn_context(session_id=None, sess=None, history=None):
     call this, so what is measured is what is sent.
     """
     parts = []
+    # 2026-12-11: SURFACE the skills that match the CURRENT request, so the model does
+    # not have to DECIDE to search (measured: it usually does not). Per-turn + user
+    # turn only, so the system prompt stays cache-stable; the CORE skills are still the
+    # only ones injected in full (`mandatory_bodies`) — this block names the top matches.
+    try:
+        _msg = _last_user_text(history)
+        if _msg:
+            from longrun.memory import skills as _skills
+            _sk = _skills.matching_skills_block(_msg)
+            if _sk:
+                parts.append(_sk)
+    except Exception:  # noqa: BLE001 — a prompt block must never break a turn
+        pass
     try:
         from longrun.model import prompt as _prompt
         # CO-1: the memory index is scoped to the project the session works in —

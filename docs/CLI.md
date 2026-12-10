@@ -369,6 +369,17 @@ each with file and line). The same check is pinned by
 function through the `harness` tool's `docsguard` action (`harness.docsguard`,
 read-only, no approval gate), so a turn can verify the docs it just edited.
 
+### Operator audit docs (`harness-audit`, `evals-baseline`)
+
+Two local, report-only operator docs (no server, no token): `harness-audit` (the per-paper
+harness audit record) and `evals-baseline` (the eval-baseline record). Each reads or updates
+one JSON file; the same surface is reachable as read-only `harness` actions.
+
+```bash
+harness-audit audit FILE.json
+evals-baseline check FILE.json     # or: update FILE.json
+```
+
 ### Per-paper harness groups (`forge harness`)
 
 The ~140 groups added from rounds 110–159 are all one shape: a JSON record in,
@@ -816,6 +827,7 @@ are aliases of the same verbs.
 | GET | `/api/knowledge/notebooks` | `knowledge notebooks` |
 | GET | `/api/knowledge/sources` | (source list for a notebook) |
 | GET | `/api/knowledge/search` | `knowledge search` |
+| GET | `/api/knowledge/read` | (read one indexed source/chunk) |
 | GET | `/api/research/model` | `research ls` / `research active` |
 | GET | `/api/codebase/status` | `index status` |
 | GET | `/api/codebase/search` | `index search` |
@@ -869,6 +881,7 @@ are aliases of the same verbs.
 | POST | `/api/knowledge/discover` | `knowledge discover` |
 | POST | `/api/knowledge/import` | `knowledge import` |
 | POST | `/api/knowledge/research` | `knowledge research` |
+| POST | `/api/knowledge/search` | `knowledge search` (hybrid when the backend is warm) |
 | POST | `/api/research/model` | `research set` |
 | POST | `/api/codebase/build` | `index build` |
 | POST | `/api/embedding/active` | `embedding set` |

@@ -142,6 +142,14 @@ SKILLS_POLICY = (
     "then LOAD it with the `skills` tool "
     '({"action":"read","name":"<name>"}) and follow it step by step. The skills '
     "section below carries the exact calls.\n"
+    "ONE skill is MANDATORY and already loaded IN FULL every turn (do not re-read "
+    "it): `gitevolve` (the ONE git/evolve workflow — any codebase, and the harness "
+    "itself). On FIRST contact with a repo, read `repo-orientation` (self-inspect "
+    "and explain THIS harness with repo-relative paths only). All other skills are "
+    "discovered on demand with `skills.search` + `skills.read`. A skill you need but "
+    "cannot find installed: `skilltemp.find` + `skilltemp.add` fetch it from the open "
+    "skills ecosystem into `skills/tmp/` for the CURRENT job (then `skills.read` it). "
+    "Only `gitevolve` is hardcoded as mandatory-full; nothing else rides the prompt in full.\n"
 )
 
 CHAT_TOOL_PROMPT = (
@@ -315,6 +323,14 @@ ENGINEERING_POLICY = (
     "- **Keep the spec in step.** A behaviour-changing fix updates the technical spec "
     "in the SAME change — IF one covers it (name the file, or say `no spec "
     "covers this`); do not invent one.\n"
+    "- **Keep the repo's OWN record in step.** After a change, update the TRACKED "
+    "files that describe it in the SAME commit — the tech spec `docs/ARCHITECTURE.md` "
+    "(and `docs/CLI.md` when a route/command changed), `CHANGELOG.md` (dated `[Unreleased]`/version), "
+    "and `AGENTS.md` only when the mental model changed. The UNTRACKED per-argument "
+    "memory (`<argument>/memory.md`) and the running log (`HANDOFF.md`) are the "
+    "operator's, not the spec: update them only where the workspace rule says to. "
+    "When a HARDCODED rule here and a USER rule (`Global_rules.md`, `role.md`, project "
+    "rules) conflict, the USER rule wins — follow it and say which hardcoded rule it overrides.\n"
     "- **No speculative abstraction.** A helper/class/layer used ONCE is not warranted.\n"
     "- **No dead defensiveness.** No handling for what cannot happen; validate "
     "only at a real boundary (user input, an external API).\n"

@@ -4280,6 +4280,61 @@ def _sessions(args, run_id):
                     "stderr": "", "error": "compact refused: %s" % why,
                     "backend": "host", "sandboxed": False}
         return _compact_now(target, bool(args.get("force")))
+    if action in ("stop", "abort", "kill", "cancel", "terminate"):
+        # Full control: a coordinator (any level) hard-stops an agent it dispatched
+        # below it. Permission = the reporting line (same `_may_manage` a reset
+        # uses), so it can never be aimed upward or sideways. Both doors are hit:
+        # the session abort flag (stops the CHAT turn) and every LIVE background
+        # run owned by that session (`abort_all_runs`, ids reported).
+        target = _session_id(args.get("session") or args.get("to") or "")
+        ok, why = _may_manage(run_id, target)
+        if not ok:
+            return {"ok": False, "exit_code": 1, "session": target, "stdout": "",
+                    "stderr": "", "error": "stop refused: %s" % why,
+                    "backend": "host", "sandboxed": False}
+        from longrun.util import steering as _steering
+        from longrun.core import api_v02 as _api
+        _steering.push_abort(target)
+        aborted = _api.abort_all_runs(only_session=target)
+        return {"ok": True, "exit_code": 0, "session": target,
+                "aborted_runs": aborted,
+                "stdout": ("stop[%s]: session abort flag set%s."
+                           % (target, ("; %d live run(s) aborted" % len(aborted))
+                              if aborted else "; no live background run")),
+                "stderr": "", "backend": "host", "sandboxed": False}
+    if action in ("goal", "assign", "set_objective"):
+        # Durable objective: deliver `/goal <objective>` to the target so its next
+        # turn runs the SAME evidence-backed goal loop the operator's `/goal`
+        # command starts (`GOAL_CMD` in httpapi). A running peer is steered; an
+        # idle peer starts a goal turn. Same org rule as `send` (a work command).
+        target = _session_id(args.get("session") or args.get("to") or "")
+        objective = str(args.get("objective") or args.get("message")
+                        or args.get("text") or "").strip()
+        if not target or not objective:
+            return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
+                    "error": "session and objective required for action=goal",
+                    "backend": "host", "sandboxed": False}
+        _ok, _why = _may_message(run_id, target)
+        if not _ok:
+            return {"ok": False, "exit_code": 126, "permission_denied": True,
+                    "session": target, "stdout": "", "stderr": "",
+                    "error": "goal refused: %s" % _why,
+                    "backend": "host", "sandboxed": False}
+        payload = "/goal " + objective
+        from longrun.util import inbox as inbox_mod
+        res = inbox_mod.deliver(target, payload, from_session=run_id)
+        if not res.get("ok"):
+            err = str(res.get("error") or "delivery failed")
+            if "no such session" in err:
+                err += " (use action=list to find it)"
+            return {"ok": False, "exit_code": 1, "stdout": "", "stderr": "",
+                    "error": err, "backend": "host", "sandboxed": False}
+        return {"ok": True, "exit_code": 0, "session": target,
+                "mode": res.get("mode") or "turn",
+                "stdout": ("goal[%s]: `/goal %s` delivered (%s). The target now runs "
+                           "its durable goal loop."
+                           % (target, objective, res.get("mode") or "turn")),
+                "stderr": "", "backend": "host", "sandboxed": False}
     if action in ("send", "message", "tell", "ask"):
         # JAG-532/534: send never waits. A running peer gets a steer; an idle
         # peer gets a real server-side turn. `sessions.wait` is a separate call,

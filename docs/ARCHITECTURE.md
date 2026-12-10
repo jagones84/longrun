@@ -128,6 +128,21 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    (`meta.subjob` / `meta.sender`), never by a message count taken before the lock.
    A restart (`reconcile`) closes a running job **and its** still-`running` runs and
    subjobs, so nothing spins on work that died with the process.
+6. **Delegation full control — any delegator, any depth.** Every dispatched agent is
+   addressable by NAME / A-id / session id through the ONE `sessions` control surface,
+   so a coordinator can steer, re-aim and stop its delegates without a second owner:
+   - `sessions.send` — **steer** a running peer (queued into its turn at the next
+     boundary) or message an idle one (a real turn). The soft channel.
+   - `sessions.goal` `{objective}` — hand the delegate a **durable objective**: it
+     delivers `/goal <objective>` into that session, so its next turn runs the SAME
+     evidence-backed goal loop the operator's `/goal` starts (not a one-shot answer).
+   - `sessions.stop` — **hard abort** the delegate now: its in-flight chat turn AND
+     every background run it owns (`steering.push_abort` + `abort_all_runs(only_session=)`).
+   The permission model is the reporting line (never upward or sideways): `send`/`goal`
+   use the message rule (`_may_message`), `stop` uses the manage rule (`_may_manage`);
+   the Architect and a team's top leader are the only ones reaching beyond their own
+   line. `graph` (author + `job.create`/`dispatch`) and `subagent.spawn` materialise
+   agents into this same address space — no separate stop/steer engine exists.
 
 ## Request / turn lifecycle (one chat turn)
 
@@ -386,13 +401,13 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 148 report-only per-paper checkers. Pure data in,
+* `harness/checks/` — the 149 report-only per-paper checkers. Pure data in,
   verdict out; only `core/forge.py` imports them.
 * `harness/execution/` — the 9 gated executors (`probe`, `runner`, `editors`,
   `compose`, `contrast`, `whole`, `snapshot`, `gateway`, `unixshim`). Only
   `cycle` (with `dry_run=False`) reaches them, and only after
   `whole.readiness()` passes; tests inject a fake runner.
-* `harness/` root — the 35 modules the running app imports (live turn seams,
+* `harness/` root — the 36 modules the running app imports (live turn seams,
   read-only HTTP surfaces and their support, including `hazard_notice`,
   `work_report`, `effect_state`, `compaction_brief`, `model_cascade`,
   `completion_signal`, `prefix_score` (the E-1 prefix score, `e3ba9d63482f`),
