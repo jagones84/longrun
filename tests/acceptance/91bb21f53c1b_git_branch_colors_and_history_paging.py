@@ -111,7 +111,9 @@ check("css: the six branch hues are the dedicated `--br0..5` palette",
 check("css: the default palette lives on `:root`",
       all(("--br%d: #" % i) in UI for i in range(6)))
 check("css: the three light themes re-point all six hues in ONE rule",
-      'html[data-theme="sand"], html[data-theme="celestial"], html[data-theme="sakura"] {'
+      # 2026-12-11: `kinpaku` joined as the fourth light theme, so the rule names
+      # four themes — same intent (one rule re-points every light hue for AA).
+      'html[data-theme="sand"], html[data-theme="celestial"], html[data-theme="sakura"], html[data-theme="kinpaku"] {'
       in UI
       and all(("--br%d: #" % i) in UI[UI.index("celestial\"]") :]
               for i in range(6)))
@@ -144,13 +146,17 @@ check("ui: an ancestor ref does not rename a live column",
 # column for it, and two branches could share a hue — GitLens gives a ref ONE colour
 # for its whole life. The slot is `_gitLaneHue(row, j)`: the branch-name hash, and for
 # an anonymous merge lane the first slot no named lane of that row already owns.
+# 2026-12-11 (operator, graph beside GitLens': lanes past 6 overlapped the last
+# column): the old `min(maxLanes, seen + 1)` cap IS the defect — it stacked every
+# extra lane onto one x — so the width is now the history's own need (`seen + 1`,
+# twelve hues, no clamp) and this pin locks THAT instead of the cap.
 check("ui: the lane lines take their hue from the BRANCH, never from the column",
       'const laneCls = j => "gl-" + col(j);' in _graph
       and "gl ' + laneCls(j)" in _graph
       and "const col = j => _gitLaneHue(row, j);" in _graph
       and "function _gitLaneHue(row, j)" in UI
-      and "const width = Math.max(1, Math.min(maxLanes, seen + 1));"
-      in UI[UI.index("function _gitLanes"):UI.index("function _gitGraphRow")])
+      and "Math.max(1, seen + 1)" in UI[UI.index("function _gitLanes"):UI.index("function _gitGraphRow")]
+      and "Math.min(maxLanes, seen + 1)" not in UI[UI.index("function _gitLanes"):UI.index("function _gitGraphRow")])
 # The three renderers (commit row, day header, WIP card) must call the SAME helper,
 # otherwise the hue jumps at a header seam or on the WIP node above its tip.
 check("ui: header and WIP node share the commit row's hue helper",
