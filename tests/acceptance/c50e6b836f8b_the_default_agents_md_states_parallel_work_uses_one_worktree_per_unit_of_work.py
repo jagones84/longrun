@@ -54,8 +54,10 @@ check("B1 the section has a non-empty body", len(body) > len(HEADING) + 100,
 check("B2 the body names a worktree", "worktree" in body)
 check("B3 the body says the parts run IN PARALLEL",
       "IN PARALLEL" in body or "in parallel" in body.lower())
-check("B4 the body states the merge step (`git merge --no-ff`)",
-      "git merge --no-ff" in body)
+check("B4 the body names the ONE way to land a branch (`evolve{action:'merge'}`)",
+      "evolve{action:'merge'" in body)
+check("B4b the body says a hand-run merge on the shared checkout is refused BY DESIGN",
+      "REFUSED" in body and "guard_git.py" in body)
 check("B5 the body points at the `gitevolve` skill for the mechanics",
       "gitevolve" in body)
 

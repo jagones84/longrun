@@ -70,7 +70,7 @@ check("A1 the shared checkout is declared READ-ONLY for agents",
 check("A2 the prompt shows the worktree command",
       "git worktree add ~/.config/superpowers/worktrees/" in PROMPTS)
 check("A3 the merge is audited and HEAD is re-read around it",
-      "merge --no-ff <branch>" in PROMPTS and "--abbrev-ref HEAD" in PROMPTS)
+      "evolve{action:'merge'" in PROMPTS and "--abbrev-ref HEAD" in PROMPTS)
 check("A4 the prune pair is explicit (never -D, never a dirty tree)",
       "git worktree remove <path>" in PROMPTS and "git branch -d <branch>" in PROMPTS
       and "never `-D`" in PROMPTS)

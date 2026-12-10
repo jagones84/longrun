@@ -1000,6 +1000,51 @@ def abandon(name):
             "stdout": "abandoned experiment %r (base tag kept as a record)" % n}
 
 
+def classify_merge_failure(out, err):
+    """Which of the TWO distinct merge failures this git output is — and its files.
+
+    2026-12-11: `merge()` used to collapse both into ONE boolean, so a trunk with
+    uncommitted changes (`git merge` answering `would be overwritten by merge`) was
+    reported as `merge conflict integrating '<name>'`. There was no content clash at
+    all, the index had nothing unmerged, and the caller spent turns hunting a conflict
+    that did not exist. The two modes are now named separately, once, here — pure, so
+    it is testable without a repository:
+
+      * ``("conflict", [files])`` — git reported ``CONFLICT``: a REAL content clash;
+        the files come from the output (``CONFLICT (content): Merge conflict in X``)
+        and are refined by the caller's ``_unmerged()``.
+      * ``("overwrite", [files])`` — the checkout holds uncommitted changes to paths
+        the merge would rewrite. NEVER called a conflict.
+      * ``("error", [])`` — anything else; the caller relays git's own message.
+    """
+    blob = "%s\n%s" % (out or "", err or "")
+    if "CONFLICT" in blob:
+        files = []
+        for ln in blob.splitlines():
+            ln = ln.strip()
+            if "CONFLICT" in ln and " in " in ln:
+                cand = ln.split(" in ", 1)[1].strip()
+                if cand and cand not in files:
+                    files.append(cand)
+        return "conflict", files
+    if "would be overwritten" in blob:
+        files = []
+        for ln in blob.splitlines():
+            # Indentation must be read BEFORE stripping: git lists the offending
+            # paths on indented lines below the error, and a stripped line loses the
+            # only signal that it is a path (measured: the stripped version returned
+            # an empty list for a real `would be overwritten` output).
+            if not ln[:1].isspace():
+                continue
+            cand = ln.strip()
+            if not cand or cand.lower().startswith("error:") or cand == "Please":
+                continue
+            if cand not in files:
+                files.append(cand)
+        return "overwrite", files[:20]
+    return "error", []
+
+
 @_targeted
 @_serialised
 def merge(name, push=False):
@@ -1053,6 +1098,21 @@ def merge(name, push=False):
                 "error": ("merge refused: this experiment changes `src/longrun/` with NO test "
                           "change. Add a test that pins it (or explain why none is needed), then "
                           "re-run evolve{action:'review'} and merge.")}
+    # 2026-12-11: a DIRTY integration checkout is refused BEFORE anything is attempted.
+    # Measured: `git merge --no-ff` against one fails with `would be overwritten by
+    # merge`, and the classifier below used to fold that into a FALSE "conflict", so the
+    # caller was told `merge conflict integrating '<name>' — aborted` and hunted a
+    # content conflict that did not exist. A dirty tree is not a conflict: it is
+    # UNCOMMITTED WORK on the trunk, and it is named as such. Nothing is merged, no
+    # restore point is torn, and no `git merge` process is ever started.
+    st = _git(["status", "--porcelain", "--untracked-files=no"])
+    dirty = [ln[3:].strip() for ln in (st["out"] or "").splitlines() if ln.strip()]
+    if dirty:
+        return {"ok": False, "name": n, "branch": merge_branch, "dirty": dirty,
+                "error": ("the integration checkout %r is DIRTY (%d file(s): %s) — commit "
+                          "inside a worktree or run evolve{action:'restore_trunk'} to drop "
+                          "byte-identical leftovers, then merge again"
+                          % (merge_branch, len(dirty), ", ".join(dirty[:5])))}
     rp = prepare("pre-merge-%s" % n)
     if not rp.get("ok"):
         return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}
@@ -1060,15 +1120,26 @@ def merge(name, push=False):
            % (n, merge_branch, branch, tip, rp.get("tag")))
     m = _git(["merge", "--no-ff", "-m", msg, branch])
     if not m["ok"]:
-        conflict = ("CONFLICT" in (m["out"] + m["err"])
-                    or "would be overwritten" in (m["out"] + m["err"]))
-        # Name the files BEFORE the abort wipes the index, so the conflict is not a
-        # blind "it failed": the caller sees WHICH files clash and how to recover.
-        files = _unmerged() if conflict else []
+        kind, files = classify_merge_failure(m["out"], m["err"])
+        if kind == "overwrite":
+            # NOT a conflict: the trunk holds UNCOMMITTED changes to files this merge
+            # touches. There is no unmerged index, so `merge --abort` has nothing to
+            # undo and the word "conflict" would send the caller hunting a clash that
+            # does not exist (measured 2026-12-11: agents thrashed exactly there).
+            return {"ok": False, "name": n, "branch": merge_branch,
+                    "overwrites": files, "restore": rp.get("tag"),
+                    "error": ("the integration checkout has uncommitted changes to %s "
+                              "that the merge would overwrite — this is NOT a content "
+                              "clash: commit those files, or run "
+                              "evolve{action:'restore_trunk'} to drop byte-identical "
+                              "leftovers, then merge again"
+                              % (", ".join(files) or "(see git output)"))}
+        if kind == "conflict":
+            files = _unmerged() or files
         _git(["merge", "--abort"])
         out = {"ok": False, "name": n, "branch": n,
                "error": ("merge conflict integrating %r — aborted, tree "
-                         "unchanged" % n) if conflict else (m["err"] or "merge failed"),
+                         "unchanged" % n) if kind == "conflict" else (m["err"] or "merge failed"),
                "restore": rp.get("tag")}
         if files:
             out["conflicts"] = files
@@ -1249,6 +1320,60 @@ def abort_op(name):
         return {"ok": False, "name": n, "error": r["err"] or ("%s --abort failed" % op)}
     return {"ok": True, "name": n, "aborted": op, "head": _head_sha(path)[:12],
             "stdout": "aborted the open %s in the worktree; it is back to its pre-op state" % op}
+
+
+def restore_trunk(branch=None):
+    """Drop the UNCOMMITTED changes of the INTEGRATION checkout — never unique work.
+
+    2026-12-11: `salvage_worktree()` refuses the main checkout (it is not a linked
+    worktree) and `guard_git.py` blocks `checkout`/`restore`/`stash` there, so an agent
+    that dirtied the trunk had NO sanctioned way to clean it — and `merge()` then failed
+    with `would be overwritten by merge`, which the caller was told was a CONFLICT. This
+    is the missing recovery path, and it is deliberately conservative:
+
+      * a dirty path is restored ONLY when its WORKING copy is byte-identical to that
+        path in `branch` (default: the current integration branch) — proven with
+        `git diff --quiet <branch> -- <path>`, which is empty exactly when the working
+        file equals the branch's blob;
+      * a path with UNIQUE edits differs from the branch, so it is REFUSED and reported
+        with the files named — the operator/agent must commit it, never lose it;
+      * untracked files are not touched at all (no `status` row without `--untracked`),
+        because an untracked file is nobody's leftover to guess about.
+
+    Returns `{ok, branch, restored:[…], refused:[…], dirty:[…]}`; `ok` is True ONLY
+    when nothing was refused, so a partial recovery always reads as a problem.
+    """
+    cur = _current_branch()
+    base = str(branch or cur or _cfg().get("merge_branch") or "").strip()
+    if not base:
+        return {"ok": False, "error": "no integration branch to compare against"}
+    if not _branch_exists(base):
+        return {"ok": False, "branch": base,
+                "error": "unknown branch %r — name the branch the trunk must match" % base}
+    st = _git(["status", "--porcelain", "--untracked-files=no"])
+    dirty = [ln[3:].strip() for ln in (st["out"] or "").splitlines() if ln.strip()]
+    if not dirty:
+        return {"ok": True, "branch": base, "restored": [], "refused": [], "dirty": [],
+                "stdout": "nothing to restore: the integration checkout is clean"}
+    restored, refused = [], []
+    for p in dirty:
+        # Byte-identical to the NAMED branch? `diff --quiet` answers with its exit code.
+        same = _git(["diff", "--quiet", base, "--", p])["ok"]
+        if not same:
+            refused.append(p)
+            continue
+        r = _git(["checkout", base, "--", p])
+        (restored if r["ok"] else refused).append(p)
+    out = {"ok": not refused, "branch": base, "restored": restored,
+           "refused": refused, "dirty": dirty}
+    if refused:
+        out["error"] = ("%d file(s) carry UNIQUE edits and were NOT touched: %s — commit "
+                        "them inside a worktree (or salvage them) instead of restoring"
+                        % (len(refused), ", ".join(refused[:5])))
+    else:
+        out["stdout"] = ("restored %d file(s) of the integration checkout from %r: %s"
+                         % (len(restored), base, ", ".join(restored[:5])))
+    return out
 
 
 @_targeted
