@@ -6,7 +6,7 @@ WHY: measured 2026-12-09 (operator: "il workspace tuo che sei la sessione telegr
 deve essere di default longrun a meno che non venga modificato a posteriori, come
 l architect"). A resident session was created with
 `workspace = WORKSPACES_DIR/<sid>` (architect.py `_ensure_resident_record`), so the
-Telegram twin ran in `/home/jagones/.longrun/workspaces/telegram` while the
+Telegram twin ran in `~/.longrun/workspaces/telegram` while the
 Architect ran in the repo. A resident ADMINISTERS the substrate: it must not be
 parked in a generated scratch folder.
 

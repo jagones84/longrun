@@ -99,7 +99,7 @@ check("B1 the author is the handle, linked to GitHub",
       and "https://github.com/jagones84" in UI)
 check("B2 the values still come from the live self report (no hardcoded home)",
       'pick("repo_path", "repo")' in UI and 'pick("data_dir", "data")' in UI
-      and "/home/jagones" not in UI)
+      and os.path.expanduser("~") not in UI)
 
 # ---- C. memory moved ---------------------------------------------------------
 check("C1 the memory manager is inside Improvements",

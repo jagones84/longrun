@@ -51,7 +51,7 @@ MISSING = os.path.join(TMP, "ghost-dir", "nope.md")   # does not exist
 
 RULES = "\n".join([
     "- The global layer is the harness default `<repo>/AGENTS.md`.",
-    "- A skill lives at `/home/jagones/Repositories/MyRepos/longrun/skills/<category>/<name>/SKILL.md`.",
+    "- A skill lives at `%s/skills/<category>/<name>/SKILL.md`." % REPO,
     "- A per-user note may live at `/home/<user>/notes.md`.",
     "- Audit: `grep -l '^origin: longrun' skills/*/*/SKILL.md`.",
     "- A real one: `%s` must exist." % EXISTS,

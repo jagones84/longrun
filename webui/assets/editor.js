@@ -690,7 +690,7 @@ function _treeStale() { return state.treeSid !== SESSION(); }
    does not fire a second identical load) and throws away a reply that landed after
    the operator switched session — that reply used to be painted anyway, which put
    the PREVIOUS workspace root on screen (a first load of a page whose session is
-   not in localStorage yet showed the parent `/home/jagones`). Returns `null` when
+   not in localStorage yet showed the parent home dir (`~`)). Returns `null` when
    the reply must not be painted. */
 async function _sessionListing() {
   const sid = localStorage.getItem("sf_session") || "";

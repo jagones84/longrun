@@ -3,7 +3,7 @@
 
 Measured 2026-12-10 23:40 (operator, live):
 
-    cd /home/jagones/Repositories/MyRepos/longrun; grep -rn 'git merge --no-ff' AGENTS.md
+    cd <repo>; grep -rn 'git merge --no-ff' AGENTS.md
 
 was REFUSED by the PreToolUse guard with exit 126 — "`git merge` on the SHARED checkout
 is forbidden" — although `git` was NOT the command: the words were only an argument to

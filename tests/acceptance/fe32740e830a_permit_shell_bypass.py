@@ -91,7 +91,7 @@ check("E1f a second (teammate-like) session is denied identically — dispatch c
       _ok3 is False and "OPERATOR-ONLY" in _why3, _why3)
 
 # E2: shell bypass ingredients are hard-denied
-J22_CMD = ("cd /home/jagones/Repositories/MyRepos/longrun && TOK=$(grep -oP "
+J22_CMD = ("cd " + REPO + " && TOK=$(grep -oP "
            "'LONGRUN_TOKEN:\\K.*' .env | tr -d '\"'); "
            "curl -s -m 20 -X POST "
            "\"http://127.0.0.1:8790/api/jobs/J22/dispatch?token=$TOK\"")

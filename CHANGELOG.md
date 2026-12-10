@@ -4,6 +4,38 @@ All notable changes to Longrun are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] — 2026-12-11
+
+The fifth tagged release. A **portability** patch: no machine-specific absolute path
+survives anywhere in the tracked tree (it is now a built-in rule), the `gitevolve`
+skill states the dirty-trunk and uncommitted-worktree cases, and the skills
+stale-audit stops flagging paths outside the checkout.
+
+### Changed
+- **A host path is forbidden by the built-in rules.** `## Operating discipline` now
+  carries *NEVER hardcode an absolute/host path* (`/home/<u>`, `/Users/<u>`, `C:\…`)
+  in ANYTHING you write — code, docs, tests, config, CHANGELOG, skills — derive it
+  (`Path(__file__)`, `os.path.expanduser("~")`, or a workspace-relative path); a pin
+  that must assert one builds it the same way.
+- **Every `/home/…` literal is out of the tracked tree (43 lines).** Tests derive the
+  checkout from `__file__` (`REPO`) or the home from `os.path.expanduser("~")`; the
+  three anti-leak guards (`README`/`UI` must not contain the operator's home) build
+  the forbidden string the same way; `util/osutil.py`, `webui/assets/editor.js`, the
+  `chrome-cdp-auth-testing` skill and the `CHANGELOG` prose now say `~`/`<repo>`.
+- **The `gitevolve` skill covers the cases that caused a one-hour loop.** A DIRTY
+  trunk (`main`/`master`/the integration branch) is NEVER rebased or cleaned — isolate
+  from the committed `HEAD` instead; a start/end pass enumerates `dirty` worktrees so
+  no uncommitted work is left behind; a run-away session MAY be stopped when a proven
+  loop blocks a correct result.
+
+### Fixed
+- **The skills stale-audit only judges paths INSIDE the checkout.**
+  `skills_maintenance.audit` read every absolute path with `os.path.exists` on the
+  host, so a skill naming an `/api/…` route or a `/tmp/…` scratch file was reported
+  "stale" — machine-dependent and wrong. An absolute path outside the repo root is
+  now skipped (the module's own contract is "a path under the repo"), which turned the
+  shipped `skills/` tree green again (`31b63c922371`).
+
 ## [1.3.0] — 2026-12-08
 
 The fourth tagged release. **1174 commits** since `v1.2.0`, measured with
@@ -2872,7 +2904,7 @@ section is what the Changelog panel used to show as the `[Unreleased]` bucket.
   place that builds the launcher PATH (per-user bin dirs prepended; POSIX-only,
   Windows keeps its PATHEXT resolution), and the availability probe, the `mcp.test`
   check and the spawn all use it — the panel can no longer disagree with the launch.
-  Probed live: `/home/jagones/.local/bin/npx` → npm, node v22.11.0.
+  Probed live: `~/.local/bin/npx` → npm, node v22.11.0.
 - **A session deleted mid-turn no longer kills the turn's own exit (`v952`).** The streaming worker
   released the turn lock through a FRESH `_turn_lock(sid)` lookup, and `delete_session` pops that lock
   out of the registry: the lookup built a NEW, un-acquired lock, so `release()` raised
@@ -3358,11 +3390,11 @@ section is what the Changelog panel used to show as the `[Unreleased]` bucket.
   mirrors ONE session's workspace, but nothing recorded WHICH session it was showing:
   on a switch the only test was "does the pane already have rows?", and the rows of the
   PREVIOUS session satisfied it, so the reload that mattered was skipped. Live repro:
-  after selecting a session whose workspace is `/home/jagones/Repositories/_workspace/TESTS` the
+  after selecting a session whose workspace is `~/Repositories/_workspace/TESTS` the
   tree still read `harness-e2e/` (the previous session's folder) while
   `GET /api/fs/list?session=…` answered `TESTS` (8 entries). A reply that landed after
   the switch was painted too, which is how a first load with no session yet in
-  `localStorage` showed the parent `/home/jagones`. The pane now stamps the session it
+  `localStorage` showed the parent `~`. The pane now stamps the session it
   belongs to (`state.treeSid`, `null` = never loaded), every load is gated by that
   stamp (`_treeStale()`, used by the switch, `show()` and the reveal), a stale reply is
   discarded instead of painted, and the tab bar is re-rendered once the workspace root
@@ -3550,7 +3582,7 @@ section is what the Changelog panel used to show as the `[Unreleased]` bucket.
     nesting restored, plan and context refreshed).
   - **`approvals.mode=full` now lifts the fs.* ROOT allow-list, not only the
     workspace boundary.** `fs.read` / `fs.write` / `fs.edit` reached only
-    `.` + `/home/jagones/Repositories` while `shell.exec` had no root policy at
+    `.` + `~/Repositories` while `shell.exec` had no root policy at
     all; with the explicit opt-out they see the whole filesystem, and every other
     mode keeps the per-tool roots.
   - **Provider-direct DeepSeek models stop being "unpriced".** The ledger prices
@@ -4920,7 +4952,7 @@ section is what the Changelog panel used to show as the `[Unreleased]` bucket.
   session workspace — a `cwd` outside every allowed root, or inside a root but outside the
   session workspace, escalates to `required` (never a hard deny), while `approvals.mode=full`
   disables the gate entirely (a `cwd` may then point anywhere). The `shell` tool now declares
-  `roots` (same as the `fs.*` tools: `.` + `/home/jagones/Repositories`), and the
+  `roots` (same as the `fs.*` tools: `.` + `~/Repositories`), and the
   Global-approval-policy card on the approvals/config screen states the rule. `v386` extended
   (17/17) with the root tier, the root-vs-workspace distinction, the `full` bypass, and two
   static guards on the caption; battery stays 124/124.
@@ -5176,7 +5208,7 @@ section is what the Changelog panel used to show as the `[Unreleased]` bucket.
   inside the session workspace (`Repositories/TESTS/Jago`). `_resolve_fs_arg` now resolves a
   relative path against the workspace **and each of its ancestors** that stays inside a browse
   root (bounded to 12 levels), so a link to a sibling project under `Repositories/` resolves to
-  the real file. Verified live: the link opened `/home/jagones/Repositories/MyRepos/sparkpulse-server/status_server.py`.
+  the real file. Verified live: the link opened `~/Repositories/MyRepos/sparkpulse-server/status_server.py`.
 - **The context breakdown is a list of horizontal bars (JAG-364).** Instead of a wrapping legend
   of words, each category is now a horizontal bar coloured exactly like its donut segment, sorted
   big → small, with a short label (`sys instr`, `tool out`, `harness`, …) so the bars get the

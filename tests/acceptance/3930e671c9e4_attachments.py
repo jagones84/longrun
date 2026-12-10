@@ -90,9 +90,10 @@ def _split(content):
 
 
 EM = ("The user attached the following \u2014 read/consider them FIRST:\n"
-      "- file: /home/jagones/x/Anatomia.pdf\n\nmake a summary of the atatchment")
+      "- file: %s\n\nmake a summary of the atatchment"
+      % os.path.join(REPO, "x/Anatomia.pdf"))
 HY = ("The user attached the following - read/consider them FIRST:\n"
-      "- file: /home/jagones/x/shot.png\n\ndescribe it")
+      "- file: %s\n\ndescribe it" % os.path.join(REPO, "x/shot.png"))
 TXT = ("The user attached the following \u2014 read/consider them FIRST:\n"
        "- some pasted note\n\nuse it")
 
@@ -100,10 +101,10 @@ a_em, r_em = _split(EM)
 a_hy, r_hy = _split(HY)
 a_tx, r_tx = _split(TXT)
 check("2a the em-dash block parses to one file + the clean user text",
-      a_em == ["file: /home/jagones/x/Anatomia.pdf"] and r_em == "make a summary of the atatchment",
+      a_em == ["file: %s" % os.path.join(REPO, "x/Anatomia.pdf")] and r_em == "make a summary of the atatchment",
       str(a_em) + " | " + r_em)
 check("2b the hyphen variant (older sessions) parses too",
-      a_hy == ["file: /home/jagones/x/shot.png"] and r_hy == "describe it", str(a_hy))
+      a_hy == ["file: %s" % os.path.join(REPO, "x/shot.png")] and r_hy == "describe it", str(a_hy))
 check("2c a pasted-text attachment stays a (text) chip",
       a_tx == ["some pasted note"] and r_tx == "use it", str(a_tx))
 check("2d a plain message is left untouched (no false split)",

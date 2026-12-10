@@ -185,7 +185,7 @@ def launcher_path(env=None, on_windows=None):
     A systemd USER service inherits a minimal PATH
     (`/usr/local/sbin:…:/snap/bin`) that does NOT contain `~/.local/bin`, while a
     per-user Node install lives exactly there. Probed live 2026-10-26 on the DGX:
-    `/home/jagones/.local/bin/npx` -> npm existed and ran (node v22.11.0), yet
+    `~/.local/bin/npx` -> npm existed and ran (node v22.11.0), yet
     `shutil.which("npx")` failed inside the service, so every `command: npx` MCP
     client was reported as "not installed on this host" and would have died with
     ENOENT on spawn.

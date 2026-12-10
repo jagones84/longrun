@@ -4,7 +4,7 @@
 Round 58. `check_python_write` resolved only bare literals, so one rewrite walked
 past it — measured live 2026-11-18 against the running service:
 
-    open("/home/jagones/.longrun/data/events.db","a")                  -> refused
+    open("~/.longrun/data/events.db","a")                              -> refused
     open(os.path.expanduser("~/.longrun/data/events.db"),"a")          -> ALLOWED
     open(os.path.join("~/.longrun/data","events.db"),"a")              -> ALLOWED
 

@@ -5,7 +5,7 @@ THE CASE (measured 2026-12-09 on this machine). The operator reports whisper can
 understand them, Italian AND English.
 
   * MODEL. `LONGRUN_WHISPER_MODEL` is UNSET, so `voice.resolve_model()` walked its
-    cache list and returned `/home/jagones/.cache/whisper/small.pt` (483617219 B,
+    cache list and returned `~/.cache/whisper/small.pt` (483617219 B,
     ~244M params) — the SMALLEST usable model, chosen for latency, while the cache
     also holds `large-v3-turbo.pt` (1617941637 B) and the GPU is free. A second copy
     of the same default lived in `stt_worker.py` (`model = a.model or "small"`), so

@@ -1253,7 +1253,7 @@ _hdr = channel._tool_card("memory.store", "exit 0", "ok", "", "")
 _bare = re.sub(r"<code>.*?</code>", "", _hdr)
 check("W2 a card header wraps the dotted tool name, leaving no bare domain",
       "<code>memory.store</code>" in _hdr and "memory.store" not in _bare, _hdr)
-_pcard = channel._tool_card("fs.write", "/home/jagones/.longrun/matrix/rules/10-skilltemp.md",
+_pcard = channel._tool_card("fs.write", os.path.join(REPO, ".longrun/matrix/rules/10-skilltemp.md"),
                             "ok", "exit 0", "")
 _bare3 = re.sub(r"<code>.*?</code>", "", _pcard)
 check("W3 a dotted path hint wraps ONLY the file token (10-skilltemp.md)",

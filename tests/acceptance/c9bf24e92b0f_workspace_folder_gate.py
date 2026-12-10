@@ -222,7 +222,7 @@ check("the save scope is stated by the checkbox, not by a status line",
       "session vs default is explicit without a paragraph")
 
 check("the UI carries no hardcoded absolute folder example",
-      "/home/jagones" not in UI and 'placeholder="folder path…"' in UI,
+      os.path.expanduser("~") not in UI and 'placeholder="folder path…"' in UI,
       "placeholders are host-agnostic (fde2a0233cae: the 📁 link became an icon button)")
 
 with open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"), encoding="utf-8") as fh:

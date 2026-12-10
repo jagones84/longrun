@@ -1,7 +1,7 @@
 """The path in a final message must be OPENABLE: an absolute path outside the session
 workspace renders as dead text in the panel, so the prompt must forbid linking one.
 
-Regression: an agent cited /home/jagones/.longrun/config/Global_rules.md and evolve
+Regression: an agent cited ~/.longrun/config/Global_rules.md and evolve
 worktree paths as links; the operator reported 'iperlink che non funzionano'.
 
 2026-12-10: battery-runnable (the battery runs `python3 <file>`, not pytest): the

@@ -72,7 +72,7 @@ check("C3 the template stays readable",
       R.classify("fs.read", {"path": os.path.join(REPO, ".env.template")})[0] != "denied",
       R.classify("fs.read", {"path": os.path.join(REPO, ".env.template")}))
 
-d3, why3 = R.classify("fs.write", {"path": "/home/jagones/.longrun/data/events.db"})
+d3, why3 = R.classify("fs.write", {"path": os.path.join(REPO, ".longrun/data/events.db")})
 check("D1 writing the event log is denied", d3 == "denied", d3)
 check("D2 with the why", "denied because" in why3 and "audit" in why3, why3)
 

@@ -94,9 +94,24 @@ def audit(text, repo=None, names=None, repo_root=None):
                              line, re.I) and tok.endswith((".local.yaml", ".local.yml",
                                                            ".local.json")):
                     continue
-                if not (tok.startswith(_REPO_PREFIX) or os.path.isabs(tok)):
+                # 2026-12-11: only a path INSIDE the checkout is the repo's to judge.
+                # An absolute path outside it — `/tmp/...` scratch, an `/api/...`
+                # HTTP route a skill names, another project — is not staleness this
+                # audit can decide: `os.path.exists` on the host even makes the
+                # verdict machine-dependent. The chrome-cdp skill named its
+                # endpoints and turned the shipped tree red (31b63c922371 check D).
+                if os.path.isabs(tok):
+                    full = os.path.normpath(tok)
+                    try:
+                        if os.path.commonpath([os.path.abspath(full),
+                                               os.path.abspath(repo)]) != os.path.abspath(repo):
+                            continue
+                    except ValueError:  # different drive (Windows) — not this repo
+                        continue
+                elif tok.startswith(_REPO_PREFIX):
+                    full = os.path.join(repo, tok)
+                else:
                     continue
-                full = tok if os.path.isabs(tok) else os.path.join(repo, tok)
                 if not os.path.exists(full):
                     out.append({"kind": "path", "value": tok, "line": i,
                                 "reason": "path does not exist"})

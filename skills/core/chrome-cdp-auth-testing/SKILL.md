@@ -225,7 +225,7 @@ A `200` here is an OBSERVED status on the authenticated page. Anything less is `
 
 ## 8. Longrun specifics (verified 2026-12-09)
 
-- Token: `LONGRUN_TOKEN` in `/home/jagones/Repositories/MyRepos/longrun/.env` line 4 — **hard-denied to
+- Token: `LONGRUN_TOKEN` in the repo's `.env` (line 4) — **hard-denied to
   every tool**, by design. Read the path, never the value.
 - Storage key the SPA reads: `localStorage['sf_token']`, consumed at
   `webui/assets/app/01-core.js:66`; setters `01-core.js:256`; URL-token adoption and stripping at

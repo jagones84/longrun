@@ -40,14 +40,14 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)[:400]) if detail else ""))
 
 
-CMD = ("cd /home/jagones/Repositories/MyRepos/longrun && sed -n '1955,2000p' "
+CMD = ("cd " + REPO + " && sed -n '1955,2000p' "
        "tests/acceptance/73b6906a33b0_gitgraph_working_changes_and_all_refs.py")
 # The exact result shape the session produced (terminal backend, empty stdout).
 EMPTY = {"tool": "shell.exec", "ok": True, "exit_code": 0, "backend": "terminal",
          "sandboxed": False, "stdout": "", "stderr": "", "terminal": True,
-         "workspace": "/home/jagones/Repositories/MyRepos/longrun",
+         "workspace": REPO,
          "command": CMD, "args": {"command": CMD,
-                                  "workspace": "/home/jagones/Repositories/MyRepos/longrun"}}
+                                  "workspace": REPO}}
 
 o = tools.observation(EMPTY)
 check("A1 the empty success says there was NO output",

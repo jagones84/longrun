@@ -52,7 +52,7 @@ def denied(cmd):
 
 
 # ---- A: the measured stub write is refused, with the alternative ------------
-MEASURED = ("cd /home/jagones/Repositories/MyRepos/longrun && mkdir -p /tmp/a54r85 "
+MEASURED = ("cd " + REPO + " && mkdir -p /tmp/a54r85 "
             "&& cat > /tmp/a54r85/a_stub.py <<'PY'\n"
             "import sys\n"
             "LIVE = ['cat .env', 'curl http://127.0.0.1:8790/api/jobs']\n"

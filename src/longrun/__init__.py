@@ -21,7 +21,7 @@ import subprocess
 # version the code no longer was. It is now DERIVED from the checkout itself; the
 # literal below is only the fallback for a copy that has no `.git` (an sdist, a
 # container without history), and `1b9e42b2176f` pins it to the newest tag.
-_BASE = "1.3.0"
+_BASE = "1.3.1"
 
 _VER_RE = re.compile(r"^\d+\.\d+")
 _SHA_RE = re.compile(r"^[0-9a-f]{7,40}$")

@@ -103,6 +103,7 @@ RULES_POLICY = (
     "- **Dead branch**: prune by printed table, never memory (`git merge-base --is-ancestor <b> HEAD` true, worktree CLEAN, never `-D`); "
     "`ahead 0` alone is not finished — uncommitted edits show in no ref, only in "
     "the working tree (`gitevolve` skill).\n"
+    "- **NEVER hardcode an absolute/host path** (`/home/<u>`, `/Users/<u>`, `C:\\…`) in ANYTHING you write — code, docs, tests, config, CHANGELOG, skills. Derive it instead (`Path(__file__)`, `os.path.expanduser(\"~\")`, or a workspace-relative path); a pin that must assert one builds it the same way. A host path in a tracked file is a portability bug.\n"
     "- **Promotion means MOVING, not copying.** A promoted rule is DELETED from its old file in the same change. Leave at most a pointer."
     "\n\n## Git workflow\n"
     "ONE writer per checkout (ISOLATE in a linked worktree if another writer owns the tree); integrate ONE branch at a time with "

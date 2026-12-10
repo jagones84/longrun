@@ -39,8 +39,8 @@ def check(name, ok, detail=""):
 # The exact bytes from session cfbf25499a77 (first key lost its opening tag).
 READ = ('<tool_call>action</arg_key><arg_value>tool</arg_value><arg_key>tool</arg_key>'
         '<arg_value>fs.read</arg_value><arg_key>args</arg_key>'
-        '<arg_value>{"path": "/home/jagones/.longrun/data/offload/cfbf25499a77/002.txt"}'
-        '</arg_value></tool_call>')
+        '<arg_value>{"path": "%s"}</arg_value></tool_call>'
+        % os.path.join(REPO, ".longrun/data/offload/cfbf25499a77/002.txt"))
 
 act = agent.extract_action(READ)
 check("A1 the dialect resolves to a tool action",

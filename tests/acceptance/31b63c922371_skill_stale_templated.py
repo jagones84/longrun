@@ -53,9 +53,9 @@ for tok, why in [
 # ---- B) a REAL dead path is STILL flagged (the check is not blind) -----------
 _t = "See `src/longrun/gone_and_removed.py` for the old module."
 check("B a real dead repo path is flagged", _paths(_t) == ["src/longrun/gone_and_removed.py"], _paths(_t))
-_t2 = "Read `/home/jagones/definitely/not/here/real_file.py` first."
+_t2 = "Read `%s` first." % os.path.join(REPO, "definitely/not/here/real_file.py")
 check("B2 a real missing absolute path is flagged",
-      _paths(_t2) == ["/home/jagones/definitely/not/here/real_file.py"], _paths(_t2))
+      _paths(_t2) == [os.path.join(REPO, "definitely/not/here/real_file.py")], _paths(_t2))
 
 # ---- C) a REAL existing path is not flagged ---------------------------------
 _t3 = "The CLI lives in `src/longrun/core/forge.py`."

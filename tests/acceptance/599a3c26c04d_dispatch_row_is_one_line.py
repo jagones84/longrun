@@ -125,7 +125,7 @@ eval(grab("_argsObj"));
 eval(grab("_baseName"));
 eval(grab("_toolArgsText"));
 eval(grab("_toolUI"));
-const brief = "SELF-EVOLUTION PARALLEL TEST (branch A). Repo: /home/jagones/Repositories/MyRepos/longrun"
+const brief = "SELF-EVOLUTION PARALLEL TEST (branch A). Repo: <repo>"
   + " (HEAD a67d28b3, checkout PULITO".padEnd(2400, " x") + "\nSECOND LINE THAT MUST NOT SHOW";
 const long = _toolUI("dispatch", { agent: "A52", aim: brief, job: "J70" });
 const short = _toolUI("dispatch", { agent: "A51", aim: "Fix the flaky test." });

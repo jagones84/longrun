@@ -63,7 +63,7 @@ for CMD in ("rm -rf /usr", "rm -rf /etc", "rm -rf /var", "rm -rf /boot",
 
 # ── B · deeper paths, /tmp, a non-recursive rm and the bare root unchanged ──
 for CMD in ("rm -rf /tmp", "rm -rf /tmp/scratch", "rm -rf /tmp/usr",
-            "rm -rf /usr/local/lib/foo", "rm -rf /home/jagones/Repositories/x/build",
+            "rm -rf /usr/local/lib/foo", "rm -rf " + os.path.join(REPO, "x/build"),
             "rm -rf build dist", "rm -rf ~/.cache", "rm -rf $HOME/cache",
             "rsync -a /tmp/x /tmp/y", "ls /usr", "rm -f /usr"):
     check("B allowed: %s" % CMD, allowed(CMD))

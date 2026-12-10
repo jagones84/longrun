@@ -70,7 +70,7 @@ check("A4 the README links the per-file config map",
 check("A5 the feature table carries the self-hosted / provider-neutral identity",
       "Self-hosted AI agent harness" in README and "provider-neutral" in README)
 check("A6 no machine-specific absolute path leaked into the README",
-      "/home/jagones" not in README and "Z:\\" not in README)
+      os.path.expanduser("~") not in README and "Z:\\" not in README)
 
 # ---- B: config/README.md maps every file (shipped vs yours) -------------------
 check("B1 config/README.md exists", os.path.isfile(CONFIG_README), CONFIG_README)

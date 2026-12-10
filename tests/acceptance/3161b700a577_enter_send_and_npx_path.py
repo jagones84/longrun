@@ -7,7 +7,7 @@ Two operator-reported defects, 2026-10-26:
    `Shift+Enter` (and `Ctrl/Cmd+Enter`) insert a newline; an IME composition and the
    open `/` menu must NOT send (the menu picks the highlighted command).
 
-2. **`npx` reported missing while installed.** `/home/jagones/.local/bin/npx` -> npm
+2. **`npx` reported missing while installed.** `~/.local/bin/npx` -> npm
    (node v22.11.0) exists, but the systemd USER service inherits a PATH without
    `~/.local/bin`, so `shutil.which("npx")` failed inside the service: the MCP panel
    disabled every `command: npx` client and the spawn would have died with ENOENT.

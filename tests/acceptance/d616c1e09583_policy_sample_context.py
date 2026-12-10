@@ -58,7 +58,7 @@ def check(name, ok, detail=""):
 CONTROL_API = (r"(?:127\.0\.0\.1|0\.0\.0\.0|\[::1\])[^\n]*"
                r"/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)")
 # The trigger sits far past the 160th character: this is the live shape that broke.
-LONG = ("cd /home/jagones/Repositories/MyRepos/longrun && echo '=== HEAD ===' && "
+LONG = ("cd " + REPO + " && echo '=== HEAD ===' && "
         "git log --oneline -3 && " + ("echo padding-check && " * 20)
         + "curl -s http://127.0.0.1:8790/api/tools")
 

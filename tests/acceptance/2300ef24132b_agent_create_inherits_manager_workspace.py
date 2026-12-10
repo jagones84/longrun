@@ -5,7 +5,7 @@ Operator (2026-12-09): *"il workspace = progetto"*. Measured before this change:
 agents, and 20 of them sat on a `paths.WORKSPACES_DIR/<slug>` folder that showed up in
 the rail as a FAKE project. The cause was `_ensure_agent_workspace(name, explicit_ws)`:
 called with no workspace, it minted `WORKSPACES_DIR/<slug>` for the agent itself, so an
-agent that belonged to `/home/jagones/Repositories/jevarium` looked like a project of its
+agent that belonged to `<repo>/../jevarium` looked like a project of its
 own.
 
 Contract pinned here:
