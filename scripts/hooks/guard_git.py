@@ -93,17 +93,70 @@ def _truthy(v):
     return v is True or str(v).strip().lower() in ("1", "true", "yes", "on")
 
 
-def _git_ops(text):
-    """Yield (target, sub, segment) for every `git ...` invocation in a shell string."""
+# A shell segment's COMMAND may be preceded by wrappers and env assignments. Those
+# words are NOT the command: `sudo git commit` runs git, `grep 'git commit'` does not.
+_WRAPPERS = {"sudo", "env", "command", "time", "nohup", "exec", "nice", "stdbuf",
+             "builtin"}
+# Wrapper flags that CONSUME the next token (`sudo -u root git …`, `env -u K git …`).
+_WRAP_ARG = {"-u", "--user", "-g", "--group", "-p", "--prompt", "-C", "--chdir",
+             "-h", "--host", "-r", "--role", "-t", "--type", "-U", "--other-user",
+             "--unset"}
+_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+# The COMMAND word must BE git — `git`, `git.exe`, or a path ending in it. `digit`,
+# `git-lfs`, `grep` are different commands and never a git invocation.
+_GIT_WORD = re.compile(r"(?:^|/)(?:git|git\.exe)$")
+
+
+def _cmd_start(toks):
+    """Index of the first token that is the COMMAND (skip assignments + wrappers)."""
+    k = 0
+    while k < len(toks):
+        t = toks[k]
+        if _ASSIGN.match(t):
+            k += 1
+            continue
+        if t in _WRAPPERS:
+            k += 1
+            while k < len(toks) and toks[k].startswith("-"):
+                k += 2 if toks[k] in _WRAP_ARG and k + 1 < len(toks) else 1
+            continue
+        break
+    return k
+
+
+def _git_ops(text, base=None):
+    """Yield (target, sub, segment) for every REAL `git` invocation in `text`.
+
+    2026-12-10 (measured, subjob J169.1): this used
+    `next(k for k, t in enumerate(toks) if t == "git")`, so ANY token equal to `git`
+    counted as an invocation — `grep -rn 'git merge --no-ff' AGENTS.md` was parsed as a
+    real `merge` and BLOCKED with exit 126, a pure READ refused by the guard whose own
+    contract says `ALLOW: any READ`. The words `git merge` inside an argument of
+    grep/sed/echo/rg/python3/cat are DATA, not a call: a token is an invocation ONLY
+    when it is the COMMAND word of its segment (after env assignments and wrappers) or
+    a git PATH such as `/usr/bin/git`.
+
+    `base` (a directory) turns on `cd` tracking: a segment that only changes directory
+    sets the implicit target of the FOLLOWING segments, so `cd <shared> && git stash`
+    is judged against <shared> and never against the caller's own working directory.
+    """
     ops = []
+    ctx = _norm(base) if base else None
     for seg in re.split(r"\s*(?:;|&&|\|\||\||\n)\s*", text):
         toks = seg.replace("`", " ").split()
         if not toks:
             continue
-        i = next((k for k, t in enumerate(toks) if t == "git"), -1)
-        if i < 0:
+        k = _cmd_start(toks)
+        if k >= len(toks):
             continue
-        rest, target, j = toks[i + 1:], None, 0
+        if toks[k] in ("cd", "pushd") and k + 1 < len(toks) and ctx:
+            nxt = toks[k + 1]
+            if not nxt.startswith("-"):
+                ctx = _norm(os.path.join(ctx, os.path.expanduser(nxt)))
+                continue
+        if not _GIT_WORD.search(toks[k]):
+            continue
+        rest, target, j = toks[k + 1:], None, 0
         while j < len(rest):
             t = rest[j]
             if t == "-C" and j + 1 < len(rest):
@@ -122,7 +175,7 @@ def _git_ops(text):
                 continue
             break
         sub = rest[j] if j < len(rest) else ""
-        ops.append((target, sub, seg))
+        ops.append((target or ctx, sub, seg))
     return ops
 
 
@@ -180,7 +233,7 @@ def _guard_git(args, tool, main, linked, here):
 def _guard_shell(args, main, linked, here):
     cmd = str(args.get("command") or "")
     code = 0
-    for target, sub, seg in _git_ops(cmd):
+    for target, sub, seg in _git_ops(cmd, base=args.get("repo") or args.get("cwd") or here):
         code = _decide_op(target or here, sub, seg, main, linked) or code
     return code
 

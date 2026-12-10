@@ -594,7 +594,12 @@ const GIT_STATE = { repos: [], sel: [], repo: "", status: null, groups: [], log:
                       try { return JSON.parse(localStorage.getItem("sf_git_sec") || "{}") || {}; }
                       catch (e) { return {}; }
                     })() };
-const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_SEL_MAX = 4, _GIT_COLORS = 6;
+const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_SEL_MAX = 4, _GIT_COLORS = 12,
+  /* 2026-12-11 (operator, graph beside GitLens': past 6 concurrent lanes every extra
+     lane collapsed onto the last column — `Math.min(j, width-1)` with
+     `_gitLanes(commits, 6)` — so routes overlapped instead of fanning out): the
+     gutter now grows with the history (up to 16 lanes, one hue each), GitLens'
+     reading — every branch keeps its own column. */ _GIT_MAX_LANES = 16;
 /* 2026-12-07 (operator, his panel beside GitLens': the graphs *"non tornano per
    nulla"*): geometry measured on both. GitLens' lane pitch is 22px against ~33px
    commit rows (ratio 1.5); Longrun's was 18px against 44px rows (ratio 2.44), so its
@@ -2805,8 +2810,11 @@ function _gitLanes(commits, maxLanes) {
                 curves: curves, incoming: incoming, names: snap, hues: hsnap,
                 inHues: Object.assign({}, inHues) });
   });
-  const width = Math.max(1, Math.min(maxLanes, seen + 1));
-  return { rows: rows, width: width };
+  // 2026-12-11 (operator: extra lanes overlapped the last column): the width is
+  // the history's own need (`seen + 1`), never clamped — clamping stacked every
+  // lane past the cap onto one x. `maxLanes` stays in the signature for callers.
+  void maxLanes;
+  return { rows: rows, width: Math.max(1, seen + 1) };
 }
 /* 2026-12-07 (operator: *"deve essere identico"* — his Longrun panel next to GitLens'
    Commit Graph): GitLens' row is TWO lines — an avatar (or, for a merge, a merge
@@ -2979,7 +2987,7 @@ function _gitLaneHue(row, j) {
 }
 function _gitGraphDayRow(label, row, width) {
   const h = 22, col = j => _gitLaneHue(row, j);
-  const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+  const cx = j => 8 + j * _GIT_LANE_W;
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
   // 2026-12-07 (operator: *"c'è una linea rosa senza senso"*): the header sits ABOVE
   // the next commit, so it repaints ONLY the lanes that exist at that row's TOP — its
@@ -3017,7 +3025,7 @@ function _gitNoteMark(c) {
     + '<path d="M2 3h12v8H8l-3.5 3.2V11H2z"/></svg></span>';
 }
 function _gitGraphRow(row, width, repo) {
-  const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+  const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + j * _GIT_LANE_W;
   const col = j => _gitLaneHue(row, j);
   // 2026-12-07 (operator, live graph: "sono colori troppo simili! se non uguali
   // proprio", then *"differenze concettuali (gravissimo)"*): a lane keeps ONE hue
@@ -3169,7 +3177,7 @@ function _gitCommitFilesHtml(repo, row, width) {
   if (row && width) {
     const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
     const h = _GIT_ROW_H;
-    const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+    const cx = j => 8 + j * _GIT_LANE_W;
     const seen = {};
     const lanes2 = (row.down || []).concat(row.curves || []).filter(j => {
       if (seen[j]) return false;
@@ -3238,7 +3246,7 @@ const _GIT_OWNER_HINT = {
 };
 function _gitGraphWcRow(wc, tip, width) {
   const h = _GIT_ROW_H, mid = h / 2, OFF = 12;
-  const cx = j => 8 + Math.min(j, width - 1) * _GIT_LANE_W;
+  const cx = j => 8 + j * _GIT_LANE_W;
   const col = j => _gitLaneHue(tip, j);
   const laneX = cx(tip.lane), nodeX = laneX + OFF;
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8, nodeX + 8);
@@ -3343,7 +3351,7 @@ function _gitGraphHtml(g) {
   // The checkout this graph belongs to: its branch is the ORDERED palette's slot 0
   // (always blue) — `g.st.branch` is the current branch the worktree row reports.
   const primary = String((g.st && g.st.branch) || "").replace(/^HEAD -> /, "");
-  const lanes = _gitLanes(commits, 6, primary);
+  const lanes = _gitLanes(commits, _GIT_MAX_LANES, primary);
   // The Working Changes rows anchor to their worktree's TIP commit (7-char sha, the
   // same key the lanes use): each is drawn right before that commit's row, so it
   // rides the tip's column like GitLens' dotted node. A dirty worktree whose tip is
