@@ -27,6 +27,18 @@ const UI_ICON = {
   file: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg>',
   up: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>',
   plus: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
+  /* chip-skill-ui: the five families a skill name can name (search / branch / check /
+     mic / brain / paint) had NO drawn glyph, so the per-skill mapping below could only
+     have painted a colour emoji — which ignores the theme and is what 4872b8b231d7
+     ratchets. They join the same vocabulary instead: same 24x24 grid, same 1.8 stroke,
+     currentColor, so `skillGlyph()` never has to leave the drawn set. */
+  stone: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 12-8.5 8.5a2.12 2.12 0 1 1-3-3L11 9"/><path d="M15 13 9 7l4-4 6 6Z"/></svg>',
+  search: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  branch: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>',
+  brain: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3a3 3 0 0 0-3 3 3 3 0 0 0-1 5.83V15a3 3 0 0 0 3 3 3 3 0 0 0 3 3V3Z"/><path d="M15 3a3 3 0 0 1 3 3 3 3 0 0 1 1 5.83V15a3 3 0 0 1-3 3 3 3 0 0 1-3 3V3Z"/></svg>',
+  paint: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16a6 6 0 0 0 6-6c0-4.42-4.48-8-10-8Z"/></svg>',
 };
 /* the legacy chrome emoji -> name (written as \u escapes so the file itself stays
    free of astral characters — the 4872b8b231d7 ratchet counts them in this file). */
@@ -52,6 +64,34 @@ function iconHTML(v) {
   if (_ICON_SVG.indexOf(v) >= 0) return v;
   const name = UI_ICON[v] ? v : _ICON_EMOJI[v];
   return name ? UI_ICON[name] : esc(v);
+}
+/* chip-skill-ui: ONE glyph per skill NAME, derived here beside the vocabulary so the
+   composer chip and the `/` menu cannot disagree (`/caveman` and `/plan` used to paint
+   the SAME puzzle). First keyword that is a SUBSTRING of the lowercased name wins;
+   with no match a tiny hash of the name picks from EXISTING keys, so a name keeps its
+   glyph across renders and reloads and there is no Math.random in a render path.
+   Returns what `iconHTML()` already accepts: the `uiIcon()` svg, never a copy of it. */
+const _SKILL_GLYPHS = [
+  ["caveman", "stone"], ["plan", "map"], ["spec", "ruler"],
+  ["review", "search"], ["audit", "search"], ["lint", "search"],
+  ["git", "branch"], ["evolve", "branch"],
+  ["test", "check"], ["battery", "check"],
+  ["doc", "file"], ["readme", "file"],
+  ["voice", "mic"], ["stt", "mic"], ["tts", "mic"], ["mic", "mic"],
+  ["memory", "brain"], ["knowledge", "brain"], ["kb", "brain"],
+  ["web", "paint"], ["ui", "paint"], ["css", "paint"],
+  ["model", "puzzle"], ["provider", "puzzle"], ["llm", "puzzle"],
+  ["skill", "puzzle"], ["skillpack", "puzzle"],
+];
+const _SKILL_FALLBACK = ["puzzle", "box", "file", "folder", "map", "ruler"];
+function skillGlyph(name) {
+  const n = String(name == null ? "" : name).toLowerCase();
+  for (let i = 0; i < _SKILL_GLYPHS.length; i++) {
+    if (n.indexOf(_SKILL_GLYPHS[i][0]) >= 0) return uiIcon(_SKILL_GLYPHS[i][1]);
+  }
+  let h = 0;
+  for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0;
+  return uiIcon(_SKILL_FALLBACK[h % _SKILL_FALLBACK.length]);
 }
 /* JAG-229: numeric settings inputs must never silently become 0/NaN when the
    user clears a field or types junk. `+""` is 0 and `+"abc"` is NaN, which the
@@ -300,12 +340,13 @@ function costRoleBlockHTML(roles, escFn, shortFn) {
 }
 
 // M3: module exports
-export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId, approvalChangeText, approvalCardParts, approvalCardHTML, costRoleBlockHTML};
+export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, skillGlyph, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId, approvalChangeText, approvalCardParts, approvalCardHTML, costRoleBlockHTML};
 
 // M3: globals for inline handlers / classic assets
 window.$ = $;
 window.TOKEN = TOKEN;
 window.uiIcon = uiIcon;
+window.skillGlyph = skillGlyph;
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.

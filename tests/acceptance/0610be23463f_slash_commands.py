@@ -154,10 +154,15 @@ check("E2 a REAL skill with the same name still wins (the server's rule)",
 # 07d8a8e1e197: the chip lookup goes through _slashEntry so a USER command can carry a
 # tooltip too; a built-in still wins its token (the user list is filtered against
 # SLASH_BY_ID at load), so "one table, one tooltip" is unchanged.
+# c4b1d90e7a52 (chip-skill-ui): the push() call's FOURTH argument is no longer the
+# `accent` boolean — it is the chip's KIND (`goal|skill|plugin|cmd|unknown`), which
+# selects the `.cmdchip.is-<kind>` modifier in app.css. The intent pinned here is
+# unchanged and still enforced below: the chip resolves its icon/label/tooltip from
+# the ONE registry through `_slashEntry`. Only the argument that changed type moved.
 check("F1 the composer chips read the registry (ONE table, one tooltip)",
       "const _cmd = _slashEntry(t);" in UI
       and "function _slashEntry(tok) { return _USER_BY_ID[tok] || SLASH_BY_ID[tok]; }" in UI
-      and "else if (_cmd) push(_cmd.icon, _cmd.id, _cmd.hint, false);" in UI)
+      and "else if (_cmd) push(_cmd.icon, _cmd.id, _cmd.hint, \"cmd\");" in UI)
 check("F2 the false chip tooltip is gone",
       "opens the Skills panel (pick from the / menu)" not in UI)
 check("F3 the + menu prints the canonical spelling with the drawn icon",
