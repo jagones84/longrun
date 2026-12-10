@@ -1765,8 +1765,10 @@ def history_log_path(sid):
 #: big tool output the model may still need to SEARCH later (`context action=grep`);
 #: above this cap the entry is cut and the `data/offload/<sid>/` file is the only
 #: complete copy. `agent.offload_observation` reads THIS constant to decide whether
-#: to offer the grep recovery path, so the cap has ONE source and cannot drift.
-HISTORY_LOG_ENTRY_MAX = 200000
+#: to offer the grep recovery path. It is a CONFIG value (`context.history_log_max`,
+#: no literal here) — `context_limits.refresh()` re-binds it after a Settings save,
+#: so a change applies to the next turn with no restart.
+HISTORY_LOG_ENTRY_MAX = ctx_limits.get("history_log_max")
 
 
 def append_history_log(sess, role, text, kind="message"):

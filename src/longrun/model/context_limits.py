@@ -44,6 +44,11 @@ DEFAULTS = {
     "render_max": 200000,
     "offload_head": 1500,
     "offload_tail": 600,
+    # 2026-12-11: the lossless history log's per-entry cap was a literal in
+    # `memory/stores.py` (200000) — the operator's rule is that EVERY number is a
+    # config default, settable live from the WebUI. `stores.HISTORY_LOG_ENTRY_MAX`
+    # reads this; `agent.offload_observation` gates its grep hint on it.
+    "history_log_max": 200000,
     "reference_max_chars": 4000,
     "reference_role_max_chars": 1200,
     "skills_prompt_max_chars": 2600,
@@ -89,6 +94,7 @@ DEFAULTS = {
 ENV = {
     "tool_obs_limit": "LONGRUN_TOOL_OBS_LIMIT",
     "render_max": "LONGRUN_OFFLOAD_MAX",
+    "history_log_max": "LONGRUN_HISTORY_LOG_MAX",
     "rules_prompt_max_bytes": "LONGRUN_RULES_MAX",
     "shell_capture_max": "LONGRUN_SHELL_CAPTURE_MAX",
     "fs_read_max_bytes": "LONGRUN_FS_READ_MAX",
@@ -435,6 +441,7 @@ _BOUND = (
     ("longrun.agent.agent", "CHAT_OBS_FULL", get, "render_max"),
     ("longrun.agent.agent", "_OFFLOAD_HEAD", get, "offload_head"),
     ("longrun.agent.agent", "_OFFLOAD_TAIL", get, "offload_tail"),
+    ("longrun.memory.stores", "HISTORY_LOG_ENTRY_MAX", get, "history_log_max"),
     ("longrun.core.server", "CHAT_TOOL_MAX_STEPS", get, "chat_tool_steps"),
     ("longrun.core.server", "CHAT_TOOL_MAX_ITERS", get, "chat_tool_iters"),
     ("longrun.core.server", "PLAN_ONLY_MAX_STEPS", get, "plan_tool_steps"),

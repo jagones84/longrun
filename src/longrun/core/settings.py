@@ -394,6 +394,11 @@ SECTIONS = [
                help="Head kept inline when an observation is off-loaded to a file."),
             _f("context.offload_tail", "off-load tail (chars)", "int", min=0, max=50000,
                help="Tail kept inline when an observation is off-loaded to a file."),
+            _f("context.history_log_max", "history log entry cap (chars)", "int",
+               min=1000, max=20000000,
+               help="Per-entry cap of the session's lossless history log — the copy "
+                    "`context grep` can still search after compaction. Above it the "
+                    "entry is cut and the off-load file is the only complete copy."),
             _f("context.reference_max_chars", "reference block cap (chars)", "int",
                min=500, max=200000,
                help="Cap on the reference block (files/attachments) injected into the prompt."),
