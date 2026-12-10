@@ -3500,6 +3500,12 @@
   .br-3 { --brc: var(--br3); }
   .br-4 { --brc: var(--br4); }
   .br-5 { --brc: var(--br5); }
+  .br-6 { --brc: var(--br6); }
+  .br-7 { --brc: var(--br7); }
+  .br-8 { --brc: var(--br8); }
+  .br-9 { --brc: var(--br9); }
+  .br-10 { --brc: var(--br10); }
+  .br-11 { --brc: var(--br11); }
   .gitsc .gitref.brc, #gitTip .gitref.brc { color: var(--brc);
     border-color: color-mix(in srgb, var(--brc) 45%, transparent);
     background: color-mix(in srgb, var(--brc) 13%, var(--chipbg)); }
@@ -3529,6 +3535,12 @@
   .gitsc .gitg .gl-3 { stroke: var(--br3); }
   .gitsc .gitg .gl-4 { stroke: var(--br4); }
   .gitsc .gitg .gl-5 { stroke: var(--br5); }
+  .gitsc .gitg .gl-6 { stroke: var(--br6); }
+  .gitsc .gitg .gl-7 { stroke: var(--br7); }
+  .gitsc .gitg .gl-8 { stroke: var(--br8); }
+  .gitsc .gitg .gl-9 { stroke: var(--br9); }
+  .gitsc .gitg .gl-10 { stroke: var(--br10); }
+  .gitsc .gitg .gl-11 { stroke: var(--br11); }
   .gitsc .gitg .gd { stroke: var(--bg); stroke-width: 2; }
   .gitsc .gitg .gd-0 { fill: var(--br0); }
   .gitsc .gitg .gd-1 { fill: var(--br1); }
@@ -3536,6 +3548,12 @@
   .gitsc .gitg .gd-3 { fill: var(--br3); }
   .gitsc .gitg .gd-4 { fill: var(--br4); }
   .gitsc .gitg .gd-5 { fill: var(--br5); }
+  .gitsc .gitg .gd-6 { fill: var(--br6); }
+  .gitsc .gitg .gd-7 { fill: var(--br7); }
+  .gitsc .gitg .gd-8 { fill: var(--br8); }
+  .gitsc .gitg .gd-9 { fill: var(--br9); }
+  .gitsc .gitg .gd-10 { fill: var(--br10); }
+  .gitsc .gitg .gd-11 { fill: var(--br11); }
   /* The commit hover card: the WHOLE message in the panel's tokens, floating above
      every surface (the inspector is narrow, the window is modal). Anatomy follows
      Trae's commit card: an author avatar + "5 minutes ago (November 28, 2026 at 8:27 PM)"
@@ -4252,9 +4270,14 @@
     /* 2026-12-04 (operator: "colori migliori con più contrasto? vedi Trae"): the six
        branch hues of the source-control graph — categorical, never the muted semantic
        tokens. Distinct by hue (blue, pink, amber, mint, violet, coral), vivid on the
-       dark themes; the three light themes re-point them below to keep AA. */
+       dark themes; the three light themes re-point them below to keep AA.
+       2026-12-11 (operator, graph beside GitLens': past 6 lanes every extra lane
+       collapsed onto one column): twelve hues now, so 16 lanes never share a colour
+       in practice — cyan, lime, raspberry, yellow, teal, lilac extend the six. */
     --br0: #58a6ff; --br1: #ff6fb5; --br2: #ffb020;
     --br3: #33d6a6; --br4: #b48cff; --br5: #ff7a5c;
+    --br6: #3fd8ff; --br7: #a6f750; --br8: #ff4d5e;
+    --br9: #ffe14d; --br10: #00b39b; --br11: #e2b3ff;
   }
   html[data-theme="dark"] {
     --bg: #0c0d10; --panel: #14161b; --panel2: #181b21;
@@ -4429,6 +4452,8 @@
   html[data-theme="sand"], html[data-theme="celestial"], html[data-theme="sakura"], html[data-theme="kinpaku"] {
     --br0: #1a54b0; --br1: #a81f63; --br2: #7d4b00;
     --br3: #086349; --br4: #6a3fc0; --br5: #a02f22;
+    --br6: #0b6e8a; --br7: #4d7a00; --br8: #b0003a;
+    --br9: #7a5b00; --br10: #045e54; --br11: #5b2fa6;
   }
   /* theme polish: re-point the tinted hotspots at the tokens (later rules win) */
   body { background: linear-gradient(180deg, var(--grad-a) 0%, var(--bg) 240px); }
