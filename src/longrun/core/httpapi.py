@@ -2639,12 +2639,45 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     # compaction, "10k → 2k tokens"): one durable record of the last compaction on the
     # session, so every surface (the WebUI header, a reader, Telegram) reads the SAME
     # before→after numbers instead of recomputing them. `input_tokens` is the pre-state.
-    stats["tokens_before"] = int(stats.get("input_tokens") or 0)
+    # 2026-12-11 (operator: the compaction marker and the ctx ring report two
+    # different token bases, so the operator reads one of them as wrong):
+    # `input_tokens`/`tokens_after` are the TRANSCRIPT alone, while the meter —
+    # `context_usage()`, and with it the composer ring, /api/context and the
+    # auto-compact trigger — counts the EFFECTIVE prompt: system prompt (tool
+    # registry + rules + task list) + the per-turn injection the user message
+    # carries (`user_turn_context`: task list + memory index) + transcript.
+    # Reusing that ONE helper is the point: a second formula is the defect.
+    try:
+        _turn_extra = user_turn_context(session_id=session, sess=sess,
+                                        history=messages)
+    except Exception:  # noqa: BLE001 — a report must never fail a compaction
+        _turn_extra = ""
+    _extra_tokens = (context_engine.count_tokens(_turn_extra) if _turn_extra else 0)
+    # The system prompt is ALREADY built above (the transcript is compacted against
+    # what is left of the budget after it); counting it once here keeps the report on
+    # the meter's basis without a second render.
+    _sysp_tokens = context_engine.count_tokens(chat_system_prompt(sess))
+    stats["turn_context_tokens"] = _extra_tokens
+    stats["system_tokens"] = _sysp_tokens
+    stats["prompt_tokens_before"] = (_sysp_tokens + _extra_tokens
+                                     + int(stats.get("input_tokens") or 0))
+    stats["prompt_tokens_after"] = (_sysp_tokens + _extra_tokens
+                                    + int(stats.get("tokens_after") or 0))
+    # A fold whose summary is LONGER than the turns it replaced (a tiny session, an
+    # extractive merge of a few short turns) shrinks nothing: say so instead of
+    # printing a reduction that never happened.
+    _shrank = stats["prompt_tokens_after"] < stats["prompt_tokens_before"]
+    stats["shrank"] = _shrank
+    stats["tokens_before"] = int(stats["prompt_tokens_before"])
     if stats.get("compacted"):
         sess["compaction"] = {
             "origin": origin,
             "tokens_before": stats["tokens_before"],
-            "tokens_after": int(stats.get("tokens_after") or 0),
+            "tokens_after": int(stats["prompt_tokens_after"]),
+            # 2026-12-11: whether this fold really reduced the prompt. A surface that
+            # ignores it would announce a shrink that never happened.
+            "shrank": _shrank,
+            "system_tokens": _sysp_tokens,
             "messages_before": len(messages),
             "messages_after": len(msgs),
             "ts": round(time.time(), 3),
@@ -2689,14 +2722,23 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
         _policy_note = ("target %d%% of budget" % int(round(rllm.AUTOCOMPACT_TARGET_PCT))
                         if origin == "auto"
                         else "kept the newest %d messages verbatim" % keep_recent)
+        # 2026-12-11: the marker reads the SAME pair the meter reports
+        # (`prompt_tokens_before/after`), and the trigger sentence appears ONLY
+        # when the fold really shrank the prompt - a fold that grew it says so
+        # instead of claiming a reduction that never happened.
         lines = ["[harness] \U0001f5dc " + _verb
                  + "%s \u2192 %s tokens (%d \u2192 %d messages, %s). "
-                   "The oldest turns were merged into the leading summary block so the "
-                   "next reply has room to land under the %d%% trigger."
-                 % (_short_tokens(stats.get("input_tokens")),
-                    _short_tokens(stats.get("tokens_after")),
-                    before_n, after_n, _policy_note,
-                    int(round(rllm.AUTOCOMPACT_PCT)))]
+                 % (_short_tokens(stats.get("prompt_tokens_before")),
+                    _short_tokens(stats.get("prompt_tokens_after")),
+                    before_n, after_n, _policy_note)
+                 + (("The oldest turns were merged into the leading summary block so "
+                     "the next reply has room to land under the %d%% trigger.")
+                    % int(round(rllm.AUTOCOMPACT_PCT)) if _shrank else
+                    ("The fold did not shrink the prompt: the summary block is "
+                     "longer than the turns it replaced (extractive merge of a "
+                     "short session), so this compaction alone does not move the "
+                     "context bar under the %d%% trigger.")
+                    % int(round(rllm.AUTOCOMPACT_PCT)))]
         if free_groups:
             titled = [(g.get("id"), g.get("title") or "(untitled)") for g in free_groups]
             lines.append("Free threads preserved in the ledger (%d): %s"
