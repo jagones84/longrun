@@ -399,6 +399,14 @@ SECTIONS = [
                help="Per-entry cap of the session's lossless history log — the copy "
                     "`context grep` can still search after compaction. Above it the "
                     "entry is cut and the off-load file is the only complete copy."),
+            _f("context.offload_window_min", "off-load read-back window min (lines)", "int",
+               min=1, max=100000,
+               help="Floor of the line window the off-load note suggests for a read-back."),
+            _f("context.offload_window_max", "off-load read-back window max (lines)", "int",
+               min=1, max=1000000,
+               help="Ceiling of that window. Generous by default: it is already sized to "
+                    "fit the observation budget, so a higher ceiling means fewer read-back "
+                    "round trips."),
             _f("context.reference_max_chars", "reference block cap (chars)", "int",
                min=500, max=200000,
                help="Cap on the reference block (files/attachments) injected into the prompt."),
