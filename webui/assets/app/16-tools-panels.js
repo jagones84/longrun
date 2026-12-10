@@ -789,10 +789,10 @@ function renderTools(el, d) {
   };
   // JAG-491: per-tool ADVANCED policy (roots / deny / allow_hosts / auto_approve).
   el.querySelectorAll("button[data-adv]").forEach(b =>
-    b.onclick = () => _toolAdvanced(el, b.dataset.adv, tools));
+    b.onclick = () => _toolAdvanced(el, b.dataset.adv, tools, b));
 }
 
-function _toolAdvanced(el, name, tools) {
+function _toolAdvanced(el, name, tools, btn) {
   const box = el.querySelector("#toolAdv");
   if (!box) return;
   const t = (tools || []).find(x => x.name === name) || {};
@@ -812,6 +812,16 @@ function _toolAdvanced(el, name, tools) {
     '<div class="u-df u-g6 u-mt6"><button class="ghost config-save" id="advSave" disabled title="no changes to save">save</button>' +
     '<button class="ghost" id="advClose">close</button></div>' +
     '<div class="remaining" id="advMsg"></div>';
+  // 2026-12-11 (operator: "that gear button do nothing"): the editor used to sit at the
+  // TOP of the panel, so on a 365-tool list a click deep in the list opened it tens of
+  // thousands of pixels above the viewport — it looked dead. Anchor it under the row
+  // that was clicked and bring it into view.
+  const row = btn && btn.closest(".tool-row");
+  if (row) {
+    const desc = row.nextElementSibling;
+    (desc && desc.classList.contains("remaining") ? desc : row).after(box);
+    box.scrollIntoView({ block: "nearest" });
+  }
   gateEnroll(box);   // JAG-496: an untouched advanced policy cannot be saved
   const lines = id => box.querySelector("#" + id).value.split("\n").map(s => s.trim()).filter(Boolean);
   box.querySelector("#advClose").onclick = () => { box.innerHTML = ""; box.className = ""; };
