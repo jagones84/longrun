@@ -63,10 +63,16 @@ check("G3 the helper never raises and degrades gracefully",
 # ---- G3: the loop owns a per-tool counter with the right lifetime ----
 check("G4 the turn owns a per-tool empty counter",
       "_empty_counts = {}" in SRC, "init missing")
-check("G5 repeats take the one-liner branch, not the full note",
+check("G5 repeats name the tool, the missing payload and the EXACT template",
       "empty call #%d this turn" in SRC
-      and "was spelled out above and is not" in SRC,
-      "one-liner missing")
+      and "Emit exactly: %s" in SRC and "_empty_template(tool)" in SRC,
+      "repeat retry lost the template")
+# 2026-12-11 (measured: 8 identical `git.note_add {}` retries, muse-spark): the
+# repeat used to claim "the required payload was spelled out above and is not
+# repeated", which gave the stuck model NO new fact. The template must ride every
+# repeat, and the false claim must be gone.
+check("G5b the misleading 'spelled out above, not repeated' claim is GONE",
+      "spelled out above and is not" not in SRC, "stale claim still present")
 check("G6 the counter survives unrelated successes (no reset beside streak)",
       "_empty_counts[tool] = _empty_counts.get(tool, 0) + 1" in SRC,
       "increment missing")
