@@ -187,6 +187,14 @@ context:
   # The head+tail preview shown for an offloaded observation.
   offload_head: 1500
   offload_tail: 600
+  # Per-entry cap of the session's LOSSLESS history log (`data/sessions/<sid>.log`).
+  # A big tool output is kept here verbatim so `context action=grep` can still find
+  # a line after compaction has summarised it away. Above this the entry is cut with
+  # a marker and the `data/offload/<sid>/` file is the only complete copy — which is
+  # why `agent.offload_observation` only offers the grep recovery below this value,
+  # and `stores.HISTORY_LOG_ENTRY_MAX` reads it as the ONE source (Settings ▸ Harness
+  # ▸ "Prompt and output caps"; a save applies to the next turn — no restart).
+  history_log_max: 200000
   # Per-turn reference copy of the standing rules / the session's ROLE.md (both
   # are ALSO in the system prompt in full — this is the copy that survives
   # compaction, so it is capped).

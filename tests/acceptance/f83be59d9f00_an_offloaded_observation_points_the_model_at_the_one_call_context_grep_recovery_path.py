@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 from longrun.core import server as _srv          # noqa: E402,F401
 from longrun.agent import agent                    # noqa: E402
 from longrun.memory import stores                  # noqa: E402
+from longrun.model import context_limits as _cl    # noqa: E402
 
 results = []
 
@@ -40,10 +41,15 @@ def check(name, ok, detail=""):
 
 agent.DATA_DIR = os.path.join(TMP, "data")
 
-# ---- A) the cap is a SINGLE source of truth ---------------------------------
+# ---- A) the cap is a SINGLE, CONFIG-backed source of truth ------------------
 cap = int(getattr(stores, "HISTORY_LOG_ENTRY_MAX", 0))
 check("A1 stores exposes the history-log per-entry cap",
       cap > 0, cap)
+# The operator's rule: no number is a Python literal — this cap is a config value
+# (`context.history_log_max`), settable live from Settings ▸ Harness. If a literal
+# ever replaces the binding, this fails.
+check("A1b the cap IS the config value, not a hardcoded literal",
+      cap == int(_cl.get("history_log_max")), (cap, _cl.get("history_log_max")))
 
 # Behaviourally prove `append_history_log` truncates AT that cap, so the note's
 # gate and the log cannot drift.

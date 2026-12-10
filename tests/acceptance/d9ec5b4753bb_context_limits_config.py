@@ -252,6 +252,9 @@ BOUND = {
     "render_max": ("agent", A.CHAT_OBS_FULL),
     "offload_head": ("agent", A._OFFLOAD_HEAD),
     "offload_tail": ("agent", A._OFFLOAD_TAIL),
+    # 2026-12-11: the lossless history log's per-entry cap is a CONFIG value
+    # (`context.history_log_max`), bound by `memory/stores.py` — not a literal.
+    "history_log_max": ("stores", ST.HISTORY_LOG_ENTRY_MAX),
     "memory_prompt_max_chars": ("prompt", P._MEM_PROMPT_MAX),
     "memory_item_chars": ("prompt", P._MEM_ITEM_CHARS),
     "rules_prompt_max_bytes": ("rules", R.MAX_BYTES),
