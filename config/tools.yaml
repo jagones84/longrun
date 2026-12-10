@@ -195,6 +195,12 @@ context:
   # and `stores.HISTORY_LOG_ENTRY_MAX` reads it as the ONE source (Settings ▸ Harness
   # ▸ "Prompt and output caps"; a save applies to the next turn — no restart).
   history_log_max: 200000
+  # Read-back WINDOW (lines) the off-load note suggests for an offloaded observation:
+  # sized to FIT `tool_obs_limit` at the payload's own line density, clamped to
+  # [min, max]. A GENEROUS max = fewer read-back round trips (2026-12-11, operator:
+  # "i dont like tight limits"); the floor keeps a tiny-density payload readable.
+  offload_window_min: 20
+  offload_window_max: 2000
   # Per-turn reference copy of the standing rules / the session's ROLE.md (both
   # are ALSO in the system prompt in full — this is the copy that survives
   # compaction, so it is capped).

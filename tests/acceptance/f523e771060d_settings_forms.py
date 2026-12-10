@@ -195,7 +195,10 @@ check("A8 the context budgets the agent loop reads are settable from a panel",
       {"context.chat_tool_steps", "context.chat_tool_iters", "context.plan_first_steps",
        "context.plan_tool_steps", "context.chat_close_actions", "context.subagent_wait_secs",
        "context.fanout_max_steps", "context.open_todo_brief_limit",
-       "context.tool_obs_limit", "context.render_max", "context.fs_read_max_bytes"}
+       "context.tool_obs_limit", "context.render_max", "context.fs_read_max_bytes",
+       # 2026-12-11: the off-load read-back window + the history-log cap are knobs too.
+       "context.offload_window_min", "context.offload_window_max",
+       "context.history_log_max"}
       <= _schema_paths("tools.yaml"))
 _ids = {s["id"] for s in settings.sections()}
 check("A3 the six structured sections exist",
