@@ -2488,11 +2488,15 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
         return {"error": "session not found: %s" % session}
     messages = sess.get("messages", [])
     current = sum(context_engine.count_tokens(m.get("content", "")) for m in messages)
+    # 3af56ac272cf: render the system prompt ONCE. It is both the room the
+    # transcript must fit into AND the offset between the transcript's own token
+    # count and the prompt the provider really receives — the ctx meter's basis.
+    _sysp_tokens = context_engine.count_tokens(chat_system_prompt(sess))
     if budget_tokens:
         budget = int(budget_tokens)
         # JAG-99: the system prompt is sent uncompacted and consumes the budget,
         # so the transcript is compacted against what is really LEFT for it.
-        room = max(1024, budget - context_engine.count_tokens(chat_system_prompt(sess)))
+        room = max(1024, budget - _sysp_tokens)
     else:
         # JAG-102: manual action — target a fraction of the CURRENT transcript.
         # JAG-104: the floor is small (256) so the ratio also applies to short
@@ -2633,18 +2637,49 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
                   "messages_after": len(msgs),
                   "tokens_after": sum(context_engine.count_tokens(m.get("content", ""))
                                       for m in msgs)})
+    # 3af56ac272cf: the numbers the operator reads must be the ctx METER's basis.
+    # `input_tokens`/`tokens_after` are the TRANSCRIPT alone; the meter (and the
+    # rail, and the auto-compact trigger) counts the EFFECTIVE prompt: the system
+    # prompt (tool registry + rules + task list, ~60k here) plus the transcript.
+    # Reporting the transcript pair under the bar made one event show two numbers
+    # (`ctx 66% / 173854` above `114029 → 8659`) that could not be reconciled.
+    # The meter ALSO counts the per-turn injection the user message carries (the
+    # persistent task list + the memory index, `user_turn_context`), so the
+    # compaction must count it too or the two numbers drift by exactly that
+    # block -- measured 1040 tokens apart in the contract that produced this fix.
+    try:
+        _turn_extra = user_turn_context(session_id=session, sess=sess,
+                                        history=messages)
+    except Exception:  # noqa: BLE001 -- a report must never fail a compaction
+        _turn_extra = ""
+    _extra_tokens = (context_engine.count_tokens(_turn_extra) if _turn_extra else 0)
+    stats["turn_context_tokens"] = _extra_tokens
+    stats["system_tokens"] = _sysp_tokens
+    stats["prompt_tokens_before"] = (_sysp_tokens + _extra_tokens
+                                     + int(stats.get("input_tokens") or 0))
+    stats["prompt_tokens_after"] = (_sysp_tokens + _extra_tokens
+                                    + int(stats.get("tokens_after") or 0))
+    # A fold whose summary is LONGER than the turns it replaced (a tiny session,
+    # an extractive merge of a few short turns) does not shrink anything: say so
+    # instead of printing a reduction that never happened.
+    _shrank = stats["prompt_tokens_after"] < stats["prompt_tokens_before"]
+    stats["shrank"] = _shrank
     origin = origin or ("manual" if not budget_tokens else "auto")
     stats["origin"] = origin
     # 2026-11-29 (operator: the "compacted history" card shall show the ENTITY of the
     # compaction, "10k → 2k tokens"): one durable record of the last compaction on the
     # session, so every surface (the WebUI header, a reader, Telegram) reads the SAME
     # before→after numbers instead of recomputing them. `input_tokens` is the pre-state.
-    stats["tokens_before"] = int(stats.get("input_tokens") or 0)
+    stats["tokens_before"] = int(stats["prompt_tokens_before"])
     if stats.get("compacted"):
         sess["compaction"] = {
             "origin": origin,
             "tokens_before": stats["tokens_before"],
-            "tokens_after": int(stats.get("tokens_after") or 0),
+            "tokens_after": int(stats["prompt_tokens_after"]),
+            # 3af56ac272cf: whether this fold actually reduced the prompt. A
+            # surface that ignores it would announce a shrink that never happened.
+            "shrank": _shrank,
+            "system_tokens": _sysp_tokens,
             "messages_before": len(messages),
             "messages_after": len(msgs),
             "ts": round(time.time(), 3),
@@ -2691,12 +2726,17 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
                         else "kept the newest %d messages verbatim" % keep_recent)
         lines = ["[harness] \U0001f5dc " + _verb
                  + "%s \u2192 %s tokens (%d \u2192 %d messages, %s). "
-                   "The oldest turns were merged into the leading summary block so the "
-                   "next reply has room to land under the %d%% trigger."
-                 % (_short_tokens(stats.get("input_tokens")),
-                    _short_tokens(stats.get("tokens_after")),
-                    before_n, after_n, _policy_note,
-                    int(round(rllm.AUTOCOMPACT_PCT)))]
+                 % (_short_tokens(stats.get("prompt_tokens_before")),
+                    _short_tokens(stats.get("prompt_tokens_after")),
+                    before_n, after_n, _policy_note)
+                 + (("The oldest turns were merged into the leading summary block so "
+                     "the next reply has room to land under the %d%% trigger.")
+                    % int(round(rllm.AUTOCOMPACT_PCT)) if _shrank else
+                    ("The fold did not shrink the prompt: the summary block is "
+                     "longer than the turns it replaced (extractive merge of a "
+                     "short session), so this compaction alone does not move the "
+                     "context bar under the %d%% trigger.")
+                    % int(round(rllm.AUTOCOMPACT_PCT)))]
         if free_groups:
             titled = [(g.get("id"), g.get("title") or "(untitled)") for g in free_groups]
             lines.append("Free threads preserved in the ledger (%d): %s"

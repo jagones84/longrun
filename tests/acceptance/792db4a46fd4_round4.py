@@ -116,15 +116,18 @@ check("A6 the offload reference names the file path", "FULL OUTPUT FILE:" in ref
 # read would be offloaded again, which the message itself explains.
 # 2026-12-06: that window is no longer the literal 400 — a fixed 400 lines of a
 # dense module is 13 005 chars against a 6 000-char observation budget, so the
-# read-back was offloaded AGAIN and the model never saw the file. The contract
-# this pins is the one that matters: the reference names a BOUNDED window that
-# fits the budget, and still warns that an unbounded read loops.
+# read-back was offloaded AGAIN and the model never saw the file.
+# 2026-12-11: the window's bounds are now CONFIG (`context.offload_window_min`/`_max`,
+# WebUI-settable); the max ships generous so a low-density payload reads more per call.
+# The contract this pins is the one that matters: the reference names a BOUNDED window
+# INSIDE the configured bounds, sized to fit the budget, and still warns that an
+# unbounded read loops.
 import re as _re
 _ref_window = _re.search(r'"start_line":1,"end_line":(\d+)', ref)
-check("A7 the offload reference tells the model how to read the whole file",
+check("A7 the offload reference names a bounded read-back window inside the config bounds",
       '"max_bytes":262144' not in ref
       and _ref_window is not None
-      and 1 <= int(_ref_window.group(1)) <= 400
+      and int(A._OFFLOAD_WIN_MIN) <= int(_ref_window.group(1)) <= int(A._OFFLOAD_WIN_MAX)
       and "one huge fs.read would only be offloaded again" in ref,
       (_ref_window.group(0) if _ref_window else ref[:200]))
 

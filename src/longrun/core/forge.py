@@ -1176,6 +1176,30 @@ def cmd_harnesscov(args):
     sys.exit(0)
 
 
+def cmd_harnessaudit(args):
+    """Harness audit: flag cost-without-gain scaffolding (read-only).
+
+    `audit` scans prompt/tool texts for the 9 hobbling habits (Anthropic's
+    "Unhobbling agent harnesses" playbook, 2026-12-08, UNVERIFIED figures) —
+    a FILE.json {texts:{name:text}, config:{}} when given, else the live
+    prompts.py + tools.yaml; `readout` prints the same live card.
+    """
+    from longrun.harness import harness_audit as _ha
+    action = getattr(args, "action", None) or "audit"
+    if action == "audit" and getattr(args, "file", None):
+        doc = _load_doc(args, "harness-audit audit FILE.json")
+        texts = doc.get("texts", {}) if isinstance(doc, dict) else {}
+        payload = _ha.audit(texts if isinstance(texts, dict) else {},
+                            doc.get("config") if isinstance(doc, dict) else None)
+    else:
+        payload = _ha.live_audit()
+    card = _ha.card(payload)
+    if card:
+        print(card)
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    sys.exit(0)
+
+
 def cmd_modelbudget(args):
     """Round 173 (Delegent / ARoute / Route Anything): delegation and budgeted routing.
 
@@ -4309,6 +4333,37 @@ def cmd_teammate(args):
     _emit(teammate_eval, out)
 
 
+def cmd_evalsbaseline(args):
+    """Evals baseline gate (Harness AI Evals, Nov 2026): 0 pass / 1 regression / 2 config error."""
+    from longrun.harness.checks import evals_baseline
+    from longrun.util import paths
+    if args.action == "dimensions":
+        _emit(evals_baseline, evals_baseline.dimensions())
+        return
+    doc = _load_doc(args, "evals-baseline check|update FILE.json")
+    if args.action == "update":
+        base = None
+        try:
+            with open(os.path.join(paths.REPO_ROOT, "eval", "baseline.json"), encoding="utf-8") as fh:
+                base = json.load(fh)
+        except (OSError, ValueError):
+            base = None
+        _emit(evals_baseline, evals_baseline.update_baseline(base, doc.get("record") or doc))
+        return
+    baseline = None
+    try:
+        with open(os.path.join(paths.REPO_ROOT, "eval", "baseline.json"), encoding="utf-8") as fh:
+            baseline = json.load(fh)
+    except (OSError, ValueError) as e:
+        _emit(evals_baseline, {"format": evals_baseline.FORMAT, "verdict": "config-error",
+                              "reason": "config-error: cannot read eval/baseline.json: %s" % e,
+                              "exit": evals_baseline.EXIT_CONFIG_ERROR},
+              codes=lambda o: o.get("exit", 2))
+        return
+    _emit(evals_baseline, evals_baseline.compare(baseline, doc.get("record") or doc),
+          codes=lambda o: o.get("exit", 2))
+
+
 def cmd_museprincipals(args):
     """Round 159 (arXiv:2604.08567): one context, many principals, explicit rules."""
     from longrun.harness.checks import principal_policy
@@ -7228,6 +7283,10 @@ def _build_parser():
                                           "audit", "advise"]); \
         p.add_argument("file", nargs="?", help="JSON: {record} or {profile}"); \
         p.set_defaults(fn=cmd_teammate)
+    p = sub.add_parser("evals-baseline"); \
+        p.add_argument("action", choices=["dimensions", "check", "update"]); \
+        p.add_argument("file", nargs="?", help="JSON: {record} or {scores}"); \
+        p.set_defaults(fn=cmd_evalsbaseline)
     p = sub.add_parser("museprincipals"); \
         p.add_argument("action", choices=["principals", "precedence", "access",
                                           "selection", "privacy_utility", "meeting",
@@ -7496,6 +7555,11 @@ def _build_parser():
         p.add_argument("action", nargs="?", default="report", choices=["report", "audit", "compare"]); \
         p.add_argument("file", nargs="?", help="JSON: a survey matrix (audit); omit for the bundled one"); \
         p.set_defaults(fn=cmd_harnesscov)
+    p = sub.add_parser("harness-audit",
+                       help="harness audit: flag cost-without-gain scaffolding (read-only)")
+    p.add_argument("action", nargs="?", default="audit", choices=["readout", "audit"])
+    p.add_argument("file", nargs="?", help="JSON: {texts:{name:text}, config:{}}")
+    p.set_defaults(fn=cmd_harnessaudit)
     p = sub.add_parser("modelbudget"); \
         p.add_argument("action", nargs="?", default="report", choices=["report", "audit", "claim"]); \
         p.add_argument("file", nargs="?", help="JSON: a claim record (audit), arms (claim) or a profile (report)"); \
