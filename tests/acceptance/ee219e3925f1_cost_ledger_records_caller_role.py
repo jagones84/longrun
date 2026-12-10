@@ -94,6 +94,38 @@ s2 = costs.summarise(costs._load(SID))
 check("B6 two calls of one role collapse into one bucket",
       s2["by_role"]["researcher"]["calls"] == 2, s2["by_role"]["researcher"])
 
+# ---- B7: WHICH MODEL each role ran on --------------------------------------
+# Operator: *"che agente ho chiamato … e CON CHE LLM"*. The per-role bucket must
+# carry the models the ledger actually recorded for that role — two calls on one
+# model collapse into ONE entry, a call on another model becomes a second entry.
+# It is read from the LEDGER, never from routing.yaml: a role can run on a
+# fallback model, and only the ledger knows what was really called.
+costs.record(SID, "test:model-c", USAGE, run="run_child", role="researcher")
+s3 = costs.summarise(costs._load(SID))
+_rm = s3["by_role"]["researcher"].get("models")
+check("B7 the role bucket carries a `models` map", isinstance(_rm, dict), _rm)
+check("B8 two calls on the SAME model collapse into one entry",
+      _rm.get("test:model-b") == 2, _rm)
+check("B9 a call on ANOTHER model is a second entry",
+      _rm.get("test:model-c") == 1, _rm)
+check("B10 the models map counts every call of the role",
+      sum(_rm.values()) == s3["by_role"]["researcher"]["calls"],
+      (sum(_rm.values()), s3["by_role"]["researcher"]["calls"]))
+check("B11 a row with NO role lands in `main` WITH its model counted",
+      s3["by_role"]["main"].get("models", {}).get("test:model-a") == 1,
+      s3["by_role"]["main"].get("models"))
+check("B12 a row naming no model is bucketed as '?' (the `by_model` convention)",
+      costs.summarise([{"ts": 1, "model": "", "prompt": 1, "completion": 1,
+                        "usd": None, "role": "researcher"}])["by_role"]
+      ["researcher"]["models"] == {"?": 1},
+      costs.summarise([{"ts": 1, "model": "", "prompt": 1, "completion": 1,
+                        "usd": None, "role": "researcher"}])["by_role"]["researcher"])
+# The pre-existing keys of a role bucket are untouched by this addition.
+check("B13 the existing role-bucket keys are unchanged",
+      set(s3["by_role"]["researcher"].keys())
+      == {"calls", "tokens_in", "tokens_out", "usd", "unknown", "failed", "models"},
+      sorted(s3["by_role"]["researcher"].keys()))
+
 # ---- C: the role arrives from the RUN, not a hardcoded list -----------------
 check("C0 the summary key is the ONLY new one (no existing key changed name)",
       set(s.keys()) - {"by_role"} == set(costs.summarise([]).keys()) - {"by_role"},
@@ -124,6 +156,80 @@ with open(_path, encoding="utf-8") as f:
     _disk = json.load(f)
 check("E1 the role is PERSISTED on disk, not only in memory",
       any(c.get("role") == "researcher" for c in _disk), _disk[-1])
+
+# ---- F: the SHIPPED panel markup names the model per agent -------------------
+# The by-agent block is a PURE function in the import-free leaf module
+# (`costRoleBlockHTML`, 01-core.js) and `renderCosts` calls it — so this drives the
+# REAL shipped renderer under a DOM stub, not a copy of its logic and not a grep.
+import subprocess  # noqa: E402
+
+_JS = os.path.join(TMP, "render_roles.mjs")
+with open(_JS, "w", encoding="utf-8") as f:
+    f.write("""
+const core = process.argv[2];
+const byRole = JSON.parse(process.argv[3]);
+globalThis.document = {getElementById: () => null, querySelector: () => null,
+  querySelectorAll: () => [], addEventListener: () => {},
+  createElement: () => ({style: {}, classList: {add(){}, remove(){}},
+    appendChild(){}, setAttribute(){}})};
+globalThis.window = globalThis;
+globalThis.localStorage = {getItem: () => null, setItem: () => {}};
+const m = await import(core);
+if (typeof m.costRoleBlockHTML !== "function") {
+  console.log(JSON.stringify({error: "costRoleBlockHTML is not exported"}));
+} else {
+  const esc = s => String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+  const short = m2 => { m2 = String(m2 == null ? "?" : m2);
+    return m2.length > 26 ? "\\u2026" + m2.slice(-25) : m2; };
+  console.log(JSON.stringify({html: m.costRoleBlockHTML(byRole, esc, short)}));
+}
+""")
+
+_ROLES = {
+    "main": {"calls": 1, "usd": 0.0, "unknown": 1, "failed": 0,
+             "models": {"openrouter:deepseek/deepseek-v4.1-flash": 1}},
+    "researcher": {"calls": 3, "usd": 0.0, "unknown": 3, "failed": 0,
+                   "models": {"openrouter:deepseek/deepseek-v4.1-flash": 2,
+                              "local:qwen3-coder-30b": 1}},
+    "coder": {"calls": 1, "usd": 0.0, "unknown": 1, "failed": 0,
+              "models": {"local:qwen3-coder-30b": 1}},
+}
+_proc = subprocess.run(
+    ["node", _JS, os.path.join(REPO, "webui", "assets", "app", "01-core.js"),
+     json.dumps(_ROLES)], capture_output=True, text=True)
+_html = ""
+try:
+    _html = json.loads(_proc.stdout.strip().splitlines()[-1]).get("html") or ""
+except (ValueError, IndexError):
+    _html = ""
+check("F0 the shipped by-agent renderer produced markup", bool(_html),
+      (_proc.stderr or _proc.stdout)[-200:])
+check("F1 every agent is named on its own row",
+      all(('>' + n + '<') in _html for n in ("main", "researcher", "coder")), _html[:200])
+check("F2 a role with ONE model shows that model's name",
+      "qwen3-coder-30b" in _html, _html[:400])
+check("F3 a role with SEVERAL models reads as 'N models'",
+      "2 models" in _html, _html[:400])
+check("F4 the full model list is in the title (the tooltip), with call counts",
+      "deepseek-v4.1-flash \u00d7 2" in _html and "qwen3-coder-30b \u00d7 1" in _html,
+      _html[:600])
+check("F5 it reuses the panel's OWN classes (no second visual language)",
+      'class="runrow costrole"' in _html and 'class="rm cr"' in _html
+      and 'class="cu"' in _html and 'class="costroles"' in _html)
+check("F6 the call count per agent is on the row",
+      "3 calls" in _html and "1 call" in _html, _html[:400])
+_one = subprocess.run(
+    ["node", _JS, os.path.join(REPO, "webui", "assets", "app", "01-core.js"),
+     json.dumps({"main": _ROLES["main"]})], capture_output=True, text=True)
+try:
+    _one_html = json.loads(_one.stdout.strip().splitlines()[-1]).get("html") or ""
+except (ValueError, IndexError):
+    _one_html = ""
+check("F7 a single-role ledger renders NOTHING (nothing to compare)",
+      _one_html == "", _one_html[:80])
+
 
 print("---")
 passed = sum(results)

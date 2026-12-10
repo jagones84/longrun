@@ -520,8 +520,15 @@ def summarise(led):
             b["usd"] = round(b["usd"] + float(c["usd"]), 6)
         _role = str(c.get("role") or "").strip() or "main"
         r = by_role.setdefault(_role, {"calls": 0, "tokens_in": 0, "tokens_out": 0,
-                                       "usd": 0.0, "unknown": 0, "failed": 0})
+                                       "usd": 0.0, "unknown": 0, "failed": 0,
+                                       "models": {}})
         r["calls"] += 1
+        # WHICH model this role actually ran on. The operator asked for the pair
+        # ("che agente ho chiamato … e con che LLM"); the honest source is the
+        # ledger row itself, never `routing.yaml` — a role can run on a fallback
+        # model, and the ledger is the only record of what was really called.
+        # `m` is the same key `by_model` uses ("?" when the row names no model).
+        r["models"][m] = r["models"].get(m, 0) + 1
         r["tokens_in"] += c.get("prompt") or 0
         r["tokens_out"] += c.get("completion") or 0
         if _failed:

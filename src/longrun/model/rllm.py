@@ -1293,7 +1293,14 @@ def _native_calls_action(calls):
             args = raw or {}
         if not isinstance(args, dict):
             args = {"value": args}
-        act = {"action": "tool", "tool": name, "args": args}
+        # 2026-12-11 (session `architect`): keep the ORIGIN of the call. A provider
+        # delivers a NATIVE call with NO schema-bearing payload when the function was
+        # never in the request's `tools=` list (measured: muse-spark called
+        # `git.note_add` — outside the 23-schema native cap — eight times with `{}`,
+        # while the advertised `self.tools` carried its arguments in the same turn).
+        # The chat loop reads `_native` to re-offer that schema instead of only
+        # repeating "supply the payload", which the model cannot do natively.
+        act = {"action": "tool", "tool": name, "args": args, "_native": True}
         if args_error:
             act["args_error"] = args_error
         acts.append(act)

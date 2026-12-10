@@ -1772,7 +1772,64 @@ def _invalid_action_note(act, answer=""):
     return "\n".join(lines)
 
 
-def _empty_call_note(tool, args, act=None):
+def _empty_required(tool):
+    """`[(name, type), …]` for the REQUIRED args of `tool`; () when it needs none.
+
+    ONE resolver for the empty-call notes and the repeat retry, so the two can never
+    disagree about the contract. Never raises.
+    """
+    try:
+        from longrun.tools import registry as _reg
+        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
+        required = [str(a) for a in (sch.get("required") or [])]
+        props = sch.get("properties") or {}
+        return tuple((n, (props.get(n) or {}).get("type") or "value")
+                     for n in required)
+    except Exception:  # noqa: BLE001 — a note must never break a turn
+        return ()
+
+
+def _empty_template(tool):
+    """The exact minimal JSON envelope naming every REQUIRED arg of `tool`."""
+    req = _empty_required(tool)
+    return '{"action":"tool","tool":"%s","args":{%s}}' % (
+        tool, ", ".join('"%s": <%s>' % (n, t) for n, t in req))
+
+
+def _offer_native_schema(tool, native_tools, added, limit=4):
+    """Append `tool`'s OpenAI schema to THIS turn's native list; True when added.
+
+    Root cause (measured 2026-12-10, session `architect`): the native `tools=`
+    request carries only the 23 CORE schemas (`llm.native_tools_max`). A model
+    that has read a non-core tool elsewhere (the architect prompt names
+    `git.note_add`; `self.tools {tool:…}` prints its schema) can still emit a
+    NATIVE call to that name — the provider does not validate the name — but the
+    request held NO schema for it, so every such call arrived with `arguments={}`.
+    Repeating "supply the payload" taught the model nothing: it answered eight
+    empty `git.note_add` calls in a row while the ADVERTISED `self.tools` carried
+    its arguments in the same turn. Offering the schema for the next round is the
+    one fact the retry could add; never invent the payload itself.
+
+    Bounded (`limit` distinct additions per turn) so a model that hallucinates
+    names cannot grow the request without limit. Fail-safe: any error is False.
+    """
+    if not isinstance(native_tools, list) or not native_tools:
+        return False
+    if tool in added or len(added) >= limit:
+        return False
+    try:
+        from longrun.tools import registry as _reg
+        extra = _reg.openai_tools(names=[str(tool)])
+    except Exception:  # noqa: BLE001 — a schema offer must never break a turn
+        return False
+    if not extra:
+        return False
+    native_tools.extend(extra)
+    added.add(tool)
+    return True
+
+
+def _empty_call_note(tool, args, act=None, native_offered=False):
     """The retry for a tool call that carries NO payload for a tool that NEEDS one.
 
     Measured 2026-12-08 over 6,625 tool cards (434 failures): 62 were
@@ -1785,6 +1842,11 @@ def _empty_call_note(tool, args, act=None):
     whose schema REQUIRES one can never succeed, so it is a malformed ACTION, not
     a tool result.
 
+    `native_offered` says the caller just added this tool's schema to the turn's
+    native `tools=` list (see `_offer_native_schema`): the retry then names that
+    fact, because "supply the payload" alone cannot be obeyed by a native call
+    the request never described.
+
     Returns "" when the call is not that case, so the caller dispatches normally:
     a tool with NO required arguments really may be called with `{}` (`self.tools`,
     `self.info`), and an unknown/promoted/MCP name is left to dispatch, which owns
@@ -1792,47 +1854,45 @@ def _empty_call_note(tool, args, act=None):
     """
     if not isinstance(args, dict) or args:
         return ""
-    try:
-        from longrun.tools import registry as _reg
-        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
-        required = [str(a) for a in (sch.get("required") or [])]
-    except Exception:  # noqa: BLE001 — a note must never break a turn
-        return ""
+    required = _empty_required(tool)
     if not required:
         return ""
-    props = sch.get("properties") or {}
-
-    def _typ(name):
-        return (props.get(name) or {}).get("type") or "value"
-
     _err = act.get("args_error") if isinstance(act, dict) else ""
+    _native = bool(isinstance(act, dict) and act.get("_native"))
     if isinstance(_err, str) and _err.strip():
         why = ("its arguments arrived MALFORMED/TRUNCATED and could not be parsed "
                "(%s…)" % _err.strip()[:200])
+    elif native_offered:
+        why = ("it arrived as a NATIVE function call with NO arguments, because the "
+               "request had not offered that function's schema (the native tool list "
+               "is capped). The schema IS in the native list now")
+    elif _native:
+        why = ("it arrived as a NATIVE function call with NO arguments, but that "
+               "function is not in the request's native tool list, so the provider "
+               "could not deliver any")
     else:
         why = "it carried NO arguments"
+    _tail = ("Emit the call again with the arguments: %s" % _empty_template(tool))
+    if _native or native_offered:
+        _tail += (" If the native call still arrives empty, write that same JSON as "
+                  "TEXT in your answer instead.")
     return (
         "You called `%s` but %s, so NOTHING was executed — the harness never "
-        "invents or reuses a payload. It REQUIRES %s. Emit the call again with "
-        'the arguments: {"action":"tool","tool":"%s","args":{%s}}.'
+        "invents or reuses a payload. It REQUIRES %s. %s"
         % (tool, why,
-           ", ".join("`%s` (%s)" % (n, _typ(n)) for n in required),
-           tool, ", ".join('"%s": <%s>' % (n, _typ(n)) for n in required)))
+           ", ".join("`%s` (%s)" % (n, t) for n, t in required), _tail))
 
 
 def _empty_missing_names(tool):
-    """The REQUIRED arg names of a tool as `` `a`, `b` `` — for the repeat one-liner.
+    """The REQUIRED arg names of a tool as `` `a`, `b` `` — for the repeat retry.
 
     The full `_empty_call_note` (with types and the exact template) is given on the
-    FIRST identical empty call; repeats only need the names. Never raises.
+    FIRST identical empty call; repeats need the names plus the exact template, so
+    every retry still carries the ONE fact a stuck native call is missing. Never
+    raises.
     """
-    try:
-        from longrun.tools import registry as _reg
-        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
-        req = [str(a) for a in (sch.get("required") or [])]
-    except Exception:  # noqa: BLE001
-        req = []
-    return ", ".join("`%s`" % n for n in req) if req else "its required payload"
+    req = _empty_required(tool)
+    return ", ".join("`%s`" % n for n, _t in req) if req else "its required payload"
 
 
 # JAG-384: the announcement is often NOT the first sentence. Observed live: the
@@ -6203,6 +6263,13 @@ def normalize_action(act):
             # nothing" — the two are different failures with different recoveries.
             if isinstance(act.get("args_error"), str) and act["args_error"]:
                 _out["args_error"] = act["args_error"][:400]
+            # 2026-12-11: `_native` marks a call that came from the provider's
+            # `tool_calls` (rllm._native_calls_action) rather than the text JSON.
+            # The empty-call gate needs it to tell a model that CANNOT emit the
+            # arguments (the function was not in the request's `tools=`) apart from
+            # one that merely forgot a payload it was shown.
+            if act.get("_native"):
+                _out["_native"] = True
             return _out
         return act
     # 2026-11-29 (session b7329cccf94c, agent A54): the SAME conflation, one shape
@@ -7050,6 +7117,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # is NEVER reset by unrelated successes — only by that tool arriving WITH a
     # payload (the model complied). Repeats get a one-liner, not the full note.
     _empty_counts = {}
+    # 2026-12-11: tools whose schema this turn ADDED to the native `tools=` list
+    # because the model called them natively while the request had not described
+    # them (see `_offer_native_schema`). Bounded, and never added twice.
+    _native_added = set()
     # …and the LAST rejected reply, so the stop message (and the operator) can see
     # WHAT the model kept failing to say instead of a bare reason code.
     _last_rejected = ""
@@ -8460,32 +8531,42 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # succeed. It is a malformed ACTION, not a tool result: do NOT dispatch and
             # do NOT paint a failed tool card — the tool never ran (measured: 25 such
             # calls, each a red `python.run input {}` card plus a wasted round-trip).
-            _empty_note = _empty_call_note(tool, args, act)
+            #
+            # 2026-12-11: a NATIVE empty call is usually a SCHEMA-EXPOSURE defect, not
+            # a forgotten payload. `llm.native_tools_max` sends only the 23 core
+            # schemas, so a model that emits a native call to another catalogue tool
+            # (measured: muse-spark → `git.note_add` × 8, `git.salvage` × 11, while
+            # advertised `self.tools` carried its args in the same turn) has no schema
+            # in the request to fill. Re-offer that schema for the NEXT round — the
+            # retry can then carry a NEW fact instead of the same "supply it".
+            _native_flag = bool(isinstance(act, dict) and act.get("_native"))
+            _native_offered = (_offer_native_schema(tool, _native_tools, _native_added)
+                               if (_native_flag and not args) else False)
+            _empty_note = _empty_call_note(tool, args, act,
+                                           native_offered=_native_offered)
             if _empty_note:
                 _empty_streak += 1
                 _empty_counts[tool] = _empty_counts.get(tool, 0) + 1
                 msgs.append({"role": "assistant", "content": answer})
                 on_event("tool.empty_args", session=sess["id"], tool=tool,
-                         streak=_empty_streak,
+                         streak=_empty_counts[tool],
                          malformed=bool(isinstance(act, dict) and act.get("args_error")))
                 if _empty_counts[tool] > 1:
-                    # The full note (with the exact template) was already given on
-                    # the FIRST identical empty call this turn — it is still in
-                    # context above. Re-sending it byte-identically teaches nothing
-                    # and burns ~400 chars per round until the step budget dies
-                    # (measured 2026-12-09: 8 identical `evolve.merge {}` notes).
-                    # A one-liner names the repeat; the count never resets on
-                    # unrelated successes, so alternating loops escalate too.
+                    # The FIRST identical empty call kept the full note; a repeat must
+                    # still carry the exact template and the lane that can actually
+                    # work (text JSON for a native call the request never described),
+                    # because "it was spelled out above" gave the stuck model nothing
+                    # to act on (measured 2026-12-10: eight identical retries).
                     _req0 = _empty_missing_names(tool)
-                    _inject(("`%s` again with no %s (empty call #%d this turn) — "
-                             "the required payload was spelled out above and is not "
-                             "repeated; supply it, or answer in plain prose.")
-                            % (tool, _req0, _empty_counts[tool]), "retry")
+                    _cause = ("You call it NATIVELY and its schema is in the native "
+                              "tool list NOW. " if _native_offered else
+                              "You call it NATIVELY, but it is NOT in the native tool "
+                              "list — write the JSON as TEXT. " if _native_flag else "")
+                    _inject(("`%s` again with no %s (empty call #%d this turn) — %s"
+                             "Emit exactly: %s")
+                            % (tool, _req0, _empty_counts[tool], _cause,
+                               _empty_template(tool)), "retry")
                 else:
-                    if _empty_streak > 1:
-                        _empty_note += ("\n(Repeated %d times this turn: an empty call "
-                                        "cannot run — change the call or answer in plain "
-                                        "prose.)" % _empty_streak)
                     _inject(_empty_note, "retry")
                 # The round WAS spent, so it consumes the step budget (the loop is
                 # bounded by `work_steps >= max_steps`) — but it is NOT work: keep
