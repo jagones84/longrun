@@ -1,7 +1,7 @@
 /* v1.6.3 (JAG-55): splits a trailing "think: …" block out of a reply. */
 
 // M3: cross-module imports
-import { $, TOKEN, sessionId } from './01-core.js';
+import { $, TOKEN, sessionId, costRoleBlockHTML } from './01-core.js';
 import { copyRulesPath, who } from './03-pwa.js';
 import { _attachments } from './05-transcript.js';
 import { copyText, toast } from './06-composer.js';
@@ -602,38 +602,13 @@ function renderCosts() {
   });
   // 2026-12-10: the per-AGENT breakdown — role · model · calls · cost — so the
   // operator sees at a glance which subagent he called, WHICH LLM it ran on and
-  // what it cost, without expanding every run. The roles come from the LEDGER
-  // (`by_role`), never a hardcoded list, so a role added in Settings ▸ Subagents
-  // appears here by itself. It is rendered with the panel's own
-  // `.runrow`/`.runhd`/`.rm`/`.rn`/`.cu` vocabulary: no second visual language.
-  // Hidden when there is only the main turn (nothing to compare).
-  const roles = Object.entries(c.by_role || {});
-  // The model(s) a role actually ran on, straight from the ledger's per-role
-  // `models` map (model -> calls). One model reads as its name; several read as
-  // "N models" with the full list + counts in the tooltip — the same convention
-  // `_costRunHtml` already uses for a run's models.
-  const roleModels = (r) => {
-    const mm = Object.entries((r && r.models) || {});
-    if (!mm.length) return { txt: "", title: "" };
-    if (mm.length === 1) return { txt: _shortModel(mm[0][0]), title: mm[0][0] };
-    return { txt: mm.length + " models",
-             title: mm.map(([m, n]) => m + " \u00d7 " + n).join("\n") };
-  };
-  const roleBlock = roles.length > 1
-    ? '<div class="costroles"><div class="runhd costrolehd"><span class="rt">by agent</span>' +
-      '<span class="rn">' + roles.length + " agent" + (roles.length === 1 ? "" : "s") + "</span></div>" +
-      roles.sort((a, b) => (b[1].calls || 0) - (a[1].calls || 0)).map(([name, r]) => {
-        const mm = roleModels(r);
-        return '<div class="runrow costrole"><div class="runhd">' +
-        '<span class="rm cr">' + esc(name) + "</span>" +
-        (mm.txt ? '<span class="rm" title="' + _attr(mm.title) + '">' + esc(mm.txt) + "</span>" : "") +
-        '<span class="rn">' + (r.calls || 0) + " call" + ((r.calls || 0) === 1 ? "" : "s") +
-          (r.unknown ? ' <span class="rn">\u00b7 ' + r.unknown + " unpriced</span>" : "") +
-          (r.failed ? ' <span class="rn">\u00b7 ' + r.failed + " failed</span>" : "") + "</span>" +
-        '<span class="cu">' + (r.usd ? _usd(r.usd) : "\u2014") + "</span></div></div>";
-      }).join("") +
-      "</div>"
-    : "";
+  // what it cost, without expanding every run. The markup is a PURE function in
+  // the import-free leaf module (`costRoleBlockHTML`, 01-core.js), so an
+  // acceptance test renders the SHIPPED string instead of grepping this source;
+  // the roles come from the LEDGER (`by_role`), never a hardcoded list. It reuses
+  // the panel's own `.runrow`/`.runhd`/`.rm`/`.rn`/`.cu` vocabulary, and is empty
+  // when there is only the main turn (nothing to compare).
+  const roleBlock = costRoleBlockHTML(c.by_role, esc, _shortModel);
   box.innerHTML = roleBlock + groups.map(_costRunHtml).join("");
   box.querySelectorAll(".runhd").forEach(h => { if (h.classList.contains("costrolehd")) return; h.onclick = () => { _costOpen[h.dataset.k] = !_costOpen[h.dataset.k]; renderCosts(); }; });
 }

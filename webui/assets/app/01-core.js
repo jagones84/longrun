@@ -258,8 +258,49 @@ function approvalCardHTML(a, escFn) {
     more;
 }
 
+/* The Cost panel's per-AGENT breakdown (2026-12-10). Operator: *"nella scheda su
+   budget vorrei vedere che agente ho chiamato … e CON CHE LLM"*. It lives in this
+   import-free leaf module for the same reason the approval card does: the markup
+   is a PURE function of the payload, so an acceptance test can render the SHIPPED
+   string under a DOM stub instead of grepping the source. `renderCosts` calls it,
+   so the tested code IS the shipped code.
+
+   `roles` is `by_role` from `GET /api/costs` (role -> bucket). The names come from
+   the LEDGER, never a hardcoded list. The model(s) come from the bucket's `models`
+   map (model -> calls) — one model reads as its name, several as "N models" with
+   the full list in the tooltip, the same convention the run header already uses. */
+function costRoleBlockHTML(roles, escFn, shortFn) {
+  const E = typeof escFn === "function" ? escFn : (s => String(s == null ? "" : s));
+  const S = typeof shortFn === "function" ? shortFn : (s => String(s == null ? "?" : s));
+  const money = (v) => (v == null || v === 0) ? "\u2014"
+    : ("$" + (v < 0.01 ? Number(v).toFixed(4) : Number(v).toFixed(2)));
+  const rows = Object.entries(roles || {});
+  if (rows.length <= 1) return "";   // only the main turn: nothing to compare
+  const models = (r) => {
+    const mm = Object.entries((r && r.models) || {});
+    if (!mm.length) return { txt: "", title: "" };
+    if (mm.length === 1) return { txt: S(mm[0][0]), title: String(mm[0][0]) };
+    return { txt: mm.length + " models",
+             title: mm.map(([m, n]) => m + " \u00d7 " + n).join("\n") };
+  };
+  return '<div class="costroles"><div class="runhd costrolehd"><span class="rt">by agent</span>' +
+    '<span class="rn">' + rows.length + " agent" + (rows.length === 1 ? "" : "s") + "</span></div>" +
+    rows.sort((a, b) => (b[1].calls || 0) - (a[1].calls || 0)).map(([name, r]) => {
+      const mm = models(r);
+      const calls = r.calls || 0;
+      return '<div class="runrow costrole"><div class="runhd">' +
+        '<span class="rm cr">' + E(name) + "</span>" +
+        (mm.txt ? '<span class="rm" title="' + E(mm.title) + '">' + E(mm.txt) + "</span>" : "") +
+        '<span class="rn">' + calls + " call" + (calls === 1 ? "" : "s") +
+          (r.unknown ? ' <span class="rn">\u00b7 ' + r.unknown + " unpriced</span>" : "") +
+          (r.failed ? ' <span class="rn">\u00b7 ' + r.failed + " failed</span>" : "") + "</span>" +
+        '<span class="cu">' + money(r.usd) + "</span></div></div>";
+    }).join("") +
+    "</div>";
+}
+
 // M3: module exports
-export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId, approvalChangeText, approvalCardParts, approvalCardHTML};
+export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId, approvalChangeText, approvalCardParts, approvalCardHTML, costRoleBlockHTML};
 
 // M3: globals for inline handlers / classic assets
 window.$ = $;
