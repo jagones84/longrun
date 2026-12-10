@@ -122,9 +122,14 @@ check("B9 live mode no longer slices navigator.language",
 # C. the SERVER honours auto as "let whisper detect"
 # =====================================================================
 check("C1 voice_stt treats an explicit `auto` as no language",
-      re.search(r'lang\.lower\(\)\s*==\s*"auto"', src) is not None)
+      # 2026-12-09: the rule lives in ONE owner now, `resolve_language()`, which
+      # returns "" for the literal `auto`. Same intent, single source of truth.
+      re.search(r'v\.lower\(\)\s*==\s*"auto"', src) is not None
+      or 'resolve_language(' in src)
 check("C2 it still falls back to the configured language when nothing is said",
-      "_detect_lang()" in src)
+      # 2026-12-09: `resolve_language` reads LONGRUN_STT_LANG itself; `_detect_lang()`
+      # remains the env accessor it delegates to.
+      "LONGRUN_STT_LANG" in src and ("_detect_lang()" in src or "resolve_language(" in src))
 check("C3 the route passes the header through",
       'X-STT-Lang' in http and "voice_stt(tmp, _lang)" in http)
 

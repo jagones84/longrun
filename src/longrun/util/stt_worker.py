@@ -115,6 +115,17 @@ def _venv_python():
     return _VENV_PY_CACHE
 
 
+def whisper_python():
+    """PUBLIC accessor for the interpreter that owns the whisper package.
+
+    2026-12-09: `voice.cuda_available()` needs to ask THAT interpreter whether CUDA is
+    usable (it is the one that loads the weights). Reaching the private `_venv_python`
+    from another module tripped the encapsulation ratchet, and rightly so — one module
+    owns the resolution, the others go through its public door.
+    """
+    return _venv_python()
+
+
 class _WarmWorker:
     """One long-lived whisper child. Owns its pipes and its own lock."""
 
@@ -412,7 +423,18 @@ def stt_worker_main(argv=None):
     else:
         fp16 = device != "cpu"
 
-    model = a.model or "small"
+    # 2026-12-09: this literal was the SECOND copy of the default model (the first
+    # lived in `voice.resolve_model`'s cache order) and the two could drift apart
+    # silently. There is now ONE owner: `voice.default_model_name()`, which prefers
+    # `large-v3-turbo` on CUDA and `small` on CPU. The child asks the parent's module
+    # for it, so a change of default is a change in ONE place.
+    model = a.model
+    if not model:
+        try:
+            from longrun.util import voice as _voice
+            model = _voice.default_model_name(cuda=(device == "cuda"))
+        except Exception:
+            model = "small"   # last-ditch: keep voice working if the import fails
     try:
         m = whisper.load_model(model, device=device)
     except Exception as e:
