@@ -94,6 +94,38 @@ s2 = costs.summarise(costs._load(SID))
 check("B6 two calls of one role collapse into one bucket",
       s2["by_role"]["researcher"]["calls"] == 2, s2["by_role"]["researcher"])
 
+# ---- B7: WHICH MODEL each role ran on --------------------------------------
+# Operator: *"che agente ho chiamato … e CON CHE LLM"*. The per-role bucket must
+# carry the models the ledger actually recorded for that role — two calls on one
+# model collapse into ONE entry, a call on another model becomes a second entry.
+# It is read from the LEDGER, never from routing.yaml: a role can run on a
+# fallback model, and only the ledger knows what was really called.
+costs.record(SID, "test:model-c", USAGE, run="run_child", role="researcher")
+s3 = costs.summarise(costs._load(SID))
+_rm = s3["by_role"]["researcher"].get("models")
+check("B7 the role bucket carries a `models` map", isinstance(_rm, dict), _rm)
+check("B8 two calls on the SAME model collapse into one entry",
+      _rm.get("test:model-b") == 2, _rm)
+check("B9 a call on ANOTHER model is a second entry",
+      _rm.get("test:model-c") == 1, _rm)
+check("B10 the models map counts every call of the role",
+      sum(_rm.values()) == s3["by_role"]["researcher"]["calls"],
+      (sum(_rm.values()), s3["by_role"]["researcher"]["calls"]))
+check("B11 a row with NO role lands in `main` WITH its model counted",
+      s3["by_role"]["main"].get("models", {}).get("test:model-a") == 1,
+      s3["by_role"]["main"].get("models"))
+check("B12 a row naming no model is bucketed as '?' (the `by_model` convention)",
+      costs.summarise([{"ts": 1, "model": "", "prompt": 1, "completion": 1,
+                        "usd": None, "role": "researcher"}])["by_role"]
+      ["researcher"]["models"] == {"?": 1},
+      costs.summarise([{"ts": 1, "model": "", "prompt": 1, "completion": 1,
+                        "usd": None, "role": "researcher"}])["by_role"]["researcher"])
+# The pre-existing keys of a role bucket are untouched by this addition.
+check("B13 the existing role-bucket keys are unchanged",
+      set(s3["by_role"]["researcher"].keys())
+      == {"calls", "tokens_in", "tokens_out", "usd", "unknown", "failed", "models"},
+      sorted(s3["by_role"]["researcher"].keys()))
+
 # ---- C: the role arrives from the RUN, not a hardcoded list -----------------
 check("C0 the summary key is the ONLY new one (no existing key changed name)",
       set(s.keys()) - {"by_role"} == set(costs.summarise([]).keys()) - {"by_role"},
