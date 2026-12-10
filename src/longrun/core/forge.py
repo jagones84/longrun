@@ -1176,6 +1176,30 @@ def cmd_harnesscov(args):
     sys.exit(0)
 
 
+def cmd_harnessaudit(args):
+    """Harness audit: flag cost-without-gain scaffolding (read-only).
+
+    `audit` scans prompt/tool texts for the 9 hobbling habits (Anthropic's
+    "Unhobbling agent harnesses" playbook, 2026-12-08, UNVERIFIED figures) —
+    a FILE.json {texts:{name:text}, config:{}} when given, else the live
+    prompts.py + tools.yaml; `readout` prints the same live card.
+    """
+    from longrun.harness import harness_audit as _ha
+    action = getattr(args, "action", None) or "audit"
+    if action == "audit" and getattr(args, "file", None):
+        doc = _load_doc(args, "harness-audit audit FILE.json")
+        texts = doc.get("texts", {}) if isinstance(doc, dict) else {}
+        payload = _ha.audit(texts if isinstance(texts, dict) else {},
+                            doc.get("config") if isinstance(doc, dict) else None)
+    else:
+        payload = _ha.live_audit()
+    card = _ha.card(payload)
+    if card:
+        print(card)
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    sys.exit(0)
+
+
 def cmd_modelbudget(args):
     """Round 173 (Delegent / ARoute / Route Anything): delegation and budgeted routing.
 
@@ -7496,6 +7520,11 @@ def _build_parser():
         p.add_argument("action", nargs="?", default="report", choices=["report", "audit", "compare"]); \
         p.add_argument("file", nargs="?", help="JSON: a survey matrix (audit); omit for the bundled one"); \
         p.set_defaults(fn=cmd_harnesscov)
+    p = sub.add_parser("harness-audit",
+                       help="harness audit: flag cost-without-gain scaffolding (read-only)")
+    p.add_argument("action", nargs="?", default="audit", choices=["readout", "audit"])
+    p.add_argument("file", nargs="?", help="JSON: {texts:{name:text}, config:{}}")
+    p.set_defaults(fn=cmd_harnessaudit)
     p = sub.add_parser("modelbudget"); \
         p.add_argument("action", nargs="?", default="report", choices=["report", "audit", "claim"]); \
         p.add_argument("file", nargs="?", help="JSON: a claim record (audit), arms (claim) or a profile (report)"); \
