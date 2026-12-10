@@ -2,12 +2,20 @@
 """Longrun skills loader (v0.7.1) — discover and read agent skills.
 
 A skill is any directory containing a SKILL.md under `skills/<category>/<name>`.
-The `skills/` tree holds symlinks into the user's skill distribution
-(skills-autodist-skill), so every category is live without copying files.
+The optional harmonized bundle layout (sf-skills shape, LangBot skills/ parity):
+
+  skills/<category>/<name>/SKILL.md        (required, the prompt)
+  skills/<category>/<name>/scripts/        (optional, stdlib-only .py helpers;
+      called via the absolute skill-dir path, never inlined)
+  skills/<category>/<name>/references/     (optional, style guides, examples)
+  skills/<category>/<name>/assets/          (optional, templates)
 
 API:
-  list_skills()            -> [{name, category, path, title, description}]
-  get_skill(name)          -> full SKILL.md text (or None)
+  list_skills()            -> [{name, category, path, ...,
+                               metadata, has_scripts, has_references, has_assets}]
+  get_skill(name)          -> full SKILL.md text + metadata + bundle (or None)
+  skill_bundle(folder)      -> {has_scripts, has_references, has_assets, files}
+  parse_skill_meta(text)    -> {version, related_skills, cli_tools}
   skills_context()         -> compact block for the agent system prompt
 """
 
@@ -237,6 +245,81 @@ def parse_skill_md(text, fallback_name):
     return title, desc
 
 
+def parse_skill_meta(text):
+    """Frontmatter extras, sf-skills shape (additive, never required).
+
+    Reads the same ```---``` block `parse_skill_md` reads and returns
+    {version, related_skills, cli_tools}; missing keys are "" / [].
+    Pure, no I/O. Unknown keys ignored so old skills keep working.
+    """
+    meta = {"version": "", "related_skills": [], "cli_tools": []}
+    try:
+        fm = re.match(r"\A---\s*\n(.*?)\n---\s*\n", str(text or ""), re.S)
+        if not fm:
+            return meta
+        head = fm.group(1)
+        m = re.search(r"^version:\s*[\"']?(.+?)[\"']?\s*$", head, re.M)
+        if m:
+            meta["version"] = m.group(1).strip()[:32]
+        m = re.search(r"^relatedSkills:\s*\[(.*?)\]", head, re.M | re.S)
+        if m:
+            meta["related_skills"] = [
+                s.strip().strip("\"'") for s in m.group(1).split(",")
+                if s.strip().strip("\"'")][:20]
+        else:
+            m = re.search(r"^related_skills:\s*\[(.*?)\]", head, re.M | re.S)
+            if m:
+                meta["related_skills"] = [
+                    s.strip().strip("\"'") for s in m.group(1).split(",")
+                    if s.strip().strip("\"'")][:20]
+        tools = []
+        for tm in re.finditer(r"tool:\s*\[([^\]]*)\]", head):
+            tools.extend(
+                s.strip().strip("\"'") for s in tm.group(1).split(",")
+                if s.strip().strip("\"'"))
+        if not tools:
+            m = re.search(r"^cliTools:\s*\[(.*?)\]", head, re.M | re.S)
+            if m:
+                tools = [s.strip().strip("\"'") for s in m.group(1).split(",")
+                         if s.strip().strip("\"'")]
+        meta["cli_tools"] = tools[:20]
+    except Exception:  # noqa: BLE001 — metadata never breaks loading
+        pass
+    return meta
+
+
+_BUNDLE_DIRS = ("scripts", "references", "assets")
+
+
+def skill_bundle(folder):
+    """Bundle flags for a skill FOLDER (pure, bounded, fail-open).
+
+    Returns {has_scripts, has_references, has_assets, files} where files
+    names up to 20 entries per subdir. Missing/unreadable dirs are False/[].
+    """
+    out = {"has_scripts": False, "has_references": False, "has_assets": False,
+           "files": {}}
+    try:
+        base = str(folder or "")
+        if not base or not os.path.isdir(base):
+            return out
+        for sub in _BUNDLE_DIRS:
+            d = os.path.join(base, sub)
+            try:
+                if not os.path.isdir(d):
+                    continue
+                names = sorted(os.listdir(d))[:20]
+                names = [n for n in names if n not in (".", "..")]
+            except OSError:
+                continue
+            key = "has_" + sub
+            out[key] = True
+            out["files"][sub] = names
+    except Exception:  # noqa: BLE001 — bundle flags never break loading
+        pass
+    return out
+
+
 def list_skills(reload=False):
     """Scan skills/<category>/<name>/SKILL.md; returns cached entries."""
     sig = _skills_sig()
@@ -265,11 +348,16 @@ def list_skills(reload=False):
                         continue
                     title, desc = parse_skill_md(text, name)
                     bodies[sp] = text.lower()
+                    bundle = skill_bundle(sd)
                     skills.append({"name": name, "category": cat,
                                    "path": os.path.relpath(sp, REPO),
                                    "abspath": sp,
                                    "digest": hashlib.sha256(raw).hexdigest(),
                                    "title": title, "description": desc,
+                                   "metadata": parse_skill_meta(text),
+                                   "has_scripts": bundle["has_scripts"],
+                                   "has_references": bundle["has_references"],
+                                   "has_assets": bundle["has_assets"],
                                    # JAG-451: `auto` marks MACHINE-generated skills
                                    # (the skills/created box); `local` = user-uploaded.
                                    "auto": cat == "created",
@@ -292,11 +380,16 @@ def list_skills(reload=False):
                 except ValueError:
                     rel_p = sp
                 bodies[sp] = text.lower()
+                bundle = skill_bundle(sd)
                 skills.append({"name": name, "category": "matrix",
                                "path": rel_p,
                                "abspath": sp,
                                "digest": hashlib.sha256(raw).hexdigest(),
                                "title": title, "description": desc,
+                               "metadata": parse_skill_meta(text),
+                               "has_scripts": bundle["has_scripts"],
+                               "has_references": bundle["has_references"],
+                               "has_assets": bundle["has_assets"],
                                "auto": True, "matrix": True, "local": False})
     # ONE identity per name. Two stores are scanned (the repository library and
     # the Matrix runtime) and the prompt loader must not show the same name
@@ -732,6 +825,11 @@ def get_skill(name):
     from the installed name while `/apply_skill_slash` lowercases the token, and
     an exact comparison made that (and any other mixed-case) skill unreachable
     (`get_skill("dirstat_skill")` was None while the name existed).
+
+    The bundle layout (scripts/references/assets) rides along: the returned
+    dict carries the `list_skills()` metadata flags plus a bounded `bundle`
+    file list, and the skill folder dir (so a caller runs
+    `<skill_dir>/scripts/<tool>` via the absolute path, never by inlining).
     """
     wanted = str(name or "").strip().lower()
     if not wanted:
@@ -741,7 +839,17 @@ def get_skill(name):
             p = s.get("abspath") or os.path.join(REPO, s["path"])
             with open(p, "r",
                       encoding="utf-8", errors="replace") as f:
-                return {"ok": True, **s, "content": f.read(65536)}
+                content = f.read(65536)
+            folder = os.path.dirname(p)
+            out = {"ok": True, **s, "content": content}
+            out.setdefault("metadata", parse_skill_meta(content))
+            bundle = skill_bundle(folder)
+            out.setdefault("has_scripts", bundle["has_scripts"])
+            out.setdefault("has_references", bundle["has_references"])
+            out.setdefault("has_assets", bundle["has_assets"])
+            out["bundle"] = bundle
+            out["skill_dir"] = folder
+            return out
     return None
 
 
