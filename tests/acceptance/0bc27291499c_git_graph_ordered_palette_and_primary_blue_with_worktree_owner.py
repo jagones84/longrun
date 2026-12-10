@@ -82,7 +82,7 @@ check("A3 the primary is read without freezing the pinned `(commits, maxLanes)` 
       "function _gitLanes(commits, maxLanes) {" in SRC
       and "arguments.length > 2 ? arguments[2]" in _lanes)
 check("A4 the graph passes the checkout's branch as the primary",
-      "(g.st && g.st.branch)" in UI and "_gitLanes(commits, 6, primary)" in UI)
+      "(g.st && g.st.branch)" in UI and "_gitLanes(commits, _GIT_MAX_LANES, primary)" in UI)
 
 # --- B. EXECUTED: primary blue, the rest ordered by first appearance, stable -----
 if shutil.which("node"):
