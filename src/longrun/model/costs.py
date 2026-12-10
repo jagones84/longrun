@@ -476,6 +476,11 @@ def summarise(led):
     decodes = []
     rates = []
     by_model = {}
+    # Per-CALLER aggregation, next to `by_model`: the operator asked to see WHICH
+    # agent he called and what it cost. The key comes from the LEDGER (which got it
+    # from `config/subagents.yaml` at spawn time), never from a hardcoded list here.
+    # A row with no `role` is the main turn and is bucketed as `main`.
+    by_role = {}
     for c in led:
         tin += c.get("prompt") or 0
         tout += c.get("completion") or 0
@@ -513,6 +518,18 @@ def summarise(led):
             b["unknown"] += 1
         else:
             b["usd"] = round(b["usd"] + float(c["usd"]), 6)
+        _role = str(c.get("role") or "").strip() or "main"
+        r = by_role.setdefault(_role, {"calls": 0, "tokens_in": 0, "tokens_out": 0,
+                                       "usd": 0.0, "unknown": 0, "failed": 0})
+        r["calls"] += 1
+        r["tokens_in"] += c.get("prompt") or 0
+        r["tokens_out"] += c.get("completion") or 0
+        if _failed:
+            r["failed"] += 1
+        if c.get("usd") is None:
+            r["unknown"] += 1
+        else:
+            r["usd"] = round(r["usd"] + float(c["usd"]), 6)
     latencies.sort()
     return {"calls": len(led), "attempts": len(led),
             "tokens_in": tin, "tokens_out": tout,
@@ -524,11 +541,12 @@ def summarise(led):
             "ttft_ms_p50": _median(ttfts),
             "decode_ms_p50": _median(decodes),
             "tokens_per_sec_p50": _median(rates),
-            "by_model": by_model}
+            "by_model": by_model,
+            "by_role": by_role}
 
 
 def record(session, model, usage, run=None, status="completed", error=None,
-           latency_ms=None, tag=None):
+           latency_ms=None, tag=None, role=None):
     """Price ONE LLM attempt from its real `usage` and append it to the ledger.
 
     The provider's OWN charge wins when it reports one (``src: "provider"``,
@@ -536,7 +554,14 @@ def record(session, model, usage, run=None, status="completed", error=None,
     (``src: "estimate"``). An unknown price yields ``usd: null``.
 
     ``run`` is an optional turn/run id: every LLM call made inside the SAME
-    user turn shares it, so the UI can group calls "per run" and collapse them.
+    user turn shares it, so the UI can group calls "per turn" and collapse them.
+
+    ``role`` names the CALLER when it is not the main turn: the subagent role
+    from `config/subagents.yaml` (`researcher`, `coder`, …). It is OPTIONAL and
+    additive — a row written before this field existed simply has no `role` key
+    and every reader keeps working (the UI shows no label, the summary counts it
+    under `main`). The role is NOT re-derived here: the caller that knows it
+    (the subagent run, via `RunState.role`) passes it in.
 
     Attempt accounting (JAG-560, shape borrowed from Maka's
     ``usage_model_call_attempts``): a call that FAILED, or one that succeeded
@@ -573,6 +598,11 @@ def record(session, model, usage, run=None, status="completed", error=None,
            "usd": usd, "src": src, "run": (run or None),
            "status": "failed" if failed else "completed",
            "usage_basis": "reported" if has_tokens else "missing"}
+    # The caller's role, when it is not the main turn. Written ONLY when known, so
+    # an old ledger and a main-turn row are byte-identical to before this change.
+    _role = str(role or "").strip()
+    if _role:
+        rec["role"] = _role[:32]
     # AISHC-6: the provider's prefill/decode split (llama.cpp `timings`) rides on
     # the SAME row as the total `latency_ms`, so the Cost panel can show WHERE the
     # time went — a long prompt (TTFT) vs a slow answer (tokens/s). Absent when the

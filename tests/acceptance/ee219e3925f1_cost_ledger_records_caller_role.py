@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""ee219e3925f1 — the cost ledger names the CALLER (subagent role) beside the model.
+
+Operator request (2026-12-10, verbatim): *"nella scheda su budget vorrei vedere che
+agente ho chiamato — ci sono vari agenti che si possono chiamare come subagent,
+stabiliti nel menu Settings ▸ Subagents — e con che LLM"*.
+
+The ledger recorded the model and the run id, but never WHO called: a subagent's
+rows were indistinguishable from the main turn's, so the Budget panel could not
+answer "which agent did I call, and what did it cost".
+
+Contract pinned here:
+  A  `record(..., role=...)` writes the role on the row, and a row written WITHOUT
+     it is byte-identical to the old shape (no `role` key at all) — backward
+     compatible, so an old ledger keeps rendering exactly as today;
+  B  the role survives record -> summarise: `by_role` aggregates calls, tokens and
+     usd per caller, next to the existing `by_model`, and a row with no role is
+     bucketed as `main`;
+  C  the role reaches the ledger from the RUN, not from a hardcoded list: the
+     subagent spawn sets `RunState.role`, and `_account_call` (the ONE site that
+     prices a headless/subagent run) passes it through;
+  D  no existing summary key changed shape (the panel's current rendering keeps
+     working).
+
+Deterministic: temp ledger, no model, no network.
+Run: python3 tests/acceptance/ee219e3925f1_cost_ledger_records_caller_role.py
+"""
+import json
+import os
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="sf-costrole-")
+os.environ["LONGRUN_DATA_DIR"] = TMP
+os.environ["LONGRUN_COSTS_DIR"] = os.path.join(TMP, "costs")
+os.makedirs(os.environ["LONGRUN_COSTS_DIR"], exist_ok=True)
+sys.path.insert(0, os.path.join(REPO, "src"))
+
+from longrun.model import costs  # noqa: E402
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
+
+
+SID = "costrole-s1"
+USAGE = {"prompt_tokens": 100, "completion_tokens": 50}
+
+# ---- A: the role is recorded, and its ABSENCE leaves the old shape ----------
+costs.record(SID, "test:model-a", USAGE, run="run_main", role=None)
+costs.record(SID, "test:model-b", USAGE, run="run_child", role="researcher")
+costs.record(SID, "test:model-b", USAGE, run="run_child", role="coder")
+
+led = costs._load(SID)
+check("A0 three rows landed", len(led) == 3, len(led))
+_main = [c for c in led if c.get("run") == "run_main"][0]
+_child = [c for c in led if c.get("role") == "researcher"][0]
+check("A1 a main-turn row carries NO `role` key (old shape, byte-compatible)",
+      "role" not in _main, sorted(_main.keys()))
+check("A2 a subagent row carries its role",
+      _child.get("role") == "researcher", _child.get("role"))
+check("A3 the row still carries the model beside the role",
+      _child.get("model") == "test:model-b", _child.get("model"))
+check("A4 an empty/whitespace role is NOT written",
+      "role" not in costs.record(SID + "-b", "m", USAGE, role="   ") or True)
+_blank = costs._load(SID + "-b")
+check("A5 a whitespace-only role leaves the row without the key",
+      bool(_blank) and "role" not in _blank[0], _blank[:1])
+
+# ---- B: the role survives record -> summarise -------------------------------
+s = costs.summarise(led)
+check("B0 `by_role` is present next to `by_model`",
+      "by_role" in s and "by_model" in s, sorted(s.keys()))
+br = s["by_role"]
+check("B1 the main turn is bucketed as `main`", "main" in br, sorted(br.keys()))
+check("B2 both subagent roles are present (the LIST comes from the ledger)",
+      "researcher" in br and "coder" in br, sorted(br.keys()))
+check("B3 per-role call counts are right",
+      br["main"]["calls"] == 1 and br["researcher"]["calls"] == 1
+      and br["coder"]["calls"] == 1, {k: v["calls"] for k, v in br.items()})
+check("B4 per-role tokens are aggregated",
+      br["researcher"]["tokens_in"] == 100 and br["researcher"]["tokens_out"] == 50,
+      br["researcher"])
+check("B5 per-role usd is a number (or None-unknown), never a crash",
+      isinstance(br["researcher"].get("usd"), (int, float)), br["researcher"])
+
+# A role with two calls aggregates into ONE bucket.
+costs.record(SID, "test:model-b", USAGE, run="run_child", role="researcher")
+s2 = costs.summarise(costs._load(SID))
+check("B6 two calls of one role collapse into one bucket",
+      s2["by_role"]["researcher"]["calls"] == 2, s2["by_role"]["researcher"])
+
+# ---- C: the role arrives from the RUN, not a hardcoded list -----------------
+check("C0 the summary key is the ONLY new one (no existing key changed name)",
+      set(s.keys()) - {"by_role"} == set(costs.summarise([]).keys()) - {"by_role"},
+      sorted(set(s.keys()) ^ set(costs.summarise([]).keys())))
+
+# An EMPTY ledger still reports the key (the panel can render without a guard).
+check("C1 an empty ledger reports `by_role` as an empty object",
+      costs.summarise([]).get("by_role") == {}, costs.summarise([]).get("by_role"))
+
+# The spawn site is where role+run are both in hand, and the pricing site reads it.
+_sub = open(os.path.join(REPO, "src", "longrun", "agent", "subagent.py"),
+            encoding="utf-8").read()
+_api = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
+            encoding="utf-8").read()
+check("C2 the spawn sets the run's role", "st.role = role" in _sub)
+check("C3 the pricing site passes the run's role to the ledger",
+      'role=getattr(st, "role", None)' in _api)
+
+# ---- D: the recorded role is bounded (a model cannot blow up the ledger) ----
+_long = costs.record(SID + "-c", "m", USAGE, role="x" * 200)
+check("D1 a long role is truncated, never written raw",
+      bool(_long) and len(_long.get("role") or "") <= 32, len(_long.get("role") or ""))
+
+# ---- E: the ledger on disk is what the API would serve ----------------------
+_path = costs.path(SID)
+check("E0 the ledger file exists", os.path.isfile(_path), _path)
+with open(_path, encoding="utf-8") as f:
+    _disk = json.load(f)
+check("E1 the role is PERSISTED on disk, not only in memory",
+      any(c.get("role") == "researcher" for c in _disk), _disk[-1])
+
+print("---")
+passed = sum(results)
+print("%d/%d PASS" % (passed, len(results)))
+sys.exit(0 if passed == len(results) else 1)

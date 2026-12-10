@@ -1466,8 +1466,13 @@ def _account_call(st, usage, session=None):
             pass
         if session:
             try:
+                # The run's ROLE rides on the row: `spawn` sets `RunState.role`
+                # (agent/subagent.py), so a subagent's calls are attributable to
+                # the role the operator configured in Settings ▸ Subagents. A
+                # top-level run has `role = None` and writes no `role` key.
                 costs.record(session, getattr(st, "model", None), usage,
-                             run=getattr(st, "id", None))
+                             run=getattr(st, "id", None),
+                             role=getattr(st, "role", None))
             except Exception:  # noqa: BLE001 — pricing must never break a run
                 pass
         return spent
