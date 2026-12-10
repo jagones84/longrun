@@ -5436,6 +5436,12 @@ def _evolve(args, run_id):
                                self_flag=sf, repo=repo, sess=sess)
     if action == "abandon":
         return evolution.abandon(a.get("name") or "", self_flag=sf, repo=repo, sess=sess)
+    if action == "restore_trunk":
+        # 2026-12-11: the trunk's UNCLEAN recovery path — restores only the dirty paths
+        # byte-identical to a NAMED branch, refuses anything with unique edits. Without
+        # it an agent that dirtied the integration checkout had no sanctioned way back
+        # (guard_git.py blocks checkout/restore/stash there).
+        return evolution.restore_trunk(a.get("name") or a.get("branch") or None)
     if action == "rollback":
         return evolution.rollback(a.get("name") or "", self_flag=sf, repo=repo, sess=sess)
     if action in ("overlaps", "collisions"):

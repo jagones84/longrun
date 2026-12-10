@@ -1339,13 +1339,15 @@ LEGACY_SCHEMAS = {
                         "always in your prompt — follow it; this schema only names the "
                         "actions. Actions: status | prepare | create | list | diff | commit | "
                         "review | overlaps | plan | rebase | continue | abort | merge | "
-                        "abandon | rollback | failure | ack-failure | webuifailure | ack-webuifailure."),
+                        "abandon | rollback | restore_trunk | failure | ack-failure | "
+                        "webuifailure | ack-webuifailure."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
                        "enum": ["status", "prepare", "create", "list", "diff", "commit",
                                 "review", "overlaps", "plan", "rebase", "continue", "abort",
-                                "merge", "abandon", "rollback", "failure", "ack-failure",
+                                "merge", "abandon", "rollback", "restore_trunk", "failure",
+                                "ack-failure",
                                 "webuifailure", "ack-webuifailure"],
                        "default": "status"},
             "self": {"type": "boolean", "default": False,

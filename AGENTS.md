@@ -85,8 +85,11 @@ bash tests/battery.sh     # full deterministic gate; trust its reported count
 - Every worker brief demands: linked worktree, COMMIT the delta there, state branch
   name + commit id in the reply. Prose is not a deliverable.
 - The integrator verifies the COMMIT, not the message
-  (`git merge-base --is-ancestor <sha> <base>`), merging ONE branch at a time with
-  `git merge --no-ff` from the shared checkout, never mid-flight of another writer.
+  (`git merge-base --is-ancestor <sha> <base>`), and lands it ONE branch at a time with
+  `evolve{action:'merge', name:<n>}` — the tool is the ONLY writer of the integration
+  checkout, never mid-flight of another writer. A hand-run `git merge` on the shared
+  checkout is REFUSED by `scripts/hooks/guard_git.py` (exit 126) BY DESIGN: the guard
+  and this line must agree, so the tool is the way.
 - MECHANICS (worktrees, conflicts, prune, merge loop) live in the `gitevolve`
   skill, the single source; this section states only the parallelism duty.
 

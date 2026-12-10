@@ -16,7 +16,7 @@ always: true
 - **Where the worktree lives.** Explicit operator preference wins. Otherwise: existing project-local `.worktrees/` (preferred) or `worktrees/`, then the existing global `~/.config/superpowers/worktrees/<project>/` (backward compat — this harness's default), else `.worktrees/` at the project root. A project-local directory MUST be ignored before the first worktree (`git check-ignore -q .worktrees` — if empty, add it to `.gitignore` and commit that first); a global directory needs no verification. Never let worktree contents pollute another checkout's `git status`.
 - **Sandbox fallback.** If `git worktree add` fails with a permission/sandbox denial, say so and work in the current directory instead — then run setup and the baseline suite in place before touching code.
 - **Setup + clean baseline inside the worktree.** Auto-detect and run it (`package.json` → `npm install`; `Cargo.toml` → `cargo build`; `requirements.txt`/`pyproject.toml` → `pip install`; `go.mod` → `go mod download`), then run the project suite once. Green = `Worktree ready at <path>` and implement. Red = stop, report the failures, and ask/escalate — a red baseline means later failures cannot be attributed to the change.
-- **Integrate ONE branch at a time** with AUDITED `merge --no-ff <branch>` from main path. Re-read `git -C <main> rev-parse --abbrev-ref HEAD` before merging.
+- **Integrate ONE branch at a time** with an AUDITED `evolve{action:'merge', name:<n>}` — the tool is the ONLY writer of the integration checkout, and it lands `--no-ff` for you. Re-read `git -C <main> rev-parse --abbrev-ref HEAD` before merging. A hand-run `git merge` on the shared checkout is REFUSED by `scripts/hooks/guard_git.py` (exit 126) BY DESIGN — never try it, and never work around it.
 - **REBASE is the EXCEPTION** (PRIVATE branch only): hides the branch, so MUST tag `merged/<name>`. Never rebase `Experimental-Refactor`/`master`.
 - **HARMONISE any conflict**: both intents + common ancestor; no marker, no dropped side; prove with tests; escalate contract/migration/permission changes.
 - **Close a merged branch**: `git worktree remove <path>` + `git branch -d <branch>` (`-d`, never `-D`; never a non-empty tree).
@@ -36,7 +36,7 @@ status → `create{name}` (`evo/<name>`; edit only inside) → test INSIDE → `
 
 ## Who merges — VALUABLE · ALIGNED · NOT SUPERSEDED
 
-You (or Architect/lead as integrator of last resort) merge; operator owns `master`/`main`. `overlaps` then `plan` before multi-merge. ALIGNED = trial `git merge --no-commit --no-ff` replays clean (then `--abort`; do NOT rebase to test). NOT SUPERSEDED = read diff; target already does it → DROP your hunk. Red suite fixed on branch, never by weakening pin. Syntax-gate: `py_compile` / `node --check`.
+You (or Architect/lead as integrator of last resort) merge; operator owns `master`/`main`. `overlaps` then `plan` before multi-merge. ALIGNED = the trial replay of the branch onto the target is CLEAN (prove it with `git merge-tree` or `evolve{action:'review'}`, never by rebasing to test). NOT SUPERSEDED = read diff; target already does it → DROP your hunk. Red suite fixed on branch, never by weakening pin. Syntax-gate: `py_compile` / `node --check`. The ONE way to land a branch is `evolve{action:'merge', name:<n>}`; `git merge-base --is-ancestor <sha> <base>` is the READ-ONLY proof it landed.
 
 ## Worktree state — ALIVE / DIRTY / DETACHED
 
