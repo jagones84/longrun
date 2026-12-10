@@ -30,6 +30,11 @@ class AgentsView {
     // projmenu-groupsort: the UPPER level has its own shared key (the group spec in
     // filtersort.js), read the same way — the value only, the spec lives there.
     this.gsort = "manual"; this.gdir = "asc";
+    // 2026-12-11: the session id whose ROLE.md ✨ draft is IN FLIGHT (null when idle).
+    // The 5s poll rebuilds the table; a draft that takes longer than the poll wrote
+    // its text into a textarea the rebuild had already replaced — the field looked
+    // dead ("some generate icons don't work"). While this is set, render() defers.
+    this._genBusy = null;
     this.closed = new Set(); this._groupIds = [];
     // ec021d5524a9: row order shares the Sessions sidebar store (GET/PATCH
     // /api/sidebar/order, kind "session") through the shared DragSort engine
@@ -133,7 +138,9 @@ class AgentsView {
     const roleDirty = !!(roleTA && this.openText != null && roleTA.value !== this.openText);
     // ec021d5524a9: a poll rebuild mid-drag would wipe the dragged row out from under
     // the pointer (the engine marks it .dragging) — defer like an edit.
-    if (editing || roleDirty || body.querySelector(".dragging")) return;
+    // 2026-12-11: a ROLE.md ✨ draft in flight is the SAME hazard — the rebuild
+    // replaces the textarea the reply is about to fill, so the draft vanished.
+    if (editing || roleDirty || this._genBusy || body.querySelector(".dragging")) return;
     body.innerHTML = groups.length
       ? groups.map(g => this.groupHtml(g)).join("")
       : '<tr><td colspan="4" class="empty">no agents — create one with ＋ above.</td></tr>';
@@ -611,16 +618,31 @@ class AgentsView {
     // (`agent.role`) and the same non-destructive contract: it DRAFTS into the
     // textarea, the operator still presses "save prompt".
     body.querySelectorAll("[data-genrole]").forEach(b => { b.onclick = async () => {
-      const tr = b.closest("tr"), ta = tr.querySelector('textarea[data-p="role"]');
-      const st = tr.querySelector("[data-genrole-st]");
+      const tr0 = b.closest("tr"), ta0 = tr0 && tr0.querySelector('textarea[data-p="role"]');
+      const st0 = tr0 && tr0.querySelector("[data-genrole-st]");
       const sid = b.dataset.genrole;
+      // 2026-12-11: hold the poll off for the WHOLE draft — the row must not be
+      // rebuilt out from under the reply (see the render guard). Clear it in every
+      // exit so a failed draft never freezes the table.
+      this._genBusy = sid;
       b.disabled = true; b.classList.add("gen-busy"); b.setAttribute("aria-busy", "true");
-      genState(st, "");
+      genState(st0, "");
       let r = {};
       try { r = await this.api.post("/api/generate", { surface: "agent.role", session: sid,
-                                                        current: ta ? ta.value : "", context: { agent: sid } }); }
+                                                        current: ta0 ? ta0.value : "", context: { agent: sid } }); }
       catch (e){ r = { error: String(e) }; }
-      b.disabled = false; b.classList.remove("gen-busy"); b.removeAttribute("aria-busy");
+      this._genBusy = null;
+      // Re-resolve the LIVE editor row: a poll (or this handler's own re-render) may
+      // have swapped the nodes while the model answered; the draft must land on the one
+      // the operator can see, never on a detached textarea. The textarea lives in the
+      // `.brief` row — the `data-sid` row carries NO field — so re-query THAT row, not
+      // the agent row (doing so once silently skipped the write and left the field
+      // looking dead, caught by the live probe).
+      const tr = document.querySelector('#agBody tr.brief') || tr0;
+      const ta = tr ? tr.querySelector('textarea[data-p="role"]') : ta0;
+      const st = tr ? tr.querySelector("[data-genrole-st]") : st0;
+      const btn = tr ? tr.querySelector("[data-genrole]") : b;
+      if (btn){ btn.disabled = false; btn.classList.remove("gen-busy"); btn.removeAttribute("aria-busy"); }
       if (!r || !r.ok){ genState(st, "warn", "AI draft failed — " + ((r && r.error) || "unknown error")); return; }
       if (ta) ta.value = r.text;
       genState(st, "ok", "AI draft is in the field — press save prompt to keep it");

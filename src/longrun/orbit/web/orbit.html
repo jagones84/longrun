@@ -194,7 +194,7 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
           <input class="inp" id="rtEvery" aria-label="routine interval in seconds" type="number" min="30" value="300" title="every N seconds" style="max-width:100px">
           <input class="inp" id="rtCron" aria-label="routine cron cadence" placeholder="cron: m h dom mon dow" title="a 5-field cron (min hour day/month month day/week) — overrides the interval" style="max-width:160px">
           <button class="btn" id="rtCreate">＋ add</button>
-          <button type="button" class="btn ghost" data-genfield="routine.goal" data-gen-target="#rtGoal" data-genstatus="routine.goal" title="draft this routine aim with AI — the harness knows the pool of agents a cadence aim can be given to">✨</button>
+          <button type="button" class="btn ghost" data-genfield="routine.goal" data-gen-target="#rtGoal" data-genstatus="routine.goal" title="draft this routine with AI — it writes the aim AND picks the agent to fire it, from the agents this panel offers">✨</button>
           <span class="small muted" data-genstatus="routine.goal"></span>
         </div>
       </div>
@@ -225,7 +225,7 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
                   title="team = assignee + org reports · double-click opens the coordinator"><option value="">assign to…</option></select>
           <button class="btn primary" id="jobCreate" aria-label="create job"
                   title="create the job — its coordinator decomposes the aim and its team executes">＋ job</button>
-          <button type="button" class="btn ghost" data-genfield="job.goal" data-gen-target="#jobGoal" data-genstatus="job.goal" title="draft this job aim with AI — the harness knows who the coordinator is and which team would execute it">✨</button>
+          <button type="button" class="btn ghost" data-genfield="job.goal" data-gen-target="#jobGoal" data-genstatus="job.goal" title="draft this job with AI — it writes the aim AND picks who to assign it to, from the agents this panel offers">✨</button>
           <span class="small muted" data-genstatus="job.goal"></span>
         </div>
       </div>
