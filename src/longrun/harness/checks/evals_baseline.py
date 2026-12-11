@@ -131,3 +131,45 @@ def update_baseline(baseline, observed):
 def dimensions():
     """The five scoring dimensions this gate compares."""
     return {"format": FORMAT, "dimensions": list(DIMENSIONS)}
+
+
+def export_failure_case(verdict, case_id=None, note=""):
+    """Turn a regression verdict into an eval case (AgentTrace failure→eval export).
+
+    Source: Harness AgentTrace (Jul 2026, upd Nov 2026,
+    https://www.harness.io/blog/introducing-agent-trace): observe→evaluate→act —
+    a failed run is exported as an eval case carrying `score.trace_id` so the
+    failure replays as a regression test instead of evaporating in a log.
+
+    `verdict` is a `compare()` result. Pass verdicts and config-errors export
+    nothing (`{"ok": False, ...}`); a regression exports one case doc with the
+    failing dimensions, the trace join key when present, and an optional note.
+    Never raises.
+    """
+    try:
+        if not isinstance(verdict, dict):
+            return {"format": FORMAT, "ok": False, "reason": "config-error: verdict is not an object"}
+        if verdict.get("verdict") != "regression":
+            return {"format": FORMAT, "ok": False,
+                    "reason": "no-export: verdict is %r, not regression" % (verdict.get("verdict"),)}
+        regs = verdict.get("regressions") or []
+        if not regs:
+            return {"format": FORMAT, "ok": False, "reason": "no-export: no regressions listed"}
+        dims = []
+        for item in regs:
+            if isinstance(item, dict) and item.get("dimension") in DIMENSIONS:
+                dims.append(item.get("dimension"))
+        if not dims:
+            return {"format": FORMAT, "ok": False, "reason": "no-export: no known dimensions"}
+        case = {"format": FORMAT, "ok": True, "kind": "evals-failure-case",
+                "failing_dimensions": sorted(set(dims)),
+                "regressions": [r for r in regs if isinstance(r, dict)]}
+        if case_id is not None:
+            case["case_id"] = str(case_id)
+        if verdict.get("trace_id") is not None:
+            case["trace_id"] = verdict.get("trace_id")
+        if note:
+            case["note"] = str(note)[:500]
+        return case
+    except Exception as e:  # noqa: BLE001 — an exporter must never break the gate
+        return {"format": FORMAT, "ok": False, "reason": "config-error: %s" % e}
