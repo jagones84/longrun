@@ -922,6 +922,18 @@ def _example(value) -> object:
         return value["enum"][0]
     if value.get("default") is not None:
         return value["default"]
+    # 2026-12-11: an explicit `examples` list (JSON Schema) IS the example. Without
+    # this, `harness.status`'s `session` fell through to the description fallback and
+    # the card handed the model the literal `<the session to report (status) or to
+    # con>`; it copied that shape as `A91` instead. A schema that knows a valid value
+    # must not have it replaced by prose.
+    _exs = value.get("examples")
+    if isinstance(_exs, list) and _exs:
+        first = _exs[0]
+        return first if not isinstance(first, str) else first[:40]
+    _ex1 = value.get("example")
+    if _ex1 is not None:
+        return _ex1 if not isinstance(_ex1, str) else _ex1[:40]
     kind = value.get("type")
     if kind == "integer" or kind == "number":
         return 1
