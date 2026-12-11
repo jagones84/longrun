@@ -3383,8 +3383,9 @@ def _dispatch_detached(sess, me, member, aim, on_event, node=None, after=None):
            "when the job ends (queued/steer into your running turn if you are busy, "
            "a new turn if you are idle); read it any time with "
            'job.get {"job":"%s"}, or read the teammate\'s chat with sessions.read. '
-           "Continue your own work now — NEVER sleep/poll job.get in a loop "
-           "waiting for it — and do NOT re-dispatch the same aim."
+           "To legitimately wait for the answer, `job.wait` (bounded, one call) — "
+           "NEVER `sleep`/poll `job.get` in a loop — and do NOT re-dispatch the same aim. "
+           "Otherwise continue your own work; the reply arrives on its own."
            % (member.get("id"), member.get("name") or "", jid,
               member.get("session"), jid))
     on_event("tool.call", session=sess["id"], tool="dispatch",

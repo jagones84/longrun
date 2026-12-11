@@ -452,9 +452,12 @@ def _dispatch(args, run_id=None):
                            % (jid, d.get("error") or d.get("stdout") or "dispatch failed"))
         ran = True
     return {"ok": True, "graph": gid, "job": jid, "dispatched": bool(ran),
-            "workers": workers, "deps": deps,
-            "stdout": "%s graph %s as one job over %d worker(s)"
-                      % ("dispatched" if ran else "staged", gid, len(workers))}
+            "workers": workers, "deps": deps, "mode": "detached",
+            "stdout": ("%s graph %s as one job over %d worker(s) (DETACHED: "
+                       "replies arrive per job notice — queued/steered if busy, "
+                       "new turn if idle; monitor with job.get, or block once "
+                       "with job.wait)"
+                       % ("dispatched" if ran else "staged", gid, len(workers)))}
 
 
 def _clear_coordinator(jid):

@@ -560,6 +560,24 @@ TOOL_SCHEMAS = {
         "_namespace": "job",
         "_subtool": "get",
     },
+    "job.wait": {
+        "description": (
+            "job.wait — Block (ONE call, no model round-trips) until a job ends, "
+            "then return its terminal result. The sanctioned wait: polling "
+            "job.get in a loop burns a turn per read, this costs none. Bounded "
+            "by timeout_secs (default 600, max 3600); on timeout it returns the "
+            "live state with state=waiting instead of failing."
+        ),
+        "type": "object",
+        "properties": {
+            "job": {"type": "string", "description": "Job ID ('J2')."},
+            "timeout_secs": {"type": "number", "description": "Max seconds to wait (default 600, max 3600)."},
+        },
+        "required": ["job"],
+        "_origin": "exclusive",
+        "_namespace": "job",
+        "_subtool": "wait",
+    },
     "job.list": {
         "description": "job.list — List every job with its state, coordinator and workers.",
         "type": "object",
@@ -2989,6 +3007,62 @@ def _job_get(args, caller=None):
     return {"ok": True, "job": job}
 
 
+def _job_wait(args, caller=None):
+    """Block server-side until a job reaches a terminal state, then report it.
+
+    The sanctioned replacement for sleep+job.get polling loops: ONE tool call,
+    store reads only (no model round-trips), bounded by timeout_secs. On
+    timeout it reports the live state with state=waiting — never an error, so
+    the caller can decide to wait again or move on. Read-only: same scope rule
+    as job.get, never mutates.
+    """
+    import time as _time
+
+    from longrun.orchestrate import jobs as jobs_mod
+
+    jid = str(args.get("job") or "").strip()
+    if not jid:
+        return {"ok": False, "error": "job required"}
+    try:
+        timeout = float(args.get("timeout_secs") or 600)
+    except (TypeError, ValueError):
+        timeout = 600.0
+    timeout = max(5.0, min(timeout, 3600.0))
+    job = jobs_mod.JOBS.get(jid)
+    if not job:
+        return {"ok": False, "error": "job not found: %s" % jid}
+    scope = coordinator_scope(caller)
+    if scope is not None and not _job_in_scope(job, scope, caller=caller):
+        return _scope_denied("job.wait",
+                             "job %s has none of your team in it" % jid)
+    terminal = ("done", "partial", "error")
+    deadline = _time.monotonic() + timeout
+    while str((jobs_mod.JOBS.get(jid) or {}).get("status")) not in terminal:
+        if _time.monotonic() >= deadline:
+            live = jobs_mod.JOBS.get(jid) or {}
+            return {"ok": True, "job": jid,
+                    "status": str(live.get("status") or "running"),
+                    "state": "waiting",
+                    "notified": dict(live.get("notified") or {}),
+                    "stdout": ("job %s still %s after %ds — still running; "
+                               "call job.wait again or continue other work, its "
+                               "reply arrives on its own when the job ends."
+                               % (jid, str(live.get("status") or "running"),
+                                  int(timeout))),
+                    "backend": "host", "sandboxed": False}
+        _time.sleep(2.0)
+    final = jobs_mod.JOBS.get(jid) or {}
+    try:
+        notice = jobs_mod.JOBS._notice_text(final)
+    except Exception:  # noqa: BLE001 — the digest is additive, never a failure
+        notice = ""
+    return {"ok": True, "job": jid, "status": str(final.get("status") or ""),
+            "state": "done", "notified": dict(final.get("notified") or {}),
+            "result": notice[:1800],
+            "stdout": ("job %s ended: %s" % (jid, str(final.get("status") or ""))),
+            "backend": "host", "sandboxed": False}
+
+
 def _job_list(_args=None, caller=None):
     from longrun.orchestrate import jobs as jobs_mod
 
@@ -4010,6 +4084,7 @@ _SUBTOOL_MAP = {
     "job.dispatch": _job_dispatch,
     "job.wake": _job_wake,
     "job.get": _job_get,
+    "job.wait": _job_wait,
     "job.list": _job_list,
     "job.delete": _job_delete,
     "routine.create": _routine_create,
