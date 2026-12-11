@@ -48,6 +48,15 @@ You (or Architect/lead as integrator of last resort) merge; operator owns `maste
 
 Rebase/cherry-pick lands SAME change under NEW commits → reads "unmerged" while content is in trunk. Prove with `cherry -v <target> <branch>` (`-` = applied) — never re-merge. `git.unmerged` COUNTS: `missing == 0` = superseded (land nothing); non-zero `missing` = lines base lacks. Shelved unique content keeps `evo/restore-*` first.
 
+## Concurrent same-file worktrees — order + no-loss
+
+Two branches editing the SAME file do NOT merge in any order: order is decided, never indifferent.
+
+- **Find the competitor first.** Before merging, enumerate worktrees (`git.worktrees`: owner, alive, dirty, age) AND unmerged branches touching your files (`git log <base>..<other> -- <file>` per ref). A branch with zero unmerged commits can still hold uncommitted edits — judge the working tree, never the ref alone.
+- **Land the behaviour change first, the wording second.** A branch that changes what the code DOES (or what a prompt MEANS) lands before a branch that only rewords the same region. The second branch then rebases/re-applies its wording ON TOP and re-proves the battery. The reduced/halved text wins over the original when its pins stay green — the green suite IS the proof nothing was lost — and the wording-only hunk is re-applied after it, never instead of it.
+- **Same lines = safe stop, different lines = suspect.** Edits to the SAME lines conflict and git STOPS you — harmonise both intents via the common ancestor, drop nothing silently. Edits to DIFFERENT lines of the same file merge CLEAN and that is exactly where loss hides: the merge can keep both texts while one claim dies (a replaced block, a pointer that no longer points). After every clean same-file merge, audit each side's claims in the merged tree: grep every changed symbol/endpoint/phrase in its new home and run both branches' pins. "Battery green" alone is not the audit when a pin was retargeted instead of ported.
+- **Never pick a side blind.** A conflict resolved by taking one whole side is data loss, not a resolution. Overlapping hunks keep the behaviour change and re-apply the wording part on top; say in the commit which hunk was kept, which re-applied, which dropped as superseded and why.
+
 ## Notes — shared decision or lost
 
 Notes live in `refs/notes/longrun` (no rewrite, shared). `git.notes` / `{target}` reads (read BEFORE touching a branch); `git.note_add` writes (never silent overwrite; `replace` to overwrite). A decision another agent would re-derive is INCOMPLETE until a note — silent decision is a defect; an unmerged branch without a `git.note_add` reason is a defect.
