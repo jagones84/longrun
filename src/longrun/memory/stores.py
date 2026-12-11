@@ -1590,6 +1590,16 @@ def get_or_create_session(sid, title=None, workspace=None, trust=None):
     ensure_session_workspace(s, workspace)
     save_session(s)
     ensure_agent(s)                              # EV-30: allocate A<n> on creation
+    # 2026-12-11 (measured live, sessions bab3c5fbff73 / 8b60cd26e5dc): a chat
+    # created by an AGENT/job/CLI path never announced itself, so an already-open
+    # WebUI rail showed nothing until a manual reload ("I saw no session"). ONE
+    # place creates every session, so announce it here; an event must never fail
+    # a creation.
+    try:
+        publish("session.created", session=sid, title=s.get("title") or "",
+                workspace=s.get("workspace") or "")
+    except Exception:  # noqa: BLE001 — a store write must never fail on an event
+        pass
     _remember_workspace(s.get("workspace"))
     return s
 

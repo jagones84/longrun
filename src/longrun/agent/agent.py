@@ -5933,9 +5933,15 @@ def _needs_evidence(request):
     Deliberately narrow: an imperative ("fix X", "rename Y") is work the harness
     can already see, while a question can be answered out of thin air and would
     then be accepted with nothing behind it.
+
+    2026-12-11: a DELEGATED turn is judged on its AIM, not on the delegation
+    wrapper — the wrapper's "report what you DID" matched the info pattern and
+    fired this gate on a subjob asked only to reply "PONG" (measured live, job
+    J177; the gate then pushed the worker to `job.get`, denied by its role).
     """
     try:
-        text = str(request or "").strip()
+        from longrun.plan.artifacts import delegation_request as _deleg_req
+        text = str(_deleg_req(request) or "").strip()
         if len(text.split()) < 3:
             return False
         return bool(_INFORMATION_NEED.search(text))

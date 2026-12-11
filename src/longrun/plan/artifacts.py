@@ -769,6 +769,39 @@ _NO_ARTIFACT = ("do not write", "don't write", "do not create", "don't create",
                 "reply in chat only")
 _NEGATION_DEST = re.compile(r"\b(?:to|into|inside|under)\s+[\w./~-]+")
 
+#: The marker `jobs.JobRegistry._delegation_msg` writes before the concrete slice.
+_DELEGATION_ASSIGNMENT = "Your assignment (yours only):"
+#: Where the AIM section of that wrapper ends (the optional blocks the template adds).
+_DELEGATION_AIM_STOPS = ("\nReporting line:", "\nWaits for", "\n\n")
+
+
+def delegation_request(text):
+    """The REQUEST a delegated turn really carries — its AIM + assignment.
+
+    2026-12-11 (measured live, job J177): the delegation boilerplate the harness
+    hands a worker says "read/write files … report what you DID", which the
+    artifact read-back and the evidence gate both read as the USER's request. A
+    subjob asked to "Reply with the single word PONG" was then told it had
+    written no file, and pushed to verify with a tool it may not use (`job.get`
+    → exit 126), costing three model rounds. The gates must judge the aim and
+    the slice, never the wrapper around them. A non-delegation text is returned
+    unchanged.
+    """
+    t = str(text or "")
+    if _DELEGATION_ASSIGNMENT not in t:
+        return t
+    head, rest = t.split(_DELEGATION_ASSIGNMENT, 1)
+    aim = ""
+    i = head.find("Aim: ")
+    if i >= 0:
+        aim = head[i + len("Aim: "):]
+        for stop in _DELEGATION_AIM_STOPS:
+            j = aim.find(stop)
+            if j >= 0:
+                aim = aim[:j]
+    assignment = rest.split("\n\nDO this now", 1)[0]
+    return " ".join((aim + " " + assignment).split())
+
 
 def _artifact_negated(text):
     """True when the request explicitly forbids producing a file."""
@@ -843,6 +876,9 @@ def nothing_written(request, workspace="", since=0.0, exclude=()):
     deliverable was invisible to the doc-only list, and the false sentence cost four
     rounds).
     """
+    # 2026-12-11: judge the AIM of a delegated turn, never the delegation wrapper
+    # (its "read/write files" boilerplate is not the user's request).
+    request = delegation_request(request)
     if not names_artifact(request):
         return None
     if workspace:
