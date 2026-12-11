@@ -4474,6 +4474,7 @@ def openai_tools(limit=None, names=None):
     # resolves the whole chain at :3379 (promoted, then Matrix); this card path must
     # use the SAME resolution, or the two views diverge again.
     _prom = _mtx = _ext = None
+    _seen_wire: set[str] = set()
     for name in order:
         # 2026-12-08: resolve across EVERY provider (see `resolved_schema`) — reading
         # `TOOL_SCHEMAS` here shipped an EMPTY card for every promoted tool.
@@ -4486,7 +4487,18 @@ def openai_tools(limit=None, names=None):
         if sch.get("anyOf"):
             params["anyOf"] = sch["anyOf"]
         wire = _wire_tool_name(name)
-        _TOOL_WIRE[wire] = name
+        # 2026-12-11: the wire spelling is the provider's uniqueness key, not the
+        # catalogue spelling. A native `a.b` wires to `a__b`, which is lexically
+        # identical to an MCP tool already named `a__b` — both survive `catalog()`
+        # (different `name` keys) but the provider rejects the turn with
+        # "Tool names must be unique" (measured on session 93f524b5cafe, job J172:
+        # the turn failed deterministically and the job stuck retrying it). First
+        # in priority order wins; a duplicate is skipped, never sent.
+        if wire in _seen_wire:
+            continue
+        _seen_wire.add(wire)
+        if wire not in _TOOL_WIRE:
+            _TOOL_WIRE[wire] = name
         out.append({"type": "function", "function": {
             "name": wire,
             "description": trim_description(str(sch.get("description") or name)),

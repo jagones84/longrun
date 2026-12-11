@@ -590,7 +590,9 @@ def classify_retry(err):
         return {"disposition": "quota", "retries": 0, "backoff": 3600.0}
     if code in (400, 401, 403, 404, 405, 409, 422) or "auth" in text \
             or "unauthorized" in text or "forbidden" in text \
-            or "not found" in text or "invalid" in text:
+            or "not found" in text or "invalid" in text \
+            or ("must be unique" in text and ("tool" in text or "name" in text)) \
+            or ("duplicate" in text and "tool" in text):
         return {"disposition": "fatal", "retries": 0, "backoff": 0.0}
     if code in (408, 425) or (code is not None and 500 <= code <= 599) \
             or "timeout" in text or "timed out" in text \
