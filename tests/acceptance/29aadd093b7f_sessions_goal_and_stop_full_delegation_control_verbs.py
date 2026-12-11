@@ -8,15 +8,24 @@ surface: the registry advertises `goal`/`stop` with their args, `goal` delivers 
 `/goal`-prefixed objective (refusing a self/missing target), and `stop` hard-aborts
 the target's live runs via the reporting-line permission.
 
-Deterministic, no network, no model, no live sessions; isolated empty dirs.
+Both halves are pinned: the REFUSED path (a verb that can only refuse is not
+wired) and the GRANTED path (a real reporting line, with the delivery and the run
+abort stubbed at their module attribute — the handler imports them lazily inside
+its branch, so that IS the seam; no model call, no network, no server).
+
+Deterministic, no network, no model, no live sessions; isolated empty dirs that
+are removed on exit.
 """
+import atexit
 import os
+import shutil
 import sys
 import tempfile
 
-_tmp = tempfile.mkdtemp(prefix="sf-goalstop-")
-os.environ["LONGRUN_DATA_HOME"] = os.path.join(_tmp, "data")
-os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(_tmp, "sessions")
+_tmpdir = tempfile.mkdtemp(prefix="sf-goalstop-")
+atexit.register(shutil.rmtree, _tmpdir, True)   # finding 7: cleanup on ANY exit
+os.environ["LONGRUN_DATA_HOME"] = os.path.join(_tmpdir, "data")
+os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(_tmpdir, "sessions")
 for _d in (os.environ["LONGRUN_DATA_HOME"], os.environ["LONGRUN_SESSIONS_DIR"]):
     os.makedirs(_d, exist_ok=True)
 
@@ -40,44 +49,59 @@ SID = "sess-goalstop-probe"
 _sess = str(REG.TOOL_SCHEMAS.get("sessions", ""))
 check("G1 registry sessions schema names goal + stop",
       "goal" in _sess and "stop" in _sess, "")
-g = REG.tool_spec("sessions.goal")
-s = REG.tool_spec("sessions.stop")
+g = REG.tool_spec("sessions.goal") or {}
+s = REG.tool_spec("sessions.stop") or {}
+# finding 3: never index a nested dict that may be absent — a missing schema must
+# read as "no property", not raise KeyError and take the whole file down.
 check("G2 sessions.goal advertises objective arg",
-      g and "objective" in g["schema"]["properties"], "")
+      "objective" in g.get("schema", {}).get("properties", {}),
+      sorted(g.get("schema", {}).get("properties", {})))
 check("G3 sessions.stop requires the session arg",
-      s and s["schema"].get("required") == ["session"], s and s["schema"].get("required"))
+      s.get("schema", {}).get("required") == ["session"],
+      s.get("schema", {}).get("required"))
 
 # ---- goal: delivery, refusal, self-guard ----------------------------------
-r = T._sessions({"action": "goal"}, SID)
-check("G4 goal without session+objective refused (usage)",
-      r.get("exit_code") == 64 or r.get("ok") is False, r.get("error"))
-r = T._sessions({"action": "goal", "session": "nope", "objective": "xyz"}, SID)
+# finding 2: `or {}` on every tool result before .get — a handler that ever
+# returns None must fail the CHECK, not explode the test.
+r = T._sessions({"action": "goal"}, SID) or {}
+# finding 4: ONE specific contract, not "refused somehow". The usage refusal is
+# exit_code 64 AND names what is missing.
+check("G4 goal without session+objective refused (usage, names objective)",
+      r.get("ok") is False and r.get("exit_code") == 64
+      and "objective" in r.get("error", ""), r.get("error"))
+r = T._sessions({"action": "goal", "session": "nope", "objective": "xyz"}, SID) or {}
 check("G5 goal to unknown session is a clean error",
       r.get("ok") is False and "no such session" in r.get("error", ""), r.get("error"))
+
 from longrun.memory import stores as ST  # noqa: E402
-ST.get_or_create_session(SID)
-r = T._sessions({"action": "goal", "session": SID, "objective": "run the suite"}, SID)
+
+# finding 5: prove the fixture EXISTS before a check depends on it. A silently
+# uncreated session would make G6 pass for the wrong reason (or fail obscurely).
+_created = ST.get_or_create_session(SID) or {}
+check("G6a probe session really exists on disk",
+      _created.get("id") == SID and ST.load_session(SID) is not None,
+      _created.get("id"))
+r = T._sessions({"action": "goal", "session": SID, "objective": "run the suite"}, SID) or {}
 check("G6 self-goal refused (cannot message itself)",
       r.get("ok") is False and "itself" in r.get("error", ""), r.get("error"))
 
 # ---- stop: refusal + hard-abort path --------------------------------------
-r = T._sessions({"action": "stop"}, SID)
+r = T._sessions({"action": "stop"}, SID) or {}
 check("S1 stop without session refused (usage)",
       r.get("ok") is False and "session" in r.get("error", ""), r.get("error"))
-r = T._sessions({"action": "stop", "session": "nope"}, SID)
-check("S2 stop of unknown session is refused (reporting line)",
-      r.get("ok") is False and ("chart" in r.get("error", "")
-                                or "not in the org" in r.get("error", "")
-                                or "refused" in r.get("error", "")), r.get("error"))
+r = T._sessions({"action": "stop", "session": "nope"}, SID) or {}
+# finding 6: pin the EXACT message. The loose "chart | not in the org | refused"
+# matcher would also pass on a permission bug that refuses a LEGAL target.
+check("S2 stop of a session outside the reporting line is refused (exact message)",
+      r.get("ok") is False
+      and r.get("error") == "stop refused: the target session is not in the org chart",
+      r.get("error"))
 
 # ---- the GRANTED path: both verbs actually reach a report -----------------
-# Refusals alone would pass on a surface that can never succeed. These two
-# checks build a REAL reporting line (designate is the org writer) and prove
-# the wiring: `goal` hands the `/goal`-prefixed objective to the ONE delivery
-# rule, `stop` hits BOTH doors (session abort flag + the target's live runs).
-# The delivery and the run abort are stubbed at their module attribute — the
-# handler imports them lazily inside the branch, so this is the exact seam and
-# costs no model call, no network, no server.
+# Refusals alone would pass on a surface that can never succeed. These checks
+# build a REAL reporting line (designate is the org writer) and prove the wiring:
+# `goal` hands the `/goal`-prefixed objective to the ONE delivery rule, `stop`
+# hits BOTH doors (session abort flag + the target's live runs).
 from longrun.agent import agents as AG  # noqa: E402
 from longrun.util import inbox as INBOX  # noqa: E402
 from longrun.util import steering as STG  # noqa: E402
@@ -104,7 +128,7 @@ _orig_deliver = INBOX.deliver
 INBOX.deliver = _fake_deliver
 try:
     r = T._sessions({"action": "goal", "session": REPORT,
-                     "objective": "prove the goal loop"}, CALLER)
+                     "objective": "prove the goal loop"}, CALLER) or {}
 finally:
     INBOX.deliver = _orig_deliver
 check("G7 granted goal delivers '/goal <objective>' to the report",
@@ -126,7 +150,7 @@ def _fake_abort_runs(only_session=None):
 _orig_push, _orig_abort = STG.push_abort, API.abort_all_runs
 STG.push_abort, API.abort_all_runs = _fake_push_abort, _fake_abort_runs
 try:
-    r = T._sessions({"action": "stop", "session": REPORT}, CALLER)
+    r = T._sessions({"action": "stop", "session": REPORT}, CALLER) or {}
 finally:
     STG.push_abort, API.abort_all_runs = _orig_push, _orig_abort
 check("S3 granted stop sets the abort flag on the report",
