@@ -106,7 +106,27 @@ def check(name, ok, detail=""):
 # (a DIRTY trunk is never rebased/cleaned; no uncommitted worktree left behind;
 # stopping a run-away session) add ~2.1k: MEASURED sections=48,327 / assembled=48,756.
 # Bound raised to the measured value + margin; kept EQUAL to 1ea5495ec579 (checks F1/F2).
-BUDGET = 51000
+# 2026-12-11 (evo/prompt-halve-2): 51000 -> 49500 — the prompt was compressed with NO
+# function loss, by REMOVING duplication rather than by dropping content: the `gitevolve`
+# skill (the ONE git/evolve source) 13,391 -> 9,761 B; the `self-evolve` section stopped
+# restating that skill's tool map/loop/conflict rules (evolution.py keeps only what the
+# skill does NOT say); `RULES_POLICY`'s `## Git workflow` bullet became a pointer instead
+# of a second copy; `AGENTS.md`'s "Parallel work" section likewise; and the architect ROLE
+# seed (role_seeds_data/architect.md) 11,216 -> 9,489 B had three sections all saying
+# "delegate, do not implement" merged into one. The FIRST attempt overshot: compressing
+# prose also dropped phrases ~8 sibling pins assert verbatim (stale-rule clause, the
+# layer TABLE, say-why/no-announce, product-only-commits, the worktree command, the
+# superseded-by-id clause, HARMONISED/continue/abort, plain-English rule, reply format),
+# so each was RESTORED word for word — a pin is a CONTRACT, not prose to tighten.
+# MEASURED sections=47,270 / assembled=47,300 on a clean tmp workspace. Bound LOWERED
+# from the trunk's 51,000 to the measured value + margin: the ratchet now guards a
+# tighter prompt. Kept EQUAL to 1ea5495ec579 (checks F1/F2).
+# 2026-12-11 (delegation-coherence): the delegation-hygiene rules the operator demanded
+# (same-topic NEVER reset/stop-first, never poll job.get, dispatch/subagent/send/goal
+# distinct) add ~230 measured chars to the CHAT_TOOL_PROMPT section (assembled=49,531).
+# Bound RE-RATCHETED to the new measured value + margin — intended growth, not a leak.
+# Kept EQUAL to 1ea5495ec579 (checks F1/F2).
+BUDGET = 49700
 
 
 def render(sec, sess, ws):

@@ -43,8 +43,10 @@ check("A3 dispatch detached names queued/steer-vs-turn and forbids sleep-poll",
 
 prompts = read("src/longrun/agent/prompts.py")
 check("A4 prompt hygiene: same-topic never reset, dispatch/subagent/send/goal distinct",
-      "NEVER `sessions.reset`" in prompts and "`subagent` = a fresh isolated child" in prompts
-      and "`sessions.send` = a peer message" in prompts and "`goal` = the durable objective" in prompts,
+      "NEVER `sessions.reset`" in prompts and "`sessions.stop`" in prompts
+      and "NEVER poll `job.get`" in prompts
+      and "`dispatch` = teammate" in prompts and "`subagent` = child" in prompts
+      and "`send` = message" in prompts and "`goal` = objective" in prompts,
       "prompts hygiene")
 
 jobs = read("src/longrun/orchestrate/jobs.py")
@@ -65,7 +67,8 @@ check("A7 feed renders job.finished with steer-vs-turn wording",
 
 graph = read("src/longrun/tools/promoted/graph.py")
 check("A9 graph.dispatch hygiene: same-topic never reset, detached delivery",
-      "never sessions.reset" in graph and "queued/steered if you are busy" in graph,
+      "never reset" in graph and "queued/steered if busy" in graph
+      and "never sleep/poll job.get" in graph,
       "graph.dispatch description")
 
 check("A10 graph cards name graph/job/mode",

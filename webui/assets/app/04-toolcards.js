@@ -110,14 +110,15 @@ function _toolUI(tool, args) {
     const _who = String(a.agent || a.name || "").trim();
     const _b = String(a.aim || a.goal || "").split("\n")[0].trim();
     const _brief = _b.length > 64 ? _b.slice(0, 63).trimEnd() + "\u2026" : _b;
+    // One-line anatomy (599a3c26c04d): `Delegated to <AGENT> · <brief…>` — the job
+    // rides at the END so the row still opens with agent + brief; the teammate
+    // session stays one click away (the ↗ open cross-link), never in the row.
     const _job = String(a.job || "").trim();
-    const _sess = String(a.session || "").trim();
-    const _where = [_job, _sess ? ("\u2192 " + _sess.slice(0, 12)) : ""].filter(Boolean).join(" ");
     return { icon: TOOL_SVG.branch,
       label: (t === "dispatch" ? "Delegated" : "Subagent")
         + (_who ? " to " + _who : "")
-        + (_where ? " \u00b7 " + _where : "")
-        + (_brief ? " \u00b7 " + _brief : "") };
+        + (_brief ? " \u00b7 " + _brief : "")
+        + (_job ? " \u00b7 " + _job : "") };
   }
   if (t === "sessions.reset") return { icon: TOOL_SVG.alert, label: "Reset session" + (a.session || a.to ? " " + (a.session || a.to) : "") + " \u00b7 new topic only, aborts running turn" };
   if (t === "sessions.stop") return { icon: TOOL_SVG.alert, label: "Stopped " + (a.session || a.to || "session") + " \u00b7 halt, transcript kept" };

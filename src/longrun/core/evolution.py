@@ -1544,12 +1544,9 @@ def prompt_section_text(sess=None, ws=None):
             "Change code in an isolated worktree, prove it, harmonise conflicts, then "
             "merge — never edit a shared checkout in place.\n")
     generic = [
-        "- ONE tool, `evolve`: `status` -> `create{name}` -> edit+test INSIDE worktree -> "
-        "`commit{name, summary, changes, why}` (`evo(<name>): <summary>`+`Changes:`+`Why:`; other tips REFUSED) "
-        "-> `review{name}` (BEFORE merge) -> `merge{name}` (or `abandon{name}`). Target = workspace repo (or `repo:<path>`); `self:true` = harness. SELF source change with NO test change is refused.",
-        "- CONFLICTS ARE HARMONISED: `rebase{name, resolve:true}` leaves OPEN with files named; reconcile both intents via common ancestor, `continue{name}` (refuses on markers) or `abort{name}`. Escalate contract/migration/permission/product-behaviour resolves.",
-        "- PARALLEL: UNIQUE `name` per caller; `overlaps`+`plan` before multi-merge; `behind` experiment: MERGE target INTO it (rebase PRIVATE only, then tag `merged/<name>`). INTEGRATE open only when VALUABLE+ALIGNED (trial `git merge --no-commit --no-ff` clean, never rebase to test)+NOT SUPERSEDED (DROP duplicated hunk). Red suite fixed on branch, never by weakening pin. `ahead:0` can hide UNCOMMITTED edits; `merge` takes ONLY committed work.",
-        "- STRATEGY = `gitevolve` skill below (ONE source: tool map + disciplines). WEBUI: keep active page; visual proof via Chrome DevTools MCP or `not verified`.",
+        "- ONE tool, `evolve`: `status` -> `create{name}` -> edit+test INSIDE worktree -> `commit{name, summary, changes, why}` -> `review` BEFORE merge -> `merge` (or `abandon`). Target = workspace repo (or `repo:<path>`); `self:true` = harness. SELF source change with NO test change is refused.",
+        "- CONFLICTS ARE HARMONISED: `rebase{name, resolve:true}` leaves the branch OPEN with the files named; reconcile BOTH intents via the common ancestor, then `continue{name}` (refuses on markers) or `abort{name}`.",
+        "- The FULL procedure — worktree detect/placement, baseline, `--no-ff` vs the rebase exception, VALUABLE+ALIGNED+NOT SUPERSEDED, ALIVE/DIRTY/DETACHED trees, notes, sweep — is the `gitevolve` skill below: ONE source, follow it. COMMITTED work only: `merge` takes nothing else, and a turn owning a worktree must not END DIRTY (commit, or `git.note_add` the remainder). WEBUI: keep the active page; visual proof via Chrome DevTools MCP or `not verified`.",
     ]
     if flag:
         personal = [

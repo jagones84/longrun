@@ -77,21 +77,16 @@ bash tests/battery.sh     # full deterministic gate; trust its reported count
 ## Parallel work — one worktree per unit of work
 
 - TWO OR MORE independent parts: run them IN PARALLEL, each in its own agent and
-  its own linked git worktree (`git worktree add <path> -b <branch> <base>`),
-  never one after another.
-- `<base>` is the checkout's OWN integration branch — READ it
-  (`git rev-parse --abbrev-ref HEAD`) or take it from the project config; never
-  hardcode another repository's branch name.
-- Every worker brief demands: linked worktree, COMMIT the delta there, state branch
-  name + commit id in the reply. Prose is not a deliverable.
-- The integrator verifies the COMMIT, not the message
-  (`git merge-base --is-ancestor <sha> <base>`), and lands it ONE branch at a time with
-  `evolve{action:'merge', name:<n>}` — the tool is the ONLY writer of the integration
-  checkout, never mid-flight of another writer. A hand-run `git merge` on the shared
-  checkout is REFUSED by `scripts/hooks/guard_git.py` (exit 126) BY DESIGN: the guard
-  and this line must agree, so the tool is the way.
-- MECHANICS (worktrees, conflicts, prune, merge loop) live in the `gitevolve`
-  skill, the single source; this section states only the parallelism duty.
+  its own linked git worktree, never one after another. `<base>` is the checkout's
+  OWN integration branch — READ it, never assume another repository's name.
+- Every worker brief demands a linked worktree, the delta COMMITTED there on its
+  branch, and the branch name + commit id in the reply. Prose is not a deliverable:
+  the integrator verifies the COMMIT, not the message, and lands it ONE branch at a
+  time with `evolve{action:'merge', name:<n>}` — the tool is the ONLY writer of the
+  integration checkout. A hand-run merge there is REFUSED by
+  `scripts/hooks/guard_git.py` (exit 126) BY DESIGN.
+- MECHANICS (worktrees, conflicts, prune, the merge loop) are the mandatory
+  `gitevolve` skill, the SINGLE source. This section states only the parallelism duty.
 
 ## Source layout — by runtime role, not by subject
 

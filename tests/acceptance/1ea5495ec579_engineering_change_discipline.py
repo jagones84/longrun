@@ -123,7 +123,12 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # 1518b5dbfb7f (MEASURED total=43517). Kept EQUAL (checks F1/F2 there).
 # 2026-12-11: 46000 -> 51000, same rise as 1518b5dbfb7f (MEASURED total=48,327).
 # Kept EQUAL (checks F1/F2 there).
-BUDGET = 51000  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-11 (evo/prompt-halve-2): 51000 -> 49500, same compression as 1518b5dbfb7f
+# (MEASURED total=47,270): duplication removed, no function dropped, every phrase a
+# sibling pin asserts restored verbatim. Kept EQUAL.
+# 2026-12-11 (delegation-coherence): 49500 -> 49700, same rise as 1518b5dbfb7f
+# (MEASURED assembled=49,531): operator-demanded delegation-hygiene rules. Kept EQUAL.
+BUDGET = 49700  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 
