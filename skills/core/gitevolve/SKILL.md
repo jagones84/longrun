@@ -87,3 +87,5 @@ Generic rules apply anywhere; `self:true` adds: target `src/longrun/**`,`webui/*
 ## Boundaries
 
 `master`/`main` operator-only; never push shared `origin` (experiments LOCAL). Never delete UNMERGED branch (`-d`, never `-D`); never remove non-empty worktree; never leave a branch unmerged without a `git.note_add` reason.
+
+**`git filter-repo` deletes `origin` BY DESIGN** (a history rewrite must never push by accident): an empty `git remote -v` after a rewrite is EXPECTED, not a lost repo. Re-attach before any sync — `git remote add origin <url>` + `git fetch --prune`, then re-set the branch upstreams — and never "fix" it by re-cloning over a live checkout. Prove the remote exists BEFORE claiming a branch is unpublished: `git ls-remote <url>` against the remote, never the local config alone.
