@@ -486,12 +486,11 @@ def _cleanup(args, run_id=None):
             continue
         try:
             from longrun.agent import agents as _agents
-            rec = _agents.REGISTRY.get(aid) or {}
             if _agents.REGISTRY.reports_of(aid):
                 kept.append({"agent": aid, "why": "has reports of its own"})
                 continue
         except Exception:  # noqa: BLE001 — fall through and try the delete
-            rec = {}
+            pass
         res = _tools.execute("agent.delete", dict({"agent": aid},
                                                   **(({"_session": run_id}) if run_id else {})),
                              run_id=run_id)

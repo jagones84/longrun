@@ -53,7 +53,10 @@ check("A3 owned engines: gated entry + shared delivery library",
       and ("util.delivery" in A or "util import delivery" in A)
       and "delivery.send" in A and "delivery.wait_on" in A
       and "delivery.abort" in A
-      and "_resolve_agent_session" in A and "coordinator_scope" in A)
+      # 2026-12-12: the resolver is reached through its PUBLIC seam, never the
+      # private function (encapsulation ratchet) — same ONE rule, no copy.
+      and "resolve_agent_session" in A and "coordinator_scope" in A
+      and "_resolve_agent_session" not in A)
 check("A4 every verb owned: keys, clearing, delivery line, never a tool call",
       "_AGENTCALL_KEYS" in A and "agentcall_keys" in A
       and "def _clear_coordinator(" in A and "inbox" in A and "report(" in A

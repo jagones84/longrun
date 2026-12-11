@@ -1966,6 +1966,16 @@ def _record_llm_cost(session, model, usage, tag=None):
         return None
 
 
+def summarize_with_llm(messages, model=None, session=None, meta=None, cancel=None):
+    """Public accessor for the ONE model summariser (`_summarize_with_llm`).
+
+    The peek fallback in `tools.py` calls this seam instead of reaching the
+    private function, so the compaction contract has one home.
+    """
+    return _summarize_with_llm(messages, model=model, session=session,
+                               meta=meta, cancel=cancel)
+
+
 def _summarize_with_llm(messages, model=None, session=None, meta=None, cancel=None):
     """JAG-103: let the MODEL do the compaction.
 
