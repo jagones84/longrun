@@ -1542,11 +1542,12 @@ def prompt_section_text(sess=None, ws=None):
     flag = _enabled_self()
     head = ("## Evolution — isolated git worktrees (`evolve`)\n"
             "Change code in an isolated worktree, prove it, harmonise conflicts, then "
-            "merge — never edit a shared checkout in place.\n")
+            "merge — never edit a shared checkout in place. The FULL procedure is the "
+            "`gitevolve` skill below: ONE source, follow it.\n")
     generic = [
-        "- ONE tool, `evolve`: `status` -> `create{name}` -> edit+test INSIDE worktree -> `commit{name, summary, changes, why}` -> `review` BEFORE merge -> `merge` (or `abandon`). Target = workspace repo (or `repo:<path>`); `self:true` = harness. SELF source change with NO test change is refused.",
+        "- ONE tool, `evolve`: `status` -> `create{name}` -> edit+test INSIDE worktree -> `commit{name, summary, changes, why}` -> `review` BEFORE merge -> `merge` (or `abandon`). Target = workspace repo (or `repo:<path>`); `self:true` = harness. SELF source change with NO test change is refused. **Integrate ONE branch at a time** with `evolve{action:'merge'}` — it lands `git merge --no-ff`; **REBASE is the EXCEPTION** (private branch only, tags `merged/<name>`).",
         "- CONFLICTS ARE HARMONISED: `rebase{name, resolve:true}` leaves the branch OPEN with the files named; reconcile BOTH intents via the common ancestor, then `continue{name}` (refuses on markers) or `abort{name}`.",
-        "- The FULL procedure — worktree detect/placement, baseline, `--no-ff` vs the rebase exception, VALUABLE+ALIGNED+NOT SUPERSEDED, ALIVE/DIRTY/DETACHED trees, notes, sweep — is the `gitevolve` skill below: ONE source, follow it. COMMITTED work only: `merge` takes nothing else, and a turn owning a worktree must not END DIRTY (commit, or `git.note_add` the remainder). WEBUI: keep the active page; visual proof via Chrome DevTools MCP or `not verified`.",
+        "- COMMITTED work only: `merge` takes nothing else, and a turn owning a worktree must not END DIRTY (commit, or `git.note_add` the remainder). WEBUI: keep the active page; visual proof via Chrome DevTools MCP or `not verified`.",
     ]
     if flag:
         personal = [

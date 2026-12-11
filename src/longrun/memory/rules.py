@@ -441,20 +441,25 @@ def rules_prompt_block(max_bytes=None, ws=None):
         return head + (body if body else "_(no rules set here yet)_")
 
     intro = ("## Rules on disk (global + project)\n"
-             "Standing rules, ALREADY LOADED below (open files only to edit). GLOBAL "
-             "`AGENTS.md` then `Global_rules.md` (every project); PROJECT "
-             "`.longrun/rules/` (this workspace, wins on conflict).\n"
+             "Standing rules are IN the prompt already (the static sections above) — "
+             "these are the FILES to open when you edit a rule, not a second copy of "
+             "the text. GLOBAL `AGENTS.md` then `Global_rules.md` (every project); "
+             "PROJECT `.longrun/rules/` (this workspace, wins on conflict).\n"
              "- GLOBAL harness default: %s\n"
              "- GLOBAL user rules (optional, may not exist): %s\n"
              "- PROJECT folder (the only project source): %s\n"
              % (pp["global_agents"], pp["global_rules"],
                 ", ".join(d + "/*.md" for d in pp["project_extra_dirs"])))
-    chunks = [
-        _scope("GLOBAL rules (harness default + user, all projects)", c["global"]),
-        _scope("PROJECT rules (workspace: %s)" % c["workspace"], c["project"],
-               pp["project_extra_dirs"]),
-    ]
-    block = intro + "\n" + "\n\n".join(chunks)
+    # 2026-12-11 (evo/prompt-halve-3): the full AGENTS.md + project text was re-injected
+    # HERE after the same text already sits in the prompt's static sections — ~8.8k of
+    # pure duplication every turn. The block now carries the FILE PATHS (so the model can
+    # open and edit the rules) plus any rule text that exists ONLY here (a project rule
+    # is workspace-local and is NOT in the static sections, so its body still rides).
+    chunks = []
+    if (c["project"]["text"] or "").strip():
+        chunks.append(_scope("PROJECT rules (workspace: %s)" % c["workspace"],
+                             c["project"], pp["project_extra_dirs"]))
+    block = intro + ("\n" + "\n\n".join(chunks) if chunks else "\n_(project rules: none set yet)_")
     if len(block) > cap:
         keep = max(0, cap - 16)
         block = block[:keep] + "\n… [truncated]"
