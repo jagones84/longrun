@@ -120,7 +120,12 @@ def _deep_merge(base, override):
 
 
 def _diff_overlay(cfg, base_data):
-    """Only the keys of `cfg` that differ from the base file (same merge)."""
+    """Only the keys of `cfg` that differ from the base file (same merge).
+
+    An empty value where the base has NOTHING (None/"") is not a difference —
+    storing it would freeze an empty shadow over a default the ship may add
+    later (same rule as `routing._diff_overlay`, measured 2026-12-11).
+    """
     out = {}
     for k, v in (cfg or {}).items():
         b = (base_data or {}).get(k)
@@ -128,7 +133,7 @@ def _diff_overlay(cfg, base_data):
             d = _diff_overlay(v, b)
             if d:
                 out[k] = d
-        elif b != v:
+        elif b != v and not (b in (None, "") and v in (None, "")):
             out[k] = v
     return out
 

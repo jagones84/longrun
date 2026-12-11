@@ -201,7 +201,11 @@ def _diff_overlay(cfg, base_data):
 
     A key the caller cleared to "" stays "" in the overlay (it shadows the
     base with a falsy value, which every `model` reader treats as unpinned),
-    so clearing a pin never needs to rewrite the shipped file.
+    so clearing a pin never needs to rewrite the shipped file. But an empty
+    value where the base has NOTHING (None/"") is not a difference at all —
+    storing it would freeze an empty shadow over a default the ship may add
+    later (measured 2026-12-11: a form round-trip wrote `pattern: ''` for
+    every role), so it is skipped.
     """
     out = {}
     for k, v in (cfg or {}).items():
@@ -210,7 +214,7 @@ def _diff_overlay(cfg, base_data):
             d = _diff_overlay(v, b)
             if d:
                 out[k] = d
-        elif b != v:
+        elif b != v and not (b in (None, "") and v in (None, "")):
             out[k] = copy.deepcopy(v)
     return out
 
