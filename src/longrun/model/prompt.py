@@ -324,11 +324,11 @@ def _provider_role(sess, ws, ctx):
                     _r = _by_id.get(_x) or {}
                     _lbl = _r.get("name") or _x
                     _lbl += (" (%s)" % _r["role"]) if _r.get("role") else " (no role set)"
-                    # 2026-12-06: the WHEN-TO-CALL line is the delegation router —
-                    # pick the teammate whose trigger matches the work.
-                    _tr = " ".join(str(_r.get("trigger") or "").split())[:160]
-                    if _tr:
-                        _lbl += " — call when: %s" % _tr
+                    # 2026-12-06: the WHEN-TO-CALL line was the delegation router, but
+                    # 2026-12-11 (evo/prompt-halve-3) it cost ~120 chars PER AGENT every
+                    # turn and the same trigger text is one `agent.get` away. The roster
+                    # now carries name + role only; the live `trigger` stays readable via
+                    # `agent.get <A-id>` / the Agents panel — nothing was deleted.
                     _lines.append("%s- %s \u2014 %s"
                                   % ("  " * (_depth.get(_x, 1) - 1), _x, _lbl))
                 graph_tools = ""
