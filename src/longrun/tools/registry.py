@@ -731,8 +731,8 @@ LEGACY_SCHEMAS = {
         "type": "object",
         "properties": {
             "action": {"type": "string",
-                       "enum": ["list", "read", "send", "wait", "goal", "stop",
-                                "compact", "reset",
+                       "enum": ["list", "read", "peek", "send", "wait", "goal",
+                                "stop", "compact", "reset",
                                 "card", "counterfactual", "model_counterfactual",
                                 "counterfactual_chain"],
                        "default": "list"},
@@ -1515,6 +1515,12 @@ _SUBTOOL_FIELDS = {
     },
     "sessions": {
         "list": ["query", "limit"], "read": ["session", "limit", "tail"],
+        # 2026-12-11: `peek` is the compact thread ledger a coordinator reads BEFORE
+        # reusing an idle session (REUSE HYGIENE). It was implemented in tools.py
+        # (`if action in ("peek", "summary", "outline", "thread")`) and documented in
+        # _SUBTOOL_GUIDANCE, but never registered here and never in the action enum,
+        # so `self.tools {tool:"sessions.peek"}` answered `unknown tool`.
+        "peek": ["session"],
         "send": ["session", "to", "message", "text", "idempotency_key"],
         "goal": ["session", "to", "objective", "message", "text"],
         "stop": ["session", "to"],
@@ -1650,6 +1656,9 @@ _SUBTOOL_REQUIRED = {
     "git.branches": [], "git.tags": [], "git.worktrees": [], "git.unmerged": [],
     "git.conflicts": [],
     "git.notes": [], "git.note_add": ["target", "text"],
+    # 2026-12-11: peek without a session is a usage error (tools.py returns
+    # "session required for action=peek"), so the contract names it.
+    "sessions.peek": ["session"],
     # 2026-12-07: the lifecycle writes name the branch they act on (fork/prune
     # default: fork = the current HEAD, prune = every stale entry).
     "git.branch_create": ["name"], "git.branch_delete": ["name"],
