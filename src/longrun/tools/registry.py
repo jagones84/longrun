@@ -731,8 +731,8 @@ LEGACY_SCHEMAS = {
         "type": "object",
         "properties": {
             "action": {"type": "string",
-                       "enum": ["list", "read", "send", "wait", "goal", "stop",
-                                "compact", "reset",
+                       "enum": ["list", "read", "peek", "send", "wait", "goal",
+                                "stop", "compact", "reset",
                                 "card", "counterfactual", "model_counterfactual",
                                 "counterfactual_chain"],
                        "default": "list"},
@@ -1515,6 +1515,12 @@ _SUBTOOL_FIELDS = {
     },
     "sessions": {
         "list": ["query", "limit"], "read": ["session", "limit", "tail"],
+        # 2026-12-11: `peek` is the compact thread ledger a coordinator reads BEFORE
+        # reusing an idle session (REUSE HYGIENE). It was implemented in tools.py
+        # (`if action in ("peek", "summary", "outline", "thread")`) and documented in
+        # _SUBTOOL_GUIDANCE, but never registered here and never in the action enum,
+        # so `self.tools {tool:"sessions.peek"}` answered `unknown tool`.
+        "peek": ["session"],
         "send": ["session", "to", "message", "text", "idempotency_key"],
         "goal": ["session", "to", "objective", "message", "text"],
         "stop": ["session", "to"],
@@ -1650,6 +1656,9 @@ _SUBTOOL_REQUIRED = {
     "git.branches": [], "git.tags": [], "git.worktrees": [], "git.unmerged": [],
     "git.conflicts": [],
     "git.notes": [], "git.note_add": ["target", "text"],
+    # 2026-12-11: peek without a session is a usage error (tools.py returns
+    # "session required for action=peek"), so the contract names it.
+    "sessions.peek": ["session"],
     # 2026-12-07: the lifecycle writes name the branch they act on (fork/prune
     # default: fork = the current HEAD, prune = every stale entry).
     "git.branch_create": ["name"], "git.branch_delete": ["name"],
@@ -2307,7 +2316,7 @@ _SUBTOOL_GUIDANCE = {
         "open steps, pending approvals for this session, the curated-payload ARCHIVE "
         "status, running-turn state, the roles/teams it belongs to, and the "
         "service/version it runs on. Optional `session` (default: the calling turn's "
-        "session). Nothing is written."
+        "session): the hex session id OR the A<n> agent code both work. Nothing is written."
     ),
     "harness.graph": (
         "Read the system's graph TOPOLOGY as ONE census: the execution graphs the "
@@ -2460,6 +2469,29 @@ def _build_canonical_schemas():
                     "enum": ["soft", "mixed", "hard"],
                     "description": "soft keeps the change staged, mixed unstages it "
                                    "(default), hard DISCARDS the working tree (needs force:true)",
+                }
+            # 2026-12-11: `session` on `harness` means the TARGET of a status report or
+            # the session a restart RESUMES. ONE shared property carried a hedged
+            # two-action sentence, and the discovery card turned that sentence into the
+            # example value `<the session to report (status) or to con>` — a placeholder
+            # the model could only copy wrongly. Measured live: it passed `A91` (the
+            # agent badge it reads everywhere) and the tool answered "session not
+            # found: A91". Each ACTION now says what a valid `session` IS.
+            if k == "harness" and act == "status":
+                sub_props["session"] = {
+                    "type": "string",
+                    "examples": ["A91"],
+                    "description": "the session to report: its hex session id OR its "
+                                   "A<n> agent code (e.g. A91); default: the calling "
+                                   "turn's session",
+                }
+            if k == "harness" and act == "restart":
+                sub_props["session"] = {
+                    "type": "string",
+                    "examples": ["A91"],
+                    "description": "the session whose interrupted turn resumes after the "
+                                   "restart: its hex session id OR its A<n> agent code; "
+                                   "default: the calling turn's session",
                 }
             action_required = _SUBTOOL_REQUIRED.get(cname, sub_req)
             # 2026-11-16: `web` no longer forces `query`/`url` here — its

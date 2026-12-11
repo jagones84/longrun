@@ -605,7 +605,7 @@ TOOL_SCHEMAS = {
         "_origin": "exclusive",
     },
     "graph.dispatch": {
-        "description": "Run the started graph as ONE job: agent nodes become the worker list, edges become the dependency map. Requires every agent node to have an agent (graph.start first). REUSE HYGIENE: peek each reused node first; same topic: never reset (use stop); reset/compact only for a NEW topic. DETACHED like dispatch: reply queued/steered if busy, new turn if idle — never sleep/poll job.get. Returns {ok, job, workers, deps}.",
+        "description": "Run the started graph as ONE job: agent nodes become the worker list, edges become the dependency map. Requires every agent node to have an agent (graph.start first). REUSE HYGIENE: `sessions.peek` each reused node first; same topic: never reset (use stop); reset/compact only for a NEW topic. DETACHED like dispatch: reply queued/steered if busy, new turn if idle — never sleep/poll job.get. Returns {ok, job, workers, deps}.",
         "type": "object",
         "properties": {
             "id": {"type": "string", "description": "Graph id."},
