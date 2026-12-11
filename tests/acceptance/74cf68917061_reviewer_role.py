@@ -107,21 +107,36 @@ try:
           _calls and _calls[-1]["model"] == "openrouter:explicit/one", _calls[-1] if _calls else None)
 
     # C. no configured role -> no pin (the pre-E-1 behaviour, byte-identical)
-    # CONFIG_PATH is repo-anchored, so it is redirected to a temp file: a test
-    # must never rewrite the checkout's own routing.yaml.
-    _real_path = routing.CONFIG_PATH
+    # The routing paths are redirectable, so both are pointed at temp files: a
+    # test must never rewrite the checkout's own routing.yaml — and, since
+    # 2026-12-11, never the live overlay either (the save lands there, so a
+    # CONFIG_PATH-only redirect would leak the test's config into the data
+    # home the running service reads).
+    _real_cfg, _real_ovl = (os.environ.get("LONGRUN_ROUTING_CFG"),
+                            os.environ.get("LONGRUN_ROUTING_OVERLAY"))
+    _tmp_base = os.path.join(TMP, "routing-base.yaml")
     _tmp_cfg = dict(cfg)
     _tmp_cfg["roles"] = {k: v for k, v in (cfg.get("roles") or {}).items() if k != "reviewer"}
     try:
-        routing.CONFIG_PATH = os.path.join(TMP, "routing-no-reviewer.yaml")
-        routing.save_config(_tmp_cfg)
+        from longrun.util.dataio import dump_yaml as _dump
+        with open(_tmp_base, "w", encoding="utf-8") as _f:
+            _f.write(_dump(_tmp_cfg))
+        os.environ["LONGRUN_ROUTING_CFG"] = _tmp_base
+        os.environ["LONGRUN_ROUTING_OVERLAY"] = os.path.join(TMP, "routing.overlay.yaml")
         routing.load_config(reload=True)
         _calls.clear()
         improve.single_shot([{"role": "user", "content": "x"}])
         check("C1 with no reviewer role, single_shot passes model=None",
               _calls and _calls[-1]["model"] is None, _calls[-1] if _calls else None)
     finally:
-        routing.CONFIG_PATH = _real_path
+        if _real_cfg is None:
+            os.environ.pop("LONGRUN_ROUTING_CFG", None)
+        else:
+            os.environ["LONGRUN_ROUTING_CFG"] = _real_cfg
+        if _real_ovl is None:
+            os.environ.pop("LONGRUN_ROUTING_OVERLAY", None)
+        else:
+            os.environ["LONGRUN_ROUTING_OVERLAY"] = _real_ovl
         routing.load_config(reload=True)
 finally:
     server.stream_with_fallback = _orig
