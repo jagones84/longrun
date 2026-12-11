@@ -464,12 +464,48 @@ _AGENTCALL_KEYS = {}
 _AGENTCALL_LOCK = threading.Lock()
 
 
+def _agentcall_keys_file():
+    """File-backed idempotency map (the promoted executor re-imports this file
+    on EVERY call, so a module-global dict alone loses the key between the
+    create and the reuse read — measured 2026-12-12: same key made J1 then J2).
+    The map lives in the jobs store file (LONGRUN_JOBS_FILE, isolated per test),
+    never in a second file that could drift."""
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        d = _jobs._load() or {}
+        m = d.get("agentcall_keys") or {}
+        return {str(k): str(v) for k, v in m.items() if str(k)}
+    except Exception:  # noqa: BLE001 — a broken store never breaks the reuse read
+        return {}
+
+
+def _agentcall_keys_store(key, jid):
+    with _AGENTCALL_LOCK:
+        _AGENTCALL_KEYS[key] = jid
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        d = _jobs._load() or {}
+        m = dict(d.get("agentcall_keys") or {})
+        m[str(key)] = str(jid)
+        d["agentcall_keys"] = m
+        if "jobs" not in d:
+            d["jobs"] = {}
+        _jobs._save(d)
+    except Exception:  # noqa: BLE001 — the memory map still serves this process
+        pass
+
+
 def _agentcall_job_of_key(key):
     """The live job already launched under `key`, or "" (idempotent reuse)."""
     if not key:
         return ""
     with _AGENTCALL_LOCK:
         jid = _AGENTCALL_KEYS.get(key) or ""
+    if not jid:
+        jid = _agentcall_keys_file().get(key) or ""
+        if jid:
+            with _AGENTCALL_LOCK:
+                _AGENTCALL_KEYS[key] = jid
     if not jid:
         return ""
     try:
@@ -556,8 +592,7 @@ def _agentcall(args, run_id=None):
                            "cleared (%s), so a worker would not run — not dispatching"
                            % (jid, cleared.get("error")))
     if key and jid:
-        with _AGENTCALL_LOCK:
-            _AGENTCALL_KEYS[key] = jid
+        _agentcall_keys_store(key, jid)
     ran = False
     if not stage_only:
         d = _tools.execute("job.dispatch", dict({"job": jid},
