@@ -349,6 +349,17 @@ def outline(sid):
     return (doc or {}).get("groups", [])
 
 
+def has_groups(sid):
+    """True when the session's ledger actually carries groups.
+
+    2026-12-11: the ONE boolean the peek/chapters empty-ledger fallback reads.
+    `render` prints a fixed "no groups yet" line when the ledger is empty, and
+    sniffing that OUTPUT would make a display string a contract — this asks the
+    ledger itself. No rebuild, no write: a read.
+    """
+    return bool(outline(sid))
+
+
 def get(sid, gid):
     """One group by id, or None."""
     for g in outline(sid):
