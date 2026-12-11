@@ -4,37 +4,223 @@ WHY THIS EXISTS: delegation grew four launch spellings, three read spellings and
 two wait spellings over one engine, and every comparison table had to list
 namespaces that each cover only part of the lifecycle. This namespace covers it
 ALL — launch, steer, read, wait, stop — with ONE addressing rule (every verb
-takes `agent`: an A-id, a name or a session id, resolved downstream by the same
-`_session_id` every verb already uses).
+takes `agent`: an A-id, a name or a session id).
 
-It is a FACADE, not an engine: every verb forwards to the existing verb through
-`_tools.execute` (full lifecycle: hooks, decision layer, hard deny, gates) and
-adds nothing but uniform addressing, the shared delivery line and the
-first-read pointer. No second scheduler, no second inbox, no second gate. The
-old spellings keep working untouched.
+OWNERSHIP (2026-12-12, evo/agentcall-own): this module OWNS the launch engine.
+`_launch` calls the delegation engine's gated entry (`architect.execute` for
+`job.create`/`job.dispatch`/`job.wait` — the SAME gate and the SAME handlers
+the `job.*` tools use, never a second copy of the scope rule) plus the shared
+libraries (`jobs.clear_coordinator`, `util.inbox.report`). It forwards to NO
+other tool: `grep '_tools.execute("job\\.'` must find nothing here. The only
+module allowed to call another tool is `graph` (the integrator); every other
+namespace owns its engine and shares only libraries and the engine entry.
+`_read` and the `job` branch of `_wait` are owned the same way
+(`delegate.status` / `job.wait` through `architect.execute`).
+`_steer`, `_stop` and the `message_id` branch of `_wait` still forward to
+`sessions.*` — step 2 of this branch (their engine moves here next, then the
+`sessions.*` transport verbs stay as the low-level session surface).
 """
 
-from longrun.tools import tools as _tools
+import threading
 
 
 def _reject(reason):
     return {"ok": False, "error": reason}
 
 
+_AGENTCALL_KEYS = {}
+_AGENTCALL_LOCK = threading.Lock()
+
+
+def _agentcall_keys_file():
+    """File-backed idempotency map (the promoted executor re-imports this file
+    on EVERY call, so a module-global dict alone loses the key between the
+    create and the reuse read — measured 2026-12-12: same key made J1 then J2).
+    The map lives in the jobs store file (LONGRUN_JOBS_FILE, isolated per test),
+    never in a second file that could drift."""
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        d = _jobs._load() or {}
+        m = d.get("agentcall_keys") or {}
+        return {str(k): str(v) for k, v in m.items() if str(k)}
+    except Exception:  # noqa: BLE001 — a broken store never breaks the reuse read
+        return {}
+
+
+def _agentcall_keys_store(key, jid):
+    with _AGENTCALL_LOCK:
+        _AGENTCALL_KEYS[key] = jid
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        d = _jobs._load() or {}
+        m = dict(d.get("agentcall_keys") or {})
+        m[str(key)] = str(jid)
+        d["agentcall_keys"] = m
+        if "jobs" not in d:
+            d["jobs"] = {}
+        _jobs._save(d)
+    except Exception:  # noqa: BLE001 — the memory map still serves this process
+        pass
+
+
+def _agentcall_job_of_key(key):
+    """The live job already launched under `key`, or "" (idempotent reuse)."""
+    if not key:
+        return ""
+    with _AGENTCALL_LOCK:
+        jid = _AGENTCALL_KEYS.get(key) or ""
+    if not jid:
+        jid = _agentcall_keys_file().get(key) or ""
+        if jid:
+            with _AGENTCALL_LOCK:
+                _AGENTCALL_KEYS[key] = jid
+    if not jid:
+        return ""
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        if ((_jobs.JOBS.get(jid) or {}).get("id") or "") == jid:
+            return jid
+    except Exception:  # noqa: BLE001 — a broken store never breaks the reuse read
+        pass
+    return ""
+
+
+def _clear_coordinator(jid):
+    """Remove the coordinator from ONE created job, so EVERY worker actually runs.
+
+    Both the create path and the update path refill the field from the worker
+    list, so neither can express "no owner". This rewrites the job record
+    directly through the SAME store the job module owns — no second schema,
+    no second lock.
+    """
+    try:
+        from longrun.orchestrate import jobs as _jobs
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": "job store unavailable: %s" % e}
+    try:
+        return _jobs.clear_coordinator(jid)
+    except Exception as e:  # noqa: BLE001 — the caller turns this into a refusal
+        return {"ok": False, "error": str(e)}
+
+
 def _launch(args, run_id=None):
-    """1..N workers, ordered, detached — the fused launch (graph.agentcall)."""
-    fwd = {}
-    for k in ("agents", "agent", "aim", "deps", "blocked_by", "wait",
-              "timeout_secs", "idempotency_key", "stage_only"):
-        if args.get(k) is not None:
-            fwd[k] = args.get(k)
-    if run_id:
-        fwd["_session"] = run_id
-    return _tools.execute("graph.agentcall", fwd, run_id=run_id)
+    """1..N workers, ordered, detached — the OWNED launch engine.
+
+    One teammate (the old `dispatch` shape) AND a worker list (the old
+    `job.create` shape) AND a deps map (the old graph-edge shape): `agents`
+    takes 1..N, `deps` orders workers inside the job, `blocked_by` holds the
+    whole call behind finished jobs (a blocked job refuses dispatch until its
+    blockers are done — dependencies are between JOBS, never between agents).
+    Detached by default with the shared delivery line (`inbox.report`, the
+    same formatter every delegation verb uses). `wait:true` blocks bounded
+    exactly like `job.wait` (never sleep/poll `job.get`). `idempotency_key`
+    returns the already-launched job instead of a duplicate.
+    `stage_only` stages without running.
+
+    Scope is enforced by the SAME gate `job.create` uses
+    (`architect.execute` runs it): outside your subtree = 126.
+    """
+    from longrun.agent import architect as _arch
+
+    agents = args.get("agents")
+    if agents is None and args.get("agent"):
+        agents = [args.get("agent")]
+    if isinstance(agents, str):
+        agents = [agents]
+    workers = [str(a or "").strip() for a in (agents or []) if str(a or "").strip()]
+    if not workers:
+        return _reject("agentcall needs agents (one A-id, or a list for a team)")
+    aim = str(args.get("aim") or "").strip()
+    if not aim:
+        return _reject("agentcall needs an aim (the brief every worker serves)")
+    key = str(args.get("idempotency_key") or "").strip()
+    if key:
+        seen = _agentcall_job_of_key(key)
+        if seen:
+            from longrun.util import inbox as _inbox_mod
+            return {"ok": True, "job": seen, "workers": workers,
+                    "reused": True, "mode": "detached",
+                    "stdout": ("AgentCall reused job %s for key %r — no duplicate launched. %s"
+                               % (seen, key,
+                                  _inbox_mod.report("detached", job=seen)))}
+    deps = args.get("deps") or {}
+    if not isinstance(deps, dict):
+        return _reject("agentcall deps must be {worker: [workers that finish first]}")
+    blocked = args.get("blocked_by") or []
+    if isinstance(blocked, str):
+        blocked = [blocked]
+    blocked = [str(b or "").strip() for b in blocked if str(b or "").strip()]
+    stage_only = bool(args.get("stage_only"))
+    wait = bool(args.get("wait"))
+    if wait and stage_only:
+        return _reject("agentcall wait:true with stage_only:true would park to timeout — pick one")
+    try:
+        timeout = float(args.get("timeout_secs") or 600)
+    except (TypeError, ValueError):
+        timeout = 600.0
+    timeout = max(5.0, min(timeout, 3600.0))
+    j_args = {"aim": aim, "agents": workers, "mode": "run", "coordinator": ""}
+    if deps:
+        j_args["deps"] = {str(k): [str(x) for x in (v or [])] for k, v in deps.items()}
+    if blocked:
+        j_args["blocked_by"] = blocked
+    res = _arch.execute("job.create", j_args, run_id=run_id)
+    if not res.get("ok"):
+        return _reject(res.get("error") or res.get("stdout") or "job.create failed")
+    jid = res.get("job") or res.get("id")
+    if isinstance(res.get("job"), dict):
+        jid = res["job"].get("id") or jid
+    if jid:
+        cleared = _clear_coordinator(jid)
+        if not cleared.get("ok"):
+            return _reject("job %s was created but its coordinator could not be "
+                           "cleared (%s), so a worker would not run — not dispatching"
+                           % (jid, cleared.get("error")))
+    if key and jid:
+        _agentcall_keys_store(key, jid)
+    ran = False
+    if not stage_only:
+        d = _arch.execute("job.dispatch", {"job": jid}, run_id=run_id)
+        if not d.get("ok"):
+            return _reject("job %s was created but could not be dispatched: %s"
+                           % (jid, d.get("error") or d.get("stdout") or "dispatch failed"))
+        ran = True
+    from longrun.util import inbox as _inbox_mod
+    n = len(workers)
+    head = ("AgentCall to %d worker%s (%s) as job %s — its turns run now, "
+            "independently of this one. Its replies arrive here as messages "
+            "when the job ends (queued/steer into your running turn if you are "
+            "busy, a new turn if idle). %s First read: `delegate.status {%s}` — "
+            "turn state, steer backlog, its jobs, transcript tail."
+            % (n, "" if n == 1 else "s", ", ".join(workers[:8]), jid,
+               _inbox_mod.report("detached", job=jid), workers[0]))
+    tail = ("call job.get {\"job\":\"%s\"}. Open the job thread: %s." % (jid, jid))
+    if wait and ran:
+        w = _arch.execute("job.wait", {"job": jid, "timeout_secs": timeout},
+                          run_id=run_id)
+        state = str((w or {}).get("status") or "")
+        if (w or {}).get("state") == "waiting":
+            return {"ok": True, "job": jid, "workers": workers, "deps": deps,
+                    "blocked_by": blocked, "mode": "waiting",
+                    "stdout": "%s %s Job %s still %s after %ds — still running; its reply arrives on its own when the job ends."
+                              % (head, tail, jid, state or "running", int(timeout))}
+        return {"ok": True, "job": jid, "workers": workers, "deps": deps,
+                "blocked_by": blocked, "mode": "waited",
+                "stdout": "%s %s Job %s ended with status %s."
+                          % (head, tail, jid, state or "unknown")}
+    return {"ok": True, "job": jid, "workers": workers, "deps": deps,
+            "blocked_by": blocked, "mode": "dispatched" if ran else "staged",
+            "stdout": "%s %s%s" % (head, tail,
+                                   "" if ran else " Staged only: run it with job.dispatch.")}
 
 
 def _steer(args, run_id=None):
-    """Talk to a running delegate (steer) or an idle one (new turn)."""
+    """Talk to a running delegate (steer) or an idle one (new turn).
+
+    STEP 2 moves this onto the shared delivery library (`util.inbox.deliver`)
+    like `_launch` already is; until then it forwards to `sessions.send`.
+    """
+    from longrun.tools import tools as _tools
     agent = str(args.get("agent") or args.get("to") or args.get("session") or "").strip()
     text = str(args.get("message") or args.get("text") or "").strip()
     if not agent or not text:
@@ -53,14 +239,12 @@ def _steer(args, run_id=None):
 
 
 def _read(args, run_id=None):
-    """ONE first read for a delegate (delegate.status)."""
+    """ONE first read for a delegate — owned (same engine as `delegate.status`)."""
+    from longrun.agent import architect as _arch
     agent = str(args.get("agent") or args.get("to") or "").strip()
     if not agent:
         return _reject("agentcall.read needs agent")
-    fwd = {"agent": agent}
-    if run_id:
-        fwd["_session"] = run_id
-    res = _tools.execute("delegate.status", fwd, run_id=run_id)
+    res = _arch.execute("delegate.status", {"agent": agent}, run_id=run_id)
     if not isinstance(res, dict):
         return _reject("delegate.status gave no result")
     out = dict(res)
@@ -69,7 +253,8 @@ def _read(args, run_id=None):
 
 
 def _wait(args, run_id=None):
-    """Block bounded: a reply (message_id, like sessions.wait) or a terminal job state (job, like job.wait)."""
+    """Block bounded: a terminal job state (`job`, owned) or a reply
+    (`message_id`, still forwarded to `sessions.wait` — step 2)."""
     message_id = str(args.get("message_id") or "").strip()
     job = str(args.get("job") or "").strip()
     if bool(message_id) == bool(job):
@@ -79,24 +264,34 @@ def _wait(args, run_id=None):
     except (TypeError, ValueError):
         timeout = 180.0
     timeout = max(5.0, min(timeout, 3600.0))
-    fwd = {"timeout_secs": timeout}
-    if message_id:
-        fwd["message_id"] = message_id
-    else:
-        fwd["job"] = job
+    if job:
+        from longrun.agent import architect as _arch
+        res = _arch.execute("job.wait", {"job": job, "timeout_secs": timeout},
+                           run_id=run_id)
+        if not isinstance(res, dict):
+            return _reject("job.wait gave no result")
+        out = dict(res)
+        out["via"] = "agentcall.wait"
+        return out
+    from longrun.tools import tools as _tools
+    fwd = {"timeout_secs": timeout, "message_id": message_id}
     if run_id:
         fwd["_session"] = run_id
-    name = "sessions.wait" if message_id else "job.wait"
-    res = _tools.execute(name, fwd, run_id=run_id)
+    res = _tools.execute("sessions.wait", fwd, run_id=run_id)
     if not isinstance(res, dict):
-        return _reject("%s gave no result" % name)
+        return _reject("sessions.wait gave no result")
     out = dict(res)
     out["via"] = "agentcall.wait"
     return out
 
 
 def _stop(args, run_id=None):
-    """Hard abort a delegate now (sessions.stop)."""
+    """Hard abort a delegate now.
+
+    STEP 2 moves this onto the shared abort path like `_launch` already is;
+    until then it forwards to `sessions.stop`.
+    """
+    from longrun.tools import tools as _tools
     agent = str(args.get("agent") or args.get("to") or args.get("session") or "").strip()
     if not agent:
         return _reject("agentcall.stop needs agent")
@@ -115,8 +310,9 @@ TOOL_SCHEMAS = {
     "agentcall.launch": {
         "description": (
             "AgentCall launch — ONE fused call for every launch: 1..N teammates, "
-            "ordered, detached. `agents` (one A-id or a list) + `aim`; `deps` orders "
-            "workers inside the job, `blocked_by` holds behind finished jobs; "
+            "ordered, detached. `agents` (one A-id or a list for a team) + `aim`; "
+            "`deps` orders workers inside the job, `blocked_by` holds behind "
+            "finished jobs (dependencies are between JOBS, never between agents); "
             "`wait:true` blocks bounded like `job.wait`; `idempotency_key` reuses "
             "the launched job; `stage_only` stages without running. DETACHED like "
             "dispatch: reply queued/steered if busy, new turn if idle — never "
@@ -144,7 +340,7 @@ TOOL_SCHEMAS = {
         },
         "required": ["aim"],
         "approval": "auto",
-        "_origin": "exclusive",
+        "_origin": "delegation",
     },
     "agentcall.steer": {
         "description": (
@@ -165,13 +361,14 @@ TOOL_SCHEMAS = {
         },
         "required": ["agent", "message"],
         "approval": "auto",
-        "_origin": "exclusive",
+        "_origin": "delegation",
     },
     "agentcall.read": {
         "description": (
             "AgentCall read — ONE first read for a delegate: turn state, steer "
-            "backlog, its jobs with last notice mode, transcript tail. Same engine "
-            "as delegate.status; `job.get` / `sessions.read` only for depth."
+            "backlog, its jobs with last notice mode, transcript tail. Owned — "
+            "same engine as delegate.status; `job.get` / `sessions.read` only "
+            "for depth."
         ),
         "type": "object",
         "properties": {
@@ -179,13 +376,13 @@ TOOL_SCHEMAS = {
         },
         "required": ["agent"],
         "approval": "auto",
-        "_origin": "exclusive",
+        "_origin": "delegation",
     },
     "agentcall.wait": {
         "description": (
             "AgentCall wait — block bounded for exactly one thing: a reply "
             "(`message_id`, like sessions.wait) or a terminal job state (`job`, "
-            "like job.wait). Never `sleep`/poll in a loop."
+            "owned — same engine as job.wait). Never `sleep`/poll in a loop."
         ),
         "type": "object",
         "properties": {
@@ -195,7 +392,7 @@ TOOL_SCHEMAS = {
                              "description": "Bound (default 180, max 3600)."},
         },
         "approval": "auto",
-        "_origin": "exclusive",
+        "_origin": "delegation",
     },
     "agentcall.stop": {
         "description": (
@@ -209,7 +406,7 @@ TOOL_SCHEMAS = {
         },
         "required": ["agent"],
         "approval": "auto",
-        "_origin": "exclusive",
+        "_origin": "delegation",
     },
 }
 
