@@ -5154,8 +5154,25 @@ def _harness_status(sid):
     except Exception as exc:  # noqa: BLE001 — a store read must not break the report
         out["session_error"] = str(exc)
     if not sess:
+        # 2026-12-11: the WebUI badges every session with its A<n> (agents.py),
+        # so the model reads "A91" as the identity and passes it back here — but
+        # this tool wants the hex session id. An agent IS a session
+        # (agent["session"] == sid), so resolve A<n>/name to the hex first.
+        try:
+            from longrun.agent.agents import AgentRegistry as _AR
+            _rec = _AR().resolve(sid)
+            _key = (_rec or {}).get("session") or None
+            if _key and str(_key) != str(sid):
+                from longrun.memory import stores as _st2
+                sess = _st2.load_session(_key)
+                if sess:
+                    sid = _key
+                    out["session"] = sid
+        except Exception:  # noqa: BLE001 — resolution is a fallback, never a crash
+            sess = None
+    if not sess:
         out.update({"ok": False, "exit_code": 1,
-                    "error": "session not found: %s" % sid})
+                    "error": "session not found: %s (pass the hex session id, or the A<n> agent code — e.g. agent.get lists both)" % sid})
         return out
     msgs = sess.get("messages") or []
     last_ts = 0.0
