@@ -70,5 +70,71 @@ check("S2 stop of unknown session is refused (reporting line)",
                                 or "not in the org" in r.get("error", "")
                                 or "refused" in r.get("error", "")), r.get("error"))
 
+# ---- the GRANTED path: both verbs actually reach a report -----------------
+# Refusals alone would pass on a surface that can never succeed. These two
+# checks build a REAL reporting line (designate is the org writer) and prove
+# the wiring: `goal` hands the `/goal`-prefixed objective to the ONE delivery
+# rule, `stop` hits BOTH doors (session abort flag + the target's live runs).
+# The delivery and the run abort are stubbed at their module attribute — the
+# handler imports them lazily inside the branch, so this is the exact seam and
+# costs no model call, no network, no server.
+from longrun.agent import agents as AG  # noqa: E402
+from longrun.util import inbox as INBOX  # noqa: E402
+from longrun.util import steering as STG  # noqa: E402
+from longrun.core import api_v02 as API  # noqa: E402
+
+CALLER = "sess-goalstop-caller"
+REPORT = "sess-goalstop-report"
+ST.get_or_create_session(CALLER)
+ST.get_or_create_session(REPORT)
+_caller = AG.REGISTRY.designate(CALLER, name="gs lead", kind="team")
+AG.REGISTRY.designate(REPORT, name="gs worker", kind="team")
+AG.REGISTRY.designate(REPORT, reports_to=_caller["agent"]["id"])
+
+seen = {}
+
+
+def _fake_deliver(sess_id, text, from_session=None):
+    seen["deliver"] = (sess_id, text, from_session)
+    return {"ok": True, "mode": "steer", "session": sess_id,
+            "messages": 0, "queue_depth": 1}
+
+
+_orig_deliver = INBOX.deliver
+INBOX.deliver = _fake_deliver
+try:
+    r = T._sessions({"action": "goal", "session": REPORT,
+                     "objective": "prove the goal loop"}, CALLER)
+finally:
+    INBOX.deliver = _orig_deliver
+check("G7 granted goal delivers '/goal <objective>' to the report",
+      r.get("ok") is True
+      and seen.get("deliver") == (REPORT, "/goal prove the goal loop", CALLER)
+      and r.get("mode") == "steer", (r.get("error"), seen.get("deliver")))
+
+
+def _fake_push_abort(sess_id):
+    seen["abort_flag"] = sess_id
+    return True
+
+
+def _fake_abort_runs(only_session=None):
+    seen["abort_runs"] = only_session
+    return ["run-simulated-1"]
+
+
+_orig_push, _orig_abort = STG.push_abort, API.abort_all_runs
+STG.push_abort, API.abort_all_runs = _fake_push_abort, _fake_abort_runs
+try:
+    r = T._sessions({"action": "stop", "session": REPORT}, CALLER)
+finally:
+    STG.push_abort, API.abort_all_runs = _orig_push, _orig_abort
+check("S3 granted stop sets the abort flag on the report",
+      r.get("ok") is True and seen.get("abort_flag") == REPORT,
+      (r.get("error"), seen.get("abort_flag")))
+check("S4 stop aborts the target's OWN live runs and reports the ids",
+      r.get("aborted_runs") == ["run-simulated-1"]
+      and seen.get("abort_runs") == REPORT, r.get("aborted_runs"))
+
 print("\n%d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
