@@ -1,0 +1,1 @@
+fix/harness-session-schema: schema-first fix for the A91 failure. harness.status/restart session property narrowed per action (hex id OR A<n>, examples=['A91']); diag._example prefers explicit examples so the card stops handing a truncated description as the value. Fallback resolution stays as last resort. Pin 200b6fd2f54e 9/9, battery 48/48 GREEN.
