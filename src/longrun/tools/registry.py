@@ -2307,7 +2307,7 @@ _SUBTOOL_GUIDANCE = {
         "open steps, pending approvals for this session, the curated-payload ARCHIVE "
         "status, running-turn state, the roles/teams it belongs to, and the "
         "service/version it runs on. Optional `session` (default: the calling turn's "
-        "session). Nothing is written."
+        "session): the hex session id OR the A<n> agent code both work. Nothing is written."
     ),
     "harness.graph": (
         "Read the system's graph TOPOLOGY as ONE census: the execution graphs the "
