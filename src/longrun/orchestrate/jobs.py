@@ -1902,6 +1902,7 @@ class JobRegistry:
         # The ONE plain-prose reference, EARLY: `_linkJobsIn` chips it, and no
         # worker digest below can push it past the slice.
         lines.append("Open the job thread: %s." % jid)
+        lines.append("Delivery: this notice is queued/steered into your running turn if you are busy, else it starts a new turn (see its mode on the job record).")
         failed = [str(a) for a in (job.get("failed_subjobs") or [])]
         if failed:
             lines.append("Workers that did NOT deliver: %s" % ", ".join(failed[:8]))

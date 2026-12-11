@@ -42,6 +42,15 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 **Parallel**: one capability per branch, SMALL, UNIQUE `name` per caller, merge early and sequentially. New test id = CONTENT-hash (`scripts/new_test.py "<what>"`), never sequential.
 
+## Concurrent same-file worktrees — order + no-loss
+
+Two branches editing the SAME file do NOT merge in any order: order is decided, never indifferent.
+
+- **Find the competitor first.** Enumerate worktrees (`git.worktrees`: owner, alive, dirty, age) AND unmerged branches touching your files (`git log <base>..<other> -- <file>` per ref). A branch with zero unmerged commits can still hold uncommitted edits — judge the working tree, never the ref alone.
+- **Land the behaviour change first, the wording second.** The branch that changes what the code DOES (or what a prompt MEANS) lands before the branch that only rewords the same region; the second re-applies its wording ON TOP and re-proves the battery. The reduced text wins over the original when its pins stay green — the green suite IS the proof — and the wording hunk is re-applied after it, never instead of it.
+- **Same lines = safe stop, different lines = suspect.** Edits to the SAME lines conflict and git STOPS you — harmonise both intents via the common ancestor, drop nothing silently. Edits to DIFFERENT lines merge CLEAN and that is exactly where loss hides: the merge can keep both texts while one claim dies. After every clean same-file merge, audit each side's claims in the merged tree (grep each changed symbol in its new home) and run both branches' pins.
+- **Never pick a side blind.** A conflict resolved by taking one whole side is data loss. Overlapping hunks keep the behaviour change and re-apply the wording part on top; say in the commit which hunk was kept, which re-applied, which dropped as superseded and why.
+
 ## Product-only commits · WebUI proof
 
 Every path must be NEEDED to build/run/test: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.

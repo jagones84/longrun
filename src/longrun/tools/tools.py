@@ -4267,7 +4267,10 @@ def _sessions(args, run_id):
                     "backend": "host", "sandboxed": False}
         return {"ok": True, "exit_code": 0, "session": target,
                 "stdout": ("reset[%s]: transcript, tool cards and harness injections "
-                           "wiped; a running turn in that session was aborted."
+                           "wiped; a running turn in that session was aborted. "
+                           "Same topic with uncommitted work should have used "
+                           "sessions.stop (halt, keep transcript) + sessions.peek, "
+                           "not reset — reset is for a NEW topic only."
                            % target),
                 "stderr": "", "backend": "host", "sandboxed": False}
     if action == "compact":

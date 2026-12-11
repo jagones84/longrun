@@ -3380,9 +3380,11 @@ def _dispatch_detached(sess, me, member, aim, on_event, node=None, after=None):
                      % (jid, str(started.get("error") or "unknown")))
     out = ("Dispatched to %s (%s) as job %s — its turn runs now in session %s, "
            "independently of this one. Its reply will arrive here as a message "
-           "when the job ends (queued if you are busy); read it any time with "
+           "when the job ends (queued/steer into your running turn if you are busy, "
+           "a new turn if you are idle); read it any time with "
            'job.get {"job":"%s"}, or read the teammate\'s chat with sessions.read. '
-           "Continue your own work and do NOT re-dispatch the same aim."
+           "Continue your own work now — NEVER sleep/poll job.get in a loop "
+           "waiting for it — and do NOT re-dispatch the same aim."
            % (member.get("id"), member.get("name") or "", jid,
               member.get("session"), jid))
     on_event("tool.call", session=sess["id"], tool="dispatch",
