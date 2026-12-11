@@ -39,70 +39,40 @@ from longrun.util.fswrite import path_under, write_text
 
 REPO = registry.REPO
 
-_SESSION_SENDS = {}
-_SESSION_SENDS_LOCK = threading.Lock()
-_SESSION_SENDS_KEEP = 256
+from longrun.util import delivery as _delivery
+
+# Single truth lives in `util.delivery` (one engine for the message-box,
+# `sessions.*` and `agentcall.*`); these names stay so existing readers and
+# pins keep working against the SAME objects, never a copy.
+_SESSION_SENDS = _delivery._SENDS
+_SESSION_SENDS_LOCK = _delivery._LOCK
+_SESSION_SENDS_KEEP = _delivery._SENDS_KEEP
 
 # I-3: `sessions.send` idempotency. A retried send (same sender, same target,
 # same `idempotency_key`) returns the ORIGINAL message_id with `idempotent: true`
 # instead of delivering the text a second time. The map is per sender, on disk
 # so a restart does not resurrect the double delivery, bounded by _IDEM_KEEP and
 # _IDEM_TTL. `checkpoints.create(idempotency_key=...)` is the same contract.
-_IDEM_KEEP = 200
-_IDEM_TTL = 24 * 3600.0
+_IDEM_KEEP = _delivery._IDEM_KEEP
+_IDEM_TTL = _delivery._IDEM_TTL
 
 
 def _idem_path(sender):
-    safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in str(sender or ""))[:80]
-    return os.path.join(_paths.MESSAGES_DIR, "idem", (safe or "unknown") + ".json")
+    return _delivery._idem_path(sender)
 
 
 def _idem_read(sender):
-    try:
-        with open(_idem_path(sender), "r", encoding="utf-8") as f:
-            d = json.load(f)
-    except (OSError, ValueError):
-        return {}
-    return d if isinstance(d, dict) else {}
+    return _delivery._idem_read(sender)
 
 
 def _idem_lookup(sender, key, target):
     """The original message_id for (sender, key, target), or "" when none is live."""
-    rec = _idem_read(sender).get(str(key or ""))
-    if not isinstance(rec, dict):
-        return ""
-    try:
-        age = time.time() - float(rec.get("ts") or 0)
-    except (TypeError, ValueError):
-        return ""
-    if age > _IDEM_TTL or str(rec.get("session") or "") != str(target or ""):
-        return ""
-    return str(rec.get("message_id") or "")
+    return _delivery.idem_lookup(sender, key, target)
 
 
 def _idem_store(sender, key, target, message_id):
     """Remember `key -> message_id` for this sender (TTL-pruned, bounded, atomic)."""
-    now = time.time()
-    live = {}
-    for k, v in _idem_read(sender).items():
-        try:
-            if now - float(v.get("ts") or 0) <= _IDEM_TTL:
-                live[k] = v
-        except (AttributeError, TypeError, ValueError):
-            continue
-    live[str(key)] = {"message_id": message_id, "session": target, "ts": now}
-    if len(live) > _IDEM_KEEP:
-        for k in sorted(live, key=lambda x: float(live[x].get("ts") or 0))[:len(live) - _IDEM_KEEP]:
-            live.pop(k, None)
-    path = _idem_path(sender)
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(live, f)
-        os.replace(tmp, path)
-    except OSError:
-        pass
+    return _delivery.idem_store(sender, key, target, message_id)
 
 
 def _truncate(s, n):
@@ -4172,118 +4142,38 @@ def _sessions(args, run_id):
     from longrun.core import server
     action = str(args.get("action", "list") or "list").strip().lower()
     if action == "wait":
-        message_id = str(args.get("message_id") or "").strip()
-        if not message_id:
+        # Thin shell: the bounded wait lives in `util.delivery.wait_on`
+        # (one engine for sessions.wait and agentcall.wait). This only maps
+        # the pure result onto the tool envelope.
+        _mid = str(args.get("message_id") or "").strip()
+        if not _mid:
             return {"ok": False, "exit_code": 64, "error": "message_id required for action=wait",
                     "backend": "host", "sandboxed": False}
-        with _SESSION_SENDS_LOCK:
-            rec = _SESSION_SENDS.get(message_id)
-        if not rec:
-            return {"ok": False, "exit_code": 1,
-                    "error": "no pending session message: %s" % message_id,
-                    "backend": "host", "sandboxed": False}
-        if rec.get("state") == "error":
-            return {"ok": False, "exit_code": 1, "state": "error",
-                    "message_id": message_id, "session": rec["session"],
-                    "job": rec.get("job"), "ended": rec.get("ended"),
-                    "error": rec.get("error") or "peer job failed",
-                    "backend": "host", "sandboxed": False}
-        if rec.get("state") == "done":
-            reply = rec.get("reply") or ""
-            return {"ok": True, "exit_code": 0, "state": "done",
-                    "message_id": message_id, "session": rec["session"],
-                    "job": rec.get("job"), "ended": rec.get("ended"),
-                    "reply": reply,
-                    "stdout": ("peer completed; response follows:\n" + reply
-                               if reply else "peer completed without a final text reply"),
-                    "backend": "host", "sandboxed": False}
         try:
-            timeout = float(args.get("timeout_secs", 180))
+            _timeout = float(args.get("timeout_secs", 180))
         except (TypeError, ValueError):
-            timeout = 180.0
-        timeout = max(0.0, min(timeout, 900.0))
-        deadline = time.monotonic() + timeout
-        while True:
-            job_info = None
-            if rec.get("mode") == "turn":
-                from longrun.orbit import api as orbit_api
-                job_info = orbit_api.job_status(rec.get("job"))
-                if job_info is None:
-                    return {"ok": False, "exit_code": 1, "state": "unknown",
-                            "message_id": message_id, "session": rec["session"],
-                            "error": "peer job is no longer tracked: %s" % rec.get("job"),
-                            "backend": "host", "sandboxed": False}
-                if job_info.get("state") == "error":
-                    rec["state"] = "error"
-                    rec["ended"] = job_info.get("ended")
-                    rec["error"] = job_info.get("error") or "peer job failed"
-                    with _SESSION_SENDS_LOCK:
-                        _SESSION_SENDS[message_id] = rec
-                    return {"ok": False, "exit_code": 1, "state": "error",
-                            "message_id": message_id, "session": rec["session"],
-                            "job": rec.get("job"), "ended": rec["ended"],
-                            "error": rec["error"],
-                            "backend": "host", "sandboxed": False}
-                # Fix2: the peer was busy at dispatch - fail fast instead of
-                # blocking until the caller's own wait timeout expires.
-                if job_info.get("state") == "busy":
-                    rec["state"] = "error"
-                    rec["ended"] = job_info.get("ended")
-                    rec["error"] = job_info.get("error") or "peer is busy"
-                    with _SESSION_SENDS_LOCK:
-                        _SESSION_SENDS[message_id] = rec
-                    return {"ok": False, "exit_code": 1, "state": "error",
-                            "message_id": message_id, "session": rec["session"],
-                            "job": rec.get("job"), "ended": rec.get("ended"),
-                            "error": rec["error"],
-                            "backend": "host", "sandboxed": False}
-            sess = server.load_session(rec["session"]) or {}
-            msgs = sess.get("messages") or []
-            from longrun.core import events as _events
-            active = _events.active_info(rec["session"])
-            active_token = (active or {}).get("tok")
-            if active_token is not None:
-                rec["observed_active"] = True
-                if rec.get("active_token") is None:
-                    rec["active_token"] = active_token
-            tail = msgs[int(rec.get("before_messages") or 0):]
-            if rec.get("mode") == "turn":
-                completed = job_info.get("state") == "done"
-            else:
-                completed = (rec.get("active_token") is not None
-                             and active_token is None)
-            if rec.get("state") == "done":
-                completed = True
-            if completed:
-                rec["state"] = "done"
-                rec["ended"] = (rec.get("ended") or
-                                (job_info or {}).get("ended") or time.time())
-                # 2026-11-08: this read `replies[-1]`, so the PEER's turn and the
-                # same session read through `stores.turn_reply` could answer
-                # differently — a finish envelope followed by a closure-gate round
-                # gave the caller the round, not the declared result (reproduced
-                # live on a dispatched turn: `Result computed` vs the raw marker).
-                # ONE reader for one session.
-                from longrun.memory.stores import turn_reply
-                reply = turn_reply(tail)
-                rec["reply"] = reply
-                with _SESSION_SENDS_LOCK:
-                    _SESSION_SENDS[message_id] = rec
-                return {"ok": True, "exit_code": 0, "state": "done",
-                        "message_id": message_id, "session": rec["session"],
-                        "job": rec.get("job"), "ended": rec["ended"],
-                        "reply": reply,
-                        "stdout": ("peer completed; response follows:\n" + reply
-                                   if reply else "peer completed without a final text reply"),
-                        "backend": "host", "sandboxed": False}
-            if time.monotonic() >= deadline:
-                return {"ok": True, "exit_code": 0, "state": "running",
-                        "message_id": message_id, "session": rec["session"],
-                        "stdout": ("peer is still working. Continue your own work, inspect "
-                                   "with sessions.read, then call sessions.wait again with "
-                                   "this message_id."),
-                        "backend": "host", "sandboxed": False}
-            time.sleep(0.25)
+            _timeout = 180.0
+        _res = _delivery.wait_on(_mid, _timeout)
+        if not _res.get("ok"):
+            _out = {"ok": False, "exit_code": 1, "state": _res.get("state") or "error",
+                    "message_id": _mid,
+                    "error": _res.get("error") or "wait failed",
+                    "backend": "host", "sandboxed": False}
+            for _k in ("session", "job", "ended"):
+                if _res.get(_k) is not None:
+                    _out[_k] = _res.get(_k)
+            return _out
+        if _res.get("state") == "done":
+            return {"ok": True, "exit_code": 0, "state": "done",
+                    "message_id": _mid, "session": _res.get("session"),
+                    "job": _res.get("job"), "ended": _res.get("ended"),
+                    "reply": _res.get("reply") or "",
+                    "stdout": _res.get("stdout") or "",
+                    "backend": "host", "sandboxed": False}
+        return {"ok": True, "exit_code": 0, "state": "running",
+                "message_id": _mid, "session": _res.get("session") or "",
+                "stdout": _res.get("stdout") or "",
+                "backend": "host", "sandboxed": False}
     if action in ("reset", "clear", "wipe"):
         # 2026-11-10 (operator): a chief frees the context of its own team. The
         # permission is the reporting line, any level (agents.can_manage).
@@ -4323,24 +4213,22 @@ def _sessions(args, run_id):
     if action in ("stop", "abort", "kill", "cancel", "terminate"):
         # Full control: a coordinator (any level) hard-stops an agent it dispatched
         # below it. Permission = the reporting line (same `_may_manage` a reset
-        # uses), so it can never be aimed upward or sideways. Both doors are hit:
-        # the session abort flag (stops the CHAT turn) and every LIVE background
-        # run owned by that session (`abort_all_runs`, ids reported).
-        target = _session_id(args.get("session") or args.get("to") or "")
-        ok, why = _may_manage(run_id, target)
-        if not ok:
-            return {"ok": False, "exit_code": 1, "session": target, "stdout": "",
-                    "stderr": "", "error": "stop refused: %s" % why,
+        # uses), so it can never be aimed upward or sideways. Thin shell: the
+        # abort itself lives in `util.delivery.abort`.
+        _stop_target = _session_id(args.get("session") or args.get("to") or "")
+        _stop_ok, _stop_why = _may_manage(run_id, _stop_target)
+        if not _stop_ok:
+            return {"ok": False, "exit_code": 1, "session": _stop_target, "stdout": "",
+                    "stderr": "", "error": "stop refused: %s" % _stop_why,
                     "backend": "host", "sandboxed": False}
-        from longrun.util import steering as _steering
-        from longrun.core import api_v02 as _api
-        _steering.push_abort(target)
-        aborted = _api.abort_all_runs(only_session=target)
-        return {"ok": True, "exit_code": 0, "session": target,
-                "aborted_runs": aborted,
-                "stdout": ("stop[%s]: session abort flag set%s."
-                           % (target, ("; %d live run(s) aborted" % len(aborted))
-                              if aborted else "; no live background run")),
+        _ares = _delivery.abort(_stop_target)
+        if not _ares.get("ok"):
+            return {"ok": False, "exit_code": 1, "session": _stop_target, "stdout": "",
+                    "stderr": "", "error": _ares.get("error") or "abort failed",
+                    "backend": "host", "sandboxed": False}
+        return {"ok": True, "exit_code": 0, "session": _stop_target,
+                "aborted_runs": _ares.get("aborted_runs") or [],
+                "stdout": _ares.get("stdout") or "",
                 "stderr": "", "backend": "host", "sandboxed": False}
     if action in ("goal", "assign", "set_objective"):
         # Durable objective: deliver `/goal <objective>` to the target so its next
@@ -4381,100 +4269,43 @@ def _sessions(args, run_id):
         # JAG-532/534: send never waits. A running peer gets a steer; an idle
         # peer gets a real server-side turn. `sessions.wait` is a separate call,
         # so the sender can continue other work while the peer responds.
-        # 2026-11-08: the branch itself belongs to `util.inbox.deliver` — the job
-        # runner delivers a completion notice through the SAME rule, so a copy
-        # here would be a second truth for "busy vs idle".
-        target = _session_id(args.get("session") or args.get("to") or "")
-        text = str(args.get("message") or args.get("text") or "").strip()
-        if not target or not text:
+        # Thin shell: the delivery lives in `util.delivery.send` (one engine
+        # for the message-box, sessions.* and agentcall.*). Gate first, then
+        # deliver, then map the pure result onto the tool envelope.
+        _tgt = _session_id(args.get("session") or args.get("to") or "")
+        _text = str(args.get("message") or args.get("text") or "").strip()
+        if not _tgt or not _text:
             return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
                     "error": "session and message required for action=send",
                     "backend": "host", "sandboxed": False}
         # dd480e9b20bb: a send is a WORK command (an idle peer starts a turn), so it obeys
         # the org relationship BEFORE any delivery or idempotency bookkeeping.
-        _ok, _why = _may_message(run_id, target)
-        if not _ok:
+        _mok, _mwhy = _may_message(run_id, _tgt)
+        if not _mok:
             return {"ok": False, "exit_code": 126, "permission_denied": True,
-                    "session": target, "stdout": "", "stderr": "",
-                    "error": "send refused: %s" % _why,
+                    "session": _tgt, "stdout": "", "stderr": "",
+                    "error": "send refused: %s" % _mwhy,
                     "backend": "host", "sandboxed": False}
-        # I-3: a retried send must not deliver twice. The lookup happens BEFORE
-        # the delivery, so a duplicate costs neither a queue slot nor a peer
-        # turn — it returns the id of the message that already went out.
-        idem_key = str(args.get("idempotency_key") or "").strip()
-        sender = run_id or "unknown"
-        if idem_key:
-            seen = _idem_lookup(sender, idem_key, target)
-            if seen:
-                with _SESSION_SENDS_LOCK:
-                    prior = dict(_SESSION_SENDS.get(seen) or {})
-                return {"ok": True, "exit_code": 0, "session": target,
-                        "mode": prior.get("mode") or "turn",
-                        "job": prior.get("job"), "message_id": seen,
-                        "idempotent": True,
-                        "stdout": ("duplicate send: idempotency_key %r already went to %s "
-                                   "as %s; nothing was delivered again. Continue your "
-                                   "work; call sessions.wait with message_id=%s to read "
-                                   "the reply." % (idem_key, target, seen, seen)),
-                        "stderr": "", "backend": "host", "sandboxed": False}
-        payload = ("[message from session %s]\n%s\n\n"
-                   "Reply to this message in your next assistant response. "
-                   "The sender can inspect this chat with sessions.read and wait "
-                   "for your turn with sessions.wait."
-                   % (run_id or "unknown", text))
-        from longrun.util import inbox as inbox_mod
-        res = inbox_mod.deliver(target, payload, from_session=run_id)
-        if not res.get("ok"):
-            err = str(res.get("error") or "delivery failed")
-            if "no such session" in err:
-                err += " (use action=list to find it, action=read to check the reply)"
+        _sres = _delivery.send(_tgt, _text, from_session=run_id,
+                               idempotency_key=str(args.get("idempotency_key") or ""))
+        if not _sres.get("ok"):
             return {"ok": False, "exit_code": 1, "stdout": "", "stderr": "",
-                    "error": err, "backend": "host", "sandboxed": False}
-        message_id = "%s:%d:%s" % (target, time.time_ns(), os.urandom(4).hex())
-        rec = {"message_id": message_id, "session": target,
-               "from_session": run_id or "unknown",
-               "before_messages": int(res.get("messages") or 0),
-               "state": "running", "created": time.time(),
-               "mode": res.get("mode") or "turn"}
-        if rec["mode"] == "turn":
-            rec["job"] = res.get("job")
-        else:
-            rec["queue_depth"] = int(res.get("queue_depth") or 0)
-        # The token is `sessions.wait`'s completion signal (not the delivery
-        # decision), so it is still read here — from the async peer's registry.
-        from longrun.core import events as _events
-        active_info = _events.active_info(target)
-        if active_info:
-            rec["active_token"] = active_info.get("tok")
-            rec["observed_active"] = True
-        with _SESSION_SENDS_LOCK:
-            _SESSION_SENDS[message_id] = rec
-            if len(_SESSION_SENDS) > _SESSION_SENDS_KEEP:
-                oldest = sorted(_SESSION_SENDS, key=lambda mid: _SESSION_SENDS[mid].get("created", 0))
-                for old_id in oldest:
-                    if len(_SESSION_SENDS) <= _SESSION_SENDS_KEEP:
-                        break
-                    if _SESSION_SENDS[old_id].get("state") == "done":
-                        _SESSION_SENDS.pop(old_id, None)
-        if idem_key:
-            # Recorded only AFTER a real delivery, so a failed dispatch leaves the
-            # key free for the caller's retry.
-            _idem_store(sender, idem_key, target, message_id)
-        if rec["mode"] == "steer":
-            return {"ok": True, "exit_code": 0, "session": target, "mode": "steer",
-                    "message_id": message_id,
-                    "stdout": ("delivered into the peer's RUNNING turn (queue depth %d). "
-                               "%s" % (rec["queue_depth"],
-                                       inbox_mod.report("steer", session=target,
-                                                          message_id=message_id))),
+                    "error": _sres.get("error") or "delivery failed",
+                    "backend": "host", "sandboxed": False}
+        if _sres.get("idempotent"):
+            return {"ok": True, "exit_code": 0, "session": _tgt,
+                    "mode": _sres.get("mode") or "turn",
+                    "job": _sres.get("job"), "message_id": _sres.get("message_id"),
+                    "idempotent": True, "stdout": _sres.get("stdout") or "",
                     "stderr": "", "backend": "host", "sandboxed": False}
-        return {"ok": True, "exit_code": 0, "session": target, "mode": "turn",
-                "job": rec.get("job"), "message_id": message_id,
-                "stdout": ("peer was idle: started a server-side turn (%s). "
-                           "%s" % (rec.get("job"),
-                                   inbox_mod.report("turn", session=target,
-                                                    job=rec.get("job") or "",
-                                                    message_id=message_id))),
+        if _sres.get("mode") == "steer":
+            return {"ok": True, "exit_code": 0, "session": _tgt, "mode": "steer",
+                    "message_id": _sres.get("message_id"),
+                    "stdout": _sres.get("stdout") or "",
+                    "stderr": "", "backend": "host", "sandboxed": False}
+        return {"ok": True, "exit_code": 0, "session": _tgt, "mode": "turn",
+                "job": _sres.get("job"), "message_id": _sres.get("message_id"),
+                "stdout": _sres.get("stdout") or "",
                 "stderr": "", "backend": "host", "sandboxed": False}
     if action in ("card", "tool"):
         # round 10: the compacted manifest prints `#<handle>`, so this is the

@@ -1,27 +1,20 @@
 #!/usr/bin/env python3
-"""e1d567589559 — agentcall namespace OWNS the launch engine, shares the rest.
+"""e1d567589559 — agentcall OWNS every verb, shares one delivery library.
 
-2026-12-12 (evo/agentcall-own, ownership reversal): `agentcall.launch` no
-longer forwards to `graph.agentcall` — it IS the engine (delegation gate via
-`architect.execute` for job.create/dispatch/wait, the idempotency map and the
-coordinator clearing live here). `agentcall.read` and the `job` branch of
-`agentcall.wait` are owned the same way (`delegate.status` / `job.wait`
-through the same gated entry). `_steer`, `_stop` and the `message_id` branch
-still forward to `sessions.*` (step 2 moves them onto the shared delivery and
-abort paths; the `sessions.*` transport verbs stay as the low-level session
-surface). Only `graph` may call another tool; this module calls NO tool for
-launch/read/job-wait. All five verbs are `delegation`-gated (org position:
-any coordinator over its subtree; architect/telegram pass automatically),
-never architect-only.
+2026-12-12 (evo/agentcall-step2): step 1 owned launch/read/job-wait; step 2
+moves steer/stop/message-wait off `sessions.*` forwards onto the shared
+delivery library (`util.delivery`: send / wait_on / abort — the SAME engine
+the message-box and `sessions.*` use). Nothing here calls another tool:
+no dispatcher import at all (`graph` stays the only integrator). Delegation
+addressing (A-id via the delegate resolver) plus the delegation scope
+(coordinator subtree; architect/telegram pass automatically).
 
 Locked here (stubbed engine — deterministic, no server):
   * 5 schemas, all origin delegation; verb routing both spellings;
-  * launch owns the engine: keys map + coordinator clearing + delivery line
-    here, zero `_tools.execute("graph.agentcall")`, zero `_tools.execute("job.*`;
-  * launch calls job.create/dispatch/wait through the ONE gated entry;
-  * steer forwards to+message (+key), read returns the delegate engine result,
-    wait routes message_id->sessions.wait / job->owned job.wait and refuses
-    neither/both, stop forwards to;
+  * launch owned (keys, clearing, delivery line); steer/stop/wait(message)
+    owned through the shared delivery library with resolver + scope;
+  * zero tool-to-tool calls: the dispatcher is never even imported;
+  * steer resolves agent->session, refuses unknown/outside-subtree;
   * card: 5 label branches + args branches + the shared sheet renderer.
 Run: python3 tests/acceptance/e1d567589559_....py
 """
@@ -53,17 +46,20 @@ check("A1 five schemas, all gated by org position (delegation)",
       and '"_origin": "exclusive"' not in A)
 check("A2 verb routing both spellings",
       all('"%s"' % v in A for v in verbs) and "agentcall." in A)
-check("A3 owned engines route through the one gated entry",
+check("A3 owned engines: gated entry + shared delivery library",
       "architect.execute" in A
       and '"job.create"' in A and '"job.dispatch"' in A and '"job.wait"' in A
-      and '"delegate.status"' in A)
-check("A4 launch owns its engine: keys, clearing, delivery line, no tool wrap",
+      and '"delegate.status"' in A
+      and ("util.delivery" in A or "util import delivery" in A)
+      and "delivery.send" in A and "delivery.wait_on" in A
+      and "delivery.abort" in A
+      and "_resolve_agent_session" in A and "coordinator_scope" in A)
+check("A4 every verb owned: keys, clearing, delivery line, never a tool call",
       "_AGENTCALL_KEYS" in A and "agentcall_keys" in A
       and "def _clear_coordinator(" in A and "inbox" in A and "report(" in A
-      and '_tools.execute("graph.agentcall")' not in A
-      and '_tools.execute("job.create")' not in A
-      and '_tools.execute("job.dispatch")' not in A
-      and '_tools.execute("job.wait")' not in A)
+      and "def _resolve_delegate(" in A
+      and "from longrun.tools import" not in A
+      and "import longrun.tools" not in A)
 check("A5 card: 5 labels + args branches + shared sheet",
       all('t === "agentcall.%s"' % v in C for v in verbs)
       and "_jobSheetInto(card, _aj)" in C)
@@ -100,21 +96,39 @@ def _fake_arch_execute(name, args, run_id=None):
     return {"ok": False, "error": "unexpected " + name}
 
 
-def _fake_tools_execute(name, args, run_id=None):
-    tools_calls.append((name, dict(args)))
-    if name == "sessions.send":
-        return {"ok": True, "mode": "steer", "message_id": "M1"}
-    if name == "sessions.wait":
-        return {"ok": True, "state": "done"}
-    if name == "sessions.stop":
-        return {"ok": True, "stopped": True}
-    return {"ok": False, "error": "unexpected " + name}
+sent = []
+waited = []
+aborted = []
+
+
+def _fake_send(session, text, from_session=None, idempotency_key=""):
+    sent.append((session, text, from_session, idempotency_key))
+    return {"ok": True, "session": session, "mode": "steer",
+            "message_id": "M1", "queue_depth": 1,
+            "stdout": "delivered into the peer's RUNNING turn (queue depth 1)."}
+
+
+def _fake_wait_on(message_id, timeout=180):
+    waited.append((message_id, timeout))
+    return {"ok": True, "state": "done", "message_id": message_id,
+            "session": "sess-A1", "reply": "pong",
+            "stdout": "peer completed; response follows:\npong"}
+
+
+def _fake_abort(session):
+    aborted.append(session)
+    return {"ok": True, "session": session, "aborted_runs": ["run-1"],
+            "stdout": "stop[sess-A1]: abort flag set; 1 live run aborted"}
 
 
 import longrun.agent.architect as _ARCH
-import longrun.tools.tools as _TOOLS
+import longrun.util.delivery as _DELIVERY
 _ARCH.execute = _fake_arch_execute
-_TOOLS.execute = _fake_tools_execute
+_DELIVERY.send = _fake_send
+_DELIVERY.wait_on = _fake_wait_on
+_DELIVERY.abort = _fake_abort
+_ARCH._resolve_agent_session = lambda ref: (None, None) if ref == "ghost" else ("sess-A1", {"id": "A1"})
+_ARCH.coordinator_scope = lambda run_id: {"A9"} if run_id == "outsider" else None
 AC._clear_coordinator = lambda jid: {"ok": True}
 AC._AGENTCALL_KEYS.clear()
 
@@ -185,13 +199,12 @@ check("C11 refuses: non-dict deps",
       AC._launch({"agents": ["A1"], "aim": "x",
                   "deps": ["A1"]}).get("ok") is False)
 
-tools_calls[:] = []
+sent[:] = []
 r = AC._steer({"agent": "A1", "message": "hi", "idempotency_key": "K2"}, run_id="S1")
-check("C12 steer forwards to+message (+key), uniform agent addressing",
+check("C12 steer owned: resolves A1, delivers with key, no tool call",
       r.get("mode") == "steer" and r.get("via") == "agentcall.steer"
-      and tools_calls[-1] == ("sessions.send", {"to": "A1", "message": "hi",
-                                               "idempotency_key": "K2",
-                                               "_session": "S1"}), str(tools_calls[-1]))
+      and r.get("message_id") == "M1"
+      and sent[-1] == ("sess-A1", "hi", "S1", "K2"), str(sent[-1] if sent else None))
 
 r = AC._read({"agent": "A1"}, run_id="S1")
 check("C13 read is owned through the gated delegate engine",
@@ -199,11 +212,12 @@ check("C13 read is owned through the gated delegate engine",
       and gated[-1][0] == "delegate.status"
       and gated[-1][1].get("agent") == "A1", str(gated[-1]))
 
-tools_calls[:] = []
+waited[:] = []
 r = AC._wait({"message_id": "M1"}, run_id="S1")
-check("C14 wait routes message_id to sessions.wait (step-2 hole)",
-      tools_calls[-1][0] == "sessions.wait"
-      and tools_calls[-1][1].get("message_id") == "M1", str(tools_calls[-1]))
+check("C14 wait owned: message_id reads the shared wait registry",
+      r.get("via") == "agentcall.wait" and r.get("state") == "done"
+      and r.get("reply") == "pong"
+      and waited[-1] == ("M1", 180.0), str(waited[-1] if waited else None))
 gated[:] = []
 r = AC._wait({"job": "J7", "timeout_secs": 30}, run_id="S1")
 check("C15 wait routes job to the owned job.wait",
@@ -213,16 +227,25 @@ check("C16 wait refuses neither/both",
       AC._wait({}, run_id="S1").get("ok") is False
       and AC._wait({"job": "J", "message_id": "M"}).get("ok") is False)
 
-tools_calls[:] = []
+aborted[:] = []
 r = AC._stop({"agent": "A1"}, run_id="S1")
-check("C17 stop forwards to (step-2 hole)",
-      r.get("via") == "agentcall.stop" and tools_calls[-1][0] == "sessions.stop"
-      and tools_calls[-1][1].get("to") == "A1", str(tools_calls[-1]))
+check("C17 stop owned: resolves A1, aborts session, reports runs",
+      r.get("via") == "agentcall.stop" and r.get("aborted_runs") == ["run-1"]
+      and aborted[-1] == "sess-A1", str(aborted[-1] if aborted else None))
 
 check("C18 refuses: steer w/o message, read/stop w/o agent",
       AC._steer({"agent": "A1"}).get("ok") is False
       and AC._read({}).get("ok") is False
       and AC._stop({}).get("ok") is False)
+check("C19 refuses: unknown agent",
+      AC._steer({"agent": "ghost", "message": "hi"}).get("ok") is False
+      and AC._stop({"agent": "ghost"}).get("ok") is False
+      and not sent[1:] and not aborted[1:])
+check("C20 refuses: agent outside the caller subtree",
+      AC._steer({"agent": "A1", "message": "hi"},
+                run_id="outsider").get("ok") is False
+      and AC._stop({"agent": "A1"}, run_id="outsider").get("ok") is False
+      and len(sent) == 1 and len(aborted) == 1)
 
 print("\n%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
