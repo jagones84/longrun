@@ -2461,6 +2461,29 @@ def _build_canonical_schemas():
                     "description": "soft keeps the change staged, mixed unstages it "
                                    "(default), hard DISCARDS the working tree (needs force:true)",
                 }
+            # 2026-12-11: `session` on `harness` means the TARGET of a status report or
+            # the session a restart RESUMES. ONE shared property carried a hedged
+            # two-action sentence, and the discovery card turned that sentence into the
+            # example value `<the session to report (status) or to con>` — a placeholder
+            # the model could only copy wrongly. Measured live: it passed `A91` (the
+            # agent badge it reads everywhere) and the tool answered "session not
+            # found: A91". Each ACTION now says what a valid `session` IS.
+            if k == "harness" and act == "status":
+                sub_props["session"] = {
+                    "type": "string",
+                    "examples": ["A91"],
+                    "description": "the session to report: its hex session id OR its "
+                                   "A<n> agent code (e.g. A91); default: the calling "
+                                   "turn's session",
+                }
+            if k == "harness" and act == "restart":
+                sub_props["session"] = {
+                    "type": "string",
+                    "examples": ["A91"],
+                    "description": "the session whose interrupted turn resumes after the "
+                                   "restart: its hex session id OR its A<n> agent code; "
+                                   "default: the calling turn's session",
+                }
             action_required = _SUBTOOL_REQUIRED.get(cname, sub_req)
             # 2026-11-16: `web` no longer forces `query`/`url` here — its
             # alternatives live in `_SUBTOOL_ANY_OF` (`query` OR `queries`,

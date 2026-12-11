@@ -80,5 +80,38 @@ check("G4 empty session keeps the scope error",
       r.get("ok") is False and "pass session=" in (r.get("error") or ""),
       repr(r.get("error")))
 
+# G5: the SCHEMA the model reads says what a session is — per action.
+from longrun.tools import diag as _diag
+_sch, _, _, _ = reg.resolved_schema("harness.status", external=False)
+_p = (_sch.get("properties") or {}).get("session") or {}
+check("G5 status session property names hex + A<n> and carries an example",
+      "hex" in (_p.get("description") or "") and "A<n>" in (_p.get("description") or "")
+      and _p.get("examples") == ["A91"], repr(_p))
+
+# G6: restart's session is its OWN meaning, not the hedged two-action sentence.
+_rsch, _, _, _ = reg.resolved_schema("harness.restart", external=False)
+_rp = (_rsch.get("properties") or {}).get("session") or {}
+check("G6 restart session is narrowed and no longer hedges across actions",
+      "resumes" in (_rp.get("description") or "")
+      and "continue after the restart (restart" not in (_rp.get("description") or ""),
+      repr(_rp))
+
+# G7: the discovery CARD hands a real value, never a truncated description.
+_card = (_diag.tools_report(tool="harness.status").get("tool") or {})
+_ex = (_card.get("example_args") or {}).get("session")
+check("G7 card example for session is a real value, not a placeholder",
+      _ex == "A91", repr(_ex))
+
+# G8: _example prefers an explicit `examples` value over the description.
+_e1 = _diag._example({"type": "string", "description": "the session to report",
+                      "examples": ["A91"]})
+check("G8 _example uses the explicit examples list", _e1 == "A91", repr(_e1))
+
+# G9: the pinned placeholder fallback is untouched (no `examples` = old shape).
+_e2 = _diag._example({"type": "string",
+                      "description": "the relative or absolute path of the file"})
+check("G9 a description without examples still yields the pinned placeholder",
+      _e2.startswith("<the relative or absolute path") and _e2.endswith(">"), repr(_e2))
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
