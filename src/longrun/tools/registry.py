@@ -2356,7 +2356,7 @@ _SUBTOOL_GUIDANCE = {
     "sessions.read": "Read one session's full transcript in order — messages carry their `#N` index (the address `model_counterfactual` takes); `session` required, `limit`/`tail` bound it.",
     "sessions.peek": "Lightweight reuse check for an EXISTING agent: todos + justifications + FREE titles/summaries only (the durable thread ledger), never the full transcript. Same ledger `chapters.list` reads, retargeted at `session`. Peek BEFORE dispatching to an existing agent; `session` required.",
     "sessions.compact": "Compact one session now; `session` (or `to`) selects it, `force=true` only when the operator explicitly asked to compact early.",
-    "sessions.reset": "Clear one session's transcript and start it fresh; `session` (or `to`) is required. Destructive and irreversible.",
+    "sessions.reset": "Clear one session's transcript and start it fresh; `session` (or `to`) is required. Destructive and irreversible: it ABORTS a running turn in that session and WIPES the evidence a continuation needs. Same topic + uncommitted work: NEVER reset — use sessions.stop to halt, sessions.peek to re-read, then dispatch the continuation. Reset is for a NEW topic only.",
     "sessions.goal": "Give a target agent a durable objective: it delivers `/goal <objective>` into that session so its next turn runs the evidence-backed goal loop; `session`(or `to`) + `objective`(or `message`/`text`).",
     "sessions.stop": "HARD abort the target agent's live run (in-flight turn + its background runs) immediately; a coordinator may stop any agent below it, never upward-sideways; `session`(or `to`) required.",
     "chapters.list": "List this session's thread groups in order with ids, ranges, previews and justifications; optional `session`.",

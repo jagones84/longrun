@@ -110,11 +110,20 @@ function _toolUI(tool, args) {
     const _who = String(a.agent || a.name || "").trim();
     const _b = String(a.aim || a.goal || "").split("\n")[0].trim();
     const _brief = _b.length > 64 ? _b.slice(0, 63).trimEnd() + "\u2026" : _b;
+    const _job = String(a.job || "").trim();
+    const _sess = String(a.session || "").trim();
+    const _where = [_job, _sess ? ("\u2192 " + _sess.slice(0, 12)) : ""].filter(Boolean).join(" ");
     return { icon: TOOL_SVG.branch,
       label: (t === "dispatch" ? "Delegated" : "Subagent")
         + (_who ? " to " + _who : "")
+        + (_where ? " \u00b7 " + _where : "")
         + (_brief ? " \u00b7 " + _brief : "") };
   }
+  if (t === "sessions.reset") return { icon: TOOL_SVG.alert, label: "Reset session" + (a.session || a.to ? " " + (a.session || a.to) : "") + " \u00b7 new topic only, aborts running turn" };
+  if (t === "sessions.stop") return { icon: TOOL_SVG.alert, label: "Stopped " + (a.session || a.to || "session") + " \u00b7 halt, transcript kept" };
+  if (t === "sessions.send") return { icon: TOOL_SVG.inbox, label: "Sent to " + (a.session || a.to || "?") + " \u00b7 steer if busy, new turn if idle" };
+  if (t === "sessions.compact") return { icon: TOOL_SVG.task, label: "Compacted " + (a.session || a.to || "session") };
+  if (t === "job.get" || t === "job.create" || t === "job.dispatch") return { icon: TOOL_SVG.task, label: t + (a.job ? " " + a.job : "") };
   if (t === "model.attempt") return { icon: TOOL_SVG.alert,
     label: "Model attempt · " + (a.mode || "no answer")
       + (a.model ? " · " + String(a.model).split("/").pop() : "") };

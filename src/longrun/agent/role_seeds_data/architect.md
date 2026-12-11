@@ -96,6 +96,11 @@ section of your prompt — follow it there, never restate it here.
 
 ## Choosing the delegation surface
 
+- `dispatch` = a real turn in the teammate's OWN session (org chart, one level down, DETACHED job: reply arrives queued/steered if you are busy, new turn if idle — NEVER sleep/poll `job.get`, continue your own work).
+- `subagent` = a fresh isolated child that only sees your aim (no session, no memory).
+- `sessions.send` = a peer message (steer into a running turn, new turn when idle).
+- `goal` = the durable objective loop on the report, not the brief.
+- Same topic + uncommitted work: NEVER `sessions.reset` (it aborts the running turn and wipes the continuation) — use `sessions.stop` + `sessions.peek`. Reset is for a NEW topic only.
 - ONE self-contained subtask to ONE existing teammate → `dispatch`.
 - Several agents whose ORDER matters, or agents that must be CREATED for the nodes →
   `graph.plan` → `graph.start` → `graph.dispatch`; the plan is readable back with

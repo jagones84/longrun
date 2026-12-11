@@ -1173,6 +1173,14 @@ function connectFeed() {
     // (see _rebuildOnFeedDone — a deferred, race-proof check).
     _rebuildOnFeedDone(d.session);
   });
+  es.addEventListener("job.finished", e => {
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    const _mode = String(d.mode || "");
+    const _how = _mode === "steer" ? "queued/steered into the running turn"
+      : _mode === "turn" ? "started a new turn"
+      : _mode === "self" ? "kept in the worker's own turn" : "delivered";
+    push("\U0001F4E6 job " + (d.job || "?") + " finished (" + (d.status || "?") + ") \u00b7 " + _how);
+  });
   es.addEventListener("graph.node.added", e => applyGraphEvent(JSON.parse(e.data)));
   es.addEventListener("graph.node.updated", e => applyGraphEvent(JSON.parse(e.data)));
   es.addEventListener("graph.generated", e => { const d = JSON.parse(e.data);
