@@ -603,7 +603,7 @@ TOOL_SCHEMAS = {
         "_origin": "exclusive",
     },
     "graph.dispatch": {
-        "description": "Run the started graph as ONE job: agent nodes become the worker list, edges become the dependency map. Requires every agent node to have an agent (graph.start first). Returns {ok, job, workers, deps}.",
+        "description": "Run the started graph as ONE job: agent nodes become the worker list, edges become the dependency map. Requires every agent node to have an agent (graph.start first). REUSE HYGIENE: a reused node keeps its old context — sessions.peek each one first, sessions.reset/sessions.compact before the run when the topic is completely new. Returns {ok, job, workers, deps}.",
         "type": "object",
         "properties": {
             "id": {"type": "string", "description": "Graph id."},

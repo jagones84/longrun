@@ -4631,6 +4631,39 @@ def _sessions(args, run_id):
                 "fidelity": res.get("fidelity"), "caveat": res.get("caveat"),
                 "score": sc, "stdout": line, "stderr": "",
                 "backend": "host", "sandboxed": False}
+    if action in ("peek", "summary", "outline", "thread"):
+        # Lightweight reuse check before delegating to an EXISTING agent: todos +
+        # justifications + FREE titles/summaries only, never the full transcript.
+        # ONE implementation: the labelled procedure in `memory.threads` (render),
+        # also behind `chapters list` — this door only re-targets it at another
+        # session, it duplicates no function.
+        sid = _session_id(args.get("session") or args.get("id") or args.get("to") or "")
+        if not sid:
+            return {"ok": False, "stdout": "", "stderr": "",
+                    "error": "session required for action=peek (a session id, an A-id, "
+                             "or an agent name; use action=list to find it)",
+                    "backend": "host", "sandboxed": False}
+        _ok, _why = _may_message(run_id, sid, "read")
+        if not _ok:
+            return {"ok": False, "exit_code": 126, "permission_denied": True,
+                    "session": sid, "stdout": "", "stderr": "",
+                    "error": "peek refused: %s" % _why,
+                    "backend": "host", "sandboxed": False}
+        try:
+            from longrun.memory import threads as _th
+            text = _th.render(sid)
+        except Exception as exc:  # noqa: BLE001 — the peek must never break delegation
+            return {"ok": False, "session": sid, "stdout": "", "stderr": "",
+                    "error": "peek failed: %s" % str(exc)[:200],
+                    "backend": "host", "sandboxed": False}
+        try:
+            from longrun.core import events as _events
+            running = _events.session_active(sid)
+        except Exception:  # noqa: BLE001
+            running = None
+        return {"ok": True, "exit_code": 0, "stdout": text, "stderr": "",
+                "session": sid, "running": running,
+                "backend": "host", "sandboxed": False}
     if action in ("read", "get", "show", "transcript"):
         sid = _session_id(args.get("session") or args.get("id") or "")
         if not sid:

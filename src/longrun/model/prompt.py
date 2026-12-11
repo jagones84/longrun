@@ -336,7 +336,7 @@ def _provider_role(sess, ws, ctx):
                     from longrun.agent import architect as _arch
                     if _arch.session_has_access(sid):
                         graph_tools = (
-                            "\nGRAPH TOOLS (`graph.*`) for SHAPED work: graph.plan {nodes,edges} validates the DAG (no start); graph.start {id} founds agents (`agent:'A59'` REUSES it — no new agent); graph.dispatch {id,aim} runs ONE job; graph.status reads it back; graph.cleanup deletes only the agents it FOUNDED. WHEN TO CHOOSE: one task, one teammate -> dispatch; ordered agents, or agents to create on the fly -> graph.\n")
+                            "\nGRAPH TOOLS (`graph.*`) for SHAPED work: graph.plan {nodes,edges} validates the DAG (no start); graph.start {id} founds agents (`agent:'A59'` REUSES it — no new agent); graph.dispatch {id,aim} runs ONE job; graph.status reads it back; graph.cleanup deletes only the agents it FOUNDED. REUSE HYGIENE: a reused node keeps its old context — `sessions.peek` each one first, `sessions.reset`/`sessions.compact` before the run when the topic is completely new. WHEN TO CHOOSE: one task, one teammate -> dispatch; ordered agents, or agents to create on the fly -> graph.\n")
                 except Exception:  # noqa: BLE001 — prompt assembly must stay fail-open
                     pass
                 out += ("\n\n## Your team (org chart \u2014 rebuilt from live state every turn)\n"
@@ -419,11 +419,12 @@ def _provider_subagents(sess, ws, ctx):
         if not lines:
             return ""
         return ("## Subagent roles\n"
-                "Delegate a self-contained subtask with "
-                '{"action":"subagent","aim":"<complete instruction>","role":"<name>"} '
-                "(the child sees ONLY the aim, never your conversation). Pick the "
-                "role whose WHEN matches the work; omit `role` for a generic child:\n"
-                + "\n".join(lines))
+            "Delegate a self-contained subtask with "
+            '{"action":"subagent","aim":"<complete instruction>","role":"<name>"} '
+            "(the child sees ONLY the aim, never your conversation). Pick the "
+            "role whose WHEN matches the work; omit `role` for a generic child. "
+            "LIFECYCLE (inline subagents only, not team dispatch/graph): each child is a FRESH standalone run — its own plan context and transcript, no memory of your chat or of earlier children; its result is delivered to you and its durable record dies with your session (`subagent.purge_parent`). It stores no long-term context.\n"
+            + "\n".join(lines))
     except Exception:  # noqa: BLE001 — the prompt must never break the chat
         return ""
 
