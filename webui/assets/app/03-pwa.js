@@ -420,13 +420,23 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   // render it as a NOTICE line (the `.hnote` the model-fallback notice already
   // uses), never as a `YOU` bubble. ONE branch here covers BOTH the live feed and
   // the reload, because both paint user turns through this function.
+  // 2026-12-12 (operator screenshot: a job notice arriving as a STEER still
+  // rendered as YOU). The live steer path paints `who("user", "🎯 steer: " + t)`
+  // BEFORE this function sees it, so the "[harness] " marker sits AFTER the
+  // steer prefix and the branch above never fires. Match the marker on EITHER
+  // side of the steer prefix: a steered machine notice is still a notice (kept
+  // steer arrow + gear so the turn-takeover stays visible), never a YOU bubble.
   const _raw = String(text == null ? "" : text);
-  if (role === "user" && _raw.startsWith("[harness] ")) {
+  const _STEER_PFX = "🎯 steer: ";
+  const _HM = "[harness] ";
+  const _steered = _raw.startsWith(_STEER_PFX);
+  const _afterSteer = _steered ? _raw.slice(_STEER_PFX.length) : _raw;
+  if (role === "user" && _afterSteer.startsWith(_HM)) {
     const n = document.createElement("div");
     n.className = "hnote";
     n.setAttribute("role", "status");
-    const body = _raw.slice("[harness] ".length);
-    n.textContent = "⚙ " + body;
+    const body = _afterSteer.slice(_HM.length);
+    n.textContent = (_steered ? "🎯" : "") + "⚙ " + body;
     _logAppend(n);
     _linkJobsIn(n);
     scroll();

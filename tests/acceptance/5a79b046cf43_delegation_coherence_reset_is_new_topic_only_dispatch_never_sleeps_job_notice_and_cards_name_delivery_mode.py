@@ -38,13 +38,14 @@ check("A2 reset result warns stop-first for same-topic work",
 
 agent = read("src/longrun/agent/agent.py")
 check("A3 dispatch detached names queued/steer-vs-turn and forbids sleep-poll",
-      "NEVER sleep/poll job.get" in agent and "queued/steer" in agent,
+      "NEVER `sleep`/poll `job.get` in a loop" in agent and "queued/steer" in agent
+      and "`job.wait` (bounded, one call)" in agent,
       "agent dispatch out")
 
 prompts = read("src/longrun/agent/prompts.py")
 check("A4 prompt hygiene: same-topic never reset, dispatch/subagent/send/goal distinct",
       "NEVER `sessions.reset`" in prompts and "`sessions.stop`" in prompts
-      and "NEVER poll `job.get`" in prompts
+      and "never `sleep`/poll `job.get`" in prompts and "`job.wait` (bounded, one call" in prompts
       and "`dispatch` = teammate" in prompts and "`subagent` = child" in prompts
       and "`send` = message" in prompts and "`goal` = objective" in prompts,
       "prompts hygiene")
