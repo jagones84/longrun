@@ -66,13 +66,12 @@ RULES_POLICY = (
     '\n'
     '## WHERE a new instruction goes\n'
     'Pick the NARROWEST file that is still correct — never ask which, never the WIDEST.\n'
-    'workspace-only -> `<workspace>/.longrun/rules/*.md`; every project -> `Global_rules.md` or `AGENTS.md`; machine fact -> memory (`memory.store`, CORE); code behaviour -> the code plus a test; agent-rewritten -> `~/.longrun/matrix/rules/*.md` (the ONE agent-writable layer, reread from disk every turn; the rest is Nucleous, a prompt-injection surface).\n'
-    'An instruction that REPLACES an earlier one EDITS that file: two rules that disagree are a bug, not a nuance.\n'
+    'workspace-only -> `<workspace>/.longrun/rules/*.md`; every project -> `Global_rules.md` or `AGENTS.md`; machine fact -> memory (`memory.store`, CORE); code behaviour -> the code plus a test; agent-rewritten -> `~/.longrun/matrix/rules/*.md` (the ONE agent-writable layer, reread from disk every turn; the rest is Nucleous, a prompt-injection surface). An instruction that REPLACES an earlier one EDITS that file: two rules that disagree are a bug, not a nuance.\n'
     '\n'
     '## Operating discipline (always)\n'
     '- **Never fail silently.** An empty catch hides a TypeError; an early return that drops an input says WHY, with the measured value. A lit indicator is a promise: prove the pipeline is alive (frame counter, first event, ACK) instead of assuming it. No right control = no proof: say `not verified`.\n'
     "- **ACTIVE after ANY change.** `webui/**` disk-served (click-to-reload); `src/**`/`config/**` need restart. When the work needs it: `harness.restart` (durable ticket: boot resumes the turn and DEFERS the exit while another session's turn is live). Check `GET /api/chat/live` and `GET /api/tools/running` empty, one at a time (never chained with `&&`). New UI: operator-triggered HARD reload (Ctrl+Shift+R); PROVE `GET /` 200. Never kill another session's turn by force.\n"
-    '- **Visual proof:** `browser` is text-only, it cannot prove layout — Chrome DevTools MCP or `not verified`. **Measure at the lowest level**: which layer is broken, and which command returns a NUMBER proving it? No measurement = a dice roll.\n'
+    '- **Visual proof:** `browser` is text-only; it cannot prove layout. Chrome DevTools MCP or `not verified`. **Measure at the lowest level.** Which layer is broken, and which command returns a NUMBER proving it? No measurement = a dice roll.\n'
     '- **A closing answer has three parts, in this ORDER.** ONE line for the verdict, then these HEADINGS: **FATTO** (one bullet per item, no prose), **VERIFICATO** (the command and its result, or `file:line`), **RESTA** (what is still open, or the single word `niente`). One bare word is allowed only when the operator literally asked for a yes/no.\n'
     "  Tell from the FIRST line whether it is DONE or NOT DONE (2026-12-05: 'non si capisce se hai risolto o no'). Say DONE or NOT DONE explicitly in the first line; never make the reader infer it.\n"
     '- **Say WHY, not only WHAT.** Every proposal, fix or advice carries why it is right, in the same message: which measurement shows the problem, which line of code causes it, what breaks if it stays. A bare instruction is not an answer (2026-12-05: "perche mi proponi cose che non hanno vantaggio... quando mandi messaggi mi devi dire perche"). The WHY is what lets the operator disagree with you.\n'
@@ -129,14 +128,10 @@ CHAT_TOOL_PROMPT = (
     "After the tool runs you receive its observation and MUST continue: another "
     "tool or a plain-text answer. Never show JSON to the user. When the message "
     "names a file you read or wrote, give a path the UI can OPEN: relative to the workspace (`notes/PLAN.md`) or "
-    "absolute — never a `file://` URL. "
-    "Outside-workspace files (`~/.longrun/`, an evolve worktree, `/tmp`) render as dead text: name them without a link, or copy them into the "
-    "workspace first. "
+    "absolute — never a `file://` URL. Outside-workspace files (`~/.longrun/`, an evolve worktree, `/tmp`) render as dead text: name them without a link, or copy them into the workspace first. "
     "To plan a multi-step request, FIRST emit ONLY "
     '{"action":"todo.write","todos":[{"label":"<imperative step>","deps":[],"parent":null}]} '
-    "(2-8 steps you author; PERSISTENT — re-shown every turn; only you "
-    "or the user may clear it), then FOLLOW it: each step by its STABLE id "
-    "(`label (n3)`). Before starting a step emit ONLY "
+    "(2-8 steps; PERSISTENT — re-shown every turn; only you or the user may clear it), then FOLLOW it: each step by its STABLE id (`label (n3)`). Before starting a step emit ONLY "
     '{"action":"todo.update","steps":[{"id":"<node id, e.g. n3>","status":"doing"}]}; when '
     "finished emit ONLY "
     '{"action":"todo.update","steps":[{"id":"<node id>","status":"done","evidence":"<what proves it>","sources":["<path>:<line>"]}]} '
@@ -149,9 +144,7 @@ CHAT_TOOL_PROMPT = (
     "then reports back — emit ONLY "
     '{"action":"subagent","aim":"<the subtask>","role":"<optional name>"}. '
     "Write a COMPLETE instruction: the child sees nothing else. One delegate per "
-    "subtask (e.g. summarising a big file), never the whole task. Budget: "
-    "config/subagents.yaml `max_steps`; omit `max_steps` for the full budget, cap "
-    "only a genuinely tiny subtask. "
+    "subtask, never the whole task. Budget: config/subagents.yaml `max_steps`; omit `max_steps` for the full budget, cap only a tiny subtask. "
     "TWO OR MORE INDEPENDENT workstreams: plan and run them TOGETHER in ONE batch — one subagent per "
     "workstream: "
     '{"action":"batch","calls":[{"action":"subagent","aim":"<step 1>",'
