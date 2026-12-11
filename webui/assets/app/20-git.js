@@ -2462,8 +2462,10 @@ function _gitGroupHtml(g, multi) {
     + "</div>"
     + _gitConflictHtml(g)
     + '<div class="git-cbox">'
+    // The ✨ host sits right AFTER the caption so it reads as part of the title;
+    // the flex spacer follows it, keeping the row full width.
     + '<div class="git-msghd"><span class="git-cap">commit message</span>'
-    + '<span class="u-f1"></span><span class="gitspark"></span></div>'
+    + '<span class="gitspark"></span><span class="u-f1"></span></div>'
     + '<textarea data-git-msg="' + _attr(repo) + '" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
     + _attr(branch) + '&quot;)"></textarea>'
     + '<div class="git-commitrow">'
