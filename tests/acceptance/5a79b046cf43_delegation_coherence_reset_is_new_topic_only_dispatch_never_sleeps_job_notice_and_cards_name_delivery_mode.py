@@ -37,9 +37,14 @@ check("A2 reset result warns stop-first for same-topic work",
       "tools reset stdout")
 
 agent = read("src/longrun/agent/agent.py")
+inbox = read("src/longrun/util/inbox.py")
 check("A3 dispatch detached names queued/steer-vs-turn and forbids sleep-poll",
-      "NEVER `sleep`/poll `job.get` in a loop" in agent and "queued/steer" in agent
-      and "`job.wait` (bounded, one call)" in agent,
+      # 2026-12-12: the monitor/wait contract moved into inbox.report() (one
+      # phrasing for all verbs); dispatch embeds it instead of hand-writing it.
+      "queued/steer" in agent and "inbox" in agent and "report(" in agent
+      and "do NOT re-dispatch the same aim" in agent
+      and "never `sleep`/poll `job.get`" in inbox
+      and "`job.wait` (bounded, one call" in inbox,
       "agent dispatch out")
 
 prompts = read("src/longrun/agent/prompts.py")

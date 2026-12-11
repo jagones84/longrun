@@ -451,13 +451,12 @@ def _dispatch(args, run_id=None):
             return _reject("job %s was created but could not be dispatched: %s"
                            % (jid, d.get("error") or d.get("stdout") or "dispatch failed"))
         ran = True
+    from longrun.util import inbox as _inbox_mod
     return {"ok": True, "graph": gid, "job": jid, "dispatched": bool(ran),
             "workers": workers, "deps": deps, "mode": "detached",
-            "stdout": ("%s graph %s as one job over %d worker(s) (DETACHED: "
-                       "replies arrive per job notice — queued/steered if busy, "
-                       "new turn if idle; monitor with job.get, or block once "
-                       "with job.wait)"
-                       % ("dispatched" if ran else "staged", gid, len(workers)))}
+            "stdout": ("%s graph %s as one job over %d worker(s). %s"
+                       % ("dispatched" if ran else "staged", gid, len(workers),
+                          _inbox_mod.report("detached", job=jid)))}
 
 
 def _clear_coordinator(jid):

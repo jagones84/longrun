@@ -3378,16 +3378,16 @@ def _dispatch_detached(sess, me, member, aim, on_event, node=None, after=None):
     if not started.get("ok"):
         return _fail("job %s could not start: %s"
                      % (jid, str(started.get("error") or "unknown")))
+    from longrun.util import inbox as _inbox_mod
     out = ("Dispatched to %s (%s) as job %s — its turn runs now in session %s, "
            "independently of this one. Its reply will arrive here as a message "
            "when the job ends (queued/steer into your running turn if you are busy, "
-           "a new turn if you are idle); read it any time with "
-           'job.get {"job":"%s"}, or read the teammate\'s chat with sessions.read. '
-           "To legitimately wait for the answer, `job.wait` (bounded, one call) — "
-           "NEVER `sleep`/poll `job.get` in a loop — and do NOT re-dispatch the same aim. "
-           "Otherwise continue your own work; the reply arrives on its own."
+           "a new turn if idle). %s Otherwise continue your own work — and do NOT re-dispatch the same aim; "
+           "the reply arrives on its own."
            % (member.get("id"), member.get("name") or "", jid,
-              member.get("session"), jid))
+              member.get("session"),
+              _inbox_mod.report("detached", session=member.get("session"),
+                                job=jid)))
     on_event("tool.call", session=sess["id"], tool="dispatch",
              args={"agent": member.get("id"), "aim": aim, "job": jid}, inline=True)
     on_event("tool.result", session=sess["id"], tool="dispatch", ok=True,

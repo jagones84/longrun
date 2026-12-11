@@ -578,6 +578,21 @@ TOOL_SCHEMAS = {
         "_namespace": "job",
         "_subtool": "wait",
     },
+    "delegate.status": {
+        "description": (
+            "delegate.status — ONE read for a delegate: turn state, steer "
+            "backlog, its jobs with last notice mode, transcript tail. The "
+            "first monitor; job.get / sessions.read only for depth."
+        ),
+        "type": "object",
+        "properties": {
+            "agent": {"type": "string", "description": "Teammate A-id (or session id)."},
+        },
+        "required": ["agent"],
+        "_origin": "delegation",
+        "_namespace": "delegate",
+        "_subtool": "status",
+    },
     "job.list": {
         "description": "job.list — List every job with its state, coordinator and workers.",
         "type": "object",
@@ -1063,7 +1078,7 @@ DELEGATION_NAMESPACES = frozenset(
 #: "give it a direct report … or delegate" — that is advice for CREATING work, and
 #: it is why the failure register showed a leaf retrying `job.get` and never
 #: recovering (0/3, live 2026-12-02). A read refusal names the read instead.
-DELEGATION_READS = frozenset({"job.get", "job.list"})
+DELEGATION_READS = frozenset({"job.get", "job.list", "delegate.status"})
 
 
 def is_exclusive_name(name):
@@ -1973,6 +1988,7 @@ def delegation_section(sess):
         "- `job.create {aim, agents?, coordinator?, deps?, blocked_by?}` — CREATE (runs on dispatch; `agents` = exactly those workers, else whole subtree; `coordinator` defaults to you).\n"
         "- `job.dispatch {job}` — run in waves (real calls). `job.wake` releases YOUR blocked jobs.\n"
         "- `job.get` · `job.list` — read; `job.update` edits while idle; `job.comment` notes thread; `job.delete` removes (approval).\n"
+        "- `delegate.status {agent}` — ONE read for a delegate FIRST: turn state, steer backlog, its jobs + last notice mode, transcript tail; `job.get` / `sessions.read` only for depth.\n"
         "- ORDER: `blocked_by` waits JOB on JOB; `deps` orders WORKERS inside one. Prefer ONE job with `blocked_by` over sequential dispatches.\n"
         "- SCOPE: ONLY own subtree — %s. Outside = refused (126); a grant does not widen it. Hand-off: another team's LEAD as `coordinator` with workers inside its subtree (you keep `assigned_by`); bare member refused.\n"
         "- REUSE HYGIENE (existing agents): before dispatching to an agent that already has context, PEEK first — `sessions.peek {session}` (todos + justifications + FREE titles/summaries, never the full transcript) — and judge fit. Same topic → dispatch. Completely new topic → free its old context FIRST (`sessions.reset` for a clean slate, `sessions.compact` when history must stay), then dispatch. Same rule for `graph.dispatch`: peek every reused node before the run. Never read the whole transcript to decide this.\n"
@@ -3063,6 +3079,71 @@ def _job_wait(args, caller=None):
             "backend": "host", "sandboxed": False}
 
 
+def _delegate_status(args, caller=None):
+    """ONE read for a delegate: turn state, steer backlog, jobs, tail."""
+    from longrun.orchestrate import jobs as jobs_mod
+    from longrun.util import steering as _steering
+    target = str((args or {}).get("agent") or (args or {}).get("to") or "").strip()
+    if not target:
+        return {"ok": False, "error": "agent required (a teammate A-id)"}
+    sid, member = _resolve_agent_session(target)
+    member = member or {}
+    aid = str(member.get("id") or "")
+    if not aid:
+        return {"ok": False, "error": "no such agent: %s" % target}
+    scope = coordinator_scope(caller)
+    if scope is not None and aid not in scope:
+        return _scope_denied("delegate.status",
+                             "agent %s is outside your org subtree" % aid)
+    running = False
+    if sid:
+        try:
+            from longrun.core import events as _events
+            running = bool(_events.turn_active(sid))
+        except Exception:
+            running = False
+    try:
+        backlog = int(_steering.pending_count(sid)) if sid else 0
+    except Exception:
+        backlog = 0
+    mine = []
+    try:
+        for j in (jobs_mod.JOBS.list().get("jobs") or []):
+            if aid in (j.get("agents") or []) or j.get("coordinator") == aid:
+                noted = j.get("notified") or {}
+                mine.append({"job": j.get("id"), "status": j.get("status"),
+                             "notified_mode": noted.get("mode") or "",
+                             "aim": str(j.get("aim") or "")[:120]})
+                if len(mine) >= 5:
+                    break
+    except Exception:
+        mine = []
+    tail = ""
+    if sid:
+        try:
+            from longrun.core import server as _srv
+            sess = _srv.load_session(sid) or {}
+            msgs = sess.get("messages") or []
+            if msgs:
+                tail = str((msgs[-1] or {}).get("content") or "")[:200]
+        except Exception:
+            tail = ""
+    if mine:
+        jobs_txt = "; ".join(
+            "%s %s%s" % (m["job"], m["status"],
+                         (" (notice: %s)" % m["notified_mode"]) if m["notified_mode"] else "")
+            for m in mine)
+    else:
+        jobs_txt = "no jobs"
+    return {"ok": True, "agent": aid, "session": sid or "",
+            "running": running, "steer_backlog": backlog,
+            "jobs": mine, "transcript_tail": tail,
+            "stdout": ("%s · session %s · %s · steer backlog %d · jobs: %s"
+                       % (aid, sid or "-", "TURN RUNNING" if running else "idle",
+                          backlog, jobs_txt)),
+            "backend": "host", "sandboxed": False}
+
+
 def _job_list(_args=None, caller=None):
     from longrun.orchestrate import jobs as jobs_mod
 
@@ -4085,6 +4166,7 @@ _SUBTOOL_MAP = {
     "job.wake": _job_wake,
     "job.get": _job_get,
     "job.wait": _job_wait,
+    "delegate.status": _delegate_status,
     "job.list": _job_list,
     "job.delete": _job_delete,
     "routine.create": _routine_create,

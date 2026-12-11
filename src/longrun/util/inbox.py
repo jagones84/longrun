@@ -20,6 +20,39 @@ import threading
 import time
 
 
+def report(mode, *, session="", job="", message_id=""):
+    """The canonical delivery-contract line, shared by every delegation verb.
+
+    `dispatch`, `graph.dispatch`, `sessions.send`, `sessions.goal` and `job.wait`
+    all deliver through THIS module's rule (busy → steer, idle → turn), so they
+    all report through this ONE formatter: mode + where + which job/message +
+    how to monitor + how to wait. A new verb reuses it instead of inventing a
+    fifth phrasing; a result that names a different monitor is a defect. Never
+    raises: a reporting line must not break a delivery.
+    """
+    try:
+        where = str(session or "").strip()
+        head = "Delivery: %s" % (mode or "turn")
+        if where:
+            head += " → %s" % where
+        if job:
+            head += " · job %s" % job
+        if message_id:
+            head += " · msg %s" % message_id
+        if job:
+            tail = ("Monitor: `job.get` {\"job\":\"%s\"} / `sessions.read`. "
+                    "Wait: `job.wait` (bounded, one call; "
+                    "never `sleep`/poll `job.get`)." % job)
+        elif message_id:
+            tail = ("Monitor: `sessions.read`. "
+                    "Wait: `sessions.wait` with message_id=%s." % message_id)
+        else:
+            tail = "Monitor: `sessions.read`."
+        return head + ". " + tail
+    except Exception:  # noqa: BLE001 — reporting never breaks delivery
+        return "Delivery: %s." % (mode or "turn")
+
+
 def deliver(sess_id, text, from_session=None):
     """Hand ``text`` to ``sess_id``: queue it if the session is busy, else start a turn.
 
