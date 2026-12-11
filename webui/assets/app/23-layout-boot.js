@@ -5,7 +5,7 @@
    folder emoji on some rows (and none on the others) was the "horrible icon". */
 
 // M3: cross-module imports
-import { $, TOKEN, iconHTML, sessionId, uiIcon, setTOKEN} from './01-core.js';
+import { $, TOKEN, iconHTML, sessionId, skillGlyph, uiIcon, setTOKEN} from './01-core.js';
 import { _activeNodeId, _updateTreeTools } from './02-chat-todos.js';
 import { _nearBottom, _stick, ensureToken, scroll, setupPWA, updateJump, _setStick} from './03-pwa.js';
 import { _draftFlush, _draftRestore, _draftSaveSoon, _historyReplaySession, _saveChatScrollState } from './04-toolcards.js';
@@ -1224,23 +1224,28 @@ function _renderCmdChips() {
   const seen = {}, chips = [];
   /* 1b0d30ec3a09: a REAL skill is a button (it opens the skill in the editor); a UI
      command / unknown token stays a plain pill — it has no file to show. */
-  const push = (icon, label, tip, accent, skill) => {
+  /* chip-skill-ui: the pill's SHAPE is CSS now (`.cmdchip` plus a kind modifier in
+     app.css, next to the composer rules) — the markup carries only the class, so one
+     hover/focus rule covers every kind and the geometry cannot drift from a string.
+     The ICON is per token and computed from the NAME, so the same token always paints
+     the same glyph (see `skillGlyph` in 01-core.js, next to `uiIcon`). */
+  const push = (icon, label, tip, kind, skill) => {
     const tag = skill ? 'button' : 'span';
     chips.push('<' + tag + (skill
         ? ' type="button" data-skill="' + esc(label) + '" aria-label="'
           + esc('open the ' + label + ' skill in the editor') + '"'
         : '')
-      + ' title="' + esc(tip) + '" style="display:inline-flex;align-items:center;gap:5px;'
-      + 'border:1px solid ' + (accent ? 'var(--acc,#4f8cff)' : 'var(--line,#3a3f4a)') + ';'
-      + 'border-radius:999px;padding:2px 10px;font-size:12px;'
-      + (skill ? 'background:transparent;color:inherit;font:inherit;letter-spacing:inherit;' : '')
-      + (accent ? 'background:color-mix(in srgb,var(--acc,#4f8cff) 16%,transparent);' : 'opacity:.85;') + '">'
-      + '<span style="font-size:13px;display:inline-flex;align-items:center">' + iconHTML(icon) + '</span><b>' + esc(label) + '</b></' + tag + '>');
+      + ' class="cmdchip is-' + kind + '" title="' + esc(tip) + '">'
+      + '<span class="cmdchip-ico" aria-hidden="true">' + iconHTML(icon) + '</span>'
+      + '<b class="cmdchip-lbl">' + esc(label) + '</b></' + tag + '>');
   };
   let m;
   const _goalCmd = SLASH_BY_ID.goal;
   const leadGoal = /^\s*\/goal\b/i.test(v);
-  if (leadGoal) push(_goalCmd.icon, _goalCmd.id, _goalCmd.hint, true);
+  // `kind` selects the CSS modifier (`.is-goal` / `.is-skill` / `.is-plugin` /
+  // `.is-cmd` / `.is-unknown`) so a pill's weight matches what it IS: a run mode,
+  // a skill reference, a bundle, a harness command, or plain text.
+  if (leadGoal) push(_goalCmd.icon, _goalCmd.id, _goalCmd.hint, "goal");
   const re = /(^|\s)\/([A-Za-z0-9_.\-:]+)/g;
   while ((m = re.exec(v))) {
     const t = m[2].toLowerCase();
@@ -1251,12 +1256,18 @@ function _renderCmdChips() {
     // for the same token — exactly what the server does (`_apply_skill_slash`
     // resolves `/<name>` for every token but `goal`), so the chip cannot lie.
     const _cmd = _slashEntry(t);
-    if (names[t]) push("📖", names[t], "open the skill in the editor — /" + t
-                            + " rides along with the message", true, true);
+    /* chip-skill-ui: a skill pill used to paint the book COLOUR emoji (U+1F4D6) — the
+       exact thing `craft-floor` bans in chrome, and the thing the `/` menu already
+       replaced with `uiIcon("puzzle")` (16-tools-panels.js, the skills rows). One
+       vocabulary for one concept: the chip and the menu now show the SAME drawn glyph.
+       Spelled out instead of pasted so the repo's emoji inventory does not count a
+       comment as chrome. */
+    if (names[t]) push(skillGlyph(names[t]), names[t], "open the skill in the editor — /" + t
+                            + " rides along with the message", "skill", true);
     else if (t.indexOf("plugin:") === 0) push(uiIcon("box"), "/" + t,
-      "whole plugin — the model receives its member manifest", false);
-    else if (_cmd) push(_cmd.icon, _cmd.id, _cmd.hint, false);
-    else push("/", m[2], "unknown command — sent as plain text", false);
+      "whole plugin — the model receives its member manifest", "plugin");
+    else if (_cmd) push(_cmd.icon, _cmd.id, _cmd.hint, "cmd");
+    else push("/", m[2], "unknown command — sent as plain text", "unknown");
   }
   box.innerHTML = chips.join("");
    box.style.display = chips.length ? "flex" : "none";

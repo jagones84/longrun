@@ -688,10 +688,40 @@
     .fold-tg svg, #toolsBar button .ic-slash { transition: none; }
   }
   /* 1b0d30ec3a09 (operator): the skill pill in the composer is a DOOR — clicking it
-     opens that skill in the file editor, the same door the Skills panel uses. */
-  #cmdChips button { cursor: pointer; }
-  #cmdChips button:hover { border-color: var(--acc) !important; filter: brightness(1.12); }
+     opens that skill in the file editor, the same door the Skills panel uses.
+     chip-skill-ui: the pill's SHAPE is defined HERE, once, instead of in a JS string
+     that re-stated 12 properties per pill. Two reasons it is a defect and not taste:
+       * an inline `style=` cannot be overridden by the theme, so the hover rule needed
+         `!important` to beat it — a specificity war inside one component;
+       * every kind (goal / skill / plugin / command / unknown) carried the same neutral
+         border, so the pill could not SAY what the token was: a run mode looked exactly
+         like a typo'd command.
+     One base rule + one modifier per kind (`is-goal`, `is-skill`, `is-plugin`,
+     `is-cmd`, `is-unknown`), so the weight of the pill is readable at a glance and the
+     composer can rebuild it on every keystroke without parsing style strings. */
+  #cmdChips .cmdchip {
+    display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+    font: inherit; font-size: 12px;
+    border: 1px solid var(--line-2, #3a3f4a); border-radius: 999px;
+    padding: 2px 10px; background: transparent; color: inherit;
+    letter-spacing: inherit; opacity: .85; }
+  #cmdChips .cmdchip-ico { display: inline-flex; align-items: center; font-size: 13px; }
+  #cmdChips .cmdchip-lbl { font-weight: 600; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  /* /goal is the run mode: the ONE accented pill, the same accent the goal bar uses. */
+  #cmdChips .cmdchip.is-goal {
+    border-color: var(--acc, #4f8cff); opacity: 1;
+    background: color-mix(in srgb, var(--acc, #4f8cff) 16%, transparent); }
+  /* a real skill is a DOOR (it is a button): never dimmed, pointer + accent on hover.
+     The selectors stay textually what 1b0d30ec3a09 pins (`#cmdChips button:hover`);
+     what changed is that the JS no longer writes an inline `style=`, so the hover WINS
+     on its own instead of needing `!important` to beat the pill's own border. */
+  #cmdChips button.cmdchip { cursor: pointer; opacity: 1; }
+  #cmdChips button:hover { border-color: var(--acc); filter: brightness(1.12); }
   #cmdChips button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  /* an unknown token is sent as PLAIN TEXT — it must not read as a command. */
+  #cmdChips .cmdchip.is-unknown { border-style: dashed; color: var(--dim); opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { #cmdChips .cmdchip { transition: none; } }
   /* JAG-218: toast shown when a background session finishes while you're away. */
   .done-toast { position: fixed; right: 16px; bottom: 16px; z-index: 9999;
     background: var(--menubg); color: var(--txt);

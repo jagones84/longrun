@@ -5,7 +5,7 @@
  * injected as HTML. */
 
 // M3: cross-module imports
-import { $, TOKEN, iconHTML, numField, sessionId, uiIcon, setTOKEN} from './01-core.js';
+import { $, TOKEN, iconHTML, numField, sessionId, skillGlyph, uiIcon, setTOKEN} from './01-core.js';
 import { authHeaders, copyBtn, scroll, who } from './03-pwa.js';
 import { _slashPluginOnly, _slashPluginsOnly, _slashSkillsOnly, openSkillMenu, toast, _setSlashPluginOnly, _setSlashPluginsOnly, _setSlashSkillsOnly} from './06-composer.js';
 import { _SLASH_PLUGINS, _echoUiCommand, _slashCmdHits, api, send } from './08-slash-send.js';
@@ -2565,7 +2565,7 @@ function skillsAutocomplete() {
       hits.forEach(s => {
         const _missing = !!s.missing;
         addRow("/" + s.name, (s.title || s.description || "") + (_missing ? " · missing" : ""),
-          uiIcon("puzzle"), () => { if (!_missing) _apply("/" + s.name + " "); },
+          skillGlyph(s.name), () => { if (!_missing) _apply("/" + s.name + " "); },
           () => { if (!_missing) _apply("/" + s.name + " "); }, "↵",
           _missing ? "muted" : "");
       });
@@ -2598,7 +2598,7 @@ function skillsAutocomplete() {
     }
     if (hits.length) {
       addSection("skills · " + hits.length + (_more ? " of " + _matched.length : ""));
-      hits.forEach(s => addRow("/" + s.name, s.title || s.description || "", uiIcon("puzzle"), () => {
+      hits.forEach(s => addRow("/" + s.name, s.title || s.description || "", skillGlyph(s.name), () => {
         _apply("/" + s.name + " ");
       }, null, "↵"));
     }
