@@ -4372,8 +4372,10 @@ def _sessions(args, run_id):
         return {"ok": True, "exit_code": 0, "session": target,
                 "mode": res.get("mode") or "turn",
                 "stdout": ("goal[%s]: `/goal %s` delivered (%s). The target now runs "
-                           "its durable goal loop."
-                           % (target, objective, res.get("mode") or "turn")),
+                           "its durable goal loop. %s"
+                           % (target, objective, res.get("mode") or "turn",
+                              inbox_mod.report(res.get("mode") or "turn",
+                                               session=target))),
                 "stderr": "", "backend": "host", "sandboxed": False}
     if action in ("send", "message", "tell", "ask"):
         # JAG-532/534: send never waits. A running peer gets a steer; an idle
@@ -4462,16 +4464,17 @@ def _sessions(args, run_id):
             return {"ok": True, "exit_code": 0, "session": target, "mode": "steer",
                     "message_id": message_id,
                     "stdout": ("delivered into the peer's RUNNING turn (queue depth %d). "
-                               "Continue your work; call sessions.wait with message_id=%s "
-                               "to receive its final reply, or sessions.read to inspect "
-                               "the live transcript." % (rec["queue_depth"], message_id)),
+                               "%s" % (rec["queue_depth"],
+                                       inbox_mod.report("steer", session=target,
+                                                          message_id=message_id))),
                     "stderr": "", "backend": "host", "sandboxed": False}
         return {"ok": True, "exit_code": 0, "session": target, "mode": "turn",
                 "job": rec.get("job"), "message_id": message_id,
-                "stdout": ("peer was idle: started a server-side turn (%s). Continue "
-                           "your work; call sessions.wait with message_id=%s to receive "
-                           "the reply, or sessions.read to inspect the live transcript."
-                           % (rec.get("job"), message_id)),
+                "stdout": ("peer was idle: started a server-side turn (%s). "
+                           "%s" % (rec.get("job"),
+                                   inbox_mod.report("turn", session=target,
+                                                    job=rec.get("job") or "",
+                                                    message_id=message_id))),
                 "stderr": "", "backend": "host", "sandboxed": False}
     if action in ("card", "tool"):
         # round 10: the compacted manifest prints `#<handle>`, so this is the

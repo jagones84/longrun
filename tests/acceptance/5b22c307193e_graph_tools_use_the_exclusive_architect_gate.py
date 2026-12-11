@@ -48,7 +48,9 @@ agents.REGISTRY.designate("graph-child", name="Graph child",
 origins = {name: schema.get("_origin")
            for name, schema in graph.TOOL_SCHEMAS.items()}
 check("A1 every graph tool declares the exclusive origin",
-      len(origins) == 8 and set(origins.values()) == {"exclusive"}, origins)
+      # 2026-12-12: the namespace grew by design — graph.agentcall (the fused
+      # launch) is the 9th verb, same gate as the other eight.
+      len(origins) == 9 and set(origins.values()) == {"exclusive"}, origins)
 
 spec = registry.tool_spec("graph.plan")
 check("A2 the catalogue identifies graph tools as Architect-only",
