@@ -1684,6 +1684,42 @@ def privileged_sessions():
     return out
 
 
+def authority_root(sid):
+    """The SESSION that carries the authority for a run id (`sub_…` → its parent).
+
+    A subagent is a CHILD of a session, not an identity of its own: it runs its
+    own transcript with `run_id = sub_<id>` but under the parent's session.
+    Every permission gate must therefore read the PARENT's record — exactly like
+    a subshell inheriting its shell's rights. Measured live 2026-12-11 (job
+    J179, subagent `sub_305af412e7`): the child of the top-leader session was
+    refused `agentcall.read` AND `delegate.status` with exit 126 while its
+    parent had just used both, so the child reported a fabricated "0" and the
+    parent paid three extra rounds. The child's TOOL SCOPE is still clamped by
+    `subagent.bind_authority`; this only stops the session gate from erasing the
+    authority the parent already holds.
+
+    Walks the `parent` chain (a subagent of a subagent resolves to the session),
+    capped, and returns `sid` unchanged when the id is not a subagent or its
+    record is gone (fail closed, never widen).
+    """
+    sid = str(sid or "").strip()
+    seen = set()
+    for _ in range(8):
+        if not sid or not sid.startswith("sub_") or sid in seen:
+            return sid
+        seen.add(sid)
+        try:
+            from longrun.agent import subagent as _sub
+            rec = _sub.load_record(sid) or {}
+        except Exception:  # noqa: BLE001 — an unreadable record must not widen access
+            return sid
+        parent = str((rec or {}).get("parent") or "").strip()
+        if not parent:
+            return sid
+        sid = parent
+    return sid
+
+
 def session_has_access(sid):
     """True when `sid` is permitted to invoke the exclusive (`namespace.tool`) tools.
 
@@ -1692,10 +1728,13 @@ def session_has_access(sid):
          `architect*`) always has session privilege;
       2) any other session follows `access_from_record`: an explicit
          `allow_architect` wins, otherwise a TOP leader is granted by default.
+
+    A SUBAGENT run id resolves to its parent session first (`authority_root`).
     """
     sid = str(sid or "").strip()
     if not sid:
         return False
+    sid = authority_root(sid)
     if sid in SYSTEM_SESSIONS or sid.startswith(ARCHITECT_SESSION_ID + "_"):
         return True
     from longrun.memory import stores
@@ -1841,6 +1880,8 @@ def check_delegation(tool, run_id=None):
         return False, "unknown tool %r" % tool
     if not spec.get("enabled"):
         return False, "tool %r is disabled in the global Tool panel" % tool
+    # A subagent answers to its parent SESSION (same rule as the dual gate).
+    run_id = authority_root(run_id)
     if session_has_access(run_id):
         return True, "authorized (Architect / granted session: whole org)"
     try:
@@ -1892,6 +1933,9 @@ def coordinator_scope(run_id):
     job for any agent (case J38, 2026-11-10) while its prompt said exit 126.
     """
     sid = str(run_id or "").strip()
+    # A SUBAGENT run resolves to its parent SESSION (the child inherits the
+    # authority of the agent that spawned it; its tool scope stays clamped).
+    sid = authority_root(sid)
     # The Architect (and its stateless runs) and the Telegram twin are the
     # operator's own hand: neither is scoped, they may organise jobs everywhere.
     if not sid or is_system_session(sid) or sid.startswith(ARCHITECT_SESSION_ID + "_"):
