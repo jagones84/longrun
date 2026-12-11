@@ -979,6 +979,43 @@ def collect(subagent_id, timeout=None):
     }
 
 
+def authority_parent(run_id):
+    """The run/session a subagent RUN id answers to, or "" when it is not a child.
+
+    2026-12-11 (measured live, job J179): a child's tool calls are gated with the
+    CHILD's `run_id` — which is `run_<hex>` (the RunState id), not the `sub_…`
+    record id — so a resolver keyed on `sub_` alone still let the parent's
+    authority be erased (`delegate.status` → exit 126). This is the ONE lookup
+    every gate uses: the live `_AUTH`/`_running` maps first (the child is
+    running NOW and its record may lag), then the durable record.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return ""
+    with _lock:
+        a = _AUTH.get(rid)
+        if isinstance(a, dict) and a.get("parent"):
+            return str(a["parent"])
+        for e in list(_running.values()):
+            st = (e or {}).get("state")
+            if st is not None and str(getattr(st, "id", "") or "") == rid:
+                return str(e.get("parent_run_id") or "")
+    if rid.startswith("sub_"):
+        rec = load_record(rid) or {}
+        return str(rec.get("parent") or "")
+    # a run id has no record of its own: find the child whose record names it.
+    try:
+        for fn in os.listdir(SUBAGENT_DIR):
+            if not fn.endswith(".json"):
+                continue
+            rec = load_record(fn[:-5]) or {}
+            if str(rec.get("run_id") or "") == rid:
+                return str(rec.get("parent") or "")
+    except OSError:
+        pass
+    return ""
+
+
 def status(subagent_id=None):
     """List running / recent subagents, or one by id."""
     with _lock:
