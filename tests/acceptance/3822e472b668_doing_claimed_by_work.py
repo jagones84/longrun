@@ -147,8 +147,9 @@ check("G1 the single tool path claims before running a non-todo tool",
       and "_claim_step(sess, on_event)" in src, src.count("_claim_step(sess, on_event)"))
 check("G2 the batch path claims once for its tool items",
       "_claim_step(sess, on_event)" in src.split("def _apply_chat_batch")[1][:6000])
-check("G3 subagent and dispatch turns claim their step",
-      src.count("_claim_step(sess, on_event)") >= 4,
+check("G3 subagent turns claim their step; retired dispatch claims nothing (a nudge, not work)",
+      src.count("_claim_step(sess, on_event)") >= 3
+      and "dispatch is retired: use the `agentcall` tool" in src,
       src.count("_claim_step(sess, on_event)"))
 
 print("---")

@@ -137,6 +137,10 @@ def _launch(args, run_id=None):
     aim = str(args.get("aim") or "").strip()
     if not aim:
         return _reject("agentcall needs an aim (the brief every worker serves)")
+    import re as _re
+    if _re.match(r"^(?:\.{2,}|…|<\s*[^>\n]{0,80}\s*>)$", aim):
+        return _reject("aim is a placeholder (%r), not a subtask — send the real "
+                       "instruction text" % aim)
     key = str(args.get("idempotency_key") or "").strip()
     if key:
         seen = _agentcall_job_of_key(key)
@@ -168,6 +172,14 @@ def _launch(args, run_id=None):
         j_args["deps"] = {str(k): [str(x) for x in (v or [])] for k, v in deps.items()}
     if blocked:
         j_args["blocked_by"] = blocked
+    try:
+        from longrun.agent import agents as _agents_mod
+        _me = (_agents_mod.REGISTRY.get(str(run_id or "")) or {})
+        _by = str(_me.get("id") or "").strip()
+        if _by:
+            j_args["assigned_by"] = _by
+    except Exception:
+        pass
     res = _arch.execute("job.create", j_args, run_id=run_id)
     if not res.get("ok"):
         return _reject(res.get("error") or res.get("stdout") or "job.create failed")

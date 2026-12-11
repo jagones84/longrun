@@ -208,8 +208,10 @@ finally:
 # still injects the observation verbatim", not one particular concatenation.
 # 2026-11-28: the `goal` delegation action joined the loop as a 6th site, so the
 # count moves 5 → 6; the invariant (no site truncates the payload) is unchanged.
-check("D5 the tool payload is still injected VERBATIM at all 6 action sites",
-      _src.count("Continue: call the next tool, or report the result.") == 6,
+# 2026-12-12 (evo/retire-dispatch): the two dispatch sites are retired nudges, so
+# the count moves 6 → 4; the invariant is unchanged.
+check("D5 the tool payload is still injected VERBATIM at all 4 action sites",
+      _src.count("Continue: call the next tool, or report the result.") == 4,
       "count=%d" % _src.count(
           "Continue: call the next tool, or report the result."))
 check("D6 nothing was added that TRUNCATES an injection",

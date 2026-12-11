@@ -184,10 +184,16 @@ check("D4 ... and answers its id", '"id": steer_id' in HTTP)
 check("D5 ... and does NOT also record it (one steer == one message)",
       "_record_steer(sid, text)" not in HTTP)
 
-# --- E: a pending steer releases a blocked dispatch -------------------------
-check("E1 the dispatch wait is sliced, not one long join",
-      "_t.join(_dispatch_wait())" not in AGENT and "while _waited < _wait:" in AGENT)
-check("E2 it breaks on a pending steer", 'if _ddone.is_set() or has_steer(sess["id"]):' in AGENT)
+# --- E (retired evo/retire-dispatch): the harness runs no inline dispatch turn,
+# so there is no thread-join to slice and no steer-break inside it. The bounded
+# wait lives in `job.wait` / `agentcall.wait`; a steer mid-turn lands through
+# the shared delivery engine (D1-D5 above stay the contract).
+check("E1 no inline dispatch wait survives (retired: bounded wait is job.wait/agentcall.wait)",
+      "_t.join(_dispatch_wait())" not in AGENT and "chat_stream_gen" not in AGENT
+      and "while _waited < _wait:" not in AGENT, "")
+check("E2 no steer-break inside a dispatch turn (retired: steer lands via delivery)",
+      "RETIRED (evo/retire-dispatch)" in AGENT
+      and "dispatch is retired: use the `agentcall` tool" in AGENT, "")
 
 # --- F: the renderer draws a steer message ----------------------------------
 HTML = _read_spa(REPO)

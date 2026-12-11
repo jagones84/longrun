@@ -1,18 +1,32 @@
 #!/usr/bin/env python3
-"""e56c11a133f9 — batch lanes: tool vs subagent(SJ) vs dispatch never mix.
+"""e56c11a133f9 — the batch LANES: tool vs subagent(SJ) vs retired dispatch never mix.
 
-A `batch` carries full-action dicts in calls/tool_calls/batch/parallel.
-Routing: dispatch items (teammate address + goal, any spelling but never a
-`subagent` action) run as real turns in the peer session; `subagent` actions
-or bare goal items become ONE Session Job (SJ) executed by the SJ scheduler;
-everything else is a tool call. A dispatch must NEVER become an SJ subjob
-(it would burn the subagent budget with different semantics).
+A `batch` carries full-action dicts in calls/tool_calls/batch/parallel. Routing:
+tool calls run as tools; `subagent` actions (or bare aim items) become ONE Session
+Job (SJ) executed by the SJ scheduler; dispatch items — however spelled — land in
+the RETIRED lane and are answered "use agentcall", because 2026-12-12
+(evo/retire-dispatch) the harness runs no delegation. A retired item must NEVER
+become an SJ subjob (different semantics, wrong target, subagent budget).
 Deterministic, no network, no model, no server.
+Run: python3 tests/acceptance/e56c11a133f9_batch_lanes.py
 """
 import os
 import sys
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="sf-e56c1-")
+for k, v in {
+    "LONGRUN_AGENTS_FILE": os.path.join(TMP, "agents.json"),
+    "LONGRUN_SESSIONS_DIR": os.path.join(TMP, "sessions"),
+    "LONGRUN_DB": os.path.join(TMP, "events.db"),
+    "LONGRUN_CONFIG_DIR": os.path.join(TMP, "cfg"),
+    "LONGRUN_JOBS_FILE": os.path.join(TMP, "jobs.json"),
+    "LONGRUN_TEAMS_FILE": os.path.join(TMP, "teams.json"),
+}.items():
+    os.environ[k] = v
+os.makedirs(os.path.join(TMP, "sessions"), exist_ok=True)
+os.makedirs(os.path.join(TMP, "cfg"), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 results = []
@@ -23,7 +37,7 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
 
 
-from longrun.core import server as _srv  # noqa: E402,F401 — import first: agent<->server cycle
+from longrun.core import server as _srv  # noqa: E402,F401 — first: breaks the agent<->server cycle
 from longrun.agent import agent as A  # noqa: E402
 
 check("T1 batch_items reads every envelope key, drops non-dicts",
@@ -33,56 +47,36 @@ check("T1 batch_items reads every envelope key, drops non-dicts",
       and A.batch_items({"parallel": [{"action": "w"}]}) == [{"action": "w"}]
       and A.batch_items("nope") == [] and A.batch_items({}) == [], "")
 
-check("T2 exact dispatch recognised",
-      A._is_dispatch_item({"action": "dispatch", "agent": "A5", "goal": "do it"}), "")
-check("T3 tool-envelope dispatch recognised",
-      A._is_dispatch_item({"action": "tool", "tool": "dispatch", "agent": "A5", "goal": "do it"}), "")
-check("T4 bare {agent, goal} recognised as dispatch",
-      A._is_dispatch_item({"agent": "A5", "goal": "do it"}), "")
-check("T5 capitalised action still a dispatch",
-      A._is_dispatch_item({"action": "Dispatch", "to": "A5", "goal": "do it"}), "")
-check("T6 a subagent action is NEVER a dispatch (even with agent+goal)",
-      not A._is_dispatch_item({"action": "subagent", "agent": "A5", "goal": "do it"}), "")
-check("T7 goal without address is not a dispatch (falls to SJ lane)",
-      not A._is_dispatch_item({"goal": "research this"}), "")
-check("T8 tool call without goal is not a dispatch",
-      not A._is_dispatch_item({"action": "shell", "command": "ls"}), "")
-
-tools, subs, disp = A._split_batch_items([
-    {"action": "shell", "command": "ls"},
-    {"action": "subagent", "goal": "deep work", "agent": "A9"},
-    {"goal": "research this"},
-    {"action": "dispatch", "agent": "A5", "goal": "run it"},
-    {"agent": "A6", "goal": "help"},
-    "junk",
+_t, _s, _d = A._split_batch_items([
+    {"action": "tool", "tool": "fs.read", "args": {"path": "x"}},
+    {"action": "subagent", "aim": "child one"},
+    {"action": "subagent", "aim": "child two"},
+    {"action": "dispatch", "agent": "A5", "aim": "teammate one"},
+    {"action": "tool", "tool": "dispatch", "args": {"to": "A6", "goal": "teammate two"}},
+    {"agent": "A7", "aim": "teammate three (bare shape)"},
 ])
-check("T9 lanes split: 1 tool, 2 SJ subs, 2 dispatches",
-      len(tools) == 1 and len(subs) == 2 and len(disp) == 2, (len(tools), len(subs), len(disp)))
-check("T10 SJ lane holds ONLY subagent/goal items (tools + dispatches excluded)",
-      all((x.get("action") == "subagent" or x.get("goal")) and not A._is_dispatch_item(x)
-          for x in subs), "")
+check("T2 lanes split: 1 tool, 2 SJ subs, 3 retired dispatches",
+      (len(_t), len(_s), len(_d)) == (1, 2, 3), (len(_t), len(_s), len(_d)))
+check("T3 every retired item is recognised as dispatch, and none is a subagent action",
+      all(A._is_dispatch_item(it) for it in _d)
+      and all(str(it.get("action") or "").lower() != "subagent" for it in _d), "")
 
-check("T11 dispatch groups by teammate, case-insensitive",
-      A._dispatch_key({"agent": "A5"}) == A._dispatch_key({"to": "a5"}) == "a5", "")
-check("T12 unaddressed dispatch gets no group (fails fast alone)",
-      A._dispatch_key({"action": "dispatch"}) is None
-      and A._dispatch_key({}) is None and A._dispatch_key("x") is None, "")
+_calls = []
 
-os.environ["LONGRUN_DISPATCH_WAIT"] = "45"
-check("T13 dispatch wait honours env", A._dispatch_wait() == 45, "")
-os.environ["LONGRUN_DISPATCH_WAIT"] = "5"
-check("T14 dispatch wait never hangs the caller (floor 30s)",
-      A._dispatch_wait() == 30, "")
-del os.environ["LONGRUN_DISPATCH_WAIT"]
-# The bound is CONFIG-driven now (`runtime.dispatch_wait_secs`), not a Python
-# constant: assert the helper honours the config value and is generous (> 300s).
-check("T15 dispatch wait default is config-driven (runtime.dispatch_wait_secs)",
-      A._dispatch_wait() == A._runtime_int("dispatch_wait_secs", 3600)
-      and A._dispatch_wait() > 300, A._dispatch_wait())
 
-SRC = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
-check("T16 batch execution builds ONE SJ from the sub lane only",
-      "_sj.create" in SRC and "sub_items" in SRC, "scheduler call site")
+def _ev(kind, **kw):
+    _calls.append((kind, kw.get("tool")))
 
-print("\n%d/%d" % (sum(results), len(results)))
-sys.exit(0 if all(results) else 1)
+
+_obs = A._apply_chat_batch(
+    {"id": "s-lanes"}, {"action": "batch", "calls": [
+        {"action": "dispatch", "agent": "A5", "aim": "teammate one"}]}, _ev, None)
+check("T4 the retired lane answers with the agentcall spelling",
+      "dispatch is retired" in _obs, _obs[:120])
+check("T5 no spawn/subagent event is emitted by a retired item",
+      [t for _, t in _calls if t == "subagent"] == [], str(_calls)[:200])
+
+print("---")
+passed = sum(results)
+print("%d/%d PASS" % (passed, len(results)))
+sys.exit(0 if passed == len(results) else 1)

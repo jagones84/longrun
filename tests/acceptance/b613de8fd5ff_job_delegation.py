@@ -89,8 +89,10 @@ check("turn_reply ignores empty/foreign messages",
                           "not-a-dict"]) == "")
 check("_best_reply delegates to the shared extractor",
       "stores.turn_reply(messages, longest=True)" in read("src", "longrun", "orchestrate/jobs.py"))
-check("the dispatch tool delegates to the shared extractor",
-      "_stores.turn_reply(turn)" in read("src", "longrun", "agent/agent.py"))
+check("the retired dispatch extracts nothing by hand (shared extractor lives in delivery + jobs)",
+      "_stores.turn_reply(turn)" not in read("src", "longrun", "agent/agent.py")
+      and "turn_reply(tail)" in read("src", "longrun", "util/delivery.py")
+      and "stores.turn_reply(messages, longest=True)" in read("src", "longrun", "orchestrate/jobs.py"))
 
 # D5: a closure-gate round after the finish must not mask the declared result.
 FINISHED = [

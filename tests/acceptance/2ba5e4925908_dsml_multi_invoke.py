@@ -101,9 +101,12 @@ check("two invokes parse to a batch of two",
 tools = [c.get("tool") or c.get("action") for c in (act.get("calls") or [])]
 check("the batch keeps shell.exec AND dispatch, in model order",
       tools == ["shell.exec", "dispatch"], str(tools))
-check("the dispatch keeps its address and goal",
-      act["calls"][1].get("agent") == "A49"
-      and "LDD-RETRY-A49" in str(act["calls"][1].get("goal")), str(act["calls"][1]))
+check("the dispatch keeps its address and goal (retired funnel carries them)",
+      (act["calls"][1].get("agent")
+       or (act["calls"][1].get("args") or {}).get("agent")) == "A49"
+      and "LDD-RETRY-A49" in str(act["calls"][1].get("goal")
+                                 or (act["calls"][1].get("args") or {}).get("goal")),
+      str(act["calls"][1]))
 check("the full pipeline agrees (extract_action)",
       a.extract_action(TWO) == act, str(a.extract_action(TWO)))
 
@@ -115,8 +118,8 @@ check("shell.exec lands in the tool lane",
 check("dispatch lands in the dispatch lane, not subagents",
       len(_d) == 1 and len(_s2) == 0
       and a._is_dispatch_item(_d[0]), str((_d, _s2)))
-check("the dispatch groups by teammate",
-      a._dispatch_key(_d[0]) == "a49", str(a._dispatch_key(_d[0])))
+check("the retired dispatch groups by nobody (parallelism is agentcall.launch agents:[...])",
+      a._dispatch_key(_d[0]) is None, str(a._dispatch_key(_d[0])))
 check("normalize_action leaves the batch untouched",
       a.normalize_action(dict(act)) == act, "")
 
