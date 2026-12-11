@@ -4402,6 +4402,31 @@ def canonical_tool_name(wire):
     return _TOOL_WIRE.get(str(wire), str(wire))
 
 
+# 2026-12-11 (scheduled harness sweep): the DESCRIBE budget. Frontier MCP
+# servers cut `toolset describe` context ~74% with an enforced resource
+# taxonomy + length cap (Harness Shipped Nov 2026). Longrun trims every
+# model-facing description to this many chars in BOTH card paths below, so the
+# native `tools=` list and the catalogue/MCP `tools/list` cannot drift apart.
+DESCRIBE_MAX_CHARS = 400
+
+
+def trim_description(text, limit=DESCRIBE_MAX_CHARS):
+    """Trim one model-facing tool description to the describe budget.
+
+    Never raises: non-strings become the tool name fallback, and the cut is a
+    plain slice (no word-boundary guessing, so two callers agree byte for byte).
+    """
+    try:
+        budget = int(limit or DESCRIBE_MAX_CHARS)
+    except (TypeError, ValueError):
+        budget = DESCRIBE_MAX_CHARS
+    if budget <= 0:
+        budget = DESCRIBE_MAX_CHARS
+    if not isinstance(text, str) or not text:
+        return ""
+    return text[:budget]
+
+
 def openai_tools(limit=None, names=None):
     """The enabled tools as OpenAI function schemas (for NATIVE `tool_calls`).
 
@@ -4459,7 +4484,7 @@ def openai_tools(limit=None, names=None):
         _TOOL_WIRE[wire] = name
         out.append({"type": "function", "function": {
             "name": wire,
-            "description": str(sch.get("description") or name)[:400],
+            "description": trim_description(str(sch.get("description") or name)),
             "parameters": params}})
         if limit and len(out) >= int(limit):
             break
@@ -4498,7 +4523,7 @@ def catalog():
             "always_ask": spec["always_ask"],
             "allow_hosts": spec["allow_hosts"],
             "roots": spec["roots"],
-            "description": (spec["schema"] or {}).get("description", ""),
+            "description": trim_description((spec["schema"] or {}).get("description", "")),
             "inputSchema": {k: v for k, v in (spec["schema"] or {}).items()
                             if k in ("type", "properties", "required", "anyOf")},
         }
