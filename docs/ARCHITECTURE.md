@@ -154,12 +154,7 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    Every delegation verb reports the same delivery contract (mode + session/job
    handle + how to monitor: `job.get` / `sessions.read`, wait via `job.wait` /
    `sessions.wait` / `wait:true`) — `graph.dispatch` runs on the same jobs engine
-   as `dispatch`, `sessions.send`/`goal`/`job.wait` on the same inbox rule. The
-   contract has ONE implementation: `util.inbox.report()` formats the line every
-   verb embeds (a new verb reuses it; a result naming a different monitor is a
-   defect), and `delegate.status` is the coordinator's ONE first read for a
-   delegate (turn state, steer backlog, its jobs + last notice mode, transcript
-   tail — `job.get` / `sessions.read` only for depth).
+   as `dispatch`, `sessions.send`/`goal`/`job.wait` on the same inbox rule.
 
 ## Request / turn lifecycle (one chat turn)
 
