@@ -16,9 +16,13 @@ module allowed to call another tool is `graph` (the integrator); every other
 namespace owns its engine and shares only libraries and the engine entry.
 `_read` and the `job` branch of `_wait` are owned the same way
 (`delegate.status` / `job.wait` through `architect.execute`).
-`_steer`, `_stop` and the `message_id` branch of `_wait` still forward to
-`sessions.*` — step 2 of this branch (their engine moves here next, then the
-`sessions.*` transport verbs stay as the low-level session surface).
+`_steer`, `_stop` and the `message_id` branch of `_wait` are owned through
+the shared delivery library (`util.delivery`: send / wait_on / abort —
+the SAME engine the message-box and `sessions.*` use, with delegation
+addressing and the delegation scope instead of the peer-message rule).
+This module calls NO other tool: `grep '_tools.execute' src/longrun/tools/promoted/agentcall.py`
+must print nothing. The only module allowed to call another tool is
+`graph` (the integrator).
 """
 
 import threading
@@ -214,25 +218,53 @@ def _launch(args, run_id=None):
                                    "" if ran else " Staged only: run it with job.dispatch.")}
 
 
-def _steer(args, run_id=None):
-    """Talk to a running delegate (steer) or an idle one (new turn).
+def _resolve_delegate(agent, run_id=None):
+    """`(session_id, agent_id) or (None, error)` for a delegate.
 
-    STEP 2 moves this onto the shared delivery library (`util.inbox.deliver`)
-    like `_launch` already is; until then it forwards to `sessions.send`.
+    ONE addressing rule for the whole family: an A-id, a name or a session
+    id resolve through the SAME resolver `delegate.status` uses, and the
+    caller must cover the target in its delegation scope (`coordinator_scope`:
+    None = the whole org for the architect/twin/granted hand, else the
+    caller's subtree). No second copy of either rule lives here.
     """
-    from longrun.tools import tools as _tools
+    from longrun.agent import architect as _arch
+    target = str(agent or "").strip()
+    if not target:
+        return None, "agent required (a teammate A-id)"
+    sid, member = _arch._resolve_agent_session(target)
+    member = member or {}
+    aid = str(member.get("id") or "")
+    if not aid:
+        return None, "no such agent: %s" % target
+    scope = _arch.coordinator_scope(run_id)
+    if scope is not None and aid not in scope:
+        return None, "agent %s is outside your org subtree" % aid
+    if not sid:
+        return None, "agent %s has no session" % aid
+    return (sid, aid), ""
+
+
+def _steer(args, run_id=None):
+    """Talk to a running delegate (steer) or an idle one (new turn) — owned.
+
+    Same shared delivery library every sender uses (`util.delivery.send`:
+    the message-box, `sessions.send` and this verb all deliver through it),
+    with delegation addressing (A-id, uniform for the family) and the
+    delegation scope instead of the peer-message rule. The busy/idle mode
+    is decided by the harness, never forced; the result names it.
+    """
+    from longrun.util import delivery as _delivery
     agent = str(args.get("agent") or args.get("to") or args.get("session") or "").strip()
     text = str(args.get("message") or args.get("text") or "").strip()
     if not agent or not text:
         return _reject("agentcall.steer needs agent + message")
-    fwd = {"to": agent, "message": text}
-    if args.get("idempotency_key"):
-        fwd["idempotency_key"] = args.get("idempotency_key")
-    if run_id:
-        fwd["_session"] = run_id
-    res = _tools.execute("sessions.send", fwd, run_id=run_id)
+    dest, err = _resolve_delegate(agent, run_id)
+    if err:
+        return _reject(err)
+    res = _delivery.send(dest[0], text, from_session=run_id,
+                         idempotency_key=str(args.get("idempotency_key") or ""))
     if not isinstance(res, dict):
-        return _reject("sessions.send gave no result")
+        return _reject("delivery gave no result")
     out = dict(res)
     out["via"] = "agentcall.steer"
     return out
@@ -253,8 +285,11 @@ def _read(args, run_id=None):
 
 
 def _wait(args, run_id=None):
-    """Block bounded: a terminal job state (`job`, owned) or a reply
-    (`message_id`, still forwarded to `sessions.wait` — step 2)."""
+    """Block bounded: a terminal job state (`job`) or a reply (`message_id`).
+
+    Both owned through the shared engines: `job.wait` through the delegation
+    gate, the reply through the shared wait registry every waiter reads.
+    Never `sleep`/poll in a loop."""
     message_id = str(args.get("message_id") or "").strip()
     job = str(args.get("job") or "").strip()
     if bool(message_id) == bool(job):
@@ -273,34 +308,32 @@ def _wait(args, run_id=None):
         out = dict(res)
         out["via"] = "agentcall.wait"
         return out
-    from longrun.tools import tools as _tools
-    fwd = {"timeout_secs": timeout, "message_id": message_id}
-    if run_id:
-        fwd["_session"] = run_id
-    res = _tools.execute("sessions.wait", fwd, run_id=run_id)
+    from longrun.util import delivery as _delivery
+    res = _delivery.wait_on(message_id, timeout)
     if not isinstance(res, dict):
-        return _reject("sessions.wait gave no result")
+        return _reject("delivery wait gave no result")
     out = dict(res)
     out["via"] = "agentcall.wait"
     return out
 
 
 def _stop(args, run_id=None):
-    """Hard abort a delegate now.
+    """Hard abort a delegate now — owned.
 
-    STEP 2 moves this onto the shared abort path like `_launch` already is;
-    until then it forwards to `sessions.stop`.
+    Same shared abort every halt uses (`util.delivery.abort`: session flag
+    plus background runs), with delegation addressing and the delegation
+    scope. Steering needs no stop — use `agentcall.steer` to redirect.
     """
-    from longrun.tools import tools as _tools
+    from longrun.util import delivery as _delivery
     agent = str(args.get("agent") or args.get("to") or args.get("session") or "").strip()
     if not agent:
         return _reject("agentcall.stop needs agent")
-    fwd = {"to": agent}
-    if run_id:
-        fwd["_session"] = run_id
-    res = _tools.execute("sessions.stop", fwd, run_id=run_id)
+    dest, err = _resolve_delegate(agent, run_id)
+    if err:
+        return _reject(err)
+    res = _delivery.abort(dest[0])
     if not isinstance(res, dict):
-        return _reject("sessions.stop gave no result")
+        return _reject("delivery abort gave no result")
     out = dict(res)
     out["via"] = "agentcall.stop"
     return out
@@ -347,8 +380,9 @@ TOOL_SCHEMAS = {
             "AgentCall steer — talk to ONE delegate by A-id: a running peer is "
             "steered into its turn, an idle one starts a new turn. The delivery "
             "mode (steer vs turn) is decided by the harness from busy/idle — it "
-            "cannot be forced; the result names the mode. Same engine as "
-            "sessions.send. First read afterwards: `agentcall.read`; wait for the "
+            "cannot be forced; the result names the mode. Same shared "
+            "delivery library as sessions.send and the message-box. First read "
+            "afterwards: `agentcall.read`; wait for the "
             "reply with `agentcall.wait` + message_id."
         ),
         "type": "object",
@@ -397,7 +431,7 @@ TOOL_SCHEMAS = {
     "agentcall.stop": {
         "description": (
             "AgentCall stop — hard abort ONE delegate now: its in-flight chat turn "
-            "AND every background run it owns. Same engine as sessions.stop. "
+            "AND every background run it owns. Same shared abort as sessions.stop. "
             "Steering needs no stop — use `agentcall.steer` to redirect."
         ),
         "type": "object",
