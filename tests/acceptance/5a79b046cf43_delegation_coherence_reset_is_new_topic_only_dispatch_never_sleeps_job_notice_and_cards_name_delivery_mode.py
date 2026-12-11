@@ -63,6 +63,15 @@ check("A7 feed renders job.finished with steer-vs-turn wording",
       'job.finished' in feed and "queued/steered into the running turn" in feed,
       "feed job.finished")
 
+graph = read("src/longrun/tools/promoted/graph.py")
+check("A9 graph.dispatch hygiene: same-topic never reset, detached delivery",
+      "never sessions.reset" in graph and "queued/steered if you are busy" in graph,
+      "graph.dispatch description")
+
+check("A10 graph cards name graph/job/mode",
+      "Graph run" in cards and "Graph start" in cards and "Graph plan" in cards,
+      "graph card labels")
+
 arch = read("src/longrun/agent/role_seeds_data/architect.md")
 check("A8 architect seed lists dispatch/subagent/send/goal + reset-vs-stop",
       "`sessions.stop` + `sessions.peek`" in arch and "`goal` = the durable objective" in arch,

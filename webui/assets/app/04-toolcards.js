@@ -124,6 +124,11 @@ function _toolUI(tool, args) {
   if (t === "sessions.send") return { icon: TOOL_SVG.inbox, label: "Sent to " + (a.session || a.to || "?") + " \u00b7 steer if busy, new turn if idle" };
   if (t === "sessions.compact") return { icon: TOOL_SVG.task, label: "Compacted " + (a.session || a.to || "session") };
   if (t === "job.get" || t === "job.create" || t === "job.dispatch") return { icon: TOOL_SVG.task, label: t + (a.job ? " " + a.job : "") };
+  if (t === "graph.dispatch") return { icon: TOOL_SVG.branch, label: "Graph run" + (a.id ? " " + a.id : "") + (a.job ? " · " + a.job : "") + " · queued/steer if busy, new turn if idle" };
+  if (t === "graph.start") return { icon: TOOL_SVG.branch, label: "Graph start" + (a.id ? " " + a.id : "") + " · founds agents, dispatches nothing" };
+  if (t === "graph.plan") return { icon: TOOL_SVG.task, label: "Graph plan" + (a.id ? " " + a.id : "") };
+  if (t === "graph.status") return { icon: TOOL_SVG.search, label: "Graph status" + (a.id ? " " + a.id : "") };
+  if (t === "graph.cleanup" || t === "graph.cancel") return { icon: TOOL_SVG.task, label: (t === "graph.cleanup" ? "Graph cleanup " : "Graph cancel ") + (a.id || "") };
   if (t === "model.attempt") return { icon: TOOL_SVG.alert,
     label: "Model attempt · " + (a.mode || "no answer")
       + (a.model ? " · " + String(a.model).split("/").pop() : "") };
