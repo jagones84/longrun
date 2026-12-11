@@ -114,10 +114,16 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
 4. **Who assigned it, who is told.** A job records `assigned_by` (an agent that handed
    it over) next to `agents` (the agents it is assigned TO). When the job reaches a
    terminal state, ONE notice goes back to that agent through `util.inbox.deliver` —
-   the single rule `sessions.send` also uses: **queued** when the agent is in a turn
-   (the loop drains it at its next boundary), a **real turn** when it is idle. The job
-   record stays the source of truth; the notice names it and `job.get` still answers in
-   full. Delivery is recorded in `notified` (one attempt, never a second copy).
+   the single rule `sessions.send` also uses: **steer** when the agent is in a turn
+   (queued into the running turn, drained at its next loop boundary — this is NOT
+   the msg-box queue, which waits for the next turn), a **real turn** when it is
+   idle. The job record stays the source of truth; the notice names it and `job.get`
+   still answers in full. Delivery is recorded in `notified` (one attempt, never a
+   second copy), including the delivery `mode` (`steer` vs `turn`) so the chat can
+   show HOW the reply arrived. A delegator that needs the answer inside its own
+   turn does NOT poll: `dispatch` with `"wait":true` (bounded, fail-fast on a busy
+   teammate) or one bounded `job.wait` call (store reads only, no model
+   round-trips; `state=waiting` on timeout, never an error).
 5. **A dispatch is a run-mode job.** The `dispatch` harness action (a teammate turn)
    creates a one-worker job with `assigned_by` = the dispatcher and returns its id in
    the same second, so the delegating turn never parks behind the teammate; the reply
@@ -132,7 +138,9 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    addressable by NAME / A-id / session id through the ONE `sessions` control surface,
    so a coordinator can steer, re-aim and stop its delegates without a second owner:
    - `sessions.send` — **steer** a running peer (queued into its turn at the next
-     boundary) or message an idle one (a real turn). The soft channel.
+     boundary — steering needs NO prior stop: a steer redirects, only `stop`
+     halts) or message an idle one (a real turn). The soft channel. `sessions.wait`
+     reads the reply back afterwards by `message_id`.
    - `sessions.goal` `{objective}` — hand the delegate a **durable objective**: it
      delivers `/goal <objective>` into that session, so its next turn runs the SAME
      evidence-backed goal loop the operator's `/goal` starts (not a one-shot answer).
@@ -143,6 +151,10 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    the Architect and a team's top leader are the only ones reaching beyond their own
    line. `graph` (author + `job.create`/`dispatch`) and `subagent.spawn` materialise
    agents into this same address space — no separate stop/steer engine exists.
+   Every delegation verb reports the same delivery contract (mode + session/job
+   handle + how to monitor: `job.get` / `sessions.read`, wait via `job.wait` /
+   `sessions.wait` / `wait:true`) — `graph.dispatch` runs on the same jobs engine
+   as `dispatch`, `sessions.send`/`goal`/`job.wait` on the same inbox rule.
 
 ## Request / turn lifecycle (one chat turn)
 
