@@ -25,7 +25,6 @@ Constraints enforced (a plan that cannot be checked is a wish):
 
 import json
 import os
-import threading
 import time
 import uuid
 
@@ -392,7 +391,14 @@ def _start(args, run_id=None):
 
 
 def _dispatch(args, run_id=None):
-    """Map the GRAPH onto ONE `job.create`: nodes -> workers, edges -> `deps`."""
+    """Map the GRAPH onto ONE `agentcall.launch`: nodes -> workers, edges -> `deps`.
+
+    The integrator privilege: graph is the ONE module allowed to call another
+    tool. The gate, the coordinator clearing, the idempotency map and the
+    delivery line all live in `agentcall.launch` (the launch owner) — this
+    function only translates nodes/edges into workers/deps and reports the
+    graph id beside the job.
+    """
     gid = str(args.get("id") or "").strip()
     graph = load_graph(gid)
     if not graph:
@@ -410,248 +416,51 @@ def _dispatch(args, run_id=None):
     for a, b in graph["edges"]:
         if a in by_node and b in by_node:
             deps.setdefault(by_node[b], []).append(by_node[a])
-    # 2026-12-07 (measured live, TWICE): a graph node was never executed. Two separate
-    # mechanisms both exclude the coordinator from the work:
-    #   * `job.create`: "coordinator": coordinator or agents[0] (jobs.py:771) — so an
-    #     empty/absent coordinator STILL promotes agents[0];
-    #   * the runner: `_skip_coord_work = bool(coord) and (_coord_mode or
-    #     (_coord_in_team and len(sessions) > 1))` (jobs.py:1642), which skips it even
-    #     in `mode=run` whenever there is more than one worker.
-    # Job J89 lost A77 that way; J90 lost A80 the same way, with `coordinator: ""`
-    # already passed. A graph has no owner among its nodes — every node is WORK — so
-    # the coordinator is cleared on the created record itself, after create and
-    # before dispatch, which is the only place it can be done (both the create and the
-    # update path refill it from agents[0]).
-    j_args = {"aim": aim, "agents": workers, "mode": "run", "coordinator": ""}
+    # The launch owner clears the coordinator so EVERY node runs (a graph has
+    # no owner among its nodes — every node is WORK), enforces the delegation
+    # scope, and reports the shared delivery line. Graph only translates.
+    l_args = {"agents": workers, "aim": aim}
     if deps:
-        j_args["deps"] = deps
+        l_args["deps"] = deps
+    if args.get("stage_only"):
+        l_args["stage_only"] = True
     if run_id:
-        j_args["_session"] = run_id
-    res = _tools.execute("job.create", j_args, run_id=run_id)
+        l_args["_session"] = run_id
+    res = _tools.execute("agentcall.launch", l_args, run_id=run_id)
     if not res.get("ok"):
-        return _reject(res.get("error") or res.get("stdout") or "job.create failed")
-    jid = res.get("job") or res.get("id")
-    if isinstance(res.get("job"), dict):
-        jid = res["job"].get("id") or jid
-    if jid:
-        cleared = _clear_coordinator(jid)
-        if not cleared.get("ok"):
-            return _reject("job %s was created but its coordinator could not be "
-                           "cleared (%s), so a worker would not run — not dispatching"
-                           % (jid, cleared.get("error")))
-    # `job.create` CREATES and does not run (its own contract: "It is created NOT
-    # dispatched; use job.dispatch to run it"). A tool named `graph.dispatch` that
-    # leaves the job in `created` made the caller run a second call by hand — measured
-    # live 2026-12-07, twice. Run it here unless the caller asked to stage only.
-    ran = None
-    if not args.get("stage_only"):
-        d = _tools.execute("job.dispatch", dict({"job": jid},
-                                                **(({"_session": run_id}) if run_id else {})),
-                           run_id=run_id)
-        if not d.get("ok"):
-            return _reject("job %s was created but could not be dispatched: %s"
-                           % (jid, d.get("error") or d.get("stdout") or "dispatch failed"))
-        ran = True
+        return _reject("graph %s could not be launched: %s"
+                       % (gid, res.get("error") or res.get("stdout") or "agentcall.launch failed"))
+    jid = res.get("job")
+    ran = res.get("mode") != "staged"
     from longrun.util import inbox as _inbox_mod
-    return {"ok": True, "graph": gid, "job": jid, "dispatched": bool(ran),
-            "workers": workers, "deps": deps, "mode": "detached",
+    return {"ok": True, "graph": gid, "job": jid, "dispatched": ran,
+            "workers": workers, "deps": deps, "mode": "dispatched" if ran else "staged",
             "stdout": ("%s graph %s as one job over %d worker(s). %s"
                        % ("dispatched" if ran else "staged", gid, len(workers),
                           _inbox_mod.report("detached", job=jid)))}
 
 
-_AGENTCALL_KEYS = {}
-_AGENTCALL_LOCK = threading.Lock()
-
-
-def _agentcall_keys_file():
-    """File-backed idempotency map (the promoted executor re-imports this file
-    on EVERY call, so a module-global dict alone loses the key between the
-    create and the reuse read — measured 2026-12-12: same key made J1 then J2).
-    The map lives in the jobs store file (LONGRUN_JOBS_FILE, isolated per test),
-    never in a second file that could drift."""
-    try:
-        from longrun.orchestrate import jobs as _jobs
-        d = _jobs._load() or {}
-        m = d.get("agentcall_keys") or {}
-        return {str(k): str(v) for k, v in m.items() if str(k)}
-    except Exception:  # noqa: BLE001 — a broken store never breaks the reuse read
-        return {}
-
-
-def _agentcall_keys_store(key, jid):
-    with _AGENTCALL_LOCK:
-        _AGENTCALL_KEYS[key] = jid
-    try:
-        from longrun.orchestrate import jobs as _jobs
-        d = _jobs._load() or {}
-        m = dict(d.get("agentcall_keys") or {})
-        m[str(key)] = str(jid)
-        d["agentcall_keys"] = m
-        if "jobs" not in d:
-            d["jobs"] = {}
-        _jobs._save(d)
-    except Exception:  # noqa: BLE001 — the memory map still serves this process
-        pass
-
-
-def _agentcall_job_of_key(key):
-    """The live job already launched under `key`, or "" (idempotent reuse)."""
-    if not key:
-        return ""
-    with _AGENTCALL_LOCK:
-        jid = _AGENTCALL_KEYS.get(key) or ""
-    if not jid:
-        jid = _agentcall_keys_file().get(key) or ""
-        if jid:
-            with _AGENTCALL_LOCK:
-                _AGENTCALL_KEYS[key] = jid
-    if not jid:
-        return ""
-    try:
-        from longrun.orchestrate import jobs as _jobs
-        if ((_jobs.JOBS.get(jid) or {}).get("id") or "") == jid:
-            return jid
-    except Exception:  # noqa: BLE001 — a broken store never breaks the reuse read
-        pass
-    return ""
-
-
 def _agentcall(args, run_id=None):
-    """ONE call fusing every launch verb: 1..N workers, ordered, detached.
+    """The graph spelling of the fused launch — an INTEGRATOR, not an engine.
 
-    Best-of merge — new code calling the OLD engines (nothing else touched):
-    - one teammate (dispatch) AND a worker list (job.create) AND a deps map
-      (graph edges): `agents` takes 1..N, `deps` orders workers inside the job,
-      `blocked_by` holds the whole call behind finished jobs;
-    - detached by default with the shared delivery line (`inbox.report`, the
-      same formatter dispatch/send/goal/graph use);
-    - `wait:true` blocks bounded exactly like `job.wait` (never sleep/poll
-      `job.get`): one call, terminal state or `waiting`;
-    - `idempotency_key` returns the already-launched job instead of a duplicate
-      (the sessions.send key habit, applied to launches);
-    - `stage_only` stages without running (the graph.dispatch habit).
-    Scope is enforced downstream: `job.create` refuses outside the caller's
-    subtree (126), so this handler adds no second gate. Like graph.dispatch,
-    the coordinator is cleared so EVERY worker actually runs.
+    Graph is the ONE module allowed to call another tool: every launch arg
+    is forwarded to `agentcall.launch` (the launch owner), which enforces the
+    scope, clears the coordinator, runs the idempotency map and reports the
+    delivery line. Nothing launch-related lives here any more.
     """
-    agents = args.get("agents")
-    if agents is None and args.get("agent"):
-        agents = [args.get("agent")]
-    if isinstance(agents, str):
-        agents = [agents]
-    workers = [str(a or "").strip() for a in (agents or []) if str(a or "").strip()]
-    if not workers:
-        return _reject("agentcall needs agents (one A-id, or a list for a team)")
-    aim = str(args.get("aim") or "").strip()
-    if not aim:
-        return _reject("agentcall needs an aim (the brief every worker serves)")
-    key = str(args.get("idempotency_key") or "").strip()
-    if key:
-        seen = _agentcall_job_of_key(key)
-        if seen:
-            from longrun.util import inbox as _inbox_mod
-            return {"ok": True, "job": seen, "workers": workers,
-                    "reused": True, "mode": "detached",
-                    "stdout": ("AgentCall reused job %s for key %r — no duplicate launched. %s"
-                               % (seen, key,
-                                  _inbox_mod.report("detached", job=seen)))}
-    deps = args.get("deps") or {}
-    if not isinstance(deps, dict):
-        return _reject("agentcall deps must be {worker: [workers that finish first]}")
-    blocked = args.get("blocked_by") or []
-    if isinstance(blocked, str):
-        blocked = [blocked]
-    blocked = [str(b or "").strip() for b in blocked if str(b or "").strip()]
-    stage_only = bool(args.get("stage_only"))
-    wait = bool(args.get("wait"))
-    if wait and stage_only:
-        return _reject("agentcall wait:true with stage_only:true would park to timeout — pick one")
-    try:
-        timeout = float(args.get("timeout_secs") or 600)
-    except (TypeError, ValueError):
-        timeout = 600.0
-    timeout = max(5.0, min(timeout, 3600.0))
-    j_args = {"aim": aim, "agents": workers, "mode": "run", "coordinator": ""}
-    if deps:
-        j_args["deps"] = {str(k): [str(x) for x in (v or [])] for k, v in deps.items()}
-    if blocked:
-        j_args["blocked_by"] = blocked
+    fwd = {}
+    for k in ("agents", "agent", "aim", "deps", "blocked_by", "wait",
+              "timeout_secs", "idempotency_key", "stage_only"):
+        if args.get(k) is not None:
+            fwd[k] = args.get(k)
     if run_id:
-        j_args["_session"] = run_id
-    res = _tools.execute("job.create", j_args, run_id=run_id)
-    if not res.get("ok"):
-        return _reject(res.get("error") or res.get("stdout") or "job.create failed")
-    jid = res.get("job") or res.get("id")
-    if isinstance(res.get("job"), dict):
-        jid = res["job"].get("id") or jid
-    if jid:
-        cleared = _clear_coordinator(jid)
-        if not cleared.get("ok"):
-            return _reject("job %s was created but its coordinator could not be "
-                           "cleared (%s), so a worker would not run — not dispatching"
-                           % (jid, cleared.get("error")))
-    if key and jid:
-        _agentcall_keys_store(key, jid)
-    ran = False
-    if not stage_only:
-        d = _tools.execute("job.dispatch", dict({"job": jid},
-                                                **(({"_session": run_id}) if run_id else {})),
-                           run_id=run_id)
-        if not d.get("ok"):
-            return _reject("job %s was created but could not be dispatched: %s"
-                           % (jid, d.get("error") or d.get("stdout") or "dispatch failed"))
-        ran = True
-    from longrun.util import inbox as _inbox_mod
-    n = len(workers)
-    head = ("AgentCall to %d worker%s (%s) as job %s — its turns run now, "
-            "independently of this one. Its replies arrive here as messages "
-            "when the job ends (queued/steer into your running turn if you are "
-            "busy, a new turn if idle). %s First read: `delegate.status {%s}` — "
-            "turn state, steer backlog, its jobs, transcript tail."
-            % (n, "" if n == 1 else "s", ", ".join(workers[:8]), jid,
-               _inbox_mod.report("detached", job=jid), workers[0]))
-    tail = ("call job.get {\"job\":\"%s\"}. Open the job thread: %s." % (jid, jid))
-    if wait and ran:
-        w = _tools.execute("job.wait", dict({"job": jid, "timeout_secs": timeout},
-                                            **(({"_session": run_id}) if run_id else {})),
-                           run_id=run_id)
-        state = str((w or {}).get("status") or "")
-        if (w or {}).get("state") == "waiting":
-            return {"ok": True, "job": jid, "workers": workers, "deps": deps,
-                    "blocked_by": blocked, "mode": "waiting",
-                    "stdout": "%s %s Job %s still %s after %ds — still running; its reply arrives on its own when the job ends."
-                              % (head, tail, jid, state or "running", int(timeout))}
-        return {"ok": True, "job": jid, "workers": workers, "deps": deps,
-                "blocked_by": blocked, "mode": "waited",
-                "stdout": "%s %s Job %s ended with status %s."
-                          % (head, tail, jid, state or "unknown")}
-    return {"ok": True, "job": jid, "workers": workers, "deps": deps,
-            "blocked_by": blocked, "mode": "dispatched" if ran else "staged",
-            "stdout": "%s %s%s" % (head, tail,
-                                   "" if ran else " Staged only: run it with job.dispatch.")}
-
-
-def _clear_coordinator(jid):
-    """Remove the coordinator from ONE created job, so EVERY node actually runs.
-
-    Both the create path (`coordinator or agents[0]`, jobs.py:771) and the update
-    path (`... or (job.get("agents") or [None])[0]`, jobs.py:835) refill the field
-    from the worker list, so neither can express "no owner". This rewrites the job
-    record directly through the SAME store the job module owns — no second schema,
-    no second lock: it re-reads, edits that one field, and saves under the module's
-    own lock so a concurrent create cannot be lost.
-    """
-    try:
-        from longrun.orchestrate import jobs as _jobs
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": "job store unavailable: %s" % e}
-    try:
-        # The store's lock + read-modify-write stay OWNED by jobs.py (public seam),
-        # so this promoted tool never reaches `_LOCK`/`_load`/`_save` (encapsulation 0).
-        return _jobs.clear_coordinator(jid)
-    except Exception as e:  # noqa: BLE001 — the caller turns this into a refusal
-        return {"ok": False, "error": str(e)}
+        fwd["_session"] = run_id
+    res = _tools.execute("agentcall.launch", fwd, run_id=run_id)
+    if not isinstance(res, dict):
+        return _reject("agentcall.launch gave no result")
+    out = dict(res)
+    out["via"] = "graph.agentcall"
+    return out
 
 
 def _cleanup(args, run_id=None):
@@ -791,15 +600,15 @@ TOOL_SCHEMAS = {
     },
     "graph.agentcall": {
         "description": (
-            "AgentCall — ONE fused call for every launch: 1..N teammates, ordered, "
-            "detached. `agents` (one A-id or a list) + `aim`; `deps` orders workers "
-            "inside the job, `blocked_by` holds behind finished jobs; `wait:true` "
-            "blocks bounded like `job.wait`; `idempotency_key` reuses the launched "
-            "job instead of duplicating; `stage_only` stages without running. "
-            "DETACHED like dispatch: reply queued/steered if busy, new turn if idle — "
-            "never `sleep`/poll `job.get`. Scope enforced downstream by job.create "
-            "(outside your subtree = 126). First read afterwards: "
-            "`delegate.status`. Returns {ok, job, workers, deps, mode}."
+            "Graph spelling of the fused launch — an INTEGRATOR that forwards "
+            "every arg to `agentcall.launch` (the launch owner). Prefer "
+            "`agentcall.launch` directly; this exists so a graph call site "
+            "needs no second spelling. `agents` (one A-id or a list) + `aim`; "
+            "`deps` orders workers inside the job, `blocked_by` holds behind "
+            "finished jobs; `wait:true` blocks bounded like `job.wait`; "
+            "`idempotency_key` reuses the launched job; `stage_only` stages "
+            "without running. First read afterwards: `delegate.status`. "
+            "Returns {ok, job, workers, deps, mode}."
         ),
         "type": "object",
         "properties": {
