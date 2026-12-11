@@ -76,9 +76,10 @@ function _toolArgsText(tool, args) {
     if (brief) rows.push("brief:\n" + brief);
     return rows.length ? rows.join("\n\n") : "input: " + JSON.stringify(args);
   }
-  // AgentCall args read like dispatch args: workers first (a list, not one name),
-  // then the brief. Same shape, same reader habit — new branch, shared look.
-  if (t === "graph.agentcall") {
+  // AgentCall args read like the verbs they fuse: launch shows workers first
+  // (a list, not one name), steer shows the target + message, read/stop the
+  // agent, wait the job or message id. New branches, shared look.
+  if (t === "graph.agentcall" || t === "agentcall.launch") {
     const rows = [];
     const ws = Array.isArray(a.agents) ? a.agents.filter(Boolean).map(String)
       : (a.agent ? [String(a.agent)] : []);
@@ -86,6 +87,17 @@ function _toolArgsText(tool, args) {
     const brief = String(a.aim || a.goal || "");
     if (brief) rows.push("brief:\n" + brief);
     return rows.length ? rows.join("\n\n") : "input: " + JSON.stringify(args);
+  }
+  if (t === "agentcall.steer") {
+    const rows = ["to: " + String(a.agent || a.to || "?")];
+    if (a.message || a.text) rows.push("message:\n" + String(a.message || a.text));
+    return rows.join("\n\n");
+  }
+  if (t === "agentcall.read" || t === "agentcall.stop") {
+    return "agent: " + String(a.agent || a.to || "?");
+  }
+  if (t === "agentcall.wait") {
+    return "wait: " + String(a.job || a.message_id || "?");
   }
   return "input: " + (typeof args === "string" ? args : JSON.stringify(args));
 }
@@ -140,7 +152,7 @@ function _toolUI(tool, args) {
   // AgentCall (graph.agentcall): the top rendering fuses the best of every launch card —
   // the one-line anatomy of dispatch (who + first brief line ≤ 64 chars, job at the END),
   // the delivery mode of graph.dispatch, the worker COUNT up front. Nothing else touched.
-  if (t === "graph.agentcall") {
+  if (t === "graph.agentcall" || t === "agentcall.launch") {
     const _ws = Array.isArray(a.agents) ? a.agents.filter(Boolean).map(String)
       : (a.agent ? [String(a.agent)] : []);
     const _b = String(a.aim || a.goal || "").split("\n")[0].trim();
@@ -153,6 +165,12 @@ function _toolUI(tool, args) {
         + (_job ? " \u00b7 " + _job : "")
         + " \u00b7 queued/steer if busy, new turn if idle" };
   }
+  // AgentCall lifecycle verbs: same one-line shapes as the verbs they fuse —
+  // steer reads like a send, stop like a stop, read/wait name their target.
+  if (t === "agentcall.steer") return { icon: TOOL_SVG.inbox, label: "Sent to " + (a.agent || a.to || "?") + " \u00b7 steer if busy, new turn if idle" };
+  if (t === "agentcall.read") return { icon: TOOL_SVG.search, label: "AgentCall read \u00b7 " + (a.agent || "?") };
+  if (t === "agentcall.wait") return { icon: TOOL_SVG.search, label: "AgentCall wait \u00b7 " + (a.job || a.message_id || "?") };
+  if (t === "agentcall.stop") return { icon: TOOL_SVG.alert, label: "AgentCall stop " + (a.agent || a.to || "") + " \u00b7 halt, transcript kept" };
   if (t === "graph.start") return { icon: TOOL_SVG.branch, label: "Graph start" + (a.id ? " " + a.id : "") + " · founds agents, dispatches nothing" };
   if (t === "graph.plan") return { icon: TOOL_SVG.task, label: "Graph plan" + (a.id ? " " + a.id : "") };
   if (t === "graph.status") return { icon: TOOL_SVG.search, label: "Graph status" + (a.id ? " " + a.id : "") };
@@ -904,7 +922,8 @@ function updateToolCard(data, root) {
   // output text (`job J<n>` — the handler always prints it). Either way the
   // record comes from the SAME `GET /api/jobs/<id>` + `_jobSheetInto` every
   // other launch card uses — one payload shape, one renderer, no second sheet.
-  if (tool === "graph.agentcall" && data.ok !== false && !child && !card.querySelector(".jobsheet")) {
+  // agentcall.launch shares the shape (same fused engine underneath).
+  if ((tool === "graph.agentcall" || tool === "agentcall.launch") && data.ok !== false && !child && !card.querySelector(".jobsheet")) {
     const _aa = _argsObj(data.args);
     let _aj = /^J\d+/i.test(String(_aa.job || "")) ? _fullJ(_aa.job) : "";
     if (!_aj) {
