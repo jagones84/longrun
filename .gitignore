@@ -202,6 +202,12 @@ docs/diagrams/*
 # only git stops seeing them.
 .longrun/
 
+# OMC runtime state (project-memory.json, sessions/, state/): per-machine
+# operational state, same category as .agent/ and .longrun/ above — never shipped.
+# Measured 2026-12-11: untracked .omc/ expanded to 106 files, pushing the Source
+# panel to 107 changes and hiding the one real change. Ignored, stays on disk.
+.omc/
+
 # VSCode-open reading benches (see third-parties/README.md): full clones live
 # here, are never committed, and stay out of every worktree status.
 third-parties/vscode/

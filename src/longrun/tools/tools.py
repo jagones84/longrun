@@ -1496,7 +1496,7 @@ def _git_structured(verb, args, run_id):
     if verb == "tag_push":
         return repogit.tag_push(root, args.get("name"))
     if verb == "cherry_pick":
-        return repogit.cherry_pick(root, args.get("sha"))
+        return repogit.cherry_pick(root, args.get("sha"), mainline=args.get("mainline"))
     if verb == "revert":
         return repogit.revert(root, args.get("sha"), no_commit=_b("no_commit"))
     if verb == "reset":

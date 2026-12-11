@@ -3781,23 +3781,47 @@ def _valid_commit(repo, ref):
                                      str(ref) + "^{commit}"])["ok"]
 
 
-def cherry_pick(repo, sha):
+def cherry_pick(repo, sha, mainline=None):
     """Apply ONE commit on top of the current branch — GitLens' "Cherry Pick".
 
     The change lands as a NEW commit here; the source commit is untouched. A conflict
     is DATA (`conflict`) with the tree left mid-pick, so the panel can say so and offer
-    the abort — never a silently half-applied checkout.
+    the abort — never a silently half-applied checkout. A MERGE commit needs
+    `mainline` (1 = first parent, the usual main line); without it git refuses,
+    so the failure names the parents and the re-call instead of raw stderr.
     """
     ref = str(sha or "").strip()
     if not _valid_commit(repo, ref):
         return {"ok": False, "error": "no such commit to cherry-pick: %s" % (ref or "?")}
-    r = _run(repo, ["cherry-pick", ref])
+    ml = None
+    if mainline is not None and str(mainline).strip() != "":
+        try:
+            ml = int(str(mainline).strip())
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "cherry-pick `mainline` must be 1, 2, … (got %r)" % (mainline,)}
+        if ml < 1:
+            return {"ok": False, "error": "cherry-pick `mainline` must be 1, 2, … (got %r)" % (mainline,)}
+    argv = ["cherry-pick"]
+    if ml is not None:
+        argv += ["-m", str(ml)]
+    argv.append(ref)
+    r = _run(repo, argv)
     if not r["ok"]:
         err = (r["err"] or "").strip()
         low = err.lower()
         if "conflict" in low or "could not apply" in low or "after resolving" in low:
             return {"ok": False, "conflict": True,
                     "error": "cherry-picking %s hit conflicts — resolve, or abort" % ref[:9]}
+        if "is a merge but no -m option was given" in low and ml is None:
+            pr = _run(repo, ["rev-list", "--parents", "-n", "1", ref])
+            parents = ((pr["out"] or "").strip().split()[1:] if pr["ok"] else [])
+            if len(parents) >= 2:
+                return {"ok": False, "error":
+                        "commit %s is a MERGE (%d parents) — git needs to know which side is the main line. "
+                        "Re-call git.cherry_pick with the same sha plus mainline:1 "
+                        "(first parent, the usual main line; parents: %s). "
+                        "Use git.log/diff on the sha first when unsure which side to keep."
+                        % (ref[:9], len(parents), ", ".join(p[:9] for p in parents))}
         return {"ok": False, "error": err or "git cherry-pick failed"}
     return _result(repo, {"ok": True, "verb": "cherry-pick", "sha": ref,
                           "head": _head_of(repo)})

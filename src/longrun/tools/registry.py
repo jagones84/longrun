@@ -404,6 +404,9 @@ LEGACY_SCHEMAS = {
             "sha": {"type": "string",
                     "description": "diff: what ONE commit changed; cherry_pick/revert: the commit "
                                    "to apply or undo"},
+            "mainline": {"type": "integer", "default": 1,
+                         "description": "cherry_pick: for a MERGE commit, which parent is the main line "
+                                        "(1 = first parent, the usual main line). Omit for normal commits."},
             "a": {"type": "string", "description": "diff/compare: first checkout (or base path)"},
             "b": {"type": "string", "description": "diff/compare: second checkout"},
             "aref": {"type": "string", "description": "compare: branch/ref of side a (default HEAD)"},
@@ -1487,7 +1490,7 @@ _SUBTOOL_FIELDS = {
         "tag_create": ["repo", "name", "ref", "message", "force"],
         "tag_delete": ["repo", "name"],
         "tag_push": ["repo", "name"],
-        "cherry_pick": ["repo", "sha"],
+        "cherry_pick": ["repo", "sha", "mainline"],
         "revert": ["repo", "sha", "no_commit"],
         "reset": ["repo", "ref", "mode", "force"],
         "fork": ["repo", "base", "name", "path"],
@@ -1920,7 +1923,8 @@ _SUBTOOL_GUIDANCE = {
     "git.cherry_pick": (
         "Apply ONE commit `sha` (from `log`) on top of the current branch: its change lands as "
         "a NEW commit here, the source commit is untouched. A conflict is returned as "
-        "`conflict:true` with the tree left mid-pick."
+        "`conflict:true` with the tree left mid-pick. A MERGE commit needs `mainline` "
+        "(1 = first parent, the usual main line) — without it the call fails naming the parents."
     ),
     "git.revert": (
         "Undo ONE commit `sha`: git adds a NEW commit that reverses it (history is not "

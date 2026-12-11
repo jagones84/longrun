@@ -6366,13 +6366,13 @@ def git_tag(body) -> dict:
 
 
 def git_cherry_pick(body) -> dict:
-    """POST /api/git/cherry-pick {session, repo, sha} — apply ONE commit on the current branch."""
+    """POST /api/git/cherry-pick {session, repo, sha, mainline?} — apply ONE commit on the current branch."""
     from longrun.core import repogit
     b = body or {}
     target = _git_target(b.get("session"), b.get("repo"))
     if not target.get("is_repo"):
         return {"ok": False, "error": target.get("error") or "not a git repository"}
-    res = repogit.cherry_pick(target["root"], b.get("sha"))
+    res = repogit.cherry_pick(target["root"], b.get("sha"), mainline=b.get("mainline"))
     if res.get("ok"):
         _publish("git.cherry-pick", session=b.get("session"), sha=res.get("sha"),
                  root=target.get("root"))
