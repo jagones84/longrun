@@ -1,0 +1,1 @@
+fix/harness-status-agentid: A91 failed because model passed agent badge for session hex. Tool now resolves A<n>/name via AgentRegistry. Pin 200b6fd2f54e 4/4, battery 45/45 GREEN.
