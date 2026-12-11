@@ -4260,6 +4260,18 @@ def execute(tool, args, run_id=None):
     args.pop("action", None)
     tool = str(tool or "").strip()
     _origin = (TOOL_SCHEMAS.get(tool) or {}).get("_origin")
+    if _origin is None:
+        # A promoted tool (`agentcall.*`, `graph.*`) lives in its own module,
+        # not in this map — but the REGISTRY knows its schema-owned `_origin`.
+        # Without this fallback every promoted delegation tool fell through to
+        # the dual-permission gate: a top leader passed by its default grant
+        # while a mid-level coordinator (reports of its own) was refused 126
+        # (measured live 2026-12-12: M-mid denied `agentcall.launch`).
+        try:
+            from longrun.tools import registry as _reg
+            _origin = ((_reg.tool_spec(tool) or {}).get("schema") or {}).get("_origin")
+        except Exception:  # noqa: BLE001 — an unreadable catalog denies, never widens
+            _origin = None
     if _origin == "delegation":
         ok, reason = check_delegation(tool, run_id=run_id)
     else:
