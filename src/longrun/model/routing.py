@@ -27,11 +27,35 @@ import threading
 import time
 
 from longrun.tools import registry
+from longrun.util import paths as _paths
 from longrun.util.dataio import dump_yaml as _yaml_dump, load_yaml
 from longrun.util.fswrite import write_text
 
 REPO = registry.REPO
 CONFIG_PATH = os.path.join(REPO, "config", "routing.yaml")
+
+
+def _base_path():
+    """The shipped routing file (tracked, commented) — read, never written."""
+    env = os.environ.get("LONGRUN_ROUTING_CFG")
+    if env and env.strip():
+        return os.path.abspath(os.path.expanduser(env.strip()))
+    return CONFIG_PATH
+
+
+def _overlay_path():
+    """The operator's routing delta (gitignored) — the ONLY file a save writes.
+
+    Same split as decisions/hooks/cascade/rerank/index/tools: the shipped file
+    keeps its documentation and the overlay wins key-by-key, so a WebUI edit
+    survives restarts, pulls and worktree merges instead of dirtying the
+    tracked file (2026-12-11: a WebUI routing save rewrote
+    ``config/routing.yaml`` itself, so the next git op could wipe it).
+    """
+    env = os.environ.get("LONGRUN_ROUTING_OVERLAY")
+    if env and env.strip():
+        return os.path.abspath(os.path.expanduser(env.strip()))
+    return os.path.join(_paths.DATA_DIR, "routing.overlay.yaml")
 
 DEFAULT_CONFIG = {
     # JAG-403: NO hardcoded fallback chains. Each role picks its model by
@@ -139,6 +163,56 @@ def is_dynamic_ref(ref):
 
 _lock = threading.RLock()
 _cache = None
+_cache_mtime = None
+
+
+def _read_doc(path):
+    """One YAML mapping from `path` ({} when absent/broken — never raises)."""
+    try:
+        with open(path, encoding="utf-8") as _f:
+            data = load_yaml(_f.read(), default={})
+    except OSError:
+        return {}
+    except Exception:  # noqa: BLE001 — a broken overlay must not break routing
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return None
+
+
+def _deep_merge(base, override):
+    """Recursive mapping merge (lists/scalars replaced) — the overlay wins."""
+    out = dict(base or {})
+    for k, v in (override or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def _diff_overlay(cfg, base_data):
+    """Only the keys of `cfg` that differ from the base file (same merge).
+
+    A key the caller cleared to "" stays "" in the overlay (it shadows the
+    base with a falsy value, which every `model` reader treats as unpinned),
+    so clearing a pin never needs to rewrite the shipped file.
+    """
+    out = {}
+    for k, v in (cfg or {}).items():
+        b = (base_data or {}).get(k)
+        if isinstance(v, dict) and isinstance(b, dict):
+            d = _diff_overlay(v, b)
+            if d:
+                out[k] = d
+        elif b != v:
+            out[k] = copy.deepcopy(v)
+    return out
 
 
 def _srv():
@@ -154,89 +228,59 @@ def _yaml_load(text):
 def load_config(reload=False):
     """Return the routing config as a deep COPY (DR-N).
 
+    Layering (2026-12-11): DEFAULT_CONFIG <- shipped ``config/routing.yaml``
+    <- the gitignored overlay. The shipped file is NEVER written — a save
+    lands only in the overlay, so the operator's routes survive restarts,
+    pulls and worktree merges.
+
     This used to hand out `_cache` itself: any caller that mutated what it
     received silently changed the live routing for every later turn — a second
     writer with no save, no audit row and no way to see who did it. A caller that
     wants a change to persist passes its copy to `save_config`.
     """
-    global _cache
+    global _cache, _cache_mtime
     with _lock:
-        if _cache is not None and not reload:
+        mt = (_mtime(_base_path()), _mtime(_overlay_path()))
+        if _cache is not None and not reload and _cache_mtime == mt:
             return copy.deepcopy(_cache)
-        if os.path.isfile(CONFIG_PATH):
-            with open(CONFIG_PATH, encoding="utf-8") as _f:
-                cfg = _yaml_load(_f.read()) or {}
+        base_path = _base_path()
+        if os.path.isfile(base_path):
+            with open(base_path, encoding="utf-8") as _f:
+                base = _yaml_load(_f.read())
+            if not isinstance(base, dict):
+                base = dict(DEFAULT_CONFIG)
         else:
-            cfg = dict(DEFAULT_CONFIG)
-            save_config(cfg)
-        _cache = cfg
+            base = dict(DEFAULT_CONFIG)
+            try:
+                os.makedirs(os.path.dirname(base_path), exist_ok=True)
+                write_text(base_path, _yaml_dump(base))
+            except OSError:
+                pass
+            base = _read_doc(base_path) or dict(DEFAULT_CONFIG)
+        overlay = _read_doc(_overlay_path())
+        _cache = _deep_merge(_deep_merge(dict(DEFAULT_CONFIG), base), overlay)
+        _cache_mtime = (_mtime(base_path), _mtime(_overlay_path()))
         return copy.deepcopy(_cache)
 
 
-_COMMENT_ANCHOR = re.compile(r"^(\s*)([A-Za-z0-9_.-]+):")
-
-
-def _comment_anchor(line):
-    """`(indent, key)` for a mapping line, else None (comments/sequences/lists)."""
-    m = _COMMENT_ANCHOR.match(line or "")
-    return (len(m.group(1)), m.group(2)) if m else None
-
-
-def _preserve_comments(old_text, new_text):
-    """Carry each comment block onto the same KEY in a re-serialised dump.
-
-    `_yaml_dump` cannot emit comments, so every settings save used to strip the
-    operator's notes from `config/routing.yaml` (found when a benchmark run pinned
-    the roles and restored them: the I-2 comment block vanished). A block is keyed
-    by (indent, key) — not by the whole line — because the VALUE is exactly what a
-    settings save changes; a key that no longer exists simply loses its note.
-    """
-    blocks, pending = {}, []
-    for line in (old_text or "").splitlines():
-        s = line.strip()
-        if s.startswith("#"):
-            pending.append(line)
-            continue
-        if not s:
-            pending = []
-            continue
-        a = _comment_anchor(line)
-        if pending and a is not None:
-            blocks.setdefault(a, []).extend(pending)
-            pending = []
-    if not blocks:
-        return new_text
-    out, seen = [], set()
-    for line in new_text.splitlines():
-        a = _comment_anchor(line)
-        if a is not None and a in blocks and a not in seen:
-            out.extend(blocks[a])
-            seen.add(a)
-        out.append(line)
-    text = "\n".join(out)
-    return text + ("\n" if new_text.endswith("\n") else "")
-
-
 def save_config(cfg):
-    """Persist the routing config atomically, and keep a COPY as the cache (DR-N).
+    """Persist ONLY the delta vs the shipped file into the gitignored overlay.
 
-    The write goes through `fswrite.write_text` (tmp file + `os.replace`), so an
-    interrupted save — a crash, a full disk, a kill — leaves the previous
-    `routing.yaml` readable instead of half a file the next start cannot parse.
-    The cache is a copy of the caller's dict, so a reference kept by the caller
-    cannot mutate the live config after the save.
+    The shipped ``config/routing.yaml`` (and its comments) is never rewritten:
+    the overlay the loader merges on top holds just what the operator changed,
+    so a later change to the shipped defaults still reaches the operator and a
+    WebUI save can never dirty the tracked file. Delete the overlay to revert.
+    The cache holds the merged view, so the next turn already uses the save.
     """
-    global _cache
+    global _cache, _cache_mtime
     with _lock:
-        os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
-        new = _yaml_dump(cfg)
-        try:
-            with open(CONFIG_PATH, encoding="utf-8") as f:
-                old = f.read()
-        except OSError:
-            old = ""
-        write_text(CONFIG_PATH, _preserve_comments(old, new) if old else new)
-        _cache = copy.deepcopy(cfg)
+        base = _read_doc(_base_path())
+        overlay = _diff_overlay(cfg or {}, base)
+        opath = _overlay_path()
+        os.makedirs(os.path.dirname(opath), exist_ok=True)
+        write_text(opath, _yaml_dump(overlay))
+        _cache = _deep_merge(_deep_merge(dict(DEFAULT_CONFIG), base), overlay)
+        _cache_mtime = (_mtime(_base_path()), _mtime(opath))
 
 
 def _roster():
@@ -552,7 +596,8 @@ def status():
             "chain": fallback_chain(role),
         }
     return {"config": cfg, "roster": roster, "roles": roles,
-            "config_path": CONFIG_PATH}
+            "config_path": CONFIG_PATH, "overlay_path": _overlay_path(),
+            "base_path": _base_path()}
 
 
 def update(body):
@@ -564,10 +609,10 @@ def update(body):
         if "model" in entry:
             # JAG-160: explicit model ref (local alias or provider:model); an
             # empty value clears the pin and restores pattern-based selection.
-            if entry.get("model"):
-                cur["model"] = str(entry["model"])
-            else:
-                cur.pop("model", None)
+            # 2026-12-11: the save is a gitignored overlay over a read-only
+            # base, so "clear" shadows the base with "" (falsy = unpinned for
+            # every `model` reader) instead of deleting a key from the base.
+            cur["model"] = str(entry.get("model") or "")
         if "pattern" in entry:
             cur["pattern"] = str(entry["pattern"])
         if "fallbacks" in entry:

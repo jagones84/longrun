@@ -224,7 +224,8 @@ def _pct(x):
     return int(f) if f.is_integer() else f
 
 
-def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None):
+def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None,
+         top_patch=None):
     """Persist the user-tunable policy keys into the local overlay.
 
     Writes only the keys passed (the rest keep coming from the shipped file), so
@@ -235,6 +236,9 @@ def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None):
     JAG-491: `patch` carries any other policy keys (the summarizer caps + its
     instruction, edited from the structured form). Every prior overlay key is
     kept, so saving from one panel never drops what the other one saved.
+    2026-12-11: `top_patch` carries any other TOP-LEVEL key (today
+    `overflow_note`) — a form field with no ride-along is a silent drop (the
+    form says "saved" but the value never lands).
     """
     cur = _read()
     trig = float(cur["trigger_pct"] if trigger_pct is None else trigger_pct)
@@ -249,6 +253,11 @@ def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None):
     merged = dict(_read_file(_LOCAL_PATH))
     merged.update({"trigger_pct": _pct(trig), "target_pct": _pct(targ),
                    "keep_recent": keep})
+    for key, val in (top_patch or {}).items():
+        if isinstance(val, dict) and isinstance(merged.get(key), dict):
+            merged[key] = {**merged[key], **val}
+        else:
+            merged[key] = val
     for key, val in (patch or {}).items():
         if isinstance(val, dict) and isinstance(merged.get(key), dict):
             merged[key] = {**merged[key], **val}

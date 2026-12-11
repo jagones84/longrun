@@ -20,6 +20,7 @@ Usage (from agent loop):
 `max_steps` is optional and resolved from `config/subagents.yaml` when omitted.
 """
 
+import copy
 import json
 import os
 import threading
@@ -51,6 +52,21 @@ def _report_subagents(ok, error=""):
 # (roles.subagent). Both are surfaced/edited by Settings ▸ Subagents.
 CFG_PATH = os.environ.get("LONGRUN_SUBAGENTS_CFG") or os.path.join(
     registry.REPO, "config", "subagents.yaml")
+
+
+def _overlay_path():
+    """The operator's subagent delta (gitignored) — the ONLY file a save writes.
+
+    Same split as routing/decisions/hooks/cascade/rerank/index/tools: the
+    shipped file keeps its documentation and the overlay wins key-by-key, so a
+    WebUI edit survives restarts, pulls and worktree merges instead of
+    dirtying the tracked file (2026-12-11: `save_cfg` rewrote
+    ``config/subagents.yaml`` itself, so the next git op could wipe it).
+    """
+    env = os.environ.get("LONGRUN_SUBAGENTS_OVERLAY")
+    if env and env.strip():
+        return os.path.abspath(os.path.expanduser(env.strip()))
+    return os.path.join(paths.DATA_DIR, "subagents.overlay.yaml")
 DEFAULT_CFG = {
     "version": "1",
     "max_parallel": 8,
@@ -74,25 +90,84 @@ DEFAULT_CFG = {
 }
 
 
+def _read_doc(path):
+    """One mapping from `path` ({} when absent/broken — never raises)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return {}
+    try:
+        import yaml
+        data = yaml.safe_load(text)
+    except Exception:  # noqa: BLE001 — a broken overlay must not break subagents
+        try:
+            data = json.loads(text)
+        except Exception:  # noqa: BLE001
+            return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _deep_merge(base, override):
+    """Recursive mapping merge (lists/scalars replaced) — the overlay wins."""
+    out = dict(base or {})
+    for k, v in (override or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def _diff_overlay(cfg, base_data):
+    """Only the keys of `cfg` that differ from the base file (same merge)."""
+    out = {}
+    for k, v in (cfg or {}).items():
+        b = (base_data or {}).get(k)
+        if isinstance(v, dict) and isinstance(b, dict):
+            d = _diff_overlay(v, b)
+            if d:
+                out[k] = d
+        elif b != v:
+            out[k] = v
+    return out
+
+
+def _mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return None
+
+
 def load_cfg(reload=False):
-    """The subagents config (max_parallel + roles). Never raises."""
+    """The subagents config (DEFAULT <- shipped file <- gitignored overlay).
+
+    2026-12-11: the shipped ``config/subagents.yaml`` is read, never written —
+    a save lands only in the overlay, so the operator's caps and role briefs
+    survive restarts, pulls and worktree merges. Never raises.
+    """
     try:
         if reload or not hasattr(load_cfg, "_cache"):
-            with open(CFG_PATH, encoding="utf-8") as f:
-                text = f.read()
-            try:
-                import yaml
-                data = yaml.safe_load(text)
-            except Exception:  # noqa: BLE001
-                data = json.loads(text)
-            if not isinstance(data, dict):
-                raise ValueError("subagents config must be an object")
-            load_cfg._cache = data
+            base = _read_doc(os.environ.get("LONGRUN_SUBAGENTS_CFG") or CFG_PATH)
+            if not base:
+                base = dict(DEFAULT_CFG)
+            overlay = _read_doc(_overlay_path())
+            load_cfg._cache = _deep_merge(_deep_merge(dict(DEFAULT_CFG), base),
+                                          overlay)
+            load_cfg._cache_mtime = (_mtime(os.environ.get("LONGRUN_SUBAGENTS_CFG")
+                                            or CFG_PATH),
+                                     _mtime(_overlay_path()))
             load_cfg._load_error = None
+        else:
+            mt = (_mtime(os.environ.get("LONGRUN_SUBAGENTS_CFG") or CFG_PATH),
+                  _mtime(_overlay_path()))
+            if mt != getattr(load_cfg, "_cache_mtime", None):
+                return load_cfg(reload=True)
     except Exception as exc:  # noqa: BLE001 — non-security readers still get defaults
         load_cfg._load_error = exc
         load_cfg._cache = dict(DEFAULT_CFG)
-    return load_cfg._cache
+    return copy.deepcopy(load_cfg._cache)
 
 
 def _load_cfg_for_scope():
@@ -105,20 +180,32 @@ def _load_cfg_for_scope():
 
 
 def save_cfg(cfg):
-    """Persist the subagents config to yaml (best effort). Returns the path."""
+    """Persist ONLY the delta vs the shipped file into the gitignored overlay.
+
+    The shipped ``config/subagents.yaml`` is never rewritten: the overlay the
+    loader merges on top holds just what the operator changed, so a WebUI save
+    can never dirty the tracked file (and the next git op can never wipe it).
+    Delete the overlay to revert. Returns the overlay path.
+    """
     try:
         import yaml
-        text = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True)
+        dump = lambda doc: yaml.safe_dump(doc, sort_keys=False,
+                                          allow_unicode=True)
     except Exception:  # noqa: BLE001
-        text = json.dumps(cfg, indent=2)
-    os.makedirs(os.path.dirname(CFG_PATH), exist_ok=True)
-    # b973c5e3d4ca: write ATOMICALLY — a truncated `subagents.yaml` silently RESETS the
-    # operator's subagent settings to the defaults on the next load (`load_cfg`
-    # falls back to `DEFAULT_CFG` on a broken file).
-    write_text(CFG_PATH, text)
-    load_cfg._cache = cfg
+        dump = lambda doc: json.dumps(doc, indent=2)  # noqa: E731
+    base = _read_doc(os.environ.get("LONGRUN_SUBAGENTS_CFG") or CFG_PATH)
+    overlay = _diff_overlay(cfg or {}, base)
+    opath = _overlay_path()
+    os.makedirs(os.path.dirname(opath), exist_ok=True)
+    # b973c5e3d4ca: write ATOMICALLY — a truncated overlay silently RESETS the
+    # operator's subagent settings to the defaults on the next load.
+    write_text(opath, dump(overlay))
+    load_cfg._cache = _deep_merge(_deep_merge(dict(DEFAULT_CFG), base), overlay)
+    load_cfg._cache_mtime = (_mtime(os.environ.get("LONGRUN_SUBAGENTS_CFG")
+                                    or CFG_PATH),
+                             _mtime(opath))
     load_cfg._load_error = None
-    return CFG_PATH
+    return opath
 
 
 def default_steps():

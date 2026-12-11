@@ -1293,6 +1293,40 @@ with no `mid` is outside the whole lifecycle (`invalidate`/`supersede`/`restore`
 ONE append-only file, is attributed per record, and `memory{action:'recent'}` skips
 it unless its kind is named (`f90f549a48ff`).
 
+## WebUI ↔ config sync (the 100% contract, 2026-12-11)
+
+Every value the operator can change in Settings is a file value, and every
+Settings save lands in a file — there is no panel-only state. The layering is
+always the same: **shipped `config/*.yaml` (tracked, commented, read-only at
+runtime) ← gitignored overlay (the operator's delta)**, and what the harness
+runs on is the merge. A save is therefore live on the next turn (the owning
+module re-reads on write, plus an mtime check on read) and survives restarts,
+`git pull`s and worktree merges — because the tracked file is never dirtied.
+Delete the overlay to revert to shipped defaults.
+
+| What the panel edits | Overlay (gitignored) — the ONLY file a save writes |
+|---|---|
+| Compaction policy | `config/compaction.local.yaml` (`model/compaction_config.py`) |
+| Routing (roles, fallbacks, cost lock) | `<data>/routing.overlay.yaml` (`model/routing.py`) |
+| Subagents (caps, role briefs) | `<data>/subagents.overlay.yaml` (`agent/subagent.py`) |
+| Indexing / knowledge | `<data>/index.overlay.yaml` (`memory/indexcfg.py`) |
+| Decision layer, trace policy, jobs | `<data>/{decisions,trace_policy,jobs}.overlay.yaml` |
+| Hooks | `<data>/hooks.overlay.yaml` |
+| Cascade, re-ranker | `<data>/{cascade,rerank}.overlay.yaml` |
+| Tool policy, turn budgets, prompt caps | `<data>/tools.overlay.yaml` (sparse delta, `tools/registry.py`) |
+| Providers, MCP clients | `config/{providers.local.yaml,mcp_clients.local.*}` |
+
+Rules that keep the contract from rotting: ONE writer per setting
+(`core/settings.py` `DEDICATED` + `PANEL_PROOF`, pinned by the settings-forms
+acceptance test — a claim with no rendered control fails the battery); a save
+carries every key of its section (a dropped key reads as "saved" but reloads
+the old value, the exact failure this contract was written for); the overlay
+holds a DELTA vs the shipped file, never a frozen copy, so a later change to
+the shipped defaults still reaches the operator. The raw YAML editor
+(Settings ▸ Config) is the deliberate exception: it edits the shipped base
+files themselves (advanced keys with no form), exactly like hand-editing on
+the host — tracked, and owned by the operator's git judgement, not the sync.
+
 ## Safety model
 
 Allowlist registry (a tool must be `enabled` in `config/tools.yaml`) → per-action
