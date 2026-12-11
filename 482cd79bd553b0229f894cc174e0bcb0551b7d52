@@ -1,0 +1,1 @@
+fix/tool-wire-uniqueness: openai_tools dedupes on wire spelling (first-wins), classify_retry marks 'must be unique'/duplicate-tool fatal. Session 93f524b5cafe/J172 root cause + stuck-retry. Pin c4f39df00cea 6/6, battery 45/45 GREEN with UI guard.
