@@ -44,25 +44,25 @@ from longrun.util import delivery as _delivery
 # Single truth lives in `util.delivery` (one engine for the message-box,
 # `sessions.*` and `agentcall.*`); these names stay so existing readers and
 # pins keep working against the SAME objects, never a copy.
-_SESSION_SENDS = _delivery._SENDS
-_SESSION_SENDS_LOCK = _delivery._LOCK
-_SESSION_SENDS_KEEP = _delivery._SENDS_KEEP
+_SESSION_SENDS = _delivery.SENDS
+_SESSION_SENDS_LOCK = _delivery.LOCK
+_SESSION_SENDS_KEEP = _delivery.SENDS_KEEP
 
 # I-3: `sessions.send` idempotency. A retried send (same sender, same target,
 # same `idempotency_key`) returns the ORIGINAL message_id with `idempotent: true`
 # instead of delivering the text a second time. The map is per sender, on disk
 # so a restart does not resurrect the double delivery, bounded by _IDEM_KEEP and
 # _IDEM_TTL. `checkpoints.create(idempotency_key=...)` is the same contract.
-_IDEM_KEEP = _delivery._IDEM_KEEP
-_IDEM_TTL = _delivery._IDEM_TTL
+_IDEM_KEEP = _delivery.IDEM_KEEP
+_IDEM_TTL = _delivery.IDEM_TTL
 
 
 def _idem_path(sender):
-    return _delivery._idem_path(sender)
+    return _delivery.idem_path(sender)
 
 
 def _idem_read(sender):
-    return _delivery._idem_read(sender)
+    return _delivery.idem_read(sender)
 
 
 def _idem_lookup(sender, key, target):
@@ -4103,7 +4103,7 @@ def _ledger_text(sid):
     they share the ledger render, so they share its fallback. Read-only — the
     summarizer is called WITHOUT applying it (`compact_session` would rewrite
     `sess["messages"]`; peek must never mutate the transcript). The summarizer
-    is the SAME `httpapi._summarize_with_llm` the compaction button wires, so
+    is the SAME `httpapi.summarize_with_llm` the compaction button wires, so
     routing, map-reduce and the extractive fallback are not duplicated here.
     Any failure (import, raise, None) returns the fixed string: a peek must
     never break delegation.
@@ -4119,7 +4119,7 @@ def _ledger_text(sid):
         if not msgs:
             return text   # genuinely empty: the fixed string is the honest answer
         from longrun.core import httpapi
-        summary = httpapi._summarize_with_llm(msgs, session=sid, meta={})
+        summary = httpapi.summarize_with_llm(msgs, session=sid, meta={})
         if not summary:
             return text
         return ("THREAD LEDGER: empty — model summary of the transcript instead "

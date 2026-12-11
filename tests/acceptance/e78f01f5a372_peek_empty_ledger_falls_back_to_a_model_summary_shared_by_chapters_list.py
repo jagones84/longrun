@@ -127,7 +127,10 @@ check("D2 chapters.list produces the SAME fallback (one implementation)",
 import inspect  # noqa: E402
 src = inspect.getsource(T._ledger_text)
 check("D3 the fallback lives in ONE helper (_ledger_text)",
-      "has_groups" in src and "_summarize_with_llm" in src, src[:80])
+      # 2026-12-12: the helper calls the summariser through its PUBLIC seam
+      # (`httpapi.summarize_with_llm`), so the check accepts either spelling;
+      # the runtime monkeypatch above still proves it is the SAME function.
+      "has_groups" in src and "summarize_with_llm" in src, src[:80])
 
 shutil.rmtree(_tmpdir, True)
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

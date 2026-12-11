@@ -3087,7 +3087,7 @@ def handle(handler, method, path, qs, body):
                     "running": _sub.running_count(),
                     "context": "isolated",
                     "config_path": _sub.CFG_PATH,
-                "overlay_path": _sub._overlay_path(),
+                "overlay_path": _sub.overlay_path(),
                 })
             except Exception as e:  # noqa: BLE001
                 return _r(handler, 500, {"error": str(e)})

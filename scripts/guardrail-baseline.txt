@@ -11,7 +11,9 @@
 #   private_imports private cross-module `from mod import _x` (encapsulation)
 #   private_attrs   private cross-module `mod._x` reaches     (encapsulation)
 #   god_units       modules >3000 lines + functions >400 lines (cohesion)
-ruff=306
+# 2026-12-12: paid down 2 findings (dead `rec` in promoted/graph.py, unused `re` import
+# in agent/architect.py); measured 305 on the merged tree, so the ratchet follows.
+ruff=305
 # 2026-12-10: healed to the MEASURED value — 93 on base 69f0ba96 (verified on a
 # pristine worktree of the base; voice-origin and voice-agent-dispatch both add 0
 # mypy errors — no jobs.py/voice finding). The two extra findings over the 2026-12-08

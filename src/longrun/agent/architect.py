@@ -29,7 +29,6 @@ substrate (Layer 2) of the Longrun harness:
 """
 import json
 import os
-import re
 import time
 
 from longrun.agent import automation_log
@@ -2190,6 +2189,16 @@ def _resolve_agent_session(ref):
             sid = srow["id"]
             return sid, agents_mod.REGISTRY.get(sid)
     return None, None
+
+
+def resolve_agent_session(ref):
+    """Public accessor for the ONE agent/session resolver (`_resolve_agent_session`).
+
+    The promoted delegation namespace (`agentcall`) addresses a delegate through
+    this seam instead of reaching the private function, so the addressing rule
+    has one home and no module crosses the encapsulation boundary.
+    """
+    return _resolve_agent_session(ref)
 
 
 def _resolve_session_strict(ref):

@@ -50,6 +50,18 @@ def _idem_read(sender):
     return d if isinstance(d, dict) else {}
 
 
+# Public boundary (2026-12-12): ONE delivery engine is shared by the message-box,
+# `sessions.*` and `agentcall.*`. Callers read these names, so no module has to
+# reach a private attribute; the private aliases stay for the existing pins.
+SENDS = _SENDS
+LOCK = _LOCK
+SENDS_KEEP = _SENDS_KEEP
+IDEM_KEEP = _IDEM_KEEP
+IDEM_TTL = _IDEM_TTL
+idem_path = _idem_path
+idem_read = _idem_read
+
+
 def idem_lookup(sender, key, target):
     """The original message_id for (sender, key, target), or "" when none is live."""
     rec = _idem_read(sender).get(str(key or ""))

@@ -115,6 +115,37 @@ def _save(d):
     write_json(JOBS_FILE, d)
 
 
+def kv_section(section):
+    """Public read of ONE extra section in the job store (agentcall idempotency).
+
+    The lock + read stay OWNED here, so a promoted tool never reaches
+    `_load`/`_save` directly (encapsulation == 0). Returns a copy of the section
+    as `{key: str}`, `{}` when absent or unreadable.
+    """
+    try:
+        d = _load() or {}
+        return {str(k): str(v) for k, v in (d.get(str(section)) or {}).items() if str(k)}
+    except Exception:  # noqa: BLE001 — a broken store reads as empty
+        return {}
+
+
+def kv_put(section, key, value):
+    """Public write of ONE entry in an extra job-store section (same file, same lock).
+
+    Read-modify-write under `_LOCK`, mirroring `clear_coordinator`: a concurrent
+    create cannot be lost. Returns True; an IO failure propagates to the caller.
+    """
+    with _LOCK:
+        d = _load() or {}
+        sec = dict(d.get(str(section)) or {})
+        sec[str(key)] = str(value)
+        d[str(section)] = sec
+        if "jobs" not in d:
+            d["jobs"] = {}
+        _save(d)
+    return True
+
+
 def clear_coordinator(jid):
     """Atomically clear a job's ``coordinator`` field — the graph tool's teardown seam.
 

@@ -32,7 +32,7 @@ def _reject(reason):
     return {"ok": False, "error": reason}
 
 
-_AGENTCALL_KEYS = {}
+_AGENTCALL_KEYS: dict = {}
 _AGENTCALL_LOCK = threading.Lock()
 
 
@@ -41,12 +41,11 @@ def _agentcall_keys_file():
     on EVERY call, so a module-global dict alone loses the key between the
     create and the reuse read — measured 2026-12-12: same key made J1 then J2).
     The map lives in the jobs store file (LONGRUN_JOBS_FILE, isolated per test),
-    never in a second file that could drift."""
+    never in a second file that could drift; the store's PUBLIC seam owns the
+    lock and the read (`jobs.kv_section`)."""
     try:
         from longrun.orchestrate import jobs as _jobs
-        d = _jobs._load() or {}
-        m = d.get("agentcall_keys") or {}
-        return {str(k): str(v) for k, v in m.items() if str(k)}
+        return _jobs.kv_section("agentcall_keys")
     except Exception:  # noqa: BLE001 — a broken store never breaks the reuse read
         return {}
 
@@ -56,13 +55,7 @@ def _agentcall_keys_store(key, jid):
         _AGENTCALL_KEYS[key] = jid
     try:
         from longrun.orchestrate import jobs as _jobs
-        d = _jobs._load() or {}
-        m = dict(d.get("agentcall_keys") or {})
-        m[str(key)] = str(jid)
-        d["agentcall_keys"] = m
-        if "jobs" not in d:
-            d["jobs"] = {}
-        _jobs._save(d)
+        _jobs.kv_put("agentcall_keys", key, jid)
     except Exception:  # noqa: BLE001 — the memory map still serves this process
         pass
 
@@ -243,7 +236,7 @@ def _resolve_delegate(agent, run_id=None):
     target = str(agent or "").strip()
     if not target:
         return None, "agent required (a teammate A-id)"
-    sid, member = _arch._resolve_agent_session(target)
+    sid, member = _arch.resolve_agent_session(target)
     member = member or {}
     aid = str(member.get("id") or "")
     if not aid:

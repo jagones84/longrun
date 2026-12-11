@@ -54,6 +54,15 @@ CFG_PATH = os.environ.get("LONGRUN_SUBAGENTS_CFG") or os.path.join(
     registry.REPO, "config", "subagents.yaml")
 
 
+def overlay_path():
+    """Public accessor for the operator's subagent overlay path (`_overlay_path`).
+
+    The diagnostics door (`api_v02`) reads this seam instead of the private
+    function, so the overlay location has one home.
+    """
+    return _overlay_path()
+
+
 def _overlay_path():
     """The operator's subagent delta (gitignored) — the ONLY file a save writes.
 
