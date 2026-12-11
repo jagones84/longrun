@@ -1705,15 +1705,14 @@ def authority_root(sid):
     sid = str(sid or "").strip()
     seen = set()
     for _ in range(8):
-        if not sid or not sid.startswith("sub_") or sid in seen:
+        if not sid or sid in seen:
             return sid
         seen.add(sid)
         try:
             from longrun.agent import subagent as _sub
-            rec = _sub.load_record(sid) or {}
-        except Exception:  # noqa: BLE001 — an unreadable record must not widen access
+            parent = _sub.authority_parent(sid)
+        except Exception:  # noqa: BLE001 — an unreadable chain must not widen access
             return sid
-        parent = str((rec or {}).get("parent") or "").strip()
         if not parent:
             return sid
         sid = parent

@@ -101,5 +101,23 @@ check("A7 a normal session id passes through unchanged",
       ARCH.authority_root("lead_sess") == "lead_sess"
       and ARCH.authority_root("architect") == "architect")
 
+# A8: the LIVE case — tool calls carry the child's RUN id (run_<hex>), not `sub_`.
+#     The durable record names it; resolution must follow it to the parent.
+_record("sub_runid", "lead_sess")
+with open(os.path.join(SUB_DIR, "sub_runid.json"), "w", encoding="utf-8") as f:
+    json.dump({"id": "sub_runid", "parent": "lead_sess", "run_id": "run_deadbeef",
+               "status": "running"}, f)
+check("A8 a child RUN id resolves through its record to the parent session",
+      ARCH.authority_root("run_deadbeef") == "lead_sess"
+      and ARCH.session_has_access("run_deadbeef") is True)
+
+# A9: while the child is in flight the record may lag — the live authority map
+#     answers first (`_AUTH[run_id] = {allow, parent}`).
+from longrun.agent import subagent as SUB  # noqa: E402
+SUB._AUTH["run_live01"] = {"allow": None, "parent": "lead_sess"}
+check("A9 a live run id resolves from the in-memory authority map",
+      ARCH.authority_root("run_live01") == "lead_sess"
+      and ARCH.session_has_access("run_live01") is True)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
