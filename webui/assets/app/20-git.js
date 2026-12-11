@@ -18,6 +18,7 @@ import { _showAgentInOrganigram, _showJobInControl, graph } from './13-plan-goal
 import { confirmDelete, openRulesDir, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { _winRestore, mountSparkle } from './17-settings-window.js';
 import { _csLabel, _inspSecOf } from './18-inspector.js';
+import { _modelShort, currentModel, loadModels, openModelMenu } from './14-models-approvals.js';
 import { _art, _openCtx, _placeMenu, _pv, _pvCopy, _pvIsPdf, _pvToggleSize, _uiZoom, closePreview, closePvMenu, esc, loadArtifacts, openFile, openFileCtx, openPvMenu, renderArtifacts } from './19-knowledge-docs.js';
 import { approveEdits, rejectEdits } from './21-diff-markdown.js';
 
@@ -1327,6 +1328,32 @@ function _gitReviewMsgs() {
   return String(GIT_STATE.revInstr || "").split("\n")
     .map(s => s.trim()).filter(Boolean).slice(0, 20);
 }
+/* 2026-12-11: the model selector beside AI Review. It opens the CHAT model picker
+   (`openModelMenu`, 14-models-approvals.js:264) into its OWN host, so the whole
+   list — search, keyboard, grouping, availability — is the SAME component the
+   composer uses, with nothing duplicated; the chosen ref is stored on GIT_STATE and
+   re-rendered on the button. Clearing it back to "default" is one more entry in the
+   same menu, not a second widget. */
+function _gitPickReviewModel(repo) {
+  const host = $("gitRevModelHost");
+  if (!host) return;
+  host.hidden = false;
+  host.style.cssText = "position:absolute;z-index:40;min-width:240px;max-height:340px;"
+    + "overflow:auto;padding:4px;border:1px solid var(--line);border-radius:6px;"
+    + "background:var(--panel,#12161d);box-shadow:0 8px 24px rgba(0,0,0,.45)";
+  openModelMenu({
+    host: host,
+    onPick: (ref) => {
+      GIT_STATE.revModel = ref || "";
+      host.hidden = true;
+      _gitRender();
+      toast(GIT_STATE.revModel
+        ? ("AI review model: " + _modelShort(GIT_STATE.revModel))
+        : "AI review model: routing default");
+    },
+  });
+}
+
 async function gitReviewAI(repo) {
   repo = repo || _gitRepo();
   const shas = _gitMsel();
@@ -1343,6 +1370,10 @@ async function gitReviewAI(repo) {
   try {
     const body = { messages: msgs, instructions: msgs.join("\n") };
     if (working) body.scope = "working"; else body.shas = shas;
+    // 2026-12-11: the operator's picker choice rides on the SAME body the server already
+    // documents (`POST /api/git/review {..., model?}` — api_v02.py:6075). Absent/empty
+    // leaves the field out, so the routing reviewer is used exactly as before.
+    if (GIT_STATE.revModel) body.model = GIT_STATE.revModel;
     d = await api("POST", "/api/git/review", _gitBody(body, repo));
   } catch (e) { d = { ok: false, error: "the AI review request failed" }; }
   GIT_STATE.revBusy = false;
@@ -3403,12 +3434,26 @@ function _gitGraphHtml(g) {
   // is not a control. The same row is now always present: empty it TEACHES the gesture,
   // with a selection it is the toolbar.
   const nsel = _gitMsel().length;
+  // 2026-12-11 (operator: the AI Review button always used the default reviewer —
+  // there was no way to pick the model): a small selector rides next to it and opens
+  // the CHAT model picker into its own host, so the same list/search/keyboard is
+  // reused with no duplicate component. `GIT_STATE.revModel` holds the operator's
+  // choice; while it is empty the request carries NO model, which is exactly the
+  // routing default (requirement 3: no behaviour change unless picked).
+  const revModel = GIT_STATE.revModel || "";
   const revAi = '<button class="ghost gita gitmsel-ai' + (GIT_STATE.revBusy ? " busy" : "")
     + '" data-git-review-ai="1" data-repo="' + _attr(repo) + '"'
     + ' aria-label="review the selected commits with the AI reviewer"'
     + ' title="AI Review — the cheap reviewer model reads the diff and reasons about '
     + 'logic bugs (one model call; the rule checks run first, free)">'
-    + (GIT_STATE.revBusy ? '<span class="gitbusyring"></span>' : "✨") + " AI Review</button>";
+    + (GIT_STATE.revBusy ? '<span class="gitbusyring"></span>' : "✨") + " AI Review</button>"
+    + '<span class="gitmsel-modelwrap">'
+    + '<button class="ghost gita gitmsel-model" data-git-review-model="1" data-repo="' + _attr(repo) + '"'
+    + ' aria-label="choose the model that runs the AI review" aria-haspopup="true"'
+    + ' title="' + _attr(revModel ? ("AI review model: " + revModel + " — click to change")
+                                   : "AI review model: routing default — click to choose another") + '">'
+    + esc(revModel ? _modelShort(revModel) : "default") + '</button>'
+    + '<span class="gitmsel-modelhost" id="gitRevModelHost" hidden></span></span>';
   const bar = nsel ? '<div class="gitmsel">'
     + '<span class="gitmsel-n">' + nsel + " commit" + (nsel > 1 ? "s" : "") + " selected</span>"
     + '<span class="u-f1"></span>'
@@ -3763,6 +3808,11 @@ function _gitWire(p) {
   wire("[data-git-review]", repo => gitReviewSelection(repo));
   // GitLens' "Review Diff" — the SAME selection, read by the LLM reviewer.
   wire("[data-git-review-ai]", repo => gitReviewAI(repo));
+  // 2026-12-11: the model selector next to AI Review. It opens the SAME picker the
+  // chat uses (`openModelMenu` from 14-models-approvals) into a local host, and the
+  // picked ref is stored on GIT_STATE — it does NOT touch the chat's model. An empty
+  // value means "routing default", which is what the request sends when untouched.
+  wire("[data-git-review-model]", repo => _gitPickReviewModel(repo));
   const on = (sel, fn) => Array.from(p.querySelectorAll(sel)).forEach(b => {
     b.onclick = ev => { ev.stopPropagation(); fn(b); };
   });

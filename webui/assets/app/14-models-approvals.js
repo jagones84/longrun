@@ -148,7 +148,9 @@ async function chooseCompactionModel(ref) {
   renderModelMenu();
 }
 function renderModelMenu(q) {
-  const box = $("modelMenu"); if (!box) return;
+  // 2026-12-11: a caller-supplied host (the AI Review picker) owns the menu while it is
+  // open; the chat menu is the default target. Same builder either way.
+  const box = (_mmHost && _mmHost.host) || $("modelMenu"); if (!box) return;
   const compact = _mmMode === "compact";
   const cur = compact ? (_compactRef || "") : currentModel();
   const query = (q || "").toLowerCase();
@@ -226,6 +228,15 @@ function modelKey(e) {
   else if (e.key === "Escape") { e.preventDefault(); $("modelMenu").hidden = true; }
 }
 function chooseModel(ref) {
+  // 2026-12-11: a caller-supplied host (the AI Review picker) is NOT choosing the CHAT
+  // model — it collects a reviewer ref. Hand it back and close, leaving sf_model and the
+  // session's own model untouched (requirement 3: no behaviour change unless picked).
+  if (_mmHost && _mmHost.host) {
+    const h = _mmHost; _mmHost = null;
+    h.host.hidden = true;
+    if (typeof h.onPick === "function") { try { h.onPick(ref); } catch (e) {} }
+    return;
+  }
   localStorage.setItem("sf_model", ref);
   if (sessionId) {
     // JAG-157: remember the choice on the session itself (server-side).
@@ -241,9 +252,21 @@ function chooseModel(ref) {
   loadCtx();
 }
 /* 2026-11-28: ONE opener for the model picker — the `model-btn` and the `/models`
-   slash command both call it, so the two entry points can never drift. */
-function openModelMenu() {
-  const m = $("modelMenu"); if (!m) return;
+   slash command both call it, so the two entry points can never drift.
+   2026-12-11 (operator: the AI Review button always used the default reviewer —
+   there was no way to pick the model): the picker takes an OPTIONAL host. With no
+   argument it is exactly the chat picker it always was; given `{host, onPick}` it
+   renders the SAME menu — same `renderModelMenu`, same `_modelsCache`, same
+   search/keyboard — into that host and hands the picked ref back to `onPick`
+   instead of switching the chat model. ONE component, two call sites: nothing is
+   duplicated and the chat behaviour is untouched. */
+let _mmHost = null;          // {host, onPick} while a NON-chat caller owns the menu
+function openModelMenu(opt) {
+  const m = (opt && opt.host) || $("modelMenu");
+  if (!m) return;
+  // A caller-supplied host is created and removed by the caller; only the chat menu
+  // lives in the layout, so only it is the persistent global.
+  _mmHost = (opt && opt.host) ? { host: m, onPick: opt.onPick || null } : null;
   m.hidden = false; _mmMode = "chat"; renderModelMenu();
 }
 $("model-btn").onclick = (e) => { e.stopPropagation(); const m = $("modelMenu"); const open = m.hidden; m.hidden = !open; if (open) { _mmMode = "chat"; renderModelMenu(); } };
