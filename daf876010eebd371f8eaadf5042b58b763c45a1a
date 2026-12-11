@@ -1,0 +1,1 @@
+fix/cherry-pick-merge (daf87601): merge commits need mainline; without it the tool named parents + re-call instead of raw stderr. Pin ffcf6b321075 6/6, battery 45/45 GREEN with UI guard. Push to origin failed (remote unreadable) — local Experimental-Refactor carries daf87601.
