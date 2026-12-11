@@ -10,7 +10,14 @@ Two defects, one owner:
 
 Now the cache is a deep copy in both directions and the write is tmp + os.replace.
 
-Deterministic: a temp CONFIG_PATH, no model, no network, no server.
+2026-12-11: the save target moved — `save_config` writes ONLY the delta vs the
+shipped file into a gitignored overlay (`LONGRUN_ROUTING_OVERLAY`, default
+`<data>/routing.overlay.yaml`), never the base file. Sections A–D below run
+against that layering (base = scratch copy, overlay = scratch); E pins the
+stronger guarantee that replaced comment-carrying: the shipped base (and its
+comments) is byte-identical after any save.
+
+Deterministic: scratch base + scratch overlay, no model, no network, no server.
 """
 import json
 import os
@@ -19,10 +26,15 @@ import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="sf-v921-")
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CFG_PATH = os.path.join(_tmp, "routing.yaml")
+OVL_PATH = os.path.join(_tmp, "routing.overlay.yaml")
+os.environ["LONGRUN_ROUTING_CFG"] = CFG_PATH
+os.environ["LONGRUN_ROUTING_OVERLAY"] = OVL_PATH
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.model import routing  # noqa: E402
 from longrun.util import fswrite  # noqa: E402
+from longrun.util.dataio import dump_yaml as _dump  # noqa: E402
 
 results = []
 
@@ -33,13 +45,17 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
 
 
-CFG_PATH = os.path.join(_tmp, "routing.yaml")
-routing.CONFIG_PATH = CFG_PATH
-routing._cache = None
+def _reset():
+    routing._cache = None
+    routing._cache_mtime = None
+
 
 BASE = {"roles": {"chat": {"pattern": "a", "fallbacks": []},
                   "agent": {"pattern": "b", "fallbacks": ["x"]}},
         "default_fallbacks": []}
+with open(CFG_PATH, "w", encoding="utf-8") as _f:
+    _f.write(_dump(BASE))
+_reset()
 routing.save_config(dict(BASE))
 
 # ---- A: the returned dict is not the cache -----------------------------------
@@ -54,8 +70,10 @@ check("A2 a NESTED mutation does not reach the next read",
 check("A3 a top-level mutation does not reach the next read",
       routing.load_config()["default_fallbacks"] == [],
       routing.load_config()["default_fallbacks"])
-check("A4 the file on disk was never touched by a read",
-      "HIJACKED" not in open(CFG_PATH, encoding="utf-8").read(), "")
+_ok_a4 = "HIJACKED" not in open(CFG_PATH, encoding="utf-8").read()
+if os.path.isfile(OVL_PATH):
+    _ok_a4 = _ok_a4 and "HIJACKED" not in open(OVL_PATH, encoding="utf-8").read()
+check("A4 neither file on disk was touched by a read", _ok_a4, "")
 
 # ---- B: save keeps a copy of what it was given --------------------------------
 given = routing.load_config()
@@ -73,7 +91,10 @@ check("B3 a reload reads the same value back from disk",
       routing.load_config(reload=True)["roles"]["agent"]["pattern"])
 
 # ---- C: an interrupted save leaves the previous file intact -------------------
-_before = open(CFG_PATH, encoding="utf-8").read()
+# The save target is the overlay (the base is never written); both must be
+# byte-identical after the interrupted write.
+_base_before = open(CFG_PATH, encoding="utf-8").read()
+_before = open(OVL_PATH, encoding="utf-8").read()
 _orig_replace = fswrite.os.replace
 
 
@@ -91,10 +112,12 @@ try:
         _raised = True
 finally:
     fswrite.os.replace = _orig_replace
-_after = open(CFG_PATH, encoding="utf-8").read()
+_after = open(OVL_PATH, encoding="utf-8").read()
 check("C1 the failure is surfaced, not swallowed", _raised is True, _raised)
-check("C2 the previous file is byte-identical (no half-written YAML)",
+check("C2 the previous overlay is byte-identical (no half-written YAML)",
       _after == _before, (_before[:40], _after[:40]))
+check("C2b and the base was never rewritten",
+      open(CFG_PATH, encoding="utf-8").read() == _base_before, "")
 check("C3 the file still parses as the old config",
       routing.load_config(reload=True)["roles"]["chat"]["pattern"] == "a",
       routing.load_config(reload=True)["roles"]["chat"]["pattern"])
@@ -103,27 +126,36 @@ check("C3 the file still parses as the old config",
 _leftovers = [n for n in os.listdir(_tmp) if ".tmp" in n]
 check("D1 no .tmp file is left next to the config", not _leftovers, _leftovers)
 
-# ---- E: the comment-preserving save still works ------------------------------
+# ---- E: the shipped base (and its comments) is never rewritten ---------------
+# 2026-12-11: comment-carrying is obsolete — the base is read-only, so a
+# comment in it survives by construction. What E pins is stronger: a save
+# leaves the base byte-identical AND the new value is live via the overlay.
 with open(CFG_PATH, "w", encoding="utf-8") as f:
     f.write("# operator note: keep me\nroles:\n  chat:\n    pattern: a\n")
-routing._cache = None
+_base_e = open(CFG_PATH, encoding="utf-8").read()
+_reset()
 cfg = routing.load_config()
 cfg["roles"]["chat"]["fallbacks"] = ["y"]
 routing.save_config(cfg)
 _saved = open(CFG_PATH, encoding="utf-8").read()
-check("E1 a settings save still keeps the operator's comment",
+check("E1 a settings save leaves the shipped base byte-identical",
+      _saved == _base_e, _saved[:80])
+check("E2 the operator's comment is still in the base",
       "# operator note: keep me" in _saved, _saved[:80])
-check("E2 and still persists the new value",
+check("E3 and the new value is live via the overlay",
       routing.load_config(reload=True)["roles"]["chat"]["fallbacks"] == ["y"],
       routing.load_config(reload=True)["roles"]["chat"]["fallbacks"])
 
-# ---- F: the single write path is the atomic one -------------------------------
+# ---- F: the single write path is the atomic overlay one ----------------------
 _src = open(os.path.join(REPO, "src", "longrun", "model", "routing.py"),
             encoding="utf-8").read()
 check("F1 routing.py no longer opens the config for writing directly",
       'open(CONFIG_PATH, "w"' not in _src, "")
 check("F2 it writes through fswrite.write_text",
-      "write_text(CONFIG_PATH" in _src, "")
+      "write_text(opath" in _src, "")
+check("F3 and the save target is the overlay, never the shipped base",
+      "def _overlay_path" in _src
+      and "write_text(CONFIG_PATH" not in _src, "")
 
 print("\n---\nv921: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

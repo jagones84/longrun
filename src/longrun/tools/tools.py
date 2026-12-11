@@ -4121,6 +4121,43 @@ def _compact_now(sid, force=False):
             "stdout": out, "backend": "host", "sandboxed": False}
 
 
+def _ledger_text(sid):
+    """The thread ledger text, with a MODEL-SUMMARY fallback when it is EMPTY.
+
+    2026-12-11: `render` prints a fixed "no groups yet" line for a session whose
+    ledger has no groups — the ONLY answer a coordinator got, even for a session
+    that has chatted for hours (its ledger can be empty while the transcript is
+    not). That tells nothing about whether the session is worth REUSING.
+
+    ONE implementation for BOTH doors (`sessions.peek` and `chapters list`):
+    they share the ledger render, so they share its fallback. Read-only — the
+    summarizer is called WITHOUT applying it (`compact_session` would rewrite
+    `sess["messages"]`; peek must never mutate the transcript). The summarizer
+    is the SAME `httpapi._summarize_with_llm` the compaction button wires, so
+    routing, map-reduce and the extractive fallback are not duplicated here.
+    Any failure (import, raise, None) returns the fixed string: a peek must
+    never break delegation.
+    """
+    from longrun.memory import threads as _th
+    text = _th.render(sid)
+    try:
+        if _th.has_groups(sid):
+            return text
+        from longrun.core import server as _srv
+        sess = _srv.load_session(sid) or {}
+        msgs = sess.get("messages") or []
+        if not msgs:
+            return text   # genuinely empty: the fixed string is the honest answer
+        from longrun.core import httpapi
+        summary = httpapi._summarize_with_llm(msgs, session=sid, meta={})
+        if not summary:
+            return text
+        return ("THREAD LEDGER: empty — model summary of the transcript instead "
+                "(read-only, not applied):\n" + str(summary))
+    except Exception:  # noqa: BLE001 — the peek must never break delegation
+        return text
+
+
 def _sessions(args, run_id):
     """Inspect, message and await responses from another session.
 
@@ -4657,7 +4694,7 @@ def _sessions(args, run_id):
                     "backend": "host", "sandboxed": False}
         try:
             from longrun.memory import threads as _th
-            text = _th.render(sid)
+            text = _ledger_text(sid)
         except Exception as exc:  # noqa: BLE001 — the peek must never break delegation
             return {"ok": False, "session": sid, "stdout": "", "stderr": "",
                     "error": "peek failed: %s" % str(exc)[:200],
@@ -4790,7 +4827,8 @@ def _chapters(args, run_id):
                 "stdout": th.render_untitled(sid, limit=args.get("limit", 8)),
                 "backend": "host", "sandboxed": False}
     if action in ("list", "toc", "outline", ""):
-        return {"ok": True, "exit_code": 0, "session": sid, "stdout": th.render(sid),
+        return {"ok": True, "exit_code": 0, "session": sid,
+                "stdout": _ledger_text(sid),
                 "backend": "host", "sandboxed": False}
     gid = str(args.get("id") or args.get("group") or "").strip()
     if action in ("read", "get", "show", "content"):

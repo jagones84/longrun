@@ -515,10 +515,6 @@ DEDICATED = {
     "routing.yaml": {
         "roles.subagent.model": "Settings ▸ Subagents",
         "roles.subagent.fallbacks": "Settings ▸ Subagents",
-        # cf924a25168d: the cost lock. A list of authorized `provider:model` refs, enforced
-        # in model/routing.py + server.stream_with_fallback — not a per-role knob, so
-        # it has no form field; it is edited in config/routing.yaml.
-        "allowed_models": "config/routing.yaml (cost lock)",
     },
     "tools.yaml": {
         "sandbox": "Settings ▸ Tools & approvals",
@@ -770,6 +766,13 @@ def _routingsections():
                      help="Remember a provider 429 per model for its retry window and "
                           "put that model LAST in the fallback chain until it expires. "
                           "Off = every new turn retries the exhausted model first."))
+    # 2026-12-11 (100% WebUI<->config sync): the cost lock is operator money, so
+    # it is a panel field — not raw-YAML-only. Saved through the same overlay
+    # as every other routing key, so it survives restarts and git ops.
+    fields.append(_f("allowed_models", "cost lock · allowed models", "strlist",
+                     help="Only these `provider:model` refs may spend money (empty = "
+                          "no restriction; local/unresolved refs never count). "
+                          "Enforced where a model is chosen and where a call is sent."))
     sec = dict(_FILE_SECTIONS["routing.yaml"])
     sec["fields"] = fields
     return [sec]
@@ -900,13 +903,19 @@ def _save(name, clean):
     elif name == "compaction.yaml":
         from longrun.model import compaction_config
         patch = {}
+        top = {}
         for path, val in clean.items():
             if path.startswith("summarizer."):
                 patch.setdefault("summarizer", {})[path.split(".", 1)[1]] = val
+            elif path not in ("trigger_pct", "target_pct", "keep_recent"):
+                # 2026-12-11: EVERY other top-level key (today `overflow_note`)
+                # rides along — dropping it made the form say "saved" while the
+                # value never landed (the exact "changed but not saved" report).
+                top[path] = val
         compaction_config.save(trigger_pct=clean.get("trigger_pct"),
                                target_pct=clean.get("target_pct"),
                                keep_recent=clean.get("keep_recent"),
-                               patch=patch)
+                               patch=patch, top_patch=top)
     elif name == "routing.yaml":
         from longrun.model import routing
         cur = routing.load_config()

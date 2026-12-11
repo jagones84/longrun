@@ -520,6 +520,14 @@ function _setRoutingFields(box, sec) {
     wrap.appendChild(inp);
     box.appendChild(wrap);
   }
+  // 2026-12-11 (100% WebUI<->config sync): the table above owns roles.* and the
+  // global fallbacks only. Any OTHER routing field (quota cooldown, cost lock)
+  // renders here generically — a declared schema field with no control is a
+  // knob the form can never save, which reads exactly like "the save is lost".
+  (sec.fields || []).forEach(f => {
+    if (String(f.path).startsWith("roles.") || f.path === "default_fallbacks") return;
+    box.appendChild(_setFieldEl(f, vals[f.path]));
+  });
 }
 function _setFieldEl(f, val) {
   const wrap = document.createElement("div");
