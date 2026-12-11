@@ -38,20 +38,21 @@ check("A2 reset result warns stop-first for same-topic work",
 
 agent = read("src/longrun/agent/agent.py")
 inbox = read("src/longrun/util/inbox.py")
-check("A3 dispatch detached names queued/steer-vs-turn and forbids sleep-poll",
-      # 2026-12-12: the monitor/wait contract moved into inbox.report() (one
-      # phrasing for all verbs); dispatch embeds it instead of hand-writing it.
-      "queued/steer" in agent and "inbox" in agent and "report(" in agent
-      and "do NOT re-dispatch the same aim" in agent
+check("A3 retired dispatch answers use-agentcall + detached delivery still named",
+      # 2026-12-12 (evo/retire-dispatch): the harness runs no delegation; the
+      # retired branch names the replacement. The detached contract (queued /
+      # steer vs turn, never sleep/poll) lives in inbox + the agentcall prompt.
+      "dispatch is retired: use the `agentcall` tool" in agent
+      and "busy" in inbox and "steer" in inbox
       and "never `sleep`/poll `job.get`" in inbox
       and "`job.wait` (bounded, one call" in inbox,
-      "agent dispatch out")
+      "agent retired dispatch")
 
 prompts = read("src/longrun/agent/prompts.py")
-check("A4 prompt hygiene: same-topic never reset, dispatch/subagent/send/goal distinct",
+check("A4 prompt hygiene: same-topic never reset, agentcall/subagent/send/goal distinct",
       "NEVER `sessions.reset`" in prompts and "`sessions.stop`" in prompts
-      and "never `sleep`/poll `job.get`" in prompts and "`job.wait` (bounded, one call" in prompts
-      and "`dispatch` = teammate" in prompts and "`subagent` = child" in prompts
+      and "never `sleep`/poll `job.get`" in prompts and "same engine as `job.wait`" in prompts
+      and "`agentcall.launch` = teammate" in prompts and "`subagent` = child" in prompts
       and "`send` = message" in prompts and "`goal` = objective" in prompts,
       "prompts hygiene")
 

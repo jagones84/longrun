@@ -1,30 +1,34 @@
 #!/usr/bin/env python3
-"""30d15c9c9b2e — BATCH-BUG: dispatch items inside a parallel batch must be delivered.
+"""30d15c9c9b2e — a dispatch item inside a batch is DETECTED and answered RETIRED, never run.
 
-Reproduced live by A54 (2x): a single `dispatch` works, but dispatch items
-inside `{"action":"batch","calls":[...]}` never activated the teammates
-(single OK / batch NO), while subagent/tool items in the same batch ran fine.
+History: BATCH-BUG (live, A54 x2) — a dispatch inside `{"action":"batch","calls":[…]}` was
+either dropped into the tool lane ("not a valid tool call") or the subagent lane (any
+`goal` key), and the delegation died silently. 2026-12-12 (evo/retire-dispatch): the
+harness runs no delegation at all, so the contract is now: EVERY spelling the model used
+to reach a teammate (exact action, tool envelope, bare {address + payload}) stays in the
+retired lane and is answered "use agentcall" — never a silent drop, never an SJ subjob
+with a different target.
 
-Root causes locked here:
-  R1 `_split_batch_items` routes only exact `action == "dispatch"`; a
-     tool-envelope (`action=tool, tool=dispatch`), a capitalised action, or a
-     bare `{agent, goal}` shape falls into the tool lane (rejected as "not a
-     valid tool call") or the subagent lane (any `goal` key).
-  R2 `normalize_action` never unwraps the tool/dispatch envelope
-     (`dispatch` missing from `HARNESS_ACTION_NAMES`, `agent`/`to` not
-     copied) and never shape-coerces dispatch.
-  R3 a one-item batch is unwrapped and falls through to the tool path — it
-     never re-hits the dispatch branch, so `batch` wrapping a single dispatch
-     is dropped too.
-  R4 the prompts never say dispatch may ride a batch (sequentially) nor that a
-     tool-using subagent needs max_steps>=3 (SJ9.3 starved at 2).
-
-Deterministic, no model, no network.
+Deterministic, no model, no network, no server.
+Run: python3 tests/acceptance/30d15c9c9b2e_batch_dispatch.py
 """
 import os
 import sys
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="sf-30d15-")
+for k, v in {
+    "LONGRUN_AGENTS_FILE": os.path.join(TMP, "agents.json"),
+    "LONGRUN_SESSIONS_DIR": os.path.join(TMP, "sessions"),
+    "LONGRUN_DB": os.path.join(TMP, "events.db"),
+    "LONGRUN_CONFIG_DIR": os.path.join(TMP, "cfg"),
+    "LONGRUN_JOBS_FILE": os.path.join(TMP, "jobs.json"),
+    "LONGRUN_TEAMS_FILE": os.path.join(TMP, "teams.json"),
+}.items():
+    os.environ[k] = v
+os.makedirs(os.path.join(TMP, "sessions"), exist_ok=True)
+os.makedirs(os.path.join(TMP, "cfg"), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 results = []
@@ -35,83 +39,52 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
 
 
-from longrun.core import server as _srv  # noqa: E402,F401 — first: breaks the agent<->server import cycle
-from longrun.agent import agent as _ag  # noqa: E402
+from longrun.core import server as _srv  # noqa: E402,F401 — first: breaks the agent<->server cycle
+from longrun.agent import agent as A  # noqa: E402
 
-# ---- R1: routing -------------------------------------------------------------
-tools, subs, ds = _ag._split_batch_items([
-    {"action": "tool", "tool": "dispatch",
-     "args": {"agent": "A48", "goal": "read the first line"}},
+check("T1 batch_items reads every envelope key, drops non-dicts",
+      A.batch_items({"action": "batch", "calls": [{"action": "x"}, 42, "s"]}) == [{"action": "x"}]
+      and A.batch_items({"tool_calls": [{"action": "y"}]}) == [{"action": "y"}]
+      and A.batch_items({"batch": [{"action": "z"}]}) == [{"action": "z"}]
+      and A.batch_items({"parallel": [{"action": "w"}]}) == [{"action": "w"}]
+      and A.batch_items("nope") == [] and A.batch_items({}) == [], "")
+check("T2 exact dispatch recognised (retired detector)",
+      A._is_dispatch_item({"action": "dispatch", "agent": "A5", "aim": "do it"}), "")
+check("T3 tool-envelope dispatch recognised (retired detector)",
+      A._is_dispatch_item({"action": "tool", "tool": "dispatch",
+                           "args": {"agent": "A5", "aim": "do it"}}), "")
+check("T4 bare {agent, goal} recognised (never a silent SJ spawn)",
+      A._is_dispatch_item({"agent": "A5", "goal": "do it"})
+      and A._is_dispatch_item({"to": "A5", "detail": "do it"}), "")
+check("T5 subagent and goal are never dispatch",
+      not A._is_dispatch_item({"action": "subagent", "agent": "A5", "goal": "do it"})
+      and not A._is_dispatch_item({"action": "goal", "agent": "A5", "goal": "do it"}), "")
+
+_t, _s, _d = A._split_batch_items([
+    {"action": "tool", "tool": "shell.exec", "args": {}},
+    {"action": "dispatch", "agent": "A5", "aim": "x"},
+    {"action": "subagent", "aim": "y"},
+    {"agent": "A6", "aim": "z"},
 ])
-check("R1a tool-envelope dispatch routes to dispatches, not tools",
-      len(ds) == 1 and not tools and not subs, (len(tools), len(subs), len(ds)))
+check("T6 lanes split: 1 tool, 1 subagent(SJ), 2 retired dispatches",
+      (len(_t), len(_s), len(_d)) == (1, 1, 2), (len(_t), len(_s), len(_d)))
 
-tools, subs, ds = _ag._split_batch_items([{"action": "Dispatch", "agent": "A48", "goal": "g"}])
-check("R1b capitalised Dispatch routes to dispatches",
-      len(ds) == 1 and not tools and not subs, (len(tools), len(subs), len(ds)))
+# The batch lane answers each retired item, in model order, and runs no delegation.
+_calls = []
 
-tools, subs, ds = _ag._split_batch_items([{"agent": "A48", "goal": "read the first line"}])
-check("R1c bare agent+goal shape routes to dispatches, never subagents",
-      len(ds) == 1 and not tools and not subs, (len(tools), len(subs), len(ds)))
 
-tools, subs, ds = _ag._split_batch_items([
-    {"action": "dispatch", "agent": "A48", "goal": "g1"},
-    {"action": "tool", "tool": "fs.read", "args": {"path": "a.py"}},
-    {"action": "subagent", "goal": "summarise", "label": "s1"},
-])
-check("R1d mixed batch splits 1/1/1 with dispatch kept out of subagents",
-      len(tools) == 1 and len(subs) == 1 and len(ds) == 1,
-      (len(tools), len(subs), len(ds)))
+def _ev(kind, **kw):
+    _calls.append((kind, kw.get("tool")))
 
-tools, subs, ds = _ag._split_batch_items([{"action": "subagent", "goal": "x", "label": "s"}])
-check("R1e plain subagent still routes to subagents",
-      len(subs) == 1 and not tools and not ds, (len(tools), len(subs), len(ds)))
 
-# ---- R2: normalisation ---------------------------------------------------------
-check("R2a dispatch is a known harness action name",
-      "dispatch" in _ag.HARNESS_ACTION_NAMES)
-n = _ag.normalize_action({"action": "tool", "tool": "dispatch",
-                           "args": {"agent": "A48", "goal": "read it"}})
-check("R2b tool/dispatch envelope unwraps with agent+goal preserved",
-      isinstance(n, dict) and n.get("action") == "dispatch"
-      and n.get("agent") == "A48" and n.get("goal") == "read it", n)
-
-# ---- R3: one-item batch must reach the dispatch branch --------------------------
-import inspect  # noqa: E402
-
-_loop_src = inspect.getsource(_ag.chat_once) if hasattr(_ag, "chat_once") else ""
-if not _loop_src:
-    # fall back: find the loop function holding the single-call path
-    for _fn in ("chat_loop", "run_chat", "_chat_turn"):
-        if hasattr(_ag, _fn):
-            _loop_src = inspect.getsource(getattr(_ag, _fn))
-            break
-if not _loop_src:
-    _loop_src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
-                     encoding="utf-8").read()
-_i = _loop_src.find("len(_batch) < 2") if "len(_batch) < 2" not in _loop_src else -1
-_file_src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
-                 encoding="utf-8").read()
-_seg = _file_src[_file_src.find("len(_batch) < 2"):]
-_seg = _seg[:_seg.find("tc = _chat_tool_call")]
-check("R3 single-item batch re-dispatches (dispatch branch reachable)",
-      "_apply_chat_dispatch" in _seg, _seg[:120].replace("\n", " "))
-
-# ---- R4: prompts teach batch+dispatch and max_steps>=3 --------------------------
-_AP = _ag.CHAT_PROMPT if hasattr(_ag, "CHAT_PROMPT") else _file_src
-check("R4a agent prompt says dispatches may ride one batch",
-      "dispatch" in _AP.lower() and "batch" in _AP.lower()
-      and (("sequential" in _AP.lower()) or ("one batch" in _AP.lower()
-           or "in one batch" in _AP.lower())), "prompt contract")
-from longrun.core import api_v02 as _api  # noqa: E402
-
-_TC = _api.tool_context()
-check("R4b tool_context says dispatch items run sequentially",
-      "dispatch" in _TC.lower() and "sequential" in _TC.lower())
-check("R4c tool_context says a tool-using subagent needs max_steps>=3",
-      "max_steps" in _TC and (">=3" in _TC or "at least 3" in _TC))
-check("R4d AGENT_PROMPT_V2 batch line lists dispatch",
-      "dispatch" in _api.AGENT_PROMPT_V2.lower())
+_obs = A._apply_chat_batch({"id": "s-batch"},
+                           {"action": "batch", "calls": [
+                               {"action": "dispatch", "agent": "A5", "aim": "x"}]},
+                           _ev, None)
+check("T7 a batched dispatch is answered retired (never silent, never a turn)",
+      "dispatch is retired" in _obs and "agentcall" in _obs, _obs[:120])
+check("T8 no subagent/spawn budget is touched by a retired item",
+      "subagent" not in [t for _, t in _calls], str(_calls)[:200])
 
 print("---")
 passed = sum(results)

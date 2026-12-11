@@ -3152,255 +3152,21 @@ def _direct_reports_hint(me):
 
 
 def _apply_chat_dispatch(sess, act, on_event, node=None, after=None, state=None):
-    """Harness action `dispatch` (JAG-450): hand a subtask to a TEAMMATE agent's
-    OWN session (the org chart), not a fresh anonymous child run.
-
-    Unlike `subagent` (a private child that reports back), `dispatch` runs a real
-    turn IN the teammate's session — its ROLE.md, its model, its transcript — so an
-    orchestrator ("Master") actually DISTRIBUTES work across its team and the
-    teammate's own chat shows the delegated work. Only a DIRECT REPORT of the
-    current agent may be targeted. A turn opened BY a dispatch may itself
-    dispatch: the chain of command cascades level by level, so a delegated
-    manager still hands work to ITS own reports. Recursion is prevented by the
-    org chart being a TREE — a dispatch only ever moves DOWN one level, and the
-    direct-report check is what enforces that (A->B->A would require A to be a
-    report of B, which the chart refuses).
-
-    DETACHED by default (2026-11-08): the delegation becomes a JOB and this call
-    returns its id at once, so the delegating turn never parks behind the teammate
-    and the operator can keep talking to it. The teammate's reply is delivered
-    back here when the job ends — queued if this agent is busy, a real turn if it
-    is idle (`util.inbox.deliver`). Pass `wait:true` for the old inline turn.
-    """
+    """RETIRED (evo/retire-dispatch): `dispatch` is entirely contained in
+    `agentcall.launch`. This stub never runs — routing refuses the action
+    before it gets here. Kept so stray imports fail loudly, not silently."""
     try:
-        from longrun.agent import agents as agents_mod
-
-        _act = act if isinstance(act, dict) else {}
-        _args = _act.get("args") if isinstance(_act.get("args"), dict) else {}
-        to = str(_act.get("agent") or _act.get("to") or _args.get("agent")
-                 or _args.get("to") or "").strip()
-        # 2026-11-28: the delegated brief is an AIM (`aim`); `goal` stays accepted.
-        goal = str(_act.get("aim") or _args.get("aim") or _act.get("goal")
-                   or _args.get("goal") or _act.get("detail") or "").strip()
-
-        def _fail(msg):
-            on_event("tool.result", session=sess["id"], tool="dispatch", ok=False,
-                     backend="harness", exit_code=1, summary="dispatch: " + msg)
-            persist_tool_card(sess, "dispatch", False, error=msg, backend="harness",
-                              node=node, after=after)
-            return "dispatch error: %s" % msg
-
-        if not goal:
-            return _fail("aim required")
-        # 2026-11-22 (session 4dc73d4ef973): a dispatch copied VERBATIM from the
-        # instruction template — goal "..." — ran and burned two teammate turns on
-        # an empty objective. A placeholder is not a goal: refuse it loudly so the
-        # model substitutes the real subtask instead of paying for a no-op turn.
-        if re.match(r"^(?:\.{2,}|…|<\s*[^>\n]{0,80}\s*>)$", goal):
-            return _fail("aim is a placeholder (%r), not a subtask — send the real "
-                         "instruction text" % goal)
-        if not to:
-            return _fail('agent required (a teammate A-id, e.g. "A9")')
-        me = agents_mod.REGISTRY.get(sess["id"]) or {}
-        if not me.get("id"):
-            return _fail("this session is not an org agent — designate it first")
-        # ONE delegation rule (`architect.can_delegate`): the Architect and the
-        # Telegram twin reach the WHOLE org; everyone else only its direct reports.
-        from longrun.agent import architect as _arch_gate
-        _ok, member = _arch_gate.can_delegate(sess["id"], to)
-        if not _ok:
-            return _fail("%r is not one of your direct reports%s"
-                         % (to, _direct_reports_hint(me)))
-        sid2 = member.get("session")
-        if not sid2:
-            return _fail("teammate %s has no session" % member.get("id"))
-        # 2026-11-08 (operator): "if during a dispatch I ask something else to the
-        # agent making the dispatch, it goes on queue however it's wrong since a
-        # dispatch can be done independently". So a dispatch is DETACHED by
-        # default: it becomes a job, this call returns its handle in the same
-        # second, and the teammate's reply is delivered BACK to this agent when
-        # the job ends (queued if busy, a turn if idle). `wait:true` keeps the
-        # old inline turn for a caller that needs the reply in THIS turn.
-        if not (_act.get("wait") or _args.get("wait")):
-            return _dispatch_detached(sess, me, member, goal, on_event,
-                                      node=node, after=after)
-        # INLINE path only: never silently queue behind (or pile onto) a running
-        # teammate turn. The old code blocked this whole turn on the teammate's
-        # turn lock with no signal — a stuck teammate killed the caller's step
-        # budget and the delegation was lost. Fail fast; the model retries.
-        try:
-            from longrun.core import events as _events
-            if _events.turn_active(sid2):
-                return _fail("teammate %s is busy (turn running) — retry later, "
-                             "steer the running turn via sessions.send, or drop "
-                             "wait:true and let the reply arrive as a message"
-                             % member.get("id"))
-        except Exception:
-            pass
-        on_event("tool.call", session=sess["id"], tool="dispatch",
-                 args={"agent": member.get("id"), "aim": goal, "session": sid2},
-                 inline=True)
-        try:
-            import threading
-            from longrun.core import server as _srv
-            sess2 = _srv.get_or_create_session(sid2)
-            model2 = member.get("model") or None
-            before = len((_srv.load_session(sid2) or {}).get("messages", []))
-            _derr: dict = {}
-            _ddone = threading.Event()
-
-            def _drain():
-                try:
-                    for _ in _srv.chat_stream_gen(
-                            sess2, "[delegated by %s (%s)] %s"
-                            % (me.get("id"), me.get("name") or "", goal),
-                            model2, None, autonomous=True, sender=me.get("id"),
-                            sender_session=sess["id"]):
-                        pass
-                except Exception as e:  # noqa: BLE001
-                    _derr["error"] = e
-                finally:
-                    _ddone.set()
-
-            _t = threading.Thread(target=_drain, daemon=True)
-            _t.start()
-            # JAG-796: never sit on a pending STEER. A teammate turn can outlast
-            # any patience and the "still running" outcome below already covers
-            # it, so waiting stops as soon as the operator steers THIS turn: the
-            # message is acted on now instead of being hidden behind up to
-            # `dispatch_wait_secs` of silence (measured live: 151 s of nothing on
-            # a steer typed during a dispatch, then the turn stayed blocked for
-            # another 7 minutes).
-            _wait = _dispatch_wait()
-            _waited = 0.0
-            while _waited < _wait:
-                _t.join(min(2.0, _wait - _waited))
-                _waited += 2.0
-                if _ddone.is_set() or has_steer(sess["id"]):
-                    break
-            if not _ddone.is_set():
-                # P2: the teammate turn is still running — never hang this
-                # turn behind it. The worker keeps running in its own session
-                # and its reply lands there; point the model at it instead of
-                # re-dispatching (which would hit the busy fail-fast anyway).
-                _still = ("Teammate %s is still working (over %ds) — its turn "
-                          "keeps running in session %s and its reply will land "
-                          "there. Inspect it with sessions.read (session %s) "
-                          "and continue; do NOT re-dispatch the same goal."
-                          % (member.get("id"), int(_waited), sid2, sid2))
-                on_event("tool.result", session=sess["id"], tool="dispatch",
-                         ok=True, exit_code=0, backend="harness",
-                         args={"agent": member.get("id"), "goal": goal,
-                               "session": sid2}, output=_still,
-                         summary="dispatch %s: still running" % member.get("id"))
-                persist_tool_card(sess, "dispatch", True,
-                                  args={"agent": member.get("id"), "goal": goal,
-                                        "session": sid2},
-                                  result=_still, exit_code=0, backend="harness",
-                                  node=node, after=after)
-                return _still
-            if "error" in _derr:
-                return _fail("teammate turn failed: %s" % str(_derr["error"])[:200])
-            s2 = _srv.load_session(sid2) or {}
-            turn = (s2.get("messages") or [])[before:]
-            from longrun.memory import stores as _stores
-            reply = _stores.turn_reply(turn)
-        except Exception as e:  # noqa: BLE001
-            return _fail("teammate turn failed: %s" % str(e)[:200])
-        ok = bool(reply)
-        out = reply[:4000]
-        if ok:
-            # `out` is the banner the caller sees; the full turn lives in the
-            # teammate's session, so name that source in the read-back.
-            _record_delegated(state, "dispatch", member.get("id"), sid2, out)
-        on_event("tool.result", session=sess["id"], tool="dispatch", ok=ok,
-                 exit_code=0 if ok else 1, backend="harness",
-                 args={"agent": member.get("id"), "aim": goal, "session": sid2}, output=out,
-                 summary="dispatch %s: %s" % (member.get("id"),
-                                              "replied" if ok else "no reply"))
-        persist_tool_card(sess, "dispatch", ok,
-                          args={"agent": member.get("id"), "aim": goal, "session": sid2},
-                          result=out, exit_code=0 if ok else 1, backend="harness",
-                          node=node, after=after)
-        if ok:
-            # The caller sees a capped digest; name the authoritative source in the
-            # same observation so "read it in full" is one call away, not a guess.
-            _src = os.path.join(SESSIONS_DIR, sid2 + ".json")
-            return ("Teammate %s (%s) replied [full reply: %s — %d chars; banner "
-                    "shows %d]:\n%s"
-                    % (member.get("id"), member.get("name") or "", _src,
-                       len(reply), len(out), out))
-        return "Teammate %s produced no reply." % member.get("id")
-    except Exception as e:  # noqa: BLE001 — dispatch must never break chat
-        try:
-            on_event("tool.result", session=sess["id"], tool="dispatch", ok=False,
-                     backend="harness", exit_code=1, stderr=str(e)[:200],
-                     summary="dispatch: error")
-            persist_tool_card(sess, "dispatch", False, error=str(e)[:200],
-                              backend="harness", node=node, after=after)
-        except Exception:  # noqa: BLE001
-            pass
-        return "dispatch error: %s" % e
-
+        on_event("tool.result", session=sess["id"], tool="dispatch", ok=False,
+                 backend="harness", exit_code=1, summary="dispatch: retired")
+    except Exception:
+        pass
+    return ("dispatch is retired: use the `agentcall` tool "
+            "(`agentcall.launch {\"agents\":[\"<A-id>\"],\"aim\":\"<subtask>\"}`)")
 
 def _dispatch_detached(sess, me, member, aim, on_event, node=None, after=None):
-    """Start a dispatch as a JOB and hand back its handle (2026-11-08).
-
-    Operator: *"dispatch can be done independently so it may be a direct call …
-    when the delegated agent has finished he shall send the message to the
-    delegating agent even if it is busy (that command is put on queue
-    automatically)"*. The job IS the delegation: it carries `assigned_by` (the
-    agent that dispatched), runs the teammate's turn in the background, and when
-    it ends `jobs._notify` delivers ONE message to this agent through
-    `util.inbox.deliver` — queued while it is busy, a real turn when it is idle.
-    The reply is never lost and the delegating turn never parks.
-    """
-    from longrun.orchestrate import jobs as jobs_mod
-
-    def _fail(msg):
-        on_event("tool.result", session=sess["id"], tool="dispatch", ok=False,
-                 backend="harness", exit_code=1, summary="dispatch: " + msg)
-        persist_tool_card(sess, "dispatch", False, error=msg, backend="harness",
-                          node=node, after=after)
-        return "dispatch error: %s" % msg
-
-    try:
-        res = jobs_mod.JOBS.create(aim, coordinator=member["id"],
-                                   agents=[member["id"]], mode="run",
-                                   assigned_by=me.get("id"))
-    except Exception as e:  # noqa: BLE001 — delegation must never break chat
-        return _fail("job create failed: %s" % str(e)[:200])
-    if not res.get("ok"):
-        return _fail(str(res.get("error") or "job create failed"))
-    job = res.get("job") or {}
-    jid = str(job.get("id") or "")
-    started = jobs_mod.JOBS.dispatch(jid)
-    if not started.get("ok"):
-        return _fail("job %s could not start: %s"
-                     % (jid, str(started.get("error") or "unknown")))
-    from longrun.util import inbox as _inbox_mod
-    out = ("Dispatched to %s (%s) as job %s — its turn runs now in session %s, "
-           "independently of this one. Its reply will arrive here as a message "
-           "when the job ends (queued/steer into your running turn if you are busy, "
-           "a new turn if idle). %s Otherwise continue your own work — and do NOT re-dispatch the same aim; "
-           "the reply arrives on its own."
-           % (member.get("id"), member.get("name") or "", jid,
-              member.get("session"),
-              _inbox_mod.report("detached", session=member.get("session"),
-                                job=jid)))
-    on_event("tool.call", session=sess["id"], tool="dispatch",
-             args={"agent": member.get("id"), "aim": aim, "job": jid}, inline=True)
-    on_event("tool.result", session=sess["id"], tool="dispatch", ok=True,
-             exit_code=0, backend="harness",
-             args={"agent": member.get("id"), "aim": aim, "job": jid},
-             output=out, summary="dispatch %s: job %s started"
-                                 % (member.get("id"), jid))
-    persist_tool_card(sess, "dispatch", True,
-                      args={"agent": member.get("id"), "aim": aim, "job": jid,
-                            "session": member.get("session")},
-                      result=out, exit_code=0, backend="harness", node=node, after=after)
-    return out
-
+    """RETIRED (evo/retire-dispatch): detached dispatch lives in `agentcall.launch`."""
+    return ("dispatch is retired: use the `agentcall` tool "
+            "(`agentcall.launch {\"agents\":[\"<A-id>\"],\"aim\":\"<subtask>\"}`)")
 
 def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=None):
     """Harness action `goal` (operator 2026-11-28): a LEAD hands a DIRECT REPORT the
@@ -3418,7 +3184,7 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
     steps read from the plan graph, a verdict the harness recomputes). Same word,
     two names — `aim` for the brief, `goal` for the durable objective.
 
-    `op`: get | set | edit | pause | resume | delete. Scope mirrors `dispatch`:
+    `op`: get | set | edit | pause | resume | delete. Scope mirrors delegation:
     only one of your DIRECT reports may be addressed.
     """
     try:
@@ -3667,22 +3433,18 @@ def _batch_without_human(act):
 
 
 def _is_dispatch_item(it):
-    """True when a batch item addresses a teammate, however it is spelled.
+    """RETIRED (evo/retire-dispatch): the harness has no dispatch lane.
 
-    BATCH-BUG: only an exact `{"action":"dispatch"}` reached the teammate —
-    a tool envelope (`action=tool, tool=dispatch`), a capitalised action, or
-    a bare `{agent, goal}` shape fell into the tool lane ("not a valid tool
-    call") or the subagent lane (any `goal` key), and the delegation died
-    silently. The address (agent/to) plus the payload (goal) is the reliable
-    signal; a `subagent` action is never a dispatch.
-    """
+    Kept ONLY as the retired-message detector, so every spelling the model used
+    to reach a teammate — exact action, tool envelope, or a bare
+    `{agent/to + aim/goal/detail}` — is answered with "use agentcall" instead of
+    silently dropping (batch lane) or, worse, becoming a Session-Job subagent
+    with a different target. No delegation ever runs here; `subagent` and `goal`
+    actions are never dispatch."""
     if not isinstance(it, dict):
         return False
     action = str(it.get("action") or "").strip().lower()
     tool = str(it.get("tool") or it.get("name") or "").strip().lower()
-    # `goal` is its OWN top-level harness action (2026-11-28) — it addresses an
-    # agent and may carry an objective under the `goal` key, so it MUST NOT be
-    # mistaken for a dispatch by the bare-shape rule below.
     if action == "goal" or tool == "goal":
         return False
     if action == "dispatch" or tool == "dispatch":
@@ -3691,59 +3453,26 @@ def _is_dispatch_item(it):
     args = args if isinstance(args, dict) else {}
     has_to = bool(str(it.get("agent") or it.get("to") or args.get("agent")
                         or args.get("to") or "").strip())
-    has_goal = bool(str(it.get("aim") or args.get("aim") or it.get("goal")
-                         or args.get("goal") or it.get("detail") or "").strip())
-    return bool(has_to and has_goal and action not in ("subagent", "goal"))
+    has_aim = bool(str(it.get("aim") or args.get("aim") or it.get("goal")
+                        or args.get("goal") or it.get("detail") or "").strip())
+    return bool(has_to and has_aim and action not in ("subagent", "goal"))
 
 
 def _dispatch_key(it):
-    """Group key for parallel batch dispatch: one group per teammate.
-
-    P1: dispatches to DIFFERENT teammates run concurrently (each is a real
-    turn in its own session); items for the SAME teammate stay sequential —
-    two turns in one session must not interleave. Items with no resolvable
-    address get no key (each runs in its own group; the dispatch itself will
-    fail fast with "agent required" instead of blocking others).
-    """
-    if not isinstance(it, dict):
-        return None
-    args = it.get("args") if isinstance(it.get("args"), dict) else {}
-    for k in ("agent", "to"):
-        v = it.get(k) or args.get(k)
-        if str(v or "").strip():
-            return str(v).strip().lower()
+    """RETIRED (evo/retire-dispatch): no parallel dispatch groups."""
     return None
 
 
 def _dispatch_wait():
-    """Seconds a dispatch waits for the teammate turn (then stops waiting).
-
-    P2: a teammate turn can outlast any orchestrator patience (its own N x
-    LLM calls + tools + approvals). Never hang the caller turn behind it:
-    after this bound the dispatch returns "still running" and the worker
-    keeps running to completion in its own session.
-
-    The bound is a CONFIG value, not a Python constant: `runtime.dispatch_wait_secs`
-    in config/tools.yaml (Settings > Config). `LONGRUN_DISPATCH_WAIT` still
-    overrides it for tests or a one-off run; `30` is the hard floor.
-    """
-    try:
-        _env = int(os.environ.get("LONGRUN_DISPATCH_WAIT") or 0)
-    except (TypeError, ValueError):
-        _env = 0
-    if _env:
-        return max(30, _env)
-    return max(30, _runtime_int("dispatch_wait_secs", 3600))
+    """RETIRED (evo/retire-dispatch): bounded wait lives in `job.wait` / `agentcall.wait`."""
+    return 30
 
 
 def _split_batch_items(items):
     """Split batch items into (tool_items, subagent_items, dispatch_items).
 
-    F2: a `dispatch` hands work to a teammate's OWN session (a real turn
-    there) — it must NEVER become a Session Job / subagent spawn, which has
-    different semantics AND would consume the subagent budget. A `goal`
-    marks subagent work only for non-dispatch items; everything else is a
-    tool call.
+    RETIRED dispatch lane: dispatch items are still DETECTED (so the caller can
+    answer "use agentcall") but never executed as delegations.
     """
     tools, subs, dispatches = [], [], []
     for it in items or []:
@@ -3758,7 +3487,6 @@ def _split_batch_items(items):
         else:
             tools.append(it)
     return tools, subs, dispatches
-
 
 # Tools that run INSIDE the one persistent terminal of their caller (term.py).
 # They can never overlap: the terminal has a single `busy` slot, so the second
@@ -4135,38 +3863,13 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                         "silently dropped"
                                         % (_sid, (" (%s)" % _label) if _label else ""))})
     if dispatch_items:
-        # P1: teammate turns to DIFFERENT teammates run CONCURRENTLY (each is
-        # a real turn in its own session); items for the SAME teammate stay
-        # SEQUENTIAL in model order — two turns in one session must not
-        # interleave. Never a spawn, never on the subagent budget. A busy
-        # same-session collision still fails fast inside the dispatch itself.
-        from concurrent.futures import ThreadPoolExecutor
-        _groups: dict = {}
-        for _i, _it in enumerate(dispatch_items):
-            _groups.setdefault(_dispatch_key(_it) or object(), []).append((_i, _it))
-
-        def _one_dispatch(pair):
-            _i, _it = pair
-            try:
-                _dobs = str(_apply_chat_dispatch(sess, _it, on_event,
-                                                 node=node, after=after,
-                                                 state=state) or "")
-                _dok = not _dobs.startswith("dispatch error")
-            except Exception as e:  # noqa: BLE001 — one item must not sink the batch
-                _dobs, _dok = "dispatch raised: %s" % str(e)[:200], False
-            return (_i, {"tool": "dispatch", "ok": _dok,
-                         "obs": _dobs[:CHAT_OBS_FULL]})
-
-        def _run_group(group):
-            return [_one_dispatch(p) for p in group]
-
-        _dout = []
-        with ThreadPoolExecutor(
-                max_workers=max(1, min(len(_groups), parallel_tool_cap()))) as _pool:
-            for _gres in _pool.map(_run_group, _groups.values()):
-                _dout.extend(_gres)
-        for _, _r in sorted(_dout, key=lambda x: x[0]):
-            results.append(_r)
+        # RETIRED (evo/retire-dispatch): the harness runs no delegation.
+        # Each retired item fails loudly with the replacement spelling.
+        for _it in dispatch_items:
+            results.append({"tool": "dispatch", "ok": False,
+                            "obs": ("dispatch is retired: use the `agentcall` tool "
+                                    "(`agentcall.launch {\"agents\":[\"<A-id>\"],"
+                                    "\"aim\":\"<subtask>\"}`)")[:CHAT_OBS_FULL]})
     lines = ["Batch of %d call(s) ran (tools: %d, subagents: %d, dispatches: %d)."
              % (len(tool_items) + len(sub_items) + len(dispatch_items),
                 len(tool_items), len(sub_items), len(dispatch_items))]
@@ -5117,7 +4820,7 @@ def _harness_action_alias(name):
 
 
 HARNESS_ACTION_NAMES = ("todo.write", "todo.update", "todo.replan", "subagent",
-                         "dispatch", "goal", "batch",
+                         "goal", "batch",
                          "plan_step", "complete_plan_step", "add_task",
                          "complete_task", "note", "finish") + tuple(_TODO_ACTION_ALIASES)
 
@@ -6290,6 +5993,19 @@ def normalize_action(act):
                 if k in act and k not in inner:
                     inner[k] = act[k]
             return inner
+        if isinstance(name, str) and name.strip().lower() == "dispatch":
+            # RETIRED (evo/retire-dispatch): every spelling of the old dispatch
+            # (text JSON, DSML invoke, tool envelope) funnels to the retired
+            # harness branch, which answers "use agentcall" — never the tool
+            # lane (no such tool) and never silent.
+            inner = action_args(act.get("args"))
+            inner["action"] = "dispatch"
+            for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
+                      "agent", "to",
+                      "model", "max_steps", "calls", "tool_calls"):
+                if k in act and k not in inner:
+                    inner[k] = act[k]
+            return inner
         if name:
             _out = {"action": "tool", "tool": name, "args": act.get("args") or {}}
             # 2026-12-08: a native call whose arguments blob did not parse carries the
@@ -6315,7 +6031,9 @@ def normalize_action(act):
     # finish gate rejected every final answer (the lead looped instead of delivering its
     # multi-step delegation). Unwrap it the same way — the normaliser accepts the shape
     # the model MEANT, it does not reject it.
-    if a in HARNESS_ACTION_NAMES and isinstance(act.get("args"), dict):
+    if (a in HARNESS_ACTION_NAMES
+            or (isinstance(a, str) and a.strip().lower() == "dispatch")) \
+            and isinstance(act.get("args"), dict):
         inner = dict(act["args"])
         inner["action"] = _TODO_ACTION_ALIASES.get(a, a)
         for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
@@ -6378,24 +6096,13 @@ def normalize_action(act):
         # `todos`/`steps` above.
         if isinstance(act.get("calls") or act.get("tool_calls"), list):
             return dict(act, action="batch")
-        # BATCH-BUG: a dispatch spelled without its action (bare address +
-        # payload) must still reach the teammate, never the tool lane.
-        _dargs = act.get("args") if isinstance(act.get("args"), dict) else {}
-        if ((act.get("agent") or act.get("to") or _dargs.get("agent")
-                or _dargs.get("to"))
-                and (act.get("aim") or _dargs.get("aim")
-                     or act.get("goal") or _dargs.get("goal"))):
-            out = dict(_dargs) if _dargs else dict(act)
-            out["action"] = "dispatch"
-            for k in ("agent", "to", "aim", "goal", "detail", "thought"):
-                if k in act and k not in out:
-                    out[k] = act[k]
-            return out
+        # RETIRED: no bare-shape `dispatch` coercion — delegation is the
+        # `agentcall` tool, never a harness action.
     # JAG-278: an UNKNOWN action name but a recognizable PAYLOAD — coerce by SHAPE.
     # A weak model writes the right body under a wrong/labelled action ("update",
     # "set_todos", ...); the payload is the reliable signal, not the action name.
     if a not in ("tool", "todo.write", "todo.update", "todo.replan", "subagent",
-                   "dispatch", "goal"):
+                   "goal"):
         if isinstance(act.get("todos"), list):
             return dict(act, action="todo.write")
         if isinstance(act.get("steps"), list):
@@ -6946,10 +6653,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # action) — the tail JSON guard must not gut a legitimate artifact that merely
     # contains an "action"/"tool"/"args" substring.
     _final_is_artifact = False
-    announce_nudged = False
     # 2026-12-05 (operator, phone screenshot: the turn closed as
     # *"Ora il delta WebUI: ctx-ring e righe mobile. ✓ work complete · 14 rounds"*).
-    # `announce_nudged` was a ONE-SHOT flag for the WHOLE turn, so after the first
+    # The nudge used to be a ONE-SHOT flag for the WHOLE turn, so after the first
     # nudge every later announcement passed and the turn closed on prose that only
     # promised work. The nudge is instead PER-STRETCH: running a tool resets it,
     # so 'announce → work → announce again' is caught again, while a turn that
@@ -8311,33 +8017,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     "observation")
             continue
         if isinstance(act, dict) and act.get("action") == "dispatch":
-            # JAG-450: hand a subtask to a TEAMMATE's OWN session (the org chart),
-            # so an orchestrator distributes work instead of doing it all itself.
-            # 2026-11-22 (operator): a DELEGATED (autonomous) turn MUST be able to
-            # dispatch too — "qualsiasi agente dispatchato puo e deve poter usare
-            # dispatch a cascata sui suoi riporti diretti". The cascade is finite
-            # because the org chart is a tree and a dispatch always moves DOWN one
-            # level; only a PLAN-ONLY turn is refused (it decomposes and stops).
-            if plan_only:
-                msgs.append({"role": "assistant", "content": answer})
-                _inject("SYSTEM (harness) — PLAN-ONLY turn: dispatching to teammates "
-                        "is not allowed here. Record the plan and stop.", "nudge")
-                work_steps += 1
-                _total_work_steps += 1
-                continue
+            # RETIRED (evo/retire-dispatch): `dispatch` is entirely contained in
+            # `agentcall.launch` (detached job + assigned_by + placeholder-aim
+            # refusal + subtree scope). Never execute it — point at the tool.
+            msgs.append({"role": "assistant", "content": answer})
+            _inject("SYSTEM (harness) — `dispatch` is retired: use the `agentcall` tool "
+                    "(`agentcall.launch {\"agents\":[\"<A-id>\"],\"aim\":\"<subtask>\"}`), "
+                    "then `agentcall.read` / `agentcall.wait`.", "nudge")
             work_steps += 1
             _total_work_steps += 1
-            used_tools.append("dispatch")
-            _claim_step(sess, on_event)   # 3822e472b668: the step being delegated is `doing`
-            _th = str(act.get("thought") or "").strip()
-            if _th:
-                _think_buf["t"] += _th + "\n"
-                on_delta("think", _th + "\n")
-            obs = _apply_chat_dispatch(sess, act, on_event, node=_cur_node(),
-                                       after=_after(), state=_deliv_state)
-            msgs.append({"role": "assistant", "content": answer})
-            _inject(obs + "\n\nContinue: call the next tool, or report the result.",
-                    "observation")
             continue
         if isinstance(act, dict) and act.get("action") == "goal":
             # 2026-11-28 (operator): a LEAD hands a DIRECT REPORT the SAME durable
@@ -8468,20 +8156,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     dict(_batch[0], thought=act.get("thought")))
                 _single = (str(act.get("action") or "").strip().lower()
                            if isinstance(act, dict) else "")
-                if _single == "dispatch" and not plan_only:
+                if _single == "dispatch":
+                    msgs.append({"role": "assistant", "content": answer})
+                    _inject("SYSTEM (harness) — `dispatch` is retired: use the `agentcall` tool "
+                            "(`agentcall.launch {\"agents\":[\"<A-id>\"],\"aim\":\"<subtask>\"}`).", "nudge")
                     work_steps += 1
                     _total_work_steps += 1
-                    used_tools.append("dispatch")
-                    _th = str(act.get("thought") or "").strip()
-                    if _th:
-                        _think_buf["t"] += _th + "\n"
-                        on_delta("think", _th + "\n")
-                    obs = _apply_chat_dispatch(sess, act, on_event,
-                                               node=_cur_node(),
-                                               after=_after(), state=_deliv_state)
-                    msgs.append({"role": "assistant", "content": answer})
-                    _inject(obs + "\n\nContinue: call the next tool, or report the result.",
-                            "observation")
                     continue
                 if _single == "subagent" and not plan_only:
                     work_steps += 1
@@ -8498,15 +8178,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(obs + "\n\nContinue: call the next tool, or report the result.",
                             "observation")
                     continue
-                if _single in ("dispatch", "subagent") and plan_only:
-                    # Same refusal a bare action gets — never the tool path.
+                if _single == "subagent" and plan_only:
                     msgs.append({"role": "assistant", "content": answer})
-                    _inject("SYSTEM (harness) — PLAN-ONLY turn: %s here. "
-                            "Record the plan and stop." % (
-                                "dispatching to teammates is not allowed"
-                                if _single == "dispatch"
-                                else "spawning subagents is not allowed"),
-                            "nudge")
+                    _inject("SYSTEM (harness) — PLAN-ONLY turn: spawning subagents is not allowed here. "
+                            "Record the plan and stop.", "nudge")
                     work_steps += 1
                     _total_work_steps += 1
                     continue
@@ -9328,7 +9003,6 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # call resets the counter (see the work_steps branch below), so the
             # bound applies to announcements WITHOUT intervening work.
             _announce_nudges += 1
-            announce_nudged = _announce_nudges >= 2
             msgs.append({"role": "assistant", "content": answer})
             _inject(
                 "You announced an action but did not call any tool. Either "
@@ -10139,7 +9813,6 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
 
 
 def generate_plan(goal, model=None):
-    sess = {"id": "planner", "title": "planner", "created": time.time(), "messages": []}  # ephemeral
     sys = "\n\n".join(x for x in (system_prompt(), matrix_context(), PLANNER_PROMPT) if x)
     msgs = [{"role": "system", "content": sys}, {"role": "user", "content": goal}]
     # JAG-455: one model per turn — the legacy standalone planner uses the harness

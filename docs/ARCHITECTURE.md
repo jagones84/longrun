@@ -42,6 +42,7 @@ the process rather than of a component:
 - Newest online papers (round 167, 2026-11-22)
 - Newest online papers (round 171, 2026-11-26)
 - Data stores (the data home — `~/.longrun/data`, never the checkout)
+- WebUI ↔ config sync (the 100% contract, 2026-12-11)
 - Safety model
 - Interfaces
 - Diagrams

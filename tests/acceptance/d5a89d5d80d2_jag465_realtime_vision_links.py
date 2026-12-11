@@ -195,9 +195,11 @@ check("C1 chat_stream_gen accepts and persists the ORIGINATING session",
       and "sender_session, goal_mode" in HTTPAPI)
 check("C2 the attach replay carries the assignment message",
       '"chat.run", "chat.delta", "chat.done", "chat.user",' in HTTPAPI)
-check("C3 a dispatch card remembers the teammate's session",
-      # 2026-11-28: the delegation brief is `aim` now (the card's args key moved).
-      '"aim": goal, "session": sid2' in AGENT)
+check("C3 an agentcall.launch card renders the job sheet (retired: navigation is the job thread, not a session link)",
+      # 2026-12-12 (evo/retire-dispatch): delegation cards navigate via the JOB
+      # (same `_jobSheetInto` renderer every launch card uses); the old
+      # dispatch-only session xlink stays for history.
+      'tool === "agentcall.launch"' in HTML and "_jobSheetInto(card, _aj)" in HTML)
 check("C4 the receiver's chat renders the assignment live and attributed",
       'es.addEventListener("chat.user"' in HTML
       and "who(\"user\", clean || txt, null, d.sender, d.subjob, null, d.sender_session);" in HTML)

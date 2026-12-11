@@ -112,17 +112,18 @@ check("E2c legit shell still auto-approved (no overblock)",
       _d2 == "auto", (_d2, _r2))
 
 # E3: prompt copy states the exclusive namespaces are OPERATOR-ONLY and that
-# dispatch does NOT fix a missing grant (v618-E1f), still disambiguating the
-# two dispatches.
+# delegation does NOT fix a missing grant (v618-E1f), still disambiguating
+# `job.dispatch` (waves, coordinator-owned, no shell needed) from the retired
+# `dispatch` verb (now the `agentcall` tool).
 import _prompt_source  # noqa: E402 — prose pins
 # The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
 # + prompts.py, so the copy is found wherever the split put it (2026-12-08).
 AGENT_SRC = _prompt_source.prompt_text()
-check("E3 prompt names waves, FULL non-bypass, OPERATOR-ONLY, and the two dispatches",
+check("E3 prompt names waves, FULL non-bypass, OPERATOR-ONLY, and delegation (not dispatch) fixes nothing",
       "run the dependency waves in order (job.dispatch, no shell needed)" in AGENT_SRC
       and "approvals.mode=full does NOT bypass it" in AGENT_SRC
       and "OPERATOR-ONLY" in AGENT_SRC
-      and "NOT fixed by `dispatch`" in AGENT_SRC)
+      and "NOT fixed by delegation" in AGENT_SRC)
 
 print("---")
 ok = sum(results)

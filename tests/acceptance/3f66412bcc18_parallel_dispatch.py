@@ -1,24 +1,33 @@
 #!/usr/bin/env python3
-"""3f66412bcc18 — parallel dispatch + bounded dispatch + job fallback prompt.
+"""3f66412bcc18 — parallelism and bounded waits are the agentcall/job engine, not dispatch.
 
-A54 live findings (all must hold):
-  P1 dispatches to DIFFERENT teammates in one batch run CONCURRENTLY (same
-     teammate stays sequential — two turns in one session must not
-     interleave). Before: the batch ran every dispatch sequentially.
-  P2 a dispatch never hangs the orchestrator turn forever: the teammate turn
-     is bounded by LONGRUN_DISPATCH_WAIT (default 300s); on timeout the
-     orchestrator gets "still running + where to read it" instead of a stuck
-     turn, and the teammate turn keeps running to completion in its session.
-  P3 the prompts say what to do when job.* answers permission_denied (exit
-     126): use batch+dispatch (no grant needed) or ask the operator for the
-     Teamorg grant — instead of stalling or shelling around the gate.
-
-Deterministic, no model, no network.
+History (A54 live findings): P1 dispatches to DIFFERENT teammates in one batch ran
+concurrently (same teammate stayed sequential); P2 a dispatch never hung the
+orchestrator forever (bounded, then "still running + where to read it"); P3 the
+prompt said what to do on permission_denied. 2026-12-12 (evo/retire-dispatch):
+concurrency is `agentcall.launch agents:[...]` (ONE job, N workers) plus job
+deployment waves; the bounded wait is `job.wait` / `agentcall.wait`. The harness
+keeps NO per-teammate dispatch groups (the retired helper returns None).
+Deterministic, no model, no network, no server.
+Run: python3 tests/acceptance/3f66412bcc18_parallel_dispatch.py
 """
 import os
 import sys
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="sf-3f664-")
+for k, v in {
+    "LONGRUN_AGENTS_FILE": os.path.join(TMP, "agents.json"),
+    "LONGRUN_SESSIONS_DIR": os.path.join(TMP, "sessions"),
+    "LONGRUN_DB": os.path.join(TMP, "events.db"),
+    "LONGRUN_CONFIG_DIR": os.path.join(TMP, "cfg"),
+    "LONGRUN_JOBS_FILE": os.path.join(TMP, "jobs.json"),
+    "LONGRUN_TEAMS_FILE": os.path.join(TMP, "teams.json"),
+}.items():
+    os.environ[k] = v
+os.makedirs(os.path.join(TMP, "sessions"), exist_ok=True)
+os.makedirs(os.path.join(TMP, "cfg"), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 results = []
@@ -29,52 +38,33 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
 
 
-from longrun.core import server as _srv  # noqa: E402,F401 — first: breaks the agent<->server import cycle
-from longrun.agent import agent as _ag  # noqa: E402
-from longrun.core import api_v02 as _api  # noqa: E402
+def read(*parts):
+    with open(os.path.join(REPO, *parts), encoding="utf-8") as f:
+        return f.read()
 
-# ---- P1: grouping -------------------------------------------------------------
-check("P1a dispatch key helper exists", callable(getattr(_ag, "_dispatch_key", None)))
-k1 = _ag._dispatch_key({"action": "dispatch", "agent": "A48", "goal": "g"})
-k2 = _ag._dispatch_key({"action": "tool", "tool": "dispatch",
-                        "args": {"to": "A49", "goal": "g"}})
-k3 = _ag._dispatch_key({"agent": "A48", "goal": "other goal"})
-check("P1b same teammate maps to the same group key",
-      k1 is not None and k1 == k3, (k1, k3))
-check("P1c different teammates map to different group keys",
-      k1 is not None and k2 is not None and k1 != k2, (k1, k2))
-check("P1d address-less item gets no group key (never forced sequential)",
-      _ag._dispatch_key({"action": "dispatch", "goal": "no address"}) is None)
-import _prompt_source  # noqa: E402 — prose pins
-# The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
-# + prompts.py, so the loop AND the prose are still both visible.
-_SRC = _prompt_source.prompt_text()
-_seg = _SRC[_SRC.find("if dispatch_items:"):]
-_seg = _seg[:_seg.find('lines = ["Batch of')]
-check("P1e batch runs dispatch groups concurrently (pool), same group in order",
-      "ThreadPoolExecutor" in _seg and "sequential" in _seg.lower(), "pool+order")
 
-# ---- P2: bounded dispatch -------------------------------------------------------
-check("P2a dispatch wait helper exists", callable(getattr(_ag, "_dispatch_wait", None)))
-w = _ag._dispatch_wait()
-check("P2b default wait is a positive int (seconds)", isinstance(w, int) and w > 0, w)
-check("P2c dispatch path references the wait (bounded teammate turn)",
-      "_dispatch_wait()" in _SRC and "still running" in _SRC)
-# 2026-12-07: anchor on the DISPATCH timeout text, not the bare "still working" —
-# v1715 added an earlier `⏸ Stopped while still working` comment, so `find("still
-# working")` landed on that comment instead of the dispatch observation. The dispatch
-# observation is the one that must tell the model where to read the teammate reply.
-_p2d = _SRC.find("is still working (over")
-check("P2d timeout observation tells where to read the teammate reply",
-      _p2d >= 0 and "sessions.read" in _SRC[_p2d:_p2d + 400])
+from longrun.core import server as _srv  # noqa: E402,F401 — first: breaks the agent<->server cycle
+from longrun.agent import agent as A  # noqa: E402
 
-# ---- P3: job fallback prompt ----------------------------------------------------
-_TC = _api.tool_context()
-check("P3a tool_context says what to do on job permission_denied",
-      "permission_denied" in _TC and "batch" in _TC.lower()
-      and "dispatch" in _TC.lower(), "fallback contract")
-check("P3b agent prompt dispatch paragraph mentions the job fallback",
-      "permission_denied" in _SRC and "grant" in _SRC.lower())
+AGENT = read("src", "longrun", "agent", "agent.py")
+PROMPTS = read("src", "longrun", "agent", "prompts.py")
+AGENTCALL = read("src", "longrun", "tools", "promoted", "agentcall.py")
+
+check("P1a the retired grouping helper exists and groups nobody",
+      callable(getattr(A, "_dispatch_key", None))
+      and A._dispatch_key({"action": "dispatch", "agent": "A48", "aim": "g"}) is None
+      and A._dispatch_key({"action": "tool", "tool": "dispatch",
+                           "args": {"to": "A49", "aim": "g"}}) is None, "")
+check("P1b no ThreadPoolExecutor dispatch grouping survives in the batch lane",
+      "setdefault(_dispatch_key" not in AGENT, "")
+check("P1c concurrency is one job with N workers (agentcall.launch agents:[...])",
+      '_arch.execute("job.create"' in AGENTCALL and '"agents": workers' in AGENTCALL, "")
+check("P2a agentcall.launch wait:true is bounded like job.wait",
+      '_arch.execute("job.wait"' in AGENTCALL and "timeout_secs" in AGENTCALL, "")
+check("P2b the retired helper never waits (no inline join)",
+      A._dispatch_wait() == 30 and "while _waited < _wait" not in AGENT, A._dispatch_wait())
+check("P3 the prompt says never sleep/poll and names the bounded wait",
+      "never `sleep`/poll `job.get`" in PROMPTS and "same engine as `job.wait`" in PROMPTS, "")
 
 print("---")
 passed = sum(results)

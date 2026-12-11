@@ -69,7 +69,7 @@ check("H3 todo.replan + nested args unwraps its note",
       _tr.get("action") == "todo.replan" and _tr.get("note") == "scope changed", _tr)
 
 _dp = _n({"action": "dispatch", "args": {"agent": "A50", "aim": "install univer"}})
-check("H4 dispatch + nested args keeps the address and the aim",
+check("H4 retired dispatch + nested args still funnels to the retired branch (use agentcall)",
       _dp.get("action") == "dispatch" and _dp.get("agent") == "A50"
       and _dp.get("aim") == "install univer", _dp)
 
