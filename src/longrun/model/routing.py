@@ -201,7 +201,11 @@ def _diff_overlay(cfg, base_data):
 
     A key the caller cleared to "" stays "" in the overlay (it shadows the
     base with a falsy value, which every `model` reader treats as unpinned),
-    so clearing a pin never needs to rewrite the shipped file.
+    so clearing a pin never needs to rewrite the shipped file. But an empty
+    value where the base has NOTHING (None/"") is not a difference at all —
+    storing it would freeze an empty shadow over a default the ship may add
+    later (measured 2026-12-11: a form round-trip wrote `pattern: ''` for
+    every role), so it is skipped.
     """
     out = {}
     for k, v in (cfg or {}).items():
@@ -210,7 +214,7 @@ def _diff_overlay(cfg, base_data):
             d = _diff_overlay(v, b)
             if d:
                 out[k] = d
-        elif b != v:
+        elif b != v and not (b in (None, "") and v in (None, "")):
             out[k] = copy.deepcopy(v)
     return out
 
@@ -277,8 +281,18 @@ def save_config(cfg):
         base = _read_doc(_base_path())
         overlay = _diff_overlay(cfg or {}, base)
         opath = _overlay_path()
-        os.makedirs(os.path.dirname(opath), exist_ok=True)
-        write_text(opath, _yaml_dump(overlay))
+        if overlay:
+            os.makedirs(os.path.dirname(opath), exist_ok=True)
+            write_text(opath, _yaml_dump(overlay))
+        else:
+            # Nothing differs from the ship: no overlay file at all, so the
+            # data home stays clean and "delete the overlay to revert" is the
+            # steady state, not a chore (self-heals clutter written before).
+            try:
+                if os.path.isfile(opath):
+                    os.unlink(opath)
+            except OSError:
+                pass
         _cache = _deep_merge(_deep_merge(dict(DEFAULT_CONFIG), base), overlay)
         _cache_mtime = (_mtime(_base_path()), _mtime(opath))
 

@@ -120,7 +120,12 @@ def _deep_merge(base, override):
 
 
 def _diff_overlay(cfg, base_data):
-    """Only the keys of `cfg` that differ from the base file (same merge)."""
+    """Only the keys of `cfg` that differ from the base file (same merge).
+
+    An empty value where the base has NOTHING (None/"") is not a difference —
+    storing it would freeze an empty shadow over a default the ship may add
+    later (same rule as `routing._diff_overlay`, measured 2026-12-11).
+    """
     out = {}
     for k, v in (cfg or {}).items():
         b = (base_data or {}).get(k)
@@ -128,7 +133,7 @@ def _diff_overlay(cfg, base_data):
             d = _diff_overlay(v, b)
             if d:
                 out[k] = d
-        elif b != v:
+        elif b != v and not (b in (None, "") and v in (None, "")):
             out[k] = v
     return out
 
@@ -196,10 +201,19 @@ def save_cfg(cfg):
     base = _read_doc(os.environ.get("LONGRUN_SUBAGENTS_CFG") or CFG_PATH)
     overlay = _diff_overlay(cfg or {}, base)
     opath = _overlay_path()
-    os.makedirs(os.path.dirname(opath), exist_ok=True)
-    # b973c5e3d4ca: write ATOMICALLY — a truncated overlay silently RESETS the
-    # operator's subagent settings to the defaults on the next load.
-    write_text(opath, dump(overlay))
+    if overlay:
+        os.makedirs(os.path.dirname(opath), exist_ok=True)
+        # b973c5e3d4ca: write ATOMICALLY — a truncated overlay silently RESETS the
+        # operator's subagent settings to the defaults on the next load.
+        write_text(opath, dump(overlay))
+    else:
+        # Nothing differs from the ship: no overlay file at all (same steady
+        # state as `routing.save_config`, self-heals clutter written before).
+        try:
+            if os.path.isfile(opath):
+                os.unlink(opath)
+        except OSError:
+            pass
     load_cfg._cache = _deep_merge(_deep_merge(dict(DEFAULT_CFG), base), overlay)
     load_cfg._cache_mtime = (_mtime(os.environ.get("LONGRUN_SUBAGENTS_CFG")
                                     or CFG_PATH),
