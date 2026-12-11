@@ -281,8 +281,18 @@ def save_config(cfg):
         base = _read_doc(_base_path())
         overlay = _diff_overlay(cfg or {}, base)
         opath = _overlay_path()
-        os.makedirs(os.path.dirname(opath), exist_ok=True)
-        write_text(opath, _yaml_dump(overlay))
+        if overlay:
+            os.makedirs(os.path.dirname(opath), exist_ok=True)
+            write_text(opath, _yaml_dump(overlay))
+        else:
+            # Nothing differs from the ship: no overlay file at all, so the
+            # data home stays clean and "delete the overlay to revert" is the
+            # steady state, not a chore (self-heals clutter written before).
+            try:
+                if os.path.isfile(opath):
+                    os.unlink(opath)
+            except OSError:
+                pass
         _cache = _deep_merge(_deep_merge(dict(DEFAULT_CONFIG), base), overlay)
         _cache_mtime = (_mtime(_base_path()), _mtime(opath))
 
