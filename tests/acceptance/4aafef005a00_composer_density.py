@@ -98,8 +98,17 @@ check("B2 the value wiring is untouched (`sf_qmode` stays the one stored value)"
       and 'localStorage.setItem("sf_qmode", it.dataset.qmode);' in UI)
 
 # ---- C. model label ----------------------------------------------------------
-check("C1 the model label shows the last segment of either ref shape",
-      'const i = Math.max(s.lastIndexOf(":"), s.lastIndexOf("/"));' in UI)
+check("C1 the model label drops the PROVIDER prefix (first ':') and keeps the model's last"
+      " path segment WITH any `:free`/`:batch` variant tag",
+      # 2026-12-13 (operator: *"models ending with :free … are labeled wrong … i read ONLY
+      # :free"*): the ref is `<provider>:<model_id>` and the model_id may itself carry the
+      # variant tag (`z-ai/glm-5.3-flash:batch`, `meta/muse-ember-1.1:free`), so splitting on
+      # the LAST ':' showed only the tag (`free`). The provider is dropped FIRST (only when it
+      # carries no '/', so a BARE `org/name:tag` stays intact), then the last path segment.
+      'const c = s.indexOf(":");' in UI
+      and 'const rest = (c > 0 && s.slice(0, c).indexOf("/") < 0) ? s.slice(c + 1) : s;' in UI
+      and 'const j = rest.lastIndexOf("/");' in UI
+      and 'Math.max(s.lastIndexOf(":"), s.lastIndexOf("/"))' not in UI)
 check("C2 the full ref stays in the tooltip",
       'b.title = ref ? ("choose the LLM for this chat \\u2014 now: " + ref)' in UI)
 

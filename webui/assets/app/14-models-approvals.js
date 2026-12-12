@@ -29,11 +29,19 @@ let _sessList = [];      // JAG-479: the last /api/sessions payload (real server
 /* JAG-157: a session remembers its own LLM; fall back to the global default. */
 function currentModel() { return (sessionId && _sessModel[sessionId]) || localStorage.getItem("sf_model") || ""; }
 /* 4aafef005a00: model refs come as `provider:id` AND `provider/model` — the button shows the
-   LAST segment only (the provider is in the menu and the tooltip). */
+   LAST segment only (the provider is in the menu and the tooltip).
+   2026-12-13 (operator: *"models ending with :free … are labeled wrong … i read ONLY :free"*):
+   the ref grammar is `<provider>:<model_id>` — the FIRST ':' is the provider separator — and
+   the model_id may ITSELF carry a variant tag (`z-ai/glm-5.3-flash:batch`,
+   `meta/muse-ember-1.1:free`). Splitting on the LAST ':' returned only that TAG (`free`), never
+   the model. Drop the provider prefix first (only when it carries no '/', so a BARE
+   `org/name:tag` stays intact), then keep the last path segment WITH its tag. */
 function _modelShort(ref) {
   const s = String(ref || "");
-  const i = Math.max(s.lastIndexOf(":"), s.lastIndexOf("/"));
-  return i >= 0 ? s.slice(i + 1) : s;
+  const c = s.indexOf(":");
+  const rest = (c > 0 && s.slice(0, c).indexOf("/") < 0) ? s.slice(c + 1) : s;
+  const j = rest.lastIndexOf("/");
+  return j >= 0 ? rest.slice(j + 1) : rest;
 }
 /* A ref is usable only when the LIVE catalogue still exposes it. The list is
    generic: local providers merge what their server reports, so an installed
