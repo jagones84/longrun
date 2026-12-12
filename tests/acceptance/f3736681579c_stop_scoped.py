@@ -86,8 +86,15 @@ check("B1 with nothing on screen it escalates to all (frees the GPU, never a no-
       and 'else api("POST", "/api/chat/abort", { all: true })' in _stop)
 
 # ---- C. the SSE handle is still re-attached ----------------------------------
-check("C1 the live stream is re-attached after the abort (the interruption renders)",
-      "attachIfRunning(sessionId)" in _stop)
+check("C1 after the abort the session is settled (re-attach when it is really running)",
+      # 2026-12-13: the re-attach moved INTO `_settleStoppedTurn`. Stop used to rely
+      # on the aborted turn's `done` alone; a PHANTOM handle (a turn the server had
+      # already ended) made the abort a no-op and stranded the operator's queue, so
+      # Stop now settles against `/api/chat/live` — a still-running turn is followed
+      # (its own `done` drains the queue), an idle one is drained at once. The
+      # interruption still renders: the live turn is re-attached (attachTurn).
+      "_settleStoppedTurn(sessionId)" in _stop
+      and "attachTurn(sid, _resumeIdFor(sid))" in UI)
 
 # ---- D. the server side keeps its scoped path (defence in depth) -------------
 with open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"),
@@ -96,7 +103,11 @@ with open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"),
 _ia = SRV.index('if path == "/api/chat/abort":')
 _ab = SRV[_ia:_ia + 3000]
 check("D1 the server still aborts ONLY the named session on the scoped path",
-      "push_abort(sid)" in _ab and "abort_session_processes(sid)" in _ab
+      # 2026-12-13: `push_abort` now carries a CAUSE (`push_abort(sid, "stop")`, added
+      # with the abort-provenance work so a stop never accuses the human), so the old
+      # `push_abort(sid)` substring was stale and this pin was RED on the base commit
+      # (`309004e2`). The session is still NAMED — the intent is unchanged.
+      "push_abort(sid" in _ab and "abort_session_processes(sid)" in _ab
       and "abort_all_runs(only_session=sid)" in _ab)
 check("D2 the server's all:true path is still reachable (the ⋮ menu keeps a panic)",
       'body.get("all")' in _ab)

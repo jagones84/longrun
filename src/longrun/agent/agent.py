@@ -41,7 +41,7 @@ from longrun.model.rllm import model_supports_vision
 # AUTOCOMPACT_PCT` — it is a PEP-562 lazy attribute backed by config/compaction.yaml,
 # and binding it at import time would freeze the threshold for the process lifetime.
 from longrun.model import rllm as _rllm
-from longrun.util.steering import is_aborted, drain_steer, has_steer
+from longrun.util.steering import is_aborted, drain_steer, has_steer, abort_reason
 from longrun.util.fswrite import write_json
 from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
                      trunc, chat_workspace, store_path, tool_event,
@@ -4768,6 +4768,28 @@ def publish_system_prompt(sess, msgs, on_event):
         return False
 
 
+def _abort_label(reason):
+    """The final chat line for an aborted turn, naming the REAL cause.
+
+    2026-12-12 (operator, after a turn died at 19:34 while he pressed nothing:
+    *"why this stop? I didn't stop it"*): `push_abort` used to carry no cause, so
+    every abort rendered `⏹ Interrupted by the user.` — a dropped client socket,
+    a session delete, a Telegram /stop and a delegated stop all accused the human.
+    ONLY `stop`/`stop_all` (and an unknown cause, which must never invent a new
+    accusation) keep the operator label; everything else says what happened.
+    """
+    _LABELS = {
+        "client_gone": "⏹ turn stopped — the client that opened it disconnected.",
+        "session_delete": "⏹ turn stopped — the session was deleted.",
+        "session_clear": "⏹ turn stopped — the session was cleared.",
+        "telegram_stop": "⏹ turn stopped — /stop on the Telegram channel.",
+        "delegate_stop": "⏹ turn stopped — a delegated stop from another session.",
+    }
+    if reason in _LABELS:
+        return _LABELS[reason]
+    return "⏹ Interrupted by the user."
+
+
 def model_fallback_notice(intended, used, state=None, reason=""):
     """The ONE line that tells the operator the answering model is not the asked one.
 
@@ -7795,7 +7817,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     on_delta(ch, t)
                 final_answer = answer
             else:
-                final_answer = "⏹ Interrupted by the user."
+                # 2026-12-12 (operator: *"why this stop? I didn't stop it"*): the
+                # operator label is only TRUE when the operator asked. Every other
+                # cause — a dropped client socket, a session delete/clear, a
+                # Telegram /stop, a delegated stop — names itself instead of
+                # accusing the human of pressing a button he never touched.
+                final_answer = _abort_label(steering.abort_reason(sess["id"]))
                 on_delta("answer", final_answer)
             _kg_stop_reason = "user_stop"
             break

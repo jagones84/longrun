@@ -539,8 +539,19 @@ function _subBind(card, sid, expand) {
   if (!kids) {
     kids = document.createElement("div");
     kids.className = "subagent-kids";
-    const out = body.querySelector(".tc-out");
-    body.insertBefore(kids, out || null);
+    // 2026-12-13 (operator: *"things of the subagents appear OUT in the main chat"*
+    // — measured): the old `insertBefore(kids, out)` reference threw `NotFoundError`
+    // the moment the one-thread-style merge wrapped the output in a `tcout-fold`
+    // — a reference node must be a DIRECT child of the parent, and `.tc-out` now
+    // lives one level deeper. The throw aborted the bind BEFORE `data-sub`/
+    // `SUB_STATE` were set, so `_subEnsure`/`_isChildFrame` found no card and EVERY
+    // child frame (tool rows, thoughts, results) fell through to a TOP-LEVEL row in
+    // the main chat. Anchor on a DIRECT child of the body instead — the output fold,
+    // else the first fold, else just append — so a future markup change can never
+    // kill the bind silently.
+    const anchor = body.querySelector(":scope > .tcout-fold")
+      || body.querySelector(":scope > .tcfold");
+    if (anchor) body.insertBefore(kids, anchor); else body.appendChild(kids);
   }
   card.dataset.sub = sid;
   card.classList.add("subagent");

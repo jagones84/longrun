@@ -781,7 +781,7 @@ def _handle_tg_only(chat_id, token, arg):
     if token == "stop":
         try:
             from longrun.util import steering
-            steering.push_abort(binding.SESSION_ID)
+            steering.push_abort(binding.SESSION_ID, "telegram_stop")
             _notify(chat_id, "⏹ stop requested — the turn will end at the next step.")
         except Exception as exc:  # noqa: BLE001
             _notify(chat_id, "⚠️ /stop failed: %s" % exc)

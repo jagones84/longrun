@@ -577,6 +577,11 @@ async function reconcileTurn(sid, force) {
     endStream();
     who("ai", "⚠ this turn is no longer running on the server — the connection was lost. Send again when ready.");
   }
+  // 2026-12-13 (operator: a message queued behind a phantom turn "remains unsent even
+  // if i stop the llm"): the server just said this session is IDLE, so any message
+  // waiting behind the turn it is no longer running must go now. Without this the
+  // watchdog confirmed the turn was over but left the strip stuck for ever.
+  flushQueue(sid);
   return false;
 }
 /* A stream that closed WITHOUT a terminal frame: drop the dead handle first (a
@@ -595,6 +600,30 @@ function reconcileAllTurns() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) reconcileAllTurns(); });
 window.addEventListener("focus", reconcileAllTurns);
 setInterval(reconcileAllTurns, 8000);
+/* 2026-12-13 (operator: "message remain unsent even if i stop the llm — the stop
+   shall send the queued message, I am stopping the CURRENT TURN ONLY"). Stop relied
+   ENTIRELY on the aborted turn's `done` to drain the queue. When the page held a
+   STALE handle for a turn the server had ALREADY ended (`turnSSE[sid]` set, nothing
+   running), the abort found nothing (`chat.abort … terminal:false` in the log), no
+   `done` ever fired, and a message queued behind that phantom sat in the strip for
+   ever — the operator's exact report. Settle the stopped session against the server:
+   still running -> follow it (its own `done` drains the queue); idle -> drop the
+   stale handle and drain THIS session's queue now. */
+async function _settleStoppedTurn(sid) {
+  if (!sid) return;
+  let active;
+  try { active = (((await api("GET", "/api/chat/live")) || {}).active) || []; }
+  catch (e) { return; }              // offline: never guess, keep waiting
+  if (active.indexOf(sid) >= 0) {    // the abort is unwinding a real turn
+    if (!turnSSE[sid]) attachTurn(sid, _resumeIdFor(sid));
+    return;
+  }
+  const es = turnSSE[sid];           // server says idle: the local handle is a phantom
+  if (es) { try { es.close(); } catch (e) {} delete turnSSE[sid]; }
+  setRunning(sid, false);
+  if (sid === sessionId) endStream();
+  flushQueue(sid);
+}
 function stopRun() {
   // JAG-168/271: a chat turn is stopped SERVER-side; the live EventSource stays open so
   // the interruption is rendered, never lost.
@@ -616,7 +645,10 @@ function stopRun() {
   who("ai", (onScreen || ids.length < 2)
             ? "⏹ stop requested…"
             : ("⏹ stop requested — " + ids.length + " running turn(s)"));
-  if (sessionId && !turnSSE[sessionId]) attachIfRunning(sessionId);
+  // 2026-12-13: never rely on the aborted turn's `done` alone — a phantom handle (a
+  // turn the server already ended) made Stop a no-op and stranded the queue. Settle
+  // against the server and drain this session's queue when it is idle.
+  _settleStoppedTurn(sessionId).catch(() => {});
 }
 /* JAG-431o: the ⚡ "run agent" UI is REMOVED. It drove the legacy /api/agent/run loop
    (a separate, older agent loop with NO todo enforcement and a graph keyed by the RUN
