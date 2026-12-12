@@ -554,6 +554,77 @@ def _verdict(result):
     return ok, err
 
 
+def _trace_slice(trace):
+    """The persisted slice of a child run's transcript (2026-12-12, Trae parity).
+
+    The WebUI rebuilds a finished subagent card from the durable record — after a
+    restart the live `RUNS` entry is gone, so without this the card showed only
+    the brief (INPUT) and a flat digest. Each step keeps what the replay needs
+    and nothing else: thought (capped), action/tool/args (args bounded), one
+    observation (capped), finish summary, and the per-step verdict (`ok`,
+    derived once from the tool meta so the replay never re-interprets it).
+    Bounded per field, so a 64-step run stays a ~100 KB record, not a dump.
+    """
+    out = []
+    try:
+        from longrun.memory.stores import bounded_json as _bj
+    except Exception:  # noqa: BLE001 — never break persistence
+        _bj = None
+    for e in (trace or [])[:64]:
+        if not isinstance(e, dict):
+            continue
+        action = str(e.get("action") or ("tool" if e.get("tool") else ""))
+        step = {"action": action}
+        if e.get("i") is not None:
+            try:
+                step["i"] = int(e.get("i"))
+            except (TypeError, ValueError):
+                pass
+        _th = str(e.get("thought") or "")
+        if _th:
+            step["thought"] = _th[:500]
+        if action == "tool" or e.get("tool"):
+            step["tool"] = str(e.get("tool") or "")
+            if _bj is not None:
+                try:
+                    step["args"] = _bj(e.get("args") or {}, 1500)
+                except Exception:  # noqa: BLE001 — never break persistence
+                    step["args"] = "{}"
+            else:
+                step["args"] = "{}"
+            _meta = e.get("tool_result") if isinstance(
+                e.get("tool_result"), dict) else {}
+            step["ok"] = not (_meta.get("blocked")
+                              or _meta.get("ok") is False)
+        if action == "batch":
+            _calls = []
+            for c in (e.get("calls") or [])[:16]:
+                if not isinstance(c, dict):
+                    continue
+                _raw = c.get("args")
+                if not isinstance(_raw, dict):
+                    _raw = {"input": str(
+                        _raw or c.get("aim") or c.get("goal") or "")}
+                if _bj is not None:
+                    try:
+                        _raw = json.loads(_bj(_raw, 500))
+                    except Exception:  # noqa: BLE001 — keep the call, drop args
+                        _raw = {}
+                _calls.append({
+                    "tool": str(c.get("tool") or c.get("action") or ""),
+                    "args": _raw if isinstance(_raw, dict) else {},
+                })
+            step["calls"] = _calls
+        _obs = str(e.get("observation") or "")
+        if _obs:
+            step["observation"] = _obs[:700]
+        _sum = str(e.get("summary") or "")
+        if _sum and action in ("finish", "abort"):
+            step["summary"] = _sum[:1400]
+        out.append(step)
+    return out
+
+
 def _shrink(result):
     """The persisted slice of a run result: status/summary kept, trace counted."""
     result = result or {}
@@ -568,6 +639,10 @@ def _shrink(result):
         "error": str(result.get("error") or _err)[:500],
         "summary": str(result.get("summary") or "")[:_MAX_SUMMARY],
         "steps": len(result.get("trace") or []),
+        # 2026-12-12 (Trae parity): the card replay needs the transcript, not
+        # just its length — capped per step by `_trace_slice`, so a restart
+        # no longer reduces the child to its brief.
+        "trace": _trace_slice(result.get("trace")),
     }
 
 
@@ -919,17 +994,19 @@ def collect(subagent_id, timeout=None):
                 _, _ferrs = _structured.validate_text(
                     str(rec.get("summary") or ""), _fschema)
                 _fvalid = not _ferrs
-            # M8b1: from-disk has no trace, so execution-anchored predicates
-            # evaluate as violated — file predicates still work. Same shape.
+            # M8b1: from-disk now carries the capped transcript (`trace` in the
+            # record since 2026-12-12), so execution-anchored predicates read
+            # it instead of evaluating against nothing. Same shape.
+            _ftrace = rec.get("trace") or []
             _facc = _acceptance.check_predicates(
-                rec.get("acceptance_criteria") or [], [])
+                rec.get("acceptance_criteria") or [], _ftrace)
             # 3e8386539bc2: replay the SAME honest verdict as the live path, so a child
             # recovered from disk after a restart is never called ok when it was
             # truncated (its `status` is "done" but its `termination` is not).
             _fok, _ferr = _verdict(rec)
             return {"ok": _fok, "status": rec.get("status"),
                     "error": str(rec.get("error") or _ferr)[:500],
-                    "result": dict(rec), "trace": [],
+                    "result": dict(rec), "trace": _ftrace,
                     "summary": str(rec.get("summary") or ""),
                     "steps": rec.get("steps") or 0,
                     "subagent_id": subagent_id, "from_disk": True,
@@ -1126,6 +1203,9 @@ def status(subagent_id=None):
                     "done": rec.get("status") not in (None, "running"),
                     "created": rec.get("created"),
                     "from_disk": True,
+                    # 2026-12-12 (Trae parity): the card replay reads the
+                    # transcript here when the live run is gone (restart).
+                    "trace": rec.get("trace") or [],
                 }
             # 2026-12-09: same fields as the from-disk branch — the aim in full
             # and the reply when the child has one, so the panel shows the SAME
@@ -1141,6 +1221,9 @@ def status(subagent_id=None):
                 "state": e["state"].status if e["state"] else "unknown",
                 "done": e["done"].is_set(),
                 "created": e["created"],
+                # 2026-12-12 (Trae parity): same transcript as the from-disk
+                # branch, so the panel shows the SAME thing live and later.
+                "trace": _trace_slice(_res.get("trace")),
             }
         return [{
             "id": e["id"],

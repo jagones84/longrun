@@ -3075,11 +3075,12 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
             err = spawned.get("error") or "spawn failed"
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,
                      backend="harness", exit_code=1,
-                     args={"aim": goal, "max_steps": max_steps, "subagent_id": sid},
+                     args={"aim": goal, "max_steps": max_steps, "subagent_id": sid,
+                           "role": role},
                      summary="subagent: " + str(err))
             persist_tool_card(sess, "subagent", False, error=str(err),
                               args={"aim": goal, "max_steps": max_steps,
-                                    "subagent_id": sid},
+                                    "subagent_id": sid, "role": role},
                               backend="harness", node=node, after=after)
             return "subagent error: %s" % err
         sid = spawned["subagent_id"]
@@ -3104,10 +3105,11 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
             # child's durable record so the close-out read-back can name the SOURCE.
             _record_delegated(state, "subagent", goal, sid, out[:4000])
         rid = spawned.get("run_id")
+        steps_n = int(res.get("steps") or 0)
         on_event("tool.result", session=sess["id"], tool="subagent", ok=ok,
                  exit_code=0 if ok else 1, backend="subagent",
-                 args={"aim": goal, "max_steps": max_steps, "subagent_id": sid,
-                       "run_id": rid},
+                 args={"aim": goal, "max_steps": max_steps, "subagent_id": sid, "run_id": rid,
+                       "steps": steps_n, "role": role},
                  output=out[:4000],
                  # The card must name WHY it failed: `collect()` already computed a
                  # real reason (`subagent truncated: termination=max_steps`,
@@ -3119,7 +3121,8 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
         # fetch the child's trace after a refresh and show its activity again.
         persist_tool_card(sess, "subagent", ok,
                           args={"aim": goal, "max_steps": max_steps,
-                                "subagent_id": sid, "run_id": rid},
+                                "subagent_id": sid, "run_id": rid,
+                                "steps": steps_n, "role": role},
                           result=out[:4000], exit_code=0 if ok else 1,
                           # The SAME verdict as the live frame: a reload rebuilds the
                           # card from this record, and without it the refreshed card
