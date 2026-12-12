@@ -622,6 +622,37 @@ def _jittered(delay):
     return max(0.0, min(random.uniform(lo, hi), ROUTER_BACKOFF_MAX))
 
 
+def _refit_max_tokens(req, affordable):
+    """The SAME request with `max_tokens` shrunk to what the provider says it can afford.
+
+    2026-12-12: a 402 names the affordable envelope in its own body ("you requested
+    32768 tokens, but can only afford 26472"). Re-sending the identical body can never
+    succeed; re-sending a SMALLER one can. Returns None when the body is not JSON, has
+    no `max_tokens`, or already asks for `<= affordable` (then no shrink is possible and
+    the caller must propagate the 402 unchanged).
+
+    A `Request` carries its body as bytes and its headers as a dict; everything else
+    (url, method) is preserved, so auth and the endpoint are untouched.
+    """
+    try:
+        body = json.loads((req.data or b"{}").decode("utf-8"))
+    except Exception:  # noqa: BLE001 — not our shape, let the 402 propagate
+        return None
+    if not isinstance(body, dict):
+        return None
+    cur = body.get("max_tokens")
+    if not isinstance(cur, int) or cur <= int(affordable):
+        return None
+    body["max_tokens"] = int(affordable)
+    try:
+        data = json.dumps(body).encode("utf-8")
+        new = urllib.request.Request(req.full_url, data=data,
+                                     headers=dict(req.headers), method=req.get_method())
+    except Exception:  # noqa: BLE001 — never mask the original 402 with a refit crash
+        return None
+    return new
+
+
 def _open_with_retry(req, timeout, model=None):
     """urlopen with a typed retry budget (M10: `classify_retry`).
 
@@ -644,6 +675,29 @@ def _open_with_retry(req, timeout, model=None):
         return urllib.request.urlopen(req, timeout=timeout)
     except Exception as first:  # noqa: BLE001 — classified below
         budget = classify_retry(first)
+        if budget["disposition"] == "budget" and budget.get("affordable_max_tokens"):
+            # 2026-12-12 (operator: *"not true i have credits on deepseek"*): the
+            # provider's 402 does NOT always mean "the account is empty" — its own
+            # body names the affordable ENVELOPE ("you requested 32768 tokens, but
+            # can only afford 26472"). The classification already extracted that
+            # number; nothing consumed it, so the turn died on a request that fits by
+            # simply asking for less. ONE refit retry: shrink `max_tokens` to what the
+            # provider says it can afford and send again. A second 402 is a real
+            # budget wall and propagates unchanged.
+            afford = int(budget["affordable_max_tokens"])
+            refit = _refit_max_tokens(req, afford)
+            if refit is not None:
+                try:
+                    publish("model.refit", model=model, affordable_max_tokens=afford)
+                except Exception:  # noqa: BLE001 — diagnostics never break I/O
+                    pass
+                try:
+                    return urllib.request.urlopen(refit, timeout=timeout)
+                except Exception as second:  # noqa: BLE001 — a 402 again is final
+                    publish("model.retry", attempt=0, delay=0.0,
+                            status=getattr(second, "code", None),
+                            reason=str(second)[:200], disposition="budget")
+                    raise second
         if budget["disposition"] != "transient":
             if budget["disposition"] == "quota":
                 try:
