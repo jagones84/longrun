@@ -38,6 +38,19 @@ All notable changes to Longrun are documented here. The format follows
   can still make, a false positive cost attention on every turn. Pinned by
   `tests/acceptance/d4f7a2b19c83` (11/11, self-contained fixture); the existing
   awareness pin `3d4a2551f1fe` stays 30/30.
+- **Nine defects found by the latest-10 frontier review.** `permission_mode` no longer
+  allows on `strict` + an unknown mode (it denies when `deny_instead_of_prompt`, else
+  asks — the docstring had the inverted rule); `compaction_cache` tombstones only
+  `role == "tool"` messages, is payload `None`-safe and reports `saved_bytes` in bytes;
+  `subagent.authority_parent` skips the directory scan for non `run_`/`sub_` ids (hot
+  path); `jobs.kv_section` reads under `_LOCK` and `create()` string-coerces the
+  coordinator (a non-string no longer 500s); `agentcall` validates dependency values
+  (a bare string used to fan out into characters, a self-dependency and empty ids are
+  refused at the launch boundary); `delivery.wait_on` copies the record under the lock,
+  `_register` hard-caps at `_SENDS_KEEP` including running, and a send whose in-memory
+  record was lost re-delivers instead of returning a phantom token; the `batch__batch`
+  hint also matches the `batch_batch` spelling. Three further findings are left for the
+  operator (public contract / scheduler).
 
 ### Added
 - **1:1 config ↔ WebUI (2026-12-12).** Every shipped `config/*.yaml` leaf is now a real
