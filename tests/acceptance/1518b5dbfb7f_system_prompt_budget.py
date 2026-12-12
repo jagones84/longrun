@@ -203,6 +203,18 @@ check("F1 the peer pin declares a numeric budget", str(_peer).isdigit(), _peer)
 check("F2 both budget pins carry the SAME number", str(_peer) == str(BUDGET),
       "here=%s peer=%s" % (BUDGET, _peer))
 
+# ---- G. the tool-map lines stay terse (operator point 1 + budget) ---------------
+# 2026-12-12 (evo/prompt-budget-trim): the tool map gained skills/todo/web/delegate/
+# graph lines; the assembled prompt tipped 253 chars over the 44000 budget
+# (44,253 vs 44,000). The fix trimmed the 4 added lines, not the pin — this check
+# pins the trim: every `- <verb>` line in the identity section stays short, so a
+# future verbose addition fails HERE with a name, not as an anonymous E2 overrun.
+_tool_lines = [l for l in render(section("identity"), plain, tmp).splitlines()
+               if l.strip().startswith("- ")]
+_verbose = [l for l in _tool_lines if len(l) > 140]
+check("G1 every tool-map line stays terse (<=140 chars)", not _verbose,
+      "verbose=%s" % _verbose[:2])
+
 print("---")
 ok = sum(results)
 print("%d/%d PASS" % (ok, len(results)))
