@@ -1244,6 +1244,31 @@ function connectFeed() {
     // (see _rebuildOnFeedDone — a deferred, race-proof check).
     _rebuildOnFeedDone(d.session);
   });
+  // 2026-12-13: `chat.error` and `chat.stream.end` are TERMINAL frames for a turn
+  // exactly like `chat.done` — the Telegram channel already treats them so
+  // (telegram/channel.py: "a FAILED turn publishes `chat.error`, never `chat.done`
+  // … the live reply … stayed alive forever"). This feed listened ONLY for
+  // `chat.done`, and the agent's `chat.done` is reached only on the SUCCESS path:
+  // every streaming worker ends its turn with `turn_end(publish_done=False)` +
+  // `chat.stream.end`, so a turn that FAILED (a provider error, an empty reply)
+  // published `chat.error`+`chat.stream.end` and NO `chat.done`. The session was
+  // then left marked RUNNING here for ever — the rail chip and the composer in
+  // Stop mode with nothing running (measured 2026-12-13, session `architect`: a
+  // goal auto-continue turn errored after 17 min, only `chat.error`+
+  // `chat.stream.end` reached the log). Clear the marker on EVERY terminal frame,
+  // so no view and no queue can be stranded.
+  const _feedTerminal = e => {
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (!d.session) return;
+    setRunning(d.session, false);   // JAG-323: any session's turn ended -> clear its busy marker
+    // a turn that ended while the user was on ANOTHER session gets the bell, like chat.done.
+    if (d.session !== sessionId) { markDone(d.session); return; }
+    // the persisted reply/error is what a reload shows: pull it when this tab did
+    // not stream the turn itself (deferred + race-proof, see _rebuildOnFeedDone).
+    _rebuildOnFeedDone(d.session);
+  };
+  es.addEventListener("chat.error", _feedTerminal);
+  es.addEventListener("chat.stream.end", _feedTerminal);
   // 2026-12-12: the server SWEPT a turn that stopped publishing past the stale
   // bound — it is OVER (no worker, no flow). Clear its running marker and SAY
   // so, instead of leaving a spinner nobody can explain.
