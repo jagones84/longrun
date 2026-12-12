@@ -1,0 +1,9 @@
+NOT MERGED ON PURPOSE — the operator asked for the fix in a separate worktree and said 'dont merge' for the previous fix in the same session (2026-12-12); same policy applies here.
+
+WHAT IT FIXES: the per-turn skill trigger (memory/skills.py matching_skills_block) had NO floor: on 'Spiegamalo piu scematico e concisi i fix ma comprensibile' it surfaced hotfix/large-codebase-review/android-native-dev (scores 4.9-6.2, none applicable) while the fitting schematic-briefing never appeared (Italian query vs English skill text, semantic backend cold). Measured distribution on 447 skills: genuine 15-36, noise 4.9-6.2.
+
+WHAT THE BRANCH DOES: matching_skills_block now stops at `skills.trigger_floor` (default 12.0, config-tunable, `floor=` override for callers) — ranked best-first, so a tail row can never come back after a good one.
+
+TEST STATE: new pin d4f7a2b19c83 11/11 (self-contained fixture, LONGRUN_SKILLS_DIR); existing awareness pin 3d4a2551f1fe 30/30 in the worktree. NOTE: skills/ is gitignored, so a fresh worktree carries only skills/core/ — the new pin ships its own fixture and does NOT depend on the real library.
+
+TO LAND IT: `evolve.merge` name skill-trigger-floor (target Experimental-Refactor), then `harness.restart` (src/longrun/** changed).
