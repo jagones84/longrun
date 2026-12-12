@@ -6,7 +6,7 @@
 import { $, curAns, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId} from './01-core.js';
 import { _activeNodeId, _activeScope, _atNode, _nowLast, _sysInjectEl, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveScope, _setActiveNodeId, _setNowLast, _setSysInjectEl} from './02-chat-todos.js';
 import { authHeaders, authQS, scroll, who } from './03-pwa.js';
-import { _draftClear, _historySeq, _isChildFrame, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
+import { _draftClear, _historySeq, _isChildFrame, _subBind, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, _subTrace, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
 import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, steerNow, _setAttachments} from './05-transcript.js';
 import { openPluginMenu, openSkillMenu, toast } from './06-composer.js';
 import { _abortDictation, _sendEpoch, _speakLastAnswer, _bumpSendEpoch} from './07-voice.js';
@@ -698,10 +698,26 @@ function _bindRenderStream(es, live, adopt) {
     liveToolOutput(d); });
   // The child's own prose and lifecycle: what the subagent is doing, in its block.
   es.addEventListener("subagent.start", e => { const d = JSON.parse(e.data); if (!live()) return;
-    const st = _subEnsure(d.subagent_id); if (st) _subStatus(st, "live", "working"); });
+    let st = _subEnsure(d.subagent_id);
+    if (!st && d.subagent_id) {
+      // 2026-12-13 (operator: see the child MID-through, inputs first): a
+      // harness-launched subagent has no registry `tool.call`, so no card was
+      // ever bound — every live child frame died in `_subCall`/`_subProse`.
+      // The start frame IS the anchor: paint the call card now (input first),
+      // and the child's tool rows nest under it as they stream in.
+      const card = toolCard("subagent",
+        { role: d.role || "", aim: d.goal || "", subagent_id: d.subagent_id });
+      st = _subBind(card, d.subagent_id, true);
+    }
+    if (st) _subStatus(st, "live", "working"); });
   es.addEventListener("subagent.done", e => { const d = JSON.parse(e.data); if (!live()) return;
     const st = _subEnsure(d.subagent_id);
-    if (st) _subDone(st, d.status !== "error" && d.status !== "failed", d.steps); });
+    if (st) _subDone(st, d.status !== "error" && d.status !== "failed", d.steps);
+    // 2026-12-13 (operator: the nested journal must survive the end of the
+    // run): a harness-launched child never got a `tool.result` with a run id,
+    // so no "Subagent activity" loader was ever added. The done frame carries
+    // the child run id now — hang the replay loader off the anchor card.
+    if (st && st.card) _subTrace(st.card, d.run_id); });
   es.addEventListener("agent.thought", e => { const d = JSON.parse(e.data); if (!live()) return;
     if (!d.subagent_id) return;
     const st = _subEnsure(d.subagent_id); if (st) _subProse(st, d.thought); });

@@ -692,14 +692,16 @@ async function _subRunRecord(runId, sid) {
   // the CHILD run, not the parent session), so the replay opens the SAME
   // diff panel as a top-level card.
   try {
-    const d = await api("GET", "/api/agent/runs/" + encodeURIComponent(runId));
-    if (d && Array.isArray(d.trace) && d.trace.length) {
+    if (runId) {
+      const d = await api("GET", "/api/agent/runs/" + encodeURIComponent(runId));
+      if (d && Array.isArray(d.trace) && d.trace.length) {
       const term = d.termination || "";
       return { trace: d.trace,
         ok: d.status === "done" && (term === "" || term === "completed"),
         steps: d.steps || d.trace.length,
         error: term && term !== "completed" ? "subagent truncated: termination=" + term : "",
         summary: d.summary || "", run_id: runId };
+      }
     }
   } catch (e) {}
   try {
@@ -803,9 +805,12 @@ async function _subNest(st, step, args, gsid, depth, runId) {
   }
 }
 function _subTrace(card, runId) {
-  if (!card || !runId) return;
+  if (!card) return;
   const sid = card.dataset.sub;
   if (!sid) return;
+  // 2026-12-13 (harness-launched child): the done frame may carry no run id
+  // (older records, registry-less spawn) — the durable record is still one
+  // fetch away by subagent id (`_subRunRecord` falls back to it).
   const kids = card.querySelector(".subagent-kids");
   if (!kids || kids.querySelector(".subtrace")) return;
   if (kids.querySelector(".toolcard, details.subgroup")) return; // live tool rows exist

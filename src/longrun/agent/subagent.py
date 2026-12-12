@@ -983,8 +983,8 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
             pass
 
     def _run():
-        _tagged("subagent.start", parent=parent_run_id,
-                goal=goal, max_steps=max_steps, model=model)
+        _tagged("subagent.start", parent=parent_run_id, run_id=st.id,
+                goal=goal, max_steps=max_steps, model=model, role=role)
         # JAG-431r4b: a crash in the child run used to kill this thread SILENTLY —
         # `done` was never set, the parent blocked for the full SUBAGENT_WAIT and
         # reported a bogus "subagent timeout". Always complete the handshake.
@@ -1032,7 +1032,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 "authority": authority["decision"], "chain": st.delegation["chain"],
             })
             entry["done"].set()
-        _tagged("subagent.done", parent=parent_run_id, goal=goal,
+        _tagged("subagent.done", parent=parent_run_id, run_id=st.id, goal=goal,
                 status=status_txt, steps=steps_n)
 
     threading.Thread(target=_run, daemon=True, name="subagent-%s" % sid).start()
