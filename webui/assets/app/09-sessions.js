@@ -1283,6 +1283,11 @@ async function _loadSessionsOnce() {
     if (_forceExpandActive && sessionId) {
       const me = _all.find(s => s.id === sessionId);
       const actGroups = me ? [(_isScratchWs(me.workspace) ? "__scratch__" : _projKeyOf(me))] : ["__noproj__"];
+      // 2026-12-13 (operator: *"the pinned sessions … don't auto-expand on selection"*): a
+      // PINNED session is drawn under `__pinned__` (the first-claim rule), NOT under its
+      // project — so a reveal that opened only the project left the row hidden. Open every
+      // group that HOLDS it.
+      if (!scoped && isPinned(sessionId)) actGroups.push("__pinned__");
       const missing = actGroups.filter(k => open.indexOf(k) < 0);
       if (missing.length) { open = open.concat(missing); _setOpenGroups(open); }
       _forceExpandActive = false;
@@ -1447,6 +1452,11 @@ async function _loadSessionsOnce() {
     if (_forceExpandActive && sessionId) {
       const actTeams = teamsOf({ id: sessionId });   // team IDS this session belongs to
       const actGroups = actTeams.length ? actTeams : ["__none__"];
+      // 2026-12-13 (operator: *"the pinned sessions … don't auto-expand on selection"*): a
+      // PINNED session is drawn under `__pinned__` (the first-claim rule), NOT under its team
+      // — so a reveal that opened only the team left the row hidden. Open every group that
+      // HOLDS it.
+      if (!scoped && isPinned(sessionId)) actGroups.push("__pinned__");
       const missing = actGroups.filter(k => open.indexOf(k) < 0);
       if (missing.length) { open = open.concat(missing); _setOpenGroups(open); }
       _forceExpandActive = false;
