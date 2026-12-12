@@ -26,6 +26,7 @@ status: deleting removes the record, so a deleted goal cannot be resumed by a
 stale client.
 """
 import os
+import re
 import time
 
 from longrun.util import paths
@@ -251,6 +252,8 @@ def progress(session_id):
 #                    workspace; its exit code is the authority (deterministic).
 #   L2 artefacts   — every DONE step that cites a source path must have that path
 #                    actually present in the workspace (the claim is checkable).
+#                    (2026-12-12: only citations that CLAIM a path are judged — a
+#                    command/fact is not a missing file.)
 #   L3 judge       — a separate model reads the OBJECTIVE and recorded plan
 #                    evidence (never the worker's final answer) and lists what
 #                    the objective asks for that it cannot find evidence of.
@@ -282,12 +285,52 @@ def _workspace_of(session_id):
         return None
 
 
+# 2026-12-12: `sources[].path` is filled by the MODEL, and a step legitimately cites a
+# COMMAND or a FACT ("git log -1 --format=…", "self.info version 1.3.1+g…",
+# "systemctl --user show … ActiveEnterTimestamp=17:02") at least as often as a file.
+# Judging every citation as a filesystem path made such a goal PERMANENTLY
+# unverifiable: the artefact layer reported "not found" for strings that were never
+# paths, which also blocked the judge (`verify` only runs the judge with no artefact
+# gap). A citation is judged ONLY when it really CLAIMS a path.
+_LINE_REF_RE = re.compile(r"(:[0-9]+(-[0-9]+)?|#L[0-9]+(-[0-9]+)?)$")
+
+
+def _path_candidate(raw):
+    """The path a citation CLAIMS, or "" when it does not claim one.
+
+    Existence is checked FIRST, so a real file wins even if its name has a space.
+    Otherwise a string must LOOK like a path to be judged: no newlines, no shell
+    flags (`-x` / `--flag`), no pipes / redirects / globs, and no several words.
+    A trailing `:12` / `:12-30` / `#L12` line reference is stripped, because the
+    evidence names a LINE INSIDE a file, not a file called `x.yaml:46-47`.
+    """
+    s = str(raw or "").strip().strip("`\"'")
+    if not s or any(ch in s for ch in "\n\r\t"):
+        return ""
+    s = _LINE_REF_RE.sub("", s).strip()
+    if not s:
+        return ""
+    if os.path.isabs(s) or os.path.exists(s):
+        return s
+    if any(ch in s for ch in "|><;&$*?()[]{},"):
+        return ""
+    if re.search(r"(^|\s)-{1,2}\w", s):      # a flag ⇒ a command, not a path
+        return ""
+    if len(s.split()) > 1:                   # several words ⇒ prose, not a path
+        return ""
+    if ("/" in s) or ("\\" in s):
+        return s
+    _, ext = os.path.splitext(s)
+    return s if (ext and len(ext) <= 6) else ""
+
+
 def _check_artifacts(session_id, ws):
     """L2: every source a DONE step cites must exist in the workspace.
 
     Returns (ok, missing[]). Paths that are absolute are checked as-is; relative
     paths are resolved against the workspace. Only `sources[].path` is judged —
-    it is the part of an evidence entry that names a real artefact.
+    it is the part of an evidence entry that names a real artefact. A citation
+    that does not CLAIM a path (a command, a fact, a sentence) is not judged.
     """
     missing = []
     try:
@@ -304,9 +347,12 @@ def _check_artifacts(session_id, ws):
                 continue
             for src in (entry.get("sources") or []):
                 raw = str((src or {}).get("path") or "").strip()
-                if not raw:
+                claim = _path_candidate(raw)
+                if not claim:
+                    # Not a path claim (a command, a fact, a sentence): it is evidence
+                    # of something else and must never be reported as a missing file.
                     continue
-                cand = raw if os.path.isabs(raw) else os.path.join(ws or "", raw)
+                cand = claim if os.path.isabs(claim) else os.path.join(ws or "", claim)
                 if not os.path.exists(cand):
                     missing.append("%s cites %s (not found)" % (node.get("id"), raw))
     return (not missing), missing
