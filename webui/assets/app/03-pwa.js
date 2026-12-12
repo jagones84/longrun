@@ -7,7 +7,7 @@
  * decides nothing). */
 
 // M3: cross-module imports
-import { $, TOKEN, sessionId, setSessionId, setTOKEN, _linkJobsIn} from './01-core.js';
+import { $, TOKEN, sessionId, setSessionId, setTOKEN, _linkJobsIn, _jobNotice} from './01-core.js';
 import { _activeNodeId, _activeScope, _alignChatNodeTop, _freeAppend, _freeClose, _logAppend, _whoLink, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
 import { _historyReplaySession, _turnStart, ensureAnswer } from './04-toolcards.js';
 import { copyText, toast } from './06-composer.js';
@@ -432,10 +432,20 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   const _steered = _raw.startsWith(_STEER_PFX);
   const _afterSteer = _steered ? _raw.slice(_STEER_PFX.length) : _raw;
   if (role === "user" && _afterSteer.startsWith(_HM)) {
+    const body = _afterSteer.slice(_HM.length);
+    // 2026-12-13 (operator: an AgentCall completion renders as three one-word
+    // columns): a LONG job notice (the FINISHED/ENDED banner, ~500 chars + job
+    // chips) was stuffed into `.hnote` — a one-line flex ROW — so every text
+    // run and every J-chip became a squeezed flex item. Long notices get the
+    // collapsible job card instead (one row per worker); one-liners keep the
+    // hnote below, unchanged.
+    try {
+      const card = _jobNotice((_steered ? "🎯" : "") + "⚙ ", body);
+      if (card) { _logAppend(card); _linkJobsIn(card); scroll(); return card; }
+    } catch (e) {}
     const n = document.createElement("div");
     n.className = "hnote";
     n.setAttribute("role", "status");
-    const body = _afterSteer.slice(_HM.length);
     n.textContent = (_steered ? "🎯" : "") + "⚙ " + body;
     _logAppend(n);
     _linkJobsIn(n);
