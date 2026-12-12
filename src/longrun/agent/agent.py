@@ -3109,6 +3109,11 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
                  args={"aim": goal, "max_steps": max_steps, "subagent_id": sid,
                        "run_id": rid},
                  output=out[:4000],
+                 # The card must name WHY it failed: `collect()` already computed a
+                 # real reason (`subagent truncated: termination=max_steps`,
+                 # `subagent reported NOT DONE: ...`). Dropping it left the UI
+                 # painting the bare word 'failed' next to a green-less card.
+                 error=(str(res.get("error") or "")[:300] or None),
                  summary="subagent %s: %s" % (sid, "done" if ok else "error"))
         # JAG-190: persist so the card survives a reload. `run_id` lets the WebUI
         # fetch the child's trace after a refresh and show its activity again.
@@ -3116,6 +3121,11 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
                           args={"aim": goal, "max_steps": max_steps,
                                 "subagent_id": sid, "run_id": rid},
                           result=out[:4000], exit_code=0 if ok else 1,
+                          # The SAME verdict as the live frame: a reload rebuilds the
+                          # card from this record, and without it the refreshed card
+                          # fell back to the bare word 'failed' the operator complained
+                          # about. Bounded like the emit (a chip, not a traceback).
+                          error=(str(res.get("error") or "")[:300] or None),
                           backend="subagent", node=node, after=after)
         if ok:
             # The digest is capped; the durable child record is the full deliverable.
