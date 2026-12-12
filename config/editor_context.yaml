@@ -1,0 +1,20 @@
+# Editor context — read by `src/longrun/agent/editorctx.py`.
+#
+# What a client EDITOR (the VS Code extension, a future IDE bridge) may hand to
+# the NEXT turn: the open file, the cursor range, the selected text and the
+# diagnostics. One slot per session, memory only. The caps below are NOT code
+# constants: they live here, they are editable in Settings ▸ Harness, and the
+# loader is hot-path (no restart).
+#
+# ttl_secs            — how long a stored view stays live. A selection no turn
+#                       asked for must not speak for a later turn.
+# max_selection_chars — a larger selection is truncated with a visible marker.
+# max_diagnostics     — how many diagnostics one payload may carry.
+# max_file_chars      — path length cap (rejects a malformed client).
+# max_message_chars   — per-diagnostic text cap.
+
+ttl_secs: 900
+max_selection_chars: 8000
+max_diagnostics: 30
+max_file_chars: 400
+max_message_chars: 300

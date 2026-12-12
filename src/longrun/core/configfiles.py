@@ -194,6 +194,15 @@ def refresh(name):
     if base.startswith("compaction"):
         from longrun.model import compaction_config
         attempt("compaction", lambda: compaction_config.load(force=True))
+    if base.startswith("editor_context"):
+        from longrun.agent import editorctx
+        attempt("editor-context", lambda: editorctx.cfg(reload=True))
+    if base.startswith("market_taxonomy"):
+        from longrun.core import market_taxonomy
+        attempt("market-taxonomy", market_taxonomy.reload)
+    elif base.startswith("market"):
+        from longrun.core import market
+        attempt("market", market.reload)
     if base.startswith("hooks"):
         from longrun.tools import hooks
         attempt("hooks", lambda: hooks.load(reload=True))

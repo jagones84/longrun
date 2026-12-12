@@ -4034,7 +4034,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(200, {"ok": True, "session": _sid,
-                                    "expires_in": _ed.TTL_SECS,
+                                    "expires_in": _ed.cfg()["ttl_secs"],
                                     "bytes": len(_ed.block(_sid)),
                                     "file": _state["file"]})
         if api_v02.handle(self, "POST", path, qs, body):

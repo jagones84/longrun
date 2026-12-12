@@ -21,6 +21,9 @@ import yaml
 from longrun.util import paths
 
 TAXONOMY_PATH = os.path.join(paths.REPO_ROOT, "config", "market_taxonomy.yaml")
+# 2026-12-12: the WebUI overlay (Settings ▸ Tools), sibling of the shipped file so
+# the shipped vocabulary and its comments stay intact.
+TAXONOMY_LOCAL_PATH = os.path.join(paths.REPO_ROOT, "config", "market_taxonomy.local.yaml")
 FALLBACK = "Other"
 _cache = {"sig": None, "doc": None}
 
@@ -30,39 +33,74 @@ def _pattern(keyword):
 
 
 def _load():
-    """`(names, patterns, fallback)` memoised on (path, mtime, size)."""
+    """`(names, patterns, fallback)` memoised on (path, mtime, size) of BOTH files."""
     path = TAXONOMY_PATH
+    local = TAXONOMY_LOCAL_PATH
+    sig = (path, None, None, local, None, None)
     try:
         st = os.stat(path)
-        sig = (path, st.st_mtime, st.st_size)
+        sig = (path, st.st_mtime, st.st_size, local, None, None)
     except OSError:
-        sig = (path, None, None)
+        pass
+    try:
+        st = os.stat(local)
+        sig = sig[:3] + (local, st.st_mtime, st.st_size)
+    except OSError:
+        pass
     if _cache["sig"] == sig and _cache["doc"] is not None:
         return _cache["doc"]
     names, pats, fallback = [], {}, FALLBACK
-    if sig[1] is not None:
+    merged = {}
+    for src in (path, local):
         try:
-            with open(path, encoding="utf-8") as f:
+            with open(src, encoding="utf-8") as f:
                 doc = yaml.safe_load(f) or {}
         except (OSError, yaml.YAMLError):
-            doc = {}
+            continue
         if isinstance(doc, dict):
-            fallback = str(doc.get("fallback") or FALLBACK)
-            for row in (doc.get("areas") or []):
-                if not isinstance(row, dict) or not str(row.get("name") or "").strip():
-                    continue
-                name = str(row["name"]).strip()
-                kws = [str(k).strip().lower() for k in (row.get("keywords") or [])
-                       if str(k).strip()]
-                if not kws:
-                    continue
-                names.append(name)
-                pats[name] = [_pattern(k) for k in kws]
+            merged.update(doc)
+    if merged:
+        fallback = str(merged.get("fallback") or FALLBACK)
+        for row in (merged.get("areas") or []):
+            if not isinstance(row, dict) or not str(row.get("name") or "").strip():
+                continue
+            name = str(row["name"]).strip()
+            kws = [str(k).strip().lower() for k in (row.get("keywords") or [])
+                   if str(k).strip()]
+            if not kws:
+                continue
+            names.append(name)
+            pats[name] = [_pattern(k) for k in kws]
     if not names:                      # a missing/broken file must not crash a sync
         names, pats = [FALLBACK], {FALLBACK: []}
     out = (names, pats, fallback)
     _cache.update(sig=sig, doc=out)
     return out
+
+
+def reload():
+    """Forget the memo (a WebUI overlay save calls this)."""
+    _cache.update(sig=None, doc=None)
+
+
+def view():
+    """The vocabulary as the Settings form shows it: fallback + rows with keywords."""
+    merged = {}
+    for src in (TAXONOMY_PATH, TAXONOMY_LOCAL_PATH):
+        try:
+            with open(src, encoding="utf-8") as f:
+                doc = yaml.safe_load(f) or {}
+        except (OSError, yaml.YAMLError):
+            continue
+        if isinstance(doc, dict):
+            merged.update(doc)
+    rows = []
+    for row in (merged.get("areas") or []):
+        if isinstance(row, dict) and str(row.get("name") or "").strip():
+            rows.append({"name": str(row["name"]).strip(),
+                         "keywords": [str(k).strip() for k in (row.get("keywords") or [])
+                                      if str(k).strip()]})
+    return {"fallback": str(merged.get("fallback") or FALLBACK), "areas": rows}
 
 
 def areas():

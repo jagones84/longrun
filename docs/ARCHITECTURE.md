@@ -1316,6 +1316,9 @@ Delete the overlay to revert to shipped defaults.
 | Cascade, re-ranker | `<data>/{cascade,rerank}.overlay.yaml` |
 | Tool policy, turn budgets, prompt caps | `<data>/tools.overlay.yaml` (sparse delta, `tools/registry.py`) |
 | Providers, MCP clients | `config/{providers.local.yaml,mcp_clients.local.*}` |
+| Editor context caps (TTL, selection, diagnostics) | `config/editor_context.local.yaml` (`agent/editorctx.py`) |
+| Marketplace knobs (cache, featured, mirror bounds) | `config/market.local.yaml` (`core/market.py`) |
+| Marketplace categories (fallback, areas) | `config/market_taxonomy.local.yaml` (`core/market_taxonomy.py`) |
 
 Rules that keep the contract from rotting: ONE writer per setting
 (`core/settings.py` `DEDICATED` + `PANEL_PROOF`, pinned by the settings-forms
@@ -1327,6 +1330,17 @@ the shipped defaults still reaches the operator. The raw YAML editor
 (Settings ▸ Config) is the deliberate exception: it edits the shipped base
 files themselves (advanced keys with no form), exactly like hand-editing on
 the host — tracked, and owned by the operator's git judgement, not the sync.
+
+**1:1 audit (2026-12-12).** The operator asked whether EVERY config parameter is
+WebUI-selectable and survives a restart. Measured: `market.yaml` and
+`market_taxonomy.yaml` had no form, and `tools.yaml ▸ shell/limits/loop_detection/
+evo/llm/telegram` were raw-YAML-only. Both are forms now (Settings ▸ Harness /
+Tools / Sandbox / Channels) and `d41e6865221b` walks every leaf of every shipped
+file on every run. The audit also found the class of bug behind "changed but gone
+after restart": `registry._merge_into` carried a HARDCODED block whitelist and
+`telegram` was missing, so an overlay save was dropped on reload. The merge is now
+structural (every mapping block merges), so a new block can never be silently
+lost again.
 
 ## Safety model
 
@@ -1340,8 +1354,10 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
 
 - **Editor context (thin client, 2026-12-12)** — `POST /api/context/editor` accepts what a
   client EDITOR can see (file, language, cursor range, selected text, diagnostics) and keeps
-  ONE slot per session in `agent/editorctx.py`: memory only, `TTL_SECS = 900`, the selection
-  capped at 8000 chars and diagnostics at 30. `GET` reads it back, `DELETE` drops it.
+  ONE slot per session in `agent/editorctx.py`: memory only, hot TTL and caps read from
+  `config/editor_context.yaml` (Settings ▸ Harness; the gitignored
+  `editor_context.local.yaml` is the WebUI overlay, merged and mtime-cached, so a save
+  applies to the next payload with no restart). `GET` reads it back, `DELETE` drops it.
   `agent.user_turn_context` renders the slot into the NEXT user turn — like the task list and
   the memory index, it is VOLATILE text and must never enter the system prompt or the prefix
   cache; the existing per-turn dedup skips a byte-identical repeat. `POST

@@ -755,7 +755,21 @@ function _bindRenderStream(es, live, adopt) {
 async function api(method, path, body, opts) {
   const r = await fetch(path, { method, headers: {...authHeaders(), "Content-Type": "application/json"},
                                 body: body ? JSON.stringify(body) : undefined, ...(opts || {}) });
-  if (!r.ok) { try { const ee = await r.json(); return ee; } catch(e) { return { error: r.status + " " + r.statusText }; } }
+  // 2026-12-12 (operator's screenshot: `/restart` accepted, then "could not read the
+  // build identity (502 )" and the page needed a manual reload). A proxy in front of
+  // the harness (tailscale serve) answers while the unit is down, and its gateway
+  // error has an EMPTY body — so the two branches below returned a STRING message
+  // with no numeric status at all. `http_status` is that status: a caller must be
+  // able to tell "the proxy answered for an absent service" (502/503/504) from "the
+  // service answered and refused me" (401/403), and only the number makes that
+  // possible. HTTP/2 sends no reason phrase, so the message must not trail a space.
+  const _why = (r.status + (r.statusText ? " " + r.statusText : "")).trim();
+  if (!r.ok) {
+    let ee = null;
+    try { ee = await r.json(); } catch (e) { ee = null; }
+    if (ee && typeof ee === "object") return {...ee, http_status: r.status};
+    return { error: _why, http_status: r.status };
+  }
   // JAG-431r4: a 2xx with an empty/non-JSON body (common for POST/DELETE) made
   // `r.json()` throw a SyntaxError that callers did not catch — the action then
   // failed silently. Treat an unparseable success body as `{}`.
