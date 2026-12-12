@@ -150,7 +150,17 @@ def resume(session_id):
     rec = load(session_id)
     if not rec:
         return None
-    if rec.get("status") == "completed" and not progress(session_id).get("complete"):
+    # A completed goal whose plan was EMPTIED (0 nodes) is also resumable: the
+    # todo list was replaced, which is not proof the goal reopened (2026-12-12).
+    _prog = progress(session_id)
+    if (rec.get("status") == "completed" and not _prog.get("complete")
+            and int(_prog.get("total") or 0) > 0):
+        rec["status"] = "active"
+        rec["auto_rounds"] = 0
+        rec.pop("note", None)
+        rec.pop("stopped", None)
+        return save(rec)
+    if rec.get("status") == "completed" and int(_prog.get("total") or 0) == 0:
         rec["status"] = "active"
         rec["auto_rounds"] = 0
         rec.pop("note", None)
@@ -744,9 +754,14 @@ def _effective_status(rec, plan):
     Mirrors `verify`: "done" was a claim, and the plan/verification is the
     authority. Never written back here (a read must not mutate) — the caller
     decides; `status()` surfaces it so the bar cannot lie.
+
+    2026-12-12 (operator screenshot: the goal "disappeared" with no verified
+    message): an EMPTIED plan (0 nodes) is the ordinary outcome of `todo.write`
+    replacing the list after a verified completion — it is not a reopening. A
+    completed goal keeps its state; only open work can reopen it.
     """
     st = str((rec or {}).get("status") or "")
-    if st == "completed" and not plan.get("complete"):
+    if st == "completed" and not plan.get("complete") and int(plan.get("total") or 0) > 0:
         return "reopened"
     return st
 
@@ -803,8 +818,12 @@ def status(session_id):
     eff = _effective_status(rec, plan)
     ver = (rec or {}).get("verification") if rec else None
     # A stored "verified" is re-judged against the CURRENT plan: reopening work
-    # invalidates a previous pass without needing a new model call.
-    if ver and ver.get("verified") and not plan.get("complete"):
+    # invalidates a previous pass without needing a new model call. An EMPTIED plan
+    # (0 nodes) is not a reopening — it is the ordinary aftermath of a completed
+    # goal whose todo list was replaced (2026-12-12, operator screenshot), so the
+    # verdict must NOT be degraded for it.
+    if (ver and ver.get("verified") and not plan.get("complete")
+            and int(plan.get("total") or 0) > 0):
         ver = dict(ver, verified=False,
                    missing=(ver.get("missing") or [])
                    + ["the plan reopened: %d/%d steps open" % (plan["open"], plan["steps"])])
