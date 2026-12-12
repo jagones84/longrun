@@ -4499,6 +4499,17 @@ def user_turn_context(session_id=None, sess=None, history=None):
                 parts.append(_sk)
     except Exception:  # noqa: BLE001 — a prompt block must never break a turn
         pass
+    # 2026-12-12: the CLIENT editor's live view (selection, range, diagnostics) rides
+    # the user turn like every other volatile block, so the system prompt stays
+    # cache-stable. One-shot by nature: the TTL in `editorctx` retires a selection no
+    # turn asked for, and the dedup below stops a byte-identical repeat.
+    try:
+        from longrun.agent import editorctx as _ed
+        _edb = _ed.block((sess or {}).get("id") or session_id)
+        if _edb:
+            parts.append(_edb)
+    except Exception:  # noqa: BLE001 — a context block must never break a turn
+        pass
     try:
         from longrun.model import prompt as _prompt
         # CO-1: the memory index is scoped to the project the session works in —
