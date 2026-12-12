@@ -77,7 +77,10 @@ check("A6 the copy control is hover-revealed on an answer, not a permanent row",
       and ".msg.ai:hover .who .copy, .msg.ai:focus-within .who .copy { opacity: 1; }" in HTML)
 check("A7 the THOUGHT blocks draw no who line at all",
       '<div class="who">${esc(_aiLabel())}</div><details class="think' not in HTML
-      and HTML.count('<details class="think') >= 3)
+      # 2026-12-13 (operator: one thread style): the think markup moved into the
+      # shared `_proseFold` builder, so the literal is gone — the builder must be
+      # the single source used by live, persisted, reload and child prose.
+      and HTML.count("_proseFold(") >= 4)
 
 print("---")
 passed = sum(results)

@@ -551,7 +551,10 @@ function _subBind(card, sid, expand) {
       const collapse = card.dataset.folded !== "1";
       card.dataset.folded = collapse ? "1" : "0";
       fold.textContent = collapse ? "\u229e" : "\u229f";
-      card.querySelectorAll(".subgroup, .subtrace, .tcfold, .subprose-fold")
+      // 2026-12-13 (operator: one thread style): the child's prose folds ARE
+      // `details.think` now (same builder as the main chat), so the fold-all
+      // reaches them by that class — `.subprose-fold` no longer exists.
+      card.querySelectorAll(".subgroup, .subtrace, .tcfold, details.think")
         .forEach(d => { if ("open" in d) d.open = !collapse; });
     };
   }
@@ -631,32 +634,36 @@ function _subProse(st, text, cls) {
   const t = String(text || "").trim();
   if (!st || !t) return;
   st.group = null;                 // prose ends the current activity run
-  // 2026-12-11: the child's prose/observation is OUTPUT — a <details> (the house
-  // pattern here, `_subGroup` already uses it), CLOSED by default, so it folds away
-  // instead of lengthening the card. The `.subprose` node keeps its class and styling.
-  // 2026-12-12 (Trae parity): the fold names WHAT it is — a Thought, the child's
-  // observation, or its final result — the same three rows Trae's agent cards show.
-  const el = document.createElement("details");
-  el.className = "subprose-fold" + (cls ? " " + cls : "");
-  el.innerHTML = '<summary class="subprose-h">'
-    + (cls === "obs" ? "observation" : (cls === "done" ? "result" : "Thought")) + '</summary>'
-    + '<div class="subprose' + (cls ? " " + cls : "") + '"></div>';
-  el.querySelector(".subprose").textContent = t.length > 1400 ? t.slice(0, 1400) + "…" : t;
-  st.kids.appendChild(el);
+  // 2026-12-13 (operator: one thread style): the SAME folded-prose row as the
+  // main chat (`details.think`) — the child's Thought/observation/result ride
+  // it with the obs/done tone. One builder (`_proseFold`), never two markups.
+  st.kids.appendChild(_proseFold(
+    cls === "obs" ? "observation" : (cls === "done" ? "result" : "Thought"),
+    t, { cls: cls || "", maxLen: 1400 }));
+}
+/* 2026-12-13 (operator: one thread style — the subagent thread merged into the
+   normal chat): ONE folded-prose builder for every reasoning row — the main
+   `details.think` (live, reload, persisted CoT) and the child's
+   Thought/observation/result. Same markup, same CSS, no doubles: `live` keeps
+   the pulsing dot while it streams, `cls` carries the obs/done tone, `maxLen`
+   caps a replayed prose. Returns the <details> element. */
+function _proseFold(label, text, opts) {
+  opts = opts || {};
+  const det = document.createElement("details");
+  det.className = "think" + (opts.live ? " live" : "") + (opts.cls ? " " + opts.cls : "");
+  let t = String(text == null ? "" : text);
+  if (opts.maxLen && t.length > opts.maxLen) t = t.slice(0, opts.maxLen) + "…";
+  det.innerHTML = '<summary><span class="tc-ic" aria-hidden="true">' + TOOL_SVG.thought + "</span>"
+    + esc(label || "Thought") + (opts.live ? '<span class="tdot"></span>' : "") + "</summary>";
+  const body = document.createElement("div");
+  body.className = "t";
+  body.textContent = t;
+  det.appendChild(body);
+  return det;
 }
 /* A REFRESH rebuilds the parent card from the durable transcript and the child's
    live frames are gone. The card kept the child run id, so its activity is one
-   authenticated GET away; load it on first open, never on every render.
-   2026-12-12 (Trae parity): the replay paints the SAME nested thread the live
-   path paints — Thought folds, grouped activity lines ("Read 15 files ·
-   Searched files 5 times"), one collapsible card per tool call, grandchild
-   delegations nested inside — by replaying the trace through the live
-   builders (`_subCall`/`_subResult`/`_subProse`), never flat rows. */
-function _subArgsObj(a) {
-  if (a && typeof a === "object") return a;
-  if (typeof a === "string") { try { return JSON.parse(a) || {}; } catch (e) { return {}; } }
-  return {};
-}
+   authenticated GET away; load it on first open, never on every render. */
 async function _subRunRecord(runId, sid) {
   // The live run answers while the process lives; the durable subagent record
   // answers after a restart (its `trace` is the capped transcript). Either
@@ -686,6 +693,13 @@ async function _subRunRecord(runId, sid) {
   } catch (e) {}
   return null;
 }
+/* 2026-12-12 (Trae parity): the replay paints the SAME nested thread the live
+   path paints — Thought folds, grouped activity lines ("Read 15 files ·
+   Searched files 5 times"), one collapsible card per tool call, grandchild
+   delegations nested inside — by replaying the trace through the live
+   builders (`_subCall`/`_subResult`/`_subProse`), never flat rows.
+   2026-12-13 (operator: one thread style): the replay normalises args through
+   the SAME `_argsObj` as the live path — `_subArgsObj` was its duplicate. */
 function _subReplay(st, trace, depth) {
   (trace || []).forEach(step => {
     if (!step || typeof step !== "object") return;
@@ -700,7 +714,7 @@ function _subReplay(st, trace, depth) {
       (step.calls || []).forEach(c => {
         const cn = (c && (c.tool || c.action)) || "call";
         const ca = (c && c.args) || {};
-        const ao = _subArgsObj(typeof ca === "string" ? ca : JSON.stringify(ca));
+        const ao = _argsObj(typeof ca === "string" ? ca : JSON.stringify(ca));
         _subCall({ subagent_id: st.sid, tool: cn, args: (ao && Object.keys(ao).length) ? ao : ca });
         _subResult({ subagent_id: st.sid, tool: cn, args: (ao && Object.keys(ao).length) ? ao : ca, ok: true });
       });
@@ -709,7 +723,7 @@ function _subReplay(st, trace, depth) {
     }
     if (tool) {
       if (step.thought) _subProse(st, step.thought);
-      const ao = _subArgsObj(step.args);
+      const ao = _argsObj(step.args);
       const hasArgs = ao && typeof ao === "object" && Object.keys(ao).length;
       const args = hasArgs ? ao : (step.args || {});
       const gsid = (tool === "subagent" && args && args.subagent_id)
@@ -754,7 +768,7 @@ function _subTrace(card, runId) {
   if (!sid) return;
   const kids = card.querySelector(".subagent-kids");
   if (!kids || kids.querySelector(".subtrace")) return;
-  if (kids.querySelector(".toolcard, .subprose, details.subgroup")) return; // live rows exist
+  if (kids.querySelector(".toolcard, details.think, details.subgroup")) return; // live rows exist
   const det = document.createElement("details");
   det.className = "subtrace";
   det.innerHTML = '<summary class="subtrace-h">Subagent activity</summary>'
@@ -926,14 +940,13 @@ function toolCard(tool, args, opts) {
     `<span class="tc-ic" aria-hidden="true">${ui.icon}</span>` +
     `<span class="tc-name">${_toolNameHTML(ui)}</span><span class="tc-stat"></span></button></div>` +
     `<div class="toolcard-body" id="${id}"><div class="webhits"></div>` +
-    // 2026-12-11 (operator: *"devo poter collassare anche gli output degli agenti"*):
-    // a CHILD card's arguments and output fold SEPARATELY and start CLOSED, so N
-    // children no longer paint one wall of text. A top-level card keeps the two plain
-    // <pre> it always had — same markup, same styling, no redesign.
-    (opts.child
-      ? `<details class="tcfold tcargs-fold"><summary class="tcfold-h">arguments</summary><pre class="tc-args"></pre></details>` +
-        `<details class="tcfold tcout-fold"><summary class="tcfold-h">output</summary><pre class="tc-out"></pre></details>`
-      : `<pre class="tc-args"></pre><pre class="tc-out"></pre>`) +
+    // 2026-12-13 (operator: one thread style): EVERY card — top-level and
+    // nested — carries the SAME arguments/output folds. A top-level card keeps
+    // them OPEN (the main chat reads expanded, as before); a child card keeps
+    // them CLOSED (2026-12-11: N children must not paint one wall of text).
+    // Same components, same CSS, one default each — never two markups.
+    `<details class="tcfold tcargs-fold"${opts.child ? "" : " open"}><summary class="tcfold-h">arguments</summary><pre class="tc-args"></pre></details>` +
+    `<details class="tcfold tcout-fold"${opts.child ? "" : " open"}><summary class="tcfold-h">output</summary><pre class="tc-out"></pre></details>` +
     `</div></div>`;
   const d = wrap.firstElementChild;
   _wireToolName(d, name, args);
@@ -1182,13 +1195,11 @@ function ensureThink() {
   if (!curThink) {
     _tidyThink();
     const d = document.createElement("div"); d.className = "msg ai think";
-    // JAG-513: a live chain-of-thought is COLLAPSED like a persisted one. It used
-    // to open itself, so a reasoning model buried the actual answer under a wall
-    // of text that kept growing. Only the user opens it (click on the summary).
-    // 2026-11-22 (operator): the reasoning block is the ONE framed surface in the chat
-    // (TRAE's "Thought"): a card with a header whose dot PULSES while it streams — the
-    // state animates in place, the word never changes.
-    d.innerHTML = `<details class="think live"><summary><span class="tc-ic" aria-hidden="true">${TOOL_SVG.thought}</span>Thought<span class="tdot"></span></summary><div class="t"></div></details>`;
+    // 2026-12-13 (operator: one thread style): the live block is the SAME
+    // `_proseFold` row as a persisted CoT and a child's prose — `live` keeps
+    // the pulsing dot while it streams. Same markup, same CSS, no doubles.
+    // JAG-513 still holds: no `open` — only the user opens it.
+    d.appendChild(_proseFold("Thought", "", { live: true }));
     // JAG-219b: keep the chain-of-thought ABOVE its answer regardless of which
     // channel streams first. A reasoning-first model put it above the answer, but
     // when the answer arrived first the CoT was appended BELOW — the position
@@ -1463,7 +1474,7 @@ let _historySeq = 0;   // JAG-485: generation of the newest loadHistory() run
 let _historyGraphPending = new Map();
 
 // M3: module exports
-export { TOOL_SVG, _baseName, _hostOf, _argsObj, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
+export { TOOL_SVG, _baseName, _hostOf, _argsObj, _proseFold, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
 
 // M3: globals for inline handlers / classic assets
 window._hostOf = _hostOf;

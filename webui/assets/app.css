@@ -1232,17 +1232,16 @@
      card, but it stays a bounded, scrollable column — a folded child can never push
      the transcript off screen. */
   .toolcard.subagent.expanded .toolcard-body { max-height: 60vh; overflow: auto; resize: none; }
-  /* One disclosure per CHILD card (arguments / output) and per child prose. Same
-     rhythm as `.subgroup`; nothing here restyles the existing card. */
+  /* One disclosure per CHILD card (arguments / output). The child's prose folds
+     ARE `details.think` now (same builder as the main chat) — their rules live
+     with the think row, never in a second typography. */
   .tcfold { margin: 1px 0; }
-  .tcfold > summary, .subprose-fold > summary { list-style: none; cursor: pointer;
+  .tcfold > summary { list-style: none; cursor: pointer;
     font-size: 11px; color: var(--dim); min-height: 22px; display: flex; align-items: center; }
-  .tcfold > summary::-webkit-details-marker, .subprose-fold > summary::-webkit-details-marker { display: none; }
-  .tcfold > summary::before, .subprose-fold > summary::before { content: "▸"; font-size: 9px;
+  .tcfold > summary::-webkit-details-marker { display: none; }
+  .tcfold > summary::before { content: "▸"; font-size: 9px;
     width: 9px; flex: 0 0 auto; display: inline-block; transition: transform .12s; }
-  .tcfold[open] > summary::before, .subprose-fold[open] > summary::before { transform: rotate(90deg); }
-  .subprose-fold { margin: 1px 0; }
-  .subprose-fold[open] > summary { color: var(--muted); }
+  .tcfold[open] > summary::before { transform: rotate(90deg); }
   .toolcard .subfold { flex: 0 0 auto; padding: 0 4px; font-size: 12px; line-height: 18px; }
   .subagent-kids { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 2px 6px;
     padding-left: 10px; border-left: 1px dotted var(--rail-line); min-width: 0; }
@@ -1256,10 +1255,12 @@
   .subgroup-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .subgroup-b { display: flex; flex-direction: column; }
   .subagent-kids .toolcard { padding-left: 10px; }
-  .subprose { font-size: 12px; color: var(--muted); line-height: 1.5; padding: 3px 0 3px 8px;
-    white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em; overflow: auto; }
-  .subprose.obs { color: var(--dim); font-size: 11px; }
-  .subprose.done { color: var(--ok); }
+  /* 2026-12-13 (operator: one thread style): the child's observation/result ride
+     the SAME `details.think` row as the main chat — only the label carries the
+     tone (dim for an observation, ok for a result), never a second typography.
+     The old `.subprose` rules died with the duplicate markup. */
+  details.think.obs > summary { color: var(--dim); }
+  details.think.done > summary { color: var(--ok); }
   .subtrace { margin: 2px 0; }
   .subtrace > summary { list-style: none; cursor: pointer; font-size: 11.5px; color: var(--dim);
     min-height: 24px; display: flex; align-items: center; }

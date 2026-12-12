@@ -86,7 +86,9 @@ sv = read("src", "longrun", "core/server.py")
 # answer bubble, so the CoT has no `d` to sit before and is appended as its own
 # block. The rule this pin owns is unchanged: the CoT goes ABOVE the answer.
 check("JAG-240 loadHistory inserts the CoT before the answer",
-      "d.parentNode.insertBefore(t, d)" in ui and "if (d && d.parentNode)" in ui)
+      # 2026-12-13 (operator: one thread style): the CoT comes from renderThink
+      # (same builder), placed with the same insertBefore — plus a null-guard.
+      "d.parentNode.insertBefore(t, d)" in ui and "d && d.parentNode" in ui)
 check("JAG-240 the CoT is no longer appended below the answer in loadHistory",
       'd.appendChild(det)' not in ui)
 
