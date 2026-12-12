@@ -138,12 +138,16 @@ def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=
                 # 2026-12-12 (operator, turn-footer screenshot: "⚠ goal not verified ·
                 # 52 rounds · 40 steps · 2.73M tok … you shall not stop with goal not
                 # verified … BY DESIGN"). A complete plan whose goal did not verify is
-                # NOT the end of the turn: it keeps working for a BOUNDED number of
+                # NOT the end of the TURN: it keeps working for a BOUNDED number of
                 # rounds on the verifier's own gaps, which `_goal_block` injects into
                 # every prompt. Stopping on the spot burned a 52-round turn and handed
-                # back a badge. `goal_unverified_rounds <= 0` keeps the old hard stop
-                # for every caller that does not opt in (the cross-turn supervisor
-                # still asks instead of rescheduling — its pins are unaffected).
+                # back a badge. The bound is per-TURN; 2026-12-13 (operator: "after a
+                # goal if not achieved the LLM shall continue") the goal KEEPS being
+                # pursued ACROSS turns — `goal.continue_after_verification` now
+                # continues a complete-but-unverified goal instead of pausing to ask,
+                # so a bounded turn is a checkpoint, never the end of the pursuit.
+                # `goal_unverified_rounds <= 0` keeps the old hard stop for a caller
+                # that opts out.
                 if int(rounds) < max(0, int(goal_unverified_rounds)):
                     return {"continue": True, "reason": "goal_unverified_retry"}
                 return {"continue": False, "reason": "goal_unverified"}
