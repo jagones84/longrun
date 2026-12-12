@@ -125,7 +125,7 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # Kept EQUAL (checks F1/F2 there).
 # 2026-12-11 (evo/prompt-halve-3): 49500 -> 44000, same second wave as 1518b5dbfb7f
 # (MEASURED total=41,647): pure duplication removed, no function dropped. Kept EQUAL.
-BUDGET = 44000  # the canonical ceiling, same value as 1518b5dbfb7f
+BUDGET = 44500  # the canonical ceiling, same value as 1518b5dbfb7f (44000 -> 44500: the `#` chapters of operator point 7, ~320 chars of intended heading overhead)
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 
