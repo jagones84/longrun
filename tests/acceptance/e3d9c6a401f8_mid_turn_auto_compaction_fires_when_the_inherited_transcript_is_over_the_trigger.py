@@ -42,7 +42,8 @@ from longrun.model import rllm                        # noqa: E402
 calls = []
 
 
-def fake_compact(session, budget_tokens=None, keep_recent=None, origin=None):
+def fake_compact(session, budget_tokens=None, keep_recent=None, origin=None,
+                 window_tokens=None):
     calls.append({"session": session, "budget": budget_tokens, "origin": origin})
     return {"session": session, "compacted": 407, "input_tokens": 120540,
             "tokens_after": 6354, "messages_before": 422, "messages_after": 16,
@@ -71,7 +72,7 @@ check("B1 a compaction failure is swallowed ({}), never breaks the turn",
 # B2: a no-op compaction must NOT be announced as a success.
 published = []
 httpapi.publish = lambda kind, **d: published.append((kind, d)) or {"id": 1}
-httpapi.compact_session = lambda sid, target, origin=None: {
+httpapi.compact_session = lambda sid, target, origin=None, window_tokens=None: {
     "session": sid, "aborted": True, "compacted": 0, "input_tokens": 0,
     "tokens_after": 0, "marker": None}
 httpapi.context_usage = lambda sid, model=None: {

@@ -2045,10 +2045,20 @@ def prepare_session_for_turn(sess, model=None):
         # rail. That is not a title (the operator's words: it is just a copy); naming is a model
         # job (the 🏷 subroutine or `chapters action=title`) and a group that is still
         # unnamed simply stays unnamed. The ledger keeps req+digest, so nothing is lost.
-        # JAG-99: shrink to TARGET% (not the full budget) so the prompt lands back
-        # under the trigger with headroom; the system prompt is accounted for.
-        target = int(usage["budget_tokens"] * rllm.AUTOCOMPACT_TARGET_PCT / 100.0)
-        stats = compact_session(sess["id"], target, origin="auto")
+        # JAG-99: shrink to TARGET% so the prompt lands back under the trigger with
+        # headroom; the system prompt is accounted for.
+        # 2026-12-13 (operator: "20% means it shall reach 1/5 of the original"):
+        # `target_pct` is a share of the prompt BEFORE this compaction, NOT of the
+        # model window. The old basis made the target ~208K on a 1M-window model
+        # while the session sat at 30K, so the setting never did anything.
+        # The basis is `min(prompt, window)`: a share of the PROMPT the operator
+        # asked to shrink, CAPPED at the model window so an over-limit prompt
+        # (prompt > window) still targets a size the model can hold.
+        _before = usage.get("tokens_used") or 0
+        _window = usage.get("budget_tokens") or 0
+        _basis = min(_before, _window) if (_before and _window) else (_before or _window)
+        target = int(_basis * rllm.AUTOCOMPACT_TARGET_PCT / 100.0)
+        stats = compact_session(sess["id"], target, origin="auto", window_tokens=_window)
         # 2026-12-08: only a compaction that ACTUALLY compacted may be announced as
         # one. `compact_session` returns `compacted: 0` when a live Stop cancelled it
         # (JAG-461) or when there was nothing to fold; this publish used to fire
@@ -2692,24 +2702,30 @@ def autoname_async(session, model=None):
     return {"ok": True, "started": True, "session": sid}
 
 
-def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
+# 2026-12-13: the smallest summary the verbatim-window floor must leave room for.
+# A compaction that keeps `keep_recent` turns but no summary at all loses the WHY
+# of everything before them, so the floor reserves a token budget for the summary.
+_MIN_SUMMARY_TOKENS = 512
+
+
+def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
+                    window_tokens=None):
     """Compact a session transcript in place under the token budget (v0.5).
 
     Uses the v0.3 extractive compaction; the newest messages stay verbatim,
     older ones are merged into a synthetic summary message. Returns stats.
 
-    JAG-102: called WITHOUT `budget_tokens` this is the MANUAL "compact now"
-    action. It must actually SHRINK the transcript, so it targets a fraction of
-    what the transcript currently uses (`COMPACT_FORCE_RATIO`). Previously it used
-    the full model budget, which made it a no-op for any session under 100% — the
-    button appeared to do nothing. The single source of this policy lives here, so
-    the WebUI and the app need no duplicated logic.
+    JAG-102/JAG-110: called WITHOUT `budget_tokens` this is the MANUAL "compact
+    now" action; it FORCES a fold so a short session still shrinks and the
+    summarizer runs.
 
-    JAG-110: the manual action also FORCES compaction so a short session actually
-    shrinks and the LLM summarizer runs (previously `keep_recent=8` left <=8-message
-    sessions untouched: no model call, no GPU). JAG-526: it keeps `KEEP_RECENT`
-    from the Context panel — the same window as the automatic path — instead of a
-    hidden 2-message constant.
+    2026-12-13 (operator: "compaction settings not respected"): the manual action
+    now uses the SAME `target_pct` policy as the automatic one — a share of the
+    prompt it is about to fold — instead of the hidden `COMPACT_FORCE_RATIO`. A
+    hidden ratio is a setting the operator cannot see or tune. JAG-526 still holds:
+    both paths keep `KEEP_RECENT` from the Context panel, and `keep_recent` is now
+    a hard FLOOR (the room never shrinks below the verbatim window + a minimum
+    summary; see the floor below).
     """
     from longrun.model import context_engine
     sess = load_session(session) if session else None
@@ -2727,11 +2743,15 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
         # so the transcript is compacted against what is really LEFT for it.
         room = max(1024, budget - _sysp_tokens)
     else:
-        # JAG-102: manual action — target a fraction of the CURRENT transcript.
-        # JAG-104: the floor is small (256) so the ratio also applies to short
-        # sessions; a 1024 floor made the button a near no-op under ~1k tokens.
-        budget = current
-        room = max(256, int(current * COMPACT_FORCE_RATIO))
+        # 2026-12-13 (operator: "compaction settings not respected"): the MANUAL
+        # action now uses the SAME policy as the automatic one — `target_pct` of
+        # the prompt it is about to fold — instead of the hidden
+        # COMPACT_FORCE_RATIO. The operator tunes `auto target (%)` and expects the
+        # button to obey it ("20% means it shall reach 1/5 of the original"). The
+        # keep_recent floor below still guarantees the verbatim window survives.
+        budget = max(1024, int((_sysp_tokens + current)
+                               * rllm.AUTOCOMPACT_TARGET_PCT / 100.0))
+        room = max(256, budget - _sysp_tokens)
     manual = not budget_tokens
     if manual and keep_recent is None:
         # JAG-526: the button used a HIDDEN 2-message window, so a 326-message
@@ -2746,6 +2766,25 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
     # did not pin one explicitly.
     if keep_recent is None:
         keep_recent = rllm.KEEP_RECENT
+    # 2026-12-13 (operator: "the remaining messages not respected"): `keep_recent`
+    # is a FLOOR, not a hint. Never shrink the room so far that the newest
+    # `keep_recent` messages cannot survive verbatim (plus a minimum summary).
+    # Measured on `architect`: a hard target smaller than the fixed system prompt
+    # drove the room to 1024 and the window collapsed to a single message. The
+    # prompt may then land ABOVE `target_pct`; the honest overflow note reports it
+    # — better than silently deleting the operator's working set.
+    try:
+        _keep_msgs = messages[-int(keep_recent):] if int(keep_recent) > 0 else []
+        room = max(room, context_engine._msgs_tokens(_keep_msgs) + _MIN_SUMMARY_TOKENS)
+        # Never raise (or leave) the room ABOVE what the model window can hold:
+        # when even the SYSTEM PROMPT exceeds the window (a tiny pinned window in
+        # tests, a mis-set host) padding the room only DEFEATS the fold — the
+        # prompt cannot get under the target anyway. `window_tokens` is the model
+        # window when the caller knows it.
+        if window_tokens:
+            room = min(room, max(1024, int(window_tokens) - _sysp_tokens))
+    except Exception:  # noqa: BLE001 — a floor must never fail a compaction
+        pass
     # JAG-461: a compaction is ABORTABLE. Stop in this session must kill the
     # summarizer call and leave the transcript untouched (before this, a compaction
     # ignored Stop and kept decoding until it finished — "premuto stop e andata
@@ -2946,13 +2985,15 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None):
                       if n.get("status") in _tg.OPEN_STATUSES]
         _verb = ("Auto-compacted the chat context: " if origin == "auto"
                  else "Compacted the chat context (manual): ")
-        # JAG-526: a MANUAL compaction does not target a share of the model
-        # budget (it forces a shrink of the CURRENT transcript). Naming the
-        # target_pct there claimed a policy it never used; report the real
-        # verbatim window instead.
-        _policy_note = ("target %d%% of budget" % int(round(rllm.AUTOCOMPACT_TARGET_PCT))
-                        if origin == "auto"
-                        else "kept the newest %d messages verbatim" % keep_recent)
+        # 2026-12-13: BOTH paths now target `target_pct` of the prompt they fold
+        # (see the budget/room block above), so both name it on the same basis.
+        # The note reports the ACTUAL verbatim window kept — a marker that claims
+        # "kept the newest 5 verbatim" while keeping 0 is a lie (measured on
+        # `architect`, whose 12-message transcript collapsed to 1).
+        _kept_n = int(stats.get("kept") or 0)
+        _policy_note = ("target %d%% of the prompt before compaction, %d message(s) "
+                        "kept verbatim"
+                        % (int(round(rllm.AUTOCOMPACT_TARGET_PCT)), _kept_n))
         lines = ["[harness] \U0001f5dc " + _verb
                  + "%s \u2192 %s tokens (%d \u2192 %d messages, %s). "
                  % (_short_tokens(stats.get("prompt_tokens_before")),

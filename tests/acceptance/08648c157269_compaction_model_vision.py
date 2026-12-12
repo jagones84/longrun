@@ -197,8 +197,13 @@ check("C3 a MANUAL compaction keeps the policy's keep_recent verbatim",
       "after=%s compacted=%s" % (_res3.get("messages_after"), _res3.get("compacted")))
 _cards3 = [r for r in (S.load_session(SID3).get("injects") or [])
            if r.get("kind") == "compact"]
-check("C4 the manual card reports the REAL window (not an unused budget target)",
-      bool(_cards3) and "kept the newest 6 messages" in _cards3[-1].get("text", ""),
+# 2026-12-13 (operator: "the remaining messages not respected"): the manual path
+# now names the SAME `target_pct` the automatic one uses AND reports the ACTUAL
+# verbatim window kept (the old text fixed the number, so a fold that dropped the
+# window still printed "kept the newest 6"). The intent — report the REAL window —
+# is unchanged; the number is no longer a claim, it is `stats["kept"]`.
+check("C4 the manual card reports the REAL verbatim window kept (honest)",
+      bool(_cards3) and "6 message(s) kept verbatim" in _cards3[-1].get("text", ""),
       (_cards3[-1].get("text", "")[:150] if _cards3 else "no card"))
 
 # ---- D) the extractive fallback drops harness scaffolding --------------------

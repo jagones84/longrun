@@ -87,7 +87,7 @@ _over = {"available": True, "over_threshold": True, "budget_tokens": 1500,
          "pct": 78, "used": 1170}
 httpapi.context_usage = lambda sid_, model=None: dict(_over)   # ALWAYS over
 httpapi.compact_session = lambda session, budget_tokens=None, keep_recent=None, \
-    origin=None: {"compacted": 2, "input_tokens": 1170, "output_tokens": 400}
+    origin=None, window_tokens=None: {"compacted": 2, "input_tokens": 1170, "output_tokens": 400}
 out = httpapi.prepare_session_for_turn(sess, model=None)
 inj = out.get("injects") or []
 check("C1 the overflow note was persisted into the transcript injects",

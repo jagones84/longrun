@@ -134,7 +134,8 @@ check("B8 a session OUTSIDE the team is untouched",
 calls = []
 
 
-def fake_compact(session, budget_tokens=None, keep_recent=None, origin=None):
+def fake_compact(session, budget_tokens=None, keep_recent=None, origin=None,
+                 window_tokens=None):
     calls.append((session, origin))
     return {"session": session, "input_tokens": 120, "tokens_after": 30,
             "compacted": 3, "origin": origin}
