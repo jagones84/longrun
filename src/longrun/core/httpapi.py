@@ -654,10 +654,59 @@ class _DiscardTurnFrames:
         pass
 
 
+def parent_bridge(parent_session, agent=None, subjob=None, job=None):
+    """The emitter that republishes a DELEGATED turn's frames into the LAUNCHING chat.
+
+    WHY (measured 2026-12-12): a job worker's turn runs on the WORKER's session, so
+    every frame it emits (`tool.call`, `tool.result`, `agent.thought`) is published
+    with `session=<worker>`. A browser watching the chat that LAUNCHED the job
+    therefore saw a silent fan-out: whole minutes of tool work with no card, no
+    command, no observation — the only evidence was the job record afterwards.
+    The subagent path already solves the same problem (`subagent.spawn._tagged`
+    forwards the child's frames to the PARENT's emitter with `subagent_id`), and the
+    WebUI paints a frame carrying `subagent_id` NESTED under its dispatch card
+    instead of as a top-level row. This applies the same contract to job workers:
+    same kind, parent session, worker identity, so NO new UI path is needed.
+
+    `parent_session` is the chat to paint into; empty/None disables the bridge (a
+    manual operator turn has no parent). Returns None in that case, so a caller can
+    pass the result straight to `parent_event=` and get the old behaviour.
+    """
+    pid = str(parent_session or "").strip()
+    if not pid:
+        return None
+    tag = "job-%s" % (subjob or job or agent or "worker")
+
+    def _emit(kind, data=None):
+        d = dict(data or {})
+        wsid = str(d.get("session") or "").strip()
+        if wsid and wsid == pid:
+            return          # already in the parent chat: never draw it twice
+        d["session"] = pid
+        d["worker_session"] = wsid
+        d["worker_agent"] = str(agent or "")
+        if subjob:
+            d["subjob"] = subjob
+        if job:
+            d["job"] = job
+        d["delegated"] = True
+        d["subagent_id"] = d.get("subagent_id") or tag
+        # The worker's `turn_id` is NOT the parent turn's: leaving it on the frame
+        # makes the parent's live channel drop it as "another turn's event".
+        d.pop("turn_id", None)
+        try:
+            publish(kind, **d)
+        except Exception:  # noqa: BLE001 — a bridge must never fail the worker turn
+            pass
+
+    return _emit
+
+
 def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=None,
                        sender=None, subjob=None, plan_only=False, sender_session=None,
                        goal_mode=False, goal_started=None, max_steps=None,
-                       headless=False, detached=False, turn_id=None, on_finish=None):
+                       headless=False, detached=False, turn_id=None, on_finish=None,
+                       parent_event=None):
     """SSE producer for one chat request on `sess`.
 
     Contract (JAG-51): the caller has already appended the `user` message and
@@ -757,6 +806,12 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
             eid = (ev or {}).get("id")
             q.put(("id: %d\n" % eid if eid else "") + "event: %s\ndata: %s\n\n" % (
                 kind, json.dumps(d, ensure_ascii=False)))
+            # 2026-12-12: a DELEGATED turn republishes the same frame into the chat
+            # that launched it (see `parent_bridge`), so the operator SEES the work
+            # instead of a silent fan-out. Forwarded AFTER the local publish, so a
+            # failure in the bridge can never cost the worker its own frame.
+            if parent_event is not None:
+                parent_event(kind, d)
 
         # JAG-1: a tool that prints WHILE it runs (shell) reaches the browser
         # through THIS stream — the one the page renders its own turn from — not
@@ -1027,10 +1082,11 @@ def start_session_turn(sid, message, mode="", model=None, max_steps=None,
 def chat_stream_gen(sess, message, model, mark=None, autonomous=False, jid=None,
                     sender=None, subjob=None, plan_only=False, sender_session=None,
                     goal_mode=False, goal_started=None, max_steps=None,
-                    headless=False):
+                    headless=False, parent_event=None):
     t, q, finish_stream = _start_chat_worker(
         sess, message, model, mark, autonomous, jid, sender, subjob, plan_only,
-        sender_session, goal_mode, goal_started, max_steps, headless)
+        sender_session, goal_mode, goal_started, max_steps, headless,
+        parent_event=parent_event)
     # v0.6.1 (JAG-48): no keep-alive here — one `done`, then the generator is
     # exhausted and sse_response closes the connection.
     try:
