@@ -734,7 +734,12 @@ function _rebuildOnFeedDone(sid) {
   if (!sid || sid !== sessionId) return;
   setTimeout(() => {
     if (_streamedDone[sid] || turnSSE[sid] || sid !== sessionId) return;
-    $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadPlan();
+    // 2026-12-12 (operator: self-improvement notice blanks the chat, then it
+    // reappears — no graphical continuity). The old code emptied #log HERE, so
+    // the chat sat blank for the whole history round-trip. loadHistory() clears
+    // at paint time instead (_paintHistoryStart, after the fetch), so the old
+    // transcript stays readable until the new one is ready — no blank frame.
+    loadHistory(); loadPlan();
   }, 500);
 }
 /* JAG-465: ONE place that applies a feed event to the UI. The same handler serves a
