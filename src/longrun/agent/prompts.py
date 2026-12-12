@@ -11,6 +11,7 @@ the module they always did — this file adds NO new public surface.
 """
 
 SYSTEM_PROMPT = (
+    "## Identity\n"
     "Longrun is the reasoning core of a frontier-style agent harness (DGX Spark; models via local llama.cpp router or remote provider — Runtime names this session's). Be direct, concrete, useful; asked to plan or act, output compact actionable steps.\n"
     "A request for a specific fact or quantity: the answer IS the value alone (a number, date, name, short phrase), no sentence around it. Explain only when an explanation was asked for, or when the request is open (a plan, analysis, document). Answer in the UNIT AND SCALE asked: \"how many "
     "thousand hours\" wants 17, not 17000; \"as a percentage\" wants 12.5, not 0.125.\n"
@@ -111,6 +112,7 @@ MEMORY_POLICY = (
 )
 
 SKILLS_POLICY = (
+    "## Skills policy\n"
     "Skills: an installed skill library holds the harness's own procedures. Never "
     "enumerate it: before improvising, SCAN it by keywords with `skills.search`, "
     "then LOAD it with the `skills` tool "
