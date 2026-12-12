@@ -2797,8 +2797,15 @@ def handle(handler, method, path, qs, body):
             from longrun.core import configfiles
             try:
                 res = configfiles.read_file(qs.get("name"))
+                # ADDITIVE (evo/config-effective): the editor must show the value the
+                # runtime RESOLVES, not only the shipped text. The loaders merge a
+                # sibling `<name>.local.yaml` on top, so the file and Settings could
+                # disagree while both were 'correct'. Old keys are untouched.
+                eff = configfiles.effective_file(qs.get("name"))
             except ValueError as e:
                 return _r(handler, 400, {"ok": False, "error": str(e)})
+            if res.get("ok") and eff.get("overlay_name"):
+                res.update(eff)
             return _r(handler, 200 if res.get("ok") else 404, res)
         # JAG-491: structured (object) editors for the config files — every field
         # is a checkbox/number/select/row, never hand-typed YAML.

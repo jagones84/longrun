@@ -83,6 +83,183 @@ def read_file(name):
             "mtime": int(os.stat(path).st_mtime)}
 
 
+# Files that REALLY have a user overlay next to them (`<name>.local.yaml`), and
+# HOW their loader merges it. Only these six read a sibling; every other config
+# file is used exactly as written. Verified at the loader, not assumed:
+#   recursive   — the override map is merged key-by-key into the shipped one
+#                 (`compaction_config._read`, `editorctx.cfg`, `market.config`,
+#                 `market_taxonomy._load`), so a dotted leaf has ONE truth.
+#   by_identity — rows are matched by `id`/name and unioned
+#                 (`providers._merge` by provider `id`, `mcp_client.load_doc` by
+#                 client name). A dotted leaf path would be a FICTION there,
+#                 so `effective_file` reports the overlay's rows instead.
+OVERLAY_RULES = {
+    "compaction.yaml": ("recursive", "compaction"),
+    "editor_context.yaml": ("recursive", None),
+    "market.yaml": ("recursive", None),
+    "market_taxonomy.yaml": ("recursive", None),
+    "providers.yaml": ("by_identity", "providers"),
+    "mcp_clients.yaml": ("by_identity", "clients"),
+}
+
+
+def overlay_name(name):
+    """The sibling overlay for ``name`` (``providers.yaml`` -> ``providers.local.yaml``)."""
+    name = str(name or "").strip()
+    if name not in OVERLAY_RULES:
+        return None
+    base = name[:-5] if name.endswith(".yaml") else name[:-4]
+    return base + ".local.yaml"
+
+
+def _flatten(data, prefix=""):
+    """Dotted leaves of a parsed YAML mapping (``{'a': {'b': 1}}`` -> ``a.b``)."""
+    out = {}
+    if not isinstance(data, dict):
+        return out
+    for key, value in data.items():
+        key = str(key)
+        path = (prefix + "." + key) if prefix else key
+        if isinstance(value, dict) and value:
+            out.update(_flatten(value, path))
+        else:
+            out[path] = value
+    return out
+
+
+def _unwrap_root(name, data):
+    """Drop the wrapper the LOADER drops, so dotted keys match what it resolves.
+
+    ``config/compaction.yaml`` keeps its policy under a single root key
+    (``compaction:``) and ``compaction_config._read_file`` returns THAT section,
+    so the value the user tunes is ``trigger_pct``, never ``compaction.trigger_pct``.
+    ``mcp_clients.yaml`` wraps its map in ``clients:`` — a DIFFERENT key from the
+    file's base name — so the key comes from OVERLAY_RULES, never a guess.
+    A shape that does not carry that wrapper is reported exactly as written.
+    """
+    if not isinstance(data, dict):
+        return data
+    wrapper = (OVERLAY_RULES.get(str(name)) or (None, None))[1]
+    if wrapper and isinstance(data.get(wrapper), dict) and len(data) == 1:
+        return data[wrapper]
+    return data
+
+
+def _identities(data):
+    """``{identity: row}`` for a by-identity config, in declared order.
+
+    ``providers.yaml`` is a LIST of maps each identified by ``id``;
+    ``mcp_clients.yaml`` is a MAP of client name -> settings. Both loaders union
+    on that identity, so a row is the only unit that has one truth.
+    """
+    out = {}
+    if isinstance(data, list):
+        for row in data:
+            if isinstance(row, dict) and str(row.get("id") or "").strip():
+                out[str(row["id"]).strip()] = row
+    elif isinstance(data, dict):
+        for key, row in data.items():
+            if isinstance(row, dict):
+                out[str(key)] = row
+    return out
+
+
+def _effective_rows(shipped, overlay):
+    """One entry per identity: where it lives, and which keys the overlay overrides.
+
+    Reported INSTEAD of dotted leaves under a by-identity merge, because there
+    ``providers.0.model`` has no stable meaning — the loader matches by ``id``,
+    unions the model lists and drops a ``disabled`` provider, so a dotted path
+    would describe a position in a list that the overlay reorders.
+    """
+    rows = {}
+    base = _identities(shipped)
+    over = _identities(overlay)
+    for ident in list(base) + [i for i in over if i not in base]:
+        row_shipped = base.get(ident) or {}
+        row_overlay = over.get(ident) or {}
+        keys = set(row_shipped) | set(row_overlay)
+        rows[ident] = {
+            "in_shipped": ident in base,
+            "in_overlay": ident in over,
+            "overridden": sorted(k for k in keys
+                                 if row_shipped.get(k) != row_overlay.get(k)),
+            "disabled": bool(row_overlay.get("disabled",
+                                             row_shipped.get("disabled", False))),
+            "source": "overlay" if ident in over else "shipped",
+        }
+    return rows
+
+
+def effective_file(name):
+    """Read one config file AND the values the runtime actually resolves.
+
+    ``read_file`` answers "what is in ``config/<name>``"; that is NOT the answer
+    to "what is the harness using", because six loaders merge a sibling overlay
+    (``config/<name>.local.yaml``) on top of the shipped file. Both were
+    'correct' and the operator read the disagreement as broken sync.
+
+    Returns ``{effective, overlay_name, overlay_present, overlay_mode}``.
+    ``overlay_mode`` says HOW the loader merges, and that decides the shape of
+    ``effective`` — the two are never mixed:
+
+      * ``recursive`` (compaction, editor_context, market, market_taxonomy): the
+        override map is merged key-by-key, so ``effective`` is
+        ``{dotted_key: {'shipped', 'overlay', 'effective', 'source'}}``.
+      * ``by_identity`` (providers by ``id``, mcp_clients by client name): rows
+        are unioned, so ``effective`` is ``{identity: {...}}`` — see
+        ``_effective_rows``; a dotted leaf there would be a fiction.
+
+    A file that reads no sibling overlay reports ``overlay_name: None`` and an
+    empty map, never a guess. A file with no overlay (or an unreadable one)
+    yields no error — reading is always safe.
+    """
+    out = {"effective": {}, "overlay_name": None, "overlay_present": False,
+           "overlay_mode": None}
+    oname = overlay_name(name)
+    if not oname:
+        return out
+    mode = (OVERLAY_RULES[str(name).strip()] or (None, None))[0]
+    out["overlay_name"] = oname
+    out["overlay_mode"] = mode
+    try:
+        shipped = _unwrap_root(name, _yaml_parse(_read_text(_path(name))) or {})
+    except (ValueError, OSError):
+        return out  # an unreadable/garbage shipped file is read_file's problem
+    opath = os.path.join(CONFIG_DIR, oname)
+    overlay = {}
+    if os.path.isfile(opath):
+        out["overlay_present"] = True
+        try:
+            # Same wrapper for both files: an overlay carries the section the
+            # shipped file carries, so `providers:` / `clients:` is unwrapped too.
+            overlay = _unwrap_root(name, _yaml_parse(_read_text(opath)) or {})
+        except (ValueError, OSError):
+            # A broken overlay is a REAL problem, but it is not this reader's to
+            # raise: report the shipped truth and say the overlay exists.
+            overlay = {}
+    if mode == "by_identity":
+        out["effective"] = _effective_rows(shipped, overlay)
+        return out
+    flat_shipped = _flatten(shipped)
+    flat_overlay = _flatten(overlay)
+    for key in sorted(set(flat_shipped) | set(flat_overlay)):
+        in_overlay = key in flat_overlay
+        out["effective"][key] = {
+            "shipped": flat_shipped.get(key),
+            "overlay": flat_overlay.get(key),
+            "effective": flat_overlay[key] if in_overlay else flat_shipped.get(key),
+            "source": "overlay" if in_overlay else "shipped",
+        }
+    return out
+
+
+def _read_text(path):
+    """The raw text of one path (raises OSError; the ONE reader for both files)."""
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def _backup(name, path):
     """Keep a timestamped copy of the previous version (best effort)."""
     try:
