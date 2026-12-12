@@ -81,11 +81,11 @@ def clear_tool_results(messages, max_bytes=2000):
             continue
         role = str(msg.get("role") or "")
         tool_name = msg.get("tool_name") or msg.get("name") or ""
-        is_tool = role == "tool" or bool(tool_name)
+        is_tool = role == "tool"
         if not is_tool:
             out.append(dict(msg))
             continue
-        payload = msg.get("content", msg.get("output", ""))
+        payload = msg.get("content") or msg.get("output") or ""
         size = _payload_bytes(payload)
         if size <= budget:
             out.append(dict(msg))
@@ -98,6 +98,6 @@ def clear_tool_results(messages, max_bytes=2000):
         tomb["cleared_bytes"] = size
         out.append(tomb)
         cleared += 1
-        saved += max(0, size - len(tomb["content"]))
+        saved += max(0, size - len(tomb["content"].encode("utf-8")))
     return {"format": FORMAT, "messages": out, "cleared": cleared,
             "saved_bytes": saved}

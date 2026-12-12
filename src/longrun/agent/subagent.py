@@ -1023,6 +1023,8 @@ def authority_parent(run_id):
             st = (e or {}).get("state")
             if st is not None and str(getattr(st, "id", "") or "") == rid:
                 return str(e.get("parent_run_id") or "")
+    if not rid.startswith(("run_", "sub_")):
+        return ""
     if rid.startswith("sub_"):
         rec = load_record(rid) or {}
         return str(rec.get("parent") or "")
