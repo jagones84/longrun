@@ -215,7 +215,7 @@ def effective_file(name):
     yields no error — reading is always safe.
     """
     out = {"effective": {}, "overlay_name": None, "overlay_present": False,
-           "overlay_mode": None}
+           "overlay_mode": None, "overlay_text": None, "overlay_mtime": None}
     oname = overlay_name(name)
     if not oname:
         return out
@@ -238,6 +238,12 @@ def effective_file(name):
             # A broken overlay is a REAL problem, but it is not this reader's to
             # raise: report the shipped truth and say the overlay exists.
             overlay = {}
+    if out["overlay_present"]:
+        try:
+            out["overlay_text"] = _read_text(opath)
+            out["overlay_mtime"] = int(os.stat(opath).st_mtime)
+        except OSError:
+            pass
     if mode == "by_identity":
         out["effective"] = _effective_rows(shipped, overlay)
         return out
