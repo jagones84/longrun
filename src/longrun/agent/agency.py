@@ -11,7 +11,7 @@ NON-DESTRUCTIVE: it only fills an EMPTY role unless ``force=True``, so a role th
 user has already written is never clobbered.
 
 Env:
-    LONGRUN_AGENCY_DIR   the clone (default ``~/Repositories/agency-agents``)
+    LONGRUN_AGENCY_DIR   the clone (default ``~/Repositories/third-parties/agency-agents``)
 """
 import os
 import re
@@ -25,7 +25,7 @@ _MAX_ROLE = 20000
 def agency_dir():
     """The agency-agents clone path (env override, else the default home clone)."""
     return os.environ.get("LONGRUN_AGENCY_DIR") or os.path.expanduser(
-        "~/Repositories/agency-agents")
+        "~/Repositories/third-parties/agency-agents")
 
 
 def available():

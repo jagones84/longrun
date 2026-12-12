@@ -18,7 +18,7 @@ Usage (on the DGX, from the repo root):
     python3 scripts/seed_teams.py startup-mvp     # a subset, by runbook slug
 Env:
     LONGRUN_AGENCY_DIR   path to the agency-agents clone
-                            (default ~/Repositories/agency-agents)
+                            (default ~/Repositories/third-parties/agency-agents)
 """
 import json
 import os
@@ -28,7 +28,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 AGENCY = os.environ.get("LONGRUN_AGENCY_DIR") or os.path.expanduser(
-    "~/Repositories/agency-agents")
+    "~/Repositories/third-parties/agency-agents")
 
 # Per-slug symbol + colour (the runbooks carry none). Fallback: the palette default.
 SYMBOLS = {
