@@ -117,8 +117,15 @@ check("B4 the answer header is left-aligned (the copy keeps `margin-left:auto`)"
       and ".msg .copy { margin-left: auto;" in UI)
 
 # ---- C: a Thought row does not grow the thread ------------------------------
+# 2026-12-13 (fix/reds-1213): fb9dec1b ("one thread style, no doubles") deleted the
+# INLINE reload wrapper in 10-session-actions.js — the reload now reuses `renderThink()`,
+# so the `t.` wrapper is 0 and exactly TWO `msg ai think` wrappers remain, both the
+# `think` variant (live `ensureThink` in 04-toolcards.js + persisted `renderThink` in
+# 05-transcript.js). Count by CLASS, not by variable name, so the de-dup is pinned as
+# intended: a THIRD wrapper (the old inline duplicate) or any non-`think` variant still
+# fails here.
 check("C1 every thought wrapper is the `think` variant",
-      UI.count('d.className = "msg ai think"') == 2 and UI.count('t.className = "msg ai think"') == 1)
+      UI.count('className = "msg ai think"') == 2)
 check("C2 the message gap does not apply to that wrapper",
       ".msg.think { margin-bottom: 0; }" in UI)
 
