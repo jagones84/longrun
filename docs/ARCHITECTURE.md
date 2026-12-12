@@ -1338,6 +1338,16 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
 
 ## Interfaces
 
+- **Editor context (thin client, 2026-12-12)** — `POST /api/context/editor` accepts what a
+  client EDITOR can see (file, language, cursor range, selected text, diagnostics) and keeps
+  ONE slot per session in `agent/editorctx.py`: memory only, `TTL_SECS = 900`, the selection
+  capped at 8000 chars and diagnostics at 30. `GET` reads it back, `DELETE` drops it.
+  `agent.user_turn_context` renders the slot into the NEXT user turn — like the task list and
+  the memory index, it is VOLATILE text and must never enter the system prompt or the prefix
+  cache; the existing per-turn dedup skips a byte-identical repeat. `POST
+  /api/sessions/<sid>/chat` is the same `/api/chat` handler with the path sid injected, so a
+  thin client (the local VS Code extension) posts one message and reads one JSON reply.
+
 - **WebUI** `webui/index.html` — the ES-module SHELL (1 916 lines): it holds the pane markup
   and loads `webui/assets/app.css` plus 23 ordered domain modules under `webui/assets/app/*`
   (`<script type="module">`, relative imports, no import map). No build step, no bundler.

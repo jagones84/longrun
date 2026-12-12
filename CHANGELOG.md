@@ -7,6 +7,14 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Editor context bridge for thin clients (2026-12-12).** `POST /api/context/editor` takes what
+  a client editor can see — file, language, cursor range, selected text, diagnostics — and keeps
+  one TTL-bounded, memory-only slot per session (`agent/editorctx.py`); `GET` reads it back and
+  `DELETE` drops it. `agent.user_turn_context` renders that slot into the NEXT user turn (never
+  the system prompt, so the prefix cache is untouched; a byte-identical repeat is skipped), which
+  is the one capability an editor brings that a chat box cannot. `POST /api/sessions/<id>/chat`
+  is the same `/api/chat` handler with the path id injected, so a thin client posts one message
+  and reads one JSON reply — the route the local VS Code extension already called (it 404'd).
 - **The Paperclip adapter (`integrations/paperclip`).** Longrun runs as an executable arm
   for the Paperclip control plane: a TypeScript adapter package that registers the harness,
   executes the assigned work and reports the result back. Install and configuration live in

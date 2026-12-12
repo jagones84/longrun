@@ -3397,6 +3397,13 @@ class Handler(BaseHTTPRequestHandler):
             if _bad_session_id(qs.get("session")):
                 return self._send(400, {"error": "bad session id"})
             return self._send(200, context_items(qs.get("session")))
+        if path == "/api/context/editor":
+            # 2026-12-12: the client editor's live view for a session — the slot the
+            # next turn reads (agent/editorctx.py). Read-only here.
+            if _bad_session_id(qs.get("session")):
+                return self._send(400, {"error": "bad session id"})
+            from longrun.agent import editorctx as _ed
+            return self._send(200, _ed.describe(qs.get("session")))
         if path == "/api/compaction/policy":
             # JAG-487: the live policy + where it is written (WebUI Context panel).
             return self._send(200, compaction_policy())
@@ -4003,6 +4010,33 @@ class Handler(BaseHTTPRequestHandler):
                                       session=qs.get("session"))
             return self._send(200 if res.get("ok") else 400, res)
         body = self._body()
+        # 2026-12-12: thin-client compatibility. An editor extension posts ONE message
+        # to ONE session and reads the reply from the JSON body. Same handler as
+        # `/api/chat` — a second chat path would be a second truth.
+        if path.startswith("/api/sessions/") and path.endswith("/chat"):
+            from urllib.parse import unquote
+            _sid = unquote(path[len("/api/sessions/"):-len("/chat")]).strip("/")
+            if _bad_session_id(_sid):
+                return self._send(400, {"error": "bad session id"})
+            body["session"] = _sid
+            path = "/api/chat"
+        if path == "/api/context/editor":
+            # The client editor's live view for a session (agent/editorctx.py): the
+            # slot the NEXT turn reads. One slot per session, TTL-bounded, memory only.
+            _sid = body.get("session") or qs.get("session")
+            if not _sid:
+                return self._send(400, {"error": "session required"})
+            if _bad_session_id(_sid):
+                return self._send(400, {"error": "bad session id"})
+            from longrun.agent import editorctx as _ed
+            try:
+                _state = _ed.put(_sid, body)
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, {"ok": True, "session": _sid,
+                                    "expires_in": _ed.TTL_SECS,
+                                    "bytes": len(_ed.block(_sid)),
+                                    "file": _state["file"]})
         if api_v02.handle(self, "POST", path, qs, body):
             return
         if orbit_handle(self, "POST", path, qs, body):   # JAG-285: optional beta API
@@ -4609,6 +4643,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         if orbit_handle(self, "DELETE", path, qs, None):   # JAG-285: optional beta API
             return
+        if path == "/api/context/editor":
+            # 2026-12-12: drop the client editor's live view (a closed tab, a new file).
+            _sid = qs.get("session")
+            if not _sid:
+                return self._send(400, {"error": "session required"})
+            if _bad_session_id(_sid):
+                return self._send(400, {"error": "bad session id"})
+            from longrun.agent import editorctx as _ed
+            return self._send(200, {"ok": True, "cleared": _ed.clear(_sid)})
         if path.startswith("/api/sessions/"):
             # JAG-537: the cascade lives in `delete_session` so the HTTP door and
             # `session.delete` share ONE implementation.

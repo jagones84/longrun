@@ -786,6 +786,7 @@ are aliases of the same verbs.
 | GET | `/` `/index.html` | (WebUI) |
 | GET | `/api/self` | `self` |
 | GET | `/api/context` | `context show` |
+| GET | `/api/context/editor` | (thin client — the editor's live view read back; no CLI verb) |
 | GET | `/api/status` | `status` |
 | GET | `/api/models` | `models ls` |
 | GET | `/api/providers` | `providers` |
@@ -846,6 +847,8 @@ are aliases of the same verbs.
 | POST | `/api/sessions/<id>/graph/reset` | `sessions reset` |
 | POST | `/api/context/compact` | `context compact` |
 | POST | `/api/context/preview` | `context preview` |
+| POST | `/api/context/editor` | (thin client — stores selection/range/diagnostics for the next turn) |
+| POST | `/api/sessions/<id>/chat` | (thin client — one message, one JSON reply; the same handler as `/api/chat`) |
 | POST | `/api/sessions` | `sessions new` |
 | POST | `/api/sessions/<id>/fork` | `sessions fork` |
 | POST | `/api/sessions/<id>/counterfactual` | `sessions counterfactual HANDLE --arg k=v` (one read-only call re-executed with one fact changed; the response carries the `repair` the moved fact implies) |
@@ -894,6 +897,7 @@ are aliases of the same verbs.
 | POST | `/mcp` | `mcp` |
 | PATCH | `/api/tasks` | `tasks done` / `tasks set` |
 | DELETE | `/api/sessions/<id>` | `sessions rm` |
+| DELETE | `/api/context/editor?session=ID` | (thin client — drops the live editor view) |
 | GET | `/api/agents` `/api/agents/tree` | `agents ls` |
 | GET | `/api/agents/<sid>` `/api/agents/<sid>/chain` | delete-guards / chain of command |
 | POST | `/api/agents` | `agents new` / `agents set` |
