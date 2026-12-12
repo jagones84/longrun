@@ -1037,7 +1037,11 @@ const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no prog
                      /* 2026-12-05: the independent verifier read the final message
                         and found the work unfinished — never shown as "complete". */
                      incomplete: "⚠ incomplete (verifier)",
-                     goal_unverified: "⚠ goal not verified" };
+                     goal_unverified: "⚠ goal not verified",
+                     /* 2026-12-12 (operator): a goal turn that ran to
+                        keepgoing_max × goal_round_mult rounds stops here — a typed,
+                        resumable stop, never the raw token in the footer. */
+                     goal_budget: "⏱ goal round budget" };
 function stopLabel(reason) {
   if (reason === "goal_reached" && !goalVisible()) return "✓ work complete";
   // 2026-12-12 (operator): a goal whose INDEPENDENT check did not pass must never read

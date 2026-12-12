@@ -14,6 +14,12 @@ import time
 
 DEFAULTS = {
     "keepgoing_max": 16,       # continuation rounds before the 'budget' stop
+    # 2026-12-12 (operator, SEVERE): goal mode IGNORED `keepgoing_max`, so only the
+    # wall clock (max_wall_secs, 2 h) could end a goal turn — one live turn ran 78
+    # rounds / 64 steps / 11.8M tokens and closed "incomplete". A goal is still pursued
+    # past the ordinary stops, but for at most this MULTIPLE of `keepgoing_max`; the
+    # bounded product is the goal round budget.
+    "goal_round_mult": 2,
     "no_progress_rounds": 2,  # rounds without progress before the 'no_progress' stop
     "max_wall_secs": 7200,    # time cap per run
     "subagent_max_depth": 3,  # maximum depth of the nesting
@@ -81,14 +87,16 @@ def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=
     """Decide whether to continue. Returns {"continue": bool, "reason": str|None}.
 
     Priority order (the first one that triggers wins): user_stop, goal_reached (verified) / goal_unverified,
-    blocked, budget (time), budget (rounds), no_progress. `steer` forces
-    continuation (user redirection) even with an empty list. Explicit `/goal`
-    runs ignore round and no-progress stops while work remains; only evidence-
-    backed completion, a blocker, cancellation, or the wall-clock safety cap ends
-    them. A Matrix policy hook may add its own stop, but cannot label an
-    incomplete goal as reached. In goal mode a complete plan whose goal the
-    INDEPENDENT check did not verify stops as goal_unverified — never
-    goal_reached (2026-12-12).
+    blocked, budget (time), goal_budget (rounds, goal mode), budget (rounds), no_progress.
+    `steer` forces continuation (user redirection) even with an empty list. Explicit
+    `/goal` runs ignore the ORDINARY round and no-progress stops while work remains,
+    but they are NOT unbounded: the goal survives `keepgoing_max × goal_round_mult`
+    rounds (then it stops as `goal_budget`) and at most 2 × no_progress_rounds
+    consecutive stale rounds (then `no_progress`); a blocker, cancellation, an
+    evidence-backed completion, or the wall-clock safety cap also ends them. A Matrix
+    policy hook may add its own stop, but cannot label an incomplete goal as reached.
+    In goal mode a complete plan whose goal the INDEPENDENT check did not verify stops
+    as goal_unverified — never goal_reached (2026-12-12).
 
     Queue vs steer under an ACTIVE goal (asked 2026-11-02; the arbitration is
     DELIBERATE, not incidental — Kiro CLI, OpenClaw and Codex arbitrate the same
@@ -137,16 +145,23 @@ def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=
         # 2026-11-02: a goal is pursued past the ordinary round/no-progress stops, but
         # NOT forever. Measured on a live goal turn: the model repeated the same
         # `self.tools` call for minutes while the only bound was the 1 h wall clock.
-        # TWO recovery attempts (2 × no_progress_rounds of consecutive stale rounds) is
-        # the budget: after that the turn ends with `no_progress`, the goal stays
-        # ACTIVE and the independent verdict records what is missing — the operator
-        # resumes with a nudge instead of paying for a spin.
+        # TWO recovery attempts (2 × no_progress_rounds of consecutive stale rounds) end
+        # the turn as `no_progress` — a NO-PROGRESS bound, NOT the round budget (the round
+        # budget is the `goal_budget` arm below). Either way the goal stays ACTIVE, the
+        # independent verdict records what is missing, and the operator resumes with a
+        # nudge instead of paying for a spin.
         if int(stale) >= int(c["no_progress_rounds"]) * 2:
             out = {"continue": False, "reason": "no_progress"}
         elif int(stale) >= int(c["no_progress_rounds"]):
             out = {"continue": True, "reason": "goal_recovery"}
-        elif int(rounds) >= int(c["keepgoing_max"]):
-            out = {"continue": True, "reason": "goal_continue"}
+        elif int(rounds) >= int(c["keepgoing_max"]) * int(c.get("goal_round_mult", 2)):
+            # 2026-12-12 (operator, SEVERE): the goal arm IGNORED the round cap, so only
+            # the wall clock (max_wall_secs, 2 h) could end a goal turn — one live turn ran
+            # 78 rounds / 64 steps / 11.8M tokens and closed "incomplete". A goal is still
+            # pursued past the ordinary stops, but a bounded multiple is the budget: the
+            # turn stops with a TYPED reason, the goal stays ACTIVE and the independent
+            # verdict records what is missing, so the operator resumes with a nudge.
+            out = {"continue": False, "reason": "goal_budget"}
         else:
             out = {"continue": True, "reason": None}
     elif int(rounds) >= int(c["keepgoing_max"]):

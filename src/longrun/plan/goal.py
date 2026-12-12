@@ -150,7 +150,17 @@ def resume(session_id):
     rec = load(session_id)
     if not rec:
         return None
-    if rec.get("status") == "completed" and not progress(session_id).get("complete"):
+    # A completed goal whose plan was EMPTIED (0 nodes) is also resumable: the
+    # todo list was replaced, which is not proof the goal reopened (2026-12-12).
+    _prog = progress(session_id)
+    if (rec.get("status") == "completed" and not _prog.get("complete")
+            and int(_prog.get("total") or 0) > 0):
+        rec["status"] = "active"
+        rec["auto_rounds"] = 0
+        rec.pop("note", None)
+        rec.pop("stopped", None)
+        return save(rec)
+    if rec.get("status") == "completed" and int(_prog.get("total") or 0) == 0:
         rec["status"] = "active"
         rec["auto_rounds"] = 0
         rec.pop("note", None)
@@ -310,6 +320,12 @@ def _path_candidate(raw):
     s = _LINE_REF_RE.sub("", s).strip()
     if not s:
         return ""
+    # 2026-12-12 (operator, session `architect`): a citation written `~/…` names a
+    # REAL file under $HOME, but the string was neither absolute nor existing, so it
+    # fell through to the workspace join below and `_check_artifacts` reported a
+    # file that exists as "not found" — the goal could never verify. Expand `~`
+    # HERE, where the claim is decided, so every caller gets the real absolute path.
+    s = os.path.expanduser(s)
     if os.path.isabs(s) or os.path.exists(s):
         return s
     if any(ch in s for ch in "|><;&$*?()[]{},"):
@@ -672,9 +688,23 @@ def continue_after_verification(session_id, max_rounds=10, reason="",
     detail = "; ".join(missing[:3]) or str(reason or "goal verification is incomplete")
     checks = {str(x.get("layer") or "") for x in verdict.get("checks") or []
               if isinstance(x, dict)}
+    # 2026-12-12 (operator, session `architect`): "no goal-level verifier is
+    # configured" was emitted when the judge was SKIPPED, not absent. `verify()`
+    # short-circuits the judge when the ARTEFACT layer already found a gap, so the
+    # checks carried no `judge` layer and this branch inferred "nothing is
+    # configured" — sending the operator to change a configuration that was
+    # already right while the real problem was MISSING WORK. A failed artefact
+    # layer is missing work by definition: it must fall through to the honest
+    # `goal_unverified` stop below. Only when NO layer had a gap AND no
+    # acceptance/judge verdict was produced is "no verifier" the true reason.
+    _artefact_gap = any(isinstance(x, dict)
+                        and str(x.get("layer") or "") == "artefacts"
+                        and x.get("ok") is False
+                        for x in verdict.get("checks") or [])
     if (progress(session_id).get("complete")
             and "no independent goal verification passed" in missing
-            and not ({"acceptance", "judge"} & checks)):
+            and not ({"acceptance", "judge"} & checks)
+            and not _artefact_gap):
         rec["status"] = "paused"
         rec["note"] = ("no goal-level verifier is configured; enable the goal judge "
                        "or configure an acceptance command")[:400]
@@ -724,9 +754,14 @@ def _effective_status(rec, plan):
     Mirrors `verify`: "done" was a claim, and the plan/verification is the
     authority. Never written back here (a read must not mutate) — the caller
     decides; `status()` surfaces it so the bar cannot lie.
+
+    2026-12-12 (operator screenshot: the goal "disappeared" with no verified
+    message): an EMPTIED plan (0 nodes) is the ordinary outcome of `todo.write`
+    replacing the list after a verified completion — it is not a reopening. A
+    completed goal keeps its state; only open work can reopen it.
     """
     st = str((rec or {}).get("status") or "")
-    if st == "completed" and not plan.get("complete"):
+    if st == "completed" and not plan.get("complete") and int(plan.get("total") or 0) > 0:
         return "reopened"
     return st
 
@@ -783,8 +818,12 @@ def status(session_id):
     eff = _effective_status(rec, plan)
     ver = (rec or {}).get("verification") if rec else None
     # A stored "verified" is re-judged against the CURRENT plan: reopening work
-    # invalidates a previous pass without needing a new model call.
-    if ver and ver.get("verified") and not plan.get("complete"):
+    # invalidates a previous pass without needing a new model call. An EMPTIED plan
+    # (0 nodes) is not a reopening — it is the ordinary aftermath of a completed
+    # goal whose todo list was replaced (2026-12-12, operator screenshot), so the
+    # verdict must NOT be degraded for it.
+    if (ver and ver.get("verified") and not plan.get("complete")
+            and int(plan.get("total") or 0) > 0):
         ver = dict(ver, verified=False,
                    missing=(ver.get("missing") or [])
                    + ["the plan reopened: %d/%d steps open" % (plan["open"], plan["steps"])])

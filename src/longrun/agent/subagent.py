@@ -649,9 +649,32 @@ def _trace_slice(trace):
                 e.get("tool_result"), dict) else {}
             step["ok"] = not (_meta.get("blocked")
                               or _meta.get("ok") is False)
+            # 2026-12-13 (subagent diff parity): the replay must paint the SAME
+            # +A −D stat and open the SAME diff as a top-level card. The journal
+            # ref lives in the run-loop meta (`tool_action` carries
+            # `data.edit` since the same date); keep its honest slice so the
+            # frontend never has to guess the ts from the parent session.
+            _er = None
+            _md = _meta.get("data") if isinstance(_meta.get("data"), dict) else None
+            if isinstance(_md, dict) and isinstance(_md.get("edit"), dict):
+                _er = _md.get("edit")
+            elif isinstance(_meta.get("edit"), dict):
+                _er = _meta.get("edit")
+            if isinstance(_er, dict) and _er.get("ts") is not None:
+                try:
+                    step["edit"] = {"ts": _er.get("ts"),
+                                    "add": int(_er.get("add") or 0),
+                                    "del": int(_er.get("del") or 0),
+                                    "action": str(_er.get("action") or "")}
+                except (TypeError, ValueError):
+                    pass
         if action == "batch":
+            # 2026-12-13 (subagent diff parity): batched edits carry their own
+            # journal refs in `results[i].data.edit` (see `batch_action`); zip
+            # them back onto the calls so the replay paints each batched edit.
+            _res_list = e.get("results") or []
             _calls = []
-            for c in (e.get("calls") or [])[:16]:
+            for _ci, c in enumerate((e.get("calls") or [])[:16]):
                 if not isinstance(c, dict):
                     continue
                 _raw = c.get("args")
@@ -663,10 +686,22 @@ def _trace_slice(trace):
                         _raw = json.loads(_bj(_raw, 500))
                     except Exception:  # noqa: BLE001 — keep the call, drop args
                         _raw = {}
-                _calls.append({
+                _centry = {
                     "tool": str(c.get("tool") or c.get("action") or ""),
                     "args": _raw if isinstance(_raw, dict) else {},
-                })
+                }
+                try:
+                    _rr = _res_list[_ci] if _ci < len(_res_list) else None
+                    _rd = (_rr or {}).get("data") if isinstance(_rr, dict) else None
+                    _re = (_rd or {}).get("edit") if isinstance(_rd, dict) else None
+                    if isinstance(_re, dict) and _re.get("ts") is not None:
+                        _centry["edit"] = {"ts": _re.get("ts"),
+                                           "add": int(_re.get("add") or 0),
+                                           "del": int(_re.get("del") or 0),
+                                           "action": str(_re.get("action") or "")}
+                except (TypeError, ValueError, IndexError):
+                    pass
+                _calls.append(_centry)
             step["calls"] = _calls
         _obs = str(e.get("observation") or "")
         if _obs:
@@ -1241,6 +1276,12 @@ def status(subagent_id=None):
                     return None
                 return {
                     "id": rec.get("id"),
+                    # 2026-12-13 (subagent diff parity): the replay needs the journal
+                    # scope — child edits are journaled under the CHILD run id, not
+                    # the parent session. The card already knows it live
+                    # (`args.run_id`); expose it here so a reload resolves the SAME
+                    # diff without guessing.
+                    "run_id": rec.get("run_id"),
                     # 2026-12-09 (operator: the subagent surface shows neither the
                     # aim nor the reply): the durable record HAS both — `goal` is
                     # the brief the child was given and `summary` is what it
@@ -1265,8 +1306,10 @@ def status(subagent_id=None):
             # thing live and after a restart. The live entry keeps them under
             # `result` (the durable record flattens them), so read BOTH shapes.
             _res = e.get("result") or {}
+            _st = e.get("state")
             return {
                 "id": e["id"],
+                "run_id": getattr(_st, "id", None),
                 "goal": str(e.get("goal") or ""),
                 "summary": str(_res.get("summary") or ""),
                 "steps": int(_res.get("steps") or len(_res.get("trace") or [])),

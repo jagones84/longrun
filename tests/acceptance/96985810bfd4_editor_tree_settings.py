@@ -72,13 +72,19 @@ ed = _read("webui", "assets", "editor.js")
 idx = _read_spa(REPO)
 
 # ---- A) editor tree: the active file is located, and the tree can fold/unfold
-check("A1 the dock header has an expand-all button",
-      'class="ed-expand ghost"' in ed and 'aria-label="expand all folders"' in ed)
-check("A2 the dock header has a collapse-all button",
-      'class="ed-collapse ghost"' in ed and 'aria-label="collapse all folders"' in ed)
-check("A3 both buttons are wired to the tree helpers",
-      '.ed-expand").onclick = () => expandAll()' in ed
-      and '.ed-collapse").onclick = () => collapseAll()' in ed)
+# 2026-12-13 (operator: "collapse expand editor icon can be just one, click and
+# reclick"): ⊞/⊟ were TWO buttons; ONE .ed-fold toggle reads the tree (a closed
+# folder anywhere expands everything, a fully open tree collapses). A1-A3
+# re-pinned to the single toggle — the fold behaviour itself is unchanged.
+check("A1 the dock header has ONE fold toggle, not two buttons",
+      'class="ed-fold ghost"' in ed
+      and 'class="ed-expand ghost"' not in ed
+      and 'class="ed-collapse ghost"' not in ed)
+check("A2 the toggle names the fold in both directions",
+      'aria-label="expand or collapse all folders"' in ed)
+check("A3 the toggle is wired to the tree toggle helper",
+      '.ed-fold").onclick = () => toggleAll()' in ed
+      and "async function toggleAll()" in ed)
 check("A4 expandAll walks the lazy folders and is bounded",
       "async function expandAll()" in ed and "budget" in ed and "toggleDir(" in ed)
 check("A5 collapseAll uses the dir-row identity, not a text guess alone",
