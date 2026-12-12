@@ -220,7 +220,14 @@ An unavailable judge is UNKNOWN, never a pass. This is distinct from `verifier`
 An incomplete or unverifiable result is fed back as concrete missing evidence and
 starts another detached goal turn (`httpapi.start_goal_turn`). The automatic retry
 cap is `goal_verify.max_auto_rounds` (default 10); reaching it pauses the goal as
-incomplete. User Stop, a failed run, a blocker or a pending human decision also
+incomplete. **Inside a turn**, a plan that closes while the independent check did not
+pass does not end the turn on the badge (2026-12-12): for up to
+`runtime.goal_unverified_rounds` rounds (default 4, `0` restores the immediate stop)
+the loop keeps working on the verifier's own gaps — injected into the prompt by
+`agent._goal_block` and restated by `_goal_unverified_nudge` — and stops as
+`goal_unverified` only once that bound is spent. The gap is a BOUND, never a success:
+the cross-turn supervisor still stops and ASKS the operator (`continue_after_verification`
+`ask:true`) instead of rescheduling. User Stop, a failed run, a blocker or a pending human decision also
 pauses rather than records success. The goal remains a **durable object**
 (`plan/goal.py`, `data/goals/<session>.json`) with one owner per fact: its record
 owns the objective and lifecycle (`active|paused|completed`), the plan owns steps

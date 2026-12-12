@@ -20,6 +20,15 @@ DEFAULTS = {
     # past the ordinary stops, but for at most this MULTIPLE of `keepgoing_max`; the
     # bounded product is the goal round budget.
     "goal_round_mult": 2,
+    # 2026-12-12 (operator, screenshot of the turn footer: "⚠ goal not verified · 52
+    # rounds · 40 steps · 2.73M tok … you shall not stop with goal not verified").
+    # A plan that closes while the INDEPENDENT check did not pass used to END the
+    # turn on the spot, even with the round budget barely touched: the operator paid
+    # for 52 rounds of work and got a badge instead of another attempt. A complete
+    # plan whose goal is not verified therefore keeps working for at most this many
+    # rounds, spent on the verifier's own gaps (`_goal_block` injects them every
+    # turn). Past it the turn stops as `goal_unverified` — a BOUND, never success.
+    "goal_unverified_rounds": 4,
     "no_progress_rounds": 2,  # rounds without progress before the 'no_progress' stop
     "max_wall_secs": 7200,    # time cap per run
     "subagent_max_depth": 3,  # maximum depth of the nesting
@@ -83,7 +92,7 @@ def tool_hash(tool, args):
 
 def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=False,
            steer=False, override=None, goal_mode=False, goal_complete=None,
-           goal_verified=None):
+           goal_verified=None, goal_unverified_rounds=0):
     """Decide whether to continue. Returns {"continue": bool, "reason": str|None}.
 
     Priority order (the first one that triggers wins): user_stop, goal_reached (verified) / goal_unverified,
@@ -109,6 +118,10 @@ def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=
     for an explicit `/goal`). To re-aim a running goal, steer it, do not queue it.
     """
     c = cfg(override)
+    if goal_unverified_rounds is None:
+        # ONE home for the bound: config/tools.yaml `runtime.goal_unverified_rounds`,
+        # mirrored in DEFAULTS. No numeric literal at the call site.
+        goal_unverified_rounds = c.get("goal_unverified_rounds", 4)
     now = time.time() if now is None else float(now)
     if aborted:
         return {"continue": False, "reason": "user_stop"}
@@ -122,6 +135,17 @@ def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=
                 # then print over a "not verified" badge (the operator's live contradiction).
                 if goal_verified:
                     return {"continue": False, "reason": "goal_reached"}
+                # 2026-12-12 (operator, turn-footer screenshot: "⚠ goal not verified ·
+                # 52 rounds · 40 steps · 2.73M tok … you shall not stop with goal not
+                # verified … BY DESIGN"). A complete plan whose goal did not verify is
+                # NOT the end of the turn: it keeps working for a BOUNDED number of
+                # rounds on the verifier's own gaps, which `_goal_block` injects into
+                # every prompt. Stopping on the spot burned a 52-round turn and handed
+                # back a badge. `goal_unverified_rounds <= 0` keeps the old hard stop
+                # for every caller that does not opt in (the cross-turn supervisor
+                # still asks instead of rescheduling — its pins are unaffected).
+                if int(rounds) < max(0, int(goal_unverified_rounds)):
+                    return {"continue": True, "reason": "goal_unverified_retry"}
                 return {"continue": False, "reason": "goal_unverified"}
             if steer:
                 return {"continue": True, "reason": None}
