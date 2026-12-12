@@ -695,7 +695,14 @@ def goal_complete(graph: dict | None) -> bool:
         status = node.get("status")
         if status == "done" and has_evidence(node):
             continue
-        if status == "superseded" and str(node.get("reason") or "").strip():
+        # 2026-12-12 (operator report, session `architect`, measured live):
+        # `progress()` excludes cancelled/superseded nodes from the denominator, so it
+        # reported 8/8 done while `goal_complete()` returned False and the verifier said
+        # "the plan is not complete: it has no evidence-backed done step". A CANCELLED
+        # node had no branch here at all, and `cancel_node()` writes no reason, so ONE
+        # cancelled step made the goal permanently unverifiable. The two functions must
+        # agree on what work the goal is still accountable for.
+        if status in ("cancelled", "superseded"):
             continue
         return False
     return True
