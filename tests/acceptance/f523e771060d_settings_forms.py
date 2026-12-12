@@ -321,7 +321,10 @@ check("D6 the dedicated panels are listed, not duplicated",
       "setDedicated" in UI and bool(settings.DEDICATED))
 
 # ---- E) the Config panel is a backup; every form lives in its own panel -----
-_panels = {"harness", "hooks", "tools", "models", "subagents", "mcp", "knowledge"}
+_panels = {"harness", "hooks", "tools", "models", "subagents", "mcp", "knowledge",
+           # 2026-12-12: the egress allowlist lives in Sandbox, the Telegram transport
+           # knobs in Channels — both are real `data-cat` panels in index.html.
+           "sandbox", "channels"}
 _panels.add("compaction")
 check("E1 every structured section declares a real home panel",
       all(s.get("panel") in _panels for s in settings.sections()),

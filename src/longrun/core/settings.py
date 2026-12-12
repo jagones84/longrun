@@ -47,6 +47,8 @@ TRACE_OVERLAY = os.path.join(paths.DATA_DIR, "trace_policy.overlay.yaml")
 JOBS_OVERLAY = os.path.join(paths.DATA_DIR, "jobs.overlay.yaml")
 RERANK_OVERLAY = os.path.join(paths.DATA_DIR, "rerank.overlay.yaml")
 EDITOR_OVERLAY = os.path.join(CONFIG_DIR, "editor_context.local.yaml")
+MARKET_OVERLAY = os.path.join(CONFIG_DIR, "market.local.yaml")
+TAXONOMY_OVERLAY = os.path.join(CONFIG_DIR, "market_taxonomy.local.yaml")
 
 
 def _f(path, label, type_="text", **kw):
@@ -54,6 +56,42 @@ def _f(path, label, type_="text", **kw):
     out = {"path": path, "label": label, "type": type_}
     out.update(kw)
     return out
+
+
+# 2026-12-12: compact constructors for the long tables below. They exist so a card
+# of forty leaves stays reviewable and every bound is one token away on its line.
+def _i(path, label, lo=None, hi=None, help=""):
+    kw = {}
+    if lo is not None:
+        kw["min"] = lo
+    if hi is not None:
+        kw["max"] = hi
+    if help:
+        kw["help"] = help
+    return _f(path, label, "int", **kw)
+
+
+def _fl(path, label, lo=None, hi=None, help=""):
+    kw = {}
+    if lo is not None:
+        kw["min"] = lo
+    if hi is not None:
+        kw["max"] = hi
+    if help:
+        kw["help"] = help
+    return _f(path, label, "float", **kw)
+
+
+def _b(path, label, help=""):
+    return _f(path, label, "bool", **({"help": help} if help else {}))
+
+
+def _t(path, label, help=""):
+    return _f(path, label, "text", **({"help": help} if help else {}))
+
+
+def _sl(path, label, help=""):
+    return _f(path, label, "strlist", **({"help": help} if help else {}))
 
 
 # --------------------------------------------------------------- sections ----
@@ -471,7 +509,184 @@ SECTIONS = [
         ],
     },
     {
-        # 2026-12-12 (operator: "numbers hardcoded not in config/webui selectable?
+        # 2026-12-12: the persistent-terminal pool was raw-YAML-only. Read from
+        # `registry.section_config('shell')` per shell start (`tools/term.py`).
+        "file": "tools.yaml", "id": "shell_pool", "panel": "harness",
+        "title": "Terminal pool",
+        "help": ("How many persistent shells stay alive, when an idle one is reaped, "
+                 "how much output is kept, and which env vars it may inherit."),
+        "fields": [
+            _i("shell.max_shells", "terminal shells", 1, 64),
+            _i("shell.idle_timeout_secs", "idle reap (s)", 30, 86400),
+            _i("shell.backlog", "output backlog (lines)", 100, 1000000),
+            _sl("shell.env_passthrough", "env passthrough"),
+        ],
+    },
+    {
+        # 2026-12-12 (operator: "all config files and all parameters selectable by
+        # webui 1:1 … check and fix if no"): these six tools.yaml blocks were
+        # raw-YAML-only. They are read through `registry.section_config` (overlay
+        # aware) and `context_limits`, so a field here is live on the next call — no
+        # restart, and the shipped file keeps its comments (sparse overlay).
+        "file": "tools.yaml", "id": "router_io", "panel": "harness",
+        "title": "Router & model I/O",
+        "help": ("Timeouts, retries, token windows and the repeat guard for every call "
+                 "to the router and the model. Read per request."),
+        "fields": [
+            _i("limits.router_retries", "router retries", 0, 20),
+            _fl("limits.router_backoff", "retry backoff (s)", 0, 60),
+            _fl("limits.router_backoff_max", "retry backoff max (s)", 0, 600),
+            _fl("limits.router_backoff_jitter", "backoff jitter (0-1)", 0, 1),
+            _i("limits.model_load_timeout_secs", "model load timeout (s)", 5, 7200),
+            _fl("limits.router_idle_timeout_secs", "router idle timeout (s)", 1, 3600),
+            _fl("limits.connect_timeout_secs", "connect timeout (s)", 0.1, 120),
+            _i("limits.max_tokens", "max output tokens", 64, 1000000),
+            _i("limits.context_reserve", "context reserve (tokens)", 0, 200000),
+            _fl("limits.compact_force_ratio", "force-compact ratio", 0, 1),
+            _i("limits.summarizer_max_chars", "summarizer max chars", 500, 1000000),
+            _i("limits.context_budget", "context budget (tokens)", 1000, 10000000),
+            _i("limits.context_keep_recent", "keep recent turns", 0, 200),
+            _i("limits.context_retrieval_k", "retrieval k", 0, 100),
+            _b("limits.repeat_guard_enabled", "repeat guard"),
+            _i("limits.repeat_min_period", "repeat min period", 1, 10000),
+            _i("limits.repeat_max_period", "repeat max period", 1, 10000),
+            _i("limits.repeat_limit", "repeat limit", 1, 100),
+            _i("limits.http_max_body_bytes", "HTTP body cap (bytes)", 1024,
+               1073741824),
+            _fl("limits.chat_stream_idle_secs", "chat stream idle (s)", 1, 7200),
+            _fl("limits.think_flush_secs", "thinking flush (s)", 0.01, 5),
+            _i("limits.think_live_cap", "live thinking cap", 0, 1000000),
+        ],
+    },
+    {
+        "file": "tools.yaml", "id": "retention", "panel": "harness",
+        "title": "Storage & retention",
+        "help": ("How many events, threads, memory records and offloaded files are kept, "
+                 "and the skill-install / workspace-edit bounds. Read per call."),
+        "fields": [
+            _i("limits.feed_replay_max", "feed replay cap", 1, 100000),
+            _i("limits.events_keep", "events kept", 1000, 100000000),
+            _fl("limits.events_prune_secs", "events prune (s)", 1, 86400),
+            _i("limits.feed_events_max", "feed events per page", 1, 100000),
+            _i("limits.prune_batch", "prune batch", 1, 10000000),
+            _i("limits.tool_event_max", "tool event chars", 100, 1000000),
+            _i("limits.thread_digest_max", "thread digest chars", 100, 100000),
+            _i("limits.thread_line_max", "thread line chars", 20, 10000),
+            _i("limits.thread_groups_max", "thread groups", 10, 100000),
+            _i("limits.memory_core_max", "memory core chars", 100, 100000),
+            _i("limits.memory_max_records", "memory records", 1, 100000),
+            _i("limits.offload_keep_files", "offloaded files kept", 0, 100000),
+            _fl("limits.offload_keep_days", "offloaded files kept (days)", 0, 3650),
+            _i("limits.fs_edit_max_edits", "edits per call", 1, 10000),
+            _b("limits.fs_edit_stale_guard", "refuse a stale edit"),
+            _i("limits.skill_max_zip_bytes", "skill zip cap (bytes)", 1024,
+               1073741824),
+            _i("limits.skill_max_unzip_bytes", "skill unpacked cap (bytes)", 1024,
+               4294967296),
+            _i("limits.skill_max_files", "skill files", 1, 100000),
+            _fl("limits.graph_orphan_days", "graph orphan days", 0, 3650),
+            _i("limits.job_retries", "job retries", 0, 20),
+            _i("limits.team_local_slots", "local team slots", 1, 64),
+            _b("limits.require_heldout", "require a held-out check"),
+            _b("limits.tls_enabled", "TLS"),
+        ],
+    },
+    {
+        "file": "tools.yaml", "id": "loop_guard", "panel": "harness",
+        "title": "Loop detection",
+        "help": ("Stops a run that repeats the same call. Read from "
+                 "`registry.section_config('loop_detection')` on every step."),
+        "fields": [
+            _b("loop_detection.enabled", "enabled"),
+            _i("loop_detection.window", "window (calls)", 1, 1000),
+            _i("loop_detection.warn", "warn at", 1, 10000),
+            _i("loop_detection.hard", "hard stop at", 1, 10000),
+            _i("loop_detection.per_tool.shell.warn", "shell · warn at", 1, 10000),
+            _i("loop_detection.per_tool.shell.hard", "shell · hard stop at", 1, 10000),
+        ],
+    },
+    {
+        "file": "tools.yaml", "id": "evo_knobs", "panel": "harness",
+        "title": "Self-evolution worktrees",
+        "help": ("Where `evolve` creates a worktree and which branch it merges back to. "
+                 "The write SWITCH itself is Tools & approvals ▸ allow Nucleous write."),
+        "fields": [
+            _t("evo.worktrees_root", "worktrees root"),
+            _t("evo.base_branch", "base branch"),
+            _t("evo.merge_branch", "merge branch"),
+            _t("evo.remote", "remote"),
+        ],
+    },
+    {
+        "file": "tools.yaml", "id": "native_tools", "panel": "models",
+        "title": "Native tool calling",
+        "help": ("Let the model call tools through the provider's own tool API instead "
+                 "of the text protocol. Off = the text protocol for every model."),
+        "fields": [
+            _b("llm.native_tools", "native tool calling"),
+            _i("llm.native_tools_max", "tools offered per turn", 1, 512),
+        ],
+    },
+    {
+        "file": "tools.yaml", "id": "telegram_knobs", "panel": "channels",
+        "title": "Telegram transport",
+        "help": ("Poll cadence, preview caps and page sizes for the Telegram channel. "
+                 "The bot itself is paired in the Channels panel."),
+        "fields": [
+            _i("telegram.poll_timeout_secs", "poll timeout (s)", 1, 120),
+            _i("telegram.edit_throttle_ms", "edit throttle (ms)", 0, 10000),
+            _i("telegram.max_message_chars", "message cap (chars)", 100, 4096),
+            _i("telegram.pair_code_ttl_secs", "pair code TTL (s)", 30, 86400),
+            _i("telegram.typing_heartbeat_secs", "typing heartbeat (s)", 1, 60),
+            _i("telegram.think_preview_chars", "thinking preview chars", 40, 10000),
+            _i("telegram.verbose_preview_chars", "verbose preview chars", 40, 10000),
+            _i("telegram.models_page_size", "models page size", 1, 100),
+            _i("telegram.skills_page_size", "skills page size", 1, 100),
+            _sl("telegram.allowed_updates", "allowed update kinds"),
+        ],
+    },
+    {
+        "file": "tools.yaml", "id": "egress", "panel": "sandbox",
+        "title": "Network egress allowlist",
+        "help": ("Destination hosts a tool may reach. EMPTY means the control is OFF "
+                 "(any host allowed) — it is an allowlist, not a firewall."),
+        "fields": [
+            _sl("egress.allow_hosts", "allowed hosts"),
+        ],
+    },
+    {
+        # 2026-12-12: the Marketplace knobs had NO editor at all (raw YAML only).
+        # `catalogs` stays out on purpose: catalogues are added by the Marketplace
+        # import flow, which is the WebUI path for them.
+        "file": "market.yaml", "id": "market", "panel": "tools",
+        "title": "Marketplace",
+        "help": ("Cache, featured shelf and registry-mirror bounds for the Marketplace "
+                 "page. The catalogue list itself is managed by the import flow."),
+        "fields": [
+            _sl("allow_hosts", "allowed hosts"),
+            _i("cache_ttl", "catalogue cache TTL (s)", 0, 604800),
+            _i("featured_limit", "featured items", 1, 100),
+            _i("stale_days", "stale after (days)", 0, 3650),
+            _i("registry_max", "registry servers imported (0 = all)", 0, 100000),
+            _i("max_sync_pages", "sync page cap", 1, 100000),
+            _i("remote_search_limit", "online search results", 1, 100),
+        ],
+    },
+    {
+        "file": "market_taxonomy.yaml", "id": "market_taxonomy", "panel": "tools",
+        "title": "Marketplace categories",
+        "help": ("The macro-area vocabulary a marketplace row is classified into: one "
+                 "row per area, one keyword per line. A row with no keyword is skipped."),
+        "fields": [
+            _t("fallback", "fallback area"),
+            _f("areas", "areas", "rows", item_label="area", item=[
+                _f("name", "name", "text"),
+                _f("keywords", "keywords", "strlist"),
+            ]),
+        ],
+    },
+    {
+        # 2026-12-12 (operator: "numbers hardcoded, not config/WebUI selectable?
         # Wrong!"): the editor-context caps were module constants. They live in
         # `config/editor_context.yaml` now, this card edits the gitignored overlay,
         # and `agent/editorctx.cfg()` is hot (mtime-cached): the NEXT payload and the
@@ -555,22 +770,12 @@ DEDICATED = {
         # 2026-12-05: rendered by the two cards added above ("Turn budgets",
         # "Prompt and output caps") — the claim is now backed, and proven by v491.
         "context": "Settings ▸ Harness",
-        # 2026-11-05: the persistent-terminal pool (max shells, idle reap, backlog).
-        # 2026-12-05: NO panel control exists (only the tooltip on the terminal +
-        # button names `max_shells`) — labelled honestly instead of promising one.
-        "shell": "config/tools.yaml (advanced · raw YAML)",
+        # 2026-12-12: `shell`, `limits`, `loop_detection`, `evo`, `llm` and `telegram`
+        # are now FORM SECTIONS below (raw-YAML-only was the measured gap), so they are
+        # no longer claimed here — the audit proves their fields instead.
         # 2026-11-06: webhook intake limits — the Webhooks panel shows them and
         # the inlets themselves live in `<data home>/webhooks.json` (not config/).
         "webhooks": "Settings ▸ Webhooks",
-        # 2026-11-05: router/LLM I/O, model context, repeat guard, HTTP/SSE,
-        # retention, stores, skills/jobs/teams — the values that used to be
-        # `int(os.environ.get(..., <literal>))` in Python.
-        # 2026-12-05: NO control renders this block (measured: none of its keys appears
-        # in `webui/index.html`) — labelled honestly.
-        # 2026-12-07: ONE key now does — `artifacts_list_limit` is edited by the
-        # "My Artifacts · list cap" card (panel "harness"), so the block is still
-        # mostly raw-YAML-only and keeps this honest label.
-        "limits": "config/tools.yaml (advanced · raw YAML)",
         "verifier": "Settings ▸ Harness",
         "budget": "Settings ▸ Harness",
         "bestofn": "Settings ▸ Harness",
@@ -578,24 +783,8 @@ DEDICATED = {
         # 2026-12-03: the skill MINER's knobs (mine/verify/promote thresholds). Renamed
         # from `selfevolve` so the miner is distinct from the `evolve` worktree tool.
         "skills_miner": "Settings ▸ Harness",
-        # 2026-12-03: the self-evolution worktree block (worktrees root, base/merge
-        # branch, remote) — server-side, read by core/evolution.py. The operator's
-        # SWITCH itself lives in Settings ▸ Tools & approvals
-        # (`approvals.allow_nucleous_write`); there is no generic form for the block.
-        "evo": "config/tools.yaml (server-side self-evolution knobs)",
-        # 2026-12-03: the native tool-calling knobs (router/LLM I/O) — server-side,
-        # read by model/routing; no generic form.
-        "llm": "config/tools.yaml (server-side native-tool-calling knobs)",
-        # 2026-12-05: NO control renders this block — labelled honestly (was claimed
-        # for the Harness panel, which never rendered a single key).
-        "loop_detection": "config/tools.yaml (advanced · raw YAML)",
         # JAG-1: independent GOAL verification (acceptance + judge) — Harness panel.
         "goal_verify": "Settings ▸ Harness",
-        # 2026-11-28: the Telegram channel knobs (poll cadence, preview caps, page
-        # size, allowed updates). Server-side, read only through
-        # `model/context_limits.py::telegram(...)` — no form field, edited in the
-        # raw config; the Channels panel drives the bot over `/api/telegram/*`.
-        "telegram": "config/tools.yaml (server-side Telegram knobs)",
         # 2026-11-20: the post-turn completeness verifier — its own card in Models.
         "turn_verify": "Settings ▸ Models",
         "reasoning": "Settings ▸ Models",
@@ -670,6 +859,7 @@ PANEL_LABELS = {
     "subagents": "Subagents", "tools": "Tools & approvals", "sandbox": "Sandbox",
     "mcp": "MCP", "skills": "Skills", "rules": "Rules", "knowledge": "Knowledge",
     "compaction": "Compaction", "hooks": "Hooks", "webhooks": "Webhooks",
+    "channels": "Channels",
     "harness": "Harness",
     "config": "Config files", "improvement": "Improvements",
     "diagnostics": "Diagnostics", "info": "Info",
@@ -862,6 +1052,12 @@ def effective(name):
         # form shows what the next payload will actually use.
         from longrun.agent import editorctx
         return editorctx.cfg()
+    if name == "market.yaml":
+        from longrun.core import market
+        return market.config_view()
+    if name == "market_taxonomy.yaml":
+        from longrun.core import market_taxonomy
+        return market_taxonomy.view()
     raise ValueError("no structured form for %s" % name)
 
 
@@ -1010,6 +1206,22 @@ def _save(name, clean):
         _write_overlay(EDITOR_OVERLAY, merged)
         from longrun.agent import editorctx
         editorctx.cfg(reload=True)
+    elif name == "market.yaml":
+        # 2026-12-12: the Marketplace knobs. Sparse overlay beside the shipped file;
+        # the reader memoises on BOTH mtimes, so the next read is the new value.
+        prev = dataio.read_yaml(MARKET_OVERLAY) or {}
+        merged = dict(prev)
+        merged.update(clean)
+        _write_overlay(MARKET_OVERLAY, merged)
+        from longrun.core import market
+        market.reload()
+    elif name == "market_taxonomy.yaml":
+        prev = dataio.read_yaml(TAXONOMY_OVERLAY) or {}
+        merged = dict(prev)
+        merged.update(clean)
+        _write_overlay(TAXONOMY_OVERLAY, merged)
+        from longrun.core import market_taxonomy
+        market_taxonomy.reload()
     elif name == "tools.yaml":
         # 63f858f3f44e: the answer-cache card. Merge into the SAME sparse overlay the
         # Tools/Harness panels write — never the shipped file — then reload, so the

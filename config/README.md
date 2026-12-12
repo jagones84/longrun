@@ -46,6 +46,8 @@ data home (`config-backups/`), so a mistake is recoverable.
 | `config/mcp_clients.local.yaml` / `.json` | Your MCP servers (with their tokens). | You add one in **Settings ▸ MCP**. |
 | `config/compaction.local.yaml` | Your auto-compaction choices. | You change it in **Settings ▸ Knowledge**. |
 | `config/editor_context.local.yaml` | Your editor-context caps (TTL, selection, diagnostics). | You change them in **Settings ▸ Harness**. |
+| `config/market.local.yaml` | Your Marketplace cache, shelf and mirror bounds. | You change them in **Settings ▸ Tools & approvals**. |
+| `config/market_taxonomy.local.yaml` | Your Marketplace categories and fallback area. | You change them in **Settings ▸ Tools & approvals**. |
 | `config/config.json` | The last workspace opened on **this** machine. | You pick a workspace. |
 
 A `.env` edited **outside** the app is picked up on the next service start; every

@@ -7,22 +7,39 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Editor context bridge for thin clients (2026-12-12).** `POST /api/context/editor` takes what
-  a client editor can see — file, language, cursor range, selected text, diagnostics — and keeps
-  one TTL-bounded, memory-only slot per session (`agent/editorctx.py`); `GET` reads it back and
-  `DELETE` drops it. `agent.user_turn_context` renders that slot into the NEXT user turn (never
-  the system prompt, so the prefix cache is untouched; a byte-identical repeat is skipped), which
-  is the one capability an editor brings that a chat box cannot. `POST /api/sessions/<id>/chat`
-  is the same `/api/chat` handler with the path id injected, so a thin client posts one message
-  and reads one JSON reply — the route the local VS Code extension already called (it 404'd).
-  Every limit (TTL, selection, diagnostics, path and message caps) lives in
-  `config/editor_context.yaml` and is editable in **Settings ▸ Harness** (sparse overlay
-  `editor_context.local.yaml`); the loader is hot, so a save applies to the next payload and
-  the next turn with no restart.
+- **1:1 config ↔ WebUI (2026-12-12).** Every shipped `config/*.yaml` leaf is now a real
+  WebUI control or a documented dedicated/server-side value. New forms: Marketplace
+  (`market.yaml`) and its categories (`market_taxonomy.yaml`, repeatable rows), plus the
+  former raw-YAML-only `tools.yaml` blocks — terminal pool (`shell`), router & model I/O
+  and storage/retention (`limits`), loop detection, self-evolution worktrees (`evo`),
+  native tool calling (`llm`), Telegram transport (`telegram`) and the network egress
+  allowlist. Saves go to gitignored overlays beside the shipped files and survive a
+  restart. Pin `d41e6865221b` walks every leaf and proves a save survives a cache reset
+  with the shipped file byte-identical.
+- **Editor context bridge for thin clients (2026-12-12).** `POST /api/context/editor` takes
+  what a client editor can see — file, language, cursor range, selected text, diagnostics —
+  and keeps one TTL-bounded, memory-only slot per session (`agent/editorctx.py`); `GET`
+  reads it back and `DELETE` drops it. `agent.user_turn_context` renders that slot into the
+  NEXT user turn (never the system prompt, so the prefix cache is untouched; a
+  byte-identical repeat is skipped). `POST /api/sessions/<id>/chat` is the same `/api/chat`
+  handler with the path id injected, so a thin client posts one message and reads one JSON
+  reply — the route the local VS Code extension already called (it 404'd). Every limit
+  lives in `config/editor_context.yaml`, editable in **Settings ▸ Harness** through the
+  gitignored `editor_context.local.yaml`; the loader is hot, so a save applies to the next
+  payload and the next turn with no restart.
 - **The Paperclip adapter (`integrations/paperclip`).** Longrun runs as an executable arm
   for the Paperclip control plane: a TypeScript adapter package that registers the harness,
   executes the assigned work and reports the result back. Install and configuration live in
   `integrations/paperclip/README.md`.
+
+### Fixed
+- **A WebUI save of a `tools.yaml` block could vanish on reload.** `registry._merge_into`
+  merged only a hardcoded whitelist of block names and `telegram` was missing, so the
+  value read back correctly until the next reload and then reverted. The merge is now
+  structural (every mapping block merges; `tools` keeps its per-tool rule).
+- **Editor-context limits were module constants.** The TTL and the selection/diagnostic/path
+  caps were Python literals; they are `config/editor_context.yaml` values now, clamped and
+  hot, with the WebUI writing the overlay.
 
 ## [1.3.1] — 2026-12-11
 

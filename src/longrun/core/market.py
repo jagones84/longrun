@@ -75,6 +75,9 @@ _cache = {"sig": None, "cfg": None}
 # ── paths ─────────────────────────────────────────────────────────────────────
 
 CONFIG_PATH = os.path.join(paths.REPO_ROOT, "config", "market.yaml")
+# 2026-12-12: the WebUI writes its overrides to a SIBLING overlay (Settings ▸ Tools),
+# exactly like `compaction.local.yaml` / `rerank`. The shipped file keeps its comments.
+CONFIG_LOCAL_PATH = os.path.join(paths.REPO_ROOT, "config", "market.local.yaml")
 
 
 def _config_path():
@@ -182,19 +185,25 @@ def _cache_dir():
 # ── config ────────────────────────────────────────────────────────────────────
 
 def config():
-    """`config/market.yaml` with defaults, memoised on (mtime, size)."""
+    """`config/market.yaml` <- `market.local.yaml`, memoised on (mtime, size)."""
     path = _config_path()
+    local = CONFIG_LOCAL_PATH
     try:
         st = os.stat(path)
         sig = (path, st.st_mtime, st.st_size)
     except OSError:
         sig = (path, None, None)
+    try:
+        st = os.stat(local)
+        sig = sig + (local, st.st_mtime, st.st_size)
+    except OSError:
+        sig = sig + (local, None, None)
     if _cache["sig"] == sig and _cache["cfg"] is not None:
         return _cache["cfg"]
     cfg = dict(DEFAULTS)
-    if sig[1] is not None:
+    for src in (path, local):
         try:
-            with open(path, encoding="utf-8") as f:
+            with open(src, encoding="utf-8") as f:
                 doc = yaml.safe_load(f) or {}
             if isinstance(doc, dict):
                 for key in DEFAULTS:
@@ -219,6 +228,11 @@ def config():
         cfg["stale_days"] = DEFAULTS["stale_days"]
     _cache.update(sig=sig, cfg=cfg)
     return cfg
+
+
+def reload():
+    """Forget the memo (a WebUI overlay save calls this — next read is the new value)."""
+    _cache.update(sig=None, cfg=None)
 
 
 def config_view():
