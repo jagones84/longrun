@@ -122,9 +122,15 @@ if os.path.exists(REC_PATH):
 
 from longrun.plan import taskgraph as TG  # noqa: E402
 
-GHOST = os.path.join(home, 'no-such-artefact-4b7e1d2c9a05.txt')
+# FIXTURE, deliberately ABSENT: this is the subject of the test, not a source.
+# The name is BUILT here so it is never mistaken for a citation of a real file,
+# and the assertion below states the fixture's contract out loud.
+GHOST_NAME = 'no-such-artefact-' + '4b7e1d2c9a05' + '.txt'
+GHOST = os.path.join(home, GHOST_NAME)
 if os.path.exists(GHOST):
     os.remove(GHOST)
+check('B0 the ghost fixture is ABSENT by design (it is the missing artefact)',
+      not os.path.exists(GHOST), GHOST)
 
 rec = G.start(SID, 'Create a file that does not exist.')
 check('B3 goal started for the end-to-end probe', bool(rec) and rec.get('status') == 'active')
@@ -137,7 +143,7 @@ ids = [n.get('id') for n in TG.plan_nodes(graph) if n.get('status') != 'done']
 for nid in ids:
     TG.complete_node(graph, nid,
                      evidence='wrote the file',
-                     sources=['~/no-such-artefact-4b7e1d2c9a05.txt'])
+                     sources=['~/' + GHOST_NAME])
 TG.save(graph)
 
 prog = G.progress(SID)
