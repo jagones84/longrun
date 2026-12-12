@@ -2945,16 +2945,28 @@ def _load_raw():
 
 
 def _merge_into(cfg, data):
-    """Deep-merge a raw config dict into `cfg` (tools merge per-tool, key by key)."""
+    """Deep-merge a raw config dict into `cfg` (tools merge per-tool, key by key).
+
+    2026-12-12: this used to carry a HARDCODED whitelist of block names and
+    `telegram` was missing from it, so a WebUI save landed in the overlay, read back
+    correctly until the next reload, and then VANISHED — the exact "changed but not
+    saved after restart" defect. The rule is now structural: every mapping block in
+    the file merges into the matching mapping in `cfg`, so a new block can never be
+    silently dropped again; `tools` keeps its per-tool merge.
+    """
     if not isinstance(data, dict):
         return
-    for key in ("sandbox", "approvals", "runtime", "verifier", "goal_verify",
-                "turn_verify",
-                "bestofn", "difficulty", "skills_miner", "reasoning",
-                "loop_detection", "budget", "context", "shell", "limits",
-                "webhooks", "llm", "evo", "answer_cache", "egress", "language"):
-        if isinstance(data.get(key), dict):
-            cfg[key].update(data[key])
+    for key, val in data.items():
+        if key == "tools":
+            continue
+        if isinstance(val, dict):
+            cur = cfg.get(key)
+            if isinstance(cur, dict):
+                cur.update(val)
+            else:
+                cfg[key] = dict(val)
+        else:
+            cfg[key] = val
     for tname, tentry in (data.get("tools") or {}).items():
         if isinstance(tentry, dict):
             cur = cfg["tools"].get(tname)
@@ -2964,8 +2976,6 @@ def _merge_into(cfg, data):
                 cfg["tools"][tname] = dict(tentry)
         else:
             cfg["tools"][tname] = tentry
-    if "version" in data:
-        cfg["version"] = data["version"]
 
 
 def _merged(base_data, overlay_data=None):

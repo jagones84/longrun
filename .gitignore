@@ -94,6 +94,10 @@ config/providers.local.yaml
 # JAG-487/495: the auto-compact policy overlay written by the WebUI auto-save is
 # per-machine local state (never the tracked base config/compaction.yaml).
 config/compaction.local.yaml
+# 2026-12-12: WebUI overlays beside their shipped files (Settings ▸ Harness/Tools).
+config/editor_context.local.yaml
+config/market.local.yaml
+config/market_taxonomy.local.yaml
 
 # RH-28: the bootstrap config.json is per-machine runtime state, never a shipped
 # default — `remember_workspace()` keeps the LAST folder opened on THIS machine
