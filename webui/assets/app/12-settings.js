@@ -396,6 +396,27 @@ function _setSectionValues(card, sec) {
   });
   return values;
 }
+/* A field can be valid on its own yet wrong TOGETHER with another one: the
+   compaction policy needs target < trigger, but each box only knows its own
+   bounds (trigger 50 + target 55 are both "valid" alone). Without a guard the
+   form lets the combo in and every auto-save then fails with a post-hoc
+   "not saved" — the button looks broken. The guard below disables the save
+   and says WHY before anything is posted. */
+function _compactionComboError(trigger, target) {
+  const tr = Number(trigger), ta = Number(target);
+  if (!Number.isFinite(tr) || !Number.isFinite(ta)) return "";
+  if (ta < 0 || tr <= 0) return "";
+  if (ta >= tr)
+    return "auto target (%) must be below auto trigger (%) — lower the target or raise the trigger";
+  return "";
+}
+function _secComboError(card, sec) {
+  if (!card || !sec || sec.id !== "compaction") return "";
+  const tr = card.querySelector('[data-path="trigger_pct"]');
+  const ta = card.querySelector('[data-path="target_pct"]');
+  if (!tr || !ta) return "";
+  return _compactionComboError(tr.value, ta.value);
+}
 function _syncSectionDirty(card, sec) {
   const save = card.querySelector("[data-save]");
   if (!save) return false;
@@ -404,6 +425,16 @@ function _syncSectionDirty(card, sec) {
   if (card._saving) save.disabled = true;
   save.classList.toggle("dirty", isDirty);
   save.title = isDirty ? "save changed settings" : "no changes to save";
+  const combo = _secComboError(card, sec);
+  if (combo) {
+    save.disabled = true;
+    save.classList.remove("dirty");
+    save.title = combo;
+    const msg = card.querySelector("[data-msg]");
+    if (msg) msg.textContent = combo;
+    if (typeof _autoSaveChip === "function") _autoSaveChip(save, false);
+    return false;
+  }
   // 2026-12-05: a structured section auto-saves like every other settings value
   // (`_scheduleAutoSave`); its control shows the save STATE, not a button to click.
   if (typeof _autoSaveChip === "function") _autoSaveChip(save, isDirty);
@@ -711,6 +742,13 @@ function _setReadField(root, f) {
   return el.value;
 }
 async function saveSettingsSection(card, sec) {
+  const combo = _secComboError(card, sec);
+  if (combo) {
+    const msg = card.querySelector("[data-msg]");
+    if (msg) msg.textContent = combo;
+    _syncSectionDirty(card, sec);
+    return;
+  }
   const values = _setSectionValues(card, sec);
   const isDirty = JSON.stringify(values) !== card._savedValues;
   if (!isDirty) { _syncSectionDirty(card, sec); return; }
@@ -782,7 +820,7 @@ async function compactNow(sid) {
 /* ---- plan / tasks ---- */
 
 // M3: module exports
-export { _gateValue, gateSync, gateEnroll, _gateOwner, CFG_AUTOSAVE_MS, CFG_MANUAL_SAVES, _autoSaveTimers, _lastCfgSaveAt, _autoSaveBtn, _autoSaveChip, _autoSaveTarget, _scheduleAutoSave, _cfgFilesAt, _cfgFileLoadedName, _cfgFileBaseline, _cfgFileSaving, _cfgFileHasDraft, _cfgFileDirty, _syncConfigFileSaveState, _cfgOpenOverlay, loadConfigFiles, loadConfigFile, reloadConfigFile, saveConfigFile, _settingsSectionHost, loadSettingsForms, _setSectionValues, _syncSectionDirty, _settingsFileLinks, _setSectionEl, RT_PICKER_OWNED, _setRoutingFields, _setFieldEl, _setRowEl, _setReadField, saveSettingsSection, compactNow };
+export { _gateValue, gateSync, gateEnroll, _gateOwner, _compactionComboError, _secComboError, CFG_AUTOSAVE_MS, CFG_MANUAL_SAVES, _autoSaveTimers, _lastCfgSaveAt, _autoSaveBtn, _autoSaveChip, _autoSaveTarget, _scheduleAutoSave, _cfgFilesAt, _cfgFileLoadedName, _cfgFileBaseline, _cfgFileSaving, _cfgFileHasDraft, _cfgFileDirty, _syncConfigFileSaveState, _cfgOpenOverlay, loadConfigFiles, loadConfigFile, reloadConfigFile, saveConfigFile, _settingsSectionHost, loadSettingsForms, _setSectionValues, _syncSectionDirty, _settingsFileLinks, _setSectionEl, RT_PICKER_OWNED, _setRoutingFields, _setFieldEl, _setRowEl, _setReadField, saveSettingsSection, compactNow };
 
 // M3: globals for inline handlers / classic assets
 window.loadConfigFile = loadConfigFile;
