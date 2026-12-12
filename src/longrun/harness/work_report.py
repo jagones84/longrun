@@ -63,6 +63,14 @@ _PATHISH = re.compile(
 
 #: A tool whose name says it writes. `fs.edit`/`fs.write` are longrun's write verbs;
 #: a shell command that redirects, copies, moves or touches is checked by its text.
+#: 2026-12-13 (operator report, session `architect`): the answer said
+#: "Deleted 74/74 sessions from the __none__ (NO TEAM) scope via `session.delete`
+#: batch" and the audit read the backticked COUNT `74/74` as a PATH — it emitted
+#: "file-removed `74/74` · Required: a delete of that path this session", a scary
+#: false alarm about a report that was correct. A checkable PATH names something, so
+#: it carries at least one LETTER; a bare count (`74/74`, `1/2`, `--/--`) does not.
+_HAS_LETTER = re.compile(r"[A-Za-z]")
+
 _WRITE_TOOLS = {"fs.write", "fs.edit", "fs.append", "fs.delete", "fs.move",
                 "fs.copy", "fs.mkdir", "fs.touch"}
 _WRITE_CMD = re.compile(r"(?i)(^|\s)(cp|mv|touch|mkdir|tee)\s|>{1,2}\s*\S")
@@ -86,7 +94,8 @@ def _paths(sentence):
     for token in _PATHISH.findall(re.sub(r"`[^`]*`", " ", sentence)):
         if token not in found:
             found.append(token)
-    return found
+    # A PATH names something: a bare count/ratio is not one (see `_HAS_LETTER`).
+    return [p for p in found if _HAS_LETTER.search(p)]
 
 
 def _commands(sentence):

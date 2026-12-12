@@ -1493,6 +1493,10 @@
     margin: 0; padding: 0 6px 0 14px; border-left: 1px dotted var(--rail-line);
     background: transparent; color: var(--warn); font-size: 12px; }
   .hnote[hidden] { display: none; }
+  /* 2026-12-13: the work-report audit's note is a WARNING SENTENCE about the answer
+     above (`⚠ report audit: this report makes N claim(s) its record does not
+     establish …`), so it wraps on the rail instead of being a one-line row. */
+  .hnote.audit { display: block; white-space: pre-wrap; padding-top: 4px; padding-bottom: 4px; }
   /* 2026-12-13 (operator: an AgentCall completion renders as three one-word
      columns): the FINISHED/ENDED banner outgrew the one-line `.hnote` flex row.
      A long job notice is a collapsible card instead — one summary line, one
