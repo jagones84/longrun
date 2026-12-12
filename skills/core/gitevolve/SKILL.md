@@ -42,6 +42,10 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 **Parallel**: one capability per branch, SMALL, UNIQUE `name` per caller, merge early and sequentially. New test id = CONTENT-hash (`scripts/new_test.py "<what>"`), never sequential.
 
+## Orphan / detached / phantom tree — commit its work FIRST, then merge (2026-12-12)
+
+`merge` takes ONLY committed work and uncommitted edits show in NO ref — a clean branch LIST is not a clean STATE. Before judging any tree you did not create, enumerate BOTH layers: `git.worktrees` (alive/orphan/dirty per tree) AND `git worktree list --porcelain` (dirs no registration covers). `alive:false` + work left -> COMMIT that delta on its OWN branch FIRST (`evo(<name>): …`), THEN judge: complete -> `merge --no-ff`, half-done -> escalate (never invent). A DETACHED tree has no ref at all — give it one FIRST (`salvage`/`evo/restore-*` tag) BEFORE any `remove`, or the work is lost. A PHANTOM dir (`.git` link to a vanished gitdir) is unreadable -> `git worktree repair` (or register it), else PRESERVE + escalate, never `rm -rf` (`worktree_prune` drops metadata only). A found stash is recovered as a COMMIT (materialise `keep/stash-<n>` on a branch/tag), never a `pop`/`apply`. Only then `merge --no-ff`; `-d`-prune ONLY a tree that is CLEAN and whose tip is an ANCESTOR of the target; a branch you do NOT land gets a `note_add` reason.
+
 ## Concurrent same-file worktrees — order + no-loss
 
 Two branches editing the SAME file do NOT merge in any order: order is decided, never indifferent.

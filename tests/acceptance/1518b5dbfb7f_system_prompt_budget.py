@@ -122,7 +122,14 @@ def check(name, ok, detail=""):
 # chapters tipped the assembled measure. Bound follows the measured value + margin
 # (the file's own documented procedure for intended additions); it still fails a
 # ~1.5x runaway dump.
-BUDGET = 44500
+# 2026-12-13 (lot/orphan-rule): 44500 -> 46500 — the pin was ALREADY RED at the base
+# commit 884569a7 (MEASURED assembled=44,554 on a clean checkout, from the accumulated
+# always-on text of the parallel writers). This change mirrors the orphan-worktree rule
+# into the `gitevolve` skill (a full section, injected verbatim) plus a clause in the
+# Git-workflow prompt rule: MEASURED assembled=45,856 / sections=45,563. Bound raised to
+# the measured value + margin (kept EQUAL to 1ea5495ec579, checks F1/F2); it still fails
+# a ~1.5x runaway dump.
+BUDGET = 46500
 
 
 def render(sec, sess, ws):
