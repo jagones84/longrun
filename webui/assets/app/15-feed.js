@@ -1265,6 +1265,17 @@ function connectFeed() {
   // G-1: a `/goal` turn was refused (a paused goal) — say why, and re-read the bar.
   es.addEventListener("goal.refused", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     toast("goal: " + (d.reason || "refused"), "warn"); loadGoal(); });
+  // F (2026-12-13): a VERIFIED goal used to vanish without a word (`goalVisible()` hides
+  // a `completed` goal); the chat said NOTHING. Say it in one line, and re-read the bar.
+  es.addEventListener("goal.verified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (d.session && sessionId && d.session !== sessionId) return;
+    push("✅ goal verified — the independent check passed"); loadGoal(); });
+  // F (2026-12-13): the NOT-verified end — the plan is complete but the check failed.
+  // Say it in the chat (the goal bar carries the detail); a silent pause is unreadable.
+  es.addEventListener("goal.unverified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (d.session && sessionId && d.session !== sessionId) return;
+    push("⚠ goal NOT verified — the plan is complete, the check failed (see the goal bar)");
+    loadGoal(); });
   es.addEventListener("model.runaway", e => { const d = JSON.parse(e.data);
     push(`⚠ runaway: model repetition stopped (${d.model || "?"})`); });
   es.addEventListener("agent.control", e => { const d = JSON.parse(e.data);

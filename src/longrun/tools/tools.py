@@ -486,20 +486,48 @@ def _shell(args, run_id):
 # Three primitives every standard harness ships that Longrun was missing natively
 # (python was only reachable through the external pmcp MCP client).
 
-def _python(args, run_id):
-    """Run a Python snippet in the sandbox (native REPL substitute).
+def _python_workspace(run_id):
+    """The directory `python.run` executes in: the SESSION WORKSPACE.
 
-    The code is written to a file inside the sandbox workspace and executed as
+    2026-12-13 (measured, session `architect`): python.run staged the snippet in the
+    per-run SANDBOX scratch dir (`~/.longrun/data/sandbox/<sid>/`) and ran
+    `python3 <file>` THERE, so a snippet doing `sys.path.insert(0, 'src')` died with
+    `ModuleNotFoundError: No module named 'longrun'` — `src` was resolved against the
+    scratch dir, not the project. `shell` runs in the session workspace; python.run
+    must too, so the relative imports a snippet expects resolve. Resolved the SAME way
+    the other tools do (`rules.resolve_workspace`); None when it cannot be resolved, so
+    the caller falls back to the sandbox scratch dir.
+    """
+    try:
+        from longrun.memory import stores, rules
+        sid = str(run_id or "").strip()
+        sess = stores.load_session(sid) if sid else None
+        ws = rules.resolve_workspace(sess)
+        if ws and os.path.isdir(ws):
+            return os.path.realpath(ws)
+    except Exception:  # noqa: BLE001 — a resolution hiccup must not break the tool
+        pass
+    return None
+
+
+def _python(args, run_id):
+    """Run a Python snippet in the session workspace (native REPL substitute).
+
+    The code is written to a file inside the workspace and executed as
     `python3 <file>` — no inline quoting, so it works identically under the
     docker and `none` backends (the workspace is /work or the host dir).
     """
     code = str((args or {}).get("code") or "")
     if not code.strip():
         return {"ok": False, "error": "code required"}
-    try:
-        ws = sandbox.workspace_for(run_id)
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": "no sandbox workspace: %s" % e}
+    # 2026-12-13: run IN the session workspace (see `_python_workspace`), so a snippet's
+    # relative `src` import resolves; the sandbox scratch dir is only the fallback.
+    ws = _python_workspace(run_id)
+    if not ws:
+        try:
+            ws = sandbox.workspace_for(run_id)
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": "no sandbox workspace: %s" % e}
     name = "_repl_%s.py" % os.urandom(4).hex()
     path = os.path.join(ws, name)
     from longrun.tools import matrix_guard

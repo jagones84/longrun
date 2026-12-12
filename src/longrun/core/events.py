@@ -379,8 +379,29 @@ def _stale_turn_secs():
     return _stale_turn_cache["v"]
 
 
+#: 2026-12-13: the event kinds that BELONG to a registered turn — a foreign event
+#: (a restart notice, another agent's message, `goal.*`, `session.*`) must never keep
+#: a dead turn alive. Used only when the registration carries no `turn_id` to match on.
+_TURN_EVENT_KINDS = frozenset((
+    "chat.delta", "chat.phase", "chat.final", "tool.call", "tool.result",
+    "tool.output", "agent.think", "agent.thought", "harness.inject"))
+
+
+def _belongs_to_turn(rec, event_turn_id, kind):
+    """True when an event is the REGISTERED turn's own, so it may refresh the heartbeat.
+
+    `turn_id` is the identity when both sides carry one; a registration with NO
+    `turn_id` (the streaming path, a test) can only be recognised by the event KIND,
+    and then only the turn's own kinds count.
+    """
+    rec_turn = (rec or {}).get("turn_id")
+    if rec_turn is not None:
+        return event_turn_id == rec_turn
+    return kind in _TURN_EVENT_KINDS
+
+
 def _sweep_stale_locked(now):
-    """Drop registrations older than the bound; return `[{session, age_s}]`.
+    """Drop registrations older than the bound; return `[{session, age_s, why}]`.
 
     The caller holds `_ACTIVE_CHAT_LOCK`. Bookkeeping ONLY — the notice is published
     by `_sweep_stale` OUTSIDE the lock (a publish must never run under it). The
@@ -388,8 +409,16 @@ def _sweep_stale_locked(now):
     LIVE turn can never be silent for the bound, so a stale registration IS a dead
     worker, and a lock a dead thread still holds would otherwise block every later
     turn on that session.
+
+    2026-12-13: TWO bounds, not one. `ts` is the heartbeat (refreshed only by the
+    turn's OWN events), so `now - ts >= bound` is the IDLE bound. `t0` is the
+    registration time, so `now - t0 >= hard` is a HARD ceiling that catches a
+    registration a FOREIGN event for the same session kept refreshing — the measured
+    phantom (`architect` reported running with `turn_id: null` while nothing was
+    running). `why` names which bound fired.
     """
     bound = _stale_turn_secs()
+    hard = max(bound * 8.0, 8 * 60.0)
     out = []
     for sid in list(_ACTIVE_CHAT):
         info = _ACTIVE_CHAT.get(sid) or {}
@@ -397,9 +426,17 @@ def _sweep_stale_locked(now):
             ts = float(info.get("ts") or 0.0)
         except (TypeError, ValueError):
             ts = 0.0
-        if ts and (now - ts) >= bound:
+        try:
+            t0 = float(info.get("t0") or 0.0)
+        except (TypeError, ValueError):
+            t0 = 0.0
+        idle = bool(ts) and (now - ts) >= bound
+        over_hard = bool(t0) and (now - t0) >= hard
+        if idle or over_hard:
             _ACTIVE_CHAT.pop(sid, None)
-            out.append({"session": sid, "age_s": round(now - ts, 1)})
+            out.append({"session": sid,
+                        "age_s": round(now - (ts if idle else t0), 1),
+                        "why": "idle" if idle else "hard"})
             try:
                 with _TURN_LOCKS_GUARD:
                     _TURN_LOCKS.pop(sid, None)
@@ -414,7 +451,7 @@ def _emit_stalled(swept):
         sid = item.get("session")
         try:
             publish("turn.stalled", session=sid, age_s=item.get("age_s"),
-                    stale_secs=_stale_turn_secs())
+                    why=item.get("why"), stale_secs=_stale_turn_secs())
             # The UI's running marker is driven by `chat.done`; the stalled turn never
             # produced one, so emit it here (`stalled` keeps it out of a real
             # chat.done's dedupe signature).
@@ -638,6 +675,11 @@ def register_active(sid, info=None, turn_id=None):
     if not sid:
         return
     entry = dict(info) if info else {}
+    # 2026-12-13: the registration TIME is recorded beside `ts` (the heartbeat). `ts`
+    # is refreshed by `publish`, so it can never bound a leaked registration that a
+    # FOREIGN event for the same session keeps alive; `t0` is fixed at registration and
+    # is what `_sweep_stale_locked` reads for the hard ceiling. Keep every other key.
+    entry["t0"] = entry.get("t0") or time.time()
     if turn_id is not None:
         entry["turn_id"] = turn_id
     with _ACTIVE_CHAT_LOCK:
@@ -775,12 +817,19 @@ def publish(kind, **data):
         # this one write is what lets `_sweep_stale` tell the two apart. Lock order is
         # `_feed_lock` -> `_ACTIVE_CHAT_LOCK`, and the sweep never publishes while
         # holding `_ACTIVE_CHAT_LOCK`, so they can never deadlock.
+        # 2026-12-13: refresh ONLY for an event that BELONGS to the registered turn
+        # (`_belongs_to_turn`). A FOREIGN event for the same session (`chat.user`,
+        # `chat.run`, `goal.*`, `session.*`, a restart notice, another agent's message)
+        # must NOT refresh it — otherwise a leaked registration is kept alive forever
+        # and the hard ceiling in `_sweep_stale_locked` is the only thing that can clear
+        # it. Measured: `architect` reported running with `turn_id: null`.
         try:
             _hb = data.get("session")
             if _hb:
+                _ev_turn = data.get("turn_id")
                 with _ACTIVE_CHAT_LOCK:
                     _rec = _ACTIVE_CHAT.get(_hb)
-                    if _rec is not None:
+                    if _rec is not None and _belongs_to_turn(_rec, _ev_turn, kind):
                         _rec["ts"] = ts
         except Exception:  # noqa: BLE001 — a heartbeat must never break the feed
             pass
@@ -827,8 +876,12 @@ def turn_begin(sid):
     """
     tok = object()
     ev0 = feed_seq()
+    _now = time.time()
     with _ACTIVE_CHAT_LOCK:
-        _ACTIVE_CHAT[sid] = {"ev0": ev0, "ts": time.time(), "tok": tok}
+        # 2026-12-13: `t0` (registration time) beside `ts` (heartbeat), so the hard
+        # ceiling in `_sweep_stale_locked` can bound a turn whose `ts` is kept fresh by
+        # a foreign event for the same session.
+        _ACTIVE_CHAT[sid] = {"ev0": ev0, "ts": _now, "t0": _now, "tok": tok}
     # 2026-11-10: mirror the in-memory registry to disk at REAL TIME, so a restart
     # knows which sessions were mid-turn when the process died (core/inflight.py).
     try:
