@@ -17,14 +17,14 @@ import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGr
 import { closeDirPicker, closeNewSess, createNewSession, loadHistory, newSession, reloadChat, rewindToTodo } from './10-session-actions.js';
 import { loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { _syncConfigFileSaveState } from './12-settings.js';
-import { _focusPlanNode, _lastPlanNode, graph, loadDocBar, loadGoal, loadGraph, loadPlan, planNodes, showConstellation } from './13-plan-goal.js';
+import { _focusPlanNode, _lastPlanNode, goalMenuClose, graph, loadDocBar, loadGoal, loadGraph, loadPlan, planNodes, showConstellation } from './13-plan-goal.js';
 import { _sessPath, _sessTitle, _sessList, loadApprovals, loadCompactionRef, loadImprovement, loadModels, loadStatus } from './14-models-approvals.js';
 import { _closeDrawers, _setTabbarActive, _wireRunsPanel, attachIfRunning, composerBusy, connectFeed, loadRunning, reconcileRunning, refreshSendBtn, stopRun } from './15-feed.js';
 import { _paintSlashHi, _placeSlashMenu, _restoreProviderDraft, _skillsCache, _slashHi, _slashItems, closeMcpJson, loadRules, loadSkills, openSkillInEditor, skillsAutocomplete, _setSlashHi} from './16-tools-panels.js';
 import { closeSettings, dragify, loadDiagnostics, mountStaticSparkles, settingsWin, toggleSettings } from './17-settings-window.js';
-import { _setAllInspector, cbStatus } from './18-inspector.js';
+import { _setAllInspector, _csReturn, cbStatus } from './18-inspector.js';
 import { _pv, esc, loadArtifacts, loadIndexCfg } from './19-knowledge-docs.js';
-import { _gitOpen, _wireObjectContextMenu, gitExpand, loadEdits, loadGit } from './20-git.js';
+import { _gitOpen, _gitTipHide, _wireObjectContextMenu, gitExpand, loadEdits, loadGit } from './20-git.js';
 import { _chatSearchApply, _chatSearchMove, closeChatSearch, closeImage, toggleChatSearch } from './21-diff-markdown.js';
 import { _palDyn, _palHi, _palList, paletteItems, _setPalDyn, _setPalList, _setPalHi} from './22-terminal-memory.js';
 
@@ -502,8 +502,24 @@ document.addEventListener("keydown", (e) => {
   const el = $("panelView");
   if (e.key === "Escape" && el && !el.hidden) { e.preventDefault(); _closeDeckPanel(); }
 }, true);
+/* 2026-12-12 (operator: "the goal and other menus on bar upper to msg box do not
+   disappear changing the tab page completely — market, control"): the composer
+   strip's dropup (#csBody, z70), the goal menu (z90), the slash menu (z80) and the
+   commit card (z60) all paint ABOVE the Control overlay (z20). A top-level page
+   switch must not leave the Sessions chrome floating over the new page: return the
+   borrowed strip, close every Sessions popover, and drop the commit card. */
+function _closeSessionsChrome() {
+  try { _csReturn(); } catch (_) {}
+  try { goalMenuClose(); } catch (_) {}
+  try { _gitTipHide(); } catch (_) {}
+  ["plusMenu", "slashMenu", "moreMenu", "modelMenu", "qmodeMenu"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+  });
+}
 function showControl() {
   _closeDeckPanel(true);
+  _closeSessionsChrome();
   const cv = document.getElementById("controlView"); if (!cv) return;
   cv.style.top = _tabTop() + "px";
   const f = document.getElementById("controlFrame");
@@ -525,6 +541,7 @@ function showControl() {
    it owns the row, #app stands down, the strip marks it, the hash deep-links it. */
 function showArtifacts() {
   _closeDeckPanel(true);
+  _closeSessionsChrome();
   const cv = document.getElementById("controlView");
   if (cv) { cv.classList.remove("on"); cv.setAttribute("aria-hidden", "true"); }
   document.body.classList.remove("control-on");
@@ -544,6 +561,7 @@ function showArtifacts() {
    page asks the catalogue (real backend state) every time it opens. */
 function showMarket() {
   _closeDeckPanel(true);
+  _closeSessionsChrome();
   const cv = document.getElementById("controlView");
   if (cv) { cv.classList.remove("on"); cv.setAttribute("aria-hidden", "true"); }
   document.body.classList.remove("control-on");

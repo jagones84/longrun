@@ -1978,6 +1978,19 @@
      webui topbar the session. my artifact already has filter by sessions embedded."
      Both are PAGES that own the row; neither needs the active session pill. */
   body.artifacts-on #sessBadge, body.market-on #sessBadge { display: none !important; }
+  /* 2026-12-12 (operator: "the goal and other menus on bar upper to msg box do not
+     disappear changing the tab page completely — market, control"): these popovers
+     are `position:fixed/absolute` with z 60–90, ABOVE the Control overlay (z20) and
+     outside `#app` in the commit card's case, so an open one outlived the switch.
+     The JS switch also closes them (`_closeSessionsChrome`); this is the layout
+     guarantee that a page NEVER shows the Sessions chrome on top of itself. */
+  body.control-on #csBody, body.control-on #plusMenu, body.control-on #slashMenu,
+  body.control-on #moreMenu, body.control-on #modelMenu, body.control-on #qmodeMenu,
+  body.control-on #goalMenu, body.control-on #gitTip,
+  body.market-on #gitTip, body.market-on #goalMenu,
+  body.artifacts-on #gitTip, body.artifacts-on #goalMenu {
+    display: none !important;
+  }
   .mkt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
   .mkt-title { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: .01em; }
   .mkt-sub { font-size: 12px; color: var(--dim); margin: 0 0 14px; }
@@ -3206,6 +3219,12 @@
      commit no longer cuts every line for the block's height. */
   .gitsc .gitcfiles { margin: 0 0 4px 0; padding-left: 0; border-left: 0;
     display: flex; align-items: stretch; }
+  /* 2026-12-12 (operator: "the git colored lines appear discontinuous"): the block's
+     lane gutter must start where the ROW's lane SVG starts, or opening a commit
+     shifts every continued line sideways (measured: row lane x=85, block lane x=58,
+     a 27px jump under the selected commit). The row's offset is its 4px padding +
+     the 9px chevron + the row gap; the gap changes to 5px on a phone, so both below. */
+  .gitsc .gitcfiles.gitcfiles-lanes { box-sizing: border-box; padding-left: 21px; }
   .gitsc .gitcfgut { flex: 0 0 auto; display: block; }
   .gitsc .gitcflanes { display: block; height: 100%; }
   .gitsc .gitcfin { flex: 1 1 auto; min-width: 0; margin-left: 8px; padding-left: 8px;
@@ -3445,6 +3464,13 @@
      column at <=640px is what lets `evo/restore-speak-toggle-visible` render whole. */
   @media (max-width: 640px) {
     .gitsc .git-graph > .gitgrow { gap: 5px; }
+    /* 2026-12-12 (operator: "in only mobile mode the git colored lines appear
+       discontinuous"): the day header is NOT a `.gitgrow`, so the 5px row gap above
+       never applied to it — it kept 8px and its lane SVG started 3px to the right of
+       the rows above/below (measured lane x: 85 rows vs 89.5 day header). Three
+       pixels are enough to read as a break in every lane at every separator. */
+    .gitsc .gitgday { gap: 5px; }
+    .gitsc .gitcfiles.gitcfiles-lanes { padding-left: 18px; }
     .gitsc .git-graph > .gitgrow .gitgmeta { display: none; }
     /* 2026-12-05 (operator, phone screenshot: *"guarda come sbordano tutti i tag"*
        and, one row lower, a subject squeezed to `merg…`): on a phone both ref chips
@@ -3617,6 +3643,14 @@
   #gitTip[hidden] { display: none; }
   #gitTip .gittip-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
     font-size: 11px; color: var(--dim); margin-bottom: 8px; }
+  /* 2026-12-12 (operator: "in mobile mode i cannot exit commit window"): an explicit
+     30px exit in the card's head. A long press opens the card on a phone, so a
+     hover-leave can never close it; the ✕ and a tap outside are the two real exits. */
+  #gitTip .gittip-x { margin-left: auto; flex: 0 0 auto; width: 30px; height: 30px;
+    min-height: 30px; padding: 0; border-radius: 8px; border: 1px solid var(--line-2);
+    background: var(--hover); color: var(--txt); font-size: 14px; line-height: 1;
+    cursor: pointer; }
+  #gitTip .gittip-x:hover { border-color: var(--acc); color: var(--acc); }
   #gitTip .gittip-av { width: 18px; height: 18px; border-radius: 50%; flex: 0 0 auto;
     display: inline-flex; align-items: center; justify-content: center;
     background: color-mix(in srgb, var(--acc) 26%, transparent); color: var(--acc);
