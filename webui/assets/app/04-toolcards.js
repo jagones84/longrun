@@ -603,11 +603,26 @@ function _subStatus(st, kind, text) {
   st.chip.className = "tc-substat " + (kind || "");
   st.chip.textContent = text || kind || "";
 }
-function _subDone(st, ok, steps) {
+function _subDone(st, ok, steps, reason) {
   if (!st || st.done) return;
   st.done = true;
-  _subStatus(st, ok ? "done" : "err",
-             ok ? ("done" + (steps ? " · " + steps + " steps" : "")) : "failed");
+  // 2026-12-12 (operator: a failed subagent card *"tells me nothing, it just says
+  // failed"*): the chip painted the literal word 'failed' while the backend had
+  // ALREADY computed the real verdict (`subagent truncated: termination=max_steps`,
+  // `subagent reported NOT DONE: ...`). The reason now rides the chip: ~140 chars
+  // of it in the label (ellipsis when clipped) and the full text in `title`, so a
+  // hover names the cause.
+  // 'failed' survives ONLY as the fallback for a frame that carries no reason.
+  const why = String(reason || "").replace(/\s+/g, " ").trim();
+  if (ok) {
+    _subStatus(st, "done", "done" + (steps ? " · " + steps + " steps" : ""));
+    if (st.chip) st.chip.title = "subagent finished";
+  } else {
+    _subStatus(st, "err", why
+      ? "failed: " + (why.length > 140 ? why.slice(0, 140) + "\u2026" : why)
+      : "failed");
+    if (st.chip) st.chip.title = why || "subagent failed (no reason reported)";
+  }
   if (st.kids) {
     Array.from(st.kids.querySelectorAll("details.subgroup")).forEach(d => { d.open = false; });
   }
@@ -698,7 +713,9 @@ function _subResult(d) {
   updateToolCard(d, st.kids);
   if (d.tool === "subagent" && d.args && d.args.subagent_id) {
     const kid = _subEnsure(d.args.subagent_id);
-    if (kid) _subDone(kid, d.ok !== false);
+    // The frame's `error` is the backend's real verdict; `summary` is the fallback
+    // for a producer that only filled that field. Never synthesise a reason.
+    if (kid) _subDone(kid, d.ok !== false, 0, d.error || d.summary || "");
   }
   return true;
 }
@@ -887,7 +904,8 @@ function updateToolCard(data, root) {
     const st = _subBind(card, data.args.subagent_id,
                         card.dataset.sub === data.args.subagent_id);
     if (st) {
-      _subDone(st, data.ok !== false, (data.args.steps || 0) || 0);
+      _subDone(st, data.ok !== false, (data.args.steps || 0) || 0,
+               data.error || data.summary || "");
       if (!child) _subTrace(card, data.args.run_id);
     }
   }
