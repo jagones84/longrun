@@ -13,6 +13,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Longrun">
 <meta name="mobile-web-app-capable" content="yes">
+<!-- Cache-bust (2026-12-13): the server appends the build id (`?v=`) to these two
+     stylesheets when it serves this page, so a merged CSS change reaches an open tab.
+     The on-disk hrefs stay version-less on purpose — the acceptance pins parse them. -->
 <link rel="stylesheet" href="/assets/filtersort.css">
 <link rel="stylesheet" href="/assets/app.css">
 <script>
