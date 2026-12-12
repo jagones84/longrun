@@ -10160,8 +10160,121 @@ def apply_agent_action(act, run_id=None, session=None, on_event=None):
                 save_tasks(tasks)
                 return _mirror_graph(run_id, act, "task completed: %s" % t["title"], session)
         return "task not found"
+    if action == "todo.update":
+        # 2026-12-13 (measured, sub_5f024099d4): the v2 dispatcher had NO
+        # todo.update branch at all — the action fell through to "unknown
+        # action" and the child could never advance its own plan.
+        if not run_id:
+            return "todo.update error: no run graph (run_id required)"
+        steps = act.get("steps") or act.get("todos") or []
+        if isinstance(steps, str):
+            try:
+                steps = json.loads(steps)
+            except (TypeError, ValueError):
+                steps = []
+        if isinstance(steps, dict):
+            steps = [steps]
+        if not isinstance(steps, list) or not steps:
+            return ('todo.update error: no steps received — send '
+                    '{"action":"todo.update","steps":[{"id":"n1","status":"doing"}]}')
+        graph = taskgraph.ensure(run_id, session_id=session)
+        _nodes = taskgraph.plan_nodes(graph)
+        changed, errors = [], []
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            _ref = step.get("id") or step.get("label") or step.get("index")
+            _nd = taskgraph.find(graph, node_id=step.get("id"),
+                                 label=step.get("label"))
+            if _nd is None and isinstance(step.get("index"), int):
+                _nd = _nodes[step["index"]] if 0 <= step["index"] < len(_nodes) else None
+            if _nd is None:
+                errors.append("step %r not found" % (_ref,))
+                continue
+            _raw = str(step.get("status") or "").strip()
+            status = taskgraph.normalize_status(_raw)
+            ev = step.get("evidence")
+            if not status and not (ev or step.get("sources") or step.get("reason")):
+                errors.append("step %s: nothing to update — give a status or evidence"
+                              % _nd["id"])
+                continue
+            try:
+                if status == "done":
+                    if not ev:
+                        errors.append("step %s: refusing 'done' without evidence"
+                                      % _nd["id"])
+                        continue
+                    _nd = taskgraph.complete_node(
+                        graph, node_id=_nd["id"], evidence=ev,
+                        source="model:todo.update doing→done",)
+                elif status:
+                    _nd = taskgraph.update_node(
+                        graph, _nd["id"], status=status, evidence=ev,
+                        reason=step.get("reason"), source="model:todo.update")
+                else:
+                    _nd = taskgraph.update_node(
+                        graph, _nd["id"], evidence=ev, reason=step.get("reason"),
+                        source="model:todo.update")
+                changed.append(_nd)
+            except (KeyError, ValueError) as e:
+                errors.append("step %s: %s" % (_nd["id"], e))
+        _out = "todo.update: %d/%d step(s) updated" % (len(changed), len(steps))
+        if changed:
+            _out += "\n" + "\n".join("- [%s] %s %s" % (n.get("status"), n["id"],
+                                                       n.get("label"))
+                                     for n in changed)
+        if errors:
+            _out += "\n! " + "\n! ".join(errors)
+        return _out
     if action == "todo.write":
-        return _mirror_graph(run_id, act, "todo.write: graph updated", session)
+        # 2026-12-13 (measured, sub_5f024099d4): this branch was a STUB — it
+        # answered "todo.write: graph updated" while creating NOTHING, so a v2
+        # subagent's task list never existed and every later todo.update missed.
+        # Create the real nodes on the run graph (same store the chat loop uses).
+        if not run_id:
+            return "todo.write error: no run graph (run_id required)"
+        todos = act.get("todos") or act.get("steps") or []
+        if isinstance(todos, str):
+            try:
+                todos = json.loads(todos)
+            except (TypeError, ValueError):
+                todos = []
+        if isinstance(todos, dict):
+            todos = [todos]
+        if not isinstance(todos, list) or not todos:
+            return ('todo.write error: no steps received — send '
+                    '{"action":"todo.write","todos":[{"label":"...","deps":[]}]}')
+        graph = taskgraph.ensure(run_id, session_id=session)
+        made, errors = [], []
+        for t in todos:
+            if not isinstance(t, dict) or not str(t.get("label") or "").strip():
+                errors.append("step %r: label required" % (t,))
+                continue
+            try:
+                _nd = taskgraph.add_node(graph, str(t["label"])[:200],
+                                         source="model:todo.write")
+                made.append(_nd)
+            except Exception as e:  # noqa: BLE001 — one bad step must not kill the list
+                errors.append("step %r: %s" % (t.get("label"), e))
+        # deps are resolved by label AFTER every node exists (a dep may name a
+        # later step, so a first pass cannot link it).
+        _by_label = {str(n.get("label") or ""): n["id"] for n in made}
+        for t, _nd in zip([x for x in todos if isinstance(x, dict)], made):
+            for dep in (t.get("deps") or []):
+                _dep_id = _by_label.get(str(dep)) or (
+                    dep if isinstance(dep, str) and dep.startswith("n") else None)
+                if _dep_id:
+                    try:
+                        taskgraph.add_edge(graph, _dep_id, _nd["id"])
+                    except Exception:  # noqa: BLE001 — a bad dep is not fatal
+                        pass
+        _out = "todo.write: %d step(s) created" % len(made)
+        if made:
+            _out += " (" + ", ".join("%s %s" % (n["id"], n.get("label"))
+                                     for n in made[:8]) + ")"
+        if errors:
+            _out += "\n! " + "\n! ".join(errors)
+        return _out
     if action == "subagent":
         goal = str(act.get("goal") or act.get("detail") or "").strip()
         if not goal:
