@@ -911,6 +911,9 @@
                     data-call="saveConfigFile" title="no changes to save">save</button>
           </div>
           <div class="remaining" id="cfgFileInfo">—</div>
+          <!-- evo/config-editor-banner: filled ONLY when the opened file has a
+               `.local.yaml` overlay (zero pixels otherwise — hidden + emptied). -->
+          <div class="cfg-ov" id="cfgFileOverlay" hidden></div>
           <textarea aria-label="file content" id="cfgFileText" spellcheck="false" autocomplete="off" autocapitalize="off" style="width:100%;min-height:360px;margin-top:8px;font-size:12px;font-family:ui-monospace,monospace;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg2);color:var(--txt);resize:vertical"></textarea>
           <div class="remaining" id="cfgFileMsg"></div>
         </div>

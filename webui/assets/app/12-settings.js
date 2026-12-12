@@ -167,6 +167,48 @@ function _syncConfigFileSaveState() {
   save.classList.toggle("dirty", dirty);
   save.title = dirty ? "save changed YAML after validation and backup" : "no changes to save";
 }
+/* evo/config-editor-banner: this editor edits the SHIPPED file, but the runtime
+   merges `<name>.local.yaml` ON TOP of it. The operator read 70/30/4 here against
+   72/55/14 in Settings ▸ Compaction and reported a broken sync: both were right,
+   nothing ever said which column wins. The banner states the provenance of the
+   effective value; it NEVER rewrites or merges the file — the textarea below
+   stays the shipped file, byte for byte. */
+const CFG_OVERLAY_MAX = 8;
+function _cfgOverlayOverridden(eff) {
+  return Object.keys(eff).filter(k => {
+    const v = eff[k];
+    if (!v || typeof v !== "object") return false;
+    /* the backend declares `source`; when it does, trust it. When it does not,
+       fall back to the value comparison, so this works on a partial payload. */
+    if (typeof v.source === "string" && v.source) return v.source === "overlay";
+    return v.overlay !== undefined && String(v.overlay) !== String(v.shipped);
+  });
+}
+/* Render (or CLEAR) the provenance banner above the textarea. Feature-detected on
+   `overlay_present` + `effective`: an older backend answers without those keys and
+   the banner must then take zero pixels. */
+function _cfgOverlayBanner(r) {
+  const box = $("cfgFileOverlay");
+  if (!box) return;
+  if (!r || !r.overlay_present || !r.effective) { box.hidden = true; box.innerHTML = ""; return; }
+  const eff = r.effective, keys = _cfgOverlayOverridden(eff);
+  if (!keys.length) { box.hidden = true; box.innerHTML = ""; return; }
+  const name = r.overlay_name || "a .local.yaml overlay";
+  const rows = keys.slice(0, CFG_OVERLAY_MAX).map(k => {
+    const v = eff[k] || {};
+    return "<li><code>" + esc(k) + "</code>: shipped <b>" + esc(v.shipped) +
+      "</b> → effective <b>" + esc(v.effective) + "</b></li>";
+  }).join("");
+  const more = keys.length > CFG_OVERLAY_MAX
+    ? '<li class="cfg-ov-more">+' + (keys.length - CFG_OVERLAY_MAX) + " more</li>" : "";
+  box.innerHTML =
+    '<div class="cfg-ov-hd">overridden by <code>' + esc(name) + "</code></div>" +
+    "<div>some values in this file are overridden by the local overlay <code>" + esc(name) +
+    "</code>. The runtime uses the <b>effective</b> column below; this textarea edits the " +
+    "<b>shipped</b> file only — saving here does not change the effective value.</div>" +
+    '<ul class="cfg-ov-list">' + rows + more + "</ul>";
+  box.hidden = false;
+}
 async function loadConfigFiles() {
   try {
     const r = await api("GET", "/api/config/files");
@@ -196,8 +238,9 @@ async function loadConfigFile(forceDiscard) {
   if (msg) msg.textContent = "";
   try {
     const r = await api("GET", "/api/config/file?name=" + encodeURIComponent(name));
-    if (!r || !r.ok) { if (msg) msg.textContent = (r && r.error) || "cannot read"; return; }
+    if (!r || !r.ok) { _cfgOverlayBanner(null); if (msg) msg.textContent = (r && r.error) || "cannot read"; return; }
     ta.value = r.text;
+    _cfgOverlayBanner(r);
     _cfgFileLoadedName = name;
     _cfgFileBaseline = ta.value;
     _syncConfigFileSaveState();

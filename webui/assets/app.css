@@ -4647,6 +4647,21 @@
   button.config-save.autosave.dirty:not(:disabled) {
     color: var(--acc); border-color: transparent; box-shadow: none;
   }
+  /* evo/config-editor-banner: provenance of an OVERRIDDEN value. The raw YAML
+     editor edits the shipped file while the runtime merges `<name>.local.yaml`
+     on top; without this the operator reads the shipped number as the live one.
+     Same visual language as the other notes: warn-tinted left rule, dim body,
+     monospace code. Hidden outright when the file has no overlay. */
+  .cfg-ov { margin-top: 8px; padding: 8px 10px; border-left: 2px solid var(--warn);
+    border-radius: 6px; background: color-mix(in srgb, var(--warn) 8%, transparent);
+    color: var(--txt); font-size: 11px; line-height: 1.5; }
+  .cfg-ov[hidden] { display: none; }
+  .cfg-ov code { font-family: ui-monospace, monospace; font-size: 10.5px; }
+  .cfg-ov .cfg-ov-hd { font-weight: 600; color: var(--warn); margin-bottom: 3px; }
+  .cfg-ov .cfg-ov-list { margin: 6px 0 0; padding-left: 16px; color: var(--dim); }
+  .cfg-ov .cfg-ov-list b { color: var(--txt); font-weight: 500; }
+  .cfg-ov .cfg-ov-list .cfg-ov-more { list-style: none; margin-left: -16px;
+    color: var(--dim); font-style: italic; }
   #dotrail button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } /* M7 */
   #settingsWin .sw-nav button:hover { background: var(--hover); }   /* L5 */
   /* JAG-361: the complete Rules panel rows. */
