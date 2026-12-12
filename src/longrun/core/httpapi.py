@@ -1085,8 +1085,16 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                 finally:
                     _lock.release()  # JAG-201: allow the next turn
                     try:
-                        if turn_id:
-                            publish("chat.stream.end", session=sess["id"], turn_id=turn_id)
+                        # 2026-12-12 (operator: "you never exit from an end goal
+                        # session ... i had to reload window to fix"): the terminal
+                        # frame was published ONLY when `turn_id` was set. With none,
+                        # NOTHING closed the live stream — `turn_end` runs with
+                        # `publish_done=False`, and `chat_attach_gen` is the only
+                        # other producer of `event: done`. The page therefore stayed
+                        # in run mode until a reload. The terminal frame is
+                        # UNCONDITIONAL; `turn_id` is simply omitted when unknown.
+                        publish("chat.stream.end", session=sess["id"],
+                                **(({"turn_id": turn_id}) if turn_id else {}))
                         if turn_id and on_finish:
                             on_finish("failed" if _worker_failed else "finished")
                     finally:

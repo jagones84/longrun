@@ -718,7 +718,13 @@ function _dispatchTurnEvent(kind, d, id) {
   }
   // a second turn on the same session may be queued server-side: its frames must
   // never paint into the transcript of the turn this tab is rendering.
-  if (chan._lrTurn && d.turn_id && d.turn_id !== chan._lrTurn) return;
+  //
+  // 2026-12-12 (operator: "you never exit from an end goal session ... i had to
+  // reload window to fix"): a TERMINAL frame is not a transcript row. Dropping it
+  // cannot prevent a mis-paint — it can only strand the page in run mode, because
+  // `done` is emitted from exactly these kinds. Exempt them from the turn guard.
+  if (chan._lrTurn && d.turn_id && d.turn_id !== chan._lrTurn
+      && !_TURN_TERMINAL.has(kind)) return;
   chan._emit(kind, d, id);
   if (kind === "chat.stream.end") {
     // the explicit terminal: it is published AFTER the reply is persisted, so the
@@ -733,6 +739,10 @@ function _dispatchTurnEvent(kind, d, id) {
     }, 1200);
   }
 }
+/* A turn's TERMINAL kinds: exactly the frames that emit `done` below. The turn
+   guard must not drop them (2026-12-12: a dropped `chat.stream.end` left the page
+   in run mode with no `done`, cleared only by a manual reload). */
+const _TURN_TERMINAL = new Set(["chat.done", "chat.stream.end", "chat.error"]);
 const _TURN_FEED_KINDS = ["chat.run", "chat.phase", "chat.delta", "chat.user", "chat.steer",
   "chat.final", "chat.stream.end", "chat.done", "chat.error", "model.loading", "model.load_failed",
   "tool.call", "tool.result", "tool.output", "tool.blocked", "harness.inject",
