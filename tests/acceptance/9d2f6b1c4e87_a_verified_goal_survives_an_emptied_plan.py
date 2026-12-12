@@ -153,20 +153,36 @@ check('D2 the bar no longer claims completion after a real resume',
       st4.get('effective_status') != 'completed', st4.get('effective_status'))
 
 # ---------------------------------------------------------------------------
-# E: a plan that reopens WITH OPEN WORK still reopens (no over-correction)
+# E: a VERIFIED completion is FINAL — open work does not reopen it (2026-12-13)
 # ---------------------------------------------------------------------------
+# Operator: "if achieved (verified) shall stop … never go out of run (doing
+# nothing) when the goal is achieved". The independent check is the authority, so
+# an open todo the agent left behind (or opened after the check) must NOT reopen a
+# goal the check PASSED — that kept the session in GOAL MODE for ever with the bar
+# reading "active". Only an UNVERIFIED completion can reopen (part D + B above).
 
 fresh_verified_goal()
 g = TG.load(SID) or TG.ensure(SID)
 TG.add_node(g, 'new work after the completion')
 TG.save(g)
 st5 = G.status(SID)
-check('E1 a REOPENED plan with open work flips the goal to reopened',
-      st5.get('effective_status') == 'reopened', st5.get('effective_status'))
-check('E2 the operator is told the plan reopened',
-      any('reopened' in str(m) for m in
-          (st5.get('verification') or {}).get('missing') or []),
-      (st5.get('verification') or {}).get('missing'))
+check('E1 a VERIFIED completion is NOT reopened by open work',
+      st5.get('effective_status') == 'completed', st5.get('effective_status'))
+check('E2 the operator still sees the verified verdict',
+      (st5.get('verification') or {}).get('verified') is True,
+      (st5.get('verification') or {}).get('verified'))
+
+# ... but an UNVERIFIED completion with open work DOES reopen (no over-correction).
+fresh_verified_goal()
+_rec5 = G.load(SID)
+_rec5['verification'] = dict(_rec5.get('verification') or {}, verified=False)
+G.save(_rec5)
+g = TG.load(SID) or TG.ensure(SID)
+TG.add_node(g, 'new work after an unverified completion')
+TG.save(g)
+check('E3 an UNVERIFIED completion with open work still reopens (no over-correction)',
+      G.status(SID).get('effective_status') == 'reopened',
+      G.status(SID).get('effective_status'))
 
 # cleanup
 for p in (REC, REC_OPEN):

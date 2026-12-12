@@ -181,10 +181,11 @@ check("explicit resume resets the automatic retry cap",
 G.verify_config = _real_cfg
 G._check_judge = _real_judge
 
-# 2026-12-12 (operator: "con `_goal_verify` assente, `continue_after_verification`
-# dovrebbe fermarsi subito con `human.ask`, non rischedulare"): a COMPLETE plan whose
-# goal the independent check did NOT verify must STOP and ASK the human, never
-# auto-start another turn and never reserve a retry.
+# 2026-12-13 (operator: "after a goal if not achieved the LLM shall continue …
+# never go out of run (doing nothing) when the goal is achieved"): a COMPLETE plan
+# whose goal the independent check did NOT verify is NOT a stop. The verifier's gap
+# is WORK, so the supervisor starts the NEXT goal turn instead of pausing to ask —
+# the ASK is reserved for the no-verifier case asserted above.
 SID_UNVERIFIED = "goal-unverified-complete"
 G.start(SID_UNVERIFIED, "finish the unverifiable goal")
 _unv_graph = TG.ensure(SID_UNVERIFIED, session_id=SID_UNVERIFIED,
@@ -198,19 +199,18 @@ G.verify(SID_UNVERIFIED)
 _unv_started = []
 try:
     H.start_goal_turn = lambda sid, model=None, automatic=False: (
-        _unv_started.append((sid, automatic)) or "unexpected")
+        _unv_started.append((sid, automatic)) or "next-turn")
     _unv_decision = H._continue_goal_after_turn({"id": SID_UNVERIFIED}, True,
                                                  result={})
 finally:
     H.start_goal_turn = _real_start_goal_turn
     G.verify_config = _real_cfg
     G._check_judge = _real_judge
-check("a complete-but-unverified goal stops and ASKS instead of auto-restarting",
-      _unv_decision.get("continue") is False
-      and _unv_decision.get("reason") == "goal_unverified"
-      and _unv_decision.get("ask") is True
-      and (G.load(SID_UNVERIFIED) or {}).get("status") == "paused"
-      and not _unv_started,
+check("a complete-but-unverified goal CONTINUES (never asks, never pauses)",
+      _unv_decision.get("continue") is True
+      and not _unv_decision.get("ask")
+      and (G.load(SID_UNVERIFIED) or {}).get("status") == "active"
+      and _unv_started == [(SID_UNVERIFIED, True)],
       {"decision": _unv_decision, "started": _unv_started})
 
 # The operator's Verify action enters the same outer loop on a negative verdict.

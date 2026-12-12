@@ -710,18 +710,16 @@ def continue_after_verification(session_id, max_rounds=10, reason="",
                        "or configure an acceptance command")[:400]
         return {"continue": False, "reason": "no_verifier", "goal": save(rec),
                 "missing": missing}
-    # 2026-12-12 (operator: "con `_goal_verify` assente, `continue_after_verification`
-    # dovrebbe fermarsi subito con `human.ask`, non rischedulare"): a plan that is
-    # COMPLETE but whose goal the independent check did NOT verify is not work to
-    # re-run — it is a DECISION for the operator. Auto-starting another turn spun the
-    # same unverifiable goal (the 10-round loop) and the turn closed announcing
-    # "goal reached" against a "not verified" badge. Stop, keep the gaps, ASK.
-    if progress(session_id).get("complete"):
-        rec["status"] = "paused"
-        rec["note"] = ("plan complete but the goal is NOT verified — waiting for you: "
-                       + detail)[:400]
-        return {"continue": False, "reason": "goal_unverified", "goal": save(rec),
-                "missing": missing, "ask": True}
+    # 2026-12-13 (operator: "after a goal if not achieved the LLM shall continue
+    # if achieved shall stop"): a plan whose OWN list is complete is the agent's
+    # CLAIM; the goal is done ONLY when the INDEPENDENT check PASSED. So a
+    # complete-but-unverified goal is NOT a stop — it falls through to the SAME
+    # auto-round reservation as any other unverified goal and the next turn works
+    # the verifier's gaps. The operator ASK stays for the ONE case it was meant for
+    # (2026-12-12: "con `_goal_verify` assente … non rischedulare"): NO goal-level
+    # verifier is configured at all, handled by the `no_verifier` arm above, where
+    # no amount of work can turn the verdict — that one still asks instead of
+    # rescheduling. Here the verifier RAN and its gaps are actionable, so we go on.
     if blocked:
         rec["status"] = "paused"
         rec["note"] = ("blocked: " + detail)[:400]
@@ -759,9 +757,18 @@ def _effective_status(rec, plan):
     message): an EMPTIED plan (0 nodes) is the ordinary outcome of `todo.write`
     replacing the list after a verified completion — it is not a reopening. A
     completed goal keeps its state; only open work can reopen it.
+
+    2026-12-13 (operator: "if achieved (verified) shall stop … never go out of
+    run (doing nothing) when the goal is achieved"): a goal the INDEPENDENT check
+    PASSED is DONE. A leftover open todo (the agent's own bookkeeping, or a node it
+    opened after the check) must NOT reopen it — reopening kept the session in GOAL
+    MODE for ever, so the bar read "active" and every later turn ran a goal whose
+    verdict was already final. Only an UNVERIFIED completed goal can reopen.
     """
     st = str((rec or {}).get("status") or "")
-    if st == "completed" and not plan.get("complete") and int(plan.get("total") or 0) > 0:
+    _verified = bool((((rec or {}).get("verification") or {}).get("verified")))
+    if (st == "completed" and not _verified
+            and not plan.get("complete") and int(plan.get("total") or 0) > 0):
         return "reopened"
     return st
 
@@ -822,7 +829,12 @@ def status(session_id):
     # (0 nodes) is not a reopening — it is the ordinary aftermath of a completed
     # goal whose todo list was replaced (2026-12-12, operator screenshot), so the
     # verdict must NOT be degraded for it.
-    if (ver and ver.get("verified") and not plan.get("complete")
+    # 2026-12-13: a VERIFIED verdict on a COMPLETED goal is FINAL (operator: "if
+    # achieved (verified) shall stop"). The re-judging below applies only while the
+    # goal is still being PURSUED — a verified, completed goal that the agent left
+    # open todos behind must not be re-flagged as unverified (that is the state that
+    # kept the bar reading "active" and the session in goal mode).
+    if (ver and ver.get("verified") and eff != "completed" and not plan.get("complete")
             and int(plan.get("total") or 0) > 0):
         ver = dict(ver, verified=False,
                    missing=(ver.get("missing") or [])
