@@ -500,9 +500,41 @@ def _goal_end(sess, goal_mode):
                 pass
         publish("goal.updated", session=sess.get("id"), goal=rec,
                 verification=verdict)
+        # 2026-12-13 (operator: "goal verified disappears changing session and
+        # returning … shall remain, also colored green"): the verdict must SURVIVE a
+        # session switch / reload. The footer is rebuilt from the PERSISTED message
+        # meta, so it is recorded ON this turn's answer — otherwise it lived only in
+        # the live event and vanished the moment the transcript was re-read.
+        _stamp_goal_verdict(sess, verdict)
         return rec
     except Exception:  # noqa: BLE001 — never turn a finished chat into an error
         return None
+
+
+def _stamp_goal_verdict(sess, verdict):
+    """Record THIS turn's answer with the goal's independent verdict (durable footer).
+
+    The WebUI's turn footer is rebuilt from the assistant message's `meta` on every
+    reload/session switch, so the verdict has to live THERE. `verified` when the
+    independent check passed, `unverified` otherwise; the WebUI paints it green or
+    amber. Best-effort: a footer stamp must never break a turn end.
+    """
+    try:
+        msgs = (sess or {}).get("messages") or []
+        if not msgs:
+            return
+        last = msgs[-1]
+        if not isinstance(last, dict) or last.get("role") != "assistant":
+            return
+        meta = last.get("meta")
+        if not isinstance(meta, dict):
+            meta = {}
+            last["meta"] = meta
+        meta["goal_verdict"] = ("verified" if bool((verdict or {}).get("verified"))
+                                else "unverified")
+        save_session(sess)
+    except Exception:  # noqa: BLE001 — a footer stamp must never break a turn
+        pass
 
 
 def _redeliver_stranded_steers(sess):

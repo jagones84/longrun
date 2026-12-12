@@ -18,7 +18,7 @@ import { loadHistory } from './10-session-actions.js';
 import { _renderPendingCtxItems } from './11-context-costs.js';
 import { graph } from './13-plan-goal.js';
 import { stopLabel } from './14-models-approvals.js';
-import { refreshSendBtn, turnSSE } from './15-feed.js';
+import { refreshSendBtn, turnSSE, _renderGoalVerdict } from './15-feed.js';
 import { _csIsOpen, _csPaint, _csReturn } from './18-inspector.js';
 import { esc } from './19-knowledge-docs.js';
 import { _attr } from './20-git.js';
@@ -80,20 +80,36 @@ function _turnTokLabel(n) {
 function _turnFoot(el, m) {
   if (!el || !el.appendChild) return;
   m = m || {};
-  if (m.duration_s == null) return;
+  // The persisted message nests the turn stats under `meta`; the live events carry
+  // them at the top level. Read BOTH, so a reload and the live turn agree.
+  const meta = (m.meta && typeof m.meta === "object") ? m.meta : {};
+  const dur = (m.duration_s != null) ? m.duration_s : meta.duration_s;
+  const stop = m.stop_reason || meta.stop_reason;
+  const iters = (m.iterations != null) ? m.iterations : meta.iterations;
+  const steps = (m.steps != null) ? m.steps : meta.steps;
+  const toks = (m.tokens != null) ? m.tokens : meta.tokens;
+  // 2026-12-13 (operator: "the goal verified disappears changing session and returning
+  // … shall remain, also colored green"): the goal verdict rides THIS footer, and it is
+  // PERSISTED on the message meta (`httpapi._stamp_goal_verdict`), so a session switch
+  // or a reload rebuilds it exactly as the live turn showed it — green when verified.
+  const gv = m.goal_verdict || meta.goal_verdict;
+  if (dur == null && !gv) return;
   const bits = [];
   // The stop line ("✓ work complete", "⏸ stopped with open steps", …) used to be a
   // `plan.stopped` bubble that vanished on reload; it is part of this summary now.
-  if (m.stop_reason) bits.push(stopLabel(m.stop_reason));
-  bits.push("turn took " + _turnDurLabel(m.duration_s));
-  if (m.iterations != null) bits.push(Number(m.iterations) + (Number(m.iterations) === 1 ? " round" : " rounds"));
-  if (m.steps != null) bits.push(Number(m.steps) + (Number(m.steps) === 1 ? " step" : " steps"));
-  const tok = _turnTokLabel(m.tokens);
+  if (stop) bits.push(stopLabel(stop));
+  if (dur != null) bits.push("turn took " + _turnDurLabel(dur));
+  if (iters != null) bits.push(Number(iters) + (Number(iters) === 1 ? " round" : " rounds"));
+  if (steps != null) bits.push(Number(steps) + (Number(steps) === 1 ? " step" : " steps"));
+  const tok = _turnTokLabel(toks);
   if (tok) bits.push(tok + " tok");
-  let f = el.querySelector(":scope > .turnfoot");
-  if (!f) { f = document.createElement("div"); f.className = "turnfoot"; el.appendChild(f); }
-  f.textContent = bits.join(" · ");
-  f.title = "this turn: " + bits.join(" · ");
+  if (bits.length) {
+    let f = el.querySelector(":scope > .turnfoot");
+    if (!f) { f = document.createElement("div"); f.className = "turnfoot"; el.appendChild(f); }
+    f.textContent = bits.join(" · ");
+    f.title = "this turn: " + bits.join(" · ");
+  }
+  if (gv) _renderGoalVerdict(el, gv);
 }
 /* 2026-11-11 (operator: "in sessione devo vedere tutto quello che succede"): the
    answer deltas carry the MODEL's words; `chat.final` carries the reply the server

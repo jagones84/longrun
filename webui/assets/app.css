@@ -1130,6 +1130,13 @@
      history instead of appearing live and vanishing on reload. */
   .msg .turnfoot { margin-top: 5px; font-size: 10px; letter-spacing: .04em;
     color: var(--dim); font-variant-numeric: tabular-nums; }
+  /* 2026-12-13 (operator: "the goal verified … shall remain also colored green"): the
+     goal's INDEPENDENT verdict under the answer — one renderer (`_renderGoalVerdict`,
+     15-feed.js) paints it live AND `_turnFoot` rebuilds it from the persisted meta on a
+     session switch / reload, so it never disappears. Green when verified, amber when not. */
+  .msg .goalverdict { margin-top: 2px; font-size: 10px; letter-spacing: .04em; font-weight: 600; }
+  .msg .goalverdict.ok { color: var(--ok); }
+  .msg .goalverdict.warn { color: var(--warn); }
   /* 2026-11-22 ROUND 169 (operator, TRAE as the reference): *"fai come trae … thought non è
      tutto nel block … harness è disallineato … la freccetta non serve, basta cliccare sul
      nome … anche risposte LLM no vanno in frame, manco messaggi utente … le spaziature non

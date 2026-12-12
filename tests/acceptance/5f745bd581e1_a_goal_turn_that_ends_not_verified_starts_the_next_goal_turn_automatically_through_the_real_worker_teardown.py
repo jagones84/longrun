@@ -157,9 +157,35 @@ check("C2 a VERIFIED goal appends its verdict to the footer",
 check("C3 a goal that did NOT verify appends THAT verdict to the footer",
       "_goalVerdictFoot(false)" in _handler_body("goal.unverified"))
 check("C4 the footer really renders a stop/verdict label",
-      "stopLabel(m.stop_reason)" in open(
+      "stopLabel(stop)" in open(
           os.path.join(REPO, "webui", "assets", "app", "05-transcript.js"),
           encoding="utf-8").read())
+
+# ---- D. it MUST SURVIVE a session switch / reload, and be GREEN ----------------
+# 2026-12-13 (operator: "the goal verified disappears changing session and returning …
+# shall remain, also colored green"). A footer rebuilt from the persisted message meta
+# must re-paint the verdict, so the SERVER has to persist it ON the answer.
+_SESS = {"id": SID, "messages": [{"role": "assistant", "content": "x", "meta": {}}]}
+H._stamp_goal_verdict(_SESS, {"verified": True})
+check("D1 the server PERSISTS a verified verdict on the answer's meta",
+      _SESS["messages"][-1]["meta"].get("goal_verdict") == "verified",
+      _SESS["messages"][-1].get("meta"))
+H._stamp_goal_verdict(_SESS, {"verified": False, "missing": ["m"]})
+check("D2 ... and records a NOT-verified verdict as such (never as verified)",
+      _SESS["messages"][-1]["meta"].get("goal_verdict") == "unverified",
+      _SESS["messages"][-1].get("meta"))
+
+_JS05 = os.path.join(REPO, "webui", "assets", "app", "05-transcript.js")
+_js05 = open(_JS05, encoding="utf-8").read()
+_CSS = open(os.path.join(REPO, "webui", "assets", "app.css"), encoding="utf-8").read()
+check("D3 the footer REBUILDS the verdict from the persisted meta",
+      "meta.goal_verdict" in _js05 and "_renderGoalVerdict(el, gv)" in _js05)
+check("D4 the feed EXPORTS the one renderer both paths share",
+      "function _renderGoalVerdict(" in _js and "_renderGoalVerdict}" in _js)
+check("D5 a VERIFIED verdict is painted GREEN (the green token, not a literal)",
+      ".goalverdict.ok { color: var(--ok)" in _CSS)
+check("D6 a NOT-verified verdict is painted with the WARN token",
+      ".goalverdict.warn { color: var(--warn)" in _CSS)
 
 print()
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
