@@ -74,7 +74,16 @@ check("C2 it MERGES into an existing data dict",
 f = os.path.join(TMP, "f.txt")
 with open(f, "w", encoding="utf-8") as fh:
     fh.write("line one\nline two\n")
-res = T._fs_write({"path": f, "content": "line one\nline two\n"}, "run-1")
+# 2026-12-13 (fix/reds-1213): the D checks wrote to a BARE temp path with NO session
+# workspace, so `fs.write` was refused as "outside allowed roots" under the battery's
+# ISOLATED default config (empty LONGRUN_DATA_DIR => approvals.mode normal => the
+# fs.write roots are just [".", "~/Repositories"]). It only passed when run by hand
+# against the operator's overlay (`approvals.mode: full`). A deterministic offline pin
+# must not lean on that: pass the throwaway dir as the session WORKSPACE — an allowed
+# root by the documented contract (`registry.resolve_path`, 2026-12-07) — so the REAL
+# no-op contract is exercised under ANY config. The contract is unchanged: ok:true, a
+# zero-diff noop ref, no fake journal entry.
+res = T._fs_write({"path": f, "content": "line one\nline two\n", "workspace": TMP}, "run-1")
 check("D1 an IDENTICAL write still answers ok:true", res.get("ok") is True)
 check("D2 its ref is the zero-diff noop", res.get("data", {}).get("edit", {}).get("noop") is True,
       res.get("data"))
@@ -83,7 +92,7 @@ check("D3 the ref carries add:0 del:0", res.get("data", {}).get("edit", {}).get(
 check("D4 the journal did NOT store a fake entry (undo stays honest)",
       edits._load("run-1") is None or not any(
           e.get("path") == f for e in (edits._load("run-1") or [])))
-res_nb = T._fs_write({"path": f, "content": "line one\nCHANGED\n"}, "run-1")
+res_nb = T._fs_write({"path": f, "content": "line one\nCHANGED\n", "workspace": TMP}, "run-1")
 check("D5 a REAL write keeps changed:true and a real ref",
       res_nb.get("data", {}).get("edit", {}).get("noop") is None
       and res_nb.get("data", {}).get("edit", {}).get("add", 0) >= 1,
