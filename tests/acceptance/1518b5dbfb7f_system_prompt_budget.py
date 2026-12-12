@@ -215,6 +215,17 @@ _verbose = [l for l in _tool_lines if len(l) > 140]
 check("G1 every tool-map line stays terse (<=140 chars)", not _verbose,
       "verbose=%s" % _verbose[:2])
 
+# 2026-12-12 (evo/prompt-trim-sync-bullet): the self-evolution sync bullet added
+# for operator point 8 tipped E2 over again; trimmed the bullet prose, not the
+# pin — this check pins MY bullet so a future verbose rewording of it fails
+# HERE with a name, not as an anonymous E2 overrun. (Other bullets are
+# pre-existing and owned by their own writers.)
+_sync_lines = [l for l in render(section("engineering-policy"), plain, tmp).splitlines()
+               if "Self-evolution sync" in l]
+_sync_verbose = [l for l in _sync_lines if len(l) > 420]
+check("G2 the self-evolution sync bullet stays terse (<=420 chars)", not _sync_verbose,
+      "verbose=%s" % _sync_verbose[:2])
+
 print("---")
 ok = sum(results)
 print("%d/%d PASS" % (ok, len(results)))
