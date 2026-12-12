@@ -1,0 +1,9 @@
+CONTENT LANDED, BRANCH KEPT — do NOT re-merge, do NOT re-derive.
+
+Its single commit bc898085 ('fix: review latest-10 findings — 9 real fixes, pins green') reached Experimental-Refactor through evo/review-latest10-land (commit 748fbe32, merged 1e342d89), which carried the SAME nine fixes rebased onto the moved trunk plus the CHANGELOG entry this branch was missing.
+
+PROOF it is applied: `git cherry -v Experimental-Refactor review/latest10-1212` prints `-` (applied) for bc898085. Ancestry says UNMERGED only because a rebase lands the same change under a NEW hash — that is expected, not a lost commit.
+
+WHY the worktree is kept: it was created by another session (jagones84, 05:52) that may still want its own tree; git.sweep keeps it because the ref is not an ancestor. It is CLEAN (0 dirty files), so it is safe to remove with `git worktree remove` whenever its owner is done.
+
+NOTES FOR THE OPERATOR (3 findings the author left): public contract / scheduler — see the commit body of bc898085.
