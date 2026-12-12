@@ -966,7 +966,30 @@ def skills_context(max_chars=2200):
     return out
 
 
-def matching_skills_block(message, limit=3):
+def _score_floor():
+    """The minimum rank a skill must reach to be SURFACED on the user's turn.
+
+    2026-12-12 (operator: *"vedo che non usi da solo le skill che hai"*): the
+    per-turn trigger had NO floor, so a weak lexical overlap surfaced whatever
+    topped the list. Measured on this library (447 skills, semantic backend COLD):
+    a genuine request scores 15-36 ("restart the service and verify it came back"
+    -> 22.3; "how do I connect a dgx spark box" -> 36.0), while the pure-noise
+    tail sits at 4.9-6.2, and a query with no real skill at all ("Spiegamalo piu
+    scematico e concisi i fix") produced SIX hits at 4.9-6.2 naming hotfix,
+    large-codebase-review and android-native-dev — the block then spent 3 of the
+    prompt's scarce lines on skills that could not apply. A floor of 12 keeps
+    every genuine hit observed and drops the whole noise tail.
+
+    Deliberately conservative: a miss here costs one `skills.search` the model can
+    still make, while a false positive costs attention on EVERY turn.
+    """
+    try:
+        return float((load_config() or {}).get("skills", {}).get("trigger_floor", 12.0))
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        return 12.0
+
+
+def matching_skills_block(message, limit=3, floor=None):
     """The installed skills that MATCH this user message — a per-turn TRIGGER.
 
     2026-12-11 (operator: *"autonomamente le skill non le usano quando devono"*):
@@ -987,10 +1010,13 @@ def matching_skills_block(message, limit=3):
         hits = search_skills(message, limit=max(1, int(limit)) + 2) or []
     except Exception:  # noqa: BLE001 — a prompt block must never break a turn
         return ""
+    _floor = _score_floor() if floor is None else float(floor)
     rows = []
     for h in hits:
         if not h.get("name") or not h.get("score") or h.get("category") == "core":
             continue
+        if float(h.get("score") or 0.0) < _floor:
+            break   # ranked best-first: past the floor the rest is noise
         desc = " ".join(str(h.get("description") or h.get("title") or "").split())
         rows.append("- `%s` — %s" % (h["name"], desc[:180]))
         if len(rows) >= limit:
