@@ -86,7 +86,9 @@ DEFAULT_CFG = {
     "max_per_run": 24,
     # Step cap for a child run; `config/subagents.yaml` ships the same row and is
     # the source of truth (this dict is only the broken/missing-file fallback).
-    "max_steps": 32,
+    # 2026-12-12: kept in step with the file (64) — four children in one day were
+    # cut at 33 steps on multi-file fixes, so the fallback must not be lower.
+    "max_steps": 64,
     "roles": {
         "researcher": ("Investigate a question against primary sources. Return a "
                        "compact, cited summary (max ~400 words). Do NOT modify files."),
