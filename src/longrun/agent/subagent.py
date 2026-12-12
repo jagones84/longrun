@@ -775,7 +775,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     # process. Rewritten on completion with the terminal status + summary.
     _persist({
         "id": sid, "run_id": st.id, "goal": goal, "max_steps": max_steps,
-        "model": model, "role": role, "parent": parent_run_id,
+        "model": model, "role": role, "parent": parent_run_id, "session": session,
         "output_schema": schema,
         "acceptance_criteria": criteria,
         "status": "running", "created": round(entry["created"], 3),
@@ -844,7 +844,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
             # otherwise read the spawn-time record (no ok/termination) instead.
             _persist({
                 "id": sid, "run_id": st.id, "goal": goal, "max_steps": max_steps,
-                "model": model, "role": role, "parent": parent_run_id,
+                "model": model, "role": role, "parent": parent_run_id, "session": session,
                 "output_schema": schema,
                 "acceptance_criteria": criteria,
                 "status": status_txt or "error", "created": round(entry["created"], 3),
@@ -1000,6 +1000,55 @@ def collect(subagent_id, timeout=None):
         "acceptance": acceptance,
         "acceptance_ok": acceptance_ok,
     }
+
+
+def control(subagent_id, action):
+    """Pause, resume or abort ONE live subagent run, by its subagent id.
+
+    The run engine already owns pause/resume/abort (`api_v02.run_control`) and
+    honours them at every step; this is the missing ADDRESS: a subagent id is
+    not a run id, so the record is what maps one to the other. A subagent that
+    already finished is NOT an error to retry — the caller is told the run is
+    gone, because a dead run cannot be paused.
+    """
+    act = str(action or "").strip().lower()
+    if act not in ("pause", "resume", "abort"):
+        return {"ok": False, "subagent_id": subagent_id,
+                "error": "action must be pause|resume|abort"}
+    rec = load_record(subagent_id) or {}
+    rid = rec.get("run_id")
+    if not rid:
+        return {"ok": False, "subagent_id": subagent_id,
+                "error": "unknown subagent id"}
+    from longrun.core import api_v02 as _api
+    st = _api.run_control(rid, act)
+    if st is None:
+        return {"ok": False, "subagent_id": subagent_id, "run_id": rid,
+                "error": "run not live (finished or gone): %s" % act}
+    return {"ok": True, "subagent_id": subagent_id, "run_id": rid,
+            "action": act, "status": st.status}
+
+
+def steer(subagent_id, text):
+    """Redirect ONE live subagent with a message it reads at its next step.
+
+    A steer is delivered through the SESSION the run is bound to, so a
+    subagent with no session cannot be steered: say so plainly instead of
+    pretending the message was delivered.
+    """
+    rec = load_record(subagent_id) or {}
+    rid = rec.get("run_id")
+    if not rid:
+        return {"ok": False, "subagent_id": subagent_id,
+                "error": "unknown subagent id"}
+    sess = rec.get("session")
+    if not sess:
+        return {"ok": False, "subagent_id": subagent_id, "run_id": rid,
+                "error": "no session bound to this subagent"}
+    from longrun.util import steering as _steering
+    _steering.push_steer(str(sess), str(text or ""))
+    return {"ok": True, "subagent_id": subagent_id, "run_id": rid,
+            "session": str(sess)}
 
 
 def authority_parent(run_id):
