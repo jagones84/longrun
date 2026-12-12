@@ -6,6 +6,17 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Subagent delegation is specified where a change would break it (2026-12-12).**
+  The rules an edit must respect lived only in code comments: `.longrun/rules/Subagent_rules.md`
+  now states them (caps are config and never a call-site literal, a role's `tools` key is an
+  ACL intersected with the parent's and no key means unrestricted, delegation fails closed,
+  an SJ lives in `<data>/session_jobs/` and dies with its chat, a child's answer is a digest)
+  and `docs/ARCHITECTURE.md` gains "Subagent delegation (one child, or one Session Job)" —
+  a two-column table for the two shapes plus the authority and SJ-lifetime facts. Each claim
+  is copied from `src/longrun/agent/subagent.py`, `session_jobs.py`, `agent.py`,
+  `config/subagents.yaml` and `config/tools.yaml`.
+
 ### Fixed
 - **`/restart` stopped confirming itself whenever a proxy answered for the exiting
   unit.** The operator's screenshot (2026-12-12 05:02:54) shows `/restart` **accepted**
