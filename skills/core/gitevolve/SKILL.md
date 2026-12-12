@@ -11,7 +11,7 @@ always: true
 
 ## Worktrees
 
-- **ONE writer per checkout.** The shared checkout is READ-ONLY for agents: a DIRTY tree you did not make is another writer — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. A DIRTY trunk is NEVER yours to clean or rebase. Isolate from the always-clean COMMITTED base (`git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> <base>`); dirty files stay with their owner. `scripts/hooks/guard_git.py` blocks commit/add/reset/checkout/switch/clean/stash there and any push to main/master (exit 2; 126 on a hand-run merge).
+- **ONE writer per checkout.** The shared checkout is READ-ONLY for agents: a DIRTY tree you did not make is another writer — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. A DIRTY trunk is NEVER yours to clean or rebase — recover it with `restore_trunk`. Isolate from the always-clean COMMITTED base (`git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> <base>`); dirty files stay with their owner. `scripts/hooks/guard_git.py` blocks commit/add/reset/checkout/switch/clean/stash there and any push to main/master (exit 2; 126 on a hand-run merge).
 - **Detect first, never nest.** `git rev-parse --git-dir` vs `--git-common-dir` (`pwd -P`): equal = create one; different = already linked (work there). Non-empty `--show-superproject-working-tree` = submodule, treat as normal.
 - **Where.** Operator preference; else `.worktrees/`/`worktrees/` (gitignored: `git check-ignore -q`), then `~/.config/superpowers/worktrees/<project>/`, else `.worktrees/`.
 - **Fallback + baseline.** `worktree add` denied: say so, work in place. Auto-detect setup (`package.json`→npm install, `Cargo.toml`→cargo build, `requirements.txt`/`pyproject.toml`→pip install, `go.mod`→go mod download), run the suite once: RED = stop and report — a red baseline makes later failures unattributable.
@@ -29,7 +29,7 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 ## Tool map
 
-- `evolve`: status · prepare · create · list · diff · commit · review · overlaps · plan · rebase (resolve:true leaves OPEN, tags `merged/<name>`) · continue · abort · merge · abandon · rollback · failure/ack-failure.
+- `evolve`: status · prepare · create · list · diff · commit · review · overlaps · plan · rebase (resolve:true leaves OPEN, tags `merged/<name>`) · continue · abort · merge · abandon · rollback · restore_trunk · failure/ack-failure.
 - `git`: run/status/log/diff/compare · branches · tags · worktrees · unmerged · conflicts · notes · note_add · salvage (`include_untracked:false`) · review · branch_create/delete/rename/switch · worktree_add/remove/prune/lock/unlock · sweep (`dry_run`) · tag_create/delete/push · fork · cherry_pick/revert/reset.
 
 ## State · UNMERGED · notes · parallel
@@ -63,7 +63,11 @@ Target `src/longrun/**`,`webui/**`, gated by `approvals.allow_nucleous_write`; m
 
 ## Sweep · boundaries
 
-EVERY agent runs `git.sweep` at START and END (`dry_run:true` previews). TWO prunes, NOT the same: `git.sweep` removes CLEAN+MERGED trees and branches; `git.worktree_prune` drops the METADATA of gone dirs. Sweep never touches the main checkout, DIRTY, LIVE owner, LOCKED, UNMERGED, or a DETACHED tree with a live owner; a clean MERGED tip IS pruned even when its session has a turn in flight (`alive` = the session, not the tree; `was_alive` recorded). `git.worktrees` reports `phantom-dir` leftovers (advisory — inspect, never `rm -rf` an unverified tree). One tree by hand: dirty+dead → `salvage` + note; half-done → escalate; locked → unlock; detached → tag first; phantom → prune (metadata only; if MOVED, `worktree repair`). `remove` refuses on edits/untracked/lock/submodule — a SIGNAL; `--force` destroys uncommitted changes; removing a tree never deletes its branch.
+EVERY agent runs `git.sweep` at START and END (`dry_run:true` previews). TWO prunes, NOT the same: `git.sweep` removes CLEAN+MERGED trees and branches; `git.worktree_prune` drops the METADATA of gone dirs. Sweep never touches the main checkout, DIRTY, LIVE owner, LOCKED, UNMERGED, or a DETACHED tree with a live owner; a clean MERGED tip IS pruned even when its session has a turn in flight (`alive` = the session, not the tree; `was_alive` recorded). `git.worktrees` reports `phantom-dir` leftovers (advisory — inspect, never `rm -rf` an unverified tree). One tree by hand: dirty+dead → `salvage` + note; half-done → escalate; locked → unlock; detached → tag first; phantom → prune (metadata only; if MOVED, `worktree repair`).
+
+**Dirty trunk.** `guard_git.py` blocks checkout/restore/stash; `evolve{action:'restore_trunk'}` restores byte-identical paths and REFUSES UNIQUE edits by name — commit those in a worktree or `salvage`; `ok` only if nothing refused.
+
+`remove` refuses on edits/untracked/lock/submodule — a SIGNAL; `--force` destroys uncommitted changes; removing a tree never deletes its branch.
 
 `master`/`main` operator-only; never push a shared `origin` (experiments LOCAL). Never delete an UNMERGED branch (`-d`, never `-D`); never remove a non-empty worktree; never leave a branch unmerged without a `note_add` reason. `git filter-repo` deletes `origin` BY DESIGN: an empty `git remote -v` afterwards is EXPECTED, not a lost repo — re-attach (`git remote add origin <url>` + `git fetch --prune` + upstreams), never re-clone over a live checkout. Prove the remote exists before claiming a branch unpublished: `git ls-remote <url>`, never local config.
 
