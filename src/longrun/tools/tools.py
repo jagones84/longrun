@@ -1033,18 +1033,42 @@ def _journal(run_id, path, before, after, action):
 
 
 def _edit_ref(jr):
-    """The `data.edit` payload a tool result carries for the transcript card."""
-    if isinstance(jr, dict) and jr.get("ok"):
+    """The `data.edit` payload a tool result carries for the transcript card.
+
+    A NO-CHANGE edit (the search text matched nothing) is NOT a failure and must
+    still reach the UI: with no ref the transcript card rendered "edited" over an
+    empty diff and no +A/−D stat, which reads as "the edit vanished". The journal
+    still refuses to STORE it (there is no pre-image to undo), so the ref is
+    synthesized from that refusal's own numbers and tagged `noop` — a zero-diff
+    row that says WHY there is nothing to show.
+    """
+    if not isinstance(jr, dict):
+        return None
+    if jr.get("ok"):
         return {"ts": jr.get("ts"), "add": jr.get("add", 0), "del": jr.get("del", 0),
                 "action": jr.get("action")}
+    if jr.get("reason") == "no change" and jr.get("ts") is not None:
+        # `ts` is the KEY the transcript opens the diff by (`edits.diff(..., at=ts)`),
+        # so a refusal that carries no ts was not produced by the journal and there
+        # is nothing to reference — stay None rather than paint an unopenable row.
+        return {"ts": jr.get("ts"), "add": 0, "del": 0,
+                "action": jr.get("action"), "noop": True}
     return None
 
 
 def _with_edit(res, jr):
-    """Attach the journal ref to a tool result only when an edit was recorded."""
+    """Attach the journal ref to a tool result whenever one can be painted.
+
+    Merges into an existing `data` instead of replacing it: fields a later step
+    puts there (verify report, diagnostics) must survive the edit marker.
+    """
     ref = _edit_ref(jr)
     if ref:
-        res["data"] = {"edit": ref}
+        data = res.get("data")
+        if not isinstance(data, dict):
+            data = {}
+        data["edit"] = ref
+        res["data"] = data
     return res
 
 
@@ -1209,6 +1233,18 @@ def _fs_edit(args, run_id):
                       "edits": len(counts), "window": [first, last],
                       "bytes_before": len(content), "bytes_after": len(new),
                       "backend": "host", "sandboxed": False, "exit_code": 0}, _jr)
+    if total == 0:
+        # The call succeeded (nothing failed), but nothing CHANGED: the search
+        # text did not match, so the file on disk is byte-identical. `ok: true`
+        # alone let a caller believe its edit landed — the operator saw a card
+        # that said "edited" over an untouched file. Say it in the result.
+        res["changed"] = False
+        res["noop"] = True
+        res["note"] = ("no change: the search text was not found%s, so the file "
+                       "was not modified (0 replacements)"
+                       % (" inside lines %d-%d" % (first, last) if windowed else ""))
+    else:
+        res["changed"] = True
     return _verify_edit("fs.edit", path, {"exists": True, "content": content},
                         res, args, run_id)
 

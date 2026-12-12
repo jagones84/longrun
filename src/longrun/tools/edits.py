@@ -65,7 +65,13 @@ def _counts(before, after):
 def record(key, path, before, after, action="modified"):
     """Append one edit. `before`/`after` are the text content around the change."""
     if before == after:
-        return {"ok": False, "reason": "no change"}
+        # The refusal stays: journaling a fake edit would poison the diff card and
+        # the undo pre-image. But a bare refusal left the caller with nothing to
+        # paint, so the WebUI showed "edited" with no diff and no +A/-D stat.
+        # Return the zero counts plus the would-be timestamp so a caller can still
+        # render a zero-diff row that says WHY nothing changed.
+        return {"ok": False, "reason": "no change", "add": 0, "del": 0,
+                "ts": round(time.time(), 3), "action": action}
     before = "" if before is None else str(before)
     after = "" if after is None else str(after)
     add, dele = _counts(before, after)
