@@ -10077,11 +10077,17 @@ AGENT_PROMPT = (
 )
 
 
-def apply_agent_action(act, run_id=None, session=None):
+def apply_agent_action(act, run_id=None, session=None, on_event=None):
     """Apply a parsed agent action; returns observation text.
 
     v0.6: when a run_id is given, the action is mirrored onto the run's task
     graph (plan_step/complete_plan_step/add_task/complete_task → nodes).
+
+    2026-12-13 (operator: a harness-launched subagent must paint mid-through,
+    inputs before outputs, like a registry one): the `subagent` branch hands
+    `spawn` the caller's emitter, so EVERY child frame carries the parent
+    session and reaches the live transcript instead of dying on the bare
+    publish path with no session (the WebUI drops sessionless frames).
     """
     action = _TODO_ACTION_ALIASES.get(act.get("action"), act.get("action"))
     plan, tasks = load_plan(), load_tasks()
@@ -10128,7 +10134,8 @@ def apply_agent_action(act, run_id=None, session=None):
         except (TypeError, ValueError):
             max_steps = _sub.default_steps()
         result = _sub.spawn(goal, parent_run_id=run_id, max_steps=max_steps,
-                            model=act.get("model"),
+                            model=act.get("model"), session=session,
+                            on_event=on_event,
                             depth=_sub.depth_of(run_id) + 1)
         if result.get("error"):
             return "subagent error: %s" % result["error"]
@@ -10259,7 +10266,7 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
                 st.status = "done"
                 st.summary = summary
                 break
-            obs = apply_agent_action(act, run_id=trace.id)
+            obs = apply_agent_action(act, run_id=trace.id, on_event=on_event)
             trace.span("agent.action", i=i + 1, action=action, observation=obs)
             on_event("agent.observation", i=i + 1, observation=obs)
             actions.append({"i": i + 1, "thought": thought, "action": action, "observation": obs})
