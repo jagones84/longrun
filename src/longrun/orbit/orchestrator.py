@@ -81,8 +81,16 @@ class Orchestrator:
                 # turn in a worker thread that acquires the session's turn lock
                 # (httpapi.py:431). Taking that lock here would deadlock that
                 # worker, so this thread only pumps the stream.
+                # `goal_mode` is the parameter the TURN reads (`if goal_mode:`
+                # gates the goal arm of keepgoing.decide, `_goal_end`, the drift
+                # guard and the supervisor). Passing only `autonomous` made a
+                # dispatched goal an ordinary chat turn — measured 2026-12-12:
+                # zero `goal.*` events, no durable record, no verification.
+                _goal = (mode == "goal")
                 gen = srv.chat_stream_gen(sess, goal, model, None,
-                                          autonomous=(mode == "goal"))
+                                          autonomous=_goal,
+                                          goal_mode=_goal,
+                                          goal_started=(time.time() if _goal else None))
                 for _ in gen:      # drain the SSE generator: runs the whole turn
                     pass
             except Exception as exc:  # noqa: BLE001

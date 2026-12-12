@@ -41,9 +41,19 @@ def _durable_jobs():
 _ATTN = AttentionFeed(_REGISTRY, lambda: _ORCH.jobs().get("jobs", []), _durable_jobs)
 
 
-def dispatch_message(session: str, message: str, model: str | None = None) -> dict:
-    """Start a chat turn through the shared Orbit orchestrator/job registry."""
-    return _ORCH.dispatch([session], message, model=model, mode="chat")
+def dispatch_message(session: str, message: str, model: str | None = None,
+                     mode: str = "chat") -> dict:
+    """Start a chat turn through the shared Orbit orchestrator/job registry.
+
+    `mode` is the CALLER's fact, not this function's: a `/goal ...` payload
+    delivered by a tool must run as a GOAL turn, and hardcoding `"chat"` here
+    made every tool-delivered goal an ordinary turn (measured 2026-12-12: the
+    session closed with a normal DONE, zero `goal.*` events, no durable record
+    and no independent verification — the operator saw a chat that "does not go
+    on after goal verification" because the goal never ran). The orchestrator
+    turns this into `autonomous` AND `goal_mode`.
+    """
+    return _ORCH.dispatch([session], message, model=model, mode=mode)
 
 
 def job_status(job_id: str) -> dict | None:
