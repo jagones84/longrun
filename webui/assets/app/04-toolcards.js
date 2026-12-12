@@ -1242,7 +1242,15 @@ function updateToolCard(data, root) {
     card.querySelector(".toolcard-head").appendChild(_o);
   }
   const argsEl = card.querySelector(".tc-args");
-  if (argsEl && data.args) argsEl.textContent = _toolArgsText(tool, data.args);
+  if (argsEl && data.args) {
+    argsEl.textContent = _toolArgsText(tool, data.args);
+    // 2026-12-13 (measured live: the args fold kept its chips only on the LIVE path):
+    // this RELOAD write overwrites with a plain `textContent` the fold `toolCard` had
+    // already linkified, so a reloaded launch card lost its `J…`/`A…` links. Linkify
+    // again here with the SAME `_linkJobsIn` (link + wire) — the reload path is not a
+    // special case, exactly like the `.tc-out` write below.
+    if (_refTool(tool)) { try { _linkJobsIn(argsEl, true); } catch (e) {} }
+  }
   const outEl = card.querySelector(".tc-out");
   const body = data.output || data.stdout || data.result || "";
   const _hasWeb = !!card.querySelector(".webhits .webhit");
