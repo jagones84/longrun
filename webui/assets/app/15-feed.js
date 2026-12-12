@@ -1071,6 +1071,30 @@ function _startBuildWatch() {
     _buildWatchStarted = true;
   } catch (_) {}
 }
+/* 2026-12-13 (operator: "i can't see the string goal passed beneath ... and goal
+   not achieved beneath when the goal is not achieved", then "goal verified
+   disappears changing session and returning … shall remain, also colored green"):
+   the turn FOOTER must state the GOAL's verdict — LIVE and after a reload/session
+   switch. The keepgoing stop token carries it ONLY when the LOOP stopped, so a goal
+   turn that simply answered showed no verdict line at all. ONE renderer, used by the
+   goal's own events (live) AND by the persisted message meta (reload, see `_turnFoot`
+   in 05-transcript.js), so the two surfaces can never disagree. Green when the
+   independent check passed, amber when it did not. MODULE-level: 05-transcript.js
+   imports it for the reload path. */
+function _renderGoalVerdict(el, verdict) {
+  if (!el || !el.appendChild || !verdict) return;
+  let g = el.querySelector(":scope > .goalverdict");
+  if (!g) { g = document.createElement("div"); g.className = "goalverdict"; el.appendChild(g); }
+  const ok = (verdict === "verified");
+  g.className = "goalverdict " + (ok ? "ok" : "warn");
+  g.textContent = ok
+    ? "\u2713 goal verified \u2014 the independent check passed"
+    : "\u26a0 goal not verified \u2014 the independent check did not pass";
+}
+function _goalVerdictFoot(ok) {
+  _renderGoalVerdict([...document.querySelectorAll("#log .msg.ai")].pop(),
+                     ok ? "verified" : "unverified");
+}
 function connectFeed() {
   _startBuildWatch();
   const _qs = (authQS() ? "?" + authQS() + "&" : "?") + "since=" + feedSince;
@@ -1334,27 +1358,8 @@ function connectFeed() {
     toast("goal: " + (d.reason || "refused"), "warn"); loadGoal(); });
   // F (2026-12-13): a VERIFIED goal used to vanish without a word (`goalVisible()` hides
   // a `completed` goal); the chat said NOTHING. Say it in one line, and re-read the bar.
-/* 2026-12-13 (operator: "i can't see the string goal passed beneath ... and goal
-   not achieved beneath when the goal is not achieved"): the turn FOOTER must state
-   the GOAL's verdict. The keepgoing stop token carries it ONLY when the LOOP
-   stopped (`goal_reached` / `goal_unverified`), so a goal turn that simply answered
-   showed no verdict line at all. This appends the verdict to the answer it belongs
-   to, from the independent check's OWN event — the same source the goal bar reads. */
-function _goalVerdictFoot(ok) {
-  const last = [...document.querySelectorAll("#log .msg.ai")].pop();
-  if (!last) return;
-  let f = last.querySelector(":scope > .turnfoot");
-  if (!f) { f = document.createElement("div"); f.className = "turnfoot"; last.appendChild(f); }
-  const txt = ok
-    ? "\u2713 goal verified \u2014 the independent check passed"
-    : "\u26a0 goal not verified \u2014 the independent check did not pass";
-  let base = String(f.textContent || "");
-  const cut = Math.max(base.indexOf(" \u2713 goal verified"),
-                       base.indexOf(" \u26a0 goal not verified"));
-  if (cut >= 0) base = base.slice(0, cut);
-  f.textContent = base ? base + " \u00b7 " + txt : txt;
-  f.title = f.textContent;
-}
+  // (`_renderGoalVerdict` / `_goalVerdictFoot` are MODULE-level, above `connectFeed`, so
+  // 05-transcript.js can import the one renderer for the reload path.)
   es.addEventListener("goal.verified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session && sessionId && d.session !== sessionId) return;
     push("✅ goal verified — the independent check passed"); loadGoal(); _goalVerdictFoot(true); });
@@ -1514,7 +1519,7 @@ function openTab(name) {
 function closeAside() { _closeDrawers(); _setTabbarActive("chat"); }
 
 // M3: module exports
-export { turnSSE, _streamedDone, runningSessions, _runningEpoch, _runningSeen, namingSessions, _namingEpoch, _namingSeen, setNaming, _namingBtn, UNREAD_KEY, _loadUnread, _saveUnread, doneSessions, setRunning, reconcileRunning, _cbSince, _cbTimer, _ctxOver, _cbPaint, _statusBarShow, compactBarShow, compactBarClear, compactionBegin, compactionEnd, compactionActive, composerBusy, composerDraft, sendOrStop, refreshSendBtn, markDone, clearDone, updateDoneTitle, showDoneToast, _runsData, renderRuns, _runsRow, _renderRunsBody, _placeRunsPanel, openRunsPanel, closeRunsPanel, toggleRunsPanel, _wireRunsPanel, _lastFrame, _resumeIdFor, attachTurn, _resumeTurnFromFeed, attachIfRunning, reconcileTurn, settleLostStream, reconcileAllTurns, stopRun, _feedN, _turnChannels, _pendingTurnChannels, _turnChannel, _adoptTurnChannel, _dispatchTurnEvent, _TURN_FEED_KINDS, _rebuildOnFeedDone, _FEED_REFRESH, _feedReplay, _resyncDurable, loadRunning, _feedWatch, _buildWatchStarted, _orbitFeedSubscribers, _orbitFeedConnected, _isOrbitFrame, _orbitFeedBroadcast, _bridgeOrbitFeed, _startBuildWatch, connectFeed, _ctxT, loadCtxSoon, _MOBILE_TABS, _setTabbarActive, _closeDrawers, openTab, closeAside, _setCtxOver};
+export { turnSSE, _streamedDone, runningSessions, _runningEpoch, _runningSeen, namingSessions, _namingEpoch, _namingSeen, setNaming, _namingBtn, UNREAD_KEY, _loadUnread, _saveUnread, doneSessions, setRunning, reconcileRunning, _cbSince, _cbTimer, _ctxOver, _cbPaint, _statusBarShow, compactBarShow, compactBarClear, compactionBegin, compactionEnd, compactionActive, composerBusy, composerDraft, sendOrStop, refreshSendBtn, markDone, clearDone, updateDoneTitle, showDoneToast, _runsData, renderRuns, _runsRow, _renderRunsBody, _placeRunsPanel, openRunsPanel, closeRunsPanel, toggleRunsPanel, _wireRunsPanel, _lastFrame, _resumeIdFor, attachTurn, _resumeTurnFromFeed, attachIfRunning, reconcileTurn, settleLostStream, reconcileAllTurns, stopRun, _feedN, _turnChannels, _pendingTurnChannels, _turnChannel, _adoptTurnChannel, _dispatchTurnEvent, _TURN_FEED_KINDS, _rebuildOnFeedDone, _FEED_REFRESH, _feedReplay, _resyncDurable, loadRunning, _feedWatch, _buildWatchStarted, _orbitFeedSubscribers, _orbitFeedConnected, _isOrbitFrame, _orbitFeedBroadcast, _bridgeOrbitFeed, _startBuildWatch, connectFeed, _ctxT, loadCtxSoon, _MOBILE_TABS, _setTabbarActive, _closeDrawers, openTab, closeAside, _setCtxOver, _renderGoalVerdict};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
