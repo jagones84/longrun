@@ -3237,7 +3237,8 @@ function _gitCommitFilesHtml(repo, row, width) {
     + (whenAbs ? ' · committed ' + esc(whenAbs) : ' · the server reported no date for this commit')
     + (whenRel ? ' (' + esc(whenRel) + ')' : '')
     + (rec.author ? ' · ' + esc(rec.author) : '') + "</div>";
-  let html = '<div class="gitcfiles">' + laneGut + '<div class="gitcfin">' + cwhen
+  let html = '<div class="gitcfiles' + (laneGut ? " gitcfiles-lanes" : "") + '">'
+    + laneGut + '<div class="gitcfin">' + cwhen
     + '<div class="git-cap">files · ' + files.length + "</div>";
   html += files.length ? files.map(f => {
     const p2 = String(f.path || ""), i2 = p2.lastIndexOf("/");
@@ -3624,6 +3625,24 @@ function _gitTipEl() {
     t.addEventListener("mouseenter", () => clearTimeout(_gitTipHideTimer));
     t.addEventListener("mouseleave", _gitTipHideSoon);
     t.addEventListener("wheel", ev => ev.stopPropagation(), { passive: true });
+    // 2026-12-12 (operator: "in mobile mode i cannot exit commit window"): the card
+    // is opened by a LONG PRESS, which has no pointer to leave it — `mouseleave`
+    // never fires on a finger, so the only exit used to be a tap that nothing
+    // listened for. The ✕ in the head is the explicit exit; a tap anywhere outside
+    // is the gesture exit; Escape is the keyboard exit.
+    t.addEventListener("click", ev => {
+      if (ev.target && ev.target.closest && ev.target.closest("[data-gittip-close]")) {
+        ev.preventDefault(); ev.stopPropagation(); _gitTipHide();
+      }
+    });
+    document.addEventListener("pointerdown", ev => {
+      const tip = $("gitTip");
+      if (!tip || tip.hidden || tip.contains(ev.target)) return;
+      _gitTipHide();
+    }, true);
+    document.addEventListener("keydown", ev => {
+      if (ev.key === "Escape") _gitTipHide();
+    });
     document.body.appendChild(t);
   }
   return t;
@@ -3703,7 +3722,9 @@ function _gitTipShow(ev, row) {
       : "")
     + (when ? '<span class="gittip-when">' + when + "</span>" : "");
   t.innerHTML =
-      '<div class="gittip-head">' + head + "</div>"
+      '<div class="gittip-head">' + head
+    + '<button type="button" class="gittip-x" data-gittip-close="1" aria-label="close the commit details" title="close">✕</button>'
+    + "</div>"
     + '<div class="gittip-sub">' + esc(subject) + "</div>"
     + (body ? '<div class="gittip-body">' + esc(body) + "</div>" : "")
     + (note ? '<div class="gittip-note"><span class="gittip-note-h">note</span>'
@@ -3718,12 +3739,20 @@ function _gitTipShow(ev, row) {
   // card landed off-screen ("va sotto il fuori bordo della pagina e non si vede").
   const z = _uiZoom();
   const vw = window.innerWidth / z, vh = window.innerHeight / z;
+  // 2026-12-12 (operator: "sometimes clicking the upper tabs pages doesnt change the
+  // page in mobile"): the card is `position:fixed` at z60; a long message opened it at
+  // y=12, i.e. OVER the 78px top bar, so every page tab was unreachable while it was
+  // open. The card must never paint over the top bar — the tabs are the only way off
+  // the page, and a card that hides them traps the operator (same root as the exit).
+  const barEl = document.getElementById("topbar");
+  const minTop = Math.max(8, Math.round((barEl ? barEl.getBoundingClientRect().bottom : 0) / z) + 8);
   t.style.maxWidth = Math.min(520, vw - 24) + "px";
   const bodyEl = t.querySelector(".gittip-body");
   let w = t.offsetWidth, h = t.offsetHeight;   // layout px, unaffected by CSS zoom
-  if (h > vh - 16 && bodyEl) {                  // a long body shrinks to what fits
+  const availH = Math.max(120, vh - minTop - 8);
+  if (h > availH && bodyEl) {                  // a long body shrinks to what fits
     const cur = bodyEl.offsetHeight || 0;
-    bodyEl.style.maxHeight = Math.max(48, cur - (h - (vh - 16))) + "px";
+    bodyEl.style.maxHeight = Math.max(48, cur - (h - availH)) + "px";
     w = t.offsetWidth; h = t.offsetHeight;
   }
   const cx = (ev.clientX || 0) / z, cy = (ev.clientY || 0) / z;
@@ -3731,7 +3760,8 @@ function _gitTipShow(ev, row) {
   if (left + w > vw - 8) left = cx - w - 16;    // flip to the cursor's left
   if (top + h > vh - 8) top = cy - h - 18;      // flip above the cursor
   left = Math.max(8, Math.min(left, vw - w - 8));
-  top = Math.max(8, Math.min(top, vh - h - 8));
+  const maxTop = Math.max(minTop, vh - h - 8);
+  top = Math.max(minTop, Math.min(top, maxTop));
   t.style.left = Math.round(left) + "px";
   t.style.top = Math.round(top) + "px";
 }
