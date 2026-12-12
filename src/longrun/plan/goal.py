@@ -384,6 +384,112 @@ def _check_acceptance(session_id, ws, cfg):
         return {"ok": None, "command": cmd, "error": str(exc)[:300]}
 
 
+# How many paths the judge's inventory may carry in total, and how many per
+# directory. The pair is what keeps the view BOUNDED without making it BLIND.
+JUDGE_INVENTORY_MAX = 600
+JUDGE_INVENTORY_PER_DIR = 12
+# Trees that are never evidence: a VCS store, installed deps, bytecode, venvs.
+# Skipping them is not an optimisation — `node_modules` alone can hold more
+# files than every source tree together, and a global budget spent there is a
+# judge that never reaches `config/` or `webui/`.
+JUDGE_INVENTORY_SKIP = frozenset({
+    ".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv",
+    ".mypy_cache", ".pytest_cache", ".ruff_cache", ".tox", ".idea", ".sessions",
+})
+
+
+def _cited_paths(session_id):
+    """Every source path the recorded plan evidence cites, in order.
+
+    These are the files the judge is being asked to rule on. The artefact layer
+    has already checked that they exist; excluding them from the judge's view
+    because a bounded walk did not happen to reach them is the bug this feeds.
+    """
+    cited = []
+    try:
+        from longrun.plan import taskgraph
+        graph = taskgraph.load(session_id) or {}
+        for node in taskgraph.plan_nodes(graph):
+            for entry in (node.get("evidence") or []):
+                if entry.get("superseded"):
+                    continue
+                for src in (entry.get("sources") or []):
+                    p = str((src or {}).get("path") or "").strip()
+                    if p and p not in cited:
+                        cited.append(p)
+    except Exception:  # noqa: BLE001 — no plan, no citations
+        return []
+    return cited
+
+
+def _judge_file_inventory(ws, limit=None, must_include=()):
+    """The workspace view the judge sees: bounded, but reaching every tree.
+
+    2026-12-12: the budget used to be 200 entries counted GLOBALLY across one
+    `os.walk`. Since the walk descends in directory order, `src/Matrix/` (14
+    sub-directories here) ate the whole budget before `config/` and `webui/`
+    were ever entered — measured on the real checkout: `config/ present:
+    False`, `webui/ present: False`. The judge then reported real files as
+    "not present" and a goal could never verify, however complete the work.
+
+    Two bounds replace the one global bound:
+      - JUDGE_INVENTORY_PER_DIR caps how many names ONE directory contributes,
+        so no single dense folder can starve its siblings;
+      - JUDGE_INVENTORY_MAX caps the total, so the payload stays a summary.
+    Directories are visited BREADTH-FIRST, which is what makes the per-tree
+    guarantee hold: every top-level tree is entered before any deep subtree is
+    exhausted. Build/VCS noise is skipped, never merely out-competed.
+    """
+    cap = JUDGE_INVENTORY_MAX if limit is None else max(1, int(limit))
+    out = []
+    if not ws:
+        return out
+    # CITED PATHS FIRST. A bounded sample can never be trusted to contain the
+    # very files the judge must rule on — asking it to find them in a sample is
+    # what made it answer "not present" about files that exist. The artefact
+    # layer already proved these exist on disk, so promoting them costs nothing
+    # and removes the failure mode entirely: a cited path the walk did not
+    # reach is still in the judge's view.
+    seen = set()
+    for rel in must_include or ():
+        rel = str(rel or "").strip()
+        if not rel:
+            continue
+        try:
+            norm = os.path.relpath(os.path.abspath(os.path.join(ws, rel)), ws)
+        except (OSError, ValueError):
+            continue
+        if norm in seen:
+            continue
+        seen.add(norm)
+        out.append(norm)
+    try:
+        queue = [(ws, 0)]
+        while queue and len(out) < cap:
+            root, depth = queue.pop(0)
+            try:
+                entries = sorted(os.scandir(root), key=lambda e: e.name)
+            except OSError:
+                continue
+            names = [e for e in entries if e.is_file(follow_symlinks=False)]
+            for e in names[:JUDGE_INVENTORY_PER_DIR]:
+                if len(out) >= cap:
+                    break
+                out.append(os.path.relpath(e.path, ws))
+            for e in entries:
+                try:
+                    if not e.is_dir(follow_symlinks=False):
+                        continue
+                except OSError:
+                    continue
+                if e.name in JUDGE_INVENTORY_SKIP:
+                    continue
+                queue.append((e.path, depth + 1))
+    except Exception:  # noqa: BLE001 — a judge with no inventory is not a crash
+        pass
+    return out
+
+
 def _check_judge(objective, ws, missing, cfg, session_id):
     """L3: an independent model judgement over the OBJECTIVE + artefacts only."""
     try:
@@ -392,15 +498,9 @@ def _check_judge(objective, ws, missing, cfg, session_id):
     except Exception:  # noqa: BLE001
         return None
     # A bounded inventory: the arbiter sees WHAT EXISTS, never the agent's story.
-    files = []
-    try:
-        for root, _dirs, names in os.walk(ws or "."):
-            for n in names[:200]:
-                files.append(os.path.relpath(os.path.join(root, n), ws))
-            if len(files) > 200:
-                break
-    except Exception:  # noqa: BLE001
-        pass
+    # The CITED paths lead it, so a bounded sample can never hide a file the
+    # evidence names. `missing` already carries the artefact-layer gap list.
+    files = _judge_file_inventory(ws, must_include=_cited_paths(session_id))
     evidence = []
     try:
         from longrun.plan import taskgraph
