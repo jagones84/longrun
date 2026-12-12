@@ -26,6 +26,18 @@ All notable changes to Longrun are documented here. The format follows
   read. Pinned by `tests/acceptance/fcc6cd81ea77` (12/12), which also pins that the
   harness's own `/api/build` handler can only answer 200 — so a 502 can only come from a
   proxy in front of it.
+- **The per-turn skill trigger surfaced NOISE as if it were a match.** Operator
+  (2026-12-12): *"vedo che non usi da solo le skill che hai. Audit di come mai."* —
+  measured on the real library (447 skills, semantic backend cold): a genuine request
+  scores 15-36 while the pure-noise tail sits at 4.9-6.2, and the trigger had NO
+  floor, so "Spiegamalo piu scematico e concisi i fix" printed three rows
+  (hotfix, large-codebase-review, android-native-dev) that could not apply, while the
+  actually-fitting skill never surfaced (Italian query vs English skill text). The
+  block now stops at `skills.trigger_floor` (default 12.0, config-tunable, explicit
+  `floor=` overrides for callers) — a miss now costs one `skills.search` the model
+  can still make, a false positive cost attention on every turn. Pinned by
+  `tests/acceptance/d4f7a2b19c83` (11/11, self-contained fixture); the existing
+  awareness pin `3d4a2551f1fe` stays 30/30.
 
 ### Added
 - **1:1 config ↔ WebUI (2026-12-12).** Every shipped `config/*.yaml` leaf is now a real
