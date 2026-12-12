@@ -252,6 +252,20 @@ def shell_build(index_path=None):
         return ""
 
 
+def shell_version(index_path=None):
+    """Short, URL-safe form of `shell_build` — the ONE cache-buster of the shell.
+
+    `/sw.js` names its cache with it AND the served `index.html` appends it to
+    every stylesheet `<link>` as `?v=`. Both read this, so a merged CSS change
+    moves the URL and the browser (and the pre-caching service worker) fetch the
+    NEW sheet instead of the copy they cached under the old URL. Before this the
+    two stylesheets carried no version, so an open tab kept rendering the OLD
+    `.gb-verdict` box while the server already served the tightened rule
+    (measured 2026-12-12: server rule correct, operator's tab bloated).
+    """
+    return hashlib.sha1(shell_build(index_path).encode("utf-8")).hexdigest()[:12]
+
+
 def lan_bind_allowed(host, token, insecure_lan=False):
     """Whether serving on `host` without further checks is acceptable.
 
@@ -3425,7 +3439,7 @@ class Handler(BaseHTTPRequestHandler):
                 _sw_idx = _mtx_sw.webui_index_path()
             except Exception:  # noqa: BLE001
                 _sw_idx = os.path.join(WEBUI_DIR, "index.html")
-            _sw_ver = hashlib.sha1(shell_build(_sw_idx).encode("utf-8")).hexdigest()[:12]
+            _sw_ver = shell_version(_sw_idx)
             return self._send(200, _sw_src.replace("__SHELL_VERSION__", _sw_ver),
                               ctype="text/javascript; charset=utf-8")
         if path == "/api/matrix/plugins.js":
@@ -3448,9 +3462,19 @@ class Handler(BaseHTTPRequestHandler):
                 _ui_path = os.path.join(WEBUI_DIR, "index.html")
             try:
                 with open(_ui_path, "r", encoding="utf-8") as f:
-                    return self._send(200, f.read(), ctype="text/html; charset=utf-8")
+                    _ui_html = f.read()
             except FileNotFoundError:
                 return self._send(404, {"error": "webui missing"})
+            # Cache-bust the stylesheets (2026-12-13): a `<link href="/assets/app.css">`
+            # with NO version kept an open tab (and the PWA service worker) on the copy
+            # cached under that URL, so a merged CSS fix never reached the page while the
+            # server served the new sheet. Append the SAME build id `/sw.js` names its
+            # cache with (`shell_version`, derived from `shell_build`) to every stylesheet
+            # link — one value, so any shell change retires the cached CSS too.
+            _ui_ver = shell_version(_ui_path)
+            _ui_html = re.sub(r'(<link rel="stylesheet" href="(/assets/[^"?]+\.css))"',
+                              lambda m: m.group(1) + "?v=" + _ui_ver + '"', _ui_html)
+            return self._send(200, _ui_html, ctype="text/html; charset=utf-8")
         if path == "/api/setup/status":
             return self._send(200, {"ok": True, "first_run": first_run_setup_available()})
         # 2026-12-10 (operator: http.fetch 401 on /api/selfcheck): PUBLIC

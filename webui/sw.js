@@ -62,7 +62,13 @@ const SHELL_VERSION = "__SHELL_VERSION__";
 // Served: the hex the server injected. Raw file (a plain static server): a
 // constant, which is exactly the old behaviour — never a crash.
 const CACHE = "longrun-shell-" + (/^[0-9a-f]{8,}$/.test(SHELL_VERSION) ? SHELL_VERSION : "static");
-const SHELL = ["/", "/orbit", "/assets/app.css",
+const SHELL = ["/", "/orbit",
+               // Cache-bust (2026-12-13): the served index.html links the stylesheets with
+               // `?v=<build>`, so the precached copy carries the SAME query — otherwise the
+               // offline fallback keyed on the plain URL never matched the requested one and
+               // the page lost its CSS offline. `__SHELL_VERSION__` is server-filled, like
+               // the cache name above.
+               "/assets/app.css?v=__SHELL_VERSION__",
                "/assets/app/01-core.js", "/assets/app/02-chat-todos.js",
                "/assets/app/03-pwa.js", "/assets/app/04-toolcards.js",
                "/assets/app/05-transcript.js", "/assets/app/06-composer.js",
