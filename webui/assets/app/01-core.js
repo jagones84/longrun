@@ -224,6 +224,74 @@ function _linkJobsIn(el) {
   return el;
 }
 
+/* 2026-12-13 (operator: an AgentCall completion renders as three one-word
+   columns): a LONG job notice (the FINISHED/ENDED banner, ~500 chars + job
+   chips) was stuffed into `.hnote` — a one-line flex ROW — so every text run
+   and every J-chip became a squeezed flex item. Long notices get a real
+   collapsible card instead (one row per worker, the Orbit ledger rhythm);
+   one-liners keep the hnote (the caller decides by length, this only builds).
+   Pure builder: `document` only at call time, text via textContent (never
+   innerHTML), chips come later from the caller's `_linkJobsIn`. */
+function _jobNotice(prefix, body) {
+  const text = String(body == null ? "" : body);
+  const lines = text.split("\n");
+  if (text.length < 200 && lines.length < 3) return null;
+  const det = document.createElement("details");
+  det.className = "hnote-job";
+  det.open = true;
+  const sum = document.createElement("summary");
+  sum.className = "hnote-job-h";
+  const hm = text.match(/\bjob\s+(J\d+(?:\.\d+)?)\b.*?\b(FINISHED|ENDED)\b.*?status:\s*(\S+)/i);
+  const workers = [];
+  let aim = "";
+  lines.forEach(ln => {
+    const m = ln.match(/^(\S+)\s+\((done|failed)\):\s*(.*)$/);
+    if (m) { workers.push({ agent: m[1], state: m[2], digest: m[3] }); return; }
+    if (/^Aim:\s*/.test(ln) && !aim) aim = ln.replace(/^Aim:\s*/, "");
+  });
+  const wtxt = workers.length ? " · " + workers.length + " worker" + (workers.length === 1 ? "" : "s") : "";
+  if (hm) sum.textContent = String(prefix || "") + hm[1] + " " + hm[2] + " · " + hm[3] + wtxt;
+  else sum.textContent = (String(prefix || "") + lines[0]).slice(0, 120);
+  det.appendChild(sum);
+  const box = document.createElement("div");
+  box.className = "hnote-job-b";
+  let rows = 0;
+  if (aim) {
+    const a = document.createElement("div");
+    a.className = "hnote-job-aim";
+    a.textContent = "Aim: " + aim;
+    box.appendChild(a); rows++;
+  }
+  workers.forEach(w => {
+    const row = document.createElement("div");
+    row.className = "hnote-job-w";
+    const hd = document.createElement("div");
+    hd.className = "hnote-job-wa " + (w.state === "done" ? "ok" : "err");
+    hd.textContent = w.agent + " · " + w.state;
+    const dg = document.createElement("div");
+    dg.className = "hnote-job-wd";
+    dg.textContent = w.digest.length > 300 ? w.digest.slice(0, 300) + "…" : w.digest;
+    if (w.digest.length > 300) dg.title = w.digest;
+    row.appendChild(hd); row.appendChild(dg);
+    box.appendChild(row); rows++;
+  });
+  lines.forEach(ln => {
+    if (!/^(Open the job thread:|Error:|Workers that did NOT deliver:|Delivery:)/.test(ln)) return;
+    const r = document.createElement("div");
+    r.className = "hnote-job-row";
+    r.textContent = ln;
+    box.appendChild(r); rows++;
+  });
+  if (!rows) {
+    const r = document.createElement("div");
+    r.className = "hnote-job-row";
+    r.textContent = text;
+    box.appendChild(r);
+  }
+  det.appendChild(box);
+  return det;
+}
+
 /* Approval-card decomposition (2026-12-08). The card the operator saw printed the
    SAME string three times — `what` (= summary = headline+reason), a `change:` line
    repeating the headline, and a `reason:` line repeating the reason — and cut the
@@ -340,7 +408,7 @@ function costRoleBlockHTML(roles, escFn, shortFn) {
 }
 
 // M3: module exports
-export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, skillGlyph, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId, approvalChangeText, approvalCardParts, approvalCardHTML, costRoleBlockHTML};
+export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, skillGlyph, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, _jobNotice, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId, approvalChangeText, approvalCardParts, approvalCardHTML, costRoleBlockHTML};
 
 // M3: globals for inline handlers / classic assets
 window.$ = $;

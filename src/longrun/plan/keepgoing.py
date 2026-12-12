@@ -76,16 +76,19 @@ def tool_hash(tool, args):
 
 
 def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=False,
-           steer=False, override=None, goal_mode=False, goal_complete=None):
+           steer=False, override=None, goal_mode=False, goal_complete=None,
+           goal_verified=None):
     """Decide whether to continue. Returns {"continue": bool, "reason": str|None}.
 
-    Priority order (the first one that triggers wins): user_stop, goal_reached,
+    Priority order (the first one that triggers wins): user_stop, goal_reached (verified) / goal_unverified,
     blocked, budget (time), budget (rounds), no_progress. `steer` forces
     continuation (user redirection) even with an empty list. Explicit `/goal`
     runs ignore round and no-progress stops while work remains; only evidence-
     backed completion, a blocker, cancellation, or the wall-clock safety cap ends
     them. A Matrix policy hook may add its own stop, but cannot label an
-    incomplete goal as reached.
+    incomplete goal as reached. In goal mode a complete plan whose goal the
+    INDEPENDENT check did not verify stops as goal_unverified — never
+    goal_reached (2026-12-12).
 
     Queue vs steer under an ACTIVE goal (asked 2026-11-02; the arbitration is
     DELIBERATE, not incidental — Kiro CLI, OpenClaw and Codex arbitrate the same
@@ -104,7 +107,14 @@ def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=
     if open_nodes <= 0:
         if goal_mode:
             if goal_complete:
-                return {"continue": False, "reason": "goal_reached"}
+                # 2026-12-12 (operator): "goal reached" is the TASK LIST's verdict, not
+                # the GOAL's. With a durable goal the record's INDEPENDENT verdict is the
+                # authority, so a complete list whose goal is not verified stops as
+                # `goal_unverified` — never `goal_reached`, which the turn footer would
+                # then print over a "not verified" badge (the operator's live contradiction).
+                if goal_verified:
+                    return {"continue": False, "reason": "goal_reached"}
+                return {"continue": False, "reason": "goal_unverified"}
             if steer:
                 return {"continue": True, "reason": None}
             if now - float(started) >= float(c["max_wall_secs"]):

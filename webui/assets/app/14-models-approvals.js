@@ -10,7 +10,7 @@ import { api, send } from './08-slash-send.js';
 import { _ctxCardHTML, _ctxDisplay, selectSession } from './09-sessions.js';
 import { _ctxHost, _isum, loadCtx, loadCtxItems, renderCtxItems, _setCtxHost} from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
-import { _commandTarget, goalVisible, loadDocBar, PLAN_MARK, PLAN_WHY } from './13-plan-goal.js';
+import { _commandTarget, goalVisible, goalVerdictOk, loadDocBar, PLAN_MARK, PLAN_WHY } from './13-plan-goal.js';
 import { connectFeed } from './15-feed.js';
 import { confirmDelete, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { _winRestore, dragify, loadRouting, openSettings, scheduleDiagnosticsRefresh } from './17-settings-window.js';
@@ -1036,9 +1036,15 @@ const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no prog
                      open_todos: "⏸ stopped with open steps",
                      /* 2026-12-05: the independent verifier read the final message
                         and found the work unfinished — never shown as "complete". */
-                     incomplete: "⚠ incomplete (verifier)" };
+                     incomplete: "⚠ incomplete (verifier)",
+                     goal_unverified: "⚠ goal not verified" };
 function stopLabel(reason) {
   if (reason === "goal_reached" && !goalVisible()) return "✓ work complete";
+  // 2026-12-12 (operator): a goal whose INDEPENDENT check did not pass must never read
+  // as reached — the footer printed "✓ goal reached" over a "✕ not verified" badge.
+  if (reason === "goal_reached" && goalVisible() && !goalVerdictOk()) {
+    return "⚠ goal not verified";
+  }
   return STOP_LABEL[reason] || reason;
 }
 function taskTree(nodes) {

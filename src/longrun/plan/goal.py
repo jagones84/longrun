@@ -680,6 +680,18 @@ def continue_after_verification(session_id, max_rounds=10, reason="",
                        "or configure an acceptance command")[:400]
         return {"continue": False, "reason": "no_verifier", "goal": save(rec),
                 "missing": missing}
+    # 2026-12-12 (operator: "con `_goal_verify` assente, `continue_after_verification`
+    # dovrebbe fermarsi subito con `human.ask`, non rischedulare"): a plan that is
+    # COMPLETE but whose goal the independent check did NOT verify is not work to
+    # re-run — it is a DECISION for the operator. Auto-starting another turn spun the
+    # same unverifiable goal (the 10-round loop) and the turn closed announcing
+    # "goal reached" against a "not verified" badge. Stop, keep the gaps, ASK.
+    if progress(session_id).get("complete"):
+        rec["status"] = "paused"
+        rec["note"] = ("plan complete but the goal is NOT verified — waiting for you: "
+                       + detail)[:400]
+        return {"continue": False, "reason": "goal_unverified", "goal": save(rec),
+                "missing": missing, "ask": True}
     if blocked:
         rec["status"] = "paused"
         rec["note"] = ("blocked: " + detail)[:400]

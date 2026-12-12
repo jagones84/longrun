@@ -1476,6 +1476,27 @@
     margin: 0; padding: 0 6px 0 14px; border-left: 1px dotted var(--rail-line);
     background: transparent; color: var(--warn); font-size: 12px; }
   .hnote[hidden] { display: none; }
+  /* 2026-12-13 (operator: an AgentCall completion renders as three one-word
+     columns): the FINISHED/ENDED banner outgrew the one-line `.hnote` flex row.
+     A long job notice is a collapsible card instead — one summary line, one
+     row per worker — the same rail + fold rhythm as the subagent thread. */
+  .hnote-job { margin: 1px 0 4px; }
+  .hnote-job > summary { list-style: none; display: flex; align-items: center;
+    gap: 8px; min-height: var(--row-h); cursor: pointer; font-size: 12px;
+    color: var(--txt); }
+  .hnote-job > summary::-webkit-details-marker { display: none; }
+  .hnote-job > summary::before { content: "▸"; font-size: 9px; color: var(--dim);
+    transition: transform .12s; }
+  .hnote-job[open] > summary::before { transform: rotate(90deg); }
+  .hnote-job-b { display: flex; flex-direction: column; gap: 3px;
+    padding: 2px 0 6px 14px; border-left: 1px dotted var(--rail-line); }
+  .hnote-job-aim { color: var(--dim); font-size: 11.5px; white-space: pre-wrap; }
+  .hnote-job-wd { color: var(--muted); font-size: 11.5px; white-space: pre-wrap;
+    overflow-wrap: anywhere; padding-left: 8px; }
+  .hnote-job-wa { font-size: 11px; }
+  .hnote-job-wa.ok { color: var(--ok); }
+  .hnote-job-wa.err { color: var(--err); }
+  .hnote-job-row { font-size: 11.5px; color: var(--dim); white-space: pre-wrap; }
   /* JAG-171: HUMAN IN THE LOOP card. */
   .hitl { display: flex; flex-direction: column; gap: 6px; }
   .hitl-title { font-size: 12.5px; font-weight: 600; color: var(--warn); }
@@ -1584,13 +1605,18 @@
   .gb-menu[hidden] { display: none; }
   .gb-menu button { text-align: left; height: 24px; min-height: 24px; padding: 0 10px;
     white-space: nowrap; }
-  .gb-verdict { position: relative; margin: 2px 0; padding: 4px 22px 4px 8px;
+  .gb-verdict { position: relative; margin: 1px 0; padding: 3px 20px 3px 7px;
     border: 1px solid var(--line); border-radius: 8px; font-size: 11px;
     color: var(--dim); white-space: pre-wrap; word-break: break-word;
     /* RH-13: the yellow verdict is a MESSAGE too — it hugs its text instead of
        spanning the whole composer, and it still stops at the composer's width. */
     width: fit-content; max-width: 100%;
-    max-height: 140px; overflow: auto; }
+    max-height: 140px; overflow: auto;
+    /* 2026-12-12 (operator: "the verification box is weird — too much space for the
+       text inside"): the box never pinned a `line-height`, so it inherited a loose one
+       and read as a TALL box around two short lines. Pin it tight — the verdict hugs
+       the text it carries. */
+    line-height: 1.35; }
   .gb-verdict[hidden] { display: none; }
   .gb-verdict .gb-x { position: absolute; top: 3px; right: 6px; background: none; border: none;
     padding: 0 2px; margin: 0; font: inherit; color: inherit; opacity: .7; cursor: pointer;
