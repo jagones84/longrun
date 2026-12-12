@@ -58,12 +58,18 @@ UI = _read_spa(REPO)
 TC = _io.open(os.path.join(REPO, "webui", "assets", "app", "04-toolcards.js"),
               encoding="utf-8").read()
 
-# --- 1. the rail is APPENDED LAST, never between the brief and the answer ------
-check("_subBind: the child rail is appended last (a direct child of the body)",
-      "body.appendChild(kids);" in TC)
-check("_subBind: the rail is no longer inserted before the output fold",
-      "body.insertBefore(kids, out" not in TC
-      and "if (anchor) body.insertBefore(kids, anchor); else body.appendChild(kids);" not in TC)
+# --- 1. the rail is the LAST child, wrapped in ONE disclosure -----------------
+# 2026-12-13 (operator: *"i shall be able to collapse also all the working part"*):
+# the rail moved INSIDE a `.subwork` disclosure, appended last, whose summary
+# aggregates the child tool calls; the fold-all also folds it.
+check("_subBind: the child rail lives inside a `.subwork` disclosure",
+      'work.className = "subwork";' in TC and "work.appendChild(kids);" in TC)
+check("_subBind: the work disclosure is appended LAST (below the answer)",
+      "body.appendChild(work);" in TC and "body.insertBefore(kids, out" not in TC)
+check("_subBump: the work summary aggregates every child call",
+      'st.card.querySelector(".subwork-t")' in TC and 'wt.textContent = all || "work";' in TC)
+check("_subBind: the fold-all also folds the whole work rail",
+      '".subwork, .subgroup, .subtrace, .tcfold, details.think"' in TC)
 
 # --- 2. the subagent's ANSWER is never born folded, is labelled, is accented ---
 check("_subBind: the answer fold is forced open (never born folded)",
@@ -74,16 +80,26 @@ check("_subBind: the answer fold is relabelled 'answer'",
 check("_subBind: the answer fold carries the `.tc-answer` accent class",
       '_ans.classList.add("tc-answer");' in TC)
 
-# --- 3. the accent exists in CSS ----------------------------------------------
-check("css: the `.tc-answer` accent rule exists",
-      ".tc-answer" in UI and "border-left: 2px solid var(--acc)" in UI)
+# --- 3. the accent aligns the answer and hides an empty one -------------------
+# 2026-12-13 (operator: *"answer not left aligned correctly"*): the accent is an
+# inset bar with NO left padding, so the summary lines up with `arguments`.
+check("css: the `.tc-answer` accent is an INSET bar (it never shifts the summary)",
+      ".toolcard .tc-answer {" in UI and "box-shadow: inset 2px 0 0 var(--acc)" in UI
+      and "border-left: 2px solid var(--acc)" not in UI)
+check("css: the accent adds no LEFT padding (the summary lines up with `arguments`)",
+      "padding: 4px 8px 4px 0;" in UI)
+check("css: an EMPTY answer (still running) is not shown as a blank panel",
+      ".toolcard .tc-answer:has(> .tc-out:empty)" in UI)
+check("css: the `.subwork` disclosure has a chevron + its own row",
+      ".subwork > summary {" in UI and ".subwork-chev" in UI)
 
 
 # --- 4. BEHAVIOURAL proof: the card body reads brief -> answer -> activity -----
 def _order_proof():
     """Mirror the REAL card body (`webhits`, `arguments` fold, `output` fold — in that
-    markup order) and apply the new `_subBind` step (`appendChild(kids)`). The answer
-    fold must land right AFTER the brief and ABOVE the rail, the rail last."""
+    markup order) and apply the new `_subBind` step (the `.subwork` disclosure appended
+    LAST, the rail inside it). The answer fold must land right AFTER the brief and
+    ABOVE the work disclosure, which is last."""
     js = r"""
 function El(tag, cls){ this.tag=tag; this.className=cls||""; this.children=[]; this.parentNode=null; }
 El.prototype.appendChild=function(c){ c.parentNode=this; this.children.push(c); return c; };
@@ -96,11 +112,12 @@ const body=new El("div","toolcard-body");
 body.appendChild(new El("div","webhits"));
 const args=new El("details","tcfold tcargs-fold"); body.appendChild(args);
 const ouf=new El("details","tcfold tcout-fold"); ouf.appendChild(new El("pre","tc-out")); body.appendChild(ouf);
-const kids=new El("div","subagent-kids");
-body.appendChild(kids);                       // the new contract: the rail is last
-const ai=body.children.indexOf(args), oi=body.children.indexOf(ouf), ki=body.children.indexOf(kids);
+const work=new El("details","subwork"); body.appendChild(work);   // the rail is LAST, inside a disclosure
+const kids=new El("div","subagent-kids"); work.appendChild(kids);
+const ai=body.children.indexOf(args), oi=body.children.indexOf(ouf), wi=body.children.indexOf(work);
 console.log(JSON.stringify({order: body.children.map(e=>e.className.split(" ")[0]),
-  answerAfterBrief: oi===ai+1, railLast: ki===body.children.length-1, answerBeforeRail: oi<ki}));
+  answerAfterBrief: oi===ai+1, railLast: wi===body.children.length-1, answerBeforeRail: oi<wi,
+  kidsInWork: kids.parentNode===work}));
 """
     if not shutil.which("node"):
         print("SKIP js: node is not installed")
@@ -113,10 +130,11 @@ console.log(JSON.stringify({order: body.children.map(e=>e.className.split(" ")[0
         d = _json.loads(r.stdout.strip())
     except Exception:
         d = {}
-    check("behaviour: the card body is webhits -> arguments -> output -> rail",
-          d.get("answerAfterBrief") is True and d.get("railLast") is True,
+    check("behaviour: the card body is webhits -> arguments -> answer -> work(rail)",
+          d.get("answerAfterBrief") is True and d.get("railLast") is True
+          and d.get("kidsInWork") is True,
           (r.stdout or r.stderr)[:200])
-    check("behaviour: the answer sits ABOVE the activity rail",
+    check("behaviour: the answer sits ABOVE the work disclosure",
           d.get("answerBeforeRail") is True, (r.stdout or r.stderr)[:200])
 
 

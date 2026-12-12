@@ -545,11 +545,21 @@ function _subBind(card, sid, expand) {
     // ANSWER sat BELOW its whole activity thread — buried at the bottom of a long run
     // (and a NESTED subagent card was born with that fold closed → "not shown").
     // The card now reads brief → answer → activity: `arguments` then `output` keep
-    // their order and the child rail is APPENDED LAST, streaming BELOW the answer.
-    // `appendChild` also retires the old `insertBefore` hazard — a reference node must
-    // be a DIRECT child of the body, and the pre-fix throw killed the whole bind
-    // (pinned by `ac20602bcf9d`). No anchor lookup: appending can never throw.
-    body.appendChild(kids);
+    // their order and the child rail comes LAST, below the answer.
+    // 2026-12-13 (operator: *"i shall be able to collapse also all the working part,
+    // think tools etc"* — measured): the rail is wrapped in ONE disclosure, so the
+    // WHOLE child work (Thoughts, tool rows, observations) folds to a single line
+    // while the ANSWER above stays in view. The `.subfold` button only closed the
+    // inner folds and left every row on screen — exactly what the operator rejected.
+    // `appendChild` (never `insertBefore`) also retires the old anchor hazard that
+    // killed the bind (pinned by `ac20602bcf9d`): appending can never throw.
+    const work = document.createElement("details");
+    work.className = "subwork";
+    work.open = true;
+    work.innerHTML = '<summary class="subwork-h"><span class="subwork-chev" aria-hidden="true">\u25b8</span>'
+      + '<span class="subwork-t">work</span></summary>';
+    body.appendChild(work);
+    work.appendChild(kids);
     // The subagent's ANSWER is what the operator reads FIRST (just under the brief).
     // Its own output fold is never born closed — a nested subagent card used to be —
     // and it is labelled as the answer rather than a raw tool `output`. The accent
@@ -593,8 +603,10 @@ function _subBind(card, sid, expand) {
       fold.textContent = collapse ? "\u229e" : "\u229f";
       // 2026-12-13 (operator: one thread style): the child's prose folds ARE
       // `details.think` now (same builder as the main chat), so the fold-all
-      // reaches them by that class — `.subprose-fold` no longer exists.
-      card.querySelectorAll(".subgroup, .subtrace, .tcfold, details.think")
+      // reaches them by that class — `.subprose-fold` no longer exists. The WHOLE
+      // work rail (`.subwork`) folds with them, so "collapse everything inside"
+      // really means everything.
+      card.querySelectorAll(".subwork, .subgroup, .subtrace, .tcfold, details.think")
         .forEach(d => { if ("open" in d) d.open = !collapse; });
     };
   }
@@ -632,6 +644,11 @@ function _subGroup(st) {
 function _subBump(st, tool) {
   const g = _subGroup(st), k = _toolClass(tool);
   g.counts[k] = (g.counts[k] || 0) + 1;
+  // 2026-12-13 (operator: collapse the WHOLE working part): the rail's own summary
+  // aggregates EVERY child tool call (the same `_SUB_LABEL` vocabulary as a group
+  // line), so the folded work still SAYS what it did — "Read 3 files · Ran 1 command".
+  st.totals = st.totals || {};
+  st.totals[k] = (st.totals[k] || 0) + 1;
   const txt = Object.keys(g.counts)
     .map(x => (_SUB_LABEL[x] || _SUB_LABEL.other)(g.counts[x])).join(" · ");
   const t = g.det.querySelector(".subgroup-t");
@@ -639,6 +656,12 @@ function _subBump(st, tool) {
     t.textContent = txt || "Activity";
     const s = g.det.querySelector(".subgroup-h");
     if (s) s.title = txt || "Activity";
+  }
+  const wt = st.card && st.card.querySelector(".subwork-t");
+  if (wt) {
+    const all = Object.keys(st.totals)
+      .map(x => (_SUB_LABEL[x] || _SUB_LABEL.other)(st.totals[x])).join(" · ");
+    wt.textContent = all || "work";
   }
 }
 function _subStatus(st, kind, text) {

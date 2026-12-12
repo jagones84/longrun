@@ -132,8 +132,11 @@ _node_proof()
 check("_subBind: it no longer inserts before the nested `.tc-out`",
       'body.insertBefore(kids, out' not in TC
       and 'body.querySelector(".tc-out")' not in TC)
-check("_subBind: the rail is appended last (a direct child of the body)",
-      'body.appendChild(kids);' in TC)
+# 2026-12-13: the rail is appended LAST inside the `.subwork` disclosure (the operator
+# wanted to collapse the whole working part) — the bind still only ever touches the
+# body, never the nested `.tc-out`.
+check("_subBind: the rail is appended last, inside the `.subwork` disclosure",
+      "work.appendChild(kids);" in TC and "body.appendChild(work);" in TC)
 check("_subBind: the answer fold is looked up with a direct-child selector (`:scope > .tcout-fold`)",
       'body.querySelector(":scope > .tcout-fold")' in TC)
 

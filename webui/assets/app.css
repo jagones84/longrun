@@ -1249,15 +1249,28 @@
   .tcfold > summary::before { content: "▸"; font-size: 9px;
     width: 9px; flex: 0 0 auto; display: inline-block; transition: transform .12s; }
   .tcfold[open] > summary::before { transform: rotate(90deg); }
-  /* 2026-12-13 (operator: *"output of the subagent is NOT SHOWN … make it pretty"*):
-     a subagent card reads brief → answer → activity — `arguments` then `output` keep
-     their order and the child rail streams BELOW. The answer fold is relabelled
-     ("answer") and accented so the first thing the operator reads is never lost among
-     the activity rows. */
-  .toolcard .tc-answer { margin: 2px 0 6px; padding: 5px 9px; border-left: 2px solid var(--acc);
-    background: color-mix(in srgb, var(--acc) 8%, transparent); border-radius: 0 7px 7px 0; }
+  /* 2026-12-13 (operator: *"output of the subagent is NOT SHOWN … make it pretty"*, then
+     *"answer not left aligned correctly"*): a subagent card reads brief → answer →
+     activity. The accent must NOT shift the answer's content — an INSET bar draws the
+     marker without moving the summary, and `padding-left` is 0, so `answer` lines up
+     with `arguments` (the old `border-left` + `padding-left` indented it ~11px). An
+     EMPTY answer (the child still running) shows no box at all, never a blank panel. */
+  .toolcard .tc-answer { margin: 2px 0 6px; padding: 4px 8px 4px 0;
+    background: color-mix(in srgb, var(--acc) 8%, transparent);
+    border-radius: 0 7px 7px 0; box-shadow: inset 2px 0 0 var(--acc); }
   .toolcard .tc-answer > summary { color: var(--txt); font-weight: 600; letter-spacing: .01em; }
-  .toolcard .tc-answer > .tc-out { margin: 4px 0 0; white-space: pre-wrap; }
+  .toolcard .tc-answer > .tc-out { margin: 4px 0 0; padding-left: 4px; white-space: pre-wrap; }
+  .toolcard .tc-answer:has(> .tc-out:empty) { display: none; }
+  /* 2026-12-13 (operator: *"i shall be able to collapse also all the working part,
+     think tools etc"*): the child rail is ONE disclosure whose summary aggregates every
+     child tool call — folding the work still says what it did. */
+  .subwork { margin: 2px 0 2px 6px; }
+  .subwork > summary { list-style: none; cursor: pointer; font-size: 11.5px; color: var(--dim);
+    min-height: 24px; display: flex; align-items: center; gap: 6px; }
+  .subwork > summary::-webkit-details-marker { display: none; }
+  .subwork-chev { font-size: 9px; width: 9px; flex: 0 0 auto; transition: transform .12s; }
+  .subwork[open] .subwork-chev { transform: rotate(90deg); }
+  .subwork-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toolcard .subfold { flex: 0 0 auto; padding: 0 4px; font-size: 12px; line-height: 18px; }
   .subagent-kids { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 2px 6px;
     padding-left: 10px; border-left: 1px dotted var(--rail-line); min-width: 0; }
