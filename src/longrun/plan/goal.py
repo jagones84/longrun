@@ -310,6 +310,12 @@ def _path_candidate(raw):
     s = _LINE_REF_RE.sub("", s).strip()
     if not s:
         return ""
+    # 2026-12-12 (operator, session `architect`): a citation written `~/…` names a
+    # REAL file under $HOME, but the string was neither absolute nor existing, so it
+    # fell through to the workspace join below and `_check_artifacts` reported a
+    # file that exists as "not found" — the goal could never verify. Expand `~`
+    # HERE, where the claim is decided, so every caller gets the real absolute path.
+    s = os.path.expanduser(s)
     if os.path.isabs(s) or os.path.exists(s):
         return s
     if any(ch in s for ch in "|><;&$*?()[]{},"):
@@ -672,9 +678,23 @@ def continue_after_verification(session_id, max_rounds=10, reason="",
     detail = "; ".join(missing[:3]) or str(reason or "goal verification is incomplete")
     checks = {str(x.get("layer") or "") for x in verdict.get("checks") or []
               if isinstance(x, dict)}
+    # 2026-12-12 (operator, session `architect`): "no goal-level verifier is
+    # configured" was emitted when the judge was SKIPPED, not absent. `verify()`
+    # short-circuits the judge when the ARTEFACT layer already found a gap, so the
+    # checks carried no `judge` layer and this branch inferred "nothing is
+    # configured" — sending the operator to change a configuration that was
+    # already right while the real problem was MISSING WORK. A failed artefact
+    # layer is missing work by definition: it must fall through to the honest
+    # `goal_unverified` stop below. Only when NO layer had a gap AND no
+    # acceptance/judge verdict was produced is "no verifier" the true reason.
+    _artefact_gap = any(isinstance(x, dict)
+                        and str(x.get("layer") or "") == "artefacts"
+                        and x.get("ok") is False
+                        for x in verdict.get("checks") or [])
     if (progress(session_id).get("complete")
             and "no independent goal verification passed" in missing
-            and not ({"acceptance", "judge"} & checks)):
+            and not ({"acceptance", "judge"} & checks)
+            and not _artefact_gap):
         rec["status"] = "paused"
         rec["note"] = ("no goal-level verifier is configured; enable the goal judge "
                        "or configure an acceptance command")[:400]
