@@ -95,10 +95,19 @@ check("3a a subprose block is rendered inside a foldable element",
       or re.search(r'subprose[\s\S]{0,200}<details', TRACE) is not None
       or "subprose-fold" in SRC,
       "subprose is still a bare div")
-check("3b a subtrace row carries its text in the DOM, not only a title",
-      re.search(r'row\.title\s*=', TRACE) is not None
-      and re.search(r'subtrace-row[\s\S]{0,300}(textContent|innerHTML)', TRACE) is not None,
-      "the row's text still lives only in the tooltip")
+# 2026-12-12 (operator: the reloaded thread must read like Trae's agent cards —
+# Thought folds, grouped activity, one collapsible card per tool call — not flat
+# rows): the reload now REPLAYS the persisted trace through the SAME builders as
+# the live path (`_subCall`/`_subResult`/`_subProse` via `_subReplay`), reading
+# the live run first and the durable subagent record (`GET /api/subagent?id=`)
+# after a restart. The flat `subtrace-row` divs this pin used to assert are gone
+# on purpose — the text lives in the replayed child cards/folds instead.
+check("3b a reload replays the trace through the live builders, not flat rows",
+      "_subReplay(st, trace" in TRACE and "_subRunRecord(runId, sid)" in TRACE
+      and "_subCall(" in SRC and "_subProse(" in SRC
+      and '"/api/agent/runs/"' in SRC and '"/api/subagent?id="' in SRC
+      and "subtrace-row" not in TRACE,
+      "the reload still paints flat rows instead of the nested thread")
 
 # ---- 4. ONE collapse-all / expand-all control, scoped to its own card -------
 check("4a the subagent header carries one fold-all control",

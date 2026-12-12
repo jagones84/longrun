@@ -70,7 +70,7 @@ function _toolArgsText(tool, args) {
   }
   if (t === "dispatch" || t === "subagent") {
     const rows = [];
-    const to = String(a.agent || a.name || "").trim();
+    const to = String(a.agent || a.name || a.role || "").trim();
     if (to) rows.push("to: " + to + (a.job ? "  \u00b7  job " + a.job : ""));
     const brief = String(a.aim || a.goal || "");
     if (brief) rows.push("brief:\n" + brief);
@@ -130,7 +130,7 @@ function _toolUI(tool, args) {
   // line in every harness: name the target + the brief's first line (≤ 64 chars); the
   // complete brief stays in the card body, behind the same click as any other tool.
   if (t === "dispatch" || t === "subagent") {
-    const _who = String(a.agent || a.name || "").trim();
+    const _who = String(a.agent || a.name || a.role || "").trim();
     const _b = String(a.aim || a.goal || "").split("\n")[0].trim();
     const _brief = _b.length > 64 ? _b.slice(0, 63).trimEnd() + "\u2026" : _b;
     // One-line anatomy (599a3c26c04d): `Delegated to <AGENT> · <brief…>` — the job
@@ -634,19 +634,124 @@ function _subProse(st, text, cls) {
   // 2026-12-11: the child's prose/observation is OUTPUT — a <details> (the house
   // pattern here, `_subGroup` already uses it), CLOSED by default, so it folds away
   // instead of lengthening the card. The `.subprose` node keeps its class and styling.
+  // 2026-12-12 (Trae parity): the fold names WHAT it is — a Thought, the child's
+  // observation, or its final result — the same three rows Trae's agent cards show.
   const el = document.createElement("details");
   el.className = "subprose-fold" + (cls ? " " + cls : "");
   el.innerHTML = '<summary class="subprose-h">'
-    + (cls === "obs" ? "observation" : "prose") + '</summary>'
+    + (cls === "obs" ? "observation" : (cls === "done" ? "result" : "Thought")) + '</summary>'
     + '<div class="subprose' + (cls ? " " + cls : "") + '"></div>';
   el.querySelector(".subprose").textContent = t.length > 1400 ? t.slice(0, 1400) + "…" : t;
   st.kids.appendChild(el);
 }
 /* A REFRESH rebuilds the parent card from the durable transcript and the child's
    live frames are gone. The card kept the child run id, so its activity is one
-   authenticated GET away; load it on first open, never on every render. */
+   authenticated GET away; load it on first open, never on every render.
+   2026-12-12 (Trae parity): the replay paints the SAME nested thread the live
+   path paints — Thought folds, grouped activity lines ("Read 15 files ·
+   Searched files 5 times"), one collapsible card per tool call, grandchild
+   delegations nested inside — by replaying the trace through the live
+   builders (`_subCall`/`_subResult`/`_subProse`), never flat rows. */
+function _subArgsObj(a) {
+  if (a && typeof a === "object") return a;
+  if (typeof a === "string") { try { return JSON.parse(a) || {}; } catch (e) { return {}; } }
+  return {};
+}
+async function _subRunRecord(runId, sid) {
+  // The live run answers while the process lives; the durable subagent record
+  // answers after a restart (its `trace` is the capped transcript). Either
+  // shape is normalised to {trace, ok, steps, error, summary}.
+  try {
+    const d = await api("GET", "/api/agent/runs/" + encodeURIComponent(runId));
+    if (d && Array.isArray(d.trace) && d.trace.length) {
+      const term = d.termination || "";
+      return { trace: d.trace,
+        ok: d.status === "done" && (term === "" || term === "completed"),
+        steps: d.steps || d.trace.length,
+        error: term && term !== "completed" ? "subagent truncated: termination=" + term : "",
+        summary: d.summary || "" };
+    }
+  } catch (e) {}
+  try {
+    const s = await api("GET", "/api/subagent?id=" + encodeURIComponent(sid));
+    if (s && !s.error) {
+      const term = s.termination || "";
+      const tr = Array.isArray(s.trace) ? s.trace : [];
+      return { trace: tr,
+        ok: (s.state === "done" || s.done === true) && (term === "" || term === "completed"),
+        steps: s.steps || tr.length,
+        error: term && term !== "completed" ? "subagent truncated: termination=" + term : "",
+        summary: s.summary || "" };
+    }
+  } catch (e) {}
+  return null;
+}
+function _subReplay(st, trace, depth) {
+  (trace || []).forEach(step => {
+    if (!step || typeof step !== "object") return;
+    const tool = step.tool || "";
+    if (step.action === "finish" || step.action === "abort") {
+      if (step.thought) _subProse(st, step.thought);
+      if (step.summary) _subProse(st, step.summary, "done");
+      return;
+    }
+    if (step.action === "batch") {
+      if (step.thought) _subProse(st, step.thought);
+      (step.calls || []).forEach(c => {
+        const cn = (c && (c.tool || c.action)) || "call";
+        const ca = (c && c.args) || {};
+        const ao = _subArgsObj(typeof ca === "string" ? ca : JSON.stringify(ca));
+        _subCall({ subagent_id: st.sid, tool: cn, args: (ao && Object.keys(ao).length) ? ao : ca });
+        _subResult({ subagent_id: st.sid, tool: cn, args: (ao && Object.keys(ao).length) ? ao : ca, ok: true });
+      });
+      if (step.observation) _subProse(st, step.observation, "obs");
+      return;
+    }
+    if (tool) {
+      if (step.thought) _subProse(st, step.thought);
+      const ao = _subArgsObj(step.args);
+      const hasArgs = ao && typeof ao === "object" && Object.keys(ao).length;
+      const args = hasArgs ? ao : (step.args || {});
+      const gsid = (tool === "subagent" && args && args.subagent_id)
+        ? String(args.subagent_id) : "";
+      if (gsid && (depth || 0) < 2) { _subNest(st, step, args, gsid, depth || 0); return; }
+      _subCall({ subagent_id: st.sid, tool: tool, args: args });
+      _subResult({ subagent_id: st.sid, tool: tool, args: args,
+                   ok: step.ok !== false, output: step.observation || "" });
+      return;
+    }
+    if (step.thought) _subProse(st, step.thought);
+    else if (step.observation) _subProse(st, step.observation, "obs");
+    else if (step.summary) _subProse(st, step.summary, "done");
+  });
+}
+async function _subNest(st, step, args, gsid, depth) {
+  // A delegation INSIDE the child: the grandchild's own run is one fetch away.
+  // Paint its call card now (it binds the grandchild state), fill the thread
+  // when the record answers, close with the REAL verdict — the digest the
+  // parent already holds (`step.observation`) is only the fallback.
+  _subCall({ subagent_id: st.sid, tool: "subagent", args: args });
+  let rec = null;
+  try { rec = await api("GET", "/api/subagent?id=" + encodeURIComponent(gsid)); }
+  catch (e) { rec = null; }
+  const kid = _subEnsure(gsid);
+  if (rec && kid && !rec.error && Array.isArray(rec.trace) && rec.trace.length) {
+    const term = rec.termination || "";
+    _subReplay(kid, rec.trace, depth + 1);
+    _subDone(kid, (rec.state === "done" || rec.done === true)
+      && (term === "" || term === "completed"),
+      rec.steps || rec.trace.length,
+      term && term !== "completed"
+        ? "subagent truncated: termination=" + term : (rec.summary || ""));
+  } else if (kid) {
+    _subResult({ subagent_id: st.sid, tool: "subagent", args: args,
+                 ok: step.ok !== false, output: step.observation || "" });
+  }
+}
 function _subTrace(card, runId) {
   if (!card || !runId) return;
+  const sid = card.dataset.sub;
+  if (!sid) return;
   const kids = card.querySelector(".subagent-kids");
   if (!kids || kids.querySelector(".subtrace")) return;
   if (kids.querySelector(".toolcard, .subprose, details.subgroup")) return; // live rows exist
@@ -659,38 +764,24 @@ function _subTrace(card, runId) {
     det.dataset.loaded = "1";
     const box = det.querySelector(".subtrace-b");
     box.textContent = "loading…";
-    let d = null;
-    try { d = await api("GET", "/api/agent/runs/" + encodeURIComponent(runId)); }
-    catch (e) { d = null; }
-    const trace = (d && d.trace) || [];
+    const st = _subEnsure(sid) || _subBind(card, sid);
+    if (!st) { box.textContent = "subagent card is gone"; return; }
+    const rec = await _subRunRecord(runId, sid);
+    const trace = (rec && rec.trace) || [];
     if (!trace.length) {
-      box.textContent = (d && (d.error || d.summary)) || "no trace recorded for this child";
+      box.textContent = (rec && (rec.error || rec.summary)) || "no trace recorded for this child";
       return;
     }
     box.innerHTML = "";
-    trace.forEach(step => {
-      if (step.thought) {
-        const p = document.createElement("div");
-        p.className = "subprose";
-        p.textContent = String(step.thought).slice(0, 1400);
-        box.appendChild(p);
-      }
-      if (step.tool) {
-        const ui = _toolUI(step.tool, step.args);
-        const row = document.createElement("div");
-        row.className = "subtrace-row";
-        row.title = _toolArgsText(step.tool, step.args);
-        row.innerHTML = '<span class="tc-ic">' + ui.icon + "</span>"
-          + '<span class="tc-name">' + _toolNameHTML(ui) + "</span>";
-        box.appendChild(row);
-      }
-      if (step.observation) {
-        const p = document.createElement("div");
-        p.className = "subprose obs";
-        p.textContent = String(step.observation).slice(0, 700);
-        box.appendChild(p);
-      }
-    });
+    // Replay straight into the card's own kid rail (not into the loader box),
+    // so the thread keeps the house structure — groups, child cards, folds —
+    // and the loader row just names what was replayed.
+    _subReplay(st, trace, 0);
+    _subDone(st, !rec || rec.ok !== false, (rec && rec.steps) || trace.length,
+             (rec && (rec.error || rec.summary)) || "");
+    // The loader row served its purpose: the replayed thread (groups, child
+    // cards, Thought/result folds) lives in the card's own kid rail now.
+    det.remove();
   });
   kids.appendChild(det);
 }

@@ -1265,8 +1265,8 @@
     min-height: 24px; display: flex; align-items: center; }
   .subtrace-b { display: flex; flex-direction: column; gap: 1px; padding-left: 8px;
     border-left: 1px dotted var(--rail-line); }
-  .subtrace-row { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 12px; }
-  .subtrace-row .tc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 2026-12-12: the reload replays child cards/folds, so the flat
+     `.subtrace-row` rows are gone (their rules died with them). */
   /* 2026-11-22 (operator): *"i don't like edit read write … shall have a different
      format colour … adequate to THEME selected … maybe italic"* and, one round later,
      *"non voglio read edit tutto italico, solo il nome file — il Read no"*. The TOOL
