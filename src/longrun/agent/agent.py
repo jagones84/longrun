@@ -5098,6 +5098,36 @@ def _failure_contract_text(failures):
     return "\n".join(lines)
 
 
+def _goal_already_closed(sess):
+    """True when this session's durable goal is COMPLETED and still closed.
+
+    2026-12-12 (operator, session `architect`, measured live): a turn ran 8m 12s /
+    29 rounds / 7.09M tokens under the banner "goal not verified" while the goal
+    record was `completed` with `verified=True`. Because a completed goal is not
+    ACTIVE, `goal_mode` is False, so the end-of-turn completeness verifier turned
+    on and judged every closing answer; each "incomplete" verdict granted another
+    round AND re-armed the mid-work allowance, giving a ceiling of
+    max_rounds x (1 + CHAT_MIDWORK_REARMS) = 24 rounds of judge calls.
+
+    A goal the independent judge already closed is DONE: there is nothing left for
+    a SECOND, weaker verifier to judge, and re-entering it re-opens work the goal
+    judge closed. A plan that REOPENED is work again (the same `_effective_status`
+    rule the bar uses), and a paused goal is the operator's decision, not a close.
+    """
+    try:
+        sid = str((sess or {}).get("id") or "")
+        if not sid:
+            return False
+        from longrun.plan import goal as _goal_mod
+        rec = _goal_mod.load(sid)
+        if not rec or str(rec.get("status") or "") != "completed":
+            return False
+        # A completed goal whose plan reopened is NOT closed (same rule as the bar).
+        return bool(_goal_mod.progress(sid).get("complete"))
+    except Exception:  # noqa: BLE001 — an unreadable goal is not a closed goal
+        return False
+
+
 def _turn_verify_text(missing):
     """The "CONTINUE" wording shared by every close path that owes the verifier."""
     miss = "; ".join(str(m) for m in (missing or [])[:5]) \
@@ -9308,8 +9338,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _tv_max = int(_tv_cfg.config().get("max_rounds") or 0)
         except Exception:  # noqa: BLE001 — the verifier is optional
             _tv_max = 0
+        # 2026-12-12 (operator: "you got stuck in verification of end turn never
+        # stopping it"): a COMPLETED, independently verified goal must not re-arm
+        # this verifier. `goal_mode` is False once a goal completes, so the old gate
+        # turned the verifier ON exactly for the goal it had just closed — 24 rounds
+        # of judge calls (7.09M tokens measured) re-opening finished work.
         _verifier_ok = bool(_total_work_steps and not autonomous and not plan_only
-                            and not goal_mode and _request_thread_text)
+                            and not goal_mode and _request_thread_text
+                            and not _goal_already_closed(sess))
         # 2026-12-07 (session `Git_merger`): the verifier's CONTINUE re-arm is
         # one-shot, so a model that keeps WORKING on the fix it was told is still
         # incomplete runs out of closing rounds and the turn is cut mid-work —
