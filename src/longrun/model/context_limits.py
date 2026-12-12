@@ -207,6 +207,7 @@ LIMITS_DEFAULTS = {
     "http_max_body_bytes": 8 * 1024 * 1024,
     "feed_replay_max": 300,
     "chat_stream_idle_secs": 900.0,
+    "turn_stale_secs": 900.0,
     "think_flush_secs": 0.08,
     "think_live_cap": 0,
     # --- retention / stores (`core/events.py`, `memory/stores.py`, `memory/threads.py`) ---
@@ -303,6 +304,7 @@ LIMITS_ENV = {
     "http_max_body_bytes": "LONGRUN_MAX_BODY",
     "feed_replay_max": "LONGRUN_FEED_REPLAY",
     "chat_stream_idle_secs": "LONGRUN_CHAT_STREAM_IDLE",
+    "turn_stale_secs": "LONGRUN_TURN_STALE_SECS",
     "think_flush_secs": "LONGRUN_THINK_FLUSH_S",
     "think_live_cap": "LONGRUN_THINK_LIVE_CAP",
     "events_keep": "LONGRUN_EVENTS_KEEP",

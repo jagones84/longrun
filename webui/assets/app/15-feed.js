@@ -1202,6 +1202,16 @@ function connectFeed() {
     // (see _rebuildOnFeedDone — a deferred, race-proof check).
     _rebuildOnFeedDone(d.session);
   });
+  // 2026-12-12: the server SWEPT a turn that stopped publishing past the stale
+  // bound — it is OVER (no worker, no flow). Clear its running marker and SAY
+  // so, instead of leaving a spinner nobody can explain.
+  es.addEventListener("turn.stalled", e => { let d = {};
+    try { d = JSON.parse(e.data) || {}; } catch (_) { d = {}; }
+    if (!d.session) return;
+    setRunning(d.session, false);
+    const _m = Math.max(1, Math.round((d.age_s || 0) / 60));
+    push("\u26a0 session " + String(d.session).slice(0, 10) + " stalled — no activity for ~"
+      + _m + "m; marked idle (the turn never ended)"); });
   es.addEventListener("job.finished", e => {
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     const _mode = String(d.mode || "");
