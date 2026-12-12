@@ -1480,7 +1480,7 @@ class JobRegistry:
             return 0
 
     def _run_agent(self, sid, message, model=None, jid=None, sender=None, subjob=None,
-                   plan_only=False):
+                   plan_only=False, parent_event=None):
         """Run one real turn on an agent's session; return its final prose reply.
 
         The session's ROLE.md rides in the system prompt (section `agent-role`),
@@ -1522,7 +1522,8 @@ class JobRegistry:
             self._scope_graph(sid, jid, message)
         before = len((srv.load_session(sid) or {}).get("messages", []))
         for _ in srv.chat_stream_gen(sess, message, model, None, autonomous=True, jid=jid,
-                                     sender=sender, subjob=subjob, plan_only=plan_only):
+                                     sender=sender, subjob=subjob, plan_only=plan_only,
+                                     parent_event=parent_event):
             pass
         s = srv.load_session(sid) or {}
         # JAG-303: return THIS turn's substantial reply, not the trailing summary.
@@ -2359,10 +2360,27 @@ class JobRegistry:
         attempts = 1 + job_retries()
         cur, out, status, reason = msg, "", None, ""
         fatal = False
+        # 2026-12-12: a worker turn must be VISIBLE in the chat that launched the job
+        # (see `httpapi.parent_bridge`). `assigned_by` names the launching AGENT; the
+        # bridge needs its SESSION, so resolve it ONCE per worker. No assigner (a
+        # coordinator-planned job, a routine) => `parent_event` stays None and this
+        # whole path is byte-identical to before.
+        _parent_ev = None
+        try:
+            from longrun.agent import agents as _agmod
+            _by_rec = _agmod.REGISTRY.resolve(job.get("assigned_by") or "") or {}
+            _psid = str(_by_rec.get("session") or "").strip()
+            if _psid and _psid != sid:
+                from longrun.core import httpapi as _httpapi_mod
+                _parent_ev = _httpapi_mod.parent_bridge(
+                    _psid, agent=sid, subjob=sub_id, job=jid)
+        except Exception:  # noqa: BLE001 — a bridge must never fail the job
+            _parent_ev = None
         for attempt in range(1, attempts + 1):
             try:
                 out = self._run_agent(sid, cur, model=model, jid=jid,
-                                      sender=sender, subjob=sub_id)
+                                      sender=sender, subjob=sub_id,
+                                      parent_event=_parent_ev)
             except Exception as _e:  # noqa: BLE001
                 out, status, reason = "", "FAILED", str(_e)
             else:
