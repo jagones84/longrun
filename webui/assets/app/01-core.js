@@ -7,6 +7,8 @@ function _attr(...a) { return R._attr(...a); }
 function esc(...a) { return R.esc(...a); }
 function _showJobDetail(...a) { return R._showJobDetail(...a); }
 function _showJobThread(...a) { return R._showJobThread(...a); }
+function _openAgentRef(...a) { return R._openAgentRef(...a); }
+function _refMenu(...a) { return R._refMenu(...a); }
 
 // M3: function declaration (not const) — hoisted across the module graph, so cyclic importers never hit a TDZ on $.
 function $(id) { return document.getElementById(id); }
@@ -146,19 +148,34 @@ function _nodeIds(n) {
 }
 /* ONE click wiring for the chips, whatever list they were rendered into: the row
    click still shows the todo, the chip click shows the job (stopPropagation so the
-   two never fight — inside a <summary> the chip click must not toggle the group). */
+   two never fight — inside a <summary> the chip click must not toggle the group).
+   2026-12-13 (operator: *"no interactive hyperlink on jobs and AGENTS … the menu,
+   left double click shall open the session"*): an AGENT chip opens its chat on a
+   LEFT DOUBLE-CLICK (a single click only selects — the deck's own agent gesture),
+   while a JOB chip keeps the single-click thread. The right-click MENU is served by
+   the ONE document net below, so a chip painted anywhere (including inside a
+   `<pre>` output, where the SPA's object dispatcher deliberately bails) still gets
+   it — no second wiring path. */
 function _wireJobChips(box, n) {
   if (!box) return;
   box.querySelectorAll(".jt-job").forEach(j => {
     j.dataset.jwired = "1";
     j.onclick = (e) => { e.stopPropagation(); if (j.dataset.job) _showJobThread(j.dataset.job, n); };
   });
+  box.querySelectorAll(".jt-agent").forEach(a => {
+    a.dataset.awired = "1";
+    a.ondblclick = (e) => { e.preventDefault(); e.stopPropagation(); if (a.dataset.agent) _openAgentRef(a.dataset.agent); };
+  });
 }
 /* 2026-12-10 (operator: "clicking the hyperlinked job id anywhere shall open the
    job panel"): the per-box wiring above covers every call site that remembers to
    wire — this document-level net covers the ones that forget. A chip that was
    Wired carries data-jwired and keeps its own handler; ONLY an unwired chip
-   reaches the net, so a click can never open the thread twice. */
+   reaches the net, so a click can never open the thread twice.
+   2026-12-13: the net also serves the AGENT double-click and the ONE right-click
+   MENU for both kinds (capture phase, so it wins over the SPA object dispatcher
+   and also reaches a chip inside a `<pre>`/`<code>` — a command's J/A id is exactly
+   where the operator wants the relations). */
 if (typeof window !== "undefined" && !window.__jobClickNet) {
   window.__jobClickNet = true;
   document.addEventListener("click", (e) => {
@@ -166,6 +183,21 @@ if (typeof window !== "undefined" && !window.__jobClickNet) {
     if (!t || !t.dataset || !t.dataset.job || t.dataset.jwired) return;
     e.stopPropagation();
     _showJobThread(t.dataset.job);
+  }, true);
+  document.addEventListener("dblclick", (e) => {
+    const t = e.target && e.target.closest ? e.target.closest(".jt-agent") : null;
+    if (!t || !t.dataset || !t.dataset.agent || t.dataset.awired) return;
+    e.preventDefault(); e.stopPropagation();
+    _openAgentRef(t.dataset.agent);
+  }, true);
+  document.addEventListener("contextmenu", (e) => {
+    const t = e.target && e.target.closest ? e.target.closest(".jt-job, .jt-agent") : null;
+    if (!t || !t.dataset) return;
+    const isAgent = t.classList.contains("jt-agent");
+    const id = isAgent ? t.dataset.agent : t.dataset.job;
+    if (!id) return;
+    e.preventDefault(); e.stopPropagation();
+    _refMenu(e, isAgent ? "agent" : "job", id);
   }, true);
 }
 /* JAG-668 (operator: *"whenever a job number appears in the text, make it a clickable
@@ -183,9 +215,10 @@ if (typeof window !== "undefined" && !window.__jobClickNet) {
 
    It takes and returns HTML that has ALREADY been escaped by `esc()`, and only ever
    emits `_attr`/`esc`-guarded output, so it adds no injection surface. */
-function _linkJobs(html) {
+function _linkJobs(html, agents) {
   const src = String(html == null ? "" : html);
-  if (!src || !/J\d/.test(src)) return src;
+  const wantA = !!agents;
+  if (!src || !(/J\d/.test(src) || (wantA && /A\d/.test(src)))) return src;
   let out = "", i = 0, inCode = 0;
   // Walk TAG by TAG: text between tags is the only region we may rewrite, and a
   // <code>/<pre> region is suppressed even between tags.
@@ -193,10 +226,24 @@ function _linkJobs(html) {
   let m;
   const _emitText = (txt) => {
     if (inCode > 0) { out += txt; return; }
-    out += txt.replace(/\bJ\d+(?:\.\d+)?\b/g, (jid) =>
-      `<span class="jt jt-job" data-job="${_attr(_fullJ(jid))}" ` +
-      `style="color:var(--acc2);cursor:pointer;text-decoration:underline dotted" ` +
-      `title="${_attr("job " + _fullJ(jid) + " — click to open the job thread")}">${esc(jid)}</span>`);
+    // 2026-12-13 (operator: *"no interactive hyperlink on jobs and AGENTS"*): the
+    // SAME walk links AGENT ids (`A121`) too — opt-in (`agents`) so the classic
+    // job-only call sites keep their exact output. A `J…` token becomes the same
+    // `.jt-job` chip as before; an `A…` token becomes a `.jt-agent` chip whose
+    // DOUBLE-CLICK opens that agent's chat (the deck's own agent gesture) and whose
+    // RIGHT-CLICK opens the ONE relations menu (`_refMenu`).
+    out += txt.replace(/\bJ\d+(?:\.\d+)?\b|\bA\d{2,5}\b/g, (tok) => {
+      if (/^J/i.test(tok)) {
+        return `<span class="jt jt-job" data-job="${_attr(_fullJ(tok))}" ` +
+          `style="color:var(--acc2);cursor:pointer;text-decoration:underline dotted" ` +
+          `title="${_attr("job " + _fullJ(tok) + " — click to open the job thread · right-click for actions")}">${esc(tok)}</span>`;
+      }
+      if (!wantA) return tok;
+      const A = tok.toUpperCase();
+      return `<span class="jt jt-agent" data-agent="${_attr(A)}" ` +
+        `style="color:var(--info);cursor:pointer;text-decoration:underline dotted" ` +
+        `title="${_attr("agent " + A + " — double-click to open its chat · right-click for actions")}">${esc(A)}</span>`;
+    });
   };
   while ((m = tagRe.exec(src)) !== null) {
     _emitText(src.slice(i, m.index));
@@ -217,9 +264,9 @@ function _linkJobs(html) {
    like links. The rule is ONE place that both links and wires: `_linkJobsIn` writes
    the linked HTML into the element and attaches `_wireJobChips` in the same breath.
    A future call site cannot wire nothing. */
-function _linkJobsIn(el) {
+function _linkJobsIn(el, agents) {
   if (!el) return el;
-  try { el.innerHTML = _linkJobs(el.innerHTML); } catch (e) {}
+  try { el.innerHTML = _linkJobs(el.innerHTML, agents); } catch (e) {}
   _wireJobChips(el);
   return el;
 }

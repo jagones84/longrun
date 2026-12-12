@@ -16,7 +16,7 @@ import { _sessList, _sessTitle, loadApprovals, taskTree } from './14-models-appr
 import { openTab, runningSessions, turnSSE } from './15-feed.js';
 import { confirmDelete, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { _csIsOpen, _csLabel, _csOpen, _csPaint, _csReturn, focusInsp } from './18-inspector.js';
-import { _placeMenu, _uiZoom, esc } from './19-knowledge-docs.js';
+import { _openCtx, _placeMenu, _pvCopy, _uiZoom, esc } from './19-knowledge-docs.js';
 import { _attr, _sessOfAgentLabel } from './20-git.js';
 import { openInEditor } from './21-diff-markdown.js';
 import { _ensureDeckPanel, _dpPostReady, _growGoalEdit, _growPlan, _renderCmdChips } from './23-layout-boot.js';
@@ -1313,6 +1313,53 @@ async function _showJobInControl(jid) {
      the deck's own 5s poll keeps the row current afterwards. */
   _dpPostReady([{ type: "longrun-focus-job", id: full }]);
 }
+/* 2026-12-13 (operator: *"no interactive hyperlink on jobs and AGENTS … the menu …
+   put ALL the relations, also the constellation pane"*): the ONE right-click MENU
+   for a JOB or an AGENT id, opened by the document capture-net in `01-core` — so it
+   works wherever the chip is painted, including inside a tool `<pre>` where the SPA
+   object dispatcher deliberately bails. It carries the Control deck's `gatherMenu`
+   vocabulary ("Open in Sessions", "Show in Agents/Org", "Show in Constellation")
+   PLUS the SPA jumps, and it walks the job's OWN relations (its coordinator and its
+   workers) so "which sessions did this call?" is one hover away. */
+const _refLabel = (x) => (x && typeof x === "object")
+  ? String(x.name || x.id || "") : String(x == null ? "" : x);
+async function _refMenu(ev, kind, id) {
+  const x = ev.clientX, y = ev.clientY;
+  const items = [];
+  if (kind === "agent") {
+    const sid = _sessOfAgentLabel(id);
+    if (sid) items.push({ ic: "\u2197", label: "Open " + id + "'s chat", act: () => selectSession({ id: sid }) });
+    if (sid) items.push({ ic: "\u25c6", label: "Show in Agents", act: () => { _ensureDeckPanel("agents"); _dpPostReady([{ type: "longrun-focus-agent", session: sid, force: true }]); } });
+    if (sid) items.push({ ic: "\u2b22", label: "Show in the Org chart", act: () => _showAgentInOrganigram(sid) });
+    if (sid) items.push({ ic: "\u25c9", label: "Show in Constellation", act: () => { _ensureDeckPanel("const"); _dpPostReady([{ type: "longrun-show-panel", panel: "const" }, { type: "longrun-focus-agent", session: sid, force: true }]); } });
+    items.push({ ic: "\u29c9", label: "Copy the id " + id, act: () => _pvCopy(String(id)) });
+  } else {
+    const full = _fullJ(id);
+    items.push({ ic: "\u2263", label: "Open the job thread", act: () => _showJobThread(full) });
+    items.push({ ic: "\u25a6", label: "Open in Control \u25b8 Jobs", act: () => _showJobInControl(full) });
+    let rec = null;
+    try { rec = await api("GET", "/api/jobs/" + encodeURIComponent(full)); } catch (e) { rec = null; }
+    if (rec && !rec.error) {
+      const csid = rec.coordinator ? _sessOfAgentLabel(_refLabel(rec.coordinator)) : null;
+      if (csid) items.push({ ic: "\u2197", label: "Open the coordinator's chat (" + _refLabel(rec.coordinator) + ")", act: () => selectSession({ id: csid }) });
+      const workers = Array.isArray(rec.agents) ? rec.agents : (Array.isArray(rec.workers) ? rec.workers : []);
+      workers.slice(0, 6).forEach(w => {
+        const wsid = _sessOfAgentLabel(_refLabel(w));
+        if (wsid) items.push({ ic: "\u2197", label: "Open worker " + _refLabel(w) + "'s chat", act: () => selectSession({ id: wsid }) });
+      });
+    }
+    items.push({ ic: "\u29c9", label: "Copy the id " + full, act: () => _pvCopy(full) });
+  }
+  _openCtx(x, y, (kind === "agent" ? "agent " : "job ") + id, items);
+}
+/* LEFT DOUBLE-CLICK on an agent chip: open that agent's chat (the deck's own agent
+   gesture). The label may be `A121`, a name, or a session id — `_sessOfAgentLabel`
+   resolves all three. */
+function _openAgentRef(ref) {
+  const sid = _sessOfAgentLabel(ref);
+  if (!sid) { toast("no chat session for agent " + ref); return; }
+  selectSession({ id: sid });
+}
 async function graphNodeAction(id, a) {
   let body = { id };
   if (a === "cancel") { body.action = "cancel"; }
@@ -1422,11 +1469,13 @@ async function resetPlan() {
    buttons for one store. One control: resetPlan(). */
 
 // M3: module exports
-export { PLAN_MARK, PLAN_WHY, _planTitle, loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, goalVerdictOk, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _showJobThread, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
+export { PLAN_MARK, PLAN_WHY, _planTitle, loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, goalVerdictOk, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _showJobThread, _jobFocusSession, _showJobInControl, _refMenu, _openAgentRef, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_showJobDetail", { get: () => _showJobDetail });
 Object.defineProperty(R, "_showJobThread", { get: () => _showJobThread });
+Object.defineProperty(R, "_refMenu", { get: () => _refMenu });
+Object.defineProperty(R, "_openAgentRef", { get: () => _openAgentRef });
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.

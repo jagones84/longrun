@@ -37,8 +37,10 @@ CARDS = _read("04-toolcards.js")
 CORE = _read("01-core.js")
 
 # ---- 1. the sheet's OTHER text is linkified too ---------------------------
+# 2026-12-13: the sheet is linkified WITH agents (`_linkJobs(sh.innerHTML, true)`),
+# so the pattern accepts the optional `, true` — the link+wire contract is unchanged.
 check("1 _jobSheet insertion linkifies the sheet and wires its chips",
-      re.search(r"appendChild\(_sheet\)[\s\S]{0,400}_linkJobs\(_sheet\.innerHTML\)[\s\S]{0,80}_wireJobChips\(_sheet\)",
+      re.search(r"appendChild\(_sheet\)[\s\S]{0,400}_linkJobs\(_sheet\.innerHTML(?:, true)?\)[\s\S]{0,80}_wireJobChips\(_sheet\)",
                 CARDS) is not None)
 
 # ---- 2. the delegation result text gets a chip ---------------------------
