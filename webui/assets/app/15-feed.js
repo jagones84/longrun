@@ -646,6 +646,16 @@ function _turnChannel(sid, turnId) {
   const chan = {
     _lrSid: sid || "", _lrTurn: turnId || "", _lrSeen: Date.now(),
     _lrClosed: false, _lrDone: false, _lrDoneT: 0, _lrReplaying: false, _lrBuf: [],
+    // 2026-12-12 (operator: "why made two identical edits? you are duplicating
+    // every command"): the SAME tool frame reaches this channel TWICE — once from
+    // the per-turn stream in 08-slash-send and once through the page's ONE feed
+    // (`_TURN_FEED_KINDS` -> `_dispatchTurnEvent` -> `_emit`). Both land on the
+    // same handlers, so `toolCard` painted every command, edit and observation a
+    // second time. The frame's own id is the identity: once delivered, a repeat is
+    // the same event and must be dropped. A frame with no id is still delivered
+    // (an id-less producer has no identity to compare, and dropping it would lose
+    // the event entirely).
+    _lrSeenIds: Object.create(null),
     addEventListener(kind, fn) { (handlers[kind] = handlers[kind] || []).push(fn); },
     close() {
       chan._lrClosed = true;
@@ -657,6 +667,15 @@ function _turnChannel(sid, turnId) {
       if (chan._lrClosed) return;
       const ev = { data: JSON.stringify(data || {}), lastEventId: id ? String(id) : "" };
       if (chan._lrReplaying) { chan._lrBuf.push({ kind, data, id: Number(id) || 0 }); return; }
+      // ONE event, ONE delivery. The id is the frame's identity across BOTH paths
+      // (the per-turn stream and the page feed), so a repeated id is the same event
+      // arriving twice and is dropped here — the single place every consumer passes
+      // through. Id-less frames are never deduped.
+      const fid = id ? String(id) : "";
+      if (fid) {
+        if (chan._lrSeenIds[fid]) return;
+        chan._lrSeenIds[fid] = 1;
+      }
       chan._lrSeen = Date.now();
       (handlers[kind] || []).forEach(fn => { try { fn(ev); } catch (e) {} });
     },
