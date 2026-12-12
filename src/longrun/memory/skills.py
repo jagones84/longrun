@@ -952,7 +952,8 @@ def skills_context(max_chars=2200):
     # 2026-11-24 (operator): the discovery RECIPE stays; the CATEGORY LIST went —
     # an enumeration is a catalogue that grows and goes stale in the prompt. The
     # PATH is the harness folder (absolute), NEVER the session workspace.
-    out = ("Skills: %d installed under %s/<category>/<name>/SKILL.md.\n"
+    out = ("## Skills (the harness's own procedures)\n"
+           "Skills: %d installed under %s/<category>/<name>/SKILL.md.\n"
            % (len(skills), SKILLS_DIR)
            + 'Before solving a task, SEARCH this library instead of improvising: '
            'call `skills.search` {"query":"<task keywords>"} (or {"action":"search","query":"<task keywords>"}) — a HYBRID rank: keyword score + SEMANTIC '

@@ -35,9 +35,9 @@ from longrun.orchestrate import jobs as jobs_mod
 names = [k for k in A.TOOL_SCHEMAS if k.startswith("job.")]
 check("A1 job.wait is a registered tool beside job.get", "job.wait" in A.TOOL_SCHEMAS, "")
 check("A2 job.wait is bound in the tool map", A._SUBTOOL_MAP.get("job.wait") is A._job_wait, "")
-check("A3 the prompt names job.wait as the bounded wait (never sleep/poll)",
-      "job.wait" in open(os.path.join(REPO, "src", "longrun", "agent", "prompts.py")).read()
-      and "never `sleep`/poll `job.get`" in open(os.path.join(REPO, "src", "longrun", "agent", "prompts.py")).read(), "")
+check("A3 the prompt names the bounded wait (never sleep/poll)",
+      "agentcall.wait" in open(os.path.join(REPO, "src", "longrun", "agent", "prompts.py")).read()
+      and "never `sleep`/poll" in open(os.path.join(REPO, "src", "longrun", "agent", "prompts.py")).read(), "")
 
 # --- B: EXECUTED against a fake store ---------------------------------------
 real_jobs = jobs_mod.JOBS

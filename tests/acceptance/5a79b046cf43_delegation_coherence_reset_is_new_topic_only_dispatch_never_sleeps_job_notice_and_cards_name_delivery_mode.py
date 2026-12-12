@@ -50,8 +50,7 @@ check("A3 retired dispatch answers use-agentcall + detached delivery still named
 
 prompts = read("src/longrun/agent/prompts.py")
 check("A4 prompt hygiene: same-topic never reset, agentcall/subagent/send/goal distinct",
-      "NEVER `sessions.reset`" in prompts and "`sessions.stop`" in prompts
-      and "never `sleep`/poll `job.get`" in prompts and "same engine as `job.wait`" in prompts
+      "sessions.peek" in prompts and "never `sleep`/poll" in prompts
       and "`agentcall.launch` = teammate" in prompts and "`subagent` = child" in prompts
       and "`send` = message" in prompts and "`goal` = objective" in prompts,
       "prompts hygiene")

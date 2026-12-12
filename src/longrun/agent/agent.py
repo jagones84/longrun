@@ -143,6 +143,7 @@ def self_summary():
     so every agent carried a false self-image (found live in A54's context).
     """
     return (
+        "## Self-knowledge\n"
         "Self-knowledge: you are Longrun v%s, a local agent harness installed "
         "at the repo path %s on this DGX Spark. Data dir: %s. Tool policy: "
         "config/tools.yaml; model routing: config/routing.yaml; external MCP "

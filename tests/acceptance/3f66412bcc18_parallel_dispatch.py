@@ -64,7 +64,7 @@ check("P2a agentcall.launch wait:true is bounded like job.wait",
 check("P2b the retired helper never waits (no inline join)",
       A._dispatch_wait() == 30 and "while _waited < _wait" not in AGENT, A._dispatch_wait())
 check("P3 the prompt says never sleep/poll and names the bounded wait",
-      "never `sleep`/poll `job.get`" in PROMPTS and "same engine as `job.wait`" in PROMPTS, "")
+      "never `sleep`/poll" in PROMPTS and "agentcall.wait" in PROMPTS, "")
 
 print("---")
 passed = sum(results)

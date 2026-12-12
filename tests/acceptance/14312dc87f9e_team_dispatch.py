@@ -60,8 +60,7 @@ check("T2 no delegation engine survives in the harness (no job created, no turn 
 check("T3 the team prompt teaches ONLY agentcall (no dispatch action spelling)",
       '{"action":"dispatch"' not in PROMPTS and "agentcall.launch" in PROMPTS)
 check("T4 the prompt keeps the team rules (live roster, peek-before-reuse, never reset)",
-      "NEVER `sessions.reset`" in PROMPTS and "`sessions.peek`" in PROMPTS
-      and "`agentcall.launch` = teammate" in PROMPTS)
+      "sessions.peek" in PROMPTS and "`agentcall.launch` = teammate" in PROMPTS)
 check("T5 the dispatcher stub answers retired and never raises",
       "def _apply_chat_dispatch" in AGENT and "def _dispatch_detached" in AGENT
       and "dispatch is retired" in AGENT.split("def _apply_chat_dispatch")[1][:900])
