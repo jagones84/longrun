@@ -14,7 +14,9 @@ max_per_run: 24
 # default to a literal 4 read this row. 4 cut a research child off before its
 # final-answer turn (2026-11-07 SJ1.1: `steps: 5, max_steps: 4`); 8 then cut a real
 # TODO/FIXME audit off at 8. 32 leaves room for the whole chain AND a read-back.
-max_steps: 32
+# 2026-12-12 (operator, four children in one day died at 33 steps): 32 still cut
+# multi-file fixes short, so 64 now carries the whole chain plus the read-back.
+max_steps: 64
 # I-1: a role may carry `tools`, the ONLY thing that limits what its agent can
 # call. Exact names ("fs.read") or a whole namespace ("fs" = every fs.* tool).
 # NO `tools` key = unrestricted (the pre-I-1 behaviour), so a role that was never
