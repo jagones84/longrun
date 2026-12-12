@@ -1,20 +1,29 @@
 #!/usr/bin/env python3
-"""db5d441cb2b5 — a complete goal plan that is not independently verified stops as goal_unverified
+"""db5d441cb2b5 — a complete goal plan that is not INDEPENDENTLY VERIFIED keeps working
 
-WHY: `keepgoing.decide` returned `goal_reached` as soon as the TASK LIST was
-complete, with no regard for the durable goal's INDEPENDENT verdict, so a turn
-closed announcing "✓ goal reached" over a "✕ not verified" badge (operator, live
-screenshot 2026-12-12). Worse, `goal.continue_after_verification` auto-started
-another goal turn on a complete-but-unverified plan, spinning the same
-unverifiable goal instead of stopping to ask the human.
+WHY (re-pinned 2026-12-13, operator): "after a goal if not achieved the LLM shall
+continue if achieved shall stop … simply find the cause not making it continue when
+not achieved and never go out of run (doing nothing) when the goal is achieved
+(verified)".
+
+`keepgoing.decide` returned `goal_reached` as soon as the TASK LIST looked complete,
+with no regard for the durable goal's INDEPENDENT verdict (operator, live screenshot
+2026-12-12). The 2026-12-12 fix stopped it as `goal_unverified` after a 4-round
+retry and then had `goal.continue_after_verification` PAUSE the goal and ASK the
+human — so a goal that was simply not yet achieved stopped instead of continuing,
+and the session sat with an ACTIVE goal and nothing running. The operator has now
+made the rule explicit: the task list is the agent's CLAIM, the INDEPENDENT check is
+the authority — NOT verified ⇒ KEEP WORKING (bounded by the goal round budget, the
+no-progress bound and the wall clock), VERIFIED ⇒ STOP.
 
 Covers:
-  A keepgoing.decide — in goal mode a complete plan whose goal is NOT verified
-    stops as `goal_unverified`, and as `goal_reached` only when it IS verified
-    (no regression); an incomplete goal plan still keeps working
+  A keepgoing.decide — in goal mode a complete plan whose goal is NOT verified keeps
+    working (`goal_unverified_retry`), and stops as `goal_reached` ONLY when the goal
+    IS verified (no regression); an incomplete goal plan still keeps working
   B goal.continue_after_verification — a COMPLETE plan whose goal the independent
-    check did not verify stops (continue False, reason `goal_unverified`, ask the
-    human) instead of rescheduling, driven through the real plan + goal store
+    check did not verify CONTINUES (a fresh auto-round reservation) instead of
+    pausing and asking; the human ASK stays for the one case it was meant for, NO
+    verifier configured at all (the `no_verifier` arm)
 
 Deterministic and offline: the plan and the goal record are driven through their
 real stores against temp dirs; no model, no network, no server.
@@ -50,9 +59,23 @@ def check(name, ok, detail=""):
 
 # ---- A. keepgoing.decide: the LIST's verdict is not the GOAL's ----------------
 _now = time.time()
+# The per-TURN decision the agent loop makes (it passes goal_unverified_rounds=None
+# so the config bound applies): a complete-but-unverified goal gets another round.
+_agent = keepgoing.decide(0, 0, 0, _now, goal_mode=True,
+                          goal_complete=True, goal_verified=False,
+                          goal_unverified_rounds=None)
+check("A1 a complete plan whose goal is NOT verified keeps working this turn",
+      _agent.get("continue") is True
+      and _agent.get("reason") == "goal_unverified_retry", _agent)
+check("A1b it is never reported as goal_reached",
+      _agent.get("reason") != "goal_reached", _agent)
+
+# The per-turn bound still exists (opt-out default = 0): the TURN ends as
+# goal_unverified, but the goal is not abandoned — the cross-turn supervisor
+# CONTINUES it (part B below).
 _unverified = keepgoing.decide(0, 0, 0, _now, goal_mode=True,
                                goal_complete=True, goal_verified=False)
-check("A1 a complete plan whose goal is NOT verified stops as goal_unverified",
+check("A1c the per-turn opt-out still ends the TURN as goal_unverified (never reached)",
       _unverified == {"continue": False, "reason": "goal_unverified"}, _unverified)
 
 _verified = keepgoing.decide(0, 0, 0, _now, goal_mode=True,
@@ -68,7 +91,7 @@ check("A3 an incomplete goal plan keeps working",
       _incomplete.get("continue") is True, _incomplete)
 
 
-# ---- B. goal.continue_after_verification: STOP, do not reschedule -------------
+# ---- B. goal.continue_after_verification: CONTINUE, do not pause/ask ----------
 SID = "goal-unverified-stop"
 G.start(SID, "make the requested artifact")
 _graph = TG.ensure(SID, session_id=SID, goal="make the requested artifact")
@@ -79,7 +102,7 @@ check("B1 the plan (every step done WITH evidence) reads complete",
       G.progress(SID)["complete"] is True, G.progress(SID))
 
 # The INDEPENDENT check ran and FAILED on a real gap: an acceptance layer exists,
-# so this must reach the stop-and-ask branch — never the `no_verifier` one.
+# so this is actionable MISSING WORK — the goal must keep working, never ask.
 _rec = G.load(SID)
 _rec["verification"] = {
     "verified": False,
@@ -90,15 +113,25 @@ _rec["verification"] = {
 G.save(_rec)
 
 _decision = G.continue_after_verification(SID)
-check("B2 a complete-but-unverified goal does NOT continue",
-      _decision.get("continue") is False, _decision)
-check("B3 it stops as goal_unverified and ASKS the human",
-      _decision.get("reason") == "goal_unverified"
-      and _decision.get("ask") is True, _decision)
-check("B4 the goal is paused and keeps the gaps for the operator",
-      (G.load(SID) or {}).get("status") == "paused"
-      and "NOT verified" in ((G.load(SID) or {}).get("note") or ""),
-      G.load(SID))
+check("B2 a complete-but-unverified goal CONTINUES (the gaps are work)",
+      _decision.get("continue") is True, _decision)
+check("B3 it does NOT ask the human and NEVER claims goal_reached",
+      not _decision.get("ask") and _decision.get("reason") != "goal_reached", _decision)
+check("B4 the goal stays ACTIVE with the verifier's gaps carried forward",
+      (G.load(SID) or {}).get("status") == "active"
+      and bool(_decision.get("missing")), (G.load(SID), _decision))
+
+# The ONE case that still asks: NO goal-level verifier configured at all.
+_rec = G.load(SID)
+_rec["verification"] = {"verified": False, "checks": [],
+                        "missing": ["no independent goal verification passed"],
+                        "at": round(time.time(), 3)}
+_rec["status"] = "active"
+G.save(_rec)
+_decision = G.continue_after_verification(SID)
+check("B5 with NO verifier configured the operator is ASKED, not rescheduled",
+      _decision.get("continue") is False
+      and _decision.get("reason") == "no_verifier", _decision)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

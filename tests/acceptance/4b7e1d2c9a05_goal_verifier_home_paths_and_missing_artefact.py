@@ -14,7 +14,9 @@ B. Because the artefact layer reported a gap, `verify()` SKIPPED the judge
    "no goal-level verifier is configured; enable the goal judge ..." — a FALSE
    statement (`config/tools.yaml` has `goal_verify.judge: true`) that sends the
    operator to change a configuration already correct. A missing artefact is
-   MISSING WORK, and the stop reason must say `goal_unverified` + `ask`.
+   MISSING WORK. (2026-12-13, operator "if not achieved the LLM shall continue"):
+   missing work is not a question for the human — the goal CONTINUES and reserves
+   the next auto-round; it only ever ASKS when NO verifier is configured at all.
 
 Pinned here so neither can come back.
 """
@@ -158,17 +160,22 @@ check('B6 the failing layer is artefacts (the judge had a gap to look at)',
 
 decision = G.continue_after_verification(SID)
 check('B7 the stop names MISSING WORK, not a missing verifier',
-      decision.get('reason') == 'goal_unverified', decision.get('reason'))
-check('B8 the operator is ASKED', decision.get('ask') is True, decision.get('ask'))
-check('B9 it does NOT auto-reschedule', decision.get('round') is None, decision.get('round'))
+      decision.get('reason') != 'no_verifier', decision.get('reason'))
+# 2026-12-13 (operator: "after a goal if not achieved the LLM shall continue"): a
+# missing artefact is WORK, not a question for the human — the goal CONTINUES and
+# reserves the next auto-round instead of pausing with an ask.
+check('B8 it CONTINUES instead of asking the human',
+      decision.get('continue') is True and not decision.get('ask'), decision)
+check('B9 it DOES auto-reschedule (a fresh round is reserved)',
+      decision.get('round') == 1, decision.get('round'))
 
 final = G.load(SID)
-check('B10 the goal is paused (not silently looping)', final.get('status') == 'paused',
-      final.get('status'))
+check('B10 the goal stays ACTIVE (not abandoned, not silently looping)',
+      final.get('status') == 'active', final.get('status'))
 check('B11 the note does NOT blame the configuration',
       'no goal-level verifier is configured' not in str(final.get('note') or ''),
       str(final.get('note'))[:120])
-check('B12 auto_rounds did not advance', int(final.get('auto_rounds') or 0) == 0,
+check('B12 the auto-round counter advanced', int(final.get('auto_rounds') or 0) == 1,
       final.get('auto_rounds'))
 
 # cleanup the throwaway record
