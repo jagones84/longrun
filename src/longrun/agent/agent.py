@@ -2336,6 +2336,35 @@ def _goal_resend_tail(session_id):
     return ("\n\n" + pin) if pin else ""
 
 
+def _goal_unverified_nudge(sess: dict) -> str:
+    """The plan is COMPLETE and the independent check still refuses: close the gap.
+
+    2026-12-12 (operator, turn footer: "⚠ goal not verified · 52 rounds · 40 steps ·
+    2.73M tok … you shall not stop with goal not verified … BY DESIGN"). The turn used
+    to end the moment the plan closed without a verdict, so the operator paid for the
+    whole turn and got a badge. The gaps themselves are already injected by
+    `_goal_block`; this text says what to DO with them.
+    """
+    missing = []
+    try:
+        from longrun.plan import goal as goal_mod
+        st = goal_mod.status(sess["id"]) or {}
+        missing = [str(m) for m in ((st.get("verification") or {}).get("missing") or [])
+                   if str(m).strip()]
+    except Exception:  # noqa: BLE001 — a nudge can never break the turn
+        missing = []
+    head = (
+        "GOAL NOT VERIFIED — the task list is COMPLETE but the harness's INDEPENDENT "
+        "check did not pass, so the goal is NOT done. Do not restate that the work is "
+        "finished and do not end the turn on this badge."
+    )
+    if missing:
+        return (head + " Close exactly these gap(s), then re-run the check:\n- "
+                + "\n- ".join(m[:300] for m in missing[:5]))
+    return (head + " Re-run the independent check, read what it could not confirm, "
+            "and close that gap with evidence.")
+
+
 def _goal_recovery_nudge(sess: dict, stale: bool = False) -> str:
     """Keep an explicit goal active until its current plan has evidence."""
     graph = taskgraph.load(sess["id"]) or {}
@@ -7546,7 +7575,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                               goal_mode=goal_mode,
                               goal_complete=(taskgraph.goal_complete(_g)
                                              if goal_mode else None),
-                              goal_verified=(_goal_verified(sess["id"]) if goal_mode else None))
+                              goal_verified=(_goal_verified(sess["id"]) if goal_mode else None),
+                              # The bound lives in config (`runtime.goal_unverified_rounds`);
+                              # `None` lets keepgoing read it, so no literal is duplicated here.
+                              goal_unverified_rounds=None)
             if not goal_mode:
                 # 2026-11-16: a STALE plan only earns a continuation when the turn
                 # actually touched it. A one-line request answered with zero tools
@@ -7605,6 +7637,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_pivot_sync_text(len(_open), _open_todo_brief(sess)[1]), "pivot")
             elif goal_mode and _dec.get("reason") == "goal_recovery":
                 _inject(_goal_recovery_nudge(sess, stale=bool(_kg_stale)), "continue")
+            elif goal_mode and _dec.get("reason") == "goal_unverified_retry":
+                # 2026-12-12 (operator): the plan is COMPLETE, so the generic nudge
+                # ("N task(s) remain open") would be a lie. What is missing is the
+                # VERIFIER's own gap, already in `_goal_block`; the turn continues to
+                # close it instead of handing the operator a badge.
+                _inject(_goal_unverified_nudge(sess), "continue")
             elif not _open and has_steer(sess["id"]):
                 # JAG-431r4b: a steer with an empty plan used to hit the
                 # generic "CONTINUE — N task(s) are still OPEN" inject with

@@ -7,6 +7,18 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **A complete-but-unverified goal no longer ends the turn on the badge (2026-12-12).**
+  Operator, turn footer: `⚠ goal not verified · turn took 2m 33s · 52 rounds · 40 steps
+  · 2.73M tok`. `keepgoing.decide` returned `continue: False, reason: goal_unverified`
+  the instant the task list closed, so a turn that had already spent 52 rounds handed
+  back a badge instead of another attempt at the verifier's gaps. A complete plan whose
+  goal did not verify now CONTINUES as `goal_unverified_retry` for up to
+  `runtime.goal_unverified_rounds` rounds (default 4, `0` = the old immediate stop),
+  driven by the gaps `agent._goal_block` already injects into every prompt and restated
+  by the new `agent._goal_unverified_nudge`; past the bound it stops as `goal_unverified`.
+  The bound is a BOUND, never success: the cross-turn supervisor still stops and ASKS
+  the operator. Pinned by
+  `tests/acceptance/d30b36cd0f7f_a_complete_goal_plan_that_is_not_verified_keeps_running_for_a_bounded_number_of_rounds.py`.
 - **`max_parallel: 0` no longer serialises a batch (2026-12-12).** Three readers of one
   config row disagreed about `0`: `agent/session_jobs._worker_cap()` returned `1` and
   `run()` forced `max(1, int(cap or 1))`, while `agent/subagent.spawn`

@@ -109,6 +109,10 @@ language:
 runtime:
   keepgoing_max: 16          # giri di continuazione prima dello stop 'budget'
   no_progress_rounds: 2     # giri senza progresso prima dello stop 'no_progress'
+  # 2026-12-12 (operator): un piano COMPLETO il cui goal non e' verificato non chiude
+  # piu' il turno sul posto — continua per al massimo N giri sui gap che il verifier
+  # inietta nel prompt, poi si ferma come 'goal_unverified'. 0 = vecchio stop immediato.
+  goal_unverified_rounds: 4
   max_wall_secs: 7200       # tetto di tempo per run
   subagent_max_depth: 3     # profondita' massima della matrioska
   # JAG-533: how many TOOL calls of one `batch` action the agent may run at the
