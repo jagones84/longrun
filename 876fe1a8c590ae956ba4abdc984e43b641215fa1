@@ -1,0 +1,11 @@
+NOT MERGED ON PURPOSE — the operator asked for the fix in a separate worktree, explicitly: "Fix codebase in a separate worktree dont merge" (2026-12-12).
+
+WHAT IT FIXES: after `/restart`, the WebUI wrote "the service answered, but the page could not read the build identity (502 )" and stopped polling, so the restart was never confirmed and a MANUAL reload was required (operator's screenshot, 05:02:54).
+
+ROOT CAUSE (measured, not inferred): the WebUI is reached through `tailscale serve` (8444 -> 127.0.0.1:8790). While the unit exits, the PROXY answers `HTTP/2 502` with an EMPTY body (reproduced against a deliberately dead upstream: status 502, content-length 0). `api()` (webui/assets/app/08-slash-send.js) flattened that into the plain string "502 " — HTTP/2 carries no reason phrase, hence the trailing space — with no numeric status, so `restartService._poll` could not tell "a proxy answered for an absent service" from "the service answered and refused me" (the 401 token-rotation branch) and RETURNED: `longrun:service-restarted` never fired, the live feed stayed detached.
+
+WHAT THE BRANCH DOES: `api()` carries `http_status` on every non-ok answer; `_poll` treats 502/503/504 without an identity as the service being AWAY (sets `_down`, falls through, never returns) and only an authoritative answer without identity is terminal. The 'SAME process' verdict now requires an answer the page actually read.
+
+TEST STATE: new pin fcc6cd81ea77 12/12 PASS; existing restart/pwa pins efbcaac52d63 51/51, f549a369a673 7/7, 0475bf046b99 31/31. Full battery in this worktree: 1454/1500, FAIL=46 — ALL 46 reproduce identically on the base commit 5a12d55b in the main checkout (verified: 0cf9589fd46e 59/60, 4872b8b231d7 16/18, 5c13a2f60615 15/16, 3fd4232fc175 17/20 there too), and NONE of them reads either file this branch touches.
+
+TO LAND IT: `evolve.merge` with name `restart-proxy-502` (target Experimental-Refactor), then `harness.restart` — webui/** is disk-served but src/** was untouched here, so a hard reload of the page (Ctrl+Shift+R) is what actually delivers it to an installed PWA.
