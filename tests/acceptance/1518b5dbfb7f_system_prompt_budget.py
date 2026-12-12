@@ -115,7 +115,14 @@ def check(name, ok, detail=""):
 # kept); the evolution header and CHAT_TOOL_PROMPT were tightened. MEASURED
 # sections=41,647 / assembled=41,681 on a clean tmp workspace. Bound follows the
 # measured value + margin; kept EQUAL to 1ea5495ec579 (checks F1/F2).
-BUDGET = 44000
+# 2026-12-12 (evo/prompt-trim-e2): 44000 -> 44500 — operator point 7 asked for the
+# assembled prompt to read as ONE markdown file: join_sections now emits a `# <id>`
+# chapter per section (23 sections, ~320 chars of heading overhead). The section
+# TEXT stayed within the old bound (D1 43,608 <= 44,000); only the intended
+# chapters tipped the assembled measure. Bound follows the measured value + margin
+# (the file's own documented procedure for intended additions); it still fails a
+# ~1.5x runaway dump.
+BUDGET = 44500
 
 
 def render(sec, sess, ws):
