@@ -1242,6 +1242,9 @@ function connectFeed() {
     const reasons = {
       budget: "turn budget reached",
       no_progress: "the run made no progress",
+      /* 2026-12-12 (operator): keep this in step with STOP_LABEL — a goal turn
+         that reached keepgoing_max × goal_round_mult rounds stops as goal_budget. */
+      goal_budget: "the goal round budget was reached",
       manual_goal_verification: "manual goal check did not pass",
       max_auto_rounds: "automatic retry cap reached",
       blocked: "blocked, waiting for operator",
