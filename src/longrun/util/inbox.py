@@ -134,10 +134,27 @@ def _queue(sid, body, before):
             "queue_depth": depth}
 
 
+def _goal_payload(body):
+    """True when this delivery is a `/goal ...` command (the ONE owner of the test).
+
+    `sessions.goal` and `agentcall` deliver the objective as the text `/goal <x>`
+    (tools.py), so the MODE is a fact of the PAYLOAD, not a flag the sender has
+    to remember. Reading it here keeps every delivery door honest at once: a
+    `/goal` message that started an ordinary chat turn was the 2026-12-12 defect
+    (no `goal.*` event, no durable record, no independent verification).
+    """
+    try:
+        from longrun.core.httpapi import GOAL_CMD
+        return bool(GOAL_CMD.match(str(body or "")))
+    except Exception:  # noqa: BLE001 — an unreadable module is not a goal
+        return str(body or "").lstrip().lower().startswith("/goal")
+
+
 def _turn(sid, body, before):
     try:
         from longrun.orbit import api as orbit_api
-        res = orbit_api.dispatch_message(sid, body) or {}
+        _mode = "goal" if _goal_payload(body) else "chat"
+        res = orbit_api.dispatch_message(sid, body, mode=_mode) or {}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "mode": "", "session": sid, "messages": before,
                 "error": "turn could not start: %s" % e}

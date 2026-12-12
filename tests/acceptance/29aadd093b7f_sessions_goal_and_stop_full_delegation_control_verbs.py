@@ -137,8 +137,13 @@ check("G7 granted goal delivers '/goal <objective>' to the report",
       and r.get("mode") == "steer", (r.get("error"), seen.get("deliver")))
 
 
-def _fake_push_abort(sess_id):
+def _fake_push_abort(sess_id, reason=""):
+    # add5cf4c (abort-provenance): an abort carries WHY it happened, so a delegated
+    # stop can no longer be rendered as "Interrupted by the user". The fake takes
+    # the cause and this pin ASSERTS it, so a future call site that drops it fails
+    # here instead of mislabelling the operator's chat.
     seen["abort_flag"] = sess_id
+    seen["abort_reason"] = reason
     return True
 
 
@@ -156,6 +161,8 @@ finally:
 check("S3 granted stop sets the abort flag on the report",
       r.get("ok") is True and seen.get("abort_flag") == REPORT,
       (r.get("error"), seen.get("abort_flag")))
+check("S3b the abort carries its CAUSE (never a blank that blames the operator)",
+      seen.get("abort_reason") == "delegate_stop", seen.get("abort_reason"))
 check("S4 stop aborts the target's OWN live runs and reports the ids",
       r.get("aborted_runs") == ["run-simulated-1"]
       and seen.get("abort_runs") == REPORT, r.get("aborted_runs"))
