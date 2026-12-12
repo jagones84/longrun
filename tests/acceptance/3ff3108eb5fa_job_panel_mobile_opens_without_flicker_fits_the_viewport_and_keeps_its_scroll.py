@@ -20,7 +20,10 @@ Contract:
   B) a narrow viewport FILLS the free box (desktop geometry is not applied),
      a resize re-anchors, and free drag is disabled under 900px;
   C) the jobs render restores BOTH scroll axes across the 5s re-render;
-  D) the open burst coalesces into one refresh and a focus never overrides ALL.
+  D) the open burst coalesces into one refresh and a focus never overrides ALL;
+  E) the phone head FITS: opening pins the window at scrollLeft 0 (focusing ×
+     used to scroll the overflow row 44px sideways and clip the first tab and
+     the iframe), and the tab strip owns its own scroll instead of widening it.
 
 Deterministic, offline: static pins on the WebUI sources.
 Run: python3 tests/acceptance/3ff3108eb5fa_job_panel_mobile_opens_without_flicker_fits_the_viewport_and_keeps_its_scroll.py
@@ -49,6 +52,7 @@ BOOT = read("webui", "assets", "app", "23-layout-boot.js")
 SETW = read("webui", "assets", "app", "17-settings-window.js")
 JOBS = read("webui", "assets", "orbit", "06-jobs.js")
 ORBIT = read("webui", "assets", "orbit", "09-app.js")
+CSS = read("webui", "assets", "app.css")
 
 # --- A: one readiness-gated focus message, no interval loop ------------------
 m = re.search(r"async function _showJobInControl\(jid\)\s*\{(.*?)\n\}", PLAN, re.S)
@@ -88,6 +92,14 @@ check("D2 both scope messages use the coalescer",
       ORBIT.count("app.requestRefresh();") >= 2 and "app.refresh();" not in ORBIT)
 check("D3 a session pin can no longer yank the map out of ALL",
       '__orbitApp.tac.mode !== "all"' in ORBIT)
+
+# --- E: the phone head fits; × focus cannot scroll the window sideways ------
+check("E1 opening pins the window at the top-left (× focus cannot shift it)",
+      re.search(r'pvClose"\)\.focus\(\);[\s\S]{0,400}?el\.scrollLeft = 0; el\.scrollTop = 0;', BOOT) is not None)
+check("E2 the narrow tab strip owns its own scroll and keeps the buttons visible",
+      "#panelView .pv-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto;" in CSS
+      and "#panelView .u-f1 { display: none; }" in CSS
+      and "#panelView .pv-tabs button { flex: 0 0 auto; padding: 4px 5px; }" in CSS)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

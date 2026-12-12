@@ -368,6 +368,12 @@ function _openDeckPanel(panel) {
   _dpPaint(panel);
   _dpSend(panel);
   try { $("pvClose").focus(); } catch (_) {}
+  /* 2026-12-12 (operator: "UI objects not clearly disposed and visible in mobile
+     mode"): on a narrow window the head row can be wider than the panel, and
+     focusing × scrolls the `overflow:hidden` box 44px sideways — the head lost
+     its first tab AND the iframe lost its left edge. The open state is the top
+     of the window: pin it, always. */
+  el.scrollLeft = 0; el.scrollTop = 0;
 }
 /* Navigation (not a toggle): reveal this panel and re-focus the active session. */
 function _ensureDeckPanel(panel) {

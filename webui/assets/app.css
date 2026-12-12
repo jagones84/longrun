@@ -1932,6 +1932,20 @@
        and the head is the only move target there. The scope label stays hidden
        to save room; the drag still starts from the head's free strip. */
     #panelView .pv-scope { display: none; }
+    /* 2026-12-12 (operator: "UI objects not clearly disposed and visible and
+       interactable in mobile mode"): the head is four tabs + Control + × on one
+       row. At the saved 150% zoom that row measured 288px inside a 245px box,
+       so focusing × scrolled the whole window 44px sideways and clipped the
+       first tab AND the iframe's left edge. Compact the tabs, let the strip own
+       its own horizontal scroll when the zoom is extreme, and let the action
+       buttons keep their width (the spacer is what used to push them off). */
+    #panelView .pv-head { gap: 4px; }
+    #panelView .pv-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden;
+      scrollbar-width: none; -ms-overflow-style: none; }
+    #panelView .pv-tabs::-webkit-scrollbar { display: none; }
+    #panelView .pv-tabs button { flex: 0 0 auto; padding: 4px 5px; }
+    #panelView .u-f1 { display: none; }
+    #panelView .pv-head > button { flex: 0 0 auto; padding: 4px 6px; }
   }
   @media (prefers-reduced-motion: reduce) { #panelView, #panelView * { transition: none !important; } }
   /* the session/inspector toggles make no sense on the Control view */
