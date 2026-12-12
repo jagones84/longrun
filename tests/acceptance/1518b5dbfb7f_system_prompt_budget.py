@@ -129,7 +129,16 @@ def check(name, ok, detail=""):
 # Git-workflow prompt rule: MEASURED assembled=45,856 / sections=45,563. Bound raised to
 # the measured value + margin (kept EQUAL to 1ea5495ec579, checks F1/F2); it still fails
 # a ~1.5x runaway dump.
-BUDGET = 46500
+# 2026-12-13 (fix/reds-1213): 46500 -> 47500 — the pin was ALREADY RED at the base
+# commit 39550e19 (MEASURED assembled=46,888 / sections=46,595 on a clean tmp workspace)
+# from the accumulated always-on text of the parallel writers: the 2026-12-13
+# liveness / restart-idempotence HARD rule (6d866378) mirrored into the mandatory
+# `gitevolve` skill (injected IN FULL) plus the 2026-12-12 lessons bullets (04001e9a).
+# NO duplicate/bloat was found on close read — the assembled prompt carries ZERO
+# repeated long lines and no section is pasted twice — so the growth is INTENDED
+# content, not a runaway. Bound raised to the measured value + margin (kept EQUAL to
+# 1ea5495ec579, checks F1/F2); it still fails a ~1.5x runaway dump.
+BUDGET = 47500
 
 
 def render(sec, sess, ws):
