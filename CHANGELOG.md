@@ -6,6 +6,21 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **`max_parallel: 0` no longer serialises a batch (2026-12-12).** Three readers of one
+  config row disagreed about `0`: `agent/session_jobs._worker_cap()` returned `1` and
+  `run()` forced `max(1, int(cap or 1))`, while `agent/subagent.spawn`
+  (`if _cap and running_count() >= _cap`), the WebUI label ("0 = no cap") and the
+  neighbouring `max_per_run` all mean NO CAP. With `max_parallel: 0` in the operator's
+  overlay every parallel delegation ran ONE child at a time while the panel advertised
+  no limit — and `max_per_run: 1` in the same overlay then refused the second live child
+  outright (`max subagents per run reached (1)`). Both readers now return `0` for a
+  falsy/negative row, `harness/invariants.py` INV-7 accepts `0` for both caps (a cap
+  below 1 was the documented meaning but a violation of its own invariant) and
+  `tests/acceptance/9da535daeab4_subagent_parallel_cap_zero_means_no_cap.py` pins the
+  single meaning across every reader. The shipped `config/subagents.yaml` is unchanged
+  (`max_parallel: 8`, `max_per_run: 24`, `max_steps: 64`).
+
 ### Added
 - **Subagent delegation is specified where a change would break it (2026-12-12).**
   The rules an edit must respect lived only in code comments: `.longrun/rules/Subagent_rules.md`

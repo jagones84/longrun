@@ -136,10 +136,14 @@ def check(repo=None, tools_cfg=None, sub_cfg=None):
         "config/tools.yaml runtime")
 
     # INV-7 — the delegation numbers are coherent: a depth of 0 means no child,
-    # a parallel cap below 1 cannot be satisfied.
+    # and BOTH caps use the same `0 = no cap` convention (`subagent.spawn` tests
+    # `if _cap and ...`, the WebUI label promises it, `session_jobs._worker_cap`
+    # obeys it). A negative cap is still unsatisfiable and stays a violation —
+    # the row used to require `>= 1`, which made the documented 0 a violation of
+    # the very invariant guarding it (2026-12-12).
     try:
         depth_ok = int(sub.get("max_depth", 3)) >= 0
-        par_ok = int(sub.get("max_parallel", 8)) >= 1
+        par_ok = int(sub.get("max_parallel", 8)) >= 0
         per_ok = int(sub.get("max_per_run", 24)) >= 0
         sub_ok = depth_ok and par_ok and per_ok
     except (TypeError, ValueError):

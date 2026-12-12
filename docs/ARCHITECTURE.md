@@ -88,6 +88,11 @@ Two shapes over one layer (`agent/subagent.py`, `agent/session_jobs.py`):
 | store | purged with its parent session | `<data>/session_jobs/<sid>.json`, deleted with the session |
 | caps | `max_parallel`, `max_per_run`, `max_steps` (`config/subagents.yaml`) | the same caps per subjob, at most `MAX_SUBJOBS` (32) subjobs |
 
+Both caps read `0` the same way — **0 = no cap** — and every reader obeys it:
+`subagent.spawn` tests `if cap and running_count() >= cap`, `session_jobs.run`
+skips its wave bound, and INV-7 accepts `0` for both. A cap below 1 is still not
+satisfiable and stays a violation.
+
 A child is a FRESH run — own transcript and plan, no memory of the parent's chat — that
 inherits the harness (tools, approvals, sandbox) and NOT the authority: the effective tool
 scope is the INTERSECTION of the chain's grants (`bind_authority`), a role with no `tools`
