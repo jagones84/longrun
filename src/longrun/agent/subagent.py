@@ -795,6 +795,13 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         data.setdefault("subagent_id", sid)
         if parent_run_id:
             data.setdefault("parent_run_id", parent_run_id)
+        # 2026-12-12 (measured: 114 bridged tool frames in events.db carried NO
+        # session, and the WebUI drops any frame whose `session` is not the open
+        # chat's): when the parent's session is known, EVERY child frame carries it,
+        # so the transcript can nest the child's work under its card even when the
+        # frame travels the bare `publish` path (no parent emitter attached).
+        if session:
+            data.setdefault("session", session)
         try:
             if on_event is not None:
                 on_event(kind, **data)
