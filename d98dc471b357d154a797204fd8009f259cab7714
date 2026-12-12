@@ -1,0 +1,1 @@
+Preserved stash@{4} ('v0.3 WIP experimental' on master, 2026-09-29) — targets api_v02.py/mcp.py at the repo ROOT, which no longer exist at those paths. Materialised so it is a reachable commit, not a dangling stash. NOT merged: obsolete layout. Operator's call. Never '-D'.
