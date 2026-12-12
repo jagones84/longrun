@@ -1658,6 +1658,15 @@ def _invalid_action_note(act, answer=""):
     if isinstance(act, dict):
         raw = act.get("tool") or act.get("tool_name") or act.get("action") or ""
         _argv = act.get("args") if isinstance(act.get("args"), dict) else None
+        # 2026-12-12 (session `architect` screenshot): the model emitted
+        # `batch__batch` with {"calls":[...]} — the harness action `batch` with a
+        # doubled namespace. `batch` is a top-level harness action, never a tool:
+        # name the exact shape so one retry fixes it.
+        if isinstance(raw, str) and raw.strip().lower().replace("-", "_").replace(".", "_") in ("batch__batch",):
+            lines.append(
+                '`batch__batch` is not a tool — `batch` is a top-level harness action, not a '
+                'namespaced tool. Emit {"action":"batch","calls":[{...},{...}]} with NO "tool" key.')
+            return "\n".join(lines)
         # 2026-12-08 (operator screenshot, session `architect`): a name-SIMILARITY guess
         # that contradicts the emitted inputs is worse than no guess. The model sent
         # `tool__write` with {"path","content"} — exactly `fs.write`'s inputs — and the
