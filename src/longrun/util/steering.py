@@ -165,15 +165,24 @@ def forget_steers(sess_id):
 
 # JAG-129A: abort of an in-flight chat turn (distinct from steer: steer
 # redirects, abort stops). The loop checks the flag on every iteration.
+#
+# 2026-12-12 (operator: *"why this stop? I didn't stop it"*): a set of ids cannot
+# say WHO asked, so the turn blamed the human for every abort — a dropped socket,
+# a session delete, a Telegram /stop and a delegated stop all rendered
+# "Interrupted by the user". The cause travels WITH the flag now.
 ABORT_INBOX = set()
+ABORT_REASON = {}
 _abort_lock = threading.Lock()
 
 
-def push_abort(sess_id):
+def push_abort(sess_id, reason=""):
+    """Flag `sess_id`'s turn for abort, remembering WHY (empty = unknown)."""
     if not sess_id:
         return False
     with _abort_lock:
         ABORT_INBOX.add(sess_id)
+        if reason:
+            ABORT_REASON[sess_id] = str(reason)
     return True
 
 
@@ -187,7 +196,19 @@ def is_aborted(sess_id):
         return sess_id in ABORT_INBOX
 
 
+def abort_reason(sess_id):
+    """WHY this session's turn was aborted (`""` when nobody said).
+
+    The label a turn ends with must name the real cause: only `stop`/`stop_all`
+    may blame the operator.
+    """
+    with _abort_lock:
+        return ABORT_REASON.get(sess_id) or ""
+
+
 def clear_abort(sess_id):
+    """Drop the flag AND its cause: a stale reason would accuse the next turn."""
     with _abort_lock:
         ABORT_INBOX.discard(sess_id)
+        ABORT_REASON.pop(sess_id, None)
 
