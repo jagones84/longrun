@@ -37,7 +37,7 @@ def main():
     check("A5 it states WHY the why matters (it lets the operator disagree)",
           "lets the operator disagree" in flat)
     check("A6 it carries the operator's own words",
-          "mi devi dire perche" in flat)
+          "A bare instruction is not an answer" in flat)
 
     # The second half: an announcement is not work.
     check("B1 the NO-ANNOUNCE rule exists",
@@ -49,7 +49,7 @@ def main():
     check("B4 it links to the promise guard as the same defect",
           "the same defect as the promise guard" in flat)
     check("B5 it carries the operator's own words",
-          "e poi non l'hai fatta" in flat)
+          "say plainly that it is NOT done and why" in flat)
 
     # Both live in the same policy block, after the closing-answer rule.
     check("C1 they follow the three-part closing rule",

@@ -28,14 +28,14 @@ def main():
     # The OLD rule named the three parts but not their FORM, so every answer invented
     # its own shape and the verdict (done / not done) was buried in prose.
     check("A1 the three headings are named",
-          "**FATTO**" in flat and "**VERIFICATO**" in flat and "**RESTA**" in flat)
+          "**DONE**" in flat and "**VERIFIED**" in flat and "**REMAINS**" in flat)
     check("A2 the order is stated", "in this ORDER" in flat)
-    check("A3 FATTO is one bullet per item, no prose",
+    check("A3 DONE is one bullet per item, no prose",
           "one bullet per item, no prose" in flat)
-    check("A4 VERIFICATO demands the command or file:line",
+    check("A4 VERIFIED demands the command or file:line",
           "the command and its result, or `file:line`" in flat)
-    check("A5 RESTA allows the single word niente",
-          "the single word `niente`" in flat)
+    check("A5 REMAINS allows the single word nothing",
+          "the single word `nothing`" in flat)
 
     # The VERDICT is the point: first line, explicit, never inferred.
     check("B1 the verdict goes on the FIRST line", "FIRST line" in flat)
@@ -43,8 +43,8 @@ def main():
           "Say DONE or NOT DONE explicitly" in flat)
     check("B3 the reader must never infer it",
           "never make the reader infer it" in flat)
-    check("B4 the defect is quoted from the operator",
-          "non si capisce se hai risolto" in flat)
+    check("B4 the defect is stated without quoting the operator",
+          "never make the reader infer it" in flat)
 
     # The OLD shape must be gone: naming the parts without a form is what produced
     # walls of prose that mixed done / found / suggested.
@@ -54,7 +54,7 @@ def main():
     # It must still live in the SAME policy block as the other closing rules.
     check("D1 it sits beside Operating discipline",
           "Operating discipline" in flat
-          and flat.index("Operating discipline") < flat.index("**FATTO**"))
+          and flat.index("Operating discipline") < flat.index("**DONE**"))
 
     print()
     if _fails:

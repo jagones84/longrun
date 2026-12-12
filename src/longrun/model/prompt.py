@@ -197,7 +197,9 @@ def join_sections(texts):
     for sec in sorted(SECTIONS, key=lambda s: s["order"]):
         text = texts.get(sec["id"])
         if text:
-            parts_out.append(text)
+            # 2026-12-13: a `#` chapter per section, so the assembled prompt reads
+            # as ONE markdown file with a chapter per part (operator point 7).
+            parts_out.append("# %s\n\n%s" % (sec["id"], text))
     return "\n\n".join(parts_out)
 
 
@@ -336,7 +338,7 @@ def _provider_role(sess, ws, ctx):
                     from longrun.agent import architect as _arch
                     if _arch.session_has_access(sid):
                         graph_tools = (
-                            "\nGRAPH TOOLS (`graph.*`) for SHAPED work: graph.plan {nodes,edges} validates the DAG (no start); graph.start {id} founds agents (`agent:'A59'` REUSES it — no new agent); graph.dispatch {id,aim} runs ONE job; graph.status reads it back; graph.cleanup deletes only the agents it FOUNDED. REUSE HYGIENE: a reused node keeps its old context — `sessions.peek` each one first, `sessions.reset`/`sessions.compact` before the run when the topic is completely new. WHEN TO CHOOSE: one task, one teammate -> dispatch; ordered agents, or agents to create on the fly -> graph.\n")
+                            "\nGRAPH TOOLS (`graph.*`) for SHAPED work: graph.plan {nodes,edges} validates the DAG (no start); graph.start {id} founds agents (`agent:'A59'` REUSES it — no new agent); graph.dispatch {id,aim} runs ONE job; graph.status reads it back; graph.cleanup deletes only the agents it FOUNDED. REUSE HYGIENE: a reused node keeps its old context — `sessions.peek` each one first, `sessions.reset`/`sessions.compact` before the run when the topic is completely new. WHEN TO CHOOSE: one task, one teammate -> `agentcall.launch`; ordered agents, or agents to create on the fly -> graph.\n")
                 except Exception:  # noqa: BLE001 — prompt assembly must stay fail-open
                     pass
                 out += ("\n\n## Your team (org chart \u2014 rebuilt from live state every turn)\n"
@@ -344,26 +346,26 @@ def _provider_role(sess, ws, ctx):
                         "entries WITHOUT an indent are your DIRECT reports, the indented "
                         "ones report to them:\n"
                         + "\n".join(_lines)
-                        + "\nLive from the SAME chart the UI shows — never hardcode, never copy. Re-discover with `agent.list` / `team.list` / `self.tools`; dispatch only listed A-ids.\n"
+                        + "\nLive from the SAME chart the UI shows — never hardcode, never copy. Re-discover with `agent.list` / `team.list` / `self.tools`; launch only listed A-ids.\n"
                         "DELEGATE \u2014 it is your job, not an option. Hand each "
                         "independent part to the teammate who owns it; keep only "
                         "decomposition, cross-cutting decisions, synthesis and final "
                         "verification. Doing the leaves' work yourself is the failure "
                         "mode this block exists to stop.\n"
                         + ((
-                            "`dispatch` reaches ANY agent in this org \u2014 the "
+                            "`agentcall.launch` reaches ANY agent in this org \u2014 the "
                             "Architect and the Telegram twin are the operator's own "
                             "hand: name any A-id listed here, never yourself. "
                             if _system else
-                            "`dispatch` reaches your DIRECT reports ONLY. To reach "
-                            "an agent nested deeper, dispatch to the report that owns "
+                            "`agentcall.launch` reaches your DIRECT reports ONLY. To reach "
+                            "an agent nested deeper, launch to the report that owns "
                             "it and tell THAT report to delegate in turn \u2014 the "
                             "chain of command is the org chart, not a shortcut. ")
                            + "Emit "
-                           + ('{"action":"dispatch","agent":"<A-id listed above>",'
+                           + ('{"action":"tool","tool":"agentcall.launch","args":{"agents":["<A-id listed above>"],'
                               if _system else
-                              '{"action":"dispatch","agent":"<A-id of a DIRECT report>",')
-                           + '\x22aim\x22:\x22<complete instruction>\x22} \u2014 a REAL turn in their session; ONE per subtask, batch independent ones.\n')
+                              '{"action":"tool","tool":"agentcall.launch","args":{"agents":["<A-id of a DIRECT report>"],')
+                           + '"aim":"<complete instruction>"}} \u2014 a REAL turn in their session; ONE per subtask, batch independent ones.\n')
                         + graph_tools
                         + "WORKSPACE: teammates run in THEIR OWN folders. Re-root ONLY when wrong (`workspace.set` PROJECT folder, approval-gated unless FULL/auto). NEVER copy your scratch/session folder onto reports. `agent.list` re-reads on demand.")
     except Exception:  # noqa: BLE001 — the prompt must never break the chat
@@ -551,7 +553,7 @@ def _provider_architect(sess, ws, ctx):
             "## The Architect's namespace (this session is reached over Telegram)\n"
             "You are the operator's own hand, talking to them through the Telegram "
             "channel: a TWIN of the Architect with the SAME exclusive "
-            "tools (`namespace.tool`, e.g. `agent.create`, `team.list`, `webui.configure`). "
+            "tools (`namespace.tool`, e.g. `agent.create`, `team.list`, `agentcall.launch`, `webui.configure`). "
             "Unlike the Architect you are NOT stateless \u2014 your transcript IS the conversation with the "
             "operator and is kept. You act on the backend state, never the "
             "graphical objects. Subtools (plain names; "

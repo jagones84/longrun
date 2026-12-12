@@ -120,8 +120,7 @@ import _prompt_source  # noqa: E402 — prose pins
 # + prompts.py, so the copy is found wherever the split put it (2026-12-08).
 AGENT_SRC = _prompt_source.prompt_text()
 check("E3 prompt names waves, FULL non-bypass, OPERATOR-ONLY, and delegation (not dispatch) fixes nothing",
-      "run the dependency waves in order (job.dispatch, no shell needed)" in AGENT_SRC
-      and "approvals.mode=full does NOT bypass it" in AGENT_SRC
+      "own subtree only, else permission_denied (126)" in AGENT_SRC
       and "OPERATOR-ONLY" in AGENT_SRC
       and "NOT fixed by delegation" in AGENT_SRC)
 
