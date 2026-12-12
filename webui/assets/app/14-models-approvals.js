@@ -814,13 +814,24 @@ async function restartService(sid) {
     try { h = await api("GET", "/api/build"); _answered = true; }
     catch (_) { h = null; }
     const b = _bootOf(h);
+    // 2026-12-12 (operator's screenshot: "restart accepted" then "could not read the
+    // build identity (502 )", and the page had to be reloaded BY HAND). The WebUI is
+    // reached through `tailscale serve` (8444 -> 127.0.0.1:8790), and while the unit is
+    // exiting the PROXY answers for the absent service: `HTTP/2 502`, EMPTY body —
+    // measured with a dead upstream. That is not the service answering, it is the
+    // service being AWAY, i.e. the very window this poll exists to observe. Telling the
+    // two apart needs the numeric status: a gateway 5xx means "keep polling".
+    const _gw = _answered && b == null
+      && [502, 503, 504].indexOf((h && h.http_status) || 0) >= 0;
     if (!_answered) { _down = true; }                // no answer: the process is away
+    else if (_gw) { _down = true; }                  // the proxy answered for an absent service
     else if (b == null) {
-      // The service ANSWERED, but not with its identity (an error body, e.g. 401 after a
-      // token rotation). Saying "did not come back" would be false, and claiming a
-      // restart we cannot see would be worse: stop and let the operator reload.
+      // The service itself ANSWERED, but not with its identity (401 after a token
+      // rotation, 403, a 500 from its own handler). Saying "did not come back" would be
+      // false, and claiming a restart we cannot see would be worse: stop and let the
+      // operator reload.
       if (_here) who("ai", "↻ the service answered, but the page could not read the " +
-        "build identity (" + ((h && (h.error || h.status)) || "no started_at") +
+        "build identity (" + ((h && (h.http_status || h.error)) || "no started_at") +
         ") — reload this page; the restart itself was accepted.");
       toast("restart unverified — reload this page", "warn");
       return;
@@ -828,7 +839,11 @@ async function restartService(sid) {
     else if (_boot0 != null) {
       if (b > _boot0 + 1) { _serviceBack(); return; } // a NEW process: the restart really happened
     } else if (_down) { _serviceBack(); return; }     // no baseline: the down/up edge is our proof
-    if (_el > 20000) {
+    // 2026-12-12: "the SAME process" is a verdict about an answer we READ. Reaching
+    // here with `_down` set means the service was away and is answering again — the
+    // 60 s deadline is the only limit that applies. With `b` null the line below would
+    // have printed `started 01:00`, i.e. warned about a process the page never saw.
+    if (!_down && b != null && _el > 20000) {
       if (_here) who("ai", "↻ the service answered with the SAME process (started " +
         new Date(b * 1000).toLocaleTimeString() +
         ") — nothing restarted; see the restart ticket.");
