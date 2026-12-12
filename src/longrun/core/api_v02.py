@@ -5863,6 +5863,11 @@ def edits_diff(qs=None) -> dict:
 
     `ts` (a journal timestamp carried by the tool result) narrows the answer to
     THAT one edit — the transcript card shows its own call, not the whole file.
+
+    `path` is resolved by `edits.diff` in ONE order: (a) an EXACT journal-path
+    match; (b) else a tail/`endswith` match ONLY when it is UNIQUE; (c) else an
+    explicit `{"error": "no edits recorded for <path>"}`. A path that matches
+    nothing is NEVER answered with a zero-change diff.
     """
     from longrun.tools import edits as edits_mod
     q = qs or {}

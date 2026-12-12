@@ -446,7 +446,11 @@ function _wireToolName(card, tool, args) {
     st.classList.add("tc-link");
     st.title = "show the diff for " + p;
     st.addEventListener("click", e => {
-      const path = nm.dataset.path; if (!path) return;
+      // The EXACT path the tool RECORDED (absolute for a worktree edit), bound on
+      // the result; `nm.dataset.path` (the call's args) stays the editor's target.
+      // A relative path made the journal resolve by a tail match and open a
+      // context-only, zero-change diff (operator, 2026-12-13).
+      const path = card.dataset.recpath || nm.dataset.path; if (!path) return;
       e.preventDefault(); e.stopPropagation();
       // `data.ts` is the journal ts of THIS call's entry (set when the result
       // arrives): the card opens its own edit, never the file's whole change.
@@ -737,8 +741,11 @@ function _subReplay(st, trace, depth, runId) {
         const aa = (ao && Object.keys(ao).length) ? ao : ca;
         // 2026-12-13 (subagent diff parity): a batched edit replays its own
         // journal ref (`calls[i].edit`) through the SAME card path — stat and
-        // diff identical to a top-level edit card.
-        const ce = (c && c.edit && c.edit.ts != null) ? { edit: c.edit } : null;
+        // diff identical to a top-level edit card. `c.path` is the RECORDED path
+        // the entry was keyed by, so the diff opens THAT entry (2026-12-13).
+        const ce = (c && c.edit && c.edit.ts != null)
+          ? { edit: c.edit, path: c.path }
+          : (c && c.path ? { path: c.path } : null);
         _subCall({ subagent_id: st.sid, tool: cn, args: aa, run: runId });
         _subResult({ subagent_id: st.sid, tool: cn, args: aa, ok: true,
                      run: runId, data: ce, edit: ce && ce.edit });
@@ -756,8 +763,11 @@ function _subReplay(st, trace, depth, runId) {
       if (gsid && (depth || 0) < 2) { _subNest(st, step, args, gsid, depth || 0, runId); return; }
       // 2026-12-13 (subagent diff parity): `step.edit` is the persisted
       // journal ref — forward it (and the child-run scope) so the replayed
-      // card paints the SAME +A −D and opens the SAME diff panel.
-      const se = (step.edit && step.edit.ts != null) ? { edit: step.edit } : null;
+      // card paints the SAME +A −D and opens the SAME diff panel. `step.path`
+      // is the RECORDED path the entry was keyed by (2026-12-13).
+      const se = (step.edit && step.edit.ts != null)
+        ? { edit: step.edit, path: step.path }
+        : (step.path ? { path: step.path } : null);
       _subCall({ subagent_id: st.sid, tool: tool, args: args, run: runId });
       _subResult({ subagent_id: st.sid, tool: tool, args: args,
                    ok: step.ok !== false, output: step.observation || "",
@@ -1141,6 +1151,9 @@ function updateToolCard(data, root) {
   // opens the SAME `showDiff` panel as the main thread — only the journal scope
   // differs (child run id vs parent session). No duplicate diff code.
   const _fp = _toolFilePath(data);
+  // Bind the EXACT recorded path on the card so BOTH the stat click and the diff
+  // button open THAT journal entry, never a bare relative `args.path`.
+  if (_fp) card.dataset.recpath = String(_fp);
   const _er = _editRef(data);
   const _scope = (child && (data.run || card.dataset.journal)) || undefined;
   if (_scope && !card.dataset.journal) card.dataset.journal = String(_scope);
