@@ -77,6 +77,30 @@ stores can never drift. Todo ids are `AX.nY` — the `T` namespace belongs to te
 They share only the pure graph helpers (`util/dag.py`); no code path moves an SJ into
 `jobs.json` or a J into a session ledger.
 
+### Subagent delegation (one child, or one Session Job)
+
+Two shapes over one layer (`agent/subagent.py`, `agent/session_jobs.py`):
+
+| | one child (`{"action":"subagent"}`) | many (`batch` with subagent items) |
+|---|---|---|
+| object | a durable child run | ONE Session Job `SJ<n>` holding `SJ<n>.<k>` subjobs |
+| order | the parent waits (`collect`) | `deps` waves; a started subjob receives `## Input from dependencies` |
+| store | purged with its parent session | `<data>/session_jobs/<sid>.json`, deleted with the session |
+| caps | `max_parallel`, `max_per_run`, `max_steps` (`config/subagents.yaml`) | the same caps per subjob, at most `MAX_SUBJOBS` (32) subjobs |
+
+A child is a FRESH run — own transcript and plan, no memory of the parent's chat — that
+inherits the harness (tools, approvals, sandbox) and NOT the authority: the effective tool
+scope is the INTERSECTION of the chain's grants (`bind_authority`), a role with no `tools`
+key is unrestricted, and an unknown grant on a subagent parent refuses the spawn
+(fail-closed). `registry.in_scope("subagent", …)` decides whether a role may delegate at
+all; nesting stops at `config/tools.yaml` ▸ `runtime.subagent_max_depth`.
+
+An SJ is never dispatched and never leaves its chat (`self.sj`,
+`GET /api/sessions/<sid>/sj`, `describe()` are read-only). `create()` refuses a malformed
+plan (no subjob, more than 32, duplicate label, unknown dep, cycle) and the ledger dies
+with the session (`delete(sid)` in `stores.purge_session_artifacts`). One LEVEL only: no
+SJ inside an SJ. The obligations are in `.longrun/rules/Subagent_rules.md`.
+
 ### Todo lifecycle (the checklist item)
 
 ```
