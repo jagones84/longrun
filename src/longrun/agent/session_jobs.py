@@ -328,6 +328,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                                        model=spec.get("model"),
                                        depth=_depth(sid) + 1,
                                        role=spec.get("role"),
+                                       session=sid,
                                        on_event=on_event) or {}
                 except Exception as e:  # noqa: BLE001 — one item must not sink the SJ
                     spawned = {"subagent_id": None, "error": "spawn raised: %s" % str(e)[:200]}

@@ -3817,6 +3817,22 @@ def handle(handler, method, path, qs, body):
             result = _SUBAGENT.collect(sid, timeout=timeout)
             return _r(handler, 200, result)
 
+        if path == "/api/subagent/control":
+            _lazy('subagent')
+            sid = body.get("id") or body.get("subagent_id")
+            if not sid:
+                return _r(handler, 400, {"error": "subagent_id required"})
+            result = _SUBAGENT.control(sid, body.get("action"))
+            return _r(handler, 200, result)
+
+        if path == "/api/subagent/steer":
+            _lazy('subagent')
+            sid = body.get("id") or body.get("subagent_id")
+            if not sid:
+                return _r(handler, 400, {"error": "subagent_id required"})
+            result = _SUBAGENT.steer(sid, body.get("text"))
+            return _r(handler, 200, result)
+
         if path == "/api/meta":
             _lazy('meta')
             action = body.get("action", "run")
