@@ -153,8 +153,9 @@ check("D1 `_refTool` includes the AgentCall family",
       and 't === "graph.agentcall"' in CARDS)
 check("D2 the output is linkified WITH agents",
       '_linkJobs(esc("output: " + String(body)), true)' in CARDS)
-check("D3 the arguments fold is linkified for a ref tool",
-      "if (_refTool(name))" in CARDS and "_linkJobsIn(a, true)" in CARDS)
+check("D3 the arguments fold is linkified on BOTH paths (live card + reload write)",
+      "if (_refTool(name))" in CARDS and "_linkJobsIn(a, true)" in CARDS
+      and "if (_refTool(tool))" in CARDS and "_linkJobsIn(argsEl, true)" in CARDS)
 check("D4 the job sheet links agents too", "_linkJobs(sh.innerHTML, true)" in CARDS)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
