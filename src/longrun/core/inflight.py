@@ -18,6 +18,14 @@ OLDER than `restart_resume_window_secs` means the operator stopped the service o
 purpose (no resume); a fresh marker means `systemctl restart` (resume); no marker
 at all means crash / kill -9 (resume).
 
+Idempotence (2026-12-13): a resume is delivered AT MOST ONCE per interruption.
+`recover()` skips a session whose last `RESUMED_SEARCH_N` messages already carry a
+resume marker, the `RESUME_MARK` text included — the old tail-only check forgot the
+marker once it scrolled out of the last 3 messages, so the SAME interruption resumed
+again and the session never went idle. A durable guard `data/inflight_resumed.json`
+(sid -> the resumed record's `ts`) backs this: a record whose `ts` was already
+delivered is skipped, so even a lost transcript cannot re-loop the continuation.
+
 Nothing here may break a turn: every write is best-effort.
 """
 
@@ -31,6 +39,17 @@ from longrun.util.paths import DATA_DIR
 
 INFLIGHT = os.path.join(DATA_DIR, "inflight_turns.json")
 STOP_MARK = os.path.join(DATA_DIR, "last_stop.json")
+# 2026-12-13: the IDEMPOTENCE guard. `recover()` used to re-deliver the continuation
+# for the SAME interruption whenever the tail marker scrolled out of the last 3
+# messages, so a session looped (measured: `[Harness restart]` delivered 3× in 15 min,
+# each delivery starting a turn). This durable map records `sid -> <record ts>` at the
+# moment a resume is delivered; a later `recover()` skips a record whose `ts` is
+# already recorded (same interruption).
+RESUMED = os.path.join(DATA_DIR, "inflight_resumed.json")
+#: How far back `recover()` searches a session's messages for an earlier resume marker.
+RESUMED_SEARCH_N = 50
+#: Bound on the durable guard map, so it cannot grow without limit.
+RESUMED_KEEP = 500
 
 _LOCK = threading.Lock()
 
@@ -55,6 +74,52 @@ def is_resume_text(text):
     that WRITES the marker owns reading it, so the two can never disagree.
     """
     return str(text or "").lstrip().startswith(RESUME_MARK)
+
+
+def _resumed_map():
+    """The durable `sid -> ts` guard of interruptions already resumed ({} when none)."""
+    data = _read(RESUMED)
+    return data if isinstance(data, dict) else {}
+
+
+def _mark_resumed(sid, ts):
+    """Record that `sid`'s interruption (record `ts`) was resumed (never raises)."""
+    sid = str(sid or "").strip()
+    if not sid or ts is None:
+        return
+    try:
+        with _LOCK:
+            data = _resumed_map()
+            data[sid] = ts
+            if len(data) > RESUMED_KEEP:
+                for k in sorted(data, key=lambda k: data.get(k) or 0)[:-RESUMED_KEEP]:
+                    data.pop(k, None)
+            _write(RESUMED, data)
+    except Exception:  # noqa: BLE001 — bookkeeping must never break recovery
+        pass
+
+
+def _resume_marker_in(messages, n=RESUMED_SEARCH_N):
+    """True when the last `n` messages already carry a resume marker OR its text.
+
+    The old tail-only check forgot the marker once it scrolled out of the last 3
+    messages, so `recover()` re-delivered the SAME interruption and looped. Reading
+    the message TEXT (`is_resume_text`) catches a transcript where only the delivered
+    words survive and no meta key does.
+    """
+    for m in (messages or [])[-n:]:
+        if not isinstance(m, dict):
+            continue
+        meta = m.get("meta") or {}
+        if (meta.get("restart_resumed") or meta.get("restart_continuation")
+                or meta.get("matrix_resumed") or meta.get("matrix_continuation")):
+            return True
+        text = m.get("content")
+        if text is None:
+            text = m.get("text")
+        if is_resume_text(text):
+            return True
+    return False
 
 
 def _read(path):
@@ -193,10 +258,19 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         from longrun.util import inbox as _inbox
         deliver = _inbox.deliver
     limit = max(0, int(max_sessions or 0))
+    # 2026-12-13: the durable idempotence guard, read ONCE for this run. A session is
+    # delivered at most ONCE per `recover()` run (the loop visits each sid once).
+    resumed = _resumed_map()
     for sid in sorted(rec):
         info = rec.get(sid) or {}
         if limit and len(out["resumed"]) >= limit:
             out["skipped"].append({"session": sid, "why": "cap reached"})
+            continue
+        # 2026-12-13: this exact interruption (its record `ts`) was already resumed by
+        # a PREVIOUS `recover()` — do not deliver the SAME continuation again.
+        if info.get("ts") is not None and resumed.get(str(sid)) == info.get("ts"):
+            out["skipped"].append({"session": sid,
+                                   "why": "already resumed for this interruption"})
             continue
         try:
             sess = load(sid)
@@ -213,6 +287,13 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
                 or (m.get("meta") or {}).get("matrix_resumed")
                 or (m.get("meta") or {}).get("matrix_continuation")) for m in tail):
             out["skipped"].append({"session": sid, "why": "already resumed by the harness restart"})
+            continue
+        # 2026-12-13: the tail check above only sees the last 3 messages; once the
+        # marker scrolled out, the SAME interruption resumed again and the session
+        # looped. Look further back, and at the delivered TEXT too (`is_resume_text`).
+        if _resume_marker_in(sess.get("messages")):
+            out["skipped"].append({"session": sid,
+                                   "why": "already resumed for this interruption"})
             continue
         if not (sess.get("interrupted") or {}):
             # reconcile_orphan_turns did not classify it as half-done: either the
@@ -234,6 +315,9 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             continue
         if res.get("ok"):
             out["resumed"].append(sid)
+            # 2026-12-13: record the interruption as resumed, so a later `recover()`
+            # for the SAME record `ts` is skipped even if the transcript lost the marker.
+            _mark_resumed(sid, info.get("ts"))
         else:
             out["skipped"].append({"session": sid,
                                    "why": res.get("error") or "delivery refused"})

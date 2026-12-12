@@ -1625,6 +1625,15 @@
   .gb-verdict .gb-x:hover { opacity: 1; }
   .gb-verdict.ok { border-left: 2px solid var(--ok); color: var(--ok); }
   .gb-verdict.bad { border-left: 2px solid var(--warn); color: var(--warn); }
+  /* 2026-12-13 (operator reported the verdict box THREE times: "a large empty area at
+     the top of .gb-verdict, text pushed down / not visible"). The served CSS measured
+     tight, so the layout must NOT depend on which of the rules ABOVE are actually
+     applied. These force, unconditionally (`!important`): the close button OUT OF FLOW
+     (absolute), the body to a box that hugs its text with ONE fixed line box, and no
+     margin on any child. The rule text above is kept so the reason stays readable. */
+  .gb-verdict > .gb-x { position: absolute !important; top: 2px; right: 6px; margin: 0 !important; padding: 0 2px !important; line-height: 1 !important; height: auto !important; min-height: 0 !important; float: none !important; }
+  .gb-verdict > *:not(.gb-x) { margin: 0 !important; }
+  .gb-verdict { display: block; line-height: 1.35 !important; padding: 3px 20px 3px 7px !important; margin: 1px 0 !important; }
   /* K-4/K-5: the ✨ control. ONE 24px icon inline with the field it writes, plus ONE
      STATE icon that exists only when there is something to say:
        idle    → nothing at all (the control is a single square icon)

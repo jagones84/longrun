@@ -477,10 +477,27 @@ def _goal_end(sess, goal_mode):
         if verdict.get("verified"):
             rec = goal_mod.complete(sess.get("id"),
                                     "verified: plan complete + independent check passed")
+            # F (2026-12-13): a VERIFIED goal used to vanish silently — `goalVisible()`
+            # hides a `completed` goal and the chat said NOTHING. Say it on the session,
+            # so the operator sees WHY the goal disappeared (in ADDITION to the bar
+            # update). `turn_id` is stamped by `publish` from the live turn context.
+            publish("goal.verified", session=sess.get("id"),
+                    objective=str((rec or {}).get("objective") or "")[:120],
+                    how="independent check passed")
         else:
             rec["note"] = ("unverified: " + "; ".join(
                 str(m) for m in (verdict.get("missing") or [])[:3]))[:400]
             goal_mod.save(rec)
+            # F (2026-12-13): the NOT-verified end — the plan is complete but the
+            # independent check did not pass. Say it in the chat (the goal bar carries
+            # the detail); a silent pause is what the operator could not explain.
+            try:
+                if goal_mod.progress(sess.get("id")).get("complete"):
+                    publish("goal.unverified", session=sess.get("id"),
+                            objective=str((rec or {}).get("objective") or "")[:120],
+                            how="the plan is complete, the check failed")
+            except Exception:  # noqa: BLE001 — a notice must never break the turn end
+                pass
         publish("goal.updated", session=sess.get("id"), goal=rec,
                 verification=verdict)
         return rec
