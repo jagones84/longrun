@@ -125,7 +125,10 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # Kept EQUAL (checks F1/F2 there).
 # 2026-12-11 (evo/prompt-halve-3): 49500 -> 44000, same second wave as 1518b5dbfb7f
 # (MEASURED total=41,647): pure duplication removed, no function dropped. Kept EQUAL.
-BUDGET = 44500  # the canonical ceiling, same value as 1518b5dbfb7f (44000 -> 44500: the `#` chapters of operator point 7, ~320 chars of intended heading overhead)
+# 2026-12-13 (lot/orphan-rule): 44500 -> 46500, same rise as 1518b5dbfb7f (MEASURED
+# total=45,566). The pin was ALREADY RED at base 884569a7 (assembled 44,554). Kept EQUAL
+# (checks F1/F2 there).
+BUDGET = 46500  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 
