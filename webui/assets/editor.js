@@ -265,8 +265,7 @@ function buildDock() {
       <div class="ed-hrow">
         <button class="ed-files ghost" title="show/hide the file tree">🗂</button>
         <button class="ed-newdir ghost" title="new folder" aria-label="new folder">＋</button>
-        <button class="ed-expand ghost" title="expand every loaded folder" aria-label="expand all folders">⊞</button>
-        <button class="ed-collapse ghost" title="collapse every folder" aria-label="collapse all folders">⊟</button>
+        <button class="ed-fold ghost" title="expand every folder" aria-label="expand or collapse all folders">⊞</button>
         <button class="ed-refresh ghost" title="reload the tree">↻</button>
       </div>
       <div class="ed-hrow"><span class="ed-status" title="click to copy the path"></span></div>
@@ -352,8 +351,7 @@ function buildDock() {
   // 2026-12-07 (operator): one button — click wraps the long lines, click again unwraps.
   dock.querySelector(".ed-wrap").onclick = () => toggleWrap();
   paintWrap();
-  dock.querySelector(".ed-expand").onclick = () => expandAll();
-  dock.querySelector(".ed-collapse").onclick = () => collapseAll();
+  dock.querySelector(".ed-fold").onclick = () => toggleAll();
   // 2decf525fbe8: the tree's ONE create affordance (＋), Enter/Esc in its naming row.
   state.treeNew = dock.querySelector(".ed-newname");
   dock.querySelector(".ed-newdir").onclick = () => treeNewToggle();
@@ -881,6 +879,34 @@ function collapseAll() {
   });
   setStatus("folders collapsed");
 }
+/* 2026-12-13 (operator: "collapse expand editor icon can be just one, click
+   and reclick"): ⊞/⊟ were two buttons; ONE toggle reads the tree — a closed
+   folder anywhere expands everything, a fully open tree collapses. The glyph
+   names the NEXT click (⊞ expands, ⊟ collapses), like the wrap button below. */
+function _anyClosedDir() {
+  if (!state.treeEl) return false;
+  return Array.from(state.treeEl.querySelectorAll('.ed-trow[data-dir="1"]'))
+    .some(row => {
+      const kids = row.nextElementSibling;
+      return !!(kids && kids.hidden);
+    });
+}
+function _paintFold(expanded) {
+  const btn = state.dock && state.dock.querySelector(".ed-fold");
+  if (!btn) return;
+  btn.textContent = expanded ? "⊟" : "⊞";
+  btn.title = expanded ? "collapse every folder" : "expand every folder";
+}
+async function toggleAll() {
+  if (_anyClosedDir()) {
+    await expandAll();
+    _paintFold(!_anyClosedDir());
+  } else {
+    collapseAll();
+    _paintFold(false);
+  }
+}
+
 async function expandAll() {
   if (!state.treeEl) return;
   let budget = 400;                     // hard cap: max folders opened by one click
