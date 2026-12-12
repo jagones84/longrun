@@ -356,6 +356,86 @@ _listeners: "list" = []  # list of callables `fn(event: dict)`
 _ACTIVE_CHAT = {}    # sid -> {"ev0": feed id at turn start, "ts": time}
 _ACTIVE_CHAT_LOCK = threading.Lock()
 
+#: 2026-12-12: a registered turn is a LIVENESS signal, not a one-shot claim. `ts` is
+#: refreshed on every event published for the session (see `publish`), and an entry
+#: older than this bound is SWEPT as stalled. Without a bound a worker that stopped
+#: without reaching `turn_end` (killed thread, dead client, hang) left the session
+#: reported "running" by the sessions list AND `/api/chat/live` — the SAME source the
+#: WebUI reconciles against — so the row could never clear, and `turn_active` stayed
+#: True so the goal supervisor deferred FOREVER: goal active, no turn, no flow,
+#: nobody knows. Config: `limits.turn_stale_secs`.
+_STALE_TURN_DEFAULT = 900.0
+_stale_turn_cache = {"v": None}
+
+
+def _stale_turn_secs():
+    """The stale bound in seconds (config-first, floor 60; never raises)."""
+    if _stale_turn_cache["v"] is None:
+        try:
+            from longrun.model import context_limits as _cl
+            _stale_turn_cache["v"] = max(60.0, float(_cl.limitf("turn_stale_secs")))
+        except Exception:  # noqa: BLE001 — a config hiccup must not disable the bound
+            _stale_turn_cache["v"] = _STALE_TURN_DEFAULT
+    return _stale_turn_cache["v"]
+
+
+def _sweep_stale_locked(now):
+    """Drop registrations older than the bound; return `[{session, age_s}]`.
+
+    The caller holds `_ACTIVE_CHAT_LOCK`. Bookkeeping ONLY — the notice is published
+    by `_sweep_stale` OUTSIDE the lock (a publish must never run under it). The
+    per-session turn lock is dropped too: with `router_idle_timeout_secs` (120 s) a
+    LIVE turn can never be silent for the bound, so a stale registration IS a dead
+    worker, and a lock a dead thread still holds would otherwise block every later
+    turn on that session.
+    """
+    bound = _stale_turn_secs()
+    out = []
+    for sid in list(_ACTIVE_CHAT):
+        info = _ACTIVE_CHAT.get(sid) or {}
+        try:
+            ts = float(info.get("ts") or 0.0)
+        except (TypeError, ValueError):
+            ts = 0.0
+        if ts and (now - ts) >= bound:
+            _ACTIVE_CHAT.pop(sid, None)
+            out.append({"session": sid, "age_s": round(now - ts, 1)})
+            try:
+                with _TURN_LOCKS_GUARD:
+                    _TURN_LOCKS.pop(sid, None)
+            except Exception:  # noqa: BLE001 — the registry is best-effort
+                pass
+    return out
+
+
+def _emit_stalled(swept):
+    """Announce each swept turn ONCE, so the UI clears the row and says why."""
+    for item in swept:
+        sid = item.get("session")
+        try:
+            publish("turn.stalled", session=sid, age_s=item.get("age_s"),
+                    stale_secs=_stale_turn_secs())
+            # The UI's running marker is driven by `chat.done`; the stalled turn never
+            # produced one, so emit it here (`stalled` keeps it out of a real
+            # chat.done's dedupe signature).
+            publish("chat.done", session=sid, stalled=True,
+                    duration_s=item.get("age_s"))
+        except Exception:  # noqa: BLE001 — a notice must never break a reader
+            pass
+        try:
+            _release_doing_todos(sid)
+        except Exception:  # noqa: BLE001 — the `doing` correction is best-effort
+            pass
+
+
+def _sweep_stale():
+    """Sweep stale registrations; announce them outside the lock. Returns them."""
+    with _ACTIVE_CHAT_LOCK:
+        swept = _sweep_stale_locked(time.time())
+    if swept:
+        _emit_stalled(swept)
+    return swept
+
 # JAG-201: one chat TURN at a time per session. Two overlapping turns on the same
 # session used to race the transcript: read-modify-write on two independent copies
 # (lost update) plus the shared ".tmp" collision (unhandled crash → dropped turn).
@@ -395,14 +475,21 @@ def _turn_lock(sid):
 def turn_active(sid):
     """True when `sid` has a turn in flight right now (Fix2: busy dispatch).
 
-    Checks the _ACTIVE_CHAT registration first (covers the window before the
-    worker acquires the turn lock), then probes the per-session turn lock
-    without blocking. Never raises; unknown sessions are idle.
+    Checks the _ACTIVE_CHAT registration first (covers the window before the worker
+    acquires the turn lock), then probes the per-session turn lock without blocking.
+    Never raises; unknown sessions are idle.
+
+    2026-12-12: a registration that stopped publishing past the stale bound is swept
+    FIRST, so a dead worker can no longer report "busy" forever — that is exactly
+    what made the goal supervisor defer with no turn running.
     """
     try:
         sid = str(sid or "")
         if not sid:
             return False
+        swept = _sweep_stale()
+        if any(item.get("session") == sid for item in swept):
+            return False        # it WAS registered and went stale: not a live turn
         with _ACTIVE_CHAT_LOCK:
             if sid in _ACTIVE_CHAT:
                 return True
@@ -422,11 +509,13 @@ def session_active(sid):
     The public reader for the sessions list and the stale-sweep: it reads the
     `_ACTIVE_CHAT` registry under the owner's lock, so no other module reaches in.
     Never raises; an unknown session is idle.
+    A registration past the stale bound is swept, so a dead worker never keeps a session "running" forever.
     """
     try:
         sid = str(sid or "")
         if not sid:
             return False
+        _sweep_stale()
         with _ACTIVE_CHAT_LOCK:
             return sid in _ACTIVE_CHAT
     except Exception:  # noqa: BLE001 — a liveness probe must never break a caller
@@ -469,6 +558,7 @@ def active_sessions():
     when its in-memory registry is empty.
     """
     try:
+        _sweep_stale()
         with _ACTIVE_CHAT_LOCK:
             mem = set(_ACTIVE_CHAT)
         if mem:
@@ -562,7 +652,8 @@ def active_info(sid):
 
 
 def active_snapshot():
-    """A copy of the active-turn registry: ``{sid: info}``."""
+    """A copy of the active-turn registry: ``{sid: info}`` (stale turns swept)."""
+    _sweep_stale()
     with _ACTIVE_CHAT_LOCK:
         return {sid: dict(info) for sid, info in _ACTIVE_CHAT.items()}
 
@@ -679,6 +770,20 @@ def publish(kind, **data):
         event = {"id": _feed_seq, "ts": ts, "kind": kind, **data}
         _feed.append(event)
         _last_pub["event"] = event
+        # 2026-12-12: the registered turn's HEARTBEAT. A live turn publishes
+        # constantly (deltas, tool results, phases); a dead one publishes nothing, so
+        # this one write is what lets `_sweep_stale` tell the two apart. Lock order is
+        # `_feed_lock` -> `_ACTIVE_CHAT_LOCK`, and the sweep never publishes while
+        # holding `_ACTIVE_CHAT_LOCK`, so they can never deadlock.
+        try:
+            _hb = data.get("session")
+            if _hb:
+                with _ACTIVE_CHAT_LOCK:
+                    _rec = _ACTIVE_CHAT.get(_hb)
+                    if _rec is not None:
+                        _rec["ts"] = ts
+        except Exception:  # noqa: BLE001 — a heartbeat must never break the feed
+            pass
         payload = "id: {id}\nevent: {kind}\ndata: {data}\n\n".format(
             id=event["id"], kind=kind, data=json.dumps(event, ensure_ascii=False)
         )

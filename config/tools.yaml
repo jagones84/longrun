@@ -314,6 +314,7 @@ limits:
   http_max_body_bytes: 8388608    # request body ceiling (8 MiB)
   feed_replay_max: 300            # events replayed to a re-attached page
   chat_stream_idle_secs: 900.0    # idle chat stream is closed after this
+  turn_stale_secs: 900.0          # a registered turn with no event for this long is swept as stalled
   think_flush_secs: 0.08          # live-thinking flush interval
   think_live_cap: 0               # 0 = no cap on live thinking
   # --- retention / stores -----------------------------------------------------
