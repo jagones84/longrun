@@ -654,6 +654,18 @@ class _DiscardTurnFrames:
         pass
 
 
+#: The ONLY frame kinds a delegated turn may republish into its launching chat.
+#: Everything else belongs to the WORKER's own turn state machine: `chat.run` flips
+#: the session running marker, `chat.done`/`chat.final`/`chat.stream.end` CLOSE a
+#: turn, and `cost.*` bills it. Copying one of those into the parent would close or
+#: re-open the LAUNCHING turn — the opposite of the fix.
+_BRIDGED_KINDS = frozenset((
+    "tool.call", "tool.result", "tool.output", "tool.blocked",
+    "agent.thought", "agent.think", "agent.finish",
+    "subagent.start", "subagent.done",
+))
+
+
 def parent_bridge(parent_session, agent=None, subjob=None, job=None):
     """The emitter that republishes a DELEGATED turn's frames into the LAUNCHING chat.
 
@@ -810,7 +822,11 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
             # that launched it (see `parent_bridge`), so the operator SEES the work
             # instead of a silent fan-out. Forwarded AFTER the local publish, so a
             # failure in the bridge can never cost the worker its own frame.
-            if parent_event is not None:
+            #
+            # WHITELIST, not everything: `chat.run`/`chat.done`/`chat.final`/
+            # `chat.stream.end`/`cost.*` belong to THIS turn's state machine. Copying
+            # one into the parent would close or re-open the LAUNCHING turn.
+            if parent_event is not None and kind in _BRIDGED_KINDS:
                 parent_event(kind, d)
 
         # JAG-1: a tool that prints WHILE it runs (shell) reaches the browser
