@@ -830,6 +830,7 @@
           <div class="hrow">
             <label title="Maximum number of automatic continuations after the first reply (0 = disabled).">max continuations <input id="rtKgMax" type="number" min="0" value="16"></label>
             <label title="After how many consecutive rounds without progress the agent stops (0 = never).">rounds without progress <input id="rtNoProg" type="number" min="0" value="2"></label>
+            <label title="A task list that closes while the goal's independent check did NOT pass keeps working for this many rounds on the verifier's own gaps, then stops as goal_unverified (0 = stop immediately). Same key as config/tools.yaml ▸ runtime.goal_unverified_rounds.">unverified goal rounds <input id="rtGoalUnv" type="number" min="0" value="4"></label>
             <label title="Maximum time for the whole run, in seconds (0 = no limit).">time limit (s) <input id="rtWall" type="number" min="0" value="7200"></label>
             <label title="How many levels of sub-agents an agent may spawn (0 = none). Same key as Subagents ▸ Limits (config/tools.yaml ▸ runtime.subagent_max_depth) — one value, two places to reach it.">sub-agent levels <input id="rtDepth" type="number" min="0" value="3"></label>
             <label title="How many INDEPENDENT tool calls of one batch action run at the same time (0 = 1). The agent emits a batch action to parallelize work; the parallel-subagent cap is in Subagents. Same key as config/tools.yaml ▸ runtime.max_parallel_tools.">parallel tools <input id="rtParallel" type="number" min="0" value="8"></label>
