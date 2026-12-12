@@ -81,7 +81,8 @@ COMPACTED = []      # every compaction the turn asked for
 SEEN_WINDOW = []    # prompt size handed to the model, measured AT CALL TIME
 
 
-def fake_compact(session, budget_tokens=None, keep_recent=None, origin=None):
+def fake_compact(session, budget_tokens=None, keep_recent=None, origin=None,
+                 window_tokens=None):
     COMPACTED.append({"session": session, "budget": budget_tokens, "origin": origin})
     return {"session": session, "compacted": 5, "input_tokens": 90000,
             "tokens_after": 4000, "messages_before": 40, "messages_after": 16,
@@ -148,9 +149,20 @@ check("A1 a turn that INHERITS an over-trigger transcript compacts before it sta
       len(COMPACTED) >= 1, (COMPACTED, SEEN_WINDOW))
 check("A2 the compaction goes through the REAL auto entry (origin=auto)",
       bool(COMPACTED) and COMPACTED[0].get("origin") == "auto", COMPACTED)
-check("A3 it targets budget * AUTOCOMPACT_TARGET_PCT",
-      bool(COMPACTED) and COMPACTED[0].get("budget") == TARGET,
-      (COMPACTED, TARGET))
+# 2026-12-13 (operator: "20% means it shall reach 1/5 of the original"): the
+# basis of `target_pct` CHANGED on purpose — it is a share of the PROMPT BEFORE
+# the compaction, not of the model window. The old `budget * pct` on a 1M-window
+# model produced a ~208K target no small session could ever reach, so the setting
+# did nothing. Proven by RECOVERING the implied prompt size X from the emitted
+# target (`target = X * pct / 100`): it must be the transcript+prompt (~35k +
+# system), strictly BELOW the 60000 window, and the target below the old `TARGET`.
+_NOMINAL_PROMPT = 140000 // 4          # the seeded transcript alone (~35000 tok)
+_X = (round(COMPACTED[0]["budget"] * 100.0 / float(rllm.AUTOCOMPACT_TARGET_PCT))
+      if COMPACTED else 0)
+check("A3 it targets the PRE-compaction PROMPT * AUTOCOMPACT_TARGET_PCT (window basis retired)",
+      bool(COMPACTED) and _NOMINAL_PROMPT <= _X < BUDGET
+      and COMPACTED[0].get("budget") < TARGET,
+      (COMPACTED, _X, TARGET))
 check("B1 a STALE SMALL router number cannot hide an over-trigger prompt",
       len(COMPACTED) >= 1, COMPACTED)
 check("B2 work_steps was 0 (no tool ran), so the budget branch cannot be the cause",

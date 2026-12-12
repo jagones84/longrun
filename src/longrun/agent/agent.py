@@ -5456,7 +5456,7 @@ def _delegated_review_text(state):
 _EFFORT_ARTEFACT = re.compile(r"`[^`\n]+`|\b[\w./-]+\.(?:json|csv|md|py|txt|xlsx|pdf|html|yaml|yml)\b", re.I)
 
 
-def _midturn_compact(sess, budget):
+def _midturn_compact(sess, prompt_tokens, window_tokens=None):
     """Fold a turn's INHERITED transcript because it began over the trigger.
 
     2026-12-08: `_trim_midturn` can only drop what THIS turn appended, so a turn
@@ -5466,10 +5466,17 @@ def _midturn_compact(sess, budget):
     10:57:10 when a job notice started a new turn. This runs the REAL compaction
     (origin="auto", the same entry the turn-start path uses), so the trigger stops
     depending on request timing. Returns the stats dict, {} on any failure.
+
+    2026-12-13 (operator: "20% means it shall reach 1/5 of the original"):
+    `prompt_tokens` is the size of the prompt BEFORE this compaction, i.e. the
+    basis for `target_pct` — NOT the model window (the old caller passed the
+    window, so the target was `window * target_pct` and never bound a small
+    session). The caller passes `_used()`.
     """
     try:
-        target = int(int(budget) * (float(_rllm.AUTOCOMPACT_TARGET_PCT) / 100.0))
-        return _server().compact_session(sess["id"], target, origin="auto") or {}
+        target = int(int(prompt_tokens) * (float(_rllm.AUTOCOMPACT_TARGET_PCT) / 100.0))
+        return _server().compact_session(sess["id"], target, origin="auto",
+                                         window_tokens=window_tokens) or {}
     except Exception:  # noqa: BLE001 — a compaction never breaks a turn
         return {}
 
@@ -7357,7 +7364,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # report an overflow when even that leaves the prompt over the limit.
             if _used() > _limit and not is_aborted(sess["id"]):
                 try:
-                    _cstats = _midturn_compact(sess, _budget)
+                    # 2026-12-13: the basis is `min(prompt, window)` — `target_pct`
+                    # is a share of the prompt BEFORE compaction (was the window),
+                    # capped at the window so an over-limit prompt still shrinks.
+                    # See `_midturn_compact`.
+                    _cstats = _midturn_compact(sess, min(_used(), _budget), _budget)
                     if int((_cstats or {}).get("compacted") or 0):
                         msgs, _turn_base, _new_ctx = _sync_compacted_turn(
                             sess, msgs, _turn_base, message, tool_ctx, model,

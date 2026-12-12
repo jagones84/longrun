@@ -39,6 +39,12 @@ RETRIEVAL_TOP_K = ctx_limits.limit("context_retrieval_k")
 SUMMARY_PREFIX = "Earlier conversation (summary):\n"
 EXTRACTIVE_PREFIX = "Earlier conversation (compacted):\n"
 _SUMMARY_PREFIXES = (SUMMARY_PREFIX, EXTRACTIVE_PREFIX)
+# 2026-12-13: the smallest summary the verbatim-window shrink must leave room for
+# (tokens) and the note prefixed to a summary trimmed to fit that window. A budget
+# below `keep_recent + _MIN_SUMMARY_TOKENS` cannot keep the verbatim window anyway,
+# so the shrink is skipped there and the summary (with its anchors) survives.
+_MIN_SUMMARY_TOKENS = 256
+_TRIM_NOTE = "…[summary trimmed to fit the verbatim window]\n"
 # M7: cap on the COMBINED (carried + fresh) summary body. It MUST track the
 # summary OUTPUT bound the operator actually ships (`summarizer.output_max_chars`
 # in `config/compaction.yaml`, overridable by `compaction.local.yaml`). The old
@@ -473,6 +479,36 @@ def compact(messages, budget_tokens, keep_recent=DEFAULT_KEEP_RECENT, summarizer
     for m in recent:
         msgs.append(m)
         stats["kept"] += 1
+    # 2026-12-13 (operator: "the remaining messages not respected"): the verbatim
+    # window is a CONTRACT, not a hint — the newest `keep_recent` messages must
+    # survive. When the summary block alone pushes the output over budget, SHRINK
+    # THE SUMMARY to make room; never drop the verbatim window below. Measured on
+    # session `architect`: keep_recent=5, 12 messages, a summary larger than the
+    # room collapsed the transcript to ONE message (dropped=5, kept=0) while the
+    # marker still claimed the newest 5 were kept. The summary is the lossy part;
+    # the recent turns are the working set the next turn must still see.
+    #
+    # Two guards keep this from breaking the established contracts:
+    #  * only when the budget can hold the window AND a usable summary — a budget
+    #    smaller than that cannot keep the window anyway, and there the summary
+    #    (with its anchors) is what must survive (tests D / 4);
+    #  * the TAIL is kept, not the head: the combined cap prunes from the
+    #    front and `anchors_block` is appended LAST, so the anchors/manifest (and
+    #    the newest sections) are the tail by design (tests D / 4b). The leading
+    #    SUMMARY_PREFIX is preserved so the block is still recognised as a summary.
+    if old and msgs and _msgs_tokens(msgs) > budget_tokens:
+        _fixed = _msgs_tokens(recent)
+        if budget_tokens >= _fixed + _MIN_SUMMARY_TOKENS:
+            keep_chars = (budget_tokens - _fixed) * 4
+            _body = msgs[0].get("content")
+            if isinstance(_body, str) and len(_body) > keep_chars + len(_TRIM_NOTE):
+                _head = ""
+                for _p in _SUMMARY_PREFIXES:
+                    if _body.startswith(_p):
+                        _head, _body = _p, _body[len(_p):]
+                        break
+                msgs[0] = dict(msgs[0], content=_head + _TRIM_NOTE + _body[-keep_chars:].lstrip())
+                stats["summary_shortened"] = True
     out_tokens = _msgs_tokens(msgs)
     # JAG-214: a retained turn that ALONE exceeds the budget is truncated (kept
     # with a head) rather than dropped — losing a turn is worse than shortening it.
