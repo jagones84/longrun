@@ -6,6 +6,27 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **`/restart` stopped confirming itself whenever a proxy answered for the exiting
+  unit.** The operator's screenshot (2026-12-12 05:02:54) shows `/restart` **accepted**
+  and, immediately after, *"the service answered, but the page could not read the build
+  identity (502 ) — reload this page"*: the restart was never confirmed and the page had
+  to be reloaded by hand. The WebUI is reached through `tailscale serve`
+  (8444 → 127.0.0.1:8790), and while the unit is away the **proxy** answers
+  `HTTP/2 502` with an **empty body** (reproduced against a deliberately dead upstream).
+  `api()` (`webui/assets/app/08-slash-send.js`) flattened that to the plain string
+  `"502 "` — HTTP/2 sends no reason phrase, hence the dangling space — carrying no
+  numeric status, so `restartService._poll` could not tell *"the proxy answered for an
+  absent service"* from *"the service answered and refused me"* (the 401 branch written
+  for a token rotation) and **returned**, leaving `longrun:service-restarted` unfired and
+  the live feed detached. `api()` now carries `http_status` on every non-ok answer and
+  builds its message without the dangling space; `_poll` classifies 502/503/504 without
+  an identity as the service being **away** (keep polling, before the terminal branch)
+  and never prints the "SAME process (started 01:00)" warning about a process it never
+  read. Pinned by `tests/acceptance/fcc6cd81ea77` (12/12), which also pins that the
+  harness's own `/api/build` handler can only answer 200 — so a 502 can only come from a
+  proxy in front of it.
+
 ### Added
 - **1:1 config ↔ WebUI (2026-12-12).** Every shipped `config/*.yaml` leaf is now a real
   WebUI control or a documented dedicated/server-side value. New forms: Marketplace
