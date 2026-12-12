@@ -836,11 +836,26 @@ class JobRegistry:
             return {"ok": False, "error": "aim required"}
         if not agents:
             return {"ok": False, "error": "at least one agent required"}
+        clean_deps = normalize_deps(deps, agents)
+        coord = (coordinator or agents[0]).strip() if (coordinator or agents[:1]) else ""
+        if str(mode or "coordinator") == "run" and coord:
+            bad_vals = sorted({k for k, v in (clean_deps or {}).items()
+                               if coord in (v or [])})
+            bad_key = bool((clean_deps or {}).get(coord))
+            if bad_vals or bad_key:
+                where = ("deps of %s" % ", ".join(bad_vals)) if bad_vals else ""
+                if bad_key:
+                    where = ((where + " + ") if where else "") + "deps for %s itself" % coord
+                return {"ok": False, "error":
+                        "mode=run: coordinator %s owns the job and gets no subjob — "
+                        "%s can never run. Use a worker as the dep source "
+                        "(fan: source with no deps in wave 1, dependents in wave 2), "
+                        "or switch to mode=coordinator." % (coord, where)}
         with _LOCK:
             d = _load()
             d["seq"] += 1
             jid = "J%d" % d["seq"]
-            clean_deps = normalize_deps(deps, agents)
+            # clean_deps computed pre-lock (J200 guard); reuse here.
             # JAG-292: inter-job dependencies. A job may declare `blocked_by` — a
             # set of OTHER jobs (paperclip issue_blockers / ruflo Task.resolveExecutionOrder).
             # It stays "blocked" until every blocker is done, then wake() releases it.
@@ -928,6 +943,18 @@ class JobRegistry:
                 job["labels"] = _clean_labels(labels)
             if priority is not None:
                 job["priority"] = _clean_priority(priority)
+            # J200 guard (same as create): in mode=run the coordinator owns the
+            # job and gets no subjob, so a dep naming it can never run — refuse
+            # the edit instead of dropping it silently in plan_subjobs.
+            if str(job.get("mode") or "coordinator") == "run":
+                _c = str(job.get("coordinator") or "").strip()
+                _dd = job.get("deps") or {}
+                _bad = sorted({k for k, v in _dd.items() if _c and _c in (v or [])})
+                if (_bad or (_c and bool(_dd.get(_c)))):
+                    return {"ok": False, "error":
+                            "mode=run: coordinator %s owns the job and gets no subjob — "
+                            "deps naming it can never run. Use a worker as the dep source, "
+                            "or switch to mode=coordinator." % (_c or "?")}
             _save(d)
         try:
             from longrun.agent import agents as agents_mod
