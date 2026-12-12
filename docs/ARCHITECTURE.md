@@ -1340,8 +1340,10 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
 
 - **Editor context (thin client, 2026-12-12)** — `POST /api/context/editor` accepts what a
   client EDITOR can see (file, language, cursor range, selected text, diagnostics) and keeps
-  ONE slot per session in `agent/editorctx.py`: memory only, `TTL_SECS = 900`, the selection
-  capped at 8000 chars and diagnostics at 30. `GET` reads it back, `DELETE` drops it.
+  ONE slot per session in `agent/editorctx.py`: memory only, hot TTL and caps read from
+  `config/editor_context.yaml` (Settings ▸ Harness; the gitignored
+  `editor_context.local.yaml` is the WebUI overlay, merged and mtime-cached, so a save
+  applies to the next payload with no restart). `GET` reads it back, `DELETE` drops it.
   `agent.user_turn_context` renders the slot into the NEXT user turn — like the task list and
   the memory index, it is VOLATILE text and must never enter the system prompt or the prefix
   cache; the existing per-turn dedup skips a byte-identical repeat. `POST

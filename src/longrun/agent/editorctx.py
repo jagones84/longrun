@@ -4,19 +4,83 @@ The one capability a code editor brings that a chat box cannot: the cursor, the
 selected text, the language and the diagnostics for the open file. Longrun keeps
 ONE slot per session, in memory, with a TTL — it is live state, not a transcript,
 so it is never written to the session file and a restart simply empties it.
+
+Every LIMIT lives in `config/editor_context.yaml` (overlaid by the gitignored
+`config/editor_context.local.yaml` the WebUI writes, Settings ▸ Harness). It is
+re-read on the hot path — mtime-cached, no restart — so the operator tunes the
+caps where every other knob lives, never in code.
 """
+import os
 import threading
 import time
 
-TTL_SECS = 900
-MAX_SELECTION = 8000
-MAX_DIAGNOSTICS = 30
-MAX_FILE = 400
-MAX_MESSAGE = 300
-SEVERITIES = ("error", "warning", "info")
+from longrun.util import paths
 
 _LOCK = threading.Lock()
 _STATE = {}
+
+# Shipped policy + the WebUI overlay (the same split every config file uses).
+_PATH = os.path.join(paths.REPO_ROOT, "config", "editor_context.yaml")
+_LOCAL_PATH = os.path.join(paths.REPO_ROOT, "config", "editor_context.local.yaml")
+
+# Safe fallbacks that MATCH the shipped file, so a missing file changes nothing.
+_DEFAULTS = {
+    "ttl_secs": 900,
+    "max_selection_chars": 8000,
+    "max_diagnostics": 30,
+    "max_file_chars": 400,
+    "max_message_chars": 300,
+}
+# Nothing a client sends may push a bound outside these (a typo in a config file
+# must not turn the slot into an unbounded prompt-injection surface).
+_BOUNDS = {
+    "ttl_secs": (30, 86400),
+    "max_selection_chars": (200, 200000),
+    "max_diagnostics": (0, 500),
+    "max_file_chars": (40, 4000),
+    "max_message_chars": (40, 2000),
+}
+
+_CACHE = {"key": None, "data": None}
+SEVERITIES = ("error", "warning", "info")
+
+
+def _mtime(path):
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return 0
+
+
+def _read_file(path):
+    if not os.path.isfile(path):
+        return {}
+    try:
+        from longrun.util import dataio
+        doc = dataio.read_yaml(path) or {}
+    except Exception:  # noqa: BLE001 — a broken config file keeps the defaults
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def cfg(reload=False):
+    """The LIVE limits: defaults <- shipped file <- WebUI overlay (hot)."""
+    key = (_mtime(_PATH), _mtime(_LOCAL_PATH))
+    with _LOCK:
+        if not reload and _CACHE["key"] == key and _CACHE["data"] is not None:
+            return dict(_CACHE["data"])
+        data = dict(_DEFAULTS)
+        for src in (_read_file(_PATH), _read_file(_LOCAL_PATH)):
+            for k in _DEFAULTS:
+                if k in src:
+                    try:
+                        data[k] = int(src[k])
+                    except (TypeError, ValueError):
+                        pass
+        for k, (lo, hi) in _BOUNDS.items():
+            data[k] = max(lo, min(hi, int(data[k])))
+        _CACHE["key"], _CACHE["data"] = key, dict(data)
+    return dict(data)
 
 
 def _now():
@@ -33,19 +97,20 @@ def _line_of(value):
 
 def normalize(payload):
     """Validate one client payload; raise ValueError on a shape we cannot use."""
+    limits = cfg()
     if not isinstance(payload, dict):
         raise ValueError("body must be an object")
     file = payload.get("file")
     if not isinstance(file, str) or not file.strip():
         raise ValueError("file required")
     file = file.strip()
-    if len(file) > MAX_FILE:
+    if len(file) > limits["max_file_chars"]:
         raise ValueError("file too long")
     language = str(payload.get("language") or "")[:40]
     selection = payload.get("selection")
     selection = selection if isinstance(selection, str) else ""
-    if len(selection) > MAX_SELECTION:
-        selection = selection[:MAX_SELECTION] + "\n…[truncated]"
+    if len(selection) > limits["max_selection_chars"]:
+        selection = selection[:limits["max_selection_chars"]] + "\n…[truncated]"
     diags = []
     raw = payload.get("diagnostics")
     if isinstance(raw, list):
@@ -56,10 +121,10 @@ def normalize(payload):
             diags.append({
                 "line": _line_of(d.get("line")),
                 "severity": sev if sev in SEVERITIES else "info",
-                "message": str(d.get("message") or "")[:MAX_MESSAGE],
+                "message": str(d.get("message") or "")[:limits["max_message_chars"]],
                 "source": str(d.get("source") or "")[:40],
             })
-            if len(diags) >= MAX_DIAGNOSTICS:
+            if len(diags) >= limits["max_diagnostics"]:
                 break
     return {
         "file": file, "language": language, "selection": selection,
@@ -80,9 +145,12 @@ def put(sid, payload):
 
 def get(sid):
     """The live state for a session, or None when absent or expired."""
+    # Read the clock and the TTL BEFORE the lock: `cfg()` takes the same lock, and a
+    # holder that called it from inside would deadlock the turn.
+    ttl, now = cfg()["ttl_secs"], _now()
     with _LOCK:
         state = _STATE.get(sid)
-        if state and _now() - float(state.get("at") or 0) > TTL_SECS:
+        if state and now - float(state.get("at") or 0) > ttl:
             _STATE.pop(sid, None)
             return None
     return state
@@ -98,7 +166,8 @@ def describe(sid):
     state = get(sid)
     if not state:
         return {"session": sid, "present": False, "state": None, "expires_in": 0}
-    left = max(0, int(TTL_SECS - (_now() - float(state.get("at") or 0))))
+    ttl, now = cfg()["ttl_secs"], _now()
+    left = max(0, int(ttl - (now - float(state.get("at") or 0))))
     return {"session": sid, "present": True,
             "state": {k: v for k, v in state.items() if k != "at"},
             "expires_in": left}

@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""3095ed5c17fb — the client EDITOR's live view reaches the next turn, and a thin
-client can post one message to one session.
+"""3095ed5c17fb — the client EDITOR's live view reaches the next turn, a thin
+client can post one message to one session, and every cap is CONFIG.
 
 WHY: the local VS Code extension (`MyRepos/longrun-vscode`) sends a selection with
 `POST /api/sessions/<sid>/chat` — a route Longrun never had (404), and the server had
 no way at all to accept the editor's cursor, range or diagnostics. Measured
 2026-12-12 against `httpapi.do_POST`: no `/chat` suffix route, no editor context.
 
+Second measurement the same day (operator: "numbers hardcoded, not config/WebUI
+selectable? Wrong!"): the first cut had the TTL and the caps as module constants.
+They now live in `config/editor_context.yaml`, editable in Settings ▸ Harness
+(`/api/settings` section), and the loader is hot.
+
 Contract pinned here:
   A  POST /api/context/editor stores one normalized slot per session (auth, sid and
-     shape validated, selection and diagnostics capped);
+     shape validated, selection and diagnostics capped BY CONFIG);
   B  agent.user_turn_context carries that slot in the NEXT user turn (never the
-     system prompt), skips a byte-identical repeat, and the TTL retires it;
+     system prompt), skips a byte-identical repeat, and the configured TTL retires it;
   C  DELETE drops it;
   D  POST /api/sessions/<sid>/chat reaches the SAME /api/chat handler (message
-     required, malformed sid refused, a deleted sid is the handler's own 404).
+     required, malformed sid refused, a deleted sid is the handler's own 404);
+  E  the caps are a WebUI-settable config section, and a save is LIVE.
 
 Deterministic: real `httpapi.Handler` on an ephemeral loopback port, isolated temp
 dirs, no model, no router, no network.
@@ -49,6 +55,7 @@ os.environ["LONGRUN_PRICES_FILE"] = os.path.join(_tmp, "prices.json")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import server, httpapi  # noqa: E402
+from longrun.core import settings  # noqa: E402
 from longrun.agent import agent, editorctx  # noqa: E402
 
 results = []
@@ -58,6 +65,13 @@ def check(name, ok, detail=""):
     results.append(bool(ok))
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
 
+
+# ---- E0: the SHIPPED file carries the documented defaults (no code constants) ---
+_shipped = editorctx.cfg()
+check("E0 the shipped config carries every default",
+      _shipped == {"ttl_secs": 900, "max_selection_chars": 8000,
+                   "max_diagnostics": 30, "max_file_chars": 400,
+                   "max_message_chars": 300}, _shipped)
 
 TOKEN = "sf-editorctx-token"
 httpapi.AUTH_TOKEN = TOKEN
@@ -116,6 +130,43 @@ PAYLOAD = {
     "reason": "cursor in the selection command",
 }
 
+# ---- E: the caps are a Settings section, are editable, and apply at once --------
+st, body = get("/api/settings")
+_secs = [s for s in (body.get("sections") or [])
+         if s.get("file") == "editor_context.yaml"]
+check("E1 /api/settings carries the editor-context section in Settings ▸ Harness",
+      st == 200 and len(_secs) == 1 and _secs[0].get("panel") == "harness",
+      "status=%s sections=%s" % (st, [(s.get("file"), s.get("panel")) for s in _secs]))
+check("E2 the section declares all five caps",
+      set(f.get("path") for f in (_secs[0].get("fields") if _secs else [])) ==
+      {"ttl_secs", "max_selection_chars", "max_diagnostics",
+       "max_file_chars", "max_message_chars"},
+      _secs[0].get("fields") if _secs else None)
+
+# Point the loader at a private config pair so this test never writes the repo.
+CFGDIR = os.path.join(_tmp, "cfg")
+os.makedirs(CFGDIR, exist_ok=True)
+_BASE_CFG = os.path.join(CFGDIR, "editor_context.yaml")
+_OVERLAY = os.path.join(CFGDIR, "editor_context.local.yaml")
+with open(_BASE_CFG, "w", encoding="utf-8") as _f:
+    _f.write("ttl_secs: 90\nmax_selection_chars: 240\nmax_diagnostics: 2\n"
+             "max_file_chars: 80\nmax_message_chars: 50\n")
+editorctx._PATH, editorctx._LOCAL_PATH = _BASE_CFG, _OVERLAY
+editorctx.cfg(reload=True)
+settings.EDITOR_OVERLAY = _OVERLAY
+
+st, body = post("/api/settings", {"file": "editor_context.yaml",
+                                 "values": {"ttl_secs": 300, "max_selection_chars": 280,
+                                            "max_diagnostics": 3,
+                                            "max_file_chars": 90,
+                                            "max_message_chars": 60}})
+check("E3 a Settings save is accepted", st == 200 and body.get("ok"), body)
+check("E4 a Settings save is LIVE for the next payload (no restart)",
+      editorctx.cfg()["ttl_secs"] == 300
+      and editorctx.cfg()["max_selection_chars"] == 280
+      and editorctx.cfg()["max_diagnostics"] == 3,
+      editorctx.cfg())
+
 # ---- A: the route validates and stores --------------------------------------
 st, body = post("/api/context/editor", PAYLOAD, auth=False)
 check("A1 no token is 401", st == 401, "status=%s" % st)
@@ -132,17 +183,23 @@ st, body = post("/api/context/editor", {"session": SID, "selection": "no file"})
 check("A4 a missing file is 400", st == 400 and "file" in str(body.get("error")),
       "status=%s body=%s" % (st, body))
 
+st, body = post("/api/context/editor",
+                {"session": SID, "file": "x" * 200})
+check("A5 a path over the CONFIGURED cap is refused",
+      st == 400 and "file too long" in str(body.get("error")),
+      "status=%s body=%s" % (st, body))
+
 st, body = post("/api/context/editor", PAYLOAD)
-check("A5 a valid payload is 200 and names the file",
+check("A6 a valid payload is 200 and names the file",
       st == 200 and body.get("ok") and body.get("file") == PAYLOAD["file"],
       "status=%s body=%s" % (st, body))
 
 st, body = get("/api/context/editor?session=" + SID_Q)
 _state = body.get("state") or {}
-check("A6 GET reports presence, the range and a live TTL",
+check("A7 GET reports presence, the range and the configured TTL",
       st == 200 and body.get("present") is True
       and _state.get("start_line") == 10 and _state.get("end_line") == 24
-      and int(body.get("expires_in") or 0) > 0,
+      and 0 < int(body.get("expires_in") or 0) <= 300,
       "status=%s body=%s" % (st, body))
 
 # caps: 9000 chars of selection, 50 diagnostics
@@ -152,11 +209,12 @@ big = dict(PAYLOAD, selection="x" * 9000,
 st, _ = post("/api/context/editor", big)
 st2, body2 = get("/api/context/editor?session=" + SID_Q)
 _state2 = body2.get("state") or {}
-check("A7 selection is capped with a marker",
-      st == 200 and len(_state2.get("selection") or "") <= editorctx.MAX_SELECTION + 32
+check("A8 selection is capped at the CONFIGURED value with a marker",
+      st == 200 and len(_state2.get("selection") or "") <= 280 + 32
       and "[truncated]" in (_state2.get("selection") or ""),
       "len=%s" % len(_state2.get("selection") or ""))
-check("A8 diagnostics are capped", len(_state2.get("diagnostics") or []) == editorctx.MAX_DIAGNOSTICS,
+check("A9 diagnostics are capped at the CONFIGURED value",
+      len(_state2.get("diagnostics") or []) == 3,
       "n=%s" % len(_state2.get("diagnostics") or []))
 
 # restore the readable payload for B
@@ -179,10 +237,10 @@ check("B3 a byte-identical repeat in the previous turn is skipped",
 
 # ---- C: TTL and clear ------------------------------------------------------
 _real_now = editorctx._now
-editorctx._now = lambda: _real_now() + editorctx.TTL_SECS + 1
+editorctx._now = lambda: _real_now() + editorctx.cfg()["ttl_secs"] + 1
 st, body = get("/api/context/editor?session=" + SID_Q)
-check("C1 an expired slot reads absent", st == 200 and body.get("present") is False,
-      "status=%s body=%s" % (st, body))
+check("C1 past the CONFIGURED TTL the slot reads absent",
+      st == 200 and body.get("present") is False, "status=%s body=%s" % (st, body))
 check("C2 an expired slot builds no block", editorctx.block(SID) == "")
 editorctx._now = _real_now
 
