@@ -861,6 +861,18 @@ function _subTrace(card, runId) {
     det.remove();
   });
   kids.appendChild(det);
+  // 2026-12-13 (operator: opening a reloaded subagent card must SHOW the tools it
+  // ran — "one click", like the live turn): expanding the card auto-opens this
+  // loader, whose `toggle` handler fetches + replays the child journal into the
+  // card's own kid rail. Without it the nested "session within the session" sat a
+  // SECOND click away ("Subagent activity" was itself folded), so the operator saw
+  // a bare card. The load stays LAZY — a fresh history paint fires no fetch until
+  // the operator opens the card.
+  const _ct = card.querySelector(".tc-toggle");
+  if (_ct) _ct.addEventListener("click", () => {
+    if (card.classList.contains("expanded") && !det.open) det.open = true;
+  });
+  if (card.classList.contains("expanded")) det.open = true;
 }
 function _subCall(d) {
   const st = _subEnsure(d.subagent_id);
@@ -1091,17 +1103,25 @@ function updateToolCard(data, root) {
   }
   // A subagent result CLOSES its nested block: the chip says done/failed and the
   // activity groups fold to their summaries (the parent's digest stays in .tc-out).
-  if (tool === "subagent" && data.args && typeof data.args === "object"
-      && data.args.subagent_id) {
+  // 2026-12-13 (operator: *"nella sessione non vedo dentro il subagente gli strumenti
+  // che ha usato"* — measured): a RELOADED subagent card was ALWAYS blank — `data-sub`
+  // null, 0 `.subagent-kids`, no chip, no trace loader — because the persisted card's
+  // `args` is a JSON *STRING* (`stores.persist_tool_card` -> `_card_args` serialises it),
+  // so the old `typeof data.args === "object"` guard was FALSE on every reload and
+  // `_subBind`/`_subTrace` never ran. The nested "session within the session" existed
+  // live but vanished on reload. Normalise through the SAME `_argsObj` the live path and
+  // `_subCall` use, so a string (reload) and an object (live) bind IDENTICALLY.
+  const _sa = _argsObj(data.args);
+  if (tool === "subagent" && _sa.subagent_id) {
     // LIVE: the card was bound by `toolCard` on the call (data-sub exists) → open.
     // RELOAD: this is the first bind, so keep history compact and let the operator
     // open the card (the activity is behind that click).
-    const st = _subBind(card, data.args.subagent_id,
-                        card.dataset.sub === data.args.subagent_id);
+    const st = _subBind(card, _sa.subagent_id,
+                        card.dataset.sub === _sa.subagent_id);
     if (st) {
-      _subDone(st, data.ok !== false, (data.args.steps || 0) || 0,
+      _subDone(st, data.ok !== false, (_sa.steps || 0) || 0,
                data.error || data.summary || "");
-      if (!child) _subTrace(card, data.args.run_id);
+      if (!child) _subTrace(card, _sa.run_id);
     }
   }
   // 2026-11-01: no text write — `ok`/`err` above already paints the .tc-ic pip.
