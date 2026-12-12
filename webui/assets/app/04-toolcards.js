@@ -13,7 +13,7 @@ import { loadHistory } from './10-session-actions.js';
 import { graph, _showJobThread } from './13-plan-goal.js';
 import { refreshSendBtn } from './15-feed.js';
 import { esc } from './19-knowledge-docs.js';
-import { _attr, _toolFilePath, showDiff } from './20-git.js';
+import { _attr, _toolFilePath, showDiff, _setDiffScope } from './20-git.js';
 import { _mdRaf, _readable, appendAnswer, openInEditor, renderAnswerBubble, _setMdRaf} from './21-diff-markdown.js';
 import { _growInp, _renderCmdChips } from './23-layout-boot.js';
 
@@ -452,8 +452,10 @@ function _wireToolName(card, tool, args) {
       // arrives): the card opens its own edit, never the file's whole change.
       // 2026-12-13 (subagent diff parity): a CHILD card's journal lives under
       // the child run id, not the parent session — the SAME `showDiff` is
-      // reused, only the scope travels on the card (`dataset.journal`).
-      showDiff(path, st.dataset.ts || undefined, card.dataset.journal || undefined);
+      // reused, the scope handed over out of band (`_setDiffScope`) so this
+      // pinned call keeps its shape.
+      _setDiffScope(card.dataset.journal);
+      showDiff(path, st.dataset.ts || undefined);
     });
   }
 }
@@ -471,12 +473,12 @@ function _editRef(data) {
 /* One diff read per scope+path feeds the row's +A −D (TRAE's edit row), and the SAME
    numbers the diff window shows. A call that reported its own entry paints from it
    and never guesses. Silent on failure: a stat is a bonus, not a gate.
-   `scopeKey` is the journal scope: the parent session by default, the CHILD run
-   id for a nested card (child edits are journaled under the child run). The SAME
-   `showDiff` panel is opened either way — no duplicate diff implementation. */
-function _fillEditStat(card, path, er, scopeKey) {
+   The journal scope is the parent session by default, the CHILD run id for a
+   nested card (`card.dataset.journal`; child edits are journaled under the
+   child run). The SAME `showDiff` panel is opened either way — no duplicate. */
+function _fillEditStat(card, path, er) {
   const slot = card.querySelector(".tc-stat"); if (!slot || !path) return;
-  const scope = scopeKey || card.dataset.journal || sessionId || "";
+  const scope = card.dataset.journal || sessionId || "";
   if (scope && scope !== sessionId) slot.dataset.scope = scope;
   if (er) {
     slot.dataset.ts = er.ts;
@@ -1122,7 +1124,7 @@ function updateToolCard(data, root) {
   const _er = _editRef(data);
   const _scope = (child && (data.run || card.dataset.journal)) || undefined;
   if (_scope && !card.dataset.journal) card.dataset.journal = String(_scope);
-  if (_fp && (tool === "fs.edit" || tool === "fs.write")) _fillEditStat(card, _fp, _er, _scope);
+  if (_fp && (tool === "fs.edit" || tool === "fs.write")) _fillEditStat(card, _fp, _er);
   if (_fp && !card.querySelector(".tcdiff")) {
     const _b = document.createElement("button");
     _b.type = "button";
@@ -1130,7 +1132,7 @@ function updateToolCard(data, root) {
     _b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75M8 10h5M10.5 8.5v3M8 14h5"/></svg>';
     _b.setAttribute("aria-label", "Show diff for " + _fp);
     _b.title = "show this edit's diff (" + _fp + ")";
-    _b.onclick = e => { e.stopPropagation(); showDiff(_fp, _er && _er.ts, card.dataset.journal || undefined); };
+    _b.onclick = e => { e.stopPropagation(); _setDiffScope(card.dataset.journal); showDiff(_fp, _er && _er.ts); };
     card.querySelector(".toolcard-head").appendChild(_b);
   }
   // JAG-127: a readable (non-code) file gets a one-click "open in editor".

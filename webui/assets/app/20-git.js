@@ -183,6 +183,7 @@ function _artIfOpen() {
    with per-file undo. Green = added, red = removed. */
 let _editsBase = null;   // summary snapshot taken before the current turn → per-turn delta
 let _diffPath = null;    // file shown in the diff modal
+let _diffScopePending = "";  // journal scope handed to showDiff() out of band
 
 function _short(p) { const i = String(p).lastIndexOf("/"); return i >= 0 ? p.slice(i + 1) : String(p); }
 function _attr(s) { return esc(s).replace(/"/g, "&quot;"); }
@@ -421,12 +422,14 @@ function _openDiffView(o) {
 /* A transcript card opens ONLY the change its own tool call made (`at` = the
    journal ts the tool result carries). The whole-file reading belongs to the
    Source Control panel — the GitLens rule the operator named.
-   2026-12-13 (subagent diff parity): `scopeKey` is the journal scope — the
-   parent session by default, the CHILD run id for a nested card. SAME panel,
-   SAME function, no duplicate. */
+   2026-12-13 (subagent diff parity): a nested card's journal lives under the
+   CHILD run id; `scopeKey` is an explicit override, else the pending
+   out-of-band scope (set on the pinned call sites), else the parent session.
+   SAME panel, SAME function, no duplicate. */
 async function showDiff(path, at, scopeKey) {
   _diffPath = path;
-  const _scopeKey = scopeKey || sessionId || "";
+  const _scopeKey = scopeKey || _diffScopePending || sessionId || "";
+  _diffScopePending = "";
   let d;
   try {
     d = await api("GET", "/api/edits/diff?session=" + encodeURIComponent(_scopeKey)
@@ -4671,7 +4674,7 @@ async function gitOpenAllChanges(repo) {
 }
 
 // M3: module exports
-export { _sessOfAgentLabel, _wireObjectContextMenu, _gitMergeRefresh, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
+export { _setDiffScope, _sessOfAgentLabel, _wireObjectContextMenu, _gitMergeRefresh, ART_THUMB_LIVE, _artObs, _artThumbLive, _artObserveThumbs, _artThumbFill, _artThumbHtml, _artThumbDrop, _artIfOpen, _editsBase, _diffPath, _short, _attr, _toolFilePath, _editLine, _editsDelta, editsChip, _settleEditChip, refreshEdits, loadEdits, _renderEditsList, _diffRowsHtml, _openDiffView, showDiff, _buildDiffMap, closeDiff, GIT_STATE, _GIT_ROW_H, _GIT_LANE_W, _GIT_SEL_MAX, _GIT_COLORS, _GIT_PAGE, _gitSession, _gitMsgKey, _gitDraft, _gitOpen, _gitPanel, _gitMount, gitExpand, _gitRepo, _gitRepoKey, _gitSelKey, _gitForget, _gitForgetSession, _gitInWs, _gitSel, _gitGroup, _gitSetSel, _gitSetRepo, _gitToggleRepo, _gitQFor, _gitCmpTarget, _gitCmpSame, _gitCmpLabel, gitPickCompare, gitPickBranchCompare, _gitQ, _gitMsel, _gitMselHas, _gitMselClear, _gitRowsOf, _gitSelClick, _gitReviewKey, _gitReviewRestore, _gitReviewPersist, _gitReviewItems, _gitReviewOrder, _gitReviewCounts, gitReviewSelection, gitReviewOrient, gitReviewInRepo, _gitReviewToggleView, _gitReviewToggleExclude, _gitReviewGroupToggle, _gitReviewMarkAll, _gitReviewOpen, _gitReviewNav, _gitReviewSummary, gitReviewAI, gitCopySelection, _gitReviewBrief, _gitReviewSave, _gitAddressFindings, _gitVisibleFindings, _gitFindingHtml, _gitReviewGroups, _gitReviewChecksHtml, _gitReviewFileRow, _gitReviewCommitHtml, _gitReviewPlanHtml, _gitReviewViewHtml, _gitBody, loadGit, gitLoadMore, _gitSecHtml, _gitChip, _gitIcon, _gitRow, _gitRepoAddHtml, _gitRepoCmpHtml, _gitCompareHtml, _gitRepoRowHtml, _gitReposHtml, _gitGroupHtml, _gitDisclosure, _gitFilesHtml, _gitRender, _gitHue, _gitRefName, _gitRefBranch, _gitLanes, _gitGraphRow, _gitCommitRow, _gitToSyncHtml, _gitCommitFilesHtml, _gitGraphHtml, _gitTipTimer, _gitTipHideTimer, _gitTipRow, _gitTipEl, _gitTipHide, _gitTipHideSoon, _gitRel, _gitAbs, _gitInitials, _gitTipShow, _gitWire, _gitWireReview, _gitMsgInput, _gitBtn, gitStage, gitDiscard, gitCommit, gitCommitMenu, gitRepoMenu, gitSyncChanges, gitSync, gitAmend, _gitShowWorktree, gitCreateWorktree, _gitSwitch, _gitNewBranch, gitBranchMenu, gitShowDiff, _setDiffPath, _setEditsBase};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_attr", { get: () => _attr });
@@ -4679,6 +4682,7 @@ Object.defineProperty(R, "_attr", { get: () => _attr });
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setDiffPath(v) { _diffPath = v; return v; }
+function _setDiffScope(v) { _diffScopePending = v || ""; return v; }
 function _setEditsBase(v) { _editsBase = v; return v; }
 
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher

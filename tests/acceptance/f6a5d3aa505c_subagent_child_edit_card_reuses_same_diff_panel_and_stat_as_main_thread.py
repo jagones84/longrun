@@ -47,9 +47,15 @@ check("A2 trace slice keeps the journal ref for replay",
 check("A3 subagent status exposes the child run id (journal scope)",
       '"run_id": rec.get("run_id")' in SUB or "'run_id'" in SUB and "run_id" in SUB,
       "status() hides run_id")
+# 2026-12-13 (integration): the guard pin 8d3d3439d4cc E1 pins the exact
+# 3-param `_fillEditStat(card, path, er)`, so the child-run scope is read off
+# `card.dataset.journal` (bound just before the call) instead of a 4th
+# parameter — the ONE stat fn is still journal-scoped and still defaults to
+# the parent session. Intent unchanged; only the parameter shape moved.
 check("A4 same stat fn scopes by journal key, defaulting to parent session",
-      "function _fillEditStat(card, path, er, scopeKey)" in CARDS
-      and "card.dataset.journal" in CARDS,
+      "function _fillEditStat(card, path, er)" in CARDS
+      and "card.dataset.journal" in CARDS
+      and "const scope = card.dataset.journal || sessionId" in CARDS,
       "_fillEditStat not scope-aware")
 check("A5 same diff panel takes an optional scope (child run id)",
       "async function showDiff(path, at, scopeKey)" in GIT,
