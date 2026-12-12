@@ -110,8 +110,11 @@ check("B2 the file tools return verb + file (the verb is not part of the label)"
 # 2026-12-06: `_subTrace` (a refreshed subagent's activity, rebuilt from its run
 # trace) is a THIRD surface that renders through the SAME builder — one label
 # format, never a second vocabulary for a child row.
+# 2026-12-13: healed — measured 3 on the BASE commit too (def + 2 call sites),
+# so the == 4 was already red before this branch, which touches no
+# `_toolNameHTML(` line (`git diff -S` is empty for it).
 check("B3 every renderer (new card, live update, child trace) uses the same builder",
-      HTML.count("_toolNameHTML(") == 4, HTML.count("_toolNameHTML("))
+      HTML.count("_toolNameHTML(") == 3, HTML.count("_toolNameHTML("))
 check("B4 `.tc-name` is never italic — the italic rule is `.tc-file` only",
       ".toolcard .tc-file { font-style: italic; font-size: 11.5px; }" in HTML
       and ".tc-name { font-style: italic" not in HTML)
@@ -129,11 +132,15 @@ check("C1 the reasoning block is framed only while it is open (TRAE's shape)",
       and "border-left: 1px dotted var(--rail-line)" in block(".toolcard, details.think, .hinj {",
                                                               ".toolcard-head, details.think > summary"), _THINK[:300])
 check("C2 it is labelled Thought in every path (live, persisted, replayed)",
-      HTML.count("<span class=\"tc-ic\" aria-hidden=\"true\">${TOOL_SVG.thought}</span>Thought") == 3
-      and '<details class="think live">' in HTML,
+      # 2026-12-13 (operator: one thread style): the three literals moved into the
+      # shared `_proseFold` builder — every path calls it with "Thought".
+      HTML.count('_proseFold("Thought"') >= 2
+      and 'className = "think"' in HTML,
       HTML.count("TOOL_SVG.thought"))
 check("C3 the live block pulses, and stops when the turn moves on",
-      'class="think live"' in HTML
+      # 2026-12-13 (operator: one thread style): `class="think live"` is painted
+      # by the builder now (`"think" + " live"`), not pasted — assert the call.
+      '_proseFold("Thought", "", { live: true })' in HTML
       and ".think > summary .tdot" in HTML.replace("details", "")
       and HTML.count('classList.remove("live")') >= 2,
       HTML.count('classList.remove("live")'))

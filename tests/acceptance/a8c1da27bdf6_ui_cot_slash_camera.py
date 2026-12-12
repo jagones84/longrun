@@ -147,8 +147,11 @@ check("C1 no chain-of-thought block is emitted OPEN",
 ensure = _fn(HTML, "function ensureThink() {")
 # Re-pointed 2026-11-22: the block still opens COLLAPSED; the live one additionally carries
 # `.live` (the pulsing dot), which is the state the round-168 frame keys on.
+# Re-pointed 2026-12-13 (operator: one thread style): the markup moved into the
+# shared `_proseFold` builder (live/end/persisted/child prose are one row now),
+# so ensureThink asserts the BUILDER call — collapsed (no `open>`) and live.
 check("C2 a LIVE chain-of-thought is created collapsed",
-      'details class="think live"' in ensure and " open>" not in ensure, "")
+      '_proseFold("Thought", "", { live: true })' in ensure and " open>" not in ensure, "")
 check("C3 ending a CoT (tool card) CLOSES it, never re-opens it",
       'const _t = curThink.querySelector("details"); if (_t) { _t.open = false;' in HTML
       and '_t.classList.remove("live");' in HTML, "")

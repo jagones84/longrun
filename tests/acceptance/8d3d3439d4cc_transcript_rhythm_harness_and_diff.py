@@ -127,7 +127,10 @@ check("C3 the reveal flash no longer draws a box around the answer",
 check("D1 the thought body uses the message typography",
       "details.think .t { color: var(--txt); font-size: 12.5px; font-weight: 400; line-height: 1.55;" in HTML)
 check("D2 the row glyph is drawn by every render path (live, persisted, replay)",
-      HTML.count('aria-hidden="true">${TOOL_SVG.thought}</span>Thought') == 3
+      # 2026-12-13 (operator: one thread style): the three literals moved into the
+      # shared `_proseFold` builder — the glyph constant still exists once, and the
+      # builder (not a pasted literal) is what every path calls.
+      HTML.count("_proseFold(") >= 4
       and "thought: '<svg viewBox=\"0 0 20 20\">" in HTML,
       HTML.count("TOOL_SVG.thought"))
 check("D3 the OPEN thought is the one framed surface",

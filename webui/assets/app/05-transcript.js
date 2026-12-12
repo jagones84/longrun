@@ -11,7 +11,7 @@
 import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _freeClose, _freeGroup, _freeN, _logAppend, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setFreeGroup, _setFreeN, _setNowLast} from './02-chat-todos.js';
 import { _stampWho, buildDotRail, scroll, who } from './03-pwa.js';
-import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnHeadEl, _turnT0, _turnTimer, ensureThink, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
+import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnHeadEl, _turnT0, _turnTimer, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
 import { toast } from './06-composer.js';
 import { _openAttachment, api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
@@ -309,13 +309,15 @@ function harnessDrop(d) {
   }
 }
 /* JAG-170: a persisted chain-of-thought block (the reasoning that preceded a
-   tool call) so the COTs BETWEEN tools survive a reload, exactly like live. */
+   tool call) so the COTs BETWEEN tools survive a reload, exactly like live.
+   2026-12-13 (operator: one thread style): the SAME `_proseFold` row as live
+   and as a child's prose — returns the row so a caller can place it. */
 function renderThink(text) {
-  if (!text) return;
+  if (!text) return null;
   const d = document.createElement("div"); d.className = "msg ai think";
-  d.innerHTML = `<details class="think"><summary><span class="tc-ic" aria-hidden="true">${TOOL_SVG.thought}</span>Thought</summary><div class="t"></div></details>`;
-  d.querySelector(".t").textContent = text;
+  d.appendChild(_proseFold("Thought", text));
   _logAppend(d); scroll();
+  return d;
 }
 /* JAG-171: HUMAN IN THE LOOP — when the turn stops with open todos the harness
    does not end on prose: it asks the operator how to proceed (options + Other +

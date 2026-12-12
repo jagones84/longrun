@@ -186,9 +186,14 @@ check("ui: a result keeps the CALL's args (the file name never becomes a bare ve
 check("ui: the subagent card opens itself (live) and carries a status chip",
       'card.classList.add("subagent")' in UI and "if (expand) card.classList.add(\"expanded\")" in UI
       and "tc-substat" in UI)
-check("css: nested rails, groups and prose have their own anatomy",
+check("css: nested rails, groups and prose share the one anatomy",
       ".subagent-kids {" in UI and ".subgroup > summary {" in UI
-      and ".subprose {" in UI and ".tc-substat.live" in UI)
+      # 2026-12-13 (operator: one thread style): the child prose rides the SAME
+      # details.think row as the main chat — the duplicate .subprose rules died
+      # with the duplicate markup; only the obs/done label tone is nested-only.
+      and "details.think.obs > summary" in UI
+      and "details.think.done > summary" in UI
+      and ".subprose {" not in UI and ".tc-substat.live" in UI)
 
 
 # --- 4. the compact TODO list, opened by the strip's ONE tasks icon ---------

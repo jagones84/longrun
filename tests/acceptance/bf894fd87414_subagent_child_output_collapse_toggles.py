@@ -90,11 +90,13 @@ check("2c the two disclosures are separate elements (not one shared wrapper)",
       SRC.count("<details") >= 3)
 
 # ---- 3. the RELOAD path folds too ------------------------------------------
-check("3a a subprose block is rendered inside a foldable element",
-      re.search(r'createElement\("details"\)[\s\S]{0,400}subprose', SRC) is not None
-      or re.search(r'subprose[\s\S]{0,200}<details', TRACE) is not None
-      or "subprose-fold" in SRC,
-      "subprose is still a bare div")
+# 2026-12-13 (operator: one thread style): the child's prose IS the shared
+# `details.think` row now (`_proseFold`), not a second subprose markup — 3a
+# asserts the builder, 3b the unchanged replay-through-live-builders.
+check("3a a child prose block is the shared think fold, never a bare div",
+      '_proseFold(' in SRC[SRC.find("function _subProse("):]
+      and 'className = "think"' in SRC,
+      "child prose left the shared fold")
 # 2026-12-12 (operator: the reloaded thread must read like Trae's agent cards —
 # Thought folds, grouped activity, one collapsible card per tool call — not flat
 # rows): the reload now REPLAYS the persisted trace through the SAME builders as

@@ -4,7 +4,7 @@
 import { $, TOKEN, curAns, curJob, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId, setCurJob} from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _freeGroup, _freeKids, _headGroup, _logAppend, _openSection, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setFreeGroup} from './02-chat-todos.js';
 import { _jumpLogToBottom, _nearBottom, _stick, buildDotRail, who, _setStick} from './03-pwa.js';
-import { TOOL_SVG, _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _restoreChatScrollState, _restoreTodoOpenState, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
+import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _restoreChatScrollState, _restoreTodoOpenState, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
 import { _attachments, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
@@ -553,10 +553,10 @@ async function loadHistory() {
       const cot = m.reasoning || tail;
       if (cot) {
         // JAG-240: the CoT belongs ABOVE its answer, exactly like the live stream.
-        const t = document.createElement("div"); t.className = "msg ai think";
-        t.innerHTML = `<details class="think"><summary><span class="tc-ic" aria-hidden="true">${TOOL_SVG.thought}</span>Thought</summary><div class="t"></div></details>`;
-        t.querySelector(".t").textContent = cot;
-        if (d && d.parentNode) d.parentNode.insertBefore(t, d); else _logAppend(t);
+        // 2026-12-13 (operator: one thread style): `renderThink` returns the row,
+        // so the reload places the SAME `_proseFold` row above the answer.
+        const t = renderThink(cot);
+        if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);
       }
       _setActiveNodeId(null); _setActiveScope(null);
       return;
