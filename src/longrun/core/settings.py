@@ -554,6 +554,10 @@ SECTIONS = [
             _i("limits.http_max_body_bytes", "HTTP body cap (bytes)", 1024,
                1073741824),
             _fl("limits.chat_stream_idle_secs", "chat stream idle (s)", 1, 7200),
+            # 2026-12-13: the liveness sweep bound (events._stale_turn_secs) — a
+            # registered turn with no event for this long is swept as stalled. The
+            # reader floors it at 60, so the field's min matches that floor.
+            _fl("limits.turn_stale_secs", "turn stale (s)", 60, 86400),
             _fl("limits.think_flush_secs", "thinking flush (s)", 0.01, 5),
             _i("limits.think_live_cap", "live thinking cap", 0, 1000000),
         ],
