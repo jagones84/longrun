@@ -178,8 +178,11 @@ check("D2 ... and records a NOT-verified verdict as such (never as verified)",
 _JS05 = os.path.join(REPO, "webui", "assets", "app", "05-transcript.js")
 _js05 = open(_JS05, encoding="utf-8").read()
 _CSS = open(os.path.join(REPO, "webui", "assets", "app.css"), encoding="utf-8").read()
-check("D3 the footer REBUILDS the verdict from the persisted meta",
-      "meta.goal_verdict" in _js05 and "_renderGoalVerdict(el, gv)" in _js05)
+check("D3 the footer REBUILDS the verdict — the FLAT read (GET /api/history flattens "
+      "the message meta, so the flag arrives as `m.goal_verdict`) …",
+      "m.goal_verdict" in _js05 and "_renderGoalVerdict(el, gv)" in _js05)
+check("D3b … with the nested `meta.goal_verdict` kept as the fallback shape",
+      "meta.goal_verdict" in _js05)
 check("D4 the feed EXPORTS the one renderer both paths share",
       "function _renderGoalVerdict(" in _js and "_renderGoalVerdict}" in _js)
 check("D5 a VERIFIED verdict is painted GREEN (the green token, not a literal)",
