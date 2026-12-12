@@ -1486,7 +1486,7 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
     the bulk acts (stage all, discard all, copy path, open folder); the icon buttons pin a 24px
     box and a 15px glyph so `#inspector button.ghost`'s padding cannot crush them. Hovering a
     commit row opens a Trae-shaped card (`#gitTip`, `_gitTipShow`) with the WHOLE message —
-    subject + full body from `repogit.log`'s `%b`, the author avatar, "5 minutes ago (Nov 28,
+    subject + full body from the `git log` `%b` field (`core/repogit.py`), the author avatar, "5 minutes ago (Nov 28,
     2026 at 8:14 PM)" (`_gitRel` + `_gitAbs`), the refs and the short sha; it is a body-level
     `pointer-events:auto` POPOVER positioned in the app's CSS-zoom space (`_uiZoom`, like
     `_placeMenu`) and clamped fully inside the viewport, so it never lands under a border. The
