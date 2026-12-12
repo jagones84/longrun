@@ -980,6 +980,18 @@ class OrbitApp {
     });
     return this._refreshInFlight;
   }
+  /* 2026-12-12 (operator: the hosted panel "flickers before stabilizing"): opening
+     the window sends show-panel + scope-session + scope-filter in ONE burst, and the
+     last two each asked for a full refresh. `refresh()` collapses CONCURRENT calls,
+     but a burst that arrives a tick apart still painted twice in a row. One short
+     window turns the burst into a single paint. */
+  requestRefresh(){
+    if (this._rfDebounce) return;
+    this._rfDebounce = setTimeout(() => {
+      this._rfDebounce = null;
+      try { this.refresh(); } catch (_) {}
+    }, 80);
+  }
   async _refreshOnce(){
     const [tree, jobs, routines, models, sess, tms, wrote] = await Promise.all([
       this.api.get("/api/agents/tree").catch(() => null),
@@ -1238,7 +1250,11 @@ function focusConstellationNode(id, tries, sid){
   if (sid && window.__orbitApp && window.__orbitApp.tac) {
     try {
       window.__orbitApp.tac.ensureSession(sid).then(a => {
-        if (a) window.__orbitApp.tac.open(a, "agent");
+        /* 2026-12-12: the host always sends the active session with a node focus.
+           That must SEED the agent view, never override a later choice: the await
+           used to resolve ~2s after the operator picked "ALL" and yank the map back
+           to one agent. Respect the explicit ALL scope. */
+        if (a && window.__orbitApp.tac.mode !== "all") window.__orbitApp.tac.open(a, "agent");
       });
     } catch (_) {}
   }
@@ -1322,7 +1338,7 @@ window.addEventListener("message", (e) => {
   if (d && d.type === "longrun-scope-session" && app) {
     try {
       app.scopeSession = String(d.session || "");
-      app.refresh();
+      app.requestRefresh();
     } catch (_) {}
     return;
   }
@@ -1407,7 +1423,7 @@ window.addEventListener("message", (e) => {
         if (st.sort) app.agents.sort = st.sort;
         if (st.dir) app.agents.dir = st.dir;
       }
-      app.refresh();
+      app.requestRefresh();
     } catch (_) {}
     return;
   }

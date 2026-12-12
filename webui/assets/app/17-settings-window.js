@@ -928,11 +928,15 @@ function dragify(handle, box, key, opts) {
       // so the window can be pushed anywhere — top edge, corners, mostly off
       // screen — and still always be grabbed back. Default windows keep the
       // old full-containment clamp.
+      // 2026-12-12: ONLY on a roomy viewport. A phone has no spare screen to
+      // park a window off: there the box stays fully inside (the stylesheet's
+      // <=900 full-width rule is the same intent), or it becomes unreachable.
+      const freeMode = !!opts.free && !(window.matchMedia && window.matchMedia("(max-width: 900px)").matches);
       const GRAB = 48;
-      const left = opts.free
+      const left = freeMode
         ? Math.max(GRAB - w, Math.min(l0 + (ev.clientX - x0) / z, vw - GRAB))
         : Math.max(0, Math.min(l0 + (ev.clientX - x0) / z, Math.max(0, vw - w)));
-      const top = opts.free
+      const top = freeMode
         ? Math.max(GRAB - h, Math.min(t0 + (ev.clientY - y0) / z, vh - GRAB))
         : Math.max(0, Math.min(t0 + (ev.clientY - y0) / z, Math.max(0, vh - h)));
       box.style.left = left + "px";

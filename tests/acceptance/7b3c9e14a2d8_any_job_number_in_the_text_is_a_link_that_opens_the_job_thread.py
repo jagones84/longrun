@@ -96,7 +96,10 @@ check("D3 the thread renders the structured fields, not only the aim",
 # thread handler. Asserting only `_linkJobs(` would flag the STRONGER implementation as
 # a failure — which is what happened on the first run of this pin (12/13).
 def wired(name, src):
-    if "_linkJobs(" in src:
+    # 2026-12-12: `_linkJobsIn` is the current ONE call (links AND wires, JAG-668b) —
+    # the old `_linkJobs(` alone created chips with no listener, so accepting only
+    # that name would now reject the STRONGER implementation. Both shapes pass.
+    if "_linkJobs(" in src or "_linkJobsIn(" in src:
         return True
     # direct chip: a .jt-job span carrying data-job AND a click to the thread
     return ("jt-job" in src and "data-job" in src
