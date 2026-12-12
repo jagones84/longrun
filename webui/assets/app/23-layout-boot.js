@@ -196,14 +196,32 @@ function _dpGeoSave(left, top, width, height) {
     localStorage.setItem("sf_panel_h", String(g.height));
   } catch (e) {}
 }
+/* 2026-12-12: the same breakpoint as the stylesheet's `@media (max-width:900px)`
+   full-width panel rule. A phone must not inherit a desktop PLACE. */
+function _dpNarrow() {
+  try { return window.matchMedia("(max-width: 900px)").matches; } catch (e) { return false; }
+}
 function _dpAnchor() {
   const el = $("panelView"); if (!el) return;
   const z = _dpZoom();
   const vw = Math.round(window.innerWidth / z), vh = Math.round(window.innerHeight / z);
+  const defTop = _tabTop() + 8;
+  /* 2026-12-12 (operator: the Jobs window was half off-screen on a phone, "UI objects
+     not visible and interactable"): a saved desktop geometry (measured 1731×637 layout
+     px) cannot be clamped into a 262px layout viewport — the 48px grab-strip clamp left
+     a sliver at left=321 of 393. On a narrow viewport the window FILLS the free box and
+     ignores the desktop place/size; the stylesheet already intends this, inline geometry
+     just used to override it. */
+  if (_dpNarrow()) {
+    el.style.left = "8px";
+    el.style.top = defTop + "px";
+    el.style.width = Math.max(120, vw - 16) + "px";
+    el.style.height = Math.max(180, vh - defTop - 8) + "px";
+    return;
+  }
   const aside = document.querySelector('[data-col="sessions"]');
   const hidden = !aside || getComputedStyle(aside).display === "none";
   const defLeft = hidden ? 8 : Math.max(8, Math.round(aside.getBoundingClientRect().right / z) + 1);
-  const defTop = _tabTop() + 8;
   const geo = _dpGeoGet();
   const savedW = Number(geo && geo.width) || Number(localStorage.getItem("sf_panel_w")) || 0;
   const savedH = Number(geo && geo.height) || Number(localStorage.getItem("sf_panel_h")) || 0;
@@ -432,6 +450,9 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
     // edge, corners, mostly off screen — with only a grab strip kept in view.
     free: true,
     onEnd: (b) => {
+      // 2026-12-12: a phone box is not a desktop place — saving it here would
+      // shrink the operator's desktop window the next time they open on a PC.
+      if (_dpNarrow()) return;
       const z = _dpZoom();
       _dpGeoSave(parseFloat(b.style.left) || 0, parseFloat(b.style.top) || 0,
                  b.offsetWidth / z, b.offsetHeight / z);
@@ -446,6 +467,10 @@ if ($("pvControl")) $("pvControl").onclick = () => { _closeDeckPanel(true); show
 function _dpClampOnly() {
   const el = $("panelView");
   if (!el || el.hidden) return;
+  /* 2026-12-12: crossing into the phone breakpoint is a RE-ANCHOR, not a clamp —
+     the saved desktop box is unrepresentable there and must be replaced by the
+     fitted box (left=8, full free width), never squeezed to a 48px strip. */
+  if (_dpNarrow()) { _dpAnchor(); return; }
   const z = _dpZoom();
   const vw = window.innerWidth / z, vh = window.innerHeight / z;
   const w = Math.min(Math.max(320, el.offsetWidth / z), Math.max(320, vw - 8));
@@ -462,7 +487,8 @@ window.addEventListener("resize", () => {
   const el = $("panelView");
   if (!el || el.hidden) return;
   const geo = _dpGeoGet();
-  if (geo && isFinite(geo.left) && isFinite(geo.top)) _dpClampOnly();
+  if (_dpNarrow()) _dpAnchor();
+  else if (geo && isFinite(geo.left) && isFinite(geo.top)) _dpClampOnly();
   else _dpAnchor();
   _dpPaint(_DP.panel);
 });

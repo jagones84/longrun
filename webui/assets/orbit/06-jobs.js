@@ -363,7 +363,20 @@ class JobsView {
     const _body = (this.mode === "board")
       ? (this.jobs.length ? this._boardHtml() : _empty)
       : (_teamSep + (_teamHtml || _empty));
+    /* 2026-12-12 (operator: "the strategic [board] view goes crazy after a while"):
+       the 5s poll re-renders this list. Replacing `#jobs.innerHTML` re-creates the
+       board card scroller, so its horizontal position snapped back to 0 every five
+       seconds (measured: 220 -> 0 while the operator was reading a later column).
+       Remember BOTH scroll axes and put them back on the new DOM, so a live refresh
+       can never yank the view out from under a finger. */
+    const _jobsEl = $("jobs");
+    const _keepTop = _jobsEl ? _jobsEl.scrollTop : 0;
+    const _oldBoard = _jobsEl ? _jobsEl.querySelector(".jobboard") : null;
+    const _keepLeft = _oldBoard ? _oldBoard.scrollLeft : 0;
     $("jobs").innerHTML = _body + this._sjHtml();
+    const _newBoard = $("jobs").querySelector(".jobboard");
+    if (_jobsEl && _keepTop) _jobsEl.scrollTop = _keepTop;
+    if (_newBoard && _keepLeft) _newBoard.scrollLeft = _keepLeft;
     $("jobs").querySelectorAll("[data-jmore]").forEach(b => { b.onclick = (e) => {
       e.stopPropagation();
       this.openJobMenu(e, b.dataset.jmore, b.dataset.canrun === "1");

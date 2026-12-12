@@ -19,7 +19,7 @@ import { _csIsOpen, _csLabel, _csOpen, _csPaint, _csReturn, focusInsp } from './
 import { _placeMenu, _uiZoom, esc } from './19-knowledge-docs.js';
 import { _attr, _sessOfAgentLabel } from './20-git.js';
 import { openInEditor } from './21-diff-markdown.js';
-import { _ensureDeckPanel, _growGoalEdit, _growPlan, _renderCmdChips } from './23-layout-boot.js';
+import { _ensureDeckPanel, _dpPostReady, _growGoalEdit, _growPlan, _renderCmdChips } from './23-layout-boot.js';
 
 async function loadPlan() {
   // JAG-167: the todo list is PER SESSION. Always REPLACE the graph with this
@@ -1296,17 +1296,13 @@ async function _showJobInControl(jid) {
   const full = _fullJ(jid);
   try { await _jobFocusSession(full); } catch (e) {}
   _ensureDeckPanel("jobs");
-  const f = document.getElementById("panelFrame");
-  let n2 = 0;
-  const iv = setInterval(() => {
-    try {
-      if (f && f.contentWindow && f.contentDocument
-          && f.contentDocument.readyState === "complete") {
-        f.contentWindow.postMessage({ type: "longrun-focus-job", id: full }, location.origin);
-      }
-    } catch (e) {}
-    if (++n2 >= 10) clearInterval(iv);
-  }, 350);
+  /* 2026-12-12 (operator: "it flickers before stabilizing"): the old code posted the
+     SAME focus message 10× at 350ms, with no readiness check. Each delivery ran
+     `focusJob` -> render + `_loadDetail` + a smooth scroll on the row and the panel,
+     so the window visibly jumped for ~3.5s (measured: 10 focus calls, 10 detail GETs,
+     24 renders). ONE message, delivered once the frame has booted, is the whole job;
+     the deck's own 5s poll keeps the row current afterwards. */
+  _dpPostReady([{ type: "longrun-focus-job", id: full }]);
 }
 async function graphNodeAction(id, a) {
   let body = { id };

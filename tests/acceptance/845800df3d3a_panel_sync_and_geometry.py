@@ -127,7 +127,11 @@ check("A3 the deck applies it to ITS OWN FilterSort and repaints (no second stat
       and "app.fs.setSilent(st)" in ORBIT
       and "app.agents.sort = st.sort" in ORBIT
       and "app.agents.dir = st.dir" in ORBIT
-      and "app.refresh();" in ORBIT)
+      # 2026-12-12: the repaint is now COALESCED (show-panel + scope-session +
+      # scope-filter arrive as one burst; a row of back-to-back full refreshes was
+      # the hosted panel's open flicker). `requestRefresh()` schedules exactly one
+      # `refresh()`, so the contract — apply the state, repaint once — still holds.
+      and ("app.refresh();" in ORBIT or "app.requestRefresh();" in ORBIT))
 # 2026-11-22 ROUND 172 (operator: *"in agents panel non lo hai messo il filtro come in
 # sessions … dovevi duplicare solo l'oggetto grafico"*): the hosted deck SHOWS its own
 # FilterSort funnel (same module, key "agents"); it is no longer hidden.
@@ -170,7 +174,11 @@ check("C2 a corner grip resizes width AND height",
 check("C3 the geometry is persisted and clamped back on screen",
       'localStorage.setItem("sf_panel_geo", JSON.stringify(g))' in UI
       and 'JSON.parse(localStorage.getItem("sf_panel_geo") || "null")' in UI
-      and "left = Math.max(0, Math.min(left, Math.max(0, vw - w)));" in UI)
+      # 2026-12-12: re-pointed. The old exact line died on 2026-12-10 when the free
+      # drag replaced full containment with the shared grab-strip clamp; the contract
+      # was never lost. The current clamp is `_dpFreeClamp` (desktop) and, on a phone
+      # (2026-12-12), a fitted box — `_dpNarrow` — so nothing is opened off-screen.
+      and "_dpFreeClamp(left, top, w, h, vw, vh)" in UI and "_dpNarrow()" in UI)
 
 # ---- D: Teamorg/Architect — explicit decision, else top leader ---------------
 from longrun.agent import architect as LRA           # noqa: E402
