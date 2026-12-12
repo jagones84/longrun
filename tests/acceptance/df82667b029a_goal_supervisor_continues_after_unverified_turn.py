@@ -84,7 +84,16 @@ finally:
 
 # A failed audit schedules the next run with its missing-evidence reason. Normal
 # turn verification is not involved in the outer goal loop.
+#
+# 2026-12-12 (operator: "con `_goal_verify` assente, `continue_after_verification`
+# dovrebbe fermarsi subito con `human.ask`, non rischedulare"): auto-continue is now
+# reachable ONLY while the plan still has OPEN steps. A COMPLETE plan with an
+# unverified goal stops and asks instead (that scenario is added below), so this
+# one drives an INCOMPLETE plan — one open step is added.
 G.start(SID, "make the requested artifact")
+_auto_graph = TG.load(SID)
+TG.add_node(_auto_graph, "Still-open step")
+TG.save(_auto_graph)
 G.verify_config = lambda: {"acceptance": False, "judge": True, "judge_model": ""}
 G._check_judge = lambda *a, **k: None
 G.verify(SID)
@@ -147,17 +156,23 @@ TG.ensure(SID_CAP, session_id=SID_CAP, goal="finish within the retry cap")
 _cap_graph = TG.load(SID_CAP)
 _cap_node = TG.add_node(_cap_graph, "Run the check", status="done",
                         evidence="check output captured")
+# 2026-12-12 (operator): keep the plan INCOMPLETE so the retry cap stays reachable —
+# a COMPLETE plan would now stop as `goal_unverified` instead of reserving retries.
+TG.add_node(_cap_graph, "Still-open step")
 TG.save(_cap_graph)
 G.verify(SID_CAP)
 _first = G.continue_after_verification(SID_CAP, max_rounds=1,
                                        reason="goal_verification_incomplete")
 _capped = G.continue_after_verification(SID_CAP, max_rounds=1,
                                         reason="goal_verification_incomplete")
+# 2026-12-12 (operator): this scenario now drives an INCOMPLETE plan, so the
+# verifier's concrete gap is the still-open step (the goal judge runs only on a
+# COMPLETE plan) — the pause note must carry THAT gap, not the old judge message.
 check("retry cap pauses as incomplete instead of completing the goal",
       _first.get("continue") is True
       and _capped.get("reason") == "max_auto_rounds"
       and (G.load(SID_CAP) or {}).get("status") == "paused"
-      and "one check is still red" in (G.load(SID_CAP) or {}).get("note", ""),
+      and "the plan is not complete" in (G.load(SID_CAP) or {}).get("note", ""),
       {"first": _first, "capped": _capped})
 _resumed = G.resume(SID_CAP)
 check("explicit resume resets the automatic retry cap",
@@ -165,6 +180,38 @@ check("explicit resume resets the automatic retry cap",
       _resumed)
 G.verify_config = _real_cfg
 G._check_judge = _real_judge
+
+# 2026-12-12 (operator: "con `_goal_verify` assente, `continue_after_verification`
+# dovrebbe fermarsi subito con `human.ask`, non rischedulare"): a COMPLETE plan whose
+# goal the independent check did NOT verify must STOP and ASK the human, never
+# auto-start another turn and never reserve a retry.
+SID_UNVERIFIED = "goal-unverified-complete"
+G.start(SID_UNVERIFIED, "finish the unverifiable goal")
+_unv_graph = TG.ensure(SID_UNVERIFIED, session_id=SID_UNVERIFIED,
+                       goal="finish the unverifiable goal")
+TG.add_node(_unv_graph, "Only step", status="done", evidence="output captured")
+TG.save(_unv_graph)
+G.verify_config = lambda: {"acceptance": False, "judge": True, "judge_model": ""}
+G._check_judge = lambda *a, **k: {"ok": False,
+                                  "missing": ["the artifact is still missing"]}
+G.verify(SID_UNVERIFIED)
+_unv_started = []
+try:
+    H.start_goal_turn = lambda sid, model=None, automatic=False: (
+        _unv_started.append((sid, automatic)) or "unexpected")
+    _unv_decision = H._continue_goal_after_turn({"id": SID_UNVERIFIED}, True,
+                                                 result={})
+finally:
+    H.start_goal_turn = _real_start_goal_turn
+    G.verify_config = _real_cfg
+    G._check_judge = _real_judge
+check("a complete-but-unverified goal stops and ASKS instead of auto-restarting",
+      _unv_decision.get("continue") is False
+      and _unv_decision.get("reason") == "goal_unverified"
+      and _unv_decision.get("ask") is True
+      and (G.load(SID_UNVERIFIED) or {}).get("status") == "paused"
+      and not _unv_started,
+      {"decision": _unv_decision, "started": _unv_started})
 
 # The operator's Verify action enters the same outer loop on a negative verdict.
 SID_MANUAL = "goal-manual-verification"
