@@ -147,6 +147,17 @@ def _launch(args, run_id=None):
     deps = args.get("deps") or {}
     if not isinstance(deps, dict):
         return _reject("agentcall deps must be {worker: [workers that finish first]}")
+    for _dk, _dv in deps.items():
+        if isinstance(_dv, str) or not isinstance(_dv, (list, tuple)):
+            return _reject("agentcall deps values must be lists of worker ids "
+                           "({%r: [...]}), not a bare string" % (str(_dk),))
+        for _x in _dv:
+            if not isinstance(_x, str) or not _x.strip():
+                return _reject("agentcall deps values must be lists of non-empty "
+                               "worker ids ({%r: [...]})" % (str(_dk),))
+        if str(_dk) in [str(_x).strip() for _x in _dv]:
+            return _reject("agentcall deps must not list a worker as its own "
+                           "dependency (%r)" % (str(_dk),))
     blocked = args.get("blocked_by") or []
     if isinstance(blocked, str):
         blocked = [blocked]

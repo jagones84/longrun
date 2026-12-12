@@ -123,8 +123,9 @@ def kv_section(section):
     as `{key: str}`, `{}` when absent or unreadable.
     """
     try:
-        d = _load() or {}
-        return {str(k): str(v) for k, v in (d.get(str(section)) or {}).items() if str(k)}
+        with _LOCK:
+            d = _load() or {}
+            return {str(k): str(v) for k, v in (d.get(str(section)) or {}).items() if str(k)}
     except Exception:  # noqa: BLE001 — a broken store reads as empty
         return {}
 
@@ -837,7 +838,7 @@ class JobRegistry:
         if not agents:
             return {"ok": False, "error": "at least one agent required"}
         clean_deps = normalize_deps(deps, agents)
-        coord = (coordinator or agents[0]).strip() if (coordinator or agents[:1]) else ""
+        coord = str(coordinator or (agents[0] if agents[:1] else "")).strip() if (coordinator or agents[:1]) else ""
         if str(mode or "coordinator") == "run" and coord:
             bad_vals = sorted({k for k, v in (clean_deps or {}).items()
                                if coord in (v or [])})

@@ -1662,7 +1662,7 @@ def _invalid_action_note(act, answer=""):
         # `batch__batch` with {"calls":[...]} — the harness action `batch` with a
         # doubled namespace. `batch` is a top-level harness action, never a tool:
         # name the exact shape so one retry fixes it.
-        if isinstance(raw, str) and raw.strip().lower().replace("-", "_").replace(".", "_") in ("batch__batch",):
+        if isinstance(raw, str) and raw.strip().lower().replace("-", "_").replace(".", "_") in ("batch__batch", "batch_batch"):
             lines.append(
                 '`batch__batch` is not a tool — `batch` is a top-level harness action, not a '
                 'namespaced tool. Emit {"action":"batch","calls":[{...},{...}]} with NO "tool" key.')
