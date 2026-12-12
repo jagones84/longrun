@@ -47,6 +47,12 @@ _LEARNING_KINDS = {"matrix_tool": "tool", "matrix_hook": "hook",
                    "matrix_module": "module", "matrix_skill": "skill",
                    "matrix_rule": "rule"}
 _TOOL_CACHE = {}  # {repo_root: {"stamps": {}, "tools": {}, "errors": []}}
+# 2026-12-12: promoted Nucleous tools are cached by file stamps exactly like the
+# Matrix tools above. Without this every call RE-EXECUTED all 157 promoted modules
+# (measured 2.7 s cold, 0.2 s warm per call), and `/api/status` — polled by the
+# WebUI every 5 s — calls `registry.catalog()` which discovers them again. That one
+# omission made the whole single-GIL server slow and the WebUI sluggish.
+_PROMOTED_CACHE = {}  # {pdir: {"stamps": {}, "tools": {}, "errors": []}}
 _HOOK_CACHE = {}  # {repo_root: {"stamps": {}, "modules": {}, "errors": [], "runtime_errors": []}}
 _ENABLED_OVERRIDE = None  # None = read from config approvals.matrix_enabled (default True)
 
@@ -1537,10 +1543,28 @@ def discover_promoted_tools(repo_root=None, errors=None):
     out = _NamespacedToolMap()
     if not os.path.isdir(pdir):
         return out
-    for p in sorted(glob.glob(os.path.join(pdir, "*.py"))):
+    files = [p for p in sorted(glob.glob(os.path.join(pdir, "*.py")))
+             if not os.path.basename(p).startswith("_")]
+    # 2026-12-12: a promoted file that did NOT change must not be exec'd again. This
+    # discovery runs on every `registry.catalog()` — i.e. on every /api/status poll of
+    # the WebUI — and re-executing all 157 modules cost 2.7 s cold / 0.2 s warm per
+    # call on the single-GIL server. Cache by mtime stamps: unchanged directory ⇒ the
+    # cached map; any touched/added/removed file invalidates it (exact, no TTL).
+    cur_stamps = {}
+    for p in files:
+        try:
+            cur_stamps[p] = os.stat(p).st_mtime_ns
+        except OSError:
+            pass
+    with _LOCK:
+        cached = _PROMOTED_CACHE.get(pdir)
+        if cached and cached.get("stamps") == cur_stamps:
+            if errors is not None:
+                errors.extend(cached.get("errors") or [])
+            return _NamespacedToolMap(cached.get("tools") or {})
+    run_errors = []
+    for p in files:
         bn = os.path.basename(p)
-        if bn.startswith("_"):
-            continue
         tname = bn[:-3]
         try:
             spec = importlib.util.spec_from_file_location("longrun.tools.promoted.%s" % tname, p)
@@ -1548,27 +1572,38 @@ def discover_promoted_tools(repo_root=None, errors=None):
             spec.loader.exec_module(mod)
             extracted = _extract_module_subtools(tname, mod, p, origin="nucleous")
             if not extracted:
-                if errors is not None:
-                    errors.append({
-                        "file": bn,
-                        "tool": tname,
-                        "error": "module must define dict TOOL_SCHEMAS (or TOOL_SCHEMA) and callable execute",
-                    })
+                # Collected even when the caller passed no list: the cache carries the
+                # reasons, so a LATER caller asking for them is not told "none".
+                run_errors.append({
+                    "file": bn,
+                    "tool": tname,
+                    "error": "module must define dict TOOL_SCHEMAS (or TOOL_SCHEMA) and callable execute",
+                })
                 continue
             for full_name, entry in extracted.items():
                 if entry.get("schema_error"):   # 37ce853d63fb: same gate as Matrix tools
-                    if errors is not None:
-                        errors.append({
-                            "file": bn,
-                            "tool": full_name,
-                            "error": "invalid tool contract: %s" % entry["schema_error"],
-                        })
+                    run_errors.append({
+                        "file": bn,
+                        "tool": full_name,
+                        "error": "invalid tool contract: %s" % entry["schema_error"],
+                    })
                     continue
                 out[full_name] = entry
         except Exception as e:  # noqa: BLE001 - one broken file must not hide the rest
-            if errors is not None:
-                errors.append({"file": bn, "tool": tname, **_format_matrix_error(e, p)})
+            run_errors.append({"file": bn, "tool": tname,
+                               **_format_matrix_error(e, p)})
             continue
+    # Cache ONLY a clean sweep. An import can fail for a TRANSIENT reason (a module
+    # tool executed while `longrun.agent.agents` was still importing raised here and
+    # the next call imported the same file fine — measured 2026-12-12), so caching a
+    # failed sweep would freeze a phantom "broken tool" for the process's lifetime.
+    # A broken file therefore re-probes on the next call, exactly like before.
+    if not run_errors:
+        with _LOCK:
+            _PROMOTED_CACHE[pdir] = {"stamps": cur_stamps, "tools": dict(out),
+                                     "errors": run_errors}
+    if errors is not None:
+        errors.extend(run_errors)
     return out
 
 

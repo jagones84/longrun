@@ -72,7 +72,14 @@ function selectSession(s) {
   // JAG-167: never carry another session's run graph into this one.
   setCurRunId(null); localStorage.removeItem("sf_run"); setGraph(null);
   if (window.SparkEditor && SparkEditor.onSessionChange) SparkEditor.onSessionChange();
-  loadSessions(); loadCtx();
+  // 2026-12-12 (operator: "WebUI very sluggish … changing chat sessions"): switching
+  // must not refetch the list. The previous full rail reload cost /api/sessions +
+  // /api/agents (measured 0.3–0.7 s each on this 173-session rail) and a full 155 KB
+  // innerHTML rebuild — for one class move. The rail is painted from the same data
+  // already on screen; the active row and the JAG-415 reveal are a LOCAL paint. Any
+  // real change (rename/delete/new session) still refreshes through its own event.
+  _sessMarkActive(s.id);
+  loadCtx();
   // Perf (2026-12-08): the side panels start only AFTER the transcript has painted, so the
   // ~20-request fan-out can no longer queue ahead of the history fetch/build (the whole
   // point of the waves above). A superseded switch is dropped by the sid guard.
@@ -663,19 +670,66 @@ function _openGroups() {
 function _setOpenGroups(list) {
   try { localStorage.setItem("sf_open_groups", JSON.stringify(list)); } catch (e) {}
 }
+/* 2026-12-12 (operator: "WebUI very sluggish … collapsing/expanding sessions in the
+   left panel"): a fold is PURE UI state. `_toggleGroup` used to call `loadSessions()`,
+   i.e. a /api/sessions + /api/agents round trip AND a full rebuild of every group
+   (155 KB of innerHTML for 173 rows, measured on the operator's rail) to turn
+   `display:none` on one section whose rows are ALREADY in the DOM. Paint the one
+   section and persist the open list — no request, no rebuild. */
+function _paintGroupOpen(sec, willOpen) {
+  if (!sec) return;
+  sec.classList.toggle("collapsed", !willOpen);
+  const head = sec.querySelector(".sgroup-h");
+  if (!head) return;
+  const chev = head.querySelector(".chev");
+  if (chev) chev.textContent = willOpen ? "▾" : "▸";
+  if (head.title) {
+    head.title = head.title.replace(/^(Expand|Collapse) /,
+      willOpen ? "Collapse " : "Expand ");
+  }
+}
+function _rememberGroupOpen(key, willOpen) {
+  if (key == null) return;
+  const open = _openGroups() || [];
+  const has = open.indexOf(key) >= 0;
+  if (has === willOpen) return;
+  _setOpenGroups(willOpen ? open.concat([key]) : open.filter(x => x !== key));
+}
+/* JAG-415: on a SELECTION the active session's own group is revealed. This is the
+   in-place twin of the `_forceExpandActive` branch in the full render — same rule,
+   no rebuild. The next full render still honours `_forceExpandActive`. */
+function _sessMarkActive(sid) {
+  document.querySelectorAll("#sessions .sess.active")
+    .forEach(el => el.classList.remove("active"));
+  const rows = document.querySelectorAll(
+    '#sessions .sess[data-sid="' + CSS.escape(sid || "") + '"]');
+  rows.forEach(el => {
+    el.classList.add("active");
+    const sec = el.closest(".sgroup");
+    if (sec && sec.classList.contains("collapsed")) {
+      _rememberGroupOpen(sec.dataset.groupKey, true);
+      _paintGroupOpen(sec, true);
+    }
+  });
+}
 function _toggleGroup(key) {
   const open = _openGroups() || [];
-  _setOpenGroups(open.includes(key) ? open.filter(x => x !== key) : open.concat(key));
-  loadSessions();
+  const willOpen = open.indexOf(key) < 0;
+  _rememberGroupOpen(key, willOpen);
+  document.querySelectorAll(
+    '#sessions .sgroup[data-group-key="' + CSS.escape(key) + '"]')
+    .forEach(sec => _paintGroupOpen(sec, willOpen));
 }
 let _lastGroupKeys = [];   // JAG-2.1: the group keys the current rail render produced
 // 2026-11-22: the team scope of the previous render, so a SCOPE CHANGE opens its one
 // group without re-expanding it on every later render (a collapse must survive).
 let _lastTeamScope = null;
-/* JAG-2.1: collapse / expand EVERY group at once (all group keys). */
+/* JAG-2.1: collapse / expand EVERY group at once (all group keys). Local paint,
+   same reason as `_toggleGroup` (2026-12-12): no refetch, no rebuild. */
 function _setAllGroups(collapse) {
   _setOpenGroups(collapse ? [] : (_lastGroupKeys || []).slice());
-  loadSessions();
+  document.querySelectorAll("#sessions .sgroup")
+    .forEach(sec => _paintGroupOpen(sec, !collapse));
 }
 /* JAG-415: rank every org agent by a DEPTH-FIRST walk of the reports_to tree, so
    the rail lists orchestrators first, in ORG order — never "last used". Agents not
