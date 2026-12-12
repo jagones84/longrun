@@ -16,6 +16,7 @@ always: true
 - **Where.** Operator preference; else `.worktrees/`/`worktrees/` (gitignored: `git check-ignore -q`), then `~/.config/superpowers/worktrees/<project>/`, else `.worktrees/`.
 - **Fallback + baseline.** `worktree add` denied: say so, work in place. Auto-detect setup (`package.json`→npm install, `Cargo.toml`→cargo build, `requirements.txt`/`pyproject.toml`→pip install, `go.mod`→go mod download), run the suite once: RED = stop and report — a red baseline makes later failures unattributable.
 - **Close a merged branch**: `git worktree remove <path>` + `git branch -d <branch>` (`-d`, never `-D`; never a non-empty tree).
+- **RETIRE a branch that can NEVER merge** (`--no-merged` counts ANCESTRY, so a recovered stash, a rejected experiment or a rebase-superseded change shows forever): prove it cannot merge (`git cherry -v <target> <branch>` all `-`, or a recorded rejection/note) → `git tag -a evo/restore-<slug> <branch> -m "<why>"` → `git branch -D <branch>`. The TAG keeps the commit reachable so `-D` is safe; never `-D` an UNTAGGED unmerged branch, never retire one that can still merge.
 
 ## Loop · gate · who merges
 
@@ -73,7 +74,7 @@ EVERY agent runs `git.sweep` at START and END (`dry_run:true` previews). TWO pru
 
 `remove` refuses on edits/untracked/lock/submodule — a SIGNAL; `--force` destroys uncommitted changes; removing a tree never deletes its branch.
 
-`master`/`main` operator-only; never push a shared `origin` (experiments LOCAL). Never delete an UNMERGED branch (`-d`, never `-D`); never remove a non-empty worktree; never leave a branch unmerged without a `note_add` reason. `git filter-repo` deletes `origin` BY DESIGN: an empty `git remote -v` afterwards is EXPECTED, not a lost repo — re-attach (`git remote add origin <url>` + `git fetch --prune` + upstreams), never re-clone over a live checkout. Prove the remote exists before claiming a branch unpublished: `git ls-remote <url>`, never local config.
+`master`/`main` operator-only; never push a shared `origin` (experiments LOCAL). Never delete an UNMERGED branch that can still merge (RETIRE a never-merge one first, §Worktrees); never remove a non-empty worktree; never leave a branch unmerged without a `note_add` reason. `git filter-repo` deletes `origin` BY DESIGN: an empty `git remote -v` afterwards is EXPECTED, not a lost repo — re-attach (`git remote add origin <url>` + `git fetch --prune` + upstreams), never re-clone over a live checkout. Prove the remote exists before claiming a branch unpublished: `git ls-remote <url>`, never local config.
 
 ## Battery · breaking a loop
 
