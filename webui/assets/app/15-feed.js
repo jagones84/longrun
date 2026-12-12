@@ -24,7 +24,7 @@ function _userAttachmentsPresent(atts) {
 import { $, feedSince, sessionId, setFeedSince} from './01-core.js';
 import { _shortTok, applyThreadTitles, loadThreadTitles, nameThreads } from './02-chat-todos.js';
 import { authQS, who } from './03-pwa.js';
-import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _turnEnd, endStream } from './04-toolcards.js';
+import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobSheet, _turnEnd, endStream } from './04-toolcards.js';
 import { _applyFinalReply, _attachmentPending, _q, _resetChatTree, _userBubblePresent, flushQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _bindRenderStream, _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
@@ -775,7 +775,12 @@ const _FEED_REFRESH = {
   "sj.running": () => loadPlan(),
   "sj.subjob.start": () => loadPlan(),
   "sj.subjob.done": () => loadPlan(),
-  "sj.done": () => loadPlan(),
+  // 7c3f1a90b2d4: a job's TERMINAL event re-reads the sheet a card already
+  // mounted — the first paint carried the CREATED record (no status/ended), so
+  // without this the card froze on 'created' while the feed said 'finished'.
+  "job.finished": ev => { _refreshJobSheet(ev && ev.job); },
+  "bgjob.finished": ev => { _refreshJobSheet(ev && ev.job); },
+  "sj.done": ev => { loadPlan(); _refreshJobSheet(ev && ev.job); },
   // JAG-666: a landed merge changes the Source panel's durable view (the unmerged
   // branch is gone). The git module owns the refresh AND the 500 ms debounce
   // (`_gitMergeRefresh`), so a burst of merges repaints once, only when open.

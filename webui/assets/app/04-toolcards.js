@@ -778,25 +778,49 @@ function _jobSheet(payload) {
    rendered although its branch always fired. The id IS on the card, in
    `data.args.job` (detached path, agent.py:3137), so the record comes from the SAME
    `GET /api/jobs/<id>` `_showJobThread` renders: one payload shape, one renderer.
-   `card.dataset.jsheet` marks the fetch in flight, so the two events of ONE dispatch
-   (tool.call, then tool.result) can never fetch twice. */
+   `card.dataset.jsheet` is the PERMANENT binding — which job this card belongs to —
+   and `card.dataset.jsflight` is the in-flight guard, so the two events of ONE
+   dispatch (tool.call, then tool.result) never fetch twice, while the TERMINAL event
+   (`job.finished` / `sj.done` / `bgjob.finished`) can still re-read the record
+   through `_refreshJobSheet` below. */
 function _jobSheetInto(card, jid) {
-  if (!card || !jid || card.dataset.jsheet === jid) return;
-  card.dataset.jsheet = jid;
-  api("GET", "/api/jobs/" + encodeURIComponent(jid)).then(rec => {
+  const full = _fullJ(jid);
+  if (!card || !full || !/^J\d+/i.test(full)) return;
+  card.dataset.jsheet = full;
+  if (card.dataset.jsflight === full) return;
+  card.dataset.jsflight = full;
+  api("GET", "/api/jobs/" + encodeURIComponent(full)).then(rec => {
+    delete card.dataset.jsflight;
     const sh = _jobSheet(rec);
     if (!sh) return;
     const body = card.querySelector(".toolcard-body");
-    if (!body || body.querySelector(".jobsheet")) return;
-    body.appendChild(sh);
+    if (!body) return;
+    // A refresh REPLACES the painted sheet in place. Bailing on an existing
+    // `.jobsheet` (or appending a second one) is what left the card frozen on
+    // `created` while the feed had already printed `job J141 finished (done)`:
+    // `status`, `ended` and `notified` only exist on the LATER record.
+    const prev = body.querySelector(".jobsheet");
+    if (prev) prev.replaceWith(sh); else body.appendChild(sh);
     // JAG-670: the sheet's OWN text (aim, coordinator, comments) can name OTHER
     // jobs — linkify the whole sheet so those ids get the same chip, wired in the
     // same call (a chip is dead unless _wireJobChips touches its box).
     try { sh.innerHTML = _linkJobs(sh.innerHTML); _wireJobChips(sh); } catch (e) {}
   }).catch(err => {
-    // Never a silent hole: release the marker so a later update retries.
-    delete card.dataset.jsheet;
-    console.debug("jobsheet " + jid + " not rendered: " + err);
+    // Never a silent hole: release the in-flight marker so a later event retries.
+    delete card.dataset.jsflight;
+    console.debug("jobsheet " + full + " not rendered: " + err);
+  });
+}
+/* 7c3f1a90b2d4: a job's sheet must follow its TERMINAL event. The first paint is
+   `tool.result` (`_jobSheetInto` above), and the record it carries is the one the
+   job was CREATED with; `status`/`ended`/`notified` only exist once the job ends.
+   The feed calls HERE with the id it already has, and the bound cards are found
+   from the DOM (`data-jsheet`), never from a registry that a reload would empty. */
+function _refreshJobSheet(jid) {
+  const full = _fullJ(jid);
+  if (!/^J\d+/i.test(full)) return;
+  document.querySelectorAll(".toolcard[data-jsheet]").forEach(card => {
+    if (_fullJ(card.dataset.jsheet) === full) _jobSheetInto(card, full);
   });
 }
 function toolCard(tool, args, opts) {
@@ -1348,7 +1372,7 @@ let _historySeq = 0;   // JAG-485: generation of the newest loadHistory() run
 let _historyGraphPending = new Map();
 
 // M3: module exports
-export { TOOL_SVG, _baseName, _hostOf, _argsObj, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer};
+export { TOOL_SVG, _baseName, _hostOf, _argsObj, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
 
 // M3: globals for inline handlers / classic assets
 window._hostOf = _hostOf;
