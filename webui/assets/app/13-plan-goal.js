@@ -66,6 +66,15 @@ function goalVisible() {
   return status !== "completed";
 }
 
+/* 2026-12-12 (operator): the turn footer and the goal badge contradicted each other
+   ("✓ goal reached" over "✕ not verified"). The footer asks THIS, so the two surfaces
+   read the same stored verdict. */
+function goalVerdictOk() {
+  const r = goalRec || {};
+  const v = r.verification || ((r.goal || {}).verification) || {};
+  return !!v.verified;
+}
+
 function renderGoal() {
   const bar = $("goalBar");
   if (!bar) return;
@@ -1413,7 +1422,7 @@ async function resetPlan() {
    buttons for one store. One control: resetPlan(). */
 
 // M3: module exports
-export { PLAN_MARK, PLAN_WHY, _planTitle, loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _showJobThread, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
+export { PLAN_MARK, PLAN_WHY, _planTitle, loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, goalVerdictOk, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _showJobThread, _jobFocusSession, _showJobInControl, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_showJobDetail", { get: () => _showJobDetail });
@@ -1428,4 +1437,4 @@ function setGraph(v) { graph = v; return v; }
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { addTask, clearSession, docApprove, docImplement, docOpen, docReject, docUnlock, goalDelete, goalEdit, goalEditCancel, goalEditSave, goalMenuToggle, goalToggle, goalVerdictClose, goalVerdictToggle, goalVerify, planGoal, replanGraph, resetPlan, showConstellation });
+Object.assign(window, { addTask, clearSession, docApprove, docImplement, docOpen, docReject, docUnlock, goalDelete, goalEdit, goalEditCancel, goalEditSave, goalMenuToggle, goalToggle, goalVerdictClose, goalVerdictOk, goalVerdictToggle, goalVerify, planGoal, replanGraph, resetPlan, showConstellation });

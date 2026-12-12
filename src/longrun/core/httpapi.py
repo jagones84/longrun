@@ -389,6 +389,21 @@ def _goal_mode_of(sess, requested):
         return False
 
 
+def _goal_verified(sid):
+    """The durable goal's INDEPENDENT verdict (`goal.verify`'s stored result).
+
+    A goal turn must never close as `goal_reached` on the agent's own plan: the
+    record's verdict is the authority (2026-12-12). False/None = unreadable or not
+    verified, which `keepgoing.decide` reads as "not verified".
+    """
+    try:
+        from longrun.plan import goal as goal_mod
+        rec = goal_mod.load(sid) or {}
+        return bool((rec.get("verification") or {}).get("verified"))
+    except Exception:  # noqa: BLE001 — a goal read must never break the loop
+        return None
+
+
 def _goal_begin(sess, goal_mode, message, requested=None):
     """Durable-goal gate for a goal turn (G-1).
 
@@ -538,11 +553,21 @@ def _continue_goal_after_turn(sess, goal_mode, result=None, failed=False):
                         verification=rec.get("verification"))
             if decision.get("reason") in (
                     "max_auto_rounds", "blocked", "user_stop", "error",
-                    "no_verifier"):
+                    "no_verifier", "goal_unverified"):
                 rec_verification = (rec or {}).get("verification") or {}
                 publish("goal.loop", session=sid, status="paused",
                         reason=decision.get("reason"), missing=decision.get("missing")
                         or rec_verification.get("missing") or [])
+            if decision.get("ask"):
+                # The operator is ASKED, never left with a silent pause: the plan is
+                # complete, the independent goal check did not pass, and the harness
+                # will not spend another round on its own (2026-12-12).
+                publish("hitl.request", session=sid, reason="goal_unverified",
+                        question=("The plan is complete but the independent goal check "
+                                  "did NOT pass. Keep pursuing it, close it as unverified, "
+                                  "or re-aim the objective?"),
+                        options=["continue", "close the goal", "re-aim the objective"],
+                        open=[])
             return decision
         missing = decision.get("missing") or []
         publish("goal.loop", session=sid, status="continuing",
