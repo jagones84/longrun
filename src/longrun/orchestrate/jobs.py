@@ -2376,6 +2376,16 @@ class JobRegistry:
                     _psid, agent=sid, subjob=sub_id, job=jid)
         except Exception:  # noqa: BLE001 — a bridge must never fail the job
             _parent_ev = None
+        try:
+            from longrun.util import fswrite
+            fswrite.write_text(
+                os.path.join(os.path.expanduser("~"), ".longrun", "data", "bridge_trace.log"),
+                "%s jid=%s sid=%s assigned_by=%r resolved=%r psid=%r parent_ev=%s\n"
+                % (time.strftime("%H:%M:%S"), jid, sid, (job or {}).get("assigned_by"),
+                   bool(_by_rec), _psid, "YES" if _parent_ev else "NO"),
+                append=True)
+        except Exception:
+            pass
         for attempt in range(1, attempts + 1):
             try:
                 out = self._run_agent(sid, cur, model=model, jid=jid,
