@@ -3925,17 +3925,22 @@ def _webui_configure(args):
 
     if target == "compaction":
         from longrun.model import compaction_config
-        patch = {}
+        patch, top = {}, {}
         for k, v in values.items():
             if str(k).startswith("summarizer."):
                 patch.setdefault("summarizer", {})[str(k).split(".", 1)[1]] = v
             elif k == "summarizer" and isinstance(v, dict):
                 patch.setdefault("summarizer", {}).update(v)
+            elif k not in ("trigger_pct", "target_pct", "keep_recent"):
+                # every other top-level key (today `overflow_note`) rides
+                # along — a form field with no ride-along is a silent drop.
+                top[k] = v
         saved = compaction_config.save(
             trigger_pct=values.get("trigger_pct"),
             target_pct=values.get("target_pct"),
             keep_recent=values.get("keep_recent"),
             patch=patch or None,
+            top_patch=top or None,
         )
         publish("settings.changed", file="compaction.yaml", by="architect")
         return {

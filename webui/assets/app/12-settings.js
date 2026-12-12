@@ -204,10 +204,26 @@ function _cfgOverlayBanner(r) {
   box.innerHTML =
     '<div class="cfg-ov-hd">overridden by <code>' + esc(name) + "</code></div>" +
     "<div>some values in this file are overridden by the local overlay <code>" + esc(name) +
-    "</code>. The runtime uses the <b>effective</b> column below; this textarea edits the " +
-    "<b>shipped</b> file only — saving here does not change the effective value.</div>" +
-    '<ul class="cfg-ov-list">' + rows + more + "</ul>";
+    "</code>. The runtime uses the <b>effective</b> value; this textarea edits the " +
+    "<b>shipped</b> file only — saving here does not change the effective value. " +
+    "Edit the overlay to change what runs.</div>" +
+    '<ul class="cfg-ov-list">' + rows + more + "</ul>" +
+    '<button type="button" class="ghost" data-open-overlay="' + esc(name) +
+    '">open ' + esc(name) + " instead</button>";
   box.hidden = false;
+  const openBtn = box.querySelector("[data-open-overlay]");
+  if (openBtn) openBtn.onclick = () => _cfgOpenOverlay(name);
+}
+/* The overlay wins over the shipped file, so an edit of the shipped text is
+   invisible at runtime. This jumps the editor to the winning file instead —
+   one truth, no silent shadowing. */
+async function _cfgOpenOverlay(name) {
+  const sel = $("cfgFileName");
+  if (!sel || !name) return;
+  const opts = [...sel.options].map(o => o.value);
+  if (!opts.includes(name)) await loadConfigFiles();
+  sel.value = name;
+  await loadConfigFile(true);
 }
 async function loadConfigFiles() {
   try {
@@ -766,7 +782,7 @@ async function compactNow(sid) {
 /* ---- plan / tasks ---- */
 
 // M3: module exports
-export { _gateValue, gateSync, gateEnroll, _gateOwner, CFG_AUTOSAVE_MS, CFG_MANUAL_SAVES, _autoSaveTimers, _lastCfgSaveAt, _autoSaveBtn, _autoSaveChip, _autoSaveTarget, _scheduleAutoSave, _cfgFilesAt, _cfgFileLoadedName, _cfgFileBaseline, _cfgFileSaving, _cfgFileHasDraft, _cfgFileDirty, _syncConfigFileSaveState, loadConfigFiles, loadConfigFile, reloadConfigFile, saveConfigFile, _settingsSectionHost, loadSettingsForms, _setSectionValues, _syncSectionDirty, _settingsFileLinks, _setSectionEl, RT_PICKER_OWNED, _setRoutingFields, _setFieldEl, _setRowEl, _setReadField, saveSettingsSection, compactNow };
+export { _gateValue, gateSync, gateEnroll, _gateOwner, CFG_AUTOSAVE_MS, CFG_MANUAL_SAVES, _autoSaveTimers, _lastCfgSaveAt, _autoSaveBtn, _autoSaveChip, _autoSaveTarget, _scheduleAutoSave, _cfgFilesAt, _cfgFileLoadedName, _cfgFileBaseline, _cfgFileSaving, _cfgFileHasDraft, _cfgFileDirty, _syncConfigFileSaveState, _cfgOpenOverlay, loadConfigFiles, loadConfigFile, reloadConfigFile, saveConfigFile, _settingsSectionHost, loadSettingsForms, _setSectionValues, _syncSectionDirty, _settingsFileLinks, _setSectionEl, RT_PICKER_OWNED, _setRoutingFields, _setFieldEl, _setRowEl, _setReadField, saveSettingsSection, compactNow };
 
 // M3: globals for inline handlers / classic assets
 window.loadConfigFile = loadConfigFile;

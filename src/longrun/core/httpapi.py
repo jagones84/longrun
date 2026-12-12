@@ -1684,28 +1684,79 @@ def context_items(session_id=None):
 
 
 def compaction_policy():
-    """The LIVE auto-compaction policy + which file supplies it (JAG-487)."""
+    """The LIVE auto-compaction policy + which file supplies it (JAG-487).
+
+    Returns the FULL effective policy — not just the three thresholds — so
+    every reader (Context panel, agents, CLI) sees the same numbers the
+    Settings form shows. A 3-key subset was the sync bug: one surface edited
+    what the other could not even read.
+    """
     from longrun.model import compaction_config as _ccfg
     cur = _ccfg.load(force=True)
+    summ = cur.get("summarizer") or {}
     return {"trigger_pct": float(cur["trigger_pct"]),
             "target_pct": float(cur["target_pct"]),
             "keep_recent": int(cur["keep_recent"]),
+            "overflow_note": bool(cur.get("overflow_note", True)),
+            "summarizer": {"mode": str(summ.get("mode", "llm")),
+                           "input_max_chars": int(summ.get("input_max_chars", 40000)),
+                           "output_max_chars": int(summ.get("output_max_chars", 6000)),
+                           "max_parts": int(summ.get("max_parts", 24)),
+                           "instruction": str(summ.get("instruction", ""))},
             "source": _ccfg.path(),
             "local": _ccfg.local_path(),
             "local_exists": os.path.isfile(_ccfg.local_path())}
 
 
+# Every key the structured Settings form (`settings.py` compaction section)
+# accepts, as a dotted path. The legacy Context-panel endpoint funnels through
+# the SAME writer so there is one validator and one overlay, never two.
+_COMPACTION_FIELDS = ("trigger_pct", "target_pct", "keep_recent",
+                      "overflow_note", "summarizer.mode",
+                      "summarizer.input_max_chars",
+                      "summarizer.output_max_chars", "summarizer.max_parts",
+                      "summarizer.instruction")
+
+
 def set_compaction_policy(body):
-    """Validate + persist a WebUI policy change (JAG-487). Returns the new policy."""
-    from longrun.model import compaction_config as _ccfg
+    """Validate + persist a policy change. Returns the new FULL policy.
+
+    Accepts the legacy 3-key body AND the full field set (nested
+    ``summarizer`` dict or dotted ``summarizer.*`` keys). Writes go through
+    ``settings.update`` — the same writer the Settings form uses — so a save
+    here is validated identically and the live panels re-sync off the same
+    ``settings.changed`` event. Unknown keys are ignored, never stored.
+    """
     from longrun.tools import matrix_guard
+    body = body or {}
+    values = {}
+    for key in _COMPACTION_FIELDS:
+        if key in body:
+            values[key] = body[key]
+    nested = body.get("summarizer")
+    if isinstance(nested, dict):
+        for k, v in nested.items():
+            dotted = "summarizer." + str(k)
+            if dotted in _COMPACTION_FIELDS and dotted not in values:
+                values[dotted] = v
+    if not values:
+        return compaction_policy()
+    from longrun.core import settings as _settings
     try:
         with matrix_guard.NUCLEOUS_EXEC_LOCK:
-            _ccfg.save(trigger_pct=(body or {}).get("trigger_pct"),
-                       target_pct=(body or {}).get("target_pct"),
-                       keep_recent=(body or {}).get("keep_recent"))
-    except (TypeError, ValueError) as e:
+            res = _settings.update({"file": "compaction.yaml",
+                                    "values": values})
+    except ValueError as e:
         return {"error": str(e)}
+    if not res.get("ok"):
+        return {"error": res.get("error") or "not saved"}
+    try:
+        publish("settings.changed", file="compaction.yaml",
+                by="compaction-policy")
+        publish("policy.changed", file="compaction.yaml",
+                actor="compaction-policy")
+    except Exception:  # noqa: BLE001 — the write already landed; never fail it
+        pass
     return compaction_policy()
 
 
