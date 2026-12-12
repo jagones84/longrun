@@ -112,6 +112,12 @@ def _register(rec):
                     break
                 if _SENDS[old_id].get("state") == "done":
                     _SENDS.pop(old_id, None)
+            if len(_SENDS) > _SENDS_KEEP:
+                oldest = sorted(_SENDS, key=lambda mid: _SENDS[mid].get("created", 0))
+                for old_id in oldest:
+                    if len(_SENDS) <= _SENDS_KEEP:
+                        break
+                    _SENDS.pop(old_id, None)
     return message_id
 
 
@@ -135,6 +141,9 @@ def send(target, text, from_session=None, idempotency_key=""):
         if seen:
             with _LOCK:
                 prior = dict(_SENDS.get(seen) or {})
+            if not prior:
+                seen = None
+        if seen:
             return {"ok": True, "session": target,
                     "mode": prior.get("mode") or "turn",
                     "job": prior.get("job"), "message_id": seen,
@@ -205,7 +214,7 @@ def wait_on(message_id, timeout_secs=180):
     if not message_id:
         return {"ok": False, "error": "message_id required"}
     with _LOCK:
-        rec = _SENDS.get(message_id)
+        rec = dict(_SENDS.get(message_id) or {})
     if not rec:
         return {"ok": False, "state": "unknown", "message_id": message_id,
                 "error": "no pending session message: %s" % message_id}

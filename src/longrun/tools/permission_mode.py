@@ -18,7 +18,7 @@ durable approval store (`tools/approvals.py` owns that):
   - deny_instead_of_prompt: when True, a "required" decision becomes "deny"
     (the Gemini direction) — the run never blocks on a human that is not there.
   - classifier: None | "allow" | "deny" | "unsure". Only consulted when
-    gateway_strict is False (legacy lenient path). In strict mode the
+    gateway_strict is True (strict path). In strict mode the
     classifier can NEVER approve: "allow" degrades to "ask".
   - gateway_strict: True when operating behind an LLM gateway / unattended
     (the Claude Code Nov-2026 direction).
@@ -55,7 +55,7 @@ def resolve(kind_mode=None, deny_instead_of_prompt=False,
         return "deny"
     if verdict == "allow":
         return "ask"  # strict: a classifier may never approve; escalate to human
-    return "ask" if bool(deny_instead_of_prompt) else "allow"
+    return "deny" if bool(deny_instead_of_prompt) else "ask"
 
 
 def from_config(approvals_cfg, kind, classifier=None):
