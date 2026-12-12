@@ -1687,12 +1687,28 @@ document.addEventListener("visibilitychange", function () {
 }); });   // M3: deferred (was a top-level call)
 // A hidden tab paints nothing: skip these polls while it is hidden and refresh once
 // when it becomes visible again (the SSE feed stays the fast path).
-const _pollWhenVisible = (fn) => () => { if (!document.hidden) fn(); };
-setInterval(_pollWhenVisible(loadStatus), 5000);
-setInterval(_pollWhenVisible(loadApprovals), 4000);
-setInterval(_pollWhenVisible(loadRunning), 5000);   // JAG-536: the live running list, while it is visible
+// 2026-12-12 (operator: "WebUI very sluggish"): a poll whose request is STILL on the
+// wire must not start another. /api/status measured 4.1 s cold (it built the whole
+// tool catalogue), /api/approvals 0.7 s; on a 5 s interval the browser was allowed to
+// queue a NEW GET on the same single-GIL server while the old one ran, and the
+// network log showed ~1000 pending requests — user clicks then queued behind them.
+// One in-flight guard per poll keeps the queue at one request each.
+const _pollOnly = (fn) => {
+  let busy = false;
+  return async () => {
+    if (document.hidden || busy) return;
+    busy = true;
+    try { await fn(); } finally { busy = false; }
+  };
+};
+const _pollStatus = _pollOnly(loadStatus);
+const _pollApprovals = _pollOnly(loadApprovals);
+const _pollRunning = _pollOnly(loadRunning);
+setInterval(_pollStatus, 5000);
+setInterval(_pollApprovals, 4000);
+setInterval(_pollRunning, 5000);   // JAG-536: the live running list, while it is visible
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { loadStatus(); loadApprovals(); loadRunning(); }
+  if (!document.hidden) { _pollStatus(); _pollApprovals(); _pollRunning(); }
 });
 /* JAG-425 (#6): ONE delegated dispatcher drives every control converted out of an
    inline handler (static markup now carries data-call / data-change / data-key-fn).
