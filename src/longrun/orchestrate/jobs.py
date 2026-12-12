@@ -2385,12 +2385,25 @@ class JobRegistry:
         # coordinator-planned job, a routine) => `parent_event` stays None and this
         # whole path is byte-identical to before.
         _parent_ev = None
+        # 2026-12-12 (5bf3dab97900): `job` is NOT a parameter of `_one_impl` and
+        # nothing in this module binds it — it was a FREE variable. Line 2393 read
+        # it INSIDE the `except` guard, so the bridge silently never built; the
+        # trace below read it OUTSIDE any guard, so `NameError: name 'job' is not
+        # defined` escaped the worker body and `_one` (the BUG-13 guard) recorded
+        # `worker <aid> never finished: name 'job' is not defined`: EVERY delegated
+        # worker died before its first turn and the job closed `partial`. Read the
+        # record ONCE, here, from the store this method already speaks to.
+        _job_rec = {}
+        try:
+            _job_rec = self.get(jid) or {}
+        except Exception:  # noqa: BLE001 — a failed read is "no assigner", not a crash
+            _job_rec = {}
         # 2026-12-12: initialised BEFORE the try so the trace below can never
         # name an unbound local (a NameError there was swallowed too).
         _by_rec, _psid = {}, ""
         try:
             from longrun.agent import agents as _agmod
-            _by_rec = _agmod.REGISTRY.resolve(job.get("assigned_by") or "") or {}
+            _by_rec = _agmod.REGISTRY.resolve(_job_rec.get("assigned_by") or "") or {}
             _psid = str(_by_rec.get("session") or "").strip()
             if _psid and _psid != sid:
                 from longrun.core import httpapi as _httpapi_mod
@@ -2400,7 +2413,7 @@ class JobRegistry:
             _parent_ev = None
         _bridge_trace(
             "%s jid=%s sid=%s assigned_by=%r resolved=%r psid=%r parent_ev=%s"
-            % (time.strftime("%H:%M:%S"), jid, sid, (job or {}).get("assigned_by"),
+            % (time.strftime("%H:%M:%S"), jid, sid, _job_rec.get("assigned_by"),
                bool(_by_rec), _psid, "YES" if _parent_ev else "NO"))
         for attempt in range(1, attempts + 1):
             try:
