@@ -76,6 +76,20 @@ def _overlay_path():
     if env and env.strip():
         return os.path.abspath(os.path.expanduser(env.strip()))
     return os.path.join(paths.DATA_DIR, "subagents.overlay.yaml")
+
+
+# FALLBACK ONLY — `config/subagents.yaml` is the source of truth; this dict is
+# what a broken or absent file leaves behind (`load_cfg` merges
+# DEFAULT_CFG <- shipped file <- operator overlay).
+#
+# INVARIANT: every key here MUST stay in step with the shipped file — same
+# scalars AND the same role shape (a dict `{brief, trigger}`, never a bare
+# string, and no `tools` key where the file has none). Drift is not cosmetic:
+# a bare-string role made `role_trigger()` return "" for every role, so the
+# `subagents` prompt router showed callers no WHEN-TO-CALL line at all, and a
+# role missing here did not exist on a machine without the file.
+# `tests/acceptance/c7ad83796ee2_subagent_default_cfg_parity_with_shipped_subagents_yaml.py`
+# enforces the parity — if that test is red, fix this dict, not the test.
 DEFAULT_CFG = {
     "version": "1",
     "max_parallel": 8,
@@ -89,14 +103,53 @@ DEFAULT_CFG = {
     # 2026-12-12: kept in step with the file (64) — four children in one day were
     # cut at 33 steps on multi-file fixes, so the fallback must not be lower.
     "max_steps": 64,
+    # Same SHAPE as the file: each role is a dict with `brief` + `trigger`, never
+    # a bare string. A string entry lost the trigger, so `role_trigger()`
+    # answered "" and the prompt's delegation router was blank for every role.
+    # No `tools` key on any of these four — the shipped file has none either,
+    # and adding one would silently NARROW the role (a `tools` key is an ACL).
     "roles": {
-        "researcher": ("Investigate a question against primary sources. Return a "
-                       "compact, cited summary (max ~400 words). Do NOT modify files."),
-        "coder": ("Implement a small, self-contained code change. Report the exact "
-                  "files touched and the commands you ran. Do NOT touch unrelated files."),
-        "reviewer": ("Audit the given code or output for correctness and risks. Return "
-                     "a short, prioritised findings list with file/line references. "
-                     "Do NOT modify files."),
+        "researcher": {
+            "brief": (
+                "Investigate a question against primary sources. Return a compact, "
+                "cited summary (max ~400 words) with inline [title](url) citations "
+                "on every claim plus a link-only Sources section. Do NOT modify "
+                "files."),
+            "trigger": (
+                "Use proactively for web/source research, fact-finding questions and "
+                "literature lookups that need cited answers."),
+        },
+        "coder": {
+            "brief": (
+                "Implement a small, self-contained code change. Report the exact "
+                "files touched and the commands you ran. Do NOT touch unrelated "
+                "files."),
+            "trigger": (
+                "Use for a small, self-contained implementation task with a clear "
+                "deliverable (one fix, one feature, one rename)."),
+        },
+        "reviewer": {
+            "brief": (
+                "Audit the given code or output for correctness and risks. Return a "
+                "short, prioritised findings list with file/line references. Do NOT "
+                "modify files."),
+            "trigger": (
+                "Use proactively for code audits, diff reviews and correctness/risk "
+                "checks before a change is called done."),
+        },
+        # RH-24: the shipped file carries `editor` too — a machine without the
+        # file must not lose the prose role (2026-12-12 parity fix).
+        "editor": {
+            "brief": (
+                "Draft or revise prose documents — READMEs, changelogs, "
+                "announcements, documentation. Preserve the author's meaning while "
+                "tightening structure, tone, and clarity for the stated audience. "
+                "Return the full revised text plus a brief note on what changed. Do "
+                "NOT touch code files."),
+            "trigger": (
+                "Use for drafting or revising prose documents (READMEs, changelogs, "
+                "announcements) without touching code."),
+        },
     },
 }
 
