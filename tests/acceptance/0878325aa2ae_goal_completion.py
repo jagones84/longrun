@@ -43,13 +43,18 @@ _LIMITS = {
     "autocontinue": False,
 }
 
-# /goal treats round and no-progress limits as recovery triggers. The wall limit
-# remains a visible, incomplete safety stop.
+# 2026-12-12 (operator, SEVERE): the goal arm used to IGNORE the round cap, so ONLY the
+# wall clock (max_wall_secs, 2 h) could end a goal turn. Measured live on session
+# `architect`: ONE goal turn ran 78 rounds / 64 steps / 11.8M tokens and closed
+# "incomplete". A goal is still pursued past the ORDINARY stops, but only up to
+# keepgoing_max × goal_round_mult rounds: here keepgoing_max=2 (goal_round_mult default
+# 2 ⇒ cap 4), so rounds=9 stops as `goal_budget` — a typed, resumable stop, not a spin.
 _round_limit = keepgoing.decide(
     open_nodes=1, rounds=9, stale=0, started=0, now=1,
     goal_mode=True, goal_complete=False, override=_LIMITS)
-check("goal mode continues past configured round limit",
-      _round_limit["continue"] is True, _round_limit)
+check("goal mode stops at the goal round budget, not past it",
+      _round_limit["continue"] is False
+      and _round_limit["reason"] == "goal_budget", _round_limit)
 
 _stalled = keepgoing.decide(
     open_nodes=1, rounds=0, stale=3, started=0, now=1,
