@@ -34,7 +34,7 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 ## State · UNMERGED · notes · parallel
 
-`git.worktrees` → owner, `agent_id`, `owner_source`, alive (a live turn wins; null = unknown), orphan, dirty, ahead/behind, warnings. Ownership from the OWNER REGISTRY (`data/worktree_owners.json`), then records, then path — DATA, never guess. alive:true = hands off; false/orphan = ADOPT only if complete (commit + note, `merge --no-ff`; half-done → escalate); null = fix a COPY in your tree. Merged branch + DIRTY tree is NOT dead (`ahead:0` alone is not finished — uncommitted edits show in no ref, only in the working tree). DETACHED = no ref: tag/branch (`evo/restore-*`) BEFORE removal. A branch ref is NOT state — enumerate WORKTREES.
+`git.worktrees` → owner, `agent_id`, `owner_source`, alive (a live turn wins; null = unknown), orphan, dirty, ahead/behind, warnings. Ownership from the OWNER REGISTRY (`worktree_owners.json` in the data home, `<data>`: `~/.longrun/data/`), then records, then path — DATA, never guess. alive:true = hands off; false/orphan = ADOPT only if complete (commit + note, `merge --no-ff`; half-done → escalate); null = fix a COPY in your tree. Merged branch + DIRTY tree is NOT dead (`ahead:0` alone is not finished — uncommitted edits show in no ref, only in the working tree). DETACHED = no ref: tag/branch (`evo/restore-*`) BEFORE removal. A branch ref is NOT state — enumerate WORKTREES.
 
 **UNMERGED = ancestry, not content**: rebase/cherry-pick lands the SAME change under NEW commits, so prove with `cherry -v <target> <branch>` (`-` = applied), never re-merge; `git.unmerged` `missing == 0` = superseded.
 
