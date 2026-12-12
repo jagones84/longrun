@@ -660,6 +660,11 @@ def _trace_slice(trace):
                 _er = _md.get("edit")
             elif isinstance(_meta.get("edit"), dict):
                 _er = _meta.get("edit")
+            # The RESOLVED path the journal keyed the entry by (ABSOLUTE for a
+            # worktree edit): replay it too so the child card opens THAT entry,
+            # never a tail match on the model's relative args.path (2026-12-13).
+            if isinstance(_md, dict) and isinstance(_md.get("path"), str) and _md.get("path"):
+                step["path"] = _md["path"]
             if isinstance(_er, dict) and _er.get("ts") is not None:
                 try:
                     step["edit"] = {"ts": _er.get("ts"),
@@ -694,6 +699,9 @@ def _trace_slice(trace):
                     _rr = _res_list[_ci] if _ci < len(_res_list) else None
                     _rd = (_rr or {}).get("data") if isinstance(_rr, dict) else None
                     _re = (_rd or {}).get("edit") if isinstance(_rd, dict) else None
+                    if (isinstance(_rd, dict) and isinstance(_rd.get("path"), str)
+                            and _rd.get("path")):
+                        _centry["path"] = _rd["path"]
                     if isinstance(_re, dict) and _re.get("ts") is not None:
                         _centry["edit"] = {"ts": _re.get("ts"),
                                            "add": int(_re.get("add") or 0),

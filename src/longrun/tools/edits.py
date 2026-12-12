@@ -177,22 +177,34 @@ def summary(key):
         if p not in per:
             per[p] = {"path": p, "action": x["action"], "add": 0, "del": 0,
                       "edits": 0, "first_ts": x["ts"], "last_ts": x["ts"],
-                      "_before": x["before"], "_after": x["after"], "_last": x}
+                      "_before": x["before"], "_after": x["after"], "_last": x,
+                      "_sum_add": 0, "_sum_del": 0}
             order.append(p)
         per[p]["edits"] += 1
         per[p]["last_ts"] = x["ts"]
         per[p]["_after"] = x["after"]
         per[p]["_last"] = x
+        per[p]["_sum_add"] += int(x.get("add") or 0)
+        per[p]["_sum_del"] += int(x.get("del") or 0)
         if x["action"] == "created":
             per[p]["action"] = "created"
     files = []
     for p in order:
         f = per[p]
         before, after = f.pop("_before"), f.pop("_after")
-        f["add"], f["del"] = _counts(before, after)
-        f["disk"], disk_text = _disk_state(p, f.pop("_last"))
+        add, dele = _counts(before, after)
+        disk, disk_text = _disk_state(p, f.pop("_last"))
         if disk_text is not None:
-            f["add"], f["del"] = _counts(before, disk_text)
+            add, dele = _counts(before, disk_text)
+        if not add and not dele:
+            # The stored images are capped past the change (`record()` counts the
+            # FULL text but STORES at most `MAX_TEXT` per image), so the net reads
+            # 0 for a real change — the file must not read `+0 −0`. The same
+            # fallback the diff makes, so the list and the panel agree.
+            add, dele = f["_sum_add"], f["_sum_del"]
+        f.pop("_sum_add"), f.pop("_sum_del")
+        f["add"], f["del"] = add, dele
+        f["disk"] = disk
         files.append(f)
     files.sort(key=lambda f: f["last_ts"], reverse=True)
     totals = {
@@ -274,6 +286,38 @@ def _fold(rows_out):
     return collapse_rows(rows_out)
 
 
+def _recorded_totals(entries):
+    """The journal's own `+`/`−` for a file whose stored images are capped.
+
+    `record()` counts on the FULL text; the pre/post images it STORES are capped
+    at `MAX_TEXT`, so a change past the cap recomputes to `+0 −0`. Summing the
+    entries' recorded counts is the honest reading of a capped file — a file that
+    CHANGED must never read zero (the same class `49680d7ca06c` fixed for git
+    blobs, where the count moved to the full alignment).
+    """
+    return (sum(int(e.get("add") or 0) for e in entries),
+            sum(int(e.get("del") or 0) for e in entries))
+
+
+def _render_rows(before, after, add, dele):
+    """(folded rows, note) for one stored before/after pair.
+
+    The FULL alignment is folded FIRST (`_fold` = `repogit.collapse_rows`) and
+    capped only after: folding the capped rows instead let a change past
+    `MAX_ROWS` vanish behind the cap (all-context, `+0 −0`). `note` is set only
+    when a recorded change cannot be rebuilt from the stored images.
+    """
+    folded = _fold(rows(before, after, cap=None))
+    if len(folded) > MAX_ROWS:
+        folded = folded[:MAX_ROWS] + [{"l": "…", "r": "…", "t": "ctx"}]
+    note = None
+    if (add or dele) and not any(r.get("t") != "ctx" for r in folded):
+        note = ("the change is outside the stored image window (file larger than "
+                "%d chars): the counts are the journal's, the rows show the "
+                "recorded context only" % MAX_TEXT)
+    return folded, note
+
+
 def diff(key: str, path: str, at=None) -> dict[str, Any]:
     """The before→after view for one file.
 
@@ -287,10 +331,17 @@ def diff(key: str, path: str, at=None) -> dict[str, Any]:
     canonical_request = _canonical_path(requested_path)
     with _lock:
         journal = _load(key)
+        # (a) EXACT path match FIRST: the recorded path is what keys the entry.
+        # A worktree edit records an ABSOLUTE path, which a short display path can
+        # never equal — so a card that passed `args.path` fell through to (b) and
+        # rebuilt the diff of whatever entry matched the suffix.
         entries = [
             item for item in journal
             if _canonical_path(item.get("path", "")) == canonical_request
         ]
+        # (b) else a tail/endswith match, ONLY when it is UNIQUE. Ambiguity is an
+        # error, never a guess: two journal paths sharing a suffix must not pick
+        # one silently.
         if not entries and not _is_absolute_path(canonical_request):
             relative_path = canonical_request
             parts = relative_path.split("/")
@@ -309,6 +360,7 @@ def diff(key: str, path: str, at=None) -> dict[str, Any]:
                         % (requested_path, len(matched_paths))
                     }
                 entries = matches
+    # (c) nothing matched: name the path, NEVER a fabricated zero-change diff.
     if not entries:
         return {"error": "no edits recorded for %s" % requested_path}
     try:
@@ -317,12 +369,20 @@ def diff(key: str, path: str, at=None) -> dict[str, Any]:
         want = None
     if want is not None:
         pick = min(entries, key=lambda e: abs(float(e.get("ts") or 0) - want))
-        add, dele = _counts(pick["before"], pick["after"])
-        return {"key": key, "path": requested_path, "action": pick["action"],
-                "add": add, "del": dele, "edits": 1, "scope": "edit",
-                "ts": pick["ts"], "disk": "clean",
-                "truncated": bool(pick.get("truncated")),
-                "rows": _fold(rows(pick["before"], pick["after"]))}
+        # The entry's OWN counts are authoritative: they were computed from the
+        # FULL text at write time, while the stored before/after images are capped
+        # (`MAX_TEXT`), so recomputing them can read `+0 −0` for a real change.
+        add = int(pick.get("add") or 0)
+        dele = int(pick.get("del") or 0)
+        rows_out, note = _render_rows(pick["before"], pick["after"], add, dele)
+        out = {"key": key, "path": requested_path, "action": pick["action"],
+               "add": add, "del": dele, "edits": 1, "scope": "edit",
+               "ts": pick["ts"], "disk": "clean",
+               "truncated": bool(pick.get("truncated")),
+               "rows": rows_out}
+        if note:
+            out["note"] = note
+        return out
     before, after = entries[0]["before"], entries[-1]["after"]
     # Same disk reconciliation as summary(): the diff's RIGHT column is the file
     # as it is now, so an edit made outside the harness cannot be hidden behind a
@@ -333,10 +393,18 @@ def diff(key: str, path: str, at=None) -> dict[str, Any]:
     if disk_text is not None:
         after = disk_text
     add, dele = _counts(before, after)
-    return {"key": key, "path": requested_path, "action": entries[0]["action"],
-            "add": add, "del": dele, "edits": len(entries), "disk": disk,
-            "truncated": any(e.get("truncated") for e in entries),
-            "rows": _fold(rows(before, after))}
+    if not add and not dele:
+        # The stored images are capped past the change: fall back to the journal's
+        # own recorded counts, so a file that DID change never reads `+0 −0`.
+        add, dele = _recorded_totals(entries)
+    rows_out, note = _render_rows(before, after, add, dele)
+    out = {"key": key, "path": requested_path, "action": entries[0]["action"],
+           "add": add, "del": dele, "edits": len(entries), "disk": disk,
+           "truncated": any(e.get("truncated") for e in entries),
+           "rows": rows_out}
+    if note:
+        out["note"] = note
+    return out
 
 
 def undo(key, path=None):

@@ -1089,13 +1089,23 @@ def _with_edit(res, jr):
 
     Merges into an existing `data` instead of replacing it: fields a later step
     puts there (verify report, diagnostics) must survive the edit marker.
+
+    2026-12-13 (operator): the tool RESULT also carries the RESOLVED path the
+    journal keyed the entry by — ABSOLUTE when the edit happened in a worktree.
+    Forward it too, so the transcript card opens THAT entry: `args.path` is the
+    model's (often relative) argument, which the journal may not carry verbatim,
+    so the card's diff resolved it by a tail match and rebuilt a context-only,
+    zero-change diff of the wrong entry.
     """
     ref = _edit_ref(jr)
+    data = res.get("data")
+    if not isinstance(data, dict):
+        data = {}
     if ref:
-        data = res.get("data")
-        if not isinstance(data, dict):
-            data = {}
         data["edit"] = ref
+    if isinstance(res.get("path"), str) and res["path"]:
+        data["path"] = res["path"]
+    if data:
         res["data"] = data
     return res
 
