@@ -305,9 +305,15 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                 _save(sid, doc)
                 break
             # 2) spawn every ready subjob while a worker is free
+            #
+            # 2026-12-12: `cap` is the SAME `max_parallel` row `subagent.spawn`
+            # reads, so a falsy cap means "no cap" here too (see `_worker_cap`).
+            # `max(1, int(cap or 1))` silently turned 0 into ONE worker and
+            # serialised a batch the panel advertised as unlimited.
+            _cap_n = int(cap or 0)
             for sub_id in dag.ready(pending, {i: subs[i].get("deps") or [] for i in job["order"]},
                                     done_ids):
-                if len(running) >= max(1, int(cap or 1)):
+                if _cap_n > 0 and len(running) >= _cap_n:
                     break
                 spec = subs[sub_id]
                 aim = (spec.get("aim") or spec.get("goal") or "").strip() or "(no aim)"
@@ -464,11 +470,26 @@ def _depth(sid):
 
 
 def _worker_cap():
-    """The configured parallel-subagent cap (config/subagents.yaml max_parallel)."""
+    """The parallel-subagent cap: config/subagents.yaml `max_parallel`, 0 = no cap.
+
+    2026-12-12 (measured defect): TWO readers of this ONE row disagreed about
+    what `0` means. `subagent.spawn` tests `if _cap and running_count() >= _cap`
+    and the WebUI label promises "0 = no cap", but this function returned 1 and
+    `run()` forced `max(1, int(cap or 1))` — so a stored 0 serialised every batch
+    through a SINGLE worker while the panel advertised no limit. The operator's
+    overlay carried `max_parallel: 0` and every parallel delegation ran one child
+    at a time.
+
+    One meaning, the one `subagent.spawn`, the panel label and the neighbouring
+    `max_per_run` row already document: 0 (or a negative) = NO CAP, returned as 0
+    so the caller's truthiness test skips the gate exactly as `spawn` does. The
+    batch is still bounded by `max_per_run` (LIVE children per parent) and by the
+    shipped `8` whenever the row is absent.
+    """
     try:
         from longrun.agent import subagent as _sub
         n = int((_sub.load_cfg() or {}).get("max_parallel") or 0)
-        return n if n > 0 else 1
+        return n if n > 0 else 0
     except Exception:  # noqa: BLE001
         return 4
 
