@@ -109,12 +109,27 @@ taskgraph.add_node(_done_plan, "Verified step", status="done",
 check("a completed plan needs evidence",
       taskgraph.goal_complete(_done_plan) is True)
 
+# 2026-12-12 (operator): "goal_reached" belongs to the GOAL, not the task list.
+# This call MEANS "the plan is complete AND the goal is verified", so it now passes
+# `goal_verified=True` to keep asserting `goal_reached`; the complete-but-unverified
+# case (the new `goal_unverified` stop) is checked just below.
 _complete = keepgoing.decide(
     open_nodes=0, rounds=0, stale=0, started=0, now=1,
-    goal_mode=True, goal_complete=True, override=_LIMITS)
+    goal_mode=True, goal_complete=True, goal_verified=True, override=_LIMITS)
 check("goal mode stops only after the task graph is evidenced complete",
       _complete["continue"] is False and _complete["reason"] == "goal_reached",
       _complete)
+
+# 2026-12-12 (operator): the listener/loop must NEVER label a complete-but-
+# unverified goal `goal_reached`. The turn footer printed "✓ goal reached" over a
+# "✕ not verified" badge; a verified task list is not a verified goal.
+_complete_unverified = keepgoing.decide(
+    open_nodes=0, rounds=0, stale=0, started=0, now=1,
+    goal_mode=True, goal_complete=True, override=_LIMITS)
+check("a complete plan whose goal is NOT verified stops as goal_unverified",
+      _complete_unverified["continue"] is False
+      and _complete_unverified["reason"] == "goal_unverified",
+      _complete_unverified)
 
 _blocked = keepgoing.decide(
     open_nodes=1, rounds=0, stale=0, started=0, now=1, blocked=True,
