@@ -1230,7 +1230,8 @@ AGENT_PROMPT_V2 = (
     "You are the agent loop of the Longrun harness. Given the goal and the "
     "current harness state, decide ONE next action. Respond with ONLY one JSON "
     'object, always with a "thought" field. Actions:\n'
-    '  {"action":"todo.write","todos":[{"label":"...","deps":[]}]}\n'
+    '  {"action":"todo.write","todos":[{"label":"...","deps":[]}]}   create the run task list (returns node ids)\n'
+    '  {"action":"todo.update","steps":[{"id":"<node id>","status":"doing|done|blocked","evidence":"<required for done>"}]}   advance your task list\n'
     '  {"action":"tool","tool":"<name>","args":{...}}   run a registered tool\n'
     '  {"action":"batch","calls":[{...},{...}]}   run INDEPENDENT calls in '
     "parallel (each item is a full action: a tool call, a subagent, or a "
