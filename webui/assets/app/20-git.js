@@ -191,6 +191,13 @@ function _attr(s) { return esc(s).replace(/"/g, "&quot;"); }
 function _toolFilePath(data) {
   const t = data && data.tool;
   if (t !== "fs.write" && t !== "fs.edit") return null;
+  // EXACT recorded path FIRST: the tool result echoes the RESOLVED path it
+  // journaled (ABSOLUTE when the edit happened in a worktree). A card that passed
+  // the model's relative `args.path` made the journal resolve it by a tail match
+  // and rebuilt a context-only, zero-change diff of the wrong entry. `data.data`
+  // is the tool result `data` (carries `path`); fall back to the call's args.
+  const rec = data && data.data && typeof data.data === "object" ? data.data.path : "";
+  if (typeof rec === "string" && rec) return rec;
   try {
     const a = typeof data.args === "string" ? JSON.parse(data.args) : (data.args || {});
     return (a && a.path) ? a.path : null;
@@ -450,7 +457,11 @@ async function showDiff(path, at, scopeKey) {
     sub: path + "  ·  " + scope + "  ·  " + (d.action === "created" ? "created" : "modified")
       + (d.disk === "changed" ? "  ·  file changed on disk" :
         d.disk === "missing" ? "  ·  missing on disk" : "")
-      + (d.truncated ? "  ·  truncated" : ""),
+      + (d.truncated ? "  ·  truncated" : "")
+      // A capped file whose change sits past the stored window: say WHY the rows
+      // carry only context, so the card's own counts are never contradicted
+      // silently (the note is the server's, never a fabricated zero diff).
+      + (d.note ? "  ·  " + d.note : ""),
   });
 }
 /* The right-edge rail IS the diff's scrollbar (VS Code / GitLens overview): ticks
