@@ -20,6 +20,7 @@ Storage: ``LONGRUN_JOBS_FILE`` (default ``data/jobs.json``).
 """
 import os
 import re
+import sys
 import threading
 import time
 import uuid
@@ -49,6 +50,24 @@ JOBS_YAML = os.path.join(REPO, "config", "jobs.yaml")
 # Settings > Harness writes there (gitignored overlay), so the shipped file and
 # the operator's overrides stay separate — same pattern as decisions/trace_policy.
 JOBS_OVERLAY = os.path.join(paths.DATA_DIR, "jobs.overlay.yaml")
+
+
+def _bridge_trace(line):
+    """Append ONE diagnostic line to `<data>/bridge_trace.log`; never raise.
+
+    2026-12-12: the previous version called `fswrite.write_text(..., append=True)`
+    and `write_text` has no `append` keyword (`fswrite.py:109`), so EVERY call
+    raised `TypeError` inside a bare `except: pass` — the trace was dead code and
+    its absence was misread for hours as "the bridge never ran". Two rules:
+    append means `open(..., "a")`, and a broken diagnostic never fails the job
+    but is RECORDED on stderr instead of swallowed.
+    """
+    try:
+        with open(os.path.join(paths.DATA_DIR, "bridge_trace.log"), "a",
+                  encoding="utf-8") as fh:
+            fh.write(line.rstrip("\n") + "\n")
+    except Exception as exc:  # noqa: BLE001 — diagnostics never fail the job
+        sys.stderr.write("bridge_trace write failed: %s\n" % (exc,))
 _JOBS_DEFAULTS = {
     # How many ORG levels a team job may cover (1 = the assignee + direct
     # reports, i.e. the pre-1ff7d486083f behaviour; deeper = the whole subtree, so a
@@ -2366,6 +2385,9 @@ class JobRegistry:
         # coordinator-planned job, a routine) => `parent_event` stays None and this
         # whole path is byte-identical to before.
         _parent_ev = None
+        # 2026-12-12: initialised BEFORE the try so the trace below can never
+        # name an unbound local (a NameError there was swallowed too).
+        _by_rec, _psid = {}, ""
         try:
             from longrun.agent import agents as _agmod
             _by_rec = _agmod.REGISTRY.resolve(job.get("assigned_by") or "") or {}
@@ -2376,16 +2398,10 @@ class JobRegistry:
                     _psid, agent=sid, subjob=sub_id, job=jid)
         except Exception:  # noqa: BLE001 — a bridge must never fail the job
             _parent_ev = None
-        try:
-            from longrun.util import fswrite
-            fswrite.write_text(
-                os.path.join(os.path.expanduser("~"), ".longrun", "data", "bridge_trace.log"),
-                "%s jid=%s sid=%s assigned_by=%r resolved=%r psid=%r parent_ev=%s\n"
-                % (time.strftime("%H:%M:%S"), jid, sid, (job or {}).get("assigned_by"),
-                   bool(_by_rec), _psid, "YES" if _parent_ev else "NO"),
-                append=True)
-        except Exception:
-            pass
+        _bridge_trace(
+            "%s jid=%s sid=%s assigned_by=%r resolved=%r psid=%r parent_ev=%s"
+            % (time.strftime("%H:%M:%S"), jid, sid, (job or {}).get("assigned_by"),
+               bool(_by_rec), _psid, "YES" if _parent_ev else "NO"))
         for attempt in range(1, attempts + 1):
             try:
                 out = self._run_agent(sid, cur, model=model, jid=jid,
