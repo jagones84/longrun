@@ -186,6 +186,13 @@ check("F1 the git workflow prompt says ownership comes from the REGISTRY",
       "owner registry" in AGENT_LOW and "`git.worktrees`" in AGENT)
 check("F2 the tool description explains where the owner of an agent tree comes from",
       "registry" in DESC and "worktree_owners.json" in DESC, DESC[:200])
+# 2026-12-12 (operator: "di chi e la colpa?"): `data/worktree_owners.json` reads
+# REPO-relative, and the repo HAS its own `data/` folder that does NOT hold the
+# registry — the citation check flagged a file not at the named location. The prose
+# must name the data home and never the ambiguous form, or an agent goes looking in
+# the wrong `data/`.
+check("F3 the description names the DATA HOME, never a repo-relative data/ path",
+      "data home" in DESC and "data/worktree_owners.json" not in DESC, DESC[:200])
 
 failed = [i for i, ok in enumerate(RESULTS) if not ok]
 print("\n%d/%d checks passed" % (len(RESULTS) - len(failed), len(RESULTS)))

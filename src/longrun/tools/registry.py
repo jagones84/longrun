@@ -1848,7 +1848,7 @@ _SUBTOOL_GUIDANCE = {
         "folders in the worktree root git never listed (dead leftovers; advisory only, "
         "sweep cannot delete them — also in `phantom_dirs`), the same list "
         "the Source panel shows. The owner comes from the OWNER REGISTRY "
-        "(`data/worktree_owners.json`), falling back to the PATH. Read BEFORE touching a "
+        "(`worktree_owners.json` in the data home, `<data>`: `~/.longrun/data/`), falling back to the PATH. Read BEFORE touching a "
         "tree you did not create: `alive:true` with pending work (dirty/unmerged) = hands off; "
         "`orphan:true` = review the diff, ADOPT only if COMPLETE, else escalate."),
     "git.unmerged": (
