@@ -49,11 +49,13 @@ check("A3 21-diff-markdown imports _linkJobsIn from 01-core",
       re.search(r"import \{[^}]*_linkJobsIn[^}]*\} from './01-core.js'", MD) is not None)
 
 # ---- B. ONE helper does both halves ----------------------------------------
-body = re.search(r"function _linkJobsIn\(el\) \{(.*?)\n\}", CORE, re.DOTALL)
+# 2026-12-13: `_linkJobsIn` gained an optional `agents` flag (link AGENT ids too) —
+# the contract is unchanged: it writes the linked HTML AND wires the chips in one call.
+body = re.search(r"function _linkJobsIn\(el(?:, agents)?\) \{(.*?)\n\}", CORE, re.DOTALL)
 check("B1 _linkJobsIn exists in 01-core.js", bool(body))
 BB = body.group(1) if body else ""
 check("B2 _linkJobsIn writes the linked HTML",
-      re.search(r"el\.innerHTML\s*=\s*_linkJobs\(el\.innerHTML\)", BB) is not None)
+      re.search(r"el\.innerHTML\s*=\s*_linkJobs\(el\.innerHTML(?:, agents)?\)", BB) is not None)
 check("B3 _linkJobsIn wires the chips (the part that was forgotten)",
       "_wireJobChips(el)" in BB)
 check("B4 _linkJobsIn is exported",

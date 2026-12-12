@@ -11,10 +11,10 @@ import { _setRailBadge } from './02-chat-todos.js';
 import { copyRulesPath, scroll, who } from './03-pwa.js';
 import { toast } from './06-composer.js';
 import { _rawUrl, api, send } from './08-slash-send.js';
-import { _agents } from './09-sessions.js';
+import { _agents, selectSession } from './09-sessions.js';
 import { loadHistory } from './10-session-actions.js';
 import { _isum } from './11-context-costs.js';
-import { _showAgentInOrganigram, _showJobInControl, graph } from './13-plan-goal.js';
+import { _showAgentInOrganigram, _showJobInControl, _showJobThread, graph } from './13-plan-goal.js';
 import { confirmDelete, openRulesDir, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { _winRestore, mountSparkle } from './17-settings-window.js';
 import { _csLabel, _inspSecOf } from './18-inspector.js';
@@ -22,12 +22,21 @@ import { _modelShort, currentModel, loadModels, openModelMenu } from './14-model
 import { _art, _openCtx, _placeMenu, _pv, _pvCopy, _pvIsPdf, _pvToggleSize, _uiZoom, closePreview, closePvMenu, esc, loadArtifacts, openFile, openFileCtx, openPvMenu, renderArtifacts } from './19-knowledge-docs.js';
 import { approveEdits, rejectEdits } from './21-diff-markdown.js';
 
-function _sessOfAgentLabel(label) {
-  const want = String(label || "").toUpperCase();
+function _sessOfAgentLabel(ref) {
+  const raw = String(ref == null ? "" : (ref.name || ref.id || ref)).trim();
+  if (!raw) return null;
+  // 2026-12-13 (operator: relations must resolve by ANY handle): a session id, an
+  // agent label (`A121`), an agent's registry id or its NAME all resolve to the ONE
+  // session — a job's coordinator/workers name the agent by NAME, not by `A…`, so
+  // the relations menu must accept all three or it silently offers nothing.
+  if (_agents[raw]) return raw;                    // it IS a session id
+  const want = raw.toUpperCase();
   for (const sid in _agents) {
     const a = _agents[sid];
     if (!a) continue;
     if (("A" + (a.n || String(a.id || "").replace(/\D+/g, ""))).toUpperCase() === want) return sid;
+    if (String(a.id || "").toUpperCase() === want) return sid;
+    if (String(a.name || "") === raw) return sid;
   }
   return null;
 }
@@ -37,10 +46,10 @@ function _wireObjectContextMenu() {
     const t = e.target;
     if (!t || !t.closest) return;
     if (t.closest("input, textarea, select, [contenteditable='true'], pre, code, .cm-editor, .monaco-editor, #artCtx, #pvMenu, .sess-menu, .pv-menu")) return;
-    const host = t.closest("[data-path],[data-sid],[data-id],[data-job]")
+    const host = t.closest("[data-path],[data-sid],[data-id],[data-job],[data-agent]")
               || t.closest(".card, .msg, .ev, .art-item, .edrow, .tool-card, .insp-row");
     const ds = (host && host.dataset) || {};
-    const id = ds.sid || ds.id || ds.job || "";
+    const id = ds.sid || ds.id || ds.job || ds.agent || "";
     const sel = String((window.getSelection && window.getSelection()) || "").trim();
     const text = host ? String(host.innerText || host.textContent || "").replace(/\s+/g, " ").trim() : "";
     const items = [];
@@ -48,12 +57,21 @@ function _wireObjectContextMenu() {
     if (id) items.push({ ic: "⧉", label: "Copy the id " + id, act: () => _pvCopy(id) });
     if (ds.path) items.push({ ic: "⧉", label: "Copy the path", act: () => _pvCopy(ds.path) });
     if (text && text !== sel) items.push({ ic: "⧉", label: "Copy this text", act: () => _pvCopy(text) });
-    const aid = (id + " " + text).match(/\bA\d+\b/);
+    // 2026-12-13 (operator: *"right-click … go to the relevant sessions called … see
+    // the job in the job panel … put ALL the relations"*): an id found in the object
+    // now offers its FULL relation set, not just a single jump — for an agent, open
+    // its chat AND show it in the organigram; for a job, open the thread AND focus it
+    // in the Control deck.
+    const aid = (id + " " + text).match(/\bA\d{2,5}\b/);
     const asid = aid ? _sessOfAgentLabel(aid[0]) : null;
-    if (asid) items.push({ ic: "⬢", label: "Show " + aid[0] + " in the organigram",
+    if (asid) items.push({ ic: "\u2197", label: "Open " + aid[0] + "'s chat",
+                           act: () => selectSession({ id: asid }) });
+    if (asid) items.push({ ic: "\u2b22", label: "Show " + aid[0] + " in the organigram",
                            act: () => _showAgentInOrganigram(asid) });
-    const jid = (id + " " + text).match(/\bJ\d+\b/);
-    if (jid) items.push({ ic: "▦", label: "Show " + jid[0] + " in the Control deck",
+    const jid = (id + " " + text).match(/\bJ\d+(?:\.\d+)?\b/);
+    if (jid) items.push({ ic: "\u2263", label: "Open the job thread " + jid[0],
+                          act: () => _showJobThread(jid[0]) });
+    if (jid) items.push({ ic: "\u25a6", label: "Show " + jid[0] + " in the Control deck",
                           act: () => _showJobInControl(jid[0]) });
     if (!items.length) return;   // nothing to offer: leave the native menu alone
     e.preventDefault();

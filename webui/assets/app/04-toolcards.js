@@ -4,7 +4,7 @@
    to its raw name and a dot, so a new Matrix tool never breaks the row. */
 
 // M3: cross-module imports
-import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs, _wireJobChips } from './01-core.js';
+import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs, _linkJobsIn, _wireJobChips } from './01-core.js';
 import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope} from './02-chat-todos.js';
 import { _nearBottom, _setStick, scroll, updateJump, who } from './03-pwa.js';
 import { _turnDurLabel, flushThink } from './05-transcript.js';
@@ -997,7 +997,7 @@ function _jobSheetInto(card, jid) {
     // JAG-670: the sheet's OWN text (aim, coordinator, comments) can name OTHER
     // jobs — linkify the whole sheet so those ids get the same chip, wired in the
     // same call (a chip is dead unless _wireJobChips touches its box).
-    try { sh.innerHTML = _linkJobs(sh.innerHTML); _wireJobChips(sh); } catch (e) {}
+    try { sh.innerHTML = _linkJobs(sh.innerHTML, true); _wireJobChips(sh); } catch (e) {}
   }).catch(err => {
     // Never a silent hole: release the in-flight marker so a later event retries.
     delete card.dataset.jsflight;
@@ -1015,6 +1015,16 @@ function _refreshJobSheet(jid) {
   document.querySelectorAll(".toolcard[data-jsheet]").forEach(card => {
     if (_fullJ(card.dataset.jsheet) === full) _jobSheetInto(card, full);
   });
+}
+/* 2026-12-13 (operator: *"no interactive hyperlink on jobs and AGENTS"*): the tools
+   whose text names a job and/or the worker agents. Their ARGUMENTS and OUTPUT folds
+   are linkified (`_linkJobs(..., true)`), so every `J…`/`A…` token becomes a live
+   chip. ONE predicate serves both folds — never a second list. */
+function _refTool(tool) {
+  const t = String(tool || "");
+  return t === "subagent" || t === "dispatch"
+    || t.startsWith("job") || t.startsWith("sj")
+    || t.startsWith("agentcall") || t === "graph.agentcall";
 }
 function toolCard(tool, args, opts) {
   opts = opts || {};
@@ -1047,7 +1057,14 @@ function toolCard(tool, args, opts) {
   _toggle.addEventListener("click", () => toggleTool(id));
   if (args) {
     const a = d.querySelector(".tc-args");
-    if (a) a.textContent = _toolArgsText(name, args);
+    if (a) {
+      a.textContent = _toolArgsText(name, args);
+      // 2026-12-13 (operator: jobs AND agents shall be live links everywhere): a
+      // launch/job card's ARGUMENTS name the job and the agents too, so the fold is
+      // linkified in place — the SAME `_linkJobsIn` (link + wire, one call) as the
+      // output. The fold stays a copyable `pre`; only the ids become chips.
+      if (_refTool(name)) { try { _linkJobsIn(a, true); } catch (e) {} }
+    }
   }
   d._toolArgs = args;
   d.classList.add("pending");
@@ -1156,7 +1173,7 @@ function updateToolCard(data, root) {
       // JAG-670: the sheet's OWN text fields (aim, coordinator, comments) can name
       // OTHER jobs — linkify the whole sheet so those ids get the same chip, and the
       // wiring is one call (a chip is dead unless _wireJobChips touches its box).
-      try { _sheet.innerHTML = _linkJobs(_sheet.innerHTML); _wireJobChips(_sheet); } catch (e) {}
+      try { _sheet.innerHTML = _linkJobs(_sheet.innerHTML, true); _wireJobChips(_sheet); } catch (e) {}
     }
   }
   // AgentCall sheet (new tool, shared renderer): the id rides `data.args.job`
@@ -1240,10 +1257,14 @@ function updateToolCard(data, root) {
     // produce a chip, so for THESE tools the body is escaped THEN linkified (the same
     // escape _linkJobs assumes; code spans inside stay copyable by design). Every
     // other tool keeps the raw textContent write.
-    const _isJobText = tool === "subagent" || tool === "dispatch"
-      || tool.startsWith("job") || tool.startsWith("sj");
+    // 2026-12-13 (operator: *"no interactive hyperlink on jobs and AGENTS … see the
+    // agentcall output"*): the AgentCall family joins the linkified set — its output
+    // names BOTH a job (`J210`) and the worker agents (`A121`), and carried NEITHER
+    // chip because it was absent from this test. `agents=true` also links the agent
+    // ids, so every one is a live chip (job → thread, agent → dbl-click its chat).
+    const _isJobText = _refTool(tool);
     if (_isJobText && body && !_hasWeb) {
-      outEl.innerHTML = _linkJobs(esc("output: " + String(body)));
+      outEl.innerHTML = _linkJobs(esc("output: " + String(body)), true);
       _wireJobChips(outEl);
     } else {
       outEl.textContent = (body && !_hasWeb) ? ("output: " + String(body)) : "";

@@ -88,8 +88,10 @@ check("C1 the sheet emits a .jt-job chip carrying data-job",
 check("C2 the chip's click opens the job thread",
       re.search(r'querySelectorAll\("\.jt-job"\)', SHEET) is not None
       and "_showJobThread(c.dataset.job)" in SHEET)
+# 2026-12-13: the sheet is linkified WITH agents (`_linkJobs(sh.innerHTML, true)`);
+# the link+wire contract is unchanged, so the call is matched with or without it.
 check("C3 the fetched sheet is linkified AND wired in the same breath",
-      "_linkJobs(sh.innerHTML)" in INTO and "_wireJobChips(sh)" in INTO)
+      "_linkJobs(sh.innerHTML" in INTO and "_wireJobChips(sh)" in INTO)
 
 print("---")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
