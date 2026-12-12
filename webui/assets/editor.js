@@ -120,8 +120,17 @@ const STYLE = `
 /* 2026-12-07: the wrap toggle is a STATE button — on it carries the accent, so the
    operator sees at a glance whether the long lines are folding or scrolling. */
 #editorDock .ed-wrap[aria-pressed="true"]{color:var(--acc,#cf8a4a);border-color:var(--acc,#cf8a4a)}
-#editorDock .ed-head .ghost{padding:1px 5px;font-size:11px;line-height:1.35;min-height:0;border-radius:6px}
-#editorDock .ed-status{flex:1;min-width:0;color:var(--dim,#9aa1ae);font-family:var(--mono,ui-monospace,monospace);font-size:10px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#editorDock .ed-head .ghost{padding:1px 5px;font-size:11px;line-height:1.35;min-height:0;border-radius:6px;border:0;background:transparent}
+/* 2026-12-12 (operator, screenshot): the five tree buttons rendered inside a
+   visible rectangular frame — button.ghost carries a 1px border in app.css, the
+   same 'remove that frame' fix already applied to the settings gear. Scoped to
+   #editorDock so ghost buttons elsewhere keep their border. Hover keeps the
+   affordance the border used to give. */
+#editorDock .ed-head .ghost:hover{background:rgba(255,255,255,.06)}
+/* 2026-12-12 (operator): the path row was a truncated one-liner (nowrap +
+   ellipsis) the operator could neither read fully nor copy. It now wraps, and a
+   click copies the path (see the .ed-status onclick in buildDock). */
+#editorDock .ed-status{flex:1;min-width:0;color:var(--dim,#9aa1ae);font-family:var(--mono,ui-monospace,monospace);font-size:10px;line-height:1.25;white-space:normal;word-break:break-all;cursor:pointer}
 /* 72e626dcba52: the path lives on its OWN row UNDER the tree buttons — the operator asked
    for it below the buttons (mobile included); it no longer competes for their width. */
 #editorDock .ed-hrow:last-child .ed-status{flex:1 1 auto}
@@ -260,7 +269,7 @@ function buildDock() {
         <button class="ed-collapse ghost" title="collapse every folder" aria-label="collapse all folders">⊟</button>
         <button class="ed-refresh ghost" title="reload the tree">↻</button>
       </div>
-      <div class="ed-hrow"><span class="ed-status"></span></div>
+      <div class="ed-hrow"><span class="ed-status" title="click to copy the path"></span></div>
     </div>
     <div class="ed-body">
       <div class="ed-tree"><input class="ed-newname" placeholder="folder name ⏎ · Esc" autocomplete="off" aria-label="new folder name" hidden><input class="ed-search" placeholder="🔍 jump to a file…" autocomplete="off" aria-label="search files in the workspace"><div class="ed-hits"></div></div>
@@ -289,6 +298,9 @@ function buildDock() {
   state.dock = dock;
   state.tabsEl = dock.querySelector(".ed-tabs");
   state.statusEl = dock.querySelector(".ed-status");
+  // 2026-12-12: the path row is click-to-copy — the operator could not select the
+  // truncated one-liner. copyPath() confirms through setStatus (path copied ✓ …).
+  state.statusEl.onclick = () => { const t = activeTab(); if (t && t.path) copyPath(t.path); };
   state.host = new EditorHost(dock.querySelector(".ed-host"));
   state.preview = dock.querySelector(".ed-preview");
   state.emptyEl = dock.querySelector(".ed-empty");   // JAG-499b
