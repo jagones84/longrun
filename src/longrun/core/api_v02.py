@@ -883,19 +883,29 @@ def tool_action(st, tool, args, on_event, workspace=None, hist=None):
                          and res.get("exit_code") in _AMBIGUOUS_CODES)
                 else res.get("ok") is not False)
     approvals.record_outcome(rec["id"], _applied, witness=_payload)
+    # 2026-12-13 (subagent diff parity): the run loop dropped the tool's own
+    # `data` (incl. `data.edit` for fs.write/fs.edit), so a CHILD card replayed
+    # from the trace or painted live never saw the journal ref the top-level
+    # chat path carries — no +A −D stat, no diff. Carry it like the chat loop
+    # does (`agent.py` passes `data=sub.get("data")`), and keep it in `meta`
+    # so the persisted trace (and `_trace_slice`) can replay it later.
+    _rdata = res.get("data") if isinstance(res.get("data"), dict) else None
     meta = {"tool": tool, "approval_id": rec["id"], "approval_status": rec["status"],
             "approval_by": rec.get("decided_by"), "sandbox_backend": res.get("backend"),
             "sandboxed": res.get("sandboxed"), "exit_code": res.get("exit_code"),
             "stdout": _payload[:4000], "stderr": (res.get("stderr") or "")[:2000],
             "duration_ms": res.get("duration_ms"), "ok": res.get("ok")}
+    if _rdata is not None:
+        meta["data"] = _rdata
     _publish("tool.result", run=run_id, tool=tool, approval=rec["id"], ok=res.get("ok"),
              exit_code=res.get("exit_code"), backend=res.get("backend"),
              sandboxed=res.get("sandboxed"), duration_ms=res.get("duration_ms"),
-             caused_by=(_call_ev or {}).get("id"),
+             caused_by=(_call_ev or {}).get("id"), data=_rdata,
              stdout=_payload[:2000], stderr=(res.get("stderr") or "")[:1000])
     on_event("tool.result", run=run_id, tool=tool, ok=res.get("ok"),
              exit_code=res.get("exit_code"), backend=res.get("backend"),
              sandboxed=res.get("sandboxed"), duration_ms=res.get("duration_ms"),
+             data=_rdata,
              stdout=_payload[:20000], stderr=(res.get("stderr") or "")[:8000])
     return _run_observation(st, tool, res), meta
 
@@ -968,8 +978,17 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
             if k in it and k not in args:
                 args[k] = it[k]
         obs, meta = tool_action(st, tool, args, on_event, workspace=workspace, hist=hist)
-        return {"tool": tool, "ok": (meta or {}).get("ok") is not False,
+        _r = {"tool": tool, "ok": (meta or {}).get("ok") is not False,
                 "observation": obs}
+        # 2026-12-13 (subagent diff parity): batched edits journal too — keep
+        # the ref so a batched fs.write/fs.edit replays its diff like a single.
+        try:
+            _bd = (meta or {}).get("data")
+            if isinstance(_bd, dict) and isinstance(_bd.get("edit"), dict):
+                _r["data"] = _bd
+        except Exception:
+            pass
+        return _r
 
     tool_items = [it for it in items if _is_tool(it)]
     other_items = [it for it in items if not _is_tool(it)]

@@ -450,7 +450,10 @@ function _wireToolName(card, tool, args) {
       e.preventDefault(); e.stopPropagation();
       // `data.ts` is the journal ts of THIS call's entry (set when the result
       // arrives): the card opens its own edit, never the file's whole change.
-      showDiff(path, st.dataset.ts || undefined);
+      // 2026-12-13 (subagent diff parity): a CHILD card's journal lives under
+      // the child run id, not the parent session — the SAME `showDiff` is
+      // reused, only the scope travels on the card (`dataset.journal`).
+      showDiff(path, st.dataset.ts || undefined, card.dataset.journal || undefined);
     });
   }
 }
@@ -459,28 +462,39 @@ const _editStatSeen = new Map();
    entry, so the card's diff and its +A −D describe one call, not the file. */
 function _editRef(data) {
   const e = data && data.data && data.data.edit;
-  return (e && typeof e === "object" && e.ts != null) ? e : null;
+  if (e && typeof e === "object" && e.ts != null) return e;
+  // 2026-12-13 (subagent diff parity): replayed child frames carry the ref as
+  // a flat `edit` (the persisted trace slice), not under `data`.
+  const f = data && data.edit;
+  return (f && typeof f === "object" && f.ts != null) ? f : null;
 }
-/* One diff read per session+path feeds the row's +A −D (TRAE's edit row), and the SAME
+/* One diff read per scope+path feeds the row's +A −D (TRAE's edit row), and the SAME
    numbers the diff window shows. A call that reported its own entry paints from it
-   and never guesses. Silent on failure: a stat is a bonus, not a gate. */
-function _fillEditStat(card, path, er) {
+   and never guesses. Silent on failure: a stat is a bonus, not a gate.
+   `scopeKey` is the journal scope: the parent session by default, the CHILD run
+   id for a nested card (child edits are journaled under the child run). The SAME
+   `showDiff` panel is opened either way — no duplicate diff implementation. */
+function _fillEditStat(card, path, er, scopeKey) {
   const slot = card.querySelector(".tc-stat"); if (!slot || !path) return;
+  const scope = scopeKey || card.dataset.journal || sessionId || "";
+  if (scope && scope !== sessionId) slot.dataset.scope = scope;
   if (er) {
     slot.dataset.ts = er.ts;
+    if (scope) slot.dataset.scope = scope;
     slot.innerHTML = '<span class="add">+' + (er.add || 0)
       + '</span> <span class="del">−' + (er.del || 0) + "</span>";
     return;
   }
-  const key = (sessionId || "") + "\u0000" + path;
+  const key = scope + "\u0000" + path;
   const paint = d => {
     if (!d || d.error) return;
+    if (d.ts != null) slot.dataset.ts = d.ts;
     slot.innerHTML = '<span class="add">+' + (d.add || 0) + '</span> <span class="del">−' + (d.del || 0) + "</span>";
   };
   if (_editStatSeen.has(key)) return paint(_editStatSeen.get(key));
   if (slot.dataset.pending) return;
   slot.dataset.pending = "1";
-  api("GET", "/api/edits/diff?session=" + encodeURIComponent(sessionId || "") + "&path=" + encodeURIComponent(path))
+  api("GET", "/api/edits/diff?session=" + encodeURIComponent(scope) + "&path=" + encodeURIComponent(path))
     .then(d => { _editStatSeen.set(key, d); paint(d); })
     .catch(() => {})
     .finally(() => { delete slot.dataset.pending; });
@@ -660,7 +674,10 @@ function _subArgsObj(a) {
 async function _subRunRecord(runId, sid) {
   // The live run answers while the process lives; the durable subagent record
   // answers after a restart (its `trace` is the capped transcript). Either
-  // shape is normalised to {trace, ok, steps, error, summary}.
+  // shape is normalised to {trace, ok, steps, error, summary, run_id} —
+  // `run_id` is the journal scope for child edits (they are journaled under
+  // the CHILD run, not the parent session), so the replay opens the SAME
+  // diff panel as a top-level card.
   try {
     const d = await api("GET", "/api/agent/runs/" + encodeURIComponent(runId));
     if (d && Array.isArray(d.trace) && d.trace.length) {
@@ -669,7 +686,7 @@ async function _subRunRecord(runId, sid) {
         ok: d.status === "done" && (term === "" || term === "completed"),
         steps: d.steps || d.trace.length,
         error: term && term !== "completed" ? "subagent truncated: termination=" + term : "",
-        summary: d.summary || "" };
+        summary: d.summary || "", run_id: runId };
     }
   } catch (e) {}
   try {
@@ -681,12 +698,12 @@ async function _subRunRecord(runId, sid) {
         ok: (s.state === "done" || s.done === true) && (term === "" || term === "completed"),
         steps: s.steps || tr.length,
         error: term && term !== "completed" ? "subagent truncated: termination=" + term : "",
-        summary: s.summary || "" };
+        summary: s.summary || "", run_id: s.run_id || runId };
     }
   } catch (e) {}
   return null;
 }
-function _subReplay(st, trace, depth) {
+function _subReplay(st, trace, depth, runId) {
   (trace || []).forEach(step => {
     if (!step || typeof step !== "object") return;
     const tool = step.tool || "";
@@ -701,8 +718,14 @@ function _subReplay(st, trace, depth) {
         const cn = (c && (c.tool || c.action)) || "call";
         const ca = (c && c.args) || {};
         const ao = _subArgsObj(typeof ca === "string" ? ca : JSON.stringify(ca));
-        _subCall({ subagent_id: st.sid, tool: cn, args: (ao && Object.keys(ao).length) ? ao : ca });
-        _subResult({ subagent_id: st.sid, tool: cn, args: (ao && Object.keys(ao).length) ? ao : ca, ok: true });
+        const aa = (ao && Object.keys(ao).length) ? ao : ca;
+        // 2026-12-13 (subagent diff parity): a batched edit replays its own
+        // journal ref (`calls[i].edit`) through the SAME card path — stat and
+        // diff identical to a top-level edit card.
+        const ce = (c && c.edit && c.edit.ts != null) ? { edit: c.edit } : null;
+        _subCall({ subagent_id: st.sid, tool: cn, args: aa, run: runId });
+        _subResult({ subagent_id: st.sid, tool: cn, args: aa, ok: true,
+                     run: runId, data: ce, edit: ce && ce.edit });
       });
       if (step.observation) _subProse(st, step.observation, "obs");
       return;
@@ -714,10 +737,15 @@ function _subReplay(st, trace, depth) {
       const args = hasArgs ? ao : (step.args || {});
       const gsid = (tool === "subagent" && args && args.subagent_id)
         ? String(args.subagent_id) : "";
-      if (gsid && (depth || 0) < 2) { _subNest(st, step, args, gsid, depth || 0); return; }
-      _subCall({ subagent_id: st.sid, tool: tool, args: args });
+      if (gsid && (depth || 0) < 2) { _subNest(st, step, args, gsid, depth || 0, runId); return; }
+      // 2026-12-13 (subagent diff parity): `step.edit` is the persisted
+      // journal ref — forward it (and the child-run scope) so the replayed
+      // card paints the SAME +A −D and opens the SAME diff panel.
+      const se = (step.edit && step.edit.ts != null) ? { edit: step.edit } : null;
+      _subCall({ subagent_id: st.sid, tool: tool, args: args, run: runId });
       _subResult({ subagent_id: st.sid, tool: tool, args: args,
-                   ok: step.ok !== false, output: step.observation || "" });
+                   ok: step.ok !== false, output: step.observation || "",
+                   run: runId, data: se, edit: se && se.edit });
       return;
     }
     if (step.thought) _subProse(st, step.thought);
@@ -725,19 +753,19 @@ function _subReplay(st, trace, depth) {
     else if (step.summary) _subProse(st, step.summary, "done");
   });
 }
-async function _subNest(st, step, args, gsid, depth) {
+async function _subNest(st, step, args, gsid, depth, runId) {
   // A delegation INSIDE the child: the grandchild's own run is one fetch away.
   // Paint its call card now (it binds the grandchild state), fill the thread
   // when the record answers, close with the REAL verdict — the digest the
   // parent already holds (`step.observation`) is only the fallback.
-  _subCall({ subagent_id: st.sid, tool: "subagent", args: args });
+  _subCall({ subagent_id: st.sid, tool: "subagent", args: args, run: runId });
   let rec = null;
   try { rec = await api("GET", "/api/subagent?id=" + encodeURIComponent(gsid)); }
   catch (e) { rec = null; }
   const kid = _subEnsure(gsid);
   if (rec && kid && !rec.error && Array.isArray(rec.trace) && rec.trace.length) {
     const term = rec.termination || "";
-    _subReplay(kid, rec.trace, depth + 1);
+    _subReplay(kid, rec.trace, depth + 1, rec.run_id || undefined);
     _subDone(kid, (rec.state === "done" || rec.done === true)
       && (term === "" || term === "completed"),
       rec.steps || rec.trace.length,
@@ -776,7 +804,7 @@ function _subTrace(card, runId) {
     // Replay straight into the card's own kid rail (not into the loader box),
     // so the thread keeps the house structure — groups, child cards, folds —
     // and the loader row just names what was replayed.
-    _subReplay(st, trace, 0);
+    _subReplay(st, trace, 0, (rec && rec.run_id) || runId);
     _subDone(st, !rec || rec.ok !== false, (rec && rec.steps) || trace.length,
              (rec && (rec.error || rec.summary)) || "");
     // The loader row served its purpose: the replayed thread (groups, child
@@ -791,6 +819,10 @@ function _subCall(d) {
   const g = _subGroup(st);
   const card = toolCard(d.tool, d.args, { container: g.body, child: true });
   card.dataset.subcall = String(++st.seq);
+  // 2026-12-13 (subagent diff parity): the journal scope rides the card — a
+  // child edit is journaled under the CHILD run (`d.run`), never the parent
+  // session. The SAME `_fillEditStat`/`showDiff` read it, no duplicate panel.
+  if (d.run) card.dataset.journal = String(d.run);
   if (d.tool === "subagent" && d.args && d.args.subagent_id) {
     const kid = _subBind(card, d.args.subagent_id);
     if (kid) _subStatus(kid, "starting", "starting");
@@ -1083,9 +1115,14 @@ function updateToolCard(data, root) {
     }
   }
   // JAG-127: a file write/edit card exposes a one-click diff of what it changed.
+  // 2026-12-13 (subagent diff parity): a CHILD card paints the SAME +A −D and
+  // opens the SAME `showDiff` panel as the main thread — only the journal scope
+  // differs (child run id vs parent session). No duplicate diff code.
   const _fp = _toolFilePath(data);
   const _er = _editRef(data);
-  if (_fp && (tool === "fs.edit" || tool === "fs.write")) _fillEditStat(card, _fp, _er);
+  const _scope = (child && (data.run || card.dataset.journal)) || undefined;
+  if (_scope && !card.dataset.journal) card.dataset.journal = String(_scope);
+  if (_fp && (tool === "fs.edit" || tool === "fs.write")) _fillEditStat(card, _fp, _er, _scope);
   if (_fp && !card.querySelector(".tcdiff")) {
     const _b = document.createElement("button");
     _b.type = "button";
@@ -1093,7 +1130,7 @@ function updateToolCard(data, root) {
     _b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M11.5 2.75H5.75a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V6.5z"/><path d="M11.5 2.75V6.5h3.75M8 10h5M10.5 8.5v3M8 14h5"/></svg>';
     _b.setAttribute("aria-label", "Show diff for " + _fp);
     _b.title = "show this edit's diff (" + _fp + ")";
-    _b.onclick = e => { e.stopPropagation(); showDiff(_fp, _er && _er.ts); };
+    _b.onclick = e => { e.stopPropagation(); showDiff(_fp, _er && _er.ts, card.dataset.journal || undefined); };
     card.querySelector(".toolcard-head").appendChild(_b);
   }
   // JAG-127: a readable (non-code) file gets a one-click "open in editor".

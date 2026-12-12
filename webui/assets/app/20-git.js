@@ -420,12 +420,16 @@ function _openDiffView(o) {
 }
 /* A transcript card opens ONLY the change its own tool call made (`at` = the
    journal ts the tool result carries). The whole-file reading belongs to the
-   Source Control panel — the GitLens rule the operator named. */
-async function showDiff(path, at) {
+   Source Control panel — the GitLens rule the operator named.
+   2026-12-13 (subagent diff parity): `scopeKey` is the journal scope — the
+   parent session by default, the CHILD run id for a nested card. SAME panel,
+   SAME function, no duplicate. */
+async function showDiff(path, at, scopeKey) {
   _diffPath = path;
+  const _scopeKey = scopeKey || sessionId || "";
   let d;
   try {
-    d = await api("GET", "/api/edits/diff?session=" + encodeURIComponent(sessionId || "")
+    d = await api("GET", "/api/edits/diff?session=" + encodeURIComponent(_scopeKey)
       + "&path=" + encodeURIComponent(path)
       + (at != null && at !== "" ? "&ts=" + encodeURIComponent(at) : ""));
   } catch (e) { d = { error: String(e) }; }
