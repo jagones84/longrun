@@ -1,0 +1,13 @@
+THIS IS A WORKTREE FROM AN AUTOMATIC TIME-SCHEDULED SESSION — DO NOT MERGE FROM HERE.
+
+- Worktree path: ../longrun-wt-auto-scheduled-20261212
+- Branch: auto/scheduled-2026-12-12-harness-update
+- Base: Experimental-Refactor @ 274ccccc (2026-12-12)
+- Session: scheduled automatic research + update (no user interaction possible)
+- Rule: update ONLY in this worktree. No merge into Experimental-Refactor or
+  any other branch from this session. The operator reviews and merges.
+- Contents: frontier-harness survey 2026-12-11 (docs/RESEARCH-...) + additive
+  missing-feature modules (interop/a2a, ACP session/new+history, permission
+  denyInsteadOfPrompt, compaction cache-invalidation + tool-result clearing)
+  + acceptance tests. No existing behavior changed except additive protocol
+  capabilities.
