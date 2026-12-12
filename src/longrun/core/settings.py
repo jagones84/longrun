@@ -46,6 +46,7 @@ DECISIONS_OVERLAY = os.path.join(paths.DATA_DIR, "decisions.overlay.yaml")
 TRACE_OVERLAY = os.path.join(paths.DATA_DIR, "trace_policy.overlay.yaml")
 JOBS_OVERLAY = os.path.join(paths.DATA_DIR, "jobs.overlay.yaml")
 RERANK_OVERLAY = os.path.join(paths.DATA_DIR, "rerank.overlay.yaml")
+EDITOR_OVERLAY = os.path.join(CONFIG_DIR, "editor_context.local.yaml")
 
 
 def _f(path, label, type_="text", **kw):
@@ -470,6 +471,34 @@ SECTIONS = [
         ],
     },
     {
+        # 2026-12-12 (operator: "numbers hardcoded not in config/webui selectable?
+        # Wrong!"): the editor-context caps were module constants. They live in
+        # `config/editor_context.yaml` now, this card edits the gitignored overlay,
+        # and `agent/editorctx.cfg()` is hot (mtime-cached): the NEXT payload and the
+        # NEXT turn already use the saved value, no restart.
+        "file": "editor_context.yaml", "id": "editor_context", "panel": "harness",
+        "title": "Editor context (thin clients)",
+        "help": ("What a client editor (the VS Code extension, an IDE bridge) may hand "
+                 "to the NEXT turn: the open file, cursor range, selected text and "
+                 "diagnostics. One slot per session, memory only; the TTL retires a "
+                 "selection no turn asked for. Every cap below is read when a payload "
+                 "arrives, so a save applies at once."),
+        "fields": [
+            _f("ttl_secs", "live for (seconds)", "int", min=30, max=86400,
+               help="After this, a stored editor view is ignored and dropped."),
+            _f("max_selection_chars", "selection cap (chars)", "int",
+               min=200, max=200000,
+               help="A larger selection is cut and marked “…[truncated]”."),
+            _f("max_diagnostics", "diagnostics per payload", "int", min=0, max=500,
+               help="0 keeps the selection but carries no diagnostics."),
+            _f("max_file_chars", "file path cap (chars)", "int", min=40, max=4000,
+               help="A longer path is refused as a malformed client payload."),
+            _f("max_message_chars", "diagnostic text cap (chars)", "int",
+               min=40, max=2000,
+               help="Per-diagnostic message length kept in the block."),
+        ],
+    },
+    {
         "file": "hooks.yaml", "id": "hooks", "panel": "hooks",
         "title": "Lifecycle hooks",
         "help": ("Deterministic shell commands around every tool call. Exit 2 on "
@@ -828,6 +857,11 @@ def effective(name):
         # (shipped file <- sparse overlay), so the form shows the live value.
         from longrun.tools import registry
         return registry.load_config()
+    if name == "editor_context.yaml":
+        # The editor-context caps: the loader already merges shipped + overlay, so the
+        # form shows what the next payload will actually use.
+        from longrun.agent import editorctx
+        return editorctx.cfg()
     raise ValueError("no structured form for %s" % name)
 
 
@@ -966,6 +1000,16 @@ def _save(name, clean):
         _write_overlay(RERANK_OVERLAY, merged)
         from longrun.model import rerank
         rerank.cfg(reload=True)
+    elif name == "editor_context.yaml":
+        # 2026-12-12: the editor-context caps. Sparse overlay next to the shipped
+        # file (the comments stay), merged so one card never drops another key, then
+        # the owning module re-reads — the loader is mtime-cached, no restart.
+        prev = dataio.read_yaml(EDITOR_OVERLAY) or {}
+        merged = dict(prev)
+        merged.update(clean)
+        _write_overlay(EDITOR_OVERLAY, merged)
+        from longrun.agent import editorctx
+        editorctx.cfg(reload=True)
     elif name == "tools.yaml":
         # 63f858f3f44e: the answer-cache card. Merge into the SAME sparse overlay the
         # Tools/Harness panels write — never the shipped file — then reload, so the
