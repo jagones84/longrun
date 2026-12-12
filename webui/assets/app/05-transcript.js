@@ -289,6 +289,22 @@ function harnessInject(d) {
     scroll();
     return;
   }
+  // 2026-12-13 (operator: "why after final answers appear a sticking and blocking
+  // harness Report.audit? what is that?"): the WORK-REPORT audit is NOT the goal
+  // verifier — it checks the answer's OWN claims against the turn's tool record and
+  // warns when the record does not establish one. Its note is a WARNING SENTENCE
+  // about the text above, so it renders as a readable rail line, never as a collapsed
+  // `harness Report.audit · user` chip nobody can identify. Same renderer live and on
+  // reload (the note is persisted as an inject).
+  if (kind === "report.audit") {
+    const n = document.createElement("div");
+    n.className = "hnote audit";
+    n.setAttribute("role", "status");
+    n.textContent = "\u26a0 report audit: " + text.replace(/^harness:\s*/i, "");
+    _logAppend(n);
+    scroll();
+    return;
+  }
   if (d.repeat) {
     const prev = $("log") ? $("log").querySelectorAll(".hinj") : [];
     const last = prev.length ? prev[prev.length - 1] : null;
