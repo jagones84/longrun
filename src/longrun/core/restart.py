@@ -139,6 +139,19 @@ def _others_running(session_id):
         running = set((inflight.snapshot() or {}).keys())
     except Exception:  # noqa: BLE001 — no reader is "nothing to wait for"
         return set()
+    # 2026-12-12 (operator, measured live): the inflight row is a REGISTRATION, not
+    # proof of work. It has no TTL and no reaper, so a turn that ENDED (or a worker
+    # that died) leaves a row that kept this waiter deferred until the 1800 s bound
+    # expired — the operator was told `ok:true, deferred:true` and nothing more.
+    # Measured: `telegram` had `session_active=False` / `turn_active=False` and its
+    # last event was `run.metrics`, while its inflight row still blocked the restart.
+    # The LIVE predicate is the authority; an unreadable one keeps the conservative
+    # answer (a registration we cannot disprove is treated as running).
+    try:
+        from longrun.core import events
+        running = {s for s in running if events.turn_active(s)}
+    except Exception:  # noqa: BLE001 — fail closed: never kill an unproven turn
+        pass
     sid = str(session_id or "").strip()
     if sid:
         running.discard(sid)
@@ -232,8 +245,12 @@ def schedule_restart(session_id=None, reason="", data_dir=None, dry_run=False,
                 running=sorted(others), wait_secs=wait)
         threading.Thread(target=_deferred_restart, args=(path, sid, wait),
                          daemon=True).start()
+        # 2026-12-12 (operator): a deferred answer said NOTHING about when it lands.
+        # The caller now learns the bound, so "wait" vs "force" is an informed choice.
         return {"ok": True, "ticket": ticket, "dry_run": False,
-                "deferred": True, "running": sorted(others)}
+                "deferred": True, "running": sorted(others),
+                "force_after": round(time.time() + wait, 3),
+                "wait_secs": wait}
     _arm_exit()
     return {"ok": True, "ticket": ticket, "dry_run": False}
 
