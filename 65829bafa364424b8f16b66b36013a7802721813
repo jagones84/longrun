@@ -1,0 +1,1 @@
+Preserved stash@{2} ('stt-duplicate-before-merge-20261207', 2026-12-07) — whisper worker. Materialised so it is a reachable commit, not a dangling stash. NOT merged: it was stashed as a DUPLICATE before a merge, and its patch no longer applies. Operator's call. Never '-D'.
