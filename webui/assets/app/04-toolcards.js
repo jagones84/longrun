@@ -539,19 +539,28 @@ function _subBind(card, sid, expand) {
   if (!kids) {
     kids = document.createElement("div");
     kids.className = "subagent-kids";
-    // 2026-12-13 (operator: *"things of the subagents appear OUT in the main chat"*
-    // — measured): the old `insertBefore(kids, out)` reference threw `NotFoundError`
-    // the moment the one-thread-style merge wrapped the output in a `tcout-fold`
-    // — a reference node must be a DIRECT child of the parent, and `.tc-out` now
-    // lives one level deeper. The throw aborted the bind BEFORE `data-sub`/
-    // `SUB_STATE` were set, so `_subEnsure`/`_isChildFrame` found no card and EVERY
-    // child frame (tool rows, thoughts, results) fell through to a TOP-LEVEL row in
-    // the main chat. Anchor on a DIRECT child of the body instead — the output fold,
-    // else the first fold, else just append — so a future markup change can never
-    // kill the bind silently.
-    const anchor = body.querySelector(":scope > .tcout-fold")
-      || body.querySelector(":scope > .tcfold");
-    if (anchor) body.insertBefore(kids, anchor); else body.appendChild(kids);
+    // 2026-12-13 (operator: *"output of the subagent is NOT SHOWN … outputs shall go
+    // higher just after the arguments, [but] it's put at the bottom"* — measured):
+    // the nested rail used to be inserted BEFORE the output fold, so a subagent's
+    // ANSWER sat BELOW its whole activity thread — buried at the bottom of a long run
+    // (and a NESTED subagent card was born with that fold closed → "not shown").
+    // The card now reads brief → answer → activity: `arguments` then `output` keep
+    // their order and the child rail is APPENDED LAST, streaming BELOW the answer.
+    // `appendChild` also retires the old `insertBefore` hazard — a reference node must
+    // be a DIRECT child of the body, and the pre-fix throw killed the whole bind
+    // (pinned by `ac20602bcf9d`). No anchor lookup: appending can never throw.
+    body.appendChild(kids);
+    // The subagent's ANSWER is what the operator reads FIRST (just under the brief).
+    // Its own output fold is never born closed — a nested subagent card used to be —
+    // and it is labelled as the answer rather than a raw tool `output`. The accent
+    // class lets CSS set it apart from the activity rows that stream below.
+    const _ans = body.querySelector(":scope > .tcout-fold");
+    if (_ans) {
+      _ans.classList.add("tc-answer");
+      _ans.open = true;
+      const _sm = _ans.querySelector(":scope > summary");
+      if (_sm) _sm.textContent = "answer";
+    }
   }
   card.dataset.sub = sid;
   card.classList.add("subagent");

@@ -16,10 +16,17 @@ found no anchor and EVERY child frame fell through `tool.call`/`tool.result`/
 
 This pin locks three facts:
   1. the markup that broke it is real — `.tc-out` is NOT a direct child of the body;
-  2. `_subBind` anchors on a DIRECT child (`:scope > .tcout-fold` / `:scope > .tcfold`)
-     and never again on the nested `.tc-out`;
+  2. `_subBind` APPENDS the child rail LAST (a direct child of the body) and never
+     again touches the nested `.tc-out`; the subagent's answer fold is looked up with
+     a direct-child selector (`:scope > .tcout-fold`);
   3. a bind that carries on to `data-sub`/`SUB_STATE` is the only thing that makes
      `_isChildFrame` true — so the two must travel together.
+
+2026-12-13 (operator: *"output of the subagent is NOT SHOWN … outputs shall go higher
+just after the arguments, [but] it's put at the bottom"*): the rail moved from BEFORE
+the output fold to AFTER it (appended last), so the card reads brief → answer →
+activity. The bind still only ever touches a DIRECT child of the body — the contract
+this pin holds — the order is what changed.
 
 Run: python3 tests/acceptance/ac20602bcf9d_a_subagent_nests_only_when_its_card_binds_and_the_bind_anchor_is_a_direct_child_of_the_card_body.py
 """
@@ -91,9 +98,11 @@ body.appendChild(new El("details","tcfold tcargs-fold"));
 const ouf=new El("details","tcfold tcout-fold"); ouf.appendChild(new El("pre","tc-out")); body.appendChild(ouf);
 let oldThrew=false; try{ body.insertBefore(new El("div","subagent-kids"), body.querySelector(".tc-out")); }catch(e){ oldThrew=true; }
 const kids=new El("div","subagent-kids");
-const anchor=body.querySelector(":scope > .tcout-fold")||body.querySelector(":scope > .tcfold");
-if(anchor) body.insertBefore(kids, anchor); else body.appendChild(kids);
-console.log(JSON.stringify({oldThrew: oldThrew, newDirect: kids.parentNode===body, newAnchor: anchor===ouf}));
+body.appendChild(kids);                     // the new contract: the rail is APPENDED LAST
+const ansNew=body.querySelector(":scope > .tcout-fold");
+console.log(JSON.stringify({oldThrew: oldThrew, newDirect: kids.parentNode===body,
+  newLast: body.children[body.children.length-1]===kids,
+  ansDirect: ansNew===ouf, ansBeforeKids: body.children.indexOf(ouf) < body.children.indexOf(kids)}));
 """
     if not shutil.which("node"):
         print("SKIP js: node is not installed")
@@ -109,22 +118,24 @@ console.log(JSON.stringify({oldThrew: oldThrew, newDirect: kids.parentNode===bod
         d = {}
     check("behaviour: the OLD `.tc-out` anchor throws (the defect reproduced)",
           d.get("oldThrew") is True, (r.stdout or r.stderr)[:200])
-    check("behaviour: the NEW anchor puts the rail as a DIRECT child of the body",
-          d.get("newDirect") is True and d.get("newAnchor") is True,
+    check("behaviour: the rail is APPENDED LAST — a DIRECT child of the body",
+          d.get("newDirect") is True and d.get("newLast") is True,
+          (r.stdout or r.stderr)[:200])
+    check("behaviour: the answer fold is found by a direct-child selector and sits BEFORE the rail",
+          d.get("ansDirect") is True and d.get("ansBeforeKids") is True,
           (r.stdout or r.stderr)[:200])
 
 
 _node_proof()
 
-# --- 2. `_subBind` anchors on a DIRECT child, never the nested `.tc-out` ------
+# --- 2. `_subBind` appends the DIRECT-child rail LAST, never the nested `.tc-out` ------
 check("_subBind: it no longer inserts before the nested `.tc-out`",
       'body.insertBefore(kids, out' not in TC
       and 'body.querySelector(".tc-out")' not in TC)
-check("_subBind: it anchors on a direct-child selector (`:scope >`)",
-      'body.querySelector(":scope > .tcout-fold")' in TC
-      and 'body.querySelector(":scope > .tcfold")' in TC)
-check("_subBind: a missing anchor falls back to appendChild (a bind can never throw)",
-      'if (anchor) body.insertBefore(kids, anchor); else body.appendChild(kids);' in TC)
+check("_subBind: the rail is appended last (a direct child of the body)",
+      'body.appendChild(kids);' in TC)
+check("_subBind: the answer fold is looked up with a direct-child selector (`:scope > .tcout-fold`)",
+      'body.querySelector(":scope > .tcout-fold")' in TC)
 
 # --- 3. the bind and the child-frame test travel together ---------------------
 check("_subBind: the bind sets `data-sub` (the selector `_subEnsure` looks up)",
