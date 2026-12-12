@@ -1334,15 +1334,36 @@ function connectFeed() {
     toast("goal: " + (d.reason || "refused"), "warn"); loadGoal(); });
   // F (2026-12-13): a VERIFIED goal used to vanish without a word (`goalVisible()` hides
   // a `completed` goal); the chat said NOTHING. Say it in one line, and re-read the bar.
+/* 2026-12-13 (operator: "i can't see the string goal passed beneath ... and goal
+   not achieved beneath when the goal is not achieved"): the turn FOOTER must state
+   the GOAL's verdict. The keepgoing stop token carries it ONLY when the LOOP
+   stopped (`goal_reached` / `goal_unverified`), so a goal turn that simply answered
+   showed no verdict line at all. This appends the verdict to the answer it belongs
+   to, from the independent check's OWN event — the same source the goal bar reads. */
+function _goalVerdictFoot(ok) {
+  const last = [...document.querySelectorAll("#log .msg.ai")].pop();
+  if (!last) return;
+  let f = last.querySelector(":scope > .turnfoot");
+  if (!f) { f = document.createElement("div"); f.className = "turnfoot"; last.appendChild(f); }
+  const txt = ok
+    ? "\u2713 goal verified \u2014 the independent check passed"
+    : "\u26a0 goal not verified \u2014 the independent check did not pass";
+  let base = String(f.textContent || "");
+  const cut = Math.max(base.indexOf(" \u2713 goal verified"),
+                       base.indexOf(" \u26a0 goal not verified"));
+  if (cut >= 0) base = base.slice(0, cut);
+  f.textContent = base ? base + " \u00b7 " + txt : txt;
+  f.title = f.textContent;
+}
   es.addEventListener("goal.verified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session && sessionId && d.session !== sessionId) return;
-    push("✅ goal verified — the independent check passed"); loadGoal(); });
+    push("✅ goal verified — the independent check passed"); loadGoal(); _goalVerdictFoot(true); });
   // F (2026-12-13): the NOT-verified end — the plan is complete but the check failed.
   // Say it in the chat (the goal bar carries the detail); a silent pause is unreadable.
   es.addEventListener("goal.unverified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session && sessionId && d.session !== sessionId) return;
     push("⚠ goal NOT verified — the plan is complete, the check failed (see the goal bar)");
-    loadGoal(); });
+    loadGoal(); _goalVerdictFoot(false); });
   es.addEventListener("model.runaway", e => { const d = JSON.parse(e.data);
     push(`⚠ runaway: model repetition stopped (${d.model || "?"})`); });
   es.addEventListener("agent.control", e => { const d = JSON.parse(e.data);
