@@ -175,7 +175,14 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
      delivers `/goal <objective>` into that session, so its next turn runs the SAME
      evidence-backed goal loop the operator's `/goal` starts (not a one-shot answer).
    - `sessions.stop` — **hard abort** the delegate now: its in-flight chat turn AND
-     every background run it owns (`steering.push_abort` + `abort_all_runs(only_session=)`).
+     every background run it owns (`steering.push_abort(reason="delegate_stop")` +
+     `abort_all_runs(only_session=)`).
+   The abort inbox carries its CAUSE (`steering.push_abort(sid, reason)`) because a turn
+   must not accuse the operator of a stop he never made: `agent._abort_label` renders
+   `⏹ Interrupted by the user.` only for `stop`/`stop_all`/unknown, and names the real
+   cause otherwise (`client_gone`, `session_delete`, `session_clear`, `telegram_stop`,
+   `delegate_stop`). `clear_abort` drops the cause with the flag, so no later turn
+   inherits a stale accusation.
    The permission model is the reporting line (never upward or sideways): `send`/`goal`
    use the message rule (`_may_message`), `stop` uses the manage rule (`_may_manage`);
    the Architect and a team's top leader are the only ones reaching beyond their own

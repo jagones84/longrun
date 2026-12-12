@@ -128,7 +128,11 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # 2026-12-13 (lot/orphan-rule): 44500 -> 46500, same rise as 1518b5dbfb7f (MEASURED
 # total=45,566). The pin was ALREADY RED at base 884569a7 (assembled 44,554). Kept EQUAL
 # (checks F1/F2 there).
-BUDGET = 46500  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-13 (fix/reds-1213): 46500 -> 47500, same rise as 1518b5dbfb7f (MEASURED
+# total=46,595). The pin was ALREADY RED at base 39550e19; the growth is INTENDED
+# always-on content (the 2026-12-13 liveness HARD rule in the mandatory `gitevolve`
+# skill + the 2026-12-12 lessons), not a duplicate. Kept EQUAL (checks F1/F2 there).
+BUDGET = 47500  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 

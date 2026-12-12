@@ -7,6 +7,19 @@ All notable changes to Longrun are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **An aborted turn no longer blames the operator for a stop he never made (2026-12-12).**
+  Operator, after a turn died at 19:34 while he pressed nothing: *"why his stop? is soem
+  constarint turns or else? i didnt stopeed"*. `steering.push_abort(sess_id)` stored only
+  the id, so `agent.py` rendered `⏹ Interrupted by the user.` for ANY entry in the abort
+  inbox — a dropped client socket (`watch_client`), a session delete/clear, a Telegram
+  `/stop` and a delegated `sessions.stop` all accused the human. Measured in the event
+  store: `chat.abort {session: architect, stopped: {terminal: true, job: 0}}` — the scoped
+  branch of `POST /api/chat/abort` — with nothing recording who asked. `push_abort` now
+  takes an optional `reason`, `abort_reason(sess)` reads it back, `clear_abort` drops the
+  cause WITH the flag, all seven call sites pass theirs, and `agent._abort_label` renders
+  the operator line only for `stop`/`stop_all`/unknown while every other cause names
+  itself. Pinned by
+  `tests/acceptance/08cada9bc22a_abort_provenance_an_abort_records_its_cause_and_the_turn_stops_naming_the_wrong_one.py`.
 - **A complete-but-unverified goal no longer ends the turn on the badge (2026-12-12).**
   Operator, turn footer: `⚠ goal not verified · turn took 2m 33s · 52 rounds · 40 steps
   · 2.73M tok`. `keepgoing.decide` returned `continue: False, reason: goal_unverified`

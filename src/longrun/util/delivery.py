@@ -325,7 +325,7 @@ def abort(target):
         return {"ok": False, "error": "session required"}
     from longrun.util import steering as _steering
     from longrun.core import api_v02 as _api
-    _steering.push_abort(target)
+    _steering.push_abort(target, "delegate_stop")
     aborted = _api.abort_all_runs(only_session=target)
     return {"ok": True, "session": target, "aborted_runs": aborted,
             "stdout": ("stop[%s]: session abort flag set%s."

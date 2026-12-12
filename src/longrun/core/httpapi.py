@@ -112,7 +112,7 @@ def watch_client(conn, sess_id, stop, poll=2.0):
     try:
         while not stop.wait(poll):
             if client_gone(conn):
-                push_abort(sess_id)
+                push_abort(sess_id, "client_gone")
                 abort_session_processes(sess_id)
                 return
     except Exception:  # noqa: BLE001 — bookkeeping, never a gate
@@ -4446,7 +4446,7 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("all") or qs.get("all"):
                 sids = list(events.active_sessions())
                 for _s in sids:
-                    push_abort(_s)
+                    push_abort(_s, "stop_all")
                     abort_session_processes(_s)
                 runs = api_v02.abort_all_runs()
                 publish("chat.abort", session=None, all=len(sids), runs=runs)
@@ -4454,7 +4454,7 @@ class Handler(BaseHTTPRequestHandler):
             sid = body.get("session") or qs.get("session")
             if not sid:
                 return self._send(400, {"error": "session required"})
-            push_abort(sid)
+            push_abort(sid, "stop")
             stopped = abort_session_processes(sid)
             runs = api_v02.abort_all_runs(only_session=sid)
             publish("chat.abort", session=sid, stopped=stopped, runs=runs)
@@ -4910,7 +4910,7 @@ def delete_session(sid):
     fpath = os.path.join(SESSIONS_DIR, sid + ".json")
     if not os.path.isfile(fpath):
         return {"ok": False, "status": 404, "error": "session not found"}
-    push_abort(sid)
+    push_abort(sid, "session_delete")
     abort_session_processes(sid)
     with deleted_lock:
         DELETED_SESSIONS.add(sid)
