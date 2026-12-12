@@ -808,7 +808,14 @@ function _subTrace(card, runId) {
   if (!sid) return;
   const kids = card.querySelector(".subagent-kids");
   if (!kids || kids.querySelector(".subtrace")) return;
-  if (kids.querySelector(".toolcard, details.think, details.subgroup")) return; // live rows exist
+  if (kids.querySelector(".toolcard, details.subgroup")) return; // live tool rows exist
+  // 2026-12-13 (measured regression from the one-thread-style merge): prose
+  // rows (`details.think` — Thought/observation/result via the shared
+  // `_proseFold`) are NOT tool rows, so they must not block the replay. The
+  // old guard also matched `details.think`, and a child that had only emitted
+  // a Thought never got its "Subagent activity" loader — the whole nested
+  // journal (Listed, Command executed, Wrote +A −D, Read, self.tools) stayed
+  // invisible. Tool rows (`.toolcard`, `details.subgroup`) still skip it.
   const det = document.createElement("details");
   det.className = "subtrace";
   det.innerHTML = '<summary class="subtrace-h">Subagent activity</summary>'
