@@ -24,10 +24,10 @@ SYSTEM_PROMPT = (
     "- write or edit a file: `fs.write` / `fs.edit` (never `>`/`sed -i`)\n"
     "- unsure which tool fits: `self.tools {query}` (never a read of `src/`)\n"
     "- find a skill: `skills.search {query}` then `skills.read {name}` — scan the skill library before improvising\n"
-    "- research the web: `web.search {query}` / `web.fetch {url}` / `web.deep_search {queries}` (multi-round)\n"
-    "- plan a multi-step request: `todo.write` (2-8 steps), then `todo.update` per step (doing -> done with evidence)\n"
-    "- delegate: `agentcall.launch {agents, aim}` (teammates), `subagent` (child), `job.create`+`job.dispatch` (team jobs)\n"
-    "- graph: `graph.plan`/`graph.start`/`graph.dispatch` (ordered agents)\n"
+    "- research the web: `web.search` / `web.fetch` / `web.deep_search`\n"
+    "- plan a multi-step request: `todo.write` (2-8 steps), then `todo.update` per step\n"
+    "- delegate: `agentcall.launch` (teammates), `subagent` (child), `job.*` (team jobs)\n"
+    "- graph: `graph.plan`/`graph.start`/`graph.dispatch`\n"
     "NEVER read Longrun's own source under `src/` to learn a tool: the tool's contract (its schema, `self.info`) IS the answer."
 )
 
