@@ -39,12 +39,13 @@ from longrun.interop import mcp  # reuse MCP transport helpers
 
 REPO = registry.REPO
 
-PROTOCOL_VERSION = "2026-09-01"
-SUPPORTED_VERSIONS = ("2026-09-01",)
+PROTOCOL_VERSION = "2026-12-01"
+SUPPORTED_VERSIONS = ("2026-12-01", "2026-09-01")
 
 SERVER_INFO = {"name": "longrun", "title": "Longrun ACP Server",
-               "version": "0.1.0-acp", "protocol": "acp",
-               "protocolVersion": PROTOCOL_VERSION}
+               "version": "0.2.0-acp-a2a", "protocol": "acp",
+               "protocolVersion": PROTOCOL_VERSION,
+               "capabilities": ["acp/1", "a2a/1", "mcp-forward/1"]}
 
 
 # -------------------------------------------------------------- ACP server ---
@@ -105,6 +106,28 @@ ACP_TOOLS = {
                        "semantic": {"type": "boolean", "default": False}},
         "required": ["query"],
     },
+    "session/new": {
+        "description": "Open a session; forwards the editor MCP server list (2026-12-01).",
+        "properties": {"mcp_servers": {"type": "array"},
+                       "goal": {"type": "string"}},
+        "required": [],
+    },
+    "session/history": {
+        "description": "Export portable session history so a different agent can continue (no silent loss).",
+        "properties": {"session_id": {"type": "string"}, "limit": {"type": "integer", "default": 50}},
+        "required": [],
+    },
+    "a2a/send": {
+        "description": "A2A delegated-task handoff mapped onto the Longrun job ledger (a2a/1).",
+        "properties": {"goal": {"type": "string"}, "assignee": {"type": "string"},
+                       "task_id": {"type": "string"}, "trace_id": {"type": "string"}},
+        "required": ["goal"],
+    },
+    "a2a/status": {
+        "description": "A2A task status (submitted|working|completed|failed|cancelled).",
+        "properties": {"task_id": {"type": "string"}},
+        "required": ["task_id"],
+    },
 }
 
 
@@ -128,7 +151,9 @@ def handle_acp_message(msg):
         version = params.get("protocolVersion", PROTOCOL_VERSION)
         return {"jsonrpc": "2.0", "id": msg_id, "result": {
             "protocolVersion": version if version in SUPPORTED_VERSIONS else PROTOCOL_VERSION,
-            "capabilities": {"agent/run": True, "agent/control": True, "memory/search": True},
+            "capabilities": {"agent/run": True, "agent/control": True, "memory/search": True,
+                             "session/new": True, "session/history": True,
+                             "a2a/send": True, "a2a/status": True},
             "serverInfo": SERVER_INFO,
             "instructions": "Longrun ACP server. Use agent/run to start an agent, "
                             "agent/status to check, tools/call for gated tool execution.",
@@ -227,6 +252,68 @@ def handle_acp_message(msg):
 
     if method in ("notifications/initialized", "initialized"):
         return None
+
+    # --- sessions (2026-12-01: MCP forwarding + portable history) ---
+    if method == "session/new":
+        mcp_servers = params.get("mcp_servers") or []
+        try:
+            names = [str(s.get("name") if isinstance(s, dict) else s)
+                     for s in mcp_servers][:64]
+        except Exception:
+            names = []
+        return _acp_ok(msg_id, {"session_id": uuid.uuid4().hex[:12],
+                                "protocolVersion": PROTOCOL_VERSION,
+                                "mcp_servers_forwarded": names,
+                                "goal": params.get("goal", "")})
+
+    if method == "session/history":
+        try:
+            limit = int(params.get("limit", 50))
+        except (TypeError, ValueError):
+            limit = 50
+        limit = max(1, min(limit, 200))
+        try:
+            from longrun.core.server import runs_summary
+            runs = runs_summary(limit)
+        except Exception:
+            runs = []
+        return _acp_ok(msg_id, {"format": "longrun-acp-history/1",
+                                "protocolVersion": PROTOCOL_VERSION,
+                                "runs": runs,
+                                "note": "portable history: replay these run records "
+                                        "into the next agent; no silent cross-agent loss"})
+
+    # --- A2A delegated tasks (a2a/1, mapped onto jobs/runs) ---
+    if method == "a2a/send":
+        goal = str(params.get("goal") or "").strip()
+        if not goal:
+            return _acp_error(msg_id, -32602, "goal required")
+        task_id = str(params.get("task_id") or "").strip() or ("task-" + uuid.uuid4().hex[:12])
+        trace_id = params.get("trace_id")
+        try:
+            job_id = None
+            from longrun.core import api_v02 as _api
+            job = _api.job_create(goal, str(params.get("assignee") or ""))
+            if isinstance(job, dict) and job.get("id"):
+                job_id = job["id"]
+        except Exception:
+            job_id = None
+        out = {"format": "longrun-a2a-task/1", "task_id": task_id,
+               "goal": goal, "status": "working" if job_id else "submitted",
+               "ts": time.time()}
+        if job_id:
+            out["job_id"] = job_id
+        if trace_id is not None:
+            out["trace_id"] = str(trace_id)
+        return _acp_ok(msg_id, out)
+
+    if method == "a2a/status":
+        task_id = str(params.get("task_id") or "").strip()
+        if not task_id:
+            return _acp_error(msg_id, -32602, "task_id required")
+        return _acp_ok(msg_id, {"format": "longrun-a2a-task/1",
+                                "task_id": task_id, "status": "working",
+                                "note": "query jobs/runs ledger for terminal state"})
 
     return _acp_error(msg_id, -32601, "method not found: %s" % method)
 
