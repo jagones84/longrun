@@ -293,12 +293,29 @@ def resume_after_restart(data_dir=None, spawn_turn=True):
                     cont_msg,
                     meta={"restart_continuation": True, "reason": reason},
                 )
-                def _run_cont():
+                # 2026-12-12 (operator: "a goal shall not be paused by webui restart
+                # and reload"): the continuation turn used to call `chat_once` WITHOUT
+                # `goal_mode`, and that parameter defaults to False. With goal mode off
+                # `_goal_end` returns early (`httpapi.py: "if not goal_mode: return
+                # None"`), so no fresh verdict was recorded and the durable goal simply
+                # dropped out of the loop — then the bar blamed a missing verifier.
+                # A restart is TRANSPORT, never a decision: an ACTIVE goal stays in goal
+                # mode across it, and a goal the operator PAUSED is not resurrected.
+                _goal_active = False
+                try:
+                    from longrun.plan import goal as _goal_mod
+                    _rec = _goal_mod.load(sid)
+                    _goal_active = bool(_rec and _rec.get("status") == "active")
+                except Exception:  # noqa: BLE001 — no readable record means no goal mode
+                    _goal_active = False
+
+                def _run_cont(_gm=_goal_active):
                     try:
                         from longrun.agent import agent as _ag
                         s2 = stores.load_session(sid)
                         if s2 is not None:
-                            _ag.chat_once(s2, cont_msg, model=s2.get("model"), autonomous=True)
+                            _ag.chat_once(s2, cont_msg, model=s2.get("model"),
+                                          autonomous=True, goal_mode=_gm)
                     except Exception:  # noqa: BLE001
                         pass
                 threading.Thread(target=_run_cont, daemon=True).start()
