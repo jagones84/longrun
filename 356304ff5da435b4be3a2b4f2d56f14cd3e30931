@@ -1,0 +1,1 @@
+Preserved stash@{1} ('adopted-in-evo-salvage-git-verb-d6bcfbeb', 2026-12-08) — skill + owner-registry changes. Materialised so it is a reachable commit, not a dangling stash. NOT merged: patch does not apply to this tree in either direction; superseded per its own note. Operator's call. Never '-D'.
