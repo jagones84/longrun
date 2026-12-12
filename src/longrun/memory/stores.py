@@ -749,7 +749,7 @@ def clear_session(sid, from_turn=False):
     """
     if not valid_sid(sid):
         return None
-    push_abort(sid)
+    push_abort(sid, "session_clear")
     if from_turn:
         return _clear_now(sid)
     with turn_lock(sid):
