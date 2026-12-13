@@ -5,7 +5,7 @@
 
 // M3: cross-module imports
 import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs, _linkJobsIn, _wireJobChips } from './01-core.js';
-import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope, _turnGroup } from './02-chat-todos.js';
+import { _activeScope, _logAppend, _nowLast, _openSessionAt, _placeWork, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope, _turnGroup } from './02-chat-todos.js';
 import { _nearBottom, _pinLogBottom, _setStick, _stick, scroll, updateJump, who } from './03-pwa.js';
 import { _turnDurLabel, flushThink } from './05-transcript.js';
 import { api, send } from './08-slash-send.js';
@@ -1462,12 +1462,11 @@ function ensureThink() {
     // group is the OUTERMOST container); only with no group does it keep the anchor
     // above the answer.
     _turnHeadPing();
-    // 2026-12-14 (operator: a late Thought must never land after the answer): when the
-    // answer is already placed, the CoT goes BEFORE it — never plain-appended to the
-    // turn fold, which would put it under the answer (and under the answer's own
-    // `turnfoot`). Only with no answer yet does the fold/root branch decide.
-    if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);
-    else { const _fk = _turnKids(); if (_fk) _fk.appendChild(d); else _logAppend(d); }
+    // 2026-12-14 (operator: a late Thought must never land after the answer): ONE
+    // placement owner, shared with the reload path — the CoT folds with the turn's
+    // work ABOVE the reply, or is anchored immediately before the answer. It is never
+    // plain-appended (that put it under the answer, and under the answer's `turnfoot`).
+    if (!_placeWork(d, curAns)) _logAppend(d);
     setCurThink(d); scroll();
   }
   return curThink.querySelector(".t");

@@ -385,6 +385,31 @@ function _seqAppend(el) {
   det.querySelector(".seq-kids").appendChild(el);
   _seqPaint(det);
 }
+/* 2026-12-14 (operator: a finished turn showed its Thought AFTER the answer, under the
+   "turn took …" footer — nonsense chronology): a chain-of-thought is agent WORK and
+   must fold with the turn's work, ABOVE the reply. `_seqAppend` reuses only the LAST
+   `.seqgroup` and otherwise opens a NEW one at the end of the container — and
+   `_logAppend` appends the reply to that SAME container (`_turnGroupKids()`), so the
+   moment the answer sits last the CoT opened a fresh batch BELOW the reply.
+   This places the row in the last batch that PRECEDES `answer`, and anchors it
+   immediately BEFORE the answer when no such batch exists. ONE owner, so the live
+   (`ensureThink`) and the reload (`loadHistory`) path can never drift. Returns true
+   when the row landed. */
+function _placeWork(el, answer) {
+  if (!el) return false;
+  const kids = _turnKids() || _turnGroupKids();
+  const last = kids && kids.lastElementChild;
+  const grp = (last && last.classList && last.classList.contains("seqgroup")) ? last : null;
+  // The batch is only a valid home when it still sits ABOVE the reply.
+  if (grp && (!answer || (grp.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING))) {
+    grp.querySelector(".seq-kids").appendChild(el);
+    _seqPaint(grp);
+    return true;
+  }
+  if (answer && answer.parentNode) { answer.parentNode.insertBefore(el, answer); return true; }
+  if (kids) { kids.appendChild(el); return true; }
+  return false;
+}
 function _logAppend(el, chapter) {
   // 2026-12-13: consume the one-shot NARRATION mark FIRST — even on the early returns
   // below — so a "this row is agent work" hint can never leak to a later, unrelated row.
@@ -723,7 +748,7 @@ function _railToggleInsp(name) {
 let cursorEl = null;
 
 // M3: module exports
-export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _isSeqWork, _seqLabel, _seqPaint, _seqAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allSeqs, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setTurnGroup, _setTurnN, _setNowLast, _setSysInjectEl, setCursorEl};
+export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _isSeqWork, _seqLabel, _seqPaint, _seqAppend, _placeWork, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allSeqs, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setTurnGroup, _setTurnN, _setNowLast, _setSysInjectEl, setCursorEl};
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setActiveNodeId(v) { _activeNodeId = v; return v; }
