@@ -105,9 +105,14 @@ check("4c user scrolling saves position but history replay does not overwrite it
       'addEventListener("scroll"' in html
       and '_historyReplaySession !== sessionId' in html
       and '_saveChatScrollState(sessionId, log.scrollTop)' in html)
-_outgoing_save = html.find('_saveChatScrollState(sessionId, $("log").scrollTop);')
-_session_change = html.find('setSessionId(s.id); localStorage.setItem("sf_session", sessionId);')
+_sel = html[html.find('function selectSession(s)'):]
+_outgoing_save = _sel.find('_saveChatScrollState(sessionId,')
+_session_change = _sel.find('setSessionId(s.id); localStorage.setItem("sf_session", sessionId);')
 check("4d switching sessions saves outgoing viewport before changing session id",
+      # 2026-12-13: the save expression gained a null-guard (`const _log =
+      # $("log"); if (_log) …`, Dec-10 — a missing #log used to abort the
+      # whole switch). The contract is the ORDER inside selectSession: the
+      # outgoing scroll is saved BEFORE the session id changes.
       'function selectSession(s)' in html and _outgoing_save >= 0
       and _session_change >= 0 and _outgoing_save < _session_change)
 check("4e history restores saved viewport and jumps to bottom only without saved state",
