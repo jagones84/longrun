@@ -67,7 +67,10 @@ DELTA = {
     "agent.prompt_set", "agent.prompt_get", "agent.prompt_clear",
     "team.create", "team.update", "team.delete", "team.get", "team.list",
     "team.member_add", "team.member_remove", "team.models_set",
-    "job.create", "job.update", "job.comment", "job.wake", "job.dispatch", "job.get", "job.list", "job.delete",
+    # 2026-12-13: job.wait (bounded wait on a delegated job) + delegate.status
+    # (one-read delegate state) shipped as exclusive tools (architect.py:562,580).
+    "job.create", "job.update", "job.comment", "job.wake", "job.dispatch", "job.get", "job.list", "job.delete", "job.wait",
+    "delegate.status",
     "routine.create", "routine.update", "routine.get", "routine.list",
     "routine.delete",
     "session.create", "session.rename", "session.delete",
