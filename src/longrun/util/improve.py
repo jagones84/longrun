@@ -818,6 +818,130 @@ def review(limit=24, model=None, batch=6):
     return report
 
 
+#: Minimum reviewer confidence before a verdict may touch memory. Below
+#: it the item is reported as skipped, never applied.
+REVIEW_APPLY_MIN_CONFIDENCE = 0.7
+
+_APPLY_PATH = os.path.join(IMPROVEMENT_DIR, "review_applied.json")
+
+
+def _load_applied():
+    try:
+        with open(_APPLY_PATH, encoding="utf-8") as f:
+            return set(json.load(f) or [])
+    except (OSError, ValueError):
+        return set()
+
+
+def _save_applied(keys):
+    try:
+        from longrun.util.fswrite import write_json as _wj
+        _wj(_APPLY_PATH, sorted(keys))
+    except Exception:  # noqa: BLE001 — idempotence memory must never break apply
+        pass
+
+
+def _apply_key(it):
+    raw = "%s|%s|%s|%s" % (it.get("id"), it.get("verdict"),
+                           it.get("rewritten") or "",
+                           hashlib.sha256(str(it.get("text") or "")
+                                          .encode("utf-8")).hexdigest()[:12])
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def review_apply(report=None, min_confidence=REVIEW_APPLY_MIN_CONFIDENCE,
+                 limit=60):
+    """Apply a persisted review's verdicts to MEMORY artifacts only.
+
+    ``implemented``/``obsolete`` -> ``memory.invalidate`` tombstone;
+    ``update`` -> store the rewritten text, then ``memory.supersede`` the old
+    record to the new one. Proposals are skipped (they live in ``decide()``),
+    user-origin memory is never in the audit scope (see ``memory_artifacts``),
+    and low-confidence items are reported, not applied. Idempotent: a key file
+    (``review_applied.json``) remembers what was applied, so re-running the
+    same report is a no-op. Returns counts + per-item outcomes; never raises.
+    """
+    from longrun.memory import memory as memory_mod
+    rep = report if isinstance(report, dict) else (latest_review() or {})
+    items = rep.get("items") or []
+    applied = _load_applied()
+    out = {"ok": True, "ts": time.time(), "report": rep.get("report") or "",
+           "applied": [], "skipped": [], "errors": [],
+           "counts": {"invalidated": 0, "superseded": 0, "skipped": 0}}
+    try:
+        min_conf = float(min_confidence)
+    except (TypeError, ValueError):
+        min_conf = REVIEW_APPLY_MIN_CONFIDENCE
+    n = 0
+    for it in items:
+        if n >= max(1, int(limit or 60)):
+            out["skipped"].append({"id": it.get("id"), "reason": "limit reached"})
+            continue
+        verdict = str(it.get("verdict") or "").strip().lower()
+        mid = str(it.get("id") or "").strip()
+        kind = str(it.get("kind") or "").strip()
+        if kind != "memory" or not mid:
+            out["skipped"].append({"id": it.get("id"),
+                                   "reason": "not a memory artifact"})
+            continue
+        if verdict not in ("implemented", "obsolete", "update"):
+            out["skipped"].append({"id": mid, "reason": "verdict=%s" % (verdict or "?")})
+            continue
+        try:
+            conf = float(it.get("confidence") or 0)
+        except (TypeError, ValueError):
+            conf = 0.0
+        if conf < min_conf:
+            out["skipped"].append({"id": mid, "reason": "confidence %.2f < %.2f"
+                                   % (conf, min_conf)})
+            continue
+        key = _apply_key(it)
+        if key in applied:
+            out["skipped"].append({"id": mid, "reason": "already applied"})
+            continue
+        why = str(it.get("why") or "")[:400]
+        try:
+            if verdict == "update":
+                rewritten = str(it.get("rewritten") or "").strip()[:4000]
+                if not rewritten:
+                    out["skipped"].append({"id": mid,
+                                           "reason": "update without rewritten"})
+                    continue
+                scope = str(it.get("scope") or "agent.note").strip()
+                if scope not in memory_mod.MEMORY_FIELDS:
+                    scope = "agent.note"
+                rec = memory_mod.store(
+                    scope, rewritten, origin="reflect", source="review_apply",
+                    trigger="review_apply")
+                memory_mod.supersede(mid, by=rec.get("mid"),
+                                     reason=("review update: " + why)[:500])
+                out["applied"].append({"id": mid, "verdict": verdict,
+                                       "new_id": rec.get("mid")})
+                out["counts"]["superseded"] += 1
+            else:
+                memory_mod.invalidate(
+                    mid, reason=("review %s: %s" % (verdict, why))[:500])
+                out["applied"].append({"id": mid, "verdict": verdict})
+                out["counts"]["invalidated"] += 1
+            applied.add(key)
+            n += 1
+        except Exception as e:  # noqa: BLE001 — one bad item never stops the batch
+            out["errors"].append({"id": mid, "error": "%s: %s"
+                                  % (type(e).__name__, e)})
+    out["counts"]["skipped"] = len(out["skipped"])
+    if out["applied"]:
+        _save_applied(applied)
+        try:
+            ledger_add("review_apply", origin="reflect",
+                       invalidated=out["counts"]["invalidated"],
+                       superseded=out["counts"]["superseded"],
+                       skipped=out["counts"]["skipped"],
+                       report=out["report"])
+        except Exception:  # noqa: BLE001 — audit must not fail the apply
+            pass
+    return out
+
+
 def _path(pid):
     # JAG-231: `pid` comes from the client (approve/deny). A non-string crashed
     # (`pid + ".json"` -> TypeError, dropping the connection) and a

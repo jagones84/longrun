@@ -520,6 +520,7 @@ ROUTES = {
     "api_improve_post":             ("POST", "/api/improve"),
     "api_improvement":              ("GET", "/api/improvement"),
     "api_improvement_review":       ("POST", "/api/improvement/review"),
+    "api_improvement_review_apply": ("POST", "/api/improvement/review/apply"),
     "api_jobs":                     ("GET", "/api/jobs"),
     "api_jobs_post":                ("POST", "/api/jobs"),
     "api_jobs_patch":               ("PATCH", "/api/jobs"),
@@ -6170,6 +6171,12 @@ def cmd_improve(args):
             sys.exit(2)
         print(json.dumps(req(*_route("api_improve_post"),
                              {"id": args.value, "decision": act}), indent=2, ensure_ascii=False))
+    elif act == "review-apply":
+        body = {}
+        if getattr(args, "limit", None):
+            body["min_confidence"] = args.limit
+        print(json.dumps(req(*_route("api_improvement_review_apply"), body),
+                         indent=2, ensure_ascii=False))
     else:  # review
         body = {}
         if getattr(args, "limit", None):
@@ -7461,7 +7468,7 @@ def _build_parser():
         p.add_argument("--limit", type=int, help="find: max results (default 60)"); \
         p.add_argument("--content", help="write: file text ('-' or omitted reads stdin)"); \
         p.set_defaults(fn=cmd_fs)
-    p = sub.add_parser("improve"); p.add_argument("action", choices=["ls", "show", "approve", "deny", "review"]); \
+    p = sub.add_parser("improve"); p.add_argument("action", choices=["ls", "show", "approve", "deny", "review", "review-apply"]); \
         p.add_argument("value", nargs="?", help="proposal id (approve/deny)"); \
         p.add_argument("--limit", type=int, help="review: backlog items to audit (default 24)"); \
         p.add_argument("--model", help="review: model override"); \

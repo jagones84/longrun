@@ -1057,6 +1057,7 @@
             <label class="remaining u-df u-g6 u-aic">max artifacts
               <input id="impReviewLimit" type="number" min="1" max="60" value="24" class="inp" style="width:70px;padding:6px 8px;font-size:12px"></label>
             <button class="ghost" id="impReviewRun" data-call="runImprovementReview" title="run the LLM audit now (bounded, one call per batch)">🧠 review with LLM</button>
+            <button class="ghost" id="impReviewApply" data-call="applyImprovementReview" title="apply the last review's implemented/obsolete/update verdicts to memory (confidence >= 0.7, idempotent)">✓ apply to memory</button>
             <button class="ghost" data-call="loadImprovement" title="reload the last stored review">↻ reload</button>
           </div>
           <div class="remaining u-mt6" id="impReviewMsg" role="status" aria-live="polite"></div>
