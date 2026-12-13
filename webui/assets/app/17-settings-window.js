@@ -339,6 +339,17 @@ function renderHealth(box, h) {
   const setSum = (h.settings && h.settings.summary) || {};
   const errCount = (Number(sum.error) || 0) + probeErr + (Number(setSum.errors) || 0);
   const warnCount = (Number(sum.warn) || 0) + probeWarn + (Number(setSum.warnings) || 0);
+  // 2026-12-14: the counters fold in the settings checks (see the comment above), but
+  // the card only listed components and probes — so "1 warn" sat next to an all-green
+  // card and the operator could not see WHICH source warned. List those findings here.
+  const setIssues = Array.isArray(h.settings && h.settings.issues) ? h.settings.issues : [];
+  const setRows = setIssues.map(it => {
+    const sev = String((it && it.severity) || "warning");
+    const dot = sev === "error" ? "error" : sev === "warning" ? "warn" : "unknown";
+    return '<div class="remaining">' + _healthDot(dot) +
+      esc(String((it && it.title) || (it && it.message) || "Settings issue")) +
+      (it && it.source ? " · " + esc(String(it.source)) : "") + "</div>";
+  }).join("");
   box.innerHTML =
     '<div class="u-df u-aic u-g8 u-fww"><b>' + _healthDot(status) + esc(status.toUpperCase()) + "</b>" +
     '<span class="remaining u-f1" title="components + live probes + settings checks">' + errCount + " error · " +
@@ -347,6 +358,8 @@ function renderHealth(box, h) {
     '<button class="ghost" data-call="runHealthChecks" title="rerun the live report">↻</button></div>' +
     '<div class="u-mt8" style="font-size:11px">' + partRows + "</div>" +
     (probeRows ? '<div class="u-mt8" style="font-size:11px">' + probeRows + "</div>" : "") +
+    (setRows ? '<div class="u-mt8" style="font-size:11px">' +
+      '<div class="remaining">settings checks</div>' + setRows + "</div>" : "") +
     (llm ? '<div class="remaining u-mt6">model path: ' + esc(String(llm.status || "unknown")) +
       (llm.llm_latency_ms ? " · " + llm.llm_latency_ms + " ms" : "") + "</div>" : "") +
     '<div class="remaining u-mt6" title="GET /api/health?probe=0 for a cheap read; ?llm=0 to skip the completion">' +
