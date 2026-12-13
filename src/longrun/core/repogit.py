@@ -69,6 +69,22 @@ def _int(value, default=0):
         return default
 
 
+#: Both author and committer are pinned in code — never inherited: the toolhost
+#: injects its own identity unless the caller overrides per-command, and history
+#: showed the operator's name with a capital ``A`` while the rule is ``jagones84``.
+_GIT_IDENTITY_ENV = {
+    "GIT_AUTHOR_NAME": "jagones84",
+    "GIT_AUTHOR_EMAIL": "alabard84@hotmail.com",
+    "GIT_COMMITTER_NAME": "jagones84",
+    "GIT_COMMITTER_EMAIL": "alabard84@hotmail.com",
+}
+
+
+def _git_env():
+    """The process env with the pinned git identity, for every git invocation."""
+    return dict(os.environ, **_GIT_IDENTITY_ENV)
+
+
 def _run(repo, argv, stdin=None, timeout=_HARD_TIMEOUT):
     """Run one git command in `repo`. Returns `{ok, exit, out, err}` — never raises."""
     if not shutil.which("git"):
@@ -76,7 +92,7 @@ def _run(repo, argv, stdin=None, timeout=_HARD_TIMEOUT):
     try:
         p = subprocess.run(["git", "-C", repo] + list(argv), input=stdin,
                            capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=timeout)
+                           errors="replace", timeout=timeout, env=_git_env())
     except subprocess.TimeoutExpired:
         return {"ok": False, "exit": 124, "out": "",
                 "err": "git timed out after %ds" % timeout}
@@ -2916,7 +2932,7 @@ def _run_raw(repo, argv):
     """
     try:
         p = subprocess.run(["git", "-C", repo] + list(argv), capture_output=True,
-                           timeout=_HARD_TIMEOUT)
+                           timeout=_HARD_TIMEOUT, env=_git_env())
     except Exception:  # noqa: BLE001 — a broken git is data, not a crash
         return None
     if p.returncode != 0:

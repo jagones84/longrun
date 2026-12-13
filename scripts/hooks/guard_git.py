@@ -13,9 +13,13 @@ Reads `LONGRUN_TOOL` / `LONGRUN_ARGS` (JSON), runs from the shared checkout.
 BLOCK (exit 2, reason on stdout):
   * `git commit`/`add`/`reset`/`checkout`/`switch`/`restore`/`clean`/`stash`/
     `cherry-pick`/`revert`/`rebase`/`merge` that target the MAIN checkout;
-  * `git push` to `main`/`master` (any refspec);
+  * `git push` to `main`/`master`/`Experimental-Refactor` (any refspec);
   * the `git` tool's destructive verbs (`reset`, `branch_switch`, `cherry_pick`,
-    `revert`, `branch_delete -f`, `worktree_remove -f`) on the main checkout.
+    `revert`, `branch_delete -f`, `worktree_remove -f`) on the main checkout;
+  * the `git` tool's ref-minting verbs (`tag_create`, `tag_delete`,
+    `branch_create`, `branch_rename`, `note_add`, `worktree_add`, `fork`) on the
+    main checkout — tags/branches/notes/worktrees are minted in a linked
+    worktree or via the `evolve` tool, never straight onto the shared tree.
 ALLOW:
   * any READ; the `evolve` tool (it isolates by construction);
   * a command whose target is a LINKED worktree (`git -C <worktree> ...`, a path under
@@ -35,6 +39,10 @@ import sys
 DANGEROUS_SUB = {"commit", "add", "reset", "checkout", "switch", "restore", "clean",
                  "stash", "cherry-pick", "revert", "rebase", "merge", "rm", "mv"}
 DESTRUCTIVE_VERBS = {"reset", "branch_switch", "cherry_pick", "revert"}
+#: Structured `git.*` verbs that mint/move a REF on the checkout they target:
+#: allowed only inside a linked worktree, never on the shared checkout.
+TRUNK_BLOCKED_VERBS = {"tag_create", "tag_delete", "branch_create",
+                       "branch_rename", "note_add", "worktree_add", "fork"}
 READ_SUB = {"status", "log", "diff", "show", "branch", "tag", "remote", "rev-parse",
             "config", "for-each-ref", "cat-file", "ls-files", "describe", "blame",
             "shortlog", "reflog", "worktree", "notes", "cherry", "merge-base", "grep"}
@@ -189,11 +197,14 @@ def _decide_op(target, sub, seg, main, linked):
     if not s:
         return 0
     if s == "push":
-        # never push to main/master from an agent (any refspec / --all to those)
+        # never push to main/master/Experimental-Refactor from an agent (any
+        # refspec / --all to those) — the integration branch is written by the
+        # `evolve` tool alone.
         tail = seg.split("push", 1)[1] if "push" in seg else ""
-        if re.search(r"\b(main|master)\b", tail):
-            return _block("pushing to main/master is forbidden — experiments stay LOCAL "
-                          "or on a private fork (see the gitevolve skill).")
+        if re.search(r"\b(main|master|Experimental-Refactor)\b", tail):
+            return _block("pushing to main/master/Experimental-Refactor is forbidden — "
+                          "experiments stay LOCAL or on a private fork "
+                          "(see the gitevolve skill).")
         return 0
     if s in DANGEROUS_SUB:
         if _is_linked(target, main, linked):
@@ -221,6 +232,11 @@ def _guard_git(args, tool, main, linked, here):
             code = _decide_op(target or target_default, sub, seg, main, linked) or code
         return code
     target = _norm(args.get("repo")) if args.get("repo") else here
+    if verb in TRUNK_BLOCKED_VERBS:
+        if target != main and target in linked:
+            return 0
+        return _block("`git.%s` on the SHARED checkout is forbidden — isolate in a linked "
+                      "worktree or use the `evolve` tool. See the gitevolve skill." % verb)
     if verb in DESTRUCTIVE_VERBS or (
             verb in ("branch_delete", "worktree_remove") and _truthy(args.get("force"))):
         if target != main and target in linked:
