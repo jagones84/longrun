@@ -109,8 +109,11 @@ check("A3 a job row's right-click opens ONE job menu (shared with its ⋮)",
       and "this.openJobMenu(ev, el.dataset.id" in ORBIT
       and "this.openJobMenu(e, b.dataset.jmore" in ORBIT)
 check("A4 a routine row's right-click offers its own three controls",
+      # 2026-12-13: FOUR controls now — `run now` joined the menu, and edit goes
+      # through the task modal (`openTaskModal`), not the legacy `edit` entry.
       'class="orgrow" data-rid="' in ORBIT
-      and 'this.edit(ev, rid)' in ORBIT and 'this.toggle(rid, !!r.enabled)' in ORBIT
+      and 'this.runNow(rid)' in ORBIT and 'this.openTaskModal(rid)' in ORBIT
+      and 'this.toggle(rid, !!r.enabled)' in ORBIT
       and 'this.del(rid)' in ORBIT)
 check("A5 the org chart node keeps its right-click actions",
       "n.oncontextmenu = (ev) => { ev.preventDefault();" in ORBIT
