@@ -844,6 +844,40 @@ def wip_warnings(rows):
     return out
 
 
+def wip_warning_notice(warnings):
+    """The harness notice for a turn that OPENS on worktree warnings — ONE text per KIND.
+
+    2026-12-13 (live: the phantom folder `evo-jobthread-worker-link` sat in the worktree
+    root, and EVERY session read a SELF-CONTRADICTING notice): the harness built ONE
+    generic sentence naming `git.salvage`/`git.worktree_remove`, while the `phantom-dir`
+    summary folded into the same message says those tools CANNOT take it ("remove or move
+    it by hand"). A folder git does not list is not a linked worktree, so the two halves
+    of one injection disagreed and the model was told to run a tool that must fail.
+
+    So the remedy is chosen per KIND: a real WIP (`orphan-wip`/`unowned-wip`/`scratch-tree`)
+    keeps its tool remedy; a `phantom-dir` gets a hygiene sentence naming the only act that
+    works (a plain move/remove by hand). Pure: warnings in, one string out. This is the ONE
+    home of the relayed text, beside `wip_warnings` whose summaries it embeds.
+    """
+    rows = [w for w in (warnings or []) if isinstance(w, dict)]
+    wip = [w for w in rows if w.get("kind") != "phantom-dir"]
+    phantom = [w for w in rows if w.get("kind") == "phantom-dir"]
+    say = []
+    if wip:
+        say.append("Uncommitted work needs a decision: %s. A BRANCH tree holds files no "
+                   "live owner will commit — salvage it (`git.salvage`) or review the diff "
+                   "before touching it; a DETACHED scratch tree is removed "
+                   "(`git.worktree_remove`), never salvaged as someone's work. Never prune "
+                   "a dirty branch tree."
+                   % " · ".join(str(w.get("summary") or "") for w in wip[:4]))
+    if phantom:
+        say.append("Worktree-root hygiene — %s. A phantom is NOT a linked worktree, so "
+                   "`git.salvage`/`git.worktree_remove` CANNOT take it — remove or move it "
+                   "BY HAND with a plain `shell.exec`/`fs` act."
+                   % " · ".join(str(w.get("summary") or "") for w in phantom[:4]))
+    return " ".join(say)
+
+
 def _phantom_dirs(repo, known_paths):
     """Folders in the worktree root git does NOT know — the invisible residue.
 
