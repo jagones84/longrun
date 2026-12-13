@@ -1975,10 +1975,16 @@ _PROMISE_VERBS = (
     r"generating|implementing|verifying|analyzing|executing|starting|"
     r"continuing|preparing|merging|committing|staging|working"
 )
+# 2026-12-14 (fix/promise-it): the live announcement "Prima verifico se ho un
+# verbo che legge il DOM" MISSED — the prefix list had adesso/ora/poi/… but no
+# "prima" (nor English "first"), so no verb could match at the anchor and the
+# close loop took the prose path instead of the mid-work re-arm. Verbs are
+# UNCHANGED ("verifico" already matches); bare check/verify stay OUT on
+# purpose — a result tail like "Verify: 14/14" must not read as a promise.
 _PROMISE_RE = re.compile(
     r"(?:^|\n|[.!?]\s+)\s*(?:\*\*)?"
-    r"(?:da ora|adesso|ora|poi|quindi|dopo|subito|allora|"
-    r"then|now|next|soon|from now)?\s*(?:\*\*)?(?:" + _PROMISE_VERBS + r")\b",
+    r"(?:da ora|adesso|ora|prima|poi|quindi|dopo|subito|allora|"
+    r"first|then|now|next|soon|from now)?\s*(?:\*\*)?(?:" + _PROMISE_VERBS + r")\b",
     re.IGNORECASE)
 
 
