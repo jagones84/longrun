@@ -52,14 +52,15 @@ def check(name, ok):
     print(("PASS " if ok else "FAIL ") + name)
 
 
-# 2026-12-13: the turn fold is born WITH the turn group (`_turnGroupAppendWithTurn`), so the
-# call site now carries both — the property pinned here is unchanged: the header starts
-# at a real request only.
-check("A1 header starts at a real request", "if (rawText != null) { _turnStart(d); _turnGroupAppendWithTurn(); }" in html)
-check("A2 header lands above the first work item",
-      "_turnHeadPing();   // 2026-11-16: the turn header lands above the first work item" in html)
-check("A3 header markup", 'head.className = "turnhead";' in html
-      and 'class="twork"' in html and 'class="tally"' in html)
+# 2026-12-14 SUPERSEDE (operator: one header per turn): the separate turnhead fold is
+# gone — the Turn.N group summary carries the timer slots itself. The property pinned
+# here is unchanged: the clock starts at a real request only.
+check("A1 clock starts at a real request", "if (rawText != null) { _turnStart(d); _turnGroupAppendWithTurn(); }" in html)
+check("A2 timer binds at the first work item",
+      "function _turnHeadPing() {" in html
+      and "_turnHeadEl = _turnGroup" in html)
+check("A3 group summary carries the timer slots", '<span class="twork"></span><span class="tally"></span>' in html
+      and 'class="turnhead"' not in html)
 check("A4 live clock", "setInterval(_turnPaint, 1000)" in html)
 check("A5 tally classes", "const _TALLY_LABEL = {" in html and "function _toolBump" not in html
       and "function _turnBump(tool)" in html)

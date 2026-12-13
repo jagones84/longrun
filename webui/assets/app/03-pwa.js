@@ -549,9 +549,9 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
     _turnGroupClose(); _turnGroupAppend(d, chapter);
     // 2026-11-16: a new turn header starts at a real request, not at a UI notice
     // (`rawText` is only set by the send path and by the history replay).
-    // 2026-12-13: the turn fold is born WITH the turn group and stays the OUTERMOST
-    // container of everything the turn emits (see `_turnHeadPing` +
-    // `_turnGroupAppendWithTurn`): every user message is its OWN turn with its own fold.
+    // 2026-12-14: the Turn.N group IS the turn — one header per turn, carrying the
+    // Worked-for timer in its own summary (see `_turnHeadPing` +
+    // `_turnGroupAppendWithTurn`): every user message is its OWN turn with its own group.
     if (rawText != null) { _turnStart(d); _turnGroupAppendWithTurn(); }
     buildDotRail();
   } else { _logAppend(d, chapter); }

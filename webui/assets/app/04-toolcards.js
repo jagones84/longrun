@@ -5,7 +5,7 @@
 
 // M3: cross-module imports
 import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs, _linkJobsIn, _wireJobChips } from './01-core.js';
-import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope} from './02-chat-todos.js';
+import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope, _turnGroup } from './02-chat-todos.js';
 import { _nearBottom, _pinLogBottom, _setStick, _stick, scroll, updateJump, who } from './03-pwa.js';
 import { _turnDurLabel, flushThink } from './05-transcript.js';
 import { api, send } from './08-slash-send.js';
@@ -222,30 +222,30 @@ function _turnStart(anchor) {
   // `[w1]` to a newer hit after a process restart (the tool counter restarts too).
   _citeIndex = {};
   _turnHeadEl = null; _turnAnchor = anchor || null;
-  // 2026-12-14 (operator: "it shall not once run cannot reset … a NEW 'worked for'
-  // object shall be created … not remain the same and reset time"): tag the anchor
-  // bubble so this turn OWNS it. `_turnBegin` gives a later continuation turn its own
-  // header only at an UNOWNED user bubble, so a stray `chat.run` echoing the SAME
-  // message can never re-anchor a bubble that already started a turn.
+  // 2026-12-14 (operator: a finished turn must never be re-timed — a NEW turn
+  // object per turn): tag the anchor bubble so this turn OWNS it. `_turnBegin`
+  // gives a later continuation turn its own turn only at an UNOWNED user bubble,
+  // so a stray `chat.run` echoing the SAME message can never re-anchor a bubble
+  // that already started a turn.
   if (_turnAnchor && _turnAnchor.dataset) _turnAnchor.dataset.turnAnchored = "1";
   if (_turnTimer) { clearInterval(_turnTimer); _turnTimer = null; }
 }
 /* 2026-12-14 (operator: "reset means another session turn has started … a NEW
    'worked for' object shall be created in chat session!!! not remain the same and
-   reset time"): every turn gets its OWN fold. The operator's own send calls
+   reset time"): every turn gets its OWN turn group. The operator's own send calls
    `_turnStart` at the user message (`who`), but a turn this tab did NOT begin — a
    verifier, a job, a teammate, a harness CONTINUE — has no such call. Before, such
    a turn adopted the PREVIOUS turn's frozen header: `_turnEnd` then wrote the new
    duration into it, so the row's "Worked for" RESET instead of a second row
    appearing. `chat.run` is THE turn boundary (exactly one per turn) and is handled
    by both the attached turn stream and the page feed, so `_turnBegin` is the ONE
-   door that gives a foreign/continuation turn its own header, anchored at its OWN
+   door that gives a foreign/continuation turn its own turn group, anchored at its OWN
    user bubble (created by the `chat.user` echo published just before `chat.run`).
    Idempotent: a turn already open (the own-send path) is left alone, and a bubble
    that already started a turn is never re-anchored. */
 function _turnBegin() {
   if (_turnT0) return;                              // a turn is already open: leave it
-  if (_historyReplaySession === sessionId) return;  // replay rebuilds its own folds
+  if (_historyReplaySession === sessionId) return;  // replay rebuilds its own groups
   let bub = null;
   document.querySelectorAll("#log .msg.user").forEach(b => { bub = b; });  // newest wins
   if (!bub || (bub.dataset && bub.dataset.turnAnchored)) return;           // no fresh boundary
@@ -254,38 +254,27 @@ function _turnBegin() {
 }
 let _turnAnchor = null;
 function _turnHeadPing() {
-  if (_turnHeadEl || !_turnT0 || !_turnAnchor) return;
-  // 2026-12-13 (operator: "worked for x minutes shall be collapsible with all agent
-  // work underneath, not thought"): the header is a FOLD. Its own work — tool cards,
-  // harness rows, the chain-of-thought — nests in `.turn-kids`; the FINAL answer is
-  // routed OUTSIDE it (see `_logAppend`), so the reply is always readable unexpanded.
-  // 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
-  // TURN"): the fold anchors INSIDE the operator's turn group — `_turnAnchor` is
-  // the anchor bubble itself (set by `_turnStart` at the user message), so
-  // `after(head)` puts the fold right after that message, before the turn's work.
-  // `_turnGroupAppendWithTurn` inserts it eagerly, so a turn group created LATER (or a
-  // fold that fell below the whole group on reload) cannot bury the header.
-  const head = document.createElement("details");
-  head.className = "turnhead";
-  head.open = true;
-  head.innerHTML = '<summary><span class="tdot"></span><span class="twork"></span><span class="tally"></span></summary><div class="turn-kids"></div>';
-  if (_turnAnchor.parentNode) _turnAnchor.after(head);
-  else $("log").appendChild(head);
-  _turnHeadEl = head;
+  if (!_turnT0) return;
+  // 2026-12-14 (operator: one header per turn — the Turn.N group IS the turn, the
+  // "Worked for" timer lives IN its header): bind the timer to the turn's OWN
+  // group, never the compacted-history head (no timer slots there, no running
+  // clock on a summary of the past). The spans ride the group summary (see
+  // `_turnGroupNew`); the header row is painted by `_turnPaint`, frozen by `_turnEnd`.
+  if (_turnGroup && _turnGroup.isConnected && !_turnGroup.classList.contains("head")) _turnHeadEl = _turnGroup;
+  if (!_turnHeadEl || !_turnHeadEl.isConnected) return;
   if (_turnTimer) clearInterval(_turnTimer);
   _turnTimer = setInterval(_turnPaint, 1000);
   _turnPaint();
 }
-/* 2026-12-13: the body of the turn FOLD while the turn is STILL OPEN — every work item
-   the transcript funnels through `_logAppend` lands here, PLUS the todo sections
-   (`_mkSection`) and the turn groups created by the turn (`_turnGroupNew`/`_headGroup`),
-   because the fold is the OUTERMOST container of the turn. The FINAL answer bubble is
-   the one exception (routed OUTSIDE so the reply stays readable collapsed).
-   `null` once the turn ended (`_turnT0` cleared) or the header was removed, so trailing
-   harness rows stay OUTSIDE the fold, after the answer. */
+/* The body of the turn: everything the turn emits nests in its OWN group's
+   `.tg-kids` — thoughts, tool cards, harness rows, narration, the todo sections
+   the turn worked — in time order. The FINAL answer is the one exception: it is
+   appended to the group directly (see `_logAppend`), so the reply stays readable
+   when the turn is collapsed. `null` once the turn ended or its group left the
+   DOM, so a trailing row can never leak into a finished turn. */
 function _turnKids() {
   if (!_turnT0 || !_turnHeadEl || !_turnHeadEl.isConnected) return null;
-  return _turnHeadEl.querySelector(".turn-kids");
+  return _turnHeadEl.querySelector(".tg-kids");
 }
 /* 2026-12-13 (operator: "gli stream non stanno piu in mezzo ai tool call e thought"). The
    model's NARRATION — the prose it writes to explain a step, painted just before a tool
@@ -325,28 +314,14 @@ function _turnEnd(seconds, fromClock) {
   const n = Number(seconds);
   if (isFinite(n) && n > 0) _turnElapsed = n;
   else if (fromClock !== false && _turnT0) _turnElapsed = (Date.now() - _turnT0) / 1000;
-  // A turn we cannot time AND that ran no counted tool is not a "worked for" —
-  // hide it instead of printing "Worked for 0s" on an old replay.
-  if (_turnHeadEl && !(_turnElapsed > 0) && !_turnTallyText()) {
-    // 2026-12-13: the header is a FOLD, so removing it would take the .turn-kids WORK
-    // down with it — a turn of only thoughts (no counted tool, no persisted duration)
-    // would lose them on reload. Never delete work: if the fold collected anything,
-    // MOVE it out to the header's place first, then drop the bare header.
-    const _fold = _turnHeadEl.querySelector(".turn-kids");
-    if (_fold && _fold.children.length && _turnHeadEl.parentNode) {
-      let _at = _turnHeadEl;
-      [..._fold.children].forEach(ch => { _at.parentNode.insertBefore(ch, _at.nextSibling); _at = ch; });
-    }
-    _turnHeadEl.remove(); _turnHeadEl = null;
-  } else {
-    _turnPaint();
-    if (_turnHeadEl) {
-      _turnHeadEl.classList.add("frozen");
-      // 2026-12-13: a turn whose work landed in task sections — or that produced none —
-      // leaves the fold EMPTY. Mark it so it renders as the plain "Worked for X" line,
-      // never as a collapsible with nothing inside to open.
-      const _kids = _turnHeadEl.querySelector(".turn-kids");
-      if (_kids && !_kids.children.length) _turnHeadEl.classList.add("nofold");
+  // A turn we cannot time AND that ran no counted tool shows no clock — clear
+  // the timer spans instead of printing "Worked for 0s" on an old replay. The
+  // group itself always stays: it holds the prompt and everything the turn did.
+  _turnPaint();
+  if (_turnHeadEl) {
+    _turnHeadEl.classList.add("frozen");
+    if (!(_turnElapsed > 0) && !_turnTallyText()) {
+      _turnHeadEl.querySelectorAll(".twork,.tally").forEach(s => { s.textContent = ""; });
     }
   }
   // 2026-12-14 (operator: "the 'worked for XX seconds' … shall not once run cannot
@@ -1453,9 +1428,9 @@ function ensureThink() {
     // channel streams first. A reasoning-first model put it above the answer, but
     // when the answer arrived first the CoT was appended BELOW — the position
     // looked random. Anchor it before the answer when one already exists.
-    // 2026-12-13: with a turn FOLD open the reasoning nests WITH the work (the fold is
-    // the OUTERMOST container, so it is the fold, never a sibling section); only with
-    // no fold does it keep the anchor above the answer.
+    // 2026-12-13: with the turn group OPEN the reasoning nests WITH the work (the
+    // group is the OUTERMOST container); only with no group does it keep the anchor
+    // above the answer.
     _turnHeadPing();
     const _fk = _turnKids();
     if (_fk) _fk.appendChild(d);
