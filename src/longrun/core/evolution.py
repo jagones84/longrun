@@ -1537,6 +1537,8 @@ def abort_op(name):
             "stdout": "aborted the open %s in the worktree; it is back to its pre-op state" % op}
 
 
+@_targeted
+@_serialised
 def restore_trunk(branch=None):
     """Drop the UNCOMMITTED changes of the INTEGRATION checkout — never unique work.
 

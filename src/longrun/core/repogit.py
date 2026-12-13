@@ -3767,6 +3767,12 @@ def tag_create(repo, name, ref=None, message=None, force=False):
     n = _safe_tag(name)
     if not n:
         return {"ok": False, "error": "invalid tag name: %s" % (name,)}
+    if force and (n == "evo" or n.startswith("evo/")):
+        # Shared self-evolution records (`evo/base-*`, `evo/restore-*`,
+        # `evo/merged/*` — see TAG_PREFIX in core/evolution.py) are minted once
+        # and never moved: a forced retarget silently rewrites shared history.
+        return {"ok": False, "error": ("tag %s is a shared self-evolution record — "
+                                       "it is never moved by force" % n)}
     target = str(ref or "").strip() or "HEAD"
     if target != "HEAD" and not _run(repo, ["rev-parse", "--verify", "--quiet",
                                             target + "^{commit}"])["ok"]:
