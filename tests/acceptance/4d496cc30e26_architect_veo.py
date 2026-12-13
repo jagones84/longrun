@@ -577,7 +577,9 @@ check("G2 _togglePin refuses to unpin a system session and can never store it",
       and "if (_systemPinnedIds().includes(sid))" in HTML
       and 'toast("Architect is a permanent system session' in HTML)
 check("G3 the row menu shows a DISABLED permanent pin instead of an Unpin toggle",
-      'data-a="pin-sys" disabled' in HTML and "📌 Pinned (permanent)" in HTML)
+      # 2026-12-13: the glyph is the drawn `uiIcon("pin")`, not the 📌 emoji.
+      'data-a="pin-sys" disabled' in HTML
+      and 'uiIcon("pin")} Pinned (permanent)' in HTML)
 # f853eef9ef04: the fallback comparator is now the shared sort (_sessSort), which keeps the
 # system session first under EVERY sort mode — the guarantee is stronger, not weaker.
 check("G4 the system session sorts above every other pinned row (and in the flat list)",

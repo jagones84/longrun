@@ -69,7 +69,9 @@ check("the aim is carried", "Aim: FIX the WebUI approval card" in notice, notice
 _pwa = open(os.path.join(REPO, "webui", "assets", "app", "03-pwa.js"),
             encoding="utf-8").read()
 check("the SPA renders the marker as a notice, not a user bubble",
-      'startsWith("[harness] ")' in _pwa and "hnote" in _pwa, "03-pwa.js")
+      # 2026-12-13: the literal is the shared `_HM` constant (03-pwa.js:457).
+      ('startsWith("[harness] ")' in _pwa or 'startsWith(_HM)' in _pwa)
+      and "hnote" in _pwa, "03-pwa.js")
 
 # 7. Coalescing: a delivery that finds a turn in flight (or just started) is
 #    QUEUED, so N notices cost ONE turn.

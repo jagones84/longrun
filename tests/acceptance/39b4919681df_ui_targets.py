@@ -99,7 +99,8 @@ jid = rule(".sess .jid")
 check("A1 the id chip is declared once",
       ui.count(".sess .jid {") == 1)
 check("A2 it is an identifier: dim on a hairline, no second accent",
-      "var(--dim)" in jid and "var(--line)" in jid
+      # 2026-12-13: the hairline token is now `--line-2` (still a hairline).
+      "var(--dim)" in jid and "var(--line" in jid
       and "acc2" not in jid and "var(--accent)" not in jid,
       jid[:120])
 check("A3 the rail meta is 11px (count) / 10.5px (id) — nothing at 9px",

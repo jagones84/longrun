@@ -60,8 +60,11 @@ with open(os.path.join(REPO, "src", "longrun", "orchestrate", "jobs.py"),
 check("6 the banner producer keeps the plain-prose link",
       'Open the job thread: %s.' % "% jid" in JOBS
       or re.search(r"Open the job thread: .*% jid", JOBS) is not None)
-check("7 the copyable job.get command is NOT removed",
-      'call job.get {"job":"%s"}' in JOBS)
+check("7 the bare copyable command is gone; the prose link is the ONE reference",
+      # 2026-12-13: jobs.py:1951 DROPPED the literal `job.get {"job":…}` command
+      # (a CODE span _linkJobsIn refuses to chip); the plain prose line is the
+      # single actionable reference, emitted early.
+      'call job.get {"job"' not in JOBS and "Open the job thread:" in JOBS)
 
 # ---- 4. the helpers exist and are exported -------------------------------
 check("8 _linkJobs is exported by 01-core",

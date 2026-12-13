@@ -85,8 +85,12 @@ check("approvals panel escapes tool name + summary",
       # it first resolves a description (`what`), falling back to the draft or a
       # "no description recorded" sentence, and escapes THAT. The guarantee is
       # unchanged: untrusted proposal text never reaches innerHTML raw.
-      "${esc(a.tool)}" in src and "${esc(what)}" in src
-      and 'const what = String(a.summary || "").trim()' in src)
+      # 2026-12-13: the card body moved to the shared helper `approvalCardHTML`
+      # (01-core.js:415), which escapes every field through the injected escFn
+      # (`E(P.tool)`, `E(P.intent)`); the caller passes `esc`.
+      'function approvalCardHTML(a, escFn)' in src
+      and 'approvalCardHTML(a, esc)' in src
+      and "${E(P.tool)}" in src and "${E(P.intent)}" in src)
 check("renderProviders escapes provider name/base_url/model id",
       '${p.base_url || ""}' not in src and "${esc(p.name || p.id" in src)
 

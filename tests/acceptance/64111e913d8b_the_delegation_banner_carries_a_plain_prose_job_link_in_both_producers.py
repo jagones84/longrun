@@ -40,12 +40,14 @@ check("A1 jobs.py appends the plain-prose job-thread line",
       'Open the job thread: %s.' % "% jid" in JOBS
       or re.search(r"Open the job thread: .*% jid\)", JOBS) is not None,
       "prose line present" if "Open the job thread:" in JOBS else "ABSENT")
-check("A2 the copyable job.get command is NOT removed",
-      'call job.get {"job":"%s"}' in JOBS.replace("%s", "%s"))
-# the prose line sits AFTER the command line (order = read the command, then click)
-_i = JOBS.find('call job.get {"job":"%s"}')
-_j = JOBS.find("Open the job thread:")
-check("A3 the prose link comes after the command in the same producer",
+check("A2 the bare copyable command was dropped (jobs.py:1951)",
+      # 2026-12-13: the literal command is intentionally GONE; the prose link is
+      # the ONE actionable reference (a CODE span is not chippable).
+      'call job.get {"job"' not in JOBS)
+# the prose link is emitted EARLY, before the per-worker digests
+_i = JOBS.find("Open the job thread:")
+_j = JOBS.find("Delivery: this notice is queued")
+check("A3 the prose link is emitted early in the same producer",
       _i >= 0 and _j > _i)
 
 # ---- B. agent.py: the subagent banner says where to read, honestly --------
