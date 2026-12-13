@@ -90,7 +90,12 @@ finally:
 # ---- B: the number the UI renders is the one the meter already defined ----
 sess = S.load_session(sid) or {}
 sysp = S.chat_system_prompt(sess)
-aug = "a pending question" + "\n\n" + S.state_block(session_id=sid)
+# 2026-12-13: the meter's extra is `user_turn_context` (JAG-276 ONE owner:
+# matching skills + memory index + state_block, deduped vs history) — the pin
+# used state_block alone and drifted by the memory/skills blocks.
+_extra = S.user_turn_context(session_id=sid, sess=sess,
+                             history=sess.get("messages") or [])
+aug = "a pending question" + (("\n\n" + _extra) if _extra else "")
 want = (CE.count_tokens(sysp)
         + sum(CE.count_tokens(m.get("content", "")) for m in sess.get("messages", []))
         + CE.count_tokens(aug))
@@ -106,7 +111,7 @@ check("B2 the display block still describes it",
 # drifted by one (measured 2026-11-25: panel 8454 vs pin 8453).
 want_ci = (CE.count_tokens(sysp)
            + sum(CE.count_tokens(m.get("content", "")) for m in sess.get("messages", []))
-           + CE.count_tokens("\n\n" + S.state_block(session_id=sid)))
+           + CE.count_tokens(("\n\n" + _extra) if _extra else ""))
 check("B3 the panel still ties to the meter",
       ci.get("used_tokens") == want_ci,
       "got=%s want=%s" % (ci.get("used_tokens"), want_ci))
