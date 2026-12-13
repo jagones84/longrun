@@ -117,21 +117,28 @@ check("B15 the timer binds the turn's OWN group (head excluded)",
 check("B16 the step mover is gone (id tracking only, no chat wrapper)",
       "_mkSection" not in _fn(html, "function _openSection(")
       and "_activeScope = null" in _fn(html, "function _openSection("))
-# B17 — the reload's chain-of-thought is WORK too: with a fold open it nests there, the
-# same place the live `ensureThink` puts it (read BEFORE `_turnEnd` closes the fold).
-check("B17 reload CoT nests in the fold, anchor kept as fallback",
-      "const _fk = (t && d) ? _turnKids() : null;" in html
-      and "if (_fk) _fk.appendChild(t);" in html
-      and "else if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);" in html)
+# B17 — the reload's chain-of-thought is WORK too, placed by the SAME owner as the live
+# `ensureThink` (read BEFORE `_turnEnd` closes the fold). 2026-12-14 (operator: a
+# finished turn showed its Thought AFTER the answer): the old shape appended to the
+# turn body's last batch or the body itself, and once the reply sat last in that SAME
+# container the CoT landed under it. The owner now folds the row into the last batch
+# that still PRECEDES the reply, and anchors it before the reply otherwise.
+check("B17 reload CoT goes through the ONE placement owner",
+      "_placeWork(t, d)" in html
+      and "_placeWork(" in _fn(html, "async function loadHistory("))
 # B6 — the group header freezes at turn end (finished turns keep their number).
 check("B6 finished turn group is marked .frozen",
       '_turnHeadEl.classList.add("frozen");' in html)
-# B7 — the chain-of-thought nests WITH the work when a fold is open; the old
-# "anchor above the answer" fallback stays for the no-fold path.
-check("B7 thought nests in the fold, anchor kept as fallback",
-      "const _fk = _turnKids();" in html
-      and "if (_fk) _fk.appendChild(d);" in html
-      and "else if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);" in html)
+# B7 — the chain-of-thought nests WITH the work, ABOVE its reply: the ONE owner prefers
+# the last sequential batch, but only while that batch still sits above the answer;
+# without one it anchors the row immediately before the answer. Never a plain append
+# (that is what put the Thought below the reply and its `turnfoot`).
+check("B7 the CoT placement owner folds the work above the answer, never appends after it",
+      "_placeWork(d, curAns)" in html
+      and "grp.compareDocumentPosition(answer)" in _fn(html, "function _placeWork(")
+      and "answer.parentNode.insertBefore(el, answer)" in _fn(html, "function _placeWork(")
+      and "_fk.appendChild(d)" not in html
+      and "_fk.appendChild(t)" not in html)
 # B8 — CSS: the Turn.N summary row carries the timer; empty spans take no space.
 check("B8 CSS renders the in-header timer (.twork/.tally, frozen cue)",
       ".tgroup > summary .twork" in html

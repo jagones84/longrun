@@ -2,9 +2,9 @@
 
 // M3: cross-module imports
 import { $, TOKEN, curAns, curJob, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId, setCurJob} from './01-core.js';
-import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _turnGroup, _turnGroupKids, _headGroup, _logAppend, _openSection, _restoreGroupCycle, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setTurnGroup} from './02-chat-todos.js';
+import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _turnGroup, _turnGroupKids, _headGroup, _logAppend, _openSection, _placeWork, _restoreGroupCycle, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setTurnGroup} from './02-chat-todos.js';
 import { _jumpLogToBottom, _nearBottom, _stick, buildDotRail, who, _setStick} from './03-pwa.js';
-import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _turnEnd, _turnKids, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
+import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
 import { _attachments, _goalVerdictRow, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
@@ -563,15 +563,13 @@ async function loadHistory() {
         // so the reload places the SAME `_proseFold` row above the answer.
         const t = renderThink(cot);
         // 2026-12-14 (operator: a finished turn showed its Thought AFTER the answer,
-        // below the "turn took …" footer — nonsense chronology). The CoT is WORK and
-        // MUST sit ABOVE its answer: anchoring it before the answer element is the ONE
-        // placement, and it runs even while the turn fold is OPEN. Before, the open-fold
-        // branch appended the row to the fold's own `.tg-kids` — the SAME container the
-        // answer lives in (`_logAppend`) — so the Thought landed BELOW the answer and
-        // below the `turnfoot` the answer element owns. `renderThink` already attached
-        // `t`; move it in front of the answer now.
-        if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);
-        else { const _fk = t ? _turnKids() : null; if (_fk) _fk.appendChild(t); }
+        // below the "turn took …" footer — nonsense chronology): the reload uses the
+        // SAME placement owner as the live `ensureThink` — the CoT folds with the
+        // turn's work ABOVE the reply, or is anchored immediately before the answer.
+        // Before, the open-fold branch appended to the fold's own `.tg-kids` — the SAME
+        // container `_logAppend` puts the answer in — so the Thought landed BELOW it.
+        // Read the fold BEFORE `_turnEnd` below closes it.
+        if (t && !_placeWork(t, d)) _logAppend(t);
       }
       // 2026-12-13: freeze the header AFTER the CoT above landed in the fold.
       if (d) _turnEnd(m.duration_s, false);

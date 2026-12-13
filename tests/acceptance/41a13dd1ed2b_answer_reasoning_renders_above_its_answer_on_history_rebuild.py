@@ -11,8 +11,13 @@ The store and the wire order are correct; the defect is WEBUI RENDER ORDER:
   * the live path (`ensureThink`) appended the CoT to `_turnKids()` even when an
     answer element already existed, so a late flush landed after the answer too.
 
-This pin holds the contract: the CoT placement anchors BEFORE the answer element, and
-that anchor runs before (never behind) any turn-fold append.
+2026-12-14 (second pass): the first fix anchored the CoT before the answer but moved
+it OUT of the turn's work batch, which broke the pinned 'one thread style'. Both call
+sites now go through ONE placement owner, `_placeWork(el, answer)` (in
+`02-chat-todos.js`, beside `_seqAppend`/`_logAppend`): it folds the row into the last
+sequential batch WHILE that batch still precedes the reply, and otherwise anchors it
+immediately before the reply. Never a plain append — that is what put the Thought
+under the answer and its footer.
 
 Deterministic source guards (no model, no network, no DOM).
 
@@ -37,41 +42,45 @@ def _read(*parts):
 
 
 def _fn(src, header):
-    """Slice a C-style function body: from `header` to its own unindented `}`."""
-    lines = src[src.index(header):].splitlines()
-    out = []
-    for i, ln in enumerate(lines):
-        out.append(ln)
-        if i > 0 and ln.strip() == "}":
-            break
-    return "\n".join(out)
+    """Slice a function body: from `header` to the next top-level `function `.
+
+    A brace-based slice stopped at the FIRST nested `}` (inside an `if`), which
+    truncated `_placeWork` before its fallback and made the guard lie.
+    """
+    i = src.index(header)
+    j = src.find("\nfunction ", i + 1)
+    return src[i:j if j > 0 else len(src)]
 
 
 REBUILD = _read("webui", "assets", "app", "10-session-actions.js")
 CARDS = _read("webui", "assets", "app", "04-toolcards.js")
+TODOS = _read("webui", "assets", "app", "02-chat-todos.js")
 
-# --- 1: history rebuild anchors the CoT before its answer --------------------
+# --- 0: the ONE placement owner exists and guarantees "above the reply" ------
+owner = _fn(TODOS, "function _placeWork(el, answer) {")
+check("0a the placement owner is exported to both call sites",
+      "_placeWork," in TODOS and "export {" in TODOS)
+check("0b it only folds into a batch that still PRECEDES the reply",
+      "compareDocumentPosition(answer)" in owner
+      and "DOCUMENT_POSITION_FOLLOWING" in owner)
+check("0c without such a batch it anchors immediately before the reply",
+      "answer.parentNode.insertBefore(el, answer)" in owner)
+
+# --- 1: history rebuild uses the owner ---------------------------------------
 blk = REBUILD[REBUILD.index("const cot = m.reasoning || tail;"):]
 blk = blk[:blk.index("\n      }")]
-check("1a rebuild anchors the CoT before the answer element",
-      "d.parentNode.insertBefore(t, d)" in blk)
-_anchor = blk.find("insertBefore(t, d)")
-_append = blk.find("appendChild(t)")
-check("1b the anchor runs before any turn-fold append (the fold can no longer "
-      "place the Thought after the answer)",
-      _anchor != -1 and (_append == -1 or _anchor < _append),
-      "anchor=%s append=%s" % (_anchor, _append))
+check("1a rebuild places the CoT through the ONE owner",
+      "_placeWork(t, d)" in blk, blk[:160])
+check("1b the rebuild never raw-appends the CoT (no fold append after the answer)",
+      "appendChild(t)" not in blk, blk[:160])
 
-# --- 2: the live path anchors before an already-placed answer ----------------
+# --- 2: the live path uses the SAME owner ------------------------------------
 ethink = _fn(CARDS, "function ensureThink() {")
-check("2a ensureThink anchors the CoT before an existing answer element",
-      "curAns.parentNode.insertBefore(d, curAns)" in ethink)
-_la = ethink.find("insertBefore(d, curAns)")
-_ft = ethink.find("appendChild(d)")
-check("2b the anchor runs before the fold append (a late Thought never lands "
-      "after the answer)",
-      _la != -1 and (_ft == -1 or _la < _ft),
-      "anchor=%s append=%s" % (_la, _ft))
+check("2a ensureThink places the CoT through the ONE owner",
+      "_placeWork(d, curAns)" in ethink, ethink[:160])
+check("2b ensureThink never raw-appends the CoT (a late Thought cannot land after "
+      "the answer)",
+      "appendChild(d)" not in ethink, ethink[:160])
 
 print("---")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
