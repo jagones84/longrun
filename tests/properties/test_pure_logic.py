@@ -1,5 +1,12 @@
 import pytest
-from hypothesis import given, strategies as st
+
+# hypothesis is an OPTIONAL dev dependency (never in requirements.txt): a machine
+# without it must SKIP these properties, not fail COLLECTION. A bare import here
+# broke `python3 -m pytest --collect-only -q` at the repo root with
+# ModuleNotFoundError, which took the whole run down before a single test ran.
+pytest.importorskip("hypothesis")
+
+from hypothesis import given, strategies as st  # noqa: E402
 from longrun.core import server as prompt
 
 @given(st.text(), st.text())

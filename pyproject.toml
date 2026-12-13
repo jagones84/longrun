@@ -29,3 +29,36 @@ ignore_missing_imports = true
 follow_imports = "silent"
 warn_unused_ignores = false
 exclude = ["src/Matrix"]
+
+[tool.pytest.ini_options]
+# The SHIPPED suite lives in `tests/`; the rest of this repo is content (skills/,
+# benchmarks/, data/) or agent state (.longrun/), and walking it produced 10
+# collection ERRORS at the repo root while `tests/` was green: the property test
+# imported an OPTIONAL hypothesis that is not installed, 8 skill fixture files
+# imported `dirstat_skill`, a benchmark task needed $LHB_WS. `testpaths` bounds the
+# run to the real suite; `norecursedirs` keeps an explicit `pytest <path>` argument
+# from re-entering the non-test trees. The defaults are repeated because setting the
+# key REPLACES pytest's own list.
+testpaths = ["tests"]
+norecursedirs = [
+    # pytest's OWN default list, repeated verbatim: setting this key REPLACES it, so
+    # omitting _darcs/CVS/{arch} would let the walk re-descend into a VCS dir.
+    "*.egg",
+    ".*",
+    "_darcs",
+    "build",
+    "CVS",
+    "dist",
+    "node_modules",
+    "venv",
+    "{arch}",
+    # Content and agent state that is NOT the shipped suite: skills/ is LOCAL-ONLY
+    # (gitignored apart from skills/core/), so its fixtures import packages on no
+    # path here; benchmarks/ needs a harness env var; data/ and .longrun/ hold live
+    # stores. Measured: 8 of the 10 pre-fix errors came from
+    # skills/data/DirStat_Skill/tests/*, 1 from benchmarks/, 1 from properties/.
+    "skills",
+    "benchmarks",
+    "data",
+    ".longrun",
+]
