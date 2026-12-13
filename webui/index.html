@@ -1087,7 +1087,12 @@
           <button class="ghost u-mt8" data-call="openIssueTemplate"
                   title="open .github/ISSUE_TEMPLATE/bug_report.md in the editor">open bug_report.md</button>
         </div>
-        <!-- 6142e7117962: the two-line parenthetical is the tooltip; the heading is a label. -->
+      </div>
+      <!-- 2026-12-13 (operator): the data home + backup panel lives in its OWN
+           Settings category (Data), not buried under Info — same card, same ids,
+           same loadHome; only the shelf changed. -->
+      <div class="sw-cat" data-cat="data" hidden>
+        <h2>Data</h2>
         <h2 title="The folder that holds data/ and matrix/, outside this checkout — it can live anywhere you want">Data home</h2>
         <div class="card" id="homeCard">
           <div class="remaining" id="homeSummary">loading…</div>

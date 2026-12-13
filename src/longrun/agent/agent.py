@@ -1946,7 +1946,16 @@ _PROMISE_VERBS = (
     r"costruisco|genero|migro|rifattorizzo|integro|committo|mergio|pusho|"
     r"stabilisco|rendo|riprovo|ritesto|riverifico|indago|traccio|"
     r"i'?ll|i will|i'?m going to|let me|loading|running|"
-    r"reading|checking|looking|fixing|applying|inspecting"
+    r"reading|checking|looking|fixing|applying|inspecting|"
+    # 2026-12-13 (session telegram): the model answered the verifier with
+    # "Testing it now." and the turn SHIPPED the promise as its final answer —
+    # the English gerunds were missing, so the guard never fired (the Italian
+    # "testo" was there; "testing" was not). Gerunds only: past tense ("I
+    # tested it: 3/3") is a result, not a promise. Also "trying" (the
+    # worktree-route escape) and "working" (the classic dangling opener).
+    r"testing|trying|writing|creating|updating|adding|removing|building|"
+    r"generating|implementing|verifying|analyzing|executing|starting|"
+    r"continuing|preparing|merging|committing|staging|working"
 )
 _PROMISE_RE = re.compile(
     r"(?:^|\n|[.!?]\s+)\s*(?:\*\*)?"

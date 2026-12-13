@@ -36,6 +36,9 @@ const SETTINGS_CATS = [
   ["harness", "Harness"], ["config", "Config files"],
   ["market", "Marketplace"],
   ["info", "\u24D8 Info"],
+  // 2026-12-13 (operator): data home + backup get their own panel (Data), the
+  // same shelf the Info panel used to hide them under.
+  ["data", "Data"],
 ];
 /* JAG-352: theme + text-weight. Persisted per device; theme is applied pre-paint
    by the inline boot script above, these helpers just re-render and save. */
