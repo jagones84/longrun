@@ -71,17 +71,16 @@ roles:
     model: openrouter:z-ai/glm-5.3-flash
     fallbacks:
     - deepseek:deepseek-flash
-  # E-1 (2026-11-04): the SELF-IMPROVEMENT reviewer must not be the model that
-  # produced the artifact — `improve.review` and the self-evolve abstraction both
-  # call `single_shot(role="reviewer")`. Before this role existed the call fell
-  # through to `default_model()`, i.e. the producer, so every "review" was the
-  # producing model agreeing with itself. 74cf68917061 fails if this matches any producing
-  # role (chat/agent/subagent/architect — all `deepseek-flash` here) or the
-  # providers default (`deepseek:deepseek-flash`).
+  # 2026-12-13: `agent` is `glm-5.3-flash` since the flashx removal (0a398cdc), and
+  # `reviewer` MUST NOT be it — the reviewer grades work the agent produced, so it
+  # runs the non-flash `glm-5.3` (rostered in providers.yaml): a second opinion from
+  # the same family, never the producer agreeing with itself. 74cf68917061 fails
+  # if the reviewer matches any producing role (chat/agent/subagent/architect) or
+  # the providers default (`deepseek:deepseek-flash`).
   reviewer:
-    model: openrouter:z-ai/glm-5.3-flash
+    model: openrouter:z-ai/glm-5.3
     fallbacks:
-    - deepseek:deepseek-flash
+    - openrouter:z-ai/glm-5.3-flash
   # Round 77 (2026-11-18): the post-session local optimizer (evolve/optimizer.py)
   # is a BACKGROUND proposer, not a user-facing turn: it reads one session trace
   # and writes at most one registry proposal, which the operator still approves.
