@@ -284,7 +284,9 @@ check("proposal panel has no duplicate decision controls",
 _approval_panel = ui[ui.index("async function loadApprovals()"):
                      ui.index("async function decide(id, decision)")]
 check("RH approvals is the single inbox for tool gates and improvement proposals",
-      '"/api/approvals?status=pending"' in _approval_panel
+      # 2026-12-13: the inbox now fetches pending+decided in one call (see
+      # loadApprovals) — the single-inbox property is unchanged.
+      '"/api/approvals?limit=200"' in _approval_panel
       and 'a.kind === "improvement"' in _approval_panel
       and "a.can_approve === false" in _approval_panel)
 check("one decision endpoint handles both approval kinds",
