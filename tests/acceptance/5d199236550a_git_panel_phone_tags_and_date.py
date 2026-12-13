@@ -100,8 +100,8 @@ _row = block(".gitsc .gitgrow")
 check("B1 a graph row can never overflow the panel (the window used to slice a chip)",
       "overflow: hidden" in _row and "max-width: 100%" in _row, _row.strip()[:120])
 check("B2 the row box does not grow past the panel", "box-sizing: border-box" in _row)
-_media = re.search(r"@media \(max-width: 640px\) \{\s*"
-                   r"\.gitsc \.git-graph > \.gitgrow \{[^}]*\}\s*"
+_media = re.search(r"@media \(max-width: 640px\) \{[^@]*?"
+                   r"\.gitsc \.git-graph > \.gitgrow \{[^}]*\}[^@]*?"
                    r"\.gitsc \.git-graph > \.gitgrow \.gitgmeta \{[^}]*\}(.*?)\n  \}", UI, re.S)
 check("B3 a phone keeps the 640px block e6c1653c85ca pinned", bool(_media))
 # The reconciled (concurrent) fix scopes the shrinking chip to the graph rows; the
