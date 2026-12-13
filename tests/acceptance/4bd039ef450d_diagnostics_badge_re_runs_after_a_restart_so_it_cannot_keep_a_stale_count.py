@@ -12,17 +12,21 @@ operator opened Settings ▸ Diagnostics (`openSettingsCategory("diagnostics")`
 calls `runHealthChecks`) or reloaded the page.
 
 The fix: the badge must follow the RUNNING build. `_startBuildWatch` (already
-polls `/api/build`) re-runs the diagnostics when the served fingerprint CHANGES
-(a restart/redeploy), the feed RE-open (a restart drops and reconnects it) does
-too, and so does the tab regaining focus. All go through the shared debounced
+polls `/api/build`) re-runs the diagnostics when the served identity CHANGES
+(the shell fingerprint OR the process `started_at` — a restart that changed ONLY
+Python under `src/…` keeps the fingerprint identical, so the process identity is
+required), the feed RE-open (a restart drops and reconnects it) does too, and so
+does the tab regaining focus. All go through the shared debounced
 `scheduleDiagnosticsRefresh`, so a burst cannot flood the endpoint.
 
 Contract pinned here (source lock — the WebUI is static ES modules, no DOM here):
   A) `renderDiagnostics` is the ONE writer of the badge (so any refresh path is
      the only way it changes);
   B) the boot fan-out still loads diagnostics once (so A is reachable);
-  C) `_startBuildWatch` refreshes diagnostics on a changed fingerprint AND still
-     reveals the reload chip;
+  C) `_startBuildWatch` refreshes diagnostics on a changed served identity — the
+     SHELL fingerprint OR the process `started_at` — reassigns its seen marker
+     (so the poll cannot re-fire forever) and still reveals the reload chip ONLY
+     when the shell itself changed;
   D) `connectFeed` installs an `open` handler that refreshes on RE-open only
      (never on the first open — the boot fan-out already covers it);
   E) a focus/visibility hook exists and is installed from `connectFeed`;
@@ -70,11 +74,15 @@ check("A2 renderDiagnostics hides the badge when nothing is actionable",
 check("B boot loads diagnostics (the initial snapshot exists)",
       'loadDiagnostics();' in boot)
 
-# ---- C) a changed served fingerprint re-runs diagnostics -------------------
-check("C the build watch refreshes diagnostics when the fingerprint changes",
-      '_seen !== b' in feed and 'scheduleDiagnosticsRefresh();' in feed)
-check("C2 the reload chip is still revealed on a change",
-      '_bc.hidden = false;' in feed)
+# ---- C) a changed served identity re-runs diagnostics ----------------------
+check("C the build watch refreshes diagnostics when the served identity changes",
+      'if (_seen === seen) return;' in feed and 'scheduleDiagnosticsRefresh();' in feed)
+check("C2 the reload chip is revealed ONLY when the SHELL itself changed",
+      'b !== _seenBuild && _bc) _bc.hidden = false;' in feed)
+check("C3 the watch also sees a restart that changed ONLY Python (`started_at`)",
+      'd.started_at' in feed and '"|"' in feed)
+check("C4 the seen marker is REASSIGNED so the poll cannot re-fire forever",
+      '_seen = seen;' in feed and '_seenBuild = b;' in feed)
 
 # ---- D) the feed RE-open refreshes; the first open does not -----------------
 check("D connectFeed registers an `open` handler",
