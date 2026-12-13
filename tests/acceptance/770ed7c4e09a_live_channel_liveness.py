@@ -143,6 +143,12 @@ function attachTurn(sid, since) { calls.attach++; calls.since = since || ""; }
 function setRunning(sid, on) { calls.clear.push([sid, on]); if (!on) delete runningSessions[sid]; }
 function endStream() { calls.endStream++; }
 function who(role, text) { calls.said.push(text); }
+/* 2026-12-13: reconcileTurn now ends with `flushQueue(sid)` (the operator's
+   "a message queued behind a phantom turn remains unsent even if i stop the
+   llm" fix). Stub it so B5 measures the reconcile; the flush behaviour itself
+   is pinned by ae151481b966. Without the stub the branch dies
+   `ReferenceError: flushQueue is not defined`. */
+function flushQueue(sid) { calls.flushed = (calls.flushed || 0) + 1; }
 const sessionId = "S1";
 FUNCS
 (async () => {
