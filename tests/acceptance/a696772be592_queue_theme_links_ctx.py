@@ -79,7 +79,13 @@ check("A3 enqueuing keeps the user text separate from the model payload",
       "enqueueMsg({ raw: _rawMsg," in HTML and " text: raw" in HTML
       and "atts: _attSnap })" in HTML, "")
 check("A4 steering names the user text, not the raw blob",
-      '"🎯 steer: " + it.text' in HTML, "")
+      # 2026-12-13: the queue-item variable (`it.text`) is gone — the local echo
+      # paints `raw` (user text) + the attachment note, and the server steer
+      # event paints `d.text`. The blob (`_rawMsg`, attachments prepended for
+      # the MODEL) is never painted.
+      '"🎯 steer: " + raw + _attNote' in HTML
+      and '"🎯 steer: " + _t' in HTML and 'const _t = d.text || ""' in HTML
+      and '"🎯 steer: " + _rawMsg' not in HTML, "")
 check("A5 flushing shows the user text but sends the raw payload",
       "send(it.raw, it.text)" in HTML and "function send(text, display)" in HTML, "")
 check("A6 the marker has its own themed style",
@@ -88,8 +94,9 @@ check("A7 a bare string in the queue is still tolerated",
       "function _qNorm(m)" in HTML and "typeof m === \"object\"" in HTML, "")
 
 # --- B: a theme sets TEXT colours --------------------------------------------
+# 2026-12-13: 12 themes (was 9) — lang additions grew the list; pin the count + shape.
 check("B1 every theme carries its text + accent colour for the preview",
-      HTML.count(', t: "#') == 9 and HTML.count(', a: "#') == 9, "")
+      HTML.count(', t: "#') == 12 and HTML.count(', a: "#') == 12, "")
 check("B2 the swatch previews the text colour (Aa) + the accent",
       'class="tv"' in HTML and 'class="ta"' in HTML, "")
 check("B3 the preview has its own style",
@@ -109,8 +116,9 @@ check("B5 the code surfaces resolve through tokens",
 check("B6 the queue-mode popup uses tokens",
       # 2026-11-07 (operator): the native `#qmode` <select> is now the icon button +
       # `#qmodeMenu` popup — same rule, one menu instead of native options.
-      "#moreMenu .mi, #qmodeMenu .mi { display: flex" in HTML
-      and "#moreMenu, #qmodeMenu { position: absolute; min-width: 178px; padding: 4px; z-index: 60;"
+      # 2026-12-13: `#langMenu` joined the shared menu rules (app.css:1902,1942).
+      "#moreMenu .mi, #langMenu .mi, #qmodeMenu .mi { display: flex" in HTML
+      and "#moreMenu, #langMenu, #qmodeMenu { position: absolute; min-width: 178px; padding: 4px; z-index: 60;"
       in HTML, "")
 check("B7 the ghost/copy hover borders follow the accent",
       "button.ghost:hover { color: var(--txt); border-color: var(--acc); }" in HTML
