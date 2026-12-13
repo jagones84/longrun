@@ -1,0 +1,1 @@
+badge-only: root README 1591->1595 working tree already carries it (byte-identical to branch tip); landing deferred until tree clean — foreign writer owns config/README.md rewrite. Harmless cosmetic, no gate impact.
