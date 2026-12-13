@@ -345,7 +345,8 @@ async function loadHome() {
     ["data home", h.home], ["source", h.source], ["default", h.default],
     ["config dir", h.config_dir],
     ["data dir", h.data_dir], ["workspaces", h.workspaces_dir],
-    ["project state", h.projects_dir], ["self-evolution", h.matrix_dir]
+    ["project state", h.projects_dir], ["self-evolution", h.matrix_dir],
+    ["backup folder", h.backup_dir], ["backup file", h.backup_file]
   ];
   rows.forEach(([k, v]) => {
     const line = document.createElement("div");
@@ -370,6 +371,15 @@ async function loadHome() {
   // The field holds the HOME (the folder that will contain data/ and matrix/),
   // never the data dir itself — moving to "<x>/data" would nest "<x>/data/data".
   if (inp && !inp.value) inp.value = h.home || "";
+  const bin = $("backupPath");
+  if (bin && !bin.value) bin.value = h.backup_dir || "";
+  const binfo = $("backupInfo");
+  if (binfo) {
+    const last = h.backup_last || {};
+    binfo.textContent = last.size
+      ? "last snapshot: " + (Number(last.size) / 1024).toFixed(0) + " KB · " + new Date(Number(last.mtime) * 1000).toLocaleString()
+      : "no snapshot yet — the timer writes the first one within 15 minutes";
+  }
   applyHomeProgress(m);
 }
 function applyHomeProgress(m) {
@@ -418,6 +428,19 @@ async function homeRestart() {
     if (!r.ok) { toast(r.error || "restart unavailable", "err"); return; }
     setTimeout(() => location.reload(), 3000);
   } catch (e) { toast("restart failed: " + e, "err"); }
+}
+// 2026-12-13: persist the backup folder in config — the 15-minute timer's
+// script reads the same key, so panel and cron can never disagree.
+async function homeBackup() {
+  const inp = $("backupPath");
+  const path = (inp && inp.value || "").trim();
+  if (!path) return;
+  let r;
+  try { r = await api("POST", "/api/home/backup", { path: path }); }
+  catch (e) { toast("backup folder failed: " + e, "err"); return; }
+  if (!r || r.ok === false) { toast("backup folder refused: " + ((r && r.error) || "unknown"), "err"); return; }
+  toast("backup folder saved: " + (r.backup_dir || path));
+  loadHome();
 }
 
 /* ---- 2026-11-21: the brand menu (⋮ beside LONGRUN), About, Changelog, Status ----
@@ -2161,4 +2184,4 @@ function _setSessList(v) { _sessList = v; return v; }
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { approvalsClear, applyImprovementReview, copyDiagnostics, draftRepairsNow, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });
+Object.assign(window, { approvalsClear, applyImprovementReview, copyDiagnostics, draftRepairsNow, homeBackup, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });
