@@ -126,8 +126,10 @@ if "improve" in choices:
     for a in ip._actions:
         if a.choices and not a.option_strings:
             acts = set(a.choices)
-    check("C2 improve actions are ls/show/approve/deny/review",
-          acts == {"ls", "show", "approve", "deny", "review"}, acts)
+    check("C2 improve actions are ls/show/approve/deny/review/review-apply",
+          # 2026-12-13: review_apply closes the stale-memory loop (memory-only,
+          # idempotent verdict application) — a new intended action, not drift.
+          acts == {"ls", "show", "approve", "deny", "review", "review-apply"}, acts)
     opts = {o for a in ip._actions for o in a.option_strings}
     check("C3 the flag set carries --limit/--model", {"--limit", "--model"} <= opts, opts)
 

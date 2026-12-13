@@ -1031,7 +1031,7 @@ LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["propose", "mine", "evolve", "verify", "promote",
-                                "forge", "abstract", "discard", "review", "scan", "ledger",
+                                "forge", "abstract", "discard", "review", "review_apply", "scan", "ledger",
                                 "repairs", "repair-fixed", "capability", "measure"],
                        "default": "propose"},
             "scope": {"type": "string",

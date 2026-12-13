@@ -61,7 +61,9 @@ check("A4 the dedupe happens AFTER the replay buffer branch (a buffer is not a d
 check("B1 the gate is conditional on a non-empty id",
       re.search(r"if \(fid\) \{", BODY) is not None)
 check("B2 an empty id still reaches the handlers",
-      re.search(r"const fid = id \? String\(id\) : \"\";", BODY) is not None)
+      # 2026-12-13: the dedup key is kind + id (the terminal `done` projection
+      # shares its frame's id) — id-less frames still bypass the gate.
+      re.search(r"const fid = id \? \(kind \+ \":\" \+ String\(id\)\) : \"\";", BODY) is not None)
 
 # ---- C. the replay still delivers once --------------------------------------
 check("C1 _flushReplay re-enters _emit with the buffered id",

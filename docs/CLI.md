@@ -636,6 +636,7 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `improve ls` / `improve show` | `GET /api/improve` (proposals) / `GET /api/improvement` (the aggregated "what changed" view) — the Improvement panel's twin |
 | `improve approve ID` / `improve deny ID` | `POST /api/improve {id, decision}` |
 | `improve review [--limit N] [--model M]` | `POST /api/improvement/review` (spends a model call — the panel's "Run review") |
+| `improve review-apply [--limit N]` | `POST /api/improvement/review/apply` (memory-only, idempotent verdict application; `--limit` sets min confidence) |
 | `edits ls [--session SID]` | `GET /api/edits` (per-file +N/-M summary of the changes an agent made) |
 | `edits diff PATH [--ts TS] [--session SID]` | `GET /api/edits/diff` (aligned before/after rows for one file) |
 | `edits approve [PATH] [--session SID]` | `POST /api/edits/approve` (keep the files, drop the pending diff) |
@@ -965,6 +966,7 @@ are aliases of the same verbs.
 | POST | `/api/improve` | `improve approve` / `improve deny` |
 | GET | `/api/improvement` | `improve show` |
 | POST | `/api/improvement/review` | `improve review` |
+| POST | `/api/improvement/review/apply` | `improve review-apply` |
 | GET | `/api/edits` | `edits ls` |
 | GET | `/api/edits/diff` | `edits diff` |
 | POST | `/api/edits/approve` | `edits approve` |
