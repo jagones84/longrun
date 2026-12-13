@@ -255,8 +255,17 @@ check("revealInTree keeps the revealed row highlighted",
       "function activePath()" in ed and 'hit.classList.add("active")' in ed)
 
 # ---------------------- JAG-500: no chat blanking / restart at the end of a turn
+# 2026-12-13: scoped to the build watcher itself (`_checkBuild` in
+# 23-layout-boot.js). The old whole-`gui` form false-positived on the PWA
+# service-worker heal in 03-pwa.js (`setTimeout(... location.reload(); }, 200)` —
+# idle + visible + no running session + 30 s throttle), which is the legitimate
+# exception, not the JAG-500 auto-restart. The contract: the watcher OFFERS a
+# click-to-reload chip (`_offerReload`) and never reloads by itself.
+_boot = read("webui", "assets", "app", "23-layout-boot.js")
+_watcher = _boot.split("async function _checkBuild()")[1].split("_checkBuild();")[0]
 check("build watcher no longer restarts the page",
-      "location.reload(); }" not in gui and "function _offerReload()" in gui
+      "location.reload" not in _watcher and "_offerReload()" in _boot
+      and "function _offerReload()" in gui
       and "t.onclick = () => location.reload();" in gui)
 check("click-to-reload chip opts back into pointer events",
       ".sf-toast.action { pointer-events: auto;" in gui)
