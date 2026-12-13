@@ -6,7 +6,7 @@
    Text fields, editors and code blocks keep the browser's own menu (copy/paste). */
 
 // M3: cross-module imports
-import { $, sessionId, R } from './01-core.js';
+import { $, _inspVisible, sessionId, R } from './01-core.js';
 import { _setRailBadge } from './02-chat-todos.js';
 import { copyRulesPath, scroll, who } from './03-pwa.js';
 import { toast } from './06-composer.js';
@@ -794,9 +794,20 @@ function _gitMergeRefresh() {
 }
 /* Visible = the expanded window is open OR the inspector section is expanded. */
 function _gitOpen() {
+  // 2026-12-13: `hidden` is not visibility. On the phone's sessions view the git
+  // section's `.insp-body` stays un-hidden while the whole inspector is off-screen,
+  // so this answered TRUE and a session switch fetched /api/git/{repos,live,status,
+  // history,log} for a surface nobody could see. The inspector branch now requires
+  // the panel to be ON SCREEN (the git PAGE branch keeps its own visibility test).
+  const gv = $("gitView");
+  if (gv && !gv.hidden) {
+    const gr = gv.getBoundingClientRect();
+    if (gr.width > 0 && gr.height > 0) return true;
+  }
+  if (!_inspVisible()) return false;
   const sec = _inspSecOf("git");
   const body = sec && sec.querySelector(".insp-body");
-  return !!($("gitView") && !$("gitView").hidden) || !!(body && !body.hidden);
+  return !!(body && !body.hidden);
 }
 function _gitPanel() {
   let p = $("gitPanel");

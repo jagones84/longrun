@@ -2,7 +2,7 @@
    (workspace/editor, todo/plan, model). Used by the rail and the palette. */
 
 // M3: cross-module imports
-import { $, curAns, curJob, curThink, sessionId, R, setSessionId, setCurJob, setCurAns, setCurThink, iconHTML, uiIcon} from './01-core.js';
+import { $, _inspVisible, curAns, curJob, curThink, sessionId, R, setSessionId, setCurJob, setCurAns, setCurThink, iconHTML, uiIcon} from './01-core.js';
 import { scroll } from './03-pwa.js';
 import { _draftSwap, _forgetChatScrollState, _pruneChatScrollState, _pruneDraftState, _pruneTodoOpenState, _saveChatScrollState } from './04-toolcards.js';
 import { _resetChatTree, _syncAttachmentBusyUI, flushQueue, renderQueue } from './05-transcript.js';
@@ -40,13 +40,25 @@ function _loadSessionPanels(sid) {
   _sessPanelsT = setTimeout(() => {
     _sessPanelsT = null;
     if (sid !== sessionId) return;   // superseded by a newer switch
-    // Wave 1 — read next to the transcript.
-    safe(loadRole); safe(loadPlan); safe(loadCosts); safe(cbStatus); safe(loadGoal);
+    // 2026-12-13 (operator: *"still problems"*): feed ONLY what is on screen. The
+    // transcript's own chrome (plan strip, active-goal bar) always follows the
+    // session; the inspector sections load when they are OPEN and ON SCREEN — the
+    // open handler already calls each one's loader (_loadInspector), so a switch no
+    // longer pays role/costs/codebase for a shut panel. Measured on the phone: the
+    // inspector is off-screen with `git:open` still set, so this wave used to fetch
+    // /api/rules, /api/costs, /api/codebase/status, /api/git/* for nobody.
+    safe(loadPlan); safe(loadGoal);
+    if (_inspVisible()) { safe(loadRole); safe(loadCosts); safe(cbStatus); }
     _sessPanelsT2 = setTimeout(() => {
       _sessPanelsT2 = null;
       if (sid !== sessionId) return;
-      // Wave 2 — the rest, once wave 1 is already on the wire.
-      safe(loadRules); safe(_loadBgJobs); safe(loadSlashCatalog);
+      // Wave 2 — the rest, only when its OWN surface is showing.
+      const csb = document.getElementById("csBody");
+      if (csb && !csb.hidden) safe(_loadBgJobs);          // the bg strip is open
+      const ws = document.getElementById("wsPath");
+      if (ws && ws.getBoundingClientRect().width > 0) safe(loadRules);   // settings window open
+      const sm = document.getElementById("slashMenu");
+      if (sm && !sm.hidden) safe(loadSlashCatalog);       // a menu already on screen
     }, 250);
   }, 30);
 }
@@ -94,9 +106,10 @@ function selectSession(s) {
   modelLabel(); closeAside();
   attachIfRunning(sessionId);   // JAG-181: resume following a still-running turn
   // JAG-127: the open panel must follow the session switch — its folder
-  // changed, so a stale workspace/tree would be shown otherwise.
+  // changed, so a stale workspace/tree would be shown otherwise. 2026-12-13: only
+  // when that section is OPEN **and the inspector is on screen**.
   const filesSec = document.querySelector('#inspector section[data-insp="files"]');
-  if (filesSec && filesSec.classList.contains("insp-open")) { loadEdits(); }
+  if (filesSec && filesSec.classList.contains("insp-open") && _inspVisible()) { loadEdits(); }
   refreshSendBtn();   // JAG-424: the button mirrors THIS session's running state
   _setGoalVerdictOpen(false);   // JAG-2: another session's open detail must not carry over
   /* a81b48468504: the plan/spec bar follows the session. Its reset is SYNCHRONOUS — a

@@ -12,6 +12,18 @@ function _refMenu(...a) { return R._refMenu(...a); }
 
 // M3: function declaration (not const) — hoisted across the module graph, so cyclic importers never hit a TDZ on $.
 function $(id) { return document.getElementById(id); }
+/* 2026-12-13 (operator: *"still problems … slow"*): is the RIGHT inspector on screen?
+   It is a fixed aside whose SECTION classes (`insp-open`) and section bodies persist
+   while the whole panel is shut, so `body.hidden` alone is NOT visibility — on the
+   phone's sessions view `_gitOpen()` read true with the inspector off-screen and a
+   session switch fetched /api/git/* for a surface nobody could see. One predicate,
+   shared by the switch's panel fill and `_gitOpen` (leaf module: no import cycle). */
+function _inspVisible() {
+  const el = document.getElementById("inspector");
+  if (!el || el.hidden) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
 /* 2026-12-02: ONE drawn-icon vocabulary — the fix 4872b8b231d7 named ("an icon is not an
    emoji", craft-floor). Every icon inherits currentColor and matches the tabbar's
    24x24 / 1.8-stroke set, so the palette, the composer menus, the doc cards and the
@@ -462,7 +474,7 @@ function costRoleBlockHTML(roles, escFn, shortFn) {
 }
 
 // M3: module exports
-export { R, $, UI_ICON, _ICON_EMOJI, uiIcon, skillGlyph, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, _jobNotice, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId, approvalChangeText, approvalCardParts, approvalCardHTML, costRoleBlockHTML};
+export { R, $, _inspVisible, UI_ICON, _ICON_EMOJI, uiIcon, skillGlyph, _ICON_SVG, iconHTML, numField, sessionId, TOKEN, curThink, curAns, feedSince, curJob, _todoid, _nodeJob, _nodeSub, _fullJ, _nodeIds, _wireJobChips, _linkJobs, _linkJobsIn, _jobNotice, setTOKEN, setCurAns, setCurJob, setCurThink, setFeedSince, setSessionId, approvalChangeText, approvalCardParts, approvalCardHTML, costRoleBlockHTML};
 
 // M3: globals for inline handlers / classic assets
 window.$ = $;
