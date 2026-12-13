@@ -280,7 +280,10 @@ check("F5 the bar renders the EFFECTIVE status (reopened is not done)",
 _goal_api_src = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
                      encoding="utf-8").read()
 check("F12 a completed goal leaves the active UI but stays in backend history",
-      'return status !== "completed";' in ui
+      # 2026-12-13: the bar no longer hides on EVERY completed — only a VERIFIED
+      # completion hides (goalVisible checks the server verdict); an unverified
+      # completion keeps its row. Pin the new shape, not the old one-liner.
+      'if (status !== "completed") return true;' in ui
       and 'goal.complete(sid' in _goal_api_src
       and 'if action == "delete":' in _goal_api_src)
 check("F6 verifier + best-of-N checkboxes default checked",

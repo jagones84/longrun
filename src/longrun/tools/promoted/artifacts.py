@@ -20,7 +20,8 @@ TOOL_SCHEMAS = {
         "properties": {
             "keys": {"type": "string", "description": "patterns to match a path, comma-separated, e.g. '*report*,*.md'"},
             "scope": {"type": "string", "enum": ["journal", "workspace", "sessions"],
-                      "default": "journal"},
+                      "default": "journal",
+                      "description": "which corpus: journal (default, cross-session index of what was written) | workspace (files under `workspace` on disk) | sessions (union of every session's workspace)"},
             "session": {"type": "string", "description": "restrict to one session id"},
             "kind": {"type": "string", "description": "artifact kind filter"},
             "limit": {"type": "integer", "description": "max rows"},
@@ -40,7 +41,8 @@ TOOL_SCHEMAS = {
         "type": "object",
         "properties": {
             "scope": {"type": "string", "enum": ["journal", "workspace", "sessions"],
-                      "default": "journal"},
+                      "default": "journal",
+                      "description": "which corpus: journal (default, cross-session index of what was written) | workspace (files under `workspace` on disk) | sessions (union of every session's workspace)"},
             "session": {"type": "string", "description": "restrict to one session id"},
             "kind": {"type": "string", "description": "artifact kind filter"},
             "query": {"type": "string", "description": "text match on the path"},
