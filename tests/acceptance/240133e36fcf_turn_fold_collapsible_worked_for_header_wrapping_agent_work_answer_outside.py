@@ -63,12 +63,37 @@ check("B4 _turnKids() exposes the open fold body",
       "function _turnKids() {" in html
       and 'return _turnHeadEl.querySelector(".turn-kids");' in html)
 # B5 — the FINAL answer (a non-think `.msg.ai`) is routed OUTSIDE the fold; all other
-# work items (tool cards, harness rows, the chain-of-thought) fold under the header.
-check("B5 answer stays outside the fold, work folds in",
+# work items (tool cards, harness rows, the chain-of-thought, the model's NARRATION)
+# fold under the header. 2026-12-13: the model's interleaved NARRATION ("gli stream")
+# is WORK, not the reply — the narration call sites mark it so it folds WITH the cards
+# instead of clumping below the whole fold.
+check("B5 answer stays outside the fold, work (and narration) folds in",
       "const _answer = !!(el && el.classList && el.classList.contains(\"msg\")" in html
-      and "if (!_answer) { const _tk = _turnKids(); if (_tk) { _tk.appendChild(el); return; } }"
+      and "if (_sayWork || !_answer) { const _tk = _turnKids(); if (_tk) { _tk.appendChild(el); return; } }"
           in html
       and '&& el.classList.contains("ai") && !el.classList.contains("think"));' in html)
+# B10 — the one-shot NARRATION mark: defined and consumed BEFORE any early return (a
+# hint must never leak to a later, unrelated row).
+check("B10 narration mark is one-shot and consumed at the top of _logAppend",
+      "let _sayWork = false;" in html
+      and "function _markSayWork() { _sayWork = true; }" in html
+      and "function _takeSayWork() { const v = _sayWork; _sayWork = false; return v; }" in html
+      and "const _sayWork = _takeSayWork();" in html)
+# B11 — the two narration call sites (live + reload) set the mark right before the row.
+check("B11 both narration sites mark the row as work",
+      'if (d.say) { _markSayWork(); who("ai", d.say, null); }' in html
+      and 'if (v.say) { _markSayWork(); who("ai", v.say, null); }' in html)
+# B12 — never delete the turn's WORK with an unfit header (the fold holds it now), so a
+# fold with children is emptied to the header's place before the bare header is dropped.
+check("B12 removing an unfit header moves the fold's work out first",
+      "const _fold = _turnHeadEl.querySelector(\".turn-kids\");" in html
+      and "if (_fold && _fold.children.length && _turnHeadEl.parentNode) {" in html)
+# B13 — the reload's chain-of-thought is WORK too: with a fold open it nests there, the
+# same place the live `ensureThink` puts it (read BEFORE `_turnEnd` closes the fold).
+check("B13 reload CoT nests in the fold, anchor kept as fallback",
+      "const _fk = (t && d) ? _turnKids() : null;" in html
+      and "if (_fk) _fk.appendChild(t);" in html
+      and "else if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);" in html)
 # B6 — an EMPTY fold (work landed in task sections, or none) renders as a plain line,
 # never a collapsible with nothing inside.
 check("B6 empty fold is marked .nofold",
@@ -85,9 +110,10 @@ check("B8 CSS renders the fold (summary flex, .turn-kids, .nofold)",
       ".turnhead > summary { display: flex;" in html
       and ".turnhead .turn-kids {" in html
       and ".turnhead.nofold > summary::before { display: none; }" in html)
-# B9 — the accessor is exported for the transcript funnel (`_logAppend`).
-check("B9 _turnKids is exported",
-      "_turnHeadPing, _turnKids, _turnTallyText" in html)
+# B9 — the fold accessor AND the narration mark are exported for the transcript funnel
+# (`_logAppend`) and the narration call sites.
+check("B9 _turnKids + the narration mark are exported",
+      "_turnHeadPing, _turnKids, _markSayWork, _takeSayWork, _turnTallyText" in html)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

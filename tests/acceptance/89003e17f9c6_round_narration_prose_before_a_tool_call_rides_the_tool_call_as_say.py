@@ -101,10 +101,13 @@ check("C3 the persisted card carries `say=`",
 check("C4 `persist_tool_card` accepts and stores the `say` field",
       re.search(r'def persist_tool_card\([^)]*say=None\)', stores_src, re.S) is not None
       and re.search(r'"say":', stores_src) is not None)
-check("C5 the LIVE WebUI paints `d.say` before the card",
-      re.search(r'if \(d\.say\) who\("ai", d\.say', live_js) is not None)
-check("C6 the RELOAD WebUI rebuilds it from `v.say`",
-      re.search(r'if \(v\.say\) who\("ai", v\.say', reload_js) is not None)
+# 2026-12-13: the narration is NOW marked as WORK before it is painted (`_markSayWork()`),
+# so the turn FOLD keeps it WITH the tool cards and thoughts instead of clumping below the
+# fold — the property pinned here is unchanged: the row is painted before the card.
+check("C5 the LIVE WebUI paints `d.say` (marked as work) before the card",
+      re.search(r'if \(d\.say\) \{ _markSayWork\(\); who\("ai", d\.say', live_js) is not None)
+check("C6 the RELOAD WebUI rebuilds it from `v.say` (marked as work)",
+      re.search(r'if \(v\.say\) \{ _markSayWork\(\); who\("ai", v\.say', reload_js) is not None)
 
 print("\n---")
 ok = sum(results)
