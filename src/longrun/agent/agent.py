@@ -6780,7 +6780,7 @@ def _emit_final_reply(on_event, sess, content, hitl=None, node=None, ts=None,
 
 def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=None,
               autonomous=False, plan_only=False, goal_mode=False, goal_started=None,
-              max_steps=None, headless=False):
+              max_steps=None, headless=False, resume=None):
     """Run one streamed router call and persist exactly one assistant message.
 
     Contract (JAG-51): the caller appends the `user` message; this function is
@@ -6948,6 +6948,38 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # another round — at `finish()` it only reflects the LAST chunk, not the
     # turn's total. Track the running total in `_total_work_steps`.
     _total_work_steps = 0
+    # 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE"):
+    # the durable turn checkpoint (`core/turnstate.py`). A resumed turn
+    # (`resume=<turnstate>`, boot recovery after a restart) re-enters with the
+    # SAME counters — the round and work budgets are continuous across the
+    # restart, never reset. A `message` for a resumed turn is the SAME user
+    # text the transcript already holds: `assemble_turn` drops the stored
+    # copy and appends it once, so no duplicate row is ever created.
+    try:
+        from longrun.core import turnstate as _turnstate
+    except Exception:  # noqa: BLE001 — a checkpoint must never break a turn
+        _turnstate = None
+    if isinstance(resume, dict):
+        try:
+            iters = int(resume.get("iters") or 0)
+        except (TypeError, ValueError):
+            pass
+        try:
+            work_steps = int(resume.get("work_steps") or 0)
+        except (TypeError, ValueError):
+            pass
+        try:
+            _total_work_steps = int(resume.get("total_work_steps") or 0)
+        except (TypeError, ValueError):
+            pass
+        try:
+            _announce_nudges = int(resume.get("nudges") or 0)
+        except (TypeError, ValueError):
+            pass
+    if _turnstate is not None:
+        _turnstate.begin(sess["id"], iters=iters, work_steps=work_steps,
+                         total_work_steps=_total_work_steps,
+                         nudges=_announce_nudges)
     used_tools = []
     # 2026-12-02: the native `tools` schema list is the SAME for every round of the
     # turn — resolve it once (config-gated; [] when off, so the body is unchanged).
@@ -7210,8 +7242,55 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         this turn: `len(sess["messages"]) + (len(msgs) - _turn_base)`. Using only
         `len(sess["messages"])` (the old behaviour) froze every card of the turn
         on the same index and a reload stacked the whole turn at the top.
+
+        2026-12-13: rows already flushed durable (`_durable_flush`) are counted
+        by `len(sess["messages"])` — only NOT-yet-durable local rows are added,
+        or every card after a flush would overshoot the boundary by the flushed
+        count (a reload would interleave the turn's cards late).
         """
-        return len(sess.get("messages", [])) + (len(msgs) - _turn_base)
+        _pending = sum(1 for _m in msgs[_turn_base:]
+                       if isinstance(_m, dict) and not _m.get("_durable"))
+        return len(sess.get("messages", [])) + _pending
+
+    def _durable_flush():
+        """Persist this turn's local rows NOW, not at turn end (2026-12-13).
+
+        The turn's agentic history lived in the local `msgs` list and reached the
+        durable transcript only when the turn ENDED. A restart that killed the
+        process mid-turn therefore lost every row since the last persisted card:
+        the resumed model rebuilt its context from the transcript and the cards,
+        with its own preceding tool-call rows missing. Flushing at each step
+        boundary makes the transcript a complete, kill-proof record at all times
+        (operator: "tutto ciò che stava facendo la sessione va salvato").
+
+        Rows are marked `internal` (the same shape the end-of-turn flush always
+        produced), so the WebUI keeps rendering from tool cards — nothing new is
+        ever drawn. Marked rows are never re-flushed; the end-of-turn flush skips
+        them via the same `_durable` marker.
+        """
+        try:
+            _new = []
+            for _m in msgs[_turn_base:]:
+                if not isinstance(_m, dict) or _m.get("_durable"):
+                    continue
+                if _m.get("_steer_ctx"):
+                    continue   # transient by design (JAG-796)
+                if _m.get("role") not in ("user", "assistant"):
+                    continue
+                _c = _m.get("content")
+                if _m.get("role") == "assistant" and isinstance(_c, str):
+                    _c = redact_dsml(_c)
+                _row = {k: v for k, v in _m.items() if k != "_durable"}
+                _row["content"] = _c
+                _row["internal"] = True
+                _new.append(_row)
+                _m["_durable"] = True
+            if _new:
+                sess.setdefault("messages", []).extend(_new)
+                save_session(sess)
+        except Exception:  # noqa: BLE001 — a flush must never break a turn
+            publish("graph.error", what="transcript.flush",
+                    error="durable flush failed")
 
     # 2026-11-10: the answers of THIS turn that came from a fallback model. Once per
     # fallback, displayed as a notice (never as a harness→LLM chip: the model did not
@@ -7643,7 +7722,51 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     if _corr_nth == CORRECTION_REPEAT and not sess.get("corrections_notified"):
         sess["corrections_notified"] = True
         _inject(_third_correction_note(_corr_target), "correction")
+    # 2026-12-13: a resumed turn whose tool was IN FLIGHT when the process died
+    # (recorded by the checkpoint before the call) gets ONE plain observation:
+    # the result is UNKNOWN — re-run the tool, never guess it. Only on resume,
+    # once (the checkpoint then clears it).
+    if isinstance(resume, dict) and isinstance(resume.get("pending_tool"), dict):
+        _pt = resume["pending_tool"]
+        _inject("Observation: tool %s was running when the service stopped; its "
+                "result is UNKNOWN. RE-RUN the tool (it may or may not have "
+                "completed) instead of assuming its outcome. Do not report it as "
+                "done without running it again."
+                % (_pt.get("tool") or "?"), "observation")
+        if _turnstate is not None:
+            _turnstate.checkpoint(sess["id"], pending_tool=None)
     while goal_mode or iters < CHAT_TOOL_MAX_ITERS:
+        # 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE
+        # NIENTE"): the step boundary. When the service is draining for a
+        # restart, this turn PARKS here — never mid-step — with everything so
+        # far durable (transcript flush + tool cards + this checkpoint). Boot
+        # then continues THIS turn with these counters: no fake user message,
+        # no error banner, no re-done steps. Without a drain this is only the
+        # per-step checkpoint + flush that make the transcript kill-proof.
+        try:
+            from longrun.core import shutdown as _shutdown
+            _draining = _shutdown.requested()
+        except Exception:  # noqa: BLE001 — a drain probe must never break a turn
+            _draining = False
+        if _draining:
+            try:
+                _durable_flush()
+            except Exception:  # noqa: BLE001
+                pass
+            if _turnstate is not None:
+                _turnstate.park(sess["id"])
+            on_event("chat.parked", session=sess["id"], iters=iters,
+                     steps=_total_work_steps)
+            return ({"role": "assistant", "content": "",
+                     "meta": {"parked_by_shutdown": True,
+                              "reason": "service_restart",
+                              "model": model}}, model)
+        if _turnstate is not None:
+            _turnstate.checkpoint(sess["id"], iters=iters,
+                                  work_steps=work_steps,
+                                  total_work_steps=_total_work_steps,
+                                  nudges=_announce_nudges)
+        _durable_flush()
         # JAG-517: goal mode bypasses the iteration cap, so enforce its hard
         # wall-clock limit even when the model only emits harness todo actions.
         if goal_mode and time.time() - _kg_started >= _kg_wall_secs:
@@ -8625,6 +8748,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # it UNBOUND, so the exception path crashed with UnboundLocalError. Bind
             # it to an empty result here; the success path overwrites it below.
             sub = {}
+            # 2026-12-13: record the dispatch BEFORE it runs. If the process
+            # dies inside this call, boot knows the tool was in flight and its
+            # result is UNKNOWN — it is re-run, never guessed.
+            if _turnstate is not None:
+                _turnstate.pending_tool(sess["id"], tool, args)
             try:
                 # JAG-80: a `required` tool must never freeze the turn. We wait a
                 # SHORT, bounded time (CHAT_APPROVAL_WAIT) so a quick tap on the
@@ -8777,6 +8905,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     backend="harness", inline=True, summary="error"))
             # JAG-134: feeds the prev_error signal of the difficulty estimate.
             _last_tool_ok = bool(ok)
+            # 2026-12-13: both branches above persisted a card — the result is no
+            # longer unknown, so a later restart must not re-run this call.
+            if _turnstate is not None:
+                _turnstate.clear_pending_tool(sess["id"])
             _invalid_streak = 0
             # Round 164 (arXiv:2611.25599): the completed call updates this session's
             # labels (a read of `.env`, a `cp` of a labelled source to a new path).
@@ -9895,7 +10027,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         _extra = []
         for _m in msgs[_turn_base:]:
             if (isinstance(_m, dict) and _m.get("role") in ("user", "assistant")
-                    and not _m.get("_steer_ctx")):
+                    and not _m.get("_steer_ctx") and not _m.get("_durable")):
                 _c = _m.get("content")
                 # 2026-11-29: redact ONLY the model's own turns. A native-markup
                 # assistant turn is machine text the model must not read back; but a
@@ -10094,6 +10226,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         pass
     # JAG-93/JAG-447: post-turn reflection now lives inside `_improvement_pass`
     # (called above, importance-gated) so it is never run twice per turn.
+    # 2026-12-13: a normally-ended turn leaves NO checkpoint — boot must not
+    # resurrect it. (A parked turn returned early, so it never reaches here.)
+    if _turnstate is not None:
+        _turnstate.drop(sess["id"])
     return reply, model
 
 

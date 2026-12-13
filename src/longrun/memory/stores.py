@@ -2530,9 +2530,22 @@ def ensure_reply_persisted(sess, since, error=None, model=None):
     If nothing assistant-shaped was persisted since `since`, append the explicit
     error record and return it; otherwise return None. Idempotent: calling it
     twice (e.g. from `except` and `finally`) never doubles a message.
+
+    2026-12-13: a PARKED turn owes no reply yet — the turn was cleanly parked
+    for a service restart and continues on boot with its state intact, so
+    persisting "stream ended without a reply" would be a lie in the transcript.
+    (Only `parked`: a `running` checkpoint whose turn raised still gets its
+    explicit error turn — JAG-51.)
     """
     if has_reply_since(sess, since):
         return None
+    try:
+        from longrun.core import turnstate as _turnstate
+        _ts = _turnstate.load((sess or {}).get("id")) or {}
+        if _ts.get("state") == "parked":
+            return None   # parked for a restart — the reply lands after boot
+    except Exception:  # noqa: BLE001 — a probe must never block the guarantee
+        pass
     detail = str(error) if error else "empty reply from the model"
     return append_message(sess, "assistant", ERROR_PREFIX + detail,
                           meta={"model": model, "error": True, "error_detail": detail})
@@ -2600,6 +2613,16 @@ def reconcile_orphan_turns(session=None):
             sess = load_session(sid)
         except Exception:  # noqa: BLE001
             continue
+        # 2026-12-13: a durable turn checkpoint means this turn is CONTINUED on
+        # boot (`core/turnstate.py`) — not orphaned. Skipping here keeps the
+        # error notice and the `interrupted` stamp away: the turn comes back
+        # with its counters, no fake message, nothing lost.
+        try:
+            from longrun.core import turnstate as _turnstate
+            if _turnstate.live(sid):
+                continue
+        except Exception:  # noqa: BLE001 — a probe must never block the sweep
+            pass
         msgs = (sess or {}).get("messages", [])
         if not msgs or msgs[-1].get("role") != "user":
             continue

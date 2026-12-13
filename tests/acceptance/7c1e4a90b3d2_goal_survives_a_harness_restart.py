@@ -18,6 +18,14 @@ A restart is transport, not a decision: the goal that was ACTIVE before must sti
 be ACTIVE after, and the continuation turn must run in goal mode.
 
 Pinned here so it cannot regress.
+
+2026-12-13 (operator: "NESSUN GOAL NESSUN RESUME NESSUN NULLA DI NULLA"): the
+fake `[Harness restart]` continuation turn is retired. A parked/running turn is
+continued by `inflight._continue_turnstate` (the turnstate path) with
+`resume=<checkpoint>`, reading goal mode from the durable goal record — so the
+A-checks now pin `inflight._continue_turnstate` instead of
+`restart.resume_after_restart`, and the pin monkeypatches `restart._drain_and_exit`
+so B4-B9 never arm a real shutdown in the test process.
 """
 import inspect
 import json
@@ -37,6 +45,7 @@ def check(name, ok, detail=""):
 
 
 from longrun.core import restart as R  # noqa: E402
+from longrun.core import inflight as IF  # noqa: E402
 from longrun.plan import goal as G  # noqa: E402
 from longrun.plan import taskgraph as TG  # noqa: E402
 
@@ -44,7 +53,12 @@ from longrun.plan import taskgraph as TG  # noqa: E402
 # A: the continuation turn runs in GOAL MODE
 # ---------------------------------------------------------------------------
 
-src = inspect.getsource(R.resume_after_restart)
+# 2026-12-13 (operator: "NESSUN GOAL NESSUN RESUME NESSUN NULLA DI NULLA"):
+# the fake "[Harness restart]" continuation in resume_after_restart is retired.
+# The continuation now lives in inflight._continue_turnstate (the turnstate
+# path), which re-enters chat_once with resume=<checkpoint> — and still reads
+# goal mode from the durable goal record. Same property, new home.
+src = inspect.getsource(IF._continue_turnstate)
 check('A1 resume_after_restart is available to pin', 'chat_once' in src)
 
 # The value must be PROPAGATED into the call. Pinning the literal `goal_mode=True`
@@ -94,6 +108,12 @@ _dry = R.resume_after_restart(data_dir=ticket_dir, spawn_turn=False)
 check('B3 a dry_run ticket is never consumed by boot',
       not (_dry or {}).get('resumed'), _dry)
 
+# 2026-12-13: schedule_restart now spawns the drain thread (`_drain_and_exit`),
+# which would arm a REAL shutdown in this test process. Replace it with a
+# no-op so B4-B9 exercise only the ticket/goal contract (same seam 563d7d42ae5b
+# uses). Without this the pin dies by os._exit instead of asserting.
+_real_drain = R._drain_and_exit
+R._drain_and_exit = lambda path, sid, wait: None
 R.schedule_restart(session_id=SID, reason='acceptance probe', data_dir=ticket_dir,
                    force=True)
 t = R.consume_resume_ticket(data_dir=ticket_dir)

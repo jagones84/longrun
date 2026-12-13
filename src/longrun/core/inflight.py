@@ -225,6 +225,80 @@ def clear():
         pass
 
 
+def _continue_turnstate(sid, state):
+    """Re-enter a parked/running turn with its durable counters (2026-12-13).
+
+    The continuation is SILENT: no fake user message, no error banner, no new
+    fold — the turn's own user message still owns it, the counters (round,
+    work budget, nudges) carry over, and the model context is rebuilt from the
+    durable transcript the turn flushed at every step boundary. A tool that
+    was in flight when the process died is announced once by chat_once's
+    resume path and re-run — never guessed.
+
+    Mirrors the chat worker's bracket (turn lock + turn_begin/turn_end), so a
+    user message sent into the session while the continuation runs waits its
+    turn instead of racing it. Never raises; the bracket always closes.
+    """
+    try:
+        from longrun.core import events as _events
+        from longrun.memory import stores as _stores
+        from longrun.agent import agent as _ag
+        from longrun.core import turnstate as _turnstate
+    except Exception:  # noqa: BLE001 — a continuation that cannot start is skipped
+        return
+    lock = None
+    tok = None
+    try:
+        lock = _events.turn_lock(sid)
+        lock.acquire()
+        tok = _events.turn_begin(sid)
+        sess = _stores.load_session(sid)
+        if sess is None:
+            return
+        # 2026-12-12 (operator): a goal that is ACTIVE stays in goal mode across
+        # a restart — a restart is TRANSPORT, never a decision. A paused goal
+        # is not resurrected.
+        goal_mode = False
+        try:
+            from longrun.plan import goal as _goal_mod
+            rec = _goal_mod.load(sid)
+            goal_mode = bool(rec and rec.get("status") == "active")
+        except Exception:  # noqa: BLE001 — no readable record means no goal mode
+            pass
+        # The SAME user text the transcript already holds: `assemble_turn` drops
+        # the stored copy and appends it once, so no duplicate row is created.
+        last_user = ""
+        for m in reversed(sess.get("messages") or []):
+            if isinstance(m, dict) and m.get("role") == "user" \
+                    and isinstance(m.get("content"), str):
+                last_user = m["content"]
+                break
+        try:
+            _ag.chat_once(sess, last_user, model=sess.get("model"),
+                          autonomous=goal_mode, goal_mode=goal_mode,
+                          resume=state)
+        except Exception:  # noqa: BLE001 — the turn ended in error
+            # Forget the checkpoint: an errored turn must not be resurrected by
+            # a later boot (same rule as the httpapi error paths).
+            try:
+                _turnstate.drop(sid)
+            except Exception:  # noqa: BLE001
+                pass
+    except Exception:  # noqa: BLE001 — one session must not stop the others
+        pass
+    finally:
+        try:
+            if tok is not None:
+                _events.turn_end(sid, tok)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if lock is not None:
+                lock.release()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             deliver=None, clear_after=True):
     """Resume the turns a restart interrupted.
@@ -243,10 +317,19 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
     except (TypeError, ValueError):
         age = None
     if stop is not None and age is not None and age > max(0.0, float(window_secs or 0)):
-        # A deliberate stop followed by a later start: close the record, no resume.
+        # A deliberate stop followed by a later start: close the record, no
+        # resume. The turn checkpoints go too (a parked turn from days ago must
+        # not fire on a much-later manual start) — the TRANSCRIPT stays intact,
+        # so nothing is lost; the next user message starts a fresh turn.
         out["stopped"] = True
         if clear_after:
             clear()
+            try:
+                from longrun.core import turnstate as _turnstate
+                for sid in rec:
+                    _turnstate.drop(str(sid))
+            except Exception:  # noqa: BLE001
+                pass
         return out
     if load is None:
         from longrun.memory import stores as _stores
@@ -284,6 +367,29 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             info.get("ts") is not None
             and resumed.get(str(sid)) is not None
             and info.get("ts") != resumed.get(str(sid)))
+        # 2026-12-13: the turnstate path — this session's turn was CHECKPOINTED
+        # (parked by a drain, or running at a crash). Continue THAT turn
+        # silently with its counters: no fake user message, no error banner, no
+        # `[Harness restart]` marker. The idempotence guard above still applies
+        # (same interruption = skip). `_continue_turnstate` owns the bracket.
+        try:
+            from longrun.core import turnstate as _turnstate
+            _ts = _turnstate.load(sid)
+        except Exception:  # noqa: BLE001 — no checkpoint means the legacy path
+            _ts = None
+        if _ts and _ts.get("state") in ("running", "parked"):
+            try:
+                if active(sid):
+                    out["skipped"].append({"session": sid, "why": "already running"})
+                    continue
+            except Exception:  # noqa: BLE001
+                pass
+            threading.Thread(target=_continue_turnstate, args=(sid, _ts),
+                             daemon=True).start()
+            out["resumed"].append(sid)
+            # Same idempotence: a later recover() for the SAME record `ts` skips.
+            _mark_resumed(sid, info.get("ts"))
+            continue
         try:
             sess = load(sid)
         except Exception:  # noqa: BLE001
