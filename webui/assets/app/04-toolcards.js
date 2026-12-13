@@ -6,7 +6,7 @@
 // M3: cross-module imports
 import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs, _linkJobsIn, _wireJobChips } from './01-core.js';
 import { _activeScope, _logAppend, _nowLast, _openSessionAt, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope} from './02-chat-todos.js';
-import { _nearBottom, _setStick, scroll, updateJump, who } from './03-pwa.js';
+import { _nearBottom, _pinLogBottom, _setStick, _stick, scroll, updateJump, who } from './03-pwa.js';
 import { _turnDurLabel, flushThink } from './05-transcript.js';
 import { api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
@@ -1172,6 +1172,12 @@ function toggleTool(id) {
   // JAG-425 (#1): keep the disclosure state in sync for assistive tech.
   const head = card.querySelector(".tc-toggle");
   if (head) head.setAttribute("aria-expanded", String(open));
+  /* 2026-12-14: expanding/collapsing the body grows the transcript; while the
+     reader is stuck to the bottom, keep it there through the settle — one
+     scrollTop write lands short under content-visibility estimates, so the
+     newest text was left off-screen until the next appended item. _stick
+     false (reader mid-transcript) never re-pins. */
+  if (_stick) _pinLogBottom();
 }
 function updateToolCard(data, root) {
   const child = !!root;
@@ -1671,11 +1677,19 @@ function _restoreTodoOpenState(sid) {
   return true;
 }
 document.addEventListener("toggle", e => {
+  /* 2026-12-14: ONE delegated listener for every transcript fold (<details>
+     tctree/fgroup/tcfold/hinj/think/subtrace/…): while the reader is stuck to
+     the bottom, re-settle there — a fold growing #log left it short before.
+     Guarded by _stick (a mid-transcript reader is never yanked) and never
+     during a history replay, where _restoreChatScrollState owns the position.
+     The pin is independent of the todo-open persistence below it. */
+  if (_historyReplaySession !== sessionId && _stick && e.target.matches
+      && e.target.matches("details") && e.target.closest("#log")) _pinLogBottom();
   if (_historyReplaySession === sessionId || !sessionId || !e.target.matches
       || !e.target.matches("details.tctree, details.fgroup")) return;
   const open = [
-    ...[...$("log").querySelectorAll("details.tctree[open]")].map(det => det.dataset.id),
-    ...[...$("log").querySelectorAll("details.fgroup[open]")].map(det => det.dataset.chapter)
+    ...[...$("log").querySelectorAll("details.tctree[open]")].map(d => d.dataset.id),
+    ...[...$("log").querySelectorAll("details.fgroup[open]")].map(d => d.dataset.chapter)
   ].filter(Boolean);
   _saveTodoOpenState(sessionId, open);
 }, true);

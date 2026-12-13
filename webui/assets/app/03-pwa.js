@@ -288,8 +288,6 @@ function updateJump() {
   b.hidden = !show;
 }
 function scroll() {
-  const l = $("log");
-  if (l && _stick && _historyReplaySession !== sessionId) l.scrollTop = l.scrollHeight;
   // 2026-12-08: a history REBUILD appends ~130 items SYNCHRONOUSLY, and every who()/
   // toolCard() calls scroll() -> updateJump(). updateJump() reads geometry, so that was a
   // forced synchronous layout of the still-growing transcript once PER appended item —
@@ -299,6 +297,17 @@ function scroll() {
   // coalesced frame after the build instead of one layout per item. The live path
   // (_historyReplaySession === null) is unchanged.
   if (_historyReplaySession === sessionId) { _scheduleJump(); return; }
+  /* 2026-12-14: the live path settles instead of one write. A single
+     `scrollTop = scrollHeight` lands SHORT because `content-visibility: auto`
+     prices off-screen groups from `contain-intrinsic-size` estimates and the
+     real height only grows over the next frames (see _jumpLogToBottom: 582 px
+     short on reload) — the newest text arrived while #log sat off the bottom.
+     _pinLogBottom runs ONE settle chain per burst (single-flight, capped at 60
+     frames + 3 quiet) and the chain's trailing updateJump is the only measure,
+     so a streaming burst pays no per-item layout: the 214 ms replay path above
+     never reaches here, and the MutationObserver's _scheduleJump coalesces the
+     arrow/dot-rail re-measure in the meantime. */
+  if (_stick) { _pinLogBottom(); return; }
   updateJump();
 }
 function _jumpLogToBottom(done) {
@@ -324,6 +333,20 @@ function _jumpLogToBottom(done) {
     if (done) done();
   };
   _pin();
+}
+/* 2026-12-14: single-flight settle-pin. scroll() fires per appended item, so calling
+   _jumpLogToBottom straight would spawn one rAF chain per item — a streaming burst
+   would run dozens of chains, each reading scrollHeight per frame and calling
+   updateJump at the end (the same per-item layout cost the replay path was fixed
+   for). One running chain already keeps pinning while scrollHeight grows, stopping
+   only after 3 quiet frames, so a call arriving mid-settle is a no-op and the next
+   call after the chain ends starts a fresh one. Bounds the live path to ONE chain at
+   a time with the existing cap (60 + 3 quiet) — no unbounded rAF storm. */
+let _pinningBottom = false;
+function _pinLogBottom() {
+  if (_pinningBottom || !$("log")) return;
+  _pinningBottom = true;
+  _jumpLogToBottom(() => { _pinningBottom = false; });
 }
 /* JAG-267/JAG-459: only operator-authored prompts get dots. Messages assigned by
  * another agent are displayed as delegated user turns, but are not user prompts. */
@@ -546,7 +569,7 @@ function _retryTurn(raw, display) {
 }
 
 // M3: module exports
-export { tokenState, stripTokenParam, ensureToken, askServerToken, _firstRunClose, _firstRunOpen, firstRunSetup, authQS, authHeaders, _shellAlive, _shellRecover, setupPWA, _stick, _nearBottom, updateJump, scroll, _jumpLogToBottom, _userMsgs, buildDotRail, _dotRailCur, copyBtn, fallbackCopy, copyRulesPath, _dateSpan, _stampWho, who, _retryTurn, _setStick};
+export { tokenState, stripTokenParam, ensureToken, askServerToken, _firstRunClose, _firstRunOpen, firstRunSetup, authQS, authHeaders, _shellAlive, _shellRecover, setupPWA, _stick, _nearBottom, updateJump, scroll, _jumpLogToBottom, _pinLogBottom, _userMsgs, buildDotRail, _dotRailCur, copyBtn, fallbackCopy, copyRulesPath, _dateSpan, _stampWho, who, _retryTurn, _setStick};
 
 // M3: globals for inline handlers / classic assets
 window.authHeaders = authHeaders;
