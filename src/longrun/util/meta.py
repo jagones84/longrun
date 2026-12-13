@@ -31,7 +31,6 @@ import time
 import uuid
 
 from longrun.tools import registry
-from longrun.tools import sandbox
 from longrun.util import paths
 
 REPO = registry.REPO
