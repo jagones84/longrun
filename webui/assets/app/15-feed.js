@@ -1011,6 +1011,8 @@ async function loadRunning() {
 
 let _feedWatch = 0;   // 2026-11-01: the feed liveness timer (one at a time)
 let _buildWatchStarted = false;
+let _feedOpenedOnce = false;   // 2026-12-13: first `open` is boot; a later one is a reconnect
+let _diagOnFocus = false;      // 2026-12-13: the one focus/visibility hook is installed once
 const _orbitFeedSubscribers = new Set();
 let _orbitFeedConnected = false;
 function _isOrbitFrame(source) {
@@ -1068,12 +1070,39 @@ function _startBuildWatch() {
         const b = d && d.build;
         if (!b) return;
         if (_seen === null) _seen = b;
-        else if (_seen !== b && _bc) _bc.hidden = false;
+        else if (_seen !== b) {
+          // 2026-12-13 (operator: the top-bar "1 issue" badge kept a stale count
+          // after a restart, and only cleared when the Diagnostics panel was
+          // opened): a changed fingerprint means the service was restarted or
+          // redeployed, so the freshness verdict ("the running service is older
+          // than the code on disk") may have FLIPPED. Re-run the settings
+          // diagnostics, or the badge keeps the pre-restart issue forever.
+          if (_bc) _bc.hidden = false;
+          scheduleDiagnosticsRefresh();
+        }
       } catch (_) {}
     };
     _check();
     setInterval(_check, 60000);
     _buildWatchStarted = true;
+  } catch (_) {}
+}
+/* 2026-12-13 (operator: "why i get always the issue icon? ... it disappears
+   with diag run": the top-bar diagnostics badge is a SNAPSHOT from boot, so it
+   kept a stale issue after the service was restarted — nothing re-ran
+   /api/diagnostics. The badge must follow the RUNNING build. Three cheap
+   re-triggers, all debounced by `scheduleDiagnosticsRefresh`: the served build
+   changes (above), the feed reconnects (a restart drops and re-opens it), and
+   the tab regains focus (the operator returns after restarting from a
+   terminal). None of these fetches on a schedule — only on a real signal. */
+function _installDiagOnFocus() {
+  if (_diagOnFocus) return;
+  _diagOnFocus = true;
+  try {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") scheduleDiagnosticsRefresh();
+    });
+    window.addEventListener("focus", scheduleDiagnosticsRefresh);
   } catch (_) {}
 }
 /* 2026-12-13 (operator: "i can't see the string goal passed beneath ... and goal
@@ -1111,6 +1140,16 @@ function connectFeed() {
   // transcript) all went silent together until F5/↻. The server's named
   // `heartbeat` is the proof of life; when it stops, re-open the feed.
   es._lrSeen = Date.now();
+  // 2026-12-13: a RE-open means the service came back (a restart drops the feed
+  // and `connectFeed` re-runs). The running build is new, so re-run the settings
+  // diagnostics — the freshness verdict may have flipped, and the top-bar badge
+  // must not keep the pre-restart count. The FIRST open is the page boot; the
+  // boot fan-out already loads it, so only a later open refreshes.
+  es.addEventListener("open", () => {
+    if (_feedOpenedOnce) scheduleDiagnosticsRefresh();
+    _feedOpenedOnce = true;
+  });
+  _installDiagOnFocus();
   es.addEventListener("heartbeat", () => {
     es._lrSeen = Date.now();
     // a turn is silent while the model thinks: the feed's own heartbeat is the
