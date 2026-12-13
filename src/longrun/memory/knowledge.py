@@ -402,6 +402,25 @@ def _session_notebook(db, sid, create=True):
     return None
 
 
+def _session_notebook_collision(db, sid):
+    """True when the deterministic session-notebook id for `sid` is owned by another session.
+
+    `_session_notebook(..., create=False)` answers None for both "absent" and
+    "someone else's" — callers that must fail closed on the second (search)
+    use this to tell them apart. A legacy row with no owner is NOT a
+    collision: it predates owners and keeps the old global-fallback path.
+    """
+    if not sid:
+        return False
+    short = hashlib.sha1(str(sid).encode("utf-8")).hexdigest()[:12]
+    try:
+        row = db.execute("SELECT owner FROM notebooks WHERE id=?",
+                         ("sess-" + short,)).fetchone()
+    except Exception:  # noqa: BLE001 — on doubt, no collision (old path)
+        return False
+    return bool(row and row["owner"] and row["owner"] != str(sid))
+
+
 def _existing_source(db: sqlite3.Connection, notebook: str, ref: str) -> dict | None:
     """Return current indexing state when this exact source already exists."""
     row = db.execute(
@@ -996,6 +1015,14 @@ def search(query, notebook=None, k=8, kind=None, embed_model=None, session=None,
         # (lookup only — never create one just for a search).
         if session:
             notebook = _session_notebook(db, session, create=False)
+            if notebook is None and _session_notebook_collision(db, session):
+                # 2026-12-13 (pin 03e8275521af 3f9): the deterministic id for
+                # this session names a notebook OWNED BY ANOTHER session (id
+                # collision or a spoofed sid). Fail CLOSED: falling through to
+                # the global corpus would silently widen a session scope.
+                out["ok"] = False
+                out["error"] = "session notebook is owned by another session"
+                return out
         if notebook:
             notebook = _resolve_id_db(db, notebook)   # JAG-427: accept a name or an id
         terms = _sqlkit.terms(query)
