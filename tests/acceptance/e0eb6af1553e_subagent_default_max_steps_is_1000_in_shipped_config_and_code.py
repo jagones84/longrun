@@ -95,6 +95,27 @@ check("E4 the resolver returns the shipped wait (config-first, no drift)",
       int(CL.get("subagent_wait_secs")) == wait_file,
       CL.get("subagent_wait_secs"))
 
+# ---- F. the PER-RUN budget, raised with it (2026-12-14, same operator session) --
+# "Max per run 24 no! more!" — the row bounds LIVE children per parent run (a slot
+# frees on child end, `7d41d9ed1f89` 3a), so it is a refusal threshold, not a
+# concurrency raise. Shipped file + code fallback must agree (`c7ad83796ee2`).
+WANT_PER_RUN = 200
+_prm = re.search(r"^max_per_run:\s*(\d+)\s*$", text, re.MULTILINE)
+check("F1 the shipped config declares max_per_run", _prm is not None)
+per_run_file = int(_prm.group(1)) if _prm else -1
+check("F2 the shipped max_per_run is the operator's floor (%d)" % WANT_PER_RUN,
+      per_run_file >= WANT_PER_RUN, per_run_file)
+check("F3 DEFAULT_CFG carries the same per-run budget",
+      int(SA.DEFAULT_CFG.get("max_per_run", -1)) == per_run_file,
+      SA.DEFAULT_CFG.get("max_per_run"))
+check("F4 load_cfg() returns it (no stale fallback literal in the way)",
+      int(SA.load_cfg().get("max_per_run", -1)) == per_run_file,
+      SA.load_cfg().get("max_per_run"))
+check("F5 the spawn guard reads the configured row, not a hardcoded 24",
+      'load_cfg().get("max_per_run", 24)' not in open(
+          os.path.join(REPO, "src", "longrun", "agent", "subagent.py"),
+          encoding="utf-8").read())
+
 _BAD = RESULTS.count(False)
 print("\n%d/%d checks passed%s" % (len(RESULTS) - _BAD, len(RESULTS),
                                   "" if not _BAD else " — FAILED"))
