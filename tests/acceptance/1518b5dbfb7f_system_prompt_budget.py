@@ -145,7 +145,16 @@ def check(name, ok, detail=""):
 # ad44ee04 MEMORY_POLICY review_apply line — zero repeated long lines, no
 # section pasted twice. Kept EQUAL to 1ea5495ec579 (checks F1/F2); still fails
 # a ~1.5x runaway dump.
-BUDGET = 49000
+# 2026-12-14 (evo/reds-budget): 49000 -> 49400 (MEASURED assembled=49,126 /
+# sections=48,793 on a clean tmp workspace). The +164 since 49000 is INTENDED
+# always-on content RESTORED by the evo/reds-prompt + evo/reds-src pins: the
+# `## Use your tools, not the shell` section (94f33e0cc176) and the widened-/
+# one-file search lessons (2a672b2cbe6b) are PINNED, so the prompt cannot shed
+# them; a close read found ZERO repeated long lines and no section pasted twice
+# (same check the 2026-12-13 raises used), so this is not a runaway. Bound raised
+# to the measured value + margin; kept EQUAL to 1ea5495ec579 (checks F1/F2); it
+# still fails a ~1.5x runaway dump. A real reduction stays a separate task.
+BUDGET = 49400
 
 
 def render(sec, sess, ws):

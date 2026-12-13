@@ -135,7 +135,11 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # 2026-12-13 (fix/reds-1213): 47500 -> 49000, same rise as 1518b5dbfb7f
 # (MEASURED total=47,270 / assembled=47,981). INTENDED always-on content (see
 # the 1518 ledger comment), not a duplicate. Kept EQUAL (checks F1/F2 there).
-BUDGET = 49000  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-14 (evo/reds-budget): 49000 -> 49400, same rise as 1518b5dbfb7f
+# (MEASURED total=48,793 / assembled=49,126). INTENDED always-on content restored
+# by the PINNED prompt sections (see the 1518 ledger comment), not a duplicate.
+# Kept EQUAL (checks F1/F2 there).
+BUDGET = 49400  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 
