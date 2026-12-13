@@ -82,7 +82,11 @@ check("A2 the panel answered", ci.get("available") is True, str(ci.get("availabl
 # ---- B: the numbers are still the meter's own definition ----
 sess = S.load_session(sid) or {}
 sysp = S.chat_system_prompt(sess)
-aug = "\n\n" + S.state_block(session_id=sid)
+# 2026-12-13: the meter's extra is `user_turn_context` (JAG-276 ONE owner),
+# not state_block alone — see 24a12ad0baa4.
+_extra = S.user_turn_context(session_id=sid, sess=sess,
+                             history=sess.get("messages") or [])
+aug = ("\n\n" + _extra) if _extra else ""
 want = (CE.count_tokens(sysp)
         + sum(CE.count_tokens(m.get("content", "")) for m in sess.get("messages", []))
         + CE.count_tokens(aug))
