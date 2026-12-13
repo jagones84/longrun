@@ -1045,6 +1045,80 @@ def classify_merge_failure(out, err):
     return "error", []
 
 
+def _name_status(base, ref):
+    """Path statuses of `base..ref` as ({deleted}, {added_or_modified})."""
+    r = _git(["diff", "--name-status", base, ref])
+    deleted, touched = set(), set()
+    for line in (r["out"] or "").splitlines():
+        bits = line.split("\t")
+        if len(bits) < 2:
+            continue
+        st = bits[0][:1]
+        path = bits[-1]
+        (deleted if st == "D" else touched).add(path)
+    return deleted, touched
+
+
+def _removed_lines(base, ref, path):
+    """Stripped non-trivial lines REMOVED by `ref` vs `base` in one path."""
+    r = _git(["diff", "--no-color", "-U0", base, ref, "--", path])
+    out = set()
+    for line in (r["out"] or "").splitlines():
+        if line.startswith("---") or not line.startswith("-"):
+            continue
+        text = line[1:].strip()
+        if len(text) >= 4:
+            out.add(text)
+    return out
+
+
+def _added_defs(base, ref, path):
+    """Definition lines ADDED by `ref` vs `base` in one path."""
+    r = _git(["diff", "--no-color", "-U0", base, ref, "--", path])
+    out = set()
+    for line in (r["out"] or "").splitlines():
+        if line.startswith("+++") or not line.startswith("+"):
+            continue
+        text = line[1:].strip()
+        if text.startswith(("def ", "async def ", "class ", "function ", "const ", "let ", "var ")):
+            out.add(text)
+    return out
+
+
+def merge_loss_risk(merge_branch, branch):
+    """Paths where a CLEAN merge would silently drop one side's edit.
+
+    Two suspects, both invisible to git: (a) one side DELETES a path the other
+    side MODIFIES; (b) both sides change the same path and both REMOVE the
+    same original line — e.g. the trunk FIXES a line the branch DELETES.
+    Git merges that clean. The caller must ACK each path in the tip commit
+    body as `ACK-DELETE: <path> (reason)` before `merge` proceeds.
+    """
+    mb = _git(["merge-base", merge_branch, branch])["out"].strip()
+    if not mb:
+        return {"ok": False, "base": "", "suspect": [], "detail": {}}
+    del_b, mod_b = _name_status(mb, branch)
+    del_t, mod_t = _name_status(mb, merge_branch)
+    suspect = set()
+    suspect |= (del_b & mod_t)
+    suspect |= (del_t & mod_b)
+    detail = {}
+    for path in sorted((mod_b & mod_t) - suspect):
+        shared = _removed_lines(mb, branch, path) & _removed_lines(mb, merge_branch, path)
+        if shared:
+            suspect.add(path)
+            detail[path] = sorted(shared)[:3]
+            continue
+        dup = _added_defs(mb, branch, path) & _added_defs(mb, merge_branch, path)
+        if dup:
+            # Both sides ADD the same definition (e.g. a test with the same
+            # name): git keeps both copies, Python keeps the last — silent.
+            suspect.add(path)
+            detail[path] = sorted(dup)[:3]
+    return {"ok": True, "base": mb, "suspect": sorted(suspect), "detail": detail,
+            "deleted_by_branch": sorted(del_b)}
+
+
 @_targeted
 @_serialised
 def merge(name, push=False):
@@ -1113,6 +1187,61 @@ def merge(name, push=False):
                           "inside a worktree or run evolve{action:'restore_trunk'} to drop "
                           "byte-identical leftovers, then merge again"
                           % (merge_branch, len(dirty), ", ".join(dirty[:5])))}
+    # 2026-12-13: PRE-MERGE GATES — a clean merge is NOT proof the intent
+    # survived (same-line edits conflict loudly; different-line edits and
+    # delete-vs-fix merge CLEAN and drop work silently). Both gates run
+    # BEFORE the restore point is torn, so a refusal changes NOTHING.
+    _wt = _worktree_path(n)
+    _hint = (
+        "DEFAULT: bring the branch up to date by MERGING the target INTO it — "
+        "`git -C %s merge %s` — harmonise the conflicts, commit inside the "
+        "worktree, re-run the battery, then merge again. REBASE is the "
+        "EXCEPTION (a private branch, clearly simpler): "
+        "evolve{action:'rebase', name:'%s', resolve:true} → harmonise → "
+        "evolve{action:'continue', name:'%s'}, then review and merge."
+        % (_wt, merge_branch, n, n))
+    # Gate 1 — dry-run: `merge-tree` performs a REAL merge (rename detection
+    # included) in the object db only. Exit 1 = predicted conflict, named
+    # in the output before the blank line. No index, no worktree touched.
+    _preview = ""
+    _mt = _git(["merge-tree", "--write-tree", "--name-only", merge_branch, branch])
+    if _mt["code"] == 1:
+        _lines = (_mt["out"] or "").splitlines()
+        _paths = []
+        for _ln in _lines[1:]:
+            if not _ln.strip():
+                break
+            _paths.append(_ln.strip())
+        return {"ok": False, "name": n, "branch": merge_branch,
+                "conflicts": _paths, "hint": _hint,
+                "error": ("merge preview (merge-tree dry-run) predicts a "
+                          "conflict in: %s — nothing attempted, tree untouched"
+                          % (", ".join(_paths) or "(see merge-tree output)"))}
+    elif _mt["ok"]:
+        _preview = (_mt["out"] or "").splitlines()[0][:12] if (_mt["out"] or "").splitlines() else ""
+    # else: ancient git without --write-tree — fall through to the real
+    # merge, which still aborts on conflict as before.
+    # Gate 2 — deletion ledger: delete-vs-modify, or both sides removing the
+    # same original line (fix vs delete). Each suspect path needs an
+    # `ACK-DELETE: <path>` line in the tip commit body, else refusal.
+    _risk = merge_loss_risk(merge_branch, branch)
+    _acked = set()
+    if _risk["suspect"]:
+        _body = _git(["log", "-1", "--format=%B", branch])["out"] or ""
+        _acked = {p for p in _risk["suspect"] if ("ACK-DELETE: " + p) in _body}
+        _unacked = [p for p in _risk["suspect"] if p not in _acked]
+        if _unacked:
+            return {"ok": False, "name": n, "branch": merge_branch,
+                    "loss_suspect": _unacked, "detail": _risk["detail"],
+                    "hint": ("read both diffs; if the deletion is INTENDED, add a "
+                             "Changes bullet `ACK-DELETE: <path> (reason)` via "
+                             "evolve{action:'commit'} and record it with "
+                             "git.note_add; if not, harmonise in the worktree first"),
+                    "error": ("merge refused: clean-merge loss suspect in %s — one "
+                              "side deletes what the other side edited (detail: %s). "
+                              "No ack, no merge."
+                              % (", ".join(_unacked),
+                                 _risk["detail"] or "delete-vs-modify"))}
     rp = prepare("pre-merge-%s" % n)
     if not rp.get("ok"):
         return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}
@@ -1155,9 +1284,27 @@ def merge(name, push=False):
         return out
     sha = _head_sha()
     out = {"ok": True, "name": n, "branch": merge_branch, "merge_commit": sha[:12],
-           "restore": rp.get("tag"),
+           "restore": rp.get("tag"), "preview_tree": _preview,
            "stdout": "integrated %r into %s @ %s (restore point %s)"
                      % (n, merge_branch, sha[:12], rp.get("tag"))}
+    if _acked:
+        out["deletion_ack"] = sorted(_acked)
+    # Gate 3 — post-merge claim check (file level): every path the branch
+    # ADDED/MODIFIED must exist in the merged HEAD. A missing one means the
+    # merge swallowed it (e.g. rename/delete) — the merge STANDS but the
+    # verdict is RED with the restore tag, so the operator can roll back.
+    _mbsha = _risk.get("base") or ""
+    if _mbsha:
+        _del_b, _mod_b = _name_status(_mbsha, branch)
+        _head_paths = set((_git(["ls-tree", "-r", "--name-only", "HEAD"])["out"] or "").splitlines())
+        _missing = sorted(p for p in (_mod_b - _del_b) if p not in _head_paths)
+        if _missing:
+            out["ok"] = False
+            out["loss_suspect"] = _missing
+            out["error"] = ("merge landed but branch paths missing in HEAD: %s — "
+                            "loss suspect; restore point %s, roll back with "
+                            "`git reset --hard %s` and harmonise first"
+                            % (", ".join(_missing), rp.get("tag"), rp.get("tag")))
     # JAG-666: the ONE place a merge succeeds, so ONE event says the Source Control
     # panel's durable view just changed. Without it the panel kept a stale
     # "1 unmerged branch" on screen until a manual reload (measured 2026-12-08:
