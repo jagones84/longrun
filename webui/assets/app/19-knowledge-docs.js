@@ -228,7 +228,7 @@ async function kbLoadNotebooks() {
         '" data-use="' + _attr(n.id) + '" data-name="' + _attr(n.name) + '" title="use this notebook">' + (sel ? "●" : "○") + '</button>' +
         '<span class="kb-main kb-rename" data-unn="' + _attr(n.id) + '" title="click to rename this notebook">' + esc(n.name) + '</span>' +
         '<span class="kb-meta" title="sources in this notebook">' + _plural(n.sources || 0, "source") + '</span>' +
-        (n.id === "default" ? "" : '<button class="ghost" style="padding:2px 6px" data-del="' + _attr(n.id) + '" title="delete notebook">" + uiIcon("trash") + "</button>') +
+        (n.id === "default" ? "" : '<button class="ghost" style="padding:2px 6px" data-del="' + _attr(n.id) + '" title="delete notebook">' + uiIcon("trash") + '</button>') +
         '</div>';
     }).join("") || '<div class="remaining">no notebooks</div>';
     box.querySelectorAll("[data-use]").forEach(el => el.onclick = () => kbSelect(el.getAttribute("data-use"), el.getAttribute("data-name")));
@@ -260,7 +260,7 @@ async function kbLoadSessions() {
         (cur ? '<span class="kb-cur" title="the chat you are in right now">* current</span>' : '') +
         '<span style="color:var(--acc);border:1px solid var(--acc);border-radius:6px;padding:0 5px;font-size:10px" title="session-scoped notebook — ' + _attr(owner) + '">session</span>' +
         '<span class="kb-meta" title="sources in this notebook">' + _plural(n.sources || 0, "source") + '</span>' +
-        '<button class="ghost" style="padding:2px 6px" data-del="' + _attr(n.id) + '" title="delete this session notebook (purges sources + chunks too)">" + uiIcon("trash") + "</button>' +
+        '<button class="ghost" style="padding:2px 6px" data-del="' + _attr(n.id) + '" title="delete this session notebook (purges sources + chunks too)">' + uiIcon("trash") + '</button>' +
         '</div>';
     }).join("") || '<div class="remaining">no session notebooks (attach a PDF from chat with this session to create one)</div>';
     box.querySelectorAll("[data-use]").forEach(el => el.onclick = () => { kbState.notebook = el.getAttribute("data-use"); kbLoadSources(); kbLoadSessions(); });

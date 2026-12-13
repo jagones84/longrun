@@ -2,7 +2,7 @@
    (workspace/editor, todo/plan, model). Used by the rail and the palette. */
 
 // M3: cross-module imports
-import { $, curAns, curJob, curThink, sessionId, R, setSessionId, setCurJob, setCurAns, setCurThink, uiIcon} from './01-core.js';
+import { $, curAns, curJob, curThink, sessionId, R, setSessionId, setCurJob, setCurAns, setCurThink, iconHTML, uiIcon} from './01-core.js';
 import { scroll } from './03-pwa.js';
 import { _draftSwap, _forgetChatScrollState, _pruneChatScrollState, _pruneDraftState, _pruneTodoOpenState, _saveChatScrollState } from './04-toolcards.js';
 import { _resetChatTree, _syncAttachmentBusyUI, flushQueue, renderQueue } from './05-transcript.js';
@@ -440,7 +440,7 @@ async function openSessMenu(row, s, ag, ev) {
   const delBtn = isSys ? "" : `<button data-a="del" class="danger">Delete session</button>`;
   // JAG-535: a system session cannot be unpinned — show the state, not a toggle.
   const pinBtn = isSys
-    ? `<button data-a="pin-sys" disabled title="permanent system session — always pinned above the list">" + uiIcon("pin") + " Pinned (permanent)</button>`
+    ? `<button data-a="pin-sys" disabled title="permanent system session — always pinned above the list">${uiIcon("pin")} Pinned (permanent)</button>`
     : `<button data-a="pin">${pinned ? "Unpin session" : "Pin session"}</button>`;
   // The AGENTS panel's row actions, pointed at the deck's own editors (no second
   // Teams/Model/Reports-to form in this file).
@@ -993,7 +993,7 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   // The AGENTS table's VOID prompt mark: this agent runs on the bare system prompt.
   const voidMark = (_meta.prompt_chars === 0)
     ? '<span class="req" title="EMPTY ROLE.md - this agent runs on the bare system prompt">*</span>' : "";
-  const pin = pinnedIds.includes(s.id) ? '<span class="pin" title="pinned session">" + uiIcon("pin") + "</span>' : "";
+  const pin = pinnedIds.includes(s.id) ? '<span class="pin" title="pinned session">' + uiIcon("pin") + '</span>' : "";
   d.title = [(s.messages != null ? (s.messages + " messages") : ""),
              // ROUND 175: the A-id chip is revealed only on hover, so the tooltip carries
              // it too — a hidden control must not hide its own value.
@@ -1382,7 +1382,7 @@ async function _loadSessionsOnce() {
       // project reads as a team does. The ⋮ is the project's own menu (new session
       // agent locked to this workspace, copy path) — team bulk actions live on teams.
       head.innerHTML = `<span class="chev">${isCol ? "▸" : "▾"}</span>`
-        + `<span class="gsym">${esc(g.symbol)}</span>`
+        + `<span class="gsym">${iconHTML(g.symbol)}</span>`
         + `<span class="gname">${esc(g.name)}</span>`
         + `<span class="gcount">${g.sessions.length}</span>`
         + (g.key === "__noproj__"
@@ -1505,7 +1505,7 @@ async function _loadSessionsOnce() {
       head.className = "sgroup-h";
       head.title = (isCol ? "Expand " : "Collapse ") + g.name;
       head.innerHTML = `<span class="chev">${isCol ? "▸" : "▾"}</span>`
-        + `<span class="gsym">${esc(g.symbol)}</span>`
+        + `<span class="gsym">${iconHTML(g.symbol)}</span>`
         + `<span class="gname">${esc(g.name)}${g.id ? ` <span class="gid">${esc(g.id)}</span>` : ""}</span>`
         + `<span class="gcount">${g.sessions.length}</span>`
         // 8b6ff15dc187: the No-team bucket carries the SAME bulk menu as the Control
