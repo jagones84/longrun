@@ -126,15 +126,25 @@ check("A5h tools/term.py binds the shell limits",
       and int(T.IDLE_TIMEOUT) == CL.shell("idle_timeout_secs")
       and int(T.BACKLOG) == CL.shell("backlog"),
       (T.MAX_SHELLS, T.IDLE_TIMEOUT, T.BACKLOG))
-# 2026-12-13: 2026-12-12 gave the block a real FORM SECTION (`shell_pool`, Harness
-# panel) — it is no longer raw-YAML-only, so the old `config/tools.yaml` claim went
-# stale. It is settable in the WebUI when a section renders `shell.*` fields.
-_shell_sec = next((s for s in S.SECTIONS if s.get("id") == "shell_pool"), None)
-check("A5i the shell block is settable in the WebUI (a Harness form section renders shell.*)",
-      _shell_sec is not None
-      and any(f.get("path", "").startswith("shell.")
-              for f in (_shell_sec.get("fields") or [])),
-      _shell_sec and _shell_sec.get("panel"))
+# 2026-12-13: this pin had gone STALE and was red on a correct tree. It asserted a
+# `shell` key in `DEDICATED`, but the 2026-12-12 change that turned `shell`/`limits`
+# into real FORM SECTIONS deliberately REMOVED those keys (settings.py says so at
+# DEDICATED: "2026-12-12: `shell`, `limits`, … are now FORM SECTIONS below
+# (raw-YAML-only was the measured gap), so they are no longer claimed here — the
+# audit proves their fields instead"). So `DEDICATED['shell']` is None BY DESIGN and
+# the old assertion could never pass again. The reachability it was guarding is now
+# STRONGER: a section whose fields the panel renders, not a hand-edited YAML block.
+# Proved the way f523e771060d proves every other section: the section exists, its
+# panel is real, and it carries the shell leaves.
+_shell_form = next((s for s in S.sections() if s["id"] == "shell_pool"), {})
+_shell_paths = {f["path"] for f in _shell_form.get("fields", [])}
+check("A5i the shell block is a rendered form section, not raw YAML",
+      _shell_form.get("file") == "tools.yaml"
+      and _shell_form.get("panel") == "harness"
+      and {"shell.max_shells", "shell.idle_timeout_secs", "shell.backlog"} <= _shell_paths
+      and "shell" not in (S.DEDICATED.get("tools.yaml") or {}),
+      (_shell_form.get("panel"), sorted(_shell_paths),
+       S.DEDICATED.get("tools.yaml", {}).get("shell")))
 
 # -------------------------------------------------------- the `limits:` block
 # Every value that used to be `int(os.environ.get("LONGRUN_…", <literal>))` in
@@ -223,15 +233,23 @@ check("A5p the lazily-read limits agree with the resolver",
       == CL.limit("job_retries")
       and __import__("longrun.orchestrate.teams", fromlist=["x"]).local_slots()
       == CL.limit("team_local_slots"))
-# 2026-12-13: same as A5i — 2026-12-12 rendered the block as form sections
-# (`router_io`, `retention` …). Settable in the WebUI when a section renders
-# `limits.*` fields.
-_limits_secs = [s for s in S.SECTIONS
-                if any(f.get("path", "").startswith("limits.")
-                       for f in (s.get("fields") or []))]
-check("A5q the limits block is settable in the WebUI (Harness form sections render limits.*)",
-      bool(_limits_secs),
-      sorted({s.get("id") for s in _limits_secs})[:4])
+# 2026-12-13: same stale-pin correction as A5i. The 45 advanced router/retention
+# knobs are no longer a raw-YAML-only block: `router_io` and `retention` are FORM
+# SECTIONS, so the claim "no panel card renders it" is false and the `limits` key it
+# looked for was removed on purpose. A section with rendered fields is a stronger
+# answer than a DEDICATED entry, and it is the convention f523e771060d enforces.
+_limits_forms = [s for s in S.sections()
+                 if s["id"] in ("router_io", "retention")]
+_limits_paths = {f["path"] for s in _limits_forms for f in s.get("fields", [])}
+check("A5q the limits block is a rendered form section, not raw YAML",
+      len(_limits_forms) == 2
+      and all(s.get("file") == "tools.yaml" and s.get("panel") == "harness"
+              for s in _limits_forms)
+      and {"limits.router_retries", "limits.connect_timeout_secs",
+               "limits.job_retries", "limits.context_budget"} <= _limits_paths
+      and "limits" not in (S.DEDICATED.get("tools.yaml") or {}),
+      ([s.get("panel") for s in _limits_forms], sorted(_limits_paths),
+       S.DEDICATED.get("tools.yaml", {}).get("limits")))
 # `limit_set` is how a module asks "did the operator pin this?" without reading
 # the env var itself (`rllm.context_budget` is the one consumer).
 check("A5r an untouched row is not reported as pinned", not CL.limit_set("context_budget"))

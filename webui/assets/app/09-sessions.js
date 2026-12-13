@@ -2,7 +2,7 @@
    (workspace/editor, todo/plan, model). Used by the rail and the palette. */
 
 // M3: cross-module imports
-import { $, curAns, curJob, curThink, sessionId, R, setSessionId, setCurJob, setCurAns, setCurThink} from './01-core.js';
+import { $, curAns, curJob, curThink, sessionId, R, setSessionId, setCurJob, setCurAns, setCurThink, uiIcon} from './01-core.js';
 import { scroll } from './03-pwa.js';
 import { _draftSwap, _forgetChatScrollState, _pruneChatScrollState, _pruneDraftState, _pruneTodoOpenState, _saveChatScrollState } from './04-toolcards.js';
 import { _resetChatTree, _syncAttachmentBusyUI, flushQueue, renderQueue } from './05-transcript.js';
@@ -440,7 +440,7 @@ async function openSessMenu(row, s, ag, ev) {
   const delBtn = isSys ? "" : `<button data-a="del" class="danger">Delete session</button>`;
   // JAG-535: a system session cannot be unpinned — show the state, not a toggle.
   const pinBtn = isSys
-    ? `<button data-a="pin-sys" disabled title="permanent system session — always pinned above the list">📌 Pinned (permanent)</button>`
+    ? `<button data-a="pin-sys" disabled title="permanent system session — always pinned above the list">" + uiIcon("pin") + " Pinned (permanent)</button>`
     : `<button data-a="pin">${pinned ? "Unpin session" : "Pin session"}</button>`;
   // The AGENTS panel's row actions, pointed at the deck's own editors (no second
   // Teams/Model/Reports-to form in this file).
@@ -993,7 +993,7 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   // The AGENTS table's VOID prompt mark: this agent runs on the bare system prompt.
   const voidMark = (_meta.prompt_chars === 0)
     ? '<span class="req" title="EMPTY ROLE.md - this agent runs on the bare system prompt">*</span>' : "";
-  const pin = pinnedIds.includes(s.id) ? '<span class="pin" title="pinned session">📌</span>' : "";
+  const pin = pinnedIds.includes(s.id) ? '<span class="pin" title="pinned session">" + uiIcon("pin") + "</span>' : "";
   d.title = [(s.messages != null ? (s.messages + " messages") : ""),
              // ROUND 175: the A-id chip is revealed only on hover, so the tooltip carries
              // it too — a hidden control must not hide its own value.
@@ -1302,7 +1302,7 @@ async function _loadSessionsOnce() {
     const pinGroup = _sidebarOrdered(visible.filter(s => isPinned(s.id)).sort(_sessSort),
       _pstoredFor("__pinned__"), s => s.id, _sessSort, true);
     pinGroup.forEach(s => _drawn.add(s.id));
-    if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: "📌", name: "Pinned", col: "var(--warn)", sessions: pinGroup });
+    if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: uiIcon("pin"), name: "Pinned", col: "var(--warn)", sessions: pinGroup });
     // One bucket per workspace; the NAME is the folder title, never the full path —
     // parent-qualified only when two workspaces share a title (_projDisplay).
     const _seenProj = new Map();
@@ -1474,7 +1474,7 @@ async function _loadSessionsOnce() {
     pinGroup.forEach(s => _drawn.add(s.id));
     // A scoped team owns its rows, pinned or not: the cross-team Pinned bucket is not a
     // team and would show rows the operator asked to exclude (2026-11-22).
-    if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: "📌", name: "Pinned", col: "var(--warn)", sessions: pinGroup });
+    if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: uiIcon("pin"), name: "Pinned", col: "var(--warn)", sessions: pinGroup });
     // JAG-415: "No team" sits right BELOW Pinned, before the teams.
     const adhocAll = _sidebarOrdered(_all.filter(s => teamsOf(s).length === 0 && !_drawn.has(s.id)).sort(_sessSort),
       _stored("__none__"), s => s.id, _sessSort);
