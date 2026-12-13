@@ -562,13 +562,16 @@ async function loadHistory() {
         // 2026-12-13 (operator: one thread style): `renderThink` returns the row,
         // so the reload places the SAME `_proseFold` row above the answer.
         const t = renderThink(cot);
-        // 2026-12-13: the CoT is WORK — with the turn fold OPEN it nests with the other
-        // work, exactly where the live `ensureThink` puts it. Read the fold BEFORE the
-        // `_turnEnd` below closes it (`_turnKids()` is null once the turn ends). With no
-        // fold it keeps the anchor above the answer.
-        const _fk = (t && d) ? _turnKids() : null;
-        if (_fk) _fk.appendChild(t);
-        else if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);
+        // 2026-12-14 (operator: a finished turn showed its Thought AFTER the answer,
+        // below the "turn took …" footer — nonsense chronology). The CoT is WORK and
+        // MUST sit ABOVE its answer: anchoring it before the answer element is the ONE
+        // placement, and it runs even while the turn fold is OPEN. Before, the open-fold
+        // branch appended the row to the fold's own `.tg-kids` — the SAME container the
+        // answer lives in (`_logAppend`) — so the Thought landed BELOW the answer and
+        // below the `turnfoot` the answer element owns. `renderThink` already attached
+        // `t`; move it in front of the answer now.
+        if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);
+        else { const _fk = t ? _turnKids() : null; if (_fk) _fk.appendChild(t); }
       }
       // 2026-12-13: freeze the header AFTER the CoT above landed in the fold.
       if (d) _turnEnd(m.duration_s, false);
