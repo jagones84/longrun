@@ -85,6 +85,13 @@ check("A8 _turnBegin still gives a continuation turn its OWN turn (idempotent)",
 check("A9 replay never starts a turn (the rebuilt groups own the timeline)",
       "if (_historyReplaySession === sessionId) return;" in CARDS,
       "replay could open a spurious turn")
+TR05 = _read("webui", "assets", "app", "05-transcript.js")
+_imp05 = [ln for ln in TR05.splitlines()
+         if ln.startswith("import {") and "./04-toolcards.js" in ln]
+check("A10 every turn binding 05 uses is imported (live ReferenceError guard)",
+      len(_imp05) == 1 and "_turnTimer" in _imp05[0]
+      and "_setTurnTimer" in _imp05[0],
+      "05-transcript uses _turnTimer without importing it — the live page throws")
 
 # --- B: EXECUTED invariant — ONE header per turn, everything inside it ----
 # Extracts the REAL turn/group functions from the shipped source (02 + 04 + 05)
