@@ -71,7 +71,10 @@ turns = []
 steers = []
 
 
-def _fake_dispatch(session, message, model=None):
+def _fake_dispatch(session, message, model=None, mode="chat"):
+    # 2026-12-13: `inbox._turn` now calls `dispatch_message(sid, body, mode=_mode)`
+    # (the `/goal` payload is the CALLER's fact, 2026-12-12). The double must accept
+    # `mode`, or every delivery dies `TypeError: unexpected keyword argument 'mode'`.
     turns.append((session, message))
     if busy.get("fail"):
         return {"ok": False, "jobs": [], "error": "boom"}

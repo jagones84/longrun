@@ -33,6 +33,7 @@ from longrun.core import events  # noqa: E402
 from longrun.orbit import api as orbit_api  # noqa: E402
 from longrun.tools import registry, tools  # noqa: E402
 from longrun.util import steering  # noqa: E402
+from longrun.util import inbox  # noqa: E402
 
 results = []
 
@@ -47,7 +48,9 @@ FAKE = {ME: {"id": ME, "messages": []}, PEER: {"id": PEER, "messages": []}}
 calls = []
 
 
-def fake_dispatch(session, message, model=None):
+def fake_dispatch(session, message, model=None, mode="chat"):
+    # 2026-12-13: `inbox._turn` calls `dispatch_message(sid, body, mode=_mode)`; the
+    # double must accept `mode` or the delivery dies `TypeError: unexpected keyword`.
     calls.append({"session": session, "message": message, "model": model})
     return {"ok": True, "count": 1,
             "jobs": [{"job": "job-" + session, "session": session, "state": "running"}]}
@@ -97,6 +100,7 @@ check("A8 a corrupt map reads as empty (a bad file never breaks a send)",
 _orig_load = server.load_session
 _orig_active = events._ACTIVE_CHAT
 _orig_dispatch = orbit_api.dispatch_message
+_orig_recent = inbox._recent_turn
 r1 = r2 = r3 = r4 = r5 = r6 = r7 = r8 = r9 = r_nokey1 = r_nokey2 = None
 try:
     server.load_session = lambda sid: FAKE.get(sid)
@@ -106,6 +110,13 @@ try:
     events._ACTIVE_CHAT.clear()
     orbit_api.dispatch_message = fake_dispatch
     steering.STEER_INBOX.clear()
+    # 2026-12-13: the 2026-12-09 recency window (`inbox._recent_turn`, 3 s) QUEUES a
+    # second delivery to the same session instead of turning it — an anti-flicker
+    # guard for the N job notices that land together (it has its own coverage). This
+    # test is about IDEMPOTENCY on the DISPATCH path, so it models a peer with NO
+    # recent turn, exactly as its B/D/E/F phases intend (else a back-to-back send is
+    # routed to a steer slot and `calls` stays flat).
+    inbox._recent_turn = lambda sid: False
 
     # B: idle peer -> one server-side turn, then nothing
     r1 = tools._sessions({"action": "send", "session": PEER, "message": "do it",
@@ -166,7 +177,7 @@ try:
           and r_nokey1.get("message_id") != r_nokey2.get("message_id"), len(calls) - _n0)
 
     # F: a FAILED first attempt must leave the key free for the retry
-    orbit_api.dispatch_message = lambda session, message, model=None: {
+    orbit_api.dispatch_message = lambda session, message, model=None, mode="chat": {
         "ok": False, "error": "provider down"}
     r7 = tools._sessions({"action": "send", "session": PEER, "message": "retry me",
                           "idempotency_key": "K5"}, ME)
@@ -188,6 +199,7 @@ finally:
     server.load_session = _orig_load
     events._ACTIVE_CHAT = _orig_active
     orbit_api.dispatch_message = _orig_dispatch
+    inbox._recent_turn = _orig_recent
     steering.STEER_INBOX.clear()
     with tools._SESSION_SENDS_LOCK:
         for _mid in (r1, r2, r3, r4, r5, r6, r8, r9, r_nokey1, r_nokey2):
