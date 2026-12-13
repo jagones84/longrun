@@ -1196,6 +1196,16 @@ function connectFeed() {
     while (f.children.length > 60) f.removeChild(f.firstChild);
     _feedN++; _isum("sFeed", _feedN + " events", "");   // JAG-403g: live feed counter
   };
+  // 2026-12-13: the agent's `webui.reload` tool asks the page to refresh itself (a new
+  // build, or a tool registered since this tab loaded). A server cannot reach into a
+  // browser tab, so the tool publishes this kind and the page obeys. LIVE-ONLY on
+  // purpose: the `backlog` handler replays missed events through `_feedReplay`, and a
+  // replayed reload would reload on every reconnect (an endless loop).
+  es.addEventListener("webui.reload", e => {
+    let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    push("reloading — " + (d.note || "the agent asked"));
+    setTimeout(function () { location.reload(); }, 300);
+  });
   ["index.progress", "index.done", "index.error"].forEach(kind =>
     es.addEventListener(kind, e => {
       let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}

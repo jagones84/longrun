@@ -1802,7 +1802,14 @@ def _empty_required(tool):
 
     ONE resolver for the empty-call notes and the repeat retry, so the two can never
     disagree about the contract. Never raises.
+
+    2026-12-13 (operator screenshot, session `Architect`): a HARNESS ACTION
+    (`todo.update`) has no REGISTRY schema, so this returned () and the malformed
+    call was dispatched instead of taught — the model looped `todo.update {"steps":[]}`
+    because nothing ever told it `steps` is required. Answer the harness contract too.
     """
+    if str(tool or "") in HARNESS_ACTION_NAMES:
+        return _HARNESS_ACTION_REQUIRED.get(str(tool), ())
     try:
         from longrun.tools import registry as _reg
         sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
@@ -1847,6 +1854,12 @@ def _offer_native_schema(tool, native_tools, added, limit=4):
         extra = _reg.openai_tools(names=[str(tool)])
     except Exception:  # noqa: BLE001 — a schema offer must never break a turn
         return False
+    if not extra:
+        # 2026-12-13: a HARNESS ACTION has no registry schema, so the offer above is
+        # empty and the model was never taught the payload it kept omitting. Offer the
+        # shape that already exists (same root cause as the 2026-12-10 git.note_add fix).
+        _ha = _harness_action_openai(str(tool))
+        extra = [_ha] if _ha else []
     if not extra:
         return False
     native_tools.extend(extra)
@@ -4932,6 +4945,58 @@ HARNESS_ACTION_NAMES = ("todo.write", "todo.update", "todo.replan", "subagent",
                          "goal", "batch",
                          "plan_step", "complete_plan_step", "add_task",
                          "complete_task", "note", "finish") + tuple(_TODO_ACTION_ALIASES)
+
+# 2026-12-13: the REQUIRED payload of each HARNESS ACTION, in the `(name, type)`
+# shape `_empty_required` returns. These actions are applied by the loop, not the
+# registry, so `_empty_required`/`_offer_native_schema` had no contract to read and
+# a native `todo.update` arrived with no payload the model was ever told to supply
+# (operator: "why the todo tools fails to be used by llm?"). The SHAPES live in
+# `tools/diag._HARNESS_ACTION_SHAPES` (the ONE source `self.tools {tool:…}` answers
+# from); the required NAMES are mirrored here so the agent loop can enforce them.
+_HARNESS_ACTION_REQUIRED = {
+    "todo.write": (("todos", "array"),),
+    "todo.update": (("steps", "array"),),
+    "todo.replan": (),
+}
+
+
+def _harness_action_openai(tool):
+    """The OpenAI function schema of a HARNESS ACTION, or None.
+
+    The native `tools=` list is built from the REGISTRY, which holds no harness
+    action — so `_offer_native_schema` could not teach the model the `steps` payload
+    it was looping without. This builds the function schema from the shapes that
+    already exist (never a second copy of the text): the model then sees `steps` is a
+    REQUIRED array and stops emitting the empty call.
+    """
+    name = str(tool or "")
+    if name not in HARNESS_ACTION_NAMES:
+        return None
+    try:
+        from longrun.tools import diag as _diag
+        shape = (_diag._HARNESS_ACTION_SHAPES or {}).get(name)
+    except Exception:  # noqa: BLE001 — an offer must never break a turn
+        shape = None
+    if not shape:
+        return None
+    props = {"action": {"type": "string", "description": "literal %r" % name}}
+    if name == "todo.write":
+        props["todos"] = {"type": "array", "description": "the ordered steps",
+                          "items": {"type": "object", "properties": {
+                              "label": {"type": "string"}, "deps": {"type": "array",
+                                                                    "items": {"type": "string"}}}}}
+    elif name == "todo.update":
+        props["steps"] = {"type": "array", "description": "the steps to move", "items": {
+            "type": "object", "properties": {
+                "id": {"type": "string"}, "index": {"type": "integer"},
+                "status": {"type": "string"}, "evidence": {"type": "string"}}}}
+    elif name == "todo.replan":
+        props["note"] = {"type": "string"}
+    return {"type": "function", "function": {
+        "name": name,
+        "description": "HARNESS ACTION (applied by the agent loop): emit as %s" % shape,
+        "parameters": {"type": "object", "properties": props,
+                       "required": [n for n, _ in _HARNESS_ACTION_REQUIRED.get(name, ())]}}}
 
 # JAG-278: a weak model often ends a turn with a made-up envelope whose action is a
 # synonym of "I am done" ({"action":"answer","text":"..."} / {"action":"finish"}).
