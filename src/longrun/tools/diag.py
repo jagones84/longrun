@@ -454,6 +454,18 @@ _HARNESS_ACTION_SHAPES = {
     "todo.replan": '{"action":"todo.replan","note":"<why the list changes>"}',
 }
 
+# 2026-12-13 (operator screenshot): a QUERY that MEANS a harness action answered
+# "0 tools", so the model concluded the capability did not exist. These are the
+# loop-applied actions offered to the QUERY search (the no-arg INDEX is untouched,
+# so its cap and the core-tool guarantee are unaffected).
+_HARNESS_ACTIONS_SEARCH = {
+    "todo.write": ("Write the session TASK LIST (HARNESS ACTION — applied by the agent "
+                   "loop, not a registry tool): todos=[{label,deps}]."),
+    "todo.update": ("Move a task-list step to doing|done|superseded with evidence "
+                    "(HARNESS ACTION — applied by the agent loop): steps=[{id|index,status,evidence}]."),
+    "todo.replan": ("Replan the task list with a note (HARNESS ACTION — applied by the agent loop)."),
+}
+
 
 def _harness_action_answer(name):
     """The discovery answer for a HARNESS ACTION, or None when `name` is a real tool.
@@ -606,6 +618,14 @@ def tools_report(tool=None, query=None, semantic=None, **extra) -> dict:
         # full"). Every query word now scores against name + description and the
         # best matches come back first; the exact phrase still wins outright.
         import re
+        # 2026-12-13: HARNESS ACTIONS are applied by the agent loop, not the registry,
+        # so a query that MEANS them (`"update todos"`, `"todo"`) found nothing and the
+        # model concluded the capability did not exist. Offer them to the SEARCH only —
+        # the no-arg INDEX is left intact so its cap + core-tool guarantee are unchanged.
+        index = dict(index)
+        for _hn, _hdesc in _HARNESS_ACTIONS_SEARCH.items():
+            index.setdefault(_hn, {"enabled": True, "origin": "harness",
+                                   "approval": "auto", "description": _hdesc})
         words = list(dict.fromkeys(
             [w for w in re.split(r"\W+", str(query).lower())
              if len(w) > 2 and w not in TOOL_QUERY_STOP]))
