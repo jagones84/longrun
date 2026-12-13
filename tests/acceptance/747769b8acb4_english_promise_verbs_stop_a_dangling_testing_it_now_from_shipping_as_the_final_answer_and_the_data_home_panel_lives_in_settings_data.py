@@ -78,8 +78,10 @@ check("B1 the Data home card sits in its own Settings > Data category",
       and spa.index('data-cat="data"') < spa.index('id="homeCard"')
       and spa.index('data-cat="keys"') > spa.index('id="homeCard"'))
 check("B2 the category is registered after Info in the menu",
-      '["data", "Data"]' in spa
-      and spa.index('["data", "Data"]') > spa.index('["info", ')
+      # 2026-12-13: renamed Data & Backup and moved to the front (right after
+      # Diagnostics) — the registration property is unchanged.
+      '["data", "Data & Backup"]' in spa
+      and spa.index('["data", "Data & Backup"]') < spa.index('["info", ')
       and spa.index('id="homeCard"') > spa.index('data-cat="info"'))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

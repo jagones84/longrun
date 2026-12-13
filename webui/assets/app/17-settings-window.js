@@ -21,7 +21,9 @@ import { _dpGeoSave, _dpZoom, _growField, _zoom, showMarket } from './23-layout-
 const SETTINGS_CATS = [
   // 6142e7117962: Diagnostics sits FIRST (operator: "diagnostics mettilo on top") — it is
   // the panel that tells you whether anything below can work at all.
-  ["diagnostics", "Diagnostics"], ["appearance", "Appearance"], ["keys", "Keys"], ["models", "Models"],
+  // 2026-12-13 (operator): Data & Backup right behind it — the data insurance
+  // is the second thing to check, ahead of models and tools.
+  ["diagnostics", "Diagnostics"], ["data", "Data & Backup"], ["appearance", "Appearance"], ["keys", "Keys"], ["models", "Models"],
   ["subagents", "Subagents"], ["orchestrate", "Swarm & blackboard"], ["tools", "Tools & approvals"],
   ["permissions", "Permissions"], ["sandbox", "Sandbox"],
   ["mcp", "MCP"],
@@ -36,9 +38,6 @@ const SETTINGS_CATS = [
   ["harness", "Harness"], ["config", "Config files"],
   ["market", "Marketplace"],
   ["info", "\u24D8 Info"],
-  // 2026-12-13 (operator): data home + backup get their own panel (Data), the
-  // same shelf the Info panel used to hide them under.
-  ["data", "Data"],
 ];
 /* JAG-352: theme + text-weight. Persisted per device; theme is applied pre-paint
    by the inline boot script above, these helpers just re-render and save. */
