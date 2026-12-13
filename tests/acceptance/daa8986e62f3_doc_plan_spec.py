@@ -400,26 +400,68 @@ check("J6 both production doors hand classify() the session",
       and "session=run_id" in HTTPAPI)
 
 # ------------------------------------- K: one writer per session (autonomous use)
-# A document write and a chat turn both save the SAME session object. With no
+# A document GENERATION and a chat turn both save the SAME session object. With no
 # operator watching, the later save silently drops the other's messages — so every
-# document mutation refuses while a turn is in flight, and a second generate for
-# the same session is refused instead of paying twice and overwriting the record.
+# generation refuses while a turn is in flight, and a second generate for the same
+# session is refused instead of paying twice and overwriting the record. The
+# DECISIONS only record one decision via stores.save_session + live_fields_changed
+# (a running turn's stale save re-applies those live values), so they must stay
+# possible during a turn: a stuck turn may never make the document unfreezable.
 _ksid = session(os.path.join(TMP, "ws-busy"))
 _orig_turn = docs._turn_active
+stub_plan()
+docs.create_plan(_ksid, "busy decision")
 _refused = []
 try:
     docs._turn_active = lambda sid: True
-    for _fn, _args in ((docs.create_plan, ("x",)), (docs.create_spec, ("x",)),
-                       (docs.approve, ()), (docs.reject, ()), (docs.unlock, ())):
+    for _fn, _args in ((docs.create_plan, ("x",)), (docs.create_spec, ("x",))):
         try:
             _fn(_ksid, *_args)
             _refused.append("")
         except ValueError as exc:
             _refused.append("chat turn" in str(exc))
+    _approved = docs.approve(_ksid)
+    _implemented = docs.implement(_ksid)
 finally:
     docs._turn_active = _orig_turn
-check("K1 every document write refuses while a chat turn owns the session",
-      all(_refused) and len(_refused) == 5, _refused)
+check("K1 generation still refuses while a chat turn owns the session",
+      all(_refused) and len(_refused) == 2, _refused)
+check("K1b decisions (approve + implement) succeed while a chat turn owns the session",
+      (_approved.get("active") or {}).get("status") == "approved"
+      and _implemented.get("plan_mode") is False, _implemented)
+stub_plan()
+docs.create_plan(_ksid, "busy reject")
+docs._turn_active = lambda sid: True
+try:
+    _rejected = docs.reject(_ksid)
+finally:
+    docs._turn_active = _orig_turn
+check("K1c reject succeeds while a chat turn owns the session",
+      (_rejected.get("active") or {}).get("status") == "rejected", _rejected)
+stub_plan()
+docs.create_plan(_ksid, "busy unlock")
+docs._turn_active = lambda sid: True
+try:
+    _unlocked = docs.unlock(_ksid)
+finally:
+    docs._turn_active = _orig_turn
+check("K1d unlock succeeds while a chat turn owns the session",
+      _unlocked.get("plan_mode") is False and _unlocked.get("active") == {}, _unlocked)
+stub_plan('{"title": "not markdown", "steps": [1]}')
+try:
+    docs.create_plan(_ksid, "json plan")
+    check("K1e JSON planner output is refused, not written as a plan file", False, "no raise")
+except ValueError as exc:
+    check("K1e JSON planner output is refused, not written as a plan file",
+          "JSON" in str(exc), str(exc))
+stub_plan("a plan without any heading")
+try:
+    docs.create_plan(_ksid, "no heading plan")
+    check("K1f a document without a markdown header is refused", False, "no raise")
+except ValueError as exc:
+    check("K1f a document without a markdown header is refused",
+          "header" in str(exc), str(exc))
+stub_plan()
 docs._INFLIGHT.add(_ksid)
 try:
     stub_plan()

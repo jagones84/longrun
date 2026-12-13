@@ -331,7 +331,10 @@ async function loadDocBar() {
   catch (_) { r = {}; }
   if (sid !== sessionId) return _docState;   // a slower answer for the session we left
   _docState = r || null;
-  const a = (r && r.active) || null;
+  // BUG-016 returns active={} when there is no document: an empty object is
+  // truthy in JS, so a doc-less session painted a phantom "plan document"
+  // chip. A document is a path — no path means no document here either.
+  const a = (r && r.active && r.active.path) ? r.active : null;
   if (!a && !(r && r.plan_mode)) { bar.hidden = true; return _docState; }
   // 2026-11-17 (operator): "rejecting spec or plan into the approvals RH panel
   // doesn't make the approval entity to disappear! also in the msg box in chat".
@@ -427,7 +430,7 @@ async function docUnlock(sid) {
   if (turnSSE[S]) {
     toast("a turn is running — /unlock when it finishes", "warn"); return null;
   }
-  if (_docState && !_docState.active && !_docState.plan_mode) {
+  if (_docState && !(_docState.active && _docState.active.path) && !_docState.plan_mode) {
     toast("no document or plan mode in this session", "warn"); return null;
   }
   if (typeof uiConfirm === "function"
