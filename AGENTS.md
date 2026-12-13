@@ -59,20 +59,18 @@ bash tests/battery.sh     # full deterministic gate; trust its reported count
   (idle-safety in code: `core/restart.py`).
 - **Reports to the operator** follow `docs/REPORTING.md`.
 
-## Closing a turn — be concise, and name the inefficiency you saw
+## Closing a turn — verdict first, then evidence
 
-- Lead with the verdict: **DONE** or **NOT DONE** on the FIRST line, then the few
-  numbers that prove it. Cut narration, keep the evidence.
+- **DONE** or **NOT DONE** on the FIRST line, then the few numbers that prove
+  it. Cut narration, keep the evidence. (The full closing format lives in the
+  built-in *Operating discipline* — do not restate it here.)
 - Name the wasted work: a repeated tool call, a bad argument, a wrong path, a retry
   that bought nothing. The operator pays the tokens.
 - PROACTIVELY report every inefficiency you noticed in the CODEBASE while working —
-  a duplicated source of truth, a stale cache, an unenforced rule, a silent failure,
-  a test that cannot catch its own regression — and propose the concrete fix.
-  A finding with a proposed fix IS a deliverable, not an aside.
+  a duplicated source of truth, a stale cache, an unenforced rule, a silent failure —
+  and propose the concrete fix. A finding with a proposed fix IS a deliverable.
 - Never hide a defect you saw and did not fix: name it, say why out of scope,
   leave it as an explicit open item.
-- Token efficiency is part of the job: one measured call beats three guesses;
-  never re-run a command whose result you already hold.
 
 ## Parallel work — one worktree per unit of work
 
