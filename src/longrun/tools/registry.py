@@ -4785,6 +4785,14 @@ _CRITICAL_DENY = (
     # so a real path (`rmtree('/tmp/x')`) is untouched.
     r"\brmtree\s*\(\s*['\"]/['\"]\s*\)",
     r"\bos\.(?:remove|unlink|rmdir)\s*\(\s*['\"]/['\"]\s*\)",
+    # 2026-12-13 incident: the data home (`~/.longrun`) was recreated empty and
+    # every session was lost; nothing — code, watchdog, journal — explains it,
+    # so the door is closed: an AGENT may never delete the data home from a
+    # shell command or a python snippet, in any spelling of the path. Reads go
+    # through the fs.* tools (guarded separately); deletion has no legitimate
+    # agent spelling. The operator's own terminal is not this gate's business.
+    r"\brm\b[^|;)\n]*['\"]?(?:~|\$HOME|\/[^\s'\"]*\/)[^\s'\"]*/\.longrun(?:['\"/\s;]|$)",
+    r"\brmtree\s*\(\s*(?:os\.path\.expanduser\s*\(\s*)?['\"](?:~|\$HOME|\/)[^\s'\"]*?\.longrun(?!\.)[^\s'\"]*['\"]",
 )
 
 #: 9aaea934e791: a READER tool (`fs.*`, `diff*`, `grep.search`, `glob.list`) names a PATH,

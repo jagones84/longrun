@@ -4049,6 +4049,33 @@ def handle(handler, method, path, qs, body):
             from longrun.core import homemove
             res = homemove.restart_supervised()
             return _r(handler, 200 if res.get("ok") else 400, res)
+        # 2026-12-13: where the 15-minute snapshot lands. Persisted in config
+        # (`backup_dir`); the backup script reads it, the Settings panel writes
+        # it — the two can never disagree. Refused inside the data home (a wipe
+        # would take the backup with it) or the checkout (git pollution).
+        if path == "/api/home/backup":
+            from longrun.util import paths as _bp
+            from longrun.util.fswrite import path_under as _inside, write_json as _wj
+            _raw = str((body or {}).get("path") or "").strip()
+            _t = os.path.abspath(os.path.expanduser(_raw)) if _raw else ""
+            if not _t:
+                return _r(handler, 400, {"ok": False, "error": "path required"})
+            if _inside(_t, _bp.DATA_DIR) or _inside(_t, _bp.HOME_DIR):
+                return _r(handler, 400, {"ok": False, "error": "the backup folder cannot live inside the data home (a wipe would take it)"})
+            if _inside(_t, _bp.REPO_ROOT):
+                return _r(handler, 400, {"ok": False, "error": "the backup folder cannot live inside the harness repository"})
+            _parent = os.path.dirname(_t)
+            if _parent and not os.path.isdir(_parent):
+                return _r(handler, 400, {"ok": False, "error": "parent folder does not exist: %s" % _parent})
+            try:
+                os.makedirs(_t, exist_ok=True)
+                _cfg = _bp.read_config()
+                _cfg["backup_dir"] = _t
+                _wj(_bp.config_file(), _cfg)
+            except OSError as _e:
+                return _r(handler, 500, {"ok": False, "error": str(_e)})
+            return _r(handler, 200, {"ok": True, "backup_dir": _t,
+                                     "backup_file": _bp.backup_file()})
         if path == "/api/workspace":
             res = workspace_set(body)
             return _r(handler, 200 if res.get("ok") else 400, res)

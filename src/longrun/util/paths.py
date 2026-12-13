@@ -322,8 +322,34 @@ def workspace_state_dir(ws):
     return dest
 
 
+def backup_dir():
+    """Where the 15-minute data snapshot lands (config `backup_dir` or the default).
+
+    2026-12-13 incident: the data home was recreated empty and NO copy existed
+    after 2026-10-23 — so the copy lives OUTSIDE the data home (a wipe of the
+    home must not take the backup with it) and its folder is operator-chosen in
+    the Settings panel (persisted here, read by the backup script + timer).
+    """
+    v = read_config().get("backup_dir")
+    v = str(v).strip() if v else ""
+    if v:
+        return os.path.abspath(os.path.expanduser(v))
+    return os.path.join(os.path.expanduser("~"), "backups")
+
+
+def backup_file():
+    """The single rotating snapshot file inside `backup_dir()`."""
+    return os.path.join(backup_dir(), "longrun-15min-latest.tar.gz")
+
+
 def home_status():
     """Everything the Settings panel needs to describe the data home."""
+    _bf = backup_file()
+    try:
+        _bst = os.stat(_bf)
+        backup_last = {"size": _bst.st_size, "mtime": _bst.st_mtime}
+    except OSError:
+        backup_last = {}
     return {
         "home": HOME_DIR,
         "source": HOME_SOURCE,
@@ -337,4 +363,7 @@ def home_status():
         "matrix_dir": MATRIX_DOT_DIR,
         "workspaces_dir": WORKSPACES_DIR,
         "projects_dir": PROJECTS_DIR,
+        "backup_dir": backup_dir(),
+        "backup_file": _bf,
+        "backup_last": backup_last,
     }

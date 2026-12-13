@@ -1099,6 +1099,12 @@
                     title="copy the current data there, verify it, remove the old copy">move…</button>
             <button class="ghost" id="homeRestartBtn" data-call="homeRestart" hidden>restart now</button>
           </div>
+          <div class="u-df u-g6 u-aic u-mt8">
+            <input aria-label="backup folder" id="backupPath" class="inp u-f1 u-p610 u-fs12" placeholder="folder for the 15-minute data snapshot (outside the data home)">
+            <button class="ghost" data-call="homeBackup"
+                    title="save this folder in config; the 15-minute snapshot (single file longrun-15min-latest.tar.gz) is written there">save backup folder</button>
+          </div>
+          <div class="remaining" id="backupInfo" role="status" style="margin-top:4px"></div>
           <div id="homeProgWrap" class="u-mt8" hidden>
             <progress id="homeProg" value="0" max="100" style="width:100%;height:10px"></progress>
             <div class="remaining" id="homeProgTxt" role="status" aria-live="polite"></div>
