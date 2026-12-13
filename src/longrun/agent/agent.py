@@ -1659,11 +1659,16 @@ def _invalid_action_note(act, answer=""):
                 _who = ': unknown tool "%s"' % _raw0.strip()[:80]
         else:
             _who = ": no tool named (bare arguments, no envelope)"
+    # BUG-009 (2026-12-13): the example used to be plain concatenation and the
+    # observed refusal contained doubled braces (`"args":{{...}}}}`) from the
+    # model's own text. Build it with json.dumps so the quoted shape always
+    # json.loads() cleanly, and never interpolate caller text into it.
+    _example = json.dumps({"action": "tool", "tool": "<name>", "args": {}})
     lines = [
         "That was not a valid action%s. You emitted: " % _who + snip,
-        'Emit either {"action":"tool","tool":"<name>","args":{...}} for a real '
-        "tool, a top-level harness action (todo.write / todo.update / "
-        "todo.replan), or answer the user in plain prose (no JSON).",
+        "Emit either %s for a real tool, a top-level harness action "
+        "(todo.write / todo.update / todo.replan), or answer the user in "
+        "plain prose (no JSON)." % _example,
     ]
     _same_ns_hit = ""
     if isinstance(act, dict):
@@ -8592,6 +8597,28 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 sub = res.get("result") or {}
                 if _gerr and not (sub.get("error") or sub.get("stderr")):
                     sub = dict(sub, error=_gerr)
+                # BUG-013 (2026-12-13): a harness action tunnelled through a TOOL
+                # result used to be silently lost (plan.nodes stayed 0, no word
+                # why). Refuse loudly in the observation: the action was NOT
+                # applied; emit it as top-level JSON.
+                try:
+                    import json as _json
+                    _cand = str(sub.get("stdout") or sub.get("error") or "")
+                    _parsed = None
+                    try:
+                        _parsed = _json.loads(_cand)
+                    except Exception:  # noqa: BLE001 — not JSON, not a tunnel
+                        _parsed = None
+                    if isinstance(_parsed, dict) and isinstance(
+                            _parsed.get("action"), str) \
+                            and _parsed.get("action") in (
+                                "todo.write", "todo.update", "todo.replan",
+                                "finish", "subagent", "batch"):
+                        obs = ("%s\n\n[tunnelled harness action: %r was returned "
+                               "as a TOOL result and was NOT applied — emit it as "
+                               "top-level JSON]" % (obs or "", _parsed["action"]))
+                except Exception:  # noqa: BLE001 — the tunnel check is advisory
+                    pass
                 _compact_action = (
                     tool == "context.compact"
                     or (tool == "context" and args.get("action") == "compact"))
@@ -10356,9 +10383,14 @@ def apply_agent_action(act, run_id=None, session=None, on_event=None):
             _out += "\n! " + "\n! ".join(errors)
         return _out
     if action == "subagent":
-        goal = str(act.get("goal") or act.get("detail") or "").strip()
+        # BUG-004 (2026-12-13): the schema documents `aim` as canonical
+        # (subagent.py:17, architect.py:444 — "goal is a legacy alias") but the
+        # parser only read `goal`/`detail`, so a brief using the documented
+        # spelling was refused as "goal required". Accept aim first; the
+        # refusal names the spellings the caller may use.
+        goal = str(act.get("aim") or act.get("goal") or act.get("detail") or "").strip()
         if not goal:
-            return "subagent error: goal required"
+            return "subagent error: aim/goal required (use 'aim', goal is a legacy alias)"
         from longrun.agent import subagent as _sub
         try:
             max_steps = int(act.get("max_steps", _sub.default_steps()))

@@ -2890,8 +2890,14 @@ def self_tool(args, run_id):
                 info["tools"] = diag_mod.search_all(_q, limit=_lim, kinds=("plugin",),
                                                     semantic=_sem)
             else:
+                # BUG-003: forward every arg the report does not own, so unknown
+                # keys come back as ignored_args instead of vanishing.
+                _extra = {k: v for k, v in (args or {}).items()
+                          if k not in ("action", "tool", "query", "semantic",
+                                       "limit", "scope")}
                 info["tools"] = diag_mod.tools_report(tool=(args or {}).get("tool"),
-                                                      query=_q, semantic=_sem)
+                                                      query=_q, semantic=_sem,
+                                                      **_extra)
         elif action in ("diagnostics", "settings", "config-check"):
             info["diagnostics"] = diag_mod.settings_report(
                 session=(args or {}).get("session") or run_id,
@@ -5316,9 +5322,21 @@ def _harness_status(sid):
     try:
         from longrun.core import server as _srv
         from longrun.model import rllm as _rllm
+        # BUG-010 (2026-12-13): `default_model` read DEFAULT_MODEL which is
+        # empty while work flows. Fall back to the model that actually
+        # answers (routing.runtime_facts, the same source as
+        # self.info.llm.last_run_model) before reporting a blank.
+        _last_run_model = ""
+        try:
+            from longrun.model import routing as _routing
+            _facts = _routing.runtime_facts(sid) or {}
+            _last_run_model = str(_facts.get("model") or "")
+        except Exception:  # noqa: BLE001 — identity is advisory
+            _last_run_model = ""
         out["service"] = {"name": "longrun", "version": getattr(_srv, "VERSION", "?"),
                           "port": 8790, "router": _rllm.ROUTER_BASE,
-                          "default_model": getattr(_rllm, "DEFAULT_MODEL", "")}
+                          "default_model": (getattr(_rllm, "DEFAULT_MODEL", "")
+                                            or _last_run_model)}
     except Exception as exc:  # noqa: BLE001
         out["service"] = {"error": str(exc)}
 

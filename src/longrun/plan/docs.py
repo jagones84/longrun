@@ -577,6 +577,11 @@ def status(session):
         active["stale"] = not exists
         active["excerpt"] = excerpt
         out["active"] = active
+    # BUG-016 (2026-12-13): an empty answer must carry the flag, never prose
+    # alone — ok:true + count:0 when there is no active document.
+    if not out.get("active"):
+        out["active"] = {}
+        out["count"] = 0
     return out
 
 

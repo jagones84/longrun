@@ -262,10 +262,15 @@ def _plan(args):
 def _status(args):
     gid = str(args.get("id") or "").strip()
     if not gid:
-        return {"ok": True, "graphs": list_graphs()}
+        return {"ok": True, "graphs": list_graphs(),
+                "count": len(list_graphs())}
     graph = load_graph(gid)
     if not graph:
-        return _reject("no graph %r in %s" % (gid, graph_dir()))
+        # BUG-016: same not_found envelope as every other get/status tool.
+        return {"ok": False, "exit_code": 1, "code": "not_found",
+                "subject": gid,
+                "error": "graph not found: %s (no graph %r in %s)"
+                         % (gid, gid, graph_dir())}
     counts = {}
     for n in graph["nodes"]:
         counts[n.get("status") or "pending"] = counts.get(n.get("status") or "pending", 0) + 1
