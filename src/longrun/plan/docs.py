@@ -216,6 +216,14 @@ def _bounded_write(path, text):
         raise ValueError("the generator returned an empty document")
     if len(body.encode("utf-8")) > load_config()["max_bytes"]:
         raise ValueError("document exceeds max_bytes (%d)" % load_config()["max_bytes"])
+    # The planner must answer markdown, not JSON: every doc prompt opens with a
+    # `# ` header (plan/spec/tasks/checklist share this one writer), so a JSON
+    # blob landing here is a wrong-format failure, never a plan file.
+    first = body.lstrip().splitlines()[0].strip() if body.strip() else ""
+    if first.startswith(("{", "[")):
+        raise ValueError("the generator returned JSON, not a markdown document")
+    if not re.match(r"^#{1,2}\s+\S", first):
+        raise ValueError("the generator returned a document without a markdown header")
     fswrite.write_text(path, body)
     return path
 
@@ -372,9 +380,13 @@ def _now():
 # A document write is `load_session -> mutate -> save_session`; a chat turn writes
 # the SAME session object. Two concurrent writers would let the later `save_session`
 # drop the messages the other one appended (an autonomous run has nobody to notice),
-# so every document mutation refuses to run while that session's turn is in flight,
-# and a second generate for the same session is refused instead of paying for a
-# second model call and overwriting the first record.
+# so GENERATION refuses to run while that session's turn is in flight, and a second
+# generate for the same session is refused instead of paying for a second model
+# call and overwriting the first record. The DECISIONS (approve/reject/unlock/
+# implement) only record one decision via `stores.save_session` +
+# `live_fields_changed` — a running turn's stale save re-applies those live values
+# — so they must stay possible during a turn: a stuck turn may never be allowed to
+# make the proposed document unfreezable.
 _INFLIGHT = set()
 _INFLIGHT_LOCK = threading.Lock()
 
@@ -615,7 +627,8 @@ def approve(session, implement=False):
     _sess, sid = _session(session)
     if not _sess:
         raise ValueError("unknown session: %s" % (session or ""))
-    _refuse_if_busy(sid, "approve the document")
+    # A decision only records itself (live values re-applied by any running
+    # turn's final save); it never refuses while a turn owns the session.
     with _LOCK:
         stores.approve_plan(sid, implement=bool(implement), by="operator")
         return _decide(sid, "approved")
@@ -627,7 +640,8 @@ def implement(session):
     _sess, sid = _session(session)
     if not _sess:
         raise ValueError("unknown session: %s" % (session or ""))
-    _refuse_if_busy(sid, "authorise the implementation")
+    # A decision only records itself (live values re-applied by any running
+    # turn's final save); it never refuses while a turn owns the session.
     with _LOCK:
         stores.grant_implement(sid)
         return status(sid)
@@ -638,7 +652,8 @@ def reject(session, unlock=True):
     _sess, sid = _session(session)
     if not _sess:
         raise ValueError("unknown session: %s" % (session or ""))
-    _refuse_if_busy(sid, "reject the document")
+    # A decision only records itself (live values re-applied by any running
+    # turn's final save); it never refuses while a turn owns the session.
     with _LOCK:
         stores.reject_plan(sid)
         if unlock:
@@ -657,7 +672,8 @@ def unlock(session):
     sess, sid = _session(session)
     if not sess:
         raise ValueError("unknown session: %s" % (session or ""))
-    _refuse_if_busy(sid, "unlock")
+    # A decision only records itself (live values re-applied by any running
+    # turn's final save); it never refuses while a turn owns the session.
     with _LOCK:
         sess["plan_mode"] = False
         sess.pop("plan", None)
