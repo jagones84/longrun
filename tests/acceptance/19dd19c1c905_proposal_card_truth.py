@@ -126,11 +126,15 @@ check("F2 a failed approve/deny reports the error instead of a dead button",
 
 # ---- G. the RH inbox row -----------------------------------------------------
 _inbox = block("async function loadApprovals()", "async function decide(id, decision)")
+# 2026-12-13: the row's FACT rendering moved to the shared helper
+# `approvalCardParts`/`approvalCardHTML` (01-core.js); the inbox calls it.
+_core = ui  # the shared approval helpers live in 01-core.js (merged SPA)
 check("G1 a blank proposal is described, not left empty",
-      '"no description recorded"' in _inbox and "install the drafted skill: " in _inbox)
-check("G2 the row shows the reason and the draft",
-      'a.reason ? "reason: " + a.reason : ""' in _inbox
-      and 'a.draft && a.summary ? "draft: " + a.draft : ""' in _inbox)
+      "approvalCardHTML(a, esc)" in _inbox
+      and '"no description recorded"' in _core)
+check("G2 the row shows the reason and the draft (shared helper)",
+      'P.reason ? "reason: " + P.reason : ""' in _core
+      and 'a && a.draft && a.summary ? "draft: " + a.draft : ""' in _core)
 check("G3 the blocked reason still disables approve with a tooltip",
       "a.can_approve === false" in _inbox and "a.blocked_reason" in _inbox)
 

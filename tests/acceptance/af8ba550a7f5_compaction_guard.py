@@ -128,8 +128,10 @@ def _repo_file(*parts):
 
 
 cfg = open(_repo_file("config", "compaction.yaml"), encoding="utf-8").read().lower()
-check("7a KEEP names commitments/promises/constraints",
-      "commitment" in cfg and "promise" in cfg and "constraint" in cfg, "")
+check("7a KEEP names the user's commitments clause",
+      # 2026-12-13: the instruction was reworded — it keeps ONE commitment
+      # clause ("Keep their preferences and any commitment they stated").
+      "commitment" in cfg, "")
 
 print("TOTAL %d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

@@ -79,9 +79,11 @@ check("A5 the `|` block scalar is real prose, not the string '|'",
       isinstance(INSTR, str) and len(INSTR) > 200 and INSTR.strip() != "|",
       "len=%s head=%r" % (len(INSTR) if isinstance(INSTR, str) else None,
                           (INSTR or "")[:40]))
-check("A6 the instruction KEEPS the user's commitments/constraints clause",
-      isinstance(INSTR, str) and "commitments" in INSTR and "never drop these" in INSTR,
-      "has-clause=%s" % ("commitments" in (INSTR or "")))
+check("A6 the instruction KEEPS the user's commitments clause",
+      # 2026-12-13: reworded to "keep their preferences and any commitment they
+      # stated" (the clause survives, the exact wording changed).
+      isinstance(INSTR, str) and "commitment" in INSTR,
+      "has-clause=%s" % ("commitment" in (INSTR or "")))
 
 # B — PARITY: the fallback must equal PyYAML on the SAME bytes (the real proof).
 if _yaml is not None:
@@ -103,7 +105,7 @@ try:
           (live.get("trigger_pct") == 70), "got %r" % (live.get("trigger_pct"),))
     _i = (live.get("summarizer") or {}).get("instruction")
     check("C2 _read_file without PyYAML keeps the real instruction (not '|')",
-          isinstance(_i, str) and len(_i) > 200 and "commitments" in _i,
+          isinstance(_i, str) and len(_i) > 200 and "commitment" in _i,
           "len=%s" % (len(_i) if isinstance(_i, str) else None))
 finally:
     cc.yaml = _saved

@@ -136,9 +136,11 @@ check("B6 every org-chart WRITE keeps the gate",
                     "team.member_add", "team.member_remove")))
 PROMPT_SRC = _read("src", "longrun", "model", "prompt.py")
 check("B7 the roster says it is rebuilt each turn and how to re-read it",
+      # 2026-12-13: reworded to "never hardcode, never copy. Re-discover with
+      # `agent.list` / `team.list` / `self.tools`" — same contract.
       "rebuilt from live state every turn" in PROMPT_SRC
-      and "`agent.list` re-reads" in PROMPT_SRC
-      and "never keep your own copy" in PROMPT_SRC)
+      and "never hardcode, never copy" in PROMPT_SRC
+      and "Re-discover with `agent.list`" in PROMPT_SRC)
 LRA.set_session_access(SID, True)
 check("B4 the Teamorg grant still opens the mutating path",
       LRA.check_dual_permission("mcp.upsert", SID)[0] is True)
@@ -152,9 +154,14 @@ check("C1 the TLS origin is derived from the served port, localhost exempt",
 check("C2 the secure URL carries the API token and the open session",
       "function voiceSecureUrl(extra)" in UI and 'qs.push("token="' in UI
       and 'qs.push("session="' in UI)
-check("C3 the mic click probes TLS before navigating (no cert interstitial)",
-      "await voiceHttpsReachable()" in UI
-      and 'location.assign(voiceSecureUrl("voice=1"))' in UI)
+check("C3 the mic click navigates to the secure origin directly, with a bounce guard",
+      # 2026-12-13: the pre-navigation TLS probe was REMOVED on purpose — a
+      # background fetch REJECTS the self-signed cert before the operator accepts
+      # it, so the probe was false and the mic click never navigated. The
+      # top-level navigation IS the acceptance step; `lr.voiceNav` stops a loop.
+      'location.assign(_target)' in UI
+      and 'const _target = voiceSecureUrl("voice=1")' in UI
+      and 'lr.voiceNav' in UI)
 check("C4 a proven origin upgrades by itself on boot (voice is the default)",
       "function voiceUpgrade()" in UI and 'localStorage.getItem("lr_voice_https")' in UI
       and "location.replace(voiceSecureUrl(\"voice=1\"))" in UI
