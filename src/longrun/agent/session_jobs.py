@@ -181,8 +181,8 @@ def _steps(raw):
         n = int(raw)
     except (TypeError, ValueError):
         from longrun.agent import subagent as _sub
-        return max(1, min(_sub.default_steps(), 32))
-    return max(1, min(n, 32))
+        return max(1, _sub.default_steps())
+    return max(1, n)
 
 
 # -------------------------------------------------------------------- run ----
