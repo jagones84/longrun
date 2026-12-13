@@ -6,7 +6,7 @@
 import { $, curAns, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId} from './01-core.js';
 import { _activeNodeId, _activeScope, _atNode, _nowLast, _sysInjectEl, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveScope, _setActiveNodeId, _setNowLast, _setSysInjectEl} from './02-chat-todos.js';
 import { authHeaders, authQS, scroll, who } from './03-pwa.js';
-import { _draftClear, _historySeq, _isChildFrame, _subBind, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, _subTrace, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
+import { _draftClear, _historySeq, _isChildFrame, _markSayWork, _subBind, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, _subTrace, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
 import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, steerNow, _setAttachments} from './05-transcript.js';
 import { openPluginMenu, openSkillMenu, toast } from './06-composer.js';
 import { _abortDictation, _sendEpoch, _speakLastAnswer, _bumpSendEpoch} from './07-voice.js';
@@ -694,7 +694,9 @@ function _bindRenderStream(es, live, adopt) {
     // end … Trae gives it mid-through"*): the model's NARRATION before this call — the
     // prose it wrote to explain the step — used to be discarded. Paint it as an
     // assistant row BEFORE the card (same markup a reload rebuilds from `v.say`).
-    if (d.say) who("ai", d.say, null);
+    // 2026-12-13: mark it as WORK so it folds into the turn header WITH the card and the
+    // thoughts instead of clumping BELOW the whole fold.
+    if (d.say) { _markSayWork(); who("ai", d.say, null); }
     toolCard(d.tool, d.args); });
   es.addEventListener("tool.result", e => { const d = JSON.parse(e.data); if (!live()) return;
     if (_isChildFrame(d)) { _subResult(d); return; }

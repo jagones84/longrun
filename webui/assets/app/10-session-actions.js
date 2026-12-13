@@ -4,7 +4,7 @@
 import { $, TOKEN, curAns, curJob, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId, setCurJob} from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _freeGroup, _freeKids, _headGroup, _logAppend, _openSection, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setFreeGroup} from './02-chat-todos.js';
 import { _jumpLogToBottom, _nearBottom, _stick, buildDotRail, who, _setStick} from './03-pwa.js';
-import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _restoreChatScrollState, _restoreTodoOpenState, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
+import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _turnEnd, _turnKids, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
 import { _attachments, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
@@ -546,7 +546,6 @@ async function loadHistory() {
         // summary, and the header freezes on the PERSISTED duration so a reload
         // shows the same number the live turn showed.
         _attachSources(d, m.content);
-        _turnEnd(m.duration_s, false);
         // 2026-11-15: the persisted turn summary (same shape chat.final paints live)
         _turnFoot(d, m);
       }
@@ -556,8 +555,16 @@ async function loadHistory() {
         // 2026-12-13 (operator: one thread style): `renderThink` returns the row,
         // so the reload places the SAME `_proseFold` row above the answer.
         const t = renderThink(cot);
-        if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);
+        // 2026-12-13: the CoT is WORK — with the turn fold OPEN it nests with the other
+        // work, exactly where the live `ensureThink` puts it. Read the fold BEFORE the
+        // `_turnEnd` below closes it (`_turnKids()` is null once the turn ends). With no
+        // fold it keeps the anchor above the answer.
+        const _fk = (t && d) ? _turnKids() : null;
+        if (_fk) _fk.appendChild(t);
+        else if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);
       }
+      // 2026-12-13: freeze the header AFTER the CoT above landed in the fold.
+      if (d) _turnEnd(m.duration_s, false);
       _setActiveNodeId(null); _setActiveScope(null);
       return;
     }
@@ -584,7 +591,9 @@ async function loadHistory() {
       if (v.think) renderThink(v.think);   // JAG-170: the CoT that led here
       // 2026-12-13: the model's NARRATION before this call — the interleaved prose the
       // live frame painted via `tool.call.say`. Same assistant row, before the card.
-      if (v.say) who("ai", v.say, null);
+      // 2026-12-13: marked as WORK, exactly like the live frame, so a reload folds it
+      // into the turn header WITH the card and the thoughts (not below the fold).
+      if (v.say) { _markSayWork(); who("ai", v.say, null); }
       toolCard(v.tool, undefined);
       updateToolCard({ tool: v.tool, ok: v.ok, exit_code: v.exit_code,
                        backend: v.backend, result: v.result, error: v.error,

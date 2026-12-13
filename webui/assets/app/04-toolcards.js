@@ -250,6 +250,16 @@ function _turnKids() {
   if (!_turnT0 || !_turnHeadEl || !_turnHeadEl.isConnected) return null;
   return _turnHeadEl.querySelector(".turn-kids");
 }
+/* 2026-12-13 (operator: "gli stream non stanno piu in mezzo ai tool call e thought"). The
+   model's NARRATION — the prose it writes to explain a step, painted just before a tool
+   card — is agent WORK, not the reply. `_logAppend` sends a non-think `.msg.ai` OUTSIDE the
+   fold (that is the answer rule), which clumped every narration row BELOW the work instead
+   of interleaving it. So the narration call sites set this ONE-SHOT mark immediately before
+   their `who("ai", …)`; `_logAppend` consumes it at the TOP (before any early return, so it
+   can never leak to the next append) and folds the row IN with the cards and thoughts. */
+let _sayWork = false;
+function _markSayWork() { _sayWork = true; }
+function _takeSayWork() { const v = _sayWork; _sayWork = false; return v; }
 function _turnTallyText() {
   return Object.keys(_turnCounts).map(k => {
     const n = _turnCounts[k], L = _TALLY_LABEL[k] || _TALLY_LABEL.other;
@@ -281,6 +291,15 @@ function _turnEnd(seconds, fromClock) {
   // A turn we cannot time AND that ran no counted tool is not a "worked for" —
   // hide it instead of printing "Worked for 0s" on an old replay.
   if (_turnHeadEl && !(_turnElapsed > 0) && !_turnTallyText()) {
+    // 2026-12-13: the header is a FOLD, so removing it would take the .turn-kids WORK
+    // down with it — a turn of only thoughts (no counted tool, no persisted duration)
+    // would lose them on reload. Never delete work: if the fold collected anything,
+    // MOVE it out to the header's place first, then drop the bare header.
+    const _fold = _turnHeadEl.querySelector(".turn-kids");
+    if (_fold && _fold.children.length && _turnHeadEl.parentNode) {
+      let _at = _turnHeadEl;
+      [..._fold.children].forEach(ch => { _at.parentNode.insertBefore(ch, _at.nextSibling); _at = ch; });
+    }
     _turnHeadEl.remove(); _turnHeadEl = null;
   } else {
     _turnPaint();
@@ -1654,7 +1673,7 @@ let _historySeq = 0;   // JAG-485: generation of the newest loadHistory() run
 let _historyGraphPending = new Map();
 
 // M3: module exports
-export { TOOL_SVG, _baseName, _hostOf, _argsObj, _proseFold, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnKids, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
+export { TOOL_SVG, _baseName, _hostOf, _argsObj, _proseFold, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnKids, _markSayWork, _takeSayWork, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
 
 // M3: globals for inline handlers / classic assets
 window._hostOf = _hostOf;

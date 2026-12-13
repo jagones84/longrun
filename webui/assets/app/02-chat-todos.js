@@ -4,7 +4,7 @@
 // M3: cross-module imports
 import { $, _todoid, sessionId } from './01-core.js';
 import { _stick, scroll, who, _setStick} from './03-pwa.js';
-import { _historyGraphPending, _historyReplaySession, _turnHeadPing, _turnKids } from './04-toolcards.js';
+import { _historyGraphPending, _historyReplaySession, _turnHeadPing, _turnKids, _takeSayWork } from './04-toolcards.js';
 import { _mkSection, chatNodeAdd } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { api } from './08-slash-send.js';
@@ -313,17 +313,21 @@ function _openSection(nid) {
   return _activeScope;
 }
 function _logAppend(el, chapter) {
+  // 2026-12-13: consume the one-shot NARRATION mark FIRST — even on the early returns
+  // below — so a "this row is agent work" hint can never leak to a later, unrelated row.
+  const _sayWork = _takeSayWork();
   _turnHeadPing();   // 2026-11-16: the turn header lands above the first work item
   _openSection(_activeNodeId);
   if (_activeScope) { _activeScope.appendChild(el); return; }
   // 2026-12-13 (operator: "worked for x minutes shall be collapsible with all agent
   // work underneath, not thought"): the turn's OWN work — tool cards, harness rows,
-  // the chain-of-thought — folds under its header. The FINAL answer bubble is NOT
-  // work: it is routed OUTSIDE the fold (the free group / root below) so the reply is
-  // always readable without expanding. A `details.think` is still work, so it folds.
+  // the chain-of-thought, and the model's NARRATION between tool calls — folds under
+  // its header. The FINAL answer bubble is NOT work: it is routed OUTSIDE the fold
+  // (the free group / root below) so the reply is always readable without expanding.
+  // A `details.think` is work and folds; a narration row is work too (`_sayWork`).
   const _answer = !!(el && el.classList && el.classList.contains("msg")
     && el.classList.contains("ai") && !el.classList.contains("think"));
-  if (!_answer) { const _tk = _turnKids(); if (_tk) { _tk.appendChild(el); return; } }
+  if (_sayWork || !_answer) { const _tk = _turnKids(); if (_tk) { _tk.appendChild(el); return; } }
   // JAG-431r3: only USER messages create a new Free.N group. Assistant/system
   // messages that arrive with no active free group are appended directly to the
   // log — otherwise a compaction-summary system message would create a spurious
