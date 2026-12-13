@@ -112,9 +112,14 @@ def write(path, text):
 ui = _read_spa(REPO)
 # 2026-12-05: `.trae/rules/` is GITIGNORED — fall back to empty when the
 # operator's local file is absent (a worktree/clean clone has none).
-rules = (read(".trae/rules/project_rules.md")
-         if os.path.isfile(os.path.join(REPO, ".trae", "rules", "project_rules.md"))
-         else "")
+# 2026-12-13: project_rules.md is now an INDEX — the verification protocol lives
+# in quality-gates.md. Read the whole rules dir, not just the index (batch-30
+# proved the same drift for the webui rules in 4665f22163ae).
+import glob as _glob
+_rules_dir = os.path.join(REPO, ".trae", "rules")
+rules = ("\n".join(open(_p, encoding="utf-8").read()
+         for _p in sorted(_glob.glob(os.path.join(_rules_dir, "*.md"))))
+         if os.path.isdir(_rules_dir) else "")
 ups = read("UserPrompts.md")
 backend = read("src/longrun/core/api_v02.py")
 edits_src = read("src/longrun/tools/edits.py")
