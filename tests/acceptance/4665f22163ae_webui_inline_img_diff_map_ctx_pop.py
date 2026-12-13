@@ -55,9 +55,14 @@ HTML = _read_spa(REPO)
 # 2026-12-05: `.trae/` is GITIGNORED (.gitignore:173), so this file does not exist
 # in a selfevolve worktree or any clean clone. A missing LOCAL rules file is not a
 # defect of the product: read it when present, else fall back to the tracked rules.
+# 2026-12-13: project_rules.md is now an INDEX — the rule text lives in the topic
+# files (.trae/rules/*.md). Read the whole dir, not just the index.
+import glob as _glob
 _rules_path = os.path.join(REPO, ".trae", "rules", "project_rules.md")
-if os.path.isfile(_rules_path):
-    RULES = open(_rules_path, encoding="utf-8").read()
+if os.path.isdir(os.path.join(REPO, ".trae", "rules")):
+    RULES = "\n".join(
+        open(_p, encoding="utf-8").read()
+        for _p in sorted(_glob.glob(os.path.join(REPO, ".trae", "rules", "*.md"))))
 else:
     _alt = os.path.join(REPO, ".longrun", "rules", "Project_rules.md")
     RULES = open(_alt, encoding="utf-8").read() if os.path.isfile(_alt) else ""
