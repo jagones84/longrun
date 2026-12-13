@@ -42,6 +42,12 @@ PASS = re.compile(
 FAIL = re.compile(
     r"(?i)(\bfail(?:ed|ures?)?\b|\berror\b|\bnot ok\b|\bfailures\b|\b\d+\s+failed\b)")
 
+#: The harness's OWN verdict banner — the first line of every observation
+#: (`[<tool>] exit=… ok=… backend=… sandboxed=…`, JAG-523; and the background
+#: variant `[<tool>] job … STARTED — …`). It is HARNESS metadata, not the
+#: command's output: its `ok=True` is not a pass marker.
+_BANNER = re.compile(r"^\[[^\]\n]{1,64}\]\s+(?:exit=\S+\s+ok=\S+|job\s+\S+\s+STARTED)")
+
 
 def _args(card):
     raw = (card or {}).get("args")
@@ -59,6 +65,21 @@ def _command(card):
     return str(args.get("command") or args.get("cmd") or "").strip()
 
 
+def _output_only(text):
+    """The command's OWN output — the observation minus the harness verdict line.
+
+    Measured 2026-12-13 (session `dbg-claim`): a check
+    `python -m pytest --collect-only -q 2>&1 | tail -5` whose REAL stdout was
+    `/bin/bash: line 1: python: command not found` was reported to the model as
+    "the recorded check … passed at step 1". The pipe's `tail` exited 0, so the
+    observation's FIRST line read `[shell.exec] exit=0 ok=True …`, and PASS's
+    `\\bok\\b` matched that `ok=True`. The banner is harness metadata, never
+    evidence that a check passed — match the markers on the output alone.
+    """
+    return "\n".join(ln for ln in str(text or "").splitlines()
+                     if not _BANNER.match(ln))
+
+
 def detect(cards):
     """The LAST successful check in `cards`, or {"verified": False}."""
     found = {"format": FORMAT, "verified": False}
@@ -68,12 +89,13 @@ def detect(cards):
         command = _command(card)
         if not command or not CHECK_RE.search(command):
             continue
-        output = str(card.get("output") or card.get("result") or "")
+        output = _output_only(card.get("output") or card.get("result") or "")
         if not output or not PASS.search(output):
             continue
         # A pass marker next to a failure line is not a verified pass (a filtered
-        # log can show "1 passed" while another test failed).
-        if re.search(r"(?i)\b[1-9]\d*\s+failed\b", output):
+        # log can show "1 passed" while another test failed or errored). Only a
+        # NONZERO count vetoes — "0 failed"/"0 errors" is still a pass.
+        if re.search(r"(?i)\b[1-9]\d*\s+(?:failed|failures?|errors?)\b", output):
             continue
         found = {"format": FORMAT, "verified": True, "command": command[:200],
                  "step": index + 1, "evidence": output[:200]}
