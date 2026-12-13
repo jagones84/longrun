@@ -70,6 +70,16 @@ with open(os.environ["LONGRUN_AGENTS_FILE"], "w", encoding="utf-8") as f:
                                 "n": 1}}, "seq": 1}, f)
 subagent.load_cfg._cache = {"roles": {"tester": {"brief": "test it",
                                                  "tools": ["fs.read"]}}}
+# 2026-12-13: a bare `_cache` without `_cache_mtime` is a state production can
+# never be in (load_cfg/save_cfg stamp both together) — the next load evicts it
+# by mtime and the scope reads as unrestricted. Stamp the mtime + clear the
+# load error so the injected probe survives. Restored after section B.
+_sv_cache = getattr(subagent.load_cfg, "_cache_mtime", None)
+_sv_err = getattr(subagent.load_cfg, "_load_error", None)
+subagent.load_cfg._cache_mtime = (
+    subagent._mtime(os.environ.get("LONGRUN_SUBAGENTS_CFG") or subagent.CFG_PATH),
+    subagent._mtime(subagent._overlay_path()))
+subagent.load_cfg._load_error = None
 r2 = T.self_tool({"action": "info"}, sid)
 i2 = r2.get("identity") or {}
 check("B1 an org agent reports its agent id", i2.get("agent_id") == "AX1", i2)
@@ -83,6 +93,11 @@ check("B5 a fully denied namespace is not admitted",
       "shell" not in (n2.get("admitted") or []), n2.get("admitted"))
 check("B6 admitted is a SUBSET of enabled",
       set(n2.get("admitted") or []) <= set(n2.get("enabled") or []), n2.get("admitted"))
+if _sv_cache is None:
+    del subagent.load_cfg._cache_mtime
+else:
+    subagent.load_cfg._cache_mtime = _sv_cache
+subagent.load_cfg._load_error = _sv_err
 
 # ------------------------------------- C: a disabled namespace -------------
 cfg = registry.load_config()
