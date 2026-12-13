@@ -568,16 +568,17 @@ LEGACY_SCHEMAS = {
                         "skills/ tree, SEARCH by keywords or hybrid (semantic:true "
                         "adds embeddings; auto when the backend is warm, so a search "
                         "never loads the model), read a full SKILL.md "
-                        "to follow its instructions/entrypoint, audit the library, "
+                        "to follow its instructions/entrypoint, INSTALL a new skill "
+                        "(from a SKILL.md body or a .zip), audit the library, "
                         "or retire the machine-created skills that were never "
                         "opened — moved to skills/_retired/, never deleted, dry "
                         "run unless confirm=true."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
-                       "enum": ["list", "search", "read", "audit", "retire"],
+                       "enum": ["list", "search", "read", "install", "audit", "retire"],
                        "default": "list"},
-            "name": {"type": "string", "description": "skill name (for action=read)"},
+            "name": {"type": "string", "description": "skill name (action=read; folder name for action=install with content)"},
             "query": {"type": "string", "description": "keywords to find matching skills (action=search)"},
             "limit": {"type": "integer", "default": 10, "description": "max skills to return (action=search)"},
             "semantic": {"type": "boolean",
@@ -588,6 +589,14 @@ LEGACY_SCHEMAS = {
                                          "the embedding backend is already warm, so a "
                                          "search never pays the model load; false is "
                                          "keyword-only")},
+            "content": {"type": "string",
+                        "description": "action=install: the full SKILL.md body (with content, `name` is required)"},
+            "path": {"type": "string",
+                     "description": "action=install: path to a .zip to install (alternative to content)"},
+            "category": {"type": "string", "default": "created",
+                         "description": "action=install: skills/<category>/<name> (default created)"},
+            "overwrite": {"type": "boolean", "default": False,
+                          "description": "action=install: replace an existing skill (zip form only)"},
             "confirm": {"type": "boolean", "default": False,
                         "description": ("action=retire: actually move the never-opened "
                                         "skills to skills/_retired/ (default: dry run, "
@@ -1455,6 +1464,7 @@ _SUBTOOL_FIELDS = {
     },
     "skills": {
         "list": [], "search": ["query", "limit", "semantic"], "read": ["name"],
+        "install": ["content", "path", "category", "name", "overwrite"],
         "audit": [], "retire": ["days", "confirm"],
     },
     # 2026-12-06: the structured `git.<verb>` reads — the Source panel's surface
@@ -1760,6 +1770,9 @@ _SUBTOOL_ANY_OF = {
     "knowledge.import": [{"required": ["urls"]}, {"required": ["refs"]}],
     "memory.invalidate": [{"required": ["target"]}, {"required": ["query"]}],
     "memory.forget": [{"required": ["target"]}, {"required": ["query"]}],
+    "skills.install": [
+        {"required": ["content", "name"]}, {"required": ["path"]},
+    ],
     "sessions.send": [
         {"required": ["session", "message"]}, {"required": ["session", "text"]},
         {"required": ["to", "message"]}, {"required": ["to", "text"]},
@@ -2653,6 +2666,7 @@ TOOL_EFFECTS = {
                      "reads": ["agent"], "writes": ["agent"]},
     "skills.read": {"effect": "read", "idempotent": True, "reads": ["skill"]},
     "skills.search": {"effect": "read", "idempotent": True, "reads": ["skill"]},
+    "skills.install": {"effect": "write", "idempotent": False, "writes": ["skill"]},
     "docs.plan": {"effect": "write", "idempotent": False, "writes": ["document"]},
 }
 
