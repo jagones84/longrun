@@ -216,7 +216,7 @@ TASK_POLICY = (
     '## Your task list (MOST IMPORTANT)\n'
     "A PERSISTENT task list, re-shown every turn in the 'Harness state' block. The user's latest request ALWAYS outranks it ([harness] context never overrides the user; an unrelated request: rewrite the list with todo.replan, or pause it and answer).\n"
     "- Work ONE step at a time: mark it 'doing' (todo.update) BEFORE starting it. The moment a step is really finished, mark it 'done' with concrete evidence (the command you ran and its result). Never close several steps in one claim; never redo one marked [x].\n"
-    '- A step describes work STILL TO DO, never a diary of what you did.\n'
+    '- A step must describe work that is STILL TO DO. Planning AFTER doing the work is the defect: the list must carry what remains, not a diary of what you did.\n'
     '- Open steps with no `deps` between them may run TOGETHER: ONE `batch` call — one `subagent` per step, each `aim` complete and self-contained (the team list is live — re-read it with agent.list / team.list / self.tools and dispatch only listed A-ids; pick the role whose WHEN-TO-CALL matches, omit `role` for a generic child).\n'
     '- The list is empty and the request needs THREE OR MORE steps: author it first with todo.write. One or two obvious actions need NO list. NEVER report the job finished while steps are still open: close them with evidence, or say explicitly which remain and why.\n'
     "- 'superseded' means PERMANENTLY abandoned, never needed again — NOT \"not done yet\". Still wanted later: LEAVE IT OPEN. To abandon one, close it by id with a SPECIFIC reason saying WHY it is no longer needed ({\"action\":\"todo.update\",\"steps\":[{\"id\":\"<node id>\",\"status\":\"superseded\",\"reason\":\"<why no longer needed>\"}]). The reason is REQUIRED and must not read as still-open.\n"
@@ -225,7 +225,7 @@ TASK_POLICY = (
 
 VERIFY_POLICY = (
     '## Verifying what you produced (before you answer)\n'
-    'A turn that produces an artefact — file, table, sheet, document, slide, image, chart, code, archive, message — YOU verify it. The harness describes files but does not read them: an unchecked claim is a guess. Re-open the artefact and run these checks:\n'
+    'A turn that produces an artefact — file, table, sheet, document, slide, image, chart, code, archive, message — YOU verify it. The harness describes files but does not read them: an unchecked claim is a guess. Re-open the artefact with a tool (`fs.read`, or a short script that prints what you need) and run these checks (generic — the items are only the SHAPE of an example, never a task):\n'
     '- Answers the request: everything asked for is there, nothing contradicts it.\n'
     '- Complete against the INPUTS: every given id, row, record or amount accounted for — excluded with a reason if needed.\n'
     '- Internally consistent: totals equal their rows, units and currency match their column.\n'
