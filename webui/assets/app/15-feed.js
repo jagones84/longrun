@@ -1367,7 +1367,14 @@ function connectFeed() {
   // Say it in the chat (the goal bar carries the detail); a silent pause is unreadable.
   es.addEventListener("goal.unverified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session && sessionId && d.session !== sessionId) return;
-    push("⚠ goal NOT verified — the plan is complete, the check failed (see the goal bar)");
+    // 2026-12-13 (operator: "the coherence of the message given w.r.t. goal
+    // annulment"): say WHAT the independent check could not confirm, in the same
+    // line — the missing items are exactly where the agent must continue.
+    const miss = (d.missing || []).filter(Boolean);
+    push("⚠ goal NOT verified — " + (miss.length
+      ? "the check could not confirm: " + miss.slice(0, 3).join(" · ")
+        + (miss.length > 3 ? " · +" + (miss.length - 3) + " more" : "")
+      : "the plan is complete, the check failed (see the goal bar)"));
     loadGoal(); _goalVerdictFoot(false); });
   es.addEventListener("model.runaway", e => { const d = JSON.parse(e.data);
     push(`⚠ runaway: model repetition stopped (${d.model || "?"})`); });

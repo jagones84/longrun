@@ -491,11 +491,15 @@ def _goal_end(sess, goal_mode):
             # F (2026-12-13): the NOT-verified end — the plan is complete but the
             # independent check did not pass. Say it in the chat (the goal bar carries
             # the detail); a silent pause is what the operator could not explain.
+            # 2026-12-13: carry the concrete gaps in the event itself, so the chat
+            # can say WHAT must be fixed — not just that a check failed.
             try:
                 if goal_mod.progress(sess.get("id")).get("complete"):
                     publish("goal.unverified", session=sess.get("id"),
                             objective=str((rec or {}).get("objective") or "")[:120],
-                            how="the plan is complete, the check failed")
+                            how="the plan is complete, the check failed",
+                            missing=[str(m)[:200]
+                                     for m in (verdict.get("missing") or [])[:6]])
             except Exception:  # noqa: BLE001 — a notice must never break the turn end
                 pass
         publish("goal.updated", session=sess.get("id"), goal=rec,
@@ -505,7 +509,17 @@ def _goal_end(sess, goal_mode):
         # session switch / reload. The footer is rebuilt from the PERSISTED message
         # meta, so it is recorded ON this turn's answer — otherwise it lived only in
         # the live event and vanished the moment the transcript was re-read.
-        _stamp_goal_verdict(sess, verdict)
+        #
+        # 2026-12-13 (operator: the bar vanished while a STALE "not verified"
+        # footer stayed under the finished answer): a turn that ended WITHOUT
+        # touching the goal must not carry its verdict either. Stamping only for a
+        # turn that re-verified this goal means the footer can never contradict
+        # the recorded state with an old check.
+        if bool((verdict or {}).get("verified")) or goal_mod.progress(
+                sess.get("id")).get("complete"):
+            _stamp_goal_verdict(sess, verdict)
+        elif not (rec or {}).get("goal_verdict"):
+            _stamp_goal_verdict(sess, verdict)
         return rec
     except Exception:  # noqa: BLE001 — never turn a finished chat into an error
         return None

@@ -328,6 +328,13 @@ def _path_candidate(raw):
     s = os.path.expanduser(s)
     if os.path.isabs(s) or os.path.exists(s):
         return s
+    # 2026-12-13 (operator, `telegram` goal): a citation `refs/notes/longrun@<sha>`
+    # names a GIT OBJECT (a note attached to a commit), never a file path. The
+    # class-1b shape test below could not exclude it, so `_check_artifacts`
+    # reported a git citation as a file "not found" — the goal re-failed the
+    # same line on every round (same defect family as the `~/…` fix below).
+    if "@" in s:
+        return ""
     if any(ch in s for ch in "|><;&$*?()[]{},"):
         return ""
     if re.search(r"(^|\s)-{1,2}\w", s):      # a flag ⇒ a command, not a path
@@ -764,6 +771,13 @@ def _effective_status(rec, plan):
     opened after the check) must NOT reopen it — reopening kept the session in GOAL
     MODE for ever, so the bar read "active" and every later turn ran a goal whose
     verdict was already final. Only an UNVERIFIED completed goal can reopen.
+
+    2026-12-13 (operator: "goal vanished but 'not verified' still appears in the
+    message finale"): the same two states were spelled two ways — the bar hid
+    `completed` ALWAYS, while the footer stamped a stale `unverified` from an
+    earlier turn. A verified goal's LAST footprint is now non-empty: its
+    verification (green, with the check time) is surfaced by `status()` so the
+    bar can say so instead of empty.
     """
     st = str((rec or {}).get("status") or "")
     _verified = bool((((rec or {}).get("verification") or {}).get("verified")))
@@ -771,6 +785,21 @@ def _effective_status(rec, plan):
             and not plan.get("complete") and int(plan.get("total") or 0) > 0):
         return "reopened"
     return st
+
+
+def is_visible(rec):
+    """Does this goal still earn a BAR row?
+
+    `completed` hides only when its independent check PASSED — a verified goal is
+    finished and the bar must not keep occupying a row for it. A goal that
+    completed WITHOUT a pass (`unverified`, `no_verifier`, cap-paused) is not
+    done: it stays visible with its verdict, so "no bar" never reads as "done".
+    """
+    if not rec:
+        return False
+    if rec.get("status") == "completed":
+        return not bool(((rec.get("verification") or {}).get("verified")))
+    return True
 
 
 def settle(session_id):
@@ -844,4 +873,5 @@ def status(session_id):
                    missing=(ver.get("missing") or [])
                    + ["the plan changed after this check — its counts are stale, re-verify"])
     return {"session": session_id, "goal": rec, "progress": plan,
-            "effective_status": eff, "verification": ver}
+            "effective_status": eff, "verification": ver,
+            "visible": is_visible(rec)}
