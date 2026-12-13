@@ -1268,7 +1268,7 @@ async function loadMcpClients() {
       const test = document.createElement("button"); test.className = "ghost"; test.textContent = "⚡";
       test.title = "test this server: connect once WITHOUT saving and report the tools it exposes";
       test.onclick = () => testMcpClient(n, c);
-      const del = document.createElement("button"); del.className = "ghost"; del.textContent = "🗑";
+      const del = document.createElement("button"); del.className = "ghost"; del.innerHTML = uiIcon("trash");
       del.onclick = () => removeMcpClient(n);
       row.append(dot, info, edit, test, del);
       box.appendChild(row);
@@ -1485,7 +1485,7 @@ function renderSkills() {
     ins.onclick = e => { e.stopPropagation(); $("inp").value = "/" + s.name + " "; $("inp").focus(); };
     row.append(info, ins);
     if (s.local || s.market) {
-      const del = document.createElement("button"); del.className = "ghost"; del.textContent = "🗑";
+      const del = document.createElement("button"); del.className = "ghost"; del.innerHTML = uiIcon("trash");
       del.onclick = async e => {
         e.stopPropagation();
         // A marketplace skill has a RECORD; removing only the files would leave
@@ -1639,7 +1639,7 @@ async function loadProviders() {
       edit.title = "edit this provider — loads it into the form above the list";
       edit.setAttribute("aria-label", "edit provider " + p.id);
       edit.onclick = () => editProvider(p);
-      const del = document.createElement("button"); del.className = "ghost"; del.textContent = "🗑";
+      const del = document.createElement("button"); del.className = "ghost"; del.innerHTML = uiIcon("trash");
       del.title = "remove this provider from config/providers.yaml";
       del.setAttribute("aria-label", "remove provider " + p.id);
       del.onclick = async () => {
@@ -2119,7 +2119,7 @@ async function loadKeys() {
       inp.type = "password"; inp.className = "inp";
       inp.name = k.env;
       inp.setAttribute("aria-label", "Value for " + k.env);
-      inp.placeholder = k.set ? "•••••••• (stored — 👁 to reveal)" : "new value…";
+      inp.placeholder = k.set ? "•••••••• (stored — use reveal)" : "new value…";
       inp.addEventListener("keydown", (e) => { if (e.key === "Enter") setKey(k.env, inp.value, saveBtn); });
       const saveBtn = document.createElement("button");
       saveBtn.className = "ghost"; saveBtn.type = "submit"; saveBtn.textContent = "set";
@@ -2129,7 +2129,7 @@ async function loadKeys() {
         // JAG-163: the stored value is masked (••••); the eye reveals it and ⧉
         // copies it on demand (fetched from /api/keys/reveal, never listed).
         const eye = document.createElement("button");
-        eye.className = "ghost"; eye.type = "button"; eye.textContent = "👁"; eye.title = "show / hide value";
+        eye.className = "ghost"; eye.type = "button"; eye.innerHTML = uiIcon("eye"); eye.title = "show / hide value";
         eye.onclick = () => revealKey(k.env, inp, eye);
         const cp = document.createElement("button");
         cp.className = "ghost"; cp.type = "button"; cp.textContent = "⧉"; cp.title = "copy value";
@@ -2203,7 +2203,7 @@ async function setKey(name, value, btn) {
 }
 /* JAG-163: reveal/copy a stored value on demand (never listed in /api/keys). */
 async function revealKey(name, inp, btn) {
-  if (inp.type === "text") { inp.type = "password"; btn.textContent = "👁"; return; }
+  if (inp.type === "text") { inp.type = "password"; btn.innerHTML = uiIcon("eye"); return; }
   try {
     const r = await api("POST", "/api/keys/reveal", { name: name });
     if (r.error) return;

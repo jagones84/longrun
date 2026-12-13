@@ -655,7 +655,7 @@ function planNodes(g) {
    colours): the map is ○●✓!⊘⊘ — no box ever held the mark, so a step can never
    read as a checkbox again. The strip glyphs already wore status colours; the RH
    glyph gets them through `.task[data-st] .tmark` below (same tokens). */
-const PLAN_MARK = { todo: "○", doing: "●", done: "✓", blocked: "!", cancelled: "⊘", superseded: "⊘" };
+const PLAN_MARK = { todo: "○", doing: "●", done: "✓", blocked: "✕", cancelled: "⊘", superseded: "⊘" };
 const PLAN_WHY = { todo: "open, not started", doing: "in progress (one step at a time)",
   done: "closed with evidence", blocked: "open, waiting on something",
   cancelled: "closed without a reason", superseded: "abandoned, reason recorded" };
