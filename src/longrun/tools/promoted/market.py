@@ -196,13 +196,19 @@ def execute(args, run_id=None, subtool=None):
             int(a.get("limit") or 60), a.get("source") or None,
             int(a.get("offset") or 0))
         stats = res.get("stats") or {}
+        raw = res.get("items") or []
+        # 2026-12-13 (live): the full rows (keys/publisher/description…) were ~20k
+        # chars, offloaded to a file and re-read mid-turn. Discovery needs the
+        # identity + the one field `market.install` reads (`id`); keep those.
+        items = [{"id": it.get("id"), "name": it.get("name"), "kind": it.get("kind"),
+                  "title": (it.get("title") or "")[:120], "category": it.get("category"),
+                  "origin": it.get("origin"), "installable": it.get("installable")}
+                 for it in raw]
         lines = ["%d item(s) matched (showing %d)"
-                 % (stats.get("matched", len(res.get("items") or [])),
-                    len(res.get("items") or []))]
-        for it in (res.get("items") or [])[:40]:
-            lines.append("  %-32s %-10s %s"
-                         % (it.get("id"), it.get("kind"), (it.get("title") or "")[:70]))
-        return _sum(lines, ok=True, items=res.get("items") or [],
+                 % (stats.get("matched", len(raw)), len(raw))]
+        for it in items[:60]:
+            lines.append("  %-32s %-10s %s" % (it["id"], it["kind"], (it["title"] or "")[:70]))
+        return _sum(lines, ok=True, items=items,
                     categories=res.get("categories") or [], stats=stats)
 
     if st == "installed":
