@@ -37,8 +37,17 @@ AGENT = _prompt_source.prompt_text()
 EVOLVE = read("src", "longrun", "core", "evolution.py")
 EVOLVE_SKILL = read("skills", "core", "gitevolve", "SKILL.md")
 
-check("a new worker waits instead of taking over an active page",
-      "self.skipWaiting()" not in SW and "self.clients.claim()" not in SW)
+# 2026-12-13: the rule was "the worker NEVER activates". Measured on the phone + tablet
+# the cost: an installed PWA that is only BACKGROUNDED never releases its last client,
+# so the newer worker waited FOREVER and the app kept painting the previous shell
+# (waiting:true, caches {longrun-shell-304b5e2771a3 serving, longrun-shell-a0d45e296e7a
+# waiting}). The rule is now narrower and INTENDED: the worker activates ONLY on the
+# page's explicit request (`SKIP_WAITING`), which the page sends only when idle
+# (`03-pwa.js _healWaiting`). It still never activates on its own.
+check("a new worker activates only on the page's request, never on its own",
+      "self.clients.claim()" not in SW
+      and SW.count("self.skipWaiting()") == 1
+      and 'if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();' in SW)
 
 check("a service-worker controller change never navigates the page",
       'addEventListener("controllerchange"' not in PWA)
