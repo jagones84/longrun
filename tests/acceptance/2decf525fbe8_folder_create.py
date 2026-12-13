@@ -133,8 +133,13 @@ check("C3 create opens the new folder in the picker",
       "create → enter")
 
 check("C4 the file rows use the drawn vocabulary, not colour emoji",
-      'icon: "folder"' in UI and 'icon: "file"' in UI and 'icon: "up"' in UI
-      and '"📁 "' not in UI and '📄", label:' not in UI,
+      # 2026-12-13: the file ROWS live in the composer module; the emoji ban is
+      # scoped there (an unrelated job-picker row elsewhere may still use 📁).
+      all(t in UI for t in ('icon: "folder"', 'icon: "file"', 'icon: "up"'))
+      and '"📁 "' not in open(os.path.join(REPO, "webui", "assets", "app", "06-composer.js"),
+                              encoding="utf-8").read()
+      and '📄", label:' not in open(os.path.join(REPO, "webui", "assets", "app", "06-composer.js"),
+                                    encoding="utf-8").read(),
       "uiIcon folder/file/up")
 
 # --- D: the editor tree, same anatomy + same single control -------------------
