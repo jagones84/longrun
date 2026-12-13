@@ -84,8 +84,14 @@ jobs.JOBS._update(jid, lambda j: j.update({"subjobs": {
 
 attempts = {"n": 0}
 
+# 2026-12-13: `_one` calls `self._run_agent(..., parent_event=_parent_ev)` (the
+# job-activity bridge `d22ec1e9`/`df459ec9`). Every double assigned to
+# `JOBS._run_agent` here must accept `parent_event`, or the delegated turn
+# dies `TypeError: _always_blocked() got an unexpected keyword argument`.
 
-def _always_blocked(sid, message, model=None, jid=None, sender=None, subjob=None):
+
+def _always_blocked(sid, message, model=None, jid=None, sender=None, subjob=None,
+                    parent_event=None):
     attempts["n"] += 1
     return "I could not finish.\nSTATUS: BLOCKED: no device attached"
 
@@ -116,7 +122,8 @@ jobs.JOBS._update(jid2, lambda j: j.update({"subjobs": {
 done_n = {"n": 0}
 
 
-def _one_done(sid, message, model=None, jid=None, sender=None, subjob=None):
+def _one_done(sid, message, model=None, jid=None, sender=None, subjob=None,
+              parent_event=None):
     done_n["n"] += 1
     return "built it, tests pass.\nSTATUS: DONE"
 
@@ -155,7 +162,8 @@ jobs.JOBS._update(jid3, lambda j: j.update({"subjobs": {
 err_n = {"n": 0}
 
 
-def _provider_error(sid, message, model=None, jid=None, sender=None, subjob=None):
+def _provider_error(sid, message, model=None, jid=None, sender=None, subjob=None,
+                    parent_event=None):
     err_n["n"] += 1
     return stores.ERROR_PREFIX + "The model provider returned a server error."
 

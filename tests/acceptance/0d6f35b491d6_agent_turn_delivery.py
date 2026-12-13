@@ -90,7 +90,11 @@ class FakeSrv:
         return {"id": sid, "messages": list(self.msgs)}
 
     def chat_stream_gen(self, sess, message, model, mark, autonomous, jid,
-                        sender=None, subjob=None, plan_only=False):
+                        sender=None, subjob=None, plan_only=False, parent_event=None):
+        # 2026-12-13: the real `httpapi.chat_stream_gen` gained `parent_event`
+        # (the job-activity bridge `d22ec1e9`, so a delegated turn republishes its
+        # frames into the launching chat). This double must match the real
+        # signature or `_run_agent` dies `TypeError: unexpected keyword 'parent_event'`.
         self.msgs = self.msgs + list(self.turn_add)
         return iter(())
 
