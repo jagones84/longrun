@@ -272,6 +272,18 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             out["skipped"].append({"session": sid,
                                    "why": "already resumed for this interruption"})
             continue
+        # A genuinely NEW interruption: `begin()` refreshed the record's `ts` when
+        # the resumed turn actually ran, so its `ts` differs from the last resume
+        # recorded for this session. The resume marker in the transcript belongs
+        # to the OLD interruption and must NOT skip the new one — that was the
+        # 2026-12-13 17:09 loop (resume → interrupt → resume → interrupt → the
+        # second resume was skipped by the marker, the session died with a
+        # terminal error and never resumed again). Same interruption = same ts,
+        # skipped above; new ts = a fresh kill, resume it (once, via _mark_resumed).
+        _new_interruption = (
+            info.get("ts") is not None
+            and resumed.get(str(sid)) is not None
+            and info.get("ts") != resumed.get(str(sid)))
         try:
             sess = load(sid)
         except Exception:  # noqa: BLE001
@@ -282,7 +294,7 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         tail = (sess.get("messages") or [])[-3:]
         # 2026-11-15: the restart ticket path renamed its meta keys when it moved
         # from Matrix to the harness; both spellings mean "already continued".
-        if any(((m.get("meta") or {}).get("restart_resumed")
+        if not _new_interruption and any(((m.get("meta") or {}).get("restart_resumed")
                 or (m.get("meta") or {}).get("restart_continuation")
                 or (m.get("meta") or {}).get("matrix_resumed")
                 or (m.get("meta") or {}).get("matrix_continuation")) for m in tail):
@@ -291,7 +303,7 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         # 2026-12-13: the tail check above only sees the last 3 messages; once the
         # marker scrolled out, the SAME interruption resumed again and the session
         # looped. Look further back, and at the delivered TEXT too (`is_resume_text`).
-        if _resume_marker_in(sess.get("messages")):
+        if not _new_interruption and _resume_marker_in(sess.get("messages")):
             out["skipped"].append({"session": sid,
                                    "why": "already resumed for this interruption"})
             continue
