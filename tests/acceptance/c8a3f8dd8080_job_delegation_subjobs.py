@@ -48,7 +48,9 @@ calls = []
 
 
 def _fake_stream(sess, message, model, mark=None, autonomous=False, jid=None,
-                 sender=None, subjob=None, plan_only=False):
+                 sender=None, subjob=None, plan_only=False, parent_event=None):
+    # 2026-12-13: `jobs._run_agent` passes `parent_event` (bridge d22ec1e9);
+    # without it every delegated turn died TypeError and the job closed error.
     calls.append({"sid": sess["id"], "sender": sender, "subjob": subjob})
     server.append_message(sess, "user", message,
                           meta=({"sender": sender, "subjob": subjob}
@@ -131,16 +133,19 @@ check("E3 running a job whose agent is gone fails loudly (never a silent done)",
 # Live 2026-11-22 (J53): `job.create(deps=[{"agent":"A61","depends_on":"A60"}])`
 # was swallowed by `isinstance(deps, dict)` — the job was created with `deps: {}`
 # and the ordering silently vanished. Both shapes must mean the same thing.
-arr = jobs.JOBS.create("array deps", coordinator=M, agents=[M, W], mode="run",
+# 2026-12-13: mode="coordinator" — in mode=run the coordinator gets no subjob,
+# so a dep naming it is refused by design (J200 guard in jobs.create); the
+# normalization/filtering pinned here is mode-independent.
+arr = jobs.JOBS.create("array deps", coordinator=M, agents=[M, W], mode="coordinator",
                        deps=[{"agent": W, "depends_on": M}])["job"]
 check("H1 an array of {agent, depends_on} becomes the canonical map",
       arr.get("deps") == {W: [M]}, str(arr.get("deps")))
-mp = jobs.JOBS.create("map deps", coordinator=M, agents=[M, W], mode="run",
+mp = jobs.JOBS.create("map deps", coordinator=M, agents=[M, W], mode="coordinator",
                       deps={W: [M]})["job"]
 check("H2 the map form is unchanged", mp.get("deps") == {W: [M]},
       str(mp.get("deps")))
 filtered = jobs.JOBS.create("array deps filtered", coordinator=M, agents=[M, W],
-                            mode="run",
+                            mode="coordinator",
                             deps=[{"agent": "A99", "depends_on": M},
                                   {"agent": W, "depends_on": "A99"}])["job"]
 check("H3 unknown agents are filtered on both ends",
