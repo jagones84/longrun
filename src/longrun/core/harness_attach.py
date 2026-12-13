@@ -25,7 +25,9 @@ import os
 import shutil
 import subprocess
 
-# Longest an attached harness path may be (mirrors the model-ref cap in stores).
+# Longest an attached harness path may be. The SINGLE home of the cap:
+# `memory/stores.py` imports it instead of carrying its own literal, and the
+# probe below refuses anything longer, so probe and store can never disagree.
 MAX_PATH_CHARS = 512
 # A probe must never hang the CLI: version/help answer in well under this.
 PROBE_TIMEOUT_SEC = 5.0
@@ -77,8 +79,23 @@ def probe_harness(raw, timeout=PROBE_TIMEOUT_SEC):
     """
     path = normalize_harness_path(raw)
     base = {"harness_path": path, "kind": "missing", "status": "dead",
-            "version": None, "probe": ""}
-    if not path or not os.path.exists(path):
+            "version": None, "probe": "", "reason": ""}
+    if not path:
+        base["reason"] = "empty path"
+        return base
+    # eab7b685a001 (C-002): a 586-char existing dir probed `working` here
+    # while the store truncated to [:512] — a persisted nonexistent path
+    # wearing a working label. Anything the store cannot keep whole is
+    # refused HERE (dead + reason), so both surfaces attach and forge/cli
+    # refuse it, and probe and store can never disagree again.
+    if len(path) > MAX_PATH_CHARS:
+        if os.path.isdir(path):
+            base["kind"] = "directory"
+        elif os.path.exists(path):
+            base["kind"] = "binary"
+        base["reason"] = "over %d cap" % MAX_PATH_CHARS
+        return base
+    if not os.path.exists(path):
         return base
     if os.path.isdir(path):
         base.update(kind="directory", status="working")

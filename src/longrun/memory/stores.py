@@ -18,6 +18,7 @@ from longrun.memory import threads as threads_mod
 from longrun.plan import taskgraph
 from longrun.core.events import (active_sessions, forget_session_runtime,
                                  owns_turn, publish, session_active, turn_lock)
+from longrun.core.harness_attach import MAX_PATH_CHARS
 from longrun.util.fswrite import read_json, write_json, write_text
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, THREADS_DIR,
                                 GOALS_DIR, ROLES_DIR, REPO_ROOT as REPO, JOBSEQ_FILE)
@@ -1267,7 +1268,7 @@ def set_session_harness(sid, harness_path):
     sid = str(sid or "").strip()
     if not sid:
         return None
-    ref = str(harness_path or "")[:512]
+    ref = str(harness_path or "")[:MAX_PATH_CHARS]
     sess = load_session(sid)
     _prev = (sess or {}).get("harness_path") if sess is not None else None
     if sess is not None:
@@ -1608,7 +1609,7 @@ def get_or_create_session(sid, title=None, workspace=None, trust=None,
             if s:
                 changed = ensure_session_workspace(s, workspace)
                 if harness_path is not None:
-                    ref = str(harness_path or "")[:512]
+                    ref = str(harness_path or "")[:MAX_PATH_CHARS]
                     changed = changed or (s.get("harness_path") or "") != ref
                     s["harness_path"] = ref
                     live_fields_changed(sid, harness_path=ref)
@@ -1621,7 +1622,7 @@ def get_or_create_session(sid, title=None, workspace=None, trust=None,
     s = {"id": sid, "title": title or "session " + sid[:6],
          "created": round(time.time(), 3), "messages": []}
     if harness_path is not None:
-        s["harness_path"] = str(harness_path or "")[:512]
+        s["harness_path"] = str(harness_path or "")[:MAX_PATH_CHARS]
     if trust is not None:
         from longrun.tools import sandbox as _sb
         _sb.trust_profile(trust)  # raises ValueError on unknown names
@@ -2183,13 +2184,31 @@ def append_message(sess, role, content, reasoning=None, meta=None):
         msg["reasoning"] = reasoning
     if meta:
         msg.update(meta)
-    # JAG-431j: file this turn into the session's durable thread ledger BEFORE the
-    # transcript write — compaction rewrites `messages` (older turns -> one summary),
-    # so the ledger must capture the content while it is still guaranteed present.
-    threads_mod.record(sess, node=msg.get("node"), role=role, text=content,
-                       idx=len(sess.get("messages", [])))
-    sess["messages"].append(msg)
-    save_session(sess)
+    # eab7b685a001 (C-001): the adopt-then-append runs INSIDE the per-session
+    # save lock. Ten threads holding equal-base snapshots used to append OUTSIDE
+    # it and serialize only at `save_session`, where the strict-prefix merge
+    # kept the last writer's list and dropped the other nine. Adopting the disk
+    # tail BEFORE appending (while still holding the lock through the save)
+    # turns every concurrent append into an extension of the latest disk list,
+    # so no write is silently dropped. Single-writer discipline is unchanged:
+    # every mutation still lands via `save_session` under the same lock.
+    sid = (sess or {}).get("id")
+    if valid_sid(sid):
+        with _save_lock(sid):
+            _adopt_disk_tail(sess, "messages")
+            # JAG-431j: file this turn into the session's durable thread ledger
+            # BEFORE the transcript write — compaction rewrites `messages`
+            # (older turns -> one summary), so the ledger must capture the
+            # content while it is still guaranteed present.
+            threads_mod.record(sess, node=msg.get("node"), role=role, text=content,
+                               idx=len(sess.get("messages", [])))
+            sess["messages"].append(msg)
+            save_session(sess)
+    else:
+        threads_mod.record(sess, node=msg.get("node"), role=role, text=content,
+                           idx=len(sess.get("messages", [])))
+        sess["messages"].append(msg)
+        save_session(sess)
     # Round 163 (arXiv:2611.25123): the same message also lands in the lossless
     # plain-text log, so a detail compaction drops stays grep-able.
     append_history_log(sess, role, content, kind="message")
@@ -2334,18 +2353,39 @@ def persist_inject(sess, kind, text, node=None, after=None):
     try:
         if isinstance(node, dict):
             node = node.get("id")
-        # 09ca5f8f0c75: the `after` boundary must count the messages that are really on
-        # disk NOW. This dict may predate a turn that saved in between (a handoff
-        # is written from another thread), so adopt the unseen tail first.
-        if after is None:
-            _adopt_disk_tail(sess, "messages")
-        rec = {"kind": str(kind or "inject"), "text": str(text or ""),
-               "node": node,
-               "after": (len(sess.get("messages", [])) if after is None else int(after)),
-               "ts": round(time.time(), 3)}
-        threads_mod.record(sess, node=node, text=text, idx=rec["after"])
-        sess.setdefault("injects", []).append(rec)
-        save_session(sess)
+        # eab7b685a001 (C-001): same race as `append_message` — six threads
+        # holding equal-base snapshots appended their inject OUTSIDE the lock
+        # and the save-level merge kept one. Adopt BOTH tails (messages for
+        # the `after` boundary, injects for the record itself) BEFORE appending,
+        # inside the per-session lock through the save, so every concurrent
+        # inject extends the latest disk lists instead of overwriting them.
+        sid = (sess or {}).get("id")
+        if valid_sid(sid):
+            with _save_lock(sid):
+                # 09ca5f8f0c75: the `after` boundary must count the messages
+                # that are really on disk NOW. This dict may predate a turn
+                # that saved in between (a handoff is written from another
+                # thread), so adopt the unseen tail first.
+                if after is None:
+                    _adopt_disk_tail(sess, "messages")
+                _adopt_disk_tail(sess, "injects")
+                rec = {"kind": str(kind or "inject"), "text": str(text or ""),
+                       "node": node,
+                       "after": (len(sess.get("messages", [])) if after is None else int(after)),
+                       "ts": round(time.time(), 3)}
+                threads_mod.record(sess, node=node, text=text, idx=rec["after"])
+                sess.setdefault("injects", []).append(rec)
+                save_session(sess)
+        else:
+            if after is None:
+                _adopt_disk_tail(sess, "messages")
+            rec = {"kind": str(kind or "inject"), "text": str(text or ""),
+                   "node": node,
+                   "after": (len(sess.get("messages", [])) if after is None else int(after)),
+                   "ts": round(time.time(), 3)}
+            threads_mod.record(sess, node=node, text=text, idx=rec["after"])
+            sess.setdefault("injects", []).append(rec)
+            save_session(sess)
         append_history_log(sess, "harness", text, kind=str(kind or "inject"))
         return rec
     except Exception:  # noqa: BLE001 — persisting an inject must never break a turn
