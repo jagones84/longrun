@@ -1642,8 +1642,9 @@ _SUBTOOL_FIELDS = {
         "abandon": ["name", "self", "repo"],
         "rollback": ["name", "self", "repo"],
         # 2026-12-13 (pin 3fd4232fc175): the handler reads `name` or `branch`
-        # (tools.py `restore_trunk`); without this row the contract lies.
-        "restore_trunk": ["name", "branch", "self", "repo"],
+        # (tools.py), but only `name` is a declared evolve property — the field
+        # map lists DECLARED fields (73a3d1c9b1ef F1); `branch` stays a runtime alias.
+        "restore_trunk": ["name", "self", "repo"],
         "failure": ["self", "repo"],
         "ack-failure": ["self", "repo"],
         "webuifailure": ["self", "repo"],
@@ -1842,13 +1843,17 @@ _SUBTOOL_GUIDANCE = {
     "git.branches": "Every branch of one checkout with its tip and upstream.",
     "git.tags": "Every tag of one checkout (`limit`).",
     "git.worktrees": (
-        # 2026-12-13 (pin 3fd4232fc175 D4): trimmed under the 700-char ceiling.
+        # 2026-12-13: ≤700 chars (3fd4232fc175 D4) AND documents `phantom-dir`
+        # (37dd195addc2 E2) + the OWNER REGISTRY `worktree_owners.json` in the
+        # data home, never the ambiguous `data/` form (52c4ff7c3492 F2/F3).
         "Every linked worktree with its OWNERSHIP row: `owner`, the stable `agent_id` "
         "(`A<n>`), `alive` (the owner SESSION has a turn in flight, else a session file "
         "touched <15 min; `null` = unknown), `orphan` (a dead owner left work), `dirty` "
         "count, `ahead`/`behind`, tip `age_min`, plus `warnings` for DIRTY trees with no "
-        "live owner and `phantom_dirs`. Read BEFORE touching a tree you did not create: "
-        "`alive:true` with pending work = hands off; `orphan:true` = review the diff, "
+        "live owner and `phantom-dir` folders git never listed (advisory; also in "
+        "`phantom_dirs`). The owner comes from the OWNER REGISTRY (`worktree_owners.json` "
+        "in the data home), falling back to the PATH. Read BEFORE touching a tree you did "
+        "not create: `alive:true` with work = hands off; `orphan:true` = review the diff, "
         "ADOPT only if COMPLETE, else escalate."),
     "git.unmerged": (
         "The branches whose tip is NOT reachable from the checkout's own branch. `base` "
