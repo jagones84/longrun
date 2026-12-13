@@ -26,7 +26,7 @@ TOOL_SCHEMAS = {
         "description": (
             "Find marketplace items by `keys` — comma-separated patterns (`*`/`?` "
             "wildcards, case-insensitive), e.g. `keys=\"*git*,*time*\"`. Matches on "
-            "id/name/title; ANY key matches (OR). `kind` narrows to one kind "
+            "id/name; ANY key matches (OR). `kind` narrows to one kind "
             "(skill|mcp|connector|plugin). Returns only the matches as compact rows "
             "(id/name/kind/title/…) — the token-cheap way to find an item to install."
         ),
@@ -218,8 +218,12 @@ def execute(args, run_id=None, subtool=None):
         # Pull a wide page WITHOUT a text query, then filter by the wildcard keys
         # here — the backend `search` only does a single substring, not OR-patterns.
         res = _mkt.search("", a.get("kind") or None, None, False, 100000, None, 0)
+        # Match the IDENTITY (id/name), not `description` or `title`: a key like
+        # `*time*` then hit 579 items whose blurb says "real-time"/"runtime" and 26
+        # whose TITLE did, burying the 55 that actually carry `time` in the id
+        # (live 2026-12-13; `mcp/time` is first).
         matched = filter_rows(res.get("items") or [], a.get("keys") or a.get("query"),
-                              fields=("id", "name", "title", "description"))
+                              fields=("id", "name"))
         limit = int(a.get("limit") or 40)
         page = _compact(matched[:limit])
         lines = ["%d item(s) matching %r (showing %d)"
