@@ -59,8 +59,13 @@ check("B5 the cost panel render is trailing-coalesced",
       "_scheduleCostRender" in SPA)
 check("B6 the panel-settle loop re-measures in <=2 frames, not 24",
       "++n < 2" in SPA and "++n < 24" not in SPA)
-check("B7 status/approvals/running polls skip while the tab is hidden",
-      "_pollWhenVisible" in SPA)
+# 2026-12-13 re-pointed (the behaviour is INTENDED and stronger, not lost): the guard
+# used to be a visibility-only wrapper (`_pollWhenVisible`); it is now `_pollOnly`,
+# which ALSO skips a tick while the previous request is still in flight. Measured the
+# same day: /api/status took 4.1 s and the 5 s interval queued a second GET on the
+# single-GIL server, so the browser held ~1000 pending requests. Both halves are pinned.
+check("B7 status/approvals/running polls skip while hidden or still in flight",
+      "_pollOnly" in SPA and "if (document.hidden || busy) return;" in SPA)
 check("B8 the sessions-rail search is debounced, not reloaded per keystroke",
       "setTimeout(loadSessions, 150)" in SPA)
 check("B9 the document scroll re-measure is passive and frame-coalesced",

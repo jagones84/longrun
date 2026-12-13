@@ -150,5 +150,29 @@ finally:
 check("D5 a sweep with a failed import is NOT cached (it re-probes)",
       pdir not in matrix._PROMOTED_CACHE)
 
+# --- E: a switch feeds only the surfaces that are ON SCREEN --------------------
+# 2026-12-13 (operator: "still problems"): the phone's sessions view keeps the
+# inspector's `insp-open` classes while the whole panel is off-screen, so `hidden`
+# alone read as "open" and a switch fetched /api/git/*, /api/rules, /api/costs,
+# /api/codebase/status for nobody. Visibility is now measured (a real rect) and the
+# panel fill is gated on it; opening a section still loads it (18-inspector
+# `_loadInspector`).
+CORE = _read("webui/assets/app/01-core.js")
+GIT = _read("webui/assets/app/20-git.js")
+check("E1 one shared visibility predicate exists and is exported",
+      "getBoundingClientRect()" in _fn(CORE, "_inspVisible")
+      and "_inspVisible" in CORE.split("export {", 1)[1])
+check("E2 _gitOpen no longer treats an off-screen inspector as open",
+      "_inspVisible()" in _fn(GIT, "_gitOpen") and "hidden" in _fn(GIT, "_gitOpen"))
+panel_fn = _fn(SESS, "_loadSessionPanels")
+check("E3 the inspector panels load only when the inspector is on screen",
+      "if (_inspVisible()) { safe(loadRole); safe(loadCosts); safe(cbStatus); }" in panel_fn)
+check("E4 wave 2 gates each surface by its own visibility",
+      'getElementById("csBody")' in panel_fn
+      and 'getElementById("wsPath")' in panel_fn
+      and 'getElementById("slashMenu")' in panel_fn)
+check("E5 the files section refresh requires an on-screen inspector",
+      'filesSec.classList.contains("insp-open") && _inspVisible()' in select)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
