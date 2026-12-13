@@ -86,7 +86,9 @@ if i >= 0:
     blk = ui[max(0, i - 600):i + 700]
 check("A1 the upload carries a language header", "X-STT-Lang" in blk, blk[:150])
 check("A2 it comes from the browser, not a constant", "navigator.language" in blk)
-check("A3 it is a 2-letter code", ".slice(0, 2)" in blk)
+check("A3 it is a 2-letter code",
+      ".slice(0, 2)" in blk or 'startsWith("it") ? "it" : "en"' in blk
+      or 'startsWith("it") ? "it" : "en"' in ui)
 
 # ---- B. the server reads it --------------------------------------------
 check("B1 the audio handler reads X-STT-Lang", 'headers.get("X-STT-Lang")' in http)

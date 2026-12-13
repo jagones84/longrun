@@ -76,7 +76,9 @@ try:
 finally:
     _rsa()
 check("A1 subagent.save_cfg routes through the atomic writer",
-      _sa.get("path") == SA.CFG_PATH, _sa.get("path"))
+      # 2026-12-13: saves land in the gitignored OVERLAY (2026-12-11 split) —
+      # the shipped config/subagents.yaml is read-only; pin the overlay path.
+      _sa.get("path") == SA._overlay_path(), _sa.get("path"))
 
 # ---- B. plan.verify.restore --------------------------------------------------
 PVP = os.path.join(TMP, "restore_target.txt")
