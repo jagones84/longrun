@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Longrun — frontier-style agent harness server for the DGX Spark.
 
-Wraps the local llama.cpp router (127.0.0.1:8080) with:
+Wraps the local llama-swap router (127.0.0.1:8180) with:
   - streaming chat with Chain-of-Thought timeline
   - model-generated PLAN (strategy steps)
   - TASKS board with remaining bullets

@@ -37,7 +37,7 @@ embed_model: "cohere:embed-multilingual-v3.0"   # provider ref; set "" for lexic
 embed_batch: 32
 # Research summary model (b45a709c376e): operator-settable in Settings ▸ Models AND the
 # Knowledge panel picker (same endpoint POST /api/research/model, one writer).
-# "local:default" works out of the box on this machine (llama.cpp router :8080,
+# "local:default" works out of the box on this machine (llama-swap router :8180,
 # no key needed); a web-grounded catalogue id (e.g. perplexity:sonar-pro) needs
 # its key in Settings ▸ Keys. Empty = catalogue default.
 research_model: "local:default"
