@@ -19,6 +19,7 @@ Contract pinned here:
 Deterministic, no model, no server. Run: python3 tests/acceptance/d8c273a2eea4_subagents_panel.py
 """
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -58,7 +59,16 @@ def _spa_tmp(_root):
     return _p
 
 TMP = tempfile.mkdtemp(prefix="sf-451-")
+# 2026-12-13 (D7 of b30b1e2cf5d1): an UNREADABLE base config must fail CLOSED for
+# authorization readers (`_load_cfg_for_scope`), so a test that only writes the
+# OVERLAY (`save_cfg` never rewrites the base) must still SHIP a readable base —
+# otherwise `spawn()` is (correctly) refused and B2/B3 cannot exercise the cap/brief.
 os.environ["LONGRUN_SUBAGENTS_CFG"] = os.path.join(TMP, "subagents.yaml")
+shutil.copyfile(os.path.join(REPO, "config", "subagents.yaml"),
+                os.environ["LONGRUN_SUBAGENTS_CFG"])
+# Keep the operator's delta in the temp dir even outside the battery (which sets
+# LONGRUN_DATA_DIR): `_overlay_path()` otherwise resolves to the live data home.
+os.environ["LONGRUN_SUBAGENTS_OVERLAY"] = os.path.join(TMP, "subagents.overlay.yaml")
 os.environ["LONGRUN_GRAPH_DIR"] = os.path.join(TMP, "graphs")
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
 os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
