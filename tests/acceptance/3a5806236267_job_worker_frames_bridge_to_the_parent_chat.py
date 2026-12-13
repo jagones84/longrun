@@ -14,9 +14,11 @@ Contract pinned here:
   B it rewrites the frame onto the PARENT session, tags the worker identity and
     DROPS the worker's `turn_id` (the parent's channel would discard it otherwise);
   C it never draws a frame twice when the session is already the parent;
-  D only the TOOL/AGENT frame kinds may cross: `chat.run`, `chat.done`,
-    `chat.final`, `chat.stream.end` and `cost.*` belong to the WORKER's own turn
-    state machine and copying one would close or re-open the LAUNCHING turn;
+  D only the TOOL/AGENT (and the worker's TODO) frame kinds may cross:
+    `graph.node.added`/`graph.node.updated` carry the plan itself, so the launching
+    chat's Plan panel and task strip follow the worker's todos too; `chat.run`,
+    `chat.done`, `chat.final`, `chat.stream.end` and `cost.*` belong to the WORKER's
+    own turn state machine and copying one would close or re-open the LAUNCHING turn;
   E the whole chain is wired: `_run_agent` accepts `parent_event`, forwards it to
     `chat_stream_gen`, and the worker call site builds the bridge from the job's
     `assigned_by`;
@@ -63,6 +65,10 @@ block = m.group(1) if m else ""
 check("D1 the bridged-kind whitelist exists", bool(block))
 for kind in ("tool.call", "tool.result", "tool.output", "agent.thought"):
     check("D2 %s may cross" % kind, '"%s"' % kind in block)
+# D2b: the worker's TODO frames cross too — otherwise the launching chat paints the
+# todo CARDS but never the plan, and its Plan panel / task strip stay empty.
+for kind in ("graph.node.added", "graph.node.updated"):
+    check("D2b %s may cross" % kind, '"%s"' % kind in block)
 for forbidden in ("chat.run", "chat.done", "chat.final", "chat.stream.end"):
     check("D3 %s is REFUSED" % forbidden, '"%s"' % forbidden not in block)
 check("D4 cost.* is refused", '"cost.usage"' not in block)

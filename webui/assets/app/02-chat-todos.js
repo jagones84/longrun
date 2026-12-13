@@ -20,6 +20,14 @@ import { loadEdits } from './20-git.js';
 import { _pageScale, _settleHandles, _toggleMobileDrawer, _vw } from './23-layout-boot.js';
 
 let _chatNodes = {}, _chatSections = {}, _activeScope = null, _activeNodeId = null, _sysInjectEl = null;
+/* The node DATA the transcript has painted, keyed by id, in chat order (a Map keeps
+   insertion order). `_chatNodes` holds the rendered <details class="tctree"> ELEMENT;
+   this holds the node itself, so the Plan panel and the compact strip can render the
+   tasks the CURRENT chat displays even when the session's stored graph is empty — the
+   chat paints todo groups from `graph.node.added`/`updated` frames while
+   `/api/sessions/<sid>/graph` can hold nothing. Fed by `_paintNode` (05-transcript.js),
+   cleared with the rest of the chat tree. */
+let _chatData = new Map();
 /* JAG-431g: "free" chat threads — user turns and harness output that sit BETWEEN
    task groups. They are wrapped in a collapsible <details class="fgroup"> ("Free.N")
    so they collapse/expand with the same ⊞/⊟ buttons as the todo groups. */
@@ -649,13 +657,14 @@ function _railToggleInsp(name) {
 let cursorEl = null;
 
 // M3: module exports
-export { _chatNodes, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _freeGroup, _freeN, _threadGroups, _freeKids, _freeClose, _freeMeta, _freePaint, _freeNew, _freeAppend, _freeAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _freeReqText, applyThreadTitles, rewindFreeGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allTodos, _allGroups, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatSections, _setFreeGroup, _setFreeN, _setNowLast, _setSysInjectEl, setCursorEl};
+export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _freeGroup, _freeN, _threadGroups, _freeKids, _freeClose, _freeMeta, _freePaint, _freeNew, _freeAppend, _freeAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _freeReqText, applyThreadTitles, rewindFreeGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allTodos, _allGroups, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setFreeGroup, _setFreeN, _setNowLast, _setSysInjectEl, setCursorEl};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setActiveNodeId(v) { _activeNodeId = v; return v; }
 function _setActiveScope(v) { _activeScope = v; return v; }
 function _setChatNodes(v) { _chatNodes = v; return v; }
+function _setChatData(v) { _chatData = v; return v; }
 function _setChatSections(v) { _chatSections = v; return v; }
 function _setFreeGroup(v) { _freeGroup = v; return v; }
 function _setFreeN(v) { _freeN = v; return v; }

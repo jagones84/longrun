@@ -3,7 +3,7 @@
 
 // M3: cross-module imports
 import { $, _fullJ, _nodeJob, _todoid, _wireJobChips, curJob, sessionId, uiIcon, R, setCurJob} from './01-core.js';
-import { _activeNodeId, _activeScope, _chatNodes, _logAppend, _nodeById, _queueHistoryGraphEvent, _scrollToNode, _updateNowBar, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
+import { _activeNodeId, _activeScope, _chatNodes, _chatData, _logAppend, _nodeById, _queueHistoryGraphEvent, _scrollToNode, _updateNowBar, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
 import { scroll, who } from './03-pwa.js';
 import { _historyReplaySession } from './04-toolcards.js';
 import { _repaintChatNodes, _resetChatTree, chatNodeAdd, chatNodeUpdate } from './05-transcript.js';
@@ -694,6 +694,36 @@ function _planTitle(n) {
   if (n.reason) t += " · reason: " + String(n.reason);
   return t;
 }
+/* The nodes the CURRENT CHAT is displaying, in chat order — the LAST fallback for
+   both surfaces. A session whose STORED graph is empty (cleared, or a graph-less
+   session) still shows todo groups in the transcript: the chat paints them from
+   `graph.node.added`/`updated` frames, registered in `_chatData` by `_paintNode`.
+   No node is invented and no other session is read. */
+function _chatPlanNodes() {
+  return [..._chatData.values()].filter(n => n && n.id);
+}
+/* Render the chat's own nodes into the RH Plan panel (`#tasks`) so `#graphHead`,
+   `#taskCount` and `_csLabel()`'s "N/M tasks Completed" all agree with the transcript.
+   Used only after the stored graph AND its latest-non-empty-plan fallback are empty. */
+function _renderChatGraph(box, nodes) {
+  const c = countNodes(nodes);
+  $("graphHead").textContent = "chat tasks · " + nodes.length + " nodes · " + (c.done || 0) + " done";
+  $("taskCount").textContent = (c.done || 0) + "/" + nodes.length;
+  _isum("sPlan", planSummary(c, ""), (c.todo || c.doing || c.blocked) ? "" : "ok");
+  box.innerHTML = '<div class="plan-history-note" role="status">the stored plan is empty — showing the '
+    + nodes.length + ' task(s) this chat is displaying</div>' + taskTree(nodes);
+  box.querySelectorAll(".task").forEach(el => {
+    const n = nodes.find(x => String(x.id) === el.dataset.id);
+    el.onclick = () => { if (!n) return; showNodeDetail(n); _scrollToNode(n.id); };
+    el.oncontextmenu = (e) => { e.preventDefault(); if (n) _todoCtx(e, n); };
+    if (n) el.title = "click to show details and jump the chat to this step";
+    const rwb = el.querySelector(".task-rw");
+    if (rwb && n) rwb.onclick = (e) => { e.stopPropagation(); rewindToTodo(n.id); };
+    _wireJobChips(el, n);
+  });
+  $("remaining").innerHTML = "";
+  _csLabel();
+}
 function renderTaskList(host) {
   const box = host || $("csBody");
   if (!box) return;
@@ -709,6 +739,17 @@ function renderTaskList(host) {
     const maxP = Math.max.apply(null, graph.nodes.map(n => (n.plan == null ? 1 : n.plan)));
     nodes = graph.nodes.filter(n => (n.plan == null ? 1 : n.plan) === maxP);
     historyNote = "Current plan " + curP + " is empty; showing historical plan " + maxP + ".";
+  }
+  // After the stored plan AND its latest-non-empty fallback are BOTH empty, show the
+  // tasks the CHAT is displaying — the transcript can paint todo groups while the
+  // stored graph holds nothing, and this pane used to read "no tasks in this session
+  // yet" over a chat full of steps.
+  if (!nodes.length) {
+    const _chat = _chatPlanNodes();
+    if (_chat.length) {
+      nodes = _chat;
+      historyNote = "The stored plan is empty — showing the " + _chat.length + " task(s) this chat is displaying.";
+    }
   }
   box.innerHTML = "";
   if (!nodes.length) {
@@ -776,9 +817,14 @@ function renderGraph() {
   // the same `graph` this function just repainted.
   if (_csIsOpen("plan")) renderTaskList($("csBody"));
   const box = $("tasks"); box.innerHTML = ""; $("taskDetail").innerHTML = "";
+  // The tasks the CHAT is displaying, in chat order — the panel's LAST fallback.
+  const _chat = _chatPlanNodes();
   if (!graph) {
     // 2026-11-01: "run graph: —" above "no run graph yet — send a request" said
     // the same thing twice in a 140px rail. One line, one truth.
+    // But a session whose STORED graph is empty (cleared, graph-less) can still be
+    // DISPLAYING todo groups in the transcript: fall back to those.
+    if (_chat.length) { _renderChatGraph(box, _chat); return; }
     box.innerHTML = '<div class="remaining">no run graph yet — send a request</div>';
     $("graphHead").textContent = ""; $("taskCount").textContent = "";
     _isum("sPlan", "");
@@ -799,6 +845,9 @@ function renderGraph() {
     _shownP = _maxp;
     _historyNote = "Current plan " + _curP + " is empty; showing historical plan " + _shownP + ".";
   }
+  // After that stored-plan fallback is ALSO empty, render the tasks the CHAT displays
+  // (the transcript can paint todo groups while the stored graph holds nothing).
+  if (!_nodes.length && _chat.length) { _renderChatGraph(box, _chat); return; }
   // JAG-431r8: the panel used to show ONLY the current plan, so a session whose
   // todos span successive plans looked like it had just a couple (the Master showed
   // n18/n19 while 19 todos existed across 5 plans). Show EVERY other plan in a

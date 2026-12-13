@@ -765,6 +765,11 @@ _BRIDGED_KINDS = frozenset((
     "tool.call", "tool.result", "tool.output", "tool.blocked",
     "agent.thought", "agent.think", "agent.finish",
     "subagent.start", "subagent.done",
+    # The worker's TODO frames. Without these the launching chat painted the todo
+    # CARDS (tool.call/result) but never the plan itself, so its Plan panel and task
+    # strip stayed empty while the transcript showed the groups. Same session rewrite
+    # as every other bridged kind — the frames are read, never turned into turn state.
+    "graph.node.added", "graph.node.updated",
 ))
 
 
