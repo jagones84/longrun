@@ -57,14 +57,13 @@ function _turnGroupPaint(det, n) {
   const rw = det.querySelector(".tgroup-rw");
   if (rw) { rw.hidden = (st.req_from == null); rw.dataset.n = String(n); }
 }
-/* 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
-   TURN"): a turn group created while a turn fold is OPEN is BORN INSIDE it — the
-   fold must hold EVERYTHING the turn emitted (delegations and other turn-created
-   groups included), so the fold's contents match the timer and the tally. */
+/* 2026-12-14 (operator: one header per turn): a Turn.N group is ALWAYS top-level —
+   it opens at the turn's starting USER/AUTO prompt and closes when the next turn's
+   prompt arrives. Everything the turn emits (prompt, thoughts, tool cards, harness
+   rows, the todo sections it worked, the answer) nests inside it, in time order.
+   Nothing is ever born inside another group, so the tree cannot invert. */
 function _logParent() {
-  _turnHeadPing();
-  const _tk = _turnKids();
-  return _tk || $("log");
+  return $("log");
 }
 function _turnGroupNew(chapter) {
   _turnN += 1;
@@ -73,7 +72,7 @@ function _turnGroupNew(chapter) {
   det.className = "tgroup"; det.open = true;
   det.dataset.chapter = "turn#" + n;   // JAG-431j: stable slot for the ledger title
   det._chapter = _turnGroupMeta(chapter);
-  det.innerHTML = '<summary><span class="tglabel"></span><span class="tgsum" hidden></span></summary>' +
+  det.innerHTML = '<summary><span class="tglabel"></span><span class="twork"></span><span class="tally"></span><span class="tgsum" hidden></span></summary>' +
     '<button class="tgroup-rw" title="rewind to just before this turn (it starts with a request)" aria-label="rewind to before this turn">⏮</button>' +
     '<div class="tg-kids"></div>';
   const rw = det.querySelector(".tgroup-rw");
@@ -88,10 +87,10 @@ function _turnGroupAppend(el, chapter) {
   if (k) { k.appendChild(el); return; }
   _turnGroupNew(chapter).appendChild(el);
 }
-/* 2026-12-13: the turn fold is BORN WITH the operator's turn group — every user
-   message is its OWN turn with its own fold. Called from `who()` right after
-   `_turnStart(anchor)` (whose anchor is the user bubble itself), so the fold is
-   inserted AFTER the user message, inside its turn group. It then stays the
+/* 2026-12-14: the timer is BORN WITH the operator's turn group — every user
+   message is its OWN turn with its own group, and the group's own summary row
+   carries the live Worked-for clock. Called from `who()` right after
+   `_turnStart`, so the clock starts with the turn. The group then stays the
    OUTERMOST container of everything the turn emits: the todo sections, the tool
    cards, the thoughts, the narration, the harness rows and the delegations. */
 function _turnGroupAppendWithTurn() {
@@ -301,24 +300,20 @@ function _atNode(nid) {
  * (repaint + sidebar scroll); legacy sessions with extra copies keep using the latest. */
 function _openSection(nid) {
   if (!nid) { _activeNodeId = null; _activeScope = null; return $("log"); }
-  // JAG-431p: a TASK item CLOSES the current turn group, so a node-less item that
-  // follows a task starts a NEW Turn.N group — making the RENDERED turn-group
-  // sequence match the durable ledger's exactly (they diverged before, which is why
-  // agent-set titles landed on the wrong Turn.N / the last ones stayed untitled).
-  _turnGroupClose();
   const lg = $("log");
-  // 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
-  // TURN"): with the turn fold as the OUTERMOST container, a section moves to the
-  // bottom of THE CONTAINER IT LIVES IN (the fold while the turn is open, else the
-  // log root) — the section's siblings are its fold-mates, never the log root.
-  const _root = _logParent();
-  const last = _chatNodes[nid];
-  if (last && last.isConnected && last.parentNode === _root) {
-    // 2026-11-11 (operator: "il messaggio non appare nella chat"): a USER message
-    // after this section is a turn boundary. Moving the section to the bottom used
-    // to drag it BELOW the operator's own message, so the message landed in the
-    // middle of the previous turn's work and was never where the reader looks.
-    // The section is history now: the new work lands after the boundary instead.
+  // 2026-12-14 (operator: one header per turn): a todo worked in THIS turn gets its
+  // section in THIS turn's group — at most ONE section per (todo, turn). Reuse the
+  // section when it already lives in the current group (moved to the bottom, still
+  // chronological); otherwise _mkSection births a fresh one there. The same todo in
+  // another turn gets its own section in that turn — the chat is a timeline.
+  // A USER message after the section is a turn boundary: the section is history,
+  // the new work lands after the boundary (2026-11-11: "il messaggio non appare").
+  const _tgk = _turnGroupKids();
+  const _root = _tgk || lg;
+  const secs = _chatSections[nid] || [];
+  const last = secs.filter(d => d && d.isConnected).reverse()
+    .find(d => _tgk ? (d.closest("details.tgroup") === _turnGroup) : (d.parentNode === lg));
+  if (last) {
     const _next = last.nextElementSibling;
     const _boundary = _next && _next.classList
       && (_next.classList.contains("msg") || _next.classList.contains("tgroup"));
@@ -326,10 +321,8 @@ function _openSection(nid) {
       _activeNodeId = null; _activeScope = null; return lg;
     }
     if (_next) _root.appendChild(last);
-    // 2026-11-15: a step is BORN closed (chatNodeAdd on a `todo` node leaves the
-    // default <details> closed), so the live work appended into it was invisible
-    // while a reload (which creates sections through here) shows it expanded.
-    // Work landing in a step is the operator's cue to read it: open it.
+    // 2026-11-15: a step is BORN closed, so live work appended into it was invisible
+    // while a reload shows it expanded. Work landing in a step is the cue: open it.
     last.open = true;
     _activeNodeId = nid; _activeScope = last.querySelector(".tc-kids");
     return _activeScope;
@@ -347,15 +340,13 @@ function _logAppend(el, chapter) {
   _turnHeadPing();   // 2026-11-16: the turn header lands above the first work item
   _openSection(_activeNodeId);
   if (_activeScope) { _activeScope.appendChild(el); return; }
-  // 2026-12-13 (operator: "worked for x minutes shall be collapsible with all agent
-  // work underneath, not thought"): the turn's OWN work — tool cards, harness rows,
-  // the chain-of-thought, the model's NARRATION between tool calls — folds under
-  // its header, joined by the todo sections and the turn groups the turn created
-  // (the fold is the OUTERMOST container of the turn, so the elapsed time and the
-  // tally count exactly what folds). The FINAL answer bubble is NOT work: it is
-  // routed OUTSIDE the fold (the turn group / root below) so the reply is always
-  // readable without expanding. A `details.think` is work and folds; a narration
-  // row is work too (`_sayWork`).
+  // The turn's OWN work — tool cards, harness rows, the chain-of-thought, the
+  // model's NARRATION between tool calls — nests under the turn's OWN group header,
+  // joined by the todo sections the turn worked (the group is the OUTERMOST
+  // container of the turn, so the header timer and tally count exactly what it
+  // holds). The FINAL answer bubble is NOT work: it is routed to the group itself
+  // (below the work) so the reply is always readable without expanding.
+  // A `details.think` is work and folds; a narration row is work too (`_sayWork`).
   const _answer = !!(el && el.classList && el.classList.contains("msg")
     && el.classList.contains("ai") && !el.classList.contains("think"));
   if (_sayWork || !_answer) { const _tk = _turnKids(); if (_tk) { _tk.appendChild(el); return; } }
@@ -372,15 +363,11 @@ function _logAppend(el, chapter) {
   // same "still last -> keep appending" rule _openSection uses), so the tail stays
   // inside the turn that produced it. Applies to BOTH live and reload (both funnel
   // through here) and NEVER creates a spurious Turn.N (JAG-431r3 preserved).
-  // 2026-12-13: the "last element" is the TAIL OF THE TURN, not of the log root —
-  // the fold's last child (and, through a turn group, its last kid) is the current
-  // turn's tail when the turn fold is the outermost container.
+  // 2026-12-14: the "last element" is the TAIL OF THE TURN — the last kid of the
+  // last turn group, whose own tail is the turn's tail. The turn group is the
+  // outermost container, so the tail stays inside the turn that produced it.
   const _tailKids = () => {
     let node = $("log").lastElementChild;
-    if (node && node.classList && node.classList.contains("turnhead")) {
-      node = node.querySelector(".turn-kids");
-      node = node ? node.lastElementChild : null;
-    }
     if (node && node.classList && node.classList.contains("tgroup")) {
       node = node.querySelector(".tg-kids");
       node = node ? node.lastElementChild : null;
@@ -510,12 +497,14 @@ function _allTodos() { const l = $("log"); return l ? [...l.querySelectorAll("de
 function _allGroups() { const l = $("log"); return l ? [...l.querySelectorAll("details.tctree, details.tgroup")] : []; }
 /* 2026-12-14 (operator): the sidebar group button cycles through THREE states
    instead of the old two-state all-open/all-closed toggle, so the TODOs stay
-   reachable in every step:
-   0 expanded      — turns (Turn.N), worked-for folds and todos all open;
-   1 todos folded  — turns open, worked-for folds open, every todo CLOSED: turn
-                     headers + todo headers show, messages under todos hidden;
-   2 turns folded  — turns CLOSED (worked-for folds and todos closed too): only
-                     the turn headers show.
+   reachable in every step. One header per turn (the Turn.N group carries the
+   Worked-for timer in its own summary row) — collapsing a turn hides its work
+   but never its header:
+   0 expanded      — turns and todos all open;
+   1 todos folded  — turns open, every todo CLOSED: turn headers (with timers)
+                     + todo headers show, messages under todos hidden;
+   2 turns folded  — turns CLOSED (todos closed too): only the Turn.N headers
+                     with their frozen timers show.
    Successive clicks walk 0 -> 1 -> 2 -> 0. The state is kept per session in
    localStorage (`sf_group_cycle`), like the todo open state in 04-toolcards,
    and re-applied after every history rebuild (`_restoreGroupCycle`). A manual
@@ -523,9 +512,9 @@ function _allGroups() { const l = $("log"); return l ? [...l.querySelectorAll("d
    applies the next cycle state to every group. */
 const _groupCycleStorageKey = "sf_group_cycle";
 const _GROUP_CYCLE_LABELS = [
-  "collapse todos — keep turns open",
-  "collapse turns — show only turn headers",
-  "expand all groups (turns + todos + worked-for folds)",
+  "collapse todos — keep turn headers with their timers",
+  "collapse turns — show only Turn.N headers",
+  "expand all turns and todos",
 ];
 function _groupCycleMap() {
   try {
@@ -544,12 +533,11 @@ function _saveGroupCycleState(sid, state) {
   map[sid] = state;
   try { localStorage.setItem(_groupCycleStorageKey, JSON.stringify(map)); } catch (e) {}
 }
-function _allTurnHeads() { const l = $("log"); return l ? [...l.querySelectorAll("details.turnhead")] : []; }
+function _allTurnHeads() { return []; }   // 2026-12-14: no second fold exists anymore
 function _applyGroupCycle(state) {
   const todosOpen = state === 0;
   const turnsOpen = state < 2;
   _allTodos().forEach(d => { d.open = todosOpen; });
-  _allTurnHeads().forEach(d => { d.open = turnsOpen; });
   const l = $("log");
   if (l) [...l.querySelectorAll("details.tgroup")].forEach(d => { d.open = turnsOpen; });
   _updateTreeTools();

@@ -291,8 +291,13 @@ check("9e sync_chapters is idempotent (0 changes when nothing moved)",
       th.sync_chapters(s3b) == 0)
 
 # ---- 10. the WebUI labels by chapter, not by ordinal -------------------------
-check("10a a TASK item closes the free group (render sequence == ledger)",
-      "a TASK item CLOSES the current turn group" in idx)
+# 2026-12-14 SUPERSEDE (operator: one header per turn): a TASK item no longer closes
+# the turn group — groups are born ONLY on user messages, so the rendered sequence
+# still matches the ledger exactly, and a todo worked in a turn gets its section in
+# THAT turn (at most one section per todo per turn).
+check("10a a TASK item keeps the turn group (one section per todo per turn)",
+      "a TASK item CLOSES the current turn group" not in idx
+      and "ONE section per (todo, turn)" in idx)
 check("10b free groups are labelled from chapter metadata",
       "function _turnGroupMeta(" in idx and "chapter.title || \"\"" in idx)
 check("10c the ordinal-only label helper is gone", "function _turnGroupLabel(" not in idx)

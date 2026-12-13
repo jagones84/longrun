@@ -91,9 +91,10 @@ check("B2 the eye gains a slash while the reasoning is hidden",
       'tBtn.classList.toggle("is-off", !tShown)' in _utt)
 check("B3 the labels name the ACTION (and match the tooltip)",
       # 2026-11-22: "thought block" is the one name of the block (TRAE's "Thought").
-      '"collapse todos — keep turns open"' in HTML
-      and '"collapse turns — show only turn headers"' in HTML
-      and '"expand all groups (turns + todos + worked-for folds)"' in HTML
+      # 2026-12-14: labels follow the single-tree design (timer lives in the turn header)
+      '"collapse todos — keep turn headers with their timers"' in HTML
+      and '"collapse turns — show only Turn.N headers"' in HTML
+      and '"expand all turns and todos"' in HTML
       and '"show every thought block"' in _utt
       and "gBtn.title = gl; gBtn.setAttribute(\"aria-label\", gl)" in _utt)
 check("B4 both rail heads are painted by one function each",

@@ -105,16 +105,24 @@ check("2b _scope() prefers the active task scope, then the free group",
 who = _fn(HTML, "function who(")
 check("2c a user turn opens a NEW free thread (unless inside a task group)",
       "_turnGroupClose()" in who and "_turnGroupAppend(d, chapter)" in who, "")
-check("2d starting a task step closes the free group",
-      HTML.count("_turnGroupClose();") >= 3, "count=%d" % HTML.count("_turnGroupClose();"))
+# 2026-12-14 SUPERSEDE (operator: one header per turn): a task step no longer closes
+# the turn — work routes into a todo section INSIDE the open turn via activeScope, and
+# the turn's answer lands in the turn. The group closes ONLY on the next user turn.
+check("2d starting a task step keeps the turn group open (work nests via scope)",
+      HTML.count("_turnGroupClose();") == 1, "count=%d" % HTML.count("_turnGroupClose();"))
 check("2e reset clears the free groups",
       "_setTurnGroup(null); _setTurnN(0);" in _fn(HTML, "function _resetChatTree("), "")
 
 # --- the ⊞/⊟ controls also drive free groups --------------------------------
 ag = _fn(HTML, "function _allGroups(")
 check("3a the group selector includes details.tgroup", "details.tgroup" in ag, "")
-check("3b the one fold toggle cycles through the 3 states",
-      "_applyGroupCycle(next)" in _fn(HTML, "function toggleGroups(") and "_allTurnHeads()" in _fn(HTML, "function _applyGroupCycle("), "")
+# 2026-12-14 SUPERSEDE: no second fold exists anymore — the cycle walks turn groups
+# (open) -> todos closed -> all closed, with the timer in the turn header itself.
+check("3b the one toggle cycles turns+todos through the 3 states, no second fold",
+      "_applyGroupCycle(next)" in _fn(HTML, "function toggleGroups(")
+      and "_allTodos()" in _fn(HTML, "function _applyGroupCycle(")
+      and "details.tgroup" in _fn(HTML, "function _applyGroupCycle(")
+      and "turnhead" not in _fn(HTML, "function _applyGroupCycle("), "")
 check("3c the controls show when any group exists",
       "_allGroups()" in _fn(HTML, "function _updateTreeTools("), "")
 
