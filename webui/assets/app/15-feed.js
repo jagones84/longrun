@@ -1470,7 +1470,7 @@ function connectFeed() {
     if (d.session) _forgetChatScrollState(d.session);
     push("🧹 session cleared"); if (!d.session || d.session === sessionId) { $("log").innerHTML = ""; loadHistory(); loadPlan(); } loadSessions(); });
   es.addEventListener("session.renamed", e => { loadSessions(); });
-  // JAG-431r8: a Free.N title/summary written by the agent (the `chapters` tool)
+  // JAG-431r8: a Turn.N title/summary written by the agent (the `chapters` tool)
   // now repaints the group labels/summaries LIVE — it used to need a reload.
   es.addEventListener("threads.updated", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session && sessionId && d.session !== sessionId) return;
@@ -1488,7 +1488,7 @@ function connectFeed() {
       toast("🏷 named " + (d.titled || 0) + " · " + d.remaining
             + " still untitled (the model returned no summary)", "warn"); return;
     }
-    toast("🏷 named " + (d.titled || 0) + " Free.* group(s)"
+    toast("🏷 named " + (d.titled || 0) + " Turn.* group(s)"
           + (d.model ? " · " + String(d.model).split("/").pop() : ""), "ok"); });
   es.addEventListener("context.built", e => { const d = JSON.parse(e.data);
     push(`📊 context: ${d.final_tokens}/${d.budget_tokens} tok`); loadCtxSoon(); });

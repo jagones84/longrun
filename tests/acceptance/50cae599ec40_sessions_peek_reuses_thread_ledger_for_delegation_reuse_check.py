@@ -3,7 +3,7 @@
 
 WHY: delegating to an existing agent without a cheap context check forces a full
 transcript read; a new sessions.peek door must expose only todos + justifications
-+ FREE titles via the ONE threads.render implementation, and the delegation
++ TURN titles via the ONE threads.render implementation, and the delegation
 prompt must teach peek-before-dispatch with reset/compact on a new topic.
 Run: python3 tests/acceptance/50cae599ec40_sessions_peek_reuses_thread_ledger_for_delegation_reuse_check.py
 """

@@ -2099,7 +2099,7 @@ def prepare_session_for_turn(sess, model=None):
         usage = context_usage(sess["id"], model=model)
         if not usage.get("available") or not usage.get("over_threshold"):
             return sess
-        # NOTE (2026-11-07): a free group used to be "titled" here, deterministically,
+        # NOTE (2026-11-07): a turn group used to be "titled" here, deterministically,
         # from its own request before compaction — i.e. the prompt was copied onto the
         # rail. That is not a title (the operator's words: it is just a copy); naming is a model
         # job (the 🏷 subroutine or `chapters action=title`) and a group that is still
@@ -2391,7 +2391,7 @@ def _summarize_with_llm(messages, model=None, session=None, meta=None, cancel=No
         return None
 
 
-# The 🏷 autoname subroutine: one direct model call names EVERY untitled Free.*
+# The 🏷 autoname subroutine: one direct model call names EVERY untitled Turn.*
 # group (see `autoname_untitled`). Kept next to the summarizer because both are
 # "harness calls the model outside the tool loop" jobs.
 def _output_language():
@@ -2431,7 +2431,7 @@ def _name_instruction(language):
                        "language the request itself is in" % str(language))
     return (
         "You are labelling the CHAPTERS of a coding-assistant chat. Each item below is a "
-        "FREE group: a user request and the answer that followed. For EVERY item, produce a "
+        "TURN group: a user request and the answer that followed. For EVERY item, produce a "
         "short TITLE and a one-line SUMMARY, " + lang_clause + ".\n"
         "TITLE: a PARAPHRASE, 3-7 words, of what the user wanted DONE. Never reuse the "
         "request's own wording or a slice "
@@ -2544,7 +2544,7 @@ def _parse_name_json(text):
 
 
 def autoname_untitled(session, model=None, cancel=None, rounds_max=40):
-    """Name EVERY untitled FREE group with the chat model — no tool-call budget.
+    """Name EVERY untitled TURN group with the chat model — no tool-call budget.
 
     The 🏷 button used to just PROMPT the agent ("use `chapters` action=untitled…"),
     and that turn always died after one page: `chapters action=untitled` shows at
@@ -2588,7 +2588,7 @@ def autoname_untitled(session, model=None, cancel=None, rounds_max=40):
             # cancelled call returned "", the copy-retry fired, and the loop paid
             # another (cancelled) generation — the "rename loop" the operator hit.
             break
-        groups = th.untitled_free(sid)
+        groups = th.untitled_turn(sid)
         if not groups:
             break
         chunk = groups[:max(1, min(batch, len(groups)))]
@@ -2644,7 +2644,7 @@ def autoname_untitled(session, model=None, cancel=None, rounds_max=40):
         if retried:
             break          # two copies in a row: leave the groups untitled
         retried = True     # the model only reprinted the prompt — ask once, stricter
-    remaining = len(th.untitled_free(sid))
+    remaining = len(th.untitled_turn(sid))
     return {"ok": True, "session": sid, "titled": titled,
             "remaining": remaining, "model": used, "rounds": rounds}
 
@@ -3015,7 +3015,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
     # JAG-431r/JAG-461: EVERY compaction leaves a visible mark. The head `system`
     # marker is for the LLM (it must precede the summary); the TAIL card is for the
     # operator, where the reader is looking. Before JAG-461 ONLY `origin == "auto"`
-    # did this, so a MANUAL compaction silently folded the visible chat (Free.*
+    # did this, so a MANUAL compaction silently folded the visible chat (Turn.*
     # groups included) into a hidden summary and the operator thought it was deleted.
     if msgs:
         from longrun.memory import stores as _stores
@@ -3023,16 +3023,16 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
         from longrun.plan import taskgraph as _tg
         before_n = len(messages)
         after_n = len(msgs)
-        # JAG-431r: list the compacted-away free groups and open todos so the
+        # JAG-431r: list the compacted-away turn groups and open todos so the
         # "long memory" stays visible in the chat after compaction. The ledger
         # and plan files still hold the full data; this marker is the user-facing
         # signpost that says "these groups still exist, use `chapters list` to
-        # recall them". Without this the free.x labels vanished from the chat
+        # recall them". Without this the Turn.X labels vanished from the chat
         # view and the user thought compaction DELETED them.
         try:
-            free_groups = [g for g in (_th.outline(session) or []) if g.get("kind") == "free"]
+            turn_groups = [g for g in (_th.outline(session) or []) if g.get("kind") == "turn"]
         except Exception:  # noqa: BLE001 — a marker must never break a compaction
-            free_groups = []
+            turn_groups = []
         try:
             plan = _tg.load(session) or {}
         except Exception:  # noqa: BLE001 — a marker must never break a compaction
@@ -3066,9 +3066,9 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
                      "short session), so this compaction alone does not move the "
                      "context bar under the %d%% trigger.")
                     % int(round(rllm.AUTOCOMPACT_PCT)))]
-        if free_groups:
-            titled = [(g.get("id"), g.get("title") or "(untitled)") for g in free_groups]
-            lines.append("Free threads preserved in the ledger (%d): %s"
+        if turn_groups:
+            titled = [(g.get("id"), g.get("title") or "(untitled)") for g in turn_groups]
+            lines.append("Turns preserved in the ledger (%d): %s"
                          % (len(titled),
                             ", ".join("%s=%s" % (gid, (t or "")[:30]) for gid, t in titled[:12])
                             + (" …" if len(titled) > 12 else "")))
@@ -3965,8 +3965,8 @@ class Handler(BaseHTTPRequestHandler):
             out = lineage(eid, depth=_int_arg(qs, "depth", 8))
             return self._send(404 if out.get("truncated_by") == "no-event" else 200, out)
         if path == "/api/threads":
-            # JAG-431j: THIS session's chat GROUPS in order (task + free) with the
-            # free groups' agent-assigned titles + a content digest — the read view of
+            # JAG-431j: THIS session's chat GROUPS in order (task + turn) with the
+            # turn groups' agent-assigned titles + a content digest — the read view of
             # the durable thread ledger (written before compaction can rewrite the
             # transcript). Backfills once for a session that predates the ledger.
             sid = qs.get("session")
@@ -4872,7 +4872,7 @@ class Handler(BaseHTTPRequestHandler):
             res = set_compaction_policy(body)
             return self._send(200 if "error" not in res else 400, res)
         if path.startswith("/api/sessions/") and path.endswith("/chapters/autoname"):
-            # 🏷 → name EVERY untitled Free.* group with the chat model, in ONE
+            # 🏷 → name EVERY untitled Turn.* group with the chat model, in ONE
             # subroutine (no tool-call budget) — see autoname_untitled (JAG-473).
             # The call runs in the BACKGROUND: it takes minutes on a local reasoning
             # model and holding the request open made the button look dead.

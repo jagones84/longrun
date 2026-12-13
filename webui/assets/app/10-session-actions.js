@@ -2,7 +2,7 @@
 
 // M3: cross-module imports
 import { $, TOKEN, curAns, curJob, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId, setCurJob} from './01-core.js';
-import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _freeGroup, _freeKids, _headGroup, _logAppend, _openSection, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setFreeGroup} from './02-chat-todos.js';
+import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _turnGroup, _turnGroupKids, _headGroup, _logAppend, _openSection, _restoreGroupCycle, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setTurnGroup} from './02-chat-todos.js';
 import { _jumpLogToBottom, _nearBottom, _stick, buildDotRail, who, _setStick} from './03-pwa.js';
 import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _turnEnd, _turnKids, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
 import { _attachments, _goalVerdictRow, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
@@ -423,7 +423,7 @@ async function loadHistory() {
   // the clear now runs in `_paintHistoryStart()` right before the first paint.
   _setHistoryReplaySession(_historySid);
   _setStick(false);  // replay silently; jump once after rebuilding instead of scrolling per item
-  // 2026-12-08: the switch's three fetches are INDEPENDENT (history, graph, free-group
+  // 2026-12-08: the switch's three fetches are INDEPENDENT (history, graph, turn-group
   // titles) and used to run one after another (~40 + 43 + threads ms). Start them
   // together and await in the order the code consumes them — the side-effect order below
   // is unchanged, and every one is generation-guarded by _stale() as before.
@@ -452,7 +452,7 @@ async function loadHistory() {
   if (_stale()) return;
   const nodes = (g && g.nodes) || [];
   if (nodes.length) setGraph(g);
-  // JAG-431j: load the free-group titles BEFORE the rebuild so each Free.N group is
+  // JAG-431j: load the turn-group titles BEFORE the rebuild so each Turn.N group is
   // labelled correctly as it is created.
   await _pTitles;
   if (_stale()) return;
@@ -585,9 +585,9 @@ async function loadHistory() {
       // the page-load time and read like a brand-new harness event.
       // JAG-486: it also OPENS the "compacted history" group, so the summary, the
       // retained answer and the `compact` marker that follow it are all INSIDE a group
-      // instead of floating above Free.1.
+      // instead of floating above Turn.1.
       _setActiveNodeId(null); _setActiveScope(null);
-      if (!_freeKids()) { _setFreeGroup(null); _headGroup(_cmpStr(s.compaction)); }
+      if (!_turnGroupKids()) { _setTurnGroup(null); _headGroup(_cmpStr(s.compaction)); }
       harnessInject({ inject_kind: "compacted history", text: e.v.content,
                       ts: (typeof e.v.ts === "number" ? e.v.ts : null) });
       return;
@@ -625,6 +625,7 @@ async function loadHistory() {
     if (kids && kids.children.length) det.open = true;
   }));
   _restoreTodoOpenState(_historySid);
+  _restoreGroupCycle(_historySid);
   const _doing = _src.find(n => n.status === "doing");
   if (_doing && _chatNodes[_doing.id]) {
     _setActiveNodeId(_doing.id);
@@ -651,7 +652,7 @@ async function loadHistory() {
   if (_stale()) return;
   // JAG-431p: apply the ledger titles to any rendered group whose start message carries
   // no chapter (mixed/old data). Guarded internally: skipped when the rendered and
-  // ledger free-group counts differ (a compaction), so it can never mislabel.
+  // ledger turn-group counts differ (a compaction), so it can never mislabel.
   applyThreadTitles();
   // 2026-11-11: the snapshot just painted may predate a message this tab sent (the
   // server appends it inside the turn's own worker). Put those back, so the operator

@@ -64,7 +64,7 @@ check("1c restored disclosure state is applied to chat todo sections",
       and '_restoreTodoOpenState(_historySid)' in html)
 check("1d manual disclosure changes capture that session's open todo ids",
       'document.addEventListener("toggle"' in html
-      and 'e.target.matches("details.tctree, details.fgroup")' in html
+      and 'e.target.matches("details.tctree, details.tgroup")' in html
       and '_saveTodoOpenState(sessionId, open)' in html)
 
 # Deleted and cleared sessions must not leave stale local UI state. The session

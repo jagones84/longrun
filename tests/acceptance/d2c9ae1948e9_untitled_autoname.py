@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""d2c9ae1948e9 — the 🏷 button names EVERY untitled Free.* group in ONE subroutine (JAG-473).
+"""d2c9ae1948e9 — the 🏷 button names EVERY untitled Turn.* group in ONE subroutine (JAG-473).
 
 The button used to just PROMPT the agent ("use `chapters` action=untitled …"), and
 that turn always stopped after one page: `chapters action=untitled` shows at most 8
@@ -88,7 +88,7 @@ def _read(*parts):
 
 
 def _grow(sid, n):
-    """A session with `n` FREE groups (each user turn opens one) and no titles."""
+    """A session with `n` TURN groups (each user turn opens one) and no titles."""
     stores.save_session({"id": sid, "title": sid, "created": time.time(), "messages": []})
     sess = stores.load_session(sid)
     for i in range(n):
@@ -120,28 +120,28 @@ def _stream_returning(payloads):
 # ---- 1. the loop keeps going until NONE remain (no per-call cap) --------------
 sid1 = "v469-loop"
 _grow(sid1, 5)
-check("1a five untitled Free.* groups exist",
-      len(th.untitled_free(sid1)) == 5, len(th.untitled_free(sid1)))
+check("1a five untitled Turn.* groups exist",
+      len(th.untitled_turn(sid1)) == 5, len(th.untitled_turn(sid1)))
 
 fake, state = _stream_returning([3, 5])        # first reply names only 3 of 5
 httpapi.stream_with_fallback = fake
 res = httpapi.autoname_untitled(sid1)
-free = [g for g in th.outline(sid1) if g["kind"] == "free"]
+turn = [g for g in th.outline(sid1) if g["kind"] == "turn"]
 check("1b a single button press names EVERY group (0 remain)",
-      res.get("ok") and res.get("remaining") == 0 and len(th.untitled_free(sid1)) == 0,
+      res.get("ok") and res.get("remaining") == 0 and len(th.untitled_turn(sid1)) == 0,
       res)
 check("1c the model named only 3 of 5 on the first call -> the subroutine looped again",
       state["calls"] == 2 and res.get("rounds") == 2, (state["calls"], res.get("rounds")))
 check("1d every free group got a title + summary from the model",
       all((g.get("title") or "").startswith("do g")
-          and (g.get("summary") or "").startswith("about g") for g in free),
-      [(g.get("title"), g.get("summary")) for g in free])
+          and (g.get("summary") or "").startswith("about g") for g in turn),
+      [(g.get("title"), g.get("summary")) for g in turn])
 check("1e the reply used the session's CHAT model (not a separate summarizer role)",
       res.get("model") == "fake/chat", res.get("model"))
 # RH-25: the label is the ASK, never "request to <ask>" — the prefix cost rail width
 # and said nothing the title did not already say. A model that still writes it is
 # normalised at the ONE write choke point (`set_title`).
-_gid = free[0]["id"]
+_gid = turn[0]["id"]
 th.set_title(sid1, _gid, "request to  swap the embeddings model", summary="s")
 check("1f a title that still carries the legacy 'request to ' prefix is normalised on write",
       (th.get(sid1, _gid) or {}).get("title") == "swap the embeddings model",
@@ -168,11 +168,11 @@ httpapi.stream_with_fallback = fake
 res = httpapi.autoname_untitled(sid3)
 check("3a an unusable model reply stores NOTHING and reports the untitled groups",
       res.get("ok") and res.get("titled") == 0 and res.get("remaining") == 3
-      and len(th.untitled_free(sid3)) == 3, res)
+      and len(th.untitled_turn(sid3)) == 3, res)
 check("3b no title was derived from the request text (the old fallback)",
       all(not g.get("title") and not g.get("summary")
-          for g in th.outline(sid3) if g["kind"] == "free"),
-      [(g.get("title"), g.get("summary")) for g in th.outline(sid3) if g["kind"] == "free"])
+          for g in th.outline(sid3) if g["kind"] == "turn"),
+      [(g.get("title"), g.get("summary")) for g in th.outline(sid3) if g["kind"] == "turn"])
 
 # a raised model call must never break the button (and never invent a copy)
 sid4 = "v469-down"
@@ -207,8 +207,8 @@ check("3d a model that copies the request text is refused — the groups stay un
       res.get("titled") == 0 and res.get("remaining") == 2, res)
 check("3e the copy never reached the ledger (title AND summary)",
       all(not g.get("title") and not g.get("summary")
-          for g in th.outline(sid6) if g["kind"] == "free"),
-      [(g.get("title"), g.get("summary")) for g in th.outline(sid6) if g["kind"] == "free"])
+          for g in th.outline(sid6) if g["kind"] == "turn"),
+      [(g.get("title"), g.get("summary")) for g in th.outline(sid6) if g["kind"] == "turn"])
 check("3f a refused round is retried ONCE with a stricter instruction, not looped",
       res.get("rounds") == 2, res.get("rounds"))
 
@@ -282,9 +282,9 @@ check("5f the finished run reports its totals on the feed (`threads.named`)",
 # and ledger free-group counts match — after a compaction they don't (coder 1: 13
 # vs 18 → nothing matched). The repaint must match by the group's OWN user request.
 _at = HTML[HTML.index("function applyThreadTitles("):]
-_at = _at[:_at.index("\nfunction _freeReqText(") if "\nfunction _freeReqText(" in _at else 4000]
+_at = _at[:_at.index("\nfunction _turnGroupReqText(") if "\nfunction _turnGroupReqText(" in _at else 4000]
 check("6a the repaint matches a group by its own user REQUEST (compaction-proof)",
-      "_freeReqText(det)" in _at and "startsWith(c.k)" in _at, "")
+      "_turnGroupReqText(det)" in _at and "startsWith(c.k)" in _at, "")
 check("6b the request match does not need the counts to be identical",
       "if (!lg && same" in _at, "")
 check("6c a ledger group is never stamped onto two rendered groups",
