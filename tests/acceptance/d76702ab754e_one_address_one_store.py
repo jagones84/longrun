@@ -74,8 +74,13 @@ def files_with(needle):
 
 
 # ---- A. one router address ---------------------------------------------------
-_URL = files_with("http://127.0.0.1:8080")
+# 5607e41a58ad: the shipped router moved :8080 -> :8180 (llama-swap; :8080 is
+# connection-refused). The intent is unchanged — exactly ONE module owns the
+# default literal — only the port moved, and the stale default must be gone.
+_URL = files_with("http://127.0.0.1:8180")
 check("A1 the router URL literal lives in ONE module", _URL == ["src/longrun/model/rllm.py"], _URL)
+check("A1b no stale :8080 router default remains in backend source",
+      files_with("http://127.0.0.1:8080") == [], files_with("http://127.0.0.1:8080"))
 _ENV = files_with('"LONGRUN_ROUTER"')
 check("A2 LONGRUN_ROUTER is read in ONE module", _ENV == ["src/longrun/model/rllm.py"], _ENV)
 check("A3 the memory embedder builds its URL from ROUTER_BASE",
