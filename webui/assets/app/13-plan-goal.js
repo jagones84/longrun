@@ -1153,7 +1153,11 @@ async function _showJobThread(jid) {
       ? `<div class="threadsub">` + todos.map(t => `<div>· ${esc(String((t && (t.label || t.title)) || t || ""))}` +
           (t && t.status ? ` <i>${esc(String(t.status))}</i>` : "") + `</div>`).join("") + `</div>` : "";
     const mark = String(sid) === String(wantSub) ? " style=\"border-left-color:var(--acc2)\"" : "";
-    return `<div class="threadcard"${mark}><b>${esc(sid)}</b> · ${esc(String(s.status || "?"))}` +
+    // Worker-chat door: handoffs[].to is the worker session (record_handoff receipt).
+    const _wto = ((((s.handoffs || []).filter(h => h && h.to).pop()) || {}).to) || s.session || "";
+    const openBtn = _wto
+      ? ` <button class="ghost subopen" data-open="${esc(String(_wto))}">⇢ worker chat</button>` : "";
+    return `<div class="threadcard"${mark}><b>${esc(sid)}</b> · ${esc(String(s.status || "?"))}` + openBtn +
       (s.agent ? ` · agent ${esc(who(s.agent))}` : "") +
       (s.assignment ? `<div class="remaining">tasked: ${esc(String(s.assignment).slice(0, 600))}</div>` : "") +
       (s.result ? `<div>${esc(String(s.result).slice(0, 1200))}</div>` : "") +
@@ -1190,6 +1194,10 @@ async function _showJobThread(jid) {
     `<div class="graphrow"><button class="ghost" id="jobGoControl">⇢ open ${esc(wantSub || parent)} in Control Jobs</button></div>`;
   const go = $("jobGoControl");
   if (go) go.onclick = () => _showJobInControl(wantSub || parent);
+  // Worker-chat door wiring: every .subopen rides the ONE cross-chat door.
+  box.querySelectorAll(".subopen").forEach(b => {
+    b.onclick = (e) => { e.stopPropagation(); _openSessionAt(b.dataset.open); };
+  });
 }
 /* 2026-12-10 (operator: "on mouse above show the whole job text and metadata,
    assignments etcetera"): ONE delegated hover for every `.jt-job` chip on the
