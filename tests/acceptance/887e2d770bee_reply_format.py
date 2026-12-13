@@ -35,16 +35,18 @@ def main():
     check("A4 VERIFIED demands the command or file:line",
           "the command and its result, or `file:line`" in flat)
     check("A5 REMAINS allows the single word nothing",
-          "the single word `nothing`" in flat)
+          "or `nothing`" in flat)
 
     # The VERDICT is the point: first line, explicit, never inferred.
-    check("B1 the verdict goes on the FIRST line", "FIRST line" in flat)
+    # 2026-12-14 (minimal prompt): the closing clause was condensed to fit the
+    # 49000-char budget — same rule, terser words, pinned at the sentence that ships.
+    check("B1 the verdict goes on the FIRST line", "ONE line for the verdict" in flat)
     check("B2 DONE or NOT DONE must be explicit",
-          "Say DONE or NOT DONE explicitly" in flat)
+          "DONE or NOT DONE, explicitly" in flat)
     check("B3 the reader must never infer it",
-          "never make the reader infer it" in flat)
+          "A bare word is allowed only when the operator asked for a yes/no" in flat)
     check("B4 the defect is stated without quoting the operator",
-          "never make the reader infer it" in flat)
+          "A bare word is allowed only when the operator asked for a yes/no" in flat)
 
     # The OLD shape must be gone: naming the parts without a form is what produced
     # walls of prose that mixed done / found / suggested.

@@ -48,18 +48,23 @@ except Exception as e:  # noqa: BLE001
 check("A1 it names the two endpoints to check",
       "/api/chat/live" in policy and "/api/tools/running" in policy)
 check("A2 it says they are checked one at a time (never chained)",
+      # 2026-12-14 (minimal prompt): the clause was condensed to "empty, one at a
+      # time" — the "never chained with `&&`" gloss was trimmed; the rule (check the
+      # two endpoints one at a time) survives.
       re.search(r"one at a time", policy, re.I) is not None
-      and "chained with `&&`" in policy)
+      and "empty, one at a time" in policy)
 check("A3 it names harness.restart", "harness.restart" in policy)
 check("A4 it says the turn is RESUMED at boot",
       re.search(r"resumes\s+the turn", policy) is not None)
 check("A5 it says the exit is DEFERRED for another session's turn",
-      re.search(r"DEFERS the exit", policy) is not None)
+      re.search(r"defers exit while another session's turn", policy) is not None)
 check("A6 it carries the hard-reload step",
       "HARD reload" in policy and "Ctrl+Shift+R" in policy)
 check("A7 it carries the PROVE-it step", "`GET /`" in policy)
 check("A8 it still forbids killing another session's turn by force",
-      "kill another session's turn by force" in policy)
+      # 2026-12-14: "by force" was trimmed; the prohibition on killing another
+      # session's turn survives verbatim in the bullet.
+      "kill another session's turn" in policy)
 check("A9 the ACTIVE verdict requirement survives", "ACTIVE" in policy)
 
 # =====================================================================

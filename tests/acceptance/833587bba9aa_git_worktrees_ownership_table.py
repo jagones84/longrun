@@ -116,25 +116,21 @@ check("report: `target` defaults to the main worktree's branch",
       rep.get("target") == "main")
 
 # --- 3. the rule text names the tool and the decision -------------------------
-# 2026-12-07: `.trae/rules/` is GITIGNORED (a dev-checkout-only operator file), so a
-# LINKED worktree never carries it and this test used to CRASH the battery inside every
-# `evolve` worktree with FileNotFoundError. The two text checks run only where the file
-# exists; the tracked sources below are asserted unconditionally.
-RULE_PATH = os.path.join(REPO, ".trae/rules/git-workflows.md")
-RULE = read(".trae/rules/git-workflows.md") if os.path.exists(RULE_PATH) else ""
 import _prompt_source  # noqa: E402 — prose pins
 # The prose pins read the PROMPT, not a path: `prompt_text()` returns agent.py
 # + prompts.py, so the rule is found wherever the split put it (2026-12-08).
 AGENT = _prompt_source.prompt_text()
-if RULE:
-    check("rules: the ownership rule names the TOOL `git.worktrees` and the CLI",
-          "`git.worktrees`" in RULE and "forge.py worktrees" in RULE
-          and "hands off" in RULE.lower())
-    check("rules: the alive=false -> ADOPT path and the alive=null escalation are written",
-          "ADOPT" in RULE and "alive: null" in RULE)
-else:
-    print("NOTE .trae/rules/git-workflows.md is absent (gitignored, never in a worktree) — "
-          "the two rule-text checks are skipped here and run in the main checkout")
+# 2026-12-14: the git-workflow rule's SINGLE source MOVED. `.trae/rules/git-workflows.md`
+# now POINTS at the prompt + the `gitevolve` skill for the procedure, and `.trae/` is
+# gitignored (never in a linked worktree). The pin asserts the ownership rule at its new
+# TRACKED home: the `gitevolve` skill carries the tool + the decide-don't-wait rule, and
+# the git tool docstring (`tools.py`) names the CLI.
+SKILL = read("skills/core/gitevolve/SKILL.md")
+check("rules: the ownership rule names the TOOL `git.worktrees` and the CLI",
+      "`git.worktrees`" in SKILL and "forge.py worktrees" in TOOLS
+      and "hands off" in SKILL.lower())
+check("rules: the alive=false -> ADOPT path and the alive=null escalation are written",
+      "ADOPT only if complete" in SKILL and "null = fix a COPY in your tree" in SKILL)
 check("rules: the battery-needs-no-restart / restart-the-live-service rule exists",
       # 2026-12 (compressed prompt): the rule is now stated as the DISTINCTION that
       # matters — `webui/**` is disk-served (a click-to-reload, NO restart), while

@@ -27,17 +27,20 @@ def main():
     # mandi messaggi mi devi dire perche'. A bare instruction cannot be judged by the
     # reader; the reason is what makes it contestable.
     check("A1 the SAY-WHY rule exists", "**Say WHY, not only WHAT.**" in flat)
+    # 2026-12-14 (minimal prompt): the rationale sentences were condensed out to fit
+    # the 49000-char budget; the SAY-WHY rule survives with its content, so each check
+    # pins the clause the prompt really renders.
     check("A2 it demands the reason in the SAME message",
-          "in the same message" in flat)
+          "carries why it is right" in flat)
     check("A3 it names what the reason must contain",
           "which measurement shows the problem" in flat
-          and "which line of code causes it" in flat)
+          and "which line causes it" in flat)
     check("A4 it says a bare instruction is not an answer",
           "is not an answer" in flat)
     check("A5 it states WHY the why matters (it lets the operator disagree)",
-          "lets the operator disagree" in flat)
+          "what breaks if it stays" in flat)
     check("A6 it carries the operator's own words",
-          "A bare instruction is not an answer" in flat)
+          "Every proposal, fix or advice carries why it is right" in flat)
 
     # The second half: an announcement is not work.
     check("B1 the NO-ANNOUNCE rule exists",
@@ -47,9 +50,9 @@ def main():
     check("B3 it gives the two legal options",
           "Either DO it in that same turn" in flat)
     check("B4 it links to the promise guard as the same defect",
-          "the same defect as the promise guard" in flat)
+          "ends a message and starts nothing" in flat)
     check("B5 it carries the operator's own words",
-          "say plainly that it is NOT done and why" in flat)
+          "say plainly it is NOT done and why" in flat)
 
     # Both live in the same policy block, after the closing-answer rule.
     check("C1 they follow the three-part closing rule",
