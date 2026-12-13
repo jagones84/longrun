@@ -2508,6 +2508,42 @@ def _skills(args, run_id):
                          % ", ".join((rep.get("no_trigger") or [])[:10]))
         return {"ok": True, "exit_code": 0, "stdout": "\n".join(lines), "stderr": "",
                 "count": rep["count"], "report": rep, "backend": "host", "sandboxed": False}
+    if action == "install":
+        # 2026-12-13: the Settings ▸ Skills "install" (zip upload) was WebUI-only.
+        # The SAME two backend writers are exposed here — `install_skill_file` (a
+        # SKILL.md body) and `install_zip` (a zip on disk) — so no install path
+        # exists that the operator can use but the agent cannot.
+        content = args.get("content")
+        path = args.get("path")
+        if content:
+            name = str(args.get("name") or "").strip()
+            if not name:
+                return {"ok": False, "error": "name required with content",
+                        "exit_code": 1, "stdout": "", "stderr": "",
+                        "backend": "host", "sandboxed": False}
+            res = skills_mod.install_skill_file(args.get("category") or "created",
+                                                name, content)
+        elif path:
+            try:
+                with open(str(path), "rb") as f:
+                    data = f.read()
+            except OSError as e:
+                return {"ok": False, "error": "cannot read zip: %s" % e,
+                        "exit_code": 1, "stdout": "", "stderr": "",
+                        "backend": "host", "sandboxed": False}
+            res = skills_mod.install_zip(data, name=args.get("name"),
+                                         overwrite=bool(args.get("overwrite")))
+        else:
+            return {"ok": False, "error": "give content+name or path to a .zip",
+                    "exit_code": 1, "stdout": "", "stderr": "",
+                    "backend": "host", "sandboxed": False}
+        if not res.get("ok"):
+            return {"ok": False, "error": res.get("error") or "install failed",
+                    "exit_code": 1, "stdout": "", "stderr": "",
+                    "backend": "host", "sandboxed": False}
+        return {"ok": True, "exit_code": 0, "stderr": "",
+                "stdout": "installed skill at %s" % res.get("path"),
+                "path": res.get("path"), "backend": "host", "sandboxed": False}
     if action == "retire":
         # RSI-G-3: the learning loop installed skills but never retired one.
         # A machine-created skill that was NEVER OPENED and is older than the
