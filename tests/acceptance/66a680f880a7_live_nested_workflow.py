@@ -81,6 +81,16 @@ def _body(source: str, name: str, next_name: str) -> str:
     return source[start:end] if start >= 0 and end > start else ""
 
 
+def _call_order_ok(ui: str) -> bool:
+    """The tool.call handler places before it paints: `_atNode` precedes the
+    `toolCard` call inside the SAME listener (a narration row may sit between —
+    it appends under the same stamped step)."""
+    seg = _body(ui, 'es.addEventListener("tool.call"',
+                'es.addEventListener("tool.result"')
+    a, b = seg.find("_atNode(d.node)"), seg.find("toolCard(d.tool, d.args)")
+    return 0 <= a < b
+
+
 # --- A: the chat loop stamps the live render events --------------------------
 _loop = AGENT[AGENT.find("def _cur_node():"):AGENT.find("def _after():")]
 check("A1 the live emitter is wrapped ONCE, from the same _cur_node() a reload uses",
@@ -104,9 +114,11 @@ _at = _body(UI, "function _atNode(nid) {", "function _openSection(nid) {")
 check("B1 _atNode points the next append at the stamped step",
       "_activeNodeId = nid" in _at and "_activeScope = null" in _at)
 check("B2 a live tool card is placed under its step",
-      # 2026-11-22 (ROUND 177): the tool rows carry no time, so the live handler calls
-      # `toolCard(d.tool, d.args)` — the ts argument was dropped. Same placement, no clock.
-      "_atNode(d.node); toolCard(d.tool, d.args)" in UI)
+      # 2026-12-13: the tool.call handler paints the model's narration row
+      # (`who("ai", d.say)`) between the placement and the card — the exact
+      # one-liner is gone, but the ORDER is the contract: _atNode first, then
+      # the card (both append under the stamped step).
+      _call_order_ok(UI))
 check("B3 a live harness inject is placed under its step",
       "_atNode(d.node); harnessInject(d)" in UI)
 _open = _body(UI, "function _openSection(nid) {", "function _logAppend(el, chapter)")
