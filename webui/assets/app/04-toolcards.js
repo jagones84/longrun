@@ -1432,10 +1432,12 @@ function ensureThink() {
     // group is the OUTERMOST container); only with no group does it keep the anchor
     // above the answer.
     _turnHeadPing();
-    const _fk = _turnKids();
-    if (_fk) _fk.appendChild(d);
-    else if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);
-    else _logAppend(d);
+    // 2026-12-14 (operator: a late Thought must never land after the answer): when the
+    // answer is already placed, the CoT goes BEFORE it — never plain-appended to the
+    // turn fold, which would put it under the answer (and under the answer's own
+    // `turnfoot`). Only with no answer yet does the fold/root branch decide.
+    if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);
+    else { const _fk = _turnKids(); if (_fk) _fk.appendChild(d); else _logAppend(d); }
     setCurThink(d); scroll();
   }
   return curThink.querySelector(".t");
