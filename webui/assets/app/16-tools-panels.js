@@ -154,6 +154,14 @@ function json_pre(el, d) { el.innerHTML = '<pre style="white-space:pre-wrap;font
 
 function scheduleApprovalSave(el, mode) {
   if (!el) return;
+  // 2026-12-13: never write defaults from a stale/failed render — if the panel
+  // has not loaded the real policy yet, the DOM fallbacks (`false`/`"required"`)
+  // would overwrite the operator's approved overlay with shipped defaults.
+  if (!el._policyLoaded) {
+    const msg = el.querySelector("#apPolicyMsg");
+    if (msg) msg.textContent = "loading current policy…";
+    return;
+  }
   if (mode) el._approvalMode = mode;
   const revision = (el._approvalRevision || 0) + 1;
   el._approvalRevision = revision;
@@ -246,6 +254,8 @@ function renderTools(el, d) {
   if (!Array.isArray(tools)) { json_pre(el, d); json_pre(sandboxEl, d); return; }
   // JAG-127c: global approval policy (persisted server-side in the overlay).
   const pol = (d && d.policy) || {};
+  // Only a REAL policy payload arms the autosave (see scheduleApprovalSave).
+  el._policyLoaded = Boolean(d && d.policy && typeof d.policy === "object");
   const mode = pol.mode || "normal";
   el._approvalMode = mode;
   const mk = (k, v, cur, extra) => { const on = cur === v; const danger = v === "full";

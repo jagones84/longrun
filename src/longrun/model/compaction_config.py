@@ -66,6 +66,11 @@ _CACHE = {"mtime": None, "data": None}
 
 def _read_file(path):
     """Return the `compaction:` section of ONE policy file ({} when absent/broken)."""
+    try:  # 2026-12-13: a lost overlay heals from its `.bak`, never to defaults.
+        from longrun.util.fswrite import restore_bak
+        restore_bak(path)
+    except Exception:  # noqa: BLE001 — healing must never break the read
+        pass
     if not os.path.isfile(path):
         return {}
     if yaml is None:
@@ -298,7 +303,8 @@ def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None,
         # 62efc92644ec: atomic (temp + os.replace). This overlay is the operator's
         # compaction SETTINGS, not a cache — a truncated in-place write silently
         # reverts them to the shipped defaults on the next load.
-        write_text(_LOCAL_PATH, body)
+        # 2026-12-13: the previous version is kept at `.bak` (see fswrite).
+        write_text(_LOCAL_PATH, body, bak=True)
         _CACHE["mtime"] = None
         _CACHE["data"] = None
     return load(force=True)

@@ -2816,7 +2816,7 @@ def self_tool(args, run_id):
                 "mode": _ap.get("mode"),
                 "allow_nucleous_write": bool(_mg.nucleous_write_unlocked()),
                 "allow_matrix_promote": bool(_ap.get("allow_matrix_promote", False)),
-                "matrix_enabled": bool(_ap.get("matrix_enabled", False)),
+                "matrix_enabled": bool(_ap.get("matrix_enabled", True)),
                 "kinds": dict(_ap.get("kinds") or {}),
                 "note": ("live values from the SAME readers the gates use "
                          "(matrix_guard + registry); the overlay wins over "

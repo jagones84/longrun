@@ -36,6 +36,11 @@ def _load():
     """`(names, patterns, fallback)` memoised on (path, mtime, size) of BOTH files."""
     path = TAXONOMY_PATH
     local = TAXONOMY_LOCAL_PATH
+    try:  # 2026-12-13: a lost `.local` heals from its `.bak`, never to defaults.
+        from longrun.util.fswrite import restore_bak
+        restore_bak(local)
+    except Exception:  # noqa: BLE001 — healing must never break the read
+        pass
     sig = (path, None, None, local, None, None)
     try:
         st = os.stat(path)
