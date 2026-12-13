@@ -257,7 +257,10 @@ check("I11 the send button says a /command QUEUES while a turn runs (never steer
       # Operator asked: "does commands enter in chat queue or steer as other messages?".
       # 5955a8841bda C3 pins the BEHAVIOUR (a command is never steered); this pins that the UI
       # hint tells the truth about it instead of echoing the steer wording.
-      "this command waits for the next turn — a /command is never steered into a running turn" in UI)
+      # 2026-12-13: the hint was reworded in 15-feed.js:236 to
+      # "... never steered (Enter) · Esc stops the turn"; pin the stable claim.
+      "a /command is never steered" in UI
+      and "waits for the next turn" in UI)
 
 # ---- J: the catalogue is built ONCE per request (2026-12-08) -------------------
 # Measured: `market.catalog()` normalises 20,050 rows in 105–230 ms, and `/api/slash`
