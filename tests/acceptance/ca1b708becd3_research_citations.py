@@ -36,8 +36,13 @@ check("C3 the research summary prompt requires citations",
 check("C4 no regression (role still read-only, summary still bounded)",
       "Do NOT modify files" in _role and "bullet" in _sum)
 check("C5 the researcher tool list is read-only (no writer, no shell)",
+      # 2026-12-13 re-derived: the shipped researcher carries NO `tools` ACL
+      # (operator 2026-12-10: full = no limits — the brief's "Do NOT modify
+      # files", pinned by C4, is the read-only contract now). Pin exactly that:
+      # no fs.write/shell.exec named anywhere, and no tools: key narrowing the
+      # role back to a stale list.
       "fs.write" not in _role and "shell.exec" not in _role
-      and "    - fs.read" in _role and "    - web" in _role)
+      and "tools:" not in _role)
 
 print("\n%d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

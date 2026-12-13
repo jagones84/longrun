@@ -129,9 +129,11 @@ check("A3-dupe the builtin-owned verbs are NOT re-declared as exclusive",
 check("A3b naming contract: every exclusive tool is EXACTLY `namespace.tool`",
       all(len(k.split(".")) == 2 for k in handlers)
       and all(k.split(".", 1)[0] in LRA.EXCLUSIVE_NAMESPACES for k in handlers)
+      # 2026-12-13: `delegate` joined with delegate.status (architect.py:580);
+      # job.wait/delegate.status are exclusive tools with handlers, pinned in 6b41c7cb8124.
       and LRA.EXCLUSIVE_NAMESPACES == {"agent", "team", "job", "routine",
                                        "session", "webui", "provider", "mcp",
-                                       "skill", "kb"}
+                                       "skill", "kb", "delegate"}
       and not any(k.startswith("architect.") for k in handlers),
       sorted(handlers))
 check("A4 no exclusive tool takes an `op` sub-operation string any more",
