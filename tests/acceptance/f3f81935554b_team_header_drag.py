@@ -66,8 +66,11 @@ check("B2 team moves persist kind=team, stray buckets filtered",
       '_persistTeamOrder' in ORBIT and '{kind: "team", ids' in ORBIT
       and "teamsOnly" in ORBIT)
 check("C1 groups render in the shared stored team order",
+      # projmenu-groupsort: manual mode keeps the stored drag order, any other key
+      # reorders through the SHARED FilterSort.groupCmp — the order call grew a
+      # mode flag, so pin the stable parts, not the exact argument list.
       "this._teamBase = groups.map(g => g.id)" in ORBIT
-      and "DragSort.orderByIds(groups, this._order.teams" in ORBIT
+      and "DragSort.orderByIds(groups," in ORBIT and "this._order.teams || []" in ORBIT
       and "teams: d.teams || []" in ORBIT)
 check("D1 header tail click swallowed after a drag",
       "h.onclick = toggleGroup" in ORBIT
