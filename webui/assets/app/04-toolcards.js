@@ -222,7 +222,35 @@ function _turnStart(anchor) {
   // `[w1]` to a newer hit after a process restart (the tool counter restarts too).
   _citeIndex = {};
   _turnHeadEl = null; _turnAnchor = anchor || null;
+  // 2026-12-14 (operator: "it shall not once run cannot reset … a NEW 'worked for'
+  // object shall be created … not remain the same and reset time"): tag the anchor
+  // bubble so this turn OWNS it. `_turnBegin` gives a later continuation turn its own
+  // header only at an UNOWNED user bubble, so a stray `chat.run` echoing the SAME
+  // message can never re-anchor a bubble that already started a turn.
+  if (_turnAnchor && _turnAnchor.dataset) _turnAnchor.dataset.turnAnchored = "1";
   if (_turnTimer) { clearInterval(_turnTimer); _turnTimer = null; }
+}
+/* 2026-12-14 (operator: "reset means another session turn has started … a NEW
+   'worked for' object shall be created in chat session!!! not remain the same and
+   reset time"): every turn gets its OWN fold. The operator's own send calls
+   `_turnStart` at the user message (`who`), but a turn this tab did NOT begin — a
+   verifier, a job, a teammate, a harness CONTINUE — has no such call. Before, such
+   a turn adopted the PREVIOUS turn's frozen header: `_turnEnd` then wrote the new
+   duration into it, so the row's "Worked for" RESET instead of a second row
+   appearing. `chat.run` is THE turn boundary (exactly one per turn) and is handled
+   by both the attached turn stream and the page feed, so `_turnBegin` is the ONE
+   door that gives a foreign/continuation turn its own header, anchored at its OWN
+   user bubble (created by the `chat.user` echo published just before `chat.run`).
+   Idempotent: a turn already open (the own-send path) is left alone, and a bubble
+   that already started a turn is never re-anchored. */
+function _turnBegin() {
+  if (_turnT0) return;                              // a turn is already open: leave it
+  if (_historyReplaySession === sessionId) return;  // replay rebuilds its own folds
+  let bub = null;
+  document.querySelectorAll("#log .msg.user").forEach(b => { bub = b; });  // newest wins
+  if (!bub || (bub.dataset && bub.dataset.turnAnchored)) return;           // no fresh boundary
+  _turnStart(bub);
+  _turnHeadPing();
 }
 let _turnAnchor = null;
 function _turnHeadPing() {
@@ -321,6 +349,17 @@ function _turnEnd(seconds, fromClock) {
       if (_kids && !_kids.children.length) _turnHeadEl.classList.add("nofold");
     }
   }
+  // 2026-12-14 (operator: "the 'worked for XX seconds' … shall not once run cannot
+  // reset … a NEW 'worked for' object shall be created … not remain the same and
+  // reset time"): the finished turn is FROZEN and DETACHED here. Before, the module
+  // kept pointing at the finished fold (`_turnHeadEl`/`_turnAnchor`) and its per-turn
+  // counters, so the NEXT turn — a continuation with no user message that never
+  // called `_turnStart` — re-used that same fold: `_turnEnd` wrote the new duration
+  // into the OLD header (the row the operator saw "reset" from 30s to 5s). Detaching
+  // makes the invariant hold: a later turn can never adopt, re-anchor or re-time a
+  // finished turn; it must create its own (see `_turnBegin`).
+  _turnHeadEl = null; _turnAnchor = null;
+  _turnCounts = {}; _turnCards = []; _citeIndex = {};
   _turnT0 = 0;
 }
 function _turnAddPayload(payload) {
@@ -1698,7 +1737,7 @@ let _historySeq = 0;   // JAG-485: generation of the newest loadHistory() run
 let _historyGraphPending = new Map();
 
 // M3: module exports
-export { TOOL_SVG, _baseName, _hostOf, _argsObj, _proseFold, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnKids, _markSayWork, _takeSayWork, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
+export { TOOL_SVG, _baseName, _hostOf, _argsObj, _proseFold, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnBegin, _turnAnchor, _turnHeadPing, _turnKids, _markSayWork, _takeSayWork, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
 
 // M3: globals for inline handlers / classic assets
 window._hostOf = _hostOf;
