@@ -1362,7 +1362,7 @@ function connectFeed() {
   // 05-transcript.js can import the one renderer for the reload path.)
   es.addEventListener("goal.verified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session && sessionId && d.session !== sessionId) return;
-    push("✅ goal verified — the independent check passed"); loadGoal(); _goalVerdictFoot(true); });
+    push("✓ goal verified — the independent check passed"); loadGoal(); _goalVerdictFoot(true); });
   // F (2026-12-13): the NOT-verified end — the plan is complete but the check failed.
   // Say it in the chat (the goal bar carries the detail); a silent pause is unreadable.
   es.addEventListener("goal.unverified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}

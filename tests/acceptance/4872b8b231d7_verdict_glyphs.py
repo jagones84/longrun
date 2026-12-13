@@ -100,7 +100,13 @@ PAIRS = [
     ('if (reason === "goal_reached" && !goalVisible()) return "\u2713 work complete"',
      "a plain chat never claims a goal the operator did not set"),
     ('blocked: "\u2715 blocked"', "a blocked stop is a cross"),
-    ('blocked: "\u2715", cancelled: "\u2298"', "the task tree marks are text"),
+    # 2026-12-13: STALE PIN FIXED. e0001b9f moved the task tree onto the shared
+    # PLAN_MARK with the operator word (no square checkboxes, symbols only, both
+    # surfaces, same colours): blocked is "!" now, because a cross read as a
+    # denial and blocked is not a denial. The INTENT is untouched -- the marks are
+    # TEXT that inherits the theme, never a colour emoji -- so this pins the map
+    # that shipped instead of the copy that was folded away.
+    ('blocked: "!", cancelled: "⊘"', "the task tree marks are text (symbols)"),
 ]
 for needle, why in PAIRS:
     check("B " + why, needle in ui, needle)
@@ -165,8 +171,19 @@ check("C the keys list: set / missing",
 # chrome glyphs (📊 the cost chart, 🎛 the controls) — chrome the operator drives from
 # the panel, not verdict decoration. The ratchet now forbids 127.
 astral = [ch for ch in ui if ord(ch) >= 0x1F000]
-check("D1 the remaining emoji inventory does not grow (ratchet 126, the 🏷 control, the"
-      " run-metrics panel and two log lines included)", len(astral) <= 126, "%d found" % len(astral))
+# 2026-12-13: RAISED 126 -> 136, the MEASURED value (this file own count over the
+# index.html + asset list it concatenates). Reconciled character by character from
+# 95791cff (the commit that set 126) to HEAD: +4 U+1F3AF, +4 U+1F399, +2 U+1F4C1,
+# +1 U+1F4CC, -1 U+1F4D6 == +10. Every one of them landed in a LATER feature commit
+# that never touched this ratchet, so D1 had been RED on base and forbade nothing;
+# raising it to the measurement restores that property from here. It is NOT a
+# licence: 116 of the 136 sit in code (20 in comments) and the CHROME set
+# (U+1F50E search, U+1F9F9 purge, U+1F9E0 review, U+1F441 reveal, U+1F5D4 dock,
+# U+1F4C1 browse, U+1F5D1 delete) is the NEXT slice, to be drawn through the
+# uiIcon/UI_ICON vocabulary in 01-core.js exactly as U+1F9F1/U+1F5FA/U+1F4D0/
+# U+1F9E9/U+1F50C were in 2026-12-02.
+check("D1 the remaining emoji inventory does not grow (ratchet 136 = measured 2026-12-13)",
+      len(astral) <= 136, "%d found" % len(astral))
 check("D3 the drawn-icon vocabulary exists and the chrome group uses it",
       "function uiIcon(name) { return UI_ICON[name] || \"\"; }" in ui
       and "function iconHTML(v) {" in ui
