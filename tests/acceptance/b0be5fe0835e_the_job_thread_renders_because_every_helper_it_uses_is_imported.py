@@ -60,9 +60,27 @@ j = SRC.find("async function _showJobDetail", i)
 seg = SRC[i:j if j > 0 else i + 6000]
 
 
+def _strip_strings(s):
+    """Blank the BODY of string / template literals so a word inside a message is
+    never read as a call. A literal is DATA, not code; a template literal's
+    `${...}` interpolations ARE code, so they are kept.
+
+    2026-12-13: `13-plan-goal.js:1196` builds the human label `" subjob(s): "`.
+    Its `subjob(` matched the call regex in `_free()` and turned B1 red for a
+    STRING, not a missing helper. Fix the reader, not the message."""
+    def repl(m):
+        t = m.group(0)
+        if t[0] == "`":
+            return "\n".join(x.group(1) for x in re.finditer(r"\$\{([^{}]*)\}", t))
+        return t[0] * 2
+    return re.sub(r"`(?:\\.|\$\{[^{}]*\}|[^`\\])*`|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'",
+                  repl, s)
+
+
 def _free(segment):
     out = set()
-    for m in re.finditer(r"(?<![A-Za-z0-9_$.])([A-Za-z_$][A-Za-z0-9_$]*)[(]", segment):
+    for m in re.finditer(r"(?<![A-Za-z0-9_$.])([A-Za-z_$][A-Za-z0-9_$]*)[(]",
+                         _strip_strings(segment)):
         n = m.group(1)
         if n in GLOBALS or n in imports or n in locals_defs or n in ("async", "var"):
             continue
