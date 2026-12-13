@@ -144,7 +144,12 @@ check("C2 a FILLED single-field surface STILL carries the replace contract (unch
 DECK = _read_deck(REPO)
 check("D1 the request carries the picker's own options as candidates",
       "const _cands = (sel) => sel ? [...sel.options].filter(o => o.value)" in DECK
-      and "candidates: _cands($(\"rtAgent\"))" in DECK
+      # 2026-12-13: the routine picker moved from the inline bar into the Edit
+      # Automation Task modal — the modal select is the ONE source, the old inline
+      # id stays as a fallback (09-app.js genExtra/_jsonFill). The candidates call
+      # therefore reads the resolved select, not the inline id directly.
+      and "candidates: _cands(sel)" in DECK
+      and 'document.querySelector(".rt-agent") || $("rtAgent")' in DECK
       and "candidates: _cands(sel)" in DECK)
 check("D2 the reply is parsed and the assignee is set on the picker (job + routine)",
       "const _jsonFill = (sid, text) => {" in DECK
