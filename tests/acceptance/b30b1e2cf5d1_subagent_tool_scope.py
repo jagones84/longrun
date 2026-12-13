@@ -218,6 +218,11 @@ _cfg_cache = SUB.load_cfg._cache
 _cfg_path = SUB.CFG_PATH
 _no_load_error = object()
 _load_error = getattr(SUB.load_cfg, "_load_error", _no_load_error)
+# 2026-12-13: pointing CFG_PATH at a missing file forces a reload, which
+# re-stamps `_cache_mtime` — restoring `_cache` alone would leave a stale mtime
+# that evicts the probe on the next load (E2/E3 below). Save/restore it too.
+_no_mtime = object()
+_cache_mtime = getattr(SUB.load_cfg, "_cache_mtime", _no_mtime)
 SUB.CFG_PATH = os.path.join(TMP, "missing-subagents.yaml")
 del SUB.load_cfg._cache
 try:
@@ -231,6 +236,11 @@ finally:
             del SUB.load_cfg._load_error
     else:
         SUB.load_cfg._load_error = _load_error
+    if _cache_mtime is _no_mtime:
+        if hasattr(SUB.load_cfg, "_cache_mtime"):
+            del SUB.load_cfg._cache_mtime
+    else:
+        SUB.load_cfg._cache_mtime = _cache_mtime
 check("D7 an unreadable role config blocks instead of using unrestricted defaults",
       _unreadable_scope.get("status") == "blocked"
       and "scope" in str(_unreadable_scope.get("reason", "")).lower(),

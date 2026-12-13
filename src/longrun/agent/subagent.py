@@ -218,8 +218,25 @@ def load_cfg(reload=False):
     """
     try:
         if reload or not hasattr(load_cfg, "_cache"):
-            base = _read_doc(os.environ.get("LONGRUN_SUBAGENTS_CFG") or CFG_PATH)
+            base_path = os.environ.get("LONGRUN_SUBAGENTS_CFG") or CFG_PATH
+            base = _read_doc(base_path)
+            base_error = None
             if not base:
+                # 2026-12-13 (pin b30b1e2cf5d1 D7): a missing, empty or
+                # unparseable BASE file must not silently become the
+                # unrestricted DEFAULT_CFG for authorization readers — that is
+                # fail-open (an operator who broke the file would lose every
+                # role scope without a word). Record it, so the strict scope
+                # path (`_load_cfg_for_scope`) fails closed, while the
+                # non-security readers below keep working off the defaults.
+                # A missing OVERLAY stays silent: having no delta is normal.
+                try:
+                    with open(base_path, encoding="utf-8") as _fh:
+                        _text = _fh.read()
+                    base_error = "unparseable subagents config: %s" % base_path
+                except OSError as _exc:
+                    base_error = "unreadable subagents config %s: %s" % (
+                        base_path, str(_exc)[:120])
                 base = dict(DEFAULT_CFG)
             overlay = _read_doc(_overlay_path())
             load_cfg._cache = _deep_merge(_deep_merge(dict(DEFAULT_CFG), base),
@@ -227,7 +244,7 @@ def load_cfg(reload=False):
             load_cfg._cache_mtime = (_mtime(os.environ.get("LONGRUN_SUBAGENTS_CFG")
                                             or CFG_PATH),
                                      _mtime(_overlay_path()))
-            load_cfg._load_error = None
+            load_cfg._load_error = base_error
         else:
             mt = (_mtime(os.environ.get("LONGRUN_SUBAGENTS_CFG") or CFG_PATH),
                   _mtime(_overlay_path()))
