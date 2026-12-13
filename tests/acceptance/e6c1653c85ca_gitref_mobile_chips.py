@@ -97,8 +97,8 @@ check("B3 a pathological ref is still bounded",
       "max-width:" in _ref)
 
 # ---- C. the sha·date meta column yields on a phone -------------------------
-_media = re.search(r"@media \(max-width: 640px\) \{\s*"
-                   r"\.gitsc \.git-graph > \.gitgrow \{([^}]*)\}\s*"
+_media = re.search(r"@media \(max-width: 640px\) \{[^@]*?"
+                   r"\.gitsc \.git-graph > \.gitgrow \{([^}]*)\}[^@]*?"
                    r"\.gitsc \.git-graph > \.gitgrow \.gitgmeta \{([^}]*)\}", UI)
 check("C1 a phone gives the row a tighter gap", bool(_media), (_media.group(0)[:90] if _media else "missing"))
 check("C2 the sha·date column is dropped at <=640px so the branch name fits whole",
